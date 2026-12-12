@@ -1,0 +1,212 @@
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { zh } from "@/i18n/zh";
+import { AGENT_STATUS_ROLE, type Message } from "@/lib/ipc";
+import { COMPACT_SUMMARY_ROLE } from "../internal-rows";
+import { buildRows, collectToolKeys, createTimelineRowsBuilder, rowKey } from "./timeline-rows";
+
+describe("incremental timeline rows", () => {
+  const prompt: Message = { seq: 1, role: "user", text: "继续", ts: null };
+  const answer: Message = { seq: 2, role: "assistant", text: "回答", ts: null };
+  const tool: Message = { seq: 3, role: "tool", text: "Read", ts: null };
+
+  it.each([true, false])("preserves the unchanged process after a thinking update (first = %s)", thinkingFirst => {
+    const build = createTimelineRowsBuilder();
+    const thinking = { ...tool, seq: thinkingFirst ? 4 : 5, role: "thinking", text: "思考" };
+    const reply = { ...answer, seq: thinkingFirst ? 5 : 4 };
+    const pair = (thought: Message, text: Message) =>
+      thinkingFirst ? [tool, thought, text] : [tool, text, thought];
+    build(pair(thinking, reply));
+    const finalThought = { ...thinking, text: "思考完毕" };
+    const settled = build(pair(finalThought, reply));
+    const next = build(pair(finalThought, { ...reply, text: "回答中" }));
+    const index = thinkingFirst ? 0 : 2;
+    expect(next.layout).toBe(settled.layout);
+    expect(next.rows[index]).toBe(settled.rows[index]);
+  });
+
+  it("matches a fresh fold when either live channel grows or both change in one flush", () => {
+    const entry = fc.record({
+      role: fc.constantFrom("user", "assistant", "tool", "thinking", "grant", AGENT_STATUS_ROLE, COMPACT_SUMMARY_ROLE),
+      text: fc.constantFrom("继续", "回答🙂", "·", "/compact", zh.chat.autoCompactResume, ""),
+    });
+    fc.assert(fc.property(
+      fc.array(entry, { maxLength: 24 }), fc.boolean(), fc.constantFrom("正文", "思考", "两者"),
+      (history, thinkingFirst, channel) => {
+        const prefix = history.map((m, i) => ({ ...m, seq: i + 1, ts: null }));
+        const roles = thinkingFirst ? ["thinking", "assistant"] : ["assistant", "thinking"];
+        const live = roles.map((role, i) => ({
+          role, seq: prefix.length + i + 1, text: "开始", ts: null, live: true,
+        }));
+        const build = createTimelineRowsBuilder();
+        const original = [...prefix, ...live];
+        const initial = build(original);
+        const updated = [...prefix, ...live.map(m => {
+          if (channel === "正文" && m.role === "thinking" || channel === "思考" && m.role === "assistant") return m;
+          return { ...m, text: m.text + "中文🙂" };
+        })];
+        const next = build(updated);
+        expect(next.layout).toBe(initial.layout);
+        expect(next.rows).toEqual(buildRows(updated));
+        const settled = updated.map(m => "live" in m ? { ...m, live: false } : m);
+        expect(build(settled).rows).toEqual(buildRows(settled));
+        expect(initial.rows).toEqual(buildRows(original));
+        expect(next.rows).toEqual(buildRows(updated));
+      },
+    ), { seed: 20261211, numRuns: 200 });
+  });
+
+  it("rebuilds across placeholder transitions, middle edits, metadata changes and pagination", () => {
+    const build = createTimelineRowsBuilder();
+    const hidden = { ...answer, seq: 4, text: "·" };
+    const visible = { ...hidden, text: "🙂" };
+    const changed = { ...answer, text: "改过的内容" };
+    const model = { ...visible, model: "new-model", effort: "high" };
+    let previous = build([prompt, answer, tool, hidden]);
+    for (const messages of [
+      [prompt, answer, tool, visible],
+      [prompt, changed, tool, visible],
+      [prompt, changed, tool, model],
+      [{ ...prompt, seq: 0 }, prompt, changed, tool, model],
+      [prompt, answer, tool, visible],
+      [prompt, answer, tool, hidden],
+      [],
+    ]) {
+      const next = build(messages);
+      expect(next.layout).not.toBe(previous.layout);
+      expect(next.rows).toEqual(buildRows(messages));
+      previous = next;
+    }
+  });
+});
+
+describe("buildRows hidden agent status deliveries", () => {
+  const delivery: Message = {
+    seq: 2,
+    role: AGENT_STATUS_ROLE,
+    text: "Worker completed",
+    ts: null,
+    result: { details: { jobs: [{ jobId: "Worker", status: "completed" }] } },
+  };
+
+  it("does not render a hidden delivery on its own", () => {
+    expect(buildRows([delivery])).toEqual([]);
+  });
+
+  it("keeps two tools separated by a hidden delivery in one process row", () => {
+    const first: Message = { seq: 1, role: "tool", text: "read · First file", ts: null };
+    const second: Message = { seq: 3, role: "tool", text: "edit · Second file", ts: null };
+
+    const rows = buildRows([first, delivery, second]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "process",
+      firstSeq: 1,
+      items: [
+        { type: "tool", text: "read · First file" },
+        { type: "tool", text: "edit · Second file" },
+      ],
+    });
+    expect(rowKey(rows[0])).toBe("process-1");
+    expect(collectToolKeys(rows)).toEqual(["1:0", "1:1"]);
+  });
+
+  it("skips leading and trailing deliveries without changing process identity", () => {
+    const tool: Message = { seq: 3, role: "tool", text: "read", ts: null };
+    const trailing: Message = { ...delivery, seq: 4 };
+    const original = buildRows([tool]);
+
+    const rows = buildRows([delivery, tool, trailing]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toBe(original[0]);
+    expect(rows[0]).toMatchObject({ kind: "process", firstSeq: 3, items: [{ type: "tool", text: "read" }] });
+  });
+
+  it("keeps tools and thinking together across status, placeholder, and resume-nudge rows", () => {
+    const messages: Message[] = [
+      { seq: 1, role: "tool", text: "read", ts: null },
+      delivery,
+      { seq: 3, role: "user", text: zh.chat.autoCompactResume, ts: null },
+      { seq: 4, role: "assistant", text: "·", ts: null },
+      { seq: 5, role: "thinking", text: "Inspecting the result", ts: null },
+      { seq: 6, role: "tool", text: "edit", ts: null },
+    ];
+
+    const rows = buildRows(messages);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "process",
+      firstSeq: 1,
+      items: [
+        { type: "tool", text: "read" },
+        { type: "thinking", text: "Inspecting the result" },
+        { type: "tool", text: "edit" },
+      ],
+    });
+  });
+
+  it("preserves visible assistant boundaries around hidden deliveries", () => {
+    const first: Message = { seq: 1, role: "tool", text: "read", ts: null };
+    const assistant: Message = { seq: 3, role: "assistant", text: "The file needs an edit.", ts: null };
+    const second: Message = { seq: 4, role: "tool", text: "edit", ts: null };
+
+    const rows = buildRows([first, delivery, assistant, second]);
+
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ kind: "process", firstSeq: 1, items: [{ text: "read" }] });
+    expect(rows[1]).toEqual({ kind: "msg", message: assistant, turnFinal: true });
+    expect(rows[2]).toMatchObject({ kind: "process", firstSeq: 4, items: [{ text: "edit" }] });
+  });
+
+  it("does not let hidden deliveries consume assistant footer slots or create turn boundaries", () => {
+    const first: Message = { seq: 1, role: "assistant", text: "First segment", ts: null };
+    const final: Message = { seq: 3, role: "assistant", text: "Final segment", ts: null };
+
+    expect(buildRows([first, delivery, final, { ...delivery, seq: 4 }])).toEqual([
+      { kind: "msg", message: first, turnFinal: false },
+      { kind: "msg", message: final, turnFinal: true },
+    ]);
+  });
+
+  it("preserves visible compaction curtains between process groups", () => {
+    const messages: Message[] = [
+      { seq: 1, role: "tool", text: "read", ts: null },
+      delivery,
+      { seq: 3, role: "user", text: "/compact", ts: null },
+      { seq: 4, role: "tool", text: "edit", ts: null },
+    ];
+
+    const rows = buildRows(messages);
+
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ kind: "process", firstSeq: 1 });
+    expect(rows[1]).toEqual({ kind: "curtain", seq: 3 });
+    expect(rows[2]).toMatchObject({ kind: "process", firstSeq: 4 });
+  });
+
+  it("turns a reloaded compaction summary into the finished curtain line", () => {
+    const messages: Message[] = [
+      { seq: 1, role: "user", text: "读一下那个文件", ts: null },
+      {
+        seq: 2,
+        role: COMPACT_SUMMARY_ROLE,
+        text: "This session is being continued from a previous conversation that ran out of context.",
+        ts: null,
+      },
+      { seq: 3, role: "assistant", text: "继续之前的任务。", ts: null },
+    ];
+
+    const rows = buildRows(messages);
+
+    expect(rows).toHaveLength(3);
+    // `done` picks the past-tense label: the compaction already finished.
+    expect(rows[1]).toEqual({ kind: "curtain", seq: 2, done: true });
+    // A curtain is a turn boundary like the user row it replaces: the reply
+    // after the summary starts a fresh turn and keeps its footer slot.
+    expect(rows[2]).toEqual({ kind: "msg", message: messages[2], turnFinal: true });
+    expect(rowKey(rows[1])).toBe("curtain-2");
+  });
+});
