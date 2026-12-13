@@ -2,11 +2,6 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BROWSER_TAB_PREFIX, useBrowserStore } from "@/features/browser/store";
-import {
-  MISSION_WORKBENCH_TAB_KEY,
-  resetMissionStore,
-  useMissionStore,
-} from "@/features/mission/store";
 import { useBetaFeaturesStore } from "@/features/settings/beta-features";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import i18n from "@/lib/i18n";
@@ -15,7 +10,7 @@ import { useChatTabs, type UseChatTabsResult } from "./use-chat-tabs";
 import type { SessionTabItem } from "./components/SessionTab";
 
 /**
- * 内测入口（设置 → 其他 → 内测功能）的展示 gate：关闭时浏览器/任务工作台
+ * 内测入口（设置 → 其他 → 内测功能）的展示 gate：关闭时浏览器
  * 页签与中心面整体隐藏；开启（或中途切换）时立即出现。
  */
 
@@ -34,8 +29,6 @@ function Probe() {
     activeTabKey,
     browserTabs,
     activeBrowserId,
-    missionOpen,
-    missionActive,
     notesOpen,
     notesActive,
   } = useChatTabs({ setDialog: () => {} });
@@ -51,8 +44,6 @@ function Probe() {
       <span data-testid="active">{activeTabKey ?? ""}</span>
       <span data-testid="browser-count">{String(browserTabs.length)}</span>
       <span data-testid="browser-active">{activeBrowserId ?? ""}</span>
-      <span data-testid="mission-open">{String(missionOpen)}</span>
-      <span data-testid="mission-active">{String(missionActive)}</span>
       <span data-testid="notes-open">{String(notesOpen)}</span>
       <span data-testid="notes-active">{String(notesActive)}</span>
       <span data-testid="notes-unread">{notesUnread}</span>
@@ -76,8 +67,6 @@ beforeEach(() => {
     streamingByKey: {},
   });
   useBrowserStore.setState({ tabs: [BROWSER_TAB], activeId: BROWSER_TAB.id });
-  resetMissionStore();
-  useMissionStore.setState({ open: true, active: true });
   useReleaseNotesTabStore.setState({ open: false, active: false, unreadVersion: undefined });
   useBetaFeaturesStore.setState({ features: {} });
   container = document.createElement("div");
@@ -89,7 +78,6 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   useBrowserStore.setState({ tabs: [], activeId: null });
-  resetMissionStore();
   useReleaseNotesTabStore.setState({ open: false, active: false });
 });
 
@@ -98,29 +86,20 @@ function render() {
 }
 
 describe("useChatTabs beta entry gate", () => {
-  it("hides browser and mission tabs while the beta entries are off", () => {
+  it("hides browser tabs while the beta entry is off", () => {
     render();
     expect(text("keys")).toBe("");
     expect(text("browser-count")).toBe("0");
     expect(text("browser-active")).toBe("");
-    expect(text("mission-open")).toBe("false");
-    expect(text("mission-active")).toBe("false");
     expect(text("active")).toBe("");
   });
 
-  it("shows the browser tab once its switch is on and keeps the hidden mission entry off", () => {
-    useBetaFeaturesStore.setState({
-      features: { newBrowser: true, missionWorkbench: true },
-    });
+  it("shows the browser tab once its switch is on", () => {
+    useBetaFeaturesStore.setState({ features: { newBrowser: true } });
     render();
-    // 任务工作台入口内测暂不放开（beta-features.ts 里已注释）：即使设置里
-    // 存了 true，页签与中心面也不出现。恢复时把这里改回两个页签都出现。
     expect(text("keys")).toBe(`${BROWSER_TAB_PREFIX}b1`);
-    expect(text("keys")).not.toContain(MISSION_WORKBENCH_TAB_KEY);
     expect(text("browser-count")).toBe("1");
     expect(text("browser-active")).toBe("b1");
-    expect(text("mission-open")).toBe("false");
-    expect(text("mission-active")).toBe("false");
     expect(text("active")).toBe(`${BROWSER_TAB_PREFIX}b1`);
   });
 

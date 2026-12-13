@@ -134,10 +134,6 @@ fn build_state(home: &std::path::Path) -> (AppState, Arc<Capture>) {
             Arc::clone(&emitter),
             thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
         ),
-        mission_sink: EventSink::with_name(
-            Arc::clone(&emitter),
-            thock_lib::event_sink::MISSION_AGENT_EVENT_NAME,
-        ),
         terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
         emitters: BroadcastEmit::new(emitter),

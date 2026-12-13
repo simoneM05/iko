@@ -287,8 +287,7 @@ pub trait Engine: Send + Sync {
     fn supports_effort(&self) -> bool {
         false
     }
-    /// Whether this engine can enforce a per-call tool whitelist (mission
-    /// read-only nodes). Engines that return false are rejected before
+    /// Whether this engine can enforce a per-call tool whitelist. Engines that return false are rejected before
     /// spawn rather than silently running without the constraint.
     fn supports_tool_constraints(&self) -> bool {
         false
@@ -422,8 +421,7 @@ pub struct EngineInfo {
     pub supports_memory: bool,
     /// Whether this engine supports reasoning effort configuration.
     pub supports_effort: bool,
-    /// Whether this engine can enforce a per-call tool whitelist (mission
-    /// read-only nodes); the workbench blocks read-only nodes otherwise.
+    /// Whether this engine can enforce a per-call tool whitelist.
     pub supports_tool_constraints: bool,
     /// Permission modes the engine honors at spawn; drives the composer
     /// picker's disabled options.
@@ -806,46 +804,6 @@ pub async fn send_message(
 /// tests drive the real spawn/read pipeline without a Tauri app (the mock
 /// runtime links the GUI crates into the test exe, which then cannot load
 /// without a comctl32 v6 manifest).
-/// 任务工作台 agent 节点入口（mission::mission_agent_start 调用）：同一条
-/// spawn/reader/registry 管线，事件走独立的 `mission-agent://event` 流。
-/// `allowed_tools` 是逐节点工具白名单（只读约束）；引擎不能兑现时
-/// prepare_launch 直接拒绝，而不是静默降级。
-#[allow(clippy::too_many_arguments)]
-pub(crate) async fn mission_agent_send(
-    state: &crate::AppState,
-    engine: String,
-    workspace_path: String,
-    session_id: Option<String>,
-    prompt: String,
-    model: Option<String>,
-    effort: Option<String>,
-    provider_id: Option<String>,
-    run_id: String,
-    allowed_tools: Option<Vec<String>>,
-) -> Result<SendResult, String> {
-    send_message_inner_with_sink(
-        state,
-        Arc::clone(&state.mission_sink),
-        engine,
-        workspace_path,
-        session_id,
-        prompt,
-        Vec::new(),
-        None,
-        None,
-        model,
-        effort,
-        None,
-        provider_id,
-        Some(run_id),
-        None,
-        None,
-        allowed_tools,
-        false,
-    )
-    .await
-}
-
 #[allow(clippy::too_many_arguments)]
 pub async fn send_message_inner(
     state: &crate::AppState,
@@ -911,7 +869,7 @@ async fn send_message_inner_with_sink(
     // A claude process may still be alive for a background task's follow-up
     // turn on this very session. A new process would stop that task, so the
     // prompt goes into the live one instead and its events keep their run id.
-    // Chat sends only: plugin and mission turns report on their own event
+    // Chat sends only: plugin turns report on their own event
     // streams, and the idle process reports on the chat one. Computer-use
     // sends must launch fresh — the driver is mounted via launch flags.
     if engine == "claude" && Arc::ptr_eq(&sink, &state.sink) && computer_use != Some(true) {
@@ -3962,10 +3920,6 @@ mod plan_respond_tests {
             terminal_sink: crate::event_sink::EventSink::with_name(
                 Arc::new(app.handle().clone()),
                 crate::terminal::TERMINAL_OUTPUT_EVENT,
-            ),
-            mission_sink: crate::event_sink::EventSink::with_name(
-                Arc::new(app.handle().clone()),
-                crate::event_sink::MISSION_AGENT_EVENT_NAME,
             ),
             terminals: crate::terminal::TerminalRegistry::default(),
             processes: Arc::new(registry::ProcessRegistry::default()),

@@ -1,7 +1,5 @@
 import { useEffect } from "react";
 import { useChatStore } from "@/features/chat/store";
-import { ensureMissionPersistenceLoaded } from "@/features/mission/runtime";
-import { useMissionStore } from "@/features/mission/store";
 import { ipc } from "@/lib/ipc";
 import { listen } from "@/lib/transport";
 import { derivePetStates, type PetStateSnapshot } from "./pet-state";
@@ -50,7 +48,6 @@ export function PetRuntime() {
         })
         .catch(() => {});
     };
-    ensureMissionPersistenceLoaded();
     let last = "";
     let displayedKey: string | null = null;
     let previous = new Map<string, PetStateSnapshot>();
@@ -62,7 +59,7 @@ export function PetRuntime() {
     const publish = (rotate = false) => {
       if (disposed || !petEnabled) return;
       const now = Date.now();
-      const current = derivePetStates(useChatStore.getState(), useMissionStore.getState());
+      const current = derivePetStates(useChatStore.getState());
       const currentByKey = new Map(
         current
           .filter((snapshot): snapshot is PetStateSnapshot & { sessionKey: string } =>
@@ -124,12 +121,10 @@ export function PetRuntime() {
     const unlistenSettings = listen("settings://changed", reloadPetEnabled);
     const rotationTimer = window.setInterval(() => publish(true), DISPLAY_INTERVAL_MS);
     const unsubscribeChat = useChatStore.subscribe(() => publish());
-    const unsubscribeMission = useMissionStore.subscribe(() => publish());
     return () => {
       disposed = true;
       window.clearInterval(rotationTimer);
       unsubscribeChat();
-      unsubscribeMission();
       void unlistenSettings.then((dispose) => dispose());
     };
   }, []);

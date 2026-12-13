@@ -13,12 +13,6 @@ import type { ActiveSession } from "./store";
 
 // CodeMirror + react-markdown are heavy; split them out of the startup chunk.
 const EditorPane = lazy(() => import("@/features/files/EditorPane"));
-// React Flow + dagre are heavy; 任务工作台只在打开时加载。
-const MissionWorkbench = lazy(() =>
-  import("@/features/mission/components/Workbench").then((m) => ({
-    default: m.MissionWorkbench,
-  })),
-);
 
 /** One stacked center surface: invisible surfaces stay mounted (never
  * display:none) so WKWebView keeps its scroll boxes and editor drafts
@@ -52,14 +46,12 @@ function SurfaceItem({ active, children }: { active: boolean; children: ReactNod
 function centerSurfaces(input: {
   activeFilePath: string | null;
   activeBrowserId: string | null;
-  missionActive: boolean;
   notesActive: boolean;
   diffOpen: boolean;
 }): {
   chat: boolean;
   editor: boolean;
   browser: boolean;
-  mission: boolean;
   notes: boolean;
 } {
   if (input.diffOpen) {
@@ -67,28 +59,22 @@ function centerSurfaces(input: {
       chat: false,
       editor: false,
       browser: false,
-      mission: false,
       notes: false,
     };
   }
   const browserInView = input.activeBrowserId !== null;
-  const missionInView = input.missionActive;
-  // 版本更新说明是最弱的单实例面：不抢用户正在看的任务工作台。
-  const notesInView = input.notesActive && !missionInView;
+  const notesInView = input.notesActive;
   return {
     chat: !(
       input.activeFilePath ||
       browserInView ||
-      missionInView ||
       notesInView
     ),
     editor:
       input.activeFilePath !== null &&
       !browserInView &&
-      !missionInView &&
       !notesInView,
-    browser: browserInView && !missionInView && !notesInView,
-    mission: missionInView,
+    browser: browserInView && !notesInView,
     notes: notesInView,
   };
 }
@@ -104,8 +90,6 @@ export function ChatCenterPane({
   activeFilePath,
   browserTabs,
   activeBrowserId,
-  missionOpen,
-  missionActive,
   notesOpen,
   notesActive,
   diffView,
@@ -121,9 +105,6 @@ export function ChatCenterPane({
    *  activeFilePath; use-chat-tabs enforces it). */
   browserTabs: BrowserTab[];
   activeBrowserId: string | null;
-  /** 任务工作台中心页签：是否打开 / 是否在视。 */
-  missionOpen: boolean;
-  missionActive: boolean;
   /** 版本更新说明中心页签：是否打开 / 是否在视。 */
   notesOpen: boolean;
   notesActive: boolean;
@@ -136,7 +117,6 @@ export function ChatCenterPane({
   const surfaces = centerSurfaces({
     activeFilePath,
     activeBrowserId,
-    missionActive,
     notesActive,
     diffOpen: diffView !== null,
   });
@@ -174,16 +154,6 @@ export function ChatCenterPane({
               <BrowserPane tab={tab} active={surfaces.browser && tab.id === activeBrowserId} />
             </SurfaceItem>
           ))}
-        </Surface>
-      )}
-
-      {/* 任务工作台（原生单实例页签）：打开后保持挂载，只切可见性，
-          对话与运行视图不因切换页签而丢状态。 */}
-      {missionOpen && (
-        <Surface visible={surfaces.mission}>
-          <Suspense fallback={<CenteredSpinner />}>
-            <MissionWorkbench />
-          </Suspense>
         </Surface>
       )}
 

@@ -141,8 +141,6 @@ export default function ChatPage() {
     activeFilePath,
     browserTabs,
     activeBrowserId,
-    missionOpen,
-    missionActive,
     notesOpen,
     notesActive,
     diffView,
@@ -169,7 +167,6 @@ export default function ChatPage() {
     handleNewSession,
     handleNewSessionInWorkspace,
     handleNewBrowser,
-    handleOpenMission,
     handleReorderWorkspaces,
     handleDropWorkspaceToSection,
     handleCreateGroup,
@@ -186,7 +183,6 @@ export default function ChatPage() {
 
   // 内测功能（设置 → 其他 → 内测功能，默认关闭）：入口按开关显示/隐藏。
   const betaNewBrowser = useBetaFeature("newBrowser");
-  const betaMissionWorkbench = useBetaFeature("missionWorkbench");
 
   // ⌘W: close the tab in view, same path as the tab strip's × (a dirty file
   // still routes through the save-confirm dialog — unsaved edits are never
@@ -243,7 +239,6 @@ export default function ChatPage() {
         onNewSessionInWorkspace={handleNewSessionInWorkspace}
         onNewSession={handleNewSession}
         onNewBrowser={!isWeb && betaNewBrowser ? handleNewBrowser : undefined}
-        onOpenMission={betaMissionWorkbench ? handleOpenMission : undefined}
         onReorderWorkspaces={handleReorderWorkspaces}
         onDropWorkspaceToSection={handleDropWorkspaceToSection}
         onCreateGroup={handleCreateGroup}
@@ -317,8 +312,6 @@ export default function ChatPage() {
             activeFilePath={activeFilePath}
             browserTabs={browserTabs}
             activeBrowserId={activeBrowserId}
-            missionOpen={missionOpen}
-            missionActive={missionActive}
             notesOpen={notesOpen}
             notesActive={notesActive}
             diffView={diffView}

@@ -26,7 +26,6 @@ pub mod mcp;
 pub mod mcp_server;
 pub mod memory;
 pub mod metrics;
-pub mod mission;
 pub mod open_app;
 pub use thock_core::paths;
 pub mod pet_overlay;
@@ -55,8 +54,6 @@ pub struct AppState {
     pub db: Arc<db::Db>,
     pub sink: Arc<event_sink::EventSink>,
     pub terminal_sink: Arc<event_sink::EventSink>,
-    /// 任务工作台 agent 节点的独立事件流（mission-agent://event）。
-    pub mission_sink: Arc<event_sink::EventSink>,
     /// Webview + any attached web-access broadcasters (web.rs).
     pub emitters: Arc<event_sink::BroadcastEmit>,
     pub terminals: terminal::TerminalRegistry,
@@ -178,10 +175,6 @@ pub fn run() {
                 terminal_sink: event_sink::EventSink::with_name(
                     emitters.clone(),
                     terminal::TERMINAL_OUTPUT_EVENT,
-                ),
-                mission_sink: event_sink::EventSink::with_name(
-                    emitters.clone(),
-                    event_sink::MISSION_AGENT_EVENT_NAME,
                 ),
                 emitters,
                 terminals: terminal::TerminalRegistry::default(),
@@ -588,8 +581,6 @@ pub fn run() {
             metrics::performance_diagnostics,
             metrics::performance_diagnostics_enabled,
             metrics::performance_diagnostics_set_enabled,
-            mission::mission_agent_start,
-            mission::mission_agent_interrupt,
             // web access
             web::web_access_start,
             web::web_access_stop,

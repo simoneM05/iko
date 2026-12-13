@@ -18,7 +18,6 @@ vi.mock("@/features/browser/store", () => ({
 }));
 import { useChatStore, type SessionState } from "@/features/chat/store";
 import { useGitStore } from "@/features/git/store";
-import { resetMissionStore, useMissionStore } from "@/features/mission/store";
 import { fileTreeWorkspaceKey, useFilesStore } from "./store";
 import { useFileTreePreferencesStore } from "./tree-preferences";
 import { buildVisibleNodes } from "./visible-nodes";
@@ -410,20 +409,16 @@ describe("文件打开时的中心面互斥", () => {
       activeFilePath: null,
       dirtyPaths: {},
     });
-    resetMissionStore();
-    useMissionStore.setState({ open: true, active: true });
     useGitStore.setState({
       diffView: { workspacePath: "/repo", target: { file: "a.ts", staged: false } },
     });
   });
 
   afterEach(() => {
-    resetMissionStore();
     useGitStore.setState({ diffView: null });
   });
 
   function expectOnlyFileLeft() {
-    expect(useMissionStore.getState().active).toBe(false);
     expect(useGitStore.getState().diffView).toBeNull();
     expect(browserMock.deactivate).toHaveBeenCalled();
   }

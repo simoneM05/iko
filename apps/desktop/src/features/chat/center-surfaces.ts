@@ -1,12 +1,11 @@
 import { useBrowserStore } from "@/features/browser/store";
 import { useFilesStore } from "@/features/files/store";
 import { useGitStore } from "@/features/git/store";
-import { useMissionStore } from "@/features/mission/store";
 import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
 
 /**
  * 清掉中心区的非对话面（差异、文件编辑器、浏览器页签、
- * 任务工作台、版本更新说明）。
+ * 版本更新说明）。
  *
  * 中心区同一时刻只允许一个面在视，但「在视」是各 store 自己的一组布尔量，
  * 互斥全靠调用方维护（页签条的选择器 use-chat-tabs 会完整清场）。侧栏入口、
@@ -19,6 +18,5 @@ export function dismissCenterSurfaces(): void {
   useGitStore.getState().closeDiff();
   useFilesStore.getState().clearActiveFile();
   useBrowserStore.getState().deactivate();
-  useMissionStore.getState().deactivate();
   useReleaseNotesTabStore.getState().deactivate();
 }

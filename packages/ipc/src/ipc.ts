@@ -326,8 +326,7 @@ export interface EngineInfo {
   /** Permission modes the engine honors at spawn ("auto" | "manual" |
    * "plan" | "bypass"); the composer picker greys out the rest. */
   permissions: string[];
-  /** 引擎能否兑现逐次调用的工具白名单（任务工作台只读节点）；
-   *  不支持的引擎会被工作台阻止运行只读节点。 */
+  /** 引擎能否兑现逐次调用的工具白名单。 */
   supportsToolConstraints?: boolean;
   /** 计划审批能力；旧后端/旧记录缺省视为不可用之外的既有行为。 */
   plan?: PlanApprovalInfo;
@@ -1558,22 +1557,6 @@ export const ipc = {
   /** Arm/disarm the global Esc-to-stop while a computer-use run is active. */
   computerUseSetActive: (active: boolean) =>
     invoke<void>("computer_use_set_active", { active }),
-  /** 任务工作台 agent 节点：原生桥（事件走 mission-agent://event）。 */
-  missionAgentStart: (args: {
-    /** 前端预生成的 runId（mission- 前缀）；先注册监听再 invoke。 */
-    runId: string;
-    engine: string;
-    workspacePath: string;
-    sessionId: string | null;
-    prompt: string;
-    model: string | null;
-    effort: string | null;
-    providerId: string | null;
-    /** 只读白名单；null = 不加约束（普通 agent 节点）。 */
-    allowedTools: string[] | null;
-  }) => invoke<SendResult>("mission_agent_start", args),
-  missionAgentInterrupt: (runId: string) =>
-    invoke<boolean>("mission_agent_interrupt", { runId }),
   listEngines: () => invoke<EngineInfo[]>("list_engines"),
   /** Persist a clipboard image to app home; returns its absolute path so it
    * can flow through the same path-based image pipeline as picked files. */

@@ -8,7 +8,6 @@ import { ipc, type SessionMeta, type Workspace } from "@/lib/ipc";
 import { useBrowserStore } from "@/features/browser/store";
 import { useFilesStore } from "@/features/files/store";
 import { useGitStore } from "@/features/git/store";
-import { resetMissionStore, useMissionStore } from "@/features/mission/store";
 import { useChatStore } from "./store";
 import { UNBOUND_DRAFT_KEY } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
@@ -334,7 +333,7 @@ describe("useChatSidebar repo mapping", () => {
 
 /**
  * 中心面互斥：会话入口必须把中心区从其他面（插件中心页、插件页签、浏览器、
- * 任务工作台、文件、差异）切回对话，否则会话新建/选中了，画面却停在原处。
+ * 文件、差异）切回对话，否则会话新建/选中了，画面却停在原处。
  */
 describe("会话入口切回对话中心面", () => {
   beforeEach(async () => {
@@ -354,8 +353,6 @@ describe("会话入口切回对话中心面", () => {
     useGitStore.setState({
       diffView: { workspacePath: "/ws/a", target: { file: "x.ts", staged: false } },
     });
-    resetMissionStore();
-    useMissionStore.setState({ open: true, active: true });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -372,12 +369,10 @@ describe("会话入口切回对话中心面", () => {
     useBrowserStore.setState({ tabs: [], activeId: null });
     useFilesStore.setState({ activeFilePath: null });
     useGitStore.setState({ diffView: null });
-    resetMissionStore();
   });
 
   function expectOnlyChatLeft() {
     expect(useBrowserStore.getState().activeId).toBeNull();
-    expect(useMissionStore.getState().active).toBe(false);
     expect(useFilesStore.getState().activeFilePath).toBeNull();
     expect(useGitStore.getState().diffView).toBeNull();
   }
@@ -413,7 +408,6 @@ describe("会话入口切回对话中心面", () => {
     await act(async () => {
       sidebar.handleNewBrowser();
     });
-    expect(useMissionStore.getState().active).toBe(false);
     expect(useFilesStore.getState().activeFilePath).toBeNull();
     expect(useGitStore.getState().diffView).toBeNull();
     expect(useBrowserStore.getState().activeId).not.toBeNull();

@@ -125,7 +125,7 @@ describe("SessionTimeline keep-alive across tab switches", () => {
         active={useChatStore.getState().active} engines={[]} workspaces={[]}
         startNewChat={vi.fn()}
         openFiles={[]} activeFilePath={null} browserTabs={[]} activeBrowserId={null}
-        missionOpen={false} missionActive={false} notesOpen notesActive={!chatVisible}
+        notesOpen notesActive={!chatVisible}
         diffView={null} diffStatus={undefined} closeDiff={vi.fn()}
       />,
     ));

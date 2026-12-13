@@ -84,7 +84,7 @@ function canParsePolyfill(url: string | URL, base?: string | URL): boolean {
 }
 
 /** Deep clone for the values this app passes to `structuredClone`: persisted
- *  plain JSON (mission drafts / runs) and mermaid's layout arrays. Dates,
+ *  plain JSON and mermaid's layout arrays. Dates,
  *  RegExps, Maps, Sets and cycles are preserved; class instances keep their
  *  prototype but only own enumerable properties are copied (native
  *  structuredClone would reject exotic values instead of cloning them). */

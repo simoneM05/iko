@@ -307,23 +307,6 @@
   },
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/files/store.ts",
-    "to": "apps/desktop/src/features/mission/store.ts",
-    "unresolvedTo": "@/features/mission/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-files"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/files/useFileTreeOperations.ts",
     "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
@@ -439,40 +422,6 @@
     "rule": {
       "severity": "error",
       "name": "layer-mcp"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/mission/components/ExecutionPicker.tsx",
-    "to": "apps/desktop/src/features/chat/store.ts",
-    "unresolvedTo": "@/features/chat/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-mission"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/mission/runtime.ts",
-    "to": "apps/desktop/src/features/chat/store.ts",
-    "unresolvedTo": "@/features/chat/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-mission"
     }
   },
   {
@@ -749,23 +698,6 @@
     "from": "apps/desktop/src/features/chat/center-surfaces.ts",
     "to": "apps/desktop/src/features/git/store.ts",
     "unresolvedTo": "@/features/git/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-workbench"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/chat/center-surfaces.ts",
-    "to": "apps/desktop/src/features/mission/store.ts",
-    "unresolvedTo": "@/features/mission/store",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",

@@ -52,7 +52,6 @@ const PACKAGES = [
   [`^${A}features/(terminal|launch-script|open-app)/`, "terminal"],
   [`^${A}features/(bots|skills|prompts)/`, "agents"],
   [`^${A}features/mcp/`, "mcp"],
-  [`^${A}features/mission/`, "mission"],
   [`^${A}features/(chat|commands)/`, "chat"],
   [`^${A}components/application/(ai-chat|agent-limits)/`, "chat"],
   [`^${A}features/(settings|shortcuts)/`, "settings"],

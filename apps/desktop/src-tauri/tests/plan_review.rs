@@ -42,10 +42,6 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
             Arc::new(app.handle().clone()),
             thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
         ),
-        mission_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            thock_lib::event_sink::MISSION_AGENT_EVENT_NAME,
-        ),
         terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
         emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),

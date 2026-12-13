@@ -4,12 +4,10 @@ import { useShallow } from "zustand/react/shallow";
 import FileText from "lucide-react/dist/esm/icons/file-text";
 import GitBranch from "lucide-react/dist/esm/icons/git-branch";
 import Globe from "lucide-react/dist/esm/icons/globe";
-import Network from "lucide-react/dist/esm/icons/network";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
 import { BROWSER_TAB_PREFIX, useBrowserStore, type BrowserTab } from "@/features/browser/store";
 import { browserTabLabel } from "@/features/browser/address";
 import { useBetaFeature } from "@/features/settings/beta-features";
-import { MISSION_WORKBENCH_TAB_KEY, useMissionStore } from "@/features/mission/store";
 import type { LucideIcon } from "lucide-react";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import { fileName, useFilesStore } from "@/features/files/store";
@@ -57,8 +55,6 @@ export interface UseChatTabsResult {
   activeFilePath: string | null;
   browserTabs: BrowserTab[];
   activeBrowserId: string | null;
-  missionOpen: boolean;
-  missionActive: boolean;
   notesOpen: boolean;
   notesActive: boolean;
   diffView: { workspacePath: string; target: DiffTarget } | null;
@@ -119,9 +115,6 @@ export function useChatTabs({
         moveBrowserTab: s.moveTab,
       })),
     );
-  // 任务工作台中心页签（单实例）：开关与激活态都在 mission store。
-  const missionOpen = useMissionStore((s) => s.open);
-  const missionActive = useMissionStore((s) => s.active);
   // 版本更新说明页签（原生单实例）：升级后首启带着未读标记出现（见
   // upgrade-announcement.ts），也可手动打开。
   const notesOpen = useReleaseNotesTabStore((s) => s.open);
@@ -129,11 +122,8 @@ export function useChatTabs({
   const notesUnread = useReleaseNotesTabStore((s) => s.unreadVersion);
   // 内测入口关闭时对应的中心面整体隐藏（store 状态保留，重新开启即恢复）。
   const browserEntryEnabled = useBetaFeature("newBrowser");
-  const missionEntryEnabled = useBetaFeature("missionWorkbench");
   const visibleBrowserTabs = browserEntryEnabled ? browserTabs : NO_BROWSER_TABS;
   const visibleActiveBrowserId = browserEntryEnabled ? activeBrowserId : null;
-  const visibleMissionOpen = missionEntryEnabled && missionOpen;
-  const visibleMissionActive = missionEntryEnabled && missionActive;
   // Flat streaming map: its reference changes only when a session actually
   // starts/stops streaming, so these selectors do not rescan bySession on
   // every per-frame stream flush.
@@ -225,22 +215,6 @@ export function useChatTabs({
       })),
     [visibleBrowserTabs, t],
   );
-  // 任务工作台页签插在浏览器页签之后、差异页签之前。
-  const missionTabItems = useMemo(
-    () =>
-      visibleMissionOpen
-        ? [
-            {
-              key: MISSION_WORKBENCH_TAB_KEY,
-              label: t("mission.title"),
-              title: t("mission.title"),
-              icon: Network as LucideIcon,
-              streaming: false,
-            },
-          ]
-        : [],
-    [visibleMissionOpen, t],
-  );
   // 版本更新说明页签排在最尾，不插到用户自己的页签中间。
   const notesTabItems = useMemo(
     () =>
@@ -264,7 +238,6 @@ export function useChatTabs({
       ...sessionTabItems,
       ...fileTabItems,
       ...browserTabItems,
-      ...missionTabItems,
       ...notesTabItems,
       ...(diffView
         ? [
@@ -278,12 +251,11 @@ export function useChatTabs({
           ]
         : []),
     ],
-    [sessionTabItems, fileTabItems, browserTabItems, missionTabItems, notesTabItems, diffView],
+    [sessionTabItems, fileTabItems, browserTabItems, notesTabItems, diffView],
   );
   const activeTabKey = activeCenterTabKey({
     diffView,
     activeBrowserId: visibleActiveBrowserId,
-    missionActive: visibleMissionActive,
     notesActive,
     activeFilePath,
     active,
@@ -338,8 +310,6 @@ export function useChatTabs({
     // them; the handlers below keep the raw store values for close actions.
     browserTabs: visibleBrowserTabs,
     activeBrowserId: visibleActiveBrowserId,
-    missionOpen: visibleMissionOpen,
-    missionActive: visibleMissionActive,
     notesOpen,
     notesActive,
     diffView,
@@ -360,11 +330,10 @@ interface SessionTabItem {
 
 /** Tab-kind routing shared by select/close/reorder: keys carry a prefix so
  *  each kind lands in its own store. */
-type TabKind = "session" | "file" | "browser" | "mission" | "notes";
+type TabKind = "session" | "file" | "browser" | "notes";
 
 function tabKindOf(key: string): TabKind {
   if (key.startsWith(BROWSER_TAB_PREFIX)) return "browser";
-  if (key === MISSION_WORKBENCH_TAB_KEY) return "mission";
   if (key === RELEASE_NOTES_TAB_KEY) return "notes";
   if (key.startsWith(FILE_TAB_PREFIX)) return "file";
   return "session";
@@ -377,21 +346,18 @@ function tabKindOf(key: string): TabKind {
 function activeCenterTabKey({
   diffView,
   activeBrowserId,
-  missionActive,
   notesActive,
   activeFilePath,
   active,
 }: {
   diffView: unknown;
   activeBrowserId: string | null;
-  missionActive: boolean;
   notesActive: boolean;
   activeFilePath: string | null;
   active: ActiveSession | null;
 }): string | null {
   if (diffView) return DIFF_TAB_KEY;
   if (activeBrowserId) return BROWSER_TAB_PREFIX + activeBrowserId;
-  if (missionActive) return MISSION_WORKBENCH_TAB_KEY;
   if (notesActive) return RELEASE_NOTES_TAB_KEY;
   if (activeFilePath) return FILE_TAB_PREFIX + activeFilePath;
   return active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : null;
@@ -464,21 +430,12 @@ function useChatTabHandlers({
       // Selecting any other tab dismisses the diff so the tab shows.
       closeDiff();
       const kind = tabKindOf(tabKey);
-      if (kind === "mission") {
-        clearActiveFile();
-        deactivateBrowserTab();
-        useReleaseNotesTabStore.getState().deactivate();
-        useMissionStore.getState().activate();
-        return;
-      }
       if (kind === "notes") {
         clearActiveFile();
         deactivateBrowserTab();
-        useMissionStore.getState().deactivate();
         useReleaseNotesTabStore.getState().activate();
         return;
       }
-      useMissionStore.getState().deactivate();
       useReleaseNotesTabStore.getState().deactivate();
       if (kind === "browser") {
         clearActiveFile();
@@ -503,10 +460,6 @@ function useChatTabHandlers({
         return;
       }
       const kind = tabKindOf(tabKey);
-      if (kind === "mission") {
-        useMissionStore.getState().close();
-        return;
-      }
       if (kind === "notes") {
         useReleaseNotesTabStore.getState().close();
         return;
@@ -534,8 +487,8 @@ function useChatTabHandlers({
       if (draggedKey === DIFF_TAB_KEY || targetKey === DIFF_TAB_KEY) return;
       const kind = tabKindOf(draggedKey);
       if (kind !== tabKindOf(targetKey)) return;
-      // 任务工作台与版本更新说明是单实例页签，不参与拖拽排序。
-      if (kind === "mission" || kind === "notes") return;
+      // 版本更新说明是单实例页签，不参与拖拽排序。
+      if (kind === "notes") return;
       if (kind === "browser") {
         const draggedId = draggedKey.slice(BROWSER_TAB_PREFIX.length);
         const targetId = targetKey.slice(BROWSER_TAB_PREFIX.length);
@@ -562,7 +515,7 @@ function useChatTabHandlers({
   );
 
   // Close a specific list of tab keys with the unified invariant:
-  // - Close matching singleton tabs (diff, mission, notes)
+  // - Close matching singleton tabs (diff, notes)
   // - Close matching session tabs (unless streaming)
   // - Close matching browser tabs
   // - Close matching clean files; prompt on the first dirty file
@@ -570,7 +523,6 @@ function useChatTabHandlers({
     (keysToClose: string[]) => {
       const keysSet = new Set(keysToClose);
       if (keysSet.has(DIFF_TAB_KEY)) closeDiff();
-      if (keysSet.has(MISSION_WORKBENCH_TAB_KEY)) useMissionStore.getState().close();
       if (keysSet.has(RELEASE_NOTES_TAB_KEY)) useReleaseNotesTabStore.getState().close();
       for (const item of sessionTabItems) {
         if (keysSet.has(item.key) && !item.streaming) {

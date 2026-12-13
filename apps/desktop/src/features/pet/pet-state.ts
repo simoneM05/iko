@@ -1,8 +1,6 @@
 import type { ChatStore } from "@/features/chat/store/types";
 import type { SessionState } from "@/features/chat/store/stream";
 import { sessionKey } from "@/features/chat/store/persistence";
-import type { MissionRun } from "@/features/mission/types";
-import { runStatus } from "@/features/mission/types";
 import type { PetStatus } from "./pet-atlas";
 
 export type PetActivity =
@@ -74,27 +72,6 @@ function runningActivity(sessions: SessionState[]): PetActivity {
   return "thinking";
 }
 
-/** Only active runs drive the pet (same idiom as runtime.ts / CanvasPane).
- * Persisted history — finished, cancelled, or interrupted runs — must not
- * pin the pet on a stale failed/review state forever; an interrupted run
- * converges to cancelled on reload and is not a failure the user caused.
- * Completion feedback is transient by design: when the last working run
- * leaves the active set, PetRuntime shows its short "completed" snapshot. */
-function missionPetStatus(runs: Record<string, MissionRun>): PetStatus | null {
-  for (const run of Object.values(runs)) {
-    if (run.endedAt !== undefined || run.cancelled) continue;
-    if (run.tasks.some((task) => task.status === "failed" || task.status === "cancelled")) {
-      return "failed";
-    }
-    if (run.tasks.some((task) => task.status === "waiting_human")) return "waiting";
-    const status = runStatus(run);
-    if (status === "attention") return "waiting";
-    if (status === "running") return "running";
-    if (status === "waiting") return "waiting";
-  }
-  return null;
-}
-
 function taskIsFailed(status: string): boolean {
   return status === "failed" || status === "cancelled" || status === "interrupted";
 }
@@ -136,7 +113,6 @@ function stateForSession(
 /** Derive one status per active session so the overlay can distinguish them. */
 export function derivePetStates(
   chat: PetChatState,
-  mission: { runs: Record<string, MissionRun> },
 ): PetStateSnapshot[] {
   const metadataByKey = new Map(
     (chat.sessions ?? []).map((meta) => [
@@ -162,22 +138,5 @@ export function derivePetStates(
     if (state) states.push(state);
   }
 
-  const missionStatus = missionPetStatus(mission.runs);
-  if (missionStatus) {
-    states.push({
-      sessionKey: "__mission__",
-      sessionName: null,
-      status: missionStatus,
-      lookDirection: 0,
-      activity:
-        missionStatus === "failed"
-          ? "failed"
-          : missionStatus === "waiting"
-            ? "waiting"
-            : missionStatus === "running"
-              ? "tool"
-              : "completed",
-    });
-  }
   return states;
 }

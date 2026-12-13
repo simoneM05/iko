@@ -354,8 +354,8 @@ pub(crate) struct TurnCore {
     /// 测试构造点没有 db 句柄时为 None——那些路径不产生计划事件。
     pub(crate) db: Option<Arc<crate::db::Db>>,
     /// Launch settings of a chat run eligible for background-follow-up
-    /// parking (`Some` only for chat-sink claude runs). `None` — plugin and
-    /// mission turns, other engines, tests — keeps the old settle behavior:
+    /// parking (`Some` only for chat-sink claude runs). `None` — plugin
+    /// turns, other engines, tests — keeps the old settle behavior:
     /// stdin closes at `done` and the process exits instead of idling.
     pub(crate) followup: Option<FollowupPrefs>,
 }
@@ -2158,7 +2158,7 @@ mod terminal_event_tests {
                 let core = TurnCore {
                     sink: event_sink::EventSink::with_name(
                         collector.clone(),
-                        event_sink::MISSION_AGENT_EVENT_NAME,
+                        "test://event",
                     ),
                     registry: Arc::new(ProcessRegistry::default()),
                     engine_id: engine.into(),
@@ -2372,7 +2372,7 @@ mod terminal_event_tests {
             let collector = Arc::new(Collector::default());
             let sink = event_sink::EventSink::with_name(
                 collector.clone(),
-                event_sink::MISSION_AGENT_EVENT_NAME,
+                "test://event",
             );
             let registry = Arc::new(ProcessRegistry::default());
             let killed = Arc::new(std::sync::atomic::AtomicBool::new(false));

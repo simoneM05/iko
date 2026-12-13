@@ -7,7 +7,6 @@ import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
 import PanelLeft from "lucide-react/dist/esm/icons/panel-left";
 import ScanSearch from "lucide-react/dist/esm/icons/scan-search";
 import Settings from "lucide-react/dist/esm/icons/settings";
-import Workflow from "lucide-react/dist/esm/icons/workflow";
 import {
   WorkspaceBlankContextMenu,
   WorkspaceContextMenu,
@@ -132,11 +131,9 @@ export function SidebarBrandRow({ onOpenSearch }: { onOpenSearch?: () => void })
 export function SidebarPrimaryNav({
   onNewSession,
   onNewBrowser,
-  onOpenMission,
 }: {
   onNewSession?: () => void;
   onNewBrowser?: () => void;
-  onOpenMission?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -144,9 +141,6 @@ export function SidebarPrimaryNav({
       <NavItem icon={MessageSquarePlus} label={t("chat.newSession")} onClick={onNewSession} />
       {onNewBrowser && (
         <NavItem icon={Globe} label={t("chat.newBrowser")} onClick={onNewBrowser} />
-      )}
-      {onOpenMission && (
-        <NavItem icon={Workflow} label={t("mission.title")} onClick={onOpenMission} />
       )}
     </nav>
   );

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { installCryptoRandomUUIDPolyfill, newId, safeRandomUUID } from "./id";
-import { missionId } from "@/features/mission/ids";
 
 describe("id and crypto.randomUUID fallback", () => {
   const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -82,12 +81,5 @@ describe("id and crypto.randomUUID fallback", () => {
   it("newId produces valid UUID", () => {
     const id = newId();
     expect(id).toMatch(UUID_V4_REGEX);
-  });
-
-  it("missionId produces safe formatted id when randomUUID is missing", () => {
-    withMockCrypto({ getRandomValues: (arr: Uint8Array) => arr }, () => {
-      const id = missionId("flow");
-      expect(id).toMatch(/^flow-[0-9a-f]{12}$/i);
-    });
   });
 });

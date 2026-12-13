@@ -38,7 +38,6 @@ export const ChatSidebarFrame = memo(function ChatSidebarFrame({
   onNewSessionInWorkspace,
   onNewSession,
   onNewBrowser,
-  onOpenMission,
   onReorderWorkspaces,
   onDropWorkspaceToSection,
   onCreateGroup,
@@ -71,9 +70,6 @@ export const ChatSidebarFrame = memo(function ChatSidebarFrame({
   onNewSession: () => void;
   /** 新建浏览器 nav entry (desktop only; omitted in web-access mode). */
   onNewBrowser?: () => void;
-  /** 插件入口（原生插件中心中心页签）。 */
-  /** 任务工作台入口（原生中心页签）。 */
-  onOpenMission?: () => void;
   onReorderWorkspaces: (orderedIds: string[]) => void;
   /** Workspace row dropped onto a group / 已归档 / ungrouped container. */
   onDropWorkspaceToSection: (workspaceId: string, targetSectionId: string | null) => void;
@@ -119,7 +115,6 @@ export const ChatSidebarFrame = memo(function ChatSidebarFrame({
         onNewSessionInWorkspace={onNewSessionInWorkspace}
         onNewSession={onNewSession}
         onNewBrowser={onNewBrowser}
-        onOpenMission={onOpenMission}
         onReorderWorkspaces={onReorderWorkspaces}
         onDropWorkspaceToSection={onDropWorkspaceToSection}
         onCreateGroup={onCreateGroup}

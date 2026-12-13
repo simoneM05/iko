@@ -96,7 +96,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("creator_skill", "agents"), ("agent_catalog", "agents"),
     ("usage_stats", "usage"), ("usage_limits", "usage"), ("metrics", "usage"),
     ("web::dispatch", "app"), ("web", "remote"), ("relay", "remote"),
-    ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, mission, cli_lifecycle, fonts, browser, app_info
+    ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, fonts, browser, app_info
 ]
 
 

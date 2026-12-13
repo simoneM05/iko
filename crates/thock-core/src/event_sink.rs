@@ -11,9 +11,6 @@ const FLUSH_BYTES: usize = 64 * 1024;
 
 pub const ENGINE_EVENT_NAME: &str = "engine://event";
 
-/// 任务工作台 agent 节点的事件流名（mission::mission_agent_start）：与
-/// 聊天流隔离，前端 mission runtime 按 run id 路由回对应节点。
-pub const MISSION_AGENT_EVENT_NAME: &str = "mission-agent://event";
 pub const SESSIONS_CHANGED_EVENT: &str = "sessions://changed";
 pub const SCAN_PROGRESS_EVENT: &str = "scan://progress";
 pub const CLI_UPDATE_PROGRESS_EVENT: &str = "cli://update-progress";

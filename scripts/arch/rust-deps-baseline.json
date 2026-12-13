@@ -39,7 +39,7 @@
  "engine-grok -> engine-kimi | apps/desktop/src-tauri/src/engine/grok_acp.rs | engine::kimi_acp::selected_model": 1,
  "engine-grok -> engine-kimi | apps/desktop/src-tauri/src/engine/grok_acp.rs | engine::kimi_acp::usage": 1,
  "engine-host -> agents | apps/desktop/src-tauri/src/engine/reader.rs | slash_commands::record_advertised": 1,
- "engine-host -> app | apps/desktop/src-tauri/src/engine/mod.rs | AppState": 17,
+ "engine-host -> app | apps/desktop/src-tauri/src/engine/mod.rs | AppState": 16,
  "engine-host -> app | apps/desktop/src-tauri/src/engine/models/mod.rs | AppState": 1,
  "engine-kimi -> history | apps/desktop/src-tauri/src/engine/kimi.rs | history::content_text": 1,
  "engine-pi -> agents | apps/desktop/src-tauri/src/engine/pi_family.rs | memory::mcp::BOT_ENV": 2,

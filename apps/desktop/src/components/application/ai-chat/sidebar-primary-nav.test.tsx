@@ -33,16 +33,9 @@ afterEach(async () => {
 });
 
 describe("SidebarPrimaryNav", () => {
-  it("replaces the automation placeholder with the native mission workbench entry", () => {
-    const onOpenMission = vi.fn();
+  it("shows only the real entries, without the automation placeholder", () => {
     act(() => {
-      root.render(
-        <SidebarPrimaryNav
-          onNewSession={() => {}}
-          onNewBrowser={() => {}}
-          onOpenMission={onOpenMission}
-        />,
-      );
+      root.render(<SidebarPrimaryNav onNewSession={() => {}} onNewBrowser={() => {}} />);
     });
 
     const labels = [...container.querySelectorAll("button")].map((button) =>
@@ -50,14 +43,8 @@ describe("SidebarPrimaryNav", () => {
     );
     expect(labels).toContain("新建会话");
     expect(labels).toContain("新建浏览器");
-    expect(labels).toContain("任务工作台");
+    expect(labels).not.toContain("任务工作台");
     expect(container.textContent).not.toContain("自动化");
     expect(container.textContent).not.toContain("即将开放");
-
-    const entry = container.querySelector<HTMLButtonElement>('button[aria-label="任务工作台"]')!;
-    act(() => {
-      entry.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
-    expect(onOpenMission).toHaveBeenCalledTimes(1);
   });
 });
