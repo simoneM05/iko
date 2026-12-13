@@ -46,6 +46,7 @@ thock-engine-api = { path = "crates/thock-engine-api" }
 thock-settings = { path = "crates/thock-settings" }
 thock-engine-agy = { path = "crates/thock-engine-agy" }
 thock-engine-opencode = { path = "crates/thock-engine-opencode" }
+thock-engine-codex = { path = "crates/thock-engine-codex" }
 toml = "0.8"
 toml_edit = "0.22"
 base64 = "0.22"

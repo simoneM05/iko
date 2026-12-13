@@ -5372,6 +5372,7 @@ dependencies = [
  "thock-db",
  "thock-engine-agy",
  "thock-engine-api",
+ "thock-engine-codex",
  "thock-engine-opencode",
  "thock-settings",
  "tokio",
@@ -5448,6 +5449,23 @@ dependencies = [
  "serde_json",
  "thock-core",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-codex"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "rusqlite",
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-db",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "toml 0.8.2",
  "uuid",
 ]
 

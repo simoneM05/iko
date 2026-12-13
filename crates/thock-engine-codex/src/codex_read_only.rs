@@ -2,8 +2,8 @@ use super::{BuiltCommand, SendRequest};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-pub(super) const PERMISSION: &str = "plugin-read-only";
-pub(super) struct StagedHomeGuard(pub Vec<PathBuf>);
+pub const PERMISSION: &str = "plugin-read-only";
+pub struct StagedHomeGuard(pub Vec<PathBuf>);
 
 impl Drop for StagedHomeGuard {
     fn drop(&mut self) {
@@ -43,11 +43,11 @@ const DISABLED_FEATURES: &[&str] = &[
     "standalone_web_search",
 ];
 
-pub(super) fn requested(req: &SendRequest) -> bool {
+pub fn requested(req: &SendRequest) -> bool {
     req.permission.as_deref() == Some(PERMISSION)
 }
 
-pub(super) fn stage(
+pub fn stage(
     req: &SendRequest,
     built: &mut BuiltCommand,
     native_home: &Path,
@@ -148,7 +148,7 @@ pub(super) fn stage(
     result
 }
 
-pub(super) fn validate_version(response: &Value) -> Result<(), String> {
+pub fn validate_version(response: &Value) -> Result<(), String> {
     let version = response
         .get("userAgent")
         .and_then(Value::as_str)
@@ -160,7 +160,7 @@ pub(super) fn validate_version(response: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn validate_config(response: &Value, isolated_home: &Path) -> Result<(), String> {
+pub fn validate_config(response: &Value, isolated_home: &Path) -> Result<(), String> {
     let config = response
         .get("config")
         .ok_or("Missing isolated Codex config")?;
@@ -243,7 +243,7 @@ fn no_exec_policy(config_file: &Path) -> bool {
     })
 }
 
-pub(super) fn validate_thread(response: &Value) -> Result<(), String> {
+pub fn validate_thread(response: &Value) -> Result<(), String> {
     if response.get("approvalPolicy") != Some(&json!("never"))
         || response.pointer("/sandbox/type") != Some(&json!("readOnly"))
         || response.pointer("/sandbox/networkAccess") != Some(&json!(false))
@@ -256,7 +256,7 @@ pub(super) fn validate_thread(response: &Value) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn isolated_home(command: &tokio::process::Command) -> Result<PathBuf, String> {
+pub fn isolated_home(command: &tokio::process::Command) -> Result<PathBuf, String> {
     command
         .as_std()
         .get_envs()

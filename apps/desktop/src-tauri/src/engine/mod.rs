@@ -13,12 +13,12 @@ pub(crate) fn resolve_claude_channel_model(
 ) -> Option<String> {
     claude_channel::resolve_model(selected, Some(provider), env)
 }
-pub mod codex;
+pub use thock_engine_codex::codex;
 pub mod codebuddy;
-mod codex_app;
-mod codex_provider_env;
-mod codex_read_only;
-mod codex_usage;
+use thock_engine_codex::codex_app;
+use thock_engine_codex::codex_provider_env;
+use thock_engine_codex::codex_read_only;
+use thock_engine_codex::codex_usage;
 pub mod dsh;
 mod dsh_images;
 mod dsh_session;
@@ -67,9 +67,9 @@ pub use registry::{ChildEntry, ProcessRegistry};
 // Stdout reader / per-turn streaming plumbing (reader.rs).
 pub use reader::sweep_staging_dirs;
 pub(crate) use reader::{
-    read_line_capped, run_process_reader,
+    run_process_reader,
     spawn_stderr_capture, spawn_stdin_writer,
-    LineRead, RunContext, TurnCore, TurnState, VirtualRunGuard, MAX_LINE_BYTES,
+    RunContext, TurnCore, TurnState, VirtualRunGuard, MAX_LINE_BYTES,
 };
 
 use crate::event_sink;
@@ -1780,8 +1780,16 @@ pub async fn respond_plan_review(
                 review.engine
             ));
         }
+        let host = codex_app::PlanDecisionHost {
+            db: Arc::clone(&state.db),
+            sink: Arc::clone(&state.sink),
+            processes: Arc::clone(&state.processes),
+            plans: plan_review::plan_store(&state.db),
+            engine_bin,
+            max_concurrent_runs: MAX_CONCURRENT_RUNS,
+        };
         if let Err(message) =
-            codex_app::run_plan_decision(&state, &review, decision, feedback.as_deref()).await
+            codex_app::run_plan_decision(&host, &review, decision, feedback.as_deref()).await
         {
             return fail(format!("plan decision was NOT delivered: {message}"));
         }
