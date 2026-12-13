@@ -43,7 +43,7 @@ pub mod pi_family;
 pub mod pi_family_auth;
 mod pi_family_env;
 pub mod plan_review;
-pub mod qoder;
+pub use thock_engine_qoder::qoder;
 pub(crate) use thock_acp::qoder_session;
 mod reader;
 pub(crate) use thock_engine_api::registry;

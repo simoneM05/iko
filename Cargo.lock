@@ -5371,6 +5371,7 @@ dependencies = [
  "thock-core",
  "thock-db",
  "thock-engine-api",
+ "thock-engine-qoder",
  "thock-settings",
  "tokio",
  "tokio-tungstenite 0.26.2",
@@ -5438,6 +5439,15 @@ dependencies = [
  "thock-core",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "thock-engine-qoder"
+version = "0.0.0"
+dependencies = [
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
 ]
 
 [[package]]

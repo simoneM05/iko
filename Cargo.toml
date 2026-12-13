@@ -42,6 +42,7 @@ windows = { version = "0.61", features = [
 thock-core = { path = "crates/thock-core" }
 thock-db = { path = "crates/thock-db" }
 thock-acp = { path = "crates/thock-acp" }
+thock-engine-qoder = { path = "crates/thock-engine-qoder" }
 thock-engine-api = { path = "crates/thock-engine-api" }
 thock-settings = { path = "crates/thock-settings" }
 toml = "0.8"

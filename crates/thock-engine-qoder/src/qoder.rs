@@ -3,7 +3,7 @@
 //! `qodercli --acp` speaks the Agent Client Protocol (JSON-RPC over stdio)
 //! and stays resident across requests, so the engine drives its own
 //! transport ([`Engine::drives_own_transport`]): each send spawns one child
-//! inside [`super::qoder_session::run_acp_turn`], which owns the handshake
+//! inside `thock_acp::qoder_session::run_acp_turn`, which owns the handshake
 //! (spawned in bypass mode → initialize → session/new|resume → set_model?
 //! → set_mode bypassPermissions if not already → session/prompt) and
 //! projects session/update notifications to engine events.
@@ -18,13 +18,13 @@ use super::{BuiltCommand, Engine, SendRequest};
 /// engine id, so `qoder/<id>` and `qoder-cn/<id>` never collide and no
 /// profile-qualified identity is needed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum QoderDistribution {
+pub enum QoderDistribution {
     Global,
     Cn,
 }
 
 impl QoderDistribution {
-    pub(crate) fn engine_id(self) -> &'static str {
+    pub fn engine_id(self) -> &'static str {
         match self {
             Self::Global => "qoder",
             Self::Cn => "qoder-cn",
@@ -33,7 +33,7 @@ impl QoderDistribution {
 
     /// CLI binary behind the engine id (the `qoder` binary is the IDE
     /// launcher and speaks no ACP).
-    pub(crate) fn cli_name(self) -> &'static str {
+    pub fn cli_name(self) -> &'static str {
         match self {
             Self::Global => "qodercli",
             Self::Cn => "qoderclicn",
@@ -42,7 +42,7 @@ impl QoderDistribution {
 
     /// Default config/session home (the CLI's own default; sessions are
     /// scanned from `<home>/projects`).
-    pub(crate) fn default_config_dir_name(self) -> &'static str {
+    pub fn default_config_dir_name(self) -> &'static str {
         match self {
             Self::Global => ".qoder",
             Self::Cn => ".qoder-cn",
@@ -55,7 +55,7 @@ pub struct QoderEngine {
 }
 
 impl QoderEngine {
-    pub(crate) fn new(distribution: QoderDistribution) -> Self {
+    pub fn new(distribution: QoderDistribution) -> Self {
         Self { distribution }
     }
 }

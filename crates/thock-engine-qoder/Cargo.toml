@@ -1,0 +1,16 @@
+[package]
+name = "thock-engine-qoder"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motore Qoder (qodercli e qoderclicn: stesso motore, due distribuzioni; il turno ACP sta in thock-acp)"
+
+[dependencies]
+thock-engine-api = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }
+# is_qoder_ide_launcher_bin (lo usa il trasporto ACP) nei test.
+thock-acp = { workspace = true }
