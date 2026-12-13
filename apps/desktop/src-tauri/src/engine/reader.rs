@@ -23,11 +23,7 @@ use tokio::process::Command;
 use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::sync::Mutex as TokioMutex;
 
-/// Grace between a Stop kill and force-aborting the reader task. A healthy
-/// settle (kill → EOF → wait → terminal event) finishes in milliseconds;
-/// the abort only fires when a killed child still won't die and the reader
-/// would otherwise park on `wait()` forever.
-pub(crate) const READER_SETTLE_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+pub(crate) use super::registry::READER_SETTLE_GRACE;
 /// Silence timeout for draining the stdout pipe after the child exits. The
 /// bytes the CLI wrote before dying are already buffered by the OS, so a
 /// read either completes immediately or never will: a background
@@ -1314,7 +1310,7 @@ fn selection_payload(model: Option<String>, effort: Option<String>) -> Value {
 }
 type ParkedCodeBuddy = (
     super::registry::ChildEntry,
-    tokio::sync::oneshot::Receiver<super::codebuddy::ResumeTurn>,
+    tokio::sync::oneshot::Receiver<super::registry::ResumeTurn>,
     tokio::sync::watch::Sender<()>,
 );
 
@@ -1341,10 +1337,10 @@ fn park_codebuddy(
     }
     let (resume, next) = tokio::sync::oneshot::channel();
     let (exited, exit) = tokio::sync::watch::channel(());
-    super::codebuddy::make_room_for_idle(&mut idle);
+    super::registry::make_room_for_idle(&mut idle);
     idle.insert(
         session_id.to_string(),
-        super::codebuddy::IdleProcess {
+        super::registry::IdleProcess {
             entry: entry.clone(),
             signature,
             resume: Some(resume),
@@ -1603,7 +1599,7 @@ pub(crate) async fn run_process_reader(
                 continue;
             };
             idle_exit = Some(exited);
-            let deadline = tokio::time::sleep(super::codebuddy::IDLE_TIMEOUT);
+            let deadline = tokio::time::sleep(super::registry::IDLE_TIMEOUT);
             tokio::pin!(deadline);
             let next = loop {
                 tokio::select! {

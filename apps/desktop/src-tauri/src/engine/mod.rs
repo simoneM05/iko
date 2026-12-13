@@ -46,7 +46,7 @@ pub mod plan_review;
 pub mod qoder;
 mod qoder_session;
 mod reader;
-mod registry;
+pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
 use thock_core::process::shell_env;
 pub mod wsl_transport;
@@ -1059,7 +1059,7 @@ async fn send_reserved(
             if let Some((resume, mut exited)) = idle {
                 if let (Some(resume), Some(payload)) = (resume, launch.built.stdin_payload.as_ref()) {
                     let (accept, accepted) = tokio::sync::oneshot::channel();
-                    let turn = codebuddy::ResumeTurn {
+                    let turn = registry::ResumeTurn {
                         run_id: run_id.clone(),
                         session_id: session_id.to_string(),
                         // The launch payload starts with the one-time CLI handshake.

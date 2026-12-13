@@ -68,7 +68,7 @@ CORE_SYMS = {"engine": {"hide_console", "kill_process_group", "command_for_binar
              "open_app": {"expand_user_path"}}
 RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"), ("engine::wsl_transport", "core"),
-    ("engine::events", "engine-api"), ("engine::activity", "engine-api"), ("engine::images", "engine-api"), ("engine::plan_review", "engine-api"),
+    ("engine::events", "engine-api"), ("engine::registry", "engine-api"), ("engine::activity", "engine-api"), ("engine::images", "engine-api"), ("engine::plan_review", "engine-api"),
     ("engine::qoder_session", "acp"),
     ("engine::claude", "engine-claude"), ("engine::claude_channel", "engine-claude"), ("engine::codebuddy", "engine-claude"),
     ("engine::codex", "engine-codex"), ("engine::codex_app", "engine-codex"), ("engine::codex_provider_env", "engine-codex"),
@@ -83,7 +83,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("engine::agy", "engine-agy"),
     ("engine::pi_family", "engine-pi"), ("engine::pi_family_auth", "engine-pi"), ("engine::pi_family_env", "engine-pi"), ("engine::omp_daemon", "engine-pi"),
     ("engine::fork", "fork"),
-    ("engine::registry", "engine-host"), ("engine::reader", "engine-host"), ("engine::models", "engine-host"), ("engine", "engine-host"),
+    ("engine::reader", "engine-host"), ("engine::models", "engine-host"), ("engine", "engine-host"),
     ("paths", "core"), ("mcp_inject", "core"), ("event_sink", "core"), ("proxy", "core"), ("process", "core"),
     ("db", "db"),
     ("settings", "settings"), ("config", "settings"), ("provider_files", "settings"), ("provider_models", "settings"),

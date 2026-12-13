@@ -1,7 +1,6 @@
 //! Live engine child-process registry: session/run-id keyed entries,
 //! interrupt routing, and teardown sweeps.
 
-use super::reader::READER_SETTLE_GRACE;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -10,6 +9,52 @@ use tokio::process::Child;
 use tokio::sync::{oneshot, Mutex as TokioMutex};
 
 // ==================== Process registry ====================
+
+/// Grace between a Stop kill and force-aborting the reader task. A healthy
+/// settle (kill → EOF → wait → terminal event) finishes in milliseconds;
+/// the abort only fires when a killed child still won't die and the reader
+/// would otherwise park on `wait()` forever.
+pub const READER_SETTLE_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A CodeBuddy child parked between turns (idle pool, `ProcessRegistry.4`).
+pub struct IdleProcess {
+    pub entry: ChildEntry,
+    pub signature: [u8; 32],
+    pub resume: Option<tokio::sync::oneshot::Sender<ResumeTurn>>,
+    pub exited: tokio::sync::watch::Receiver<()>,
+    pub parked_at: std::time::Instant,
+}
+
+pub struct ResumeTurn {
+    pub run_id: String,
+    pub session_id: String,
+    pub payload: String,
+    pub killed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub reader_abort: std::sync::Arc<std::sync::OnceLock<tokio::task::AbortHandle>>,
+    pub comparison_model: Option<Option<String>>,
+    pub accept: tokio::sync::oneshot::Sender<()>,
+}
+
+pub const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
+/// An idle CLI holds about 370 MB, so only the most recently used few stay parked.
+pub const MAX_IDLE_PROCESSES: usize = 3;
+
+/// Retire the longest-idle parked process when the pool is full. Dropping its
+/// resume sender makes its reader kill the child; entries already being handed
+/// off or retired (resume taken) do not count.
+pub fn make_room_for_idle(pool: &mut std::collections::HashMap<String, IdleProcess>) {
+    if pool.values().filter(|process| process.resume.is_some()).count() < MAX_IDLE_PROCESSES {
+        return;
+    }
+    if let Some(oldest) = pool
+        .values_mut()
+        .filter(|process| process.resume.is_some())
+        .min_by_key(|process| process.parked_at)
+    {
+        oldest.resume.take();
+    }
+}
+
 
 /// Live engine child processes keyed by session key (native session id once
 /// known, otherwise the run id). Drop kills everything synchronously. Clone
@@ -55,7 +100,7 @@ pub struct ChildEntry {
 /// A live process cannot accept new launch flags, so a send whose settings
 /// differ must not be written into it — it falls back to a fresh process.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct FollowupPrefs {
+pub struct FollowupPrefs {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub permission: Option<String>,
@@ -65,7 +110,7 @@ pub(crate) struct FollowupPrefs {
 }
 /// A settled run kept alive for the CLI's self-started follow-up turn.
 #[derive(Debug, Clone)]
-pub(crate) struct AwaitingFollowup {
+pub struct AwaitingFollowup {
     pub run_id: String,
     pub prefs: FollowupPrefs,
 }
@@ -80,17 +125,17 @@ pub struct ProcessRegistry(
     /// Sessions being saved; leases never hold the live-process map across I/O.
     Mutex<HashSet<String>>,
     /// CodeBuddy children between turns, excluded from active-run accounting.
-    pub(crate) Mutex<HashMap<String, super::codebuddy::IdleProcess>>,
-    pub(crate) Mutex<HashMap<String, tokio::sync::mpsc::Sender<ToolPermissionDecision>>>,
+    pub Mutex<HashMap<String, IdleProcess>>,
+    pub Mutex<HashMap<String, tokio::sync::mpsc::Sender<ToolPermissionDecision>>>,
 );
 
-pub(crate) struct ToolPermissionDecision {
-    pub(crate) request_id: String,
-    pub(crate) allow: bool,
-    pub(crate) reply: oneshot::Sender<Result<(), String>>,
+pub struct ToolPermissionDecision {
+    pub request_id: String,
+    pub allow: bool,
+    pub reply: oneshot::Sender<Result<(), String>>,
 }
 
-pub(crate) struct SessionEditGuard<'a> {
+pub struct SessionEditGuard<'a> {
     registry: &'a ProcessRegistry,
     session_id: &'a str,
 }
@@ -104,7 +149,7 @@ impl Drop for SessionEditGuard<'_> {
 /// session alias), so `map.len()` would halve the real concurrency limit.
 /// Reservations (pid 0, pre-spawn) count too — a spawn storm must not slip
 /// past the limit before the children register.
-pub(crate) fn active_run_count(map: &HashMap<String, ChildEntry>) -> usize {
+pub fn active_run_count(map: &HashMap<String, ChildEntry>) -> usize {
     map.values()
         .map(|entry| entry.run_id.as_str())
         .collect::<std::collections::HashSet<_>>()
@@ -115,7 +160,7 @@ pub(crate) fn active_run_count(map: &HashMap<String, ChildEntry>) -> usize {
 /// an evicted child leaks (no key routes an interrupt to it).
 impl ProcessRegistry {
     /// Atomically exclude existing/launching turns and new sends to this session.
-    pub(crate) fn begin_session_edit<'a>(&'a self, session_id: &'a str) -> Result<SessionEditGuard<'a>, String> {
+    pub fn begin_session_edit<'a>(&'a self, session_id: &'a str) -> Result<SessionEditGuard<'a>, String> {
         let map = self.0.lock().map_err(|_| "native session process registry is unavailable".to_string())?;
         if map.contains_key(session_id) {
             return Err("native session cannot be edited while a turn is running or launching".into());
@@ -128,7 +173,7 @@ impl ProcessRegistry {
     }
 
     /// Call under the launch map lock, before inserting the run reservation.
-    pub(crate) fn ensure_session_not_editing(&self, session_id: Option<&str>) -> Result<(), String> {
+    pub fn ensure_session_not_editing(&self, session_id: Option<&str>) -> Result<(), String> {
         let Some(session_id) = session_id else { return Ok(()); };
         let edits = self.3.lock().map_err(|_| "native session edit registry is unavailable".to_string())?;
         if edits.contains(session_id) {
@@ -138,7 +183,7 @@ impl ProcessRegistry {
     }
 
     /// 注册答题命令需要等待的 JSON-RPC 回复，并按运行 id 隔离 app-server 连接。
-    pub(crate) fn register_pending_rpc_reply(
+    pub fn register_pending_rpc_reply(
         &self,
         run_id: &str,
         request_id: &str,
@@ -157,7 +202,7 @@ impl ProcessRegistry {
     }
 
     /// 处理 app-server 读取循环收到的回复。
-    pub(crate) fn resolve_pending_rpc_reply(
+    pub fn resolve_pending_rpc_reply(
         &self,
         run_id: &str,
         request_id: &str,
@@ -175,14 +220,14 @@ impl ProcessRegistry {
     }
 
     /// 移除写入失败或等待超时的答题请求。
-    pub(crate) fn remove_pending_rpc_reply(&self, run_id: &str, request_id: &str) {
+    pub fn remove_pending_rpc_reply(&self, run_id: &str, request_id: &str) {
         if let Ok(mut pending) = self.1.lock() {
             pending.remove(&(run_id.to_string(), request_id.to_string()));
         }
     }
 
     /// app-server 回合在回复前结束时，唤醒仍在等待的答题命令。
-    pub(crate) fn settle_pending_rpc_replies(&self, run_id: &str) {
+    pub fn settle_pending_rpc_replies(&self, run_id: &str) {
         let pending = match self.1.lock() {
             Ok(mut pending) => {
                 let keys: Vec<_> = pending
@@ -204,7 +249,7 @@ impl ProcessRegistry {
     }
 
     /// Clone the entry registered under `key` (run id or session id).
-    pub(crate) fn get(&self, key: &str) -> Option<ChildEntry> {
+    pub fn get(&self, key: &str) -> Option<ChildEntry> {
         self.0.lock().ok().and_then(|map| map.get(key).cloned())
     }
 
@@ -249,7 +294,7 @@ impl ProcessRegistry {
             .collect()
     }
 
-    pub(crate) async fn answer_tool_permission(
+    pub async fn answer_tool_permission(
         &self,
         run_id: &str,
         request_id: String,
@@ -274,7 +319,7 @@ impl ProcessRegistry {
     /// Err when the run is unknown, its stdin is already closed, or the
     /// pipe refuses the write — a swallowed failure would leave the CLI
     /// parked while the caller believes the answer landed.
-    pub(crate) async fn write_line(&self, key: &str, line: String) -> Result<(), String> {
+    pub async fn write_line(&self, key: &str, line: String) -> Result<(), String> {
         let stdin = self
             .get(key)
             .and_then(|entry| entry.stdin)
@@ -295,7 +340,7 @@ impl ProcessRegistry {
 
     /// Close a run's interactive stdin: the CLI treats EOF as the end of the
     /// session and exits once the current turn is done.
-    pub(crate) fn close_stdin(&self, key: &str) {
+    pub fn close_stdin(&self, key: &str) {
         let Some(stdin) = self.get(key).and_then(|entry| entry.stdin) else {
             return;
         };
@@ -309,7 +354,7 @@ impl ProcessRegistry {
     /// `write_line` has to find it. One run is keyed twice (run id + session
     /// alias) and the alias was cloned before the child existed: both copies
     /// get the same handle or answering by session id would miss.
-    pub(crate) fn set_stdin(
+    pub fn set_stdin(
         &self,
         key: &str,
         stdin: Arc<TokioMutex<Option<tokio::process::ChildStdin>>>,
@@ -325,7 +370,7 @@ impl ProcessRegistry {
     }
 
     /// Drain and return the request ids of a run's pending questions.
-    pub(crate) fn take_questions(&self, key: &str) -> Vec<String> {
+    pub fn take_questions(&self, key: &str) -> Vec<String> {
         let Some(entry) = self.get(key) else {
             return Vec::new();
         };
@@ -339,7 +384,7 @@ impl ProcessRegistry {
     /// Drain and return a run's parked plan-review contexts as
     /// (plan_id, revision, context): the native request dies with the run, so
     /// the settle path expires every record still open for approval.
-    pub(crate) fn take_plans(&self, key: &str) -> Vec<(String, i64, Value)> {
+    pub fn take_plans(&self, key: &str) -> Vec<(String, i64, Value)> {
         let Some(entry) = self.get(key) else {
             return Vec::new();
         };
@@ -361,7 +406,7 @@ impl ProcessRegistry {
     /// Record that `run_id` settled its turn but still waits for the CLI's
     /// follow-up turn on `session_id`, snapshotting its launch settings so a
     /// later send can tell whether the live process still matches them.
-    pub(crate) fn set_awaiting_followup(
+    pub fn set_awaiting_followup(
         &self,
         session_id: &str,
         run_id: &str,
@@ -389,7 +434,7 @@ impl ProcessRegistry {
     }
 
     /// The run no longer waits (follow-up arrived, run settled or exited).
-    pub(crate) fn clear_awaiting_followup(&self, run_id: &str) {
+    pub fn clear_awaiting_followup(&self, run_id: &str) {
         if let Ok(mut map) = self.2.lock() {
             map.retain(|_, waiting| waiting.run_id != run_id);
         }
@@ -399,11 +444,11 @@ impl ProcessRegistry {
     /// caller either writes the new prompt into that live process or — when
     /// its settings no longer match or it is unwritable — kills it and falls
     /// back to a fresh `--resume` launch, which must not race the idle one.
-    pub(crate) fn take_awaiting_followup(&self, session_id: &str) -> Option<AwaitingFollowup> {
+    pub fn take_awaiting_followup(&self, session_id: &str) -> Option<AwaitingFollowup> {
         self.2.lock().ok().and_then(|mut map| map.remove(session_id))
     }
 
-    pub(crate) fn close_idle_codebuddy(&self, session_id: &str) {
+    pub fn close_idle_codebuddy(&self, session_id: &str) {
         let Ok(active) = self.0.lock() else { return };
         if active.contains_key(session_id) {
             return;
@@ -415,7 +460,7 @@ impl ProcessRegistry {
         }
     }
 
-    pub(crate) async fn retire_codebuddy(&self, session_id: &str) -> Result<(), String> {
+    pub async fn retire_codebuddy(&self, session_id: &str) -> Result<(), String> {
         let exited = self.4.lock().ok().and_then(|mut pool| {
             let parked = pool.get_mut(session_id)?;
             parked.resume.take();
@@ -432,7 +477,7 @@ impl ProcessRegistry {
 
     /// Move a parked child into the reserved run while both maps are locked.
     /// Shutdown and interrupt can always find the child in one of the maps.
-    pub(crate) fn activate_codebuddy(&self, run_id: &str, session_id: &str, child: &ChildEntry) -> bool {
+    pub fn activate_codebuddy(&self, run_id: &str, session_id: &str, child: &ChildEntry) -> bool {
         let mut active = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let mut idle = self.4.lock().unwrap_or_else(|e| e.into_inner());
         let Some(reserved) = active.get(run_id).cloned() else {
@@ -456,7 +501,7 @@ impl ProcessRegistry {
         true
     }
 
-    pub(crate) fn insert(&self, key: String, entry: ChildEntry) {
+    pub fn insert(&self, key: String, entry: ChildEntry) {
         if let Ok(mut map) = self.0.lock() {
             for reserved in map.values_mut().filter(|reserved| reserved.pid == 0 && reserved.run_id == entry.run_id) {
                 *reserved = entry.clone();
@@ -474,7 +519,7 @@ impl ProcessRegistry {
     /// replacing an unrelated concurrent run. A resumed session is keyed
     /// here at spawn: its id is preassigned, so the engine's own session
     /// announcement equals it and never triggers a rekey.
-    pub(crate) fn insert_alias(&self, key: String, entry: ChildEntry) {
+    pub fn insert_alias(&self, key: String, entry: ChildEntry) {
         if let Ok(mut map) = self.0.lock() {
             if !map.contains_key(&key) {
                 map.insert(key, entry);
@@ -489,7 +534,7 @@ impl ProcessRegistry {
     /// Stop, the by-run-id lookup found nothing, and the CLI kept streaming.
     /// `kill` de-duplicates by pid: hitting both keys kills the tree once.
     /// A colliding target key belongs to another live run — never overwrite.
-    pub(crate) fn rekey(&self, from: &str, to: String) {
+    pub fn rekey(&self, from: &str, to: String) {
         if from == to {
             return;
         }
@@ -505,7 +550,7 @@ impl ProcessRegistry {
 
     /// Drop a failed launch's reservation and its preassigned session aliases.
     /// Registered real/virtual runs must remain interruptible.
-    pub(crate) fn remove_reservation(&self, key: &str) {
+    pub fn remove_reservation(&self, key: &str) {
         if let Ok(mut map) = self.0.lock() {
             let reserved = map
                 .get(key)
@@ -520,7 +565,7 @@ impl ProcessRegistry {
     /// Remove only if the entry is still the same child (pid match): a run
     /// that lost its session key to nothing must not evict another run's
     /// entry that now lives under that key.
-    pub(crate) fn remove_if_pid(&self, key: &str, pid: u32) {
+    pub fn remove_if_pid(&self, key: &str, pid: u32) {
         if let Ok(mut map) = self.0.lock() {
             if map.get(key).map(|entry| entry.pid) == Some(pid) {
                 map.remove(key);
@@ -533,7 +578,7 @@ impl ProcessRegistry {
     /// owned by this run here. Run id AND pid must both match — a client
     /// retry that reused the run id, or an OS-recycled pid, must not evict
     /// the live successor.
-    pub(crate) fn remove_run_if_pid(&self, run_id: &str, pid: u32) {
+    pub fn remove_run_if_pid(&self, run_id: &str, pid: u32) {
         if let Ok(mut map) = self.0.lock() {
             map.retain(|_, entry| entry.run_id != run_id || entry.pid != pid);
         }
@@ -717,12 +762,12 @@ impl Drop for ProcessRegistry {
     }
 }
 
-pub(crate) use thock_core::process::kill_process_group;
+pub use thock_core::process::kill_process_group;
 
 /// Synthetic registry identity for virtual (host-stream) runs: they own no
 /// process, but the registry's dedup/remove paths are pid-keyed, so each run
 /// gets a unique token well above any real pid. Never passed to an OS call.
-pub(crate) fn next_virtual_pid() -> u32 {
+pub fn next_virtual_pid() -> u32 {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX / 2);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
@@ -944,7 +989,7 @@ mod registry_tests {
         let (_, exited) = tokio::sync::watch::channel(());
         registry.4.lock().unwrap().insert(
             "session".into(),
-            super::super::codebuddy::IdleProcess {
+            super::IdleProcess {
                 entry: parked,
                 signature: [0; 32],
                 resume: None,
@@ -978,7 +1023,7 @@ mod registry_tests {
         let (_, exited) = tokio::sync::watch::channel(());
         registry.4.lock().unwrap().insert(
             "session".into(),
-            super::super::codebuddy::IdleProcess {
+            super::IdleProcess {
                 entry: stub_entry("parked", 1),
                 signature: [0; 32],
                 resume: Some(resume),
@@ -996,7 +1041,7 @@ mod registry_tests {
 
     #[test]
     fn full_codebuddy_idle_pool_retires_only_the_longest_idle_process() {
-        use super::super::codebuddy::{make_room_for_idle, IdleProcess, MAX_IDLE_PROCESSES};
+        
         let start = std::time::Instant::now();
         let mut receivers = Vec::new();
         let mut pool = HashMap::new();

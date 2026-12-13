@@ -443,44 +443,6 @@ impl Engine for CodeBuddyEngine {
     }
 }
 
-pub(crate) struct IdleProcess {
-    pub entry: super::registry::ChildEntry,
-    pub signature: [u8; 32],
-    pub resume: Option<tokio::sync::oneshot::Sender<ResumeTurn>>,
-    pub exited: tokio::sync::watch::Receiver<()>,
-    pub parked_at: std::time::Instant,
-}
-
-pub(crate) struct ResumeTurn {
-    pub run_id: String,
-    pub session_id: String,
-    pub payload: String,
-    pub killed: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    pub reader_abort: std::sync::Arc<std::sync::OnceLock<tokio::task::AbortHandle>>,
-    pub comparison_model: Option<Option<String>>,
-    pub accept: tokio::sync::oneshot::Sender<()>,
-}
-
-pub(crate) const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
-/// An idle CLI holds about 370 MB, so only the most recently used few stay parked.
-pub(crate) const MAX_IDLE_PROCESSES: usize = 3;
-
-/// Retire the longest-idle parked process when the pool is full. Dropping its
-/// resume sender makes its reader kill the child; entries already being handed
-/// off or retired (resume taken) do not count.
-pub(crate) fn make_room_for_idle(pool: &mut std::collections::HashMap<String, IdleProcess>) {
-    if pool.values().filter(|process| process.resume.is_some()).count() < MAX_IDLE_PROCESSES {
-        return;
-    }
-    if let Some(oldest) = pool
-        .values_mut()
-        .filter(|process| process.resume.is_some())
-        .min_by_key(|process| process.parked_at)
-    {
-        oldest.resume.take();
-    }
-}
-
 fn read_signature_config(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
     use std::io::{Error, ErrorKind, Read};
 
