@@ -16,6 +16,7 @@
  */
 import { useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
+import i18n from "@thock/i18n";
 import { mcpApi } from "./api";
 import {
   confirmWorkspaceProbe,
@@ -86,7 +87,7 @@ export const useMcpProbeStore = create<McpProbeStore>((set, get) => {
       // 边界校验：缺字段的响应不能当成「已连接」写进状态，否则一条坏响应
       // 就会把整个列表画崩（数量展示依赖 `toolCount`，缺了会显示成 NaN）。
       if (!result || typeof result.status !== "string" || typeof result.toolCount !== "number") {
-        throw new Error("MCP 检测返回了无法识别的结果");
+        throw new Error(i18n.t("mcp.probe.invalidResult"));
       }
       set((state) => ({
         results: {

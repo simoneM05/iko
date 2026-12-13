@@ -110,7 +110,7 @@ describe("probe store", () => {
     await useMcpProbeStore.getState().probe(entry(), null);
     const state = useMcpProbeStore.getState();
     expect(state.results[entry().id]).toBeUndefined();
-    expect(state.error).toContain("无法识别");
+    expect(state.error).toContain("could not be read");
   });
 
   it("runs checks in parallel up to the cap, then reuses fresh results", async () => {

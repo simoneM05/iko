@@ -1393,7 +1393,7 @@ export function createSessionActions(
         try {
           await get().selectSession(plan.sourceEngine, plan.targetSessionId, branchWorkspace);
         } catch (error) {
-          console.error("[fork] 分支已创建，但读取历史失败", error);
+          console.error("[fork] conversation forked, but reading its history failed", error);
         }
       } finally {
         // 失败也要清，否则入口会永远停在"进行中"。

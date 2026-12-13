@@ -17,25 +17,6 @@ import { BotConceptDiagram } from "./bot-concept-diagram";
 import { PLANNED_TAB_COPY, type PlannedTabId } from "./bot-concept-model";
 import { UsageBar } from "./usage-bar";
 
-/** Structured skeleton offered for an empty SOUL / AGENTS field. */
-const SOUL_TEMPLATE = `你是「{name}」。
-
-- 说话像……（语气）
-- 不确定时直接说「这块我没把握」，并给出判断依据
-- 从不用行话，出现专业词就顺手解释一句`;
-
-const AGENTS_TEMPLATE = `# 职责
--
-
-# 流程
-1.
-
-# 输出格式
--
-
-# 不做什么
-- 不编造 API 或版本号`;
-
 function charCount(text: string): number {
   return [...text].length;
 }
@@ -55,6 +36,9 @@ export function ProseSection({
   onChange: (patch: { soul?: string; instructions?: string }) => void;
 }) {
   const { t } = useTranslation();
+  /** Structured skeleton offered for an empty SOUL / AGENTS field. */
+  const template = (field: typeof kind) =>
+    t(field === "soul" ? "settings.botSoulTemplate" : "settings.botAgentsTemplate");
   const value = kind === "soul" ? bot.soul : bot.instructions;
   const other = kind === "soul" ? bot.instructions : bot.soul;
   const duplicates = useMemo(() => duplicateProseLines(bot), [bot]);
@@ -110,11 +94,8 @@ export function ProseSection({
           onClick={() =>
             onChange({
               [kind]: value?.trim()
-                ? `${value}\n\n${kind === "soul" ? SOUL_TEMPLATE : AGENTS_TEMPLATE}`
-                : (kind === "soul" ? SOUL_TEMPLATE : AGENTS_TEMPLATE).replace(
-                    "{name}",
-                    bot.name,
-                  ),
+                ? `${value}\n\n${template(kind)}`
+                : template(kind).replace("{name}", bot.name),
             })
           }
         >

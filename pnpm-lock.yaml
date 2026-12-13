@@ -521,6 +521,9 @@ importers:
 
   packages/mcp:
     dependencies:
+      '@thock/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@thock/ipc':
         specifier: workspace:*
         version: link:../ipc

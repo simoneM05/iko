@@ -59,15 +59,15 @@ export function reviewTranscript(messages: Message[]): string {
     // JSON 解析可能直接失败。
     const clipped =
       text.length > MESSAGE_CHARS
-        ? `${[...text].slice(0, MESSAGE_CHARS).join("")}……`
+        ? `${[...text].slice(0, MESSAGE_CHARS).join("")}…`
         : text;
-    lines.push(`${message.role === "user" ? "用户" : "助手"}：${clipped}`);
+    lines.push(`${message.role === "user" ? "User" : "Assistant"}: ${clipped}`);
   }
   const joined = lines.join("\n\n");
   if (joined.length <= TRANSCRIPT_CHARS) return joined;
   // 按字符裁（emoji / 中文不会被劈开）：复盘看的是刚结束的会话，保留尾部。
   const chars = [...joined];
-  return `……（更早的对话已省略）\n${chars.slice(chars.length - TRANSCRIPT_CHARS).join("")}`;
+  return `…(earlier messages omitted)\n${chars.slice(chars.length - TRANSCRIPT_CHARS).join("")}`;
 }
 
 /** 会话 key → 自上次复盘以来的轮次。内存态：重启后重新计数，不影响正确性

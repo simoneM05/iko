@@ -449,9 +449,9 @@ export async function notifyTurnComplete(
   cardNotices.delete(key);
   if (awaitsUser && cardNotice && (await cardNotice)) return;
   await postSessionNotice(key, "onCompletion", () => {
-    const fallback = i18n.t("chat.notifyTurnCompleteBodyFallback", "AI 已完成回复，请查看");
+    const fallback = i18n.t("chat.notifyTurnCompleteBodyFallback");
     return {
-      event: i18n.t("chat.notifyTurnCompleteTitle", "对话已完成"),
+      event: i18n.t("chat.notifyTurnCompleteTitle"),
       // A summary that is only a code block cleans to "" — fall back to the
       // generic body instead of posting an empty toast.
       body: formatNotificationBody(summary?.trim() || fallback, 160, fallback),
@@ -466,9 +466,9 @@ export async function notifyTurnComplete(
  */
 export async function notifyInterrupted(key: string, reason?: string): Promise<void> {
   await postSessionNotice(key, "onInterrupted", () => {
-    const fallback = i18n.t("chat.notifyInterruptedBody", "API 连接或响应异常中断");
+    const fallback = i18n.t("chat.notifyInterruptedBody");
     return {
-      event: i18n.t("chat.notifyInterruptedTitle", "会话已中断"),
+      event: i18n.t("chat.notifyInterruptedTitle"),
       body: formatNotificationBody(reason?.trim() || fallback, 160, fallback),
       tag: `interrupted-${key}`,
     };
@@ -480,9 +480,9 @@ export async function notifyInterrupted(key: string, reason?: string): Promise<v
  */
 export async function notifyTurnError(key: string, errorText?: string): Promise<void> {
   await postSessionNotice(key, "onError", () => {
-    const fallback = i18n.t("chat.notifyErrorBodyFallback", "对话执行遇到错误，请查看详情");
+    const fallback = i18n.t("chat.notifyErrorBodyFallback");
     return {
-      event: i18n.t("chat.notifyErrorTitle", "对话异常"),
+      event: i18n.t("chat.notifyErrorTitle"),
       body: formatNotificationBody(errorText?.trim() || fallback, 160, fallback),
       tag: `error-${key}`,
     };
@@ -494,7 +494,7 @@ export async function notifyTurnError(key: string, errorText?: string): Promise<
  */
 export function notifyQuestion(key: string, questionText: string): Promise<void> {
   return trackCardNotice(key, postSessionNotice(key, "onQuestion", () => ({
-    event: i18n.t("chat.notifyQuestionTitle", "需要你的回复"),
+    event: i18n.t("chat.notifyQuestionTitle"),
     body: formatNotificationBody(questionText, 160),
     tag: `question-${key}`,
   })));
@@ -505,9 +505,9 @@ export function notifyQuestion(key: string, questionText: string): Promise<void>
  */
 export function notifyPlanReview(key: string, planTitle?: string): Promise<void> {
   return trackCardNotice(key, postSessionNotice(key, "onQuestion", () => {
-    const fallback = i18n.t("chat.notifyPlanReviewBodyFallback", "模型提交了新计划等待审批");
+    const fallback = i18n.t("chat.notifyPlanReviewBodyFallback");
     return {
-      event: i18n.t("chat.notifyPlanReviewTitle", "计划待审批"),
+      event: i18n.t("chat.notifyPlanReviewTitle"),
       body: formatNotificationBody(planTitle || fallback, 160, fallback),
       tag: `plan-review-${key}`,
     };
@@ -525,12 +525,12 @@ export function notifyPermissionRequest(
   detail = "",
 ): Promise<void> {
   return trackCardNotice(key, postSessionNotice(key, "onQuestion", () => {
-    const fallback = i18n.t("chat.notifyPermissionBodyFallback", "AI 请求了一项尚未授权的操作");
+    const fallback = i18n.t("chat.notifyPermissionBodyFallback");
     const text = path
-      ? i18n.t("chat.notifyPermissionBody", "请求访问目录 {{path}}", { path })
+      ? i18n.t("chat.notifyPermissionBody", { path })
       : detail.trim() || fallback;
     return {
-      event: i18n.t("chat.notifyPermissionTitle", "请求访问权限"),
+      event: i18n.t("chat.notifyPermissionTitle"),
       body: formatNotificationBody(text, 160, fallback),
       tag: `permission-${key}`,
     };

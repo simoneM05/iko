@@ -45,6 +45,9 @@ export const it: Messages = {
     delete: "Elimina",
     cancel: "Annulla",
     close: "Chiudi",
+    minimize: "Riduci a icona",
+    maximize: "Ingrandisci",
+    restore: "Ripristina",
     search: "Cerca",
     loading: "Caricamento…",
     error: "Errore",
@@ -640,6 +643,10 @@ export const it: Messages = {
     botProseDuplicate:
       "{{count}} riga/righe compaiono anche nell'altra pagina — il modello le legge due volte; tieni ogni affermazione in un solo posto",
     botInsertTemplate: "Inserisci modello",
+    botSoulTemplate:
+      "Sei «{name}».\n\n- Parla come… (tono)\n- Quando non è sicuro lo dice chiaramente («Su questo non sono sicuro») e spiega perché\n- Non usa gergo; se compare un termine tecnico lo spiega al volo",
+    botAgentsTemplate:
+      "# Compiti\n-\n\n# Procedura\n1.\n\n# Formato di output\n-\n\n# Cosa non fare\n- Inventare API o numeri di versione",
     botAvatarColor: "Colore",
     botAvatarColorCustom: "Colore personalizzato",
     botAvatarImageHint:
@@ -2526,6 +2533,7 @@ export const it: Messages = {
       manage: "Gestisci nelle impostazioni",
     },
     probe: {
+      invalidResult: "La verifica MCP ha restituito un risultato illeggibile",
       check: "Verifica {{name}}",
       checkAll: "Verifica tutti",
       hint: "Una verifica avvia il server stdio dalla tua configurazione (npx potrebbe scaricare pacchetti) o si connette all'URL remoto ed esegue un handshake, poi termina il processo. Indica solo che questa app riesce a connettersi in questo momento. Aprendo la pagina vengono verificati i server della tua configurazione e riutilizzati i risultati di meno di 3 minuti fa; «Verifica tutti» forza una nuova esecuzione. I server configurati nel progetto non vengono mai verificati automaticamente e una verifica manuale elenca prima cosa verrà eseguito.",

@@ -43,6 +43,9 @@ export const en = {
     delete: "Delete",
     cancel: "Cancel",
     close: "Close",
+    minimize: "Minimize",
+    maximize: "Maximize",
+    restore: "Restore",
     search: "Search",
     loading: "Loading…",
     error: "Error",
@@ -638,6 +641,10 @@ export const en = {
     botProseDuplicate:
       "{{count}} line(s) also appear on the other page — the model reads them twice; keep each statement in one place",
     botInsertTemplate: "Insert template",
+    botSoulTemplate:
+      "You are \"{name}\".\n\n- Speaks like… (tone)\n- When unsure, says plainly \"I'm not sure about this\" and explains why\n- Never uses jargon; explains any technical term in passing",
+    botAgentsTemplate:
+      "# Responsibilities\n-\n\n# Process\n1.\n\n# Output format\n-\n\n# Never\n- Make up APIs or version numbers",
     botAvatarColor: "Colour",
     botAvatarColorCustom: "Custom colour",
     botAvatarImageHint:
@@ -2524,6 +2531,7 @@ export const en = {
       manage: "Manage in settings",
     },
     probe: {
+      invalidResult: "The MCP check returned a result that could not be read",
       check: "Check {{name}}",
       checkAll: "Check all",
       hint: "A check starts the stdio server from your config (npx may download packages) or connects to the remote URL and performs a handshake, then ends the process. It only means this app can connect right now. Opening the page checks the servers in your own config and reuses results younger than 3 minutes; \"Check all\" forces a fresh run. Servers configured inside the workspace are never checked automatically, and a manual check lists what will run first.",

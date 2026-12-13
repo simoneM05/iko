@@ -134,29 +134,29 @@ export interface AssembleInput {
  *  heading comes from the block title, so the constant must not carry one of
  *  its own — a duplicated `# 记忆使用说明` is a real tell that the model is
  *  being handed two competing instructions. */
-export const MEMORY_GUIDE = `你有持久记忆，下次对话还能看到。用 \`memory\` 工具管理记忆。
-注意：只说"我记住了"不会保存任何东西，必须真正调用工具。
+export const MEMORY_GUIDE = `You have persistent memory that you will see again in later conversations. Manage it with the \`memory\` tool.
+Note: saying "I'll remember that" saves nothing; you must actually call the tool.
 
-## 应该主动保存（不用等用户要求）
-- 用户表达了偏好或习惯 → target=user
-- 用户纠正了你（"不对，应该……"）→ 把正确做法存到 target=memory
-- 你踩了坑并找到了解决办法（报错原因 + 修复方法）→ target=memory
-- 项目或环境的固定事实：路径、技术栈、命令、约定 → target=memory
-- 完成了重要工作（日期 + 做了什么）→ target=memory
-- 用户明确说"记住……"→ 马上保存
+## Save proactively (without waiting to be asked)
+- The user states a preference or habit → target=user
+- The user corrects you ("no, it should be…") → save the right way to target=memory
+- You hit a pitfall and found the fix (cause of the error + how to fix it) → target=memory
+- Stable facts about the project or environment: paths, tech stack, commands, conventions → target=memory
+- You finished important work (date + what was done) → target=memory
+- The user explicitly says "remember…" → save it right away
 
-## 不要保存
-- 琐碎、模糊的信息（例如"用户问了 Python"）
-- 上网就能查到的公共知识
-- 大段代码、日志、表格
-- 只跟这次会话有关的临时信息
-- 已经写在"人格"或"工作规则"里的内容
-- 任何密钥、密码、token
+## Do not save
+- Trivial or vague information (e.g. "the user asked about Python")
+- Public knowledge you can look up online
+- Large blocks of code, logs or tables
+- Temporary information that only matters for this session
+- Anything already written in "Personality" or "Working rules"
+- Any key, password or token
 
-## 写法
-- 每条信息密度要高，写清具体路径、命令、原因
-- 用量超过 80% 时，先合并相近的条目再新增
-- 发现旧条目过时了，用 replace 或 remove 更新`;
+## How to write entries
+- Keep every entry dense: spell out concrete paths, commands and reasons
+- Above 80% usage, merge similar entries before adding new ones
+- When an old entry is outdated, update it with replace or remove`;
 
 function countChars(text: string): number {
   return [...text].length;
@@ -176,9 +176,9 @@ function firstLine(text: string): string {
  * what the model reads to know who it is. Only non-empty parts are listed.
  */
 export function identityText(bot: Pick<BotConfig, "name" | "title" | "description">): string {
-  const lines = [`你是「${bot.name}」。`];
-  if (bot.title?.trim()) lines.push(`头衔：${bot.title.trim()}`);
-  if (bot.description?.trim()) lines.push(`简介：${bot.description.trim()}`);
+  const lines = [`You are "${bot.name}".`];
+  if (bot.title?.trim()) lines.push(`Title: ${bot.title.trim()}`);
+  if (bot.description?.trim()) lines.push(`About: ${bot.description.trim()}`);
   return lines.join("\n");
 }
 
@@ -191,7 +191,7 @@ export function skillsIndexText(skills: SkillIndexEntry[]): { text: string; trun
   let used = 0;
   let truncated = 0;
   for (const [index, skill] of skills.entries()) {
-    const line = `- ${skill.name}：${skill.description}`;
+    const line = `- ${skill.name}: ${skill.description}`;
     const cost = countChars(line) + 1;
     if (used + cost > SKILL_INDEX_LIMIT) {
       truncated = skills.length - index;
@@ -201,7 +201,7 @@ export function skillsIndexText(skills: SkillIndexEntry[]): { text: string; trun
     used += cost;
   }
   if (truncated > 0) {
-    lines.push(`- 还有 ${truncated} 个 skill 可以用 skill_list 查看`);
+    lines.push(`- ${truncated} more skills are available through skill_list`);
   }
   return { text: lines.join("\n"), truncated };
 }
@@ -209,7 +209,7 @@ export function skillsIndexText(skills: SkillIndexEntry[]): { text: string; trun
 function collaboratorsText(collaborators: CollaboratorEntry[]): string {
   return collaborators
     .filter((c) => c.slug.trim())
-    .map((c) => (c.description.trim() ? `- @${c.slug}：${c.description.trim()}` : `- @${c.slug}`))
+    .map((c) => (c.description.trim() ? `- @${c.slug}: ${c.description.trim()}` : `- @${c.slug}`))
     .join("\n");
 }
 
@@ -237,26 +237,26 @@ export function assembleBotPrompt(input: AssembleInput): AssembledPrompt {
   }> = [
     {
       id: "identity",
-      title: "你的身份",
+      title: "Your identity",
       body: identityText(bot),
     },
-    { id: "soul", title: "你的人格", body: (bot.soul ?? "").trim() },
-    { id: "instructions", title: "工作规则", body: (bot.instructions ?? "").trim() },
-    { id: "user", title: "关于用户 (USER)", body: (input.user ?? "").trim(), limit: USER_LIMIT },
+    { id: "soul", title: "Your personality", body: (bot.soul ?? "").trim() },
+    { id: "instructions", title: "Working rules", body: (bot.instructions ?? "").trim() },
+    { id: "user", title: "About the user (USER)", body: (input.user ?? "").trim(), limit: USER_LIMIT },
     {
       id: "memory",
-      title: "你的笔记 (MEMORY)",
+      title: "Your notes (MEMORY)",
       body: (input.memory ?? "").trim(),
       limit: bot.memory.memoryCharLimit,
     },
-    { id: "skills", title: "可用 Skills", body: skills.text, limit: SKILL_INDEX_LIMIT },
+    { id: "skills", title: "Available skills", body: skills.text, limit: SKILL_INDEX_LIMIT },
     {
       id: "memoryGuide",
-      title: "记忆使用说明",
+      title: "How to use memory",
       body: memoryOn && memoryAvailable ? MEMORY_GUIDE : "",
       planned: memoryOn && !memoryAvailable ? (input.memoryPhase ?? 2) : undefined,
     },
-    { id: "collaborators", title: "协作者", body: collaborators },
+    { id: "collaborators", title: "Collaborators", body: collaborators },
   ];
 
   const blocks: PromptBlock[] = drafts.map((draft) => ({
@@ -273,12 +273,12 @@ export function assembleBotPrompt(input: AssembleInput): AssembledPrompt {
   const head = [
     {
       id: "app" as const,
-      title: input.appPromptLabel ?? "应用基础系统提示",
+      title: input.appPromptLabel ?? "App base system prompt",
       text: "",
       chars: input.appPromptChars ?? 0,
       omitted: false,
       external: true,
-      preview: "由当前引擎提供，不由 Bot 配置生成",
+      preview: "Provided by the current engine, not generated from the bot settings",
     },
     ...blocks,
   ];

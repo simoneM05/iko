@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isWeb } from "@thock/ipc/platform";
 
@@ -10,6 +11,7 @@ import { cx } from "@thock/ui/utils/cx";
  * 按钮本身会被各标题栏条的拖拽判定排除（button 不在拖拽区）。
  */
 export function WindowControls({ className }: { className?: string }) {
+  const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -49,8 +51,8 @@ export function WindowControls({ className }: { className?: string }) {
     >
       <button
         type="button"
-        aria-label="关闭"
-        title="关闭"
+        aria-label={t("common.close")}
+        title={t("common.close")}
         onClick={() => void getCurrentWindow().close()}
         className={cx(buttonClass, "bg-[#ff5f57]")}
       >
@@ -58,8 +60,8 @@ export function WindowControls({ className }: { className?: string }) {
       </button>
       <button
         type="button"
-        aria-label="最小化"
-        title="最小化"
+        aria-label={t("common.minimize")}
+        title={t("common.minimize")}
         onClick={() => void getCurrentWindow().minimize()}
         className={cx(buttonClass, "bg-[#febc2e]")}
       >
@@ -67,8 +69,8 @@ export function WindowControls({ className }: { className?: string }) {
       </button>
       <button
         type="button"
-        aria-label={maximized ? "还原" : "最大化"}
-        title={maximized ? "还原" : "最大化"}
+        aria-label={maximized ? t("common.restore") : t("common.maximize")}
+        title={maximized ? t("common.restore") : t("common.maximize")}
         onClick={() => void getCurrentWindow().toggleMaximize()}
         className={cx(buttonClass, "bg-[#28c840]")}
       >

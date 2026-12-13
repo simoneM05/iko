@@ -368,13 +368,13 @@ describe("BotsPane", () => {
       toggle?.click();
     });
     await act(async () => {});
-    expect(text()).toContain("# 你的人格");
+    expect(text()).toContain("# Your personality");
     expect(text()).toContain("Working rules");
     // 工作规则 is blank for this bot: it must say so, not fake a block.
     expect(text()).toContain("Omitted · empty");
-    expect(text()).toContain("# 可用 Skills");
+    expect(text()).toContain("# Available skills");
     // 记忆开着，且记忆工具已上线：使用说明就是会注入的正文，不是「即将支持」。
-    expect(text()).toContain("# 记忆使用说明");
+    expect(text()).toContain("# How to use memory");
     expect(text()).not.toContain("阶段");
   });
 

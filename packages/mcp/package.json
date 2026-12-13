@@ -21,6 +21,7 @@
     "./features/mcp/useMcpInventory": "./src/features/mcp/useMcpInventory.ts"
   },
   "dependencies": {
+    "@thock/i18n": "workspace:*",
     "@thock/ipc": "workspace:*",
     "@thock/ui": "workspace:*",
     "@thock/workbench": "workspace:*",

@@ -383,8 +383,8 @@ function AutoCompactControls({
   };
 
   const toggleLabel = settings.enabled
-    ? text.autoCompactDisable ?? "关闭自动压缩"
-    : text.autoCompactEnable ?? "开启自动压缩";
+    ? text.autoCompactDisable ?? "Turn off auto-compact"
+    : text.autoCompactEnable ?? "Turn on auto-compact";
   // No session to bind to: the controls stay visible (the row keeps its shape
   // from the first launch) but cannot be edited until a chat exists.
   const disabled = settings.disabled === true;
@@ -406,7 +406,7 @@ function AutoCompactControls({
           inputMode="numeric"
           disabled={disabled}
           data-testid="auto-compact-threshold"
-          aria-label={text.autoCompactThreshold ?? "自动压缩阈值"}
+          aria-label={text.autoCompactThreshold ?? "Auto-compact threshold"}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={(event) => commitThreshold(event.currentTarget.value)}
@@ -492,8 +492,8 @@ function ContextActions({
             busy={compacting}
             onClick={onCompact}
             tooltip={text.compactContextTooltip ?? text.compactContext}
-            label={text.compactContext ?? "压缩"}
-            busyLabel={text.compacting ?? "压缩中…"}
+            label={text.compactContext ?? "Compact"}
+            busyLabel={text.compacting ?? "Compacting…"}
             icon={Minimize2}
             busyIconClassName="animate-pulse"
           />
@@ -506,8 +506,8 @@ function ContextActions({
             busy={refreshing}
             onClick={onRefresh}
             tooltip={text.refreshUsageTooltip ?? text.refreshUsage}
-            label={text.refreshUsage ?? "刷新"}
-            busyLabel={text.refreshing ?? "刷新中…"}
+            label={text.refreshUsage ?? "Refresh"}
+            busyLabel={text.refreshing ?? "Refreshing…"}
             icon={RefreshCw}
             feedback={refreshFeedback}
           />

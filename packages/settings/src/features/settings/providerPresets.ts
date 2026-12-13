@@ -183,7 +183,7 @@ export const PRESETS: Partial<Record<EngineId, ProviderPreset[]>> = {
       },
     },
     {
-      name: "智谱GLM",
+      name: "Zhipu GLM",
       baseUrl: "https://open.bigmodel.cn/api/anthropic",
       model: "glm-5.2",
       iconSrc: zhipuIcon,
