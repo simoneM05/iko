@@ -177,7 +177,7 @@ impl Engine for KimiEngine {
         match role {
             "assistant" => {
                 if let Some(content) = value.get("content") {
-                    let text = crate::history::content_text(Some(content));
+                    let text = thock_engine_api::events::content_text(Some(content));
                     if !text.is_empty() {
                         out.push(super::assistant_message(text));
                     }
