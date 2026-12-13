@@ -32,7 +32,7 @@ vi.mock("react-aria-components", () => ({
     />
   ),
 }));
-vi.mock("@/components/base/tooltip/tooltip", () => ({
+vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipContent: () => null,
 }));

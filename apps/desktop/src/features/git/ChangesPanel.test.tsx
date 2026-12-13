@@ -44,11 +44,11 @@ vi.mock("react-aria-components", () => ({
     </label>
   ),
 }));
-vi.mock("@/components/base/tooltip/tooltip", () => ({
+vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipContent: () => null,
 }));
-vi.mock("@/components/dialogs", () => ({
+vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm }: { onConfirm: () => void }) => <button onClick={onConfirm}>confirm</button>,
 }));
 

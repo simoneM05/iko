@@ -30,12 +30,12 @@ vi.mock("react-aria-components", async (importOriginal) => {
   };
 });
 
-vi.mock("@/components/base/tooltip/tooltip", () => ({
+vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipContent: () => null,
 }));
 
-vi.mock("@/components/dialogs", () => ({
+vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) => (
     <>
       <button onClick={onConfirm}>confirm</button>

@@ -7,7 +7,7 @@ import type { CommandDef } from "@/lib/registry";
 // Side-effect import: registers the builtin commands into commandRegistry.
 import "./builtins";
 import { registerShortcutHandler } from "@/features/shortcuts/runtime";
-import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@/lib/engine-compat";
+import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@/utils/modal-dialog";
 
 /**
  * Command palette (plan §4.2 #9). ⌘K / Ctrl+K toggles it from anywhere

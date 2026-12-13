@@ -10,7 +10,7 @@ import {
   hideModalDialog,
   isModalDialogOpen,
   showModalDialog,
-} from "@/lib/engine-compat";
+} from "@/utils/modal-dialog";
 import { useChatStore } from "../store";
 import { useScopedSessionKey } from "../split/session-scope";
 import Markdown from "./Markdown";

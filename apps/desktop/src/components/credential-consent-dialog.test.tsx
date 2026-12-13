@@ -6,7 +6,7 @@ import i18n from "@/lib/i18n";
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@thock/ipc/transport", () => ({ invoke: mocks.invoke, isWeb: false }));
 
-import { CredentialConsentDialogHost } from "./dialogs";
+import { CredentialConsentDialogHost } from "./dialog-hosts";
 import { withCredentialConsent } from "@/lib/credential-consent";
 
 void i18n;

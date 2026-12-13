@@ -10,7 +10,7 @@ import { ipc, type MessageSearchHit } from "@/lib/ipc";
 import { sessionTitle } from "@/lib/session-title";
 import { relativeTime } from "@/features/chat/time";
 import { formatSearchDuration } from "./session-search-format";
-import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@/lib/engine-compat";
+import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@/utils/modal-dialog";
 
 /** Hard cap on listed rows: the palette is a jumper, not a browser. */
 const MAX_RESULTS = 50;

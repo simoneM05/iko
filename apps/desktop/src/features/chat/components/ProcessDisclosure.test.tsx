@@ -16,7 +16,7 @@ import { useFilesStore } from "@/features/files/store";
 const resolveMock = vi.hoisted(() => vi.fn(async (path: string, _workspace: string) => path));
 vi.mock("@/features/chat/file-link-resolution", () => ({ resolveChatFileLink: resolveMock }));
 
-vi.mock("@/components/application/task-list/task-list", async (importOriginal) => {
+vi.mock("@thock/ui/components/application/task-list/task-list", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/application/task-list/task-list")>();
   return { ...actual, StepRow: vi.fn(actual.StepRow) };
 });

@@ -24,7 +24,6 @@ const PACKAGES = [
   // spostamenti di file previsti (mosse senza riscrittura)
   [`^${A}components/application/settings/(settings-rows|local-only-notice)\\.tsx$`, "ui"],
   [`^${A}components/application/ai-chat/(workspace-sortable-list|create-root-cache-store)\\.tsx?$`, "ui"],
-  [`^${A}features/files/MarkdownPreview\\.tsx$`, "ui"],
   [`^${A}lib/notifications\\.ts$`, "app"],
   [`^${A}lib/i18n\\.ts$`, "i18n"],
   [`^${A}hooks/(use-tauri-event|use-remote-control|use-copied|use-throttled|throttled-text)\\.ts$`, "ipc"],
@@ -32,6 +31,8 @@ const PACKAGES = [
   [`^${A}features/update/notes-tab\\.ts$`, "workbench"],
   [`^${A}features/settings/(titlebar|font|interface-typography)\\.ts$`, "workbench"],
   [`^${A}features/shortcuts/(runtime|store|shortcuts|actions)\\.ts$`, "workbench"],
+  // pulsanti della finestra: usano @tauri-apps/api, quindi non sono primitive di ui
+  [`^${A}components/application/window-controls\\.tsx$`, "workbench"],
   // facciate dei temi (il codice è in packages/themes)
   [`^${A}features/settings/(theme|thock-themes)\\.ts$`, "themes"],
   // pacchetti
@@ -41,7 +42,6 @@ const PACKAGES = [
   [`^${A}components/(base|foundations)/`, "ui"],
   [`^${A}components/(context-menu|dialogs)\\.tsx$`, "ui"],
   [`^${A}components/application/(collapsible|agent-avatar|agent-thinking|agent-log|task-list|multi-agent-chat|theme)/`, "ui"],
-  [`^${A}components/application/window-controls\\.tsx$`, "ui"],
   [`^${A}(lib|version)/`, "ipc"],
   [`^${A}features/files/`, "files"],
   [`^${A}features/(git|worktree)/`, "git"],

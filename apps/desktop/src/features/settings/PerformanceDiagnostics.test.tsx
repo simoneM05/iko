@@ -18,7 +18,7 @@ vi.mock("@thock/ipc/performance-preference", () => ({
 }));
 vi.mock("@thock/ipc", () => ({ ipc: { performanceDiagnostics: mocks.native } }));
 vi.mock("@thock/ipc/platform", () => ({ getAppVersion: async () => "1.0.8" }));
-vi.mock("@/components/dialogs", () => ({ ModalShell: ({ children }: { children: React.ReactNode }) => <div role="dialog">{children}</div> }));
+vi.mock("@thock/ui/components/dialogs", () => ({ ModalShell: ({ children }: { children: React.ReactNode }) => <div role="dialog">{children}</div> }));
 
 let container: HTMLDivElement;
 let root: Root;

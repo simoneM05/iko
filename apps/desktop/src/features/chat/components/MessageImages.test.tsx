@@ -23,7 +23,7 @@ vi.mock("@/features/files/store", () => ({
   fileName: (path: string) => path.split(/[\\/]/).pop() ?? path,
 }));
 // Keep the close action, leaving the dialog/zoom machinery to the lightbox.
-vi.mock("@/components/base/image-lightbox", () => ({
+vi.mock("@thock/ui/components/base/image-lightbox", () => ({
   ImageLightbox: ({ src, onClose }: { src: string; onClose: () => void }) => (
     <button type="button" data-testid="lightbox" onClick={onClose}>{src}</button>
   ),

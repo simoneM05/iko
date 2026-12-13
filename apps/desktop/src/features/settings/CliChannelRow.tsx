@@ -8,7 +8,7 @@ import type { RepoDragChrome } from "@/components/application/ai-chat/workspace-
 import { inferModelEngine } from "@/components/foundations/icons/engine-brands";
 import { EngineIcon } from "@/components/foundations/icons/engine-icon";
 import { cx } from "@/utils/cx";
-import ccSwitchIcon from "@/assets/model-icons/cc-switch.png";
+import ccSwitchIcon from "@thock/ui/assets/model-icons/cc-switch.png";
 import type { EngineId, ProviderEntry } from "./providers";
 
 /** Same chrome as SettingsRow's container, but free-form content. */

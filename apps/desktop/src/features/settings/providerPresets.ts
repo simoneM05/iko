@@ -12,8 +12,8 @@ import openrouterIcon from "@lobehub/icons-static-svg/icons/openrouter-color.svg
 import xaiIcon from "@lobehub/icons-static-svg/icons/xai.svg";
 import xiaomimimoIcon from "@lobehub/icons-static-svg/icons/xiaomimimo.svg";
 import zhipuIcon from "@lobehub/icons-static-svg/icons/zhipu-color.svg";
-import requestyIcon from "@/assets/model-icons/requesty.svg";
-import apiRouteIcon from "@/assets/model-icons/api-route.png";
+import requestyIcon from "@thock/ui/assets/model-icons/requesty.svg";
+import apiRouteIcon from "@thock/ui/assets/model-icons/api-route.png";
 import type { EngineId } from "./providers";
 
 export interface ProviderPreset {
