@@ -367,11 +367,11 @@ pub fn run() {
             engine::list_pending_plan_reviews,
             engine::list_engines,
             engine::models::list_engine_models,
-            engine::pi_family_auth::pi_family_auth_list,
-            engine::pi_family_auth::pi_family_auth_set_api_key,
-            engine::pi_family_auth::pi_family_auth_delete_credential,
-            engine::pi_family_auth::pi_family_models_config_read,
-            engine::pi_family_auth::pi_family_models_config_write,
+            pi_family_auth_list,
+            pi_family_auth_set_api_key,
+            pi_family_auth_delete_credential,
+            pi_family_models_config_read,
+            pi_family_models_config_write,
             engine::images::save_pasted_image,
             engine::images::import_attachments,
             // clipboard file lists (paste of Finder/Explorer copies, and the
@@ -601,3 +601,40 @@ fn adopt_login_shell_path() {
 
 #[cfg(not(unix))]
 fn adopt_login_shell_path() {}
+
+// ==================== Comandi dei crate motore: PI / OMP ====================
+// thock-engine-pi non dipende da tauri né dall'host: qui i comandi delle
+// credenziali e di models.json, e l'invalidazione del catalogo dei modelli
+// (engine::models) dopo una scrittura delle credenziali.
+
+#[tauri::command]
+fn pi_family_auth_list(engine: String) -> Result<crate::engine::pi_family_auth::AuthListResult, String> {
+    crate::engine::pi_family_auth::pi_family_auth_list(engine)
+}
+
+#[tauri::command]
+fn pi_family_auth_set_api_key(engine: String, provider_id: String, key: String) -> Result<(), String> {
+    crate::engine::pi_family_auth::pi_family_auth_set_api_key(engine.clone(), provider_id, key)?;
+    // Credentials decide which providers' models the CLI lists.
+    crate::engine::models::invalidate_local_catalog(&engine);
+    Ok(())
+}
+
+#[tauri::command]
+fn pi_family_auth_delete_credential(engine: String, provider_id: String) -> Result<(), String> {
+    crate::engine::pi_family_auth::pi_family_auth_delete_credential(engine.clone(), provider_id)?;
+    crate::engine::models::invalidate_local_catalog(&engine);
+    Ok(())
+}
+
+#[tauri::command]
+fn pi_family_models_config_read(
+    engine: String,
+) -> Result<crate::engine::pi_family_auth::ModelsConfigReadResult, String> {
+    crate::engine::pi_family_auth::pi_family_models_config_read(engine)
+}
+
+#[tauri::command]
+fn pi_family_models_config_write(engine: String, text: String) -> Result<(), String> {
+    crate::engine::pi_family_auth::pi_family_models_config_write(engine, text)
+}

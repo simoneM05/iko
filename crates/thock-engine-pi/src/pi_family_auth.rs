@@ -208,7 +208,7 @@ fn home_dir_name(engine: &str) -> Result<&'static str, String> {
 /// it from the pi fork), else `~/.pi/agent` / `~/.omp/agent`. Also the root of
 /// the CLI's blob store, which history resolves `blob:sha256:` image refs
 /// against (see `history::extract::pi_image_part`).
-pub(crate) fn agent_dir(engine: &str) -> Result<PathBuf, String> {
+pub fn agent_dir(engine: &str) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
@@ -769,7 +769,7 @@ fn strip_jsonc_comments(input: &str) -> String {
 /// Loose structural validation: parseable, `providers` is a map, each
 /// provider's `models` items carry a string `id`. Unknown fields are accepted
 /// and preserved (the raw user text is stored verbatim).
-pub(crate) fn validate_models_config_text(engine: &str, text: &str) -> Result<Value, String> {
+pub fn validate_models_config_text(engine: &str, text: &str) -> Result<Value, String> {
     let value: Value = if engine == "omp" {
         serde_yaml::from_str(text).map_err(|error| {
             format!("[PI_FAMILY_MODELS_INVALID] models.yml is not valid YAML: {error}")
@@ -921,10 +921,12 @@ fn write_models_config(agent: &std::path::Path, engine: &str, text: &str) -> Res
     atomic_write_private(&path, text)
 }
 
-// ── Tauri commands ──────────────────────────────────────────────────────────
+// ── Comandi (avvolti in #[tauri::command] da lib.rs dell'app) ────────────────
+// Dopo set_api_key / delete_credential l'host invalida il catalogo locale dei
+// modelli (engine::models::invalidate_local_catalog): le credenziali decidono
+// quali provider il CLI elenca.
 
 /// List the pi-family provider catalog with credential states (keys masked).
-#[tauri::command]
 pub fn pi_family_auth_list(engine: String) -> Result<AuthListResult, String> {
     let agent = agent_dir(&engine)?;
     match engine.as_str() {
@@ -935,7 +937,6 @@ pub fn pi_family_auth_list(engine: String) -> Result<AuthListResult, String> {
 }
 
 /// Set (create/replace) an API key credential.
-#[tauri::command]
 pub fn pi_family_auth_set_api_key(
     engine: String,
     provider_id: String,
@@ -946,34 +947,26 @@ pub fn pi_family_auth_set_api_key(
         "pi" => pi_set_api_key(&agent, &provider_id, &key),
         "omp" => omp_set_api_key(&agent, &provider_id, &key),
         _ => unreachable!(),
-    }?;
-    // Credentials decide which providers' models the CLI lists.
-    super::models::invalidate_local_catalog(&engine);
-    Ok(())
+    }
 }
 
 /// Delete an api_key credential (OAuth entries are refused).
-#[tauri::command]
 pub fn pi_family_auth_delete_credential(engine: String, provider_id: String) -> Result<(), String> {
     let agent = agent_dir(&engine)?;
     match engine.as_str() {
         "pi" => pi_delete_credential(&agent, &provider_id),
         "omp" => omp_delete_credential(&agent, &provider_id),
         _ => unreachable!(),
-    }?;
-    super::models::invalidate_local_catalog(&engine);
-    Ok(())
+    }
 }
 
 /// Read models.json / models.yml: raw text + provider summaries + parse error.
-#[tauri::command]
 pub fn pi_family_models_config_read(engine: String) -> Result<ModelsConfigReadResult, String> {
     read_models_config(&agent_dir(&engine)?, &engine)
 }
 
 /// Write models.json / models.yml after loose validation. Raw text is stored
 /// verbatim (comments and field order survive).
-#[tauri::command]
 pub fn pi_family_models_config_write(engine: String, text: String) -> Result<(), String> {
     write_models_config(&agent_dir(&engine)?, &engine, &text)
 }

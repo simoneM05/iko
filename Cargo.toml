@@ -44,6 +44,7 @@ thock-db = { path = "crates/thock-db" }
 thock-acp = { path = "crates/thock-acp" }
 thock-engine-api = { path = "crates/thock-engine-api" }
 thock-settings = { path = "crates/thock-settings" }
+thock-engine-pi = { path = "crates/thock-engine-pi" }
 toml = "0.8"
 toml_edit = "0.22"
 base64 = "0.22"

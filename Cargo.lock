@@ -5371,6 +5371,7 @@ dependencies = [
  "thock-core",
  "thock-db",
  "thock-engine-api",
+ "thock-engine-pi",
  "thock-settings",
  "tokio",
  "tokio-tungstenite 0.26.2",
@@ -5436,6 +5437,26 @@ dependencies = [
  "serde",
  "serde_json",
  "thock-core",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-pi"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "parking_lot",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
  "tokio",
  "uuid",
 ]
