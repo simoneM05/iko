@@ -1,0 +1,23 @@
+[package]
+name = "thock-engine-grok"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motore Grok (comando, canale isolato) e driver ACP nativo, che l'host usa anche per kimi passando il suo dialetto"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-engine-api = { workspace = true }
+thock-acp = { workspace = true }
+thock-settings = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+regex = { workspace = true }
+toml = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }
+thock-settings = { workspace = true, features = ["test-env"] }

@@ -70,7 +70,7 @@ struct TurnView {
 /// settled first, then this run's registry entries drained. Transport and rpc
 /// failures surface as `EngineEvent::Error` — except on interrupt, where the
 /// partial output commits as a normal turn end.
-pub(super) async fn run_acp_turn(
+pub async fn run_acp_turn(
     core: TurnCore,
     mut req: SendRequest,
     built: BuiltCommand,
@@ -420,7 +420,7 @@ fn park_question(
 /// frontend's map (question text → label, or labels for a multi-select).
 /// Rejecting a malformed answer beats dropping it: the card stays answerable
 /// instead of silently releasing the CLI with nothing.
-pub(super) fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
+pub fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
     let id = parked
         .get("rpcId")
         .filter(|id| !id.is_null())
@@ -543,10 +543,10 @@ fn terminal_message(raw: String, stderr_buf: &Arc<Mutex<String>>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::registry::ChildEntry;
-    use crate::engine::ProcessRegistry;
-    use crate::engine::plan_review;
-    use crate::event_sink::{Emit, EventSink};
+    use crate::plan_review;
+    use thock_core::event_sink::{Emit, EventSink};
+    use thock_engine_api::registry::{ChildEntry, ProcessRegistry};
+    use thock_engine_api::turn::PlanStore as _;
     use std::sync::Mutex as StdMutex;
 
     /// Keeps the raw event JSON: parking is only observable through what the
@@ -724,18 +724,58 @@ mod tests {
         );
     }
 
+    /// Archivio dei piani in memoria (l'archivio vero, sulla tabella
+    /// `plan_reviews`, sta nell'host): revisione = massima + 1, e scadono
+    /// solo le revisioni ancora aperte, come `plan_review::expire_reviews`.
+    #[derive(Default)]
+    struct MemoryPlanStore(StdMutex<HashMap<(String, i64), plan_review::PlanStatus>>);
+
+    impl MemoryPlanStore {
+        fn status(&self, plan_id: &str, revision: i64) -> Option<plan_review::PlanStatus> {
+            self.0.lock().unwrap().get(&(plan_id.to_string(), revision)).copied()
+        }
+    }
+
+    impl thock_engine_api::turn::PlanStore for MemoryPlanStore {
+        fn record_review(&self, review: &plan_review::PlanReview) -> Result<i64, String> {
+            let mut rows = self.0.lock().unwrap();
+            let revision = rows
+                .keys()
+                .filter(|(plan_id, _)| *plan_id == review.plan_id)
+                .map(|(_, revision)| *revision)
+                .max()
+                .unwrap_or(0)
+                + 1;
+            rows.insert((review.plan_id.clone(), revision), review.status);
+            Ok(revision)
+        }
+
+        fn expire_reviews(&self, parked: &[(String, i64)]) -> Result<Vec<(String, i64)>, String> {
+            let mut rows = self.0.lock().unwrap();
+            let mut expired = Vec::new();
+            for key in parked {
+                if let Some(status) = rows.get_mut(key) {
+                    if matches!(
+                        status,
+                        plan_review::PlanStatus::Draft
+                            | plan_review::PlanStatus::AwaitingReview
+                            | plan_review::PlanStatus::Submitting
+                            | plan_review::PlanStatus::Deferred
+                    ) {
+                        *status = plan_review::PlanStatus::Expired;
+                        expired.push(key.clone());
+                    }
+                }
+            }
+            Ok(expired)
+        }
+    }
+
     /// A parked plan review must expire when its run settles: the native
     /// exit_plan_mode request is gone with the child, so the record flips to
     /// `expired` and the frontend is told (P1 收尾义务, PRD §8 防线 3).
     #[tokio::test]
     async fn settle_parked_expires_plan_reviews_under_every_run_key() {
-        let dir = std::env::temp_dir().join(format!(
-            "thock-grok-acp-settle-{}-{}",
-            std::process::id(),
-            plan_review::now_ms()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let db = crate::db::Db::open_at(&dir.join("test.db")).unwrap();
         let review = plan_review::PlanReview {
             plan_id: "plan-1".into(),
             engine: "grok".into(),
@@ -759,10 +799,10 @@ mod tests {
             updated_at: 0,
             superseded_by: None,
         };
-        let revision = plan_review::record_review(&db, &review).unwrap();
+        let store = Arc::new(MemoryPlanStore::default());
+        let revision = store.record_review(&review).unwrap();
         let (mut core, registry, emitter) = test_core();
-        let db = Arc::new(db);
-        core.plans = Some(plan_review::plan_store(&db));
+        core.plans = Some(store.clone());
         let mut state = TurnState::new(None);
         // Park the review under the run-id key exactly as the reader's
         // PlanReviewReady dispatch does (revision injected at the top level).
@@ -784,15 +824,10 @@ mod tests {
                 .is_empty(),
             "the parked context leaves the registry with the run"
         );
-        let settled =
-            plan_review::get_review(&db, "plan-1", revision)
-                .unwrap()
-                .unwrap();
-        assert_eq!(settled.status, plan_review::PlanStatus::Expired);
+        assert_eq!(store.status("plan-1", revision), Some(plan_review::PlanStatus::Expired));
         core.sink.flush();
         let emitted = emitter.0.lock().unwrap().join(" ");
         assert!(emitted.contains("plan_review_settled") && emitted.contains("expired"));
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// The same settle call still drains pending question cards first and is

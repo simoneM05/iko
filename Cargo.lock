@@ -5371,6 +5371,7 @@ dependencies = [
  "thock-core",
  "thock-db",
  "thock-engine-api",
+ "thock-engine-grok",
  "thock-engine-kimi",
  "thock-engine-minimax",
  "thock-engine-qoder",
@@ -5440,6 +5441,21 @@ dependencies = [
  "serde_json",
  "thock-core",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-grok"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "toml 0.8.2",
  "uuid",
 ]
 

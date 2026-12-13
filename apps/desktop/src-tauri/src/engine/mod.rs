@@ -25,8 +25,8 @@ mod dsh_session;
 pub use thock_engine_api::events;
 pub mod fork;
 mod fork_dsh;
-pub mod grok;
-mod grok_acp;
+pub use thock_engine_grok::grok;
+use thock_engine_grok::grok_acp;
 pub mod images;
 #[cfg(windows)]
 pub(crate) use thock_core::process::job;
