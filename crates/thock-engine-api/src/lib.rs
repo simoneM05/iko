@@ -9,6 +9,7 @@ pub mod activity;
 pub mod engine;
 pub mod events;
 pub mod images;
+pub mod memory_mcp;
 pub mod on_demand;
 pub mod permission;
 pub mod plan_review;
