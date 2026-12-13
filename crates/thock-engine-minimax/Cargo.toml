@@ -1,0 +1,19 @@
+[package]
+name = "thock-engine-minimax"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motore MiniMax (exec stream-json e driver ACP proprio, sonda dei modelli)"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-engine-api = { workspace = true }
+thock-acp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }

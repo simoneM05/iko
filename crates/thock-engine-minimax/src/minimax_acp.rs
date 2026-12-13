@@ -52,7 +52,7 @@ const MODEL_PROBE_TOTAL: Duration = Duration::from_secs(20);
 /// the picker's `provider/model` id. `is_default` marks the option the
 /// session booted with (the CLI's configured default), which leads the list.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ProbeModel {
+pub struct ProbeModel {
     pub id: String,
     pub name: Option<String>,
     pub is_default: bool,
@@ -68,7 +68,7 @@ struct TurnView {
 }
 
 /// Drive one send as a MiniMax ACP turn.
-pub(super) async fn run_acp_turn(
+pub async fn run_acp_turn(
     core: TurnCore,
     req: SendRequest,
     built: BuiltCommand,
@@ -680,7 +680,7 @@ fn prompt_usage(result: &Value) -> Option<Value> {
 /// Live model catalog via a throwaway `mcode acp` handshake in the temp
 /// dir (session/new there skips any workspace scan). The caller caches the
 /// last success; failures degrade to an error so it can fall back.
-pub(crate) async fn probe_models(bin: &str) -> Result<Vec<ProbeModel>, String> {
+pub async fn probe_models(bin: &str) -> Result<Vec<ProbeModel>, String> {
     let cwd = std::env::temp_dir();
     let killed = AtomicBool::new(false);
     let probe = async {
@@ -840,7 +840,7 @@ fn park_permission(
 /// ask. `parked` is the `minimaxAcp` context stored with the question,
 /// `answers` the frontend's map (question text → option label). Dismissing
 /// the card answers `cancelled`, which the CLI turns into "don't run it".
-pub(super) fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
+pub fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
     let id = parked
         .get("rpcId")
         .filter(|id| !id.is_null())
@@ -1076,7 +1076,7 @@ mod tests {
     /// frontend receives and what the registry holds for the answer.
     struct CollectingEmitter(std::sync::Mutex<Vec<String>>);
 
-    impl crate::event_sink::Emit for CollectingEmitter {
+    impl thock_core::event_sink::Emit for CollectingEmitter {
         fn emit_json(&self, _name: &str, raw_json: &str) {
             self.0.lock().unwrap().push(raw_json.to_string());
         }
@@ -1084,13 +1084,13 @@ mod tests {
 
     fn test_core() -> (
         TurnCore,
-        Arc<crate::engine::ProcessRegistry>,
+        Arc<thock_engine_api::registry::ProcessRegistry>,
         Arc<CollectingEmitter>,
     ) {
-        use crate::engine::registry::ChildEntry;
-        use crate::event_sink::EventSink;
+        use thock_engine_api::registry::ChildEntry;
+        use thock_core::event_sink::EventSink;
         let emitter = Arc::new(CollectingEmitter(std::sync::Mutex::new(Vec::new())));
-        let registry = Arc::new(crate::engine::ProcessRegistry::default());
+        let registry = Arc::new(thock_engine_api::registry::ProcessRegistry::default());
         registry.insert(
             "test-run".to_string(),
             ChildEntry {

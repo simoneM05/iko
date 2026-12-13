@@ -43,6 +43,7 @@ thock-core = { path = "crates/thock-core" }
 thock-db = { path = "crates/thock-db" }
 thock-acp = { path = "crates/thock-acp" }
 thock-engine-qoder = { path = "crates/thock-engine-qoder" }
+thock-engine-minimax = { path = "crates/thock-engine-minimax" }
 thock-engine-api = { path = "crates/thock-engine-api" }
 thock-settings = { path = "crates/thock-settings" }
 toml = "0.8"
