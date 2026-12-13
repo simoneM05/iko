@@ -69,7 +69,7 @@ vi.mock("@thock/ipc", async (importOriginal) => {
   return { ...actual, ipc: { ...actual.ipc, ...ipcMock } };
 });
 
-vi.mock("@/features/skills/api", async (importOriginal) => {
+vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/skills/api")>();
   return {
     ...actual,

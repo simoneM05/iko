@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
   deleteLocal: vi.fn(),
 }));
 
-vi.mock("./api", () => ({
+vi.mock("@thock/agents/features/skills/api", () => ({
   SkillsHubError: class SkillsHubError extends Error {
     code: string;
     constructor(code: string, message: string) {

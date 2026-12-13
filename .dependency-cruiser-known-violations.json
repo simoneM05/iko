@@ -1,57 +1,6 @@
 [
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/bots/bot-block.ts",
-    "to": "apps/desktop/src/features/chat/components/agent-block.ts",
-    "unresolvedTo": "@/features/chat/components/agent-block",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-agents"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/bots/memory-review.ts",
-    "to": "apps/desktop/src/features/chat/components/agent-block.ts",
-    "unresolvedTo": "@/features/chat/components/agent-block",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-agents"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/skills/api.ts",
-    "to": "apps/desktop/src/components/application/ai-chat/slash-commands.ts",
-    "unresolvedTo": "@/components/application/ai-chat/slash-commands",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-agents"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/chat/ChatCenterPane.tsx",
     "to": "apps/desktop/src/features/update/ReleaseNotesPane.tsx",
     "unresolvedTo": "@/features/update/ReleaseNotesPane",

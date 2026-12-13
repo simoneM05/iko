@@ -1,0 +1,42 @@
+{
+  "name": "@thock/agents",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Dominio agenti: bot (avatar, blocchi, revisione della memoria), skill (catalogo, comandi slash), prompt. Livello 5: dipende da @thock/files (e da ciò che sta sotto).",
+  "exports": {
+    "./features/bots/agent-block": "./src/features/bots/agent-block.ts",
+    "./features/bots/bot-avatar-model": "./src/features/bots/bot-avatar-model.ts",
+    "./features/bots/bot-avatar": "./src/features/bots/bot-avatar.tsx",
+    "./features/bots/bot-block": "./src/features/bots/bot-block.ts",
+    "./features/bots/bot-prompt": "./src/features/bots/bot-prompt.ts",
+    "./features/bots/bot-store": "./src/features/bots/bot-store.ts",
+    "./features/bots/memory-review": "./src/features/bots/memory-review.ts",
+    "./features/bots/memory": "./src/features/bots/memory.ts",
+    "./features/bots/selected-bot": "./src/features/bots/selected-bot.ts",
+    "./features/prompts/prompt-store": "./src/features/prompts/prompt-store.ts",
+    "./features/skills/InstalledPane.parts": "./src/features/skills/InstalledPane.parts.tsx",
+    "./features/skills/InstalledPane": "./src/features/skills/InstalledPane.tsx",
+    "./features/skills/SkillDetailDialog.parts": "./src/features/skills/SkillDetailDialog.parts.tsx",
+    "./features/skills/SkillDetailDialog": "./src/features/skills/SkillDetailDialog.tsx",
+    "./features/skills/SkillImportDialog": "./src/features/skills/SkillImportDialog.tsx",
+    "./features/skills/SkillsSection": "./src/features/skills/SkillsSection.tsx",
+    "./features/skills/api": "./src/features/skills/api.ts",
+    "./features/skills/components": "./src/features/skills/components.tsx",
+    "./features/skills/slash-commands": "./src/features/skills/slash-commands.ts",
+    "./features/skills/types": "./src/features/skills/types.ts",
+    "./features/skills/useInstalledSkills": "./src/features/skills/useInstalledSkills.ts",
+    "./features/skills/utils": "./src/features/skills/utils.ts"
+  },
+  "dependencies": {
+    "@thock/files": "workspace:*",
+    "@thock/i18n": "workspace:*",
+    "@thock/ipc": "workspace:*",
+    "@thock/ui": "workspace:*",
+    "i18next": "^24",
+    "lucide-react": "^0.562.0",
+    "react": "^18.3.1",
+    "react-i18next": "^15",
+    "zustand": "^5"
+  }
+}

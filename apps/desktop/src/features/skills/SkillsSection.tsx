@@ -1,25 +1,2 @@
-/**
- * 设置 → 能力扩展 → Skills: installed/local skill management (我的 Skills).
- * The pane loads its own data; the web bridge never dispatches the skills hub
- * commands, so a remote browser gets an explanation instead.
- */
-import { useTranslation } from "react-i18next";
-import { LocalOnlyNotice } from "@/components/application/settings/local-only-notice";
-import { isWeb } from "@/lib/transport";
-import { InstalledPane } from "./InstalledPane";
-
-export function SkillsSection() {
-  const { t } = useTranslation();
-
-  // The web bridge never dispatches the skills hub commands (host file
-  // management stays local); a remote browser gets an explanation, no dead UI.
-  if (isWeb) {
-    return <LocalOnlyNotice message={t("skills.desktopOnly")} />;
-  }
-
-  return (
-    <div className="flex w-full flex-col gap-4">
-      <InstalledPane />
-    </div>
-  );
-}
+// Facciata: il codice vive in @thock/agents/features/skills/SkillsSection (packages/agents/src/features/skills/SkillsSection.tsx).
+export * from "@thock/agents/features/skills/SkillsSection";
