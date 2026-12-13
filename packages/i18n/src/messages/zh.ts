@@ -1,4 +1,6 @@
-export const zh = {
+import type { Messages } from "./en";
+
+export const zh: Messages = {
   diagnostics: {
     title: "性能诊断",
     open: "查看性能诊断",
@@ -2484,5 +2486,3 @@ export const zh = {
   },
 
 };
-
-export type Messages = typeof zh;

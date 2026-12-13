@@ -1,6 +1,4 @@
-import type { Messages } from "./zh";
-
-export const en: Messages = {
+export const en = {
   diagnostics: {
     title: "Performance diagnostics",
     open: "View performance diagnostics",
@@ -2553,3 +2551,6 @@ export const en: Messages = {
     },
   },
 };
+
+/** Shape of every locale: en.ts is the source of truth. */
+export type Messages = typeof en;

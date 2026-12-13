@@ -1,4 +1,4 @@
-import type { Messages } from "./zh";
+import type { Messages } from "./en";
 
 export const ko: Messages = {
   diagnostics: {
