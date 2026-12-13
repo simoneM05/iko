@@ -87,7 +87,7 @@ pub(crate) struct TurnView {
 /// grok_acp::run_acp_turn：停住的提问卡片与计划审批先落定/过期，再发终态
 /// 事件，最后按 run/session 键清理注册表。interrupt 语义与 grok 一致：
 /// killed 时 partial output 按正常 turn end 提交。
-pub(crate) async fn run_acp_turn(
+pub async fn run_acp_turn(
     core: TurnCore,
     req: SendRequest,
     built: BuiltCommand,

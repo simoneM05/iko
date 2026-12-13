@@ -57,7 +57,7 @@ impl SessionCache {
     }
 }
 
-pub(crate) async fn apply(command: &mut Command, engine: &str) {
+pub async fn apply(command: &mut Command, engine: &str) {
     let Some(path) = config_source(engine) else {
         return;
     };

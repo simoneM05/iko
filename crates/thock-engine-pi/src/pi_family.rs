@@ -6,7 +6,7 @@ use serde_json::Value;
 /// 归 pi_family 所有，mod.rs 只需 send_reserved 的 Own 分支条件与
 /// send_host_stream 的 "omp" 匹配臂两处路由改动。
 #[path = "omp_acp.rs"]
-pub(crate) mod omp_acp;
+pub mod omp_acp;
 
 /// 提取并规范化上下文窗口字段
 fn attach_context_window(mut usage: Value) -> Value {
@@ -61,14 +61,14 @@ fn served_models_dir() -> std::path::PathBuf {
 }
 
 /// Sidecar path for one run's provider-reported served models.
-pub(crate) fn served_models_path(run_id: &str) -> std::path::PathBuf {
+pub fn served_models_path(run_id: &str) -> std::path::PathBuf {
     served_models_dir().join(format!("{run_id}.tsv"))
 }
 
 /// Whether this launch loads the ask bridge extension, which is what writes
 /// the served-model sidecar. Read-only pi runs pass `--no-extensions`, and an
 /// omp plan request runs over ACP without it.
-pub(crate) fn loads_served_model_bridge(engine: &str, req: &SendRequest) -> bool {
+pub fn loads_served_model_bridge(engine: &str, req: &SendRequest) -> bool {
     match engine {
         "omp" => !acp_plan_requested(req),
         "pi" => req.allowed_tools.is_none() && !req.no_tools,
@@ -80,7 +80,7 @@ pub(crate) fn loads_served_model_bridge(engine: &str, req: &SendRequest) -> bool
 /// the path, and leftovers from unsettled runs are swept once per process.
 /// `None` when the directory cannot be created — the run then reports no
 /// served model instead of pointing the extension at an unwritable path.
-pub(crate) fn prepare_served_models_file(run_id: &str) -> Option<std::path::PathBuf> {
+pub fn prepare_served_models_file(run_id: &str) -> Option<std::path::PathBuf> {
     static SWEEP: std::sync::Once = std::sync::Once::new();
     let dir = served_models_dir();
     std::fs::create_dir_all(&dir).ok()?;
@@ -403,7 +403,7 @@ pub fn omp() -> PiFamilyEngine {
 /// omp 的显式 plan 请求由 ACP 计划传输承接：mod.rs 据此把该次发送路由进
 /// send_host_stream 的 "omp" 臂（omp_acp::run_acp_turn），而不是普通
 /// rpc-ui 子进程。
-pub(crate) fn acp_plan_requested(req: &SendRequest) -> bool {
+pub fn acp_plan_requested(req: &SendRequest) -> bool {
     req.permission.as_deref() == Some("plan")
 }
 
@@ -881,7 +881,7 @@ impl PiFamilyEngine {
 /// 构造 omp rpc-ui 的提问应答帧。answers 是 UI 的 map(渲染题文 → 选中
 /// label 或自由文本);omp 的降级链一次一题,取唯一的值。None = 用户忽略
 /// (cancelled,CLI 侧按用户取消继续)。
-pub(crate) fn extension_ui_answer_frame(
+pub fn extension_ui_answer_frame(
     method: &str,
     request_id: &str,
     answers: Option<&Value>,

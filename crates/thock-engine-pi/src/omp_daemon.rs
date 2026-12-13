@@ -109,7 +109,7 @@ type SessionFileStamp = (u64, Option<SystemTime>);
 /// Note: on-demand MCP (`mcp_launch_modes`) is handled directly inside the ACP
 /// daemon by wrapping stdio `mcpServers` with `--mcp-lazy --`, so it does NOT
 /// inject workspace `.omp/mcp.json` or disqualify the daemon.
-pub(crate) fn should_use_daemon(engine: &str, req: &SendRequest, wsl: bool) -> bool {
+pub fn should_use_daemon(engine: &str, req: &SendRequest, wsl: bool) -> bool {
     engine == "omp"
         && !wsl
         && !super::pi_family::acp_plan_requested(req)
@@ -121,7 +121,7 @@ pub(crate) fn should_use_daemon(engine: &str, req: &SendRequest, wsl: bool) -> b
 /// Any change here triggers graceful rotation (draining old daemon, spawning
 /// a fresh one for new sends).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct OmpDaemonSpec {
+pub struct OmpDaemonSpec {
     pub(crate) bin: String,
     pub(crate) auto_approve: bool,
     pub(crate) service_tier: Option<String>,
@@ -133,7 +133,7 @@ pub(crate) struct OmpDaemonSpec {
 }
 
 impl OmpDaemonSpec {
-    pub(crate) fn from_launch(
+    pub fn from_launch(
         bin: String,
         req: &SendRequest,
         command: &tokio::process::Command,
@@ -391,7 +391,7 @@ impl OmpDaemonState {
     /// currently draining after a config rotation). We intentionally never
     /// attach the shared daemon stdin to `ProcessRegistry::set_stdin`, because
     /// `TurnCore::dispatch(Done)` calls `close_stdin` on turn completion.
-    pub(crate) async fn answer_parked_question(
+    pub async fn answer_parked_question(
         &self,
         parked: &Value,
         run_id: &str,
@@ -425,7 +425,7 @@ impl OmpDaemonState {
 
     /// Close a loaded session inside the daemon (tab closed) without
     /// disturbing the daemon or any active turn.
-    pub(crate) async fn close_session(&self, session_id: &str) {
+    pub async fn close_session(&self, session_id: &str) {
         let session_id = session_id.trim();
         if session_id.is_empty() {
             return;
@@ -450,7 +450,7 @@ impl OmpDaemonState {
     /// editor sees and `expected_version` matches — and crucially that no
     /// `session/close` ever fires *after* the user writes the edited file,
     /// which would orphan the leaf if the edit trimmed the tail.
-    pub(crate) async fn release_session_for_edit(&self, session_id: &str) -> Result<(), String> {
+    pub async fn release_session_for_edit(&self, session_id: &str) -> Result<(), String> {
         let session_id = session_id.trim();
         if session_id.is_empty() {
             return Ok(());
@@ -482,7 +482,7 @@ impl OmpDaemonState {
     /// Normally `release_session_for_edit` already unloaded the session on
     /// read; if a send reloaded it in the meantime, hard-kill the idle daemon
     /// (or refuse while busy).
-    pub(crate) async fn ensure_session_unloaded_for_write(
+    pub async fn ensure_session_unloaded_for_write(
         &self,
         session_id: &str,
     ) -> Result<(), String> {
@@ -507,7 +507,7 @@ impl OmpDaemonState {
 
     /// Clear the edit hold after saving an edited transcript. Never sends
     /// `session/close` onto the already-edited file.
-    pub(crate) fn finish_session_edit(&self, session_id: &str) {
+    pub fn finish_session_edit(&self, session_id: &str) {
         let session_id = session_id.trim();
         if session_id.is_empty() {
             return;
@@ -581,7 +581,7 @@ impl OmpDaemonState {
     /// user send starts immediately. Model and effort are left to that send:
     /// `session/set_config_option` can make OMP record a `model_change` in the
     /// transcript, and a background prewarm must never rewrite it.
-    pub(crate) async fn prewarm(
+    pub async fn prewarm(
         &self,
         spec: &OmpDaemonSpec,
         workspace: &Path,
@@ -1401,7 +1401,7 @@ async fn run_daemon_reader(
 // ==================== Turn execution ====================
 
 /// Drive one normal OMP send on the shared [`OmpDaemonState`].
-pub(crate) async fn run_daemon_turn(
+pub async fn run_daemon_turn(
     core: TurnCore,
     req: SendRequest,
     spec: OmpDaemonSpec,
@@ -2222,7 +2222,7 @@ pub(crate) fn permission_to_question(
 /// Reply frame for one parked permission ask: the option the user picked
 /// (answers map question text → option label); dismissing the card cancels,
 /// which OMP treats as "don't run it".
-pub(crate) fn permission_answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
+pub fn permission_answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
     let id = parked
         .get("rpcId")
         .filter(|id| !id.is_null())
@@ -2485,7 +2485,7 @@ fn choices_to_options(choices: &[Value]) -> Vec<Value> {
 
 /// Build the JSON-RPC `CreateElicitationResponse` frame for a parked
 /// `ompAcpElicitation` question card.
-pub(crate) fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
+pub fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
     let rpc_id = parked
         .get("rpcId")
         .filter(|id| !id.is_null())

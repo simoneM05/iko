@@ -5372,9 +5372,11 @@ dependencies = [
  "thock-db",
  "thock-engine-api",
  "thock-engine-claude",
+ "thock-engine-dsh",
  "thock-engine-grok",
  "thock-engine-kimi",
  "thock-engine-minimax",
+ "thock-engine-pi",
  "thock-engine-qoder",
  "thock-settings",
  "thock-terminal",
@@ -5464,6 +5466,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "thock-engine-dsh"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "parking_lot",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "tokio-tungstenite 0.26.2",
+ "uuid",
+]
+
+[[package]]
 name = "thock-engine-grok"
 version = "0.0.0"
 dependencies = [
@@ -5500,6 +5519,26 @@ dependencies = [
  "thock-core",
  "thock-engine-api",
  "tokio",
+]
+
+[[package]]
+name = "thock-engine-pi"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "parking_lot",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

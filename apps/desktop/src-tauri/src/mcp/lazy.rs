@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
 
 /// argv[1] that selects proxy mode (checked before every other MCP mode).
-pub(crate) const FLAG: &str = "--mcp-lazy";
+pub(crate) const FLAG: &str = thock_engine_api::on_demand::LAZY_FLAG;
 const INTERNAL_PREFIX: &str = "thock-lazy-";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const EOF_GRACE: Duration = Duration::from_secs(2);
@@ -520,13 +520,9 @@ fn error_line(id: &Value, code: i64, message: &str) -> String {
     json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}).to_string()
 }
 
-/// Rewrites one stdio server so the engine spawns it through this proxy.
-pub(crate) fn wrap(command: &str, args: &[String]) -> Result<(String, Vec<String>), String> {
-    let exe = std::env::current_exe().map_err(|e| format!("resolve own exe for MCP proxy: {e}"))?;
-    let mut wrapped = vec![FLAG.to_string(), "--".to_string(), command.to_string()];
-    wrapped.extend(args.iter().cloned());
-    Ok((exe.to_string_lossy().into_owned(), wrapped))
-}
+/// Rewrites one stdio server so the engine spawns it through this proxy
+/// (in thock-engine-api: omp_daemon wraps user-level servers itself).
+pub(crate) use thock_engine_api::on_demand::lazy_wrap as wrap;
 
 struct FileStore {
     dir: PathBuf,

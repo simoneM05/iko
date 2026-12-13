@@ -9,7 +9,7 @@ pub mod creator_skill;
 pub use thock_db as db;
 #[cfg(test)]
 mod db_cross_tests;
-pub mod dsh_host;
+pub use thock_engine_dsh::dsh_host;
 pub mod engine;
 pub use thock_core::event_sink;
 pub mod files;
@@ -367,11 +367,11 @@ pub fn run() {
             engine::list_pending_plan_reviews,
             engine::list_engines,
             engine::models::list_engine_models,
-            engine::pi_family_auth::pi_family_auth_list,
-            engine::pi_family_auth::pi_family_auth_set_api_key,
-            engine::pi_family_auth::pi_family_auth_delete_credential,
-            engine::pi_family_auth::pi_family_models_config_read,
-            engine::pi_family_auth::pi_family_models_config_write,
+            pi_family_auth_list,
+            pi_family_auth_set_api_key,
+            pi_family_auth_delete_credential,
+            pi_family_models_config_read,
+            pi_family_models_config_write,
             engine::images::save_pasted_image,
             engine::images::import_attachments,
             // clipboard file lists (paste of Finder/Explorer copies, and the
@@ -523,9 +523,9 @@ pub fn run() {
             mcp_server::mcp_server_rotate_token,
             mcp_server::mcp_server_reply,
             // dsh host + managed-CLI lifecycle
-            dsh_host::dsh_host_status,
-            dsh_host::dsh_host_start,
-            dsh_host::dsh_host_stop,
+            dsh_host_status,
+            dsh_host_start,
+            dsh_host_stop,
             cli_lifecycle::cli_version_status,
             cli_lifecycle::cli_update_plan,
             cli_lifecycle::cli_update,
@@ -601,3 +601,67 @@ fn adopt_login_shell_path() {
 
 #[cfg(not(unix))]
 fn adopt_login_shell_path() {}
+
+// ==================== Comandi dei crate motore: PI / OMP ====================
+// thock-engine-pi non dipende da tauri né dall'host: qui i comandi delle
+// credenziali e di models.json, e l'invalidazione del catalogo dei modelli
+// (engine::models) dopo una scrittura delle credenziali.
+
+#[tauri::command]
+fn pi_family_auth_list(engine: String) -> Result<crate::engine::pi_family_auth::AuthListResult, String> {
+    crate::engine::pi_family_auth::pi_family_auth_list(engine)
+}
+
+#[tauri::command]
+fn pi_family_auth_set_api_key(engine: String, provider_id: String, key: String) -> Result<(), String> {
+    crate::engine::pi_family_auth::pi_family_auth_set_api_key(engine.clone(), provider_id, key)?;
+    // Credentials decide which providers' models the CLI lists.
+    crate::engine::models::invalidate_local_catalog(&engine);
+    Ok(())
+}
+
+#[tauri::command]
+fn pi_family_auth_delete_credential(engine: String, provider_id: String) -> Result<(), String> {
+    crate::engine::pi_family_auth::pi_family_auth_delete_credential(engine.clone(), provider_id)?;
+    crate::engine::models::invalidate_local_catalog(&engine);
+    Ok(())
+}
+
+#[tauri::command]
+fn pi_family_models_config_read(
+    engine: String,
+) -> Result<crate::engine::pi_family_auth::ModelsConfigReadResult, String> {
+    crate::engine::pi_family_auth::pi_family_models_config_read(engine)
+}
+
+#[tauri::command]
+fn pi_family_models_config_write(engine: String, text: String) -> Result<(), String> {
+    crate::engine::pi_family_auth::pi_family_models_config_write(engine, text)
+}
+
+// ==================== Comandi dei crate motore: host DSH ====================
+// thock-engine-dsh non conosce AppState né cli_lifecycle: qui lo stato
+// dell'host e la sonda della versione del CLI `dsh`.
+
+async fn probe_dsh_cli(bin: String) -> dsh_host::CliVersion {
+    let probe = cli_lifecycle::probe_local_version(&bin).await;
+    dsh_host::CliVersion {
+        installed: probe.installed,
+        version: probe.version,
+    }
+}
+
+#[tauri::command]
+async fn dsh_host_status(state: tauri::State<'_, AppState>) -> Result<dsh_host::DshHostStatus, String> {
+    dsh_host::dsh_host_status(&state.dsh_host, probe_dsh_cli).await
+}
+
+#[tauri::command]
+async fn dsh_host_start(state: tauri::State<'_, AppState>) -> Result<dsh_host::DshHostStatus, String> {
+    dsh_host::dsh_host_start(&state.dsh_host, probe_dsh_cli).await
+}
+
+#[tauri::command]
+async fn dsh_host_stop(state: tauri::State<'_, AppState>) -> Result<dsh_host::OkResult, String> {
+    dsh_host::dsh_host_stop(&state.dsh_host).await
+}

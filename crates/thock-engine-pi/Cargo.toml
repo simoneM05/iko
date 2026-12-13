@@ -1,0 +1,31 @@
+[package]
+name = "thock-engine-pi"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motori della famiglia PI (pi, omp: rpc, ACP, demone omp) e credenziali/modelli dei loro CLI (livello motore: thock-acp, thock-settings)"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-acp = { workspace = true }
+thock-engine-api = { workspace = true }
+thock-settings = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+parking_lot = { workspace = true }
+# credenziali di omp in agent.db (pi_family_auth)
+rusqlite = { workspace = true }
+# Stesse versioni/feature dell'app (apps/desktop/src-tauri/Cargo.toml).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+serde_yaml = "0.9"
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }
+thock-settings = { workspace = true, features = ["test-env"] }
+tokio = { workspace = true, features = ["test-util"] }
