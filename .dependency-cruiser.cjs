@@ -10,7 +10,7 @@
 // I file di test (*.test.*, test-setup.ts) non sono controllati.
 
 /** Cartella sorgente dell'app desktop, relativa alla radice del repo. */
-const APP = "src/";
+const APP = "apps/desktop/src/";
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const A = esc(APP);
@@ -129,7 +129,7 @@ module.exports = {
     doNotFollow: { path: "node_modules" },
     exclude: { path: "(^|/)node_modules/|(^|/)dist/" },
     tsPreCompilationDeps: true,
-    tsConfig: { fileName: "tsconfig.json" },
+    tsConfig: { fileName: "apps/desktop/tsconfig.json" },
     enhancedResolveOptions: {
       exportsFields: ["exports"],
       conditionNames: ["import", "require", "node", "default", "types"],

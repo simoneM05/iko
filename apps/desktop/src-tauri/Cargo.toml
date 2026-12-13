@@ -132,11 +132,3 @@ tauri = { version = "2", features = ["test"] }
 # `start_paused`/`time::advance` in the relay retry tests: their backoff is
 # real time, and a test that has to wait it out is a test nobody runs.
 tokio = { version = "1", features = ["test-util"] }
-
-[profile.release]
-# Unwind (not abort): a panicking thread must still run destructors so engine
-# child processes get reaped instead of leaked.
-codegen-units = 1
-lto = "thin"
-opt-level = "z"
-strip = true

@@ -45,18 +45,18 @@ When a version is done, the maintainer merges it into `main`, tags `vX.Y.Z` and 
 
 ## Making changes（改代码）
 
-- **Use strict TypeScript** and keep user-facing strings in sync across the `zh`, `en` and `ko` bundles in `src/i18n`. Never commit API keys or tokens.
+- **Use strict TypeScript** and keep user-facing strings in sync across the `zh`, `en` and `ko` bundles in `apps/desktop/src/i18n`. Never commit API keys or tokens.
 
-- **Put behavior where it belongs.** Features in `src/features/<feature>`, shared UI in `src/components`, native work in `src-tauri/src`. Engine differences are handled in the engine adapter layer, not with engine checks scattered through the UI.
+- **Put behavior where it belongs.** Features in `apps/desktop/src/features/<feature>`, shared UI in `apps/desktop/src/components`, native work in `apps/desktop/src-tauri/src`. Engine differences are handled in the engine adapter layer, not with engine checks scattered through the UI.
 - **Fix the root cause.** If the same cause shows up in several places, fix them together. For bugs, add a test that fails before the fix and passes after it whenever you can.
 - **IPC commands, event payloads**: when you change one, check the producer, every consumer and the failure path. No empty stubs, swallowed errors or fake success.
 - **User-visible feedback, base components, animation timing**: follow [docs/ui-ux-spec.zh-CN.md](docs/ui-ux-spec.zh-CN.md), and update it in the same PR if you change that behavior.
 - **Logs** keep enough context to debug, but never credentials or full user conversations. Remove temporary debug output before pushing.
 - **One topic per PR.** No drive-by refactors or reformatting of unrelated files.
 
-- **使用 TypeScript 严格模式**，用户可见的文案同步更新 `src/i18n` 中的 `zh`、`en` 和 `ko` 三套语言包。不要提交 API Key 或令牌。
+- **使用 TypeScript 严格模式**，用户可见的文案同步更新 `apps/desktop/src/i18n` 中的 `zh`、`en` 和 `ko` 三套语言包。不要提交 API Key 或令牌。
 
-- **行为放在负责它的模块里。** 功能放 `src/features/<功能>`，通用 UI 放 `src/components`，原生能力放 `src-tauri/src`。引擎差异在引擎适配层处理，不要在 UI 里到处写引擎特判。
+- **行为放在负责它的模块里。** 功能放 `apps/desktop/src/features/<功能>`，通用 UI 放 `apps/desktop/src/components`，原生能力放 `apps/desktop/src-tauri/src`。引擎差异在引擎适配层处理，不要在 UI 里到处写引擎特判。
 - **从根因修。** 同一个根因影响多处就一起修。修 Bug 尽量补一个修复前失败、修复后通过的测试。
 - **IPC 命令、事件格式**：改动时同时检查生产方、所有消费方和失败路径。不用空实现、吞异常或假成功糊过去。
 - **用户可见的交互反馈、基础组件、动效时长**：以 [docs/ui-ux-spec.zh-CN.md](docs/ui-ux-spec.zh-CN.md) 为准；改了这类行为，同一个 PR 里更新该文档。
@@ -80,7 +80,7 @@ Run what your change touches / 按改动范围选择：
 | Changed / 改了什么 | Run / 运行 |
 | --- | --- |
 | Frontend, TypeScript / 前端 | `pnpm build` (typecheck + build / 类型检查与构建), `pnpm test` |
-| Rust (`src-tauri`) | `cargo test --manifest-path src-tauri/Cargo.toml [filter]` |
+| Rust (`apps/desktop/src-tauri`, `crates/*`) | `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml [filter]` |
 | Streaming, Markdown, render caches / 流式输出、Markdown、渲染缓存 | `pnpm test:node` (also run first by `pnpm test` / `pnpm test` 也会先跑它) |
 | Docs only / 只改文档 | Check the rendered result; no build needed / 检查渲染效果即可，不必构建 |
 
@@ -98,13 +98,13 @@ Run what your change touches / 按改动范围选择：
 - **Titles and commits** follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `fix(chat): preserve drafts when switching tabs`. Chinese is preferred, English is fine. No emoji or AI attribution lines.
 - **Description** (the PR template has the sections): the problem and why it matters, the linked issue, how you verified it (commands and manual steps), and anything not covered or known limits.
 - **UI changes**: add before/after screenshots or a short recording.
-- **Don't** bump the version or edit the in-app release notes (`src/version/changelog.ts`); the maintainer does that at release time.
+- **Don't** bump the version or edit the in-app release notes (`apps/desktop/src/version/changelog.ts`); the maintainer does that at release time.
 
 - **目标分支**：最新的 `vX.Y.Z`（见上文）。
 - **标题和提交信息**遵循 [Conventional Commits](https://www.conventionalcommits.org/)，例如 `fix(chat): 切换标签页时保留草稿`。优先中文，英文也可以。不加 emoji，不带 AI 署名。
 - **描述**（PR 模板里有对应小节）：解决了什么问题、为什么要改、关联的 Issue、怎么验证的（命令和手动步骤）、哪些没覆盖或有什么已知限制。
 - **界面改动**：附改动前后的截图或一段录屏。
-- **不要**改版本号或应用内版本记录（`src/version/changelog.ts`），这些由维护者在发版时处理。
+- **不要**改版本号或应用内版本记录（`apps/desktop/src/version/changelog.ts`），这些由维护者在发版时处理。
 
 ---
 

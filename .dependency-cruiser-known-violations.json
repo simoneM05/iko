@@ -1,8 +1,8 @@
 [
   {
     "type": "dependency",
-    "from": "src/features/bots/bot-block.ts",
-    "to": "src/features/chat/components/agent-block.ts",
+    "from": "apps/desktop/src/features/bots/bot-block.ts",
+    "to": "apps/desktop/src/features/chat/components/agent-block.ts",
     "unresolvedTo": "@/features/chat/components/agent-block",
     "dependencyTypes": [
       "aliased",
@@ -18,8 +18,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/bots/memory-review.ts",
-    "to": "src/features/chat/components/agent-block.ts",
+    "from": "apps/desktop/src/features/bots/memory-review.ts",
+    "to": "apps/desktop/src/features/chat/components/agent-block.ts",
     "unresolvedTo": "@/features/chat/components/agent-block",
     "dependencyTypes": [
       "aliased",
@@ -35,8 +35,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/skills/api.ts",
-    "to": "src/components/application/ai-chat/slash-commands.ts",
+    "from": "apps/desktop/src/features/skills/api.ts",
+    "to": "apps/desktop/src/components/application/ai-chat/slash-commands.ts",
     "unresolvedTo": "@/components/application/ai-chat/slash-commands",
     "dependencyTypes": [
       "aliased",
@@ -52,8 +52,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/ChatCenterPane.tsx",
-    "to": "src/features/update/ReleaseNotesPane.tsx",
+    "from": "apps/desktop/src/features/chat/ChatCenterPane.tsx",
+    "to": "apps/desktop/src/features/update/ReleaseNotesPane.tsx",
     "unresolvedTo": "@/features/update/ReleaseNotesPane",
     "dependencyTypes": [
       "aliased",
@@ -69,8 +69,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/ChatPage.tsx",
-    "to": "src/components/application/app-status-bar/app-status-bar.tsx",
+    "from": "apps/desktop/src/features/chat/ChatPage.tsx",
+    "to": "apps/desktop/src/components/application/app-status-bar/app-status-bar.tsx",
     "unresolvedTo": "@/components/application/app-status-bar/app-status-bar",
     "dependencyTypes": [
       "aliased",
@@ -86,8 +86,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/components/use-engine-models.ts",
-    "to": "src/features/settings/providers.ts",
+    "from": "apps/desktop/src/features/chat/components/use-engine-models.ts",
+    "to": "apps/desktop/src/features/settings/providers.ts",
     "unresolvedTo": "@/features/settings/providers",
     "dependencyTypes": [
       "aliased",
@@ -103,8 +103,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/store/engine-events.ts",
-    "to": "src/lib/notifications.ts",
+    "from": "apps/desktop/src/features/chat/store/engine-events.ts",
+    "to": "apps/desktop/src/lib/notifications.ts",
     "unresolvedTo": "@/lib/notifications",
     "dependencyTypes": [
       "aliased",
@@ -120,8 +120,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/store/preferences.ts",
-    "to": "src/features/settings/providers.ts",
+    "from": "apps/desktop/src/features/chat/store/preferences.ts",
+    "to": "apps/desktop/src/features/settings/providers.ts",
     "unresolvedTo": "@/features/settings/providers",
     "dependencyTypes": [
       "aliased",
@@ -137,8 +137,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/store/sessions.ts",
-    "to": "src/features/settings/providers.ts",
+    "from": "apps/desktop/src/features/chat/store/sessions.ts",
+    "to": "apps/desktop/src/features/settings/providers.ts",
     "unresolvedTo": "@/features/settings/providers",
     "dependencyTypes": [
       "aliased",
@@ -154,8 +154,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/EditorPane.tsx",
-    "to": "src/features/chat/focus-composer.ts",
+    "from": "apps/desktop/src/features/files/EditorPane.tsx",
+    "to": "apps/desktop/src/features/chat/focus-composer.ts",
     "unresolvedTo": "@/features/chat/focus-composer",
     "dependencyTypes": [
       "aliased",
@@ -171,8 +171,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/EditorPane.tsx",
-    "to": "src/features/chat/split/composer-bridge.ts",
+    "from": "apps/desktop/src/features/files/EditorPane.tsx",
+    "to": "apps/desktop/src/features/chat/split/composer-bridge.ts",
     "unresolvedTo": "@/features/chat/split/composer-bridge",
     "dependencyTypes": [
       "aliased",
@@ -188,8 +188,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/EditorPane.tsx",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/files/EditorPane.tsx",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -205,8 +205,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/file-search.ts",
-    "to": "src/components/application/ai-chat/mention-files.ts",
+    "from": "apps/desktop/src/features/files/file-search.ts",
+    "to": "apps/desktop/src/components/application/ai-chat/mention-files.ts",
     "unresolvedTo": "@/components/application/ai-chat/mention-files",
     "dependencyTypes": [
       "aliased",
@@ -222,8 +222,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/FileSearchOverlay.tsx",
-    "to": "src/components/application/ai-chat/mention-files.ts",
+    "from": "apps/desktop/src/features/files/FileSearchOverlay.tsx",
+    "to": "apps/desktop/src/components/application/ai-chat/mention-files.ts",
     "unresolvedTo": "@/components/application/ai-chat/mention-files",
     "dependencyTypes": [
       "aliased",
@@ -239,8 +239,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/FileTreeBody.tsx",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/files/FileTreeBody.tsx",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -256,8 +256,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/store.ts",
-    "to": "src/features/browser/store.ts",
+    "from": "apps/desktop/src/features/files/store.ts",
+    "to": "apps/desktop/src/features/browser/store.ts",
     "unresolvedTo": "@/features/browser/store",
     "dependencyTypes": [
       "aliased",
@@ -273,8 +273,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/store.ts",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/files/store.ts",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -290,8 +290,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/store.ts",
-    "to": "src/features/git/store.ts",
+    "from": "apps/desktop/src/features/files/store.ts",
+    "to": "apps/desktop/src/features/git/store.ts",
     "unresolvedTo": "@/features/git/store",
     "dependencyTypes": [
       "aliased",
@@ -307,8 +307,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/store.ts",
-    "to": "src/features/mission/store.ts",
+    "from": "apps/desktop/src/features/files/store.ts",
+    "to": "apps/desktop/src/features/mission/store.ts",
     "unresolvedTo": "@/features/mission/store",
     "dependencyTypes": [
       "aliased",
@@ -324,8 +324,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/useFileTreeOperations.ts",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/files/useFileTreeOperations.ts",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -341,8 +341,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/worktree/DeleteWorktreeDialog.tsx",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/worktree/DeleteWorktreeDialog.tsx",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -358,8 +358,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/worktree/DeleteWorktreeDialog.tsx",
-    "to": "src/features/terminal/store.ts",
+    "from": "apps/desktop/src/features/worktree/DeleteWorktreeDialog.tsx",
+    "to": "apps/desktop/src/features/terminal/store.ts",
     "unresolvedTo": "@/features/terminal/store",
     "dependencyTypes": [
       "aliased",
@@ -375,8 +375,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/worktree/store.ts",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/worktree/store.ts",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -392,8 +392,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/worktree/store.ts",
-    "to": "src/features/terminal/store.ts",
+    "from": "apps/desktop/src/features/worktree/store.ts",
+    "to": "apps/desktop/src/features/terminal/store.ts",
     "unresolvedTo": "@/features/terminal/store",
     "dependencyTypes": [
       "aliased",
@@ -409,8 +409,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/hooks/use-throttled.ts",
-    "to": "src/hooks/throttled-text.ts",
+    "from": "apps/desktop/src/hooks/use-throttled.ts",
+    "to": "apps/desktop/src/hooks/throttled-text.ts",
     "unresolvedTo": "./throttled-text",
     "dependencyTypes": [
       "local",
@@ -423,8 +423,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/mcp/McpCommandPanel.tsx",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/mcp/McpCommandPanel.tsx",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -440,8 +440,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/mcp/McpSection.tsx",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/mcp/McpSection.tsx",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -457,8 +457,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/mission/components/ExecutionPicker.tsx",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/mission/components/ExecutionPicker.tsx",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -474,8 +474,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/mission/runtime.ts",
-    "to": "src/features/chat/store.ts",
+    "from": "apps/desktop/src/features/mission/runtime.ts",
+    "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
       "aliased",
@@ -491,8 +491,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/settings/GeneralSection.tsx",
-    "to": "src/lib/notifications.ts",
+    "from": "apps/desktop/src/features/settings/GeneralSection.tsx",
+    "to": "apps/desktop/src/lib/notifications.ts",
     "unresolvedTo": "@/lib/notifications",
     "dependencyTypes": [
       "aliased",
@@ -508,8 +508,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/settings/PetSection.tsx",
-    "to": "src/features/pet/pet-errors.ts",
+    "from": "apps/desktop/src/features/settings/PetSection.tsx",
+    "to": "apps/desktop/src/features/pet/pet-errors.ts",
     "unresolvedTo": "@/features/pet/pet-errors",
     "dependencyTypes": [
       "aliased",
@@ -525,8 +525,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/settings/PetSection.tsx",
-    "to": "src/features/pet/pet-scale.ts",
+    "from": "apps/desktop/src/features/settings/PetSection.tsx",
+    "to": "apps/desktop/src/features/pet/pet-scale.ts",
     "unresolvedTo": "@/features/pet/pet-scale",
     "dependencyTypes": [
       "aliased",
@@ -542,8 +542,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/terminal/links.ts",
-    "to": "src/features/chat/file-link-resolution.ts",
+    "from": "apps/desktop/src/features/terminal/links.ts",
+    "to": "apps/desktop/src/features/chat/file-link-resolution.ts",
     "unresolvedTo": "@/features/chat/file-link-resolution",
     "dependencyTypes": [
       "aliased",
@@ -559,8 +559,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/terminal/TerminalContextMenu.tsx",
-    "to": "src/features/chat/file-link-resolution.ts",
+    "from": "apps/desktop/src/features/terminal/TerminalContextMenu.tsx",
+    "to": "apps/desktop/src/features/chat/file-link-resolution.ts",
     "unresolvedTo": "@/features/chat/file-link-resolution",
     "dependencyTypes": [
       "aliased",
@@ -576,8 +576,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/components/application/window-controls.tsx",
-    "to": "src/lib/platform.ts",
+    "from": "apps/desktop/src/components/application/window-controls.tsx",
+    "to": "apps/desktop/src/lib/platform.ts",
     "unresolvedTo": "@/lib/platform",
     "dependencyTypes": [
       "aliased",
@@ -593,8 +593,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/components/base/image-lightbox.tsx",
-    "to": "src/lib/engine-compat.ts",
+    "from": "apps/desktop/src/components/base/image-lightbox.tsx",
+    "to": "apps/desktop/src/lib/engine-compat.ts",
     "unresolvedTo": "@/lib/engine-compat",
     "dependencyTypes": [
       "aliased",
@@ -610,8 +610,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/components/dialogs.tsx",
-    "to": "src/lib/close-confirm.ts",
+    "from": "apps/desktop/src/components/dialogs.tsx",
+    "to": "apps/desktop/src/lib/close-confirm.ts",
     "unresolvedTo": "@/lib/close-confirm",
     "dependencyTypes": [
       "aliased",
@@ -627,8 +627,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/components/dialogs.tsx",
-    "to": "src/lib/credential-consent.ts",
+    "from": "apps/desktop/src/components/dialogs.tsx",
+    "to": "apps/desktop/src/lib/credential-consent.ts",
     "unresolvedTo": "@/lib/credential-consent",
     "dependencyTypes": [
       "aliased",
@@ -644,8 +644,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/components/dialogs.tsx",
-    "to": "src/lib/grant.ts",
+    "from": "apps/desktop/src/components/dialogs.tsx",
+    "to": "apps/desktop/src/lib/grant.ts",
     "unresolvedTo": "@/lib/grant",
     "dependencyTypes": [
       "aliased",
@@ -661,8 +661,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/MarkdownPreview.tsx",
-    "to": "src/features/files/markdown-search.ts",
+    "from": "apps/desktop/src/features/files/MarkdownPreview.tsx",
+    "to": "apps/desktop/src/features/files/markdown-search.ts",
     "unresolvedTo": "./markdown-search",
     "dependencyTypes": [
       "local",
@@ -675,8 +675,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/MarkdownPreview.tsx",
-    "to": "src/features/files/store.ts",
+    "from": "apps/desktop/src/features/files/MarkdownPreview.tsx",
+    "to": "apps/desktop/src/features/files/store.ts",
     "unresolvedTo": "@/features/files/store",
     "dependencyTypes": [
       "aliased",
@@ -692,8 +692,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/MarkdownPreview.tsx",
-    "to": "src/features/shortcuts/runtime.ts",
+    "from": "apps/desktop/src/features/files/MarkdownPreview.tsx",
+    "to": "apps/desktop/src/features/shortcuts/runtime.ts",
     "unresolvedTo": "@/features/shortcuts/runtime",
     "dependencyTypes": [
       "aliased",
@@ -709,8 +709,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/files/MarkdownPreview.tsx",
-    "to": "src/lib/platform.ts",
+    "from": "apps/desktop/src/features/files/MarkdownPreview.tsx",
+    "to": "apps/desktop/src/lib/platform.ts",
     "unresolvedTo": "@/lib/platform",
     "dependencyTypes": [
       "aliased",
@@ -726,8 +726,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/center-surfaces.ts",
-    "to": "src/features/browser/store.ts",
+    "from": "apps/desktop/src/features/chat/center-surfaces.ts",
+    "to": "apps/desktop/src/features/browser/store.ts",
     "unresolvedTo": "@/features/browser/store",
     "dependencyTypes": [
       "aliased",
@@ -743,8 +743,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/center-surfaces.ts",
-    "to": "src/features/files/store.ts",
+    "from": "apps/desktop/src/features/chat/center-surfaces.ts",
+    "to": "apps/desktop/src/features/files/store.ts",
     "unresolvedTo": "@/features/files/store",
     "dependencyTypes": [
       "aliased",
@@ -760,8 +760,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/center-surfaces.ts",
-    "to": "src/features/git/store.ts",
+    "from": "apps/desktop/src/features/chat/center-surfaces.ts",
+    "to": "apps/desktop/src/features/git/store.ts",
     "unresolvedTo": "@/features/git/store",
     "dependencyTypes": [
       "aliased",
@@ -777,8 +777,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/chat/center-surfaces.ts",
-    "to": "src/features/mission/store.ts",
+    "from": "apps/desktop/src/features/chat/center-surfaces.ts",
+    "to": "apps/desktop/src/features/mission/store.ts",
     "unresolvedTo": "@/features/mission/store",
     "dependencyTypes": [
       "aliased",
@@ -794,8 +794,8 @@
   },
   {
     "type": "dependency",
-    "from": "src/features/shortcuts/runtime.ts",
-    "to": "src/features/shortcuts/dispatcher.ts",
+    "from": "apps/desktop/src/features/shortcuts/runtime.ts",
+    "to": "apps/desktop/src/features/shortcuts/dispatcher.ts",
     "unresolvedTo": "./dispatcher",
     "dependencyTypes": [
       "local",

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+// App files live in apps/desktop; workflows stay at the repo root.
+const read = (path: string) =>
+  readFileSync(new URL(path.startsWith(".github/") ? `../../../${path}` : `../${path}`, import.meta.url), "utf8");
 
 test("Linux release installs the GBM development library before linking", () => {
   const workflow = read(".github/workflows/release.yml");
@@ -33,10 +35,10 @@ test("Windows keeps explicit Rust coverage: release runs the lib suite, the arti
   // continue-on-error. release.yml keeps executing the lib tests on Windows.
   // Keep this split in sync with both workflow comments.
   const release = read(".github/workflows/release.yml");
-  assert.match(release, /run: cargo test --manifest-path src-tauri\/Cargo\.toml --lib/);
+  assert.match(release, /run: cargo test --manifest-path apps\/desktop\/src-tauri\/Cargo\.toml --lib/);
   assert.doesNotMatch(release, /continue-on-error: true/);
   const artifact = read(".github/workflows/build-windows-artifact.yml");
-  assert.match(artifact, /run: cargo test --manifest-path src-tauri\/Cargo\.toml --tests --no-run/);
+  assert.match(artifact, /run: cargo test --manifest-path apps\/desktop\/src-tauri\/Cargo\.toml --tests --no-run/);
   assert.doesNotMatch(artifact, /continue-on-error: true/);
 });
 

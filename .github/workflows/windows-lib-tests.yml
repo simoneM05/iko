@@ -30,7 +30,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './src-tauri -> target'
+          workspaces: '. -> target'
           cache-bin: false
           shared-key: v1-win-x64-rust
           cache-on-failure: true
@@ -39,4 +39,4 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib

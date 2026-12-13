@@ -9,6 +9,10 @@
 // next successful build. Editing helper sources needs a dev restart or a
 // manual `cargo build --bin thock-computer-use`.
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+// Paths below are relative to the app folder (apps/desktop), whatever cwd tauri uses.
+process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 
 const isWindows = process.platform === "win32";
 

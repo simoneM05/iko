@@ -1,7 +1,7 @@
 name: Release
 
-# Manual-only: run after bumping `version` in src-tauri/tauri.conf.json (and
-# package.json). Produces signed updater artifacts (same minisign key as the
+# Manual-only: run after bumping `version` in apps/desktop/src-tauri/tauri.conf.json (and
+# apps/desktop/package.json). Produces signed updater artifacts (same minisign key as the
 # 0.9.x line, so old clients accept the update) and publishes a GitHub release
 # whose latest.json feeds every installed client's background check.
 on:
@@ -11,7 +11,7 @@ on:
     # instead of publishing whatever version main happens to carry.
     inputs:
       version:
-        description: "要发布的版本号，须与 src-tauri/tauri.conf.json 一致（如 1.0.1）"
+        description: "要发布的版本号，须与 apps/desktop/src-tauri/tauri.conf.json 一致（如 1.0.1）"
         required: true
         type: string
 
@@ -38,7 +38,7 @@ jobs:
             echo "::error::版本号格式应为 X.Y.Z，收到: '$INPUT_VERSION'"
             exit 1
           fi
-          CONFIG_VERSION=$(python3 -c "import json,pathlib;print(json.loads(pathlib.Path('src-tauri/tauri.conf.json').read_text())['version'])")
+          CONFIG_VERSION=$(python3 -c "import json,pathlib;print(json.loads(pathlib.Path('apps/desktop/src-tauri/tauri.conf.json').read_text())['version'])")
           if [ "$INPUT_VERSION" != "$CONFIG_VERSION" ]; then
             echo "::error::输入版本 ($INPUT_VERSION) 与 tauri.conf.json ($CONFIG_VERSION) 不一致，终止发版"
             exit 1
@@ -89,7 +89,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './src-tauri -> target'
+          workspaces: '. -> target'
           cache-bin: false
           shared-key: v1-macos-${{ matrix.arch == 'aarch64' && 'arm64' || 'x64' }}-rust
           cache-on-failure: true
@@ -147,7 +147,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if pnpm exec tauri build --bundles app,dmg; then
+            if pnpm --filter @thock/desktop exec tauri build --bundles app,dmg; then
               exit 0
             fi
             echo "::warning::tauri build attempt $attempt failed; retrying"
@@ -164,7 +164,7 @@ jobs:
         # whole release.
         run: |
           set -euo pipefail
-          DMG=$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
+          DMG=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)
           test -n "$DMG"
 
           submission=$(xcrun notarytool submit "$DMG" \
@@ -250,18 +250,18 @@ jobs:
           import json
           from pathlib import Path
 
-          config = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+          config = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
           print(config["version"])
           PY
           )
           ARCH="${{ matrix.arch }}"
           mkdir -p release-artifacts
 
-          mv src-tauri/target/release/bundle/dmg/*.dmg \
+          mv target/release/bundle/dmg/*.dmg \
             "release-artifacts/thock_${VERSION}_${ARCH}.dmg"
-          mv "src-tauri/target/release/bundle/macos/Thock.app.tar.gz" \
+          mv "target/release/bundle/macos/Thock.app.tar.gz" \
             "release-artifacts/thock_${ARCH}.app.tar.gz"
-          mv "src-tauri/target/release/bundle/macos/Thock.app.tar.gz.sig" \
+          mv "target/release/bundle/macos/Thock.app.tar.gz.sig" \
             "release-artifacts/thock_${ARCH}.app.tar.gz.sig"
 
       - name: Upload macOS artifacts
@@ -302,7 +302,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './src-tauri -> target'
+          workspaces: '. -> target'
           cache-bin: false
           shared-key: v1-linux-x64-rust
           cache-on-failure: true
@@ -315,7 +315,7 @@ jobs:
       - name: Build application
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
-        run: pnpm exec tauri build --no-bundle
+        run: pnpm --filter @thock/desktop exec tauri build --no-bundle
 
       # AppImage and RPM are separate invocations. tauri-bundler restores the
       # unpatched binary after each package type (tauri-bundler/src/bundle.rs),
@@ -325,7 +325,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_B64 }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm exec tauri bundle --bundles appimage
+        run: pnpm --filter @thock/desktop exec tauri bundle --bundles appimage
 
       # Bundled Wayland client libs crash the AppImage on hosts whose system
       # libwayland differs; prune and repack, then the build-time .sig is
@@ -343,9 +343,9 @@ jobs:
           echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  .tools/appimagetool" \
             | sha256sum --check
           chmod +x .tools/appimagetool
-          APPIMAGE=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
+          APPIMAGE=$(find target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
           test -n "$APPIMAGE"
-          node scripts/prune-appimage-wayland-libs.mjs \
+          node apps/desktop/scripts/prune-appimage-wayland-libs.mjs \
             --appimage "$APPIMAGE" \
             --appimagetool "$PWD/.tools/appimagetool" \
             --arch x86_64
@@ -357,11 +357,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          APPIMAGE=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
+          APPIMAGE=$(find target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
           test -n "$APPIMAGE"
           mkdir -p "$HOME/.tauri"
           printf '%s' "$TAURI_SIGNING_PRIVATE_KEY_B64" > "$HOME/.tauri/thock.key"
-          pnpm exec tauri signer sign \
+          pnpm --filter @thock/desktop exec tauri signer sign \
             -f "$HOME/.tauri/thock.key" \
             -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" \
             "$APPIMAGE"
@@ -378,7 +378,7 @@ jobs:
           set -euo pipefail
           for attempt in 1 2 3; do
             if timeout --kill-after=30s 25m \
-              pnpm exec tauri bundle --bundles rpm; then
+              pnpm --filter @thock/desktop exec tauri bundle --bundles rpm; then
               exit 0
             fi
             echo "::warning::rpm bundling attempt $attempt failed; retrying"
@@ -390,14 +390,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: appimage-x86_64
-          path: src-tauri/target/release/bundle/appimage/*.AppImage*
+          path: target/release/bundle/appimage/*.AppImage*
           if-no-files-found: error
 
       - name: Upload RPM
         uses: actions/upload-artifact@v4
         with:
           name: rpm-x86_64
-          path: src-tauri/target/release/bundle/rpm/*.rpm*
+          path: target/release/bundle/rpm/*.rpm*
           if-no-files-found: error
 
   build_windows:
@@ -423,7 +423,7 @@ jobs:
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
-          workspaces: './src-tauri -> target'
+          workspaces: '. -> target'
           cache-bin: false
           shared-key: v1-win-x64-rust
           cache-on-failure: true
@@ -437,11 +437,11 @@ jobs:
       # is missing — and the user-facing fallback ("copy as custom") goes
       # through the same check, so there is no runtime workaround.
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
 
       # Authenticode. An unsigned installer is what endpoint security scores
       # as untrusted, so with a provider configured (Azure Trusted Signing or
-      # a certificate — see scripts/windows-sign.ps1 for the secrets/vars)
+      # a certificate — see apps/desktop/scripts/windows-sign.ps1 for the secrets/vars)
       # tauri signs the exe, every extra binary, the installer and the
       # uninstaller through that script. With none configured the installer
       # still builds, unsigned, and the run says so.
@@ -459,7 +459,7 @@ jobs:
           if ($env:AZURE_SIGNING_ENDPOINT) { $mode = 'azure' }
           "mode=$mode" >> $env:GITHUB_OUTPUT
           if ($mode -eq 'none') {
-            Write-Output "::warning::Windows installer is UNSIGNED: no Authenticode provider configured (see scripts/windows-sign.ps1)"
+            Write-Output "::warning::Windows installer is UNSIGNED: no Authenticode provider configured (see apps/desktop/scripts/windows-sign.ps1)"
             exit 0
           }
           if ($mode -eq 'pfx') {
@@ -471,7 +471,7 @@ jobs:
             cargo install trusted-signing-cli --locked
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-          $script = Join-Path $env:GITHUB_WORKSPACE 'scripts/windows-sign.ps1'
+          $script = Join-Path $env:GITHUB_WORKSPACE 'apps/desktop/scripts/windows-sign.ps1'
           $config = @{ bundle = @{ windows = @{ signCommand = @{
             cmd = 'pwsh'
             args = @('-NoProfile', '-NonInteractive', '-File', $script, '%1')
@@ -487,7 +487,7 @@ jobs:
       # with retries, so bundling does not depend on that request at all.
       - name: Prefetch NSIS toolchain
         shell: pwsh
-        run: pwsh -NoProfile -NonInteractive -File scripts/prefetch-tauri-nsis.ps1
+        run: pwsh -NoProfile -NonInteractive -File apps/desktop/scripts/prefetch-tauri-nsis.ps1
 
       # tauri.windows.conf.json merges in the embedded WebView2 bootstrapper,
       # matching what 0.9.x installers shipped. The NSIS upgrade code derives
@@ -512,7 +512,7 @@ jobs:
         run: |
           $signConfig = @()
           if ($env:SIGN_CONFIG) { $signConfig = @('--config', $env:SIGN_CONFIG) }
-          pnpm exec tauri build --config src-tauri/tauri.windows.conf.json @signConfig --bundles nsis
+          pnpm --filter @thock/desktop exec tauri build --config src-tauri/tauri.windows.conf.json @signConfig --bundles nsis
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Check what ships, not target/release: the bundler restores the
@@ -524,7 +524,7 @@ jobs:
         if: steps.winsign.outputs.mode != 'none'
         shell: pwsh
         run: |
-          $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe)
+          $installers = @(Get-ChildItem target/release/bundle/nsis/*.exe)
           if ($installers.Count -eq 0) { Write-Output "::error::no NSIS installer was built"; exit 1 }
           $files = @($installers)
           foreach ($installer in $installers) {
@@ -548,8 +548,8 @@ jobs:
         with:
           name: windows-x64
           path: |
-            src-tauri/target/release/bundle/nsis/*.exe
-            src-tauri/target/release/bundle/nsis/*.exe.sig
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/nsis/*.exe.sig
           if-no-files-found: error
 
   release:
@@ -600,7 +600,7 @@ jobs:
           import json
           from pathlib import Path
 
-          data = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+          data = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
           print(data["version"])
           PY
           )
@@ -731,7 +731,7 @@ jobs:
           import json
           from pathlib import Path
 
-          data = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+          data = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
           print(data["version"])
           PY
           )
@@ -772,7 +772,7 @@ jobs:
           import json
           from pathlib import Path
 
-          data = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+          data = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
           print(data["version"])
           PY
           )
@@ -806,24 +806,24 @@ jobs:
           import json
           from pathlib import Path
 
-          pkg = Path("package.json")
+          pkg = Path("apps/desktop/package.json")
           data = json.loads(pkg.read_text())
           data["version"] = "$NEXT_VERSION"
           pkg.write_text(json.dumps(data, indent=2) + "\n")
 
-          conf = Path("src-tauri/tauri.conf.json")
+          conf = Path("apps/desktop/src-tauri/tauri.conf.json")
           data = json.loads(conf.read_text())
           data["version"] = "$NEXT_VERSION"
           conf.write_text(json.dumps(data, indent=2) + "\n")
 
-          cargo = Path("src-tauri/Cargo.toml")
+          cargo = Path("apps/desktop/src-tauri/Cargo.toml")
           text = cargo.read_text()
           text = text.replace('version = "$VERSION"', 'version = "$NEXT_VERSION"', 1)
           cargo.write_text(text)
 
           # Cargo.lock 也记录本包版本；不管它当前是几（旧分支可能落后），都对齐到新版本
           import re
-          lock = Path("src-tauri/Cargo.lock")
+          lock = Path("Cargo.lock")
           text, count = re.subn(r'(name = "thock"\nversion = ")[^"]+"', r'\g<1>$NEXT_VERSION"', lock.read_text(), count=1)
           if count != 1:
               raise SystemExit("Cargo.lock 中找不到 thock 包，无法同步版本")
@@ -831,7 +831,7 @@ jobs:
           PY
 
           git checkout -b "v${NEXT_VERSION}"
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+          git add apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json apps/desktop/src-tauri/Cargo.toml Cargo.lock
           git commit -m "chore: bump version to ${NEXT_VERSION}"
           git push origin "v${NEXT_VERSION}"
 

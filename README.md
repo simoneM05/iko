@@ -25,7 +25,7 @@ Checks:
 ```bash
 pnpm build                                            # type check and frontend build
 pnpm test                                             # frontend tests
-cargo test --manifest-path src-tauri/Cargo.toml       # Rust tests
+cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml       # Rust tests
 ```
 
 The app keeps its data in `~/.thock`.

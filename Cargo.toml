@@ -1,0 +1,13 @@
+[workspace]
+# App Tauri in apps/desktop/src-tauri, librerie in crates/* (biglietto #53).
+# crates/* si aggiunge con il primo crate estratto (un glob vuoto non è ammesso).
+members = ["apps/desktop/src-tauri"]
+resolver = "2"
+
+[profile.release]
+# Unwind (not abort): a panicking thread must still run destructors so engine
+# child processes get reaped instead of leaked.
+codegen-units = 1
+lto = "thin"
+opt-level = "z"
+strip = true

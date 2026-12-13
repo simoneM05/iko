@@ -1,3 +1,13 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Le dipendenze in node_modules/.pnpm (es. react-aria-components) cercano i
+# tipi di React salendo verso la radice: con l'app in apps/desktop i @types
+# vanno pubblicati nella node_modules della radice, come prima del workspace.
+publicHoistPattern:
+  - "@types/*"
+
 # Supply-chain hardening (react-doctor/require-pnpm-hardening).
 # Delay installs of package versions published less than 7 days ago so
 # malicious releases can be caught and unpublished before we pick them up.

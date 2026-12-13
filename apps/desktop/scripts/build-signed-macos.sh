@@ -47,7 +47,7 @@ if [ "${SKIP_NOTARIZE:-0}" = "1" ]; then
 fi
 
 NOTARY_PROFILE="${NOTARY_PROFILE:-thock-notary}"
-DMG="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
+DMG="$(find ../../target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
 [ -n "$DMG" ] || { echo "error: no dmg produced" >&2; exit 1; }
 
 xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait

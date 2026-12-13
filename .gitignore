@@ -3,8 +3,8 @@ node_modules
 
 # Build output
 dist
-src-tauri/target
-src-tauri/gen
+/target
+apps/desktop/src-tauri/gen
 
 # Secrets — never commit
 .env

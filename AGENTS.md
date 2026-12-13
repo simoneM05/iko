@@ -8,14 +8,14 @@
 - 沿调用链阅读受影响的实现、调用方和测试；只扩展到与目标行为有关的范围，不机械遍历全仓或顺手重构无关模块。
 - 代码、测试和文档不一致时查明依据，不把现有实现自动当作正确设计。不确定性先通过源码和可逆实验消解，必须由用户决定的取舍再具体询问。
 - 长任务保留目标、关键证据、已排除方案、当前状态和下一步；恢复时先核对现有改动，避免重复已证伪的尝试。
-- **排查"改了却没生效"时，先确认应用在用哪个数据 home**：开发模式可能走**便携模式**——`src-tauri/target/debug/portable-data.json`（release 构建对应 `target/release/`）的 `appHome` 会把会话库、设置、插件整体重定向到别处（本机曾被指到一个非默认目录，形如 `D:\<便携数据目录>`），此时 `~/.thock/app.db` 是**另一个旧库**；看错库会得出完全相反的结论（本项目真实发生过：据此误判"分叉标题从未写入"，浪费一轮）。另外 `app.db` 走 WAL，写入先进 `app.db-wal`、checkpoint 时才回写主库，**主库文件 mtime 不随每次写入更新**，不能用它判断库是否活跃（要看 `app.db-wal`）。该文件在 `target/` 下，`cargo clean` 会删掉它并切回默认 home。
+- **排查"改了却没生效"时，先确认应用在用哪个数据 home**：开发模式可能走**便携模式**——`target/debug/portable-data.json`（Cargo workspace 在仓库根目录）（release 构建对应 `target/release/`）的 `appHome` 会把会话库、设置、插件整体重定向到别处（本机曾被指到一个非默认目录，形如 `D:\<便携数据目录>`），此时 `~/.thock/app.db` 是**另一个旧库**；看错库会得出完全相反的结论（本项目真实发生过：据此误判"分叉标题从未写入"，浪费一轮）。另外 `app.db` 走 WAL，写入先进 `app.db-wal`、checkpoint 时才回写主库，**主库文件 mtime 不随每次写入更新**，不能用它判断库是否活跃（要看 `app.db-wal`）。该文件在 `target/` 下，`cargo clean` 会删掉它并切回默认 home。
 
 ## 项目边界
 
-- 本项目是 Tauri 桌面客户端：前端功能在 `src/features`，通用 UI 在 `src/components`，原生能力在 `src-tauri/src`。
+- 本项目是 Tauri 桌面客户端（monorepo：`apps/desktop` 是应用，`packages/*` 是 npm 包 `@thock/*`，`crates/*` 是 Rust crate `thock-*`，矩阵见 `.dependency-cruiser.cjs` 与 `scripts/arch/check-rust-deps.py`）：前端功能在 `apps/desktop/src/features`，通用 UI 在 `apps/desktop/src/components`，原生能力在 `apps/desktop/src-tauri/src`。
 - 行为放在实际负责它的模块，优先复用既有入口。引擎协议差异在适配层处理，不在 UI 中散布引擎特判。
 - 修改 IPC 或事件格式时，同时核查生产方、消费方、兼容行为和失败路径。不用空实现、吞异常或假成功隐藏缺口。
-- 用户可见文本沿用 `src/i18n` 的国际化方式。日志保留必要错误上下文，不输出凭据、完整用户对话或其他敏感数据；清理临时调试输出。
+- 用户可见文本沿用 `apps/desktop/src/i18n` 的国际化方式。日志保留必要错误上下文，不输出凭据、完整用户对话或其他敏感数据；清理临时调试输出。
 - 工具版本和命令以当前 `package.json`、锁文件与实际配置为准。当前使用 pnpm workspace，`pnpm dev` 启动 Tauri，`pnpm build` 执行类型检查与前端构建；不要照搬过时 README 中的启动命令。
 
 ## 安全敏感行为（终端安全 / EDR）
@@ -25,13 +25,13 @@ v1.2.0 曾被企业安全审查提示有问题，起因是隐藏窗口反复执�
 - **不枚举、不探测系统凭据库**来显示登录状态，包括 `cmdkey`、`CredEnumerateW` / `CredReadW`、`security find-generic-password`、`secret-tool`，以及钥匙串 / 凭据管理器 API。第三方 CLI 的登录状态以 CLI 自己为准，宁可显示中性说明。
 - **读取其他程序的凭据或令牌**（如 `~/.claude/.credentials.json`、`~/.codex/auth.json`、钥匙串条目）之前，必须先通过后端同意检查 `usage_limits::consent::require`，并弹出列明实际读取位置的桌面确认框。Web 访问端不提供授权入口。新增读取点复用这一检查，不另开旁路。唯一例外是专门管理某个 CLI 自身登录的设置区（如 Pi / OMP 认证区）：只在用户打开该页面、且引擎已启用时读取，不在窗口获得焦点或轮询时读，不向前端返回密钥原文。
 - **原生 API 能完成的事，不用隐藏窗口的脚本或系统工具去做。**不新增带 `CREATE_NO_WINDOW` 的 PowerShell / cmd / 系统工具调用来处理图标、文件、注册表这类进程内就能完成的工作。确实需要外部进程时写明理由，并且不得与凭据读取、网络上传或编码输出组合。
-- **截屏、输入注入、全局钩子只能放在独立的 `thock-computer-use` 程序里**（`src-tauri/src/bin/thock-computer-use/`），并且只在用户主动发起的电脑操控回合中运行。主程序不得引用 `xcap` / `enigo`，守卫测试是 `main_app_sources_never_reference_driver_crates`。跨进程访问（`OpenProcess`、用 `EnumWindows` 定位其他应用等）只能由用户操作触发，并写明理由。
+- **截屏、输入注入、全局钩子只能放在独立的 `thock-computer-use` 程序里**（`apps/desktop/src-tauri/src/bin/thock-computer-use/`），并且只在用户主动发起的电脑操控回合中运行。主程序不得引用 `xcap` / `enigo`，守卫测试是 `main_app_sources_never_reference_driver_crates`。跨进程访问（`OpenProcess`、用 `EnumWindows` 定位其他应用等）只能由用户操作触发，并写明理由。
 - **敏感操作不得在组件挂载、窗口获得焦点或定时轮询时自动执行。**功能被禁用时，不挂载会产生副作用的组件：遮罩只是视觉效果，禁用必须同时阻断副作用。
 - **工作区里的内容一律视为不可信。**仓库自带的 MCP 配置、CLI 设置（hooks、`permissions`）、HTML/SVG 文件，在用户明确确认前不得执行、自动检测或带脚本渲染。预览类内容不得与能调用 IPC 或读取家目录的源同源。
 - **能调用 IPC 的上下文里不加载、不执行远程代码**，包括统计脚本和 CDN 资源，后端也不得 `eval` 下载下来的内容。插件 IPC 守卫在 Tauri 2.11+ 上不生效，在实现真正的插件隔离之前，不能把它当作安全边界。
 - **只管自己的进程。**不结束非本应用启动的进程；不对系统全部进程做枚举或打开句柄，采样只限本应用的后代进程。
 - **审查和合并时**（包括外部 PR 和 AI 的「按审查建议修复」），对新增的子进程、凭据读取、隐藏窗口、跨进程访问和系统级输入输出能力单独检查一遍。发版前运行一次事故文档第 8 节的自查命令。
-- **Windows 发布必须带 Authenticode 签名。**`release.yml` 已接入 `scripts/windows-sign.ps1`，构建后会校验签名。未配置证书时构建只告警、照常放行；不要把未签名当成常态。
+- **Windows 发布必须带 Authenticode 签名。**`release.yml` 已接入 `apps/desktop/scripts/windows-sign.ps1`，构建后会校验签名。未配置证书时构建只告警、照常放行；不要把未签名当成常态。
 
 ## 设计与修复
 
@@ -63,15 +63,15 @@ v1.2.0 曾被企业安全审查提示有问题，起因是隐藏窗口反复执�
 - 常用验证入口按需选用：
   - `pnpm build`：前端类型检查和构建。
   - `pnpm exec vitest run <相关测试路径>`：Vitest 测试；核对实际发现及执行的用例。
-  - `pnpm test:node`（`pnpm test` 会先跑它）：`tests/*.test.ts` 下的流式调度、Markdown 与缓存回归，需 Node 22.13+。
-  - 在 `src-tauri` 下执行 `cargo test <相关过滤条件>`；发送与中断链路可用 `cargo test --test send_path`。
-  - 真实 React 提交与定时器交错验证见 `tests/browser/README.md`。
+  - `pnpm test:node`（`pnpm test` 会先跑它）：`apps/desktop/tests/*.test.ts` 下的流式调度、Markdown 与缓存回归，需 Node 22.13+。
+  - 在仓库根目录（Cargo workspace）执行 `cargo test <相关过滤条件>`；发送与中断链路可用 `cargo test --test send_path`。
+  - 真实 React 提交与定时器交错验证见 `apps/desktop/tests/browser/README.md`。
   - `pnpm check:deps`: guardie dell'architettura a pacchetti (biglietto #53). TS con dependency-cruiser (`.dependency-cruiser.cjs`, baseline `.dependency-cruiser-known-violations.json`), Rust con `scripts/arch/check-rust-deps.py` (baseline `scripts/arch/rust-deps-baseline.json`). Falliscono solo sulle violazioni nuove; le baseline si aggiornano (`pnpm check:deps:ts:baseline`, `pnpm check:deps:rust:baseline`) solo quando le violazioni scendono, mai per aggiungerne.
 - 报告实际通过、失败、跳过和未覆盖项；不能仅凭退出码为零或构建通过，就声称用户问题已经解决。
 
 ## 运行与交付
 
-- 用户要求「生成版本记录 / release notes / changelog」时，**必须同步更新 `src/version/changelog.ts` 的 `CHANGELOG_DATA`**（应用内「版本更新」弹窗的唯一数据源：双语条目、最新在前、需人工追加）；只生成外部 Markdown 文件不算完成。若同时产出独立版本记录文件，两处内容应一致。
+- 用户要求「生成版本记录 / release notes / changelog」时，**必须同步更新 `apps/desktop/src/version/changelog.ts` 的 `CHANGELOG_DATA`**（应用内「版本更新」弹窗的唯一数据源：双语条目、最新在前、需人工追加）；只生成外部 Markdown 文件不算完成。若同时产出独立版本记录文件，两处内容应一致。
 - 启动或重启前检查当前项目的应用进程和开发端口，确保只运行一份；只停止已确认属于本项目的进程，不误杀其他项目。完成后核实应用和服务均已启动。
 - 区分前端热更新、后端自动重新编译与完整重启，不把热更新说成已重启。未安装的可选引擎应如实说明，不因此擅自安装或修改用户配置。
 - **严禁主动提交**：任何 `git commit`、`git push` 都必须由人类明确决策，AI 不得自行执行。完成改动后先报告结果并等待用户指示；只有用户在当前对话中明确要求提交或推送时才执行，历史授权或惯性不得作为依据。提交只包含本次相关文件，使用描述性标题，说明行为变化与验证结果。推送不等于获准合并 PR、部署或操作共享环境。

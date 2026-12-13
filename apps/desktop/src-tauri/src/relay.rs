@@ -368,7 +368,7 @@ pub fn web_relay_status(app: tauri::AppHandle) -> Option<RelayInfo> {
 /// The Cloudflare Worker a user deploys on their own account, embedded at
 /// build time so the settings page can hand it over without shipping the
 /// repo next to the app (the deploy/ tree is not part of any bundle).
-pub const WORKER_SOURCE: &str = include_str!("../../deploy/worker/src/index.js");
+pub const WORKER_SOURCE: &str = include_str!("../../../../deploy/worker/src/index.js");
 
 /// A fresh relay secret: 32 chars from an unambiguous alphabet. It travels in
 /// the agent URL and seeds the Durable Object name, so it stays URL-safe and
