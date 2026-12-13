@@ -2,7 +2,6 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::Emitter;
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(32);
 // Chat already coalesces updates per animation frame and budgets Markdown
@@ -43,8 +42,10 @@ pub trait Emit: Send + Sync {
     fn emit_json(&self, name: &str, raw_json: &str);
 }
 
+#[cfg(feature = "tauri")]
 impl<R: tauri::Runtime> Emit for tauri::AppHandle<R> {
     fn emit_json(&self, name: &str, raw_json: &str) {
+        use tauri::Emitter;
         // RawValue re-emits the exact bytes — no parse/re-serialize roundtrip.
         if let Ok(raw) = serde_json::value::RawValue::from_string(raw_json.to_string()) {
             let _ = self.emit(name, raw);
@@ -127,7 +128,7 @@ impl EventSink {
         })
     }
 
-    pub(crate) fn is_chat(&self) -> bool {
+    pub fn is_chat(&self) -> bool {
         self.name == ENGINE_EVENT_NAME
     }
 

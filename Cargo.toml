@@ -1,8 +1,18 @@
 [workspace]
 # App Tauri in apps/desktop/src-tauri, librerie in crates/* (biglietto #53).
-# crates/* si aggiunge con il primo crate estratto (un glob vuoto non è ammesso).
-members = ["apps/desktop/src-tauri"]
+members = ["apps/desktop/src-tauri", "crates/*"]
 resolver = "2"
+
+# Versioni condivise tra i crate (stesse dell'app, così il lockfile non cambia).
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "process", "time", "sync", "io-util"] }
+dirs = "6"
+parking_lot = "0.12"
+uuid = { version = "1", features = ["v4"] }
+tauri = { version = "2", features = ["protocol-asset", "unstable", "macos-private-api"] }
+thock-core = { path = "crates/thock-core" }
 
 [profile.release]
 # Unwind (not abort): a panicking thread must still run destructors so engine

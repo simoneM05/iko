@@ -1,0 +1,27 @@
+[package]
+name = "thock-core"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: percorsi dell'app, sink degli eventi e utilità di base (livello 0, nessun crate thock-*)"
+
+[features]
+default = ["tauri"]
+# impl Emit per tauri::AppHandle
+tauri = ["dep:tauri"]
+# home_dir() segue HOME/USERPROFILE e HOME_ENV_LOCK è pubblico: lo attivano i
+# test degli altri crate (dev-dependencies), come faceva #[cfg(test)] prima.
+test-env = ["dep:parking_lot"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+dirs = { workspace = true }
+parking_lot = { workspace = true, optional = true }
+tauri = { workspace = true, optional = true }
+
+[dev-dependencies]
+uuid = { workspace = true }
+parking_lot = { workspace = true }

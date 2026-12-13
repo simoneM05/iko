@@ -16,6 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+thock-core = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "unstable", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (cursor
 # overlay window, src/cu_overlay.rs) is gated behind it.
@@ -128,6 +129,7 @@ objc2-app-kit = { version = "0.3", features = ["NSEvent", "NSPasteboard", "NSWor
 objc2-foundation = { version = "0.3", features = ["NSEnumerator", "NSURL", "NSString"] }
 
 [dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
 tauri = { version = "2", features = ["test"] }
 # `start_paused`/`time::advance` in the relay retry tests: their backoff is
 # real time, and a test that has to wait it out is a test nobody runs.

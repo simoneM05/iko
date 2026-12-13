@@ -42,8 +42,8 @@ static PORTABLE_HOME: std::sync::LazyLock<Option<PathBuf>> =
 /// `engine::fallback_home` uses. The scanner's provider-home tests set a
 /// scratch HOME and expect `~/.ccgui` under it; without this the v0.9
 /// legacy scan kept looking at the real profile and found nothing.
-pub(crate) fn home_dir() -> PathBuf {
-    #[cfg(test)]
+pub fn home_dir() -> PathBuf {
+    #[cfg(any(test, feature = "test-env"))]
     {
         if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
             return PathBuf::from(home);
@@ -59,9 +59,9 @@ pub(crate) fn home_dir() -> PathBuf {
 
 /// Serialize tests that steer process-global HOME / USERPROFILE (read by the
 /// cfg(test) branch above): module-private locks would not exclude each other,
-/// so every HOME-mutating test across the crate holds this one lock.
-#[cfg(test)]
-pub(crate) static HOME_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+/// so every HOME-mutating test across the crates holds this one lock.
+#[cfg(any(test, feature = "test-env"))]
+pub static HOME_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// Application home directory: ~/.thock/
 pub fn app_home() -> PathBuf {
