@@ -15,7 +15,7 @@
   var LAST_CRASH_KEY = "thock:last-crash";
 
   // This classic script must work even if the React/i18next bundle fails.
-  // Use the same startup cache as src/lib/i18n.ts without loading that bundle.
+  // Use the same startup cache as @thock/i18n (packages/i18n/src/index.ts) without loading that bundle.
   var language = "zh";
   try {
     var stored = localStorage.getItem("thock.language");

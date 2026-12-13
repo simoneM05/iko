@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import type { PlanReview } from "../../src/lib/ipc";
 import { useChatStore } from "../../src/features/chat/store";
 import { EMPTY_SESSION } from "../../src/features/chat/store/stream";

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { MarkdownPreview } from "../../src/features/files/MarkdownPreview";
 
 const DOC = `# ChatMoss 服务下线 & 极简退款门户重建计划（审查稿）

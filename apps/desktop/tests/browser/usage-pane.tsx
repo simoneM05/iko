@@ -6,7 +6,7 @@
 // (轴区悬停 → 今日/本周/本月 的区间合计). No app, no database, no saved state.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { UsageSection } from "../../src/features/settings/UsageSection";
 
 function Fixture() {

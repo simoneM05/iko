@@ -14,7 +14,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const IDLE: CliUpdateFlowState = { status: "idle", plan: null, error: null, runId: null, logs: [] };
 
 async function main() {
-  await import("../../src/lib/i18n");
+  await import("@thock/i18n");
   const { CliUpdateDialog } = await import("../../src/features/settings/CliUpdateDialog");
 
   function Fixture() {

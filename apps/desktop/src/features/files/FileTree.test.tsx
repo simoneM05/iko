@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import "@/lib/i18n";
+import "@thock/i18n";
 import { useFilesStore } from "./store";
 import { FileTree } from "./FileTree";
 

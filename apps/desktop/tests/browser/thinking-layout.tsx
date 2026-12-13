@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import "../../src/index.css";
-import "@/lib/i18n";
+import "@thock/i18n";
 import { ThinkingSurface } from "@/features/chat/components/ProcessDisclosure";
 import { useScrollFollow, useTailPin } from "@/features/chat/components/use-scroll-follow";
 

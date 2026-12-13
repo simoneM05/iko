@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
+import "@thock/i18n";
 import type { Workspace } from "@/lib/ipc";
 import { useChatStore } from "@/features/chat/store";
 import { useTerminalStore } from "@/features/terminal/store";

@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import i18n from "./lib/i18n";
+import i18n from "@thock/i18n";
 import { ipc } from "./lib/ipc";
 import { applyAppearance, readCachedAppearance } from "./features/settings/theme";
 import { applyFontPreferences, readCachedFontPreferences } from "./features/settings/font";

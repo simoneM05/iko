@@ -5,7 +5,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { openSearchPanel } from "@codemirror/search";
 // Side-effect import: initializes the i18next instance useTranslation reads.
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { EditorSearchPanel, type EditorSearchDirection } from "./EditorSearchPanel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

@@ -5,7 +5,7 @@ import { selectActiveMonitorStatuses } from "../active-monitor";
 import type { ChatStore } from "./types";
 import { EMPTY_SESSION, runRouting } from "./stream";
 import * as notifications from "@thock/chat/features/chat/notifications";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 
 vi.mock("@thock/chat/features/chat/notifications", () => ({
   notifyTurnComplete: vi.fn(),

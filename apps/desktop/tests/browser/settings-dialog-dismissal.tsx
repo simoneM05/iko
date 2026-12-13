@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import "../../src/features/settings/sections";
 import SettingsPage from "../../src/features/settings/SettingsPage";
 import type { BotConfig } from "../../src/lib/ipc";

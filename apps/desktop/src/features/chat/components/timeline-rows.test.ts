@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { zh } from "@/i18n/zh";
+import { zh } from "@thock/i18n/messages/zh";
 import { AGENT_STATUS_ROLE, type Message } from "@/lib/ipc";
 import { COMPACT_SUMMARY_ROLE } from "../internal-rows";
 import { buildRows, collectToolKeys, createTimelineRowsBuilder, rowKey } from "./timeline-rows";

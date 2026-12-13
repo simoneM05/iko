@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import type { CliUpdatePlan } from "@/lib/ipc";
 import { CliUpdateDialog } from "./CliUpdateDialog";
 import type { CliUpdateFlow, CliUpdateFlowState } from "./useCliUpdateFlow";

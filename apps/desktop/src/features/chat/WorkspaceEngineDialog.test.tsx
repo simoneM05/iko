@@ -11,7 +11,7 @@ vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { useChatStore } from "./store";
 import { WorkspaceEngineDialog } from "./WorkspaceEngineDialog";
 

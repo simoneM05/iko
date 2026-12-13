@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { ProcessDisclosure, type ProcessSearchTarget } from "@/features/chat/components/ProcessDisclosure";
 import type { ProcessItem } from "@/features/chat/components/timeline-rows";
 

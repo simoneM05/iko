@@ -9,7 +9,7 @@ vi.mock("@thock/ipc/platform", () => ({
   openExternal: vi.fn(),
 }));
 
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { CHANGELOG_DATA } from "@/version/changelog";
 import { ReleaseNotesPane } from "./ReleaseNotesPane";
 import { useReleaseNotesTabStore } from "./notes-tab";

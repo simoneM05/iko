@@ -9,7 +9,7 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import "@/lib/i18n";
+import "@thock/i18n";
 import { SkillsSection } from "@/features/skills/SkillsSection";
 import { McpSection } from "./McpSection";
 

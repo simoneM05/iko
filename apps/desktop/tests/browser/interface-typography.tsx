@@ -2,7 +2,7 @@
 import { createRoot } from "react-dom/client";
 import CodeMirror from "@uiw/react-codemirror";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { GeneralSection } from "../../src/features/settings/GeneralSection";
 import { applyFontPreferences } from "../../src/features/settings/font";
 import { TerminalView } from "../../src/features/terminal/TerminalView";

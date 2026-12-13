@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
+import "@thock/i18n";
 import { PiFamilyOauthSection } from "./PiFamilyOauthSection";
 import type { PiFamilyOauthProvider } from "./piFamilyAuthCatalog";
 

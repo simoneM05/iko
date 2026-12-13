@@ -14,7 +14,7 @@ vi.mock("@thock/settings/features/settings/PiFamilyAuthSection", () => ({
 }));
 
 import { CLI_DISPLAY_NAMES } from "@/components/foundations/icons/engine-brands";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { CliConfigBody } from "./CliConfigBody";
 import type { CliConfigState } from "./useCliConfig";
 

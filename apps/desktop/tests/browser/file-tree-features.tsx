@@ -6,7 +6,7 @@ import { FilesPanel } from "../../src/features/files/FilesPanel";
 import { fileTreeWorkspaceKey, useFilesStore } from "../../src/features/files/store";
 import { useFileTreePreferencesStore } from "../../src/features/files/tree-preferences";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 
 const A = "/fixture/tree-a";
 const B = "/fixture/tree-b";

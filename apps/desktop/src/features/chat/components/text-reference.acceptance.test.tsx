@@ -9,7 +9,7 @@ import { EditorPane } from "@/features/files/EditorPane";
 import { useFilesStore } from "@/features/files/store";
 import type { EngineEventPayload } from "@/lib/events";
 import type { FileContent, Message, SessionMeta } from "@/lib/ipc";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { sessionKey, useChatStore } from "../store";
 import { EMPTY_SESSION } from "../store/stream";
 import { MessageRow } from "./MessageTimeline";

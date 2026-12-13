@@ -13,7 +13,7 @@ vi.mock("@thock/ipc/events", () => ({
   listenTerminalOutput: vi.fn().mockResolvedValue(() => {}),
 }));
 
-import "@/lib/i18n";
+import "@thock/i18n";
 import {
   LAUNCH_SCRIPT_ACTION_ID,
   LAUNCH_SCRIPT_PIN_MIGRATION_KEY,

@@ -2,7 +2,7 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Settings from "lucide-react/dist/esm/icons/settings";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import type { SettingsSearchEntry } from "@/features/settings/settings-search";
 import { SettingsRow } from "./settings-rows";
 import { SettingsShell, type SettingsNavGroup } from "./settings-shell";

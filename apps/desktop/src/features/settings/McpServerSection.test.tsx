@@ -18,7 +18,7 @@ vi.mock("@thock/ipc/platform", () => ({ isWeb: false }));
 vi.mock("@thock/ipc/transport", () => ({ listen: () => Promise.resolve(() => {}) }));
 vi.mock("@thock/ipc/clipboard", () => ({ copyText: (text: string) => copyText(text) }));
 
-import "@/lib/i18n";
+import "@thock/i18n";
 import { McpServerSection, mcpServerConfig } from "./McpServerSection";
 
 declare global {

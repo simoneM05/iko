@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { PerformanceDiagnosticsSection, PerformanceDiagnosticsDialog } from "./PerformanceDiagnostics";
 
 const mocks = vi.hoisted(() => ({ native: vi.fn(), writeText: vi.fn(), export: vi.fn(), toggle: vi.fn(), sync: vi.fn(), enabled: true as boolean | null, listeners: new Set<() => void>(), reactScanOn: false, setReactScan: vi.fn() }));

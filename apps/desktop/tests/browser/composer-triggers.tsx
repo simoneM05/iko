@@ -8,7 +8,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { Composer } from "../../src/components/application/ai-chat/ai-chat-composer";
 import { useBotStore } from "../../src/features/bots/bot-store";
 import type { BotConfig } from "../../src/lib/ipc";

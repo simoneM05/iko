@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import i18n from "./i18n";
+import i18n from "@thock/i18n";
 import { errorText } from "./errors";
 
 it("localizes provider migration conflicts from native and web errors", async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { AgentThinking } from "@/components/application/agent-thinking/agent-thinking";
 import { ResponseCheckBadge } from "@/features/chat/components/response-check-badge";
 import { MessageRow } from "@/features/chat/components/MessageTimeline";

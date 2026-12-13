@@ -6,7 +6,7 @@ import { SearchQuery, replaceNext, searchPanelOpen, setSearchQuery } from "@code
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileContent, SessionFileDocument, SessionMeta } from "@/lib/ipc";
 import type * as Platform from "@/lib/platform";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 
 const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),

@@ -1,5 +1,5 @@
 import "../../src/index.css";
-import "@/lib/i18n";
+import "@thock/i18n";
 
 const params = new URLSearchParams(location.search);
 const mode = ["rich50", "rich100", "code50", "code100", "grow50", "grow100"].find(name => params.has(name));

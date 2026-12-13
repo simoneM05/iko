@@ -154,7 +154,7 @@ const fontMocks = vi.hoisted(() => {
 });
 
 
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import { TerminalView } from "./TerminalView";
 import { computedMonoFontStack, terminalFontFamily, terminalFontSize } from "./appearance";
 import {

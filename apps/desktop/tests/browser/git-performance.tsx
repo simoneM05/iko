@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { panelTabRegistry } from "@/lib/registry";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { ChatSidePanel } from "../../src/features/chat/ChatSidePanel";
 import { useGitStore } from "../../src/features/git/store";
 import { useFilesStore } from "../../src/features/files/store";

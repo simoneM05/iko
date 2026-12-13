@@ -6,7 +6,7 @@ afterEach(() => {
 });
 
 it("keeps English, Chinese and Korean as independent languages", async () => {
-  const { default: i18n } = await import("./i18n");
+  const { default: i18n } = await import("@thock/i18n");
   for (const [language, confirm] of [["en", "Confirm"], ["zh", "确认"], ["ko", "확인"]]) {
     await i18n.changeLanguage(language);
     expect(i18n.t("common.confirm")).toBe(confirm);
@@ -18,7 +18,7 @@ it("keeps English, Chinese and Korean as independent languages", async () => {
 
 it("loads saved Korean before the first render, without a plugin", async () => {
   localStorage.setItem("thock.language", "ko");
-  const { default: i18n } = await import("./i18n");
+  const { default: i18n } = await import("@thock/i18n");
   expect(i18n.language).toBe("ko");
   expect(i18n.t("common.confirm")).toBe("확인");
   expect(document.documentElement.lang).toBe("ko");
@@ -26,6 +26,6 @@ it("loads saved Korean before the first render, without a plugin", async () => {
 
 it("falls back safely for an unknown saved locale", async () => {
   localStorage.setItem("thock.language", "unknown");
-  const { default: i18n } = await import("./i18n");
+  const { default: i18n } = await import("@thock/i18n");
   expect(i18n.language).toBe("zh");
 });

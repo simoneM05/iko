@@ -10,7 +10,7 @@ import { useBotStore } from "@/features/bots/bot-store";
 import type { BotConfig, Message } from "@/lib/ipc";
 import { EMPTY_SESSION, type SessionState } from "../store/stream";
 import { sha256Hex } from "@/lib/sha256";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 
 const searchHarness = vi.hoisted(() => ({
   itemKey: undefined as undefined | ((index: number) => string | number),

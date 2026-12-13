@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import Markdown from "./Markdown";
 import { isAlertClassName } from "./remark-github-alerts";
 import type { AlertType } from "./remark-github-alerts";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 
 // React's act() environment flag — a well-known global the runtime can't
 // validate, so a named cast with no narrowing is the right boundary.

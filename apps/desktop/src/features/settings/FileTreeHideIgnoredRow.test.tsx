@@ -11,8 +11,8 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 
-import "@/lib/i18n";
-import i18n from "@/lib/i18n";
+import "@thock/i18n";
+import i18n from "@thock/i18n";
 import { useFileTreePreferencesStore } from "@/features/files/tree-preferences";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
 

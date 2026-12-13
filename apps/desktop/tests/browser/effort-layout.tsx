@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { CliMenu, type EffortLevel } from "../../src/components/application/ai-chat/cli-menu";
 import { EFFORT_LEVELS } from "../../src/components/application/ai-chat/effort-levels";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 
 const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 function Test() {

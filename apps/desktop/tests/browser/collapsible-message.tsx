@@ -4,7 +4,7 @@
 // affordance can be checked without a model or session.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { CollapsibleMessage } from "../../src/features/chat/components/CollapsibleMessage";
 
 const LONG_PASTE = `Curl with no cache & follow the canonical fix and false positive check recipe before fixing: https://react.doctor/docs/rules/react-doctor/dangerous-html-sink

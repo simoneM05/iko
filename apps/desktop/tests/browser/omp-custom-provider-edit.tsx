@@ -7,7 +7,7 @@
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { PiFamilyAuthSection } from "../../src/features/settings/PiFamilyAuthSection";
 
 interface Fixture {

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 import { BotsPane } from "../../src/features/settings/agents-prompts/BotsPane";
 import type { BotConfig } from "../../src/lib/ipc";
 
