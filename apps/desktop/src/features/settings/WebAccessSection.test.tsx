@@ -53,7 +53,7 @@ vi.mock("@thock/ipc/platform", () => ({
   isWeb: false,
 }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { WebAccessSection } from "./WebAccessSection";
 import {
   WEB_ACCESS_AUTO_START_KEY,

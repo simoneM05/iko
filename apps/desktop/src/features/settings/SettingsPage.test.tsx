@@ -18,7 +18,7 @@ vi.mock("@thock/ipc", () => ({
 }));
 
 import { settingsRegistry } from "@/lib/registry";
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { useChatStore } from "@/features/chat/store";
 import SettingsPage from "./SettingsPage";
 

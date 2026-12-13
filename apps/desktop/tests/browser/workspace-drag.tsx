@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { AiChatSidebar } from "../../src/components/application/ai-chat/ai-chat-sidebar";
 import type { AiChatRepo, AiChatRepoSection } from "../../src/components/application/ai-chat/ai-chat-sidebar";
 

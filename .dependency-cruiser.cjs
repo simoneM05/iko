@@ -24,6 +24,7 @@ const PACKAGES = [
   // spostamenti di file previsti (mosse senza riscrittura)
   [`^${A}components/application/settings/(settings-rows|local-only-notice)\\.tsx$`, "ui"],
   [`^${A}components/application/ai-chat/(workspace-sortable-list|create-root-cache-store)\\.tsx?$`, "ui"],
+  [`^${A}lib/i18n\\.ts$`, "i18n"],
   [`^${A}hooks/(use-tauri-event|use-remote-control|use-copied|use-throttled|throttled-text)\\.ts$`, "ipc"],
   [`^${A}features/chat/center-surfaces\\.ts$`, "workbench"],
   [`^${A}features/update/(notes-tab\\.ts|ReleaseNotesPane\\.tsx)$`, "workbench"],
@@ -35,6 +36,7 @@ const PACKAGES = [
   // facciate dei temi (il codice è in packages/themes)
   [`^${A}features/settings/(theme|thock-themes)\\.ts$`, "themes"],
   // pacchetti
+  [`^${A}i18n/`, "i18n"],
   [`^${A}(utils|styles|assets|types)/`, "ui"],
   [`^${A}hooks/`, "ui"],
   [`^${A}components/(base|foundations)/`, "ui"],

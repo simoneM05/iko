@@ -16,7 +16,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useChatStore } from "@/features/chat/store";
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 
 // Shared across `vi.resetModules()`: the mock factories re-run for a fresh
 // module registry but keep pointing at these objects.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { en } from "@thock/i18n/messages/en";
-import { ko } from "@thock/i18n/messages/ko";
-import { zh } from "@thock/i18n/messages/zh";
+import { en } from "@/i18n/en";
+import { ko } from "@/i18n/ko";
+import { zh } from "@/i18n/zh";
 import {
   COMPACT_COMMAND_TEXT,
   COMPACT_SUMMARY_ROLE,

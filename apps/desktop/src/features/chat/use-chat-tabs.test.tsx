@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { useChatStore } from "./store";
 import { useChatTabs, type UseChatTabsResult } from "./use-chat-tabs";
 import type { SessionTabItem } from "./components/SessionTab";

@@ -99,7 +99,7 @@ vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
   };
 });
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { useBotStore } from "@/features/bots/bot-store";
 import { useMemoryStore } from "@/features/bots/memory";
 import { BotsPane } from "./BotsPane";

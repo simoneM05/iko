@@ -7,7 +7,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { ConversationFooter } from "../../src/features/chat/components/ConversationFooter";
 import { useChatStore } from "../../src/features/chat/store";
 import { useBotStore } from "../../src/features/bots/bot-store";

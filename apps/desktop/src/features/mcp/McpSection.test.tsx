@@ -33,7 +33,7 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { useChatStore } from "@/features/chat/store";
 import { engineLabel } from "./labels";
 import { useMcpProbeStore } from "./probe-store";

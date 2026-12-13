@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { ipc } from "@/lib/ipc";
 import { performanceRecorder } from "@/lib/performance-diagnostics";
 import { initializePerformancePreference } from "@/lib/performance-preference";

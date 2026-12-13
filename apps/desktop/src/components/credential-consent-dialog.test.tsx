@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@thock/ipc/transport", () => ({ invoke: mocks.invoke, isWeb: false }));

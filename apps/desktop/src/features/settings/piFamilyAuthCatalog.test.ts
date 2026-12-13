@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { en } from "@thock/i18n/messages/en";
-import { zh } from "@thock/i18n/messages/zh";
+import { en } from "@/i18n/en";
+import { zh } from "@/i18n/zh";
 import { PI_FAMILY_OAUTH_PROVIDERS } from "./piFamilyAuthCatalog";
 
 describe("PI_FAMILY_OAUTH_PROVIDERS", () => {

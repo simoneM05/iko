@@ -43,7 +43,7 @@ vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   isWeb: false,
 }));
 
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { BotsPane } from "./agents-prompts/BotsPane";
 import { PromptsPane } from "./agents-prompts/PromptsPane";
 import { builtinSearchEntries } from "./builtin-search";

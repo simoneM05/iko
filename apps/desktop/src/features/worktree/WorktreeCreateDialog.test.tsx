@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@thock/i18n";
+import "@/lib/i18n";
 import type { GitStatus, Workspace } from "@/lib/ipc";
 
 const gitStatusMock = vi.fn();

@@ -8,7 +8,7 @@ import { createRoot } from "react-dom/client";
 import { useRef } from "react";
 import { panelTabRegistry } from "@/lib/registry";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { ChatSidePanel } from "../../src/features/chat/ChatSidePanel";
 import type { ActiveSession } from "../../src/features/chat/store";
 

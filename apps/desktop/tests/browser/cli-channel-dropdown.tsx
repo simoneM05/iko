@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CliMenu, type EffortLevel } from "../../src/components/application/ai-chat/cli-menu";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 
 /** The reported machine: a dozen relays plus the official entry. */
 const CHANNELS = [

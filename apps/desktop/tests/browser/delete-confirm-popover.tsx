@@ -49,7 +49,7 @@ function press(el: Element, x?: number, y?: number) {
 }
 
 async function main() {
-  const { default: i18n } = await import("@thock/i18n");
+  const { default: i18n } = await import("../../src/lib/i18n");
   const { AiChatSidebar } = await import(
     "../../src/components/application/ai-chat/ai-chat-sidebar"
   );

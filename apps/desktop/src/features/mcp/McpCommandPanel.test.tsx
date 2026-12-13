@@ -27,7 +27,7 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { useChatStore } from "@/features/chat/store";
 import { McpCommandPanel } from "./McpCommandPanel";
 import { engineIdFromHash, openMcpSettings } from "./labels";

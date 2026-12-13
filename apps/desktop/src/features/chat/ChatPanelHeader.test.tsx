@@ -7,7 +7,7 @@ vi.mock("@thock/terminal/features/launch-script/LaunchScriptActions", () => ({ L
 vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
 vi.mock("@thock/git/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { ChatPanelHeader } from "./ChatPanelHeader";
 // Side-effect import: registers the builtin files/changes tabs.
 import "./panel-tabs";

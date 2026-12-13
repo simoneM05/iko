@@ -11,7 +11,7 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { useChatStore } from "../../src/features/chat/store";
 import { useGitStore } from "../../src/features/git/store";
 import type { Workspace } from "../../src/lib/ipc";

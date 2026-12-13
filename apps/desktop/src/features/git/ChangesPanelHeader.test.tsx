@@ -26,7 +26,7 @@ vi.mock("@thock/git/features/git/store", () => ({
   },
 }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { ChangesPanelHeader } from "./ChangesPanelHeader";
 import type { BranchInfo } from "@/lib/ipc";
 

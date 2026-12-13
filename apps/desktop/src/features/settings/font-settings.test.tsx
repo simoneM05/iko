@@ -36,7 +36,7 @@ vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   get isWeb() { return platform.isWeb; },
 }));
 
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import {
   applyFontPreferences,
   codeFontStack,

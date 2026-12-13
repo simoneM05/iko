@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Side-effect import: initializes the i18next instance useTranslation reads.
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import type { EditorViewMode } from "./editor-view-mode";
 import { FileEditorHeader } from "./FileEditorHeader";
 

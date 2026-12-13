@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import type { CliVersionStatus } from "@/lib/ipc";
 import { CliHeaderActions } from "./CliHeaderActions";
 import type { EngineId } from "./providers";

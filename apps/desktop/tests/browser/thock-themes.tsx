@@ -11,7 +11,7 @@ import "../../src/index.css";
 const params = new URLSearchParams(location.search);
 
 async function main() {
-  await import("@thock/i18n");
+  await import("../../src/lib/i18n");
   const [{ applyAppearance }, { ThemePicker }, { Button }, { Kbd }, rows, MarkdownModule] =
     await Promise.all([
       import("../../src/features/settings/theme"),

@@ -5,7 +5,7 @@
 // renders a filtered `#` query to check flat mode.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { useBotStore } from "../../src/features/bots/bot-store";
 import { usePromptStore } from "../../src/features/prompts/prompt-store";
 import type { BotConfig } from "../../src/lib/ipc";

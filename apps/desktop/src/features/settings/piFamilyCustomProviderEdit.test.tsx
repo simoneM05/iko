@@ -23,7 +23,7 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { PiFamilyAuthSection } from "./PiFamilyAuthSection";
 
 declare global {

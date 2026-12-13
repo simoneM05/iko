@@ -13,7 +13,7 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { McpConfigFormDialog, McpDeleteConfirmDialog } from "./McpConfigFormDialog";
 
 declare global {

@@ -26,7 +26,7 @@ vi.mock("@thock/ipc/platform", () => ({
 }));
 
 import { useFilesStore } from "@/features/files/store";
-import "@thock/i18n";
+import "@/lib/i18n";
 import { onLaunchScriptEditorRequest } from "@/features/launch-script/launch-script";
 import { HeaderOpenActions } from "./HeaderOpenActions";
 import {

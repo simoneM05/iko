@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { useChatStore } from "../../src/features/chat/store";
 import { useGitStore } from "../../src/features/git/store";
 import { RunStatusStrip } from "../../src/features/chat/components/RunStatusStrip";

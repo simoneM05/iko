@@ -36,7 +36,7 @@ vi.mock("@thock/files/features/files/MarkdownPreview", () => ({
   MarkdownPreview: ({ draft }: { draft: string }) => <pre data-testid="markdown">{draft}</pre>,
 }));
 
-import "@thock/i18n";
+import "@/lib/i18n";
 import { SkillsSection } from "./SkillsSection";
 import { InstalledPane } from "./InstalledPane";
 

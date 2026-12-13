@@ -10,7 +10,7 @@
 // are stubbed. No app, no backend.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "@thock/i18n";
+import "../../src/lib/i18n";
 import { ChangesPanel } from "../../src/features/git/ChangesPanel";
 import { useGitStore } from "../../src/features/git/store";
 import { useFilesStore } from "../../src/features/files/store";

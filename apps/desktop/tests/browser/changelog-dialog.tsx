@@ -19,7 +19,7 @@ function fail(reason: string): never {
 async function main() {
   // Dynamic imports: localStorage language above must land before the i18n
   // module's top-level side effects run; static imports would hoist.
-  await import("@thock/i18n");
+  await import("../../src/lib/i18n");
   const [{ ChangelogDialog }, { GITHUB_REPO_URL }] = await Promise.all([
     import("../../src/features/settings/ChangelogDialog"),
     import("../../src/version/changelog"),

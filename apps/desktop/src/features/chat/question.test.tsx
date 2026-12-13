@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@thock/i18n";
+import i18n from "@/lib/i18n";
 import { ipc, type Message } from "@/lib/ipc";
 import * as notifications from "@thock/chat/features/chat/notifications";
 import { QuestionDock } from "./components/QuestionDock";
