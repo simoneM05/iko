@@ -8,10 +8,12 @@
 pub mod activity;
 pub mod engine;
 pub mod events;
+pub mod images;
 pub mod on_demand;
 pub mod permission;
 pub mod plan_review;
 pub mod redact;
 pub mod registry;
 pub mod request;
+pub mod session_images;
 pub mod turn;

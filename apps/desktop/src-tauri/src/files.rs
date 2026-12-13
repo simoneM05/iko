@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use encoding_rs::GBK;
 use serde::Serialize;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const MAX_READ_BYTES: usize = 1024 * 1024;
@@ -197,40 +197,7 @@ fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-/// Canonicalize a path that may not exist yet: resolve its nearest existing
-/// ancestor and re-append the missing names (an agent's write target, and so
-/// its grant request, can sit under directories nobody has created yet).
-/// Only truly absent components are re-appended: a dangling symlink resolves
-/// nowhere, and its lexical tail would escape the root being checked.
-pub(crate) fn canonicalize_lenient(path: &Path) -> Result<PathBuf, String> {
-    match std::fs::canonicalize(path) {
-        Ok(resolved) => return Ok(resolved),
-        Err(e)
-            if e.kind() != std::io::ErrorKind::NotFound
-                || std::fs::symlink_metadata(path).is_ok() =>
-        {
-            return Err(format!("cannot resolve {}: {e}", path.display()));
-        }
-        Err(_) => {}
-    }
-    let unresolved = || format!("cannot resolve {}", path.display());
-    // `..` outside the verified prefix is not something we may reproduce
-    // lexically: whether a hop over a missing directory still resolves
-    // depends on the platform's path parser (Unix fails component-wise,
-    // Windows' Win32 layer collapses `..` before touching the filesystem),
-    // so the result would diverge per OS. Refuse instead of guessing.
-    if path.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err(unresolved());
-    }
-    // `file_name` is None for a trailing `..`, which cannot be resolved
-    // lexically once the directory before it is missing.
-    let name = path.file_name().ok_or_else(unresolved)?;
-    let parent = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .ok_or_else(unresolved)?;
-    Ok(canonicalize_lenient(parent)?.join(name))
-}
+pub(crate) use thock_core::paths::canonicalize_lenient;
 
 /// Workspace roots, user-granted directories and the pasted-images sandbox
 /// are the only trees the file commands may touch: `path` comes over IPC and
@@ -243,7 +210,7 @@ fn allowed_roots(db: &crate::db::Db) -> Vec<PathBuf> {
         .chain(db.granted_roots().unwrap_or_default().iter())
         .filter_map(|w| canonicalize_lenient(Path::new(w)).ok())
         .collect();
-    let pasted = crate::engine::images::pasted_images_dir();
+    let pasted = thock_core::paths::pasted_images_dir();
     if let Ok(resolved) = canonicalize_lenient(&pasted) {
         roots.push(resolved);
     }

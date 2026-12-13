@@ -17,31 +17,19 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-pub(crate) const PREFIX: &str = "thock-image:";
-/// A data URL we could not turn into a reference. Keeping this marker lets the
-/// UI show its usual unavailable-image chip instead of silently dropping a
-/// message's only attachment.
-pub(crate) const UNAVAILABLE: &str = "thock-image:unavailable";
+// Riferimenti `thock-image:` e la loro risoluzione stanno in thock-engine-api
+// (i motori li rileggono per il reinvio); qui restano scrittura e miniature.
+pub(crate) use thock_engine_api::session_images::{
+    is_ref, parse_ref, UNAVAILABLE,
+};
+use thock_engine_api::session_images::{extension_mime, store_root, MAX_IMAGE_BYTES, PREFIX};
 
-const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 const THUMB_EDGE: u32 = 512;
-const MAX_EXT_LEN: usize = 8;
 /// Embedded data URLs shorter than this stay inline. Source code in tool
 /// arguments and file reads routinely inlines small icons (CSS / HTML / SVG);
 /// rewriting those would show code the agent never wrote, and they are far
 /// too small to strain a page. Screenshots run to hundreds of KB.
 const MIN_EMBEDDED_URL_LEN: usize = 16 * 1024;
-
-fn store_root() -> PathBuf {
-    #[cfg(test)]
-    {
-        std::env::temp_dir().join("thock-session-images-test")
-    }
-    #[cfg(not(test))]
-    {
-        crate::paths::app_home().join("session-images")
-    }
-}
 
 fn parse_data_url(raw: &str) -> Option<(&str, &str)> {
     let rest = raw.strip_prefix("data:")?;
@@ -84,45 +72,6 @@ fn mime_extension(mime: &str) -> &'static str {
         "image/apng" => "apng",
         _ => "img",
     }
-}
-
-fn extension_mime(ext: &str) -> &'static str {
-    match ext {
-        "png" => "image/png",
-        "jpg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "ico" => "image/x-icon",
-        "svg" => "image/svg+xml",
-        "avif" => "image/avif",
-        "apng" => "image/apng",
-        _ => "application/octet-stream",
-    }
-}
-
-fn valid_hash(hash: &str) -> bool {
-    hash.len() == 64
-        && hash
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-}
-
-fn valid_ext(ext: &str) -> bool {
-    !ext.is_empty()
-        && ext.len() <= MAX_EXT_LEN
-        && ext.bytes().all(|byte| byte.is_ascii_alphanumeric())
-}
-
-/// Split a reference into its digest and extension without trusting either.
-pub(crate) fn parse_ref(reference: &str) -> Option<(&str, &str)> {
-    let rest = reference.strip_prefix(PREFIX)?;
-    let (hash, ext) = rest.split_once('.')?;
-    (valid_hash(hash) && valid_ext(ext)).then_some((hash, ext))
-}
-
-pub(crate) fn is_ref(value: &str) -> bool {
-    value.starts_with(PREFIX)
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -434,39 +383,6 @@ fn load_from(root: &Path, reference: &str, full: bool) -> Result<String, String>
     Ok(format!(
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
-}
-
-fn resolve_path(reference: &str) -> Result<(PathBuf, &str), String> {
-    if reference == UNAVAILABLE {
-        return Err("session image is unavailable".to_string());
-    }
-    let (hash, ext) =
-        parse_ref(reference).ok_or_else(|| "invalid session image reference".to_string())?;
-    let path = store_root().join(format!("{hash}.{ext}"));
-    let metadata =
-        std::fs::metadata(&path).map_err(|_| "session image is unavailable".to_string())?;
-    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_IMAGE_BYTES as u64 {
-        return Err("session image is unavailable".to_string());
-    }
-    Ok((path, ext))
-}
-
-/// Absolute path of the original image, for engines that accept image files
-/// instead of base64 content blocks.
-pub(crate) fn original_path(reference: &str) -> Result<PathBuf, String> {
-    resolve_path(reference).map(|(path, _)| path)
-}
-
-/// Read the original bytes of a stored image for prompt delivery. A queued or
-/// history message holds only the short reference after a restart, so resending
-/// it must resolve the reference back into the bytes every engine expects.
-pub(crate) fn load_original(reference: &str) -> Result<(String, String), String> {
-    let (path, ext) = resolve_path(reference)?;
-    let bytes = std::fs::read(&path).map_err(|_| "session image is unavailable".to_string())?;
-    Ok((
-        extension_mime(ext).to_string(),
-        base64::engine::general_purpose::STANDARD.encode(bytes),
     ))
 }
 

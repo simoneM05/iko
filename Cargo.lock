@@ -5418,6 +5418,7 @@ dependencies = [
 name = "thock-engine-api"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "regex",
  "serde",
  "serde_json",
