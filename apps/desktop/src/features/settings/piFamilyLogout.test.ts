@@ -16,7 +16,7 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: { workspacePath: "/project" } }) },
 }));
-vi.mock("@/features/terminal/store", () => ({
+vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: {
     getState: () => ({
       open: true,
@@ -27,7 +27,7 @@ vi.mock("@/features/terminal/store", () => ({
     }),
   },
 }));
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   ensureTerminalOutputListener: vi.fn(),
   hasTerminalSession: () => true,
   terminalBacklog: () => "",

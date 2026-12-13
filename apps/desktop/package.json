@@ -50,6 +50,7 @@
     "@thock/i18n": "workspace:*",
     "@thock/ipc": "workspace:*",
     "@thock/mcp": "workspace:*",
+    "@thock/terminal": "workspace:*",
     "@thock/themes": "workspace:*",
     "@thock/ui": "workspace:*",
     "@thock/workbench": "workspace:*",

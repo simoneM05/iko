@@ -16,12 +16,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   ensureTerminalOutputListener: vi.fn(),
   hasTerminalSession: (id: string) => mocks.sessions.has(id),
   terminalBacklog: (id: string) => mocks.backlogs.get(id) ?? "",
 }));
-vi.mock("@/features/terminal/store", () => ({
+vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: {
     getState: () => ({
       ...mocks.terminalState,

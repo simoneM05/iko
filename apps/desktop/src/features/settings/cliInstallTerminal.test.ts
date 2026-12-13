@@ -15,10 +15,10 @@ vi.mock("@thock/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: mocks.active }) },
 }));
-vi.mock("@/features/terminal/store", () => ({
+vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: { getState: () => ({ closeTab: mocks.closeTab }) },
 }));
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   hasTerminalSession: mocks.hasTerminalSession,
   ensureTerminalOutputListener: mocks.ensureTerminalOutputListener,
 }));

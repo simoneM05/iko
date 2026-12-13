@@ -118,6 +118,9 @@ importers:
       '@thock/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@thock/terminal':
+        specifier: workspace:*
+        version: link:../../packages/terminal
       '@thock/themes':
         specifier: workspace:*
         version: link:../../packages/themes
@@ -404,6 +407,45 @@ importers:
       react:
         specifier: ^18.3.1
         version: 18.3.1
+      react-i18next:
+        specifier: ^15
+        version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+      zustand:
+        specifier: ^5
+        version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
+
+  packages/terminal:
+    dependencies:
+      '@thock/files':
+        specifier: workspace:*
+        version: link:../files
+      '@thock/ipc':
+        specifier: workspace:*
+        version: link:../ipc
+      '@thock/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@thock/workbench':
+        specifier: workspace:*
+        version: link:../workbench
+      '@xterm/addon-fit':
+        specifier: ^0.11.0
+        version: 0.11.0
+      '@xterm/addon-webgl':
+        specifier: ^0.19.0
+        version: 0.19.0
+      '@xterm/xterm':
+        specifier: ^6.0.0
+        version: 6.0.0
+      lucide-react:
+        specifier: ^0.562.0
+        version: 0.562.0(react@18.3.1)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-aria-components:
+        specifier: ^1.21.1
+        version: 1.21.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-i18next:
         specifier: ^15
         version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)

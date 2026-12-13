@@ -17,7 +17,7 @@ vi.mock("./cliInstallTerminal", () => ({
   launchCliInstallInTerminal: terminalMocks.launchCliInstallInTerminal,
 }));
 // The launched installer keeps its tab open for the whole test.
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   terminalBacklog: () => "",
   hasTerminalSession: () => true,
 }));
