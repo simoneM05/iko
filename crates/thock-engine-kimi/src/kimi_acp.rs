@@ -243,7 +243,7 @@ pub(super) fn park_question(
     None
 }
 
-pub(super) fn answer_frame(context: &Value, answers: Option<&Value>) -> Result<Value, String> {
+pub fn answer_frame(context: &Value, answers: Option<&Value>) -> Result<Value, String> {
     let id = context
         .get("rpcId")
         .filter(|id| id.is_string() || id.is_number())
@@ -292,9 +292,9 @@ pub(super) fn answer_frame(context: &Value, answers: Option<&Value>) -> Result<V
 /// Kimi's variations on the shared native ACP driver (grok_acp): handshake
 /// with config options, elicitation forms, usage updates. The host hands this
 /// to the driver for kimi sends.
-pub(crate) struct KimiDialect;
+pub struct KimiDialect;
 
-pub(crate) static DIALECT: KimiDialect = KimiDialect;
+pub static DIALECT: KimiDialect = KimiDialect;
 
 impl thock_acp::dialect::AcpDialect for KimiDialect {
     fn selected_model(&self, model: Option<&str>, command: &tokio::process::Command) -> Option<String> {

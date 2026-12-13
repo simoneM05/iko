@@ -30,8 +30,8 @@ mod grok_acp;
 pub mod images;
 #[cfg(windows)]
 pub(crate) use thock_core::process::job;
-pub mod kimi;
-mod kimi_acp;
+pub use thock_engine_kimi::kimi;
+use thock_engine_kimi::kimi_acp;
 pub use thock_engine_minimax::minimax;
 use thock_engine_minimax::minimax_acp;
 pub mod models;

@@ -18,6 +18,7 @@ thock-db = { workspace = true }
 thock-acp = { workspace = true }
 thock-engine-qoder = { workspace = true }
 thock-engine-minimax = { workspace = true }
+thock-engine-kimi = { workspace = true }
 thock-engine-api = { workspace = true }
 thock-settings = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }

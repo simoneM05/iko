@@ -5371,6 +5371,7 @@ dependencies = [
  "thock-core",
  "thock-db",
  "thock-engine-api",
+ "thock-engine-kimi",
  "thock-engine-minimax",
  "thock-engine-qoder",
  "thock-settings",
@@ -5438,6 +5439,18 @@ dependencies = [
  "serde",
  "serde_json",
  "thock-core",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-kimi"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
  "tokio",
  "uuid",
 ]
