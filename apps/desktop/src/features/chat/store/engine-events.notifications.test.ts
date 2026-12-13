@@ -4,10 +4,10 @@ import { ipc, type Message } from "@/lib/ipc";
 import { selectActiveMonitorStatuses } from "../active-monitor";
 import type { ChatStore } from "./types";
 import { EMPTY_SESSION, runRouting } from "./stream";
-import * as notifications from "@/features/chat/notifications";
+import * as notifications from "@thock/chat/features/chat/notifications";
 import i18n from "@/lib/i18n";
 
-vi.mock("@/features/chat/notifications", () => ({
+vi.mock("@thock/chat/features/chat/notifications", () => ({
   notifyTurnComplete: vi.fn(),
   notifyInterrupted: vi.fn(),
   notifyTurnError: vi.fn(),

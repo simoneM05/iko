@@ -17,7 +17,7 @@ vi.mock("@thock/ipc", () => ({
     terminalHostInfo: mocks.terminalHostInfo,
   },
 }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: {
     getState: () => ({ active: mocks.active, workspaces: mocks.workspaces }),
   },

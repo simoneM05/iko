@@ -46,6 +46,7 @@
     "@tauri-apps/plugin-dialog": "^2.7.3",
     "@tauri-apps/plugin-notification": "~2.7.0",
     "@thock/agents": "workspace:*",
+    "@thock/chat": "workspace:*",
     "@thock/files": "workspace:*",
     "@thock/git": "workspace:*",
     "@thock/i18n": "workspace:*",

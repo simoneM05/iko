@@ -16,7 +16,7 @@ vi.mock("@thock/ipc", () => ({
 }));
 // time.ts (relativeTime for content-hit rows) pulls in the real i18n
 // instance, which cannot initialize under jsdom.
-vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("@thock/i18n", () => ({ default: { t: (key: string) => key } }));
 
 function contentHit(overrides: Partial<MessageSearchHit>): MessageSearchHit {
   return {

@@ -39,26 +39,26 @@ vi.mock("@thock/ipc/events", () => ({
 // The footer's heavy children are irrelevant here; only its compaction
 // orchestration and the props handed to StatusBar are under test.
 const statusBarProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
-vi.mock("@/components/application/ai-chat/ai-chat-composer", () => ({
+vi.mock("@thock/chat/components/application/ai-chat/ai-chat-composer", () => ({
   Composer: () => null,
   StatusBar: (props: Record<string, unknown>) => {
     statusBarProps.current = props;
     return null;
   },
 }));
-vi.mock("@/components/application/ai-chat/message-queue", () => ({
+vi.mock("@thock/chat/components/application/ai-chat/message-queue", () => ({
   MessageQueue: () => null,
 }));
-vi.mock("./RunStatusStrip", () => ({ RunStatusStrip: () => null }));
-vi.mock("./QuestionDock", () => ({
+vi.mock("@thock/chat/features/chat/components/RunStatusStrip", () => ({ RunStatusStrip: () => null }));
+vi.mock("@thock/chat/features/chat/components/QuestionDock", () => ({
   QuestionDock: () => null,
   usePendingQuestion: () => null,
 }));
-vi.mock("./PlanReviewDock", () => ({
+vi.mock("@thock/chat/features/chat/components/PlanReviewDock", () => ({
   PlanReviewDock: () => null,
   usePendingPlanReview: () => null,
 }));
-vi.mock("./use-composer-file-drop", () => ({
+vi.mock("@thock/chat/features/chat/components/use-composer-file-drop", () => ({
   useComposerFileDrop: () => ({ dropRef: { current: null }, isDragOver: false }),
 }));
 

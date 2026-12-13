@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: mocks.active }) },
 }));
 vi.mock("@thock/terminal/features/terminal/store", () => ({

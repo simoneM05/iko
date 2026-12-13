@@ -46,19 +46,19 @@ vi.mock("@thock/ipc/events", () => ({
 }));
 // ChatConversation's composer stack: stub the heavy menus.
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("@/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
-vi.mock("@/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
-vi.mock("@/components/application/ai-chat/permission-menu", () => ({ PermissionMenu: () => null }));
-vi.mock("@/features/chat/components/use-branch-switcher", () => ({ useBranchSwitcher: () => ({}) }));
-vi.mock("@/features/chat/components/use-engine-models", () => ({
+vi.mock("@thock/chat/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
+vi.mock("@thock/chat/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
+vi.mock("@thock/chat/components/application/ai-chat/permission-menu", () => ({ PermissionMenu: () => null }));
+vi.mock("@thock/chat/features/chat/components/use-branch-switcher", () => ({ useBranchSwitcher: () => ({}) }));
+vi.mock("@thock/chat/features/chat/components/use-engine-models", () => ({
   useEngineModels: () => ({
     catalogs: {}, modelsByEngine: {}, channelsByEngine: {}, pendingEngines: {}, refresh: vi.fn(),
   }),
 }));
-vi.mock("@/features/chat/components/MessageTimeline", () => ({
+vi.mock("@thock/chat/features/chat/components/MessageTimeline", () => ({
   MessageTimeline: () => <div data-testid="timeline" />,
 }));
-vi.mock("@/features/chat/components/ConversationFooter", () => ({
+vi.mock("@thock/chat/features/chat/components/ConversationFooter", () => ({
   ConversationFooter: ({ cliMenu, streaming }: { cliMenu?: unknown; streaming?: boolean }) => (
     <div data-testid="footer" data-streaming={String(Boolean(streaming))}>{cliMenu as never}</div>
   ),

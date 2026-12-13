@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: { getState: () => ({ requestMention: mocks.requestMention }) },
 }));
 vi.mock("react-i18next", async (importOriginal) => ({

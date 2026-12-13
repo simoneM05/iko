@@ -106,6 +106,9 @@ importers:
       '@thock/agents':
         specifier: workspace:*
         version: link:../../packages/agents
+      '@thock/chat':
+        specifier: workspace:*
+        version: link:../../packages/chat
       '@thock/files':
         specifier: workspace:*
         version: link:../../packages/files
@@ -284,6 +287,93 @@ importers:
       react-i18next:
         specifier: ^15
         version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+      zustand:
+        specifier: ^5
+        version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
+
+  packages/chat:
+    dependencies:
+      '@tanstack/react-virtual':
+        specifier: ^3
+        version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@tauri-apps/api':
+        specifier: ^2.12.0
+        version: 2.12.4
+      '@tauri-apps/plugin-notification':
+        specifier: ~2.7.0
+        version: 2.7.0
+      '@thock/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@thock/files':
+        specifier: workspace:*
+        version: link:../files
+      '@thock/git':
+        specifier: workspace:*
+        version: link:../git
+      '@thock/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@thock/ipc':
+        specifier: workspace:*
+        version: link:../ipc
+      '@thock/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@thock/terminal':
+        specifier: workspace:*
+        version: link:../terminal
+      '@thock/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@thock/workbench':
+        specifier: workspace:*
+        version: link:../workbench
+      dompurify:
+        specifier: ^3.4.14
+        version: 3.4.14
+      i18next:
+        specifier: ^24
+        version: 24.2.3(typescript@5.9.3)
+      katex:
+        specifier: ^0.16.47
+        version: 0.16.47
+      lowlight:
+        specifier: 3.3.0
+        version: 3.3.0
+      lucide-react:
+        specifier: ^0.562.0
+        version: 0.562.0(react@18.3.1)
+      motion:
+        specifier: ^12.43.0
+        version: 12.43.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-aria-components:
+        specifier: ^1.21.1
+        version: 1.21.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react-i18next:
+        specifier: ^15
+        version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+      react-markdown:
+        specifier: ^9
+        version: 9.1.0(@types/react@18.3.31)(react@18.3.1)
+      react-router-dom:
+        specifier: ^7
+        version: 7.18.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      rehype-highlight:
+        specifier: ^7
+        version: 7.0.2
+      rehype-katex:
+        specifier: ^7.0.1
+        version: 7.0.1
+      remark-gfm:
+        specifier: ^4
+        version: 4.0.1
+      remark-math:
+        specifier: ^6.0.0
+        version: 6.0.0
       zustand:
         specifier: ^5
         version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))

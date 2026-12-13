@@ -20,7 +20,7 @@ const searchHarness = vi.hoisted(() => ({
 }));
 
 // Word-level scrolling is a no-op in jsdom (no layout); count the calls.
-vi.mock("./timeline-search", async (importOriginal) => {
+vi.mock("@thock/chat/features/chat/components/timeline-search", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./timeline-search")>();
   return {
     ...actual,
@@ -29,7 +29,7 @@ vi.mock("./timeline-search", async (importOriginal) => {
   };
 });
 
-vi.mock("@/features/shortcuts/runtime", () => ({
+vi.mock("@thock/workbench/features/shortcuts/runtime", () => ({
   registerShortcutHandler: (name: string, handler: () => void) => {
     searchHarness.handlers.set(name, handler);
     return () => searchHarness.handlers.delete(name);

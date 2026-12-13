@@ -31,7 +31,7 @@ const chatState = () => ({
       refreshWorkspaces: refreshWorkspacesMock,
       removeWorkspace: removeWorkspaceMock,
     });
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: {
     getState: () => chatState(),
     setState: (...args: unknown[]) => setChatStateMock(...args),
@@ -47,7 +47,7 @@ const terminalRemoveMock = vi.fn();
 vi.mock("@thock/workbench/workspace-terminals", () => ({
   closeWorkspaceTerminals: (path: string) => terminalRemoveMock(path),
 }));
-vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("@thock/i18n", () => ({ default: { t: (key: string) => key } }));
 
 const { dismissCenterSurfacesMock } = vi.hoisted(() => ({ dismissCenterSurfacesMock: vi.fn() }));
 vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({

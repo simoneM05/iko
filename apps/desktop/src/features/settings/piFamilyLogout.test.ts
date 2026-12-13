@@ -13,7 +13,7 @@ const { getAppSettings, terminalHostInfo, terminalWrite, piFamilyAuthList, newTa
 vi.mock("@thock/ipc", () => ({
   ipc: { getAppSettings, terminalHostInfo, terminalWrite, piFamilyAuthList },
 }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: { workspacePath: "/project" } }) },
 }));
 vi.mock("@thock/terminal/features/terminal/store", () => ({

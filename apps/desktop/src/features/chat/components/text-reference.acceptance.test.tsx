@@ -24,7 +24,7 @@ const transport = vi.hoisted(() => ({
   loadSessionPage: vi.fn(),
 }));
 const focusComposer = vi.hoisted(() => vi.fn());
-vi.mock("@/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
+vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

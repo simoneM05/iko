@@ -33,7 +33,7 @@ const h = vi.hoisted(() => ({
   dismissCenterSurfaces: vi.fn(),
 }));
 
-vi.mock("@/features/chat/center-surfaces", () => ({
+vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: h.dismissCenterSurfaces,
 }));
 
@@ -67,11 +67,11 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 
-vi.mock("@/features/chat/store", async () => ({
+vi.mock("@thock/chat/features/chat/store", async () => ({
   // The real key shape (`engine/sessionId`, `new:engine:workspace` while
   // pending): title and click routing both match tabs and sessions by it.
   sessionKey: (await vi.importActual<typeof import("@/features/chat/store/persistence")>(
-    "@/features/chat/store/persistence"
+    "@thock/chat/features/chat/store/persistence"
   )).sessionKey,
   useChatStore: {
     getState: vi.fn(() => h.store),

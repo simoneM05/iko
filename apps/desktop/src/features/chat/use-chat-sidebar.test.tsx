@@ -44,7 +44,7 @@ vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   pickDirectories: vi.fn(async () => []),
 }));
 // 聚焦助手自带 rAF 重试窗口，单测里只关心语义。
-vi.mock("./focus-composer", () => ({ focusComposerWhenVisible: vi.fn() }));
+vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: vi.fn() }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
