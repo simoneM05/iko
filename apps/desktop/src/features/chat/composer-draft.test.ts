@@ -14,7 +14,6 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 
 // Node ships a built-in `localStorage` that stays undefined unless the process

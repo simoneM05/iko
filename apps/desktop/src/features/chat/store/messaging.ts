@@ -47,7 +47,6 @@ import {
   upsertSessionMetaInto,
 } from "./engine-events";
 import { ASK_OTHER_OPTION, askLoops, beginAskSubmit, revertAskSubmit } from "./ask-loop";
-import { computerUseRefusalKey } from "../computer-use";
 import type { SendOptions } from "./types";
 import { movePendingPlanReviews, patchPlanReview, planReviewsIn, updatePendingPlanReviews } from "./plan-review";
 import { effectivePermission } from "./permissions";
@@ -214,17 +213,6 @@ export function createMessagingActions(
     if (options?.onStarted && tab.sessionId && (get().streamingByKey[key] || get().bySession[key]?.loading)) {
       throw new Error("session_busy: the session is already running or loading");
     }
-    // Computer use asks for the driver; a web-access client or an engine
-    // without an MCP-mount path would run the prompt text-only while the user
-    // believes the machine is under agent control. Refuse loudly instead of
-    // downgrading silently.
-    const cuaRefusal = options?.computerUse
-      ? computerUseRefusalKey(get().engines, engine)
-      : null;
-    if (cuaRefusal) {
-      patchSession(set, key, { error: i18n.t(cuaRefusal) });
-      return;
-    }
     // Resolve BEFORE the optimistic rows land: the patch below writes
     // requestedModel, and a resolver reading it afterwards would see its own
     // write instead of the session's own record.
@@ -311,10 +299,6 @@ export function createMessagingActions(
         requestedModel: model,
         activeEffort: effort,
         activeProvider: provider,
-        // 电脑操控 is per-send opt-in (never sticky: a later ordinary
-        // message must not silently regain machine control). The record only
-        // feeds resendLastUser, which repeats this very message.
-        activeComputerUse: options?.computerUse === true,
         // The tail indicator counts this reply, not the one before it.
         turnUsage: null,
         // The check belongs to this run: the launch event reopens it.
@@ -337,12 +321,6 @@ export function createMessagingActions(
     if (agentResolveError) {
       patchSession(set, key, { error: agentResolveError });
     }
-    if (options?.computerUse) {
-      // Arm the global Esc-to-stop for this run: the escape hatch out of a
-      // machine-driving turn. Disarmed when the turn settles (onDone / a
-      // failed spawn), so the system-wide hotkey never outlives the run.
-      void ipc.computerUseSetActive?.(true)?.catch(() => {});
-    }
     try {
       const result = await ipc.sendMessage({
         runId: requestedRunId,
@@ -361,7 +339,6 @@ export function createMessagingActions(
           get().permission,
         ),
         providerId: provider,
-        computerUse: options?.computerUse === true,
         memoryBot: memoryToolAvailable ? pinnedBot.id : null,
       });
       // Rekey the pre-registered lifecycle to the real run id (a no-op when an
@@ -541,9 +518,6 @@ export function createMessagingActions(
       runRouting.delete(requestedRunId);
       untrackRun(requestedRunId);
       dropRunUsage(requestedRunId);
-      if (options?.computerUse) {
-        void ipc.computerUseSetActive?.(false)?.catch(() => {});
-      }
       set((s) => ({
         streamingByKey: setSessionFlag(s.streamingByKey, failedKey, false),
       }));
@@ -590,9 +564,7 @@ export function createMessagingActions(
         [key]: { ...(prev.bySession[key] ?? EMPTY_SESSION), queue: rest },
       },
     }));
-    void sendPrompt(tab, head.text, head.images, {
-      computerUse: head.computerUse,
-    });
+    void sendPrompt(tab, head.text, head.images);
   }
 
   function cancelPendingQuestions(messages: Message[], runId?: string): Message[] {
@@ -880,12 +852,10 @@ export function createMessagingActions(
           (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
         ) ?? s.active;
       if (tab)
-        await sendPrompt(tab, lastUser.text, lastUser.images ?? [], {
-          computerUse: s.bySession[key]?.activeComputerUse === true,
-        });
+        await sendPrompt(tab, lastUser.text, lastUser.images ?? []);
     },
 
-    queueMessage: (text, images, options, target) => {
+    queueMessage: (text, images, target) => {
       const session = target === undefined ? get().active : target;
       if (!session || (!text.trim() && images.length === 0)) return;
       const key = sessionKey(
@@ -907,7 +877,6 @@ export function createMessagingActions(
                   text,
                   images,
                   queuedAt: Date.now(),
-                  computerUse: options?.computerUse === true,
                 },
               ],
             },

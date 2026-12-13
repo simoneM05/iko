@@ -53,8 +53,8 @@ pub(super) fn stage(
     native_home: &Path,
     staging_root: &Path,
 ) -> Result<(), String> {
-    if !cfg!(target_os = "macos") || req.session_id.is_some() || req.computer_use == Some(true) {
-        return Err("Codex read-only planning currently requires a fresh local macOS session without computer use".into());
+    if !cfg!(target_os = "macos") || req.session_id.is_some() {
+        return Err("Codex read-only planning currently requires a fresh local macOS session".into());
     }
     let workspace = std::fs::canonicalize(&req.workspace)
         .map_err(|_| "Codex read-only workspace must be an existing local directory")?;

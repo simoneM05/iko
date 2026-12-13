@@ -34,7 +34,6 @@ vi.mock("@thock/ipc", async (importOriginal) => ({
 vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 // 展开真实模块再覆盖：`isWeb` 的真身在 transport、由 platform 再导出，
 // 整个 mock 掉会把它的其它导出（含 isWeb）一并抹掉——handleAddWorkspace

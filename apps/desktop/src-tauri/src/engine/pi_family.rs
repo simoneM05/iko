@@ -423,20 +423,13 @@ fn build_omp_acp_plan_command(
     if req.session_id.is_some() {
         return Err(omp_acp::RESUME_REFUSAL.to_string());
     }
-    // 操作电脑的 MCP 注入只针对 rpc 通道验证过；ACP 计划路径未验证，
-    // 受控拒绝而非静默降级。
-    if req.computer_use == Some(true) {
-        return Err(
-            "操作电脑与 OMP ACP 计划会话不兼容：.omp/mcp.json 注入未在 ACP 传输验证".to_string(),
-        );
-    }
-    // 记忆不受此限：它只是读写本机数据库，没有指针/急停这类绑定 rpc 通道
-    // 的状态；同一个 omp 二进制读同一份工作区 mcp.json，omp_acp 驱动在回合
-    // 结束时按引用计数恢复（与 rpc 路径同一条链）。
+    // 记忆只是读写本机数据库，没有绑定 rpc 通道的状态；同一个 omp 二进制
+    // 读同一份工作区 mcp.json，omp_acp 驱动在回合结束时按引用计数恢复（与
+    // rpc 路径同一条链）。
     let mcp_restore = if req.memory_bot.is_some() {
         let bot_id = req.memory_bot.as_deref().unwrap_or_default();
         cmd.env(crate::memory::mcp::BOT_ENV, bot_id);
-        crate::computer_use::inject_workspace_mcp(
+        crate::mcp_inject::inject_workspace_mcp(
             &req.workspace,
             &[crate::memory::mcp::server_spec()?],
         )?
@@ -479,11 +472,6 @@ impl Engine for PiFamilyEngine {
         true
     }
 
-    /// omp reads `.omp/mcp.json` from the workspace, which the send injects;
-    /// pi's MCP discovery differs and is not wired up (honest no).
-    fn supports_computer_use(&self) -> bool {
-        self.id == "omp"
-    }
     /// 只有 omp 有工作区 mcp.json 注入通道；pi 没有，不假装能挂。
     fn supports_memory(&self) -> bool {
         self.id == "omp"
@@ -510,7 +498,7 @@ impl Engine for PiFamilyEngine {
                     .ok()
             })
             .collect::<Vec<_>>();
-        if let Some(restore) = crate::computer_use::inject_workspace_mcp(workspace, &specs)? {
+        if let Some(restore) = crate::mcp_inject::inject_workspace_mcp(workspace, &specs)? {
             match built.mcp_restore.as_mut() {
                 Some(existing) => existing.absorb(restore),
                 None => built.mcp_restore = Some(restore),
@@ -570,11 +558,8 @@ impl Engine for PiFamilyEngine {
     fn build_command(&self, req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
         let mut cmd = command_for_binary(bin);
         if req.no_tools {
-            if self.id != "pi" || req.allowed_tools.is_some() || req.computer_use == Some(true) {
-                return Err(
-                    "tool-less runs are only supported on Pi without tool lists or computer use"
-                        .into(),
-                );
+            if self.id != "pi" || req.allowed_tools.is_some() {
+                return Err("tool-less runs are only supported on Pi without tool lists".into());
             }
             cmd.args(["--no-tools", "--no-mcp", "--no-extensions", "--no-session"]);
         } else if let Some(tools) = req.allowed_tools.as_deref() {
@@ -583,9 +568,8 @@ impl Engine for PiFamilyEngine {
                 || tools
                     .iter()
                     .any(|tool| !matches!(tool.as_str(), "read" | "grep" | "find" | "ls"))
-                || req.computer_use == Some(true)
             {
-                return Err("read-only tool constraints require Pi built-in read/grep/find/ls tools without computer use".into());
+                return Err("read-only tool constraints require Pi built-in read/grep/find/ls tools".into());
             }
             if req.session_id.as_deref().is_some_and(|session| {
                 session.contains('/') || session.contains('\\') || session.ends_with(".jsonl")
@@ -742,18 +726,15 @@ impl Engine for PiFamilyEngine {
             let payload = lines.join("\n");
             // omp 没有 --mcp-config 启动参数(MCP 只从固定文件发现):
             // 注入工作区 .omp/mcp.json,回合结束按引用计数恢复,崩溃残留
-            // 由下次启动的 sweep 兜底(见 computer_use::inject_workspace_mcp)。
+            // 由下次启动的 sweep 兜底(见 mcp_inject::inject_workspace_mcp)。
             // 文档里不带每次运行的 Bot id:并发的不同 Bot 会话共用这一个文件，
             // 身份靠父进程环境变量传给各自拉起的 MCP 子进程。
             let mut specs = Vec::new();
-            if req.computer_use == Some(true) && self.id == "omp" {
-                specs.push(crate::computer_use::computer_use_spec()?);
-            }
             if let Some(bot_id) = req.memory_bot.as_deref() {
                 cmd.env(crate::memory::mcp::BOT_ENV, bot_id);
                 specs.push(crate::memory::mcp::server_spec()?);
             }
-            let mcp_restore = crate::computer_use::inject_workspace_mcp(&req.workspace, &specs)?;
+            let mcp_restore = crate::mcp_inject::inject_workspace_mcp(&req.workspace, &specs)?;
             return Ok(BuiltCommand {
                 command: cmd,
                 stdin_payload: Some(payload),
@@ -1423,7 +1404,6 @@ mod tests {
             permission: permission.map(str::to_string),
             additional_dirs: Vec::new(),
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -1539,16 +1519,12 @@ mod tests {
     }
 
     #[test]
-    fn omp_plan_refuses_resume_and_computer_use_before_spawn() {
+    fn omp_plan_refuses_resume_before_spawn() {
         // 恢复的会话没有可核验的人工等待点（planModeState 纯内存）。
         let mut req = plan_req(Some("plan"));
         req.session_id = Some("01JOLD".to_string());
         let error = omp().build_command(&req, "fake-omp").err().unwrap();
         assert!(error.contains("全新会话"), "{error}");
-        // 操作电脑的 MCP 注入未在 ACP 传输验证。
-        let mut req = plan_req(Some("plan"));
-        req.computer_use = Some(true);
-        assert!(omp().build_command(&req, "fake-omp").is_err());
         // auto/bypass 路径不受影响（回归护栏）。
         assert!(omp().build_command(&plan_req(Some("auto")), "fake-omp").is_ok());
     }
@@ -2646,7 +2622,6 @@ mod tests {
             permission: None,
             additional_dirs: vec![],
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -2677,7 +2652,6 @@ mod tests {
             permission: None,
             additional_dirs: vec![],
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -2735,7 +2709,6 @@ mod tests {
             permission: None,
             additional_dirs: vec![],
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,

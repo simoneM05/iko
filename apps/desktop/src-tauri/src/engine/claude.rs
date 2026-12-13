@@ -99,9 +99,6 @@ impl Engine for ClaudeEngine {
     fn supports_images(&self) -> bool {
         true
     }
-    fn supports_computer_use(&self) -> bool {
-        true
-    }
     fn supports_memory(&self) -> bool {
         true
     }
@@ -205,22 +202,14 @@ impl Engine for ClaudeEngine {
             }
         }
         // App-served MCP children, one --mcp-config carrying all of them.
-        // Computer use: the screenshot/input driver (see computer_use.rs),
-        // pre-approved because a click-per-approval loop is unusable; the
-        // user opted in via the computer-use dialog and the driver itself
-        // fails closed on missing OS grants. Memory: the per-bot memory tool
+        // Memory: the per-bot memory tool
         // (memory/mcp.rs), pre-approved because remembering is a background
         // bookkeeping act the user opted into per bot — the write gate is the
         // scan/capacity check in the server, not a per-call prompt.
         let mut mcp_servers = serde_json::Map::new();
-        if req.computer_use == Some(true) {
-            let spec = crate::computer_use::computer_use_spec()?;
-            mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
-            preapproved.push("mcp__thock-computer");
-        }
         if let Some(bot_id) = req.memory_bot.as_deref() {
             let spec = crate::memory::mcp::bound_spec(bot_id)?;
-            mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
+            mcp_servers.insert(spec.name.clone(), crate::mcp_inject::mcp_server_json(&spec));
             preapproved.push("mcp__thock-memory");
         }
         if !mcp_servers.is_empty() {
@@ -2358,7 +2347,6 @@ mod tests {
             permission: None,
             additional_dirs: vec![],
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -2411,7 +2399,6 @@ mod tests {
             permission: Some("auto".into()),
             additional_dirs: vec![],
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: Some(vec!["Read".into(), "Grep".into()]),
             no_tools: false,

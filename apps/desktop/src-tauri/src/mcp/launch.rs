@@ -248,12 +248,12 @@ impl OnDemandServer {
     /// omp 工作区 `.omp/mcp.json` 注入用：工作区条目优先于用户条目。带 env 的
     /// 条目不注入（[`unsupported_reason`] 的 `workspace_env`）：这里再拦一次，
     /// 防止读清单与发送之间配置文件被改出 env。
-    pub(crate) fn omp_spec(&self) -> Result<crate::computer_use::McpServerSpec, String> {
+    pub(crate) fn omp_spec(&self) -> Result<crate::mcp_inject::McpServerSpec, String> {
         if !self.target.env.is_empty() {
             return Err(format!("{}: entries with env are not written to the workspace", self.name));
         }
         let (command, args) = self.wrapped()?;
-        Ok(crate::computer_use::McpServerSpec {
+        Ok(crate::mcp_inject::McpServerSpec {
             name: self.name.clone(),
             command,
             args,

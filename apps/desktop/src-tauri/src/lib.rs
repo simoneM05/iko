@@ -6,10 +6,8 @@ pub mod browser;
 pub mod cc_switch;
 pub mod cli_lifecycle;
 pub mod clipboard;
-pub mod computer_use;
 pub mod config;
 pub mod creator_skill;
-pub mod cu_overlay;
 pub use thock_db as db;
 #[cfg(test)]
 mod db_cross_tests;
@@ -27,6 +25,7 @@ pub mod mcp_server;
 pub mod memory;
 pub mod metrics;
 pub mod open_app;
+pub use thock_core::mcp_inject;
 pub use thock_core::paths;
 pub mod pet_overlay;
 pub mod pets;
@@ -47,7 +46,6 @@ pub mod web;
 pub mod window_state;
 
 use std::sync::Arc;
-use tauri::Emitter;
 use tauri::Manager;
 
 pub struct AppState {
@@ -81,15 +79,10 @@ pub fn run() {
         }
         return;
     }
-    // Legacy computer-use MCP mode: the driver is the separate
-    // `thock-computer-use` binary now; an engine config written before the
-    // split is forwarded to it. stdout is the protocol channel, so no Tauri
-    // runtime — and nothing that prints to stdout — may start here.
-    if std::env::args().any(|arg| arg == computer_use::LEGACY_MCP_FLAG) {
-        std::process::exit(computer_use::forward_to_helper());
-    }
     // MCP server mode: engine CLIs spawn this binary as the per-bot memory
-    // tool (`--memory-mcp --bot-id <id>`, see engine/*). Same stdout rule.
+    // tool (`--memory-mcp --bot-id <id>`, see engine/*). stdout is the
+    // protocol channel, so no Tauri runtime — and nothing that prints to
+    // stdout — may start here.
     if std::env::args().any(|arg| arg == "--memory-mcp") {
         if let Err(error) = memory::mcp::serve_stdio() {
             eprintln!("[memory] MCP server exited: {error}");
@@ -99,8 +92,8 @@ pub fn run() {
     }
     engine::images::sweep_pasted_images();
     // Restore workspace .omp/mcp.json files left injected by a crash
-    // (computer use writes them per send and restores on run exit).
-    computer_use::sweep_mcp_injections();
+    // (omp sends write them per run and restore on run exit).
+    mcp_inject::sweep_mcp_injections();
     config::import_legacy_config_once();
     // A .app launched from Finder/Launchpad gets the launchd PATH
     // (/usr/bin:/bin:…), so `which::which` can't see CLIs installed via
@@ -120,20 +113,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
-                    // Esc-to-stop: only fires while a computer-use run armed
-                    // it (computer_use::computer_use_set_active), so Esc is
-                    // never swallowed outside a session.
-                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed
-                        && computer_use::esc_armed()
-                    {
-                        let _ = app.emit(computer_use::ESCAPE_EVENT, ());
-                    }
-                })
-                .build(),
-        )
         .setup(|app| {
             let db = Arc::new(db::Db::open().expect("failed to open app db"));
             // Sweep per-send credential staging left behind by a crash.
@@ -203,12 +182,6 @@ pub fn run() {
             // status on the settings page; comes back on when left on.
             app.manage(mcp_server::McpServerState::default());
             mcp_server::spawn_autostart(app.handle());
-            // Virtual cursor overlay + its loopback control channel: the
-            // thock-computer-use helper posts action targets here so the
-            // blue pointer can follow the agent.
-            if let Err(error) = cu_overlay::init(app.handle()) {
-                eprintln!("[cu-overlay] init failed (overlay disabled): {error}");
-            }
             app.manage(metrics::MetricsState::load().map_err(std::io::Error::other)?);
             // Keep the pairing key from lingering: while the switch is on, a
             // fresh code is minted every ten minutes and broadcast.
@@ -363,8 +336,6 @@ pub fn run() {
                     state.opencode_server.kill_spawned();
                     state.omp_daemon.kill_spawned();
                     tauri::async_runtime::block_on(terminal::kill_all(&state.terminals));
-                    computer_use::disarm_esc(&window.app_handle());
-                    cu_overlay::shutdown();
                 }
             }
         })
@@ -445,10 +416,6 @@ pub fn run() {
             clipboard::clipboard_file_snapshot,
             clipboard::clipboard_change_count,
             clipboard::clipboard_set_file_paths,
-            // computer use
-            computer_use::computer_use_permission_status,
-            computer_use::computer_use_open_permission_settings,
-            computer_use::computer_use_set_active,
             // MCP inventory (设置 → 能力扩展 → MCP); desktop-only — the
             // web bridge intentionally does not dispatch these.
             mcp::mcp_inventory,

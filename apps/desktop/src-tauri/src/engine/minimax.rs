@@ -231,7 +231,6 @@ mod tests {
             permission: Some("auto".into()),
             additional_dirs: vec![],
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,

@@ -103,7 +103,7 @@ type FileStamp = [u8; 32];
 type SessionFileStamp = (u64, Option<SystemTime>);
 
 /// Eligibility gate: normal local OMP sends run on the shared ACP daemon.
-/// Plan approval (`omp_acp`), WSL, computer-use, memory-bot, and tool-constrained
+/// Plan approval (`omp_acp`), WSL, memory-bot, and tool-constrained
 /// runs keep their isolated single-run transports.
 ///
 /// Note: on-demand MCP (`mcp_launch_modes`) is handled directly inside the ACP
@@ -113,7 +113,6 @@ pub(crate) fn should_use_daemon(engine: &str, req: &SendRequest, wsl: bool) -> b
     engine == "omp"
         && !wsl
         && !super::pi_family::acp_plan_requested(req)
-        && req.computer_use != Some(true)
         && req.memory_bot.is_none()
         && req.allowed_tools.is_none()
         && !req.no_tools
@@ -2632,7 +2631,6 @@ mod tests {
             permission: Some("auto".into()),
             additional_dirs: Vec::new(),
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -2649,17 +2647,13 @@ mod tests {
         bypass.native_compact = true;
         assert!(should_use_daemon("omp", &bypass, false));
 
-        // Plan, WSL, computer_use, memory_bot, non-omp all stay off the daemon.
+        // Plan, WSL, memory_bot, non-omp all stay off the daemon.
         assert!(!should_use_daemon("pi", &sample_req(), false));
         assert!(!should_use_daemon("omp", &sample_req(), true));
 
         let mut plan = sample_req();
         plan.permission = Some("plan".into());
         assert!(!should_use_daemon("omp", &plan, false));
-
-        let mut cu = sample_req();
-        cu.computer_use = Some(true);
-        assert!(!should_use_daemon("omp", &cu, false));
 
         let mut mem = sample_req();
         mem.memory_bot = Some("bot-1".into());

@@ -17,7 +17,6 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 
 const KEY = sessionKey("claude", "s-1", "/tmp/ws");

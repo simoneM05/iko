@@ -1145,9 +1145,9 @@ pub(crate) struct RunContext {
     pub(crate) child: Arc<TokioMutex<Child>>,
     pub(crate) killed: Arc<std::sync::atomic::AtomicBool>,
     pub(crate) cleanup_files: Vec<PathBuf>,
-    /// omp computer-use workspace injection; restored with the same
+    /// omp workspace `.omp/mcp.json` injection; restored with the same
     /// lifetime as cleanup_files (every exit path funnels through here).
-    pub(crate) mcp_restore: Option<crate::computer_use::McpRestore>,
+    pub(crate) mcp_restore: Option<crate::mcp_inject::McpRestore>,
     pub(crate) stderr_buf: Arc<Mutex<String>>,
     /// Off-protocol stdout lines (plain text from CLI startup failures,
     /// wrapper errors, node crashes): parse_line drops non-JSON lines, so

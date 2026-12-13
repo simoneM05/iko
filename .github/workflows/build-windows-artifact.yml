@@ -28,9 +28,10 @@ jobs:
       - name: Frontend tests
         run: pnpm --filter @thock/desktop exec vitest run src
 
-      # The computer-use Windows dependencies make the test EXEs fail at
-      # process load on windows-latest (0xc0000139), before any test runs, and
-      # this step gates packaging — so this workflow stays compile-only, while
+      # The (now removed) computer-use Windows dependencies made the test EXEs
+      # fail at process load on windows-latest (0xc0000139), before any test
+      # ran, and this step gates packaging — so this workflow stays
+      # compile-only until a Windows run proves the EXEs load again, while
       # release.yml keeps executing the lib tests. Includes the integration
       # targets (src-tauri/tests/*) so send-path signature drift fails here
       # rather than in the bundle step. tests/platform-build.test.ts asserts
@@ -52,9 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: thock-windows-x64
-          # The bare exe needs its computer-use helper beside it.
           path: |
             target/release/thock.exe
-            target/release/thock-computer-use.exe
             target/release/bundle/nsis/*.exe
           if-no-files-found: error

@@ -34,7 +34,6 @@ vi.mock("@thock/ipc/events", () => ({
     },
   ),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 
 const WS = "/tmp/ws";

@@ -162,10 +162,6 @@ pub struct SendRequest {
     /// Session-scoped channel id. Official / empty injects nothing; spawn
     /// falls back to the engine's `current` when this is None.
     pub provider_id: Option<String>,
-    /// Computer use: expose the app's screenshot/input driver to the agent
-    /// as an MCP server (see computer_use.rs). Engines without an
-    /// MCP-config launch flag ignore it.
-    pub computer_use: Option<bool>,
     /// 记忆：把 `memory` MCP 工具（memory/mcp.rs）挂给本次会话，并绑定到这
     /// 个 Bot 的账本。只在选中的 Bot 开启记忆、且引擎能挂 MCP 时由发送路径
     /// 传入；引擎不能兑现时 prepare_launch 过滤掉（提示词里的记忆区块仍然
@@ -189,9 +185,9 @@ pub struct BuiltCommand {
     pub keep_stdin_open: bool,
     /// Private staging files/directories to remove once the process exits.
     pub cleanup_files: Vec<PathBuf>,
-    /// omp computer-use injection into the workspace's `.omp/mcp.json`;
+    /// omp workspace injection into `.omp/mcp.json` (memory, on-demand MCP);
     /// restored once the process exits (same funnel as cleanup_files).
-    pub mcp_restore: Option<crate::computer_use::McpRestore>,
+    pub mcp_restore: Option<crate::mcp_inject::McpRestore>,
     /// Session id assigned before spawn (grok `-s <uuid>`).
     pub preassigned_session_id: Option<String>,
 }
@@ -261,13 +257,8 @@ pub trait Engine: Send + Sync {
     }
     /// Whether this engine accepts image attachments.
     fn supports_images(&self) -> bool;
-    /// Whether the engine can hand the agent the app's computer-use driver
-    /// (requires an MCP-server launch flag the CLI honors).
-    fn supports_computer_use(&self) -> bool {
-        false
-    }
     /// Whether the engine can mount the app's per-bot `memory` MCP server for
-    /// one launch. Same mechanism as computer use; a false answer means the
+    /// one launch (an MCP-server launch flag or file the CLI honors); a false answer means the
     /// prompt block still carries MEMORY/USER but no tool claims to write.
     fn supports_memory(&self) -> bool {
         false
@@ -413,9 +404,6 @@ pub struct EngineInfo {
     /// from pickers and history lists rather than erroring on launch.
     pub enabled: bool,
     pub supports_images: bool,
-    /// Drives the composer's computer-use toggle: engines without an
-    /// MCP-config launch flag cannot receive the driver.
-    pub supports_computer_use: bool,
     /// Whether the engine can mount the per-bot memory tool. The send path
     /// reads it so a bot's memory guide only promises a tool that exists.
     pub supports_memory: bool,
@@ -506,7 +494,6 @@ fn list_engines_blocking() -> Vec<EngineInfo> {
                 enabled: config.section(id).and_then(|s| s.current.as_deref())
                     != Some(crate::config::DISABLED_PROVIDER_ID),
                 supports_images: engine.supports_images(),
-                supports_computer_use: engine.supports_computer_use(),
                 supports_memory: engine.supports_memory(),
                 supports_effort: engine.supports_effort(),
                 supports_tool_constraints: engine.supports_tool_constraints(),
@@ -566,7 +553,6 @@ fn prepare_launch(
     permission: Option<String>,
     additional_dirs: Vec<String>,
     provider_id: Option<String>,
-    computer_use: Option<bool>,
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
@@ -603,16 +589,15 @@ fn prepare_launch(
         Some(_) => return Err("tool constraints must not be empty".into()),
         None => None,
     };
-    // 零工具轮次与白名单/电脑操控/记忆互斥：它们都会往进程里挂工具。
+    // 零工具轮次与白名单/记忆互斥：它们都会往进程里挂工具。
     if no_tools {
         if !engine_impl.supports_no_tools() {
             return Err(format!("engine {engine} does not support tool-less runs"));
         }
         if allowed_tools.is_some()
-            || computer_use == Some(true)
             || memory_bot.as_deref().is_some_and(|id| !id.trim().is_empty())
         {
-            return Err("tool-less runs cannot carry tools, computer use or memory".into());
+            return Err("tool-less runs cannot carry tools or memory".into());
         }
     }
     let provider_id = provider_id.filter(|s| !s.trim().is_empty());
@@ -660,9 +645,7 @@ fn prepare_launch(
             .take(32)
             .collect(),
         provider_id,
-        // Only honored by engines that can actually mount the driver.
-        computer_use: computer_use.filter(|on| *on && engine_impl.supports_computer_use()),
-        // Same rule for the memory tool: a bot id is only useful to an engine
+        // A bot id is only useful to an engine
         // that can mount the server. Shape-checked (it becomes argv/env on the
         // child) and capped like the run id.
         memory_bot: memory_bot
@@ -778,7 +761,6 @@ pub async fn send_message(
     permission: Option<String>,
     provider_id: Option<String>,
     run_id: Option<String>,
-    computer_use: Option<bool>,
     memory_bot: Option<String>,
 ) -> Result<SendResult, String> {
     send_message_inner(
@@ -795,7 +777,6 @@ pub async fn send_message(
         permission,
         provider_id,
         run_id,
-        computer_use,
         memory_bot,
     )
     .await
@@ -819,7 +800,6 @@ pub async fn send_message_inner(
     permission: Option<String>,
     provider_id: Option<String>,
     run_id: Option<String>,
-    computer_use: Option<bool>,
     memory_bot: Option<String>,
 ) -> Result<SendResult, String> {
     send_message_inner_with_sink(
@@ -837,7 +817,6 @@ pub async fn send_message_inner(
         permission,
         provider_id,
         run_id,
-        computer_use,
         memory_bot,
         None,
         false,
@@ -861,7 +840,6 @@ async fn send_message_inner_with_sink(
     permission: Option<String>,
     provider_id: Option<String>,
     run_id: Option<String>,
-    computer_use: Option<bool>,
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
@@ -870,9 +848,8 @@ async fn send_message_inner_with_sink(
     // turn on this very session. A new process would stop that task, so the
     // prompt goes into the live one instead and its events keep their run id.
     // Chat sends only: plugin turns report on their own event
-    // streams, and the idle process reports on the chat one. Computer-use
-    // sends must launch fresh — the driver is mounted via launch flags.
-    if engine == "claude" && Arc::ptr_eq(&sink, &state.sink) && computer_use != Some(true) {
+    // streams, and the idle process reports on the chat one.
+    if engine == "claude" && Arc::ptr_eq(&sink, &state.sink) {
         let workspace = PathBuf::from(&workspace_path);
         let images = image_paths.clone().unwrap_or_default();
         let effective = effective_prompt(&prompt, prompt_contributions.clone());
@@ -883,8 +860,6 @@ async fn send_message_inner_with_sink(
             provider_id: provider_id.clone(),
             memory_bot: memory_bot.clone(),
             allowed_tools: allowed_tools.clone(),
-            // Only non-computer-use sends reach this branch.
-            computer_use: false,
         };
         if let Some(live_run) = deliver_to_idle_followup(
             &state.processes,
@@ -928,7 +903,6 @@ async fn send_message_inner_with_sink(
         run_id,
         killed,
         reader_abort,
-        computer_use,
         memory_bot,
         allowed_tools,
         no_tools,
@@ -1028,7 +1002,6 @@ pub async fn prewarm_omp_session(
                 permission_for_launch,
                 Vec::new(),
                 provider_for_launch,
-                None,
                 None,
                 None,
                 false,
@@ -1133,7 +1106,6 @@ async fn send_reserved(
     run_id: String,
     killed: Arc<std::sync::atomic::AtomicBool>,
     reader_abort: Arc<std::sync::OnceLock<tokio::task::AbortHandle>>,
-    computer_use: Option<bool>,
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
@@ -1170,7 +1142,6 @@ async fn send_reserved(
                 permission,
                 additional_dirs,
                 provider_id,
-                computer_use,
                 memory_bot,
                 allowed_tools,
                 no_tools,
@@ -1211,7 +1182,7 @@ async fn send_reserved(
         )
         .await;
     }
-    // Non-daemon OMP send (plan / computer-use / memory-bot / tool-constrained
+    // Non-daemon OMP send (plan / memory-bot / tool-constrained
     // / WSL): close any idle handle the resident ACP daemon holds on this
     // session so `--resume` on the isolated process never collides with the
     // daemon's session lock file or cached state.
@@ -1345,7 +1316,6 @@ async fn send_reserved(
     let signature = (engine == "codebuddy"
         && wsl_tp.is_none()
         && Arc::ptr_eq(&sink, &state.sink)
-        && computer_use != Some(true)
         && launch.req.memory_bot.is_none())
         .then(|| codebuddy::launch_signature(&command, &cleanup_files))
         .flatten();
@@ -1499,7 +1469,6 @@ async fn send_reserved(
                     provider_id: launch.req.provider_id.clone(),
                     memory_bot: launch.req.memory_bot.clone(),
                     allowed_tools: launch.req.allowed_tools.clone(),
-                    computer_use: launch.req.computer_use == Some(true),
                 }
             }),
         },
@@ -2341,7 +2310,6 @@ mod codebuddy_launch_tests {
             None,
             None,
             None,
-            None,
             false,
             false,
         )
@@ -2441,7 +2409,6 @@ mod permission_tests {
             permission: permission.map(str::to_string),
             additional_dirs: Vec::new(),
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -2487,12 +2454,10 @@ mod permission_tests {
     }
 
     #[test]
-    fn pi_read_only_rejects_computer_use_and_omp_constraints() {
+    fn pi_read_only_rejects_omp_constraints() {
         let mut request = req(None);
         request.allowed_tools = Some(vec!["read".into()]);
         assert!(pi_family::omp().build_command(&request, "omp").is_err());
-        request.computer_use = Some(true);
-        assert!(pi_family::pi().build_command(&request, "pi").is_err());
     }
 
     /// 纯文本轮次（插件介绍翻译）：claude 必须卸掉全部内置工具、不连 MCP、
@@ -2576,41 +2541,6 @@ mod permission_tests {
     }
 
     #[test]
-    fn claude_computer_use_mounts_driver_mcp_and_preapproves_it() {
-        let mut request = req(None);
-        request.computer_use = Some(true);
-        let args = argv(&claude::ClaudeEngine::new(), &request);
-        let at = args
-            .iter()
-            .position(|a| a == "--mcp-config")
-            .unwrap_or_else(|| panic!("{args:?}"));
-        let config: Value =
-            serde_json::from_str(&args[at + 1]).expect("mcp config must be inline JSON");
-        let server = &config["mcpServers"]["thock-computer"];
-        assert_eq!(server["args"], serde_json::json!([]));
-        // The driver is the separate helper binary, never this executable.
-        assert_eq!(
-            std::path::Path::new(server["command"].as_str().unwrap_or_default())
-                .file_stem()
-                .and_then(|s| s.to_str()),
-            Some(crate::computer_use::HELPER_BIN)
-        );
-        // Pre-approved: a click-per-approval loop would be unusable.
-        let tools_at = args
-            .iter()
-            .position(|a| a == "--allowedTools")
-            .unwrap_or_else(|| panic!("{args:?}"));
-        assert!(
-            args[tools_at + 1..].contains(&"mcp__thock-computer".to_string()),
-            "{args:?}"
-        );
-        // Off by default: no driver, no pre-approval.
-        let off = argv(&claude::ClaudeEngine::new(), &req(None));
-        assert!(!off.contains(&"--mcp-config".to_string()));
-        assert!(!off.contains(&"mcp__thock-computer".to_string()));
-    }
-
-    #[test]
     fn claude_memory_mounts_tool_mcp_and_preapproves_it() {
         let mut request = req(None);
         request.memory_bot = Some("bot-1".into());
@@ -2635,19 +2565,6 @@ mod permission_tests {
             args[tools_at + 1..].contains(&"mcp__thock-memory".to_string()),
             "{args:?}"
         );
-        // 两个工具同时开启时合并进同一个 --mcp-config。
-        let mut both = request.clone();
-        both.computer_use = Some(true);
-        let args = argv(&claude::ClaudeEngine::new(), &both);
-        assert_eq!(
-            args.iter().filter(|a| *a == "--mcp-config").count(),
-            1,
-            "{args:?}"
-        );
-        let at = args.iter().position(|a| a == "--mcp-config").unwrap();
-        let config: Value = serde_json::from_str(&args[at + 1]).unwrap();
-        assert!(config["mcpServers"]["thock-memory"].is_object());
-        assert!(config["mcpServers"]["thock-computer"].is_object());
         // 默认不挂：也没有任何 mcp__ 前缀被预批准。
         let off = argv(&claude::ClaudeEngine::new(), &req(None));
         assert!(!off.contains(&"--mcp-config".to_string()));
@@ -2686,26 +2603,23 @@ mod permission_tests {
     }
 
     #[test]
-    fn engine_info_exposes_computer_use_support_under_its_camel_case_key() {
-        // The composer's /thock-cua gate reads `supportsComputerUse` off
-        // list_engines; a rename (or a lost rename_all) would make the field
-        // read undefined and refuse every engine. Pin the wire name.
+    fn engine_info_exposes_capabilities_under_camel_case_keys() {
+        // The frontend reads capabilities off list_engines; a rename (or a
+        // lost rename_all) would make a field read undefined. Pin the names.
         let info = EngineInfo {
             id: "claude".into(),
             available: true,
             enabled: true,
             plan: PlanApproval::Legacy,
             supports_images: true,
-            supports_computer_use: true,
             supports_memory: true,
             supports_effort: true,
             supports_tool_constraints: false,
             permissions: vec!["auto".into()],
         };
         let json = serde_json::to_value(&info).expect("EngineInfo serializes");
-        assert_eq!(json["supportsComputerUse"], serde_json::json!(true));
         assert_eq!(json["supportsMemory"], serde_json::json!(true));
-        assert!(json.get("supports_computer_use").is_none());
+        assert!(json.get("supports_memory").is_none());
     }
 
     #[test]
@@ -3125,7 +3039,6 @@ mod retry_lifecycle_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
-            computer_use: false,
         }
     }
 
@@ -3645,39 +3558,6 @@ mod retry_lifecycle_tests {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
         panic!("idle run was not killed after settings drift");
-    }
-
-    /// A run launched for computer use has the driver mounted and
-    /// pre-approved. A later ordinary send (desktop or remote) must never be
-    /// written into it: computer use is opted into per send.
-    #[tokio::test]
-    async fn plain_send_never_reuses_a_parked_computer_use_process() {
-        let registry = Arc::new(ProcessRegistry::default());
-        let mut child = idle_followup_child_with(
-            &registry,
-            "cu-run",
-            "s-cu",
-            registry::FollowupPrefs {
-                computer_use: true,
-                ..test_followup_prefs()
-            },
-        )
-        .await;
-        let delivered = deliver_to_idle_followup(&registry, Some("s-cu"), &test_followup_prefs(), || {
-            panic!("the prompt must not reach the computer-use process")
-        })
-        .await
-        .unwrap();
-        assert_eq!(delivered, None);
-        let killed = registry.get("cu-run").unwrap().killed;
-        for _ in 0..100 {
-            if killed.load(std::sync::atomic::Ordering::SeqCst) {
-                let _ = child.kill().await;
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        panic!("parked computer-use run was not killed");
     }
 
     /// The first turn settles at its own result even with a task pending, so

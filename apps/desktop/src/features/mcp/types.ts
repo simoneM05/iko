@@ -154,7 +154,6 @@ export type McpRuntimeStatus =
 export interface McpRuntimeEntry {
   name: string;
   status: string | null;
-  builtin: boolean;
   toolNames: string[];
   resourcesCount: number;
   templatesCount: number;

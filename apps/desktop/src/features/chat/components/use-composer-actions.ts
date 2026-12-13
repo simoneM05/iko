@@ -5,11 +5,7 @@ import type { ComposerInputHandle } from "@/components/application/ai-chat/ai-ch
 import { mentionToken } from "@/components/application/ai-chat/file-tags";
 import { pickFiles } from "@/lib/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
-import { parseAppCommand } from "@/components/application/ai-chat/app-commands";
-import {
-  COMPUTER_USE_SETTINGS_HASH,
-  computerUseRefusalKey,
-} from "../computer-use";
+import { matchAppCommand } from "@/components/application/ai-chat/app-commands";
 import { useMcpPanel } from "@/features/mcp/panel";
 import { recordPrompt } from "../prompt-history";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
@@ -36,7 +32,6 @@ export function useComposerActions({
 }) {
   const { t } = useTranslation();
   const pendingMention = useChatStore((s) => s.pendingMention);
-  const engines = useChatStore((s) => s.engines);
   const {
     setDraft,
     clearPendingMention,
@@ -45,7 +40,6 @@ export function useComposerActions({
     interrupt,
     startNewChat,
     compactContext,
-    setSessionError,
   } = useChatStore(
     useShallow((s) => ({
       setDraft: s.setDraft,
@@ -55,51 +49,17 @@ export function useComposerActions({
       interrupt: s.interrupt,
       startNewChat: s.startNewChat,
       compactContext: s.compactContext,
-      setSessionError: s.setSessionError,
     })),
   );
 
   const submit = useCallback(
     (value: string) => {
       if (!active || (!value.trim() && images.length === 0)) return;
-      // App commands resolve BEFORE the draft is cleared: a computer-use
-      // send this session cannot honor leaves the user's text and
-      // attachments in place to fix.
       const appCommand =
         images.length === 0
-          ? parseAppCommand(value, active.workspacePath)
+          ? matchAppCommand(value, active.workspacePath)
           : null;
-      if (appCommand?.command === "cua") {
-        // A web-access client cannot drive this machine at all; say so even
-        // for the bare form instead of opening a settings page it can't use.
-        const refusal = computerUseRefusalKey(engines, active.engine);
-        if (refusal === "chat.cuaDesktopOnly") {
-          setSessionError(sessionKey, t(refusal));
-          return;
-        }
-        // Bare form opens the setup door: permission status and the grant
-        // flow live in Settings → 电脑操控.
-        if (!appCommand.arg) {
-          window.location.hash = COMPUTER_USE_SETTINGS_HASH;
-          return;
-        }
-        if (refusal) {
-          setSessionError(sessionKey, t(refusal));
-          return;
-        }
-        recordPrompt(value);
-        setDraft(sessionKey, "");
-        clearImages();
-        // The task rides the queue with its flag, so a drained turn still
-        // drives the machine instead of silently running text-only.
-        if (streaming) {
-          queueMessage(appCommand.arg, images, { computerUse: true }, active);
-          return;
-        }
-        void send(appCommand.arg, images, { computerUse: true }, active);
-        return;
-      }
-      if (appCommand?.command === "new") {
+      if (appCommand === "new") {
         startNewChat(active.workspacePath, undefined, () => {
           recordPrompt(value);
           setDraft(sessionKey, "");
@@ -111,23 +71,23 @@ export function useComposerActions({
       setDraft(sessionKey, "");
       clearImages();
       // App commands are handled locally; catalog commands take precedence.
-      if (appCommand?.command === "compact" && active.sessionId && !streaming) {
+      if (appCommand === "compact" && active.sessionId && !streaming) {
         void compactContext(sessionKey);
         return;
       }
-      if (appCommand?.command === "mcp") {
+      if (appCommand === "mcp") {
         useMcpPanel.getState().openPanel();
         return;
       }
       // A turn is in flight: park the message in the session's queue; the
       // store drains it FIFO when the turn ends.
       if (streaming) {
-        queueMessage(value, images, undefined, active);
+        queueMessage(value, images, active);
         return;
       }
       void send(value, images, undefined, active);
     },
-    [active, images, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, engines, setSessionError, t],
+    [active, images, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
   );
 
   // 文件树「+」的 pendingMention 是全局信号：分屏时只有当前聚焦那一栏（就是

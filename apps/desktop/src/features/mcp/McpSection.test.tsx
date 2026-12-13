@@ -586,7 +586,6 @@ describe("McpSection", () => {
                 {
                   name: "alpha-tools",
                   status: "connected",
-                  builtin: false,
                   toolNames: ["search", "fetch"],
                   resourcesCount: 0,
                   templatesCount: 0,
@@ -594,7 +593,6 @@ describe("McpSection", () => {
                 {
                   name: "beta-tools",
                   status: "failed",
-                  builtin: false,
                   toolNames: [],
                   resourcesCount: 0,
                   templatesCount: 0,

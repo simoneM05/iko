@@ -31,50 +31,15 @@ fn toml_string(value: &str) -> String {
     out
 }
 
-/// Mount the app's computer-use driver on this one launch. codex discovers
-/// MCP servers from `config.toml`, but `-c key=value` overrides (dotted path,
+/// Mount the per-bot memory tool on this one launch. codex discovers MCP
+/// servers from `config.toml`, but `-c key=value` overrides (dotted path,
 /// TOML-parsed value) apply to this process only: no file is written, so a
-/// crash cannot strand our driver inside the user's config and there is
-/// nothing to restore afterwards.
+/// crash cannot strand the entry inside the user's config and there is
+/// nothing to restore afterwards. The Bot id rides in argv so concurrent
+/// sessions cannot cross ledgers.
 ///
 /// `-c` is a top-level option, so every caller has to add these BEFORE the
 /// subcommand.
-fn apply_computer_use(
-    cmd: &mut tokio::process::Command,
-    req: &SendRequest,
-) -> Result<(), String> {
-    if req.computer_use != Some(true) {
-        return Ok(());
-    }
-    let spec = crate::computer_use::computer_use_spec()?;
-    let name = spec.name;
-    let args = spec
-        .args
-        .iter()
-        .map(|arg| toml_string(arg))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let mut overrides = vec![
-        format!("mcp_servers.{name}.command={}", toml_string(&spec.command)),
-        format!("mcp_servers.{name}.args=[{args}]"),
-    ];
-    // Overlay control channel: the child reports action targets so the main
-    // app's virtual cursor can follow (absent in tests).
-    for (key, value) in &spec.env {
-        overrides.push(format!(
-            "mcp_servers.{name}.env.{key}={}",
-            toml_string(value)
-        ));
-    }
-    for value in overrides {
-        cmd.arg("-c").arg(value);
-    }
-    Ok(())
-}
-
-/// Mount the per-bot memory tool on this one launch. Same `-c` override
-/// mechanism as the computer-use driver above: no file is written, and the
-/// Bot id rides in argv so concurrent sessions cannot cross ledgers.
 fn apply_memory(cmd: &mut tokio::process::Command, req: &SendRequest) -> Result<(), String> {
     let Some(bot_id) = req.memory_bot.as_deref() else {
         return Ok(());
@@ -280,7 +245,6 @@ impl Engine for CodexEngine {
     /// switches live here (the question tool on, skill MCP auto-install off).
     fn host_command(&self, req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
         let mut cmd = command_for_binary(bin);
-        apply_computer_use(&mut cmd, req)?;
         apply_memory(&mut cmd, req)?;
         // The native client identity (codex_app::initialize_params) makes Codex
         // treat this client as first-party, which unlocks skill MCP-dependency
@@ -323,11 +287,6 @@ impl Engine for CodexEngine {
 
     fn supports_images(&self) -> bool {
         true // -i/--image FILE
-    }
-    /// The driver mounts through `-c mcp_servers.…`, which both the
-    /// app-server and the exec subcommand accept (see apply_computer_use).
-    fn supports_computer_use(&self) -> bool {
-        true
     }
     fn supports_memory(&self) -> bool {
         true
@@ -381,13 +340,9 @@ impl Engine for CodexEngine {
         if req.permission.as_deref() == Some("plan") {
             return Err("Codex plan approval runs on the local app-server transport; the exec/WSL fallback cannot honor it".into());
         }
-        // This path only serves a remote (WSL) workspace, and the injected
-        // driver is the local app's own binary: the distro cannot run it.
-        // Refuse before spawning instead of mounting a server that dies.
-        if req.computer_use == Some(true) {
-            return Err("操作电脑不支持远程工作区(WSL):注入的是本机驱动".into());
-        }
-        // Same reason: the memory server is this app's own binary.
+        // This path only serves a remote (WSL) workspace, and the memory
+        // server is this app's own binary: the distro cannot run it. Refuse
+        // before spawning instead of mounting a server that dies.
         if req.memory_bot.is_some() {
             return Err("记忆工具不支持远程工作区(WSL):注入的是本机程序".into());
         }
@@ -692,7 +647,6 @@ mod tests {
             permission: Some("auto".into()),
             additional_dirs: Vec::new(),
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -723,9 +677,9 @@ mod tests {
     }
 
     #[test]
-    fn computer_use_mounts_the_local_driver_through_config_overrides() {
+    fn memory_tool_mounts_through_config_overrides() {
         let mut req = base_req();
-        req.computer_use = Some(true);
+        req.memory_bot = Some("bot-1".into());
         let built = CodexEngine.host_command(&req, "fake-bin").unwrap();
         let args: Vec<String> = built
             .command
@@ -749,24 +703,25 @@ mod tests {
             tables.iter().find_map(|table| {
                 table
                     .get("mcp_servers")?
-                    .get(crate::computer_use::MCP_SERVER_NAME)?
+                    .get(crate::memory::mcp::SERVER_NAME)?
                     .get(key)
             })
         };
         let command = mounted("command")
             .and_then(toml::Value::as_str)
-            .unwrap_or_else(|| panic!("driver not mounted: {args:?}"));
-        // The driver is the separate helper binary, never this executable.
+            .unwrap_or_else(|| panic!("memory tool not mounted: {args:?}"));
+        // The memory server is this executable in its --memory-mcp mode.
         assert_eq!(
-            std::path::Path::new(command)
-                .file_stem()
-                .and_then(|s| s.to_str()),
-            Some(crate::computer_use::HELPER_BIN)
+            std::path::Path::new(command),
+            std::env::current_exe().unwrap().as_path()
         );
-        assert_eq!(
-            mounted("args").and_then(toml::Value::as_array),
-            Some(&Vec::new())
-        );
+        let mounted_args: Vec<&str> = mounted("args")
+            .and_then(toml::Value::as_array)
+            .unwrap_or_else(|| panic!("{args:?}"))
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect();
+        assert_eq!(mounted_args, ["--memory-mcp", "--bot-id", "bot-1"]);
         // `-c` is a top-level option: the app-server subcommand has to come
         // after every override.
         let subcommand = args
@@ -778,7 +733,7 @@ mod tests {
             .rposition(|a| a.starts_with("mcp_servers."))
             .unwrap_or_else(|| panic!("{args:?}"));
         assert!(last_override < subcommand, "{args:?}");
-        // Off by default: no driver on an ordinary turn.
+        // Off by default: no memory tool on an ordinary turn.
         let off = CodexEngine.host_command(&base_req(), "fake-bin").unwrap();
         assert!(overrides(&off.command).get("mcp_servers").is_none());
     }
@@ -816,20 +771,6 @@ mod tests {
             Ok(_) => panic!("the exec/WSL path must refuse an explicit plan request"),
         };
         assert!(error.contains("app-server"), "{error}");
-    }
-
-    #[test]
-    fn computer_use_is_refused_on_the_remote_exec_path() {
-        // This path only serves a WSL workspace, and the injected driver is
-        // the local app's own binary: the distro cannot run it. Refusing up
-        // front beats mounting a server that dies on first use.
-        let mut req = base_req();
-        req.computer_use = Some(true);
-        let error = match CodexEngine.build_command(&req, "fake-bin") {
-            Err(error) => error,
-            Ok(_) => panic!("a remote computer-use launch must be refused"),
-        };
-        assert!(error.contains("操作电脑"), "{error}");
     }
 
     #[test]

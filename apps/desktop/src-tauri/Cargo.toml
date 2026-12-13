@@ -4,9 +4,6 @@ version = "1.3.0"
 description = "Thock - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
-# Two bin targets: this app and the computer-use helper
-# (src/bin/thock-computer-use). `cargo run` / `tauri dev` start the app.
-default-run = "thock"
 
 [lib]
 name = "thock_lib"
@@ -19,8 +16,8 @@ tauri-build = { version = "2", features = [] }
 thock-core = { workspace = true }
 thock-db = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "unstable", "macos-private-api"] }
-# macos-private-api: WebviewWindowBuilder::transparent on macOS (cursor
-# overlay window, src/cu_overlay.rs) is gated behind it.
+# macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
+# window, src/pet_overlay.rs) is gated behind it.
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 # Desktop click reporting (onAction) needs 2.6+, which requires tauri 2.12.
@@ -61,19 +58,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 which = "7"
 # PTY for the integrated terminal panel.
 portable-pty = "0.8"
-# Computer use driver: xcap captures the screen, enigo injects mouse/keyboard
-# input. Used ONLY by the separate `thock-computer-use` binary
-# (src/bin/thock-computer-use), which engine CLIs spawn as a stdio MCP child
-# for an explicit computer-use send; the main app must never reference them
-# (guarded by computer_use::tests::main_app_sources_never_reference_driver_crates).
-xcap = "0.9"
-enigo = "0.6"
+# Image decode/re-encode for history thumbnails (history/images.rs).
 image = "0.25"
-# MCP servers: the computer-use helper above and the per-bot memory tool.
+# MCP server: the per-bot memory tool.
 rmcp = { version = "3.4", features = ["server", "macros", "transport-io"] }
-# Global Esc-to-stop while a computer-use run is active; registered only for
-# the run's lifetime so Esc is never stolen outside a session.
-tauri-plugin-global-shortcut = "2"
 sysinfo = "0.36.1"
 libc = "0.2"
 # LAN web access: serves the built frontend and bridges the command/event
@@ -122,7 +110,7 @@ windows = { version = "0.61", features = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # NSPasteboard file-URL reads in clipboard.rs (Finder copies expose no path to
-# the webview). Already in the lock file via enigo/xcap. NSWorkspace resolves
+# the webview). NSWorkspace resolves
 # the default browser for open_app/browser.rs. NSEvent::mouseLocation is the
 # pet overlay's cursor read (pet_overlay.rs).
 objc2 = "0.6"

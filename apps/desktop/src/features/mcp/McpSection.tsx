@@ -192,11 +192,6 @@ function RuntimeEntryRow({ entry }: { entry: McpRuntimeEntry }) {
     <li className="flex items-center gap-2 rounded-2lg border border-separator-border px-3 py-2">
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span className="truncate text-body-regular text-text-primary">{entry.name}</span>
-        {entry.builtin ? (
-          <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-800/60">
-            {t("mcp.builtin")}
-          </span>
-        ) : null}
       </span>
       <span className="shrink-0 text-caption-1-regular text-text-secondary">
         {entry.toolNames.length > 0

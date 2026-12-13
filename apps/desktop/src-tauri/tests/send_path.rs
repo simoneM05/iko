@@ -111,7 +111,6 @@ async fn send_message_streams_events_end_to_end() {
         None,
         None,
         None,
-        None,
     )
     .await
     .expect("send_message must succeed");
@@ -225,7 +224,7 @@ done
             let result = engine::send_message(
                 app.state(), "codebuddy".into(), home.to_string_lossy().into_owned(),
                 session.map(str::to_owned), run.into(), Vec::new(), None, None,
-                Some(model.into()), None, None, None, Some(run.into()), None, None,
+                Some(model.into()), None, None, None, Some(run.into()), None,
             ).await.unwrap();
             assert_eq!(result.run_id, run);
             tokio::time::timeout(Duration::from_secs(5), async {
@@ -293,7 +292,7 @@ done
 }
 
 /// The queue drains on `done`. On a turn that does not park its CLI (memory
-/// tool, computer use, WSL, plugin sinks, unreadable config), the old process
+/// tool, WSL, plugin sinks, unreadable config), the old process
 /// is still exiting then: the next send must start, not be refused.
 #[cfg(unix)]
 #[tokio::test]
@@ -328,7 +327,7 @@ sleep 0.3
             engine::send_message(
                 app.state(), "codebuddy".into(), home.to_string_lossy().into_owned(),
                 session.map(str::to_owned), run.into(), Vec::new(), None, None,
-                None, None, None, None, Some(run.into()), None, None,
+                None, None, None, None, Some(run.into()), None,
             ).await.map(|result| result.run_id)
         }
     };
@@ -376,7 +375,6 @@ sleep 60
         None,
         "hi".to_string(),
         Vec::new(),
-        None,
         None,
         None,
         None,
@@ -603,7 +601,6 @@ done
             None,
             None,
             None,
-            None,
         )
         .await
         .unwrap();
@@ -711,7 +708,6 @@ async fn codebuddy_question_round(
         None,
         Some(run_id.clone()),
         None,
-        None,
     )
     .await
     .unwrap();
@@ -801,7 +797,6 @@ echo '{"type":"result","subtype":"success","session_id":"fake-approval","permiss
         None,
         None,
         Some("auto".into()),
-        None,
         None,
         None,
         None,
@@ -1054,7 +1049,6 @@ async fn start_approval_run(
         None,
         None,
         Some(permission.into()),
-        None,
         None,
         None,
         None,

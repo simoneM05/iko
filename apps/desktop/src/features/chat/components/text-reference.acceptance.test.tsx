@@ -46,7 +46,6 @@ vi.mock("@thock/ipc/events", () => ({
     return () => {};
   }),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 
 const A = { engine: "claude", sessionId: "reference-a", workspacePath: "/repo" };

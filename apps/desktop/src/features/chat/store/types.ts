@@ -27,10 +27,6 @@ export type PlanReviewRespondResult =
 
 /** Per-send options carried from the composer to the spawn request. */
 export interface SendOptions {
-  /** 电脑操控: mount the app's computer-use driver (screenshot/input MCP
-   *  server + virtual pointer overlay) for this turn. Engines that cannot
-   *  mount it are refused before the send (see computer-use.ts). */
-  computerUse?: boolean;
   /** thock 自己拦下的 `/compact`（底部按钮或内置 app 命令）：OMP 改走原生
    *  compact RPC 命令。用户自定义的同名目录命令不带这个标记，仍按普通
    *  提示词发给 CLI。 */
@@ -230,9 +226,6 @@ export interface ChatStore {
   dismissActionError: () => void;
   /** Clear a session's turn/load error banner. */
   dismissSessionError: (key: string) => void;
-  /** Surface a banner on a session without a send (e.g. a refused
-   *  computer-use command); the composer keeps the user's draft. */
-  setSessionError: (key: string, message: string) => void;
   loadEarlier: (key?: string) => Promise<void>;
   /** Refresh hidden delegation status deliveries from the latest history page. */
   refreshSubagentStatus: (key: string) => Promise<void>;
@@ -275,7 +268,6 @@ export interface ChatStore {
   queueMessage: (
     text: string,
     images: string[],
-    options?: SendOptions,
     target?: ActiveSession | null,
   ) => void;
   /** Drop a queued message (default: the active session). */

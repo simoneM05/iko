@@ -518,8 +518,7 @@ jobs:
       # Check what ships, not target/release: the bundler restores the
       # unpatched (unsigned) main binary there after packaging. Unpack the
       # installer with 7-Zip (preinstalled, reads NSIS) and require a valid
-      # signature on the installer and on every exe inside it — which also
-      # proves the computer-use helper made it into the package.
+      # signature on the installer and on every exe inside it.
       - name: Verify Authenticode signatures
         if: steps.winsign.outputs.mode != 'none'
         shell: pwsh
@@ -532,10 +531,6 @@ jobs:
             7z x -y "-o$out" $installer.FullName | Out-Null
             if ($LASTEXITCODE -ne 0) { Write-Output "::error::7-Zip could not unpack $($installer.Name)"; exit 1 }
             $inner = @(Get-ChildItem -LiteralPath $out -Recurse -Filter *.exe)
-            if (-not ($inner | Where-Object Name -eq 'thock-computer-use.exe')) {
-              Write-Output "::error::$($installer.Name) does not contain thock-computer-use.exe"
-              exit 1
-            }
             $files += $inner
           }
           $unsigned = @($files | Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -ne 'Valid' })

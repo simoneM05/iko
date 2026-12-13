@@ -304,9 +304,9 @@ impl ServerHandler for MemoryServer {
     }
 }
 
-fn spec_with(args: Vec<String>) -> Result<crate::computer_use::McpServerSpec, String> {
+fn spec_with(args: Vec<String>) -> Result<crate::mcp_inject::McpServerSpec, String> {
     let exe = std::env::current_exe().map_err(|e| format!("resolve own exe for memory: {e}"))?;
-    Ok(crate::computer_use::McpServerSpec {
+    Ok(crate::mcp_inject::McpServerSpec {
         name: SERVER_NAME.to_string(),
         command: exe.to_string_lossy().into_owned(),
         args,
@@ -316,12 +316,12 @@ fn spec_with(args: Vec<String>) -> Result<crate::computer_use::McpServerSpec, St
 
 /// 注入式挂载（omp 的工作区 `.omp/mcp.json`）：文档里不带每次运行的 Bot
 /// id，身份由父进程的 [`BOT_ENV`] 继承给子进程（见 engine/pi_family.rs）。
-pub fn server_spec() -> Result<crate::computer_use::McpServerSpec, String> {
+pub fn server_spec() -> Result<crate::mcp_inject::McpServerSpec, String> {
     spec_with(vec!["--memory-mcp".to_string()])
 }
 
 /// 参数式挂载（claude 的 --mcp-config / codex 的 -c）：Bot id 直接写进 argv。
-pub fn bound_spec(bot_id: &str) -> Result<crate::computer_use::McpServerSpec, String> {
+pub fn bound_spec(bot_id: &str) -> Result<crate::mcp_inject::McpServerSpec, String> {
     spec_with(vec![
         "--memory-mcp".to_string(),
         "--bot-id".to_string(),

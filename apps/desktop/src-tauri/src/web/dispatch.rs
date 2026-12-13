@@ -104,9 +104,6 @@ struct SendMessageArgs {
     effort: Option<String>,
     permission: Option<String>,
     provider_id: Option<String>,
-    /// Desktop-only feature; default keeps older web clients compatible.
-    #[serde(default)]
-    computer_use: Option<bool>,
     /// 记忆工具挂载（memory/mcp.rs）：默认值让旧客户端保持可用。
     #[serde(default)]
     memory_bot: Option<String>,
@@ -576,13 +573,6 @@ fn desktop_only_refusal(cmd: &str) -> Option<String> {
     .then(|| format!("{DESKTOP_ONLY_PREFIX}{cmd} is only available on the desktop"))
 }
 
-/// Remote sends never mount the computer-use driver: screen capture and input
-/// injection need someone at the machine, and the global Esc stop only arms
-/// for sends made on the desktop.
-fn remote_computer_use(_requested: Option<bool>) -> Option<bool> {
-    None
-}
-
 /// A remote settings write keeps everything that decides who can reach the
 /// desktop at the desktop's current values. Ordinary preferences still follow the client.
 fn keep_desktop_owned_settings(
@@ -730,7 +720,6 @@ pub(super) async fn dispatch(
                 a.permission,
                 a.provider_id,
                 a.run_id,
-                remote_computer_use(a.computer_use),
                 a.memory_bot,
             )
             .await)
@@ -1431,11 +1420,5 @@ mod tests {
         assert_eq!(merged.web_access_auto_start, Some(false));
         assert_eq!(merged.web_access_port, Some(8765));
         assert_eq!(merged.web_access_token.as_deref(), Some("lan-token"));
-    }
-
-    #[test]
-    fn remote_sends_never_mount_the_computer_use_driver() {
-        assert_eq!(remote_computer_use(Some(true)), None);
-        assert_eq!(remote_computer_use(None), None);
     }
 }

@@ -35,7 +35,6 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 // The footer's heavy children are irrelevant here; only its compaction
 // orchestration and the props handed to StatusBar are under test.

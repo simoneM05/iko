@@ -208,10 +208,6 @@ impl Engine for CodeBuddyEngine {
         true
     }
 
-    fn supports_computer_use(&self) -> bool {
-        true
-    }
-
     fn supports_memory(&self) -> bool {
         true
     }
@@ -276,21 +272,15 @@ impl Engine for CodeBuddyEngine {
         // a repeated flag as last-wins, a second emission would clobber the
         // user's tool whitelist.
         let mut mcp_servers = serde_json::Map::new();
-        if req.computer_use == Some(true) {
-            let spec = crate::computer_use::computer_use_spec()?;
-            mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
-            preapproved.push("mcp__thock-computer");
-        }
         if let Some(bot_id) = req.memory_bot.as_deref() {
             let spec = crate::memory::mcp::bound_spec(bot_id)?;
-            mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
+            mcp_servers.insert(spec.name.clone(), crate::mcp_inject::mcp_server_json(&spec));
             preapproved.push("mcp__thock-memory");
         }
         if !mcp_servers.is_empty() {
             let config = serde_json::json!({ "mcpServers": mcp_servers });
-            // The overlay control token (THOCK_CU_TOKEN) rides the server's
-            // `env`; inline JSON would expose it on argv for the child's whole
-            // lifetime, so stage it in a private file like the channel overlay.
+            // Staged in a private file like the channel overlay: a server's
+            // `env` must never ride argv for the child's whole lifetime.
             let path = stage_private_json(
                 &crate::paths::app_home().join("codebuddy-staging"),
                 "mcp",
@@ -650,7 +640,6 @@ mod tests {
             permission: Some("auto".to_string()),
             additional_dirs: Vec::new(),
             provider_id: None,
-            computer_use: None,
             memory_bot: None,
             allowed_tools: None,
             no_tools: false,
@@ -741,7 +730,7 @@ mod tests {
         let home = ScratchHome::new("image-cleanup");
         let staging = home.dir.join(".thock/codebuddy-staging");
         let mut req = sample_req();
-        req.computer_use = Some(true);
+        req.memory_bot = Some("bot-cleanup".to_string());
         req.images = vec!["data:image/png;base64,not-valid-base64".to_string()];
 
         let error = CodeBuddyEngine::new()
@@ -752,7 +741,7 @@ mod tests {
         assert_eq!(
             std::fs::read_dir(&staging).unwrap().count(),
             0,
-            "the staged MCP config (including any overlay token) must not survive a failed launch"
+            "the staged MCP config must not survive a failed launch"
         );
     }
 
@@ -762,7 +751,6 @@ mod tests {
         assert_eq!(engine.id(), "codebuddy");
         assert!(engine.supports_images());
         assert!(engine.supports_effort());
-        assert!(engine.supports_computer_use());
         assert!(engine.supports_memory());
         assert!(engine.supports_tool_constraints());
         assert_eq!(

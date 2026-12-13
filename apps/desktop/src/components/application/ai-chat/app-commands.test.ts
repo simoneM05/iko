@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc } from "@/lib/ipc";
-import { parseAppCommand, matchAppCommand } from "./app-commands";
+import { matchAppCommand } from "./app-commands";
 import { useChatStore } from "@/features/chat/store";
 import { handleEngineEvents, type EngineEventDeps } from "@/features/chat/store/engine-events";
 import { sessionKey } from "@/features/chat/store/persistence";
@@ -23,7 +23,6 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 
 const WS = "/tmp/ws";
@@ -86,60 +85,14 @@ describe("matchAppCommand", () => {
   });
 });
 
-describe("parseAppCommand", () => {
+describe("matchAppCommand without an argument form", () => {
   beforeEach(() => {
     useSlashCommandStore.setState({ byRoot: {} });
   });
 
-  it("reads the task after /thock-cua as the argument", () => {
-    expect(parseAppCommand("/thock-cua 打开计算器算 1+1", WS)).toEqual({
-      command: "cua",
-      arg: "打开计算器算 1+1",
-    });
-    expect(parseAppCommand("  /thock-cua   截图   ", WS)).toEqual({
-      command: "cua",
-      arg: "截图",
-    });
-  });
-
-  it("keeps the bare form as an argument-less command", () => {
-    // Bare /thock-cua opens the setup page instead of sending.
-    expect(parseAppCommand("/thock-cua", WS)).toEqual({ command: "cua", arg: "" });
-  });
-
-  it("gives the argument-less commands no argument", () => {
-    expect(parseAppCommand("/new", WS)).toEqual({ command: "new", arg: "" });
-    expect(parseAppCommand("  /compact  ", WS)).toEqual({
-      command: "compact",
-      arg: "",
-    });
-    // Not an ARG_COMMANDS member: the CLI's own argument form still belongs
-    // to the engine.
-    expect(parseAppCommand("/compact 聚焦改动", WS)).toBeNull();
-    expect(parseAppCommand("/mcp 参数", WS)).toBeNull();
-  });
-
-  it("ignores lookalikes and mid-text slashes", () => {
-    expect(parseAppCommand("/thock-cua2 任务", WS)).toBeNull();
-    expect(parseAppCommand("/thock 任务", WS)).toBeNull();
-    expect(parseAppCommand("hello /thock-cua 任务", WS)).toBeNull();
-    expect(parseAppCommand("", WS)).toBeNull();
-  });
-
-  it("defers to a user-defined catalog command named thock-cua", () => {
-    useSlashCommandStore.setState({
-      byRoot: {
-        [WS]: {
-          entries: [
-            { name: "thock-cua", description: null, source: "workspace", kind: "command" },
-          ],
-          status: "ready",
-          fetchedAt: Date.now(),
-        },
-      },
-    });
-    expect(parseAppCommand("/thock-cua 任务", WS)).toBeNull();
-    expect(parseAppCommand("/thock-cua", WS)).toBeNull();
+  it("no longer intercepts the removed /thock-cua command", () => {
+    expect(matchAppCommand("/thock-cua", WS)).toBeNull();
+    expect(matchAppCommand("/thock-cua 打开计算器", WS)).toBeNull();
   });
 });
 

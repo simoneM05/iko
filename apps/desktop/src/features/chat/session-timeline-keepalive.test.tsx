@@ -30,7 +30,6 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
-  listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/features/browser/BrowserPane", () => ({ useBrowserNavSync: vi.fn() }));

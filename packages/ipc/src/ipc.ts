@@ -315,10 +315,6 @@ export interface EngineInfo {
   enabled: boolean;
   supportsImages: boolean;
   supportsEffort?: boolean;
-  /** Whether the engine can mount the app's computer-use driver (an MCP
-   *  server it accepts at launch). The composer's `/thock-cua` refuses on
-   *  engines that answer false instead of sending a text-only turn. */
-  supportsComputerUse?: boolean;
   /** Whether the engine can mount the per-bot memory tool. False means the
    *  session still gets MEMORY/USER injected, but the prompt omits the
    *  记忆使用说明 (it would instruct a tool that does not exist). */
@@ -402,13 +398,6 @@ export type PlanReviewDecision = "approve" | "request_changes" | "defer";
 export type PlanRespondOutcome =
   | { outcome: "applied"; review: PlanReview }
   | { outcome: "conflict"; review: PlanReview };
-export interface ComputerUsePermissionStatus {
-  accessibility: boolean;
-  screenRecording: boolean;
-  /** False on platforms with no OS-level grant flow (Windows/Linux): the UI
-   *  shows "no permission needed" instead of un-granted rows. */
-  osPermissionsRequired: boolean;
-}
 
 /** One entry of an engine's model catalog (`--list-models` probe). */
 export interface EngineModel {
@@ -1515,9 +1504,6 @@ export const ipc = {
     effort: string | null;
     permission: string | null;
     providerId: string | null;
-    /** 电脑操控: hand the agent the app's screenshot/input driver for this
-     *  turn (see features/chat/computer-use.ts). */
-    computerUse?: boolean;
     /** 记忆：把 memory MCP 工具挂给本次会话并绑定到这个 Bot（仅当这个 Bot
      *  开启了记忆、引擎支持挂载时传）。 */
     memoryBot?: string | null;
@@ -1546,17 +1532,6 @@ export const ipc = {
    *  the panel is open). Runs the host no longer tracks are absent. */
   runActivity: (runIds: string[]) =>
     invoke<RunActivitySnapshot[]>("run_activity", { runIds }),
-  // 电脑操控 (computer use)
-  /** macOS TCC probe. `osPermissionsRequired` is false on Windows/Linux,
-   *  where the driver needs no OS grant. */
-  computerUsePermissionStatus: () =>
-    invoke<ComputerUsePermissionStatus>("computer_use_permission_status"),
-  /** Deep-link the matching System Settings pane (macOS). */
-  computerUseOpenPermissionSettings: (kind: "accessibility" | "screenRecording") =>
-    invoke<void>("computer_use_open_permission_settings", { kind }),
-  /** Arm/disarm the global Esc-to-stop while a computer-use run is active. */
-  computerUseSetActive: (active: boolean) =>
-    invoke<void>("computer_use_set_active", { active }),
   listEngines: () => invoke<EngineInfo[]>("list_engines"),
   /** Persist a clipboard image to app home; returns its absolute path so it
    * can flow through the same path-based image pipeline as picked files. */

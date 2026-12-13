@@ -29,7 +29,8 @@ test("Windows MSVC embeds the manifest for library tests as well as the applicat
 });
 
 test("Windows keeps explicit Rust coverage: release runs the lib suite, the artifact workflow compiles every target", () => {
-  // windows-latest cannot load the computer-use test EXEs (0xc0000139), so
+  // windows-latest could not load the test EXEs built with the (now removed)
+  // computer-use dependencies (0xc0000139), so
   // build-windows-artifact.yml is deliberately compile-only — it must still
   // compile the integration targets, and it must not hide failures with
   // continue-on-error. release.yml keeps executing the lib tests on Windows.

@@ -219,7 +219,6 @@ pub(crate) struct McpConfigSection {
 pub(crate) struct McpRuntimeEntry {
     pub(crate) name: String,
     pub(crate) status: Option<String>,
-    pub(crate) builtin: bool,
     pub(crate) tool_names: Vec<String>,
     pub(crate) resources_count: usize,
     pub(crate) templates_count: usize,
@@ -579,7 +578,7 @@ mod tests {
             Some("session-1"),
             vec![
                 ("alpha".to_string(), Some("connected".to_string())),
-                (crate::computer_use::MCP_SERVER_NAME.to_string(), None),
+                ("beta".to_string(), None),
             ],
             vec![
                 "mcp__alpha__search".to_string(),
@@ -592,13 +591,7 @@ mod tests {
         assert_eq!(section.session_id.as_deref(), Some("session-1"));
         let alpha = section.entries.iter().find(|e| e.name == "alpha").unwrap();
         assert_eq!(alpha.tool_names, vec!["fetch", "search"]);
-        assert!(!alpha.builtin);
-        let builtin = section
-            .entries
-            .iter()
-            .find(|e| e.name == crate::computer_use::MCP_SERVER_NAME)
-            .unwrap();
-        assert!(builtin.builtin);
+        assert!(section.entries.iter().any(|e| e.name == "beta"));
 
         runtime::mark_run_ended("run-mcp-test");
         let ended = runtime::claude_section(Some("/tmp/ws-mcp-test"));

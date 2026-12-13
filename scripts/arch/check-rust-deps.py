@@ -54,7 +54,7 @@ RS_ALLOW["engine-host"] = ENG + ["mcp", "fork", "files"]
 RS_ALLOW["remote"] = ["engine-host", "git", "agents", "terminal"]
 RS_ALLOW["app"] = ["remote", "usage"]
 # crate staccati che non fanno parte della matrice (strumenti indipendenti)
-STANDALONE = {"computer-use"}
+STANDALONE: set = set()
 
 # Simboli di engine/mod.rs, settings.rs, open_app che vanno in crate più bassi.
 ENGINE_API_SYMS = {"Engine", "EngineEvent", "SendRequest", "BuiltCommand", "TurnCore", "TurnState", "tool_call_message",
@@ -84,14 +84,14 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("engine::pi_family", "engine-pi"), ("engine::pi_family_auth", "engine-pi"), ("engine::pi_family_env", "engine-pi"), ("engine::omp_daemon", "engine-pi"),
     ("engine::fork", "fork"),
     ("engine::registry", "engine-host"), ("engine::reader", "engine-host"), ("engine::models", "engine-host"), ("engine", "engine-host"),
-    ("paths", "core"), ("event_sink", "core"), ("proxy", "core"), ("process", "core"),
+    ("paths", "core"), ("mcp_inject", "core"), ("event_sink", "core"), ("proxy", "core"), ("process", "core"),
     ("db", "db"),
     ("settings", "settings"), ("config", "settings"), ("provider_files", "settings"), ("provider_models", "settings"), ("cc_switch", "settings"),
     ("history", "history"),
     ("files", "files"), ("clipboard", "files"), ("preview_protocol", "files"), ("open_app", "files"), ("git_ignore", "files"),
     ("git_worktree", "git"), ("git", "git"),
     ("terminal", "terminal"),
-    ("mcp_server", "mcp"), ("mcp", "mcp"), ("computer_use", "mcp"), ("cu_overlay", "mcp"),
+    ("mcp_server", "mcp"), ("mcp", "mcp"),
     ("memory", "agents"), ("bots", "agents"), ("prompts", "agents"), ("slash_commands", "agents"), ("skills_hub", "agents"),
     ("creator_skill", "agents"), ("agent_catalog", "agents"),
     ("usage_stats", "usage"), ("usage_limits", "usage"), ("metrics", "usage"),

@@ -76,7 +76,6 @@ pub(crate) fn record_from_run(
             tool_names.sort();
             tool_names.dedup();
             McpRuntimeEntry {
-                builtin: name == crate::computer_use::MCP_SERVER_NAME,
                 name,
                 status,
                 tool_names,
