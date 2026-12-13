@@ -6,10 +6,10 @@ settings:
 
 patchedDependencies:
   framer-motion@12.43.0:
-    hash: b669732395f614733671f6fe303fa2909e1fd06d70b939d329d9b76639691a5b
+    hash: 5f2fd1ca6052baa95e960228d804529f71f98b3564c4e4e30b4e3f0184c8c885
     path: patches/framer-motion@12.43.0.patch
   mdast-util-gfm-autolink-literal@2.0.1:
-    hash: 4c0bc82718606da84c963a7194414ad94953e47118e1cbb8efe610469aff3ab6
+    hash: 45d89bab60c62a81e0759ebf26e6b8331668ba9018b443c1480f0ce879b57842
     path: patches/mdast-util-gfm-autolink-literal@2.0.1.patch
 
 importers:
@@ -34,12 +34,42 @@ importers:
       '@dagrejs/dagre':
         specifier: ^3.1.1
         version: 3.1.1
+      '@fontsource-variable/fira-code':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/geist':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/geist-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/ibm-plex-sans':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/inter':
         specifier: ^5.2.0
         version: 5.3.0
+      '@fontsource-variable/inter-tight':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource-variable/jetbrains-mono':
         specifier: ^5.2.0
         version: 5.3.0
+      '@fontsource-variable/manrope':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/newsreader':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/roboto-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/space-grotesk':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/ibm-plex-mono':
+        specifier: ^5.3.2
+        version: 5.3.2
       '@lobehub/icons-static-svg':
         specifier: ^1.95.0
         version: 1.95.0
@@ -631,11 +661,41 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@fontsource-variable/fira-code@5.3.1':
+    resolution: {integrity: sha512-oAo260uOuppbU9jM3fHISk7EFMiV2Rl9s1Lfd5NGVS9yJIUAjdtraTTz1iCL/glrum7T8oWOuiqj2MnoSdBIrg==}
+
+  '@fontsource-variable/geist-mono@5.3.1':
+    resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
+
+  '@fontsource-variable/geist@5.3.1':
+    resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
+
+  '@fontsource-variable/ibm-plex-sans@5.3.1':
+    resolution: {integrity: sha512-q1+RXYULMId4Bi579nef8g5v1frmpfniMguOQrVzENha/xDrXlwP2WNl6hkZuNm0lLfHKHIaxVpZX85TKnaoyw==}
+
+  '@fontsource-variable/inter-tight@5.3.1':
+    resolution: {integrity: sha512-+MF6IfFFDb20tp/oy9Cux6tGv363Li5ctAYrEuSiJHvyTDF18fWzBKRDBfCpo1XYe9qYo3KA3zjJT0q6xP5X9g==}
+
   '@fontsource-variable/inter@5.3.0':
     resolution: {integrity: sha512-OupL48va4JNofb97w6NYeF9S7W/kHNKM0Er8Dem5nqi4jeOLrVJDoE8tZEpnMJmtkvNbB1EIPPwHcdkF6b1oUA==}
 
   '@fontsource-variable/jetbrains-mono@5.3.0':
     resolution: {integrity: sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw==}
+
+  '@fontsource-variable/manrope@5.3.2':
+    resolution: {integrity: sha512-j5bkPIJfdCdwLbeqxTn+/eCWEA5MYDC47nQTQI55OaXT6JfjjeHZpSkFpVsEVHaZC9DU63RITWnw0UDoro6raw==}
+
+  '@fontsource-variable/newsreader@5.3.1':
+    resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
+
+  '@fontsource-variable/roboto-mono@5.3.1':
+    resolution: {integrity: sha512-i+PJzeOpP5jZz02xSLYSW/plI1G7AVal17ar4w4JIjVb7QupvZx4sU4UWThE+7JhvmVYlYfb25SJgKLyHuR7HA==}
+
+  '@fontsource-variable/space-grotesk@5.3.1':
+    resolution: {integrity: sha512-GhwnT6YFaclGwj/9pICM7l1TIXxlV1SH4m2hc0dFkkrmonervA/Hl88sMblYVYMFxfDVLaUQ7Hr4xw8lqM4+Dg==}
+
+  '@fontsource/ibm-plex-mono@5.3.2':
+    resolution: {integrity: sha512-FTiS2Eikv25AeMo5qslJhEAV4VWzREQE37VzgXCd3ekccNCGaegEhJdj+rPTvAIxNbshImF1GzOcLFQR9d6T/w==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -803,6 +863,7 @@ packages:
   '@opentelemetry/sdk-trace-base@2.11.0':
     resolution: {integrity: sha512-H19x/TX/LZdqiYOjM7fqtSxwlplC5pgelavqbQdHbhdq0q/AI/TGkM2dfGuuynTXmJPeF2HoZVoPDu+TGoW78A==}
     engines: {node: ^18.19.0 || >=20.6.0}
+    deprecated: Use @opentelemetry/sdk-trace package
     peerDependencies:
       '@opentelemetry/api': '>=1.3.0 <1.10.0'
 
@@ -3155,8 +3216,8 @@ packages:
   oxc-resolver@11.24.2:
     resolution: {integrity: sha512-FY91FiDBj7ls5MsFS9jN3tjz2o0/zsdSsymlakySaBwVJZorHhkWyICLZMKxlu1R9vYo+sd3z1jwb4J8x7bNDw==}
 
-  oxlint-plugin-react-doctor@0.9.14:
-    resolution: {integrity: sha512-YGdwFmQXGQulT63SnVD9JI1hV2EwGnZHrgSlUMQaOkvnhYA200QwDeb7DfVT8UBt34lBvbkjtz8VRFJugHjsRQ==}
+  oxlint-plugin-react-doctor@0.9.23:
+    resolution: {integrity: sha512-AWC9/Jiki6s7e8b8xqTs0T/Hph8ISEDmoMUDwPkEzTrE0996ZWjwg7Ifaz5vPJQnefnOI9SDQQ/EvwvaZt4Tvg==}
     engines: {node: ^20.19.0 || >=22.13.0}
 
   oxlint@1.81.0:
@@ -3276,8 +3337,8 @@ packages:
       react: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
       react-dom: ^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1
 
-  react-doctor@0.9.14:
-    resolution: {integrity: sha512-JzOwAY/hoSxHa4Siyqgfxr/KCNak0SB9pSTseFVStFHAnWS+XxR6RsWU6Q5Ho+J5Jmyb9LZRXc6ZK5jt3cfcQQ==}
+  react-doctor@0.9.23:
+    resolution: {integrity: sha512-mKFbd0fYaiR8CS5PHyydJ//Bcs+TmdYhLVoiArdIvGNsUsG576GstUP69c7KFNMJheheZz7z2ww0byrmkizQLA==}
     engines: {node: ^20.19.0 || >=22.13.0}
     hasBin: true
 
@@ -4489,9 +4550,29 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@fontsource-variable/fira-code@5.3.1': {}
+
+  '@fontsource-variable/geist-mono@5.3.1': {}
+
+  '@fontsource-variable/geist@5.3.1': {}
+
+  '@fontsource-variable/ibm-plex-sans@5.3.1': {}
+
+  '@fontsource-variable/inter-tight@5.3.1': {}
+
   '@fontsource-variable/inter@5.3.0': {}
 
   '@fontsource-variable/jetbrains-mono@5.3.0': {}
+
+  '@fontsource-variable/manrope@5.3.2': {}
+
+  '@fontsource-variable/newsreader@5.3.1': {}
+
+  '@fontsource-variable/roboto-mono@5.3.1': {}
+
+  '@fontsource-variable/space-grotesk@5.3.1': {}
+
+  '@fontsource/ibm-plex-mono@5.3.2': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -6177,7 +6258,7 @@ snapshots:
 
   flatted@3.4.4: {}
 
-  framer-motion@12.43.0(patch_hash=b669732395f614733671f6fe303fa2909e1fd06d70b939d329d9b76639691a5b)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  framer-motion@12.43.0(patch_hash=5f2fd1ca6052baa95e960228d804529f71f98b3564c4e4e30b4e3f0184c8c885)(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       motion-dom: 12.43.0
       motion-utils: 12.39.0
@@ -6667,7 +6748,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-gfm-autolink-literal@2.0.1(patch_hash=4c0bc82718606da84c963a7194414ad94953e47118e1cbb8efe610469aff3ab6):
+  mdast-util-gfm-autolink-literal@2.0.1(patch_hash=45d89bab60c62a81e0759ebf26e6b8331668ba9018b443c1480f0ce879b57842):
     dependencies:
       '@types/mdast': 4.0.4
       ccount: 2.0.1
@@ -6715,7 +6796,7 @@ snapshots:
   mdast-util-gfm@3.1.0:
     dependencies:
       mdast-util-from-markdown: 2.0.3
-      mdast-util-gfm-autolink-literal: 2.0.1(patch_hash=4c0bc82718606da84c963a7194414ad94953e47118e1cbb8efe610469aff3ab6)
+      mdast-util-gfm-autolink-literal: 2.0.1(patch_hash=45d89bab60c62a81e0759ebf26e6b8331668ba9018b443c1480f0ce879b57842)
       mdast-util-gfm-footnote: 2.1.0
       mdast-util-gfm-strikethrough: 2.0.0
       mdast-util-gfm-table: 2.0.0
@@ -7104,7 +7185,7 @@ snapshots:
 
   motion@12.43.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
-      framer-motion: 12.43.0(patch_hash=b669732395f614733671f6fe303fa2909e1fd06d70b939d329d9b76639691a5b)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      framer-motion: 12.43.0(patch_hash=5f2fd1ca6052baa95e960228d804529f71f98b3564c4e4e30b4e3f0184c8c885)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       tslib: 2.8.1
     optionalDependencies:
       react: 18.3.1
@@ -7198,7 +7279,7 @@ snapshots:
       '@oxc-resolver/binding-win32-arm64-msvc': 11.24.2
       '@oxc-resolver/binding-win32-x64-msvc': 11.24.2
 
-  oxlint-plugin-react-doctor@0.9.14:
+  oxlint-plugin-react-doctor@0.9.23:
     dependencies:
       '@shaderfrog/glsl-parser': 7.0.1
       '@typescript-eslint/types': 8.70.0
@@ -7331,7 +7412,7 @@ snapshots:
       react-stately: 3.50.0(react@18.3.1)
       use-sync-external-store: 1.6.0(react@18.3.1)
 
-  react-doctor@0.9.14(@opentelemetry/core@2.11.0(@opentelemetry/api@1.9.1))(eslint@10.10.0(jiti@2.7.0))(react@18.3.1):
+  react-doctor@0.9.23(@opentelemetry/core@2.11.0(@opentelemetry/api@1.9.1))(eslint@10.10.0(jiti@2.7.0))(react@18.3.1):
     dependencies:
       '@astrojs/compiler': 4.0.0
       '@sentry/node': 10.74.0(@opentelemetry/core@2.11.0(@opentelemetry/api@1.9.1))
@@ -7346,7 +7427,7 @@ snapshots:
       oxc-parser: 0.148.0
       oxc-resolver: 11.24.2
       oxlint: 1.81.0
-      oxlint-plugin-react-doctor: 0.9.14
+      oxlint-plugin-react-doctor: 0.9.23
       playwright-core: 1.63.0
       prompts: 2.4.2
       typescript: 5.9.3
@@ -7430,7 +7511,7 @@ snapshots:
       preact: 10.29.8
       prompts: 2.4.2
       react: 18.3.1
-      react-doctor: 0.9.14(@opentelemetry/core@2.11.0(@opentelemetry/api@1.9.1))(eslint@10.10.0(jiti@2.7.0))(react@18.3.1)
+      react-doctor: 0.9.23(@opentelemetry/core@2.11.0(@opentelemetry/api@1.9.1))(eslint@10.10.0(jiti@2.7.0))(react@18.3.1)
       react-dom: 18.3.1(react@18.3.1)
       react-grab: 0.2.0(react@18.3.1)
     optionalDependencies:

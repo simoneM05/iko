@@ -12,7 +12,7 @@ export function Kbd({
   return (
     <kbd
       className={cx(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-separator-border bg-background-tertiary-default px-1 font-sans text-[11px] leading-none text-text-secondary",
+        "thock-kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-separator-border bg-background-tertiary-default px-1 font-sans text-[11px] leading-none text-text-secondary",
         className,
       )}
     >

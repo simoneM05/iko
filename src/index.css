@@ -5,6 +5,20 @@
 
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
+/* Caratteri dei temi Thock (styles/thock-themes.css), tutti locali: niente
+ * Google Fonts a runtime. Il browser scarica un file solo quando un tema lo usa. */
+@import "@fontsource-variable/inter-tight";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/fira-code";
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/roboto-mono";
 @import "./styles/globals.css";
 
 html,

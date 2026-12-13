@@ -1,0 +1,122 @@
+/* ---------------------------------------------------------------------------
+ * Temi Thock → token semantici della base.
+ *
+ * Ogni tema (thock-themes.css, generato dal design) definisce solo variabili
+ * --thock-*. Questo blocco, unico per tutti i temi, le travasa sui token
+ * semantici di theme.css: i componenti non cambiano, cambia solo il valore
+ * dei token. Il tema "classico" non mette l'attributo data-thock-theme, quindi
+ * qui non succede niente e resta l'aspetto della base (:root / .dark).
+ *
+ * Specificità: `:root[data-thock-theme]` (0,2,0) vince su `:root` e `.dark`
+ * (0,1,0), così non serve preoccuparsi dell'ordine. Gli stili inline messi
+ * dalle preferenze dei caratteri (font.ts → --font-inter / --font-mono-source)
+ * vincono ancora: un carattere scelto a mano dall'utente batte quello del tema.
+ * --------------------------------------------------------------------------- */
+:root[data-thock-theme] {
+  /* ----- Accento: rampa ricavata dal solo --accent ----------------------- */
+  --color-accent-50: color-mix(in srgb, var(--thock-accent) 10%, white);
+  --color-accent-100: color-mix(in srgb, var(--thock-accent) 20%, white);
+  --color-accent-200: color-mix(in srgb, var(--thock-accent) 35%, white);
+  --color-accent-300: color-mix(in srgb, var(--thock-accent) 55%, white);
+  --color-accent-400: color-mix(in srgb, var(--thock-accent) 80%, white);
+  --color-accent-500: var(--thock-accent);
+  --color-accent-600: color-mix(in srgb, var(--thock-accent) 85%, black);
+  --color-accent-700: color-mix(in srgb, var(--thock-accent) 70%, black);
+  --color-accent-800: color-mix(in srgb, var(--thock-accent) 55%, black);
+  --color-accent-900: color-mix(in srgb, var(--thock-accent) 40%, black);
+  --color-accent-950: color-mix(in srgb, var(--thock-accent) 25%, black);
+  /* Testo sopra le superfici piene di accento (pulsante primario, badge). */
+  --color-text-white: var(--thock-on-accent);
+  --color-border-focus-ring: var(--thock-accent);
+
+  /* ----- Superfici ------------------------------------------------------- */
+  --color-background-full: var(--thock-bg);
+  --color-background-secondary-default: var(--thock-side);
+  --color-background-secondary-hover: color-mix(in srgb, var(--thock-text) 6%, var(--thock-side));
+  --color-background-primary-default: var(--thock-surface);
+  --color-background-primary-disabled: var(--thock-surface);
+  --color-background-inner-default: var(--thock-raised);
+  --color-background-primary-hover: color-mix(in srgb, var(--thock-text) 6%, transparent);
+  --color-background-primary-active: color-mix(in srgb, var(--thock-text) 10%, transparent);
+  --color-dropdown-item-hover-background: color-mix(in srgb, var(--thock-text) 7%, transparent);
+  --color-background-tertiary-default: var(--thock-sel);
+  --color-background-tertiary-hover: color-mix(in srgb, var(--thock-text) 10%, var(--thock-sel));
+  --color-background-tertiary-warning: var(--thock-warn-bg);
+  --color-background-quaternary-default: var(--thock-track);
+  --color-background-quaternary-hover: color-mix(in srgb, var(--thock-text) 12%, var(--thock-track));
+  --color-ai-chat-composer-add-background: var(--thock-sel);
+  --color-ai-chat-composer-add-hover-background: color-mix(in srgb, var(--thock-text) 10%, var(--thock-sel));
+  --color-badge-neutral-background: var(--thock-sel);
+  --color-pill-tab-blue-hover-background: var(--thock-sel);
+
+  /* Messaggio dell'utente: superficie neutra del tema, non più l'accento. */
+  --color-bubble-user: var(--thock-bubble);
+  --color-bubble-user-foreground: var(--thock-text);
+
+  /* ----- Testo e icone ---------------------------------------------------- */
+  --color-text-primary: var(--thock-text);
+  --color-text-secondary: var(--thock-soft);
+  --color-text-tertiary: var(--thock-muted);
+  --color-text-placeholder: var(--thock-muted);
+  --color-text-warning-primary: var(--thock-warn);
+  --color-foreground-icon-primary: var(--thock-text);
+  --color-foreground-icon-hover: var(--thock-text);
+  --color-foreground-icon-secondary: var(--thock-soft);
+  --color-foreground-icon-tertiary: var(--thock-muted);
+
+  /* ----- Stato ------------------------------------------------------------ */
+  --color-status-streaming: var(--thock-ok);
+  --color-status-awaiting: var(--thock-warn);
+  --color-state-success-text: var(--thock-ok);
+  --color-notification-success-foreground: var(--thock-ok);
+  --color-chart-track: var(--thock-track);
+
+  /* ----- Linee ------------------------------------------------------------ */
+  --color-separator-border: var(--thock-divider);
+  --color-separator-border-strong: var(--thock-line);
+  --color-border-button-default: var(--thock-line);
+  --color-border-button-hover: color-mix(in srgb, var(--thock-text) 20%, var(--thock-line));
+  --color-border-button-active: color-mix(in srgb, var(--thock-text) 30%, var(--thock-line));
+  --color-border-checkbox-default: var(--thock-line);
+  --color-border-component-detail-container: var(--thock-line);
+  --color-border-ai-profile-card: var(--thock-line);
+  --color-border-table: var(--thock-line);
+  --color-border-button-group: var(--thock-line);
+
+  /* ----- Forma: raggi di Tailwind v4 (rounded-*) -------------------------- */
+  --radius-xs: calc(var(--thock-radius) * 0.5);
+  --radius-sm: calc(var(--thock-radius) * 0.66);
+  --radius-md: var(--thock-radius);
+  --radius-lg: var(--thock-radius);
+  --radius-2lg: max(var(--thock-radius), var(--thock-panel-radius));
+  --radius-xl: max(var(--thock-radius), var(--thock-panel-radius));
+  --radius-2xl: max(var(--thock-radius), var(--thock-panel-radius));
+  --radius-notification-card: max(var(--thock-radius), var(--thock-panel-radius));
+
+  /* ----- Caratteri -------------------------------------------------------- */
+  --font-inter: var(--thock-font-ui);
+  --font-mono-source: var(--thock-font-mono);
+}
+
+/* Testo delle risposte: per default "del tema" (con Classico resta quello
+ * dell'interfaccia). La scelta dell'utente in Aspetto vince sul tema. */
+.prose-chat {
+  font-family: var(--thock-reply-font, var(--thock-font-read, var(--font-sans)));
+}
+:root[data-thock-read="sans"] {
+  --thock-reply-font: var(--font-sans);
+}
+:root[data-thock-read="serif"] {
+  --thock-reply-font: "Newsreader Variable", Georgia, serif;
+}
+:root[data-thock-read="mono"] {
+  --thock-reply-font: var(--font-mono);
+}
+
+/* Tasti delle scorciatoie (components/base/kbd.tsx). */
+:root[data-thock-theme] .thock-kbd {
+  border-color: transparent;
+  background: var(--thock-kbd-bg);
+  color: var(--thock-kbd-fg);
+  box-shadow: var(--thock-kbd-edge);
+}

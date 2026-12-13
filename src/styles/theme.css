@@ -253,6 +253,9 @@
   /* User message bubble: accent-500 in light, stepping down to accent-600 in
    * dark so the filled bubble keeps the same weight against the dark canvas. */
   --color-bubble-user:      var(--color-accent-500);
+  /* Text on the user bubble. White on the accent here; Thock themes
+   * (thock-mapping.css) swap the bubble to a neutral surface + theme text. */
+  --color-bubble-user-foreground: var(--color-text-white);
   /* Modal/dialog scrim. Dark mode deepens it rather than flipping it. */
   --color-overlay-backdrop: rgb(0 0 0 / 0.4);
   /* Max-effort flame overlay (effort-flame): deep-space wash behind the
@@ -597,6 +600,7 @@
   --color-background-quaternary-error:   var(--color-background-quaternary-error);
 
   --color-bubble-user:      var(--color-bubble-user);
+  --color-bubble-user-foreground: var(--color-bubble-user-foreground);
   --color-overlay-backdrop: var(--color-overlay-backdrop);
   --color-effort-flame-wash: var(--color-effort-flame-wash);
 
