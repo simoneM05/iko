@@ -45,6 +45,8 @@ thock-acp = { path = "crates/thock-acp" }
 thock-engine-api = { path = "crates/thock-engine-api" }
 thock-engine-claude = { path = "crates/thock-engine-claude" }
 thock-settings = { path = "crates/thock-settings" }
+thock-terminal = { path = "crates/thock-terminal" }
+portable-pty = "0.8"
 toml = "0.8"
 toml_edit = "0.22"
 base64 = "0.22"

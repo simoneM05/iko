@@ -5373,6 +5373,7 @@ dependencies = [
  "thock-engine-api",
  "thock-engine-claude",
  "thock-settings",
+ "thock-terminal",
  "tokio",
  "tokio-tungstenite 0.26.2",
  "toml 0.8.2",
@@ -5475,6 +5476,19 @@ dependencies = [
  "toml 0.8.2",
  "toml_edit 0.22.27",
  "uuid",
+]
+
+[[package]]
+name = "thock-terminal"
+version = "0.0.0"
+dependencies = [
+ "portable-pty",
+ "serde",
+ "serde_json",
+ "tauri",
+ "thock-core",
+ "thock-settings",
+ "tokio",
 ]
 
 [[package]]

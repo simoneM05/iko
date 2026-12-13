@@ -19,6 +19,7 @@ thock-acp = { workspace = true }
 thock-engine-api = { workspace = true }
 thock-engine-claude = { workspace = true }
 thock-settings = { workspace = true }
+thock-terminal = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
 # window, src/pet_overlay.rs) is gated behind it.
@@ -61,7 +62,7 @@ zstd = "0.13"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 which = "7"
 # PTY for the integrated terminal panel.
-portable-pty = "0.8"
+portable-pty = { workspace = true }
 # Image decode/re-encode for history thumbnails (history/images.rs).
 image = "0.25"
 # MCP server: the per-bot memory tool.

@@ -90,7 +90,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("history", "history"),
     ("files", "files"), ("clipboard", "files"), ("preview_protocol", "files"), ("open_app", "files"), ("git_ignore", "files"),
     ("git_worktree", "git"), ("git", "git"),
-    ("terminal", "terminal"),
+    ("terminal", "app"),  # comandi Tauri sottili: la logica è nel crate thock-terminal
     ("mcp_server", "mcp"), ("mcp", "mcp"),
     ("memory", "agents"), ("bots", "agents"), ("prompts", "agents"), ("slash_commands", "agents"), ("skills_hub", "agents"),
     ("creator_skill", "agents"), ("agent_catalog", "agents"),
