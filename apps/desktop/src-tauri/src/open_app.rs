@@ -5,7 +5,6 @@
 //! trimmed to the four curated header targets, but user-added programs and
 //! their OS icon extraction are back (the header menu's "add program" flow).
 
-use std::path::PathBuf;
 
 use std::process::Stdio;
 
@@ -21,24 +20,7 @@ use std::process::Command;
 #[cfg(target_os = "macos")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Expand a leading `~` and reject empty paths.
-pub(crate) fn expand_user_path(path: &str) -> Result<PathBuf, String> {
-    let trimmed = path.trim();
-    if trimmed.is_empty() {
-        return Err("Path is empty".to_string());
-    }
-    if trimmed == "~" {
-        return dirs::home_dir().ok_or_else(|| "Cannot determine home directory".to_string());
-    }
-    if let Some(rest) = trimmed
-        .strip_prefix("~/")
-        .or_else(|| trimmed.strip_prefix("~\\"))
-    {
-        let home = dirs::home_dir().ok_or_else(|| "Cannot determine home directory".to_string())?;
-        return Ok(home.join(rest));
-    }
-    Ok(PathBuf::from(trimmed))
-}
+pub(crate) use thock_core::homes::expand_user_path;
 
 /// Trim whitespace and one layer of wrapping quotes; empty → None.
 fn normalize_target_value(value: Option<String>) -> Option<String> {

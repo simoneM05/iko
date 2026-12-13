@@ -111,7 +111,7 @@ fn normalized_proxy_url(value: Option<&str>) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-pub(crate) fn validate_proxy_settings(settings: &AppSettings) -> Result<(), String> {
+pub fn validate_proxy_settings(settings: &AppSettings) -> Result<(), String> {
     if !settings.system_proxy_enabled {
         return Ok(());
     }
@@ -133,7 +133,7 @@ pub(crate) fn validate_proxy_settings(settings: &AppSettings) -> Result<(), Stri
 
 /// Point this process's proxy env at the configured URL (or restore the
 /// launch-time env when disabled). Errors leave the current env untouched.
-pub(crate) fn apply_app_proxy_settings(settings: &AppSettings) -> Result<(), String> {
+pub fn apply_app_proxy_settings(settings: &AppSettings) -> Result<(), String> {
     validate_proxy_settings(settings)?;
     let inherited_env = initial_proxy_env_snapshot();
     restore_proxy_env_snapshot(&inherited_env);
@@ -162,7 +162,7 @@ pub(crate) fn apply_app_proxy_settings(settings: &AppSettings) -> Result<(), Str
 }
 
 #[cfg(test)]
-pub(crate) fn reset_initial_proxy_env_for_tests() {
+pub fn reset_initial_proxy_env_for_tests() {
     *lock_proxy_env_state() = None;
 }
 

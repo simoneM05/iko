@@ -346,7 +346,7 @@ fn normalize_pet_settings(settings: &mut AppSettings) {
     // Validate the id with the same rule the pet loader enforces: a raw
     // is_dir check would follow ".." segments in hand-edited settings and
     // leave pet_enabled=true behind a window that can never load a package.
-    if !crate::pets::valid_id(&id) {
+    if !valid_pet_id(&id) {
         settings.pet_id.clear();
         settings.pet_enabled = false;
         return;
@@ -472,7 +472,7 @@ fn bin_override_key(engine: &str) -> String {
 /// A bin override is a spawn target, so it must be a stable absolute path —
 /// canonicalizable and outside temp dirs (a redirected /tmp path is the
 /// classic local privilege-escalation plant).
-pub(crate) fn validate_bin_override(value: &str) -> Result<std::path::PathBuf, String> {
+pub fn validate_bin_override(value: &str) -> Result<std::path::PathBuf, String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err("empty path".to_string());
@@ -509,7 +509,7 @@ fn reject_temp_root(path: &std::path::Path, kind: &str) -> Result<(), String> {
 /// Codex home override: absolute directory (may not exist yet). `~` is
 /// expanded. Same temp-dir refusal as bin overrides.
 fn validate_home_override(value: &str) -> Result<std::path::PathBuf, String> {
-    let expanded = crate::open_app::expand_user_path(value.trim())?;
+    let expanded = thock_core::homes::expand_user_path(value.trim())?;
     if !expanded.is_absolute() {
         return Err(format!("{}: not an absolute path", expanded.display()));
     }
@@ -530,7 +530,7 @@ fn validate_home_override(value: &str) -> Result<std::path::PathBuf, String> {
 /// config, history, skills, catalog probes, and spawned `codex` — sees the
 /// same directory. Clearing the setting only unsets an env we previously
 /// applied, so a launch-time `CODEX_HOME` survives.
-pub(crate) fn apply_codex_home(settings: &AppSettings) {
+pub fn apply_codex_home(settings: &AppSettings) {
     static APPLIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if let Some(home) = settings
         .codex_home
@@ -576,12 +576,12 @@ pub fn read_settings() -> Result<AppSettings, String> {
 /// A symlink (dotfile managers) is written through instead of replaced with
 /// a plain file, and staging uses a unique name so neither a real
 /// `<stem>.tmp` sibling nor a concurrent writer is clobbered.
-pub(crate) fn atomic_write(path: &std::path::Path, content: &str) -> Result<(), String> {
+pub fn atomic_write(path: &std::path::Path, content: &str) -> Result<(), String> {
     let target = write_target(path)?;
     atomic_replace(&target, content)
 }
 
-pub(crate) fn atomic_replace(target: &std::path::Path, content: &str) -> Result<(), String> {
+pub fn atomic_replace(target: &std::path::Path, content: &str) -> Result<(), String> {
     let dir = target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -880,7 +880,7 @@ pub fn set_workspace_default_engine<R: tauri::Runtime>(
 /// (the web-access toggles) be overwritten by the
 /// stale copy. `remote_merge` (web bridge) keeps desktop-owned fields and
 /// fails closed when the stored copy cannot be read.
-pub(crate) fn update_app_settings_merged<R: tauri::Runtime>(
+pub fn update_app_settings_merged<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     mut settings: AppSettings,
     remote_merge: Option<fn(AppSettings, &AppSettings) -> AppSettings>,
@@ -910,12 +910,8 @@ pub(crate) fn update_app_settings_merged<R: tauri::Runtime>(
     // persist_settings reports committed-with-warnings as Err; the home change
     // is already on disk by then, so gate on the value, not on result.
     if prev_home != settings.codex_home {
-        use tauri::Manager;
-        if let Some(state) = app.try_state::<crate::AppState>() {
-            crate::history::scanner::spawn_scan(
-                std::sync::Arc::clone(&state.db),
-                std::sync::Arc::clone(&state.sink),
-            );
+        if let Some(hook) = CODEX_HOME_CHANGED.get() {
+            hook();
         }
     }
     result
@@ -936,7 +932,7 @@ pub fn persist_settings(settings: &mut AppSettings) -> Result<(), String> {
 ///
 /// Callers doing a read→modify→write must hold [`settings_write_lock`]
 /// across the whole cycle; this function only performs the write half.
-pub(crate) fn persist_settings_committed(
+pub fn persist_settings_committed(
     settings: &mut AppSettings,
 ) -> Result<Option<String>, String> {
     let path = crate::paths::settings_path();
@@ -1043,18 +1039,61 @@ fn persist_settings_to(
 static SETTINGS_WRITE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// Hold across a full read→modify→persist of settings.json.
-pub(crate) fn settings_write_lock() -> parking_lot::MutexGuard<'static, ()> {
+pub fn settings_write_lock() -> parking_lot::MutexGuard<'static, ()> {
     SETTINGS_WRITE_LOCK.lock()
 }
 
 /// Through the sink: the webview *and* every browser attached over the bridge
 /// must see the change (a rotated access token, say).
-pub(crate) fn announce_settings(app: &tauri::AppHandle) {
+pub fn announce_settings(app: &tauri::AppHandle) {
     use crate::event_sink::Emit;
     use tauri::Manager;
-    app.state::<crate::AppState>()
-        .emitters
-        .emit_json("settings://changed", "null");
+    // Lo stato BroadcastEmit lo registra l'app (lib.rs) con app.manage.
+    match app.try_state::<std::sync::Arc<crate::event_sink::BroadcastEmit>>() {
+        Some(emitters) => emitters.emit_json("settings://changed", "null"),
+        None => {
+            let _ = app.emit("settings://changed", ());
+        }
+    }
+}
+
+/// Chiamata quando cambia la home di Codex (l'app la usa per rilanciare la
+/// scansione della cronologia). Registrata una volta da lib.rs.
+static CODEX_HOME_CHANGED: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> =
+    std::sync::OnceLock::new();
+
+pub fn on_codex_home_changed(hook: impl Fn() + Send + Sync + 'static) {
+    let _ = CODEX_HOME_CHANGED.set(Box::new(hook));
+}
+
+/// Stessa regola del caricatore degli animaletti (pets.rs).
+pub fn valid_pet_id(id: &str) -> bool {
+    let mut chars = id.chars();
+    let Some(first) = chars.next() else { return false };
+    (first.is_ascii_lowercase() || first.is_ascii_digit())
+        && (2..=64).contains(&id.len())
+        && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+}
+
+/// Codex config/session home. Settings override wins in production so CLI
+/// 管理's directory is what history, official config, and `codex exec` all
+/// read — not a leftover `~/.codex` default. Tests keep using `CODEX_HOME`
+/// / `HOME/.codex` so HomeGuard scratch dirs stay isolated.
+pub fn codex_home() -> std::path::PathBuf {
+    #[cfg(not(any(test, feature = "test-env")))]
+    if let Some(path) = settings_codex_home() {
+        return path;
+    }
+    thock_core::homes::engine_home(Some("CODEX_HOME"), ".codex")
+}
+#[cfg(not(any(test, feature = "test-env")))]
+fn settings_codex_home() -> Option<std::path::PathBuf> {
+    let custom = read_settings().ok()?.codex_home?;
+    let trimmed = custom.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    thock_core::homes::expand_user_path(trimmed).ok()
 }
 
 #[cfg(test)]
@@ -1531,7 +1570,7 @@ mod tests {
         // Tilde expansion is race-safe to assert directly: parallel scanner
         // tests mutate HOME, so validating `~/...` here can spuriously hit
         // the temp-root rejection.
-        let expanded = crate::open_app::expand_user_path("~/.codex-cli").unwrap();
+        let expanded = thock_core::homes::expand_user_path("~/.codex-cli").unwrap();
         assert!(expanded.is_absolute());
         assert!(expanded.ends_with(".codex-cli"));
 
@@ -1569,7 +1608,7 @@ mod tests {
 /// WebView2's `prefers-color-scheme` media query.
 ///
 /// Unrecognized values follow the OS instead of pinning anything.
-pub(crate) fn preferred_window_theme(theme: &str) -> Option<tauri::Theme> {
+pub fn preferred_window_theme(theme: &str) -> Option<tauri::Theme> {
     match theme {
         "dark" => Some(tauri::Theme::Dark),
         "light" => Some(tauri::Theme::Light),

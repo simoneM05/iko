@@ -1,0 +1,30 @@
+[package]
+name = "thock-settings"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: impostazioni, canali/provider dei CLI, elenco modelli, proxy (livello 2: thock-db, thock-core)"
+
+[features]
+# codex_home() non legge settings.json nei test degli altri crate (come #[cfg(test)] prima).
+test-env = ["thock-core/test-env"]
+
+[dependencies]
+thock-core = { workspace = true }
+thock-db = { workspace = true }
+tauri = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+parking_lot = { workspace = true }
+uuid = { workspace = true }
+rusqlite = { workspace = true }
+dirs = { workspace = true }
+tokio = { workspace = true }
+toml = { workspace = true }
+toml_edit = { workspace = true }
+reqwest = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+tauri = { workspace = true, features = ["test"] }

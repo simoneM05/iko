@@ -4,7 +4,7 @@ pub mod app_menu;
 pub mod bots;
 pub mod cli_lifecycle;
 pub mod clipboard;
-pub mod config;
+pub use thock_settings::config;
 pub mod creator_skill;
 pub use thock_db as db;
 #[cfg(test)]
@@ -29,11 +29,11 @@ pub mod pet_overlay;
 pub mod pets;
 pub mod preview_protocol;
 pub mod prompts;
-pub mod provider_files;
-pub mod provider_models;
-pub mod proxy;
+pub use thock_settings::provider_files;
+pub use thock_settings::provider_models;
+pub use thock_settings::proxy;
 pub mod quit_guard;
-pub mod settings;
+pub use thock_settings::settings;
 pub mod skills_hub;
 pub mod slash_commands;
 pub mod terminal;
@@ -143,6 +143,8 @@ pub fn run() {
             // confinement, so the Arc itself must be managed alongside.
             app.manage(Arc::clone(&db));
             let emitters = event_sink::BroadcastEmit::new(Arc::new(app.handle().clone()));
+            // thock-settings (announce_settings) legge i broadcaster come stato a sé.
+            app.manage(Arc::clone(&emitters));
             let state = AppState {
                 db,
                 sink: event_sink::EventSink::new(emitters.clone()),
@@ -167,6 +169,13 @@ pub fn run() {
             let scan_db = Arc::clone(&state.db);
             let scan_sink = Arc::clone(&state.sink);
             app.manage(state);
+            // Cambio della home di Codex nelle impostazioni: rilancia la scansione.
+            let scan_handle = app.handle().clone();
+            settings::on_codex_home_changed(move || {
+                if let Some(state) = scan_handle.try_state::<AppState>() {
+                    history::scanner::spawn_scan(Arc::clone(&state.db), Arc::clone(&state.sink));
+                }
+            });
             // Provider commands inject State<'_, ConfigStore> directly (not
             // via AppState), so the store must be managed as its own type —
             // otherwise every provider mutation panics with "state() called

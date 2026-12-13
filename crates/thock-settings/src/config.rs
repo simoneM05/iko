@@ -6,7 +6,7 @@ use std::sync::Mutex;
 pub const LOCAL_PROVIDER_ID: &str = "__local_settings_json__";
 /// Legacy kimi marker from the imported v1 config: same "use the CLI's own
 /// config" semantics, different spelling.
-pub(crate) const LEGACY_LOCAL_CONFIG_TOML_ID: &str = "__local_config_toml__";
+pub const LEGACY_LOCAL_CONFIG_TOML_ID: &str = "__local_config_toml__";
 pub const DISABLED_PROVIDER_ID: &str = "__disabled__";
 pub const ENGINES: [&str; 13] = [
     "claude",
@@ -172,7 +172,7 @@ fn is_official_provider(id: &str) -> bool {
 /// and "plugin_model-switcher_custom_123" matches "custom_123".
 /// More than one fuzzy candidate is an error: picking by insertion order
 /// could silently send the conversation to the wrong endpoint.
-pub(crate) fn find_provider<'a>(
+pub fn find_provider<'a>(
     section: &'a ProviderSection,
     id: &str,
 ) -> Result<Option<(&'a str, &'a Value)>, String> {
@@ -210,7 +210,7 @@ pub fn resolve_provider_env(
 }
 
 /// Read one channel snapshot for the whole launch (env and native overrides).
-pub(crate) fn resolve_provider(
+pub fn resolve_provider(
     engine: &str,
     provider_id: Option<&str>,
 ) -> Result<Option<Value>, String> {

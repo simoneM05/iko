@@ -336,57 +336,10 @@ pub fn engine_by_id(id: &str) -> Option<Box<dyn Engine>> {
         _ => None,
     }
 }
-/// Engine home dir: `$ENV_KEY` (with `~` expansion, as the CLIs resolve it)
-/// when set and non-empty, else `~/<default_dir>`.
-pub(crate) fn engine_home(env_key: Option<&str>, default_dir: &str) -> PathBuf {
-    if let Some(key) = env_key {
-        if let Some(value) = std::env::var_os(key).filter(|v| !v.is_empty()) {
-            let text = value.to_string_lossy();
-            if let Ok(expanded) = crate::open_app::expand_user_path(&text) {
-                return expanded;
-            }
-            return PathBuf::from(value);
-        }
-    }
-    fallback_home().join(default_dir)
-}
-/// Codex config/session home. Settings override wins in production so CLI
-/// 管理's directory is what history, official config, and `codex exec` all
-/// read — not a leftover `~/.codex` default. Tests keep using `CODEX_HOME`
-/// / `HOME/.codex` so HomeGuard scratch dirs stay isolated.
-pub(crate) fn codex_home() -> PathBuf {
-    #[cfg(not(test))]
-    if let Some(path) = settings_codex_home() {
-        return path;
-    }
-    engine_home(Some("CODEX_HOME"), ".codex")
-}
-#[cfg(not(test))]
-fn settings_codex_home() -> Option<PathBuf> {
-    let custom = crate::settings::read_settings().ok()?.codex_home?;
-    let trimmed = custom.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    crate::open_app::expand_user_path(trimmed).ok()
-}
-/// Home dir for the default engine path. Production uses `dirs` (Known
-/// Folder API on Windows); tests steer the fallback through HOME /
-/// USERPROFILE env instead, because `dirs` ignores env on Windows and would
-/// scan the real profile.
-fn fallback_home() -> PathBuf {
-    #[cfg(test)]
-    {
-        if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-            return PathBuf::from(home);
-        }
-        #[cfg(windows)]
-        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()) {
-            return PathBuf::from(profile);
-        }
-    }
-    dirs::home_dir().unwrap_or_default()
-}
+pub(crate) use thock_core::homes::engine_home;
+pub(crate) use thock_settings::settings::codex_home;
+#[allow(unused_imports)]
+pub(crate) use thock_core::homes::fallback_home;
 // ==================== Commands ====================
 
 #[derive(Serialize)]

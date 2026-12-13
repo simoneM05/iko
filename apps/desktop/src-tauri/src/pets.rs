@@ -67,13 +67,7 @@ fn summary(manifest: &PetManifest, built_in: bool) -> PetSummary {
     }
 }
 
-pub(crate) fn valid_id(id: &str) -> bool {
-    let mut chars = id.chars();
-    let Some(first) = chars.next() else { return false };
-    (first.is_ascii_lowercase() || first.is_ascii_digit())
-        && (2..=64).contains(&id.len())
-        && chars.all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
-}
+pub(crate) use thock_settings::settings::valid_pet_id as valid_id;
 
 fn read_manifest(path: &Path) -> Result<PetManifest, String> {
     let size = fs::metadata(path)

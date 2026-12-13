@@ -57,7 +57,7 @@ struct Target {
 
 /// Native files exposed by the official editor, with legacy backup paths.
 fn targets(engine: &str) -> Vec<Target> {
-    let home = |env_key: Option<&str>, default: &str| crate::engine::engine_home(env_key, default);
+    let home = |env_key: Option<&str>, default: &str| thock_core::homes::engine_home(env_key, default);
     let backup_dir = crate::paths::app_home()
         .join("provider-backups")
         .join(engine);
@@ -71,7 +71,7 @@ fn targets(engine: &str) -> Vec<Target> {
             "settings.json",
         )],
         "codex" => {
-            let home = crate::engine::codex_home();
+            let home = crate::settings::codex_home();
             vec![
                 target(home.join("config.toml"), "config.toml"),
                 target(home.join("auth.json"), "auth.json"),
@@ -90,7 +90,7 @@ fn targets(engine: &str) -> Vec<Target> {
             "settings.json",
         )],
         "agy" => vec![target(
-            crate::engine::agy::agy_home().join("settings.json"),
+            thock_core::homes::agy_home().join("settings.json"),
             "settings.json",
         )],
         _ => Vec::new(),
@@ -104,7 +104,7 @@ fn absent_marker(backup: &Path) -> PathBuf {
 /// Retire the old file-materialization state before its provider records can
 /// change. Only an identified legacy rendering is restored. All originals
 /// and the pre-migration live files remain available for recovery.
-pub(crate) fn migrate_legacy(
+pub fn migrate_legacy(
     engine: &str,
     section: &crate::config::ProviderSection,
 ) -> Result<(), String> {
@@ -543,7 +543,7 @@ fn channel_field(engine: &str, provider: &Value, field: &str) -> Option<String> 
 /// Codex additionally lifts `settingsConfig.auth.OPENAI_API_KEY` when the
 /// convention `apiKey` / env maps have none: that is how cc-switch stores
 /// the credential that used to land in `auth.json`.
-pub(crate) fn channel_env(
+pub fn channel_env(
     engine: &str,
     provider: &Value,
 ) -> Result<HashMap<String, String>, String> {
@@ -858,7 +858,7 @@ fn apply_grok(target: &Target, provider: &Value) -> Result<(), String> {
     crate::settings::atomic_write(&target.path, &render_grok(&base, provider)?)
 }
 
-pub(crate) fn render_grok(base: &str, provider: &Value) -> Result<String, String> {
+pub fn render_grok(base: &str, provider: &Value) -> Result<String, String> {
     let mut doc = base
         .parse::<DocumentMut>()
         .map_err(|_| "Invalid legacy Grok config TOML")?;

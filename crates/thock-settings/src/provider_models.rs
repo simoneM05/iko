@@ -119,7 +119,7 @@ fn extract_model_ids(value: &Value) -> Vec<String> {
 /// relays read `Authorization: Bearer`, Anthropic relays read `x-api-key`.
 /// Shared by the `fetch_provider_models` command and the plugin model
 /// catalog; not itself a command.
-pub(crate) async fn fetch_provider_models_inner(
+pub async fn fetch_provider_models_inner(
     base_url: String,
     api_key: String,
 ) -> Result<ProviderModelList, String> {

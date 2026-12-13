@@ -3,12 +3,8 @@ use super::{
     tool_result_patch, BuiltCommand, Engine, EngineEvent, SendRequest,
 };
 use serde_json::Value;
-use std::path::PathBuf;
 
-/// Antigravity CLI (`agy`) home: `$ANTIGRAVITY_HOME` or `~/.gemini/antigravity-cli`.
-pub(crate) fn agy_home() -> PathBuf {
-    crate::engine::engine_home(Some("ANTIGRAVITY_HOME"), ".gemini/antigravity-cli")
-}
+pub(crate) use thock_core::homes::agy_home;
 
 pub struct AgyEngine;
 

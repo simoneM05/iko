@@ -5369,6 +5369,7 @@ dependencies = [
  "tauri-plugin-opener",
  "thock-core",
  "thock-db",
+ "thock-settings",
  "tokio",
  "tokio-tungstenite 0.26.2",
  "toml 0.8.2",
@@ -5404,6 +5405,25 @@ dependencies = [
  "serde_json",
  "sha2",
  "thock-core",
+ "uuid",
+]
+
+[[package]]
+name = "thock-settings"
+version = "0.0.0"
+dependencies = [
+ "dirs 6.0.0",
+ "parking_lot",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "tokio",
+ "toml 0.8.2",
+ "toml_edit 0.22.27",
  "uuid",
 ]
 

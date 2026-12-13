@@ -11,11 +11,15 @@ tokio = { version = "1", features = ["rt", "macros", "net", "process", "time", "
 dirs = "6"
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
-tauri = { version = "2", features = ["protocol-asset", "unstable", "macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"
 thock-core = { path = "crates/thock-core" }
 thock-db = { path = "crates/thock-db" }
+thock-settings = { path = "crates/thock-settings" }
+toml = "0.8"
+toml_edit = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "blocking"] }
 
 [profile.release]
 # Unwind (not abort): a panicking thread must still run destructors so engine
