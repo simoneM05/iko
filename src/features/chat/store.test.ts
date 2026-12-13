@@ -1641,28 +1641,18 @@ describe("workspace default engine", () => {
   });
 
   it.each([
-    [false, true, null, false],
-    [true, false, null, false],
-    [true, false, ["codex"], true],
-    [false, false, ["codex"], false],
-    [true, true, [], false],
-  ] as const)("checks availability for enabled=%s, installed=%s, delegated=%j", (enabled, available, delegated, accepted) => {
+    [false, true, false],
+    [true, false, false],
+    [true, true, true],
+  ] as const)("checks availability for enabled=%s, installed=%s", (enabled, available, accepted) => {
     const store = useChatStore.getState();
     useChatStore.setState({ engines: [{ ...store.engines[0]!, enabled, available }] });
-    window.__thockWorkspaceUI!.registerHooks({
-      allowedEngines: () => delegated === null ? null : [...delegated],
-      labelSuffix: () => null,
-    });
-    try {
-      store.startNewChat(WS);
-      const next = useChatStore.getState();
-      expect(next.active?.engine ?? null).toBe(accepted ? "codex" : null);
-      expect(next.unavailableNewChat?.engine ?? null).toBe(accepted ? null : "codex");
-      expect(next.workspaceDefaultEngines).toEqual({ a: "codex" });
-      expect(ipc.sendMessage).not.toHaveBeenCalled();
-    } finally {
-      window.__thockWorkspaceUI!.registerHooks(null);
-    }
+    store.startNewChat(WS);
+    const next = useChatStore.getState();
+    expect(next.active?.engine ?? null).toBe(accepted ? "codex" : null);
+    expect(next.unavailableNewChat?.engine ?? null).toBe(accepted ? null : "codex");
+    expect(next.workspaceDefaultEngines).toEqual({ a: "codex" });
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
   });
 
   it("runs new-chat cleanup only when creation succeeds", () => {

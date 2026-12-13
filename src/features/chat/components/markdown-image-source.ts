@@ -1,6 +1,5 @@
 import { ipc, type DirEntry } from "@/lib/ipc";
 import { resolveFilePath } from "@/lib/fileLinks";
-import { readRemoteAware } from "@/features/files/remote-files";
 import { fileName, parentPath } from "@/features/files/store";
 import { resolveChatFileLink } from "@/features/chat/file-link-resolution";
 
@@ -189,7 +188,7 @@ export async function loadWorkspaceImage(
   if (cached && version !== null && cached.path === path && cached.version === version) {
     return cached;
   }
-  const content = await readRemoteAware(path, (localPath) => ipc.readFile(localPath));
+  const content = await ipc.readFile(path);
   return content.kind === "image" && content.dataUrl ? { path, version, dataUrl: content.dataUrl } : null;
 }
 

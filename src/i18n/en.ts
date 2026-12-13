@@ -1794,14 +1794,12 @@ export const en: Messages = {
     hours: "{{count}}h",
     days: "{{count}}d",
   },
-  plugins: {
-    credentialConsent: {
-      message: "Allow Thock to read your local CLI logins to look up subscription limits?",
-      detail: "An enabled plugin asked for subscription limits. Thock reads only the logins below, on this machine, and sends each one only to the official API listed with it; the plugin never sees them, and they are never modified or refreshed. If you decline, you will not be asked again until restart; you can allow or revoke this any time on the plugin's detail page.",
-      keychain: "macOS Keychain item \"{{location}}\"",
-      sentTo: "sent only to {{host}}",
-      allow: "Allow Reading",
-    },
+  credentialConsent: {
+    message: "Allow Thock to read your local CLI logins to look up subscription limits?",
+    detail: "Looking up subscription limits needs your CLI logins. Thock reads only the logins below, on this machine, and sends each one only to the official API listed with it; they are never modified or refreshed. If you decline, you will not be asked again until restart.",
+    keychain: "macOS Keychain item \"{{location}}\"",
+    sentTo: "sent only to {{host}}",
+    allow: "Allow Reading",
   },
   commands: {
     paletteTitle: "Command palette",

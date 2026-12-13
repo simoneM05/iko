@@ -17,7 +17,6 @@ import {
 import { errorText } from "@/lib/errors";
 import i18n from "@/lib/i18n";
 import { readStoredJson, writeStored } from "@/lib/storage";
-import { installFilesBridge, readRemoteAware } from "./remote-files";
 import { nextChainDir } from "./tree-chain";
 import { useFileTreePreferencesStore } from "./tree-preferences";
 
@@ -719,9 +718,9 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
         : null;
       const content: FileContent = document
         ? { kind: "text", text: document.text, dataUrl: null, truncated: false }
-        : await readRemoteAware(path, (p) =>
-            encoding !== undefined ? ipc.readFile(p, encoding) : ipc.readFile(p),
-          );
+        : encoding !== undefined
+          ? await ipc.readFile(path, encoding)
+          : await ipc.readFile(path);
       set((s) => {
         const st = s.fileStates[path];
         if (!st || (target ? st !== pending : st.session !== target)) return s;
@@ -873,7 +872,3 @@ useFilesStore.subscribe((state, previous) => {
     expanded: Object.keys(reachableExpanded(state.root, state.expanded)),
   }));
 });
-
-// WSL 插件(独立 bundle)经 window.__thockFiles 拿到中央编辑器的打开入口,
-// 并注册远程读取器 —— 见 remote-files.ts。
-installFilesBridge((path) => useFilesStore.getState().openFile(path));

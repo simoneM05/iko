@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const workspaces = vi.hoisted(() => ({ list: [] as unknown[] }));
 const gitResolvePr = vi.fn();
-const createPluginWorktree = vi.fn();
-const startPluginChatRun = vi.fn();
+const createMcpWorktree = vi.fn();
+const startMcpChatRun = vi.fn();
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
@@ -17,10 +17,10 @@ vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ workspaces: workspaces.list }) },
 }));
 vi.mock("./worktree-bridge", () => ({
-  createPluginWorktree: (...args: unknown[]) => createPluginWorktree(...args),
+  createMcpWorktree: (...args: unknown[]) => createMcpWorktree(...args),
 }));
 vi.mock("./session-run-bridge", () => ({
-  startPluginChatRun: (...args: unknown[]) => startPluginChatRun(...args),
+  startMcpChatRun: (...args: unknown[]) => startMcpChatRun(...args),
 }));
 
 import { handle } from "./desktop-requests";
@@ -39,10 +39,10 @@ beforeEach(() => {
     branchConflict: false,
     dirConflict: false,
   });
-  createPluginWorktree.mockReset().mockImplementation((_owner, def: { branch: string }) =>
+  createMcpWorktree.mockReset().mockImplementation((_owner, def: { branch: string }) =>
     Promise.resolve({ worktreePath: `/Users/me/repo-worktrees/${def.branch}` }),
   );
-  startPluginChatRun.mockReset().mockResolvedValue({ runId: "r1", sessionId: null });
+  startMcpChatRun.mockReset().mockResolvedValue({ runId: "r1", sessionId: null });
 });
 
 describe("open_pr_worktree", () => {
@@ -69,7 +69,7 @@ describe("open_pr_worktree", () => {
       branch: "pr-1601-512",
       created: false,
     });
-    expect(createPluginWorktree).not.toHaveBeenCalled();
+    expect(createMcpWorktree).not.toHaveBeenCalled();
   });
 
   it("creates a worktree named after the PR through the host worktree path", async () => {
@@ -79,7 +79,7 @@ describe("open_pr_worktree", () => {
       args: { repoPath: REPO.path, pr: "1601" },
     });
 
-    const [, def] = createPluginWorktree.mock.calls[0];
+    const [, def] = createMcpWorktree.mock.calls[0];
     expect(def).toMatchObject({
       repoPath: REPO.path,
       parentWorkspaceId: "w1",
@@ -96,7 +96,7 @@ describe("open_pr_worktree", () => {
 
     const [first, second] = await Promise.all([handle(request), handle(request)]);
 
-    expect(createPluginWorktree).toHaveBeenCalledTimes(1);
+    expect(createMcpWorktree).toHaveBeenCalledTimes(1);
     expect(second).toEqual(first);
   });
 
@@ -122,7 +122,7 @@ describe("run", () => {
       },
     });
 
-    expect(startPluginChatRun).toHaveBeenCalledWith("host:mcp-server", {
+    expect(startMcpChatRun).toHaveBeenCalledWith("host:mcp-server", {
       engine: "claude",
       prompt: "/aimax:code-review 审查这个PR",
       workspacePath: REPO.path,
@@ -137,6 +137,6 @@ describe("run", () => {
     await expect(
       handle({ requestId: "q", kind: "run", args: { engine: "claude", workspacePath: "/tmp/x", prompt: "hi" } }),
     ).rejects.toThrow(/workspace_path \/tmp\/x is not open in Thock/);
-    expect(startPluginChatRun).not.toHaveBeenCalled();
+    expect(startMcpChatRun).not.toHaveBeenCalled();
   });
 });

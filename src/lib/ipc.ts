@@ -727,8 +727,7 @@ export interface FileContent {
   bom?: boolean;
   decodeError?: boolean;
   lineEnding?: "lf" | "crlf" | "cr" | null;
-  /** Served by a remote reader (e.g. WSL distro, features/files/remote-files):
-   *  content is complete but writes are unsupported, so the editor stays
+  /** Content is complete but writes are unsupported, so the editor stays
    *  read-only — distinct from `truncated`, which means partial content. */
   readOnly?: boolean;
 }

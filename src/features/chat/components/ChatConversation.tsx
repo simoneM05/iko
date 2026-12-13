@@ -37,7 +37,6 @@ import type { OmpServiceTier } from "@/lib/omp-service-tier";
 import { EmptyState } from "@/components/base/empty-state";
 import { parseUsage } from "../usage";
 import { rememberContextWindow, resolveContextMax } from "../context-window-memory";
-import { useWorkspaceUIHooks, workspaceAllowedEngines } from "../workspace-ui-bridge";
 import { SessionScope } from "../split/session-scope";
 
 
@@ -273,7 +272,6 @@ function useConversationMenus({
   setCodexServiceTier,
   refreshModels,
   loadingEngines,
-  allowedEngines,
 }: {
   engines: EngineInfo[];
   engineInfo: EngineInfo | undefined;
@@ -298,20 +296,16 @@ function useConversationMenus({
   setCodexServiceTier: (tier: OmpServiceTier) => Promise<void>;
   refreshModels: () => Promise<void>;
   loadingEngines: readonly string[];
-  /** 接管工作区(桥返回非 null):仅列允许表内引擎(null = 不过滤)。 */
-  allowedEngines: string[] | null;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // Disabled-in-settings CLIs leave the picker entirely. 接管工作区下:
-  // 列表只留桥给的允许表,可用态按列表内与否而不是本机 `command -v` ——
-  // 否则本机没装的 CLI 在接管工作区里永远灰点。
+  // Disabled-in-settings and uninstalled CLIs leave the picker entirely.
   // 顺序跟随设置页 CLI 管理栏的拖拽排序(同一份 localStorage);设置页里
   // 拖动时这里通过 useCliNavOrder 的 change 事件同步更新。
   const cliNavOrder = useCliNavOrder();
   const cliOptions = useMemo(
-    () => orderEngineOptions(filterEngineOptions(engines, allowedEngines, t), cliNavOrder),
-    [engines, allowedEngines, t, cliNavOrder],
+    () => orderEngineOptions(filterEngineOptions(engines, t), cliNavOrder),
+    [engines, t, cliNavOrder],
   );
   // Every CLI is switched off in settings: swap the picker for a placeholder
   // that deep-links to the CLI config page.
@@ -602,20 +596,11 @@ export const ChatConversation = memo(function ChatConversation({
     supportsImages,
     composerInputRef,
   });
-  // 插件桥给出该工作区的引擎允许表(meta 形状留在插件侧,宿主不解释);
-  // null = 非接管工作区,按本机探针展示。
-  const uiHooks = useWorkspaceUIHooks();
-  const allowedEngines = useMemo(
-    // uiHooks 进依赖:插件 activate/热重载换 hooks 后允许表及时重算。
-    () => workspaceAllowedEngines(active?.workspacePath),
-    [uiHooks, active?.workspacePath],
-  );
   const { addMenu, cliMenu, permissionMenu, noEnabledEngines } =
     useConversationMenus({
       engines,
       engineInfo,
       activeEngine,
-      allowedEngines,
       modelsByEngine,
       onPickFiles: handleAddAttachments,
       onPickSkills: handlePickSkills,

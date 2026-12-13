@@ -10,11 +10,10 @@ import type { WorktreeCreateArgs } from "@/lib/ipc";
  * ipc.gitWorktreeCreate: riga di avanzamento, annulla / riprova,
  * classificazione degli errori e registrazione nella barra laterale sono
  * quelli di sempre, come quando l'utente clicca «Nuova Worktree…».
- * (Spostato qui da features/plugins/runtime quando è stato tolto il sistema
- * plugin; i nomi sono rimasti quelli originali.)
+ * Usato dal server MCP del desktop (desktop-requests.ts).
  */
 
-export interface PluginWorktreeCreateDef {
+export interface McpWorktreeCreateDef {
   repoPath: string;
   parentWorkspaceId: string;
   branch: string;
@@ -59,22 +58,22 @@ function awaitCreation(creationId: string, worktreePath: string): Promise<{ work
   });
 }
 
-export function createPluginWorktree(
-  pluginId: string,
-  def: PluginWorktreeCreateDef,
+export function createMcpWorktree(
+  ownerId: string,
+  def: McpWorktreeCreateDef,
 ): Promise<{ worktreePath: string }> {
   const repoPath = def.repoPath?.trim();
   const branch = def.branch?.trim();
   const parentWorkspaceId = def.parentWorkspaceId?.trim();
   if (!repoPath) {
-    return Promise.reject(new Error(`invalid_args: ${pluginId} worktrees.create: empty repoPath`));
+    return Promise.reject(new Error(`invalid_args: ${ownerId} worktrees.create: empty repoPath`));
   }
   if (!branch) {
-    return Promise.reject(new Error(`invalid_args: ${pluginId} worktrees.create: empty branch`));
+    return Promise.reject(new Error(`invalid_args: ${ownerId} worktrees.create: empty branch`));
   }
   if (!parentWorkspaceId) {
     return Promise.reject(
-      new Error(`invalid_args: ${pluginId} worktrees.create: empty parentWorkspaceId`),
+      new Error(`invalid_args: ${ownerId} worktrees.create: empty parentWorkspaceId`),
     );
   }
   const parentKnown = useChatStore
@@ -82,7 +81,7 @@ export function createPluginWorktree(
     .workspaces.some((workspace) => workspace.id === parentWorkspaceId);
   if (!parentKnown) {
     return Promise.reject(
-      new Error(`invalid_args: ${pluginId} worktrees.create: unknown parent workspace ${parentWorkspaceId}`),
+      new Error(`invalid_args: ${ownerId} worktrees.create: unknown parent workspace ${parentWorkspaceId}`),
     );
   }
 

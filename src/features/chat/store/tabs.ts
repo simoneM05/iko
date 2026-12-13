@@ -1,5 +1,5 @@
 import { ipc, type Message } from "@/lib/ipc";
-import { workspaceEngineOptions } from "../components/engine-options";
+import { filterEngineOptions } from "../components/engine-options";
 import { writeStored } from "@/lib/storage";
 import {
   ENGINE_PREF_KEY,
@@ -364,7 +364,7 @@ export function createTabActions(
         : workspace && state.workspaceDefaultEngines[workspace.id];
       if (
         !engineOverride && preferred &&
-        !workspaceEngineOptions(state.engines, workspacePath, (key) => key).some((option) => option.id === preferred)
+        !filterEngineOptions(state.engines, (key) => key).some((option) => option.id === preferred)
       ) {
         // A repeat request while the dialog is up (⌘N) keeps the first one's cleanup.
         if (state.unavailableNewChat?.workspacePath !== workspacePath) {

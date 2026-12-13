@@ -49,7 +49,7 @@ describe("CredentialConsentDialogHost", () => {
     });
 
     const allow = [...document.querySelectorAll("button")].find(
-      (button) => button.textContent === i18n.t("plugins.credentialConsent.allow"),
+      (button) => button.textContent === i18n.t("credentialConsent.allow"),
     );
     expect(allow).toBeTruthy();
     expect(document.body.textContent).toContain("/home/u/.codex/auth.json");

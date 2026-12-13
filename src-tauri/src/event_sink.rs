@@ -17,7 +17,6 @@ pub const ENGINE_EVENT_NAME: &str = "engine://event";
 pub const MISSION_AGENT_EVENT_NAME: &str = "mission-agent://event";
 pub const SESSIONS_CHANGED_EVENT: &str = "sessions://changed";
 pub const SCAN_PROGRESS_EVENT: &str = "scan://progress";
-pub const INSTALL_PROGRESS_EVENT: &str = "plugin://install-progress";
 pub const CLI_UPDATE_PROGRESS_EVENT: &str = "cli://update-progress";
 
 /// History-scan progress for the status bar; `finished` marks the last event
@@ -27,16 +26,6 @@ pub const CLI_UPDATE_PROGRESS_EVENT: &str = "cli://update-progress";
 pub struct ScanProgress {
     pub done: usize,
     pub total: usize,
-    pub finished: bool,
-}
-
-/// Local plugin-install copy progress for the manager UI; `finished` marks
-/// the last event of an install run. done/total are bytes.
-#[derive(serde::Serialize, Clone, Copy)]
-#[serde(rename_all = "camelCase")]
-pub struct InstallProgress {
-    pub done: u64,
-    pub total: u64,
     pub finished: bool,
 }
 
@@ -196,12 +185,6 @@ impl EventSink {
     pub fn emit_scan_progress(&self, progress: ScanProgress) {
         if let Ok(json) = serde_json::to_string(&progress) {
             self.emitter.emit_json(SCAN_PROGRESS_EVENT, &json);
-        }
-    }
-    /// Non-batched immediate emit; the install copy self-throttles.
-    pub fn emit_install_progress(&self, progress: InstallProgress) {
-        if let Ok(json) = serde_json::to_string(&progress) {
-            self.emitter.emit_json(INSTALL_PROGRESS_EVENT, &json);
         }
     }
 }

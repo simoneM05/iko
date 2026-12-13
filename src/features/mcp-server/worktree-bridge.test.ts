@@ -50,7 +50,7 @@ vi.mock("@/features/chat/center-surfaces", () => ({
 
 // vi.mock 提升后静态导入拿到的是 mock 版。
 import { useWorktreeStore } from "@/features/worktree/store";
-import { createPluginWorktree } from "./worktree-bridge";
+import { createMcpWorktree } from "./worktree-bridge";
 
 const DEF = {
   repoPath: "/repo/app",
@@ -66,7 +66,7 @@ function finish(stage: WorktreeCreateProgress["stage"], extra: Partial<WorktreeC
   useWorktreeStore.getState().applyProgress({ creationId: id, stage, ...extra });
 }
 
-describe("plugin worktree bridge", () => {
+describe("mcp worktree bridge", () => {
   beforeEach(() => {
     localStorage.clear();
     useWorktreeStore.setState({
@@ -80,7 +80,7 @@ describe("plugin worktree bridge", () => {
   });
 
   it("starts the host pipeline with the default layout and resolves on done", async () => {
-    const pending = createPluginWorktree("git-tasks", DEF);
+    const pending = createMcpWorktree("git-tasks", DEF);
     const rows = useWorktreeStore.getState().pending;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
@@ -101,7 +101,7 @@ describe("plugin worktree bridge", () => {
   });
 
   it("rejects with kind-prefixed message on failure and keeps the retry row", async () => {
-    const pending = createPluginWorktree("git-tasks", DEF);
+    const pending = createMcpWorktree("git-tasks", DEF);
     finish("failed", { errorKind: "pr_not_found", error: "remote ref not found" });
     await expect(pending).rejects.toThrow(/^pr_not_found: remote ref not found$/);
     // 失败行留在侧栏（宿主既有语义）：用户可重试，插件也在任务条上给同一个原因。
@@ -109,23 +109,23 @@ describe("plugin worktree bridge", () => {
   });
 
   it("rejects as canceled when the user cancels the sidebar row", async () => {
-    const pending = createPluginWorktree("git-tasks", DEF);
+    const pending = createMcpWorktree("git-tasks", DEF);
     finish("canceled");
     await expect(pending).rejects.toThrow(/^canceled$/);
   });
 
   it("rejects before touching the pipeline when the parent workspace is unknown", async () => {
     await expect(
-      createPluginWorktree("git-tasks", { ...DEF, parentWorkspaceId: "missing" }),
+      createMcpWorktree("git-tasks", { ...DEF, parentWorkspaceId: "missing" }),
     ).rejects.toThrow(/unknown parent workspace missing/);
     expect(useWorktreeStore.getState().pending).toHaveLength(0);
   });
 
   it("rejects empty branch / repoPath synchronously-ish without IPC", async () => {
-    await expect(createPluginWorktree("git-tasks", { ...DEF, branch: "  " })).rejects.toThrow(
+    await expect(createMcpWorktree("git-tasks", { ...DEF, branch: "  " })).rejects.toThrow(
       /empty branch/,
     );
-    await expect(createPluginWorktree("git-tasks", { ...DEF, repoPath: "" })).rejects.toThrow(
+    await expect(createMcpWorktree("git-tasks", { ...DEF, repoPath: "" })).rejects.toThrow(
       /empty repoPath/,
     );
     expect(createMock).not.toHaveBeenCalled();

@@ -12,7 +12,6 @@ describe("filterEngineOptions", () => {
   it("drops disabled engines entirely", () => {
     const out = filterEngineOptions(
       [engine("omp"), engine("claude", { enabled: false })],
-      null,
       t,
     );
     expect(out.map((o) => o.id)).toEqual(["omp"]);
@@ -21,28 +20,15 @@ describe("filterEngineOptions", () => {
   it("drops engines the local binary probe marks uninstalled", () => {
     const out = filterEngineOptions(
       [engine("omp", { available: false }), engine("claude")],
-      null,
       t,
     );
     expect(out.map((o) => o.id)).toEqual(["claude"]);
-  });
-
-  it("WSL 工作区:只列发行版内探到的引擎,可用态按探针而非本机", () => {
-    const out = filterEngineOptions(
-      // 本机都没装(available=false),但发行版里探到 omp
-      [engine("omp", { available: false }), engine("claude", { available: false })],
-      ["omp"],
-      t,
-    );
-    expect(out.map((o) => o.id)).toEqual(["omp"]);
-    expect(out[0]?.available).toBe(true);
-    expect(out[0]?.disabled).toBe(false);
   });
 });
 
 describe("orderEngineOptions", () => {
   const options = (ids: string[]) =>
-    filterEngineOptions(ids.map((id) => engine(id)), null, t);
+    filterEngineOptions(ids.map((id) => engine(id)), t);
 
   it("follows the settings rail drag order, keyed cli:<id>", () => {
     const out = orderEngineOptions(options(["claude", "omp", "kimi"]), [

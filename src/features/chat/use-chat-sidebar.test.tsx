@@ -120,7 +120,6 @@ describe("useChatSidebar repo mapping", () => {
 
   afterEach(async () => {
     await act(async () => {
-      window.__thockWorkspaceUI?.registerHooks(null);
       root.unmount();
     });
     container.remove();
@@ -316,17 +315,6 @@ describe("useChatSidebar repo mapping", () => {
     expect(captured.map((r) => r.id)).toEqual(["wt1"]);
     expect(captured[0]?.worktrees).toBeUndefined();
     expect(captured[0]?.label).toBe("pr-1842-fix-crash");
-  });
-
-  it("插件桥 hooks 注册后徽标响应式出现(activate/热重载不等无关重渲染)", async () => {
-    expect(captured[0]?.labelSuffix).toBeUndefined();
-    await act(async () => {
-      window.__thockWorkspaceUI?.registerHooks({
-        allowedEngines: () => null,
-        labelSuffix: (p) => (p === "/ws/a" ? "WSL" : null),
-      });
-    });
-    expect(captured[0]?.labelSuffix).toBe("WSL");
   });
 
   it("maps retrying state to the matching sidebar thread", async () => {

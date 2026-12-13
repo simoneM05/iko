@@ -8,11 +8,10 @@ import type { ActiveSession } from "@/features/chat/store";
  * subito nella barra laterale (in esecuzione), si apre in streaming e il
  * pulsante di stop della chat funziona come sempre. Modello / sforzo / canale
  * passano come override della scheda, senza toccare i default globali.
- * (Spostato qui da features/plugins/runtime quando è stato tolto il sistema
- * plugin; i nomi sono rimasti quelli originali.)
+ * Usato dal server MCP del desktop (desktop-requests.ts).
  */
 
-export interface PluginChatRunDef {
+export interface McpChatRunDef {
   engine: string;
   prompt: string;
   workspacePath: string;
@@ -22,7 +21,7 @@ export interface PluginChatRunDef {
   sessionId?: string | null;
 }
 
-export interface PluginChatRunHandle {
+export interface McpChatRunHandle {
   runId: string;
   sessionId: string | null;
 }
@@ -35,17 +34,17 @@ function normalizeSessionId(value: string | null | undefined): string | null {
   return sessionId;
 }
 
-export async function startPluginChatRun(
-  pluginId: string,
-  def: PluginChatRunDef,
-): Promise<PluginChatRunHandle> {
+export async function startMcpChatRun(
+  ownerId: string,
+  def: McpChatRunDef,
+): Promise<McpChatRunHandle> {
   const engine = def.engine?.trim();
   const prompt = def.prompt?.trim();
   const workspacePath = def.workspacePath?.trim();
-  if (!engine) throw new Error(`invalid_args: ${pluginId} sessions.startRun: empty engine`);
-  if (!prompt) throw new Error(`invalid_args: ${pluginId} sessions.startRun: empty prompt`);
+  if (!engine) throw new Error(`invalid_args: ${ownerId} sessions.startRun: empty engine`);
+  if (!prompt) throw new Error(`invalid_args: ${ownerId} sessions.startRun: empty prompt`);
   if (!workspacePath) {
-    throw new Error(`invalid_args: ${pluginId} sessions.startRun: empty workspacePath`);
+    throw new Error(`invalid_args: ${ownerId} sessions.startRun: empty workspacePath`);
   }
   const sessionId = normalizeSessionId(def.sessionId);
 
@@ -73,7 +72,7 @@ export async function startPluginChatRun(
       ...(def.providerId ? { provider: def.providerId } : {}),
     }),
   };
-  let handle: PluginChatRunHandle | null = null;
+  let handle: McpChatRunHandle | null = null;
   try {
     if (sessionId) {
       dismissCenterSurfaces();
@@ -100,7 +99,7 @@ export async function startPluginChatRun(
   }
   if (!handle) {
     // 理论上不可达：send 成功返回时 onStarted 已经跑过。
-    throw new Error(`${pluginId}: host did not report the run identity`);
+    throw new Error(`${ownerId}: host did not report the run identity`);
   }
   return handle;
 }

@@ -19,7 +19,6 @@ import { dismissCenterSurfaces } from "./center-surfaces";
 import { focusComposerWhenVisible } from "./focus-composer";
 import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "./time";
-import { useWorkspaceUIHooks, workspaceLabelSuffix } from "./workspace-ui-bridge";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
 /** Absolute path of the file holding a session's history. Remote rows give
@@ -86,8 +85,6 @@ export function useChatSidebar({
   // Archived workspaces hide from the main tree; everything else (group
   // bucketing, ordering, aliases) works on the visible subset.
   const archivedIds = useMemo(() => new Set(archivedWorkspaces), [archivedWorkspaces]);
-  // 订阅插件桥:插件 activate/热重载换 hooks 后,侧栏徽标随之重算。
-  const uiHooks = useWorkspaceUIHooks();
   const visibleWorkspaces = useMemo(
     () => workspaces.filter((w) => !archivedIds.has(w.id)),
     [workspaces, archivedIds],
@@ -173,7 +170,6 @@ export function useChatSidebar({
       // Sidebar alias: a user-set name replaces the folder name in the
       // sidebar only; the original stays on the row tooltip.
       const alias = workspaceAliases[w.id]?.trim();
-      const suffix = workspaceLabelSuffix(w.path);
       const meta = worktreeMetaOf(w);
       const children = childrenByParent.get(w.id);
       return {
@@ -183,7 +179,6 @@ export function useChatSidebar({
         // Worktree 子行的主名是分支名（mockup 场景 1），目录名进 tooltip。
         label: alias || (meta?.branch ?? w.name),
         originalLabel: alias || meta ? w.name : undefined,
-        labelSuffix: suffix ?? undefined,
         defaultOpen,
         threadLimit,
         worktree: meta ? { branch: meta.branch, prNumber: meta.prNumber ?? undefined } : undefined,
@@ -220,7 +215,7 @@ export function useChatSidebar({
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, uiHooks, t]);
+  }, [parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
   // 工作区二级分类: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated

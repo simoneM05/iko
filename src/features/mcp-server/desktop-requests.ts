@@ -2,8 +2,8 @@ import { useChatStore } from "@/features/chat/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@/lib/ipc";
 import { listen } from "@/lib/transport";
 import { subscribeTauriEvent } from "@/hooks/use-tauri-event";
-import { startPluginChatRun } from "./session-run-bridge";
-import { createPluginWorktree } from "./worktree-bridge";
+import { startMcpChatRun } from "./session-run-bridge";
+import { createMcpWorktree } from "./worktree-bridge";
 import {
   defaultWorktreePath,
   parsePrInput,
@@ -114,7 +114,7 @@ async function createPrWorktree(repo: Workspace, repoPath: string, pr: string, p
     : preview.repo
       ? `https://github.com/${preview.repo}/pull/${prNumber}`
       : null;
-  const { worktreePath } = await createPluginWorktree(OWNER, {
+  const { worktreePath } = await createMcpWorktree(OWNER, {
     repoPath,
     parentWorkspaceId: repo.id,
     branch,
@@ -144,7 +144,7 @@ async function startRun(args: Record<string, unknown>) {
   if (!workspaces.some((workspace) => workspace.path === workspacePath)) {
     throw new Error(notOpen("workspace_path", workspacePath, workspaces));
   }
-  return startPluginChatRun(OWNER, {
+  return startMcpChatRun(OWNER, {
     engine: text(args.engine),
     prompt: text(args.prompt),
     workspacePath,

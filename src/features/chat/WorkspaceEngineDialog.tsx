@@ -6,9 +6,8 @@ import { Checkbox } from "@/components/base/checkbox/checkbox";
 import type { Workspace } from "@/lib/ipc";
 import { Select, SelectItem } from "@/components/base/select/select";
 import { useCliNavOrder } from "@/lib/cli-nav-order";
-import { orderEngineOptions, workspaceEngineOptions } from "./components/engine-options";
+import { filterEngineOptions, orderEngineOptions } from "./components/engine-options";
 import { useChatStore } from "./store";
-import { useWorkspaceUIHooks } from "./workspace-ui-bridge";
 
 type Props = { onClose: () => void } & (
   | { workspace: Workspace; unavailable?: never }
@@ -23,9 +22,8 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [makeDefault, setMakeDefault] = useState(false);
-  useWorkspaceUIHooks();
   const path = workspace?.path ?? unavailable?.workspacePath ?? "";
-  const options = orderEngineOptions(workspaceEngineOptions(engines, path, t), useCliNavOrder());
+  const options = orderEngineOptions(filterEngineOptions(engines, t), useCliNavOrder());
   const followKey = "follow";
   const valid = (workspace != null && selected === "") || options.some((option) => option.id === selected);
   const label = (id: string) => t(`settings.engines.${id}`, { defaultValue: id });
@@ -33,7 +31,7 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
   async function confirm() {
     if (!valid || saving) return;
     const store = useChatStore.getState();
-    if (!workspace && !workspaceEngineOptions(store.engines, path, t).some((option) => option.id === selected)) return;
+    if (!workspace && !filterEngineOptions(store.engines, t).some((option) => option.id === selected)) return;
     // Picking for one chat saves nothing unless the user also makes it the default.
     const target = workspace ?? (makeDefault ? store.workspaces.find((w) => w.path === path) : undefined);
     if (target) {

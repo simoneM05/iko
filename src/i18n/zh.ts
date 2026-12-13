@@ -1726,14 +1726,12 @@ export const zh = {
     hours: "{{count}}小时",
     days: "{{count}}天",
   },
-  plugins: {
-    credentialConsent: {
-      message: "允许 Thock 读取本机 CLI 登录凭据来查询订阅限额吗？",
-      detail: "已启用的插件请求了订阅限额。Thock 只在本机读取下列登录凭据，每项只发往列出的官方接口；凭据不会交给插件，也不会被修改或刷新。拒绝后本次运行不再询问，可在插件详情页随时允许或撤销。",
-      keychain: "macOS 钥匙串条目「{{location}}」",
-      sentTo: "仅发往 {{host}}",
-      allow: "允许读取",
-    },
+  credentialConsent: {
+    message: "允许 Thock 读取本机 CLI 登录凭据来查询订阅限额吗？",
+    detail: "查询订阅限额需要读取 CLI 登录凭据。Thock 只在本机读取下列登录凭据，每项只发往列出的官方接口；凭据不会被修改或刷新。拒绝后本次运行不再询问。",
+    keychain: "macOS 钥匙串条目「{{location}}」",
+    sentTo: "仅发往 {{host}}",
+    allow: "允许读取",
   },
   commands: {
     paletteTitle: "命令面板",

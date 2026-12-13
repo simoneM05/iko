@@ -303,15 +303,15 @@ export function CredentialConsentDialogHost() {
   if (!request) return null;
   return (
     <ConfirmDialog
-      message={t("plugins.credentialConsent.message")}
-      confirmLabel={t("plugins.credentialConsent.allow")}
+      message={t("credentialConsent.message")}
+      confirmLabel={t("credentialConsent.allow")}
       // Opens on a plugin's background lookup, possibly mid-typing.
       initialFocus="none"
       onConfirm={() => answerCredentialConsent(true)}
       onCancel={() => answerCredentialConsent(false)}
     >
       <p className="mt-2 text-body-2-regular text-text-secondary">
-        {t("plugins.credentialConsent.detail")}
+        {t("credentialConsent.detail")}
       </p>
       <ul className="mt-3 flex flex-col gap-2">
         {request.sources.map((source) => (
@@ -324,11 +324,11 @@ export function CredentialConsentDialogHost() {
             </span>
             <span className="ml-2 break-all font-mono text-text-secondary">
               {source.kind === "keychain"
-                ? t("plugins.credentialConsent.keychain", { location: source.location })
+                ? t("credentialConsent.keychain", { location: source.location })
                 : source.location}
             </span>
             <span className="block text-text-tertiary">
-              {t("plugins.credentialConsent.sentTo", { host: source.host })}
+              {t("credentialConsent.sentTo", { host: source.host })}
             </span>
           </li>
         ))}

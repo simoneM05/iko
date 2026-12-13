@@ -17,7 +17,7 @@ vi.mock("@/features/chat/store", () => ({
   },
 }));
 
-import { startPluginChatRun } from "./session-run-bridge";
+import { startMcpChatRun } from "./session-run-bridge";
 
 describe("MCP session-run bridge", () => {
   beforeEach(() => {
@@ -47,7 +47,7 @@ describe("MCP session-run bridge", () => {
       options.onStarted({ runId: "run-9", sessionId: null });
     });
 
-    const handle = await startPluginChatRun("git-tasks", {
+    const handle = await startMcpChatRun("git-tasks", {
       engine: "pi",
       prompt: "review this PR",
       workspacePath: "/repo/wt",
@@ -60,10 +60,10 @@ describe("MCP session-run bridge", () => {
   });
 
   it("rejects invalid defs and surfaces send failures", async () => {
-    await expect(startPluginChatRun("p", { engine: "", prompt: "x", workspacePath: "/w" })).rejects.toThrow(
+    await expect(startMcpChatRun("p", { engine: "", prompt: "x", workspacePath: "/w" })).rejects.toThrow(
       /empty engine/,
     );
-    await expect(startPluginChatRun("p", { engine: "pi", prompt: "  ", workspacePath: "/w" })).rejects.toThrow(
+    await expect(startMcpChatRun("p", { engine: "pi", prompt: "  ", workspacePath: "/w" })).rejects.toThrow(
       /empty prompt/,
     );
 
@@ -72,7 +72,7 @@ describe("MCP session-run bridge", () => {
       throw new Error("engine missing");
     });
     await expect(
-      startPluginChatRun("p", { engine: "pi", prompt: "x", workspacePath: "/w" }),
+      startMcpChatRun("p", { engine: "pi", prompt: "x", workspacePath: "/w" }),
     ).rejects.toThrow("engine missing");
   });
 
@@ -85,16 +85,16 @@ describe("MCP session-run bridge", () => {
       expect(chatState.bySession["claude/existing"].messages).toHaveLength(1);
       options.onStarted({ runId: "resume-run", sessionId: "existing" });
     });
-    await expect(startPluginChatRun("personal-board", { engine: "claude", sessionId: "existing", workspacePath: "/repo", prompt: "fix column" })).resolves.toEqual({ runId: "resume-run", sessionId: "existing" });
+    await expect(startMcpChatRun("personal-board", { engine: "claude", sessionId: "existing", workspacePath: "/repo", prompt: "fix column" })).resolves.toEqual({ runId: "resume-run", sessionId: "existing" });
   });
 
   it("拒绝不存在、不匹配或忙碌的会话，不创建替代轮次", async () => {
     chatState.sessions = [{ engine: "claude", sessionId: "existing", workspacePath: "/repo" }];
     const def = { engine: "claude", sessionId: "existing", workspacePath: "/wrong", prompt: "fix" };
-    await expect(startPluginChatRun("p", def)).rejects.toThrow(/session_not_found/);
-    await expect(startPluginChatRun("p", { ...def, workspacePath: "/repo", engine: "pi" })).rejects.toThrow(/session_not_found/);
+    await expect(startMcpChatRun("p", def)).rejects.toThrow(/session_not_found/);
+    await expect(startMcpChatRun("p", { ...def, workspacePath: "/repo", engine: "pi" })).rejects.toThrow(/session_not_found/);
     chatState.streamingByKey["claude/existing"] = true;
-    await expect(startPluginChatRun("p", { ...def, workspacePath: "/repo" })).rejects.toThrow(/session_busy/);
+    await expect(startMcpChatRun("p", { ...def, workspacePath: "/repo" })).rejects.toThrow(/session_busy/);
     expect(sendMock).not.toHaveBeenCalled();
   });
 
@@ -102,15 +102,15 @@ describe("MCP session-run bridge", () => {
     chatState.sessions = [{ engine: "claude", sessionId: "existing", workspacePath: "/repo" }];
     const def = { engine: "claude", sessionId: "existing", workspacePath: "/repo", prompt: "fix" };
     selectMock.mockImplementationOnce(async () => { chatState.streamingByKey["claude/existing"] = true; });
-    await expect(startPluginChatRun("p", def)).rejects.toThrow(/session_busy/);
+    await expect(startMcpChatRun("p", def)).rejects.toThrow(/session_busy/);
     chatState.streamingByKey = {};
     chatState.bySession["claude/existing"] = { error: "read failed", messages: [] };
-    await expect(startPluginChatRun("p", def)).rejects.toThrow(/session_load_failed/);
+    await expect(startMcpChatRun("p", def)).rejects.toThrow(/session_load_failed/);
     chatState.bySession = {};
     sendMock.mockRejectedValueOnce(Error("engine missing"));
-    await expect(startPluginChatRun("p", def)).rejects.toThrow(/engine missing/);
+    await expect(startMcpChatRun("p", def)).rejects.toThrow(/engine missing/);
     sendMock.mockImplementationOnce(async (_prompt, _images, options) => options.onStarted({ runId: "retry-resume", sessionId: "existing" }));
-    await expect(startPluginChatRun("p", def)).resolves.toEqual({ runId: "retry-resume", sessionId: "existing" });
+    await expect(startMcpChatRun("p", def)).resolves.toEqual({ runId: "retry-resume", sessionId: "existing" });
   });
 
   it("同一会话加载历史时阻止两个插件并发发送", async () => {
@@ -118,9 +118,9 @@ describe("MCP session-run bridge", () => {
     let release!: () => void;
     selectMock.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
     const def = { engine: "claude", sessionId: "existing", workspacePath: "/repo", prompt: "fix" };
-    const first = startPluginChatRun("p", def);
+    const first = startMcpChatRun("p", def);
     await vi.waitFor(() => expect(selectMock).toHaveBeenCalled());
-    await expect(startPluginChatRun("q", def)).rejects.toThrow(/session_busy/);
+    await expect(startMcpChatRun("q", def)).rejects.toThrow(/session_busy/);
     sendMock.mockImplementationOnce(async (_prompt, _images, options) => options.onStarted({ runId: "race-resume", sessionId: "existing" }));
     release();
     await first;

@@ -1666,14 +1666,12 @@ export const ko: Messages = {
     hours: "{{count}}시간",
     days: "{{count}}일"
   },
-  plugins: {
-    credentialConsent: {
-      message: "구독 한도를 조회하기 위해 Thock이 로컬 CLI 로그인 자격 증명을 읽도록 허용할까요?",
-      detail: "활성화된 플러그인이 구독 한도를 요청했습니다. Thock은 이 기기에서 아래 로그인 자격 증명만 읽고, 각각 표시된 공식 API로만 보냅니다. 플러그인은 자격 증명을 볼 수 없으며 수정하거나 갱신하지 않습니다. 거부하면 이번 실행 동안 다시 묻지 않으며, 플러그인 상세 페이지에서 언제든 허용하거나 철회할 수 있습니다.",
-      keychain: "macOS 키체인 항목 「{{location}}」",
-      sentTo: "{{host}}로만 전송",
-      allow: "읽기 허용",
-    },
+  credentialConsent: {
+    message: "구독 한도를 조회하기 위해 Thock이 로컬 CLI 로그인 자격 증명을 읽도록 허용할까요?",
+    detail: "구독 한도를 조회하려면 CLI 로그인 자격 증명이 필요합니다. Thock은 이 기기에서 아래 로그인 자격 증명만 읽고, 각각 표시된 공식 API로만 보냅니다. 자격 증명을 수정하거나 갱신하지 않습니다. 거부하면 이번 실행 동안 다시 묻지 않습니다.",
+    keychain: "macOS 키체인 항목 「{{location}}」",
+    sentTo: "{{host}}로만 전송",
+    allow: "읽기 허용",
   },
   commands: {
     paletteTitle: "명령 팔레트",
