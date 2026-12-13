@@ -5372,6 +5372,7 @@ dependencies = [
  "thock-db",
  "thock-engine-agy",
  "thock-engine-api",
+ "thock-engine-opencode",
  "thock-settings",
  "tokio",
  "tokio-tungstenite 0.26.2",
@@ -5446,6 +5447,19 @@ dependencies = [
  "serde",
  "serde_json",
  "thock-core",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-opencode"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "reqwest 0.12.28",
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
  "tokio",
  "uuid",
 ]
