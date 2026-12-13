@@ -1904,11 +1904,8 @@ pub async fn list_plan_reviews(
     plan_review::list_reviews(&state.db, &engine, &session_id)
 }
 
-/// 反馈文本注入原生回复帧:适配器在停车时把帧里需要携带用户反馈的字符串
-/// 叶子写成该占位符,发送时替换(如 DSH 的 custom 字段)。无占位符的帧原样
-/// 通过;无反馈时占位符替换为空对象 null 语义由适配器决定——DSH 规则是
-/// 反馈答案 selected:[] + custom 文本,批准答案绝不携带 custom。
-pub(crate) const PLAN_FEEDBACK_PLACEHOLDER: &str = "__THOCK_PLAN_FEEDBACK__";
+/// 反馈文本注入原生回复帧(占位符见 thock_engine_api::plan_review)。
+pub(crate) use thock_engine_api::plan_review::PLAN_FEEDBACK_PLACEHOLDER;
 fn substitute_plan_feedback(frame: Value, feedback: Option<&str>) -> Value {
     match frame {
         Value::String(text) if text.contains(PLAN_FEEDBACK_PLACEHOLDER) => {

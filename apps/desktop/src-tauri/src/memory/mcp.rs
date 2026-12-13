@@ -21,13 +21,9 @@ use super::pending::{gated, WriteOp, WriteOutcome};
 use super::{list, used_chars, Target};
 use crate::db::Db;
 
-/// 环境变量名：omp 注入的工作区 mcp.json 不带每次运行的 Bot id，靠父 CLI 进程
-/// 继承下来的这个变量把身份带进 MCP 子进程。
-pub const BOT_ENV: &str = "THOCK_MEMORY_BOT";
-
-/// MCP 服务器名。claude/codex 的挂载与 preapprove（`mcp__thock-memory`）都以
-/// 它为准。
-pub const SERVER_NAME: &str = "thock-memory";
+// Nome del server, variabile del Bot e comando di montaggio stanno in
+// thock-engine-api (i crate motore li scrivono nei loro canali).
+pub use thock_engine_api::memory_mcp::{bound_spec, server_spec, BOT_ENV, SERVER_NAME};
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct MemoryParams {
@@ -302,31 +298,6 @@ impl ServerHandler for MemoryServer {
         );
         info
     }
-}
-
-fn spec_with(args: Vec<String>) -> Result<crate::mcp_inject::McpServerSpec, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("resolve own exe for memory: {e}"))?;
-    Ok(crate::mcp_inject::McpServerSpec {
-        name: SERVER_NAME.to_string(),
-        command: exe.to_string_lossy().into_owned(),
-        args,
-        env: Vec::new(),
-    })
-}
-
-/// 注入式挂载（omp 的工作区 `.omp/mcp.json`）：文档里不带每次运行的 Bot
-/// id，身份由父进程的 [`BOT_ENV`] 继承给子进程（见 engine/pi_family.rs）。
-pub fn server_spec() -> Result<crate::mcp_inject::McpServerSpec, String> {
-    spec_with(vec!["--memory-mcp".to_string()])
-}
-
-/// 参数式挂载（claude 的 --mcp-config / codex 的 -c）：Bot id 直接写进 argv。
-pub fn bound_spec(bot_id: &str) -> Result<crate::mcp_inject::McpServerSpec, String> {
-    spec_with(vec![
-        "--memory-mcp".to_string(),
-        "--bot-id".to_string(),
-        bot_id.to_string(),
-    ])
 }
 
 /// 从进程参数 / 环境变量解析绑定的 Bot id。

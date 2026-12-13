@@ -1,7 +1,7 @@
 //! API dei motori (livello 1: usa solo thock-core): eventi normalizzati,
 //! attività delle run, tipi della revisione dei piani, richiesta di invio,
 //! trait `Engine` che ogni crate motore implementa, voci MCP «su richiesta»
-//! (`on_demand`), permessi degli strumenti (`permission`), registro dei
+//! (`on_demand`), forma del server MCP `memory` (`memory_mcp`), permessi degli strumenti (`permission`), registro dei
 //! processi vivi (`registry`), stato e smistamento dei turni (`turn`, con gli
 //! agganci `TurnObserver`/`PlanStore` che l'host installa) e mascheramento
 //! delle credenziali (`redact`).
@@ -9,6 +9,7 @@ pub mod activity;
 pub mod engine;
 pub mod events;
 pub mod images;
+pub mod memory_mcp;
 pub mod on_demand;
 pub mod permission;
 pub mod plan_review;

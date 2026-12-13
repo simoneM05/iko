@@ -7,7 +7,7 @@
 
 use super::{McpConfigEntry, McpConfigSection, McpError};
 
-pub(crate) const ON_DEMAND: &str = "onDemand";
+pub(crate) use thock_engine_api::on_demand::ON_DEMAND;
 pub(crate) const EAGER: &str = "eager";
 
 /// 有逐次覆盖通道的引擎（claude/codebuddy `--mcp-config`、codex `-c`、

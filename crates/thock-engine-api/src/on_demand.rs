@@ -15,6 +15,21 @@ pub struct OnDemandServer {
     pub cwd: Option<String>,
 }
 
+/// Valore di `AppSettings.mcp_launch_modes` per «按需启动» (mcp/launch.rs).
+pub const ON_DEMAND: &str = "onDemand";
+
+/// argv[1] che mette l'eseguibile dell'app in modalità proxy (mcp/lazy.rs).
+pub const LAZY_FLAG: &str = "--mcp-lazy";
+
+/// Riscrive un server stdio perché il motore lo lanci attraverso il proxy
+/// `--mcp-lazy` di questo stesso eseguibile.
+pub fn lazy_wrap(command: &str, args: &[String]) -> Result<(String, Vec<String>), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("resolve own exe for MCP proxy: {e}"))?;
+    let mut wrapped = vec![LAZY_FLAG.to_string(), "--".to_string(), command.to_string()];
+    wrapped.extend(args.iter().cloned());
+    Ok((exe.to_string_lossy().into_owned(), wrapped))
+}
+
 /// codex `-c mcp_servers.<name>.…` 是点路径：名字里的 `.`、引号会把它拆坏。
 pub fn plain_name(name: &str) -> bool {
     name.chars()
