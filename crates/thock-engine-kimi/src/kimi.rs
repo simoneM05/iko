@@ -33,7 +33,7 @@ fn attach_context_window(mut usage: Value) -> Value {
     usage
 }
 
-pub(super) fn apply_channel(
+pub fn apply_channel(
     command: &mut tokio::process::Command,
     env: &HashMap<String, String>,
     req: &SendRequest,
@@ -79,7 +79,7 @@ pub(super) fn apply_channel(
 
 /// Kimi's KIMI_MODEL_* variables create an ephemeral default model. Passing
 /// --model would select a native alias again and restore its endpoint/key.
-pub(super) fn build_channel_command(req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
+pub fn build_channel_command(req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
     build_command(req, bin, false)
 }
 
@@ -177,7 +177,7 @@ impl Engine for KimiEngine {
         match role {
             "assistant" => {
                 if let Some(content) = value.get("content") {
-                    let text = crate::history::content_text(Some(content));
+                    let text = thock_engine_api::events::content_text(Some(content));
                     if !text.is_empty() {
                         out.push(super::assistant_message(text));
                     }

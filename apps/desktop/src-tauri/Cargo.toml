@@ -16,6 +16,10 @@ tauri-build = { version = "2", features = [] }
 thock-core = { workspace = true }
 thock-db = { workspace = true }
 thock-acp = { workspace = true }
+thock-engine-qoder = { workspace = true }
+thock-engine-minimax = { workspace = true }
+thock-engine-kimi = { workspace = true }
+thock-engine-grok = { workspace = true }
 thock-engine-api = { workspace = true }
 thock-engine-claude = { workspace = true }
 thock-settings = { workspace = true }

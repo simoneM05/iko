@@ -749,6 +749,39 @@ pub fn push_session_id(value: &Value, key: &str, out: &mut Vec<EngineEvent>) {
         }
     }
 }
+
+/// Extract display text from a message `content` value that may be a string
+/// or an array of typed parts.
+pub fn content_text(value: Option<&Value>) -> String {
+    match value {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter(|p| {
+                let t = p.get("type").and_then(Value::as_str);
+                t == Some("text") || t.is_none()
+            })
+            .filter_map(|p| p.get("text").and_then(Value::as_str).or_else(|| p.as_str()))
+            .collect::<Vec<_>>()
+            .join(""),
+        Some(Value::Object(map)) => {
+            if let Some(parts) = map.get("parts").and_then(Value::as_array) {
+                parts
+                    .iter()
+                    .filter_map(|p| p.get("text").and_then(Value::as_str).or_else(|| p.as_str()))
+                    .collect::<Vec<_>>()
+                    .join("")
+            } else {
+                map.get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            }
+        }
+        _ => String::new(),
+    }
+}
+
 #[cfg(test)]
 mod tool_args_tests {
     use super::*;

@@ -236,37 +236,9 @@ pub fn claude_encode_project_path(path: &str) -> String {
         .collect()
 }
 
-/// Extract display text from a message `content` value that may be a string
-/// or an array of typed parts.
-pub fn content_text(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Array(parts)) => parts
-            .iter()
-            .filter(|p| {
-                let t = p.get("type").and_then(Value::as_str);
-                t == Some("text") || t.is_none()
-            })
-            .filter_map(|p| p.get("text").and_then(Value::as_str).or_else(|| p.as_str()))
-            .collect::<Vec<_>>()
-            .join(""),
-        Some(Value::Object(map)) => {
-            if let Some(parts) = map.get("parts").and_then(Value::as_array) {
-                parts
-                    .iter()
-                    .filter_map(|p| p.get("text").and_then(Value::as_str).or_else(|| p.as_str()))
-                    .collect::<Vec<_>>()
-                    .join("")
-            } else {
-                map.get("text")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string()
-            }
-        }
-        _ => String::new(),
-    }
-}
+/// Testo da mostrare di un `content` (stringa o parti tipizzate): sta in
+/// thock-engine-api perché lo usano anche i motori (kimi).
+pub use thock_engine_api::events::content_text;
 
 pub fn truncate_chars(text: &str, max: usize) -> String {
     let trimmed = text.trim();

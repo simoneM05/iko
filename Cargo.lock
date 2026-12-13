@@ -5372,6 +5372,10 @@ dependencies = [
  "thock-db",
  "thock-engine-api",
  "thock-engine-claude",
+ "thock-engine-grok",
+ "thock-engine-kimi",
+ "thock-engine-minimax",
+ "thock-engine-qoder",
  "thock-settings",
  "thock-terminal",
  "tokio",
@@ -5457,6 +5461,54 @@ dependencies = [
  "thock-settings",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "thock-engine-grok"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "toml 0.8.2",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-kimi"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-minimax"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
+ "tokio",
+]
+
+[[package]]
+name = "thock-engine-qoder"
+version = "0.0.0"
+dependencies = [
+ "thock-acp",
+ "thock-core",
+ "thock-engine-api",
 ]
 
 [[package]]

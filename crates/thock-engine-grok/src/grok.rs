@@ -8,7 +8,7 @@ pub struct GrokEngine;
 
 /// Grok rewrites config.toml during startup; GROK_CONFIG_PATH is only an
 /// overlay. Isolate its writable home, but keep transcripts in the native home.
-pub(super) fn isolate_channel(
+pub fn isolate_channel(
     built: &mut BuiltCommand,
     provider: &Value,
     req: &SendRequest,
