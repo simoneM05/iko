@@ -5423,6 +5423,7 @@ dependencies = [
  "serde_json",
  "thock-core",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

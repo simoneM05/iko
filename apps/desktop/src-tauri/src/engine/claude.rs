@@ -35,17 +35,7 @@ struct PendingTool {
     tool_call_id: Option<String>,
 }
 
-/// Why the host denied a tool call. The model reads the deny text and its next
-/// step differs: the user said no, nobody answered, or nobody was asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ToolDenial {
-    /// The user pressed Deny on the approval card.
-    User,
-    /// The card got no answer before the host's deadline.
-    Timeout,
-    /// No card was shown: no chat UI, plan exit, or the visible turn had ended.
-    Unshown,
-}
+pub(crate) use thock_engine_api::permission::ToolDenial;
 
 /// Reply using the exact input parked by the host.
 pub(crate) fn tool_permission_response(
@@ -108,10 +98,10 @@ impl Engine for ClaudeEngine {
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
-        servers: &[crate::mcp::launch::OnDemandServer],
+        servers: &[thock_engine_api::on_demand::OnDemandServer],
         _workspace: &std::path::Path,
     ) -> Result<(), String> {
-        let path = crate::mcp::launch::stage_claude_config(servers, "claude-staging")?;
+        let path = thock_engine_api::on_demand::stage_claude_config(servers, "claude-staging")?;
         built.cleanup_files.push(path.clone());
         built.command.arg("--mcp-config").arg(path);
         Ok(())

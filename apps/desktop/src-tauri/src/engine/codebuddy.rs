@@ -217,10 +217,10 @@ impl Engine for CodeBuddyEngine {
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
-        servers: &[crate::mcp::launch::OnDemandServer],
+        servers: &[thock_engine_api::on_demand::OnDemandServer],
         _workspace: &std::path::Path,
     ) -> Result<(), String> {
-        let path = crate::mcp::launch::stage_claude_config(servers, "codebuddy-staging")?;
+        let path = thock_engine_api::on_demand::stage_claude_config(servers, "codebuddy-staging")?;
         built.cleanup_files.push(path.clone());
         built.command.arg("--mcp-config").arg(path);
         Ok(())

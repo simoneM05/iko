@@ -115,3 +115,23 @@ pub enum Transport {
     /// The engine drives its own transport (host session, ACP, app-server).
     Own,
 }
+
+/// Remove the per-launch staging files/dirs a `BuiltCommand` listed in
+/// `cleanup_files` (missing ones are fine).
+pub fn cleanup_staged_files(paths: &[std::path::PathBuf]) {
+    for path in paths {
+        let result = if path.is_dir() {
+            std::fs::remove_dir_all(path)
+        } else {
+            std::fs::remove_file(path)
+        };
+        if let Err(error) = result {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                eprintln!(
+                    "[engine] failed to remove staging path {}: {error}",
+                    path.display()
+                );
+            }
+        }
+    }
+}

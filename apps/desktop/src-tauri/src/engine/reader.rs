@@ -1247,23 +1247,7 @@ pub fn sweep_staging_dirs() {
         }
     }
 }
-pub(crate) fn cleanup_staged_files(paths: &[PathBuf]) {
-    for path in paths {
-        let result = if path.is_dir() {
-            std::fs::remove_dir_all(path)
-        } else {
-            std::fs::remove_file(path)
-        };
-        if let Err(error) = result {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                eprintln!(
-                    "[engine] failed to remove staging path {}: {error}",
-                    path.display()
-                );
-            }
-        }
-    }
-}
+pub(crate) use thock_engine_api::request::cleanup_staged_files;
 /// One line read from the engine's stdout, size-capped.
 pub(crate) enum LineRead {
     /// A complete line, newline terminator stripped (may be empty).

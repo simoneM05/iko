@@ -297,7 +297,7 @@ impl Engine for CodexEngine {
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
-        servers: &[crate::mcp::launch::OnDemandServer],
+        servers: &[thock_engine_api::on_demand::OnDemandServer],
         _workspace: &std::path::Path,
     ) -> Result<(), String> {
         for server in servers {

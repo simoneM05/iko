@@ -5,7 +5,6 @@
 //! 的作用域优先级找出每个名字真正生效的条目，筛出启用中、stdio、标了按需
 //! 的那些，交给各引擎适配器用逐次覆盖通道改成经 `--mcp-lazy` 代理启动。
 
-use super::probe::ProbeTarget;
 use super::{McpConfigEntry, McpConfigSection, McpError};
 
 pub(crate) const ON_DEMAND: &str = "onDemand";
@@ -46,11 +45,6 @@ pub(crate) fn unsupported_reason(entry: &McpConfigEntry) -> Option<&'static str>
         return Some("name");
     }
     None
-}
-
-fn plain_name(name: &str) -> bool {
-    name.chars()
-        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
 }
 
 fn is_stdio(transport: Option<&str>, has_command: bool) -> bool {
@@ -159,13 +153,8 @@ fn rank(engine: &str, source: &str) -> u8 {
     }
 }
 
-/// 一个要改成经代理启动的服务：名字 + 原始（未展开）定义。和 `BuiltCommand`
-/// 一样出现在公开的 `Engine` trait 签名里，所以类型是 `pub`、字段只在 crate 内可见。
-#[derive(Debug, Clone)]
-pub struct OnDemandServer {
-    pub(crate) name: String,
-    pub(crate) target: ProbeTarget,
-}
+pub use thock_engine_api::on_demand::OnDemandServer;
+use thock_engine_api::on_demand::plain_name;
 
 /// 发送时调用：本引擎在该工作区里标了按需、启用中、stdio 的生效条目。
 /// 没有任何按需设置时直接返回空，不读 CLI 配置。
@@ -197,101 +186,18 @@ pub(crate) fn on_demand_servers(engine: &str, workspace: &std::path::Path) -> Ve
         })
         .filter_map(|entry| {
             let target = super::probe_target(&entry.id, Some(&workspace)).ok()?;
-            target.command.is_some().then(|| OnDemandServer {
+            // 代理命令在这里就包好：引擎适配器只写覆盖通道，不认识 `--mcp-lazy`。
+            let command = target.command.as_deref()?;
+            let (command, args) = super::lazy::wrap(command, &target.args).ok()?;
+            Some(OnDemandServer {
                 name: entry.name.clone(),
-                target,
+                command,
+                args,
+                env: target.env,
+                cwd: target.cwd,
             })
         })
         .collect()
-}
-
-impl OnDemandServer {
-    fn wrapped(&self) -> Result<(String, Vec<String>), String> {
-        let command = self.target.command.as_deref().ok_or("stdio entry without command")?;
-        super::lazy::wrap(command, &self.target.args)
-    }
-
-    /// claude / codebuddy `--mcp-config` 条目：同名覆盖整条，env/cwd 原样带上
-    /// （值不展开，交给 CLI 自己按原规则展开）。
-    pub(crate) fn claude_json(&self) -> Result<serde_json::Value, String> {
-        let (command, args) = self.wrapped()?;
-        let mut server = serde_json::json!({ "type": "stdio", "command": command, "args": args });
-        if !self.target.env.is_empty() {
-            let env: serde_json::Map<String, serde_json::Value> = self
-                .target
-                .env
-                .iter()
-                .map(|(key, value)| (key.clone(), serde_json::Value::String(value.clone())))
-                .collect();
-            server["env"] = serde_json::Value::Object(env);
-        }
-        if let Some(cwd) = &self.target.cwd {
-            server["cwd"] = serde_json::Value::String(cwd.clone());
-        }
-        Ok(server)
-    }
-
-    /// codex `-c` 覆盖：按键合并，只改 command/args，其余字段继续继承。
-    /// 名字里带 `.`、引号等会破坏点路径的条目跳过（保持随会话启动）。
-    pub(crate) fn codex_overrides(&self, quote: impl Fn(&str) -> String) -> Option<Vec<String>> {
-        if !plain_name(&self.name) {
-            return None;
-        }
-        let (command, args) = self.wrapped().ok()?;
-        let args = args.iter().map(|arg| quote(arg)).collect::<Vec<_>>().join(",");
-        Some(vec![
-            format!("mcp_servers.{}.command={}", self.name, quote(&command)),
-            format!("mcp_servers.{}.args=[{args}]", self.name),
-        ])
-    }
-
-    /// omp 工作区 `.omp/mcp.json` 注入用：工作区条目优先于用户条目。带 env 的
-    /// 条目不注入（[`unsupported_reason`] 的 `workspace_env`）：这里再拦一次，
-    /// 防止读清单与发送之间配置文件被改出 env。
-    pub(crate) fn omp_spec(&self) -> Result<crate::mcp_inject::McpServerSpec, String> {
-        if !self.target.env.is_empty() {
-            return Err(format!("{}: entries with env are not written to the workspace", self.name));
-        }
-        let (command, args) = self.wrapped()?;
-        Ok(crate::mcp_inject::McpServerSpec {
-            name: self.name.clone(),
-            command,
-            args,
-            env: Vec::new(),
-        })
-    }
-}
-
-/// claude / codebuddy：把按需条目写进私有 0600 文件交给 `--mcp-config`。
-/// 条目带着用户的 env（可能含密钥），不能放进 argv。目录在启动清扫名单里
-/// （engine/reader.rs `sweep_staging_dirs`），崩溃残留下次启动会删。
-pub(crate) fn stage_claude_config(
-    servers: &[OnDemandServer],
-    staging_dir: &str,
-) -> Result<std::path::PathBuf, String> {
-    let mut map = serde_json::Map::new();
-    for server in servers {
-        map.insert(server.name.clone(), server.claude_json()?);
-    }
-    let content = serde_json::to_vec(&serde_json::json!({ "mcpServers": map }))
-        .map_err(|e| format!("serialize on-demand MCP config: {e}"))?;
-    let directory = crate::paths::app_home().join(staging_dir);
-    std::fs::create_dir_all(&directory).map_err(|e| format!("create {staging_dir}: {e}"))?;
-    let path = directory.join(format!("mcp-on-demand-{}.json", uuid::Uuid::new_v4()));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(&path).map_err(|e| format!("create {}: {e}", path.display()))?;
-    if let Err(error) = std::io::Write::write_all(&mut file, &content) {
-        drop(file);
-        let _ = std::fs::remove_file(&path);
-        return Err(format!("write on-demand MCP config: {error}"));
-    }
-    Ok(path)
 }
 
 #[cfg(test)]

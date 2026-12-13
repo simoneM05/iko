@@ -482,7 +482,7 @@ impl Engine for PiFamilyEngine {
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
-        servers: &[crate::mcp::launch::OnDemandServer],
+        servers: &[thock_engine_api::on_demand::OnDemandServer],
         workspace: &std::path::Path,
     ) -> Result<(), String> {
         if self.id != "omp" {
