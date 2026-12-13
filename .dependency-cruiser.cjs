@@ -18,7 +18,7 @@ const A = esc(APP);
 // [regex sul percorso, pacchetto]: la prima che combacia vince.
 const PACKAGES = [
   // pacchetti già estratti in packages/<nome>/
-  ...["i18n", "ui", "ipc", "themes", "workbench", "files", "browser", "mcp", "mission", "git", "terminal", "agents", "chat", "settings"].map(
+  ...["i18n", "ui", "ipc", "themes", "workbench", "files", "browser", "mcp", "mission", "git", "terminal", "agents", "chat", "pet", "settings"].map(
     (p) => [`^packages/${p}/`, p],
   ),
   // spostamenti di file previsti (mosse senza riscrittura)
@@ -50,14 +50,15 @@ const PACKAGES = [
   [`^${A}features/mcp/`, "mcp"],
   [`^${A}features/(chat|commands)/`, "chat"],
   [`^${A}components/application/(ai-chat|agent-limits)/`, "chat"],
+  [`^${A}features/pet/`, "pet"],
   [`^${A}features/(settings|shortcuts)/`, "settings"],
   [`^${A}components/application/settings/`, "settings"],
-  [`^${A}`, "app"], // App.tsx, main, bootstrap, crash, app-status-bar, mcp-server, pet, update
+  [`^${A}`, "app"], // App.tsx, main, bootstrap, crash, app-status-bar, mcp-server, update
 ];
 
 // Dipendenze dirette ammesse (righe dipendono da colonne). Livelli:
 // 0 i18n · 1 ipc, ui · 2 themes · 3 workbench · 4 browser, files, mcp, mission
-// · 5 agents, git, terminal · 6 chat · 7 settings · 8 app
+// · 5 agents, git, terminal · 6 chat · 7 pet · 8 settings · 9 app
 const ALLOW = {
   i18n: [],
   ui: ["i18n"],
@@ -72,7 +73,10 @@ const ALLOW = {
   terminal: ["files"],
   agents: ["files"],
   chat: ["git", "terminal", "agents", "mcp", "mission", "browser"],
-  settings: ["chat"],
+  // l'animaletto legge lo stato delle sessioni; la sua sezione impostazioni
+  // usa codici di errore e scale del pacchetto
+  pet: ["chat"],
+  settings: ["pet"],
   app: ["settings"],
 };
 
