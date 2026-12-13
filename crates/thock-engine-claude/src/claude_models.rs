@@ -16,7 +16,7 @@ use super::EngineModel;
 /// human display name. Extracted from raw bytes; the JS object survives
 /// bundling verbatim.
 #[derive(Clone, Debug, Default)]
-pub(super) struct EmbeddedRegistry {
+pub struct EmbeddedRegistry {
     /// alias family → resolved first-party model id ("opus" → "claude-opus-5").
     alias_defaults: std::collections::HashMap<String, String>,
     provider_defaults: std::collections::HashMap<(String, String), String>,
@@ -204,7 +204,7 @@ fn read_cli_config() -> CliModelConfig {
 /// for the CLI to resolve itself. Relay setups depend on the env remap,
 /// which some CLI builds/shims skip — launching with the id the picker
 /// names makes the request match the display regardless.
-pub(crate) fn resolve_launch_model(selector: &str) -> String {
+pub fn resolve_launch_model(selector: &str) -> String {
     resolve_launch_model_from(&read_cli_config(), selector)
 }
 
@@ -234,7 +234,7 @@ fn resolve_launch_model_from(config: &CliModelConfig, selector: &str) -> String 
 
 /// Resolve only the comparison evidence; keep the CLI's selector unchanged.
 /// Remote binaries are not inferred from the host's registry.
-pub(crate) fn comparison_model(
+pub fn comparison_model(
     selector: &str,
     bin: Option<&std::path::Path>,
     channel_env: Option<&std::collections::HashMap<String, String>>,
@@ -374,7 +374,7 @@ fn merge_settings_json(config: &mut CliModelConfig, content: &str) {
 /// settings contents (fetched via ssh by the caller). Aliases are CLI
 /// built-ins; only the per-field overrides come from config, so the distro
 /// settings reproduce its own /model menu.
-pub(super) fn claude_models_remote(user_json: &str, local_json: &str) -> Vec<EngineModel> {
+pub fn claude_models_remote(user_json: &str, local_json: &str) -> Vec<EngineModel> {
     let mut config = CliModelConfig::default();
     merge_settings_json(&mut config, user_json);
     merge_settings_json(&mut config, local_json);
@@ -386,7 +386,7 @@ pub(super) fn claude_models_remote(user_json: &str, local_json: &str) -> Vec<Eng
 /// id as the name with the CLI menu's "Custom <Family> model" subtitle;
 /// unremapped aliases name the concrete model the CLI's embedded registry
 /// resolves them to, so the picker shows what a request actually runs.
-pub(super) fn claude_models(bin: Option<&std::path::Path>) -> Vec<EngineModel> {
+pub fn claude_models(bin: Option<&std::path::Path>) -> Vec<EngineModel> {
     claude_models_from(read_cli_config(), bin.and_then(embedded_registry).as_ref())
 }
 

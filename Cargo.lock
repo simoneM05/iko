@@ -5371,6 +5371,7 @@ dependencies = [
  "thock-core",
  "thock-db",
  "thock-engine-api",
+ "thock-engine-claude",
  "thock-settings",
  "tokio",
  "tokio-tungstenite 0.26.2",
@@ -5436,6 +5437,23 @@ dependencies = [
  "serde",
  "serde_json",
  "thock-core",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-claude"
+version = "0.0.0"
+dependencies = [
+ "dirs 6.0.0",
+ "libc",
+ "parking_lot",
+ "regex",
+ "serde_json",
+ "sha2",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
  "tokio",
  "uuid",
 ]

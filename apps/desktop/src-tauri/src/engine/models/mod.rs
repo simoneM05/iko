@@ -37,7 +37,7 @@
 //! from the configured provider channels instead.
 
 mod agy;
-mod claude;
+use thock_engine_claude::claude_models as claude;
 mod codebuddy;
 mod codex;
 mod grok;
@@ -200,21 +200,9 @@ pub(super) async fn run_probe(bin: &str, args: &[&str], probe: &str) -> Result<S
         .map_err(ProbeError::into_message)
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EngineModel {
-    /// Selector accepted by `--model` ("provider/model").
-    pub id: String,
-    /// Display name when the catalog carries one (JSON probe only).
-    pub name: Option<String>,
-    /// Secondary line under the name (e.g. "Custom Opus model"), mirroring
-    /// the CLI's own /model menu descriptions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    pub provider: String,
-    /// Context window parsed from the table ("131.1K" -> 131_100).
-    pub context_window: Option<u64>,
-}
+// Il tipo di una voce di catalogo sta in thock-engine-api: i crate motore
+// costruiscono i propri cataloghi.
+pub use thock_engine_api::models::EngineModel;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

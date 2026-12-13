@@ -25,7 +25,7 @@ const ROUTING_KEYS: &[&str] = &[
     "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
 ];
 
-pub(super) fn resolve_model(
+pub fn resolve_model(
     selected: Option<&str>,
     provider: Option<&Value>,
     env: &HashMap<String, String>,
@@ -66,7 +66,7 @@ pub(super) fn resolve_model(
     })
 }
 
-pub(super) fn apply(
+pub fn apply(
     built: &mut BuiltCommand,
     provider: &Value,
     env: &HashMap<String, String>,

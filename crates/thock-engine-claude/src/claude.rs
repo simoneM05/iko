@@ -172,7 +172,7 @@ impl Engine for ClaudeEngine {
         // scan/capacity check in the server, not a per-call prompt.
         let mut mcp_servers = serde_json::Map::new();
         if let Some(bot_id) = req.memory_bot.as_deref() {
-            let spec = crate::memory::mcp::bound_spec(bot_id)?;
+            let spec = thock_engine_api::memory_mcp::bound_spec(bot_id)?;
             mcp_servers.insert(spec.name.clone(), crate::mcp_inject::mcp_server_json(&spec));
             preapproved.push("mcp__thock-memory");
         }

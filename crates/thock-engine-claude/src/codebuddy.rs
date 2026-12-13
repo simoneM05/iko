@@ -17,7 +17,7 @@ const SKIP_QUESTION_ACTION: &str = "skip_question";
 /// denial: a denial lands in the turn's `permission_denials` (a bogus
 /// permission card) and hands the model an error result. An empty map is a
 /// skip too: allowed with no answers parks the CLI on answers forever.
-pub(super) fn question_response(
+pub fn question_response(
     request_id: &str,
     context: &Value,
     answers: Option<Value>,
@@ -93,7 +93,7 @@ const CHANNEL_SETTINGS_ENV_KEYS: &[&str] = &[
 /// an inline JSON would expose the key to `ps`, /proc/<pid>/cmdline, and
 /// diagnostic collectors for the process's whole lifetime. The file is
 /// removed via cleanup_files once the child exits.
-pub(super) fn apply_channel(
+pub fn apply_channel(
     built: &mut BuiltCommand,
     env: &std::collections::HashMap<String, String>,
     model: Option<&str>,
@@ -273,7 +273,7 @@ impl Engine for CodeBuddyEngine {
         // user's tool whitelist.
         let mut mcp_servers = serde_json::Map::new();
         if let Some(bot_id) = req.memory_bot.as_deref() {
-            let spec = crate::memory::mcp::bound_spec(bot_id)?;
+            let spec = thock_engine_api::memory_mcp::bound_spec(bot_id)?;
             mcp_servers.insert(spec.name.clone(), crate::mcp_inject::mcp_server_json(&spec));
             preapproved.push("mcp__thock-memory");
         }
@@ -474,7 +474,7 @@ fn read_signature_config(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
 }
 
 /// Compare launch settings without keeping credentials or temporary paths in the pool.
-pub(crate) fn launch_signature(
+pub fn launch_signature(
     command: &tokio::process::Command,
     files: &[std::path::PathBuf],
 ) -> Option<[u8; 32]> {
@@ -581,7 +581,7 @@ mod tests {
                 built.command.current_dir(&scratch.dir);
                 apply_channel(&mut built, &env, None, &scratch.dir.join("staging")).unwrap();
                 let signature = launch_signature(&built.command, &built.cleanup_files);
-                crate::engine::cleanup_staged_files(&built.cleanup_files);
+                crate::cleanup_staged_files(&built.cleanup_files);
                 signature.unwrap()
             })
             .collect();
