@@ -47,7 +47,7 @@ import { applyChatColumnWidth, useChatColumnWidth } from "@/features/chat/chat-c
 import {
   ensureNotificationPermission,
   updateCachedNotificationPreferences,
-} from "@/lib/notifications";
+} from "@/features/chat/notifications";
 
 export const LANGUAGE_STORAGE_KEY = "thock.language";
 

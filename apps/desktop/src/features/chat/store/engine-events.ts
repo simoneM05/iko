@@ -19,7 +19,7 @@ import {
   notifyQuestion,
   notifyPlanReview,
   notifyPermissionRequest,
-} from "@/lib/notifications";
+} from "@/features/chat/notifications";
 import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice";
 import { moveComposerState } from "./attachments";
 import { migrateAutoCompactSettings } from "../auto-compact-context";

@@ -16,7 +16,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useChatStore } from "@/features/chat/store";
-import i18n from "./i18n";
+import i18n from "@/lib/i18n";
 
 // Shared across `vi.resetModules()`: the mock factories re-run for a fresh
 // module registry but keep pointing at these objects.
@@ -186,7 +186,7 @@ describe("notifications", () => {
       // load the module boundary anew. Both modules must also share the same
       // (re-created) ipc mock instance.
       vi.resetModules();
-      const { ipc } = await import("./ipc");
+      const { ipc } = await import("@/lib/ipc");
       const fresh = await import("./notifications");
 
       vi.mocked(ipc.getAppSettings).mockRejectedValueOnce(new Error("ipc down"));

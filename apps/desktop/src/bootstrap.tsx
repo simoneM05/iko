@@ -17,7 +17,7 @@ import {
 import {
   initializeNotifications,
   updateCachedNotificationPreferences,
-} from "./lib/notifications";
+} from "./features/chat/notifications";
 import { AppCrashBoundary } from "./components/crash/AppCrashBoundary";
 
 /**

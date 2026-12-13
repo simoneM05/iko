@@ -18,40 +18,6 @@
   },
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/chat/store/engine-events.ts",
-    "to": "apps/desktop/src/lib/notifications.ts",
-    "unresolvedTo": "@/lib/notifications",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-chat"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/settings/GeneralSection.tsx",
-    "to": "apps/desktop/src/lib/notifications.ts",
-    "unresolvedTo": "@/lib/notifications",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-settings"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/settings/PetSection.tsx",
     "to": "apps/desktop/src/features/pet/pet-errors.ts",
     "unresolvedTo": "@/features/pet/pet-errors",

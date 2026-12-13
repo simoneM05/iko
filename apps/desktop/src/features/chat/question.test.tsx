@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/lib/i18n";
 import { ipc, type Message } from "@/lib/ipc";
-import * as notifications from "@/lib/notifications";
+import * as notifications from "@/features/chat/notifications";
 import { QuestionDock } from "./components/QuestionDock";
 import { QuestionCard, QuestionRecord } from "./components/QuestionCard";
 import { SessionScope } from "./split/session-scope";

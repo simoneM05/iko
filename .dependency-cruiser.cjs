@@ -24,7 +24,6 @@ const PACKAGES = [
   // spostamenti di file previsti (mosse senza riscrittura)
   [`^${A}components/application/settings/(settings-rows|local-only-notice)\\.tsx$`, "ui"],
   [`^${A}components/application/ai-chat/(workspace-sortable-list|create-root-cache-store)\\.tsx?$`, "ui"],
-  [`^${A}lib/notifications\\.ts$`, "app"],
   [`^${A}lib/i18n\\.ts$`, "i18n"],
   [`^${A}hooks/(use-tauri-event|use-remote-control|use-copied|use-throttled|throttled-text)\\.ts$`, "ipc"],
   [`^${A}features/chat/center-surfaces\\.ts$`, "workbench"],

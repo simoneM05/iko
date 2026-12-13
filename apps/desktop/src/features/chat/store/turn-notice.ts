@@ -2,7 +2,7 @@ import type { Message } from "@/lib/ipc";
 import { findPlanMessage } from "./plan-review";
 
 /**
- * What a settled turn hands to its OS notification (src/lib/notifications.ts).
+ * What a settled turn hands to its OS notification (src/features/chat/notifications.ts).
  * A turn is everything after the last user row: the rows before it belong to
  * earlier turns, whose leftovers must not speak for this one.
  */

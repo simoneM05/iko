@@ -5,14 +5,14 @@ import {
   requestPermission,
   onAction,
 } from "@tauri-apps/plugin-notification";
-import { IS_WINDOWS, isWeb } from "./platform";
-import { ipc, type AppSettings } from "./ipc";
-import { sessionKey, useChatStore } from "@/features/chat/store";
-import { useSplitStore } from "@/features/chat/split/store";
-import { listPanes } from "@/features/chat/split/tree";
-import { dismissCenterSurfaces } from "@/features/chat/center-surfaces";
-import i18n from "./i18n";
-import { sessionTitle } from "./session-title";
+import { IS_WINDOWS, isWeb } from "@/lib/platform";
+import { ipc, type AppSettings } from "@/lib/ipc";
+import { sessionKey, useChatStore } from "./store";
+import { useSplitStore } from "./split/store";
+import { listPanes } from "./split/tree";
+import { dismissCenterSurfaces } from "./center-surfaces";
+import i18n from "@/lib/i18n";
+import { sessionTitle } from "@/lib/session-title";
 
 /**
  * 缓存的通知设置：在会话事件中避免每次都异步等待 IPC，
