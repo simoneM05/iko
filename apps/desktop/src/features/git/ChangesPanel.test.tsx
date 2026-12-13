@@ -5,7 +5,7 @@ import { ChangesPanel } from "./ChangesPanel";
 import { useGitStore } from "./store";
 import { ChatSidePanel } from "@/features/chat/ChatSidePanel";
 
-vi.mock("@/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
+vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
 
 vi.mock("react-i18next", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-i18next")>(),

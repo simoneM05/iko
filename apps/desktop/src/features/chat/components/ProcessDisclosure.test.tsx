@@ -14,7 +14,7 @@ import { useFilesStore } from "@/features/files/store";
 // file-link-resolution.test.ts; here we only assert the chip wiring, so the
 // resolver is a passthrough that records its arguments.
 const resolveMock = vi.hoisted(() => vi.fn(async (path: string, _workspace: string) => path));
-vi.mock("@/features/files/file-link-resolution", () => ({ resolveChatFileLink: resolveMock }));
+vi.mock("@thock/files/features/files/file-link-resolution", () => ({ resolveChatFileLink: resolveMock }));
 
 vi.mock("@thock/ui/components/application/task-list/task-list", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/components/application/task-list/task-list")>();

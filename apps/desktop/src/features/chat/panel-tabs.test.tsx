@@ -8,7 +8,7 @@ import type { ActiveSession } from "./store";
 // components are mocked below so no IPC runs under jsdom).
 import "./panel-tabs";
 
-vi.mock("@/features/files/FilesPanel", () => ({
+vi.mock("@thock/files/features/files/FilesPanel", () => ({
   FilesPanel: () => <div>files-panel-stub</div>,
 }));
 vi.mock("@/features/git/ChangesPanel", () => ({

@@ -5,14 +5,14 @@ import "@/lib/i18n";
 import { useFilesStore } from "./store";
 import { FileTree } from "./FileTree";
 
-vi.mock("./useFileTreeVirtualList", () => ({
+vi.mock("@thock/files/features/files/useFileTreeVirtualList", () => ({
   useFileTreeVirtualList: () => ({ parentRef: { current: null }, virtualizer: {}, visible: [] }),
 }));
-vi.mock("./useFileTreeOperations", () => ({
+vi.mock("@thock/files/features/files/useFileTreeOperations", () => ({
   useFileTreeOperations: () => ({ openContextMenu: vi.fn() }),
 }));
-vi.mock("./FileTreeBody", () => ({ FileTreeBody: () => <button>树节点</button> }));
-vi.mock("./FileTreeOverlays", () => ({ FileTreeOverlays: () => null }));
+vi.mock("@thock/files/features/files/FileTreeBody", () => ({ FileTreeBody: () => <button>树节点</button> }));
+vi.mock("@thock/files/features/files/FileTreeOverlays", () => ({ FileTreeOverlays: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

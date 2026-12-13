@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Keep the panel implementations (which reach for IPC on mount) out of jsdom.
 vi.mock("@/features/open-app/HeaderOpenActions", () => ({ HeaderOpenActions: () => null }));
 vi.mock("@/features/launch-script/LaunchScriptActions", () => ({ LaunchScriptActions: () => null }));
-vi.mock("@/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
+vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
 vi.mock("@/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
 
 import "@/lib/i18n";

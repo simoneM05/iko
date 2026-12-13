@@ -19,7 +19,7 @@ vi.mock("@thock/ipc", () => ({
     readFile: (path: string) => readFile(path),
   },
 }));
-vi.mock("@/features/files/store", () => ({
+vi.mock("@thock/files/features/files/store", () => ({
   fileName: (path: string) => path.split(/[\\/]/).pop() ?? path,
 }));
 // Keep the close action, leaving the dialog/zoom machinery to the lightbox.
