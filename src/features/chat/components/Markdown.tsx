@@ -584,7 +584,7 @@ export default memo(function Markdown({
   const components = hostComponents;
 
   return (
-    <div className="prose-chat text-body-regular text-text-primary">
+    <div className="prose-chat font-read text-body-regular text-text-primary">
       {!showMarkdown ? (
         <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</div>
       ) : large ? (

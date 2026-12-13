@@ -1,164 +1,222 @@
-// GENERATO da temi.py (design Thock) con scripts/thock-themes/gen.py: rigenera invece di modificare a mano.
+/**
+ * Temi Thock: ogni tema è un file JSON in src/themes/ (forma: ThockTheme).
+ *
+ * Catena: JSON del tema → variabili --thock-<token> su <html> (theme.ts,
+ * applyAppearance) → token semantici della base (styles/thock-mapping.css) →
+ * utility Tailwind (@theme inline in styles/theme.css). Nessun CSS per tema.
+ *
+ * Aggiungere un tema = un file JSON nuovo in src/themes/ + l'import dei suoi
+ * caratteri in src/index.css (un test controlla che ci sia).
+ */
 
 export type ThockScheme = "light" | "dark";
 
-export interface ThockThemeSwatch {
-  bg: string;
-  side: string;
-  surface: string;
-  raised: string;
-  bubble: string;
-  accent: string;
-  text: string;
-  soft: string;
-  muted: string;
-  warn: string;
-  line: string;
-}
+/** Che valore ammette un token: serve al validatore. */
+type TokenKind = "color" | "length" | "shadow" | "font" | "case" | "number";
+
+/**
+ * Lo schema dei token: ogni tema deve averli tutti, ognuno del tipo giusto.
+ * L'ordine e i significati vengono dalla tavola "Sistema dei temi" del design.
+ */
+export const THOCK_TOKEN_SPEC = {
+  // Superfici
+  bg: "color", // sfondo della finestra
+  side: "color", // barra laterale
+  surface: "color", // area della conversazione
+  raised: "color", // compositore, campi, schede
+  bubble: "color", // messaggio dell'utente
+  sel: "color", // riga selezionata
+  "sel-fg": "color", // testo sulla riga selezionata
+  "code-bg": "color", // blocchi di codice e output
+  // Testo
+  text: "color", // testo principale
+  soft: "color", // testo secondario
+  muted: "color", // etichette, orari, aiuti
+  // Colore
+  accent: "color", // azione principale, selezione
+  "on-accent": "color", // testo sopra l'accento
+  warn: "color", // in attesa di te, soglie
+  "warn-bg": "color", // sfondo della richiesta di permesso
+  "warn-line": "color", // bordo della richiesta di permesso
+  ok: "color", // in corso, riuscito
+  track: "color", // binario delle barre dei limiti
+  // Linee e forma
+  line: "color", // bordo dei pannelli
+  "line-w": "length", // spessore del bordo dei pannelli
+  divider: "color", // divisori interni
+  "side-edge": "color", // bordo tra barra e conversazione
+  radius: "length", // raggio di pulsanti e campi
+  "panel-radius": "length", // raggio dei pannelli
+  shadow: "shadow", // ombra dei pannelli
+  glow: "shadow", // alone dei pallini di stato
+  // Densità
+  gap: "length", // spazio tra i pannelli
+  "row-h": "length", // altezza di una riga della barra
+  "read-size": "length", // corpo del testo della conversazione
+  // Caratteri
+  "font-ui": "font",
+  "font-head": "font",
+  "font-read": "font",
+  "font-mono": "font",
+  "label-case": "case", // etichette di sezione
+  "label-track": "length", // spaziatura delle etichette
+  // Icone
+  "icon-size": "length",
+  "icon-stroke": "number",
+  // Tasti
+  "kbd-bg": "color",
+  "kbd-fg": "color",
+  "kbd-edge": "shadow",
+} as const satisfies Record<string, TokenKind>;
+
+export type ThockTokenName = keyof typeof THOCK_TOKEN_SPEC;
+export const THOCK_TOKEN_NAMES = Object.keys(THOCK_TOKEN_SPEC) as ThockTokenName[];
 
 export interface ThockTheme {
+  /** Identificatore stabile, salvato nelle impostazioni (themeDark/themeLight). */
   id: string;
+  /** Nome mostrato (nome proprio, non tradotto). */
   name: string;
   /** Lo schema per cui il tema è disegnato: compare solo tra i temi di quello schema. */
   scheme: ThockScheme;
-  /** Carattere dell'interfaccia, mostrato sotto la miniatura. */
-  fontUi: string;
-  /** Colori per la miniatura nelle impostazioni. */
-  swatch: ThockThemeSwatch;
+  description: string;
+  /** Pacchetti @fontsource dei caratteri usati, importati in src/index.css. */
+  fonts: string[];
+  /**
+   * true = i token descrivono il foglio di stile della base (theme.css) e non
+   * vengono applicati: è "Classico", che resta identico a prima. I valori
+   * servono alla miniatura e come riferimento per chi scrive un tema.
+   */
+  native?: boolean;
+  tokens: Record<ThockTokenName, string>;
 }
 
-export const THOCK_THEMES: readonly ThockTheme[] = [
-  {
-    "id": "grafite",
-    "name": "Grafite",
-    "scheme": "dark",
-    "fontUi": "Inter Tight",
-    "swatch": {
-      "bg": "#0b0c0e",
-      "side": "#101114",
-      "surface": "#15161a",
-      "raised": "#1b1d22",
-      "bubble": "#22252c",
-      "accent": "#ff6b2c",
-      "text": "#e6e4df",
-      "soft": "#c9cbd1",
-      "muted": "#8b8f98",
-      "warn": "#ffb547",
-      "line": "#23262d"
-    }
-  },
-  {
-    "id": "industriale",
-    "name": "Industriale",
-    "scheme": "light",
-    "fontUi": "Inter",
-    "swatch": {
-      "bg": "#edebe6",
-      "side": "#edebe6",
-      "surface": "#f7f6f3",
-      "raised": "#ffffff",
-      "bubble": "#e2dfd8",
-      "accent": "#e8501d",
-      "text": "#1a1a1a",
-      "soft": "#33312e",
-      "muted": "#6e6b66",
-      "warn": "#a8360f",
-      "line": "#cfccc5"
-    }
-  },
-  {
-    "id": "rack",
-    "name": "Rack",
-    "scheme": "dark",
-    "fontUi": "IBM Plex Sans",
-    "swatch": {
-      "bg": "#0e1012",
-      "side": "#14171a",
-      "surface": "#181b1e",
-      "raised": "#1f2327",
-      "bubble": "#262b31",
-      "accent": "#38bdf8",
-      "text": "#e3e6e8",
-      "soft": "#c3c8cd",
-      "muted": "#8d949c",
-      "warn": "#ffb020",
-      "line": "#2b3036"
-    }
-  },
-  {
-    "id": "colorway",
-    "name": "Colorway",
-    "scheme": "dark",
-    "fontUi": "Manrope",
-    "swatch": {
-      "bg": "#1b1a1c",
-      "side": "#1b1a1c",
-      "surface": "#232124",
-      "raised": "#2b282c",
-      "bubble": "#353136",
-      "accent": "#e8b4b0",
-      "text": "#f1e9e4",
-      "soft": "#d9d0cb",
-      "muted": "#a69c9a",
-      "warn": "#f0b35a",
-      "line": "#383438"
-    }
-  },
-  {
-    "id": "carta",
-    "name": "Carta",
-    "scheme": "light",
-    "fontUi": "Inter",
-    "swatch": {
-      "bg": "#fbfaf8",
-      "side": "#f6f4f0",
-      "surface": "#fbfaf8",
-      "raised": "#ffffff",
-      "bubble": "#efede8",
-      "accent": "#1d1d1b",
-      "text": "#1d1d1b",
-      "soft": "#3d3c39",
-      "muted": "#6f6d68",
-      "warn": "#9a5b06",
-      "line": "#e4e1db"
-    }
-  },
-  {
-    "id": "notte",
-    "name": "Notte",
-    "scheme": "dark",
-    "fontUi": "Geist",
-    "swatch": {
-      "bg": "#111111",
-      "side": "#111111",
-      "surface": "#111111",
-      "raised": "#191919",
-      "bubble": "#1c1c1c",
-      "accent": "#ededeb",
-      "text": "#ededeb",
-      "soft": "#c8c8c5",
-      "muted": "#8f8f8b",
-      "warn": "#d9a54a",
-      "line": "#262626"
-    }
-  },
-  {
-    "id": "nebbia",
-    "name": "Nebbia",
-    "scheme": "light",
-    "fontUi": "Inter",
-    "swatch": {
-      "bg": "#eff1f4",
-      "side": "#eff1f4",
-      "surface": "#ffffff",
-      "raised": "#ffffff",
-      "bubble": "#eef1f6",
-      "accent": "#3b6ef5",
-      "text": "#1c1e21",
-      "soft": "#3a3f46",
-      "muted": "#656a72",
-      "warn": "#a65705",
-      "line": "#e3e6ea"
-    }
+const COLOR = /^(#[0-9a-f]{3,8}|transparent|(rgb|rgba|hsl|hsla|oklch)\([^;{}]+\))$/i;
+const LENGTH = /^-?(\d+|\d*\.\d+)(px|em|rem)?$/;
+const NUMBER = /^(\d+|\d*\.\d+)$/;
+const CASES = ["none", "uppercase", "lowercase", "capitalize"];
+/** Niente che possa uscire dalla dichiarazione CSS. */
+const SAFE = /^[^;{}<>]+$/;
+
+function tokenProblem(kind: TokenKind, value: unknown): string | null {
+  if (typeof value !== "string" || value.trim() === "") return "deve essere una stringa non vuota";
+  if (!SAFE.test(value)) return "contiene caratteri non ammessi (; { } < >)";
+  switch (kind) {
+    case "color":
+      return COLOR.test(value) ? null : "non è un colore (#hex, rgb(), hsl(), oklch(), transparent)";
+    case "length":
+      return LENGTH.test(value) ? null : "non è una lunghezza (px, em, rem o 0)";
+    case "number":
+      return NUMBER.test(value) ? null : "non è un numero";
+    case "case":
+      return CASES.includes(value) ? null : `deve essere uno tra ${CASES.join(", ")}`;
+    case "shadow":
+    case "font":
+      return null;
   }
-];
+}
+
+/** Elenco dei problemi di un tema letto da JSON; vuoto se il tema è valido. */
+export function validateThockTheme(input: unknown): string[] {
+  if (typeof input !== "object" || input === null) return ["il tema non è un oggetto"];
+  const theme = input as Record<string, unknown>;
+  const problems: string[] = [];
+  for (const key of ["id", "name", "description"]) {
+    if (typeof theme[key] !== "string" || (theme[key] as string).trim() === "")
+      problems.push(`${key}: deve essere una stringa non vuota`);
+  }
+  if (typeof theme.id === "string" && !/^[a-z0-9-]+$/.test(theme.id))
+    problems.push("id: solo lettere minuscole, cifre e trattini");
+  if (theme.scheme !== "dark" && theme.scheme !== "light")
+    problems.push('scheme: deve essere "dark" o "light"');
+  if (theme.native !== undefined && typeof theme.native !== "boolean")
+    problems.push("native: deve essere true o false");
+  if (
+    !Array.isArray(theme.fonts) ||
+    !theme.fonts.every((pkg) => typeof pkg === "string" && /^@fontsource(-variable)?\/[a-z0-9-]+$/.test(pkg))
+  )
+    problems.push("fonts: deve essere un elenco di pacchetti @fontsource");
+  const tokens = theme.tokens;
+  if (typeof tokens !== "object" || tokens === null) {
+    problems.push("tokens: manca");
+    return problems;
+  }
+  const values = tokens as Record<string, unknown>;
+  for (const name of THOCK_TOKEN_NAMES) {
+    if (!(name in values)) {
+      problems.push(`tokens.${name}: manca`);
+      continue;
+    }
+    const problem = tokenProblem(THOCK_TOKEN_SPEC[name], values[name]);
+    if (problem) problems.push(`tokens.${name}: ${problem}`);
+  }
+  for (const name of Object.keys(values)) {
+    if (!(name in THOCK_TOKEN_SPEC)) problems.push(`tokens.${name}: token sconosciuto`);
+  }
+  return problems;
+}
+
+/** Ordine in cui i temi compaiono: Classico primo, poi quello del design. */
+const ORDER = ["classico", "grafite", "rack", "colorway", "notte", "industriale", "carta", "nebbia"];
+
+function sortThemes(themes: ThockTheme[]): ThockTheme[] {
+  const rank = (id: string) => {
+    const index = ORDER.indexOf(id);
+    return index === -1 ? ORDER.length : index;
+  };
+  return [...themes].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+}
+
+/** I temi inclusi nell'app: tutti i JSON di src/themes/, letti in fase di build
+ *  (così il pre-paint di bootstrap.tsx li ha subito, senza attese). */
+function loadBuiltinThemes(): ThockTheme[] {
+  const modules = import.meta.glob<ThockTheme>("../../themes/*.json", {
+    eager: true,
+    import: "default",
+  });
+  const themes: ThockTheme[] = [];
+  for (const [path, theme] of Object.entries(modules)) {
+    const problems = validateThockTheme(theme);
+    if (problems.length > 0) {
+      // Un tema rotto non deve rompere l'app: lo si salta (il test lo segnala).
+      console.error(`Tema ${path} non valido:`, problems);
+      continue;
+    }
+    themes.push(theme);
+  }
+  return sortThemes(themes);
+}
+
+let registry: ThockTheme[] = loadBuiltinThemes();
+
+/** Tutti i temi disponibili, Classico compreso (uno per schema). */
+export function allThemes(): readonly ThockTheme[] {
+  return registry;
+}
+
+/**
+ * Punto d'aggancio per temi che non stanno nell'app (in futuro una cartella
+ * dell'utente, ~/.thock/themes/, letta dal lato Rust): si validano e si
+ * aggiungono qui. Un tema con lo stesso id e schema di uno incluso lo
+ * sostituisce. Restituisce i problemi dei temi scartati.
+ * Non ancora usato: i temi esterni non hanno ancora i caratteri né il pre-paint
+ * (andrebbero messi in cache come quelli inclusi).
+ */
+export function registerThemes(themes: unknown[]): string[] {
+  const problems: string[] = [];
+  const accepted: ThockTheme[] = [];
+  for (const theme of themes) {
+    const found = validateThockTheme(theme);
+    if (found.length > 0) problems.push(...found);
+    else accepted.push(theme as ThockTheme);
+  }
+  const replaced = (theme: ThockTheme) =>
+    accepted.some((other) => other.id === theme.id && other.scheme === theme.scheme);
+  registry = sortThemes([...registry.filter((theme) => !replaced(theme)), ...accepted]);
+  return problems;
+}
+
+/** Il tema con quell'id disegnato per quello schema, se esiste. */
+export function findTheme(id: string | undefined, scheme: ThockScheme): ThockTheme | undefined {
+  return registry.find((theme) => theme.id === id && theme.scheme === scheme);
+}

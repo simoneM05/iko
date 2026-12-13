@@ -32,7 +32,14 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
-import { applyTheme, bindSystemThemeSync, resolveTheme } from "./theme";
+import {
+  applyAppearance,
+  bindSystemThemeSync,
+  readCachedAppearance,
+  resolveAppearance,
+  resolveTheme,
+  themesForScheme,
+} from "./theme";
 
 const mediaQuery = {
   get matches() {
@@ -58,6 +65,8 @@ beforeEach(() => {
   webview.getAppSettings.mockReset();
   webview.updateAppSettings.mockReset();
   document.documentElement.classList.remove("dark");
+  document.documentElement.removeAttribute("data-thock-theme");
+  document.documentElement.removeAttribute("data-thock-read");
   window.localStorage.clear();
 });
 
@@ -80,34 +89,34 @@ describe("applyTheme on Windows", () => {
   it("stays light for 跟随系统 when the OS is light and the cached paint was dark", () => {
     // Restart: bootstrap paints the cached theme before settings load.
     window.localStorage.setItem("boardui:theme", "dark");
-    applyTheme("dark", { syncNative: false });
+    applyAppearance({ theme: "dark" }, { syncNative: false });
     expect(painted()).toBe(true);
 
     // Settings say 跟随系统 and the OS is light.
     webview.osDark = false;
-    applyTheme("system");
+    applyAppearance({ theme: "system" });
     expect(painted()).toBe(false);
   });
 
   it("asks the native window to follow the OS for 跟随系统", () => {
-    applyTheme("system");
+    applyAppearance({ theme: "system" });
     expect(webview.setWindowTheme).toHaveBeenLastCalledWith("system");
   });
 
   it("keeps explicit light/dark fixed regardless of the OS", () => {
     webview.osDark = true;
-    applyTheme("light");
+    applyAppearance({ theme: "light" });
     expect(painted()).toBe(false);
     expect(webview.setWindowTheme).toHaveBeenLastCalledWith("light");
 
     webview.osDark = false;
-    applyTheme("dark");
+    applyAppearance({ theme: "dark" });
     expect(painted()).toBe(true);
     expect(webview.setWindowTheme).toHaveBeenLastCalledWith("dark");
   });
 
   it("does not pin the native window from the pre-paint cache", () => {
-    applyTheme("dark", { syncNative: false });
+    applyAppearance({ theme: "dark" }, { syncNative: false });
     expect(webview.setWindowTheme).not.toHaveBeenCalled();
   });
 });
@@ -129,7 +138,7 @@ describe("bindSystemThemeSync", () => {
     webview.getAppSettings.mockResolvedValue({ theme: "dark" });
     const stop = bindSystemThemeSync();
 
-    applyTheme("dark");
+    applyAppearance({ theme: "dark" });
     webview.osDark = false;
     for (const notify of [...webview.listeners]) notify();
     await flush();
@@ -137,5 +146,106 @@ describe("bindSystemThemeSync", () => {
     expect(painted()).toBe(true);
     expect(webview.setWindowTheme).toHaveBeenLastCalledWith("dark");
     stop();
+  });
+});
+
+const themeAttr = () => document.documentElement.getAttribute("data-thock-theme");
+
+describe("resolveAppearance (temi Thock)", () => {
+  it("senza i campi nuovi resta Classico in entrambi gli schemi", () => {
+    // Impostazioni di prima dei temi: solo la modalità.
+    expect(resolveAppearance({ theme: "dark" }, false)).toEqual({
+      scheme: "dark",
+      themeId: "classico",
+      replyFont: "theme",
+    });
+    expect(resolveAppearance({ theme: "system" }, false).themeId).toBe("classico");
+  });
+
+  it("lo schema risolto sceglie tra tema per lo scuro e tema per il chiaro", () => {
+    const settings = { theme: "system", themeDark: "grafite", themeLight: "carta" };
+    expect(resolveAppearance(settings, true)).toMatchObject({ scheme: "dark", themeId: "grafite" });
+    expect(resolveAppearance(settings, false)).toMatchObject({ scheme: "light", themeId: "carta" });
+    // Una modalità esplicita ignora il sistema.
+    expect(resolveAppearance({ ...settings, theme: "light" }, true).themeId).toBe("carta");
+  });
+
+  it("un tema dello schema sbagliato o sconosciuto ripiega su Classico", () => {
+    expect(resolveAppearance({ theme: "dark", themeDark: "carta" }, false).themeId).toBe("classico");
+    expect(resolveAppearance({ theme: "light", themeLight: "sparito" }, false).themeId).toBe("classico");
+  });
+
+  it("il carattere delle risposte accetta solo i valori noti", () => {
+    expect(resolveAppearance({ theme: "dark", replyFont: "serif" }, false).replyFont).toBe("serif");
+    expect(resolveAppearance({ theme: "dark", replyFont: "comic" }, false).replyFont).toBe("theme");
+  });
+
+  it("ogni tema è nella lista del suo schema, Classico per primo, e i 7 temi ci sono tutti", () => {
+    const dark = themesForScheme("dark").map((theme) => theme.id);
+    const light = themesForScheme("light").map((theme) => theme.id);
+    expect(dark).toEqual(["classico", "grafite", "rack", "colorway", "notte"]);
+    expect(light).toEqual(["classico", "industriale", "carta", "nebbia"]);
+  });
+});
+
+describe("applyAppearance (temi Thock)", () => {
+  it("scrive i token del JSON su <html> per un tema Thock, e li toglie per Classico", () => {
+    const style = document.documentElement.style;
+    applyAppearance({ theme: "dark", themeDark: "rack" });
+    expect(painted()).toBe(true);
+    expect(themeAttr()).toBe("rack");
+    expect(style.getPropertyValue("--thock-accent")).toBe("#38bdf8");
+    expect(style.getPropertyValue("--thock-font-mono")).toContain("IBM Plex Mono");
+
+    applyAppearance({ theme: "dark", themeDark: "classico" });
+    expect(painted()).toBe(true);
+    expect(themeAttr()).toBeNull();
+    expect(style.getPropertyValue("--thock-accent")).toBe("");
+  });
+
+  it("il tema segue lo schema quando il sistema cambia", async () => {
+    webview.getAppSettings.mockResolvedValue({
+      theme: "system",
+      themeDark: "notte",
+      themeLight: "nebbia",
+    });
+    const stop = bindSystemThemeSync();
+
+    webview.osDark = true;
+    for (const notify of [...webview.listeners]) notify();
+    await flush();
+    expect(themeAttr()).toBe("notte");
+
+    webview.osDark = false;
+    for (const notify of [...webview.listeners]) notify();
+    await flush();
+    expect(themeAttr()).toBe("nebbia");
+    expect(painted()).toBe(false);
+    stop();
+  });
+
+  it("lascia in cache le scelte per il disegno prima del caricamento", () => {
+    applyAppearance({ theme: "light", themeLight: "industriale", themeDark: "grafite", replyFont: "mono" });
+    document.documentElement.removeAttribute("data-thock-theme");
+
+    const cached = readCachedAppearance();
+    expect(cached).toEqual({
+      theme: "light",
+      themeDark: "grafite",
+      themeLight: "industriale",
+      replyFont: "mono",
+    });
+    applyAppearance(cached!, { syncNative: false });
+    expect(themeAttr()).toBe("industriale");
+    expect(document.documentElement.getAttribute("data-thock-read")).toBe("mono");
+  });
+
+  it("una cache di prima dei temi (solo lo schema) dipinge Classico", () => {
+    window.localStorage.setItem("boardui:theme", "dark");
+    const cached = readCachedAppearance();
+    expect(cached?.theme).toBe("dark");
+    applyAppearance(cached!, { syncNative: false });
+    expect(painted()).toBe(true);
+    expect(themeAttr()).toBeNull();
   });
 });

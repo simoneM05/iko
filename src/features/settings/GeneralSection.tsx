@@ -15,7 +15,7 @@ import {
 } from "@/components/application/settings/settings-rows";
 import { ipc, type AppSettings } from "@/lib/ipc";
 import { IS_WINDOWS, isWeb, pickFile } from "@/lib/platform";
-import { applyTheme } from "./theme";
+import { applyAppearance } from "./theme";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import { Collapsible } from "@/components/application/collapsible/collapsible";
 import {
@@ -100,7 +100,7 @@ function useGeneralSettingsState() {
       .then((s) => {
         if (cancelled) return;
         setSettings(s);
-        applyTheme(s.theme);
+        applyAppearance(s);
       })
       .catch((e) => {
         if (!cancelled) setError(String(e));
@@ -134,7 +134,7 @@ function useGeneralSettingsState() {
     if (!settings || key == null) return;
     const theme = String(key);
     setSettings({ ...settings, theme });
-    applyTheme(theme);
+    applyAppearance({ ...settings, theme });
     void save({ theme });
   };
 

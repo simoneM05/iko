@@ -1,11 +1,11 @@
 /* ---------------------------------------------------------------------------
- * Temi Thock → token semantici della base.
+ * Temi Thock → token semantici della base. Unico per tutti i temi.
  *
- * Ogni tema (thock-themes.css, generato dal design) definisce solo variabili
- * --thock-*. Questo blocco, unico per tutti i temi, le travasa sui token
- * semantici di theme.css: i componenti non cambiano, cambia solo il valore
- * dei token. Il tema "classico" non mette l'attributo data-thock-theme, quindi
- * qui non succede niente e resta l'aspetto della base (:root / .dark).
+ * Ogni tema è un JSON in src/themes/; theme.ts (applyAppearance) ne scrive i
+ * token come variabili --thock-<token> su <html> e mette data-thock-theme.
+ * Questo blocco le travasa sui token semantici di theme.css, che Tailwind
+ * espone come utility (@theme inline): i componenti non cambiano. Classico
+ * (native) non mette l'attributo, quindi resta l'aspetto della base.
  *
  * Specificità: `:root[data-thock-theme]` (0,2,0) vince su `:root` e `.dark`
  * (0,1,0), così non serve preoccuparsi dell'ordine. Gli stili inline messi
@@ -96,13 +96,31 @@
   /* ----- Caratteri -------------------------------------------------------- */
   --font-inter: var(--thock-font-ui);
   --font-mono-source: var(--thock-font-mono);
+  --font-ui: var(--thock-font-ui);
+  --font-head: var(--thock-font-head);
+  --font-read: var(--thock-reply-font, var(--thock-font-read));
+
+  /* ----- Token Thock senza equivalente precedente (utility in theme.css) -- */
+  --color-accent: var(--thock-accent);
+  --color-on-accent: var(--thock-on-accent);
+  --color-sel: var(--thock-sel);
+  --color-sel-fg: var(--thock-sel-fg);
+  --color-code-bg: var(--thock-code-bg);
+  --color-warn: var(--thock-warn);
+  --color-warn-bg: var(--thock-warn-bg);
+  --color-warn-line: var(--thock-warn-line);
+  --color-ok: var(--thock-ok);
+  --color-track: var(--thock-track);
+  --color-side-edge: var(--thock-side-edge);
+  --color-kbd-bg: var(--thock-kbd-bg);
+  --color-kbd-fg: var(--thock-kbd-fg);
+  --color-kbd-line: transparent;
+  --shadow-kbd: var(--thock-kbd-edge);
+  --radius-panel: var(--thock-panel-radius);
 }
 
-/* Testo delle risposte: per default "del tema" (con Classico resta quello
- * dell'interfaccia). La scelta dell'utente in Aspetto vince sul tema. */
-.prose-chat {
-  font-family: var(--thock-reply-font, var(--thock-font-read, var(--font-sans)));
-}
+/* Testo delle risposte (utility font-read, vedi theme.css): la scelta
+ * dell'utente in Aspetto vince sul tema. */
 :root[data-thock-read="sans"] {
   --thock-reply-font: var(--font-sans);
 }
@@ -111,12 +129,4 @@
 }
 :root[data-thock-read="mono"] {
   --thock-reply-font: var(--font-mono);
-}
-
-/* Tasti delle scorciatoie (components/base/kbd.tsx). */
-:root[data-thock-theme] .thock-kbd {
-  border-color: transparent;
-  background: var(--thock-kbd-bg);
-  color: var(--thock-kbd-fg);
-  box-shadow: var(--thock-kbd-edge);
 }

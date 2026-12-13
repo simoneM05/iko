@@ -231,7 +231,7 @@ function Markdown({ text, workspacePath, streaming }: {
   return (
     <Suspense
       fallback={
-        <div className="prose-chat text-body-regular whitespace-pre-wrap text-text-primary">
+        <div className="prose-chat font-read text-body-regular whitespace-pre-wrap text-text-primary">
           {text}
         </div>
       }

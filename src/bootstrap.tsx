@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import i18n from "./lib/i18n";
 import { ipc } from "./lib/ipc";
-import { applyTheme, THEME_STORAGE_KEY } from "./features/settings/theme";
+import { applyAppearance, readCachedAppearance } from "./features/settings/theme";
 import { applyFontPreferences, readCachedFontPreferences } from "./features/settings/font";
 import { hydrateBetaFeatures } from "./features/settings/beta-features";
 import { hydrateFileTreePreferences } from "./features/files/tree-preferences";
@@ -65,8 +65,10 @@ export function startApp() {
   // window never flashes the wrong color scheme while settings load. Paint
   // only: the cache holds a resolved dark/light, and pinning the native
   // window from it is what used to freeze "跟随系统" to dark on Windows.
-  const cachedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-  if (cachedTheme) applyTheme(cachedTheme, { syncNative: false });
+  // The cache also holds the Thock theme choices, so the themed tokens are
+  // in place before first paint too.
+  const cachedAppearance = readCachedAppearance();
+  if (cachedAppearance) applyAppearance(cachedAppearance, { syncNative: false });
   // Same for the font preferences: set the root font variables before first
   // paint so custom UI/code fonts don't swap in visibly after settings load.
   applyFontPreferences(readCachedFontPreferences());
@@ -77,7 +79,7 @@ export function startApp() {
   void ipc
     .getAppSettings()
     .then((settings) => {
-      applyTheme(settings.theme);
+      applyAppearance(settings);
       applyFontPreferences({
         fontFamily: settings.fontFamily,
         uiFontSize: settings.uiFontSize,

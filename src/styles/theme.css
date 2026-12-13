@@ -380,6 +380,35 @@
   --color-chart-agents-bar:        var(--color-purple-300);
   --color-chart-agents-bar-active: var(--color-purple-400);
 
+  /* Thock theme tokens with no older equivalent here. Defaults are the
+   * Classico look (they reference the tokens above, so they flip under
+   * .dark); styles/thock-mapping.css points them at the active Thock theme.
+   * Utilities: bg-accent, text-on-accent, bg-sel, text-sel-fg, bg-code-bg,
+   * text-warn, bg-warn-bg, border-warn-line, text-ok, bg-track,
+   * border-side-edge, bg-kbd-bg, text-kbd-fg, border-kbd-line, shadow-kbd,
+   * rounded-panel, font-ui, font-head, font-read. */
+  --color-accent:     var(--color-accent-500);
+  --color-on-accent:  var(--color-text-white);
+  --color-sel:        var(--color-background-tertiary-default);
+  --color-sel-fg:     var(--color-text-primary);
+  --color-code-bg:    var(--color-background-secondary-default);
+  --color-warn:       var(--color-status-awaiting);
+  --color-warn-bg:    var(--color-background-tertiary-warning);
+  --color-warn-line:  color-mix(in srgb, var(--color-status-awaiting) 40%, transparent);
+  --color-ok:         var(--color-status-unseen);
+  --color-track:      var(--color-chart-track);
+  --color-side-edge:  transparent;
+  --color-kbd-bg:     var(--color-background-tertiary-default);
+  --color-kbd-fg:     var(--color-text-secondary);
+  --color-kbd-line:   var(--color-separator-border);
+  --shadow-kbd:       0 0 #0000; /* not "none": it joins a box-shadow list */
+  --radius-panel:     var(--radius-2xl);
+  --font-ui:          var(--font-sans);
+  --font-head:        var(--font-sans);
+  /* Reply text: the user's choice (Settings › Appearance, data-thock-read)
+   * wins over the theme; Classico falls back to the UI font. */
+  --font-read:        var(--thock-reply-font, var(--font-sans));
+
   /* Button gradients */
   --gradient-button-primary-default:  linear-gradient(180deg, var(--color-accent-500)    0%, var(--color-accent-600)    100%);
   --gradient-button-primary-hover:    linear-gradient(180deg, var(--color-accent-400)    0%, var(--color-accent-500)    100%);
@@ -677,6 +706,27 @@
   --color-chart-8-active: var(--color-chart-8-active);
   --color-chart-agents-bar:        var(--color-chart-agents-bar);
   --color-chart-agents-bar-active: var(--color-chart-agents-bar-active);
+
+  /* Thock theme tokens (see :root above and styles/thock-mapping.css). */
+  --color-accent:    var(--color-accent);
+  --color-on-accent: var(--color-on-accent);
+  --color-sel:       var(--color-sel);
+  --color-sel-fg:    var(--color-sel-fg);
+  --color-code-bg:   var(--color-code-bg);
+  --color-warn:      var(--color-warn);
+  --color-warn-bg:   var(--color-warn-bg);
+  --color-warn-line: var(--color-warn-line);
+  --color-ok:        var(--color-ok);
+  --color-track:     var(--color-track);
+  --color-side-edge: var(--color-side-edge);
+  --color-kbd-bg:    var(--color-kbd-bg);
+  --color-kbd-fg:    var(--color-kbd-fg);
+  --color-kbd-line:  var(--color-kbd-line);
+  --shadow-kbd:      var(--shadow-kbd);
+  --radius-panel:    var(--radius-panel);
+  --font-ui:         var(--font-ui);
+  --font-head:       var(--font-head);
+  --font-read:       var(--font-read);
 }
 
 /* ---------------------------------------------------------------------------
