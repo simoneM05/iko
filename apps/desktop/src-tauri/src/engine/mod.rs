@@ -67,7 +67,7 @@ pub use registry::{ChildEntry, ProcessRegistry};
 // Stdout reader / per-turn streaming plumbing (reader.rs).
 pub use reader::sweep_staging_dirs;
 pub(crate) use reader::{
-    cleanup_staged_files, read_line_capped, run_process_reader,
+    read_line_capped, run_process_reader,
     spawn_stderr_capture, spawn_stdin_writer,
     LineRead, RunContext, TurnCore, TurnState, VirtualRunGuard, MAX_LINE_BYTES,
 };

@@ -198,7 +198,7 @@ pub(crate) fn parse_acp_line(value: &Value) -> AcpLine {
                 message.push_str(": ");
                 message.extend(detail.chars().take(512));
             }
-            let message = super::reader::redact_secrets(&message);
+            let message = thock_engine_api::redact::redact_secrets(&message);
             AcpRpcError { code, message }
         });
         return AcpLine::Response {

@@ -9,5 +9,6 @@ pub mod events;
 pub mod on_demand;
 pub mod permission;
 pub mod plan_review;
+pub mod redact;
 pub mod registry;
 pub mod request;

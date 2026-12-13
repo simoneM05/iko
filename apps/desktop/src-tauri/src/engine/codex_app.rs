@@ -323,7 +323,7 @@ fn route(core: &TurnCore, state: &mut TurnState, view: &mut TurnView, value: &Va
                     .unwrap_or("Codex rejected the question answer");
                 Err(format!(
                     "Codex did not accept the question answer: {}",
-                    super::reader::redact_secrets(message)
+                    thock_engine_api::redact::redact_secrets(message)
                 ))
             } else {
                 Ok(value.get("result").cloned().unwrap_or(Value::Null))

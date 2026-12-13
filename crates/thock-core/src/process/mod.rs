@@ -1,8 +1,10 @@
-//! Utilità di processo comuni a motori, MCP, git, CLI: ricerca dei binari dei
+//! Utilità di processo comuni a motori, MCP, git, CLI: I/O dei figli (io:
+//! stdin, anello di stderr, righe con tetto), ricerca dei binari dei
 //! CLI (resolve), ambiente della shell di login (shell_env), Job Object di
 //! Windows (job), console nascosta e kill del gruppo di processi.
 #[cfg(windows)]
 pub mod job;
+pub mod io;
 pub mod resolve;
 pub mod shell_env;
 
