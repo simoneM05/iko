@@ -10,10 +10,7 @@
 //!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
 //!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
 //!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. skill_usage 的统计范围固定为 Claude Code 会话转录
-//!    （`<claude home>/projects/**/*.jsonl`），响应带 scope 字段说明；Codex
-//!    没有可可靠读取的 Skill 调用记录，不可用时显示"暂无可用数据"。
-//! 4. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
+//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
 //!    `creator_skill.rs` 安装的随包 skill。
 
 use serde_json::{json, Map, Value};
@@ -224,13 +221,6 @@ pub(super) async fn install_skill(
     save_registry(&registry)?;
 
     let (_, target_results) = sync_targets_with_results(&install_name, &selected_targets);
-    append_activity(json!({
-        "action": "install",
-        "name": installed.get("name").cloned().unwrap_or(Value::Null),
-        "directory": install_name,
-        "targets": &selected_targets,
-        "source": format!("{repo_owner}/{repo_name}"),
-    }));
     let mut skill = installed;
     skill.insert("managed".to_string(), json!(true));
     Ok(json!({"ok": true, "skill": Value::Object(skill), "targetResults": target_results}))
@@ -249,7 +239,6 @@ pub(super) fn uninstall_skill(id: &str) -> SkillResult<Value> {
     let ssot_path = managed_skill_path(&directory)?;
     let all_targets: Vec<String> = TARGETS.iter().map(|target| target.id.to_string()).collect();
     let target_results = remove_targets_with_results(&directory, &all_targets);
-    let skill_name = skill.get("name").cloned().unwrap_or(Value::Null);
     if ssot_path.exists() {
         ensure_dir(&trash_dir())?;
         let stamp = now_ms();
@@ -273,9 +262,6 @@ pub(super) fn uninstall_skill(id: &str) -> SkillResult<Value> {
             registry.skills.push(Value::Object(trashed));
             save_registry(&registry)?;
             purge_expired_trash();
-            append_activity(
-                json!({"action": "uninstall", "name": skill_name, "directory": directory}),
-            );
             return Ok(json!({
                 "ok": true,
                 "trashed": true,
@@ -294,7 +280,6 @@ pub(super) fn uninstall_skill(id: &str) -> SkillResult<Value> {
         .skills
         .retain(|entry| entry.get("id").and_then(Value::as_str) != entry_id.as_deref());
     save_registry(&registry)?;
-    append_activity(json!({"action": "uninstall", "name": skill_name, "directory": directory}));
     Ok(json!({"ok": true, "trashed": false, "targetResults": target_results}))
 }
 
@@ -341,12 +326,6 @@ pub(super) fn restore_skill(id: &str) -> SkillResult<Value> {
     save_registry(&registry)?;
     validate_targets(&targets)?;
     let (_, target_results) = sync_targets_with_results(&directory, &targets);
-    append_activity(json!({
-        "action": "restore",
-        "name": restored.get("name").cloned().unwrap_or(Value::Null),
-        "directory": directory,
-        "targets": &targets,
-    }));
     restored.insert("managed".to_string(), json!(true));
     Ok(json!({"ok": true, "skill": Value::Object(restored), "targetResults": target_results}))
 }
@@ -378,12 +357,6 @@ pub(super) fn set_skill_targets(id: &str, target_ids: &[String]) -> SkillResult<
     updated.insert("targets".to_string(), json!(&selected));
     registry.skills[index] = Value::Object(updated.clone());
     save_registry(&registry)?;
-    append_activity(json!({
-        "action": "set_targets",
-        "name": updated.get("name").cloned().unwrap_or(Value::Null),
-        "directory": directory,
-        "targets": &selected,
-    }));
     updated.insert("managed".to_string(), json!(true));
     Ok(json!({"ok": true, "skill": Value::Object(updated), "targetResults": target_results}))
 }
@@ -510,12 +483,6 @@ pub(super) fn import_local_skill(directory: &str, target_ids: &[String]) -> Skil
             target_results.extend(removed);
         }
     }
-    append_activity(json!({
-        "action": "import",
-        "name": skill.get("name").cloned().unwrap_or(Value::Null),
-        "directory": source_dir,
-        "targets": &selected,
-    }));
     skill.insert("managed".to_string(), json!(true));
     Ok(json!({"ok": true, "skill": Value::Object(skill), "targetResults": target_results}))
 }
@@ -554,8 +521,5 @@ pub(super) fn delete_local_skill(directory: &str, target_ids: &[String]) -> Skil
     };
     validate_targets(&selected)?;
     let target_results = remove_targets_with_results(&install_name, &selected);
-    append_activity(
-        json!({"action": "delete_local", "directory": install_name, "targets": &selected}),
-    );
     Ok(json!({"ok": true, "targetResults": target_results}))
 }

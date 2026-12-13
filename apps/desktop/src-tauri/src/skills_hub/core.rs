@@ -29,24 +29,11 @@ use super::fsutil::*;
 // ===== 常量（与上游 skills-manager.js / skill-usage.js 对齐） =====
 
 pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(20); // upstream FETCH_TIMEOUT_MS
-pub(super) const DISCOVER_CONCURRENCY: usize = 4; // upstream DISCOVER_CONCURRENCY
-pub(super) const DISCOVER_CACHE_TTL_MS: i64 = 60 * 60 * 1000; // 1 小时
 pub(super) const UPDATE_CACHE_TTL_MS: i64 = 60 * 60 * 1000; // 1 小时
 pub(super) const UPDATE_CHECK_CONCURRENCY: usize = 2; // upstream UPDATE_CHECK_CONCURRENCY
-pub(super) const POPULAR_CACHE_TTL_MS: i64 = 6 * 60 * 60 * 1000; // 6 小时
 pub(super) const TRASH_TTL_MS: i64 = 5 * 60 * 1000; // 5 分钟
-pub(super) const ACTIVITY_MAX: usize = 500; // upstream ACTIVITY_MAX
-pub(super) const ACTIVITY_TRIM_BYTES: u64 = 256 * 1024; // 超过则截尾保留最后 ACTIVITY_MAX 行
-pub(super) const USAGE_CACHE_TTL_MS: i64 = 10 * 60 * 1000; // 10 分钟
 pub(super) const MAX_LOCAL_SKILL_SCAN_DEPTH: usize = 3; // upstream MAX_LOCAL_SKILL_SCAN_DEPTH
-pub(super) const DISCOVER_MAX_SKILLS_PER_REPO: usize = 200; // upstream discover 单 repo 截断 200
-pub(super) const POPULAR_SEED_QUERIES: [&str; 12] = [
-    "agent", "code", "test", "review", "git", "web", "design", "data", "docs", "python", "api",
-    "deploy",
-];
 pub(super) const HASH_IGNORE: [&str; 4] = [".git", ".DS_Store", "Thumbs.db", ".gitignore"];
-/// 统计口径：Claude Code 的会话转录（含 Skill 工具调用）。
-pub(super) const USAGE_SCOPE_CLAUDE_TRANSCRIPTS: &str = "claude_code_transcripts";
 
 // ===== 错误类型：RateLimit 需要在 allSettled 语义里被单独识别并上抛 =====
 
@@ -127,20 +114,8 @@ pub(super) fn trash_dir() -> PathBuf {
 pub(super) fn tmp_dir() -> PathBuf {
     skills_root().join("tmp")
 }
-pub(super) fn discover_cache_path() -> PathBuf {
-    skills_root().join("discover-cache.json")
-}
 pub(super) fn updates_cache_path() -> PathBuf {
     skills_root().join("updates-cache.json")
-}
-pub(super) fn popular_cache_path() -> PathBuf {
-    skills_root().join("popular-cache.json")
-}
-pub(super) fn activity_path() -> PathBuf {
-    skills_root().join("activity.jsonl")
-}
-pub(super) fn usage_cache_path() -> PathBuf {
-    skills_root().join("usage-cache.json")
 }
 
 pub(super) fn is_dir(path: &Path) -> bool {

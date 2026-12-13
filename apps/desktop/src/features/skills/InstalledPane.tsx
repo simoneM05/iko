@@ -31,13 +31,11 @@ import {
   type UpdateMap,
 } from "./InstalledPane.parts";
 import { useInstalledSkills, type InstalledSkillsStore } from "./useInstalledSkills";
-import { useSkillUsage } from "./useSkillUsage";
 import type { SkillRow, SkillTargetId } from "./types";
 import {
   filterSkills,
   nextTargets,
   summarizeTargetResults,
-  usageForSkill,
   visibleEngines,
 } from "./utils";
 
@@ -261,7 +259,7 @@ function createInstalledPaneActions(deps: PaneActionDeps) {
   };
 }
 
-export function InstalledPane({ onBrowse }: { onBrowse: () => void }) {
+export function InstalledPane() {
   const { t } = useTranslation();
   const store = useInstalledSkills(true);
   const [query, setQuery] = useState("");
@@ -282,9 +280,6 @@ export function InstalledPane({ onBrowse }: { onBrowse: () => void }) {
     () => store.skills.find((skill) => skill.id === selectedId) ?? null,
     [store.skills, selectedId],
   );
-  // Usage is only fetched once a detail panel is open (Claude Code transcripts,
-  // cached for 10 minutes server-side) — browsing hundreds of skills stays cheap.
-  const usageStore = useSkillUsage(selectedId !== null);
 
   const engineChips = useMemo(
     () => visibleEngines(store.skills, store.targets),
@@ -378,7 +373,6 @@ export function InstalledPane({ onBrowse }: { onBrowse: () => void }) {
         pendingIds={store.pendingIds}
         targets={store.targets}
         onRefresh={() => void store.refresh()}
-        onBrowse={onBrowse}
         onOpen={(skill) => setSelectedId(skill.id)}
         onToggleTarget={(skill, targetId, enabled) =>
           void actions.onToggleTarget(skill, targetId, enabled)
@@ -394,9 +388,6 @@ export function InstalledPane({ onBrowse }: { onBrowse: () => void }) {
             store.pendingIds.has(selected.id) || store.pendingIds.has(selected.directory)
           }
           busyTarget={busyTarget?.skillId === selected.id ? busyTarget.targetId : null}
-          usage={usageForSkill(usageStore.usage, selected)}
-          usageLoading={usageStore.usageLoading}
-          usageError={usageStore.usageError}
           hasUpdate={Boolean(updates[selected.id])}
           onClose={() => setSelectedId(null)}
           onToggleTarget={(skill, targetId, enabled) =>

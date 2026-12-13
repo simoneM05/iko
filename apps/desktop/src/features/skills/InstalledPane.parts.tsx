@@ -216,7 +216,6 @@ export function InstalledListArea({
   pendingIds,
   targets,
   onRefresh,
-  onBrowse,
   onOpen,
   onToggleTarget,
   onUpdate,
@@ -231,7 +230,6 @@ export function InstalledListArea({
   pendingIds: ReadonlySet<string>;
   targets: SkillTargetInfo[];
   onRefresh: () => void;
-  onBrowse: () => void;
   onOpen: (skill: SkillRow) => void;
   onToggleTarget: (skill: SkillRow, targetId: SkillTargetId, enabled: boolean) => void;
   onUpdate: (skill: SkillRow) => void;
@@ -258,11 +256,6 @@ export function InstalledListArea({
         <p className="text-body-2-regular">
           {totalSkills === 0 ? t("skills.empty.none") : t("skills.empty.filtered")}
         </p>
-        {totalSkills === 0 ? (
-          <Button variant="secondary" size="small" onClick={onBrowse}>
-            {t("skills.empty.browse")}
-          </Button>
-        ) : null}
       </EmptyState>
     );
   }

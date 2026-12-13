@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { SkillRow, SkillTargetInfo, SkillUsageResult } from "./types";
+import type { SkillRow, SkillTargetInfo } from "./types";
 import {
   copiedTargets,
-  daysSince,
   filterSkills,
-  formatTokens,
   hasOrphanCopy,
   nextTargets,
   relevantTargets,
@@ -12,7 +10,6 @@ import {
   sourceKindOf,
   summarizeTargetResults,
   syncedTargets,
-  usageForSkill,
   visibleEngines,
 } from "./utils";
 
@@ -100,14 +97,6 @@ describe("skills utils", () => {
     expect(hasOrphanCopy(row)).toBe(true);
   });
 
-  it("formats token counts compactly", () => {
-    expect(formatTokens(0)).toBe("0");
-    expect(formatTokens(999)).toBe("999");
-    expect(formatTokens(12_300)).toBe("12.3k");
-    expect(formatTokens(2_500_000)).toBe("2.5M");
-    expect(formatTokens(null)).toBe("0");
-  });
-
   it("shows only engines holding a copy in the row strip", () => {
     const targets = [target("claude", true), target("grok", true), target("hermes", false)];
     const row = skill({
@@ -155,54 +144,5 @@ describe("skills utils", () => {
       targetStates: { claude: "synced", codex: "orphan" },
     });
     expect(nextTargets(orphan, "codex", true)).toEqual(["claude", "codex"]);
-  });
-
-  it("joins usage by skill id, directory or a unique name", () => {
-    const usage: SkillUsageResult = {
-      engine: "claude",
-      scope: "claude_code_transcripts",
-      generatedAt: 1,
-      scannedFiles: 1,
-      totalInvocations: 3,
-      cached: false,
-      skills: [
-        {
-          skill: "alpha",
-          invocations: 3,
-          lastUsedAt: "2026-01-01T00:00:00.000Z",
-          tokens: null,
-          installed: true,
-          skillId: "local:alpha",
-          directory: "alpha",
-        },
-        {
-          skill: "twin",
-          invocations: 1,
-          lastUsedAt: null,
-          tokens: null,
-          installed: false,
-          skillId: null,
-          directory: null,
-        },
-      ],
-      unusedInstalled: [],
-    };
-    expect(usageForSkill(usage, skill())?.invocations).toBe(3);
-    expect(usageForSkill(usage, skill({ id: "other", directory: "alpha" }))?.invocations).toBe(3);
-    // 重名未匹配上 installed 的条目不能把别人的调用算给它。
-    const twins = [
-      skill({ id: "x", name: "twin", directory: "twin-a" }),
-      skill({ id: "y", name: "twin", directory: "twin-b" }),
-    ];
-    for (const row of twins) expect(usageForSkill(usage, row)).toBeNull();
-    expect(usageForSkill(null, skill())).toBeNull();
-  });
-
-  it("computes whole days since a timestamp without going negative", () => {
-    const now = Date.parse("2026-01-10T12:00:00.000Z");
-    expect(daysSince("2026-01-08T12:00:00.000Z", now)).toBe(2);
-    expect(daysSince("2026-01-10T20:00:00.000Z", now)).toBe(0);
-    expect(daysSince(null, now)).toBeNull();
-    expect(daysSince("not-a-date", now)).toBeNull();
   });
 });

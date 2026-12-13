@@ -10,10 +10,7 @@
 //!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
 //!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
 //!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. skill_usage 的统计范围固定为 Claude Code 会话转录
-//!    （`<claude home>/projects/**/*.jsonl`），响应带 scope 字段说明；Codex
-//!    没有可可靠读取的 Skill 调用记录，不可用时显示"暂无可用数据"。
-//! 4. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
+//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
 //!    `creator_skill.rs` 安装的随包 skill。
 
 use serde_json::Value;

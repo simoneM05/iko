@@ -961,12 +961,10 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The old in-app usage ledger (settings 用量) is retired: usage statistics are
-/// now computed read-only from each CLI's own session logs (`usage_stats`,
-/// separate usage-stats.db). Nothing writes or reads the table any more, but
-/// it is renamed rather than dropped: it holds turns of engines the new
-/// scanner does not cover yet and history whose CLI logs were cleaned up, so
-/// the data stays recoverable. A later release can drop the legacy table.
+/// The old in-app usage ledger (settings 用量) is retired. Nothing writes or
+/// reads the table any more, but it is renamed rather than dropped: it holds
+/// history whose CLI logs were cleaned up, so the data stays recoverable. A
+/// later release can drop the legacy table.
 fn retire_usage_ledger(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     let table_exists = |name: &str| -> rusqlite::Result<bool> {
         conn.query_row(

@@ -38,7 +38,6 @@ pub mod skills_hub;
 pub mod slash_commands;
 pub mod terminal;
 pub mod usage_limits;
-pub mod usage_stats;
 pub mod web;
 pub mod window_state;
 

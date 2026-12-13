@@ -9,13 +9,7 @@ import type {
 
 const api = vi.hoisted(() => ({
   installed: vi.fn(),
-  discover: vi.fn(),
-  search: vi.fn(),
-  popular: vi.fn(),
-  repos: vi.fn(),
   updates: vi.fn(),
-  activity: vi.fn(),
-  usage: vi.fn(),
   content: vi.fn(),
   install: vi.fn(),
   uninstall: vi.fn(),
@@ -23,8 +17,6 @@ const api = vi.hoisted(() => ({
   setTargets: vi.fn(),
   importLocal: vi.fn(),
   deleteLocal: vi.fn(),
-  addRepo: vi.fn(),
-  removeRepo: vi.fn(),
 }));
 
 vi.mock("./api", () => ({
@@ -154,17 +146,6 @@ beforeEach(() => {
     markdown: "---\nname: alpha\n---\nbody",
     truncated: false,
   });
-  api.usage.mockResolvedValue({
-    engine: "claude",
-    scope: "claude_code_transcripts",
-    generatedAt: Date.now(),
-    scannedFiles: 0,
-    totalInvocations: 0,
-    cached: false,
-    skills: [],
-    unusedInstalled: [],
-  });
-  api.activity.mockResolvedValue({ activity: [] });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -177,7 +158,7 @@ afterEach(() => {
 
 async function renderPane() {
   await act(async () => {
-    root.render(<InstalledPane onBrowse={() => undefined} />);
+    root.render(<InstalledPane />);
   });
 }
 
@@ -371,61 +352,6 @@ describe("InstalledPane", () => {
     expect(document.body.textContent).not.toContain("全部目标同步完成");
   });
 
-  it("shows invocation activity and the remove-from-all-agents action", async () => {
-    api.usage.mockResolvedValue({
-      engine: "claude",
-      scope: "claude_code_transcripts",
-      generatedAt: Date.now(),
-      scannedFiles: 3,
-      totalInvocations: 4,
-      cached: false,
-      skills: [
-        {
-          skill: "alpha",
-          invocations: 4,
-          lastUsedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
-          tokens: null,
-          installed: true,
-          skillId: "anthropics/skills:alpha",
-          directory: "alpha",
-        },
-      ],
-      unusedInstalled: [],
-    });
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    expect(api.usage).toHaveBeenCalled();
-    expect(document.body.textContent).toContain("调用次数");
-    expect(document.body.textContent).toContain("2 天前");
-    expect(document.body.textContent).toContain("同步到");
-    // 托管技能：以「从所有 Agent 移除」作为唯一的销毁入口（内联确认）。
-    await act(async () => {
-      buttonByText("从所有 Agent 移除").click();
-    });
-    expect(document.body.textContent).toContain("卸载 alpha？");
-  });
-
-  it("marks never-used skills instead of fabricating activity", async () => {
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    expect(document.body.textContent).toContain("从未使用");
-    expect(document.body.textContent).toContain("尚未调用");
-  });
-
-  it("does not claim a skill was never used when usage stats are unavailable", async () => {
-    api.usage.mockRejectedValue(new Error("transcripts unreadable"));
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    expect(document.body.textContent).toContain("使用统计暂不可用");
-    expect(document.body.textContent).not.toContain("尚未调用");
-  });
-
   it("uninstalls through a confirmation and offers the trash restore", async () => {
     api.uninstall.mockResolvedValue({
       ok: true,
@@ -507,39 +433,13 @@ describe("InstalledPane", () => {
   });
 });
 
-describe("SkillsSection usage and discovery safety", () => {
-  it("does not load discovery or usage data until their tabs open", async () => {
-    api.discover.mockResolvedValue({ skills: [], cached: false, generatedAt: 0 });
-    api.popular.mockResolvedValue({ skills: [], cached: false, generatedAt: 0 });
-    api.repos.mockResolvedValue({ repos: [] });
-    api.usage.mockResolvedValue({
-      engine: "claude",
-      scope: "claude_code_transcripts",
-      generatedAt: Date.now(),
-      scannedFiles: 0,
-      totalInvocations: 0,
-      cached: false,
-      skills: [],
-      unusedInstalled: [],
-    });
-    api.activity.mockResolvedValue({ activity: [] });
-
+describe("SkillsSection", () => {
+  it("shows only the installed pane: no discovery or usage tabs", async () => {
     await act(async () => {
       root.render(<SkillsSection />);
     });
     expect(api.installed).toHaveBeenCalledTimes(1);
-    expect(api.popular).not.toHaveBeenCalled();
-    expect(api.usage).not.toHaveBeenCalled();
-
-    await act(async () => {
-      buttonByText("发现", document.body).click();
-    });
-    expect(api.popular).toHaveBeenCalled();
-    expect(api.usage).not.toHaveBeenCalled();
-
-    await act(async () => {
-      buttonByText("使用情况", document.body).click();
-    });
-    expect(api.usage).toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain("发现");
+    expect(document.body.textContent).not.toContain("使用情况");
   });
 });

@@ -9,8 +9,6 @@ import type {
   SkillTargetId,
   SkillTargetInfo,
   SkillTargetResult,
-  SkillUsageEntry,
-  SkillUsageResult,
 } from "./types";
 
 /** Legacy payloads (and manage-only entries) carry `managed` but no
@@ -106,36 +104,6 @@ export function nextTargets(
   return current.filter((target) => target !== targetId);
 }
 
-/** Usage stats for one skill: the hub already joins transcript names onto
- *  installed skills (`skillId` / `directory`), so re-join on those keys and
- *  only fall back to a unique directory leaf. Ambiguous names stay unmatched
- *  instead of attributing another skill's calls. */
-export function usageForSkill(
-  usage: SkillUsageResult | null,
-  skill: SkillRow,
-): SkillUsageEntry | null {
-  if (!usage) return null;
-  const byId = usage.skills.find((entry) => entry.skillId === skill.id);
-  if (byId) return byId;
-  const directory = skill.directory.trim().toLowerCase();
-  const byDirectory = usage.skills.find(
-    (entry) => (entry.directory ?? "").trim().toLowerCase() === directory,
-  );
-  if (byDirectory) return byDirectory;
-  const leaf = directory.split("/").filter(Boolean).pop();
-  if (!leaf) return null;
-  const byName = usage.skills.filter((entry) => entry.skill.trim().toLowerCase() === leaf);
-  return byName.length === 1 ? byName[0] : null;
-}
-
-/** Whole days since an ISO timestamp, or null when it is absent/unparsable. */
-export function daysSince(iso: string | null | undefined, now = Date.now()): number | null {
-  if (!iso) return null;
-  const then = new Date(iso).getTime();
-  if (!Number.isFinite(then)) return null;
-  return Math.max(0, Math.floor((now - then) / 86_400_000));
-}
-
 export interface TargetResultSummary {
   allOk: boolean;
   failed: { target: string; error: string | null }[];
@@ -197,10 +165,3 @@ export function defaultTargets(offered: SkillTargetInfo[]): SkillTargetId[] {
   return offered.slice(0, 1).map((target) => target.id as SkillTargetId);
 }
 
-/** Compact token count for the usage table (12.3k / 1.2M). */
-export function formatTokens(value: number | null | undefined): string {
-  const tokens = value ?? 0;
-  if (tokens < 1000) return String(tokens);
-  if (tokens < 1_000_000) return `${(tokens / 1000).toFixed(1)}k`;
-  return `${(tokens / 1_000_000).toFixed(1)}M`;
-}

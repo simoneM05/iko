@@ -78,78 +78,10 @@ export interface DiscoveredSkill {
   installs?: number;
 }
 
-export interface SkillDiscoverResult {
-  skills: DiscoveredSkill[];
-  cached: boolean;
-  generatedAt: number;
-}
-
-export interface SkillSearchResult {
-  query: string;
-  totalCount: number;
-  skills: DiscoveredSkill[];
-}
-
-export interface SkillRepo {
-  owner: string;
-  name: string;
-  branch: string;
-  enabled: boolean;
-}
-
 export interface SkillUpdateResult {
   updates: Record<string, boolean>;
   checkedAt: number | null;
   cached: boolean;
-}
-
-export type SkillActivityAction =
-  | "install"
-  | "uninstall"
-  | "restore"
-  | "set_targets"
-  | "import"
-  | "delete_local"
-  | string;
-
-export interface SkillActivityEntry {
-  ts: number;
-  action: SkillActivityAction;
-  name?: string | null;
-  directory?: string | null;
-  targets?: string[] | null;
-  source?: string | null;
-}
-
-export interface SkillUsageTokens {
-  input_tokens: number;
-  output_tokens: number;
-  cached_input_tokens: number;
-  cache_creation_input_tokens: number;
-  reasoning_output_tokens: number;
-  total_tokens: number;
-}
-
-export interface SkillUsageEntry {
-  skill: string;
-  invocations: number;
-  lastUsedAt: string | null;
-  tokens: SkillUsageTokens | null;
-  installed: boolean;
-  skillId: string | null;
-  directory: string | null;
-}
-
-export interface SkillUsageResult {
-  /** Statistics scope; currently always Claude Code transcripts. */
-  engine: "claude";
-  scope: "claude_code_transcripts";
-  generatedAt: number | null;
-  scannedFiles: number;
-  totalInvocations: number;
-  cached: boolean;
-  skills: SkillUsageEntry[];
-  unusedInstalled: { skillId: string | null; directory: string | null; name: string | null }[];
 }
 
 /** Per-target outcome of a multi-target operation.
@@ -179,40 +111,11 @@ export interface SkillContentResult {
   truncated: boolean;
 }
 
-/** skills.sh 条目本身只有 name / repo / installs；详情是回仓库读的 SKILL.md。 */
-export interface SkillRemoteContent {
-  name: string;
-  description: string;
-  /** 仓库里的目录（`skills/react-best-practices`）。 */
-  directory: string;
-  /** 仓库里的文件路径（`skills/react-best-practices/SKILL.md`）。 */
-  path: string;
-  /** 该文件在 GitHub 上的可读地址。 */
-  url: string;
-  repoUrl: string;
-  markdown: string;
-  truncated: boolean;
-  branch: string;
-}
-
 /** Query modes of `skills_hub_query`. */
 export type SkillsQuery =
   | { mode: "installed" }
-  | { mode: "discover"; force?: boolean }
-  | { mode: "search"; q: string; offset?: number; limit?: number }
-  | { mode: "repos" }
-  | { mode: "popular"; force?: boolean }
   | { mode: "updates"; force?: boolean }
-  | { mode: "activity"; limit?: number }
-  | { mode: "skill_usage"; force?: boolean }
-  | { mode: "skill_content"; directory: string }
-  | {
-      mode: "remote_skill_content";
-      owner: string;
-      name: string;
-      branch: string;
-      directory: string;
-    };
+  | { mode: "skill_content"; directory: string };
 
 /** Mutation actions of `skills_hub_mutate`: the action plus everything the
  *  backend reads out of the `payload` it receives. `mutate()` in `api.ts`
@@ -236,9 +139,7 @@ export type SkillsMutation =
   | { action: "restore"; id: string }
   | { action: "set_targets"; id: string; targets: SkillTargetId[] }
   | { action: "import_local"; directory: string; targets: SkillTargetId[] }
-  | { action: "delete_local"; directory: string; targets?: SkillTargetId[] }
-  | { action: "add_repo"; repo: { owner: string; name: string; branch: string } }
-  | { action: "remove_repo"; owner: string; name: string };
+  | { action: "delete_local"; directory: string; targets?: SkillTargetId[] };
 
 /** Error codes the hub backend normalizes to. */
 export type SkillErrorCode =

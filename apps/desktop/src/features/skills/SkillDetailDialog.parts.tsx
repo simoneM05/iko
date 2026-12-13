@@ -1,11 +1,10 @@
 /**
  * Presentation pieces for the skill detail dialog: header, properties,
- * activity stats, per-engine sync switches, SKILL.md area and the footer
+ * per-engine sync switches, SKILL.md area and the footer
  * actions. The dialog itself only owns the content fetch and composition.
  */
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
@@ -21,9 +20,7 @@ import type {
   SkillSourceKind,
   SkillTargetId,
   SkillTargetInfo,
-  SkillUsageEntry,
 } from "./types";
-import { daysSince } from "./utils";
 
 export interface SkillContentState {
   path: string;
@@ -38,26 +35,6 @@ function PropertyRow({ label, children }: { label: ReactNode; children: ReactNod
       <span className="min-w-0 text-right text-body-2-regular text-text-primary">{children}</span>
     </div>
   );
-}
-
-/** Recency dot for "上次使用": fresh (≤7d) accent, fading (≤30d) warning,
- *  never / stale neutral — at-a-glance "do I still use this", always with the
- *  relative text next to it so the color is not the only signal. */
-function freshnessTone(days: number | null): string {
-  if (days == null) return "bg-background-tertiary-hover ring-1 ring-separator-border";
-  if (days <= 7) return "bg-accent-500";
-  if (days <= 30) return "bg-status-warning-background";
-  return "bg-background-tertiary-hover ring-1 ring-separator-border";
-}
-
-/** "上次使用" copy: never used, today, N days ago, or N months ago. */
-function lastUsedLabel(t: TFunction, usage?: SkillUsageEntry | null): string {
-  if (usage?.lastUsedAt == null) return t("skills.detail.neverUsed");
-  const days = daysSince(usage.lastUsedAt);
-  if (days == null) return t("skills.detail.neverUsed");
-  if (days <= 0) return t("skills.usage.today");
-  if (days < 30) return t("skills.usage.daysAgo", { days });
-  return t("skills.usage.monthsAgo", { months: Math.max(1, Math.floor(days / 30)) });
 }
 
 /** Name, source badge and directory. */
@@ -115,56 +92,6 @@ export function DetailProperties({ skill }: { skill: SkillRow }) {
           </span>
         </PropertyRow>
       ) : null}
-    </div>
-  );
-}
-
-/** Invocation count + last-used recency; a failed stats load is shown as "—"
- *  with a note, never as a fabricated "never used". */
-export function SkillActivitySection({
-  usage,
-  usageLoading,
-  usageError,
-}: {
-  usage?: SkillUsageEntry | null;
-  usageLoading?: boolean;
-  usageError?: string | null;
-}) {
-  const { t } = useTranslation();
-  const usageUnavailable = Boolean(usageError);
-  const invocations = usage?.invocations ?? 0;
-  const lastUsedDays = daysSince(usage?.lastUsedAt);
-  return (
-    <div className="flex shrink-0 flex-col gap-1">
-      <p className="text-body-2-medium text-text-primary">{t("skills.detail.activity")}</p>
-      <div className="rounded-2lg border border-separator-border px-3 py-1">
-        <PropertyRow label={t("skills.detail.invocations")}>
-          <span className="tabular-nums">
-            {usageLoading || usageUnavailable ? "—" : invocations}
-          </span>
-        </PropertyRow>
-        <PropertyRow label={t("skills.detail.lastUsed")}>
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className={cx("size-1.5 rounded-full", freshnessTone(lastUsedDays))}
-              aria-hidden
-            />
-            {usageLoading
-              ? t("skills.detail.activityLoading")
-              : usageUnavailable
-                ? "—"
-                : lastUsedLabel(t, usage)}
-          </span>
-        </PropertyRow>
-      </div>
-      {usageUnavailable ? (
-        <p className="text-caption-1-regular text-text-tertiary">
-          {t("skills.detail.usageUnavailable")}
-        </p>
-      ) : !usageLoading && invocations === 0 ? (
-        <p className="text-caption-1-regular text-text-tertiary">{t("skills.detail.unusedHint")}</p>
-      ) : null}
-      <p className="text-caption-1-regular text-text-tertiary">{t("skills.usage.scope")}</p>
     </div>
   );
 }

@@ -395,8 +395,8 @@ pub(super) fn codex_copy_prefix(
 /// - `id` → 新 id：Codex 按它（与文件名里的 id）找到这条线程；
 /// - `session_id`（0.16x 起才有）→ 新 id：Codex 把它当会话号显示、当提示缓存键；
 ///   留着源会话的值，分支在 Codex 眼里就和源会话"同一户"；
-/// - `forked_from_id` → 源 id，**已有则保留**：它是血缘标记，用量统计按它把分支里
-///   复制过来的旧记录归到同一条血缘、不重复计数（`usage_stats::parsers::codex`）。
+/// - `forked_from_id` → 源 id，**已有则保留**：它是血缘标记，读 Codex 日志的工具
+///   按它把分支里复制过来的旧记录归到同一条血缘、不重复计数。
 ///   源会话本身是原生分叉时，它的 `forked_from_id` 与 `history_base` 一起指向祖先，
 ///   覆盖掉会让两者互相矛盾。
 ///

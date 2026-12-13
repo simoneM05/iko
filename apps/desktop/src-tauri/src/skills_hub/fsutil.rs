@@ -10,13 +10,10 @@
 //!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
 //!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
 //!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. skill_usage 的统计范围固定为 Claude Code 会话转录
-//!    （`<claude home>/projects/**/*.jsonl`），响应带 scope 字段说明；Codex
-//!    没有可可靠读取的 Skill 调用记录，不可用时显示"暂无可用数据"。
-//! 4. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
+//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
 //!    `creator_skill.rs` 安装的随包 skill。
 
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -64,21 +61,6 @@ pub(super) fn write_json(path: &Path, value: &Value) -> SkillResult<()> {
         serde_json::to_string_pretty(value).map_err(|e| SkillError::other(e.to_string()))?;
     text.push('\n');
     write_file_private(path, &text).map_err(SkillError::from)
-}
-
-/// 追加一行（activity.jsonl 用），创建时 0o600。
-pub(super) fn append_line_private(path: &Path, line: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut options = fs::OpenOptions::new();
-    options.create(true).append(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(line.as_bytes())?;
-    set_private_permissions(path)
 }
 
 pub(super) fn is_symlink(path: &Path) -> bool {
@@ -209,22 +191,6 @@ pub(super) fn encode_uri_component(value: &str) -> String {
     out
 }
 
-/// URLSearchParams 的 form-urlencoded：空格 → `+`，保留 A-Za-z0-9 与 `* - . _`。
-pub(super) fn encode_form_param(value: &str) -> String {
-    const KEEP: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789*-._";
-    let mut out = String::new();
-    for byte in value.as_bytes() {
-        if KEEP.contains(byte) {
-            out.push(*byte as char);
-        } else if *byte == b' ' {
-            out.push('+');
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
-
 /// GitHub raw/doc URL 的 path 部分逐段 encodeURIComponent。
 pub(super) fn encode_url_path(path: &str) -> String {
     path.split('/')
@@ -259,54 +225,6 @@ pub(super) fn js_string(value: Option<&Value>) -> String {
         Some(Value::Bool(b)) => b.to_string(),
         Some(Value::Number(n)) => n.to_string(),
         Some(Value::Array(_)) | Some(Value::Object(_)) => String::new(),
-    }
-}
-
-/// 近似 JS `Number(value)`：string 先 trim，空串 → 0，非法 → NaN。
-pub(super) fn js_f64(value: &Value) -> f64 {
-    match value {
-        Value::Null => 0.0,
-        Value::Bool(b) => {
-            if *b {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
-        Value::String(s) => {
-            let t = s.trim();
-            if t.is_empty() {
-                0.0
-            } else {
-                t.parse::<f64>().unwrap_or(f64::NAN)
-            }
-        }
-        _ => f64::NAN,
-    }
-}
-
-/// 对应 JS `Number(x || default)`：falsy（missing/null/false/0/""/NaN）→ default。
-pub(super) fn js_number_or(value: Option<&Value>, default: f64) -> f64 {
-    match value {
-        None | Some(Value::Null) => default,
-        Some(v) => {
-            let n = js_f64(v);
-            if n == 0.0 || n.is_nan() {
-                default
-            } else {
-                n
-            }
-        }
-    }
-}
-
-/// JS Number 的 JSON 序列化：整数值输出为整数（避免 serde_json 把 5.0 打成 "5.0"）。
-pub(super) fn json_number(n: f64) -> Value {
-    if n.fract() == 0.0 && n.abs() <= 9.0e15 {
-        json!(n as i64)
-    } else {
-        json!(n)
     }
 }
 

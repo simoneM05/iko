@@ -337,18 +337,6 @@ const agentsEntries: SettingsSearchEntry[] = [
   },
 ];
 
-/** 能力扩展 → Skills (`SkillsSection.tsx`): its three panes (我的 Skills / 发现
- *  / 使用情况), same shape as 智能体与提示词 — the tab is the setting, the
- *  content is data. */
-const skillsEntries: SettingsSearchEntry[] = (
-  ["installed", "discover", "usage"] as const
-).map((tab) => ({
-  page: "skills",
-  anchor: tab,
-  labelKey: `skills.tabs.${tab}`,
-  activatorAnchor: tab,
-}));
-
 /** 工作区与数据 → 工作区 (`WorkspacesSection.tsx`): its three sections (分组 /
  *  项目 / 已授权目录); their rows are the user's own workspaces. 项目 and
  *  已授权目录 only render once there is something to show — a hit then still
@@ -401,7 +389,6 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
 
   ...agentsEntries,
 
-  ...skillsEntries,
 
   ...workspaceEntries,
 

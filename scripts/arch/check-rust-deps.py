@@ -94,7 +94,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("mcp_server", "mcp"), ("mcp", "mcp"),
     ("memory", "agents"), ("bots", "agents"), ("prompts", "agents"), ("slash_commands", "agents"), ("skills_hub", "agents"),
     ("creator_skill", "agents"), ("agent_catalog", "agents"),
-    ("usage_stats", "usage"), ("usage_limits", "usage"), ("metrics", "usage"),
+    ("usage_limits", "usage"), ("metrics", "usage"),
     ("web::dispatch", "app"), ("web", "remote"),
     ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, fonts, app_info
 ]

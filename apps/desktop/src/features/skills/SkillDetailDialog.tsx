@@ -1,8 +1,7 @@
 /**
- * Skill detail: metadata, per-engine sync ("同步到"), invocation activity and
- * the destructive actions. SKILL.md is fetched on open (never with the list),
- * so browsing hundreds of skills stays cheap; usage is passed in from the pane,
- * which loads it once per open panel.
+ * Skill detail: metadata, per-engine sync ("同步到") and the destructive
+ * actions. SKILL.md is fetched on open (never with the list), so browsing
+ * hundreds of skills stays cheap.
  *
  * Presentation lives in `SkillDetailDialog.parts.tsx`; this file owns the
  * content fetch and the section composition.
@@ -15,17 +14,11 @@ import {
   DetailFooter,
   DetailHeader,
   DetailProperties,
-  SkillActivitySection,
   SkillContentSection,
   SkillTargetsSection,
   type SkillContentState,
 } from "./SkillDetailDialog.parts";
-import type {
-  SkillRow,
-  SkillTargetId,
-  SkillTargetInfo,
-  SkillUsageEntry,
-} from "./types";
+import type { SkillRow, SkillTargetId, SkillTargetInfo } from "./types";
 import { relevantTargets, sourceKindOf } from "./utils";
 
 export function SkillDetailDialog({
@@ -33,9 +26,6 @@ export function SkillDetailDialog({
   targets,
   pending,
   busyTarget,
-  usage,
-  usageLoading,
-  usageError,
   hasUpdate,
   onClose,
   onToggleTarget,
@@ -48,9 +38,6 @@ export function SkillDetailDialog({
   targets: SkillTargetInfo[];
   pending: boolean;
   busyTarget?: string | null;
-  usage?: SkillUsageEntry | null;
-  usageLoading?: boolean;
-  usageError?: string | null;
   hasUpdate: boolean;
   onClose: () => void;
   onToggleTarget: (skill: SkillRow, targetId: SkillTargetId, enabled: boolean) => void;
@@ -114,7 +101,7 @@ export function SkillDetailDialog({
     >
       <DetailHeader skill={skill} />
 
-      {/* One scroll body for description → properties → activity → sync list:
+      {/* One scroll body for description → properties → sync list:
           with a target list this long the sections must scroll together, or the
           footer (remove / update / close) ends up outside the dialog. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
@@ -123,12 +110,6 @@ export function SkillDetailDialog({
         ) : null}
 
         <DetailProperties skill={skill} />
-
-        <SkillActivitySection
-          usage={usage}
-          usageLoading={usageLoading}
-          usageError={usageError}
-        />
 
         <SkillTargetsSection
           skill={skill}

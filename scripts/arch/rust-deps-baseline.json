@@ -74,6 +74,5 @@
  "settings -> engine-agy | apps/desktop/src-tauri/src/provider_files.rs | engine::agy::agy_home": 1,
  "settings -> history | apps/desktop/src-tauri/src/settings.rs | history::scanner::spawn_scan": 1,
  "terminal -> app | apps/desktop/src-tauri/src/terminal.rs | AppState": 1,
- "usage -> app | apps/desktop/src-tauri/src/metrics.rs | AppState": 1,
- "usage -> app | apps/desktop/src-tauri/src/usage_stats/mod.rs | AppState": 1
+ "usage -> app | apps/desktop/src-tauri/src/metrics.rs | AppState": 1
 }
