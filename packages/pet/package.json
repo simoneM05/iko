@@ -1,0 +1,23 @@
+{
+  "name": "@thock/pet",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Animaletto: finestra sovrapposta, atlante degli sprite, stato derivato dalle sessioni, scala e codici di errore. Livello 7: dipende da @thock/chat (e da ciò che sta sotto).",
+  "exports": {
+    "./features/pet/PetOverlayApp": "./src/features/pet/PetOverlayApp.tsx",
+    "./features/pet/PetRuntime": "./src/features/pet/PetRuntime.tsx",
+    "./features/pet/pet-atlas": "./src/features/pet/pet-atlas.ts",
+    "./features/pet/pet-errors": "./src/features/pet/pet-errors.ts",
+    "./features/pet/pet-scale": "./src/features/pet/pet-scale.ts",
+    "./features/pet/pet-state": "./src/features/pet/pet-state.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.0",
+    "@thock/chat": "workspace:*",
+    "@thock/ipc": "workspace:*",
+    "i18next": "^24",
+    "react": "^18.3.1",
+    "react-i18next": "^15"
+  }
+}

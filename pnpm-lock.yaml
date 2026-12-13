@@ -124,6 +124,9 @@ importers:
       '@thock/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@thock/pet':
+        specifier: workspace:*
+        version: link:../../packages/pet
       '@thock/terminal':
         specifier: workspace:*
         version: link:../../packages/terminal
@@ -536,6 +539,27 @@ importers:
       zustand:
         specifier: ^5
         version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
+
+  packages/pet:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.12.0
+        version: 2.12.4
+      '@thock/chat':
+        specifier: workspace:*
+        version: link:../chat
+      '@thock/ipc':
+        specifier: workspace:*
+        version: link:../ipc
+      i18next:
+        specifier: ^24
+        version: 24.2.3(typescript@5.9.3)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-i18next:
+        specifier: ^15
+        version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
 
   packages/terminal:
     dependencies:
