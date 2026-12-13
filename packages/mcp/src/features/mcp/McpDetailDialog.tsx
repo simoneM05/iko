@@ -5,11 +5,11 @@
  * still reveal their config file.
  */
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/base/buttons/button";
-import { Switch } from "@/components/base/switch/switch";
-import { ModalShell } from "@/components/dialogs";
-import { ipc } from "@/lib/ipc";
-import { isWeb } from "@/lib/transport";
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { Switch } from "@thock/ui/components/base/switch/switch";
+import { ModalShell } from "@thock/ui/components/dialogs";
+import { ipc } from "@thock/ipc";
+import { isWeb } from "@thock/ipc/transport";
 import { readonlyReasonText } from "./labels";
 import { LaunchModeRow } from "./launch-ui";
 import { ProbeDetail } from "./probe-ui";

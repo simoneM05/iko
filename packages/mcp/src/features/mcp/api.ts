@@ -3,7 +3,7 @@
  * Both commands are desktop-only (the web bridge does not dispatch them), so
  * the page shows a local-management notice under `isWeb`.
  */
-import { invoke } from "@/lib/transport";
+import { invoke } from "@thock/ipc/transport";
 import type {
   McpConfigEntry,
   McpConfigSource,

@@ -1,0 +1,32 @@
+{
+  "name": "@thock/mcp",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Dominio MCP: server MCP configurati, sonda e conferma, pannello comandi, sezione delle impostazioni. Livello 4: dipende da @thock/workbench (e da ciò che sta sotto).",
+  "exports": {
+    "./features/mcp/McpCommandPanel": "./src/features/mcp/McpCommandPanel.tsx",
+    "./features/mcp/McpConfigFormDialog": "./src/features/mcp/McpConfigFormDialog.tsx",
+    "./features/mcp/McpDetailDialog": "./src/features/mcp/McpDetailDialog.tsx",
+    "./features/mcp/McpProbeConfirmHost": "./src/features/mcp/McpProbeConfirmHost.tsx",
+    "./features/mcp/McpSection": "./src/features/mcp/McpSection.tsx",
+    "./features/mcp/api": "./src/features/mcp/api.ts",
+    "./features/mcp/labels": "./src/features/mcp/labels.ts",
+    "./features/mcp/launch-ui": "./src/features/mcp/launch-ui.tsx",
+    "./features/mcp/panel": "./src/features/mcp/panel.ts",
+    "./features/mcp/probe-confirm": "./src/features/mcp/probe-confirm.ts",
+    "./features/mcp/probe-store": "./src/features/mcp/probe-store.ts",
+    "./features/mcp/probe-ui": "./src/features/mcp/probe-ui.tsx",
+    "./features/mcp/types": "./src/features/mcp/types.ts",
+    "./features/mcp/useMcpInventory": "./src/features/mcp/useMcpInventory.ts"
+  },
+  "dependencies": {
+    "@thock/ipc": "workspace:*",
+    "@thock/ui": "workspace:*",
+    "@thock/workbench": "workspace:*",
+    "lucide-react": "^0.562.0",
+    "react": "^18.3.1",
+    "react-i18next": "^15",
+    "zustand": "^5"
+  }
+}

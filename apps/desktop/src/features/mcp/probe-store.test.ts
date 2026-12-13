@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpConfigEntry, McpProbeResult } from "./types";
 
 const api = vi.hoisted(() => ({ probe: vi.fn() }));
-vi.mock("./api", () => ({ mcpApi: api }));
+vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
 const confirm = vi.hoisted(() => ({
   confirmWorkspaceProbe: vi.fn(),
   confirmedFingerprint: vi.fn(),
   forgetProbeConfirm: vi.fn(),
 }));
-vi.mock("./probe-confirm", () => confirm);
+vi.mock("@thock/mcp/features/mcp/probe-confirm", () => confirm);
 
 import {
   PROBE_CONCURRENCY,

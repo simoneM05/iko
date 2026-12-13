@@ -16,21 +16,21 @@ import Activity from "lucide-react/dist/esm/icons/activity";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import Search from "lucide-react/dist/esm/icons/search";
-import { Button } from "@/components/base/buttons/button";
+import { Button } from "@thock/ui/components/base/buttons/button";
 import {
   Dropdown,
   DropdownItem,
   DropdownPopover,
   DropdownTrigger,
-} from "@/components/base/dropdown/dropdown";
-import { Input } from "@/components/base/input/input";
-import { CenteredSpinner, EmptyState } from "@/components/base/empty-state";
-import { Chip } from "@/components/base/chips/chip";
-import { EngineIcon } from "@/components/foundations/icons/engine-icon";
-import { ActionFeedbackIcon, useActionFeedback, type ActionFeedback } from "@/components/base/action-feedback";
-import { LocalOnlyNotice } from "@/components/application/settings/local-only-notice";
-import { isWeb } from "@/lib/transport";
-import { cx } from "@/utils/cx";
+} from "@thock/ui/components/base/dropdown/dropdown";
+import { Input } from "@thock/ui/components/base/input/input";
+import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
+import { Chip } from "@thock/ui/components/base/chips/chip";
+import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
+import { ActionFeedbackIcon, useActionFeedback, type ActionFeedback } from "@thock/ui/components/base/action-feedback";
+import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local-only-notice";
+import { isWeb } from "@thock/ipc/transport";
+import { cx } from "@thock/ui/utils/cx";
 import { McpDetailDialog } from "./McpDetailDialog";
 import {
   EntryActionButtons,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpConfigEntry, McpProbePlan } from "./types";
 
 const api = vi.hoisted(() => ({ probePlan: vi.fn() }));
-vi.mock("./api", () => ({ mcpApi: api }));
+vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
 
 type ConfirmModule = typeof import("./probe-confirm");
 

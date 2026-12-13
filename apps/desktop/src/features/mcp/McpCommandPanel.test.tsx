@@ -9,7 +9,7 @@ const api = vi.hoisted(() => ({
   probe: vi.fn(),
 }));
 
-vi.mock("./api", () => ({
+vi.mock("@thock/mcp/features/mcp/api", () => ({
   McpHubError: class McpHubError extends Error {
     code: string;
     constructor(code: string, message: string) {

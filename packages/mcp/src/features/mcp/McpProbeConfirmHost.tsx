@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfirmDialog } from "@/components/dialogs";
+import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import {
   answerProbeConfirm,
   currentProbeConfirm,

@@ -5,7 +5,7 @@ import type { McpConfigEntry, McpConfigSource, McpCrudForm, McpServerInput } fro
 
 const api = vi.hoisted(() => ({ getRawEntry: vi.fn() }));
 
-vi.mock("./api", () => ({ mcpApi: api }));
+vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
 
 // Keeps the transport layer's module-scope subscription inert (no Tauri here).
 vi.mock("@thock/ipc/transport", () => ({

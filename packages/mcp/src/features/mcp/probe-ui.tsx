@@ -11,7 +11,7 @@ import Check from "lucide-react/dist/esm/icons/check";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2";
 import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
 import X from "lucide-react/dist/esm/icons/x";
-import { cx } from "@/utils/cx";
+import { cx } from "@thock/ui/utils/cx";
 import { probeStateFor, useMcpProbeStore } from "./probe-store";
 import type { McpConfigEntry } from "./types";
 

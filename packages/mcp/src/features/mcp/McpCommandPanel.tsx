@@ -10,16 +10,16 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import Settings from "lucide-react/dist/esm/icons/settings";
-import { Button } from "@/components/base/buttons/button";
-import { CenteredSpinner, EmptyState } from "@/components/base/empty-state";
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
 import {
   ActionFeedbackIcon,
   useActionFeedback,
   type ActionFeedback,
-} from "@/components/base/action-feedback";
-import { ModalShell } from "@/components/dialogs";
-import { LocalOnlyNotice } from "@/components/application/settings/local-only-notice";
-import { isWeb } from "@/lib/transport";
+} from "@thock/ui/components/base/action-feedback";
+import { ModalShell } from "@thock/ui/components/dialogs";
+import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local-only-notice";
+import { isWeb } from "@thock/ipc/transport";
 import { McpDetailDialog } from "./McpDetailDialog";
 import { McpConfigList, McpSourceHint, RuntimeBlock } from "./McpSection";
 import {

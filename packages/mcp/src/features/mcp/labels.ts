@@ -2,7 +2,7 @@
  * MCP 页面的展示用映射：引擎显示名与只读原因本地化。放在独立模块里，
  * 设置页、`/mcp` 面板与详情弹窗共用，避免互相 import 造成循环依赖。
  */
-import { CLI_DISPLAY_NAMES } from "@/components/foundations/icons/engine-brands";
+import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import type { McpConfigEntry } from "./types";
 
 export function engineLabel(id: string): string {
