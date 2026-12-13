@@ -18,9 +18,6 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
-vi.mock("@/features/browser/store", () => ({
-  useBrowserStore: { getState: () => ({ deactivate: vi.fn() }) },
-}));
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ requestMention: mocks.requestMention }) },
 }));

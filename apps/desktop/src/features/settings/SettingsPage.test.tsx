@@ -162,15 +162,14 @@ async function render(engines: EngineInfo[], page = "stub") {
 
 
 describe("SettingsPage misc rail", () => {
-  it("lists 内测功能, 社区与反馈 and 性能诊断 in that order", async () => {
+  it("lists 社区与反馈 and 性能诊断 in that order, without 内测功能", async () => {
     await render([]);
 
     const labels = navLabels();
-    const betaAt = labels.indexOf(i18n.t("settings.betaFeatures"));
     const aboutAt = labels.indexOf(i18n.t("settings.about"));
     const diagnosticsAt = labels.indexOf(i18n.t("diagnostics.title"));
-    expect(betaAt).toBeGreaterThan(-1);
-    expect(aboutAt).toBeGreaterThan(betaAt);
+    expect(labels).not.toContain(i18n.t("settings.betaFeatures"));
+    expect(aboutAt).toBeGreaterThan(-1);
     expect(diagnosticsAt).toBeGreaterThan(aboutAt);
   });
 });
@@ -188,11 +187,9 @@ describe("SettingsPage system rail", () => {
       i18n.t("settings.proxy"),
     ]);
 
-    // 其他 holds the release/feedback pages, the 性能诊断 entry, the
-    // 内测功能 gate and the extracted 桌面宠物 page — engine sections used to
-    // lead that group.
+    // 其他 holds the release/feedback pages, the 性能诊断 entry and the
+    // extracted 桌面宠物 page — engine sections used to lead that group.
     expect(itemsUnder("settings.groupMisc")).toEqual([
-      i18n.t("settings.betaFeatures"),
       i18n.t("settings.about"),
       i18n.t("diagnostics.title"),
       i18n.t("settings.pet"),

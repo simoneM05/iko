@@ -3,11 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import FileText from "lucide-react/dist/esm/icons/file-text";
 import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Globe from "lucide-react/dist/esm/icons/globe";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import { BROWSER_TAB_PREFIX, useBrowserStore, type BrowserTab } from "@/features/browser/store";
-import { browserTabLabel } from "@/features/browser/address";
-import { useBetaFeature } from "@/features/settings/beta-features";
 import type { LucideIcon } from "lucide-react";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import { fileName, useFilesStore } from "@/features/files/store";
@@ -22,9 +18,6 @@ import type { ChatPageDialog } from "./ChatPageDialogs";
 const FILE_TAB_PREFIX = "file:";
 // The changes diff opens as a center tab too; a single instance at a time.
 const DIFF_TAB_KEY = "diff:";
-// Stable empty list for a hidden beta entry: keeps the tab memos from
-// recomputing on every render while the flag is off.
-const NO_BROWSER_TABS: BrowserTab[] = [];
 
 export interface UseChatTabsResult {
   tabItems: Array<{
@@ -53,8 +46,6 @@ export interface UseChatTabsResult {
   threadRetrying: boolean[];
   openFiles: string[];
   activeFilePath: string | null;
-  browserTabs: BrowserTab[];
-  activeBrowserId: string | null;
   notesOpen: boolean;
   notesActive: boolean;
   diffView: { workspacePath: string; target: DiffTarget } | null;
@@ -103,27 +94,11 @@ export function useChatTabs({
   // Center diff, opened from the changes panel's file rows.
   const diffView = useGitStore((s) => s.diffView);
   const closeDiff = useGitStore((s) => s.closeDiff);
-  // Browser tabs share the strip too; keyed by id behind BROWSER_TAB_PREFIX.
-  const { browserTabs, activeBrowserId, activateBrowserTab, deactivateBrowserTab, closeBrowserTab, moveBrowserTab } =
-    useBrowserStore(
-      useShallow((s) => ({
-        browserTabs: s.tabs,
-        activeBrowserId: s.activeId,
-        activateBrowserTab: s.activate,
-        deactivateBrowserTab: s.deactivate,
-        closeBrowserTab: s.closeTab,
-        moveBrowserTab: s.moveTab,
-      })),
-    );
   // 版本更新说明页签（原生单实例）：升级后首启带着未读标记出现（见
   // upgrade-announcement.ts），也可手动打开。
   const notesOpen = useReleaseNotesTabStore((s) => s.open);
   const notesActive = useReleaseNotesTabStore((s) => s.active);
   const notesUnread = useReleaseNotesTabStore((s) => s.unreadVersion);
-  // 内测入口关闭时对应的中心面整体隐藏（store 状态保留，重新开启即恢复）。
-  const browserEntryEnabled = useBetaFeature("newBrowser");
-  const visibleBrowserTabs = browserEntryEnabled ? browserTabs : NO_BROWSER_TABS;
-  const visibleActiveBrowserId = browserEntryEnabled ? activeBrowserId : null;
   // Flat streaming map: its reference changes only when a session actually
   // starts/stops streaming, so these selectors do not rescan bySession on
   // every per-frame stream flush.
@@ -203,18 +178,6 @@ export function useChatTabs({
       })),
     [openFiles, fileStates, dirtyPaths],
   );
-  // Browser tabs trail the file tabs in the same strip.
-  const browserTabItems = useMemo(
-    () =>
-      visibleBrowserTabs.map((tab) => ({
-        key: BROWSER_TAB_PREFIX + tab.id,
-        label: browserTabLabel(tab, t("browser.newTab")),
-        title: tab.url,
-        icon: Globe,
-        streaming: false,
-      })),
-    [visibleBrowserTabs, t],
-  );
   // 版本更新说明页签排在最尾，不插到用户自己的页签中间。
   const notesTabItems = useMemo(
     () =>
@@ -237,7 +200,6 @@ export function useChatTabs({
     () => [
       ...sessionTabItems,
       ...fileTabItems,
-      ...browserTabItems,
       ...notesTabItems,
       ...(diffView
         ? [
@@ -251,11 +213,10 @@ export function useChatTabs({
           ]
         : []),
     ],
-    [sessionTabItems, fileTabItems, browserTabItems, notesTabItems, diffView],
+    [sessionTabItems, fileTabItems, notesTabItems, diffView],
   );
   const activeTabKey = activeCenterTabKey({
     diffView,
-    activeBrowserId: visibleActiveBrowserId,
     notesActive,
     activeFilePath,
     active,
@@ -283,12 +244,6 @@ export function useChatTabs({
     closeTab,
     moveTab,
     closeDiff,
-    browserTabs,
-    activeBrowserId,
-    activateBrowserTab,
-    deactivateBrowserTab,
-    closeBrowserTab,
-    moveBrowserTab,
   });
 
   return {
@@ -306,10 +261,6 @@ export function useChatTabs({
     threadRetrying,
     openFiles,
     activeFilePath,
-    // Hidden beta surfaces report empty/inactive so ChatCenterPane unmounts
-    // them; the handlers below keep the raw store values for close actions.
-    browserTabs: visibleBrowserTabs,
-    activeBrowserId: visibleActiveBrowserId,
     notesOpen,
     notesActive,
     diffView,
@@ -330,34 +281,28 @@ interface SessionTabItem {
 
 /** Tab-kind routing shared by select/close/reorder: keys carry a prefix so
  *  each kind lands in its own store. */
-type TabKind = "session" | "file" | "browser" | "notes";
+type TabKind = "session" | "file" | "notes";
 
 function tabKindOf(key: string): TabKind {
-  if (key.startsWith(BROWSER_TAB_PREFIX)) return "browser";
   if (key === RELEASE_NOTES_TAB_KEY) return "notes";
   if (key.startsWith(FILE_TAB_PREFIX)) return "file";
   return "session";
 }
 
-/** The active center tab key: diff wins, then the mutually exclusive
- *  browser/file surfaces, then the chat session. A browser tab and
- *  a file tab are never active at once (handleTabSelect enforces it), so
- *  this precedence is only a tie-breaker for restores. */
+/** The active center tab key: diff wins, then the release notes, then the
+ *  file surface, then the chat session. */
 function activeCenterTabKey({
   diffView,
-  activeBrowserId,
   notesActive,
   activeFilePath,
   active,
 }: {
   diffView: unknown;
-  activeBrowserId: string | null;
   notesActive: boolean;
   activeFilePath: string | null;
   active: ActiveSession | null;
 }): string | null {
   if (diffView) return DIFF_TAB_KEY;
-  if (activeBrowserId) return BROWSER_TAB_PREFIX + activeBrowserId;
   if (notesActive) return RELEASE_NOTES_TAB_KEY;
   if (activeFilePath) return FILE_TAB_PREFIX + activeFilePath;
   return active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : null;
@@ -388,13 +333,6 @@ interface ChatTabHandlerDeps {
   moveOpenFile: (path: string, toIndex: number) => void;
   // Diff tab (git store).
   closeDiff: () => void;
-  // Browser tabs (browser store).
-  browserTabs: BrowserTab[];
-  activeBrowserId?: string | null;
-  activateBrowserTab: (id: string) => void;
-  deactivateBrowserTab: () => void;
-  closeBrowserTab: (id: string) => void;
-  moveBrowserTab: (id: string, toIndex: number) => void;
 }
 
 /** Select/close/reorder/close-all/close-inactive for the center tab strip.
@@ -416,12 +354,6 @@ function useChatTabHandlers({
   closeFile,
   moveOpenFile,
   closeDiff,
-  browserTabs,
-  activeBrowserId: _activeBrowserId,
-  activateBrowserTab,
-  deactivateBrowserTab,
-  closeBrowserTab,
-  moveBrowserTab,
 }: ChatTabHandlerDeps) {
   const handleTabSelect = useCallback(
     (tabKey: string) => {
@@ -432,17 +364,10 @@ function useChatTabHandlers({
       const kind = tabKindOf(tabKey);
       if (kind === "notes") {
         clearActiveFile();
-        deactivateBrowserTab();
         useReleaseNotesTabStore.getState().activate();
         return;
       }
       useReleaseNotesTabStore.getState().deactivate();
-      if (kind === "browser") {
-        clearActiveFile();
-        activateBrowserTab(tabKey.slice(BROWSER_TAB_PREFIX.length));
-        return;
-      }
-      deactivateBrowserTab();
       if (kind === "file") {
         activateFile(tabKey.slice(FILE_TAB_PREFIX.length));
         return;
@@ -451,7 +376,7 @@ function useChatTabHandlers({
       const item = sessionTabItems.find((i) => i.key === tabKey);
       if (item) focusTab(item.tab.engine, item.tab.sessionId, item.tab.workspacePath);
     },
-    [sessionTabItems, focusTab, activateFile, clearActiveFile, closeDiff, activateBrowserTab, deactivateBrowserTab],
+    [sessionTabItems, focusTab, activateFile, clearActiveFile, closeDiff],
   );
   const handleTabClose = useCallback(
     (tabKey: string) => {
@@ -464,10 +389,6 @@ function useChatTabHandlers({
         useReleaseNotesTabStore.getState().close();
         return;
       }
-      if (kind === "browser") {
-        closeBrowserTab(tabKey.slice(BROWSER_TAB_PREFIX.length));
-        return;
-      }
       if (kind === "file") {
         const path = tabKey.slice(FILE_TAB_PREFIX.length);
         if (dirtyPaths[path]) setDialog({ kind: "closeFile", path });
@@ -477,11 +398,10 @@ function useChatTabHandlers({
       const item = sessionTabItems.find((i) => i.key === tabKey);
       if (item) closeTab(item.tab.engine, item.tab.sessionId, item.tab.workspacePath);
     },
-    [sessionTabItems, closeTab, closeFile, dirtyPaths, closeDiff, setDialog, closeBrowserTab],
+    [sessionTabItems, closeTab, closeFile, dirtyPaths, closeDiff, setDialog],
   );
-  // Drag-reorder stays within each tab-kind group (sessions, files,
-  // browsers each reorder in their own store); cross-group drops are
-  // ignored.
+  // Drag-reorder stays within each tab-kind group (sessions and files each
+  // reorder in their own store); cross-group drops are ignored.
   const handleTabReorder = useCallback(
     (draggedKey: string, targetKey: string, before: boolean) => {
       if (draggedKey === DIFF_TAB_KEY || targetKey === DIFF_TAB_KEY) return;
@@ -489,14 +409,6 @@ function useChatTabHandlers({
       if (kind !== tabKindOf(targetKey)) return;
       // 版本更新说明是单实例页签，不参与拖拽排序。
       if (kind === "notes") return;
-      if (kind === "browser") {
-        const draggedId = draggedKey.slice(BROWSER_TAB_PREFIX.length);
-        const targetId = targetKey.slice(BROWSER_TAB_PREFIX.length);
-        const from = browserTabs.findIndex((t) => t.id === draggedId);
-        const target = browserTabs.findIndex((t) => t.id === targetId);
-        moveBrowserTab(draggedId, dropTargetIndex(from, target, before));
-        return;
-      }
       if (kind === "file") {
         const draggedPath = draggedKey.slice(FILE_TAB_PREFIX.length);
         const targetPath = targetKey.slice(FILE_TAB_PREFIX.length);
@@ -511,13 +423,12 @@ function useChatTabHandlers({
       if (!dragged || target < 0) return;
       moveTab(dragged.engine, dragged.sessionId, dragged.workspacePath, dropTargetIndex(from, target, before));
     },
-    [openFiles, moveOpenFile, sessionTabItems, moveTab, browserTabs, moveBrowserTab],
+    [openFiles, moveOpenFile, sessionTabItems, moveTab],
   );
 
   // Close a specific list of tab keys with the unified invariant:
   // - Close matching singleton tabs (diff, notes)
   // - Close matching session tabs (unless streaming)
-  // - Close matching browser tabs
   // - Close matching clean files; prompt on the first dirty file
   const closeKeys = useCallback(
     (keysToClose: string[]) => {
@@ -527,11 +438,6 @@ function useChatTabHandlers({
       for (const item of sessionTabItems) {
         if (keysSet.has(item.key) && !item.streaming) {
           closeTab(item.tab.engine, item.tab.sessionId, item.tab.workspacePath);
-        }
-      }
-      for (const tab of browserTabs) {
-        if (keysSet.has(BROWSER_TAB_PREFIX + tab.id)) {
-          closeBrowserTab(tab.id);
         }
       }
       const matchingFiles = openFiles.filter((path) => keysSet.has(FILE_TAB_PREFIX + path));
@@ -545,8 +451,6 @@ function useChatTabHandlers({
       closeDiff,
       sessionTabItems,
       closeTab,
-      browserTabs,
-      closeBrowserTab,
       openFiles,
       dirtyPaths,
       closeFile,

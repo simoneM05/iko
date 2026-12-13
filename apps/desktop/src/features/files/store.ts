@@ -1,6 +1,5 @@
 import type { FileLineRange } from "./text-reference";
 import { create } from "zustand";
-import { useBrowserStore } from "@/features/browser/store";
 import { useGitStore } from "@/features/git/store";
 import { useChatStore } from "@/features/chat/store";
 import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
@@ -257,13 +256,12 @@ interface FilesStore {
   closeSearch: () => void;
 }
 
-/** 文件抢到中心前，非文件面（差异/浏览器/版本
- *  更新说明）让位。页签条的选择器（use-chat-tabs）会完整清场，但文件树、
+/** 文件抢到中心前，非文件面（差异/版本更新说明）
+ *  让位。页签条的选择器（use-chat-tabs）会完整清场，但文件树、
  *  搜索直接调 openFile 时同样得切过去——否则编辑器页签亮了，画面还
  *  停在上一个面。 */
 function dismissNonFileSurfaces() {
   useGitStore.getState().closeDiff();
-  useBrowserStore.getState().deactivate();
   useReleaseNotesTabStore.getState().deactivate();
 }
 

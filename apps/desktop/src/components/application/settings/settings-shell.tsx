@@ -25,7 +25,6 @@ import { WindowControls } from "@/components/application/window-controls";
 import { needsWindowControls, useTitlebarStyle } from "@/features/settings/titlebar";
 import { IS_MAC } from "@/lib/platform";
 import { cx } from "@/utils/cx";
-import { useBrowserOcclusion } from "@/features/browser/occlusion";
 import {
   matchSettingsSearch,
   type SettingsSearchEntry,
@@ -857,9 +856,6 @@ export function SettingsShell({
   const trafficLightInset = IS_MAC || customControls;
   const { t, i18n } = useTranslation();
   const firstKey = groups[0]?.items[0]?.key ?? "general";
-  // The page renders above any surface, including the native browser
-  // webview — which must hide for HTML to paint over it.
-  useBrowserOcclusion(true);
   /** Page selected on mount (the ?page= deep link), General otherwise. */
   const openPage = defaultPage ?? firstKey;
   const [page, setPage] = useState<string>(openPage);

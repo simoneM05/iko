@@ -6,7 +6,6 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { AppStatusBar } from "@/components/application/app-status-bar/app-status-bar";
 import { isWeb } from "@/lib/platform";
 import { useTitlebarStyle } from "@/features/settings/titlebar";
-import { useBetaFeature } from "@/features/settings/beta-features";
 import PanelLeftOpen from "lucide-react/dist/esm/icons/panel-left-open";
 import { TerminalDock } from "@/features/terminal/TerminalDock";
 import { useTerminalStore } from "@/features/terminal/store";
@@ -139,8 +138,6 @@ export default function ChatPage() {
     threadRetrying,
     openFiles,
     activeFilePath,
-    browserTabs,
-    activeBrowserId,
     notesOpen,
     notesActive,
     diffView,
@@ -166,7 +163,6 @@ export default function ChatPage() {
     handleSetWorkspacePinned,
     handleNewSession,
     handleNewSessionInWorkspace,
-    handleNewBrowser,
     handleReorderWorkspaces,
     handleDropWorkspaceToSection,
     handleCreateGroup,
@@ -180,9 +176,6 @@ export default function ChatPage() {
     composerInputRef,
     setDialog,
   });
-
-  // 内测功能（设置 → 其他 → 内测功能，默认关闭）：入口按开关显示/隐藏。
-  const betaNewBrowser = useBetaFeature("newBrowser");
 
   // ⌘W: close the tab in view, same path as the tab strip's × (a dirty file
   // still routes through the save-confirm dialog — unsaved edits are never
@@ -238,7 +231,6 @@ export default function ChatPage() {
         archivedRepos={archivedRepos}
         onNewSessionInWorkspace={handleNewSessionInWorkspace}
         onNewSession={handleNewSession}
-        onNewBrowser={!isWeb && betaNewBrowser ? handleNewBrowser : undefined}
         onReorderWorkspaces={handleReorderWorkspaces}
         onDropWorkspaceToSection={handleDropWorkspaceToSection}
         onCreateGroup={handleCreateGroup}
@@ -258,7 +250,6 @@ export default function ChatPage() {
           closeLabel={t("common.close")}
           onReorder={handleTabReorder}
           onNew={handleNewSession}
-          onNewBrowser={!isWeb && betaNewBrowser ? handleNewBrowser : undefined}
           trafficLightInset={sidebarCollapsed && !isWeb}
           leading={
             sidebarCollapsed ? (
@@ -310,8 +301,6 @@ export default function ChatPage() {
             startNewChat={startNewChat}
             openFiles={openFiles}
             activeFilePath={activeFilePath}
-            browserTabs={browserTabs}
-            activeBrowserId={activeBrowserId}
             notesOpen={notesOpen}
             notesActive={notesActive}
             diffView={diffView}

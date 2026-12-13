@@ -217,10 +217,6 @@ pub struct AppSettings {
     /// listed, drawn faded; Some(true) = hidden from the tree.
     #[serde(default)]
     pub file_tree_hide_ignored: Option<bool>,
-    /// Beta entry points (设置 → 其他 → 内测功能): feature id -> enabled.
-    /// Empty/missing = the entry stays hidden; every id is off by default.
-    #[serde(default)]
-    pub beta_features: HashMap<String, bool>,
     /// MCP 条目的启动方式（mcp/launch.rs）：键 = 条目 id（项目作用域再加
     /// `<工作区>|` 前缀），值 = `"onDemand"`。缺省即随会话启动。
     #[serde(default)]
@@ -473,7 +469,6 @@ impl Default for AppSettings {
             notify_when_unfocused_only: None,
             chat_wide_layout: None,
             file_tree_hide_ignored: None,
-            beta_features: HashMap::new(),
             mcp_launch_modes: HashMap::new(),
             terminal_shell_path: None,
             dsh_host: None,
@@ -1021,6 +1016,9 @@ fn persist_settings_to(
     // relay's own address and key above stay — only the on/off position is
     // session state.
     settings.bin_overrides.remove("webRelayOn");
+    // The 内测功能 page is gone: an old `betaFeatures` map would otherwise
+    // land in the extras map and round-trip forever.
+    settings.bin_overrides.remove("betaFeatures");
     // Reject only the offending bin-override fields: the rest of the settings
     // still persist, and the warning names what was dropped.
     let mut rejected = Vec::new();

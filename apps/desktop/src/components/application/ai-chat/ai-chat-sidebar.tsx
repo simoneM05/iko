@@ -51,7 +51,6 @@ export const AiChatSidebar = memo(function AiChatSidebar({
   onThreadSelect,
   onNewSessionInWorkspace,
   onNewSession,
-  onNewBrowser,
   onReorderWorkspaces,
   onThreadAction,
   onCopyThreadId,
@@ -108,8 +107,6 @@ export const AiChatSidebar = memo(function AiChatSidebar({
   onCreateGroup?: (name: string) => string | null;
   /** 新建会话 nav entry: start a new chat in the current workspace. */
   onNewSession?: () => void;
-  /** 新建浏览器 nav entry (desktop only): open a browser tab. */
-  onNewBrowser?: () => void;
   onOpenSettings?: () => void;
   onClose?: () => void;
   flat?: boolean;
@@ -183,7 +180,6 @@ export const AiChatSidebar = memo(function AiChatSidebar({
         >
           <SidebarPrimaryNav
             onNewSession={onNewSession}
-            onNewBrowser={onNewBrowser}
           />
 
           <SessionEngineFilterContext.Provider value={engineFilter}>

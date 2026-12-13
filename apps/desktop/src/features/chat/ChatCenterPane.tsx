@@ -1,7 +1,5 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { CenteredSpinner } from "@/components/base/empty-state";
-import { BrowserPane, useBrowserNavSync } from "@/features/browser/BrowserPane";
-import type { BrowserTab } from "@/features/browser/store";
 import { DiffView } from "@/features/git/DiffView";
 import type { DiffTarget } from "@/features/git/store";
 import type { EngineInfo, GitStatus, Workspace } from "@/lib/ipc";
@@ -45,36 +43,24 @@ function SurfaceItem({ active, children }: { active: boolean; children: ReactNod
  * surfaces. */
 function centerSurfaces(input: {
   activeFilePath: string | null;
-  activeBrowserId: string | null;
   notesActive: boolean;
   diffOpen: boolean;
 }): {
   chat: boolean;
   editor: boolean;
-  browser: boolean;
   notes: boolean;
 } {
   if (input.diffOpen) {
     return {
       chat: false,
       editor: false,
-      browser: false,
       notes: false,
     };
   }
-  const browserInView = input.activeBrowserId !== null;
   const notesInView = input.notesActive;
   return {
-    chat: !(
-      input.activeFilePath ||
-      browserInView ||
-      notesInView
-    ),
-    editor:
-      input.activeFilePath !== null &&
-      !browserInView &&
-      !notesInView,
-    browser: browserInView && !notesInView,
+    chat: !(input.activeFilePath || notesInView),
+    editor: input.activeFilePath !== null && !notesInView,
     notes: notesInView,
   };
 }
@@ -88,8 +74,6 @@ export function ChatCenterPane({
   startNewChat,
   openFiles,
   activeFilePath,
-  browserTabs,
-  activeBrowserId,
   notesOpen,
   notesActive,
   diffView,
@@ -101,10 +85,6 @@ export function ChatCenterPane({
   startNewChat: (workspacePath: string) => void;
   openFiles: string[];
   activeFilePath: string | null;
-  /** Open browser tabs and the one in view (mutually exclusive with
-   *  activeFilePath; use-chat-tabs enforces it). */
-  browserTabs: BrowserTab[];
-  activeBrowserId: string | null;
   /** 版本更新说明中心页签：是否打开 / 是否在视。 */
   notesOpen: boolean;
   notesActive: boolean;
@@ -112,11 +92,8 @@ export function ChatCenterPane({
   diffStatus: GitStatus | undefined;
   closeDiff: () => void;
 }) {
-  // 原生 nav/title events → store, mounted once while this pane lives.
-  useBrowserNavSync();
   const surfaces = centerSurfaces({
     activeFilePath,
-    activeBrowserId,
     notesActive,
     diffOpen: diffView !== null,
   });
@@ -142,18 +119,6 @@ export function ChatCenterPane({
               </SurfaceItem>
             ))}
           </Suspense>
-        </Surface>
-      )}
-
-      {/* Browser tabs: one pane per tab, each owning a native child webview
-          painted over its placeholder rect (see BrowserPane). */}
-      {browserTabs.length > 0 && (
-        <Surface visible={surfaces.browser}>
-          {browserTabs.map((tab) => (
-            <SurfaceItem key={tab.id} active={tab.id === activeBrowserId}>
-              <BrowserPane tab={tab} active={surfaces.browser && tab.id === activeBrowserId} />
-            </SurfaceItem>
-          ))}
         </Surface>
       )}
 

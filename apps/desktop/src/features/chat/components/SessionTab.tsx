@@ -11,7 +11,7 @@ export interface SessionTabItem {
   label: string;
   streaming: boolean;
   /** 会话页签的会话身份：向下拖出页签条分屏时用它作为拖拽载荷。
-   *  非会话页签（文件/浏览器/插件/差异）没有这个字段。 */
+   *  非会话页签（文件/插件/差异）没有这个字段。 */
   session?: ActiveSession;
   /** Provider backoff on the running turn — keep the dot but stop its pulse. */
   retrying?: boolean;

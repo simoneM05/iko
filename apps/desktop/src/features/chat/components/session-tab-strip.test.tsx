@@ -51,7 +51,6 @@ async function render(extra: Partial<Parameters<typeof SessionTabStrip>[0]> = {}
         onClose={() => {}}
         closeLabel="close"
         onNew={() => {}}
-        onNewBrowser={() => {}}
         {...extra}
       />,
     );
@@ -65,37 +64,7 @@ function scrollContainer(): HTMLElement {
   return el;
 }
 
-it("opens the 新建会话/新建浏览器 menu on blank-area right-click", async () => {
-  await render();
-
-  await act(async () => {
-    scrollContainer().dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, clientX: 300, clientY: 12 }),
-    );
-  });
-
-  expect(menuItems()).toEqual(["chat.newSession", "chat.newBrowser"]);
-});
-
-it("blank-area menu entries invoke onNew / onNewBrowser", async () => {
-  const onNew = vi.fn();
-  const onNewBrowser = vi.fn();
-  await render({ onNew, onNewBrowser });
-
-  await act(async () => {
-    scrollContainer().dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, clientX: 300, clientY: 12 }),
-    );
-  });
-  const items = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  await act(async () => items[1].click());
-
-  expect(onNewBrowser).toHaveBeenCalledOnce();
-  expect(onNew).not.toHaveBeenCalled();
-  expect(menuItems()).toEqual([]);
-});
-
-it("keeps tab right-click on the tab menu, not the new-tab menu", async () => {
+it("keeps tab right-click on the tab menu, without any new-tab menu", async () => {
   await render({ onCloseAll: () => {} });
   const tab = node.querySelector<HTMLElement>('[data-tab-key="b"]');
   if (!tab) throw new Error("tab not found");
@@ -110,8 +79,8 @@ it("keeps tab right-click on the tab menu, not the new-tab menu", async () => {
   expect(menuItems()).not.toContain("chat.newBrowser");
 });
 
-it("offers no menu when onNewBrowser is omitted", async () => {
-  await render({ onNewBrowser: undefined });
+it("offers no menu on blank-area right-click", async () => {
+  await render();
 
   await act(async () => {
     scrollContainer().dispatchEvent(

@@ -660,9 +660,6 @@ export interface AppSettings {
   /** File tree entries Git ignores (设置 → 通用 → 行为): absent/false = listed
    *  and drawn faded, true = hidden from the tree. */
   fileTreeHideIgnored?: boolean | null;
-  /** Beta entry points (设置 → 其他 → 内测功能): feature id -> enabled.
-   *  Missing/false = the entry stays hidden (default off). */
-  betaFeatures?: Record<string, boolean> | null;
   /** Terminal shell override; null/empty = auto-detect. */
   terminalShellPath: string | null;
   /** DSH host address (default "127.0.0.1"). */

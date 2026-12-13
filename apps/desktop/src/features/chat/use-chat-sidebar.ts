@@ -2,7 +2,6 @@ import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "@/components/application/ai-chat/ai-chat-composer";
-import { useBrowserStore } from "@/features/browser/store";
 import { useFilesStore } from "@/features/files/store";
 import type { AiChatRepo, AiChatRepoSection, ThreadAction } from "@/components/application/ai-chat/ai-chat-sidebar";
 import { ARCHIVED_SECTION_ID } from "@/components/application/ai-chat/use-sidebar-state";
@@ -434,7 +433,7 @@ export function useChatSidebar({
     if (!targetPath) return;
     // Surfaces clear only once the chat opens; cancelling the engine dialog keeps them.
     startNewChat(targetPath, undefined, dismissCenterSurfaces);
-    // 中心面可能刚从别处（插件中心/浏览器）切回来，那时直接 focus() 会被
+    // 中心面可能刚从别处（插件中心等）切回来，那时直接 focus() 会被
     // 浏览器忽略（隐藏元素），交给等可见的助手。
     focusComposerWhenVisible(composerInputRef);
     collapseSidebarOnMobile();
@@ -452,15 +451,6 @@ export function useChatSidebar({
     },
     [workspaces, startNewChat, collapseSidebarOnMobile, composerInputRef],
   );
-  // Sidebar 新建浏览器 nav entry: open a fresh browser tab in the center
-  // strip. Other center surfaces step aside (same mutual exclusion as
-  // handleTabSelect) — otherwise an active workbench keeps the
-  // center in place while the strip already highlights the new tab.
-  const handleNewBrowser = useCallback(() => {
-    dismissCenterSurfaces();
-    useBrowserStore.getState().openTab();
-    collapseSidebarOnMobile();
-  }, [collapseSidebarOnMobile]);
   const handleReorderWorkspaces = useCallback(
     (orderedIds: string[]) => void reorderWorkspaces(orderedIds),
     [reorderWorkspaces],
@@ -514,7 +504,6 @@ export function useChatSidebar({
     handleSetWorkspacePinned,
     handleNewSession,
     handleNewSessionInWorkspace,
-    handleNewBrowser,
     handleReorderWorkspaces,
     handleDropWorkspaceToSection,
     handleCreateGroup,

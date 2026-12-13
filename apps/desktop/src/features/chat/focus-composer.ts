@@ -25,7 +25,7 @@ function fieldHasFocus(): boolean {
  * 切回聊天中心面后聚焦输入框。
  *
  * 为什么不能直接 `focus()`：中心面用 `invisible`（visibility:hidden）做切换
- * （见 ChatCenterPane 的 Surface），从插件中心/浏览器/文件切回聊天的**这一帧**
+ * （见 ChatCenterPane 的 Surface），从插件中心/文件切回聊天的**这一帧**
  * 输入框还在隐藏面里——浏览器对隐藏元素会静默忽略 focus()，用户表现为
  * 「跳过去了但要自己点一下才有光标」。
  *

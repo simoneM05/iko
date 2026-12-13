@@ -35,14 +35,14 @@ afterEach(async () => {
 describe("SidebarPrimaryNav", () => {
   it("shows only the real entries, without the automation placeholder", () => {
     act(() => {
-      root.render(<SidebarPrimaryNav onNewSession={() => {}} onNewBrowser={() => {}} />);
+      root.render(<SidebarPrimaryNav onNewSession={() => {}} />);
     });
 
     const labels = [...container.querySelectorAll("button")].map((button) =>
       button.getAttribute("aria-label"),
     );
     expect(labels).toContain("新建会话");
-    expect(labels).toContain("新建浏览器");
+    expect(labels).not.toContain("新建浏览器");
     expect(labels).not.toContain("任务工作台");
     expect(container.textContent).not.toContain("自动化");
     expect(container.textContent).not.toContain("即将开放");

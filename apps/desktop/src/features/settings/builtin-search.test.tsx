@@ -48,7 +48,6 @@ vi.mock("@thock/ipc/transport", async (importOriginal) => ({
 import i18n from "@/lib/i18n";
 import { BotsPane } from "./agents-prompts/BotsPane";
 import { PromptsPane } from "./agents-prompts/PromptsPane";
-import { BetaFeaturesSection } from "./BetaFeaturesSection";
 import { builtinSearchEntries } from "./builtin-search";
 import { CliConfigBody } from "./CliConfigBody";
 import { GeneralSection } from "./GeneralSection";
@@ -138,7 +137,6 @@ const PAGES: PageSpec[] = [
   { page: "pet", render: () => <PetSection /> },
   { page: "proxy", render: () => <ProxySection /> },
   { page: "shortcuts", render: () => <ShortcutsSection /> },
-  { page: "betaFeatures", render: () => <BetaFeaturesSection /> },
   { page: "diagnostics", render: () => <PerformanceDiagnosticsSection /> },
   { page: "agents", render: () => <BotsPane /> },
   { page: "prompts", render: () => <PromptsPane /> },

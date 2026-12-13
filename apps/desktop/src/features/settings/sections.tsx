@@ -8,7 +8,6 @@ import FolderSymlink from "lucide-react/dist/esm/icons/folder-symlink";
 import Archive from "lucide-react/dist/esm/icons/archive";
 import Info from "lucide-react/dist/esm/icons/info";
 import Activity from "lucide-react/dist/esm/icons/activity";
-import FlaskConical from "lucide-react/dist/esm/icons/flask-conical";
 import Bot from "lucide-react/dist/esm/icons/bot";
 import FileText from "lucide-react/dist/esm/icons/file-text";
 import Smartphone from "lucide-react/dist/esm/icons/smartphone";
@@ -33,7 +32,6 @@ import { PromptsPane } from "./agents-prompts/PromptsPane";
 import { CliConfigSection } from "./CliConfigSection";
 import { AboutSection } from "./AboutSection";
 import { PerformanceDiagnosticsSection } from "./PerformanceDiagnostics";
-import { BetaFeaturesSection } from "./BetaFeaturesSection";
 import { WebAccessSection } from "./WebAccessSection";
 import { ShortcutsSection } from "@/features/shortcuts/ShortcutsSection";
 import { ENGINE_IDS, type EngineId } from "./providers";
@@ -226,15 +224,6 @@ settingsRegistry.register({
   group: "misc",
   order: 3,
   component: PerformanceDiagnosticsSection,
-});
-settingsRegistry.register({
-  id: "betaFeatures",
-  key: "betaFeatures",
-  label: () => i18n.t("settings.betaFeatures"),
-  icon: FlaskConical,
-  group: "misc",
-  order: 0,
-  component: BetaFeaturesSection,
 });
 ENGINE_IDS.forEach((engine, index) => {
   settingsRegistry.register({

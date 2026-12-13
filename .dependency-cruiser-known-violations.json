@@ -257,23 +257,6 @@
   {
     "type": "dependency",
     "from": "apps/desktop/src/features/files/store.ts",
-    "to": "apps/desktop/src/features/browser/store.ts",
-    "unresolvedTo": "@/features/browser/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-files"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/files/store.ts",
     "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",
     "dependencyTypes": [
@@ -657,23 +640,6 @@
     "rule": {
       "severity": "error",
       "name": "layer-ui"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/chat/center-surfaces.ts",
-    "to": "apps/desktop/src/features/browser/store.ts",
-    "unresolvedTo": "@/features/browser/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-workbench"
     }
   },
   {

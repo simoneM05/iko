@@ -2,7 +2,7 @@ import { act, useMemo, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useBrowserStore } from "@/features/browser/store";
+import { useFilesStore } from "@/features/files/store";
 import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import i18n from "@/lib/i18n";
 import type { Message, SessionMeta, Workspace } from "@/lib/ipc";
@@ -107,7 +107,7 @@ describe("sidebar active monitor", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
-    useBrowserStore.setState({ tabs: [], activeId: null });
+    useFilesStore.setState({ activeFilePath: null });
     useReleaseNotesTabStore.getState().close();
     useSplitStore.getState().resetLayout();
     vi.restoreAllMocks();
@@ -261,10 +261,7 @@ describe("sidebar active monitor", () => {
 
   it("dismisses other center surfaces and opens a session whose tab was closed", async () => {
     showPendingSessions();
-    useBrowserStore.setState({
-      tabs: [{ id: "browser", url: "https://example.com", title: "Browser" }],
-      activeId: "browser",
-    });
+    useFilesStore.setState({ activeFilePath: "/ws/a/x.ts" });
     useReleaseNotesTabStore.getState().openTab();
     const dismiss = vi.spyOn(centerSurfaces, "dismissCenterSurfaces");
     await render();
@@ -272,7 +269,7 @@ describe("sidebar active monitor", () => {
     await act(async () => row("Check API").click());
 
     expect(dismiss).toHaveBeenCalledTimes(1);
-    expect(useBrowserStore.getState()).toMatchObject({ activeId: null, tabs: [{ id: "browser" }] });
+    expect(useFilesStore.getState().activeFilePath).toBeNull();
     expect(useReleaseNotesTabStore.getState()).toMatchObject({ open: true, active: false });
     expect(useChatStore.getState().active).toMatchObject({ sessionId: "review", workspacePath: review.workspacePath });
     expect(useChatStore.getState().openTabs).toContain(useChatStore.getState().active);

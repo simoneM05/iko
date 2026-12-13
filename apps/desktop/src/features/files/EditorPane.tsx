@@ -428,7 +428,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   }, [closeEditorSearch, onViewModeChange]);
 
   // 刷新走 §4.1 转圈 → 对号：iframe 重挂载没有可等待的完成事件，对号 = 重新
-  // 加载指令已下发（与内置浏览器的刷新语义一致）。
+  // 加载指令已下发。
   const reloadPreview = useActionFeedback({ spin: true });
   const handleReloadPreview = () => {
     void reloadPreview.start(() => {

@@ -32,7 +32,6 @@ vi.mock("@thock/ipc/events", () => ({
   listenSessionsChanged: vi.fn(async () => () => {}),
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("@/features/browser/BrowserPane", () => ({ useBrowserNavSync: vi.fn() }));
 vi.mock("@/features/git/DiffView", () => ({ DiffView: () => null }));
 vi.mock("@/features/update/ReleaseNotesPane", () => ({ ReleaseNotesPane: () => null }));
 vi.mock("@/features/mcp/McpCommandPanel", () => ({ McpCommandPanel: () => null }));
@@ -123,7 +122,7 @@ describe("SessionTimeline keep-alive across tab switches", () => {
       <ChatCenterPane
         active={useChatStore.getState().active} engines={[]} workspaces={[]}
         startNewChat={vi.fn()}
-        openFiles={[]} activeFilePath={null} browserTabs={[]} activeBrowserId={null}
+        openFiles={[]} activeFilePath={null}
         notesOpen notesActive={!chatVisible}
         diffView={null} diffStatus={undefined} closeDiff={vi.fn()}
       />,

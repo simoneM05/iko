@@ -2,7 +2,6 @@
 
 import { type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import Globe from "lucide-react/dist/esm/icons/globe";
 import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
 import PanelLeft from "lucide-react/dist/esm/icons/panel-left";
 import ScanSearch from "lucide-react/dist/esm/icons/scan-search";
@@ -130,18 +129,13 @@ export function SidebarBrandRow({ onOpenSearch }: { onOpenSearch?: () => void })
 
 export function SidebarPrimaryNav({
   onNewSession,
-  onNewBrowser,
 }: {
   onNewSession?: () => void;
-  onNewBrowser?: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <nav className="flex w-full shrink-0 flex-col gap-1">
       <NavItem icon={MessageSquarePlus} label={t("chat.newSession")} onClick={onNewSession} />
-      {onNewBrowser && (
-        <NavItem icon={Globe} label={t("chat.newBrowser")} onClick={onNewBrowser} />
-      )}
     </nav>
   );
 }

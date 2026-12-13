@@ -2,7 +2,6 @@ pub mod agent_catalog;
 pub mod app_info;
 pub mod app_menu;
 pub mod bots;
-pub mod browser;
 pub mod cc_switch;
 pub mod cli_lifecycle;
 pub mod clipboard;
@@ -353,16 +352,6 @@ pub fn run() {
             provider_files::official_config_write,
             config::reorder_providers,
             config::set_engine_enabled,
-            // in-app browser tabs (child webviews)
-            browser::browser_create,
-            browser::browser_close,
-            browser::browser_navigate,
-            browser::browser_set_bounds,
-            browser::browser_set_visible,
-            browser::browser_go_back,
-            browser::browser_go_forward,
-            browser::browser_reload,
-            browser::browser_current_url,
             // cc-switch interop
             cc_switch::check_cc_switch,
             cc_switch::dismiss_cc_switch,

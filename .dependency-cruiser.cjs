@@ -22,7 +22,6 @@ const PACKAGES = [
     (p) => [`^packages/${p}/`, p],
   ),
   // spostamenti di file previsti (mosse senza riscrittura)
-  [`^${A}features/browser/occlusion\\.ts$`, "ui"],
   [`^${A}components/application/settings/(settings-rows|local-only-notice)\\.tsx$`, "ui"],
   [`^${A}components/application/ai-chat/(workspace-sortable-list|create-root-cache-store)\\.tsx?$`, "ui"],
   [`^${A}features/files/MarkdownPreview\\.tsx$`, "ui"],
@@ -31,7 +30,7 @@ const PACKAGES = [
   [`^${A}hooks/(use-tauri-event|use-remote-control|use-copied|use-throttled|throttled-text)\\.ts$`, "ipc"],
   [`^${A}features/chat/center-surfaces\\.ts$`, "workbench"],
   [`^${A}features/update/notes-tab\\.ts$`, "workbench"],
-  [`^${A}features/settings/(titlebar|beta-features|font|interface-typography)\\.ts$`, "workbench"],
+  [`^${A}features/settings/(titlebar|font|interface-typography)\\.ts$`, "workbench"],
   [`^${A}features/shortcuts/(runtime|store|shortcuts|actions)\\.ts$`, "workbench"],
   // temi: dati JSON + applicatore
   [`^${A}themes/`, "themes"],
@@ -47,7 +46,6 @@ const PACKAGES = [
   [`^${A}components/application/window-controls\\.tsx$`, "ui"],
   [`^${A}(lib|version)/`, "ipc"],
   [`^${A}features/files/`, "files"],
-  [`^${A}features/browser/`, "browser"],
   [`^${A}features/(git|worktree)/`, "git"],
   [`^${A}features/(terminal|launch-script|open-app)/`, "terminal"],
   [`^${A}features/(bots|skills|prompts)/`, "agents"],

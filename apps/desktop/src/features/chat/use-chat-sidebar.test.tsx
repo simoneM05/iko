@@ -5,7 +5,6 @@ import i18n from "@/lib/i18n";
 import { copyText } from "@/lib/clipboard";
 import type { AiChatRepo } from "@/components/application/ai-chat/ai-chat-sidebar";
 import { ipc, type SessionMeta, type Workspace } from "@/lib/ipc";
-import { useBrowserStore } from "@/features/browser/store";
 import { useFilesStore } from "@/features/files/store";
 import { useGitStore } from "@/features/git/store";
 import { useChatStore } from "./store";
@@ -331,7 +330,7 @@ describe("useChatSidebar repo mapping", () => {
 });
 
 /**
- * 中心面互斥：会话入口必须把中心区从其他面（插件中心页、插件页签、浏览器、
+ * 中心面互斥：会话入口必须把中心区从其他面（插件中心页、插件页签、
  * 文件、差异）切回对话，否则会话新建/选中了，画面却停在原处。
  */
 describe("会话入口切回对话中心面", () => {
@@ -343,10 +342,6 @@ describe("会话入口切回对话中心面", () => {
       openTabs: [],
       active: null,
       unseen: {},
-    });
-    useBrowserStore.setState({
-      tabs: [{ id: "b1", url: "https://example.com", title: "example" }],
-      activeId: "b1",
     });
     useFilesStore.setState({ activeFilePath: "/ws/a/x.ts" });
     useGitStore.setState({
@@ -365,13 +360,11 @@ describe("会话入口切回对话中心面", () => {
       root.unmount();
     });
     container.remove();
-    useBrowserStore.setState({ tabs: [], activeId: null });
     useFilesStore.setState({ activeFilePath: null });
     useGitStore.setState({ diffView: null });
   });
 
   function expectOnlyChatLeft() {
-    expect(useBrowserStore.getState().activeId).toBeNull();
     expect(useFilesStore.getState().activeFilePath).toBeNull();
     expect(useGitStore.getState().diffView).toBeNull();
   }
@@ -401,15 +394,6 @@ describe("会话入口切回对话中心面", () => {
       sidebar.handleThreadSelect("new:codex:/ws/a");
     });
     expectOnlyChatLeft();
-  });
-
-  it("新建浏览器页签时其他中心面让位（页签高亮与画面一致）", async () => {
-    await act(async () => {
-      sidebar.handleNewBrowser();
-    });
-    expect(useFilesStore.getState().activeFilePath).toBeNull();
-    expect(useGitStore.getState().diffView).toBeNull();
-    expect(useBrowserStore.getState().activeId).not.toBeNull();
   });
 });
 

@@ -11,11 +11,7 @@ const mocks = vi.hoisted(() => ({
   gitRepositorySummaries: vi.fn(),
   gitFileColors: vi.fn(),
 }));
-const browserMock = vi.hoisted(() => ({ deactivate: vi.fn() }));
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
-vi.mock("@/features/browser/store", () => ({
-  useBrowserStore: { getState: () => browserMock },
-}));
 import { useChatStore, type SessionState } from "@/features/chat/store";
 import { useGitStore } from "@/features/git/store";
 import { fileTreeWorkspaceKey, useFilesStore } from "./store";
@@ -390,7 +386,7 @@ describe("file tree listings of one directory", () => {
   });
 });
 
-/** 文件抢到中心时，其余中心面（插件中心/插件页/工作台/差异/浏览器）要让位，
+/** 文件抢到中心时，其余中心面（插件中心/插件页/差异/版本更新说明）要让位，
  *  否则编辑器页签亮了，画面还停在原来那一面。 */
 describe("文件打开时的中心面互斥", () => {
   beforeEach(() => {
@@ -420,7 +416,6 @@ describe("文件打开时的中心面互斥", () => {
 
   function expectOnlyFileLeft() {
     expect(useGitStore.getState().diffView).toBeNull();
-    expect(browserMock.deactivate).toHaveBeenCalled();
   }
 
   it("openFile（文件树/搜索）让其他中心面靠边", async () => {

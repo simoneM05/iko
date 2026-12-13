@@ -1,8 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BROWSER_TAB_PREFIX, useBrowserStore } from "@/features/browser/store";
-import { useBetaFeaturesStore } from "@/features/settings/beta-features";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import i18n from "@/lib/i18n";
 import { useChatStore } from "./store";
@@ -10,8 +8,7 @@ import { useChatTabs, type UseChatTabsResult } from "./use-chat-tabs";
 import type { SessionTabItem } from "./components/SessionTab";
 
 /**
- * 内测入口（设置 → 其他 → 内测功能）的展示 gate：关闭时浏览器
- * 页签与中心面整体隐藏；开启（或中途切换）时立即出现。
+ * 中心页签条：版本更新说明页签与批量关闭处理。
  */
 
 // React 18's act() requires this flag to be set by the test environment.
@@ -21,14 +18,10 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const BROWSER_TAB = { id: "b1", url: "https://example.com", title: "Example" };
-
 function Probe() {
   const {
     tabItems,
     activeTabKey,
-    browserTabs,
-    activeBrowserId,
     notesOpen,
     notesActive,
   } = useChatTabs({ setDialog: () => {} });
@@ -42,8 +35,6 @@ function Probe() {
       <span data-testid="keys">{tabItems.map((item) => item.key).join(",")}</span>
       <span data-testid="labels">{tabItems.map((item) => item.label).join("|")}</span>
       <span data-testid="active">{activeTabKey ?? ""}</span>
-      <span data-testid="browser-count">{String(browserTabs.length)}</span>
-      <span data-testid="browser-active">{activeBrowserId ?? ""}</span>
       <span data-testid="notes-open">{String(notesOpen)}</span>
       <span data-testid="notes-active">{String(notesActive)}</span>
       <span data-testid="notes-unread">{notesUnread}</span>
@@ -66,9 +57,7 @@ beforeEach(() => {
     unseen: {},
     streamingByKey: {},
   });
-  useBrowserStore.setState({ tabs: [BROWSER_TAB], activeId: BROWSER_TAB.id });
   useReleaseNotesTabStore.setState({ open: false, active: false, unreadVersion: undefined });
-  useBetaFeaturesStore.setState({ features: {} });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -77,7 +66,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  useBrowserStore.setState({ tabs: [], activeId: null });
   useReleaseNotesTabStore.setState({ open: false, active: false });
 });
 
@@ -85,35 +73,11 @@ function render() {
   act(() => root.render(<Probe />));
 }
 
-describe("useChatTabs beta entry gate", () => {
-  it("hides browser tabs while the beta entry is off", () => {
+describe("useChatTabs release-notes tab", () => {
+  it("shows no tab when nothing is open", () => {
     render();
     expect(text("keys")).toBe("");
-    expect(text("browser-count")).toBe("0");
-    expect(text("browser-active")).toBe("");
     expect(text("active")).toBe("");
-  });
-
-  it("shows the browser tab once its switch is on", () => {
-    useBetaFeaturesStore.setState({ features: { newBrowser: true } });
-    render();
-    expect(text("keys")).toBe(`${BROWSER_TAB_PREFIX}b1`);
-    expect(text("browser-count")).toBe("1");
-    expect(text("browser-active")).toBe("b1");
-    expect(text("active")).toBe(`${BROWSER_TAB_PREFIX}b1`);
-  });
-
-  it("reacts to a flag flip without remounting", () => {
-    render();
-    expect(text("keys")).toBe("");
-    act(() => {
-      useBetaFeaturesStore.setState({ features: { newBrowser: true } });
-    });
-    expect(text("keys")).toBe(`${BROWSER_TAB_PREFIX}b1`);
-    act(() => {
-      useBetaFeaturesStore.setState({ features: { newBrowser: false } });
-    });
-    expect(text("keys")).toBe("");
   });
 
   it("shows the auto-opened release-notes tab last and routes the active key to it", () => {
