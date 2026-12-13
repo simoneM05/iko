@@ -1,10 +1,10 @@
 # Contributing to Thock（贡献指南）
 
-Thanks for helping make Thock better. This page covers how a change gets into the repo. For environment setup and a tour of the code, see the README.
+Thanks for helping make Thock better. This page covers how a change gets into the repo. For environment setup, see the README.
 
-感谢你参与 Thock。本文说明一个改动怎样进入仓库；环境搭建和代码结构请看 README。
+感谢你参与 Thock。本文说明一个改动怎样进入仓库；环境搭建请看 README。
 
-- [Development setup](README.md#development) · [本地开发环境](README.zh-CN.md#开发与贡献)
+- [Development setup](README.md#build)
 - Security issues / 安全问题：do not open a public issue, see [SECURITY.md](SECURITY.md) · 不要公开提 Issue，请看 [SECURITY.md](SECURITY.md)
 
 ---
