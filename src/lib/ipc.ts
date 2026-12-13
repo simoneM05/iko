@@ -571,7 +571,15 @@ export interface CliConfig {
 }
 
 export interface AppSettings {
+  /** Modalità: "system" | "light" | "dark". */
   theme: string;
+  /** Tema Thock per lo schema scuro ("classico" = aspetto della base). Assente
+   *  in risposte di backend vecchi: vale "classico" (features/settings/theme.ts). */
+  themeDark?: string;
+  /** Tema Thock per lo schema chiaro. */
+  themeLight?: string;
+  /** Testo delle risposte: "theme" | "sans" | "serif" | "mono". */
+  replyFont?: string;
   /** Windows 标题栏样式："native" | "mac"（仿 mac 自绘标题栏）。仅 Windows 生效，
    *  改动需重启应用；macOS 恒为系统原生红绿灯。 */
   titlebar: string;

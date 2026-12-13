@@ -23,8 +23,20 @@ pub struct WorkspaceGroup {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
+    /// Modalità: "system" | "light" | "dark" (lo schema chiaro/scuro).
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// Tema Thock usato quando lo schema risolto è scuro ("classico" = aspetto
+    /// della base). Id sconosciuti o di un tema chiaro: il frontend ripiega su
+    /// "classico" (src/features/settings/theme.ts).
+    #[serde(default = "default_thock_theme")]
+    pub theme_dark: String,
+    /// Tema Thock usato quando lo schema risolto è chiaro.
+    #[serde(default = "default_thock_theme")]
+    pub theme_light: String,
+    /// Carattere del testo delle risposte: "theme" (del tema) | "sans" | "serif" | "mono".
+    #[serde(default = "default_reply_font")]
+    pub reply_font: String,
     /// Windows 标题栏样式："native"（系统原生）| "mac"（仿 mac 自绘标题栏 +
     /// 三色按钮）。仅 Windows 生效；macOS 固定系统原生红绿灯（Overlay）。
     /// 窗口在启动时按此值创建，改动需重启应用。
@@ -262,6 +274,12 @@ pub struct PetPosition {
 fn default_theme() -> String {
     "system".to_string()
 }
+fn default_thock_theme() -> String {
+    "classico".to_string()
+}
+fn default_reply_font() -> String {
+    "theme".to_string()
+}
 fn default_titlebar() -> String {
     "native".to_string()
 }
@@ -397,6 +415,9 @@ impl Default for AppSettings {
 
         Self {
             theme: default_theme(),
+            theme_dark: default_thock_theme(),
+            theme_light: default_thock_theme(),
+            reply_font: default_reply_font(),
             titlebar: default_titlebar(),
             workspace_groups: Vec::new(),
             workspace_aliases: HashMap::new(),
@@ -1479,6 +1500,32 @@ mod tests {
             "the committed relay address survives the warning"
         );
         assert_eq!(saved.web_relay_key.as_deref(), Some("SAVED_KEY"));
+    }
+
+    /// Temi Thock: un settings.json di prima dei temi (senza i campi nuovi)
+    /// deve caricarsi con Classico per entrambi gli schemi e carattere del
+    /// tema, cioè l'aspetto di prima; i valori scelti fanno andata e ritorno.
+    #[test]
+    fn thock_theme_fields_default_to_classico_and_round_trip() {
+        let defaults = AppSettings::default();
+        assert_eq!(defaults.theme_dark, "classico");
+        assert_eq!(defaults.theme_light, "classico");
+        assert_eq!(defaults.reply_font, "theme");
+
+        let old: AppSettings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(old.theme, "dark");
+        assert_eq!(old.theme_dark, "classico");
+        assert_eq!(old.theme_light, "classico");
+        assert_eq!(old.reply_font, "theme");
+
+        let chosen: AppSettings = serde_json::from_str(
+            r#"{"theme":"system","themeDark":"grafite","themeLight":"carta","replyFont":"serif"}"#,
+        )
+        .unwrap();
+        let encoded = serde_json::to_string(&chosen).unwrap();
+        assert!(encoded.contains("\"themeDark\":\"grafite\""));
+        assert!(encoded.contains("\"themeLight\":\"carta\""));
+        assert!(encoded.contains("\"replyFont\":\"serif\""));
     }
 
     #[test]
