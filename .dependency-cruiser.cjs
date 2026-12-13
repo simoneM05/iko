@@ -32,10 +32,8 @@ const PACKAGES = [
   [`^${A}features/update/notes-tab\\.ts$`, "workbench"],
   [`^${A}features/settings/(titlebar|font|interface-typography)\\.ts$`, "workbench"],
   [`^${A}features/shortcuts/(runtime|store|shortcuts|actions)\\.ts$`, "workbench"],
-  // temi: dati JSON + applicatore
-  [`^${A}themes/`, "themes"],
+  // facciate dei temi (il codice è in packages/themes)
   [`^${A}features/settings/(theme|thock-themes)\\.ts$`, "themes"],
-  [`^${A}styles/thock-mapping\\.css$`, "themes"],
   // pacchetti
   [`^${A}i18n/`, "i18n"],
   [`^${A}(utils|styles|assets|types)/`, "ui"],

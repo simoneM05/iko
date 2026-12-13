@@ -47,6 +47,7 @@
     "@tauri-apps/plugin-notification": "~2.7.0",
     "@thock/i18n": "workspace:*",
     "@thock/ipc": "workspace:*",
+    "@thock/themes": "workspace:*",
     "@uiw/react-codemirror": "^4",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-webgl": "^0.19.0",
