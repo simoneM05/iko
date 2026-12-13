@@ -86,7 +86,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("engine::registry", "engine-host"), ("engine::reader", "engine-host"), ("engine::models", "engine-host"), ("engine", "engine-host"),
     ("paths", "core"), ("mcp_inject", "core"), ("event_sink", "core"), ("proxy", "core"), ("process", "core"),
     ("db", "db"),
-    ("settings", "settings"), ("config", "settings"), ("provider_files", "settings"), ("provider_models", "settings"), ("cc_switch", "settings"),
+    ("settings", "settings"), ("config", "settings"), ("provider_files", "settings"), ("provider_models", "settings"),
     ("history", "history"),
     ("files", "files"), ("clipboard", "files"), ("preview_protocol", "files"), ("open_app", "files"), ("git_ignore", "files"),
     ("git_worktree", "git"), ("git", "git"),
