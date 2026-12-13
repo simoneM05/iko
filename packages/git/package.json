@@ -1,0 +1,40 @@
+{
+  "name": "@thock/git",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Dominio versionamento: stato e diff del repository, pannello delle modifiche, commit, worktree (creazione, eliminazione, PR). Livello 5: dipende da @thock/files (e da ciò che sta sotto).",
+  "exports": {
+    "./features/git/ChangesFileContextMenu": "./src/features/git/ChangesFileContextMenu.tsx",
+    "./features/git/ChangesPanel": "./src/features/git/ChangesPanel.tsx",
+    "./features/git/ChangesPanelHeader": "./src/features/git/ChangesPanelHeader.tsx",
+    "./features/git/CommitFooter": "./src/features/git/CommitFooter.tsx",
+    "./features/git/DiffView": "./src/features/git/DiffView.tsx",
+    "./features/git/GitTreeRow": "./src/features/git/GitTreeRow.tsx",
+    "./features/git/NotRepoState": "./src/features/git/NotRepoState.tsx",
+    "./features/git/StatusErrorState": "./src/features/git/StatusErrorState.tsx",
+    "./features/git/git-tree-colors": "./src/features/git/git-tree-colors.ts",
+    "./features/git/git-tree": "./src/features/git/git-tree.ts",
+    "./features/git/store": "./src/features/git/store.ts",
+    "./features/worktree/DeleteWorktreeDialog": "./src/features/worktree/DeleteWorktreeDialog.tsx",
+    "./features/worktree/WorktreeCreateDialog": "./src/features/worktree/WorktreeCreateDialog.tsx",
+    "./features/worktree/WorktreeCreateFields": "./src/features/worktree/WorktreeCreateFields.tsx",
+    "./features/worktree/WorktreeProgressRow": "./src/features/worktree/WorktreeProgressRow.tsx",
+    "./features/worktree/pr-input": "./src/features/worktree/pr-input.ts",
+    "./features/worktree/store": "./src/features/worktree/store.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-virtual": "^3",
+    "@thock/files": "workspace:*",
+    "@thock/i18n": "workspace:*",
+    "@thock/ipc": "workspace:*",
+    "@thock/ui": "workspace:*",
+    "@thock/workbench": "workspace:*",
+    "i18next": "^24",
+    "lucide-react": "^0.562.0",
+    "react": "^18.3.1",
+    "react-aria-components": "^1.21.1",
+    "react-i18next": "^15",
+    "zustand": "^5"
+  }
+}

@@ -11,7 +11,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-i18next")>(),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("./ChangesPanelHeader", () => ({
+vi.mock("@thock/git/features/git/ChangesPanelHeader", () => ({
   ChangesPanelHeader: ({ error, pending, run, onDismissError }: {
     error?: string;
     pending: Record<string, true>;
@@ -25,7 +25,7 @@ vi.mock("./ChangesPanelHeader", () => ({
     </header>
   ),
 }));
-vi.mock("./CommitFooter", () => ({
+vi.mock("@thock/git/features/git/CommitFooter", () => ({
   CommitFooter: ({ commitMsg, onCommitMsgChange }: { commitMsg: string; onCommitMsgChange: (value: string) => void }) => (
     <footer><textarea value={commitMsg} onChange={(event) => onCommitMsgChange(event.target.value)} /><button onClick={() => onCommitMsgChange("saved draft")}>write draft</button></footer>
   ),

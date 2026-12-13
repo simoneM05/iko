@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/open-app/HeaderOpenActions", () => ({ HeaderOpenActions: () => null }));
 vi.mock("@/features/launch-script/LaunchScriptActions", () => ({ LaunchScriptActions: () => null }));
 vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
-vi.mock("@/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
+vi.mock("@thock/git/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
 
 import "@/lib/i18n";
 import { ChatPanelHeader } from "./ChatPanelHeader";

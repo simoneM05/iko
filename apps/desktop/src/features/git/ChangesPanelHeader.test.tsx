@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   notRepo: {} as Record<string, boolean>,
 }));
 
-vi.mock("./store", () => ({
+vi.mock("@thock/git/features/git/store", () => ({
   useGitStore: {
     getState: () => ({
       refresh: mocks.refresh,

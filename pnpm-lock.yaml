@@ -106,6 +106,9 @@ importers:
       '@thock/files':
         specifier: workspace:*
         version: link:../../packages/files
+      '@thock/git':
+        specifier: workspace:*
+        version: link:../../packages/git
       '@thock/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -311,6 +314,45 @@ importers:
       streamdown:
         specifier: ^2.6.0
         version: 2.6.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      zustand:
+        specifier: ^5
+        version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
+
+  packages/git:
+    dependencies:
+      '@tanstack/react-virtual':
+        specifier: ^3
+        version: 3.14.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@thock/files':
+        specifier: workspace:*
+        version: link:../files
+      '@thock/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@thock/ipc':
+        specifier: workspace:*
+        version: link:../ipc
+      '@thock/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@thock/workbench':
+        specifier: workspace:*
+        version: link:../workbench
+      i18next:
+        specifier: ^24
+        version: 24.2.3(typescript@5.9.3)
+      lucide-react:
+        specifier: ^0.562.0
+        version: 0.562.0(react@18.3.1)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-aria-components:
+        specifier: ^1.21.1
+        version: 1.21.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      react-i18next:
+        specifier: ^15
+        version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
       zustand:
         specifier: ^5
         version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))

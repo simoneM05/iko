@@ -11,7 +11,7 @@ import "./panel-tabs";
 vi.mock("@thock/files/features/files/FilesPanel", () => ({
   FilesPanel: () => <div>files-panel-stub</div>,
 }));
-vi.mock("@/features/git/ChangesPanel", () => ({
+vi.mock("@thock/git/features/git/ChangesPanel", () => ({
   ChangesPanel: ({ visible = true }: { visible?: boolean }) => visible ? <div>changes-panel-stub</div> : null,
 }));
 
