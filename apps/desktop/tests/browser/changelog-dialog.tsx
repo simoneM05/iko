@@ -2,7 +2,8 @@
 // Layout smoke for the version-history dialog (Settings → About → 版本记录):
 // the body must actually scroll (ModalShell's inner Dialog passes the flex
 // height constraint through), the footer pager must stay inside the modal,
-// and paging must reach the oldest entry (v1.0.0). No app, no backend.
+// and paging must reach the oldest entry. The entries are synthetic (the real
+// history starts over at v0.1.0 and is too short to scroll). No app, no backend.
 import React from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
@@ -19,10 +20,16 @@ async function main() {
   // Dynamic imports: localStorage language above must land before the i18n
   // module's top-level side effects run; static imports would hoist.
   await import("../../src/lib/i18n");
-  const [{ ChangelogDialog }, { CHANGELOG_DATA, GITHUB_REPO_URL }] = await Promise.all([
+  const [{ ChangelogDialog }, { GITHUB_REPO_URL }] = await Promise.all([
     import("../../src/features/settings/ChangelogDialog"),
     import("../../src/version/changelog"),
   ]);
+  const notes = Array.from({ length: 40 }, (_, i) => `- **条目 ${i + 1}** 用来撑出滚动的说明行`).join("\n");
+  const CHANGELOG_DATA = Array.from({ length: 6 }, (_, i) => ({
+    version: `0.${6 - i}.0`,
+    date: "2026-12-13",
+    content: { zh: notes, en: notes },
+  }));
 
   createRoot(document.getElementById("fixture")!).render(
     <ChangelogDialog entries={CHANGELOG_DATA} githubUrl={GITHUB_REPO_URL} onClose={() => {}} />,

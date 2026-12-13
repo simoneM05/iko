@@ -80,13 +80,13 @@ describe("announceReleaseAfterUpgrade", () => {
   });
 
   it("does not announce a downgrade and re-baselines it", async () => {
-    localStorage.setItem(LAST_SEEN_VERSION_KEY, CHANGELOG_DATA[0].version);
-    mocks.appVersion = CHANGELOG_DATA[1].version;
+    localStorage.setItem(LAST_SEEN_VERSION_KEY, CURRENT);
+    mocks.appVersion = OLDER;
 
     await announceReleaseAfterUpgrade();
 
     expect(useReleaseNotesTabStore.getState().open).toBe(false);
-    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe(CHANGELOG_DATA[1].version);
+    expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe(OLDER);
   });
 
   it("does not announce a version the local changelog has no entry for", async () => {

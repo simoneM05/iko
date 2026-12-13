@@ -406,6 +406,7 @@ Windows 桌面端在「发送系统通知」下提供「通知提示音」开关
 
 | 版本 | 时间 | 内容 |
 |---|---|---|
+| v1.59 | 2026-12-13 | 版本记录重新开始：`CHANGELOG_DATA` 只保留 Thock 0.1.0「第一个版本」一条（双语）；版本说明页签与升级宣布规则不变 |
 | v1.58 | 2026-12-13 | Skills 只保留「我的 Skills」：移除「发现」（仓库发现、skills.sh 搜索与热门、外部仓库增删、`SkillDiscoverDialog`）与「使用情况」（调用统计、操作日志 `activity.jsonl`，以及详情里的活动情况一节），后端 `skills_hub_query` 只剩 installed / updates / skill_content；同时删掉没有调用方的 `usage_stats` 模块。§3 发现页规则改写为行内图标与更新对齐规则，设置搜索不再索引 Skills 页签 |
 | v1.57 | 2026-12-13 | 移除外网访问（Cloudflare Worker 中继 `relay.rs` 与 `deploy/worker`、一键部署、无人值守、配对密钥、设备授权列表、「远程控制中」徽标）：远程访问页只剩内网访问（IP、端口、Token），手机端只认 URL 里的 Token；旧设置里的中继与配对字段读到即丢弃，`web_devices` 表删除。§3 改写桌面专属与内网凭证两条规则，设置搜索不再索引 Web 访问的行 |
 | v1.56 | 2026-12-13 | 移除内置浏览器（「新建浏览器」页签、`features/browser`、子 webview 命令 `browser_*`）与设置「内测功能」页（`betaFeatures` 设置项读到即丢弃）：§3 中心面互斥、⌘W、切出聊天、通知点击与设置搜索规则去掉浏览器 / 内测功能，§7 删去浏览器刷新一行 |

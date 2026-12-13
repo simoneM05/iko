@@ -74,16 +74,12 @@ describe("ReleaseNotesPane", () => {
   });
 
   it("announces the upgraded version from the local history with the 新版本 marker", async () => {
-    const upgraded = CHANGELOG_DATA[1];
-    const upgradedMarker = upgraded.content.zh.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
-    useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: upgraded.version });
+    useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: newest.version });
     await render();
 
-    expect(container.textContent).toContain(`v${upgraded.version}`);
-    expect(container.textContent).toContain(upgradedMarker);
+    expect(container.textContent).toContain(`v${newest.version}`);
+    expect(container.textContent).toContain(newestMarker);
     expect(hasNewVersionPill()).toBe(true);
-    // 最新一条的说明不能顶替宣布版本（版本号与正文同源）。
-    expect(container.textContent).not.toContain(newestMarker);
   });
 
   it("says so instead of borrowing another version's notes", async () => {
