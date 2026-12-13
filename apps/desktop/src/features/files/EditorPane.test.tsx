@@ -62,7 +62,7 @@ describe("session editor recovery and wrapping", () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     platform.isWeb = false;
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("it");
     useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, dirtyPaths: {}, externalEditorLaunches: {} });
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -152,7 +152,7 @@ describe("session editor recovery and wrapping", () => {
     expect(mocks.openSessionFileInDefaultEditor).toHaveBeenCalledWith("omp", "edited");
   });
 
-  it.each(["zh", "en", "ko"])("keeps the draft and version after a conflict in %s", async (language) => {
+  it.each(["it", "en"])("keeps the draft and version after a conflict in %s", async (language) => {
     await i18n.changeLanguage(language);
     mocks.readSessionFile.mockResolvedValue({ path: session.filePath, name: "edited.jsonl", text: "A", version: "version-A" });
     await useFilesStore.getState().openSessionFile(session);
@@ -503,7 +503,7 @@ describe("session editor recovery and wrapping", () => {
     expect(useFilesStore.getState().dirtyPaths[path]).toBeUndefined();
   });
 
-  it.each(["zh", "en", "ko"])("reports the first unrepresentable character and line in %s", async (language) => {
+  it.each(["it", "en"])("reports the first unrepresentable character and line in %s", async (language) => {
     await i18n.changeLanguage(language);
     const path = "/repo/notes.txt";
     const content: FileContent = {

@@ -97,9 +97,9 @@ describe("WebAccessSection", () => {
   it("renders stopped state and auto-start toggle when not running", async () => {
     await render();
 
-    expect(container.textContent).toContain("已停止");
-    expect(container.textContent).toContain("启动 Web 访问");
-    expect(container.textContent).toContain("随应用自动开启");
+    expect(container.textContent).toContain("Stopped");
+    expect(container.textContent).toContain("Start web access");
+    expect(container.textContent).toContain("Auto-start on launch");
 
     const autoStartSwitch = container.querySelector<HTMLInputElement>(
       `input[role="switch"]`,
@@ -141,9 +141,9 @@ describe("WebAccessSection", () => {
 
     await render();
 
-    expect(container.textContent).toContain("运行中");
-    expect(container.textContent).toContain("停止");
-    expect(container.textContent).toContain("访问 IP / 网卡");
+    expect(container.textContent).toContain("Running");
+    expect(container.textContent).toContain("Stop");
+    expect(container.textContent).toContain("Host IP / Interface");
     expect(container.textContent).toContain("http://192.168.1.100:7316/?token=mock-token");
 
     const selectTrigger = container.querySelector("button[aria-haspopup='listbox']");
@@ -214,7 +214,7 @@ describe("WebAccessSection", () => {
     await render();
 
     const stopButton = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.trim() === "停止",
+      (b) => b.textContent?.trim() === "Stop",
     );
     expect(stopButton).toBeTruthy();
 
@@ -223,7 +223,7 @@ describe("WebAccessSection", () => {
     });
 
     expect(webAccessStop).toHaveBeenCalled();
-    expect(container.textContent).toContain("已停止");
+    expect(container.textContent).toContain("Stopped");
   });
 
   it("renders port and token inputs and updates settings on change", async () => {
@@ -235,16 +235,16 @@ describe("WebAccessSection", () => {
 
     await render();
 
-    expect(container.textContent).toContain("服务端口");
-    expect(container.textContent).toContain("访问凭证 (Token)");
+    expect(container.textContent).toContain("Service Port");
+    expect(container.textContent).toContain("Access Token");
 
     const portInput = container.querySelector<HTMLInputElement>(
-      `input[aria-label="服务端口"]`,
+      `input[aria-label="Service Port"]`,
     );
     expect(portInput?.value).toBe("14200");
 
     const tokenInput = container.querySelector<HTMLInputElement>(
-      `input[aria-label="访问凭证 (Token)"]`,
+      `input[aria-label="Access Token"]`,
     );
     expect(tokenInput?.value).toBe("test-token-12345");
   });
@@ -262,7 +262,7 @@ describe("WebAccessSection", () => {
     await render();
 
     const rotateBtn = Array.from(container.querySelectorAll("button")).find(
-      (b) => b.textContent?.includes("重新生成"),
+      (b) => b.textContent?.includes("Regenerate"),
     );
     expect(rotateBtn).toBeTruthy();
 
@@ -271,8 +271,8 @@ describe("WebAccessSection", () => {
     });
 
     expect(webAccessRotateToken).toHaveBeenCalled();
-    expect(container.textContent).toContain("配置已保存，需重启服务以应用新端口或凭证");
-    expect(container.textContent).toContain("立即重启服务");
+    expect(container.textContent).toContain("Settings saved. Restart service to apply new port or token");
+    expect(container.textContent).toContain("Restart Service");
   });
 
   // React controlled inputs ignore direct value assignment; drive them with
@@ -290,7 +290,7 @@ describe("WebAccessSection", () => {
     await render();
 
     const portInput = container.querySelector<HTMLInputElement>(
-      `input[aria-label="服务端口"]`,
+      `input[aria-label="Service Port"]`,
     );
     expect(portInput).toBeTruthy();
 
@@ -314,7 +314,7 @@ describe("WebAccessSection", () => {
     await render();
 
     const tokenInput = container.querySelector<HTMLInputElement>(
-      `input[aria-label="访问凭证 (Token)"]`,
+      `input[aria-label="Access Token"]`,
     );
     expect(tokenInput).toBeTruthy();
 
@@ -328,6 +328,6 @@ describe("WebAccessSection", () => {
     expect(updateAppSettings).not.toHaveBeenCalledWith(
       expect.objectContaining({ webAccessToken: "abc" }),
     );
-    expect(container.textContent).toContain("访问凭证太短");
+    expect(container.textContent).toContain("Access token too short");
   });
 });

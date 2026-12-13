@@ -317,9 +317,9 @@ describe("BotsPane", () => {
     await render();
     await openEditor();
     // The editor's identity column and the section tabs are up.
-    expect(text()).toContain("人格（SOUL）");
-    expect(text()).toContain("工作规则");
-    expect(text()).toContain("能力");
+    expect(text()).toContain("Personality (SOUL)");
+    expect(text()).toContain("Working rules");
+    expect(text()).toContain("Capabilities");
 
     // The identity column starts with the avatar studio (which has a colour
     // input), so pick the field by its current value rather than by order.
@@ -342,7 +342,7 @@ describe("BotsPane", () => {
   it("shuffles the avatar, silhouette and expression in one click", async () => {
     await render();
     await openEditor();
-    const dice = findButton((el) => el.getAttribute("aria-label") === "随机生成形象");
+    const dice = findButton((el) => el.getAttribute("aria-label") === "Shuffle the avatar");
     expect(dice).toBeTruthy();
     await act(async () => {
       dice!.click();
@@ -362,16 +362,16 @@ describe("BotsPane", () => {
   it("shows the prompt preview with the empty blocks marked omitted", async () => {
     await render();
     await openEditor();
-    const toggle = findButton((el) => el.textContent?.includes("拼装预览"));
+    const toggle = findButton((el) => el.textContent?.includes("Prompt preview"));
     expect(toggle).toBeTruthy();
     await act(async () => {
       toggle?.click();
     });
     await act(async () => {});
     expect(text()).toContain("# 你的人格");
-    expect(text()).toContain("工作规则");
+    expect(text()).toContain("Working rules");
     // 工作规则 is blank for this bot: it must say so, not fake a block.
-    expect(text()).toContain("已省略");
+    expect(text()).toContain("Omitted · empty");
     expect(text()).toContain("# 可用 Skills");
     // 记忆开着，且记忆工具已上线：使用说明就是会注入的正文，不是「即将支持」。
     expect(text()).toContain("# 记忆使用说明");
@@ -382,13 +382,13 @@ describe("BotsPane", () => {
     await render();
     await openEditor();
     // 记忆已上线，页签常驻；运行后端 / 定时任务 / 协作 仍隐藏。
-    expect(findButton((el) => el.textContent?.startsWith("记忆"))).toBeTruthy();
-    for (const label of ["运行后端", "定时任务", "协作"] as const) {
+    expect(findButton((el) => el.textContent?.startsWith("Memory"))).toBeTruthy();
+    for (const label of ["Runtime", "Routines", "Collaboration"] as const) {
       expect(findButton((el) => el.textContent?.startsWith(label))).toBeUndefined();
     }
-    expect(findButton((el) => el.textContent === "人格")).toBeTruthy();
-    expect(findButton((el) => el.textContent === "工作规则")).toBeTruthy();
-    expect(findButton((el) => el.textContent === "能力")).toBeTruthy();
+    expect(findButton((el) => el.textContent === "Personality")).toBeTruthy();
+    expect(findButton((el) => el.textContent === "Working rules")).toBeTruthy();
+    expect(findButton((el) => el.textContent === "Capabilities")).toBeTruthy();
   });
 
   it("lists memory entries and adds one through the panel", async () => {
@@ -410,17 +410,17 @@ describe("BotsPane", () => {
     };
     await render();
     await openEditor();
-    await openTab("记忆");
+    await openTab("Memory");
 
     expect(text()).toContain("项目用 pnpm workspace");
     // 用量条读的是注入时的字符数（每条带 `- ` 前缀），不是裸内容长度。
     expect(text()).toContain(`${entry.content.length + 2} / 2,200`);
     // 两个开关已接上：不存在「即将支持」，切开关会走 bot_update。
-    expect(text()).toContain("写入需要审批");
-    expect(text()).toContain("会话结束后后台复盘");
-    expect(text()).not.toContain("即将支持");
+    expect(text()).toContain("Writes need approval");
+    expect(text()).toContain("Review after the session ends");
+    expect(text()).not.toContain("Coming soon");
     const approval = document.querySelector(
-      'input[aria-label="写入需要审批"]',
+      'input[aria-label="Writes need approval"]',
     ) as HTMLInputElement;
     expect(approval).toBeTruthy();
     await act(async () => {
@@ -437,11 +437,11 @@ describe("BotsPane", () => {
 
     // 左栏的身份描述也是一个 textarea；只认记忆账本那一行（它的 placeholder）。
     const addBox = document.querySelector(
-      'textarea[placeholder^="手动加一条"]',
+      'textarea[placeholder^="Add one by hand"]',
     ) as HTMLTextAreaElement;
     expect(addBox).toBeTruthy();
     await typeIntoTextarea(addBox, "用户喜欢先给结论");
-    const add = findButton((el) => el.textContent === "添加");
+    const add = findButton((el) => el.textContent === "Add");
     expect(add).toBeTruthy();
     await act(async () => {
       add!.click();
@@ -466,10 +466,10 @@ describe("BotsPane", () => {
       add!.click();
     });
     await vi.waitFor(() => {
-      expect(text()).toContain("超出上限");
+      expect(text()).toContain("Over the limit");
     });
     const refreshedBox = document.querySelector(
-      'textarea[placeholder^="手动加一条"]',
+      'textarea[placeholder^="Add one by hand"]',
     ) as HTMLTextAreaElement;
     expect(refreshedBox.value).toBe("再来一条就超了");
   });
@@ -491,15 +491,15 @@ describe("BotsPane", () => {
     ipcMock.memoryPendingApprove.mockClear();
     await render();
     await openEditor();
-    await openTab("记忆");
+    await openTab("Memory");
 
-    expect(text()).toContain("待审批（1 条）");
+    expect(text()).toContain("Pending approval (1)");
     // replace 类待审批展示修改前后的对比。
     expect(text()).toContain("项目用 npm");
     expect(text()).toContain("项目用 pnpm workspace");
-    expect(text()).toContain("后台复盘");
+    expect(text()).toContain("Background review");
 
-    const approve = findButton((el) => el.textContent === "批准");
+    const approve = findButton((el) => el.textContent === "Approve");
     expect(approve).toBeTruthy();
     await act(async () => {
       approve!.click();
@@ -518,12 +518,12 @@ describe("BotsPane", () => {
     await act(async () => {
       root.render(<PlannedSection tab="runtime" avatar={null} name="太奶" />);
     });
-    expect(text()).toContain("即将支持");
+    expect(text()).toContain("Coming soon");
     expect(text()).not.toContain("阶段");
     // The diagram is an illustration, not a disabled form.
     const diagram = document.querySelector('[data-testid="bot-concept"]');
     expect(diagram).toBeTruthy();
-    expect(diagram!.textContent).toContain("运行后端");
+    expect(diagram!.textContent).toContain("Three runtimes, swappable at any time");
     expect(
       diagram!.querySelectorAll("input, textarea, button, [role='switch']"),
     ).toHaveLength(0);

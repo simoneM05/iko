@@ -41,7 +41,7 @@ let root: Root;
 
 beforeEach(async () => {
   localStorage.clear();
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("en");
   useChatStore.setState({ bySession: {} });
   useGitStore.setState({
     statusByWorkspace: {
@@ -144,18 +144,18 @@ describe("RunStatusStrip", () => {
     };
 
     await open("saved");
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     const row = container.querySelector<HTMLButtonElement>("[data-agent-step-key]")!;
     expect(row.textContent).toContain("SavedReviewer");
     expect(row.textContent).toContain("reviewer");
-    expect(row.textContent).toContain("已完成");
+    expect(row.textContent).toContain("Done");
     await click(row);
     expect(container.querySelector("[data-testid='subagent-detail-overlay'] pre")?.textContent).toBe(brief);
 
     await open("other");
     expect(container.querySelector("[data-testid='run-status-strip']")).toBeNull();
     await open("saved");
-    expect(pill("子代理").textContent).toContain("1/1");
+    expect(pill("Subagents").textContent).toContain("1/1");
 
     // Drop all frontend session state: reopening must reconstruct from history.
     await act(async () => {
@@ -164,18 +164,18 @@ describe("RunStatusStrip", () => {
     });
     root = createRoot(container);
     await open("saved");
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     const restored = container.querySelector<HTMLButtonElement>("[data-agent-step-key]")!;
     expect(restored.textContent).toContain("SavedReviewer");
-    expect(restored.textContent).toContain("已完成");
+    expect(restored.textContent).toContain("Done");
     await click(restored);
     expect(container.querySelector("[data-testid='subagent-detail-overlay'] pre")?.textContent).toBe(brief);
 
     await act(async () => {
       await useChatStore.getState().loadEarlier();
     });
-    await click(container.querySelector("[aria-label='返回子代理列表']")!);
-    expect(pill("子代理").textContent).toContain("1/1");
+    await click(container.querySelector("[aria-label='Back to subagents']")!);
+    expect(pill("Subagents").textContent).toContain("1/1");
     expect(container.querySelectorAll("[data-agent-step-key]")).toHaveLength(1);
     await act(async () => {
       useChatStore.setState((state) => {
@@ -203,18 +203,18 @@ describe("RunStatusStrip", () => {
       setTimeout(resolve, 260);
       await promise;
     });
-    expect(container.querySelector("[data-agent-step-key]")?.textContent).toContain("运行中");
-    expect(pill("子代理").textContent).toContain("0/1");
+    expect(container.querySelector("[data-agent-step-key]")?.textContent).toContain("Running");
+    expect(pill("Subagents").textContent).toContain("0/1");
   });
 
   it("moves focus into the subagent detail and back to its row", async () => {
     seed(TURN, true);
     await renderStrip();
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
 
     const row = container.querySelector<HTMLButtonElement>("[data-agent-step-key]")!;
     await click(row);
-    const back = container.querySelector<HTMLButtonElement>("[aria-label='返回子代理列表']");
+    const back = container.querySelector<HTMLButtonElement>("[aria-label='Back to subagents']");
     expect(document.activeElement).toBe(back);
 
     await click(back!);
@@ -227,10 +227,10 @@ describe("RunStatusStrip", () => {
   it("renders subagent count and edited git stats as pills", async () => {
     seed(TURN, true);
     await renderStrip();
-    expect(pill("子代理").textContent).toContain("0/1");
+    expect(pill("Subagents").textContent).toContain("0/1");
     // The +/− numbers render as odometer digit columns, so the pill's text
     // content is the 0-9 strip: read the semantic value instead.
-    const edited = pill("已编辑");
+    const edited = pill("Edited");
     const additions = edited.querySelector("[data-testid='run-status-edit-additions']");
     const deletions = edited.querySelector("[data-testid='run-status-edit-deletions']");
     expect(additions?.getAttribute("aria-label")).toBe("+10");
@@ -243,24 +243,24 @@ describe("RunStatusStrip", () => {
     seed(TURN, true);
     await renderStrip();
 
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     expect(container.querySelector("[data-testid='run-status-subagents']")?.textContent).toContain(
-      "运行中",
+      "Running",
     );
 
     // Single-open: switching pills swaps the panel.
-    await click(pill("已编辑"));
+    await click(pill("Edited"));
     expect(container.querySelector("[data-testid='run-status-subagents']")).toBeNull();
     expect(container.querySelector("[data-testid='run-status-files']")?.textContent).toContain(
       "a.ts",
     );
 
     // Same pill toggles closed…
-    await click(pill("已编辑"));
+    await click(pill("Edited"));
     expect(container.querySelector("[data-testid='run-status-files']")).toBeNull();
 
     // …and Esc collapses an open panel.
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     expect(container.querySelector("[data-testid='run-status-subagents']")).not.toBeNull();
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -271,7 +271,7 @@ describe("RunStatusStrip", () => {
   it("chrome toggle hides the pill row and persists across remounts", async () => {
     seed(TURN, true);
     await renderStrip();
-    await click(container.querySelector("[aria-label='收起运行状态']")!);
+    await click(container.querySelector("[aria-label='Collapse run status']")!);
     expect(container.querySelector('[role="tab"]')).toBeNull();
     expect(localStorage.getItem("thock.chat.runStatusChromeOpen")).toBe("0");
 
@@ -279,7 +279,7 @@ describe("RunStatusStrip", () => {
     root = createRoot(container);
     await renderStrip();
     expect(container.querySelector('[role="tab"]')).toBeNull();
-    expect(container.querySelector("[aria-label='展开运行状态']")).not.toBeNull();
+    expect(container.querySelector("[aria-label='Expand run status']")).not.toBeNull();
   });
 
   it("freezes counts and shows 已完成 once the turn settles", async () => {
@@ -288,13 +288,13 @@ describe("RunStatusStrip", () => {
     await act(async () => {
       seed(TURN, false);
     });
-    expect(pill("子代理").textContent).toContain("1/1");
-    await click(pill("子代理"));
+    expect(pill("Subagents").textContent).toContain("1/1");
+    await click(pill("Subagents"));
     expect(container.querySelector("[data-testid='run-status-subagents']")?.textContent).toContain(
-      "已完成",
+      "Done",
     );
     expect(container.querySelector("[data-testid='run-status-subagents']")?.textContent).not.toContain(
-      "运行中",
+      "Running",
     );
   });
 
@@ -320,14 +320,14 @@ describe("RunStatusStrip", () => {
     };
     seed([...messages, runningDelivery], true);
     await renderStrip();
-    expect(pill("子代理").textContent).toContain("0/1");
+    expect(pill("Subagents").textContent).toContain("0/1");
 
     await act(async () => seed([...messages, runningDelivery, completedDelivery], true));
-    expect(pill("子代理").textContent).toContain("1/1");
-    await click(pill("子代理"));
+    expect(pill("Subagents").textContent).toContain("1/1");
+    await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
-    expect(panel).toContain("已完成");
-    expect(panel).not.toContain("运行中");
+    expect(panel).toContain("Done");
+    expect(panel).not.toContain("Running");
   });
 
   it("renders nothing when the turn has no subagents or edits", async () => {
@@ -341,7 +341,7 @@ describe("RunStatusStrip", () => {
       false,
     );
     await renderStrip();
-    await click(pill("已编辑"));
+    await click(pill("Edited"));
     const files = container.querySelector("[data-testid='run-status-files']");
     expect(files?.textContent).toContain("a.ts");
     expect(files?.textContent).not.toContain("browser");
@@ -358,7 +358,7 @@ describe("RunStatusStrip", () => {
       false,
     );
     await renderStrip();
-    await click(pill("已编辑"));
+    await click(pill("Edited"));
     expect(container.querySelector("[data-testid='run-status-files']")?.textContent).toContain(
       "old.ts",
     );
@@ -381,13 +381,13 @@ describe("RunStatusStrip", () => {
       true,
     );
     await renderStrip();
-    expect(pill("任务").textContent).toContain("1/3");
-    await click(pill("任务"));
+    expect(pill("Tasks").textContent).toContain("1/3");
+    await click(pill("Tasks"));
     const panel = container.querySelector("[data-testid='run-status-todos']")?.textContent;
     expect(panel).toContain("定位根因");
-    expect(panel).toContain("已完成");
-    expect(panel).toContain("运行中");
-    expect(panel).toContain("待处理");
+    expect(panel).toContain("Done");
+    expect(panel).toContain("Running");
+    expect(panel).toContain("Pending");
   });
 
   it("a later replace snapshot resets the list; dropped patches remove items", async () => {
@@ -423,15 +423,15 @@ describe("RunStatusStrip", () => {
     seed(subagentTurn, true);
     await renderStrip();
 
-    expect(pill("子代理").textContent).toContain("0/1");
+    expect(pill("Subagents").textContent).toContain("0/1");
     // In running state, breathing light animation is rendered
     expect(container.querySelector(".animate-ping")).not.toBeNull();
 
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
     expect(panel).toContain("architect");
     expect(panel).toContain("分析系统设计与模块划分");
-    expect(panel).toContain("运行中");
+    expect(panel).toContain("Running");
   });
 
   it("opens a subagent's full assignment inside the existing panel", async () => {
@@ -447,7 +447,7 @@ describe("RunStatusStrip", () => {
       },
     ], true);
     await renderStrip();
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     await click(container.querySelector("[data-agent-step-key]")!);
 
     const panel = container.querySelector("[data-testid='run-status-subagents']");
@@ -479,14 +479,14 @@ describe("RunStatusStrip", () => {
     await renderStrip();
 
     // The subagent pill survives cross-turn in completed state
-    expect(pill("子代理").textContent).toContain("1/1");
+    expect(pill("Subagents").textContent).toContain("1/1");
     expect(container.querySelector(".animate-ping")).toBeNull();
 
-    await click(pill("子代理"));
+    await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
     expect(panel).toContain("code-reviewer");
     expect(panel).toContain("检查代码安全漏洞");
-    expect(panel).toContain("已完成");
+    expect(panel).toContain("Done");
   });
 
   it("correctly maps TaskCreate and subsequent TaskUpdate by taskId to complete status", async () => {
@@ -537,12 +537,12 @@ describe("RunStatusStrip", () => {
     seed(taskTurn, false);
     await renderStrip();
 
-    expect(pill("任务").textContent).toContain("1/1");
-    await click(pill("任务"));
+    expect(pill("Tasks").textContent).toContain("1/1");
+    await click(pill("Tasks"));
     const panel = container.querySelector("[data-testid='run-status-todos']")?.textContent;
     expect(panel).toContain("在输入框上方模块增加子代理任务信息与呼吸灯");
-    expect(panel).toContain("已完成");
-    expect(panel).not.toContain("待处理");
+    expect(panel).toContain("Done");
+    expect(panel).not.toContain("Pending");
   });
 
   it("turns off breathing dots on both 任务 and 子代理 pills when streaming is false", async () => {
@@ -589,27 +589,27 @@ describe("RunStatusStrip", () => {
     // While streaming: both pills show breathing light
     seed(messages, true);
     await renderStrip();
-    expect(pill("任务").textContent).toContain("0/1");
-    expect(pill("子代理").textContent).toContain("3/4");
+    expect(pill("Tasks").textContent).toContain("0/1");
+    expect(pill("Subagents").textContent).toContain("3/4");
     expect(container.querySelectorAll(".animate-ping").length).toBeGreaterThanOrEqual(2);
 
     // When turn ends (streaming: false): breathing lights MUST turn off.
     // (animate-ping is gated on `streaming`, not on per-agent state, so it
     // correctly turns off the instant the host stops speaking.)
     await act(async () => seed(messages, false));
-    expect(pill("任务").textContent).toContain("0/1");
+    expect(pill("Tasks").textContent).toContain("0/1");
     // Subagent D was explicitly reported as "running" by the hub snapshot.
     // Settling the parent turn must NOT promote it to complete — it stays
     // 3/4 until the hub reports a real completion. (Without this fix the
     // pill would show 4/4 with the green tick the moment streaming flipped.)
-    expect(pill("子代理").textContent).toContain("3/4");
+    expect(pill("Subagents").textContent).toContain("3/4");
     expect(container.querySelector(".animate-ping")).toBeNull();
 
     // Inside panel: when not live, active item displays 待处理 instead of 运行中
-    await click(pill("任务"));
+    await click(pill("Tasks"));
     const todoPanel = container.querySelector("[data-testid='run-status-todos']")?.textContent;
-    expect(todoPanel).toContain("待处理");
-    expect(todoPanel).not.toContain("运行中");
+    expect(todoPanel).toContain("Pending");
+    expect(todoPanel).not.toContain("Running");
   });
 
   it("reads completed todo snapshot from message.result without pre-set message.todos", async () => {
@@ -637,7 +637,7 @@ describe("RunStatusStrip", () => {
 
     seed(messages, false);
     await renderStrip();
-    expect(pill("任务").textContent).toContain("1/1");
+    expect(pill("Tasks").textContent).toContain("1/1");
     expect(container.querySelector(".animate-ping")).toBeNull();
   });
 
@@ -672,7 +672,7 @@ describe("RunStatusStrip", () => {
 
     seed(messages, false);
     await renderStrip();
-    await click(pill("任务"));
+    await click(pill("Tasks"));
 
     // Find the task row button and click it to drill down
     const row = container.querySelector<HTMLButtonElement>("[data-todo-item-key]")!;
@@ -685,11 +685,11 @@ describe("RunStatusStrip", () => {
     expect(overlay).not.toBeNull();
     expect(overlay?.textContent).toContain("定位页面查询零条数原因");
     expect(overlay?.textContent).toContain("Diagnose");
-    expect(overlay?.textContent).toContain("已完成");
+    expect(overlay?.textContent).toContain("Done");
     expect(overlay?.textContent).toContain("排查数据库连接池与实体映射");
 
     // Focus moved to back button
-    const back = container.querySelector<HTMLButtonElement>("[aria-label='返回任务列表']");
+    const back = container.querySelector<HTMLButtonElement>("[aria-label='Back to tasks']");
     expect(document.activeElement).toBe(back);
 
     // Click back to return to the task list

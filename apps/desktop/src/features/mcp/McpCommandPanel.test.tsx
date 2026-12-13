@@ -153,7 +153,7 @@ async function renderPanel() {
 describe("McpCommandPanel", () => {
   it("renders nothing while the `/mcp` panel is closed", async () => {
     await renderPanel();
-    expect(document.body.textContent).not.toContain("MCP 服务");
+    expect(document.body.textContent).not.toContain("MCP server");
     expect(api.inventory).not.toHaveBeenCalled();
   });
 
@@ -161,7 +161,7 @@ describe("McpCommandPanel", () => {
     openPanel("codex");
     await renderPanel();
     expect(api.inventory).toHaveBeenCalledWith("/ws");
-    expect(document.body.textContent).toContain("MCP 服务 · Codex CLI");
+    expect(document.body.textContent).toContain("MCP servers · Codex CLI");
     expect(document.body.textContent).toContain("gamma");
     expect(document.body.textContent).not.toContain("alpha");
   });
@@ -169,8 +169,8 @@ describe("McpCommandPanel", () => {
   it("explains engines without MCP instead of showing an empty list", async () => {
     openPanel("pi");
     await renderPanel();
-    expect(document.body.textContent).toContain("PI CLI 未内置 MCP");
-    expect(document.body.textContent).not.toContain("配置清单");
+    expect(document.body.textContent).toContain("PI CLI does not ship MCP");
+    expect(document.body.textContent).not.toContain("Config inventory");
   });
 
   it("does not show settings-only edit and delete actions", async () => {
@@ -193,8 +193,8 @@ describe("McpCommandPanel", () => {
     openPanel("codex");
     await renderPanel();
     expect(document.body.textContent).toContain("alpha");
-    expect(document.body.querySelector('[aria-label="编辑 alpha"]')).toBeNull();
-    expect(document.body.querySelector('[aria-label="删除 alpha"]')).toBeNull();
+    expect(document.body.querySelector('[aria-label="Edit alpha"]')).toBeNull();
+    expect(document.body.querySelector('[aria-label="Delete alpha"]')).toBeNull();
   });
 
   it("checks the active engine's servers as soon as the panel opens", async () => {
@@ -210,7 +210,7 @@ describe("McpCommandPanel", () => {
     openPanel("codex");
     await renderPanel();
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("已连接 · 1 个工具");
+      expect(document.body.textContent).toContain("Connected · 1 tools");
     });
     expect(api.probe).toHaveBeenCalledTimes(1);
     expect(api.probe.mock.calls[0][0].name).toBe("gamma");
@@ -244,14 +244,14 @@ describe("McpCommandPanel", () => {
       await Promise.resolve();
     });
     expect(api.probe).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("已连接 · 1 个工具");
+    expect(document.body.textContent).toContain("Connected · 1 tools");
   });
 
   it("deep links the settings page at the active engine", async () => {
     openPanel("codex");
     await renderPanel();
     const manage = [...document.querySelectorAll("button")].find(
-      (item) => item.textContent?.trim() === "在设置中管理",
+      (item) => item.textContent?.trim() === "Manage in settings",
     );
     await act(async () => manage?.click());
     expect(window.location.hash).toBe("#/settings?page=mcp&engine=codex");

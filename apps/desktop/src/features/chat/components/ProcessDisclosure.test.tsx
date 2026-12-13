@@ -36,7 +36,7 @@ let root: Root;
 let seenTools: Set<string>;
 
 beforeEach(async () => {
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("en");
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -125,7 +125,7 @@ describe("ProcessDisclosure bounded history", () => {
       if (page > 0) await clickButton(i18n.t("chat.processPreviousPage"));
     }
     expect(visited.size).toBe(count);
-    await clickButton("展开工具参数");
+    await clickButton("Expand tool arguments");
     expect(container.textContent).toContain("读取 0 🙂");
     expect(container.textContent).toContain("结果 0 ✅");
     await clickButton(i18n.t("chat.processNextPage"));
@@ -163,7 +163,7 @@ describe("ProcessDisclosure bounded history", () => {
     await render(tools(120));
     await clickButton(i18n.t("chat.processPreviousPage"));
     const row = container.querySelector("li");
-    await clickButton("展开工具参数");
+    await clickButton("Expand tool arguments");
     await render(tools(500));
     expect(container.querySelector("li")).toBe(row);
     expect(container.textContent).toContain("读取 40 🙂");
@@ -236,11 +236,11 @@ describe("ProcessDisclosure tool args", () => {
   it("hides args until the tool row is expanded", async () => {
     await render();
     expect(container.textContent).toContain("Read");
-    expect(container.textContent).toContain("参数");
+    expect(container.textContent).toContain("Arguments");
     expect(container.querySelector("pre")).toBeNull();
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("展开工具参数"),
+      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -253,7 +253,7 @@ describe("ProcessDisclosure tool args", () => {
   it("omits the args toggle when a tool has no payload", async () => {
     await render();
     const toggles = [...container.querySelectorAll("button")].filter((el) =>
-      el.getAttribute("aria-label")?.includes("工具参数"),
+      el.getAttribute("aria-label")?.includes("tool arguments"),
     );
     expect(toggles).toHaveLength(1);
   });
@@ -272,7 +272,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([editItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("展开工具参数"),
+      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -303,7 +303,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([bashItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("展开工具参数"),
+      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -313,7 +313,7 @@ describe("ProcessDisclosure tool args", () => {
     expect(container.textContent).toContain("Bash");
     expect(container.textContent).toContain("Check working tree");
     expect(container.textContent).toContain("git status");
-    expect(container.textContent).toContain("执行结果");
+    expect(container.textContent).toContain("Output");
 
     expect(container.textContent).toContain("On branch main");
   });
@@ -329,7 +329,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([bashItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("展开工具参数"),
+      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -337,10 +337,10 @@ describe("ProcessDisclosure tool args", () => {
     });
 
     expect(container.textContent).not.toContain("__TAIL_MARKER__");
-    expect(container.textContent).toContain("已截断显示前");
+    expect(container.textContent).toContain("Showing first");
 
     const showAll = [...container.querySelectorAll("button")].find((el) =>
-      el.textContent?.includes("显示全部"),
+      el.textContent?.includes("Show all"),
     );
     expect(showAll).toBeTruthy();
     await act(async () => {
@@ -355,8 +355,8 @@ describe("ProcessDisclosure tool args", () => {
       { type: "tool", text: "Edit", path: "src/first.ts", args },
       { type: "tool", text: "Edit", path: "src/second.ts", args },
     ]);
-    await clickButton("展开工具参数");
-    await clickButton("展开工具参数");
+    await clickButton("Expand tool arguments");
+    await clickButton("Expand tool arguments");
     const headers = container.querySelectorAll("span.truncate[title]");
     expect(Array.from(headers, el => el.textContent)).toEqual(["src/first.ts", "src/second.ts"]);
   });
@@ -365,7 +365,7 @@ describe("ProcessDisclosure tool args", () => {
     const old_string = "\n" + "行\r\n".repeat(400) + "最后一行";
     const new_string = "🙂\n" + old_string;
     await render([{ type: "tool", text: "Edit", args: { old_string, new_string } }]);
-    await clickButton("展开工具参数");
+    await clickButton("Expand tool arguments");
     expect(container.textContent).toContain("+1");
     expect(container.textContent).not.toContain("-1");
     expect(container.textContent).not.toContain("最后一行");
@@ -392,7 +392,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([editItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("展开工具参数"),
+      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
     );
     await act(async () => {
       toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -400,10 +400,10 @@ describe("ProcessDisclosure tool args", () => {
 
     expect(container.textContent).toContain("line-0");
     expect(container.textContent).not.toContain("line-449");
-    expect(container.textContent).toContain("已显示前 400 行差异");
+    expect(container.textContent).toContain("Showing first 400 of");
 
     const showAll = [...container.querySelectorAll("button")].find((el) =>
-      el.textContent?.includes("显示全部"),
+      el.textContent?.includes("Show all"),
     );
     await act(async () => {
       showAll!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -747,7 +747,7 @@ describe("ProcessDisclosure file chips", () => {
   it("names the chip button as an open action", async () => {
     await render([IMAGE], { workspacePath: "/ws" });
     expect(chipButton(IMAGE.path!)?.getAttribute("aria-label")).toBe(
-      "打开 .tmp-parent-review-snapshot-2024.png",
+      "Open .tmp-parent-review-snapshot-2024.png",
     );
   });
 

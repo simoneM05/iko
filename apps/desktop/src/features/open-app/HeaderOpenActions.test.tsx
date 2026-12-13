@@ -106,22 +106,22 @@ describe("HeaderOpenActions add-program", () => {
     mocks.openWorkspaceIn.mockRejectedValueOnce("IDEA launcher failed");
     await act(async () => {
       document
-        .querySelector<HTMLButtonElement>('[aria-label="在 IntelliJ IDEA 中打开"]')!
+        .querySelector<HTMLButtonElement>('[aria-label="Open in IntelliJ IDEA"]')!
         .click();
     });
     expect(mocks.openWorkspaceIn).toHaveBeenLastCalledWith("/workspace", {
       appName: "IntelliJ IDEA",
     });
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(
-      "无法在 IntelliJ IDEA 中打开：IDEA launcher failed",
+      "Could not open in IntelliJ IDEA: IDEA launcher failed",
     );
     await act(async () => {
-      buttonByText("关闭")!.click();
+      buttonByText("Close")!.click();
     });
     expect(document.querySelector('[role="alert"]')).toBeNull();
     await act(async () => {
       document
-        .querySelector<HTMLButtonElement>('[aria-label="在 IntelliJ IDEA 中打开"]')!
+        .querySelector<HTMLButtonElement>('[aria-label="Open in IntelliJ IDEA"]')!
         .click();
     });
     expect(document.querySelector('[role="alert"]')).toBeNull();
@@ -147,7 +147,7 @@ describe("HeaderOpenActions add-program", () => {
       writeCustomApps([{ id: "custom:sublime", label: "Sublime Text", path: "/program/sublime.exe", icon: null }]);
       writePinnedIds(["custom:sublime"]);
       await act(async () => root.render(<HeaderOpenActions workspacePath={directory} />));
-      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="在 Sublime Text 中打开"]')!.click());
+      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open in Sublime Text"]')!.click());
       expect(openedText).toBe(text);
       expect(document.querySelector('[role="alert"]')).toBeNull();
     } finally {
@@ -174,9 +174,9 @@ describe("HeaderOpenActions add-program", () => {
       writeCustomApps([{ id: "custom:editor", label: "Editor", path: "/program/editor.exe" }]);
       writePinnedIds(["custom:editor", "vscode"]);
       await act(async () => root.render(<HeaderOpenActions workspacePath="/workspace" />));
-      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="在 Editor 中打开"]')!.click());
+      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open in Editor"]')!.click());
       expect(mocks.openCustomProgram).toHaveBeenLastCalledWith("/program/editor.exe", "/workspace");
-      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="在 VS Code 中打开"]')!.click());
+      await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Open in VS Code"]')!.click());
       expect(mocks.openWorkspaceIn).toHaveBeenLastCalledWith("/workspace", expect.any(Object));
     } finally {
       await act(async () => useFilesStore.setState(previous));
@@ -186,15 +186,15 @@ describe("HeaderOpenActions add-program", () => {
   it("adds a custom program: menu row appears, is pinned to the header, persisted", async () => {
     await openMenu();
 
-    const addButton = buttonByText("添加程序");
+    const addButton = buttonByText("Add program");
     expect(addButton).toBeTruthy();
     await act(async () => {
       addButton!.click();
     });
 
     // The dialog renders two fields: 名称 and 可执行文件.
-    const nameInput = inputByLabel("名称");
-    const pathInput = inputByLabel("可执行文件");
+    const nameInput = inputByLabel("Name");
+    const pathInput = inputByLabel("Executable");
     expect(nameInput).toBeTruthy();
     expect(pathInput).toBeTruthy();
     await act(async () => {
@@ -202,7 +202,7 @@ describe("HeaderOpenActions add-program", () => {
       typeInto(pathInput!, "C:\\Program Files\\Notepad++\\notepad++.exe");
     });
 
-    const confirm = buttonByText("确认");
+    const confirm = buttonByText("Confirm");
     expect(confirm!.disabled).toBe(false);
     await act(async () => {
       confirm!.click();
@@ -248,7 +248,7 @@ describe("HeaderOpenActions add-program", () => {
     try {
       await openMenu();
 
-      const row = buttonByText("启动脚本");
+      const row = buttonByText("Startup Script");
       expect(row).toBeTruthy();
       // Pinned by default; the pin checkbox lives in the same row.
       const checkbox = row!
@@ -267,7 +267,7 @@ describe("HeaderOpenActions add-program", () => {
         const buttons = document.querySelectorAll<HTMLButtonElement>("button");
         buttons.item(buttons.length - 1).click();
       });
-      const rowAgain = buttonByText("启动脚本")!;
+      const rowAgain = buttonByText("Startup Script")!;
       const checkboxAgain = rowAgain
         .closest("div")!
         .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
@@ -300,7 +300,7 @@ describe("HeaderOpenActions add-program", () => {
       buttons.item(buttons.length - 1).click();
     });
     const removeButton = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.getAttribute("aria-label") === "删除程序",
+      (b) => b.getAttribute("aria-label") === "Remove program",
     );
     expect(removeButton).toBeTruthy();
     await act(async () => {

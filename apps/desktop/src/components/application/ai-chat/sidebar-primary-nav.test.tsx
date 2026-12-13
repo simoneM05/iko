@@ -29,7 +29,7 @@ afterEach(async () => {
   act(() => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("en");
 });
 
 describe("SidebarPrimaryNav", () => {
@@ -41,10 +41,10 @@ describe("SidebarPrimaryNav", () => {
     const labels = [...container.querySelectorAll("button")].map((button) =>
       button.getAttribute("aria-label"),
     );
-    expect(labels).toContain("新建会话");
-    expect(labels).not.toContain("新建浏览器");
-    expect(labels).not.toContain("任务工作台");
-    expect(container.textContent).not.toContain("自动化");
-    expect(container.textContent).not.toContain("即将开放");
+    expect(labels).toContain("New session");
+    expect(labels).not.toContain("New browser");
+    expect(labels).not.toContain("Mission Workbench");
+    expect(container.textContent).not.toContain("Automation");
+    expect(container.textContent).not.toContain("Coming soon");
   });
 });

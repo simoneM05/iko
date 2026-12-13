@@ -88,7 +88,7 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     ]);
     await type("LOGIN");
     expect(names()).toEqual(["fix/login-flash", "origin/fix/login-flash"]);
-    expect(rows()[1].textContent).toContain("远程分支");
+    expect(rows()[1].textContent).toContain("Remote branch");
   });
 
   it("过滤后点行仍只触发一次 onSelect 并关闭弹层", async () => {
@@ -106,7 +106,7 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     await open();
     await type("zzz-no-such-branch");
     expect(rows()).toHaveLength(0);
-    expect(dialog()!.textContent).toContain("无匹配分支");
+    expect(dialog()!.textContent).toContain("No matching branches");
   });
 
   it("每一行整行带 title = 分支全名（不只在被截断的文字上）", async () => {

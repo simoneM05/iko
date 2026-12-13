@@ -98,7 +98,7 @@ describe("CommandPalette", () => {
     openPalette();
     expect(dialog()!.open).toBe(true);
     // Builtin dogfood commands register at module scope via ./builtins.
-    expect(optionTexts()).toContain("打开设置");
+    expect(optionTexts()).toContain("Open Settings");
     expect(optionTexts()).toContain("Hello Command");
 
     keydown({ key: "Escape" });
@@ -131,7 +131,7 @@ describe("CommandPalette", () => {
 
     typeQuery(input, "nothing-matches-this");
     expect(optionTexts()).toEqual([]);
-    expect(dialog()!.textContent).toContain("没有匹配的命令");
+    expect(dialog()!.textContent).toContain("No matching commands");
   });
 
   it("Enter runs the active command and closes the palette", () => {

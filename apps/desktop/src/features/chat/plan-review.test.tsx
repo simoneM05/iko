@@ -174,7 +174,7 @@ describe("plan review events → store", () => {
     vi.clearAllMocks();
     settledRuns.clear();
     runRouting.clear();
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("en");
     useChatStore.setState({
       openTabs: [],
       active: null,
@@ -309,7 +309,7 @@ describe("PlanReviewDock actions", () => {
     vi.clearAllMocks();
     settledRuns.clear();
     runRouting.clear();
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("en");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -328,10 +328,10 @@ describe("PlanReviewDock actions", () => {
       review: recordOf({ status: "approved", execution: "starting" }),
     });
     act(() => root.render(<PlanReviewDock />));
-    const approve = buttonByText("批准并执行") as HTMLButtonElement;
+    const approve = buttonByText("Approve & execute") as HTMLButtonElement;
     expect(approve.disabled).toBe(false);
     // The dock shows the execution permission the approval will reuse.
-    expect(container.textContent).toContain("沿用执行权限");
+    expect(container.textContent).toContain("Runs with permission");
     // Default focus must not sit on the dangerous action.
     expect(document.activeElement).not.toBe(approve);
     await act(async () => {
@@ -349,15 +349,15 @@ describe("PlanReviewDock actions", () => {
   it("approve stays disabled on an incomplete record and on a settled one", () => {
     seed(recordOf({ complete: false }));
     act(() => root.render(<PlanReviewDock />));
-    expect((buttonByText("批准并执行") as HTMLButtonElement).disabled).toBe(true);
+    expect((buttonByText("Approve & execute") as HTMLButtonElement).disabled).toBe(true);
     act(() => root.unmount());
 
     seed(recordOf({ status: "approved" }));
     root = createRoot(container);
     act(() => root.render(<PlanReviewDock />));
     // A settled revision offers view/copy in the timeline only — no dock.
-    expect(buttonByText("批准并执行")).toBeFalsy();
-    expect(container.textContent).not.toContain("提出修改");
+    expect(buttonByText("Approve & execute")).toBeFalsy();
+    expect(container.textContent).not.toContain("Request changes");
   });
 
   it("defer submits without feedback and closes the dock", async () => {
@@ -367,7 +367,7 @@ describe("PlanReviewDock actions", () => {
     });
     act(() => root.render(<PlanReviewDock />));
     await act(async () => {
-      buttonByText("暂不执行")!.click();
+      buttonByText("Not now")!.click();
     });
     expect(vi.mocked(ipc.respondPlanReview)).toHaveBeenCalledWith(
       "p-1",
@@ -378,8 +378,8 @@ describe("PlanReviewDock actions", () => {
     expect(planRows()[0].planReview?.status).toBe("deferred");
     // The click must have a visible effect: defer settles this approval
     // round, so the dock collapses (the plan stays resumable from its card).
-    expect(buttonByText("批准并执行")).toBeFalsy();
-    expect(buttonByText("暂不执行")).toBeFalsy();
+    expect(buttonByText("Approve & execute")).toBeFalsy();
+    expect(buttonByText("Not now")).toBeFalsy();
   });
 
   it("a deferred card's 继续审批 reopens the dock; a landed decision closes it", async () => {
@@ -394,28 +394,28 @@ describe("PlanReviewDock actions", () => {
       ),
     );
     // Deferred alone does not mount the dock — the round was settled.
-    expect(buttonByText("批准并执行")).toBeFalsy();
-    expect(container.textContent).toContain("已暂不执行");
-    const resume = buttonByText("继续审批") as HTMLButtonElement;
+    expect(buttonByText("Approve & execute")).toBeFalsy();
+    expect(container.textContent).toContain("Deferred: the plan is kept unapproved");
+    const resume = buttonByText("Resume review") as HTMLButtonElement;
     expect(resume).toBeTruthy();
     await act(async () => {
       resume.click();
     });
     expect(useChatStore.getState().bySession[KEY].planReviewResume).toBe("p-1:1");
     // The dock is back with the full decision set.
-    expect(buttonByText("批准并执行")).toBeTruthy();
-    expect(buttonByText("提出修改")).toBeTruthy();
+    expect(buttonByText("Approve & execute")).toBeTruthy();
+    expect(buttonByText("Request changes")).toBeTruthy();
 
     vi.mocked(ipc.respondPlanReview).mockResolvedValue({
       outcome: "applied",
       review: recordOf({ status: "approved", execution: "starting" }),
     });
     await act(async () => {
-      buttonByText("批准并执行")!.click();
+      buttonByText("Approve & execute")!.click();
     });
     expect(planRows()[0].planReview?.status).toBe("approved");
     expect(useChatStore.getState().bySession[KEY].planReviewResume).toBeNull();
-    expect(buttonByText("批准并执行")).toBeFalsy();
+    expect(buttonByText("Approve & execute")).toBeFalsy();
   });
 
   it("request-changes requires non-empty feedback; Enter never submits", async () => {
@@ -425,9 +425,9 @@ describe("PlanReviewDock actions", () => {
     });
     act(() => root.render(<PlanReviewDock />));
     await act(async () => {
-      buttonByText("提出修改")!.click();
+      buttonByText("Request changes")!.click();
     });
-    const submit = buttonByText("提交修改意见") as HTMLButtonElement;
+    const submit = buttonByText("Send change request") as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     const textarea = container.querySelector("textarea")!;
     const setter = Object.getOwnPropertyDescriptor(
@@ -462,26 +462,26 @@ describe("PlanReviewDock actions", () => {
     });
     act(() => root.render(<PlanReviewDock />));
     await act(async () => {
-      buttonByText("批准并执行")!.click();
+      buttonByText("Approve & execute")!.click();
     });
-    expect(container.textContent).toContain("已被另一窗口或新版本取代");
+    expect(container.textContent).toContain("superseded by another window or a newer revision");
     expect(planRows()[0].planReview?.status).toBe("expired");
     // The held panel is read-only: no decision affordance survives.
-    expect(buttonByText("批准并执行")).toBeFalsy();
-    expect(container.textContent).toContain("已失效");
+    expect(buttonByText("Approve & execute")).toBeFalsy();
+    expect(container.textContent).toContain("Expired");
   });
 
   it("an IPC error keeps the revision open and never fakes approval", async () => {
     vi.mocked(ipc.respondPlanReview).mockRejectedValue(new Error("管道已断开"));
     act(() => root.render(<PlanReviewDock />));
     await act(async () => {
-      buttonByText("批准并执行")!.click();
+      buttonByText("Approve & execute")!.click();
     });
-    expect(container.textContent).toContain("提交失败");
+    expect(container.textContent).toContain("Submit failed");
     const record = planRows()[0].planReview;
     expect(record?.status).toBe("awaiting_review");
     // The card is actionable again for a retry.
-    expect((buttonByText("批准并执行") as HTMLButtonElement).disabled).toBe(false);
+    expect((buttonByText("Approve & execute") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("a double click submits once", async () => {
@@ -490,12 +490,12 @@ describe("PlanReviewDock actions", () => {
       () => new Promise<PlanRespondOutcome>((r) => { resolve = r; }),
     );
     act(() => root.render(<PlanReviewDock />));
-    const approve = buttonByText("批准并执行") as HTMLButtonElement;
+    const approve = buttonByText("Approve & execute") as HTMLButtonElement;
     await act(async () => {
       approve.click();
     });
     await act(async () => {
-      (buttonByText("批准并执行") as HTMLButtonElement).click();
+      (buttonByText("Approve & execute") as HTMLButtonElement).click();
     });
     expect(vi.mocked(ipc.respondPlanReview)).toHaveBeenCalledTimes(1);
     expect(planRows()[0].planReview?.status).toBe("submitting");
@@ -518,7 +518,7 @@ describe("PlanReviewCard timeline card & preview", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("en");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -531,22 +531,22 @@ describe("PlanReviewCard timeline card & preview", () => {
 
   it("renders accessible status text for every lifecycle state", () => {
     const cases: Array<[PlanReview["status"], string]> = [
-      ["draft", "规划中"],
-      ["awaiting_review", "待审批"],
-      ["submitting", "提交中"],
-      ["approved", "已批准"],
-      ["changes_requested", "已请求修改"],
-      ["deferred", "暂不执行"],
-      ["cancelled", "已取消"],
-      ["expired", "已失效"],
-      ["superseded", "已被新版本取代"],
+      ["draft", "Drafting"],
+      ["awaiting_review", "Awaiting review"],
+      ["submitting", "Submitting"],
+      ["approved", "Approved"],
+      ["changes_requested", "Changes requested"],
+      ["deferred", "Deferred"],
+      ["cancelled", "Cancelled"],
+      ["expired", "Expired"],
+      ["superseded", "Superseded"],
     ];
     for (const [status, text] of cases) {
       act(() => root.render(<PlanReviewCard message={planMessage(recordOf({ status }))} />));
       expect(container.textContent).toContain(text);
       expect(container.textContent).toContain("重构方案");
       expect(container.textContent).toContain("claude");
-      expect(container.textContent).toContain("版本 1");
+      expect(container.textContent).toContain("Revision 1");
     }
   });
 
@@ -554,10 +554,10 @@ describe("PlanReviewCard timeline card & preview", () => {
     act(() =>
       root.render(<PlanReviewCard message={planMessage(recordOf({ status: "approved" }))} />),
     );
-    expect(buttonByText("查看完整计划")).toBeTruthy();
-    expect(buttonByText("复制原文")).toBeTruthy();
-    expect(container.textContent).not.toContain("批准并执行");
-    expect(container.textContent).not.toContain("提出修改");
+    expect(buttonByText("View full plan")).toBeTruthy();
+    expect(buttonByText("Copy raw plan")).toBeTruthy();
+    expect(container.textContent).not.toContain("Approve & execute");
+    expect(container.textContent).not.toContain("Request changes");
   });
 
   it("copy writes the raw markdown to the clipboard", async () => {
@@ -565,7 +565,7 @@ describe("PlanReviewCard timeline card & preview", () => {
     Object.assign(navigator, { clipboard: { writeText } });
     act(() => root.render(<PlanReviewCard message={planMessage(recordOf())} />));
     await act(async () => {
-      buttonByText("复制原文")!.click();
+      buttonByText("Copy raw plan")!.click();
     });
     expect(writeText).toHaveBeenCalledWith(recordOf().content);
   });
@@ -573,7 +573,7 @@ describe("PlanReviewCard timeline card & preview", () => {
   it("the full preview renders markdown; Esc and close never call the IPC", async () => {
     act(() => root.render(<PlanReviewCard message={planMessage(recordOf())} />));
     await act(async () => {
-      buttonByText("查看完整计划")!.click();
+      buttonByText("View full plan")!.click();
     });
     // Native <dialog> carries the implicit dialog role; the test looks it up
     // by element because jsdom does not map the implicit ARIA role.
@@ -587,10 +587,10 @@ describe("PlanReviewCard timeline card & preview", () => {
     expect(vi.mocked(ipc.respondPlanReview)).not.toHaveBeenCalled();
     // Re-open and close via the button: still no IPC.
     await act(async () => {
-      buttonByText("查看完整计划")!.click();
+      buttonByText("View full plan")!.click();
     });
     await act(async () => {
-      (document.querySelector('[aria-label="关闭预览"]') as HTMLButtonElement).click();
+      (document.querySelector('[aria-label="Close preview"]') as HTMLButtonElement).click();
     });
     expect(document.querySelector("dialog")).toBeNull();
     expect(vi.mocked(ipc.respondPlanReview)).not.toHaveBeenCalled();
@@ -601,7 +601,7 @@ describe("plan review history restore (first-page load)", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("en");
     useChatStore.setState({
       openTabs: [],
       active: null,
@@ -758,7 +758,7 @@ describe("plan awaiting on a live run", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.clearAllMocks();
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("en");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -805,8 +805,8 @@ describe("plan awaiting on a live run", () => {
         />,
       ),
     );
-    expect(container.querySelector('button[aria-label="停止"]')).toBeTruthy();
-    expect(container.querySelector('button[aria-label="发送"]')).toBeFalsy();
+    expect(container.querySelector('button[aria-label="Stop"]')).toBeTruthy();
+    expect(container.querySelector('button[aria-label="Send"]')).toBeFalsy();
   });
 
 });

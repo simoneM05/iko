@@ -156,7 +156,7 @@ const MULTI_TITLE = `${MULTI_TEXT} (3/3)`;
 const MULTI_OPTIONS = [
   { label: "代码重构", description: "重构" },
   { label: "前端体验", description: "体验" },
-  { label: "性能优化", description: "性能" },
+  { label: "性能优化", description: "Performance" },
 ];
 
 /** The persisted ask tool row: the only place multi-select is declared. */
@@ -349,7 +349,7 @@ describe("QuestionCard free-form Other", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("en");
     useChatStore.setState({
       openTabs: [],
       active: { engine: "claude", sessionId: "s-1", workspacePath: "/tmp/ws" },
@@ -366,8 +366,8 @@ describe("QuestionCard free-form Other", () => {
   });
 
   it.each([
-    ["仅允许本次", { decision: "allow" }, "answered"],
-    ["拒绝", null, "dismissed"],
+    ["Allow once", { decision: "allow" }, "answered"],
+    ["Deny", null, "dismissed"],
   ] as const)("tool approval sends the explicit decision for %s", async (label, decision, status) => {
     const notify = vi.spyOn(notifications, "notifyQuestion").mockResolvedValue();
     const event = {
@@ -410,7 +410,7 @@ describe("QuestionCard free-form Other", () => {
       data: { requestId: "stop-1", permission: { toolName: "Bash", input: { command: "pwd" } } },
     }], deps());
     act(() => root.render(<QuestionDock onStop={() => void useChatStore.getState().interrupt()} />));
-    await act(async () => buttonByText("停止")!.click());
+    await act(async () => buttonByText("Stop")!.click());
     handleEngineEvents([settledEvent("stop-1")], deps());
     expect(cardRows().at(-1)?.question?.status).toBe("cancelled");
     expect(cardRows().at(-1)?.question?.permission).toEqual({ toolName: "Bash" });
@@ -451,11 +451,11 @@ describe("QuestionCard free-form Other", () => {
         permissionEvent("second", "second command"), questionEvent("ordinary")], deps());
       root.render(<QuestionDock />);
     });
-    expect(container.textContent).toContain("待审批 2 项");
+    expect(container.textContent).toContain("Pending approvals: 2");
     expect(container.textContent).toContain("first command");
     expect(container.textContent).not.toContain("second command");
     act(() => handleEngineEvents([settledEvent("first")], deps()));
-    expect(container.textContent).toContain("待审批 1 项");
+    expect(container.textContent).toContain("Pending approvals: 1");
     expect(container.textContent).toContain("second command");
     expect(cardRows().find((m) => m.question?.requestId === "first")?.question?.permission)
       .toEqual({ toolName: "Bash" });
@@ -466,7 +466,7 @@ describe("QuestionCard free-form Other", () => {
   it.each(["session", "turn", "row"])("does not carry an unsubmitted choice into another %s", async (change) => {
     act(() => root.render(<QuestionDock />));
     act(() => buttonByText("A")!.click());
-    expect(buttonByText("提交")!.disabled).toBe(false);
+    expect(buttonByText("Submit")!.disabled).toBe(false);
 
     // Each switch changes just one part of the identity. Both cards have
     // identical prompts, options and, where possible, request IDs.
@@ -483,9 +483,9 @@ describe("QuestionCard free-form Other", () => {
       active, bySession: { ...s.bySession, [key]: { ...EMPTY_SESSION, messages: [next] } },
     })));
     expect(buttonByText("A")!.getAttribute("aria-checked")).toBe("false");
-    expect(buttonByText("提交")!.disabled).toBe(true);
+    expect(buttonByText("Submit")!.disabled).toBe(true);
     act(() => buttonByText("B")!.click());
-    await act(async () => buttonByText("提交")!.click());
+    await act(async () => buttonByText("Submit")!.click());
     expect(ipc.answerQuestion).toHaveBeenCalledExactlyOnceWith(
       next.question.runId, next.question.requestId, { [QUESTION_TEXT]: "B" },
     );
@@ -532,7 +532,7 @@ describe("QuestionCard free-form Other", () => {
       act(() => handleEngineEvents([frame("refreshed")], deps()));
       expect(useChatStore.getState().bySession[key].messages.at(-1)?.question?.requestId).toBe("refreshed");
       expect(buttonByText("前端体验")!.getAttribute("aria-checked")).toBe("true");
-      expect(buttonByText("提交")!.disabled).toBe(false);
+      expect(buttonByText("Submit")!.disabled).toBe(false);
     } finally {
       askLoops.delete(key);
       runRouting.delete(runId);
@@ -550,10 +550,10 @@ describe("QuestionCard free-form Other", () => {
     };
     show("old");
     act(() => root.render(<QuestionDock />));
-    act(() => buttonByText("拒绝")!.click());
-    expect(buttonByText("拒绝")!.disabled).toBe(true);
+    act(() => buttonByText("Deny")!.click());
+    expect(buttonByText("Deny")!.disabled).toBe(true);
     act(() => show("current"));
-    expect(buttonByText("拒绝")!.disabled).toBe(false);
+    expect(buttonByText("Deny")!.disabled).toBe(false);
     await act(async () => pending.resolve());
     expect(ipc.answerQuestion).toHaveBeenCalledExactlyOnceWith("old", "req-9", null);
     expect(cardRows()[0].question?.status).toBe("pending");
@@ -588,27 +588,27 @@ describe("QuestionCard free-form Other", () => {
       options: [{ label: "C" }],
     });
     act(() => root.render(<QuestionCard message={message as never} />));
-    expect(buttonByText("提交")).toBeFalsy();
+    expect(buttonByText("Submit")).toBeFalsy();
 
     await act(async () => {
       buttonByText("A")!.click();
     });
-    expect(buttonByText("提交")).toBeFalsy();
-    expect(buttonByText("确认本题并继续")).toBeTruthy();
+    expect(buttonByText("Submit")).toBeFalsy();
+    expect(buttonByText("Confirm and continue")).toBeTruthy();
 
     await act(async () => {
-      buttonByText("确认本题并继续")!.click();
+      buttonByText("Confirm and continue")!.click();
     });
-    expect(buttonByText("提交")).toBeTruthy();
+    expect(buttonByText("Submit")).toBeTruthy();
   });
 
   it("keeps Submit available on the final multi-select question", async () => {
     act(() => root.render(<QuestionCard message={cardMessage(true) as never} />));
-    expect(buttonByText("提交")).toBeTruthy();
+    expect(buttonByText("Submit")).toBeTruthy();
     await act(async () => {
       buttonByText("A")!.click();
     });
-    expect(buttonByText("提交")!.disabled).toBe(false);
+    expect(buttonByText("Submit")!.disabled).toBe(false);
   });
 
   it("typing a custom answer and confirming sends the free text", async () => {
@@ -623,7 +623,7 @@ describe("QuestionCard free-form Other", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      buttonByText("提交")!.click();
+      buttonByText("Submit")!.click();
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenCalledWith("run-9", "req-9", {
       [QUESTION_TEXT]: "用 C 方案",
@@ -644,15 +644,15 @@ describe("QuestionCard free-form Other", () => {
     message.question.questions = [
       { ...city, answerKey: "start", header: "出发地" },
       { ...city, answerKey: "end", header: "目的地" },
-      { ...city, answerKey: "note", header: "备注", required: false },
+      { ...city, answerKey: "note", header: "Remark", required: false },
     ];
     act(() => root.render(<QuestionCard message={message} />));
     await act(async () => buttonByText("A")!.click());
     expect(container.textContent).toContain("目的地");
-    expect(buttonByText("提交")!.disabled).toBe(true);
+    expect(buttonByText("Submit")!.disabled).toBe(true);
     await act(async () => buttonByText("B")!.click());
-    expect(buttonByText("提交")!.disabled).toBe(false);
-    await act(async () => buttonByText("提交")!.click());
+    expect(buttonByText("Submit")!.disabled).toBe(false);
+    await act(async () => buttonByText("Submit")!.click());
     expect(ipc.answerQuestion).toHaveBeenCalledWith("run-9", "req-9", { start: "A", end: "B" });
   });
 
@@ -662,7 +662,7 @@ describe("QuestionCard free-form Other", () => {
       buttonByText("A")!.click();
     });
     await act(async () => {
-      buttonByText("提交")!.click();
+      buttonByText("Submit")!.click();
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenCalledWith("run-9", "req-9", {
       [QUESTION_TEXT]: "A",
@@ -675,19 +675,19 @@ describe("QuestionCard free-form Other", () => {
       buttonByText("A")!.click();
     });
     expect(container.querySelector('[aria-checked="true"]')).toBeTruthy();
-    expect((buttonByText("提交") as HTMLButtonElement).disabled).toBe(false);
+    expect((buttonByText("Submit") as HTMLButtonElement).disabled).toBe(false);
 
     await act(async () => {
       buttonByText("A")!.click();
     });
     expect(container.querySelector('[aria-checked="true"]')).toBeFalsy();
-    expect((buttonByText("提交") as HTMLButtonElement).disabled).toBe(true);
+    expect((buttonByText("Submit") as HTMLButtonElement).disabled).toBe(true);
 
     await act(async () => {
       buttonByText("B")!.click();
     });
     await act(async () => {
-      buttonByText("提交")!.click();
+      buttonByText("Submit")!.click();
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenCalledWith("run-9", "req-9", {
       [QUESTION_TEXT]: "B",
@@ -710,7 +710,7 @@ describe("QuestionCard free-form Other", () => {
       buttonByText("性能优化")!.click();
     });
     await act(async () => {
-      buttonByText("提交")!.click();
+      buttonByText("Submit")!.click();
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenLastCalledWith("run-1", "card-q1", {
       [MULTI_TEXT]: ASK_OTHER_OPTION,
@@ -746,27 +746,27 @@ describe("QuestionCard free-form Other", () => {
     });
     act(() => root.render(<QuestionCard message={message as never} />));
     expect(container.textContent).toContain("1/3");
-    expect(container.textContent).toContain("还有 3 题未作答");
-    expect((buttonByText("提交") as HTMLButtonElement).disabled).toBe(true);
+    expect(container.textContent).toContain("3 left to answer");
+    expect((buttonByText("Submit") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => {
       buttonByText("A")!.click();
     });
     expect(container.textContent).toContain("2/3");
-    expect(container.textContent).toContain("还有 2 题未作答");
+    expect(container.textContent).toContain("2 left to answer");
     await act(async () => {
       buttonByText("A")!.click();
     });
     expect(container.textContent).toContain("3/3");
-    expect((buttonByText("提交") as HTMLButtonElement).disabled).toBe(true);
+    expect((buttonByText("Submit") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => {
       buttonByText("B")!.click();
     });
     // The last answer stays put: submit is one click away right there.
     expect(container.textContent).toContain("3/3");
-    expect(container.textContent).toContain("使用 Tab / 上下键选择，回车或空格选中");
-    expect((buttonByText("提交") as HTMLButtonElement).disabled).toBe(false);
+    expect(container.textContent).toContain("Use Tab / arrows to pick, Enter or Space to select");
+    expect((buttonByText("Submit") as HTMLButtonElement).disabled).toBe(false);
     await act(async () => {
-      buttonByText("提交")!.click();
+      buttonByText("Submit")!.click();
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenLastCalledWith("run-3p", "req-3p", {
       Q1: "A",

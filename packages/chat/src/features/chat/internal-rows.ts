@@ -1,6 +1,5 @@
 import { en } from "@thock/i18n/messages/en";
-import { ko } from "@thock/i18n/messages/ko";
-import { zh } from "@thock/i18n/messages/zh";
+import { it } from "@thock/i18n/messages/it";
 import type { Message } from "@thock/ipc";
 
 /** The user row the host writes to run its own compaction. The timeline turns
@@ -16,9 +15,11 @@ export const COMPACT_SUMMARY_ROLE = "__compact_summary__";
  *  renderer, so every shipped locale counts; the `Messages` type keeps the
  *  keys honest (a rename breaks the build, not the filter). */
 const RESUME_TEXTS: readonly string[] = [
-  zh.chat.autoCompactResume,
+  it.chat.autoCompactResume,
   en.chat.autoCompactResume,
-  ko.chat.autoCompactResume,
+  // Retired locales: transcripts written while they shipped still carry them.
+  "自动压缩已完成，请继续之前的任务；若已无待办，简要说明即可。",
+  "자동 압축이 완료되었습니다. 이전 작업을 계속하세요. 남은 작업이 없으면 짧게 알려주세요.",
 ];
 
 /** True for the compaction command row. It stays visible — as one grey line —

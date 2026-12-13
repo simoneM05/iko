@@ -77,7 +77,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 const SETTINGS = {
   theme: "light",
   titlebar: "native",
-  language: "zh",
+  language: "system",
   sidebarThreadLimit: 5,
   composerSendShortcut: "enter",
   thinkingAutoCollapse: true,

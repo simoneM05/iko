@@ -67,16 +67,16 @@ describe("CliHeaderActions", () => {
     await render("claude");
     const text = container.textContent ?? "";
     expect(text).toContain("v2.1.228 (Claude Code)");
-    expect(text).toContain("更新至 2.1.267");
+    expect(text).toContain("Update to 2.1.267");
     // The old "→ version" warning badge is gone — the CTA carries the target.
     expect(text).not.toContain("→ 2.1.267");
-    expect(container.querySelector('[aria-label="已是最新"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Up to date"]')).toBeNull();
     // Docs and refresh are icon-only ghost buttons, no visible labels.
-    expect(container.querySelector('[aria-label="官方文档"]')).not.toBeNull();
-    expect(text).not.toContain("官方文档");
+    expect(container.querySelector('[aria-label="Official docs"]')).not.toBeNull();
+    expect(text).not.toContain("Documentation");
     // Version status and the update CTA are segments of a single pill.
     const cta = [...container.querySelectorAll("button")].find((b) =>
-      b.textContent?.includes("更新至"),
+      b.textContent?.includes("Update to"),
     );
     expect(cta?.parentElement?.textContent).toContain("v2.1.228 (Claude Code)");
   });
@@ -88,9 +88,9 @@ describe("CliHeaderActions", () => {
     await render("codex");
     const text = container.textContent ?? "";
     expect(text).toContain("v2.1.228 (Claude Code)");
-    expect(text).not.toContain("已是最新");
-    expect(container.querySelector('[aria-label="已是最新"]')).not.toBeNull();
-    expect(text).not.toContain("更新至");
+    expect(text).not.toContain("Up to date");
+    expect(container.querySelector('[aria-label="Up to date"]')).not.toBeNull();
+    expect(text).not.toContain("Update to");
   });
 
   it("not installed: badge plus install CTA", async () => {
@@ -104,8 +104,8 @@ describe("CliHeaderActions", () => {
     );
     await render("pi");
     const text = container.textContent ?? "";
-    expect(text).toContain("未安装");
-    expect(text).toContain("安装");
+    expect(text).toContain("Not installed");
+    expect(text).toContain("Install");
   });
 
   it("refresh button spins while a probe is in flight", async () => {
@@ -115,7 +115,7 @@ describe("CliHeaderActions", () => {
     );
     await render("omp");
     const refreshBtn = container.querySelector<HTMLButtonElement>(
-      '[aria-label="刷新版本信息"]',
+      '[aria-label="Refresh version info"]',
     );
     expect(refreshBtn).not.toBeNull();
     expect(refreshBtn!.disabled).toBe(true);

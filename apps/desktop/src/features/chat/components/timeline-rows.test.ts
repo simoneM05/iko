@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { zh } from "@/i18n/zh";
+import { it as itMessages } from "@/i18n/it";
 import { AGENT_STATUS_ROLE, type Message } from "@/lib/ipc";
 import { COMPACT_SUMMARY_ROLE } from "../internal-rows";
 import { buildRows, collectToolKeys, createTimelineRowsBuilder, rowKey } from "./timeline-rows";
@@ -28,7 +28,7 @@ describe("incremental timeline rows", () => {
   it("matches a fresh fold when either live channel grows or both change in one flush", () => {
     const entry = fc.record({
       role: fc.constantFrom("user", "assistant", "tool", "thinking", "grant", AGENT_STATUS_ROLE, COMPACT_SUMMARY_ROLE),
-      text: fc.constantFrom("继续", "回答🙂", "·", "/compact", zh.chat.autoCompactResume, ""),
+      text: fc.constantFrom("继续", "回答🙂", "·", "/compact", itMessages.chat.autoCompactResume, ""),
     });
     fc.assert(fc.property(
       fc.array(entry, { maxLength: 24 }), fc.boolean(), fc.constantFrom("正文", "思考", "两者"),
@@ -128,7 +128,7 @@ describe("buildRows hidden agent status deliveries", () => {
     const messages: Message[] = [
       { seq: 1, role: "tool", text: "read", ts: null },
       delivery,
-      { seq: 3, role: "user", text: zh.chat.autoCompactResume, ts: null },
+      { seq: 3, role: "user", text: itMessages.chat.autoCompactResume, ts: null },
       { seq: 4, role: "assistant", text: "·", ts: null },
       { seq: 5, role: "thinking", text: "Inspecting the result", ts: null },
       { seq: 6, role: "tool", text: "edit", ts: null },

@@ -1480,9 +1480,9 @@ export const it: Messages = {
     piAuthCustomEditorTips:
       "Validazione permissiva: solo la struttura, i campi sconosciuti vengono mantenuti. apiKey accetta valori letterali, $ENV_VAR e !command.",
 
-    langZh: "中文",
+    langSystem: "Lingua del sistema",
+    langIt: "Italiano",
     langEn: "English",
-    langKo: "한국어",
     grantedRoots: "Cartelle autorizzate",
     grantedRootsDesc:
       "Cartelle esterne alle aree di lavoro che hai autorizzato esplicitamente",

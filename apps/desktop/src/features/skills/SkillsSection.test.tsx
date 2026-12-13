@@ -194,7 +194,7 @@ describe("InstalledPane", () => {
     expect(document.body.textContent).toContain("beta");
 
     await act(async () => {
-      buttonExact("全部引擎").click();
+      buttonExact("All engines").click();
     });
     expect(document.body.textContent).toContain("managed skill");
   });
@@ -211,7 +211,7 @@ describe("InstalledPane", () => {
     await act(async () => {
       buttonByText("alpha").click();
     });
-    expect(document.querySelector('[aria-label="alpha 详情"]')).toBeTruthy();
+    expect(document.querySelector('[aria-label="alpha"]')).toBeTruthy();
 
     const codex = [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) =>
       label.textContent?.includes("Codex"),
@@ -226,8 +226,8 @@ describe("InstalledPane", () => {
       "codex",
     ]);
     // 单目标动作的反馈点名引擎，不说成整体结果。
-    expect(document.body.textContent).toContain("已同步到 Codex");
-    expect(document.body.textContent).not.toContain("全部目标同步完成");
+    expect(document.body.textContent).toContain("synced to Codex");
+    expect(document.body.textContent).not.toContain("synced to every target");
   });
 
   it("removes one engine copy from the row icon without opening the dialog", async () => {
@@ -244,9 +244,9 @@ describe("InstalledPane", () => {
     });
     // alpha 只有 claude 一份副本：点它 = 取消该引擎同步。
     expect(api.setTargets).toHaveBeenCalledWith("anthropics/skills:alpha", []);
-    expect(document.querySelector('[aria-label="alpha 详情"]')).toBeNull();
+    expect(document.querySelector('[aria-label="alpha"]')).toBeNull();
     // 未纳管的本地技能：自己的副本不能从行内取消（后端也不会删）。
-    const betaRow = document.querySelector('[aria-label="查看 beta 详情"]')?.parentElement;
+    const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
     expect(betaRow?.querySelector<HTMLButtonElement>('button[data-target="claude"]')?.disabled).toBe(
       true,
     );
@@ -254,7 +254,7 @@ describe("InstalledPane", () => {
 
   it("shows only engines that hold a copy in the row strip", async () => {
     await renderPane();
-    const alphaRow = document.querySelector('[aria-label="查看 alpha 详情"]')?.parentElement;
+    const alphaRow = document.querySelector('[aria-label="View alpha details"]')?.parentElement;
     const stateOf = (row: Element | null | undefined, engine: string) =>
       row?.querySelector<HTMLButtonElement>(`button[data-target="${engine}"]`)?.dataset
         .targetState;
@@ -270,7 +270,7 @@ describe("InstalledPane", () => {
     ).toBe(false);
 
     // beta 的 codex 副本丢失：行内仍要出现，否则清理路径就消失了。
-    const betaRow = document.querySelector('[aria-label="查看 beta 详情"]')?.parentElement;
+    const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
     expect(stateOf(betaRow, "codex")).toBe("orphan");
     expect(betaRow?.querySelector('button[data-target="codex"]')?.getAttribute("aria-pressed")).toBe(
       "false",
@@ -302,19 +302,19 @@ describe("InstalledPane", () => {
     await act(async () => {
       grok?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
     });
-    expect(document.body.textContent).toContain("保留了你自己的本地副本（Grok）");
+    expect(document.body.textContent).toContain("kept your own local copy (Grok)");
   });
 
   it("locks turning off a local skill's own copies and offers installed engines on import", async () => {
     await renderPane();
-    const betaRow = document.querySelector('[aria-label="查看 beta 详情"]')?.parentElement;
+    const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
     const localCopy = betaRow?.querySelector<HTMLButtonElement>('button[data-target="claude"]');
     expect(localCopy?.dataset.targetState).toBe("synced");
     expect(localCopy?.disabled).toBe(true);
-    expect(localCopy?.getAttribute("title")).toContain("应用不会删除它");
+    expect(localCopy?.getAttribute("title")).toContain("the app never deletes it");
 
     await act(async () => {
-      buttonExact("导入本地技能").click();
+      buttonExact("Import local skill").click();
     });
     const labels = [...document.querySelectorAll("label")].map((label) => label.textContent?.trim());
     expect(labels).toContain("Claude");
@@ -329,7 +329,7 @@ describe("InstalledPane", () => {
     await act(async () => {
       buttonExact("Grok").click();
     });
-    expect(document.body.textContent).toContain("没有符合筛选条件的 Skill");
+    expect(document.body.textContent).toContain("No skill matches these filters");
     expect(document.body.textContent).not.toContain("managed skill");
   });
 
@@ -348,8 +348,8 @@ describe("InstalledPane", () => {
     await act(async () => {
       codex?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
     });
-    expect(document.body.textContent).toContain("Codex 同步失败：permission denied");
-    expect(document.body.textContent).not.toContain("全部目标同步完成");
+    expect(document.body.textContent).toContain("Codex failed: permission denied");
+    expect(document.body.textContent).not.toContain("synced to every target");
   });
 
   it("uninstalls through a confirmation and offers the trash restore", async () => {
@@ -368,18 +368,18 @@ describe("InstalledPane", () => {
       buttonByText("alpha").click();
     });
     await act(async () => {
-      buttonByText("从所有 Agent 移除").click();
+      buttonByText("Remove from all agents").click();
     });
-    expect(document.body.textContent).toContain("卸载 alpha？");
+    expect(document.body.textContent).toContain("Uninstall alpha?");
     await act(async () => {
-      buttonByText("确认").click();
+      buttonByText("Confirm").click();
     });
     expect(api.uninstall).toHaveBeenCalledWith("anthropics/skills:alpha");
     // 行从列表消失后详情面板自动关闭（选中项由列表派生）。
-    expect(document.querySelector('[aria-label="alpha 详情"]')).toBeNull();
+    expect(document.querySelector('[aria-label="alpha"]')).toBeNull();
 
     await act(async () => {
-      buttonByText("撤销卸载并恢复").click();
+      buttonByText("Undo uninstall").click();
     });
     expect(api.restore).toHaveBeenCalledWith("anthropics/skills:alpha");
   });
@@ -395,13 +395,13 @@ describe("InstalledPane", () => {
     await renderPane();
     const adoptButtons = () =>
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
-        (button) => button.textContent?.trim() === "纳管",
+        (button) => button.textContent?.trim() === "Adopt",
       );
     // 行内不再挂「纳管」：本地技能要在详情面板里纳管（或勾选「同步到」的引擎）。
     expect(adoptButtons()).toHaveLength(0);
 
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('[aria-label="查看 beta 详情"]')?.click();
+      document.querySelector<HTMLButtonElement>('[aria-label="View beta details"]')?.click();
     });
     expect(adoptButtons()).toHaveLength(1);
     await act(async () => {
@@ -439,7 +439,7 @@ describe("SkillsSection", () => {
       root.render(<SkillsSection />);
     });
     expect(api.installed).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).not.toContain("发现");
-    expect(document.body.textContent).not.toContain("使用情况");
+    expect(document.body.textContent).not.toContain("Discover");
+    expect(document.body.textContent).not.toContain("Usage");
   });
 });

@@ -1478,9 +1478,9 @@ export const en = {
     piAuthCustomEditorTips:
       "Loose validation: structure only, unknown fields are preserved. apiKey accepts literal values, $ENV_VAR and !command.",
 
-    langZh: "中文",
+    langSystem: "System language",
+    langIt: "Italiano",
     langEn: "English",
-    langKo: "한국어",
     grantedRoots: "Granted Directories",
     grantedRootsDesc:
       "Directories outside workspaces that you explicitly allowed",
@@ -1814,15 +1814,15 @@ export const en = {
     placeholder: "Type a command…",
     empty: "No matching commands",
     openSettings: "Open Settings",
-    openSettingsKeywords: "settings,preferences,shezhi,设置",
+    openSettingsKeywords: "settings,preferences",
     openReleaseNotes: "View Release Notes",
-    openReleaseNotesKeywords: "release notes,changelog,update,gengxin,banben,更新,版本更新",
+    openReleaseNotesKeywords: "release notes,changelog,update",
     toggleSidePanel: "Toggle Side Panel",
-    toggleSidePanelKeywords: "panel,side panel,files,changes,cebianlan,面板",
+    toggleSidePanelKeywords: "panel,side panel,files,changes",
     toggleSidebar: "Toggle Sidebar",
-    toggleSidebarKeywords: "sidebar,sessions,cebian,侧边栏",
+    toggleSidebarKeywords: "sidebar,sessions",
     openShortcutsGuide: "Keyboard Shortcuts",
-    openShortcutsGuideKeywords: "shortcuts,keyboard,hotkeys,kuaijiejian,快捷键,键盘",
+    openShortcutsGuideKeywords: "shortcuts,keyboard,hotkeys",
   },
   shortcuts: {
     sectionTitle: "Shortcuts",

@@ -73,8 +73,8 @@ describe("ChatPanelHeader pills", () => {
     act(() => {
       root.render(header());
     });
-    const files = pillByText("文件");
+    const files = pillByText("Files");
     expect(files?.querySelector("svg")).not.toBeNull();
-    expect(pillByText("变更")?.textContent).toBe("变更");
+    expect(pillByText("Changes")?.textContent).toBe("Changes");
   });
 });

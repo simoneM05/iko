@@ -274,15 +274,15 @@ describe("McpSection", () => {
       }),
     ] }));
     await renderSection();
-    expect(document.body.textContent).not.toContain("新增服务");
-    expect(document.querySelector('[aria-label="编辑 beta"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("Add server");
+    expect(document.querySelector('[aria-label="Edit beta"]')).toBeNull();
     await act(async () => engineTab("Codex").click());
-    expect(buttonExact("新增服务")).toBeTruthy();
-    expect(document.querySelector('li > button[aria-label="编辑 user"]')).not.toBeNull();
-    expect(document.querySelector('li > button[aria-label="删除 user"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label="编辑 project"]')).toBeNull();
-    expect(document.querySelector('[aria-label="删除 project"]')).toBeNull();
-    expect(document.body.textContent).toContain("不能通过项目配置的链接或工作区外的路径修改服务。");
+    expect(buttonExact("Add server")).toBeTruthy();
+    expect(document.querySelector('li > button[aria-label="Edit user"]')).not.toBeNull();
+    expect(document.querySelector('li > button[aria-label="Delete user"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Edit project"]')).toBeNull();
+    expect(document.querySelector('[aria-label="Delete project"]')).toBeNull();
+    expect(document.body.textContent).toContain("Servers cannot be changed through project config links or paths outside the workspace.");
   });
 
   it.each([
@@ -308,24 +308,24 @@ describe("McpSection", () => {
     await renderSection();
     await act(async () => {
       for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
-        buttonExact("新增服务到…").dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+        buttonExact("Add server to…").dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
       }
     });
-    const menu = document.querySelector('[role="dialog"][aria-label="新增服务"]');
+    const menu = document.querySelector('[role="dialog"][aria-label="Add server"]');
     const items = [...(menu?.querySelectorAll("button") ?? [])];
     expect(items.map((item) => item.textContent?.trim())).toEqual(
       [userSource, projectSource].map((source) => i18n.t(`mcp.source.${source}`)),
     );
     await act(async () => items[1].click());
-    expect(document.body.textContent).toContain("新增 MCP 服务");
+    expect(document.body.textContent).toContain("Add MCP server");
     expect(document.body.textContent).toContain(projectPath);
-    expect(document.querySelector('[role="dialog"][aria-label="新增服务"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"][aria-label="Add server"]')).toBeNull();
     for (const name of ["user", "project"]) {
-      expect(document.querySelector(`[aria-label="编辑 ${name}"]`)).not.toBeNull();
-      expect(document.querySelector(`[aria-label="删除 ${name}"]`)).not.toBeNull();
+      expect(document.querySelector(`[aria-label="Edit ${name}"]`)).not.toBeNull();
+      expect(document.querySelector(`[aria-label="Delete ${name}"]`)).not.toBeNull();
     }
-    expect(document.body.textContent).not.toContain("暂不支持新增、编辑或删除");
-    if (id === "codex") expect(document.body.textContent).toContain("仅在受信任的工作区生效");
+    expect(document.body.textContent).not.toContain("Adding, editing, and deleting servers is unavailable");
+    if (id === "codex") expect(document.body.textContent).toContain("trusted workspace only");
   });
 
   it("shows an unadapted source without managing or automatically checking its services", async () => {
@@ -351,12 +351,12 @@ describe("McpSection", () => {
       }),
     ] }));
     await renderSection();
-    expect(document.body.textContent).toContain("当前版本未适配此来源的 MCP 配置管理，可查看现有配置。");
+    expect(document.body.textContent).toContain("MCP configuration management is not available for this source. Existing configuration can still be viewed.");
     expect(document.body.textContent).toContain(kimi.name);
-    expect(document.body.textContent).not.toContain("新增服务");
-    expect(document.querySelector('[aria-label="编辑 example"], [aria-label="删除 example"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("Add server");
+    expect(document.querySelector('[aria-label="Edit example"], [aria-label="Delete example"]')).toBeNull();
     expect(api.probe).not.toHaveBeenCalled();
-    await act(async () => buttonExact("检测全部").click());
+    await act(async () => buttonExact("Check all").click());
     expect(api.probe).toHaveBeenCalledWith(kimi, null);
   });
 
@@ -365,14 +365,14 @@ describe("McpSection", () => {
     expect(document.body.textContent).toContain("alpha");
     expect(document.body.textContent).toContain("beta");
     // Runtime section explains why it is empty instead of claiming no servers.
-    expect(document.body.textContent).toContain("运行时清单");
-    expect(document.body.textContent).toContain("没有运行中的会话，无法观测运行时状态");
+    expect(document.body.textContent).toContain("Runtime inventory");
+    expect(document.body.textContent).toContain("No running session, so runtime state cannot be observed");
     // Read-only entry: the switch stays and shows the real state, but it is
     // inert and carries the reason — no lock icon in its place.
     const alphaRow = [...document.querySelectorAll("li")].find((row) =>
       row.textContent?.includes("alpha"),
     );
-    const toggle = alphaRow?.querySelector<HTMLButtonElement>('button[aria-label="启用 alpha"]');
+    const toggle = alphaRow?.querySelector<HTMLButtonElement>('button[aria-label="Enable alpha"]');
     expect(toggle?.getAttribute("aria-pressed")).toBe("true");
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
     expect(toggle?.getAttribute("title")).toContain("只读展示");
@@ -386,10 +386,10 @@ describe("McpSection", () => {
   it("keeps the enable switch in the detail dialog for a read-only entry, disabled", async () => {
     await renderSection();
     await act(async () => {
-      document.querySelector<HTMLButtonElement>('button[aria-label="查看 alpha 详情"]')?.click();
+      document.querySelector<HTMLButtonElement>('button[aria-label="View alpha details"]')?.click();
     });
     const dialogSwitch = document.querySelector<HTMLInputElement>(
-      '[role="dialog"] input[aria-label="启用 alpha"]',
+      '[role="dialog"] input[aria-label="Enable alpha"]',
     );
     expect(dialogSwitch?.checked).toBe(true);
     expect(dialogSwitch?.disabled).toBe(true);
@@ -412,11 +412,11 @@ describe("McpSection", () => {
       }),
     );
     await renderSection();
-    const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="启用 alpha"]');
+    const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Enable alpha"]');
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
     // A bare "只读" leaves the user guessing why the switch does nothing.
-    expect(toggle?.getAttribute("title")).not.toBe("只读");
-    expect(toggle?.getAttribute("title")).toContain("工作区");
+    expect(toggle?.getAttribute("title")).not.toBe("Read-only");
+    expect(toggle?.getAttribute("title")).toContain("workspace");
   });
 
   it("switches engines and shows the not-installed notice for Codex", async () => {
@@ -426,8 +426,8 @@ describe("McpSection", () => {
     });
     expect(document.body.textContent).toContain("gamma");
     expect(document.body.textContent).not.toContain("alpha");
-    expect(document.body.textContent).toContain("该 CLI 未安装");
-    expect(document.body.textContent).toContain("当前引擎不支持运行时查询");
+    expect(document.body.textContent).toContain("This CLI is not installed");
+    expect(document.body.textContent).toContain("This engine does not expose runtime queries");
   });
 
   it("toggles a writable entry without opening its detail dialog", async () => {
@@ -435,7 +435,7 @@ describe("McpSection", () => {
     const betaRow = [...document.querySelectorAll("li")].find((row) =>
       row.textContent?.includes("beta"),
     );
-    const toggle = betaRow?.querySelector<HTMLButtonElement>('button[aria-label="启用 beta"]');
+    const toggle = betaRow?.querySelector<HTMLButtonElement>('button[aria-label="Enable beta"]');
     // Icon-only: the state lives in aria-pressed, not in visible text.
     expect(toggle?.getAttribute("aria-pressed")).toBe("false");
     expect(toggle?.textContent).toBe("");
@@ -449,10 +449,10 @@ describe("McpSection", () => {
     );
     expect(api.inventory).toHaveBeenCalledTimes(2);
     // The row click opens details; the switch must not.
-    expect(document.querySelector('[aria-label="查看 beta 详情"]')).toBeTruthy();
+    expect(document.querySelector('[aria-label="View beta details"]')).toBeTruthy();
     expect(
       [...document.querySelectorAll("h3")].some((heading) =>
-        heading.textContent?.includes("beta 详情"),
+        heading.textContent?.includes("beta"),
       ),
     ).toBe(false);
   });
@@ -480,7 +480,7 @@ describe("McpSection", () => {
     await renderSection();
     expect(document.body.textContent).toContain("invalid JSON");
     expect(document.body.textContent).toContain("/ws/.mcp.json");
-    expect(document.body.textContent).toContain("当前引擎没有可展示的 MCP 配置");
+    expect(document.body.textContent).toContain("No MCP configuration to show for this engine");
   });
 
   it("renders a tab per engine, including ones without MCP", async () => {
@@ -491,9 +491,9 @@ describe("McpSection", () => {
     await act(async () => {
       engineTab("PI CLI").click();
     });
-    expect(document.body.textContent).toContain("PI CLI 未内置 MCP");
+    expect(document.body.textContent).toContain("PI CLI does not ship MCP");
     // No config inventory is faked for an engine that has no MCP at all.
-    expect(document.body.textContent).not.toContain("配置清单");
+    expect(document.body.textContent).not.toContain("Config inventory");
   });
 
   it("covers every engine the backend drives (mirrors config::ENGINES)", async () => {
@@ -528,10 +528,10 @@ describe("McpSection", () => {
     await act(async () => {
       engineTab("Kimi CLI").click();
     });
-    expect(document.body.textContent).toContain("本页读取这些文件");
+    expect(document.body.textContent).toContain("Files this page reads");
     expect(document.body.textContent).toContain("/home/u/.kimi-code/mcp.json");
     expect(document.body.textContent).toContain("/ws/.kimi-code/mcp.json");
-    expect(document.body.textContent).toContain("（尚未创建）");
+    expect(document.body.textContent).toContain("(not created yet)");
   });
 
   it("localizes the read-only reason code and deep links the engine tab", async () => {
@@ -565,7 +565,7 @@ describe("McpSection", () => {
     expect(engineTab("Kimi CLI").getAttribute("aria-pressed")).toBe("true");
     // The switch's title carries the localized reason, not the raw code.
     expect(document.body.textContent).not.toContain("unverified_write");
-    const toggle = document.querySelector<HTMLElement>('[title*="还未在本机真实 CLI 上验证"]');
+    const toggle = document.querySelector<HTMLElement>('[title*="is not verified against the real CLI on this machine"]');
     expect(toggle?.tagName).toBe("BUTTON");
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
   });
@@ -630,16 +630,16 @@ describe("McpSection", () => {
       setter?.call(input, "ghost");
       input?.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    expect(document.body.textContent).toContain("没有匹配的服务");
+    expect(document.body.textContent).toContain("No matching server");
   });
 
   it("filters to runtime only and hides the config section", async () => {
     await renderSection();
     await act(async () => {
-      buttonExact("运行时").click();
+      buttonExact("Runtime").click();
     });
     expect(document.body.textContent).not.toContain("alpha");
-    expect(document.body.textContent).toContain("运行时清单");
+    expect(document.body.textContent).toContain("Runtime inventory");
   });
 
   it("checks on open, reuses fresh results, and re-checks only on demand", async () => {
@@ -658,7 +658,7 @@ describe("McpSection", () => {
     await renderSection();
     // 打开即检测：只跑当前引擎里启用且可检测的条目（fixture 里 beta 已停用）。
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("已连接 · 2 个工具");
+      expect(document.body.textContent).toContain("Connected · 2 tools");
     });
     expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["alpha"]);
 
@@ -671,11 +671,11 @@ describe("McpSection", () => {
       await Promise.resolve();
     });
     expect(api.probe).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("已连接 · 2 个工具");
+    expect(document.body.textContent).toContain("Connected · 2 tools");
 
     // 手动「检测全部」是强制重跑（同样只针对启用中的条目）。
     await act(async () => {
-      buttonExact("检测全部").click();
+      buttonExact("Check all").click();
     });
     await vi.waitFor(() => {
       expect(api.probe).toHaveBeenCalledTimes(1);
@@ -707,7 +707,7 @@ describe("McpSection", () => {
     const alphaRow = [...document.querySelectorAll("li")].find((li) =>
       li.textContent?.includes("alpha"),
     );
-    const launch = alphaRow?.querySelector('button[aria-label="alpha 按需启动"]');
+    const launch = alphaRow?.querySelector('button[aria-label="Start alpha on demand"]');
     expect(launch?.getAttribute("aria-pressed")).toBe("true");
     expect(launch?.textContent).toBe("");
   });
@@ -730,7 +730,7 @@ describe("McpSection", () => {
     );
     await renderSection();
     const alphaLaunch = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="alpha 按需启动"]',
+      'button[aria-label="Start alpha on demand"]',
     );
     expect(alphaLaunch?.getAttribute("aria-pressed")).toBe("false");
     await act(async () => {
@@ -744,14 +744,14 @@ describe("McpSection", () => {
 
     api.setLaunchMode.mockClear();
     const betaLaunch = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="beta 按需启动"]',
+      'button[aria-label="Start beta on demand"]',
     );
     // Still hoverable/focusable so the reason tooltip shows; the click is inert.
     expect(betaLaunch?.getAttribute("aria-disabled")).toBe("true");
     expect(betaLaunch?.hasAttribute("disabled")).toBe(false);
     expect(
       betaLaunch?.getAttribute("title") || betaLaunch?.getAttribute("aria-description"),
-    ).toContain("只有 stdio 服务能按需启动");
+    ).toContain("Only stdio servers can start on demand");
     await act(async () => {
       betaLaunch?.click();
     });
@@ -764,7 +764,7 @@ describe("McpSection", () => {
     api.probe.mockResolvedValue(connectedProbe(names, 139));
     await renderSection();
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("已连接 · 139 个工具");
+      expect(document.body.textContent).toContain("Connected · 139 tools");
     });
   });
 
@@ -800,7 +800,7 @@ describe("McpSection", () => {
     );
     await renderSection();
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("需要登录");
+      expect(document.body.textContent).toContain("Needs sign-in");
     });
     // 停用的 alpha 不启动，只检测启用的 beta。
     expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["beta"]);
@@ -833,7 +833,7 @@ describe("McpSection", () => {
   it("surfaces a probe transport failure next to the row", async () => {
     api.probe.mockResolvedValue({
       status: "failed",
-      message: "启动失败：No such file or directory",
+      message: "启动失败: No such file or directory",
       tools: [],
       toolCount: 0,
       serverName: null,
@@ -845,7 +845,7 @@ describe("McpSection", () => {
       row.textContent?.includes("alpha"),
     );
     await vi.waitFor(() => {
-      expect(alphaRow?.textContent).toContain("连接失败");
+      expect(alphaRow?.textContent).toContain("Failed");
     });
     // 失败原因在 title 上，不把错误正文塞满行内。
     expect(

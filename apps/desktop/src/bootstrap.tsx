@@ -1,7 +1,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import i18n from "./lib/i18n";
+import i18n, {
+  LANGUAGE_STORAGE_KEY,
+  normalizeLanguagePreference,
+  resolveLanguage,
+} from "./lib/i18n";
 import { ipc } from "./lib/ipc";
 import { applyAppearance, readCachedAppearance } from "./features/settings/theme";
 import { applyFontPreferences, readCachedFontPreferences } from "./features/settings/font";
@@ -89,8 +93,16 @@ export function startApp() {
         fontFile: settings.fontFile,
         codeFontFile: settings.codeFontFile,
       });
-      if (settings.language && settings.language !== i18n.language) {
-        void i18n.changeLanguage(settings.language);
+      // A retired or unknown saved language (zh, ko, …) follows the system.
+      const preference = normalizeLanguagePreference(settings.language);
+      const language = resolveLanguage(preference);
+      if (language !== i18n.language) {
+        void i18n.changeLanguage(language);
+      }
+      try {
+        localStorage.setItem(LANGUAGE_STORAGE_KEY, preference);
+      } catch {
+        // Storage unavailable: the next start resolves from the system again.
       }
       updateCachedNotificationPreferences(settings);
       void initializeNotifications();

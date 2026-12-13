@@ -376,7 +376,7 @@ describe("notifications", () => {
     it("falls back to the generic body when the summary is only a code block", async () => {
       await notifyTurnComplete(KEY, "```js\nconsole.log(1);\n```");
       const [notice] = postedNotices();
-      expect(notice.body).toBe("AI 已完成回复，请查看");
+      expect(notice.body).toBe("AI has finished replying, click to view");
     });
 
     it("skips the completed notice when the pending card's own notice went out", async () => {

@@ -114,7 +114,7 @@ function footerProps() {
 
 beforeEach(async () => {
   localStorage.clear();
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("it");
   useChatStore.setState({
     openTabs: [TAB_A, TAB_B],
     active: TAB_A,

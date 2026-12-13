@@ -67,7 +67,7 @@ describe("timeline search within bounded process history", () => {
   let root: Root;
 
   beforeEach(async () => {
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("en");
     searchHarness.scrollToIndex.mockClear();
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -129,7 +129,7 @@ describe("timeline search within bounded process history", () => {
 
   it("opens a manually collapsed group and navigates matches across its pages", async () => {
     await renderTimeline();
-    await click("工具调用 500 次");
+    await click("500 tool calls");
     await search("目标🙂");
     expect(container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
     expect(container.textContent).toContain("工具 0 目标🙂");
@@ -149,7 +149,7 @@ describe("timeline search within bounded process history", () => {
     await renderTimeline();
     await search("工具 80 目标🙂");
     expect(container.textContent).toContain("工具 80 目标🙂");
-    await click("工具调用 500 次");
+    await click("500 tool calls");
     await click(i18n.t("files.editorSearch.nextMatch"));
     expect(container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
     expect(container.textContent).toContain("工具 80 目标🙂");
@@ -194,7 +194,7 @@ describe("timeline search word scrolling", () => {
   let root: Root;
 
   beforeEach(async () => {
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("en");
     searchHarness.scrollMatchIntoView.mockClear();
     class FakeHighlight {
       priority = 0;
@@ -545,7 +545,7 @@ describe("fork entry through the real row build", () => {
   ];
 
   beforeEach(async () => {
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("en");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -725,7 +725,7 @@ describe("settled response check record", () => {
   let root: Root;
 
   beforeEach(async () => {
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("en");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -758,12 +758,12 @@ describe("settled response check record", () => {
       );
     });
     const badge = container.querySelector<HTMLButtonElement>(
-      'button[aria-label^="响应校验"]',
+      'button[aria-label^="Response check"]',
     );
     expect(badge).not.toBeNull();
-    expect(badge!.getAttribute("aria-label")).toBe("响应校验：与响应不一致");
+    expect(badge!.getAttribute("aria-label")).toBe("Response check: differs from the response");
     // Hover-revealed together with the rest of the meta row.
-    expect(container.textContent).toContain("模型 gpt-6-astra");
+    expect(container.textContent).toContain("Model gpt-6-astra");
   });
 
   it("shows no badge for a message with no recorded check", async () => {
@@ -776,7 +776,7 @@ describe("settled response check record", () => {
         />,
       );
     });
-    expect(container.querySelector('button[aria-label^="响应校验"]')).toBeNull();
+    expect(container.querySelector('button[aria-label^="Response "]')).toBeNull();
   });
 
   it("keeps the footer on the reply when a card is the newest row", async () => {
@@ -815,10 +815,10 @@ describe("settled response check record", () => {
       );
     });
     const badge = container.querySelector<HTMLButtonElement>(
-      'button[aria-label^="响应校验"]',
+      'button[aria-label^="Response check"]',
     );
     expect(badge).not.toBeNull();
-    expect(badge!.getAttribute("aria-label")).toBe("响应校验：与响应一致");
+    expect(badge!.getAttribute("aria-label")).toBe("Response check: matches the response");
   });
 });
 
@@ -941,7 +941,7 @@ describe("host compaction rows", () => {
   let root: Root;
 
   beforeEach(async () => {
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("en");
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -1131,7 +1131,7 @@ describe("process run fold timing", () => {
   let root: Root;
 
   beforeEach(async () => {
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("en");
     useChatStore.setState({ thinkingAutoCollapse: true });
     container = document.createElement("div");
     document.body.appendChild(container);

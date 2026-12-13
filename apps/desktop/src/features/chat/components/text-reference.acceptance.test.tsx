@@ -91,7 +91,7 @@ describe("#1521 text reference acceptance", () => {
   beforeAll(async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("it");
     await useChatStore.getState().init();
   });
 

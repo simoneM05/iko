@@ -43,10 +43,10 @@ describe("remote web access", () => {
         </div>,
       );
     });
-    expect(document.body.textContent).toContain("仅桌面端可用");
+    expect(document.body.textContent).toContain("Desktop only");
     // No management affordances leak into a remote browser.
-    expect(document.body.textContent).not.toContain("导入本地技能");
-    expect(document.body.textContent).not.toContain("配置清单");
+    expect(document.body.textContent).not.toContain("Import local skill");
+    expect(document.body.textContent).not.toContain("Config inventory");
     expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
   });
 });

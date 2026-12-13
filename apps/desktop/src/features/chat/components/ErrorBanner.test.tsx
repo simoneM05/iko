@@ -19,7 +19,7 @@ async function render(message: string | null) {
 beforeEach(async () => {
   vi.useFakeTimers();
   onDismiss.mockClear();
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("it");
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

@@ -88,7 +88,7 @@ describe("CliMenu flyout switching", () => {
   const flyoutTitle = () =>
     [...document.querySelectorAll("span")]
       .map((span) => span.textContent ?? "")
-      .find((text) => text.endsWith("引擎")) ?? null;
+      .find((text) => text.endsWith("Engine")) ?? null;
 
   /** Engine rows live in the popover's dialog; the composer chip is a button
    *  too and shares the engine's display name, so scope the lookup. */
@@ -197,7 +197,7 @@ describe("CliMenu flyout switching", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(trigger.textContent).toContain("codex-two");
     expect(document.activeElement).toBe(trigger);
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
     expect(engineRow("Codex")?.getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -205,33 +205,33 @@ describe("CliMenu flyout switching", () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
 
     // A pointer crossing Claude's row on its way into the panel leaves
     // before the hover-intent delay, so the panel must stay put.
     await enter(engineRow("Claude")!);
     await leave(engineRow("Claude")!);
     await settleHover();
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
   });
 
   it("悬停停留后打开对应引擎面板", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
 
     // Dwelling on a row past the intent delay pre-opens its flyout.
     await enter(engineRow("Claude")!);
     await settleHover();
-    expect(flyoutTitle()).toBe("Claude Code 引擎");
+    expect(flyoutTitle()).toBe("Claude Code Engine");
   });
 
   it("面板搜索框输入期间悬停不换面板", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
 
     // While the user is typing in the panel's search field, a dwelling
     // hover must not yank the panel away; the click path still works.
@@ -243,16 +243,16 @@ describe("CliMenu flyout switching", () => {
     });
     await enter(engineRow("Claude")!);
     await settleHover();
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
   });
 
   it("点击引擎行切换面板", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
-    expect(flyoutTitle()).toBe("Codex CLI 引擎");
+    expect(flyoutTitle()).toBe("Codex CLI Engine");
 
     await click(engineRow("Claude")!);
-    expect(flyoutTitle()).toBe("Claude Code 引擎");
+    expect(flyoutTitle()).toBe("Claude Code Engine");
   });
 });

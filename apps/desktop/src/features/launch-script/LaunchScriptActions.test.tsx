@@ -91,15 +91,15 @@ describe("LaunchScriptActions", () => {
   it("opens the editor when no script is set and saving persists the script", async () => {
     await render();
 
-    const trigger = buttonByLabel("设置启动脚本");
+    const trigger = buttonByLabel("Set startup script");
     expect(trigger).toBeTruthy();
     await act(async () => {
       trigger!.click();
     });
 
     // Dialog titled 启动脚本 with the placeholder textarea.
-    expect(document.body.textContent).toContain("启动脚本");
-    expect(theTextarea().placeholder).toBe("例如 npm run dev");
+    expect(document.body.textContent).toContain("Startup Script");
+    expect(theTextarea().placeholder).toBe("e.g. npm run dev");
     // The optional label field is available at initial creation too.
     expect(document.querySelector("input")).toBeTruthy();
 
@@ -107,7 +107,7 @@ describe("LaunchScriptActions", () => {
       typeInto(theTextarea(), "npm run dev");
     });
     await act(async () => {
-      buttonByText("保存")!.click();
+      buttonByText("Save")!.click();
     });
 
     const entries = readLaunchScripts(WORKSPACE);
@@ -115,7 +115,7 @@ describe("LaunchScriptActions", () => {
     expect(entries[0].script).toBe("npm run dev");
     // Dialog closed; trigger now runs the script.
     expect(document.querySelector("textarea")).toBeNull();
-    expect(buttonByLabel("运行启动脚本")).toBeTruthy();
+    expect(buttonByLabel("Run startup script")).toBeTruthy();
   });
 
   it("runs the saved script in a restarted dedicated terminal tab", async () => {
@@ -123,7 +123,7 @@ describe("LaunchScriptActions", () => {
     await render();
 
     await act(async () => {
-      buttonByLabel("运行启动脚本")!.click();
+      buttonByLabel("Run startup script")!.click();
     });
 
     expect(mocks.terminalOpen).toHaveBeenCalledTimes(1);
@@ -137,7 +137,7 @@ describe("LaunchScriptActions", () => {
 
     // Second run reuses the same tab and restarts the session.
     await act(async () => {
-      buttonByLabel("运行启动脚本")!.click();
+      buttonByLabel("Run startup script")!.click();
     });
     expect(mocks.terminalClose).toHaveBeenCalledWith(openArgs.id);
     expect(mocks.terminalOpen).toHaveBeenCalledTimes(2);
@@ -149,7 +149,7 @@ describe("LaunchScriptActions", () => {
     await render();
 
     await act(async () => {
-      buttonByLabel("设置启动脚本")!.click();
+      buttonByLabel("Set startup script")!.click();
     });
 
     const labelInput = document.querySelector<HTMLInputElement>("input");
@@ -159,7 +159,7 @@ describe("LaunchScriptActions", () => {
       typeInto(theTextarea(), "npm run dev");
     });
     await act(async () => {
-      buttonByText("保存")!.click();
+      buttonByText("Save")!.click();
     });
 
     const entries = readLaunchScripts(WORKSPACE);
@@ -176,19 +176,19 @@ describe("LaunchScriptActions", () => {
     writePinnedIds(["vscode", "terminal"]);
     await render();
 
-    expect(buttonByLabel("设置启动脚本")).toBeNull();
+    expect(buttonByLabel("Set startup script")).toBeNull();
 
     // The 更多 menu row still reaches the editor while unpinned.
     await act(async () => {
       requestLaunchScriptEditor();
     });
-    expect(theTextarea().placeholder).toBe("例如 npm run dev");
+    expect(theTextarea().placeholder).toBe("e.g. npm run dev");
 
     // Re-pinning brings the button back without a remount.
     await act(async () => {
       writePinnedIds(["vscode", "terminal", LAUNCH_SCRIPT_ACTION_ID]);
     });
-    expect(buttonByLabel("设置启动脚本")).toBeTruthy();
+    expect(buttonByLabel("Set startup script")).toBeTruthy();
   });
 
   it("creates an extra labelled script via the 新建 section", async () => {
@@ -196,10 +196,10 @@ describe("LaunchScriptActions", () => {
     await render();
 
     await act(async () => {
-      rightClick(buttonByLabel("运行启动脚本")!);
+      rightClick(buttonByLabel("Run startup script")!);
     });
     await act(async () => {
-      buttonByText("新建")!.click();
+      buttonByText("New")!.click();
     });
 
     // The new-script section adds a label input and its own textarea.
@@ -215,7 +215,7 @@ describe("LaunchScriptActions", () => {
       typeInto(textareas[1], "npm test");
     });
     await act(async () => {
-      buttonByText("创建")!.click();
+      buttonByText("Create")!.click();
     });
 
     const entries = readLaunchScripts(WORKSPACE);
@@ -230,16 +230,16 @@ describe("LaunchScriptActions", () => {
     await render();
 
     await act(async () => {
-      rightClick(buttonByLabel("运行启动脚本")!);
+      rightClick(buttonByLabel("Run startup script")!);
     });
     await act(async () => {
       typeInto(theTextarea(), "   ");
     });
     await act(async () => {
-      buttonByText("保存")!.click();
+      buttonByText("Save")!.click();
     });
 
     expect(readLaunchScripts(WORKSPACE)).toHaveLength(0);
-    expect(buttonByLabel("设置启动脚本")).toBeTruthy();
+    expect(buttonByLabel("Set startup script")).toBeTruthy();
   });
 });

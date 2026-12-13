@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
-import { ko } from "@/i18n/ko";
-import { zh } from "@/i18n/zh";
+import { it as itMessages } from "@/i18n/it";
 import {
   COMPACT_COMMAND_TEXT,
   COMPACT_SUMMARY_ROLE,
@@ -23,9 +22,19 @@ describe("host compaction rows", () => {
   });
 
   it("recognises the resume nudge in every shipped locale", () => {
-    expect(isResumeNudgeRow({ role: "user", text: zh.chat.autoCompactResume })).toBe(true);
+    expect(isResumeNudgeRow({ role: "user", text: itMessages.chat.autoCompactResume })).toBe(true);
     expect(isResumeNudgeRow({ role: "user", text: en.chat.autoCompactResume })).toBe(true);
-    expect(isResumeNudgeRow({ role: "user", text: ko.chat.autoCompactResume })).toBe(true);
+  });
+
+  it("still recognises nudges written while Chinese and Korean shipped", () => {
+    expect(isResumeNudgeRow({
+      role: "user",
+      text: "自动压缩已完成，请继续之前的任务；若已无待办，简要说明即可。",
+    })).toBe(true);
+    expect(isResumeNudgeRow({
+      role: "user",
+      text: "자동 압축이 완료되었습니다. 이전 작업을 계속하세요. 남은 작업이 없으면 짧게 알려주세요.",
+    })).toBe(true);
   });
 
   // The nudge goes through the ordinary send path, which appends extra text
@@ -34,14 +43,14 @@ describe("host compaction rows", () => {
     expect(
       isResumeNudgeRow({
         role: "user",
-        text: `${zh.chat.autoCompactResume}\n\n你是评审工程师。`,
+        text: `${itMessages.chat.autoCompactResume}\n\n你是评审工程师。`,
       }),
     ).toBe(true);
   });
 
   it("keeps ordinary user text and non-user rows", () => {
     expect(isResumeNudgeRow({ role: "user", text: "帮我压一下上下文" })).toBe(false);
-    expect(isResumeNudgeRow({ role: "assistant", text: zh.chat.autoCompactResume })).toBe(false);
+    expect(isResumeNudgeRow({ role: "assistant", text: itMessages.chat.autoCompactResume })).toBe(false);
   });
 });
 
@@ -62,6 +71,6 @@ describe("reloaded compaction summary rows", () => {
   it("leaves the compaction command and the resume nudge to their own predicates", () => {
     expect(isCompactSummaryRow({ role: "tool" })).toBe(false);
     expect(isCompactCommandRow({ role: COMPACT_SUMMARY_ROLE, text: SUMMARY_TEXT })).toBe(false);
-    expect(isResumeNudgeRow({ role: COMPACT_SUMMARY_ROLE, text: zh.chat.autoCompactResume })).toBe(false);
+    expect(isResumeNudgeRow({ role: COMPACT_SUMMARY_ROLE, text: itMessages.chat.autoCompactResume })).toBe(false);
   });
 });

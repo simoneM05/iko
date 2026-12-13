@@ -48,8 +48,13 @@ import {
   ensureNotificationPermission,
   updateCachedNotificationPreferences,
 } from "@thock/chat/features/chat/notifications";
+import {
+  LANGUAGE_STORAGE_KEY,
+  normalizeLanguagePreference,
+  resolveLanguage,
+} from "@thock/i18n";
 
-export const LANGUAGE_STORAGE_KEY = "thock.language";
+export { LANGUAGE_STORAGE_KEY };
 
 /** Compact select trigger (h 32, radius/lg) per the Figma settings rows. */
 const SELECT_TRIGGER = "h-8 w-auto gap-1 rounded-lg px-2 py-1.5";
@@ -175,9 +180,9 @@ function useGeneralSettingsState() {
 
   const onLanguageChange = (key: Key | null) => {
     if (!settings || key == null) return;
-    const language = String(key);
+    const language = normalizeLanguagePreference(String(key));
     setSettings({ ...settings, language });
-    void i18n.changeLanguage(language);
+    void i18n.changeLanguage(resolveLanguage(language));
     localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
     void save({ language });
   };
@@ -457,13 +462,13 @@ function AppearanceCard({
         <SettingsRow anchor="language" label={t("settings.language")}>
           <Select
             aria-label={t("settings.language")}
-            selectedKey={settings.language}
+            selectedKey={normalizeLanguagePreference(settings.language)}
             onSelectionChange={onLanguageChange}
             triggerClassName={SELECT_TRIGGER}
           >
-            <SelectItem id="zh">{t("settings.langZh")}</SelectItem>
+            <SelectItem id="system">{t("settings.langSystem")}</SelectItem>
+            <SelectItem id="it">{t("settings.langIt")}</SelectItem>
             <SelectItem id="en">{t("settings.langEn")}</SelectItem>
-            <SelectItem id="ko">{t("settings.langKo")}</SelectItem>
           </Select>
         </SettingsRow>
         <ZoomRow />

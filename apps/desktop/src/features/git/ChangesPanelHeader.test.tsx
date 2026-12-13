@@ -92,7 +92,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
   }
 
   function refreshButton() {
-    return container.querySelector<HTMLButtonElement>('button[aria-label="刷新"]')!;
+    return container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!;
   }
 
   function visibleCheck() {
@@ -133,7 +133,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
     expect(row).toBeTruthy();
     // Remote-tracking rows carry the badge so `origin/x` is not read as a
     // local branch named `origin/x`.
-    expect(row.textContent).toContain("远程分支");
+    expect(row.textContent).toContain("Remote branch");
 
     await act(async () => row.click());
     expect(mocks.checkout).toHaveBeenCalledWith(WS, "origin/v1.0.9");
@@ -189,7 +189,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
     await render();
 
     const button = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="拉取"]',
+      'button[aria-label="Pull"]',
     )!;
     act(() => button.click());
     // No spin for cloud icons: the cloud stays put while the pull runs.
@@ -210,7 +210,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
     await render();
 
     const button = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="推送"]',
+      'button[aria-label="Push"]',
     )!;
     await act(async () => button.click());
     act(() => vi.advanceTimersByTime(2000));

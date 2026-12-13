@@ -192,10 +192,10 @@ describe("GitHub-style blockquote alerts", () => {
     const previous = i18n.language;
     try {
       await act(async () => {
-        await i18n.changeLanguage("zh");
+        await i18n.changeLanguage("en");
       });
       await renderMarkdown("> [!NOTE]\n> body");
-      expect(container.querySelector(".md-alert-title")?.textContent).toContain("注意");
+      expect(container.querySelector(".md-alert-title")?.textContent).toContain("Note");
 
       await act(async () => {
         await i18n.changeLanguage("en");
