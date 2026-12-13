@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "./store";
 import { SessionTabStrip } from "./components/SessionTabStrip";
 import { ErrorBanner } from "./components/ErrorBanner";
-import { AppStatusBar } from "@/components/application/app-status-bar/app-status-bar";
 import { isWeb } from "@/lib/platform";
 import { useTitlebarStyle } from "@/features/settings/titlebar";
 import PanelLeftOpen from "lucide-react/dist/esm/icons/panel-left-open";
@@ -46,7 +45,13 @@ const NEEDS_TITLEBAR_HAIRLINE =
 // expandable: the titlebar toggle renders at every width.
 const PANEL_MEDIA = "(max-width: 1279px)";
 
-export default function ChatPage() {
+export interface ChatPageProps {
+  /** Bottom chrome mounted by the app shell (AppStatusBar): it reaches into
+   *  settings and the shortcut runtime, which sit above the chat package. */
+  statusBar?: ReactNode;
+}
+
+export default function ChatPage({ statusBar }: ChatPageProps = {}) {
   const { t } = useTranslation();
   const titlebarStyle = useTitlebarStyle();
   // Store actions/slices are stable or low-frequency references. The
@@ -319,7 +324,7 @@ export default function ChatPage() {
           />
         </div>
         {active && <TerminalDock workspacePath={active.workspacePath} />}
-        <AppStatusBar />
+        {statusBar}
       </div>
 
       <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />

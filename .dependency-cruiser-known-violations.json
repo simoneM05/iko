@@ -1,23 +1,6 @@
 [
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/chat/ChatPage.tsx",
-    "to": "apps/desktop/src/components/application/app-status-bar/app-status-bar.tsx",
-    "unresolvedTo": "@/components/application/app-status-bar/app-status-bar",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-chat"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/settings/PetSection.tsx",
     "to": "apps/desktop/src/features/pet/pet-errors.ts",
     "unresolvedTo": "@/features/pet/pet-errors",

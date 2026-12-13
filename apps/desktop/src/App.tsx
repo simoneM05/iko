@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { LazyMotion, domAnimation } from "motion/react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import ChatPage from "@/features/chat/ChatPage";
+import { AppStatusBar } from "@/components/application/app-status-bar/app-status-bar";
 import { CommandPalette } from "@/features/commands/CommandPalette";
 import { bindSystemThemeSync, bindThemeChangePersistence } from "@/features/settings/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
@@ -102,7 +103,7 @@ function MainApp() {
         {/* ChatPage stays mounted on every route; /settings only adds the
             modal overlay on top, so opening/closing settings never rebuilds
             the chat tree. */}
-        <ChatPage />
+        <ChatPage statusBar={<AppStatusBar />} />
         {/* ⌘K command palette (plan §4.2 #9); a pure projection of
             commandRegistry, mounted once for the whole app. */}
         <CommandPalette />
