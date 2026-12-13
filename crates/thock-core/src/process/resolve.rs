@@ -532,7 +532,7 @@ fn build_search_paths(custom_bin: Option<&str>) -> std::ffi::OsString {
 /// Same dirs [`find_cli_binary`] searches: process PATH + well-known install
 /// locations. Plugin exec must set this on the child — resolving an absolute
 /// shim path is not enough for `/usr/bin/env` to find the interpreter.
-pub(crate) fn cli_search_path() -> std::ffi::OsString {
+pub fn cli_search_path() -> std::ffi::OsString {
     build_search_paths(None)
 }
 // ── shim upgrade + batch wrapper ────────────────────────────────────────────
@@ -605,7 +605,7 @@ fn windows_wrapper(bin: &str) -> Option<(&'static str, Vec<String>)> {
 /// A spawnable command for `bin`. On Windows, `.cmd`/`.bat` wrappers run via
 /// `cmd /c` and `.ps1` via `powershell -File`; everything else (and all of
 /// Unix) spawns directly. Args are appended by the caller afterwards.
-pub(crate) fn command_for_binary(bin: &str) -> Command {
+pub fn command_for_binary(bin: &str) -> Command {
     #[cfg(windows)]
     if let Some((program, leading)) = windows_wrapper(bin) {
         let mut cmd = Command::new(program);
@@ -635,7 +635,7 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
 /// install dirs. On Windows the known dirs are checked for `<name>.<ext>`
 /// directly first (more reliable than PATH/PATHEXT), and any extensionless
 /// shim result is upgraded to its executable variant.
-pub(crate) fn find_cli_binary(name: &str, custom_bin: Option<&str>) -> Option<PathBuf> {
+pub fn find_cli_binary(name: &str, custom_bin: Option<&str>) -> Option<PathBuf> {
     if let Some(bin) = custom_bin.filter(|v| !v.trim().is_empty()) {
         let bin_path = Path::new(bin.trim());
         if bin_path.exists() {
@@ -671,7 +671,7 @@ pub(crate) fn find_cli_binary(name: &str, custom_bin: Option<&str>) -> Option<Pa
 /// existing paths get the shim upgrade, bare names go through
 /// [`find_cli_binary`], and missing path-like inputs pass through untouched
 /// (the spawn error names the path the user configured).
-pub(crate) fn resolve_launchable_cli_binary(name_or_path: &str) -> String {
+pub fn resolve_launchable_cli_binary(name_or_path: &str) -> String {
     let trimmed = name_or_path.trim();
     if trimmed.is_empty() {
         return String::new();

@@ -3,3 +3,4 @@ pub mod event_sink;
 pub mod homes;
 pub mod mcp_inject;
 pub mod paths;
+pub mod process;

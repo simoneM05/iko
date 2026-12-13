@@ -717,57 +717,7 @@ impl Drop for ProcessRegistry {
     }
 }
 
-/// SIGKILL the child's whole process group (spawn used `process_group(0)`,
-/// so pgid == pid). Grandchildren holding the stdout pipe die too, which is
-/// what lets the reader task observe EOF and drain the registry.
-#[cfg(unix)]
-pub(crate) fn kill_process_group(pid: u32) {
-    // SAFETY: kill with a negated pgid signals the group; no memory touched.
-    unsafe { libc::kill(-(pid as i32), libc::SIGKILL) };
-}
-
-/// Windows has no process groups; npm CLIs spawn as `cmd /c x.cmd`, so the
-/// real CLI (node/bun) is a grandchild. `taskkill /T /F` walks the tree from
-/// the wrapper down.
-///
-/// This MUST complete before the caller terminates the direct child. It used
-/// to be fire-and-forget, and `kill_entry`'s `start_kill()` killed the
-/// wrapper first: by the time taskkill ran, its target pid was gone, the
-/// tree walk found nothing, and the real CLI kept streaming as an orphan
-/// (dangling ppid) long after the user pressed Stop. Waiting here is what
-/// makes the stop button actually stop the engine.
-#[cfg(not(unix))]
-pub(crate) fn kill_process_group(pid: u32) {
-    let mut command = std::process::Command::new("taskkill");
-    command
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let Ok(mut killer) = command.spawn() else {
-        return;
-    };
-    // Bounded: app teardown sweeps every child, and a wedged taskkill must
-    // not hang the exit path. Normal completion is tens of milliseconds.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
-    loop {
-        match killer.try_wait() {
-            Ok(Some(_)) | Err(_) => return,
-            Ok(None) => {
-                if std::time::Instant::now() >= deadline {
-                    return;
-                }
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-        }
-    }
-}
+pub(crate) use thock_core::process::kill_process_group;
 
 /// Synthetic registry identity for virtual (host-stream) runs: they own no
 /// process, but the registry's dedup/remove paths are pid-keyed, so each run

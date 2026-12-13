@@ -28,7 +28,7 @@ use windows::Win32::System::JobObjects::{
 
 /// Owning handle to a kill-on-close job. The handle is only ever closed
 /// (from `Drop`); nothing reads or writes it concurrently.
-pub(crate) struct KillOnCloseJob(HANDLE);
+pub struct KillOnCloseJob(HANDLE);
 
 unsafe impl Send for KillOnCloseJob {}
 unsafe impl Sync for KillOnCloseJob {}
@@ -50,7 +50,7 @@ impl Drop for KillOnCloseJob {
 /// keeps the taskkill-based cleanup as its only backstop, exactly as today.
 /// Failure modes: the child already exited between spawn and assignment, or
 /// it sits inside a job that forbids nesting (rare since Windows 8).
-pub(crate) fn assign_kill_on_close(child: &tokio::process::Child) -> Option<Arc<KillOnCloseJob>> {
+pub fn assign_kill_on_close(child: &tokio::process::Child) -> Option<Arc<KillOnCloseJob>> {
     let raw = child.raw_handle()?;
     let process = HANDLE(raw);
     unsafe {

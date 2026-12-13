@@ -29,7 +29,7 @@ pub mod grok;
 mod grok_acp;
 pub mod images;
 #[cfg(windows)]
-pub(crate) mod job;
+pub(crate) use thock_core::process::job;
 pub mod kimi;
 mod kimi_acp;
 pub mod minimax;
@@ -47,8 +47,8 @@ pub mod qoder;
 mod qoder_session;
 mod reader;
 mod registry;
-pub mod resolve;
-mod shell_env;
+pub use thock_core::process::resolve;
+use thock_core::process::shell_env;
 pub mod wsl_transport;
 
 pub(crate) use resolve::command_for_binary;
@@ -86,10 +86,7 @@ use tokio::sync::Mutex as TokioMutex;
 /// run flashes one). Suppress it — the child's stdio is piped, the console
 /// would be useless anyway.
 #[cfg(windows)]
-pub(crate) fn hide_console(command: &mut Command) {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    command.creation_flags(CREATE_NO_WINDOW);
-}
+pub(crate) use thock_core::process::hide_console;
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "kebab-case")]

@@ -231,16 +231,28 @@ def scan():
 
     known = {modpath(r) for r in files if modpath(r) != "<bin>"}
     modopen = re.compile(r'(#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*)?(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*\{')
-    # facciate verso i crate estratti: `pub use thock_x as nome;` / `pub use thock_x::nome;`
-    facade = re.compile(r'\bpub\s+use\s+thock_\w+(?:::\w+)*?(?:::(\w+))?(?:\s+as\s+(\w+))?\s*;')
+    # facciate verso i crate estratti: `pub use thock_x as nome;`, `use thock_x::a::modulo;`
+    # (anche pub(crate)): il nome diventa un modulo noto solo se nel crate è un
+    # modulo vero (crate intero o file crates/<crate>/src/.../<nome>.rs|/mod.rs).
+    facade = re.compile(r'\b(?:pub(?:\([^)]*\))?\s+)?use\s+(thock_\w+((?:::\w+)*))(?:\s+as\s+(\w+))?\s*;')
+
+    def crate_module_exists(path):
+        segs = path.split("::")
+        crate_dir = os.path.join(ROOT, "crates", segs[0].replace("_", "-"), "src")
+        if len(segs) == 1:
+            return os.path.isdir(crate_dir)
+        sub = os.path.join(crate_dir, *segs[1:])
+        return os.path.isfile(sub + ".rs") or os.path.isfile(os.path.join(sub, "mod.rs"))
+
     for rel, t in texts.items():
         base = modpath(rel)
         for m in modopen.finditer(t):
             known.add((base + "::" if base else "") + m.group(2))
         for m in facade.finditer(t):
-            name = m.group(2) or m.group(1)
-            if name:
-                known.add((base + "::" if base else "") + name)
+            if not crate_module_exists(m.group(1)):
+                continue
+            name = m.group(3) or m.group(1).split("::")[-1]
+            known.add((base + "::" if base else "") + name)
 
     use_rx = re.compile(r'\buse\s+((?:crate|super|self)\b[^;]*);', re.S)
     inline_rx = re.compile(r'\b((?:crate|super)(?:\s*::\s*(?:super|\w+))+)')

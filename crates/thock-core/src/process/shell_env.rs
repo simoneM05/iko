@@ -20,13 +20,13 @@ for key in "$@"; do
 done
 "#;
 
-pub(super) struct Probe {
+pub struct Probe {
     pub program: PathBuf,
     pub login: bool,
     pub extra_env: Vec<(String, String)>,
 }
 
-pub(super) fn login_probe() -> Option<Probe> {
+pub fn login_probe() -> Option<Probe> {
     allowed_shell().map(|program| Probe {
         program,
         login: true,
@@ -51,7 +51,7 @@ fn allowlisted_shell(path: &Path) -> Option<&Path> {
     ((name == "zsh" || name == "bash") && path.is_absolute()).then_some(path)
 }
 
-pub(super) fn is_valid_env_name(value: &str) -> bool {
+pub fn is_valid_env_name(value: &str) -> bool {
     !value.is_empty()
         && value.chars().enumerate().all(|(index, ch)| {
             (index == 0 && (ch == '_' || ch.is_ascii_alphabetic()))
@@ -59,7 +59,7 @@ pub(super) fn is_valid_env_name(value: &str) -> bool {
         })
 }
 
-pub(super) fn env_name_eq(name: &std::ffi::OsStr, key: &str) -> bool {
+pub fn env_name_eq(name: &std::ffi::OsStr, key: &str) -> bool {
     if cfg!(windows) {
         name.to_string_lossy().eq_ignore_ascii_case(key)
     } else {
@@ -67,7 +67,7 @@ pub(super) fn env_name_eq(name: &std::ffi::OsStr, key: &str) -> bool {
     }
 }
 
-pub(super) fn env_has_non_empty_value(command: &Command, key: &str) -> bool {
+pub fn env_has_non_empty_value(command: &Command, key: &str) -> bool {
     // 显式赋值、空值和移除都属于本次启动的决定，不用登录 shell 的值覆盖。
     command
         .as_std()
@@ -76,7 +76,7 @@ pub(super) fn env_has_non_empty_value(command: &Command, key: &str) -> bool {
         || std::env::var_os(key).is_some_and(|value| !value.is_empty())
 }
 
-pub(super) async fn resolve_from_shell(
+pub async fn resolve_from_shell(
     probe: &Probe,
     keys: &[String],
 ) -> Option<BTreeMap<String, String>> {
