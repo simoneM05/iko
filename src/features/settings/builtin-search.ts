@@ -33,7 +33,25 @@ const generalEntries: SettingsSearchEntry[] = [
   {
     page: "general",
     anchor: "theme",
-    labelKey: "settings.theme",
+    labelKey: "settings.themeMode",
+    sectionKey: "settings.appearance",
+  },
+  {
+    page: "general",
+    anchor: "themeDark",
+    labelKey: "settings.themeForDark",
+    sectionKey: "settings.appearance",
+  },
+  {
+    page: "general",
+    anchor: "themeLight",
+    labelKey: "settings.themeForLight",
+    sectionKey: "settings.appearance",
+  },
+  {
+    page: "general",
+    anchor: "replyFont",
+    labelKey: "settings.replyFont",
     sectionKey: "settings.appearance",
   },
   // 标题栏样式只在 Windows 渲染（`IS_WINDOWS`）；其他平台不索引，避免搜索结果

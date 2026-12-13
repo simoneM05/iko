@@ -15,7 +15,8 @@ import {
 } from "@/components/application/settings/settings-rows";
 import { ipc, type AppSettings } from "@/lib/ipc";
 import { IS_WINDOWS, isWeb, pickFile } from "@/lib/platform";
-import { applyAppearance } from "./theme";
+import { applyAppearance, type AppearanceSettings } from "./theme";
+import { ThemePicker } from "./ThemePicker";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import { Collapsible } from "@/components/application/collapsible/collapsible";
 import {
@@ -130,12 +131,19 @@ function useGeneralSettingsState() {
     }
   }, []);
 
+  // Modalità, tema per lo scuro / per il chiaro, carattere delle risposte:
+  // si applica subito e si salva solo il campo cambiato.
+  const onAppearanceChange = (patch: Partial<AppearanceSettings>) => {
+    if (!settings) return;
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    applyAppearance(next);
+    void save(patch);
+  };
+
   const onThemeChange = (key: Key | null) => {
-    if (!settings || key == null) return;
-    const theme = String(key);
-    setSettings({ ...settings, theme });
-    applyAppearance({ ...settings, theme });
-    void save({ theme });
+    if (key == null) return;
+    onAppearanceChange({ theme: String(key) });
   };
 
   // 「窗口现在有没有系统装饰」= 当前实际生效的标题栏样式，用来判断设置是否
@@ -306,6 +314,7 @@ function useGeneralSettingsState() {
     decorated,
     fontBusy,
     onThemeChange,
+    onAppearanceChange,
     onTitlebarChange,
     onLanguageChange,
     onThreadLimitChange,
@@ -329,6 +338,7 @@ function AppearanceCard({
   decorated,
   fontBusy,
   onThemeChange,
+  onAppearanceChange,
   onTitlebarChange,
   onLanguageChange,
   typographyBusy,
@@ -345,6 +355,7 @@ function AppearanceCard({
   decorated: boolean | null;
   fontBusy: FontField | null;
   onThemeChange: (key: Key | null) => void;
+  onAppearanceChange: (patch: Partial<AppearanceSettings>) => void;
   onTitlebarChange: (key: Key | null) => void;
   onLanguageChange: (key: Key | null) => void;
   typographyBusy: boolean;
@@ -367,9 +378,13 @@ function AppearanceCard({
     <div className="flex w-full flex-col gap-2">
       <SettingsSectionLabel>{t("settings.appearance")}</SettingsSectionLabel>
       <SettingsCard>
-        <SettingsRow anchor="theme" label={t("settings.theme")}>
+        <SettingsRow
+          anchor="theme"
+          label={t("settings.themeMode")}
+          description={t("settings.themeModeHint")}
+        >
           <Select
-            aria-label={t("settings.theme")}
+            aria-label={t("settings.themeMode")}
             selectedKey={settings.theme}
             onSelectionChange={onThemeChange}
             triggerClassName={SELECT_TRIGGER}
@@ -377,6 +392,37 @@ function AppearanceCard({
             <SelectItem id="system">{t("settings.themeSystem")}</SelectItem>
             <SelectItem id="light">{t("settings.themeLight")}</SelectItem>
             <SelectItem id="dark">{t("settings.themeDark")}</SelectItem>
+          </Select>
+        </SettingsRow>
+        <ThemePicker
+          anchor="themeDark"
+          label={t("settings.themeForDark")}
+          scheme="dark"
+          selectedId={settings.themeDark}
+          classicName={t("settings.themeClassic")}
+          onSelect={(themeDark) => onAppearanceChange({ themeDark })}
+        />
+        <ThemePicker
+          anchor="themeLight"
+          label={t("settings.themeForLight")}
+          scheme="light"
+          selectedId={settings.themeLight}
+          classicName={t("settings.themeClassic")}
+          onSelect={(themeLight) => onAppearanceChange({ themeLight })}
+        />
+        <SettingsRow anchor="replyFont" label={t("settings.replyFont")}>
+          <Select
+            aria-label={t("settings.replyFont")}
+            selectedKey={settings.replyFont ?? "theme"}
+            onSelectionChange={(key) => {
+              if (key != null) onAppearanceChange({ replyFont: String(key) });
+            }}
+            triggerClassName={SELECT_TRIGGER}
+          >
+            <SelectItem id="theme">{t("settings.replyFontTheme")}</SelectItem>
+            <SelectItem id="sans">{t("settings.replyFontSans")}</SelectItem>
+            <SelectItem id="serif">{t("settings.replyFontSerif")}</SelectItem>
+            <SelectItem id="mono">{t("settings.replyFontMono")}</SelectItem>
           </Select>
         </SettingsRow>
         {IS_WINDOWS && !isWeb && (
@@ -950,6 +996,7 @@ export function GeneralSection() {
     limitText,
     decorated,
     onThemeChange,
+    onAppearanceChange,
     onTitlebarChange,
     onLanguageChange,
     onThreadLimitChange,
@@ -982,6 +1029,7 @@ export function GeneralSection() {
           decorated={decorated}
           fontBusy={fontBusy}
           onThemeChange={onThemeChange}
+          onAppearanceChange={onAppearanceChange}
           onTitlebarChange={onTitlebarChange}
           onLanguageChange={onLanguageChange}
           typographyBusy={typographyBusy}
