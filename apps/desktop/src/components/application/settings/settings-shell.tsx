@@ -99,15 +99,6 @@ const RAIL_ROW = "flex items-center gap-1.5 rounded-lg p-1.5 text-left";
  *  control right) instead of stretching them edge to edge. */
 const CONTENT_COLUMN = "mx-auto w-full max-w-[720px]";
 
-/** Wider reading column for pages whose body is a row of equal cards with a
- *  label + control header each (远程访问 › 外网访问). At 720 the three cards get
- *  234px and the widest header ("部署中转" / "Deploy relay" + its two buttons)
- *  needs ~248 / ~284, so the label wrapped onto a second line. */
-const WIDE_CONTENT_COLUMN = "mx-auto w-full max-w-[880px]";
-
-/** Pages that read wider than the default column. */
-const WIDE_PAGES: Record<string, true> = { webAccess: true };
-
 /** Search-hit reveal: how long the target row keeps its ring once it is on
  *  screen, and how long the shell waits for a page to paint it — 通用 only
  *  renders its rows after its settings read lands, so a click usually reveals
@@ -786,7 +777,7 @@ function SettingsContent({
       >
         <div
           className={cx(
-            WIDE_PAGES[page] ? WIDE_CONTENT_COLUMN : CONTENT_COLUMN,
+            CONTENT_COLUMN,
             "col-start-1 row-start-1 flex min-w-0 items-center gap-3 pr-8",
           )}
         >
@@ -815,7 +806,7 @@ function SettingsContent({
           onScroll={(e) => onContentScrolled(e.currentTarget.scrollTop > 0)}
         >
           <div
-            className={WIDE_PAGES[page] ? WIDE_CONTENT_COLUMN : CONTENT_COLUMN}
+            className={CONTENT_COLUMN}
             ref={bodyRef}
           >
             <SettingsAnchorFlashProvider anchor={flashOn ? anchorRequest?.anchor ?? null : null}>

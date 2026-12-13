@@ -681,17 +681,6 @@ export interface AppSettings {
   petScale?: number;
   /** Last desktop-pet position in logical desktop pixels. */
   petPosition?: { x: number; y: number } | null;
-  /** Require a pairing key before the bridge serves a browser. */
-  webAuthEnabled?: boolean | null;
-  /** 8-character pairing key, minted when the switch is turned on. */
-  webAuthKey?: string | null;
-  /** Relay worker base URL (设置 → 远程访问 → 外网访问); null = unset. */
-  webRelayUrl?: string | null;
-  /** Shared relay key; also the phone URL's path segment. */
-  webRelayKey?: string | null;
-  /** 无人值守 (设置 → 远程访问 → 外网访问): dial the relay at launch and keep
-   *  redialing. Off/absent = the relay switch is session-only. */
-  webRelayUnattended?: boolean | null;
   /** LAN web access auto-start on app launch (设置 → 远程访问 → 内网访问: 随应用自动开启). */
   webAccessAutoStart?: boolean | null;
   /** LAN web access fixed port (null/0 = auto). */
@@ -1160,37 +1149,6 @@ export interface AppMetrics {
   /** CPU usage since the previous poll, percent of one core. */
   cpuPercent: number;
 }
-/** The outbound relay: the phone reaches the app through a Worker. */
-export interface RelayInfo {
-  /** Address to open on the phone (key already in the path). */
-  url: string;
-  agentUrl: string;
-  connected: boolean;
-  error: string | null;
-}
-
-/** Outcome of a one-click relay deploy (mirrors Rust `RelayDeployResult`). */
-export interface RelayDeployResult {
-  /** `https://thock-relay.<subdomain>.workers.dev` — a suggestion, not a lock:
-   *  the URL field stays editable so a custom domain can replace it. */
-  url: string;
-  /** The relay key that was uploaded with the Worker. */
-  key: string;
-  accountId: string;
-  accountName: string;
-}
-
-/** A browser that reached the LAN bridge; approved devices may use it. */
-export interface WebDevice {
-  id: string;
-  userAgent: string;
-  createdAt: number;
-  lastSeenAt: number;
-  approvedAt: number | null;
-  /** Name the user gave it; empty falls back to the user-agent summary. */
-  name: string | null;
-}
-
 export interface LanIpEntry {
   ip: string;
   label: string;
@@ -1949,34 +1907,6 @@ export const ipc = {
   performanceDiagnosticsEnabled: () => invoke<boolean>("performance_diagnostics_enabled"),
   performanceDiagnosticsSetEnabled: (enabled: boolean) => invoke<boolean>("performance_diagnostics_set_enabled", { enabled }),
   // web access (start/stop are desktop-only; the bridge answers status too)
-  webDevices: () => invoke<WebDevice[]>("web_devices"),
-  webDeviceApprove: (id: string) => invoke<boolean>("web_device_approve", { id }),
-  webDeviceRevoke: (id: string) => invoke<boolean>("web_device_revoke", { id }),
-  webDeviceRename: (id: string, name: string) =>
-    invoke<boolean>("web_device_rename", { id, name }),
-  webRelayStatus: () => invoke<RelayInfo | null>("web_relay_status"),
-  webRelayStart: (url: string, key: string) => invoke<RelayInfo>("web_relay_start", { url, key }),
-  webRelayStop: () => invoke<void>("web_relay_stop"),
-  /** 无人值守 marker: remembers the relay across launches. Turning it on also
-   *  needs a dial (`webRelayStart`) — the card does both. */
-  webRelayUnattended: (enabled: boolean) =>
-    invoke<void>("web_relay_unattended_set", { enabled }),
-  /** Is a browser driving this machine through the relay right now? */
-  remoteControlActive: () => invoke<boolean>("remote_control_active"),
-  /** Replace the pairing key now instead of waiting for the automatic
-   *  rotation. Desktop-only — a phone rotating it would lock others out. */
-  rotateWebPairKey: () => invoke<string>("rotate_web_pair_key"),
-  /** Write the deploy pack (source + wrangler project + how-to) to `path` as a
-   *  STORE-only zip; resolves with the relay key baked into it. */
-  relayDeployPack: (path: string, key: string | null) =>
-    invoke<string>("relay_deploy_pack", { path, key }),
-  /** Deploy the relay Worker into the token's account: creates the Durable
-   *  Object class, its binding and a freshly minted key in one upload.
-   *  `accountId` is only needed for account-owned tokens (`cfat_…`), which
-   *  Cloudflare does not let list their own accounts. The key is never taken
-   *  from the caller — it is the only guard on the agent endpoint. */
-  relayDeploy: (token: string, accountId: string | null) =>
-    invoke<RelayDeployResult>("relay_deploy", { token, accountId }),
   webAccessStart: () => invoke<WebAccessInfo>("web_access_start"),
   webAccessStop: () => invoke<void>("web_access_stop"),
   webAccessStatus: () => invoke<WebAccessInfo | null>("web_access_status"),

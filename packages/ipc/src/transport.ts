@@ -81,9 +81,8 @@ class WebBridge {
       this.retryMs = 1000;
       resolve();
     };
-    // Frames arrive as text through the relay only after the Worker learns the
-    // frame type; until then they come back as bytes, and String(blob) is
-    // "[object Blob]" — every response was being dropped on the floor.
+    // Binary frames are decoded rather than dropped: String(blob) would be
+    // "[object Blob]" and the response would be lost.
     ws.binaryType = "arraybuffer";
     ws.onmessage = (e) =>
       this.onMessage(

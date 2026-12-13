@@ -31,29 +31,29 @@ describe("app settings cache", () => {
   });
 
   it("re-reads settings the backend rotated on its own", async () => {
-    invoke.mockResolvedValueOnce(settings({ webAuthKey: "AAAA2222" }));
+    invoke.mockResolvedValueOnce(settings({ webAccessToken: "AAAA2222" }));
     await ipc.getAppSettings();
-    invoke.mockResolvedValueOnce(settings({ webAuthKey: "BBBB3333" }));
+    invoke.mockResolvedValueOnce(settings({ webAccessToken: "BBBB3333" }));
     await expect(ipc.refreshAppSettings()).resolves.toMatchObject({
-      webAuthKey: "BBBB3333",
+      webAccessToken: "BBBB3333",
     });
     // The fresh copy is what later reads — and later writes — see.
     await expect(ipc.getAppSettings()).resolves.toMatchObject({
-      webAuthKey: "BBBB3333",
+      webAccessToken: "BBBB3333",
     });
     expect(invoke).toHaveBeenCalledTimes(2);
   });
 
   it("re-reads after a write instead of trusting what was sent", async () => {
-    invoke.mockResolvedValueOnce(settings({ webAuthKey: "OLDKEY22" }));
+    invoke.mockResolvedValueOnce(settings({ webAccessToken: "OLDKEY22" }));
     const before = await ipc.getAppSettings();
     // A write answers with nothing (the command's contract); the next read
     // must hit the backend, never carry the written object.
     invoke.mockResolvedValueOnce(undefined);
-    await ipc.updateAppSettings({ ...before, webAuthKey: null } as never);
-    invoke.mockResolvedValueOnce(settings({ webAuthKey: "NEWKEY33" }));
+    await ipc.updateAppSettings({ ...before, webAccessToken: null } as never);
+    invoke.mockResolvedValueOnce(settings({ webAccessToken: "NEWKEY33" }));
     await expect(ipc.getAppSettings()).resolves.toMatchObject({
-      webAuthKey: "NEWKEY33",
+      webAccessToken: "NEWKEY33",
     });
     expect(invoke.mock.calls.map((call) => call[0])).toEqual([
       "get_app_settings",

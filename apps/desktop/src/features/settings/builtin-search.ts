@@ -266,38 +266,6 @@ const shortcutEntries: SettingsSearchEntry[] = shortcutActions.map((action) => (
   sectionKey: `shortcuts.groups.${action.category}`,
 }));
 
-/** Web 访问 (`WebAccessSection.tsx`): the two panes plus the cards that live in
- *  公网访问, which only render while that pane is open — they carry the pane
- *  tab as their activator, so a hit opens the pane first. */
-const webAccessEntries: SettingsSearchEntry[] = [
-  { page: "webAccess", anchor: "webLanTab", labelKey: "settings.webLan" },
-  { page: "webAccess", anchor: "webWanTab", labelKey: "settings.webWan" },
-  {
-    page: "webAccess",
-    anchor: "webAuth",
-    labelKey: "settings.webAuth",
-    activatorAnchor: "webWanTab",
-  },
-  {
-    page: "webAccess",
-    anchor: "webDevices",
-    labelKey: "settings.webDevices",
-    activatorAnchor: "webWanTab",
-  },
-  {
-    page: "webAccess",
-    anchor: "webRelay",
-    labelKey: "settings.webRelay",
-    activatorAnchor: "webWanTab",
-  },
-  {
-    page: "webAccess",
-    anchor: "webRelayDeploy",
-    labelKey: "settings.webRelayDeploy",
-    activatorAnchor: "webWanTab",
-  },
-];
-
 /**
  * CLI 管理 pages: the same handful of rows on all 11 engine pages (引擎名 is
  * the group heading, so a hit reads 「Claude › 官方配置」 and the user picks
@@ -428,7 +396,6 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
   ...shortcutEntries,
 
 
-  ...webAccessEntries,
 
   ...ENGINE_IDS.flatMap(cliPageEntries),
 

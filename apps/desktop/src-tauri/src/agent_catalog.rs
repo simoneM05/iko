@@ -417,7 +417,7 @@ fn apply_division_enabled(
 }
 
 /// Locked read→modify→persist of `enabled_builtin_agent_ids`, mirroring
-/// `settings::consume_web_auth_key`. A committed-with-warning outcome (an
+/// `web::web_access_settings`. A committed-with-warning outcome (an
 /// unrelated field was rejected) is logged, not surfaced: the toggle itself
 /// is already on disk.
 fn persist_enabled_ids(

@@ -3805,7 +3805,6 @@ mod plan_respond_tests {
             processes: Arc::new(registry::ProcessRegistry::default()),
             emitters: crate::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
             web: crate::web::WebAccessState::default(),
-            relay: crate::relay::RelayState::default(),
             dsh_host: Arc::new(crate::dsh_host::DshHostState::default()),
             opencode_server: Arc::new(opencode_server::OpencodeServerState::default()),
             omp_daemon: Arc::new(omp_daemon::OmpDaemonState::default()),

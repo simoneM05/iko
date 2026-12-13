@@ -80,33 +80,6 @@ pub struct AppSettings {
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
     pub codex_home: Option<String>,
-    /// Require a pairing key before the bridge serves a browser (设置 → 远程
-    /// 访问 → 启用授权). Off by default: on the LAN the token URL is enough.
-    #[serde(default)]
-    pub web_auth_enabled: bool,
-    /// 8-character pairing key, generated when the switch is turned on.
-    #[serde(default)]
-    pub web_auth_key: Option<String>,
-    /// Worker base URL for the outbound relay (设置 → 远程访问 → 外网访问),
-    /// e.g. https://thock-relay.<account>.workers.dev.
-    #[serde(default)]
-    pub web_relay_url: Option<String>,
-    /// Shared key the relay worker checks.
-    #[serde(default)]
-    pub web_relay_key: Option<String>,
-    /// 无人值守 switch (设置 → 远程访问 → 外网访问). When on, the relay dials the
-    /// stored address at launch and keeps redialing — the machine stays
-    /// reachable with nobody at the desk. Off (the default) means the relay
-    /// switch itself is session-only: the user turns it on by hand after every
-    /// launch. Off/absent ⇒ false.
-    #[serde(default)]
-    pub web_relay_unattended: Option<bool>,
-    // The relay on/off position is deliberately NOT a setting: the switch is
-    // session-only, so every launch starts with the tunnel off and the user
-    // turns it on again unless 无人值守 asked for the autostart above. Redials
-    // while the tunnel is running are unconditional — they are not gated on
-    // 无人值守.
-
     /// LAN web access auto-start switch (设置 → 远程访问 → 内网访问: 随应用自动开启).
     /// Some(true) starts the LAN bridge at application launch.
     #[serde(default)]
@@ -387,17 +360,6 @@ fn normalize_pet_settings(settings: &mut AppSettings) {
     }
 }
 
-/// Random 8-character pairing key: no vowels and no look-alikes, so it can
-/// be read out loud and typed on a phone without ambiguity.
-pub fn generate_pair_key() -> String {
-    const ALPHABET: &[u8] = b"23456789BCDFGHJKLMNPQRSTVWXZ";
-    let mut out = String::with_capacity(8);
-    for _ in 0..8 {
-        out.push(ALPHABET[uuid::Uuid::new_v4().as_bytes()[0] as usize % ALPHABET.len()] as char);
-    }
-    out
-}
-
 impl Default for AppSettings {
     fn default() -> Self {
         let mut default_efforts = HashMap::new();
@@ -420,11 +382,6 @@ impl Default for AppSettings {
             workspace_default_engines: HashMap::new(),
             archived_workspaces: Vec::new(),
             enabled_builtin_agent_ids: Vec::new(),
-            web_auth_enabled: false,
-            web_auth_key: None,
-            web_relay_url: None,
-            web_relay_key: None,
-            web_relay_unattended: None,
             web_access_auto_start: None,
             web_access_port: None,
             web_access_token: None,
@@ -1005,20 +962,21 @@ fn persist_settings_to(
     {
         return Err("Invalid Codex service tier".to_string());
     }
-    if settings.web_auth_enabled && settings.web_auth_key.is_none() {
-        settings.web_auth_key = Some(generate_pair_key());
-    } else if !settings.web_auth_enabled {
-        settings.web_auth_key = None;
+    // Fields of removed features land in the flattened extras map (they are
+    // not known fields any more) and would round-trip forever, so drop them
+    // before writing: the internet relay with its pairing key (the relay key
+    // is a secret) and the 内测功能 page.
+    for retired in [
+        "webRelayOn",
+        "webRelayUrl",
+        "webRelayKey",
+        "webRelayUnattended",
+        "webAuthEnabled",
+        "webAuthKey",
+        "betaFeatures",
+    ] {
+        settings.bin_overrides.remove(retired);
     }
-    // The relay switch is session-only now: a switch position from an older
-    // file lands in the flattened extras map (it is not a known field any
-    // more) and would round-trip forever, so drop it before writing. The
-    // relay's own address and key above stay — only the on/off position is
-    // session state.
-    settings.bin_overrides.remove("webRelayOn");
-    // The 内测功能 page is gone: an old `betaFeatures` map would otherwise
-    // land in the extras map and round-trip forever.
-    settings.bin_overrides.remove("betaFeatures");
     // Reject only the offending bin-override fields: the rest of the settings
     // still persist, and the warning names what was dropped.
     let mut rejected = Vec::new();
@@ -1078,20 +1036,10 @@ fn persist_settings_to(
     Ok((!warnings.is_empty()).then(|| warnings.join("; ")))
 }
 
-/// A submitted pairing key is accepted only when one is configured and the two
-/// match, case-insensitively (the caller normalises the form field). The cases
-/// that must never pass — no key configured, an empty submission, the
-/// `--------` the UI shows while authorization is off — are pinned by a test.
-pub(crate) fn pairing_key_matches(expected: &str, submitted: &str) -> bool {
-    !expected.is_empty() && !submitted.is_empty() && submitted.eq_ignore_ascii_case(expected)
-}
-
 /// Serialises every read-modify-write of settings.json. Without it two
-/// writers — a timed key rotation and a relay start's address persist, say —
-/// can each read the other's pre-write snapshot and the later write silently
-/// drops the earlier one's field. It also keeps the pairing key's
-/// compare-and-rotate atomic: two devices posting the same code must not both
-/// be admitted.
+/// writers — a token rotation and an agent toggle, say — can each read the
+/// other's pre-write snapshot and the later write silently drops the earlier
+/// one's field.
 static SETTINGS_WRITE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 /// Hold across a full read→modify→persist of settings.json.
@@ -1099,62 +1047,8 @@ pub(crate) fn settings_write_lock() -> parking_lot::MutexGuard<'static, ()> {
     SETTINGS_WRITE_LOCK.lock()
 }
 
-/// Spend the pairing key on one device: rotates `settings` in place and
-/// answers whether the browser may be admitted. Pure, so the property that
-/// matters — a code opens exactly one pairing — is pinned by a test without a
-/// running app; `consume_web_auth_key` adds the lock and the disk round-trip.
-fn spend_pair_key(settings: &mut AppSettings, submitted: &str) -> bool {
-    if !settings.web_auth_enabled {
-        return false;
-    }
-    if !pairing_key_matches(
-        settings.web_auth_key.as_deref().unwrap_or_default(),
-        submitted,
-    ) {
-        return false;
-    }
-    settings.web_auth_key = Some(generate_pair_key());
-    true
-}
-
-/// Spend the pairing key on one device: compare and rotate under a single
-/// lock, so a code is good for exactly one pairing. `false` means the browser
-/// must not be admitted — wrong key, or the switch is off and there is nothing
-/// to pair with.
-pub fn consume_web_auth_key(app: &tauri::AppHandle, submitted: &str) -> Result<bool, String> {
-    let _guard = settings_write_lock();
-    let mut settings = read_settings()?;
-    if !spend_pair_key(&mut settings, submitted) {
-        return Ok(false);
-    }
-    let warning = persist_settings_committed(&mut settings)?;
-    announce_settings(app);
-    if let Some(warning) = warning {
-        eprintln!("[settings] pairing key committed with warning: {warning}");
-    }
-    Ok(true)
-}
-
-/// Rotate the pairing key (only when the switch is on) and tell every surface
-/// that settings moved. Used on a timer and by the 换一个 button, so a code
-/// never lingers even when nobody pairs with it.
-pub fn rotate_web_auth_key(app: &tauri::AppHandle) -> Result<(), String> {
-    let _guard = settings_write_lock();
-    let mut settings = read_settings()?;
-    if !settings.web_auth_enabled {
-        return Ok(());
-    }
-    settings.web_auth_key = Some(generate_pair_key());
-    let warning = persist_settings_committed(&mut settings)?;
-    announce_settings(app);
-    if let Some(warning) = warning {
-        eprintln!("[settings] pairing key rotation committed with warning: {warning}");
-    }
-    Ok(())
-}
-
 /// Through the sink: the webview *and* every browser attached over the bridge
-/// must see the new code, or a phone would keep showing one that is spent.
+/// must see the change (a rotated access token, say).
 pub(crate) fn announce_settings(app: &tauri::AppHandle) {
     use crate::event_sink::Emit;
     use tauri::Manager;
@@ -1444,30 +1338,36 @@ mod tests {
     }
 
     #[test]
-    fn legacy_relay_switch_is_discarded_when_settings_are_saved() {
+    fn retired_relay_and_beta_fields_are_discarded_when_settings_are_saved() {
         let scratch = Scratch::new();
         let path = scratch.path("settings.json");
-        for enabled in [true, false] {
-            let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
-                "webRelayOn": enabled,
-                "webRelayUnattended": enabled,
-                "webRelayUrl": "https://relay.example",
-                "webRelayKey": "SAVED_KEY"
-            }))
-            .unwrap();
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "webRelayOn": true,
+            "webRelayUnattended": true,
+            "webRelayUrl": "https://relay.example",
+            "webRelayKey": "SAVED_KEY",
+            "webAuthEnabled": true,
+            "webAuthKey": "BCDF2345",
+            "betaFeatures": { "newBrowser": true },
+            "customExtra": { "keep": true }
+        }))
+        .unwrap();
 
-            persist_settings_to(&mut settings, &path).unwrap();
-            let saved: Value =
-                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-            assert!(saved.get("webRelayOn").is_none(), "the switch is session-only");
-            assert_eq!(
-                saved["webRelayUnattended"].as_bool(),
-                Some(enabled),
-                "无人值守 is a setting and round-trips"
-            );
-            assert_eq!(saved["webRelayUrl"], "https://relay.example");
-            assert_eq!(saved["webRelayKey"], "SAVED_KEY");
+        persist_settings_to(&mut settings, &path).unwrap();
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for retired in [
+            "webRelayOn",
+            "webRelayUnattended",
+            "webRelayUrl",
+            "webRelayKey",
+            "webAuthEnabled",
+            "webAuthKey",
+            "betaFeatures",
+        ] {
+            assert!(saved.get(retired).is_none(), "{retired} must be dropped");
         }
+        assert_eq!(saved["customExtra"]["keep"], true, "unknown extras still round-trip");
     }
 
     #[test]
@@ -1476,8 +1376,7 @@ mod tests {
         let path = scratch.path("settings.json");
         let missing_bin = scratch.path("missing-claude");
         let mut settings = AppSettings {
-            web_relay_url: Some("https://relay.example".to_string()),
-            web_relay_key: Some("SAVED_KEY".to_string()),
+            web_access_token: Some("SAVED_TOKEN".to_string()),
             ..AppSettings::default()
         };
         settings.bin_overrides.insert(
@@ -1493,11 +1392,10 @@ mod tests {
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(!saved.bin_overrides.contains_key("claudeBin"));
         assert_eq!(
-            saved.web_relay_url.as_deref(),
-            Some("https://relay.example"),
-            "the committed relay address survives the warning"
+            saved.web_access_token.as_deref(),
+            Some("SAVED_TOKEN"),
+            "the committed access token survives the warning"
         );
-        assert_eq!(saved.web_relay_key.as_deref(), Some("SAVED_KEY"));
     }
 
     /// Temi Thock: un settings.json di prima dei temi (senza i campi nuovi)
@@ -1628,18 +1526,6 @@ mod tests {
         );
     }
 
-    /// The key box shows `--------` while authorization is off; a placeholder
-    /// (or an empty field, or no configured key at all) must never pair.
-    #[test]
-    fn pairing_key_rejects_placeholders() {
-        assert!(pairing_key_matches("BCDF2345", "bcdf2345"));
-        assert!(!pairing_key_matches("BCDF2345", "--------"));
-        assert!(!pairing_key_matches("BCDF2345", ""));
-        assert!(!pairing_key_matches("", "--------"));
-        assert!(!pairing_key_matches("", ""));
-        assert!(!pairing_key_matches("BCDF2345", "BCDF2346"));
-    }
-
     #[test]
     fn home_override_expands_tilde_and_rejects_temp() {
         // Tilde expansion is race-safe to assert directly: parallel scanner
@@ -1661,40 +1547,6 @@ mod tests {
         );
         assert!(validate_home_override("/tmp/codex-home").is_err());
         assert!(validate_home_override("relative/codex").is_err());
-    }
-
-    /// The property the relay's whole gate rests on: a code opens exactly one
-    /// pairing. The second device replaying the same string must be turned
-    /// away, and the switch being off must admit nobody at all.
-    #[test]
-    fn a_pairing_key_is_spent_by_the_first_device() {
-        let mut settings = AppSettings {
-            web_auth_enabled: true,
-            web_auth_key: Some("BCDF2345".to_string()),
-            ..AppSettings::default()
-        };
-
-        assert!(
-            spend_pair_key(&mut settings, "bcdf2345"),
-            "the first device pairs"
-        );
-        let fresh = settings.web_auth_key.clone().unwrap();
-        assert_ne!(fresh, "BCDF2345", "pairing mints a new code");
-        assert!(
-            !spend_pair_key(&mut settings, "BCDF2345"),
-            "the spent code never pairs a second device"
-        );
-        assert_eq!(
-            settings.web_auth_key.as_deref(),
-            Some(fresh.as_str()),
-            "a rejected attempt leaves the live code alone"
-        );
-
-        settings.web_auth_enabled = false;
-        assert!(
-            !spend_pair_key(&mut settings, &fresh),
-            "with the switch off there is nothing to pair with"
-        );
     }
 
     #[test]

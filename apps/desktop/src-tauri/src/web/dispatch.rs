@@ -2,14 +2,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use tauri::Manager;
 
-use super::{web_access_status, web_device_revoke, web_devices};
+use super::web_access_status;
 
 // ==================== Command dispatch ====================
-
-#[derive(Deserialize)]
-struct DeviceIdArgs {
-    id: String,
-}
 
 #[derive(Deserialize)]
 struct DiagnosticsEnabledArgs {
@@ -550,40 +545,12 @@ struct TerminalResizeArgs {
     rows: u16,
 }
 
-/// Error prefix of commands the bridge refuses (the frontend shows them as a
-/// desktop-only notice).
-const DESKTOP_ONLY_PREFIX: &str = "desktop-only: ";
-
-/// Changing how this desktop is reached (relay target, on/off, unattended
-/// autostart, worker deploy) or who may reach it (device approval) needs
-/// someone at the desktop. A leaked LAN token or an approved phone must not be
-/// able to turn one visit into a standing backdoor. Revoking stays remote: it
-/// only ever narrows access.
-fn desktop_only_refusal(cmd: &str) -> Option<String> {
-    matches!(
-        cmd,
-        "web_relay_start"
-            | "web_relay_stop"
-            | "web_relay_unattended"
-            | "web_relay_unattended_set"
-            | "relay_deploy_pack"
-            | "relay_deploy"
-            | "web_device_approve"
-    )
-    .then(|| format!("{DESKTOP_ONLY_PREFIX}{cmd} is only available on the desktop"))
-}
-
 /// A remote settings write keeps everything that decides who can reach the
 /// desktop at the desktop's current values. Ordinary preferences still follow the client.
 fn keep_desktop_owned_settings(
     mut incoming: crate::settings::AppSettings,
     current: &crate::settings::AppSettings,
 ) -> crate::settings::AppSettings {
-    incoming.web_auth_enabled = current.web_auth_enabled;
-    incoming.web_auth_key = current.web_auth_key.clone();
-    incoming.web_relay_url = current.web_relay_url.clone();
-    incoming.web_relay_key = current.web_relay_key.clone();
-    incoming.web_relay_unattended = current.web_relay_unattended;
     incoming.web_access_auto_start = current.web_access_auto_start;
     incoming.web_access_port = current.web_access_port;
     incoming.web_access_token = current.web_access_token.clone();
@@ -600,9 +567,6 @@ pub(super) async fn dispatch(
     cmd: &str,
     raw: Value,
 ) -> Result<Value, String> {
-    if let Some(refusal) = desktop_only_refusal(cmd) {
-        return Err(refusal);
-    }
     match cmd {
         // config
         "get_cli_config" => ser(crate::config::get_cli_config()),
@@ -1348,17 +1312,9 @@ pub(super) async fn dispatch(
                 app.state(),
             ))
         }
-        // web access: phones may read status. Starting, stopping and pointing
-        // the bridge or relay, unattended autostart, worker deploys and device
-        // approval are refused before this match (desktop_only_refusal).
+        // web access: phones may read status; starting, stopping and the
+        // token stay desktop-only (not routed here).
         "web_access_status" => ser(Ok(web_access_status(app.clone()))),
-        "web_relay_status" => ser(Ok(crate::relay::web_relay_status(app.clone()))),
-        "web_devices" => ser(web_devices(app.clone())),
-        // Revoking only narrows access, so a phone may still do it.
-        "web_device_revoke" => {
-            let a: DeviceIdArgs = parse_args(&raw)?;
-            ser(web_device_revoke(app.clone(), a.id).await)
-        }
         _ => Err(format!("unknown command: {cmd}")),
     }
 }
@@ -1368,55 +1324,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn remote_access_management_is_refused_with_a_desktop_only_error() {
-        for cmd in [
-            "web_relay_start",
-            "web_relay_stop",
-            "web_relay_unattended",
-            "web_relay_unattended_set",
-            "relay_deploy_pack",
-            "relay_deploy",
-            "web_device_approve",
-        ] {
-            let error = desktop_only_refusal(cmd).unwrap_or_else(|| panic!("{cmd} must be refused"));
-            assert!(error.starts_with(DESKTOP_ONLY_PREFIX), "{error}");
-        }
-        // Reading status and revoking a device stay available to phones.
-        for cmd in ["web_relay_status", "web_devices", "web_device_revoke", "send_message"] {
-            assert!(desktop_only_refusal(cmd).is_none(), "{cmd}");
-        }
-    }
-
-    #[test]
     fn remote_settings_updates_keep_the_desktop_owned_fields() {
         let mut current = crate::settings::AppSettings::default();
-        current.web_auth_enabled = true;
-        current.web_auth_key = Some("desktop-key".into());
-        current.web_relay_url = Some("https://relay.example".into());
-        current.web_relay_key = Some("relay-secret".into());
-        current.web_relay_unattended = Some(false);
         current.web_access_auto_start = Some(false);
         current.web_access_port = Some(8765);
         current.web_access_token = Some("lan-token".into());
 
         let mut incoming = crate::settings::AppSettings::default();
         incoming.language = "en".into();
-        incoming.web_auth_enabled = false;
-        incoming.web_auth_key = None;
-        incoming.web_relay_url = Some("https://attacker.example".into());
-        incoming.web_relay_key = Some("attacker".into());
-        incoming.web_relay_unattended = Some(true);
         incoming.web_access_auto_start = Some(true);
         incoming.web_access_port = Some(1);
         incoming.web_access_token = Some("attacker".into());
 
         let merged = keep_desktop_owned_settings(incoming, &current);
         assert_eq!(merged.language, "en", "ordinary fields still follow the client");
-        assert!(merged.web_auth_enabled);
-        assert_eq!(merged.web_auth_key.as_deref(), Some("desktop-key"));
-        assert_eq!(merged.web_relay_url.as_deref(), Some("https://relay.example"));
-        assert_eq!(merged.web_relay_key.as_deref(), Some("relay-secret"));
-        assert_eq!(merged.web_relay_unattended, Some(false));
         assert_eq!(merged.web_access_auto_start, Some(false));
         assert_eq!(merged.web_access_port, Some(8765));
         assert_eq!(merged.web_access_token.as_deref(), Some("lan-token"));

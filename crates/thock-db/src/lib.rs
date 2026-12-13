@@ -69,20 +69,6 @@ pub struct WorkspaceMetadata {
 /// Writer plus a dedicated read-only connection. WAL lets the reader run on
 /// its own snapshot while the writer holds an index transaction; sharing one
 /// connection made every `list_sessions`/`search` wait for a full FTS rebuild.
-/// A browser that reached the bridge. Rows are created by the request itself;
-/// `approved_at` is what lets it through, and only the desktop can set it.
-#[derive(serde::Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct WebDevice {
-    pub id: String,
-    pub user_agent: String,
-    pub created_at: i64,
-    pub last_seen_at: i64,
-    pub approved_at: Option<i64>,
-    /// Name the user gave this device; empty falls back to the user agent.
-    pub name: Option<String>,
-}
-
 pub struct Db(pub Mutex<Connection>, Mutex<Connection>);
 
 impl Db {
@@ -239,71 +225,6 @@ impl Db {
     /// Devices that have reached the LAN bridge, newest first. `approved_at`
     /// being set is what lets a device through: the user approves each new
     /// device in the app before it can see or drive anything.
-    pub fn web_devices(&self) -> Result<Vec<WebDevice>, String> {
-        let conn = self.read();
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, user_agent, created_at, last_seen_at, approved_at, name
-                 FROM web_devices ORDER BY COALESCE(approved_at, 0) DESC, last_seen_at DESC",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok(WebDevice {
-                    id: r.get(0)?,
-                    user_agent: r.get(1)?,
-                    created_at: r.get(2)?,
-                    last_seen_at: r.get(3)?,
-                    approved_at: r.get(4)?,
-                    name: r.get(5)?,
-                })
-            })
-            .map_err(|e| e.to_string())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?;
-        Ok(rows)
-    }
-
-    pub fn web_device_get(&self, id: &str) -> Result<Option<WebDevice>, String> {
-        let conn = self.read();
-        conn.query_row(
-            "SELECT id, user_agent, created_at, last_seen_at, approved_at, name
-             FROM web_devices WHERE id=?1",
-            rusqlite::params![id],
-            |r| {
-                Ok(WebDevice {
-                    id: r.get(0)?,
-                    user_agent: r.get(1)?,
-                    created_at: r.get(2)?,
-                    last_seen_at: r.get(3)?,
-                    approved_at: r.get(4)?,
-                    name: r.get(5)?,
-                })
-            },
-        )
-        .optional()
-        .map_err(|e| e.to_string())
-    }
-
-    /// Remember a device that is asking for access (idempotent: a device that
-    /// keeps polling just refreshes `last_seen_at`, and an approval survives).
-    pub fn web_device_touch(&self, id: &str, user_agent: &str, now: i64) -> Result<(), String> {
-        let conn = self.0.lock();
-        conn.execute(
-            "INSERT INTO web_devices (id, user_agent, created_at, last_seen_at)
-             VALUES (?1, ?2, ?3, ?3)
-             ON CONFLICT(id) DO UPDATE SET last_seen_at=?3,
-               user_agent=CASE WHEN excluded.user_agent != '' THEN excluded.user_agent ELSE user_agent END",
-            rusqlite::params![id, user_agent, now],
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
-    /// Remember the model id a session ran, spelled as the picker spells it
-    /// ("provider/model"). The engine's own transcript keeps only the bare
-    /// model name, so this row is the session's provider + model memory for
-    /// every other client and for the next app start.
     pub fn remember_session_model(
         &self,
         engine: &str,
@@ -374,40 +295,6 @@ impl Db {
 
     /// Approve (or re-approve) a device. Unknown ids are ignored: the row is
     /// created by the device's own request, never by the UI.
-    pub fn web_device_approve(&self, id: &str, now: i64) -> Result<bool, String> {
-        let conn = self.0.lock();
-        let changed = conn
-            .execute(
-                "UPDATE web_devices SET approved_at=?2 WHERE id=?1",
-                rusqlite::params![id, now],
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(changed > 0)
-    }
-
-    /// Remember a name for a paired device. An empty name clears it, so the row
-    /// falls back to the user-agent summary on its own.
-    pub fn web_device_set_name(&self, id: &str, name: &str) -> Result<bool, String> {
-        let conn = self.0.lock();
-        let trimmed = name.trim();
-        let changed = conn
-            .execute(
-                "UPDATE web_devices SET name=?2 WHERE id=?1",
-                rusqlite::params![id, (!trimmed.is_empty()).then_some(trimmed)],
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(changed > 0)
-    }
-
-    /// Revoke a device; its cookie stops matching on the next request.
-    pub fn web_device_revoke(&self, id: &str) -> Result<bool, String> {
-        let conn = self.0.lock();
-        let changed = conn
-            .execute("DELETE FROM web_devices WHERE id=?1", rusqlite::params![id])
-            .map_err(|e| e.to_string())?;
-        Ok(changed > 0)
-    }
-
     pub fn record_accepted_internal_frame_hash(
         &self,
         engine: &str,
@@ -803,14 +690,6 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             path TEXT PRIMARY KEY,
             granted_at INTEGER NOT NULL
         );
-        CREATE TABLE IF NOT EXISTS web_devices(
-            id TEXT PRIMARY KEY,
-            user_agent TEXT NOT NULL DEFAULT '',
-            created_at INTEGER NOT NULL,
-            last_seen_at INTEGER NOT NULL,
-            approved_at INTEGER,
-            name TEXT
-        );
         -- `workspace_path` is the workspace the frame was accepted in. A
         -- remote session has no `sessions` row, so a purge that joins through
         -- it can never reach these identities; the column is what lets
@@ -964,16 +843,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     // NB: no `cache_version` meta row — it was written but never read; cache
     // freshness is carried by the scanner's stat signature (see CACHE_VERSION).
     retire_usage_ledger(conn)?;
-    // Additive migration: a name the user gave a paired device, shown instead
-    // of the user-agent summary.
-    let has_device_name = conn
-        .prepare("PRAGMA table_info(web_devices)")?
-        .query_map([], |row| row.get::<_, String>(1))?
-        .flatten()
-        .any(|name| name == "name");
-    if !has_device_name {
-        conn.execute("ALTER TABLE web_devices ADD COLUMN name TEXT", [])?;
-    }
+    // The internet relay and its device pairing are gone: the approved-device
+    // list has nothing left to gate.
+    conn.execute("DROP TABLE IF EXISTS web_devices", [])?;
 
     // Additive migration: user-defined workspace order (drag reorder).
     let has_sort_order = conn
@@ -1319,54 +1191,6 @@ mod tests {
             Some("after-restart/model"),
             "a choice made after reopening wins over the fast-clock row"
         );
-    }
-
-    #[test]
-    fn web_device_needs_approval_before_the_gate_lets_it_through() {
-        let scratch = Scratch::new();
-        let db = Db::open_at(&scratch.path("app.db")).unwrap();
-
-        db.web_device_touch("d1", "iPhone Safari", 1_000).unwrap();
-        let pending = db.web_device_get("d1").unwrap().unwrap();
-        assert!(pending.approved_at.is_none(), "a fresh device is pending");
-        assert_eq!(pending.user_agent, "iPhone Safari");
-
-        assert!(db.web_device_approve("d1", 2_000).unwrap());
-        let approved = db.web_device_get("d1").unwrap().unwrap();
-        assert_eq!(approved.approved_at, Some(2_000));
-        assert_eq!(
-            approved.created_at, 1_000,
-            "approval keeps the first-seen time"
-        );
-
-        assert!(db.web_device_revoke("d1").unwrap());
-        assert!(
-            db.web_device_get("d1").unwrap().is_none(),
-            "revoked = forgotten"
-        );
-    }
-
-    #[test]
-    fn web_device_touch_keeps_approval_and_lists_approved_first() {
-        let scratch = Scratch::new();
-        let db = Db::open_at(&scratch.path("app.db")).unwrap();
-
-        db.web_device_touch("old", "ua", 1).unwrap();
-        db.web_device_approve("old", 2).unwrap();
-        db.web_device_touch("new", "ua", 3).unwrap();
-
-        // Polling again must not lose the approval, blank the UA, or reset
-        // first-seen — the waiting page reloads every 2.5s.
-        db.web_device_touch("old", "", 4).unwrap();
-        let old = db.web_device_get("old").unwrap().unwrap();
-        assert_eq!(old.approved_at, Some(2));
-        assert_eq!(old.user_agent, "ua");
-        assert_eq!(old.last_seen_at, 4);
-
-        let listed = db.web_devices().unwrap();
-        assert_eq!(listed.len(), 2);
-        assert_eq!(listed[0].id, "old", "approved devices list first");
-        assert_eq!(listed[1].id, "new");
     }
 
     fn list(db: &Db) -> Vec<(String, String, Option<i64>)> {

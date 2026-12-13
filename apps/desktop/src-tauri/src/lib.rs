@@ -34,7 +34,6 @@ pub mod provider_files;
 pub mod provider_models;
 pub mod proxy;
 pub mod quit_guard;
-pub mod relay;
 pub mod settings;
 pub mod skills_hub;
 pub mod slash_commands;
@@ -56,7 +55,6 @@ pub struct AppState {
     pub terminals: terminal::TerminalRegistry,
     pub processes: Arc<engine::ProcessRegistry>,
     pub web: web::WebAccessState,
-    pub relay: relay::RelayState,
     pub dsh_host: std::sync::Arc<dsh_host::DshHostState>,
     pub opencode_server: std::sync::Arc<engine::opencode_server::OpencodeServerState>,
     pub omp_daemon: std::sync::Arc<engine::omp_daemon::OmpDaemonState>,
@@ -158,7 +156,6 @@ pub fn run() {
                 terminals: terminal::TerminalRegistry::default(),
                 processes: Arc::new(engine::ProcessRegistry::default()),
                 web: web::WebAccessState::default(),
-                relay: relay::RelayState::default(),
                 dsh_host: std::sync::Arc::new(dsh_host::DshHostState::default()),
                 opencode_server: std::sync::Arc::new(
                     engine::opencode_server::OpencodeServerState::default(),
@@ -182,18 +179,6 @@ pub fn run() {
             app.manage(mcp_server::McpServerState::default());
             mcp_server::spawn_autostart(app.handle());
             app.manage(metrics::MetricsState::load().map_err(std::io::Error::other)?);
-            // Keep the pairing key from lingering: while the switch is on, a
-            // fresh code is minted every ten minutes and broadcast.
-            {
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let mut interval = tokio::time::interval(std::time::Duration::from_secs(600));
-                    loop {
-                        interval.tick().await;
-                        let _ = crate::settings::rotate_web_auth_key(&handle);
-                    }
-                });
-            }
             // Initial history scan, non-blocking.
             history::scanner::spawn_scan(scan_db, scan_sink);
             // DSH host autostart: adopt-or-spawn in the background only when
@@ -210,23 +195,6 @@ pub fn run() {
                     let state = handle.state::<AppState>();
                     if let Err(error) = dsh_host::ensure_host(&state.dsh_host, &settings).await {
                         eprintln!("[dsh] autostart failed: {error}");
-                    }
-                });
-            }
-            // Relay 无人值守 autostart: the tunnel comes back on launch only
-            // when the user asked for it — the relay switch itself is
-            // session-only, so a plain relaunch starts with it off. Failures
-            // are logged, never fatal; the running task retries the dial by
-            // itself from there.
-            {
-                let handle = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let settings = settings::read_settings().unwrap_or_default();
-                    let Some((url, key)) = relay::autostart_target(&settings) else {
-                        return;
-                    };
-                    if let Err(error) = relay::web_relay_start(handle, url, key).await {
-                        eprintln!("[relay] unattended autostart failed: {error}");
                     }
                 });
             }
@@ -543,28 +511,11 @@ pub fn run() {
             web::web_access_status,
             web::web_access_available_ips,
             web::web_access_rotate_token,
-            // Device rows: the bridge already dispatched these for phones,
-            // but the desktop page invokes them over IPC too — without this
-            // registration its list silently stayed empty.
-            web::web_devices,
-            web::web_device_approve,
-            web::web_device_rename,
-            web::web_device_revoke,
-            // Key rotation stays desktop-only: a phone rotating it would lock
-            // every other device out.
-            web::rotate_web_pair_key,
-            web::remote_control_active,
             // MCP server: desktop only, never in web/dispatch.rs.
             mcp_server::mcp_server_status,
             mcp_server::mcp_server_set_enabled,
             mcp_server::mcp_server_rotate_token,
             mcp_server::mcp_server_reply,
-            relay::web_relay_start,
-            relay::web_relay_stop,
-            relay::web_relay_unattended_set,
-            relay::web_relay_status,
-            relay::relay_deploy_pack,
-            relay::relay_deploy,
             // dsh host + managed-CLI lifecycle
             dsh_host::dsh_host_status,
             dsh_host::dsh_host_start,

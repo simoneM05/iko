@@ -56,7 +56,6 @@ fn build_app(
         processes: Arc::new(ProcessRegistry::default()),
         emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
         web: thock_lib::web::WebAccessState::default(),
-        relay: thock_lib::relay::RelayState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),
@@ -461,7 +460,6 @@ fn ipc_send_message_accepts_camel_case_args() {
         processes: Arc::new(ProcessRegistry::default()),
         emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
         web: thock_lib::web::WebAccessState::default(),
-        relay: thock_lib::relay::RelayState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),

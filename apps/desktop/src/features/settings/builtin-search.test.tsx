@@ -6,12 +6,10 @@ import type { AppSettings } from "@/lib/ipc";
 
 // Pages read their settings (and the pet page its package list) on mount; the
 // proxy keeps every other method inert for the module tree they pull in.
-const { getAppSettings, listPets, webDevices, dshHostStatus, listGrantedRoots } =
+const { getAppSettings, listPets, dshHostStatus, listGrantedRoots } =
   vi.hoisted(() => ({
     getAppSettings: vi.fn(),
     listPets: vi.fn(async () => []),
-    // Web 访问 lists devices on mount; the page indexes its row above them.
-    webDevices: vi.fn(async () => []),
     // 工作区 keeps a section (已授权目录) that only renders with data.
     listGrantedRoots: vi.fn(async () => ["/tmp/granted-root"]),
     // 本地主机 probes the host on mount (dsh page only).
@@ -29,7 +27,7 @@ const { getAppSettings, listPets, webDevices, dshHostStatus, listGrantedRoots } 
   }));
 vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
-    { getAppSettings, listPets, webDevices, listGrantedRoots, dshHostStatus },
+    { getAppSettings, listPets, listGrantedRoots, dshHostStatus },
     {
       get: (target, prop) =>
         prop in target ? Reflect.get(target, prop) : async () => null,
@@ -89,9 +87,6 @@ const SETTINGS = {
   customModels: {},
 } as unknown as AppSettings;
 
-/** localStorage flag Web 访问 reads to skip its 公网访问 risk dialog. */
-const WAN_RISK_ACK_KEY = "thock.webWanRiskAccepted";
-
 /** A page under guard: `render` mounts it, `activate` performs whatever step
  *  a human would need before its pane/card-hidden rows exist. */
 interface PageSpec {
@@ -142,12 +137,8 @@ const PAGES: PageSpec[] = [
   { page: "prompts", render: () => <PromptsPane /> },
   { page: "skills", render: () => <SkillsSection /> },
   { page: "workspaces", render: () => <WorkspacesSection /> },
-  {
-    page: "webAccess",
-    render: () => <WebAccessSection />,
-    // 访问密码 / 已授权设备 / 中继 / 部署中继 live in the 公网访问 pane.
-    activate: (container) => clickAnchor(container, "webWanTab"),
-  },
+  // Web 访问 indexes no rows: the page is reached by its name alone.
+  { page: "webAccess", render: () => <WebAccessSection /> },
   ...ENGINE_IDS.map((engine) => ({
     page: `cli:${engine}`,
     render: () => (
@@ -168,8 +159,6 @@ let root: Root;
 
 beforeEach(() => {
   getAppSettings.mockResolvedValue(SETTINGS);
-  // Skip Web 访问's first-run risk dialog so the pane tab is clickable.
-  localStorage.setItem(WAN_RISK_ACK_KEY, "1");
   // 工作区's 项目 section only renders with a workspace and a group.
   useChatStore.setState({
     workspaces: [
@@ -192,7 +181,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  localStorage.removeItem(WAN_RISK_ACK_KEY);
   useChatStore.setState({ workspaces: [], workspaceGroups: [] });
 });
 

@@ -20,7 +20,6 @@ import type { ThreadAction } from "@/components/application/ai-chat/sidebar-type
 import { cx } from "@/utils/cx";
 import { needsWindowControls, useTitlebarStyle } from "@/features/settings/titlebar";
 import { WindowControls } from "@/components/application/window-controls";
-import { useRemoteControl } from "@/hooks/use-remote-control";
 
 
 type IconComponent = ComponentType<{
@@ -140,29 +139,15 @@ export function SidebarPrimaryNav({
   );
 }
 
-/** Secondary nav (设置) with the floating web-remote badge. The badge is
- *  floating, not laid out: it covers the empty half of the row (设置 keeps
- *  its full width and hover) and lets clicks through. */
+/** Secondary nav (设置). */
 export function SidebarFooter({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const { t } = useTranslation();
-  const remoteActive = useRemoteControl();
   return (
     <div className="flex w-full shrink-0 flex-col gap-3 px-3 pb-3">
       <div className="relative flex w-full items-center">
         <nav className="flex w-full flex-col gap-1">
           <NavItem icon={Settings} label={t("settings.title")} onClick={onOpenSettings} />
         </nav>
-        {remoteActive && (
-          <div
-            title={t("settings.webRemoteActive")}
-            className="pointer-events-none absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-1.5 rounded-full bg-button-primary px-2.5 py-1 shadow-xs"
-          >
-            <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-text-white" />
-            <span className="text-body-2-medium whitespace-nowrap text-text-white">
-              {t("settings.webRemoteActive")}
-            </span>
-          </div>
-        )}
       </div>
     </div>
   );
