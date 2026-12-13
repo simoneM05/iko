@@ -31,7 +31,7 @@ export function ProjectFolderMenu({
   selectedName,
   onSelect,
 }: {
-  /** Workspace folder display names, e.g. "desktop-cc-gui". */
+  /** Workspace folder display names, e.g. "thock". */
   folders: string[];
   selectedName?: string;
   /** Receives the index into `folders`, not the name: duplicate display

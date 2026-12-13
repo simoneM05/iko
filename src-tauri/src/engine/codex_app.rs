@@ -1134,7 +1134,7 @@ pub(super) fn async_answer_request(
 
 pub(super) fn next_async_question_rpc_id() -> String {
     format!(
-        "ccgui-async-question-{}",
+        "thock-async-question-{}",
         NEXT_ASYNC_QUESTION_RPC_ID.fetch_add(1, Ordering::Relaxed)
     )
 }
@@ -2498,12 +2498,12 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    #[ignore = "requires CCGUI_CODEX_READ_ONLY_TEST_BIN pointing to audited Codex 0.154.0 on macOS; no model calls"]
+    #[ignore = "requires THOCK_CODEX_READ_ONLY_TEST_BIN pointing to audited Codex 0.154.0 on macOS; no model calls"]
     async fn installed_codex_isolated_planner_blocks_writes_and_external_tools() {
         use crate::engine::Engine;
-        let bin = std::env::var("CCGUI_CODEX_READ_ONLY_TEST_BIN").unwrap();
+        let bin = std::env::var("THOCK_CODEX_READ_ONLY_TEST_BIN").unwrap();
         let root =
-            std::env::temp_dir().join(format!("ccgui-codex-isolation-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-isolation-{}", uuid::Uuid::new_v4()));
         let _root_guard = codex_read_only::StagedHomeGuard(vec![root.clone()]);
         let native = root.join("native");
         let workspace = root.join("workspace");
@@ -2591,7 +2591,7 @@ mod tests {
         let virtual_pid = entry.pid;
         registry.insert(core.run_id.clone(), entry);
         let directory =
-            std::env::temp_dir().join(format!("ccgui-codex-interrupt-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-interrupt-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let pid_file = directory.join("pid");
         let mut command = Command::new("sh");
@@ -2828,12 +2828,12 @@ mod tests {
         });
         let frame = async_answer_request(
             &parked,
-            "ccgui-async-question-7",
+            "thock-async-question-7",
             Some(&json!({ "Which route?": "Direct" })),
         )
         .unwrap();
         assert_eq!(frame["jsonrpc"], json!("2.0"));
-        assert_eq!(frame["id"], json!("ccgui-async-question-7"));
+        assert_eq!(frame["id"], json!("thock-async-question-7"));
         assert_eq!(frame["method"], json!("turn/steer"));
         assert_eq!(frame["params"]["threadId"], json!("thread_1"));
         assert_eq!(frame["params"]["expectedTurnId"], json!("turn_1"));
@@ -2855,7 +2855,7 @@ mod tests {
         });
         let error = async_answer_request(
             &parked,
-            "ccgui-async-question-7",
+            "thock-async-question-7",
             Some(&json!({ "Another question?": "Direct" })),
         )
         .unwrap_err();
@@ -3169,7 +3169,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         assert_eq!(app["callId"], json!("call_123"));
         let frame = async_answer_request(
             app,
-            "ccgui-async-question-8",
+            "thock-async-question-8",
             Some(&json!({ "Which route?": "Queue" })),
         )
         .unwrap();
@@ -4043,7 +4043,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         let mut state = TurnState::new(None);
         let mut view = TurnView::default();
         let directory =
-            std::env::temp_dir().join(format!("ccgui-codex-long-turn-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-long-turn-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let release = directory.join("release");
         let completed = json!({
@@ -4097,7 +4097,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         let mut state = TurnState::new(None);
         let mut view = TurnView::default();
         let directory =
-            std::env::temp_dir().join(format!("ccgui-codex-hung-turn-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-hung-turn-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let received = directory.join("received");
         let mut command = Command::new("sh");

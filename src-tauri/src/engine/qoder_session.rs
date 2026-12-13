@@ -87,8 +87,8 @@ pub(crate) const PROMPT_TIMEOUT: Option<Duration> = None;
 /// the turn ends with a login instruction instead of staying in "响应中"
 /// forever. Normal turns stay uncapped (PROMPT_TIMEOUT).
 const OAUTH_LOGIN_TIMEOUT: Duration = Duration::from_secs(90);
-const OAUTH_LOGIN_TIMEOUT_MESSAGE: &str = "CCGUI_QODER_MCP_LOGIN_INCOMPLETE";
-const UNSUPPORTED_MODEL_ID: &str = "CCGUI_QODER_MODEL_ID_UNSUPPORTED";
+const OAUTH_LOGIN_TIMEOUT_MESSAGE: &str = "THOCK_QODER_MCP_LOGIN_INCOMPLETE";
+const UNSUPPORTED_MODEL_ID: &str = "THOCK_QODER_MODEL_ID_UNSUPPORTED";
 /// qodercli interleaves the prompt response into the session/update stream:
 /// keep reading after it until the stream goes idle, else the tail is lost.
 const PROMPT_TRAILING_IDLE: Duration = Duration::from_millis(400);
@@ -1989,7 +1989,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_prompt_silent_past_thirty_minutes_runs_to_its_own_response() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-acp-long-prompt-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-acp-long-prompt-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let received = directory.join("received");
         let release = directory.join("release");
@@ -2038,7 +2038,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn stopping_a_hung_prompt_gives_up_after_the_settle_window() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-acp-hung-prompt-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-acp-hung-prompt-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let received = directory.join("received");
         let mut command = Command::new("sh");
@@ -2088,7 +2088,7 @@ mod tests {
     #[tokio::test]
     async fn a_reply_glued_to_a_cli_prompt_still_settles_the_request() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-acp-glued-reply-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-acp-glued-reply-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let response = json!({ "jsonrpc": "2.0", "id": 1, "result": { "ok": true } });
         let mut command = Command::new("sh");

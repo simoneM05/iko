@@ -14,7 +14,7 @@ import { ChangesPanelHeader } from "../../src/features/git/ChangesPanelHeader";
 import { useGitStore } from "../../src/features/git/store";
 import type { BranchInfo } from "../../src/lib/ipc";
 
-localStorage.setItem("ccgui-next.language", "zh");
+localStorage.setItem("thock.language", "zh");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

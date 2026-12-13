@@ -2,7 +2,7 @@ import { stripAgentBlock } from "./agent-block";
 
 export const MIN_CONVERSATION_TURNS = 3;
 
-const INTERNAL_TAIL = /(?:^|\r?\n\r?\n)\[CCGUI internal (?:system|request)-tail\]\r?\n[\s\S]*$/;
+const INTERNAL_TAIL = /(?:^|\r?\n\r?\n)\[THOCK internal (?:system|request)-tail\]\r?\n[\s\S]*$/;
 const LEADING_CONTEXT = /^(?:# AGENTS\.md instructions(?: for [^\r\n]+)?\s*(?=<INSTRUCTIONS>))?<(INSTRUCTIONS|environment_context|agents-instructions|user_instructions|skill|recommended_plugins|system-reminder|user_info|ide_selection|opened_file|workspace_path|image_files)>[\s\S]*?<\/\1>\s*/;
 const USER_QUERY = /^<user_query>([\s\S]*)<\/user_query>$/;
 

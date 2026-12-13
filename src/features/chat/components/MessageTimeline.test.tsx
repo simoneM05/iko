@@ -848,7 +848,7 @@ describe("user bubble agent badge", () => {
     return {
       id: "bot-1",
       slug: "reviewer",
-      name: "CCGUI PR审查工程师",
+      name: "THOCK PR审查工程师",
       title: null,
       description: null,
       avatar: { type: "generated", foldShape: "shield", eyes: "angry", hue: 0, saturation: 78 },
@@ -880,8 +880,8 @@ describe("user bubble agent badge", () => {
     return {
       seq: 1,
       role: "user",
-      text: `https://github.com/zhukunpenglinyutong/jetbrains-cc-gui/pull/1895\n\n${buildBotBlock({
-        name: input.name ?? "CCGUI PR审查工程师",
+      text: `https://github.com/simoneM05/thock/pull/1895\n\n${buildBotBlock({
+        name: input.name ?? "THOCK PR审查工程师",
         icon: input.icon ?? "",
         botId: input.botId ?? "bot-1",
         body: "你是评审工程师。",
@@ -900,7 +900,7 @@ describe("user bubble agent badge", () => {
   it("renders the bot's paper avatar next to the frozen name", async () => {
     useBotStore.setState({ bots: [bot()], loaded: true });
     const badge = await renderBadge(messageWithBlock({}));
-    expect(badge?.textContent).toContain("CCGUI PR审查工程师");
+    expect(badge?.textContent).toContain("THOCK PR审查工程师");
     const avatar = badge?.querySelector<HTMLElement>('[data-testid="bot-avatar"]');
     expect(avatar?.dataset.avatarType).toBe("generated");
     expect(avatar?.querySelector("canvas")).not.toBeNull();

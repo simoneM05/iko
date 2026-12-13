@@ -855,7 +855,7 @@ async fn handle_server_event(
     if kind == "permission.asked" {
         let result = reply_to_permission(server, directory, value, permission_reply).await;
         if let Err(error) = result {
-            let error = format!("CCGUI_OPENCODE_PERMISSION_REPLY_FAILED: {error}");
+            let error = format!("THOCK_OPENCODE_PERMISSION_REPLY_FAILED: {error}");
             fail_waiting_request(core, state, view, server, directory, error).await;
         }
         return;

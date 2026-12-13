@@ -95,7 +95,7 @@ const FOLLOW_READY_TIMEOUT: Duration = Duration::from_secs(5);
 const PLAN_MODE_CONFIRM_TIMEOUT: Duration = Duration::from_secs(10);
 /// 订阅时还没收尾的那一轮结束后，等本次 `turn/start` 的上限。
 const QUEUED_TURN_START_TIMEOUT: Duration = Duration::from_secs(15);
-/// 续聊前等同一会话上一个 ccgui 运行收尾（发完 `session/cancel`）的上限。
+/// 续聊前等同一会话上一个 thock 运行收尾（发完 `session/cancel`）的上限。
 const PREVIOUS_RUN_WAIT: Duration = Duration::from_secs(5);
 
 type Ws =
@@ -219,7 +219,7 @@ fn session_start(session_id: Option<&str>) -> SessionStart<'_> {
     }
 }
 
-/// Sessions with a ccgui run in flight, counted per id. "Send now" stops the
+/// Sessions with a thock run in flight, counted per id. "Send now" stops the
 /// running turn and sends at once, but the stopped run only issues
 /// `session/cancel` on its next poll. DSH leaves a prompt it admitted behind
 /// a live turn in its queue, without a turn, once that turn is cancelled (it
@@ -386,7 +386,7 @@ async fn turn_inner(
 
     // Attachments: load through the shared image pipeline, then make sure
     // the session's route actually admits images — hand-declared llm-pi-ai
-    // routes default to text-only until ccgui writes the modality claim.
+    // routes default to text-only until thock writes the modality claim.
     let prompt_images = dsh_images::load_prompt_images(&req.images, &req.workspace)?;
     if !prompt_images.is_empty() {
         let Some((provider, model)) =

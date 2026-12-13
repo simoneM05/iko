@@ -8,13 +8,13 @@ import { writeStored } from "@/lib/storage";
 
 /** Empty/system keeps the bundled font; custom selects the uploaded file;
  *  any other value is a literal CSS font-family list. */
-export const FONT_FAMILY_STORAGE_KEY = "ccgui-next.font-family:v1";
-export const CODE_FONT_FAMILY_STORAGE_KEY = "ccgui-next.code-font-family:v1";
-export const FONT_FILE_STORAGE_KEY = "ccgui-next.font-file:v1";
-export const CODE_FONT_FILE_STORAGE_KEY = "ccgui-next.code-font-file:v1";
+export const FONT_FAMILY_STORAGE_KEY = "thock.font-family:v1";
+export const CODE_FONT_FAMILY_STORAGE_KEY = "thock.code-font-family:v1";
+export const FONT_FILE_STORAGE_KEY = "thock.font-file:v1";
+export const CODE_FONT_FILE_STORAGE_KEY = "thock.code-font-file:v1";
 /** Window event fired after font preferences are (re)applied and after an
  *  uploaded face finishes loading; the terminal re-reads its fontFamily. */
-export const FONT_CHANGE_EVENT = "ccgui:font-change";
+export const FONT_CHANGE_EVENT = "thock:font-change";
 
 /** Stored `fontFamily` / `codeFontFamily` value meaning "the uploaded file". */
 export const CUSTOM_FONT_VALUE = "custom";
@@ -27,8 +27,8 @@ export const DEFAULT_CODE_FONT_STACK = `"JetBrains Mono Variable", ${CODE_SYSTEM
 /** Internal family names for uploaded files. Distinct per row so one file
  *  uploaded for both rows registers as two faces, and stable across launches
  *  so the persisted CSS stack keeps pointing at the right face. */
-export const CUSTOM_UI_FONT_FAMILY = "CCGUI Custom UI Font";
-export const CUSTOM_CODE_FONT_FAMILY = "CCGUI Custom Code Font";
+export const CUSTOM_UI_FONT_FAMILY = "THOCK Custom UI Font";
+export const CUSTOM_CODE_FONT_FAMILY = "THOCK Custom Code Font";
 
 export type CustomFontRole = "ui" | "code";
 /** Settings fields carrying each row's mode / uploaded path. */

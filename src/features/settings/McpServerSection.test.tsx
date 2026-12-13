@@ -90,7 +90,7 @@ describe("McpServerSection", () => {
     expect(container.textContent).not.toContain(TOKEN);
   });
 
-  it("copies the config with the token under the ccgui key", async () => {
+  it("copies the config with the token under the thock key", async () => {
     await render();
     await turnOn();
 
@@ -99,7 +99,7 @@ describe("McpServerSection", () => {
     });
 
     const copied = JSON.parse(copyText.mock.calls[0][0]);
-    expect(copied.mcpServers.ccgui).toEqual({
+    expect(copied.mcpServers.thock).toEqual({
       type: "http",
       url: "http://127.0.0.1:14300/mcp",
       headers: { Authorization: `Bearer ${TOKEN}` },
@@ -160,7 +160,7 @@ describe("mcpServerConfig", () => {
     const config = JSON.parse(mcpServerConfig({ url: "http://127.0.0.1:14300/mcp", token: "t" }));
     expect(config).toEqual({
       mcpServers: {
-        ccgui: { type: "http", url: "http://127.0.0.1:14300/mcp", headers: { Authorization: "Bearer t" } },
+        thock: { type: "http", url: "http://127.0.0.1:14300/mcp", headers: { Authorization: "Bearer t" } },
       },
     });
   });

@@ -6,21 +6,23 @@
 #
 # One-time prerequisites:
 #   1. Developer ID Application certificate in the login keychain
-#      (already present: "Developer ID Application: kunpeng zhu (RLHBM56QRH)")
+#      (pass its name in APPLE_SIGNING_IDENTITY)
 #   2. Notary credentials profile (only needed for notarization):
-#        xcrun notarytool store-credentials ccgui-notary \
+#        xcrun notarytool store-credentials thock-notary \
 #          --apple-id <your-apple-id-email> \
-#          --team-id RLHBM56QRH \
+#          --team-id <your-team-id> \
 #          --password <app-specific-password from appleid.apple.com>
 #
 # Env:
-#   NOTARY_PROFILE   notarytool keychain profile (default: ccgui-notary)
+#   APPLE_SIGNING_IDENTITY  Developer ID Application identity (required)
+#   NOTARY_PROFILE   notarytool keychain profile (default: thock-notary)
 #   SKIP_NOTARIZE=1  sign only, skip notarization (TCC fix does not need it)
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  updater key password (prompted if unset)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export APPLE_SIGNING_IDENTITY="Developer ID Application: kunpeng zhu (RLHBM56QRH)"
+: "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY to your Developer ID Application identity}"
+export APPLE_SIGNING_IDENTITY
 
 # Updater (minisign/rsign) key, stored base64-encoded at ~/.tauri/codemoss-new.key.
 # TAURI_SIGNING_PRIVATE_KEY expects the base64 blob as-is (same as CI's
@@ -44,7 +46,7 @@ if [ "${SKIP_NOTARIZE:-0}" = "1" ]; then
   exit 0
 fi
 
-NOTARY_PROFILE="${NOTARY_PROFILE:-ccgui-notary}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-thock-notary}"
 DMG="$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' | head -n 1)"
 [ -n "$DMG" ] || { echo "error: no dmg produced" >&2; exit 1; }
 

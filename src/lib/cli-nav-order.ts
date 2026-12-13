@@ -7,10 +7,10 @@ import { useSyncExternalStore } from "react";
 import { readStoredJson, writeStored } from "./storage";
 
 /** localStorage key for the user's CLI 管理 rail order (section keys). */
-export const CLI_NAV_ORDER_KEY = "ccgui-next.settingsCliNavOrder:v1";
+export const CLI_NAV_ORDER_KEY = "thock.settingsCliNavOrder:v1";
 
 /** Same-tab change signal; the "storage" event only fires in other tabs. */
-const CHANGE_EVENT = "ccgui:cli-nav-order";
+const CHANGE_EVENT = "thock:cli-nav-order";
 
 export const readCliNavOrder = (): string[] =>
   readStoredJson(CLI_NAV_ORDER_KEY, (value) =>

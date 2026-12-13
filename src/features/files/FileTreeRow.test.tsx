@@ -9,11 +9,11 @@ import { useFilesStore } from "./store";
 
 /** Workspace-root row of the tree (synthetic depth-0 row). */
 const rootNode: VisibleNode = {
-  name: "desktop-cc-gui",
+  name: "thock",
   isDir: true,
   size: 0,
   mtimeMs: 0,
-  path: "/ws/desktop-cc-gui",
+  path: "/ws/thock",
   depth: 0,
   expanded: true,
   loading: false,
@@ -22,7 +22,7 @@ const rootNode: VisibleNode = {
 const childNode: VisibleNode = {
   ...rootNode,
   name: "src",
-  path: "/ws/desktop-cc-gui/src",
+  path: "/ws/thock/src",
   depth: 1,
 };
 
@@ -131,19 +131,19 @@ describe("TreeRow root-row actions", () => {
     render({
       ...childNode,
       name: "src/features/files",
-      path: "/ws/desktop-cc-gui/src/features/files",
+      path: "/ws/thock/src/features/files",
       compactPaths: [
-        "/ws/desktop-cc-gui/src",
-        "/ws/desktop-cc-gui/src/features",
-        "/ws/desktop-cc-gui/src/features/files",
+        "/ws/thock/src",
+        "/ws/thock/src/features",
+        "/ws/thock/src/features/files",
       ],
     }, false);
     act(() => container.querySelector<HTMLButtonElement>("button")?.click());
-    expect(onSelectDir).toHaveBeenCalledWith("/ws/desktop-cc-gui/src/features/files");
+    expect(onSelectDir).toHaveBeenCalledWith("/ws/thock/src/features/files");
     expect(onToggleDir).toHaveBeenCalledWith([
-      "/ws/desktop-cc-gui/src",
-      "/ws/desktop-cc-gui/src/features",
-      "/ws/desktop-cc-gui/src/features/files",
+      "/ws/thock/src",
+      "/ws/thock/src/features",
+      "/ws/thock/src/features/files",
     ]);
   });
 });
@@ -183,7 +183,7 @@ describe("TreeRow git-ignored entries", () => {
   }
 
   it("draws an ignored entry faded (icon, name and badge together)", () => {
-    const ignored = contentButton({ ...childNode, name: ".idea", path: "/ws/desktop-cc-gui/.idea", ignored: true });
+    const ignored = contentButton({ ...childNode, name: ".idea", path: "/ws/thock/.idea", ignored: true });
     expect(ignored?.className).toContain("opacity-50");
   });
 

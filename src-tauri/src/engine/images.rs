@@ -216,7 +216,7 @@ mod tests {
             &["/tmp/test.png".to_string(), "img.jpg".to_string()],
             Path::new("/workspace"),
         );
-        assert!(prompt.starts_with("describe this\n\n<!-- ccgui:agy-image-attachments -->\n"));
+        assert!(prompt.starts_with("describe this\n\n<!-- thock:agy-image-attachments -->\n"));
         assert!(prompt.contains("<image path=\"/tmp/test.png\"></image>"));
         let joined = Path::new("/workspace").join("img.jpg");
         assert!(prompt.contains(&format!("<image path=\"{}\"></image>", joined.display())));
@@ -346,7 +346,7 @@ pub fn claude_stdin_message(
 
 /// Kimi image injection: absolute path tags the CLI reads via ReadMediaFile.
 /// Marker lets history parsing strip the instruction block.
-pub const KIMI_IMAGE_MARKER: &str = "\n\n<!-- ccgui:kimi-image-attachments -->\n";
+pub const KIMI_IMAGE_MARKER: &str = "\n\n<!-- thock:kimi-image-attachments -->\n";
 
 pub fn kimi_prompt_with_images(prompt: &str, images: &[String], workspace: &Path) -> String {
     let paths: Vec<PathBuf> = images
@@ -371,7 +371,7 @@ pub fn kimi_prompt_with_images(prompt: &str, images: &[String], workspace: &Path
 /// .image: false` (live 0.5.1), so pictures travel as absolute paths the
 /// agent reads with its own file tools. Marker lets history parsing strip
 /// the instruction block.
-pub const MINIMAX_IMAGE_MARKER: &str = "\n\n<!-- ccgui:minimax-image-attachments -->\n";
+pub const MINIMAX_IMAGE_MARKER: &str = "\n\n<!-- thock:minimax-image-attachments -->\n";
 
 pub fn minimax_prompt_with_images(prompt: &str, images: &[String], workspace: &Path) -> String {
     let paths: Vec<PathBuf> = images
@@ -394,7 +394,7 @@ pub fn minimax_prompt_with_images(prompt: &str, images: &[String], workspace: &P
 
 /// Antigravity image injection: absolute path tags the agent reads with its file tools.
 /// Marker lets history parsing strip the instruction block.
-pub const AGY_IMAGE_MARKER: &str = "\n\n<!-- ccgui:agy-image-attachments -->\n";
+pub const AGY_IMAGE_MARKER: &str = "\n\n<!-- thock:agy-image-attachments -->\n";
 
 pub fn agy_prompt_with_images(prompt: &str, images: &[String], workspace: &Path) -> String {
     let paths: Vec<PathBuf> = images

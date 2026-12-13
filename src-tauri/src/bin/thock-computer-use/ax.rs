@@ -141,7 +141,7 @@ mod imp {
         let status = unsafe { AXUIElementCopyAttributeValue(element, attr, &mut value) };
         release(attr as CFTypeRef);
         if status != AX_SUCCESS {
-            if std::env::var_os("CCGUI_AX_DEBUG").is_some() {
+            if std::env::var_os("THOCK_AX_DEBUG").is_some() {
                 eprintln!("[ax] copy_attr {name} failed: AXError {status}");
             }
             return Err(status);
@@ -335,7 +335,7 @@ mod imp {
             Err(AX_ERROR_API_DISABLED) => {
                 release(system as CFTypeRef);
                 return Err(
-                    "Accessibility API is disabled for this app (AXIsProcessTrusted may report a stale parent grant). Grant Accessibility to CC GUI in Settings → Computer Use."
+                    "Accessibility API is disabled for this app (AXIsProcessTrusted may report a stale parent grant). Grant Accessibility to Thock in Settings → Computer Use."
                         .into(),
                 );
             }

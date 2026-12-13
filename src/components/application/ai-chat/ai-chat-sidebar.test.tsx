@@ -21,7 +21,7 @@ vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
 }));
 
-const KEY = "ccgui-next.sidebarExpandedWorkspaces:v1";
+const KEY = "thock.sidebarExpandedWorkspaces:v1";
 
 function repo(id: string, defaultOpen = false): AiChatRepo {
   return { id, label: id, defaultOpen, threads: [] };
@@ -571,7 +571,7 @@ it("collapsed workspace groups keep their rows mounted for instant re-expand", a
 
 it("a group collapsed from a previous session mounts its rows on first expand", async () => {
   localStorage.setItem(
-    "ccgui-next.sidebarCollapsedGroups:v1",
+    "thock.sidebarCollapsedGroups:v1",
     JSON.stringify(["g1"]),
   );
   await act(async () => {
@@ -891,7 +891,7 @@ function worktreeDisclosure(): HTMLElement {
   return region;
 }
 
-const FILTER_KEY = "ccgui-next.sidebarEngineFilter:v2";
+const FILTER_KEY = "thock.sidebarEngineFilter:v2";
 
 function mixedRepos(): AiChatRepo[] {
   return [

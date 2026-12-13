@@ -6,7 +6,7 @@ use crate::memory::MemoryEntry;
 
 fn scratch_db() -> (std::path::PathBuf, Db) {
     let dir = std::env::temp_dir().join(format!(
-        "ccgui-next-memory-mcp-test-{}",
+        "thock-memory-mcp-test-{}",
         uuid::Uuid::new_v4()
     ));
     std::fs::create_dir_all(&dir).unwrap();
@@ -135,7 +135,7 @@ fn user_target_is_shared_across_bots() {
 #[test]
 fn bound_bot_id_reads_the_flag_before_the_environment() {
     let id = bound_bot_id(
-        ["ccgui", "--memory-mcp", "--bot-id", " bot-7 ", "--x"]
+        ["thock", "--memory-mcp", "--bot-id", " bot-7 ", "--x"]
             .into_iter()
             .map(String::from),
     );

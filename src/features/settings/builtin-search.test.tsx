@@ -91,7 +91,7 @@ const SETTINGS = {
 } as unknown as AppSettings;
 
 /** localStorage flag Web 访问 reads to skip its 公网访问 risk dialog. */
-const WAN_RISK_ACK_KEY = "ccgui-next.webWanRiskAccepted";
+const WAN_RISK_ACK_KEY = "thock.webWanRiskAccepted";
 
 /** A page under guard: `render` mounts it, `activate` performs whatever step
  *  a human would need before its pane/card-hidden rows exist. */

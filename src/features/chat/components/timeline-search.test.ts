@@ -110,9 +110,9 @@ describe("chat search highlights", () => {
     );
     const active = paintSearchHighlights(root, "one", 0, undefined, 1);
     expect(active?.toString()).toBe("one");
-    expect(highlights.get("ccgui-chat-search-current")?.ranges[0]).toBe(active);
+    expect(highlights.get("thock-chat-search-current")?.ranges[0]).toBe(active);
     // The other two occurrences in row 0 and the one in row 1 stay yellow.
-    expect(highlights.get("ccgui-chat-search")?.ranges).toHaveLength(3);
+    expect(highlights.get("thock-chat-search")?.ranges).toHaveLength(3);
     root.remove();
   });
 
@@ -129,8 +129,8 @@ describe("chat search highlights", () => {
 
     expect(active).toBeNull();
     // The whole row is marked current instead (row-level, as before word scrolling).
-    expect(highlights.get("ccgui-chat-search-current")?.ranges).toHaveLength(2);
-    expect(highlights.has("ccgui-chat-search")).toBe(false);
+    expect(highlights.get("thock-chat-search-current")?.ranges).toHaveLength(2);
+    expect(highlights.has("thock-chat-search")).toBe(false);
     root.remove();
   });
 

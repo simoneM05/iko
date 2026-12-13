@@ -644,7 +644,7 @@ mod tests {
         // system/request tail included; user rows must strip it like every
         // other engine's.
         let scratch =
-            std::env::temp_dir().join(format!("ccgui-agy-test-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-agy-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&scratch).unwrap();
         let previous = std::env::var_os("ANTIGRAVITY_HOME");
         std::env::set_var("ANTIGRAVITY_HOME", &scratch);
@@ -653,7 +653,7 @@ mod tests {
             scratch.join("history.jsonl"),
             concat!(
                 "{\"conversationId\":\"conv-strip-tail\",\"timestamp\":1,",
-                "\"display\":\"hello\\n\\n[CCGUI internal system-tail]\\nprivate protocol\"}\n"
+                "\"display\":\"hello\\n\\n[THOCK internal system-tail]\\nprivate protocol\"}\n"
             ),
         )
         .unwrap();
@@ -756,9 +756,9 @@ mod tests {
 
     #[test]
     fn recorded_frames_preserve_agy_replies_and_summary() {
-        let path = std::env::temp_dir().join(format!("ccgui-agy-{}.db", uuid::Uuid::new_v4()));
-        let recorded = r#"<CCGUI_INTERNAL_accepted>{"plugin":"bridge","patch":{"goal":"done"}}</CCGUI_INTERNAL_accepted>"#;
-        let unrecorded = r#"<CCGUI_INTERNAL_example>{"v":1}</CCGUI_INTERNAL_example>"#;
+        let path = std::env::temp_dir().join(format!("thock-agy-{}.db", uuid::Uuid::new_v4()));
+        let recorded = r#"<THOCK_INTERNAL_accepted>{"plugin":"bridge","patch":{"goal":"done"}}</THOCK_INTERNAL_accepted>"#;
+        let unrecorded = r#"<THOCK_INTERNAL_example>{"v":1}</THOCK_INTERNAL_example>"#;
         let visible = format!("已完成桥接验证，未记录的示例仍保留。\n{unrecorded}");
         let text = format!("{visible}\n{recorded}");
         let inner = encode_string_field(1, &text);
@@ -804,7 +804,7 @@ mod tests {
         // (depth 1 / field 2) is then the only record of the prompt. Without
         // the fallback every user row disappears on reload (upstream #1388).
         let scratch =
-            std::env::temp_dir().join(format!("ccgui-agy-test-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-agy-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&scratch).unwrap();
         let previous = std::env::var_os("ANTIGRAVITY_HOME");
         std::env::set_var("ANTIGRAVITY_HOME", &scratch);
@@ -906,7 +906,7 @@ mod tests {
                 assistant("这是第二轮的中文回复内容，字数足够通过过滤。"),
             ),
         ];
-        let path = std::env::temp_dir().join(format!("ccgui-agy-{}.db", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("thock-agy-{}.db", uuid::Uuid::new_v4()));
         {
             let conn = rusqlite::Connection::open(&path).unwrap();
             conn.execute_batch(
@@ -965,7 +965,7 @@ mod tests {
         // Real send order: effective_prompt appends the internal tail first,
         // then build_command appends the image block after it.
         let raw = crate::engine::images::agy_prompt_with_images(
-            "请分析这两张截图\n\n[CCGUI internal system-tail]\nsystem context",
+            "请分析这两张截图\n\n[THOCK internal system-tail]\nsystem context",
             &["/tmp/a.png".to_string(), "/tmp/b.jpg".to_string()],
             Path::new("/tmp/ws"),
         );
@@ -984,7 +984,7 @@ mod tests {
         // and load_user_turns trims each history.jsonl row — eating the
         // marker's leading blank lines.
         let scratch =
-            std::env::temp_dir().join(format!("ccgui-agy-test-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-agy-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&scratch).unwrap();
         let previous = std::env::var_os("ANTIGRAVITY_HOME");
         std::env::set_var("ANTIGRAVITY_HOME", &scratch);

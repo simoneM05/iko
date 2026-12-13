@@ -757,7 +757,7 @@ mod tests {
     #[test]
     fn state_file_round_trips_and_recovers_from_corruption() {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-window-state-{}",
+            "thock-window-state-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();

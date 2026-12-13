@@ -441,7 +441,7 @@ mod tests {
         fn new() -> Self {
             let lock = super::super::scanner::tests::HOME_LOCK.lock();
             let home = std::env::temp_dir()
-                .join(format!("ccgui-claude-sessions-{}", uuid::Uuid::new_v4()));
+                .join(format!("thock-claude-sessions-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(home.join("projects/project")).unwrap();
             let previous = std::env::var_os("CLAUDE_CONFIG_DIR");
             std::env::set_var("CLAUDE_CONFIG_DIR", &home);

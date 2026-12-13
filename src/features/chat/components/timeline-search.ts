@@ -44,8 +44,8 @@ export function findTimelineMatches(
   return matches;
 }
 
-const HIGHLIGHT_ALL = "ccgui-chat-search";
-const HIGHLIGHT_CURRENT = "ccgui-chat-search-current";
+const HIGHLIGHT_ALL = "thock-chat-search";
+const HIGHLIGHT_CURRENT = "thock-chat-search-current";
 
 /** WKWebView 需 Safari 17.2+；不支持时退化为仅计数+跳转+行圈选。 */
 export function searchHighlightSupported(): boolean {

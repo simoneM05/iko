@@ -32,7 +32,7 @@ it("matches ReactMarkdown for growing code, final newlines and trailing blank li
   );
   fc.assert(fc.property(
     fc.constantFrom("```", "~~~"),
-    fc.constantFrom("ts", "c++", "unknown-ccgui", "Lang_2"),
+    fc.constantFrom("ts", "c++", "unknown-thock", "Lang_2"),
     fc.array(piece, { maxLength: 10 }),
     fc.integer({ min: 0, max: 3 }),
     (marker, lang, pieces, blankLines) => {

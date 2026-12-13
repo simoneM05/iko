@@ -9,12 +9,12 @@
 //! needs the pub(crate) registry insert. Seeding mirrors
 //! engine::plan_review::REVIEW_COLUMNS (kept pub(crate) intentionally).
 
-use ccgui_next_lib::config::ConfigStore;
-use ccgui_next_lib::db::Db;
-use ccgui_next_lib::engine::plan_review::PlanDecision;
-use ccgui_next_lib::engine::{self, ProcessRegistry};
-use ccgui_next_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
-use ccgui_next_lib::AppState;
+use thock_lib::config::ConfigStore;
+use thock_lib::db::Db;
+use thock_lib::engine::plan_review::PlanDecision;
+use thock_lib::engine::{self, ProcessRegistry};
+use thock_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
+use thock_lib::AppState;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tauri::{Listener, Manager};
@@ -25,7 +25,7 @@ use tauri::{Listener, Manager};
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 
 fn temp_home(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ccgui-plan-test-{}-{}", tag, std::process::id()));
+    let dir = std::env::temp_dir().join(format!("thock-plan-test-{}-{}", tag, std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -40,25 +40,25 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         sink: EventSink::new(Arc::new(app.handle().clone())),
         terminal_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
-            ccgui_next_lib::terminal::TERMINAL_OUTPUT_EVENT,
+            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
         ),
         mission_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
-            ccgui_next_lib::event_sink::MISSION_AGENT_EVENT_NAME,
+            thock_lib::event_sink::MISSION_AGENT_EVENT_NAME,
         ),
-        terminals: ccgui_next_lib::terminal::TerminalRegistry::default(),
+        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: ccgui_next_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        web: ccgui_next_lib::web::WebAccessState::default(),
-        relay: ccgui_next_lib::relay::RelayState::default(),
-        dsh_host: Arc::new(ccgui_next_lib::dsh_host::DshHostState::default()),
+        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
+        web: thock_lib::web::WebAccessState::default(),
+        relay: thock_lib::relay::RelayState::default(),
+        dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
-            ccgui_next_lib::engine::opencode_server::OpencodeServerState::default(),
+            thock_lib::engine::opencode_server::OpencodeServerState::default(),
         ),
         omp_daemon: std::sync::Arc::new(
-            ccgui_next_lib::engine::omp_daemon::OmpDaemonState::default(),
+            thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: ccgui_next_lib::git_worktree::CreationRegistry::default(),
+        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());
@@ -85,7 +85,7 @@ fn seed_review(db: &Db, plan_id: &str, engine_id: &str, session_id: &str, run_id
             plan_id,
             engine_id,
             session_id,
-            "/tmp/ccgui-plan-ws",
+            "/tmp/thock-plan-ws",
             run_id,
             "Test plan",
             "# Plan\n\ndo the thing",

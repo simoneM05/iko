@@ -12,7 +12,7 @@ import { useGitStore } from "../../src/features/git/store";
 import { useFilesStore } from "../../src/features/files/store";
 import type { GitStatus } from "../../src/lib/ipc";
 
-localStorage.setItem("ccgui-next.language", "zh");
+localStorage.setItem("thock.language", "zh");
 
 function sleep(ms: number) {
   const { promise, resolve } = Promise.withResolvers<void>();

@@ -8,7 +8,7 @@
 - 沿调用链阅读受影响的实现、调用方和测试；只扩展到与目标行为有关的范围，不机械遍历全仓或顺手重构无关模块。
 - 代码、测试和文档不一致时查明依据，不把现有实现自动当作正确设计。不确定性先通过源码和可逆实验消解，必须由用户决定的取舍再具体询问。
 - 长任务保留目标、关键证据、已排除方案、当前状态和下一步；恢复时先核对现有改动，避免重复已证伪的尝试。
-- **排查"改了却没生效"时，先确认应用在用哪个数据 home**：开发模式可能走**便携模式**——`src-tauri/target/debug/portable-data.json`（release 构建对应 `target/release/`）的 `appHome` 会把会话库、设置、插件整体重定向到别处（本机曾被指到一个非默认目录，形如 `D:\<便携数据目录>`），此时 `~/.ccgui-next/app.db` 是**另一个旧库**；看错库会得出完全相反的结论（本项目真实发生过：据此误判"分叉标题从未写入"，浪费一轮）。另外 `app.db` 走 WAL，写入先进 `app.db-wal`、checkpoint 时才回写主库，**主库文件 mtime 不随每次写入更新**，不能用它判断库是否活跃（要看 `app.db-wal`）。该文件在 `target/` 下，`cargo clean` 会删掉它并切回默认 home。
+- **排查"改了却没生效"时，先确认应用在用哪个数据 home**：开发模式可能走**便携模式**——`src-tauri/target/debug/portable-data.json`（release 构建对应 `target/release/`）的 `appHome` 会把会话库、设置、插件整体重定向到别处（本机曾被指到一个非默认目录，形如 `D:\<便携数据目录>`），此时 `~/.thock/app.db` 是**另一个旧库**；看错库会得出完全相反的结论（本项目真实发生过：据此误判"分叉标题从未写入"，浪费一轮）。另外 `app.db` 走 WAL，写入先进 `app.db-wal`、checkpoint 时才回写主库，**主库文件 mtime 不随每次写入更新**，不能用它判断库是否活跃（要看 `app.db-wal`）。该文件在 `target/` 下，`cargo clean` 会删掉它并切回默认 home。
 
 ## 项目边界
 
@@ -25,7 +25,7 @@ v1.2.0 曾被企业安全审查提示有问题，起因是隐藏窗口反复执�
 - **不枚举、不探测系统凭据库**来显示登录状态，包括 `cmdkey`、`CredEnumerateW` / `CredReadW`、`security find-generic-password`、`secret-tool`，以及钥匙串 / 凭据管理器 API。第三方 CLI 的登录状态以 CLI 自己为准，宁可显示中性说明。
 - **读取其他程序的凭据或令牌**（如 `~/.claude/.credentials.json`、`~/.codex/auth.json`、钥匙串条目）之前，必须先通过后端同意检查 `usage_limits::consent::require`，并弹出列明实际读取位置的桌面确认框。Web 访问端不提供授权入口。新增读取点复用这一检查，不另开旁路。唯一例外是专门管理某个 CLI 自身登录的设置区（如 Pi / OMP 认证区）：只在用户打开该页面、且引擎已启用时读取，不在窗口获得焦点或轮询时读，不向前端返回密钥原文。
 - **原生 API 能完成的事，不用隐藏窗口的脚本或系统工具去做。**不新增带 `CREATE_NO_WINDOW` 的 PowerShell / cmd / 系统工具调用来处理图标、文件、注册表这类进程内就能完成的工作。确实需要外部进程时写明理由，并且不得与凭据读取、网络上传或编码输出组合。
-- **截屏、输入注入、全局钩子只能放在独立的 `ccgui-computer-use` 程序里**（`src-tauri/src/bin/ccgui-computer-use/`），并且只在用户主动发起的电脑操控回合中运行。主程序不得引用 `xcap` / `enigo`，守卫测试是 `main_app_sources_never_reference_driver_crates`。跨进程访问（`OpenProcess`、用 `EnumWindows` 定位其他应用等）只能由用户操作触发，并写明理由。
+- **截屏、输入注入、全局钩子只能放在独立的 `thock-computer-use` 程序里**（`src-tauri/src/bin/thock-computer-use/`），并且只在用户主动发起的电脑操控回合中运行。主程序不得引用 `xcap` / `enigo`，守卫测试是 `main_app_sources_never_reference_driver_crates`。跨进程访问（`OpenProcess`、用 `EnumWindows` 定位其他应用等）只能由用户操作触发，并写明理由。
 - **敏感操作不得在组件挂载、窗口获得焦点或定时轮询时自动执行。**功能被禁用时，不挂载会产生副作用的组件：遮罩只是视觉效果，禁用必须同时阻断副作用。
 - **工作区里的内容一律视为不可信。**仓库自带的 MCP 配置、CLI 设置（hooks、`permissions`）、HTML/SVG 文件，在用户明确确认前不得执行、自动检测或带脚本渲染。预览类内容不得与能调用 IPC 或读取家目录的源同源。
 - **能调用 IPC 的上下文里不加载、不执行远程代码**，包括统计脚本和 CDN 资源，后端也不得 `eval` 下载下来的内容。插件 IPC 守卫在 Tauri 2.11+ 上不生效，在实现真正的插件隔离之前，不能把它当作安全边界。

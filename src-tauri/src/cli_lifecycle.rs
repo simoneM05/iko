@@ -351,7 +351,7 @@ fn npm_install_argv(package: &str) -> (String, Vec<String>) {
 /// (`0` = success). Mirrored in src/features/settings/cliInstallTerminal.ts;
 /// the typed line itself never contains this marker followed by a digit, so
 /// the echo of the command cannot be mistaken for completion.
-const CLI_DONE_MARKER: &str = "__CCGUI_CLI_DONE__";
+const CLI_DONE_MARKER: &str = "__THOCK_CLI_DONE__";
 
 /// The shell that owns the built-in terminal, for typing a line it accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -815,7 +815,7 @@ mod tests {
     /// so the old check pushed npm users onto the official-installer channel.
     #[test]
     fn npm_global_shims_are_the_npm_channel() {
-        let root = std::env::temp_dir().join(format!("ccgui-npm-shim-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-npm-shim-{}", uuid::Uuid::new_v4()));
         let prefix = root.join("npm");
         std::fs::create_dir_all(prefix.join("node_modules/@anthropic-ai/claude-code")).unwrap();
         std::fs::create_dir_all(prefix.join("node_modules/@openai/codex")).unwrap();
@@ -855,7 +855,7 @@ mod tests {
     /// endpoint security flags).
     #[test]
     fn native_installs_are_typed_into_the_terminal_without_bypass() {
-        let done = regex::Regex::new(r"__CCGUI_CLI_DONE__\d").unwrap();
+        let done = regex::Regex::new(r"__THOCK_CLI_DONE__\d").unwrap();
         for engine in ["claude", "codex"] {
             for (kind, windows) in [
                 (ShellKind::Posix, false),
@@ -881,7 +881,7 @@ mod tests {
         // user's own interactive shell options stay untouched.
         assert_eq!(
             native_terminal_line("claude", ShellKind::Posix, false),
-            "bash -c 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'; echo \"__CCGUI_CLI_DONE__$?\""
+            "bash -c 'set -o pipefail; curl -fsSL https://claude.ai/install.sh | bash'; echo \"__THOCK_CLI_DONE__$?\""
         );
         // The terminal opens in the workspace and cmd resolves commands from
         // the current directory first: a bare `powershell` would run a
@@ -891,11 +891,11 @@ mod tests {
         assert!(exe.ends_with("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"), "{exe}");
         assert_eq!(
             native_terminal_line("claude", ShellKind::Cmd, true),
-            format!("\"{exe}\" -NoProfile -Command \"irm https://claude.ai/install.ps1 | iex\" && echo __CCGUI_CLI_DONE_^_0 || echo __CCGUI_CLI_DONE_^_1")
+            format!("\"{exe}\" -NoProfile -Command \"irm https://claude.ai/install.ps1 | iex\" && echo __THOCK_CLI_DONE_^_0 || echo __THOCK_CLI_DONE_^_1")
         );
         assert_eq!(
             native_terminal_line("claude", ShellKind::Posix, true),
-            format!("'{}' -NoProfile -Command \"irm https://claude.ai/install.ps1 | iex\"; echo \"__CCGUI_CLI_DONE__$?\"", exe.replace('\\', "/"))
+            format!("'{}' -NoProfile -Command \"irm https://claude.ai/install.ps1 | iex\"; echo \"__THOCK_CLI_DONE__$?\"", exe.replace('\\', "/"))
         );
         for kind in [ShellKind::Cmd, ShellKind::Posix, ShellKind::Fish, ShellKind::Other] {
             let line = native_terminal_line("codex", kind, true);
@@ -903,7 +903,7 @@ mod tests {
         }
         assert_eq!(
             native_terminal_line("codex", ShellKind::PowerShell, true),
-            "irm https://chatgpt.com/codex/install.ps1 | iex; \"__CCGUI_CLI_DONE__$(if ($?) { 0 } else { 1 })\""
+            "irm https://chatgpt.com/codex/install.ps1 | iex; \"__THOCK_CLI_DONE__$(if ($?) { 0 } else { 1 })\""
         );
         // Unknown shells get the bare official command: no marker syntax to
         // get wrong, completion is then picked up when the tab closes.
@@ -937,7 +937,7 @@ mod tests {
 
     #[test]
     fn update_kind_matches_distribution_channel() {
-        let root = std::env::temp_dir().join(format!("ccgui-lifecycle-kind-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-lifecycle-kind-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let native = root.join("standalone-cli");
         std::fs::write(&native, b"fixture").unwrap();

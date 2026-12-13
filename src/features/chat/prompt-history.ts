@@ -8,10 +8,10 @@
 
 import { readStoredBool, readStoredJson, writeStored } from "@/lib/storage";
 
-const ITEMS_KEY = "ccgui-next.promptHistory";
-const COUNTS_KEY = "ccgui-next.promptHistoryCounts";
-const ENABLED_KEY = "ccgui-next.promptHistoryEnabled";
-const CHANGED_EVENT = "ccgui-next:prompt-history-changed";
+const ITEMS_KEY = "thock.promptHistory";
+const COUNTS_KEY = "thock.promptHistoryCounts";
+const ENABLED_KEY = "thock.promptHistoryEnabled";
+const CHANGED_EVENT = "thock:prompt-history-changed";
 
 const MAX_ITEMS = 200;
 const MAX_TEXT_LENGTH = 300;

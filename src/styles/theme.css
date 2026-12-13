@@ -185,7 +185,7 @@
   --font-mono-source: "JetBrains Mono Variable";
   /* Re-assert the theme font stacks UNLAYERED (values must stay in sync with
    * the @theme block above). Plugin bundles are injected in `@layer
-   * ccgui-plugins`, which outranks the `theme` layer, and a plugin built with
+   * thock-plugins`, which outranks the `theme` layer, and a plugin built with
    * its own Tailwind ships `@layer theme { :root { --font-sans: var(--font-
    * sans-host), …; --default-font-family: … } }` — combined with its
    * `--font-sans-host: var(--font-sans, …)` that is a custom-property cycle:

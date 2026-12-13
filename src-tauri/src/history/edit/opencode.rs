@@ -131,7 +131,7 @@ pub(super) fn backup_files(path: &Path) -> Vec<PathBuf> {
     match crate::history::split_opencode_db_path(path) {
         Some((db, session_id)) => super::backup_path(&db_backup_source(&db, &session_id), super::BackupName::Beside)
             .into_iter().collect(),
-        None => [path.to_path_buf(), path.with_extension("ccgui-session.json")].iter()
+        None => [path.to_path_buf(), path.with_extension("thock-session.json")].iter()
             .filter_map(|source| super::backup_path(source, super::BackupName::Hidden).ok())
             .collect(),
     }
@@ -401,7 +401,7 @@ fn write_tree(path: &Path, session_id: &str, edited: &Value, expected_version: &
             super::preserve_backup(&change.path, &change.original, super::BackupName::Hidden)?;
         }
         super::preserve_private_backup(
-            &snapshot.metadata.with_extension("ccgui-session.json"), previous.as_bytes(), super::BackupName::Hidden,
+            &snapshot.metadata.with_extension("thock-session.json"), previous.as_bytes(), super::BackupName::Hidden,
         )?;
     }
     let mut applied = 0;
@@ -414,7 +414,7 @@ fn write_tree(path: &Path, session_id: &str, edited: &Value, expected_version: &
             if let Some(bytes) = &change.replacement {
                 super::atomic_write_existing(&change.path, bytes)?;
             } else {
-                let backup = change.path.with_file_name(format!(".ccgui-opencode-delete-{}", uuid::Uuid::new_v4()));
+                let backup = change.path.with_file_name(format!(".thock-opencode-delete-{}", uuid::Uuid::new_v4()));
                 std::fs::rename(&change.path, &backup).map_err(|e| format!("Stage OpenCode deletion: {e}"))?;
                 change.backup = Some(backup);
             }
@@ -628,7 +628,7 @@ mod tests {
     struct Scratch(PathBuf);
     impl Scratch {
         fn new() -> Self {
-            let path = std::env::temp_dir().join(format!("ccgui-opencode-edit-{}", uuid::Uuid::new_v4()));
+            let path = std::env::temp_dir().join(format!("thock-opencode-edit-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&path).unwrap();
             Self(std::fs::canonicalize(path).unwrap())
         }
@@ -912,7 +912,7 @@ mod tests {
             let current = read(&path, "ses_one").unwrap();
             assert_eq!(write(&path, "ses_one", &text, &version).unwrap_err(), super::super::SESSION_EDIT_CONFLICT);
             assert_eq!(read(&path, "ses_one").unwrap(), current);
-            assert!(!tree_backup_path(&path.with_extension("ccgui-session.json")).exists());
+            assert!(!tree_backup_path(&path.with_extension("thock-session.json")).exists());
         }
     }
 
@@ -974,7 +974,7 @@ mod tests {
         let database = db_fixture(&scratch);
         for path in [&tree, &database] {
             let (original, version) = read(path, "ses_one").unwrap();
-            let backup = if path == &tree { tree_backup_path(&path.with_extension("ccgui-session.json")) }
+            let backup = if path == &tree { tree_backup_path(&path.with_extension("thock-session.json")) }
                 else { db_backup_path(&db_backup_source(&scratch.0.join("opencode.db"), "ses_one")) };
             let mut view: Value = serde_json::from_str(&original).unwrap();
             view["session"]["title"] = json!("saved edit");
@@ -987,7 +987,7 @@ mod tests {
             assert_eq!(restored, original);
             assert_eq!(std::fs::read_to_string(&backup).unwrap(), saved);
         }
-        assert!(!scratch.0.join("opencode.db.ccgui-backup").exists());
+        assert!(!scratch.0.join("opencode.db.thock-backup").exists());
         assert!(!db_backup_path(&db_backup_source(&scratch.0.join("opencode.db"), "ses_other")).exists());
     }
 
@@ -1036,7 +1036,7 @@ mod tests {
         let other_bytes = std::fs::read(&other).unwrap();
         for path in [&tree, &database] {
             let (original, version) = read(path, "ses_one").unwrap();
-            let backup = if path == &tree { tree_backup_path(&tree.with_extension("ccgui-session.json")) }
+            let backup = if path == &tree { tree_backup_path(&tree.with_extension("thock-session.json")) }
                 else { db_backup_path(&db_backup_source(&native_database, "ses_one")) };
             let mut view: Value = serde_json::from_str(&original).unwrap();
             view["session"]["title"] = json!("private aggregate");
@@ -1055,7 +1055,7 @@ mod tests {
             assert_eq!(super::super::linux_access_acl(&File::open(&backup).unwrap()).unwrap(), None);
         }
         assert_eq!(std::fs::read(&other).unwrap(), other_bytes);
-        assert!(!tree_backup_path(&tree.with_file_name("ses_other.ccgui-session.json")).exists());
+        assert!(!tree_backup_path(&tree.with_file_name("ses_other.thock-session.json")).exists());
         assert!(!db_backup_path(&db_backup_source(&native_database, "ses_other")).exists());
     }
 
@@ -1088,7 +1088,7 @@ mod tests {
             for path in [&tree, &database] {
                 let (text, version) = read(path, "ses_one").unwrap();
                 let backup = if path == &tree {
-                    tree_backup_path(&if aggregate { path.with_extension("ccgui-session.json") } else { path.to_path_buf() })
+                    tree_backup_path(&if aggregate { path.with_extension("thock-session.json") } else { path.to_path_buf() })
                 } else { db_backup_path(&db_backup_source(&scratch.0.join("opencode.db"), "ses_one")) };
                 std::fs::create_dir(&backup).unwrap();
                 let mut view: Value = serde_json::from_str(&text).unwrap();
@@ -1148,7 +1148,7 @@ mod tests {
             let mut view: Value = serde_json::from_str(&text).unwrap();
             view["messages"] = json!([]);
             let (_, fresh_version) = write(path, "ses_one", &view.to_string(), &version).unwrap();
-            let backup = if path == &tree { tree_backup_path(&path.with_extension("ccgui-session.json")) }
+            let backup = if path == &tree { tree_backup_path(&path.with_extension("thock-session.json")) }
                 else { db_backup_path(&db_backup_source(&scratch.0.join("opencode.db"), "ses_one")) };
             assert_eq!(std::fs::read_to_string(&backup).unwrap(), text);
             // Recovery does not grant the editor arbitrary insertion authority.

@@ -17,7 +17,7 @@ export interface SessionEngineFilter {
   grouped: boolean;
 }
 
-export const SESSION_ENGINE_FILTER_KEY = "ccgui-next.sidebarEngineFilter:v2";
+export const SESSION_ENGINE_FILTER_KEY = "thock.sidebarEngineFilter:v2";
 
 const NO_FILTER: SessionEngineFilter = { hidden: [], grouped: false };
 

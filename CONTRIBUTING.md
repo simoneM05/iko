@@ -1,8 +1,8 @@
-# Contributing to ccgui（贡献指南）
+# Contributing to Thock（贡献指南）
 
-Thanks for helping make ccgui better. This page covers how a change gets into the repo. For environment setup and a tour of the code, see the README.
+Thanks for helping make Thock better. This page covers how a change gets into the repo. For environment setup and a tour of the code, see the README.
 
-感谢你参与 ccgui。本文说明一个改动怎样进入仓库；环境搭建和代码结构请看 README。
+感谢你参与 Thock。本文说明一个改动怎样进入仓库；环境搭建和代码结构请看 README。
 
 - [Development setup](README.md#development) · [本地开发环境](README.zh-CN.md#开发与贡献)
 - Security issues / 安全问题：do not open a public issue, see [SECURITY.md](SECURITY.md) · 不要公开提 Issue，请看 [SECURITY.md](SECURITY.md)
@@ -11,11 +11,11 @@ Thanks for helping make ccgui better. This page covers how a change gets into th
 
 ## Before you start（动手之前）
 
-- **Bugs**: open an [issue](https://github.com/zhukunpenglinyutong/desktop-cc-gui/issues) with your ccgui version, OS, the engine involved (Claude Code, Codex, …), steps to reproduce, and what you expected. Logs and screenshots help; remove API keys and private conversation content first.
+- **Bugs**: open an [issue](https://github.com/simoneM05/thock/issues) with your Thock version, OS, the engine involved (Claude Code, Codex, …), steps to reproduce, and what you expected. Logs and screenshots help; remove API keys and private conversation content first.
 - **Large features or behavior changes**: open an issue and agree on the approach before writing code, so the work doesn't end up in a PR that can't be merged.
 - **UI changes that come down to taste** (moving controls, reworking layouts, changing default interactions): PRs that reshape the default experience are usually not merged even when the code is fine.
 
-- **报 Bug**：开 [Issue](https://github.com/zhukunpenglinyutong/desktop-cc-gui/issues)，写清 ccgui 版本、系统、涉及的引擎（Claude Code、Codex 等）、复现步骤和预期结果。日志、截图很有帮助，贴之前先去掉 API Key 和私密对话内容。
+- **报 Bug**：开 [Issue](https://github.com/simoneM05/thock/issues)，写清 Thock 版本、系统、涉及的引擎（Claude Code、Codex 等）、复现步骤和预期结果。日志、截图很有帮助，贴之前先去掉 API Key 和私密对话内容。
 - **大功能或行为改动**：先开 Issue 对齐方案再写代码，免得做完合不进来。
 - **偏个人审美的界面改动**（挪按钮、改布局、换默认交互）：改变默认体验的 PR 即使代码没问题通常也不会合并。
 
@@ -29,13 +29,13 @@ Thanks for helping make ccgui better. This page covers how a change gets into th
 | `vX.Y.Z` (e.g. `v1.1.9`) | The version in progress. Every feature and fix PR targets the newest one. / 正在迭代的版本，所有功能和修复 PR 都合到最新的这个。 |
 | `feat/xxx`, `fix/xxx` | Your working branch, cut from the newest `vX.Y.Z`. / 你的工作分支，从最新的 `vX.Y.Z` 切出。 |
 
-1. Find the `vX.Y.Z` branch with the highest version number in the [branch list](https://github.com/zhukunpenglinyutong/desktop-cc-gui/branches).
+1. Find the `vX.Y.Z` branch with the highest version number in the [branch list](https://github.com/simoneM05/thock/branches).
 2. Branch from it: `git switch -c fix/xxx origin/vX.Y.Z`.
 3. Open the PR against that branch, **not `main`**. A CI check fails PRs aimed at `main` and comments with the suggested base. To fix it, click **Edit** on the PR and change the base; a rebase is usually not needed.
 
 When a version is done, the maintainer merges it into `main`, tags `vX.Y.Z` and publishes the release. Development then continues on the next version branch.
 
-1. 在[分支列表](https://github.com/zhukunpenglinyutong/desktop-cc-gui/branches)里找版本号最高的 `vX.Y.Z` 分支。
+1. 在[分支列表](https://github.com/simoneM05/thock/branches)里找版本号最高的 `vX.Y.Z` 分支。
 2. 从它切出工作分支：`git switch -c fix/xxx origin/vX.Y.Z`。
 3. PR 合到这个分支，**不要合到 `main`**。CI 会拦下指向 `main` 的 PR，并在评论里给出建议的目标分支；点 PR 顶部的 **Edit** 改一下目标分支即可，一般不用 rebase。
 

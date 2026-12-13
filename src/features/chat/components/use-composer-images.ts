@@ -30,7 +30,7 @@ export type { AttachmentPreview };
  * editable, and startNewChat hands that slice to the chat it opens.
  *
  * Thumbnail URLs are data URLs from the backend's readFile — the asset
- * protocol scope denies ~/.ccgui-next (app home holds secrets), so asset://
+ * protocol scope denies ~/.thock (app home holds secrets), so asset://
  * thumbnails of pasted images would be blocked. Same pipeline MessageImages
  * uses.
  *

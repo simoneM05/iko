@@ -4,7 +4,7 @@
 //!
 //! 与参考实现的差异（均为适配本仓库）：
 //! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `CCGUI_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
+//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
 //!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
 //! 2. 同步目标覆盖本应用接入的全部 CLI（Claude / Codex / Kimi / Grok / PI /
 //!    OMP / dsh / Antigravity / Gemini / OpenCode / Qoder / Qoder CN / Hermes）
@@ -104,10 +104,10 @@ pub(super) fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// SSOT 根目录：env `CCGUI_SKILLS_HUB_HOME` 覆盖（测试注入点），
-/// 缺省 `~/.ccgui-next/skills-hub`（本应用自己的数据目录，与参考项目隔离）。
+/// SSOT 根目录：env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点），
+/// 缺省 `~/.thock/skills-hub`（本应用自己的数据目录，与参考项目隔离）。
 pub(super) fn skills_root() -> PathBuf {
-    if let Some(override_dir) = std::env::var_os("CCGUI_SKILLS_HUB_HOME") {
+    if let Some(override_dir) = std::env::var_os("THOCK_SKILLS_HUB_HOME") {
         if !override_dir.is_empty() {
             return PathBuf::from(override_dir);
         }

@@ -82,11 +82,11 @@
   };
 
   const PROJECTS = [
-    { id: "ccgui", name: "desktop-cc-gui", path: "~/Desktop/CCGUI 项目/desktop-cc-gui", w: 0.46 },
-    { id: "jb", name: "jetbrains-cc-gui", path: "~/Desktop/CCGUI 项目/jetbrains-cc-gui", w: 0.16 },
-    { id: "plugins", name: "ccgui-plugins", path: "~/Desktop/CCGUI 项目/ccgui-plugins", w: 0.14 },
-    { id: "vs", name: "vscode-cc-gui", path: "~/Desktop/CCGUI 项目/vscode-cc-gui", w: 0.12 },
-    { id: "wt", name: "pr-1455-922", path: "~/Desktop/CCGUI 项目/desktop-cc-gui-worktrees/pr-1455-922", w: 0.07 },
+    { id: "thock", name: "thock", path: "~/Desktop/THOCK 项目/thock", w: 0.46 },
+    { id: "jb", name: "jetbrains-thock", path: "~/Desktop/THOCK 项目/jetbrains-thock", w: 0.16 },
+    { id: "plugins", name: "thock-plugins", path: "~/Desktop/THOCK 项目/thock-plugins", w: 0.14 },
+    { id: "vs", name: "vscode-thock", path: "~/Desktop/THOCK 项目/vscode-thock", w: 0.12 },
+    { id: "wt", name: "pr-1455-922", path: "~/Desktop/THOCK 项目/thock-worktrees/pr-1455-922", w: 0.07 },
     { id: "other", name: "其他目录", path: null, w: 0.05 },
   ];
   const PROJECT = Object.fromEntries(PROJECTS.map((p) => [p.id, p]));

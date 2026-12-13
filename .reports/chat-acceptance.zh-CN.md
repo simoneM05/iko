@@ -7,7 +7,7 @@
 | 入口 | 实际执行 |
 |---|---|
 | `pnpm test:invariants` | 946 项通过。Node 64 项，Vitest 882 项。逐项核对[清单](../vitest.invariants.config.ts)的 48 个文件均有执行，保留原有 28 个文件 |
-| `pnpm test` | 3,260 项通过，含上述专项。Node 64 项，Vitest 3,196 项。缺少相邻仓库的 `ccgui-plugin/git-tasks/main.js`，10 项冒烟测试跳过 |
+| `pnpm test` | 3,260 项通过，含上述专项。Node 64 项，Vitest 3,196 项。缺少相邻仓库的 `thock-plugin/git-tasks/main.js`，10 项冒烟测试跳过 |
 | Vitest 3.2.4 与 V8 覆盖率 | 用专项 Vitest 测试测量本阶段变动的 11 个生产文件，行覆盖率 87.16%，分支 86.87%，函数 86.39%。各文件覆盖不均，`workspaces.ts` 行覆盖率为 48.13%。未统计全仓覆盖率 |
 | Rust 库测试 | `cargo test --locked --offline --manifest-path src-tauri/Cargo.toml --lib -- db::tests::session_model engine::activity::tests::` 通过 9 项，过滤 1,719 项，有 4 条编译警告 |
 | `pnpm build` | TypeScript 与 Vite 构建通过。仍有 CSS 伪元素、混合静态及动态导入、大分块提示 |

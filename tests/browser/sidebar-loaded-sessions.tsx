@@ -139,7 +139,7 @@ function Harness() {
 }
 
 // This isolated fixture owns its origin; seed both modes independently of prior runs.
-localStorage.setItem("ccgui-next.sidebarExpandedWorkspaces:v1", JSON.stringify(["synthetic"]));
-localStorage.setItem("ccgui-next.sidebarCollapsedGroups:v1", "[]");
-localStorage.setItem("ccgui-next.sidebarEngineFilter:v2", JSON.stringify({ hidden: [], grouped }));
+localStorage.setItem("thock.sidebarExpandedWorkspaces:v1", JSON.stringify(["synthetic"]));
+localStorage.setItem("thock.sidebarCollapsedGroups:v1", "[]");
+localStorage.setItem("thock.sidebarEngineFilter:v2", JSON.stringify({ hidden: [], grouped }));
 createRoot(document.getElementById("fixture")!).render(<Harness />);

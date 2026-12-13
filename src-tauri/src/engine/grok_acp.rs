@@ -760,7 +760,7 @@ mod tests {
     #[tokio::test]
     async fn settle_parked_expires_plan_reviews_under_every_run_key() {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-grok-acp-settle-{}-{}",
+            "thock-grok-acp-settle-{}-{}",
             std::process::id(),
             plan_review::now_ms()
         ));

@@ -31,7 +31,7 @@ export interface TauriEventPluginInternals {
 }
 
 /** Marks a patched object so HMR / repeated installs cannot stack wrappers. */
-const GUARD_MARK = Symbol.for("ccgui.tauri-unlisten-guard");
+const GUARD_MARK = Symbol.for("thock.tauri-unlisten-guard");
 
 function currentInternals(): TauriEventPluginInternals | undefined {
   if (typeof window === "undefined") return undefined;

@@ -196,7 +196,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * 将 CC GUI 应用窗口唤醒并置顶聚焦。
+ * 将 Thock 应用窗口唤醒并置顶聚焦。
  */
 export async function focusAppWindow(): Promise<void> {
   if (isWeb) {

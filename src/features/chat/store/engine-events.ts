@@ -1041,14 +1041,14 @@ function onError(
 }
 
 function localizedEngineError(message: string): string {
-  const permissionFailure = "CCGUI_OPENCODE_PERMISSION_REPLY_FAILED: ";
+  const permissionFailure = "THOCK_OPENCODE_PERMISSION_REPLY_FAILED: ";
   if (message.startsWith(permissionFailure)) {
     return i18n.t("chat.opencodePermissionReplyFailed", { detail: message.slice(permissionFailure.length) });
   }
-  if (message === "CCGUI_QODER_MCP_LOGIN_INCOMPLETE") {
+  if (message === "THOCK_QODER_MCP_LOGIN_INCOMPLETE") {
     return i18n.t("chat.qoderMcpLoginIncomplete");
   }
-  if (message === "CCGUI_QODER_MODEL_ID_UNSUPPORTED") {
+  if (message === "THOCK_QODER_MODEL_ID_UNSUPPORTED") {
     return i18n.t("chat.qoderModelIdUnsupported");
   }
   return message;

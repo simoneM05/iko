@@ -1,5 +1,5 @@
 //! MCP server (设置 → MCP 服务): lets another app on this computer, such as
-//! a bot, open PR worktrees and drive CC GUI sessions the user can watch.
+//! a bot, open PR worktrees and drive Thock sessions the user can watch.
 //!
 //! Its switch and token live in their own owner-only file, not in
 //! AppSettings, which `get_app_settings` hands to LAN web clients; none of
@@ -45,7 +45,7 @@ struct Running {
     tap_id: u64,
 }
 
-/// The user stopped a run in CC GUI (`key`: run or session id).
+/// The user stopped a run in Thock (`key`: run or session id).
 pub fn note_interrupted(app: &tauri::AppHandle, key: &str) {
     if let Some(state) = app.try_state::<McpServerState>() {
         state.runs.note_interrupted(key);
@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn stored_settings_round_trip_and_default_to_off() {
         let _home = crate::paths::HOME_ENV_LOCK.lock();
-        let dir = std::env::temp_dir().join(format!("ccgui-mcp-server-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-mcp-server-{}", uuid::Uuid::new_v4()));
         let previous = std::env::var_os("HOME");
         std::env::set_var("HOME", &dir);
         std::fs::create_dir_all(crate::paths::app_home()).unwrap();

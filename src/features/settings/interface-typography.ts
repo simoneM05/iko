@@ -1,7 +1,7 @@
 import { writeStored } from "@/lib/storage";
 
 export const FONT_SIZE_LIMITS = { min: 10, max: 32 };
-export const TYPOGRAPHY_CHANGE_EVENT = "ccgui:typography-change";
+export const TYPOGRAPHY_CHANGE_EVENT = "thock:typography-change";
 export const TYPOGRAPHY_DEFAULTS = {
   uiFontSize: 16,
   contentFontSize: 14,
@@ -20,7 +20,7 @@ export interface InterfaceTypographyPreferences {
 }
 
 const storageKey = (field: keyof InterfaceTypographyPreferences) =>
-  `ccgui-next.typography.${field}:v1`;
+  `thock.typography.${field}:v1`;
 
 export function normalizeFontSize(field: FontSizeField, value: number | undefined): number {
   return typeof value === "number" && Number.isInteger(value)

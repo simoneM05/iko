@@ -38,7 +38,7 @@ vi.mock("@/lib/events", () => ({
 }));
 
 const WS = "/tmp/ws";
-const STORAGE_KEY = "ccgui-next.selectedBotByThread:v1";
+const STORAGE_KEY = "thock.selectedBotByThread:v1";
 const BUILT_IN_PICK = {
   id: "agency-agents:design/design-ui-designer",
   name: "UI 设计师",

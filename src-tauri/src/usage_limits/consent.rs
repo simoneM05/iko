@@ -1,4 +1,4 @@
-//! The user's go-ahead before CC GUI reads local CLI logins (Claude Code's
+//! The user's go-ahead before Thock reads local CLI logins (Claude Code's
 //! OAuth token, Codex's `auth.json`) for the limits lookup.
 //!
 //! A GUI app opening another program's credential store is exactly what
@@ -71,7 +71,7 @@ fn require_at(path: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{CONSENT_REQUIRED}CC GUI has not been allowed to read local CLI logins"
+            "{CONSENT_REQUIRED}Thock has not been allowed to read local CLI logins"
         ))
     }
 }
@@ -160,7 +160,7 @@ mod tests {
     use super::*;
 
     fn scratch() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccgui-consent-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-consent-{}", uuid::Uuid::new_v4()));
         dir.join("nested").join(CONSENT_FILE)
     }
 

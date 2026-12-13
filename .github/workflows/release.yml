@@ -133,7 +133,7 @@ jobs:
       # Single-binary app (openssl vendored, no daemon subcomponent), so Tauri
       # can codesign mid-bundle — unlike the 0.9.x flow that re-signed after.
       # With TAURI_SIGNING_PRIVATE_KEY set, `createUpdaterArtifacts` also emits
-      # "CC GUI.app.tar.gz" + .sig for the updater channel.
+      # "Thock.app.tar.gz" + .sig for the updater channel.
       - name: Build app bundle (signed)
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
@@ -258,20 +258,20 @@ jobs:
           mkdir -p release-artifacts
 
           mv src-tauri/target/release/bundle/dmg/*.dmg \
-            "release-artifacts/ccgui_${VERSION}_${ARCH}.dmg"
-          mv "src-tauri/target/release/bundle/macos/CC GUI.app.tar.gz" \
-            "release-artifacts/ccgui_${ARCH}.app.tar.gz"
-          mv "src-tauri/target/release/bundle/macos/CC GUI.app.tar.gz.sig" \
-            "release-artifacts/ccgui_${ARCH}.app.tar.gz.sig"
+            "release-artifacts/thock_${VERSION}_${ARCH}.dmg"
+          mv "src-tauri/target/release/bundle/macos/Thock.app.tar.gz" \
+            "release-artifacts/thock_${ARCH}.app.tar.gz"
+          mv "src-tauri/target/release/bundle/macos/Thock.app.tar.gz.sig" \
+            "release-artifacts/thock_${ARCH}.app.tar.gz.sig"
 
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@v4
         with:
           name: macos-${{ matrix.arch }}
           path: |
-            release-artifacts/ccgui_*_${{ matrix.arch }}.dmg
-            release-artifacts/ccgui_${{ matrix.arch }}.app.tar.gz
-            release-artifacts/ccgui_${{ matrix.arch }}.app.tar.gz.sig
+            release-artifacts/thock_*_${{ matrix.arch }}.dmg
+            release-artifacts/thock_${{ matrix.arch }}.app.tar.gz
+            release-artifacts/thock_${{ matrix.arch }}.app.tar.gz.sig
           if-no-files-found: error
 
   build_linux:
@@ -360,9 +360,9 @@ jobs:
           APPIMAGE=$(find src-tauri/target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
           test -n "$APPIMAGE"
           mkdir -p "$HOME/.tauri"
-          printf '%s' "$TAURI_SIGNING_PRIVATE_KEY_B64" > "$HOME/.tauri/ccgui.key"
+          printf '%s' "$TAURI_SIGNING_PRIVATE_KEY_B64" > "$HOME/.tauri/thock.key"
           pnpm exec tauri signer sign \
-            -f "$HOME/.tauri/ccgui.key" \
+            -f "$HOME/.tauri/thock.key" \
             -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" \
             "$APPIMAGE"
 
@@ -532,8 +532,8 @@ jobs:
             7z x -y "-o$out" $installer.FullName | Out-Null
             if ($LASTEXITCODE -ne 0) { Write-Output "::error::7-Zip could not unpack $($installer.Name)"; exit 1 }
             $inner = @(Get-ChildItem -LiteralPath $out -Recurse -Filter *.exe)
-            if (-not ($inner | Where-Object Name -eq 'ccgui-computer-use.exe')) {
-              Write-Output "::error::$($installer.Name) does not contain ccgui-computer-use.exe"
+            if (-not ($inner | Where-Object Name -eq 'thock-computer-use.exe')) {
+              Write-Output "::error::$($installer.Name) does not contain thock-computer-use.exe"
               exit 1
             }
             $files += $inner
@@ -605,8 +605,8 @@ jobs:
           PY
           )
 
-          SIGNATURE_AARCH64=$(cat release-artifacts/ccgui_aarch64.app.tar.gz.sig)
-          SIGNATURE_X86_64=$(cat release-artifacts/ccgui_x86_64.app.tar.gz.sig)
+          SIGNATURE_AARCH64=$(cat release-artifacts/thock_aarch64.app.tar.gz.sig)
+          SIGNATURE_X86_64=$(cat release-artifacts/thock_x86_64.app.tar.gz.sig)
           LAST_TAG=$(git tag --sort=-version:refname \
             | grep -v "^v${VERSION}$" \
             | head -n 1 || true)
@@ -664,11 +664,11 @@ jobs:
 
           platforms = {
             "darwin-aarch64": {
-              "url": "https://github.com/zhukunpenglinyutong/desktop-cc-gui/releases/download/v${VERSION}/ccgui_aarch64.app.tar.gz",
+              "url": "https://github.com/simoneM05/thock/releases/download/v${VERSION}/thock_aarch64.app.tar.gz",
               "signature": "${SIGNATURE_AARCH64}",
             },
             "darwin-x86_64": {
-              "url": "https://github.com/zhukunpenglinyutong/desktop-cc-gui/releases/download/v${VERSION}/ccgui_x86_64.app.tar.gz",
+              "url": "https://github.com/simoneM05/thock/releases/download/v${VERSION}/thock_x86_64.app.tar.gz",
               "signature": "${SIGNATURE_X86_64}",
             }
           }
@@ -676,8 +676,8 @@ jobs:
           appimages = list(artifacts_dir.rglob("*.AppImage"))
 
           # GitHub sanitizes uploaded asset names (spaces become dots — e.g.
-          # "CC GUI_1.0.1_x64-setup.exe" is stored as "CC.GUI_..."), while
-          # tauri emits bundles with the literal productName ("CC GUI").
+          # "Thock_1.0.1_x64-setup.exe" is stored as "CC.GUI_..."), while
+          # tauri emits bundles with the literal productName ("Thock").
           # latest.json must point at the sanitized name or the updater's
           # download step 404s (v1.0.0/v1.0.1 Windows+Linux hit this).
           def asset_name(name):
@@ -698,7 +698,7 @@ jobs:
             sig_path = appimage.with_suffix(appimage.suffix + ".sig")
             if sig_path.exists():
               platforms[f"linux-{arch}"] = {
-                "url": f"https://github.com/zhukunpenglinyutong/desktop-cc-gui/releases/download/v${VERSION}/{asset_name(appimage.name)}",
+                "url": f"https://github.com/simoneM05/thock/releases/download/v${VERSION}/{asset_name(appimage.name)}",
                 "signature": sig_path.read_text().strip(),
               }
 
@@ -707,7 +707,7 @@ jobs:
             sig_path = Path(str(nsis_exe) + ".sig")
             if sig_path.exists():
               platforms["windows-x86_64"] = {
-                "url": f"https://github.com/zhukunpenglinyutong/desktop-cc-gui/releases/download/v${VERSION}/{asset_name(nsis_exe.name)}",
+                "url": f"https://github.com/simoneM05/thock/releases/download/v${VERSION}/{asset_name(nsis_exe.name)}",
                 "signature": sig_path.read_text().strip(),
               }
               break
@@ -738,12 +738,12 @@ jobs:
 
           ASSETS=()
           for pattern in \
-            "release-artifacts/ccgui_${VERSION}_aarch64.dmg" \
-            "release-artifacts/ccgui_${VERSION}_x86_64.dmg" \
-            "release-artifacts/ccgui_aarch64.app.tar.gz" \
-            "release-artifacts/ccgui_aarch64.app.tar.gz.sig" \
-            "release-artifacts/ccgui_x86_64.app.tar.gz" \
-            "release-artifacts/ccgui_x86_64.app.tar.gz.sig" \
+            "release-artifacts/thock_${VERSION}_aarch64.dmg" \
+            "release-artifacts/thock_${VERSION}_x86_64.dmg" \
+            "release-artifacts/thock_aarch64.app.tar.gz" \
+            "release-artifacts/thock_aarch64.app.tar.gz.sig" \
+            "release-artifacts/thock_x86_64.app.tar.gz" \
+            "release-artifacts/thock_x86_64.app.tar.gz.sig" \
             "release-artifacts/*.AppImage" \
             "release-artifacts/*.AppImage.sig" \
             "release-artifacts/*.rpm" \
@@ -824,9 +824,9 @@ jobs:
           # Cargo.lock 也记录本包版本；不管它当前是几（旧分支可能落后），都对齐到新版本
           import re
           lock = Path("src-tauri/Cargo.lock")
-          text, count = re.subn(r'(name = "ccgui-next"\nversion = ")[^"]+"', r'\g<1>$NEXT_VERSION"', lock.read_text(), count=1)
+          text, count = re.subn(r'(name = "thock"\nversion = ")[^"]+"', r'\g<1>$NEXT_VERSION"', lock.read_text(), count=1)
           if count != 1:
-              raise SystemExit("Cargo.lock 中找不到 ccgui-next 包，无法同步版本")
+              raise SystemExit("Cargo.lock 中找不到 thock 包，无法同步版本")
           lock.write_text(text)
           PY
 

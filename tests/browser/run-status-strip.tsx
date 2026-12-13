@@ -62,7 +62,7 @@ const ASYNC_COMPLETION: Message = {
 try {
   // A collapsed strip from a previous visit would hide the pills this fixture
   // asserts on.
-  localStorage.removeItem("ccgui.chat.runStatusChromeOpen");
+  localStorage.removeItem("thock.chat.runStatusChromeOpen");
 } catch {
   // storage unavailable: the strip defaults to open anyway
 }

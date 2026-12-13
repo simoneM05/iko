@@ -17,8 +17,8 @@ fn read_portable_app_home() -> Option<PathBuf> {
         return None;
     }
     // It must also sit OUTSIDE the user's home directory: tauri.conf.json's
-    // assetProtocol scope statically denies only `$HOME/.ccgui-next`, so an
-    // in-home portable dir (e.g. ~/portable-ccgui/data) would let webview JS
+    // assetProtocol scope statically denies only `$HOME/.thock`, so an
+    // in-home portable dir (e.g. ~/portable-thock/data) would let webview JS
     // read provider API keys and session history through the asset: protocol.
     if path.starts_with(home_dir()) {
         return None;
@@ -63,12 +63,12 @@ pub(crate) fn home_dir() -> PathBuf {
 #[cfg(test)]
 pub(crate) static HOME_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-/// Application home directory: ~/.ccgui-next/
+/// Application home directory: ~/.thock/
 pub fn app_home() -> PathBuf {
     if let Some(path) = PORTABLE_HOME.as_ref() {
         return path.clone();
     }
-    home_dir().join(".ccgui-next")
+    home_dir().join(".thock")
 }
 
 pub fn legacy_home() -> PathBuf {
@@ -169,7 +169,7 @@ mod owner_only_tests {
 
     #[test]
     fn app_home_is_narrowed_to_its_owner() {
-        let dir = std::env::temp_dir().join(format!("ccgui-home-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-home-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         super::restrict_to_owner(&dir);

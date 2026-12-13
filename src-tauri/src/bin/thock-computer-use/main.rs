@@ -2,7 +2,7 @@
 //! CLIs spawn only for a send the user explicitly started with computer use.
 //!
 //! Screen capture (xcap) and mouse/keyboard injection (enigo) live in this
-//! binary and nowhere else, so the always-running CC GUI process never links
+//! binary and nowhere else, so the always-running Thock process never links
 //! them. The main app only builds the launch spec (computer_use.rs), shows
 //! the virtual pointer (cu_overlay.rs) and reports OS permission status.
 //!

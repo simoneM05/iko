@@ -212,7 +212,7 @@ describe("useCliUpdateFlow", () => {
   });
 
   it("an official installer is typed into the terminal, never run by the app", async () => {
-    const line = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__CCGUI_CLI_DONE__$?"';
+    const line = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__THOCK_CLI_DONE__$?"';
     mocks.cliUpdatePlan.mockResolvedValue({ ...plan("codex"), kind: "native", command: [line], terminalCommand: line });
     terminalMocks.launchCliInstallInTerminal.mockReset().mockResolvedValue({ ok: true, terminalId: "tab-1" });
     await render("codex");
@@ -235,7 +235,7 @@ describe("useCliUpdateFlow", () => {
   });
 
   it("a second click while the terminal opens does not start a second install", async () => {
-    const line = 'curl -fsSL https://x/install.sh | bash; echo "__CCGUI_CLI_DONE__$?"';
+    const line = 'curl -fsSL https://x/install.sh | bash; echo "__THOCK_CLI_DONE__$?"';
     mocks.cliUpdatePlan.mockResolvedValue({ ...plan("omp"), kind: "native", command: [line], terminalCommand: line });
     const opening = Promise.withResolvers<{ ok: true; terminalId: string }>();
     terminalMocks.launchCliInstallInTerminal.mockReset().mockReturnValue(opening.promise);
@@ -260,7 +260,7 @@ describe("useCliUpdateFlow", () => {
   });
 
   it("closing while the terminal opens does not bring the dialog back", async () => {
-    const line = 'curl -fsSL https://x/install.sh | bash; echo "__CCGUI_CLI_DONE__$?"';
+    const line = 'curl -fsSL https://x/install.sh | bash; echo "__THOCK_CLI_DONE__$?"';
     mocks.cliUpdatePlan.mockResolvedValue({ ...plan("opencode"), kind: "native", command: [line], terminalCommand: line });
     const opening = Promise.withResolvers<{ ok: false; reason: "terminal-unavailable" }>();
     terminalMocks.launchCliInstallInTerminal.mockReset().mockReturnValue(opening.promise);

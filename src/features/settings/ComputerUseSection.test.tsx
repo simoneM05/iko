@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ComputerUsePermissionStatus } from "@/lib/ipc";
 
 /**
- * 设置 → 电脑操控: the page is the grant/status surface `/ccgui-cua` points
+ * 设置 → 电脑操控: the page is the grant/status surface `/thock-cua` points
  * at, so it has to render the real permission state rather than a claim, and
  * it must show which engines can actually receive the driver.
  */
@@ -119,7 +119,7 @@ describe("ComputerUseSection", () => {
   it("states how a run starts and that the pointer cannot be switched off", async () => {
     await render(MAC_GRANTED);
     const text = container.textContent ?? "";
-    expect(text).toContain("/ccgui-cua");
+    expect(text).toContain("/thock-cua");
     expect(text).toContain(i18n.t("settings.computerUseCursor"));
   });
 });

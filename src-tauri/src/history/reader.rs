@@ -1301,13 +1301,13 @@ fn remote_session_delete_script(engine: &str, remote_path: &str) -> Result<Strin
     let quoted = crate::engine::wsl_transport::sh_quote(remote_path);
     // run_script_output checks the final status, without enabling set -e.
     // Only empty-directory cleanup may mask a failure, never transcript rm.
-    // The editor's previous-version backup (`<source>.ccgui-backup`) goes with it.
-    let mut script = format!("rm -f -- {quoted} || exit $?\nrm -f -- {quoted}.ccgui-backup || exit $?");
+    // The editor's previous-version backup (`<source>.thock-backup`) goes with it.
+    let mut script = format!("rm -f -- {quoted} || exit $?\nrm -f -- {quoted}.thock-backup || exit $?");
     if engine == "dsh" {
         // 世代日志同目录共存(session.jsonl.zstd / session.vN.jsonl.zstd),
         // 只删当前代会留下旧代被插件源重新列出;目录删空才移除。
         script.push_str(&format!(
-            "\ndir=$(dirname -- {quoted}) || exit $?\nrm -f -- \"$dir\"/session.jsonl.zstd \"$dir\"/session.v*.jsonl.zstd \"$dir\"/session.jsonl.zstd.ccgui-backup \"$dir\"/session.v*.jsonl.zstd.ccgui-backup || exit $?\nrmdir -- \"$dir\" 2>/dev/null || true"
+            "\ndir=$(dirname -- {quoted}) || exit $?\nrm -f -- \"$dir\"/session.jsonl.zstd \"$dir\"/session.v*.jsonl.zstd \"$dir\"/session.jsonl.zstd.thock-backup \"$dir\"/session.v*.jsonl.zstd.thock-backup || exit $?\nrmdir -- \"$dir\" 2>/dev/null || true"
         ));
     }
     Ok(script)
@@ -1404,11 +1404,11 @@ pub async fn rename_session(
 // 原生文件变更与本应用的启动、运行、编辑互斥；不探测外部 CLI 进程。
 fn with_native_session_mutation<T>(processes: &crate::engine::ProcessRegistry, engine: &str, session_id: &str, action: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let _edit = if engine == "claude" {
-        Some(processes.begin_session_edit(session_id).map_err(|error| format!("CCGUI_SESSION_NATIVE_BUSY: {error}"))?)
+        Some(processes.begin_session_edit(session_id).map_err(|error| format!("THOCK_SESSION_NATIVE_BUSY: {error}"))?)
     } else { None };
     action().map_err(|error| {
-        if engine == "claude" && !error.starts_with("CCGUI_") {
-            format!("CCGUI_SESSION_NATIVE_UPDATE_FAILED: {error}")
+        if engine == "claude" && !error.starts_with("THOCK_") {
+            format!("THOCK_SESSION_NATIVE_UPDATE_FAILED: {error}")
         } else { error }
     })
 }
@@ -1429,7 +1429,7 @@ fn rename_session_in(
     let _scan_guard = (engine == "claude").then(|| super::scanner::SCAN_LOCK.lock());
     if engine == "claude" {
         let path = find_session_file_path(db, engine, session_id)?
-            .ok_or("CCGUI_SESSION_NOT_FOUND")?;
+            .ok_or("THOCK_SESSION_NOT_FOUND")?;
         check_claude_path_identity(engine, session_id, &path)?;
         super::claude_sessions::rename(&path, title.trim())?;
     }
@@ -1444,9 +1444,9 @@ fn rename_session_in(
                 "UPDATE sessions SET custom_title=?3, native_title=CASE WHEN engine='claude' THEN COALESCE(?3, '') ELSE native_title END WHERE engine=?1 AND session_id=?2",
                 rusqlite::params![engine, session_id, value],
             )
-            .map_err(|e| if engine == "claude" { format!("CCGUI_SESSION_TITLE_INDEX_FAILED: {e}") } else { e.to_string() })?;
+            .map_err(|e| if engine == "claude" { format!("THOCK_SESSION_TITLE_INDEX_FAILED: {e}") } else { e.to_string() })?;
     if changed == 0 {
-        return Err(if engine == "claude" { "CCGUI_SESSION_TITLE_INDEX_FAILED: session vanished after native rename".into() } else { "CCGUI_SESSION_NOT_FOUND".into() });
+        return Err(if engine == "claude" { "THOCK_SESSION_TITLE_INDEX_FAILED: session vanished after native rename".into() } else { "THOCK_SESSION_NOT_FOUND".into() });
     }
     Ok(())
 }
@@ -2000,7 +2000,7 @@ mod tests {
             let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
             assert_eq!(
                 rename_session_in(&db, "qoder", "missing", "title"),
-                Err("CCGUI_SESSION_NOT_FOUND".to_string())
+                Err("THOCK_SESSION_NOT_FOUND".to_string())
             );
             db.0.lock().execute(
                     "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms)
@@ -2536,7 +2536,7 @@ mod tests {
         rename_session_in(&db, "claude", "sid", "old").unwrap();
         db.0.lock().execute_batch("CREATE TRIGGER fail_title_update BEFORE UPDATE ON sessions BEGIN SELECT RAISE(ABORT, 'injected database failure'); END;").unwrap();
         let error = rename_session_in(&db, "claude", "sid", "committed native title").unwrap_err();
-        assert!(error.starts_with("CCGUI_SESSION_TITLE_INDEX_FAILED:"));
+        assert!(error.starts_with("THOCK_SESSION_TITLE_INDEX_FAILED:"));
         assert_eq!(
             super::super::claude_sessions::read_title(&path)
                 .unwrap()
@@ -2574,7 +2574,7 @@ mod tests {
         });
         assert!(result
             .unwrap_err()
-            .starts_with("CCGUI_SESSION_NATIVE_BUSY:"));
+            .starts_with("THOCK_SESSION_NATIVE_BUSY:"));
         assert!(!called.get());
         assert!(with_native_session_mutation(&processes, "pi", "sid", || Ok(())).is_ok());
         processes.remove_run_if_pid("run", 0);
@@ -2591,7 +2591,7 @@ mod tests {
 
     fn scratch_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-reader-{tag}-{}",
+            "thock-reader-{tag}-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();
@@ -2748,8 +2748,8 @@ mod tests {
         let scratch = Scratch::new();
         let file = scratch.0.join("edited.jsonl");
         let other = scratch.0.join("other.jsonl");
-        let recorded = "<CCGUI_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</CCGUI_INTERNAL_abcdefgh>";
-        let unrecorded = "<CCGUI_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</CCGUI_INTERNAL_zzzzzzzz>";
+        let recorded = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
+        let unrecorded = "<THOCK_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</THOCK_INTERNAL_zzzzzzzz>";
         write_session(&file, &scratch.0, &format!("before {recorded} tail {unrecorded}"));
         write_session(&other, &scratch.0, "unrelated");
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
@@ -2793,7 +2793,7 @@ mod tests {
         let _gate = PARSED_CACHE_TEST_GATE.write();
         let scratch = Scratch::new();
         let cache = scratch.0.join("remote.jsonl");
-        let recorded = "<CCGUI_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</CCGUI_INTERNAL_abcdefgh>";
+        let recorded = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
         write_session(&cache, &scratch.0, &format!("before {recorded}"));
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
         db.record_accepted_internal_frame_hash(
@@ -2911,7 +2911,7 @@ mod tests {
         let prompt = scratch.0.join("history.jsonl");
         let write_prompt = |text: &str| std::fs::write(&prompt, json!({
             "conversationId":"conv_edit", "timestamp":1,
-            "display":format!("{text}\n\n[CCGUI internal system-tail]\nprivate protocol"),
+            "display":format!("{text}\n\n[THOCK internal system-tail]\nprivate protocol"),
         }).to_string()).unwrap();
         write_prompt("before");
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
@@ -2936,8 +2936,8 @@ mod tests {
         let workspace = home.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
         let file = home.join("s.jsonl");
-        let recorded = "<CCGUI_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</CCGUI_INTERNAL_abcdefgh>";
-        let unrecorded = "<CCGUI_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</CCGUI_INTERNAL_zzzzzzzz>";
+        let recorded = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
+        let unrecorded = "<THOCK_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</THOCK_INTERNAL_zzzzzzzz>";
         write_session(&file, &workspace, &format!("answer {recorded} tail {unrecorded}"));
 
         let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
@@ -3000,8 +3000,8 @@ mod tests {
         let workspace = home.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
         let cache = home.join("remote-cache.jsonl");
-        let recorded = "<CCGUI_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</CCGUI_INTERNAL_abcdefgh>";
-        let unrecorded = "<CCGUI_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</CCGUI_INTERNAL_zzzzzzzz>";
+        let recorded = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
+        let unrecorded = "<THOCK_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</THOCK_INTERNAL_zzzzzzzz>";
         write_session(&cache, &workspace, &format!("answer {recorded} tail {unrecorded}"));
 
         let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
@@ -3347,7 +3347,7 @@ mod tests {
     struct Scratch(PathBuf);
     impl Scratch {
         fn new() -> Self {
-            let dir = std::env::temp_dir().join(format!("ccgui-history-{}", uuid::Uuid::new_v4()));
+            let dir = std::env::temp_dir().join(format!("thock-history-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
@@ -3784,7 +3784,7 @@ mod tests {
         );
         let tool = parsed.messages.iter().find(|m| m.role == "tool").unwrap();
         let result = tool.result.as_ref().unwrap().to_string();
-        assert!(result.contains("ccgui-image:"), "{result}");
+        assert!(result.contains("thock-image:"), "{result}");
         assert!(!result.contains(&encoded));
         std::fs::remove_dir_all(dir).ok();
     }
@@ -3955,7 +3955,7 @@ mod tests {
         println!(
             "engine={engine} parse_ms={parse_ms} messages={} images={images} refs={} data_urls={} wire_bytes={}",
             parsed.messages.len(),
-            wire.matches("ccgui-image:").count(),
+            wire.matches("thock-image:").count(),
             wire.matches("data:image").count(),
             wire.len(),
         );
@@ -4324,7 +4324,7 @@ mod tests {
         let scratch = Scratch::new();
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
         let transcript = scratch.0.join("2026-10-29_sid-one.jsonl");
-        let backup = scratch.0.join("2026-10-29_sid-one.jsonl.ccgui-backup");
+        let backup = scratch.0.join("2026-10-29_sid-one.jsonl.thock-backup");
         std::fs::write(&transcript, "{}\n").unwrap();
         std::fs::write(&backup, "previous transcript").unwrap();
         register_history_source(&db, "omp", "sid-one", &transcript);
@@ -4337,11 +4337,11 @@ mod tests {
         std::fs::create_dir_all(&project).unwrap();
         let meta = project.join("ses_gone.json");
         std::fs::write(&meta, json!({"id":"ses_gone"}).to_string()).unwrap();
-        let hidden = [project.join(".ses_gone.json.ccgui-backup"), project.join(".ses_gone.ccgui-session.json.ccgui-backup")];
+        let hidden = [project.join(".ses_gone.json.thock-backup"), project.join(".ses_gone.thock-session.json.thock-backup")];
         for path in &hidden {
             std::fs::write(path, "previous").unwrap();
         }
-        let unrelated = project.join(".ses_other.ccgui-session.json.ccgui-backup");
+        let unrelated = project.join(".ses_other.thock-session.json.thock-backup");
         std::fs::write(&unrelated, "other session").unwrap();
         delete_session_disk("opencode", &meta).unwrap();
         delete_session_backups("opencode", &meta).unwrap();
@@ -4350,14 +4350,14 @@ mod tests {
 
         // OpenCode SQLite: the JSON aggregate beside opencode.db.
         let address = super::super::opencode_db_session_path(&scratch.0.join("opencode.db"), "ses_db");
-        let aggregate = scratch.0.join("opencode.db.ses_db.json.ccgui-backup");
+        let aggregate = scratch.0.join("opencode.db.ses_db.json.thock-backup");
         std::fs::write(&aggregate, "previous").unwrap();
         delete_session_backups("opencode", &address).unwrap();
         assert!(!aggregate.exists());
 
         // A delete the layout guard refused leaves the source, so the backup stays.
         let kept = scratch.0.join("kept.jsonl");
-        let kept_backup = scratch.0.join("kept.jsonl.ccgui-backup");
+        let kept_backup = scratch.0.join("kept.jsonl.thock-backup");
         std::fs::write(&kept, "{}\n").unwrap();
         std::fs::write(&kept_backup, "previous").unwrap();
         delete_session_backups("omp", &kept).unwrap();
@@ -4438,7 +4438,7 @@ mod tests {
         let sibling_transcript = sibling.join("session.jsonl.zstd");
         std::fs::write(&sibling_transcript, "other session").unwrap();
 
-        for name in ["session.v2.jsonl.zstd.ccgui-backup", "session.v1.jsonl.zstd.ccgui-backup"] {
+        for name in ["session.v2.jsonl.zstd.thock-backup", "session.v1.jsonl.zstd.thock-backup"] {
             std::fs::write(dir.join(name), "previous transcript").unwrap();
         }
 
@@ -4447,7 +4447,7 @@ mod tests {
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         for name in generations {
             assert!(!dir.join(name).exists(), "generation remains: {name}");
-            assert!(!dir.join(format!("{name}.ccgui-backup")).exists(), "backup remains: {name}");
+            assert!(!dir.join(format!("{name}.thock-backup")).exists(), "backup remains: {name}");
         }
         // Nonempty-directory cleanup is best effort, not a transcript failure.
         assert_eq!(std::fs::read_to_string(unrelated).unwrap(), "keep");

@@ -20,7 +20,7 @@ jobs:
         if: >-
           github.event.pull_request.base.ref == 'main' &&
           startsWith(github.event.pull_request.head.ref, 'v') &&
-          contains(fromJSON('["zhukunpenglinyutong"]'), github.event.pull_request.user.login)
+          contains(fromJSON('["simoneM05"]'), github.event.pull_request.user.login)
         run: echo "Release PR by maintainer — allowed."
 
       - name: Comment on PRs targeting main
@@ -28,7 +28,7 @@ jobs:
           github.event.pull_request.base.ref == 'main' &&
           github.event.pull_request.draft == false &&
           !(startsWith(github.event.pull_request.head.ref, 'v') &&
-            contains(fromJSON('["zhukunpenglinyutong"]'), github.event.pull_request.user.login))
+            contains(fromJSON('["simoneM05"]'), github.event.pull_request.user.login))
         uses: actions/github-script@v7
         with:
           script: |
@@ -78,7 +78,7 @@ jobs:
           github.event.pull_request.base.ref == 'main' &&
           github.event.pull_request.draft == false &&
           !(startsWith(github.event.pull_request.head.ref, 'v') &&
-            contains(fromJSON('["zhukunpenglinyutong"]'), github.event.pull_request.user.login))
+            contains(fromJSON('["simoneM05"]'), github.event.pull_request.user.login))
         run: |
           echo "::error::PRs must target the active development branch (vX.Y.Z), not main."
           exit 1

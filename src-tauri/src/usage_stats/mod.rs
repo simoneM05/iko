@@ -128,7 +128,7 @@ pub async fn update_prices() -> Result<PriceInfo, String> {
 /// Called on every granted `usage.read` call: scan ~3 s after the first one,
 /// then every 2 minutes while plugins keep asking. Stops after
 /// `BACKGROUND_IDLE_STOP_MS` without a call so a disabled or uninstalled
-/// plugin does not leave CC GUI walking the CLIs' logs. Never panics the
+/// plugin does not leave Thock walking the CLIs' logs. Never panics the
 /// app — failures are logged with context only.
 pub fn start_background(app: AppHandle) {
     remember_app(&app);

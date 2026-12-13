@@ -31,7 +31,7 @@ vi.mock("./terminalLogin", () => ({
 
 import { launchCliInstallInTerminal, terminalInstallOutcome } from "./cliInstallTerminal";
 
-const LINE = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__CCGUI_CLI_DONE__$?"';
+const LINE = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__THOCK_CLI_DONE__$?"';
 
 beforeEach(() => {
   mocks.active = { workspacePath: "/project" };
@@ -85,12 +85,12 @@ describe("CLI install in the built-in terminal", () => {
     expect(terminalInstallOutcome("")).toBe("running");
     // The echo of the typed command is not a completion.
     expect(terminalInstallOutcome(`$ ${LINE}\r\n`)).toBe("running");
-    expect(terminalInstallOutcome("> echo __CCGUI_CLI_DONE_^_0 || echo __CCGUI_CLI_DONE_^_1")).toBe(
+    expect(terminalInstallOutcome("> echo __THOCK_CLI_DONE_^_0 || echo __THOCK_CLI_DONE_^_1")).toBe(
       "running",
     );
-    expect(terminalInstallOutcome(`$ ${LINE}\r\nInstalled!\r\n__CCGUI_CLI_DONE__0\r\n$ `)).toBe(
+    expect(terminalInstallOutcome(`$ ${LINE}\r\nInstalled!\r\n__THOCK_CLI_DONE__0\r\n$ `)).toBe(
       "succeeded",
     );
-    expect(terminalInstallOutcome("error\r\n__CCGUI_CLI_DONE__1\r\n")).toBe("failed");
+    expect(terminalInstallOutcome("error\r\n__THOCK_CLI_DONE__1\r\n")).toBe("failed");
   });
 });

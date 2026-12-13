@@ -49,7 +49,7 @@ const DOC = `# ChatMoss 服务下线 & 极简退款门户重建计划（审查�
 
 感谢 LINUX DO 用户的支持与反馈。
 
-[AtomGit](https://atomgit.com/zhukunpenglinyutong/desktop-cc-gui)：在国内托管本项目，帮助中国大陆用户更快访问项目与下载 Release。
+[AtomGit](https://atomgit.com/simoneM05/thock)：在国内托管本项目，帮助中国大陆用户更快访问项目与下载 Release。
 
 ---
 

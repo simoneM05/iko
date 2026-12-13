@@ -1,5 +1,5 @@
 /**
- * Bots: the app-wide cache of `~/.ccgui-next/bots` behind the `bot_*` IPC
+ * Bots: the app-wide cache of `~/.thock/bots` behind the `bot_*` IPC
  * commands, plus the bundled read-only built-in catalog whose enabled entries
  * merge into the same composer `#` menu. Every mutation goes through this
  * store, then refreshes and broadcasts BOTS_CHANGED_EVENT so non-store
@@ -19,7 +19,7 @@ import {
 } from "@/lib/ipc";
 
 /** Broadcast after any bot mutation (window CustomEvent, no detail). */
-export const BOTS_CHANGED_EVENT = "ccgui-next:bots-changed";
+export const BOTS_CHANGED_EVENT = "thock:bots-changed";
 
 /** Subscribe to bot-list mutations; returns the unlisten fn. */
 export function subscribeBotsChanged(listener: () => void): () => void {

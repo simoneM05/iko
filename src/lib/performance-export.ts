@@ -3,7 +3,7 @@ import { isWeb, pickSavePath } from "./platform";
 import type { PerformanceReport } from "./performance-summary";
 
 export async function exportPerformanceReport(report: PerformanceReport, title: string): Promise<"saved" | "downloaded" | "cancelled"> {
-  const filename = `ccgui-performance-${report.generatedAt.replace(/[^0-9TZ]/g, "-")}.json`;
+  const filename = `thock-performance-${report.generatedAt.replace(/[^0-9TZ]/g, "-")}.json`;
   const content = JSON.stringify(report);
   if (!isWeb) {
     const path = await pickSavePath(title, filename);

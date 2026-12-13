@@ -21,9 +21,9 @@ import { installFilesBridge, readRemoteAware } from "./remote-files";
 import { nextChainDir } from "./tree-chain";
 import { useFileTreePreferencesStore } from "./tree-preferences";
 
-export const FILES_ROOT_KEY = "ccgui-next.filesRoot";
+export const FILES_ROOT_KEY = "thock.filesRoot";
 export const fileTreeWorkspaceKey = (root: string) =>
-  `ccgui-next.fileTreeWorkspace:${encodeURIComponent(root)}`;
+  `thock.fileTreeWorkspace:${encodeURIComponent(root)}`;
 let treeGeneration = 0;
 
 /** `root` and every folder from it down to `path`, or null when `path` is
@@ -874,6 +874,6 @@ useFilesStore.subscribe((state, previous) => {
   }));
 });
 
-// WSL 插件(独立 bundle)经 window.__ccguiFiles 拿到中央编辑器的打开入口,
+// WSL 插件(独立 bundle)经 window.__thockFiles 拿到中央编辑器的打开入口,
 // 并注册远程读取器 —— 见 remote-files.ts。
 installFilesBridge((path) => useFilesStore.getState().openFile(path));

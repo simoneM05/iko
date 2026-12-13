@@ -1,6 +1,6 @@
 //! Skills hub 回归测试。
 //!
-//! 目录与环境注入策略：SSOT 经 `CCGUI_SKILLS_HUB_HOME` 指向临时目录；
+//! 目录与环境注入策略：SSOT 经 `THOCK_SKILLS_HUB_HOME` 指向临时目录；
 //! 引擎 home 经 HOME 注入（`engine::fallback_home` 在测试下读 HOME），并持有
 //! `paths::HOME_ENV_LOCK`（全 crate 共享的 HOME 串行锁）。全部写入发生在
 //! 临时目录，绝不触碰真实 HOME。
@@ -25,7 +25,7 @@ impl EnvGuard {
     fn new(vars: &[(&'static str, &Path)]) -> Self {
         let lock = crate::paths::HOME_ENV_LOCK.lock();
         let mut saved = Vec::new();
-        // SSOT 根默认指到本应用的 app_home（~/.ccgui-next）；测试里显式
+        // SSOT 根默认指到本应用的 app_home（~/.thock）；测试里显式
         // 覆盖，未覆盖的测试（如只改 HOME 的引擎目录测试）也不会碰到
         // 真实用户数据。
         for (key, value) in vars {
@@ -53,7 +53,7 @@ struct TestDir(PathBuf);
 impl TestDir {
     fn new(tag: &str) -> Self {
         let unique = format!(
-            "ccgui-skills-hub-test-{}-{}-{}",
+            "thock-skills-hub-test-{}-{}-{}",
             std::process::id(),
             TEMP_COUNTER.fetch_add(1, Ordering::Relaxed),
             tag
@@ -86,7 +86,7 @@ impl Sandbox {
         let store = TestDir::new(&format!("{tag}-store"));
         let env = EnvGuard::new(&[
             ("HOME", home.path()),
-            ("CCGUI_SKILLS_HUB_HOME", store.path()),
+            ("THOCK_SKILLS_HUB_HOME", store.path()),
             // 引擎 home / skills 根的 env 全部清空：开发机上真实设置的
             // CLAUDE_CONFIG_DIR、GROK_HOME 等不能把测试写入引到 sandbox 之外。
             ("CLAUDE_CONFIG_DIR", &PathBuf::new()),
@@ -316,7 +316,7 @@ fn target_skill_path_guards() {
 
 #[test]
 fn assert_not_nested_semantics() {
-    let base = Path::new("/tmp/ccgui-nest-check");
+    let base = Path::new("/tmp/thock-nest-check");
     assert!(assert_not_nested(base, base).is_ok());
     assert!(assert_not_nested(base, &base.join("child")).is_err());
     assert!(assert_not_nested(&base.join("child"), base).is_err());
@@ -336,7 +336,7 @@ fn classify_in_dirs_three_states() {
     );
     fs::remove_dir_all(base.join("demo")).unwrap();
     symlink_dir(
-        Path::new("/nonexistent-ccgui-test-target"),
+        Path::new("/nonexistent-thock-test-target"),
         &base.join("demo"),
     )
     .unwrap();
@@ -356,7 +356,7 @@ fn classify_target_skill_with_home_env() {
     assert_eq!(classify_target_skill("demo", "claude"), "synced");
     fs::remove_dir_all(claude_skills.join("demo")).unwrap();
     symlink_dir(
-        Path::new("/nonexistent-ccgui-test-target"),
+        Path::new("/nonexistent-thock-test-target"),
         &claude_skills.join("demo"),
     )
     .unwrap();
@@ -368,7 +368,7 @@ fn classify_target_skill_with_home_env() {
 fn registry_roundtrip_and_defaults() {
     let temp = TestDir::new("registry");
     let store = TestDir::new("registry-store");
-    let _env = EnvGuard::new(&[("CCGUI_SKILLS_HUB_HOME", store.path())]);
+    let _env = EnvGuard::new(&[("THOCK_SKILLS_HUB_HOME", store.path())]);
     let registry = Registry {
         repos: default_repos(),
         skills: vec![json!({"id": "o/n:dir", "directory": "dir", "targets": ["claude"]})],
@@ -409,7 +409,7 @@ fn registry_roundtrip_and_defaults() {
 #[test]
 fn purge_expired_trash_ttl() {
     let store = TestDir::new("trash");
-    let _env = EnvGuard::new(&[("CCGUI_SKILLS_HUB_HOME", store.path())]);
+    let _env = EnvGuard::new(&[("THOCK_SKILLS_HUB_HOME", store.path())]);
     let old_stamp = now_ms() - (TRASH_TTL_MS + 60_000);
     let new_stamp = now_ms();
     let old_trash = trash_dir().join("b2xk-1");
@@ -729,7 +729,7 @@ fn creator_skill_roots_cover_every_installed_cli() {
 #[test]
 fn sync_target_results_report_partial_failure() {
     let store = TestDir::new("syr");
-    let _env = EnvGuard::new(&[("CCGUI_SKILLS_HUB_HOME", store.path())]);
+    let _env = EnvGuard::new(&[("THOCK_SKILLS_HUB_HOME", store.path())]);
     // 源不存在：两个目标都失败，但结果逐目标给出。
     let (all_ok, results) =
         sync_targets_with_results("missing-skill", &["claude".into(), "codex".into()]);
@@ -890,7 +890,7 @@ fn local_lifecycle_import_sync_remove_uninstall_restore() {
 fn usage_scan_dedup_share_and_last_used() {
     let home = TestDir::new("usage-home");
     let store = TestDir::new("usage-skills");
-    let _env = EnvGuard::new(&[("CCGUI_SKILLS_HUB_HOME", store.path())]);
+    let _env = EnvGuard::new(&[("THOCK_SKILLS_HUB_HOME", store.path())]);
     let projects = home.path().join(".claude").join("projects");
 
     let line_b1 = skill_block_line(

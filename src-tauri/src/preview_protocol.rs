@@ -1,4 +1,4 @@
-//! `ccgui-preview://` — file protocol behind the HTML preview tab.
+//! `thock-preview://` — file protocol behind the HTML preview tab.
 //!
 //! Tauri's asset protocol encodes a whole absolute path into a single URL
 //! segment (`asset://localhost/%2FUsers%2F…%2Findex.html`), so a document
@@ -24,7 +24,7 @@
 //!   frames: whatever the page can see, it has nowhere to send.
 //!
 //! The frontend builds URLs in `src/lib/preview-url.ts`; the app CSP needs
-//! `frame-src ccgui-preview: http://ccgui-preview.localhost`.
+//! `frame-src thock-preview: http://thock-preview.localhost`.
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -37,7 +37,7 @@ use tauri::http::{header, Method, Request, Response, StatusCode};
 use tauri::Runtime;
 
 /// Scheme name; Windows maps custom protocols to `http://<name>.localhost`.
-pub const PROTOCOL: &str = "ccgui-preview";
+pub const PROTOCOL: &str = "thock-preview";
 
 /// Preview roots kept at once; the oldest is forgotten past this (its frame
 /// then 404s, and reopening the tab issues a fresh token).
@@ -51,12 +51,12 @@ const TOKEN_LEN: usize = 32;
 /// a sandboxed document's own origin is opaque, and engines differ on what
 /// `'self'` then matches.
 const PREVIEW_CSP: &str = "default-src 'none'; \
-    script-src 'self' ccgui-preview: http://ccgui-preview.localhost 'unsafe-inline' 'unsafe-eval' blob:; \
-    style-src 'self' ccgui-preview: http://ccgui-preview.localhost 'unsafe-inline' data: blob:; \
-    img-src 'self' ccgui-preview: http://ccgui-preview.localhost data: blob:; \
-    font-src 'self' ccgui-preview: http://ccgui-preview.localhost data:; \
-    media-src 'self' ccgui-preview: http://ccgui-preview.localhost data: blob:; \
-    worker-src 'self' ccgui-preview: http://ccgui-preview.localhost blob:; \
+    script-src 'self' thock-preview: http://thock-preview.localhost 'unsafe-inline' 'unsafe-eval' blob:; \
+    style-src 'self' thock-preview: http://thock-preview.localhost 'unsafe-inline' data: blob:; \
+    img-src 'self' thock-preview: http://thock-preview.localhost data: blob:; \
+    font-src 'self' thock-preview: http://thock-preview.localhost data:; \
+    media-src 'self' thock-preview: http://thock-preview.localhost data: blob:; \
+    worker-src 'self' thock-preview: http://thock-preview.localhost blob:; \
     connect-src 'none'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'";
 
 /// Token → canonical directory, oldest first.
@@ -439,7 +439,7 @@ mod tests {
     impl Scratch {
         fn new(tag: &str) -> Self {
             let base = std::env::temp_dir()
-                .join(format!("ccgui preview {tag} {}", uuid::Uuid::new_v4()));
+                .join(format!("thock preview {tag} {}", uuid::Uuid::new_v4()));
             let root = base.join("draft dir");
             std::fs::create_dir_all(root.join("assets")).unwrap();
             std::fs::write(root.join("index.html"), "<link rel=stylesheet href=draft.css>")

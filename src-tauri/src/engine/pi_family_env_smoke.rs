@@ -15,7 +15,7 @@ impl Drop for Fixture {
 #[ignore = "requires locally installed pi, omp and /bin/zsh; run explicitly with --ignored --nocapture"]
 async fn real_clis_send_shell_credential_to_loopback_server() {
     let root = std::env::temp_dir().join(format!(
-        "ccgui-env-smoke-{}-{}",
+        "thock-env-smoke-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -24,11 +24,11 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
     ));
     std::fs::create_dir_all(&root).unwrap();
     let _fixture = Fixture(root.clone());
-    let key = "CCGUI_ENV_SMOKE_KEY";
+    let key = "THOCK_ENV_SMOKE_KEY";
     assert!(std::env::var_os(key).is_none());
     std::fs::write(
         root.join(".zshrc"),
-        format!("export {key}=ccgui-fake-shell-secret\n"),
+        format!("export {key}=thock-fake-shell-secret\n"),
     )
     .unwrap();
 
@@ -42,10 +42,10 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
         } else {
             key.to_string()
         };
-        let config = serde_json::json!({"providers": {"ccgui-probe": {
+        let config = serde_json::json!({"providers": {"thock-probe": {
             "baseUrl": format!("http://{address}/v1"), "api": "openai-completions",
             "apiKey": api_key,
-            "models": [{"id": "ccgui-probe", "name": "Probe", "reasoning": false,
+            "models": [{"id": "thock-probe", "name": "Probe", "reasoning": false,
                 "input": ["text"], "contextWindow": 4096, "maxTokens": 16,
                 "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}]
         }}})
@@ -80,7 +80,7 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
                 authorization
             }).await.expect("CLI did not reach the loopback server")
         });
-        let program = std::env::var(format!("CCGUI_SMOKE_{}_BIN", engine.to_uppercase()))
+        let program = std::env::var(format!("THOCK_SMOKE_{}_BIN", engine.to_uppercase()))
             .unwrap_or_else(|_| engine.to_string());
         let mut command = Command::new(program);
         command
@@ -98,9 +98,9 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
                 "--no-extensions",
                 "--no-skills",
                 "--provider",
-                "ccgui-probe",
+                "thock-probe",
                 "--model",
-                "ccgui-probe",
+                "thock-probe",
                 "Reply OK",
             ]);
         let probe = Probe {
@@ -126,7 +126,7 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
         let authorization = server.await.unwrap();
         assert_eq!(
             authorization.as_deref(),
-            Some("Bearer ccgui-fake-shell-secret"),
+            Some("Bearer thock-fake-shell-secret"),
             "{engine} failed to send the injected credential; CLI exit={}",
             output.status
         );

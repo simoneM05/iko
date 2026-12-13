@@ -274,7 +274,7 @@ mod tests {
     #[tokio::test]
     async fn private_home_guard_cleans_on_abort_without_deleting_referenced_auth() {
         let root =
-            std::env::temp_dir().join(format!("ccgui-codex-cleanup-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-cleanup-{}", uuid::Uuid::new_v4()));
         let private = root.join("private");
         std::fs::create_dir_all(&private).unwrap();
         let auth = root.join("auth.json");
@@ -304,14 +304,14 @@ mod tests {
 
     #[test]
     fn rejects_unaudited_versions_and_unconfirmed_sandbox() {
-        assert!(validate_version(&json!({"userAgent":"ccgui/0.154.0 (Mac OS)"})).is_ok());
+        assert!(validate_version(&json!({"userAgent":"thock/0.154.0 (Mac OS)"})).is_ok());
         // The app-server handshake keeps the CLI's native identity.
         assert!(validate_version(&json!({"userAgent":"codex_cli_rs/0.154.0 (Mac OS 15.5.0; arm64) unknown"})).is_ok());
         assert!(validate_version(&json!({"userAgent":"Codex Desktop/0.154.0 (Mac OS)"})).is_ok());
         for version in [
-            "ccgui/0.153.0 x",
-            "ccgui/0.155.0 x",
-            "ccgui/0.154.0-dev x",
+            "thock/0.153.0 x",
+            "thock/0.155.0 x",
+            "thock/0.154.0-dev x",
             "",
         ] {
             assert!(validate_version(&json!({"userAgent":version})).is_err());
@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn empty_system_config_does_not_hide_sandbox_bypass_rules() {
         let root =
-            std::env::temp_dir().join(format!("ccgui-codex-policy-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-policy-{}", uuid::Uuid::new_v4()));
         let _guard = StagedHomeGuard(vec![root.clone()]);
         std::fs::create_dir_all(&root).unwrap();
         let mut config = safe_config();

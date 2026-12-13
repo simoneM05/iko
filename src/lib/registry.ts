@@ -3,7 +3,7 @@ import { useSyncExternalStore, type ComponentType } from "react";
 /**
  * Registri interni dell'interfaccia (impostazioni, schede del pannello
  * laterale, palette dei comandi). Prima vivevano nel pacchetto
- * `@ccgui/plugin-sdk`, che è stato tolto insieme al sistema plugin: le
+ * `@thock/plugin-sdk`, che è stato tolto insieme al sistema plugin: le
  * funzioni di base dell'app li usano ancora per registrare le proprie voci.
  */
 

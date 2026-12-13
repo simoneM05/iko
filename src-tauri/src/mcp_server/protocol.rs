@@ -137,7 +137,7 @@ fn initialize_result(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": {} },
-        "serverInfo": { "name": "ccgui", "version": env!("CARGO_PKG_VERSION") },
+        "serverInfo": { "name": "thock", "version": env!("CARGO_PKG_VERSION") },
     })
 }
 

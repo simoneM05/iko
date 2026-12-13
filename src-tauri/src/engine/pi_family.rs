@@ -149,7 +149,7 @@ pub(crate) const CONFIRM_YES_LABEL: &str = "确认";
 /// 的 ask 降级链:单选一帧 select;多选是「选到 Done 为止」的循环;Other
 /// 哨兵转 input 收自由文本。运行时只导入 node:fs 写上游模型 sidecar,
 /// 其余零依赖;parameters 直接给 JSON Schema(TypeBox schema 本就是 JSON Schema)。
-const PI_ASK_BRIDGE: &str = r#"// CC GUI ask bridge — pi sessions get their ask_user tool from this
+const PI_ASK_BRIDGE: &str = r#"// Thock ask bridge — pi sessions get their ask_user tool from this
 // extension. One select/input dialog per question (pi's wire format has no
 // multi-select), mirroring omp's degraded ask chain so the host app renders
 // both engines with the same card.
@@ -162,7 +162,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 // requested id on the assistant message, so observe the response here and
 // append `responseId<TAB>model` for the host's response-check bridge. The env
 // is set per run; unset means the host does not want the observation.
-const SERVED_MODEL_FILE = process.env.CCGUI_SERVED_MODEL_FILE;
+const SERVED_MODEL_FILE = process.env.THOCK_SERVED_MODEL_FILE;
 const SERVED_MODEL_MAX_BYTES = 256 * 1024;
 
 function recordServedModel(id: unknown, model: unknown): boolean {
@@ -272,7 +272,7 @@ interface AskQuestion {
 
 const DISMISSED = "The user dismissed the question; continue without it and say what you assumed.";
 
-export default function ccguiAskBridge(pi: ExtensionAPI) {
+export default function thockAskBridge(pi: ExtensionAPI) {
 	pi.registerTool({
 		name: "ask_user",
 		label: "Ask user",
@@ -371,7 +371,7 @@ fn ensure_pi_ask_bridge() -> Result<String, String> {
     let dir = crate::paths::app_home().join("pi-extensions");
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("create pi extension dir {}: {e}", dir.display()))?;
-    let path = dir.join("ccgui-ask-bridge.ts");
+    let path = dir.join("thock-ask-bridge.ts");
     let stale = std::fs::read_to_string(&path)
         .map(|current| current != PI_ASK_BRIDGE)
         .unwrap_or(true);
@@ -701,10 +701,10 @@ impl Engine for PiFamilyEngine {
             // agentInvoked:false 和 command_output,但不会发 agent_end,宿主因此
             // 永远等不到回合终态。原生命令的 response 在压缩完成后才返回。
             let request = if is_omp_compact {
-                serde_json::json!({ "id": "ccgui-compact", "type": "compact" })
+                serde_json::json!({ "id": "thock-compact", "type": "compact" })
             } else {
                 let mut prompt = serde_json::json!({
-                    "id": "ccgui-prompt",
+                    "id": "thock-prompt",
                     "type": "prompt",
                     "message": req.prompt,
                 });
@@ -727,7 +727,7 @@ impl Engine for PiFamilyEngine {
             // get_state 响应带回 sessionId。
             let mut lines = Vec::new();
             if rpc_ui {
-                lines.push(serde_json::json!({"id": "ccgui-negotiate", "type": "negotiate_protocol", "protocolVersion": 2}).to_string());
+                lines.push(serde_json::json!({"id": "thock-negotiate", "type": "negotiate_protocol", "protocolVersion": 2}).to_string());
             }
             if let Some(effort) = req
                 .effort
@@ -735,9 +735,9 @@ impl Engine for PiFamilyEngine {
                 .map(str::trim)
                 .filter(|e| !e.is_empty())
             {
-                lines.push(serde_json::json!({"id": "ccgui-effort", "type": "set_thinking_level", "level": effort}).to_string());
+                lines.push(serde_json::json!({"id": "thock-effort", "type": "set_thinking_level", "level": effort}).to_string());
             }
-            lines.push(serde_json::json!({"id": "ccgui-state", "type": "get_state"}).to_string());
+            lines.push(serde_json::json!({"id": "thock-state", "type": "get_state"}).to_string());
             lines.push(request.to_string());
             let payload = lines.join("\n");
             // omp 没有 --mcp-config 启动参数(MCP 只从固定文件发现):
@@ -1412,7 +1412,7 @@ mod tests {
     fn plan_req(permission: Option<&str>) -> SendRequest {
         SendRequest {
             session_id: None,
-            workspace: std::path::PathBuf::from("/tmp/ccgui-pi-family-test"),
+            workspace: std::path::PathBuf::from("/tmp/thock-pi-family-test"),
             prompt: "规划一下".to_string(),
             prompt_contributions: Vec::new(),
             native_compact: false,
@@ -1440,7 +1440,7 @@ mod tests {
     }
     #[test]
     fn omp_native_compact_uses_the_rpc_command_and_nothing_else_does() {
-        // ccgui 的内置 /compact：OMP 改走原生 compact 命令。
+        // thock 的内置 /compact：OMP 改走原生 compact 命令。
         let mut req = plan_req(None);
         req.prompt = "/compact".to_string();
         req.native_compact = true;
@@ -1559,14 +1559,14 @@ mod tests {
         // 改 HOME 的测试共用同一把锁。
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         let home = std::env::temp_dir().join(format!(
-            "ccgui-next-omp-plan-home-{}",
+            "thock-omp-plan-home-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&home).unwrap();
         let previous_home = std::env::var_os("HOME");
         std::env::set_var("HOME", &home);
         let ws = std::env::temp_dir().join(format!(
-            "ccgui-next-omp-plan-ws-{}",
+            "thock-omp-plan-ws-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&ws).unwrap();
@@ -1630,7 +1630,7 @@ mod tests {
     /// A sidecar under the system temp dir, never the real app home.
     fn temp_sidecar(tag: &str, rows: &str) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "ccgui-served-models-{tag}-{}.tsv",
+            "thock-served-models-{tag}-{}.tsv",
             std::process::id()
         ));
         std::fs::write(&path, rows).unwrap();
@@ -1750,14 +1750,14 @@ mod tests {
     fn reports_served_only_once_a_sidecar_is_attached() {
         let engine = omp();
         assert!(!engine.reports_served(), "no observer, nothing to report");
-        engine.set_served_models_file(std::path::Path::new("/tmp/ccgui-served.tsv"));
+        engine.set_served_models_file(std::path::Path::new("/tmp/thock-served.tsv"));
         assert!(engine.reports_served());
     }
 
     #[test]
     fn sweep_removes_only_stale_sidecars() {
         let dir =
-            std::env::temp_dir().join(format!("ccgui-served-models-sweep-{}", std::process::id()));
+            std::env::temp_dir().join(format!("thock-served-models-sweep-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sidecar = dir.join("run-1.tsv");
@@ -1935,7 +1935,7 @@ mod tests {
     #[test]
     fn rpc_get_state_response_announces_the_session_id() {
         let line = serde_json::json!({
-            "id": "ccgui-state",
+            "id": "thock-state",
             "type": "response",
             "command": "get_state",
             "success": true,
@@ -1955,7 +1955,7 @@ mod tests {
         let mut out = Vec::new();
         omp().parse_line(
             &serde_json::json!({
-                "id": "ccgui-prompt", "type": "response", "command": "prompt",
+                "id": "thock-prompt", "type": "response", "command": "prompt",
                 "success": false, "error": "rate limited",
             })
             .to_string(),
@@ -1964,7 +1964,7 @@ mod tests {
         assert!(matches!(&out[..], [EngineEvent::Error(_)]), "got {out:?}");
 
         let compact_success = serde_json::json!({
-            "id": "ccgui-compact", "type": "response", "command": "compact",
+            "id": "thock-compact", "type": "response", "command": "compact",
             "success": true, "data": { "tokensBefore": 100, "tokensAfter": 20 },
         })
         .to_string();
@@ -1984,7 +1984,7 @@ mod tests {
         let mut out = Vec::new();
         omp().parse_line(
             &serde_json::json!({
-                "id": "ccgui-compact", "type": "response", "command": "compact",
+                "id": "thock-compact", "type": "response", "command": "compact",
                 "success": false, "error": "busy",
             })
             .to_string(),
@@ -2014,7 +2014,7 @@ mod tests {
         let mut out = Vec::new();
         omp().parse_line(
             &serde_json::json!({
-                "id": "ccgui-negotiate", "type": "response", "command": "negotiate_protocol",
+                "id": "thock-negotiate", "type": "response", "command": "negotiate_protocol",
                 "success": false, "error": "unsupported",
             })
             .to_string(),
@@ -2691,10 +2691,10 @@ mod tests {
         assert_eq!(
             commands,
             vec![
-                serde_json::json!({"id": "ccgui-negotiate", "type": "negotiate_protocol", "protocolVersion": 2}),
-                serde_json::json!({"id": "ccgui-effort", "type": "set_thinking_level", "level": "high"}),
-                serde_json::json!({"id": "ccgui-state", "type": "get_state"}),
-                serde_json::json!({"id": "ccgui-prompt", "type": "prompt", "message": "hi"}),
+                serde_json::json!({"id": "thock-negotiate", "type": "negotiate_protocol", "protocolVersion": 2}),
+                serde_json::json!({"id": "thock-effort", "type": "set_thinking_level", "level": "high"}),
+                serde_json::json!({"id": "thock-state", "type": "get_state"}),
+                serde_json::json!({"id": "thock-prompt", "type": "prompt", "message": "hi"}),
             ]
         );
     }
@@ -2749,6 +2749,6 @@ mod tests {
             .collect();
         assert!(args
             .windows(2)
-            .any(|w| w[0] == "--extension" && w[1].ends_with("ccgui-ask-bridge.ts")));
+            .any(|w| w[0] == "--extension" && w[1].ends_with("thock-ask-bridge.ts")));
     }
 }

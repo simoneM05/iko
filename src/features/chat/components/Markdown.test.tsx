@@ -408,7 +408,7 @@ describe("large document rendering", () => {
     }
   });
 
-  it.each(["", "unknown-ccgui"])("keeps the selected plain code node on cache hits for '%s'", async language => {
+  it.each(["", "unknown-thock"])("keeps the selected plain code node on cache hits for '%s'", async language => {
     vi.useFakeTimers();
     const source = "```" + language + "\n原文\n" + "字".repeat(18_000) + "\n```";
     try {

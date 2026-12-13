@@ -29,7 +29,7 @@ import {
  * machine on purpose: the risk is about *this* desktop being reachable, and a
  * fresh install deserves to be told again.
  */
-const WAN_RISK_ACK_KEY = "ccgui-next.webWanRiskAccepted";
+const WAN_RISK_ACK_KEY = "thock.webWanRiskAccepted";
 
 /** Compact select trigger (h 32, radius/lg) per settings design conventions. */
 const SELECT_TRIGGER = "h-8 min-w-[200px] w-auto gap-1 rounded-lg px-2 py-1.5";

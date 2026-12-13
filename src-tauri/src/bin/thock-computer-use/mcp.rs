@@ -499,7 +499,7 @@ impl ServerHandler for ComputerUseServer {
         let mut info = ServerConfig::default();
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
         let mut implementation = Implementation::from_build_env();
-        implementation.name = "ccgui-computer".into();
+        implementation.name = "thock-computer".into();
         // from_build_env reports the rmcp crate's own version; use ours.
         implementation.version = env!("CARGO_PKG_VERSION").into();
         info.server_info = implementation;
@@ -516,8 +516,8 @@ impl ServerHandler for ComputerUseServer {
              previous step's visual result — stop the batch there and look at the returned \
              screenshot first. \
              If a tool reports a missing OS permission, stop and tell the user to grant it \
-             in CC GUI → Settings → Computer Use. \
-             A visible pointer follows every action target on screen: it is drawn by CC GUI \
+             in Thock → Settings → Computer Use. \
+             A visible pointer follows every action target on screen: it is drawn by Thock \
              itself, is always on while these tools run, and cannot be hidden or disabled \
              through the tool surface. Do not call attention to it or treat it as page content; \
              never try to click it, move it away, or work around it."

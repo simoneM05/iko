@@ -370,7 +370,7 @@ fn atomic_write_existing_checked(path: &Path, bytes: &[u8], original: &Metadata,
         return Err(format!("{SESSION_EDIT_CONFLICT}: native source changed before security metadata snapshot"));
     }
     let parent = path.parent().ok_or_else(|| "native source has no parent directory".to_string())?;
-    let temp = parent.join(format!(".ccgui-session-{}.tmp", uuid::Uuid::new_v4()));
+    let temp = parent.join(format!(".thock-session-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -406,9 +406,9 @@ fn atomic_write_existing_checked(path: &Path, bytes: &[u8], original: &Metadata,
 /// How the retained previous version is named beside its source.
 #[derive(Clone, Copy)]
 pub(super) enum BackupName {
-    /// `<name>.ccgui-backup`
+    /// `<name>.thock-backup`
     Beside,
-    /// `.<name>.ccgui-backup`, for directories the owning CLI enumerates as
+    /// `.<name>.thock-backup`, for directories the owning CLI enumerates as
     /// records: OpenCode ≤1.1 lists every non-hidden file under `storage/`,
     /// reads it back as `<name minus 5 chars>.json` and fails the whole listing.
     Hidden,
@@ -419,7 +419,7 @@ pub(super) fn backup_path(source: &Path, naming: BackupName) -> Result<PathBuf, 
     let mut name = std::ffi::OsString::new();
     if matches!(naming, BackupName::Hidden) { name.push("."); }
     name.push(native);
-    name.push(".ccgui-backup");
+    name.push(".thock-backup");
     Ok(source.with_file_name(name))
 }
 
@@ -474,7 +474,7 @@ fn stage_backup(backup: &Path, bytes: &[u8], secure: impl FnOnce(&File) -> Resul
         }
     };
     check_destination()?;
-    let temp = parent.join(format!(".ccgui-backup-{}.tmp", uuid::Uuid::new_v4()));
+    let temp = parent.join(format!(".thock-backup-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -738,7 +738,7 @@ pub(super) fn replace_existing(temp: &Path, path: &Path) -> std::io::Result<()> 
             flags: u32, exclude: *mut std::ffi::c_void, reserved: *mut std::ffi::c_void) -> i32;
     }
     let parent = path.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "native source has no parent"))?;
-    let backup = parent.join(format!(".ccgui-original-{}.bak", uuid::Uuid::new_v4()));
+    let backup = parent.join(format!(".thock-original-{}.bak", uuid::Uuid::new_v4()));
     let backup_wide: Vec<u16> = backup.as_os_str().encode_wide().chain(Some(0)).collect();
     let replaced: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let replacement: Vec<u16> = temp.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -883,13 +883,13 @@ fn remote_write_script(engine: &str, session_id: &str, path: &str, content: &str
     Ok(format!("set -e\nset -o pipefail\numask 077\n{}\n\
         expected={signature}\n[ \"$(stat -c '%d:%i:%s:%y:%z' -- \"$src\")\" = \"$expected\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source changed before save' >&2; exit 5; }}\n\
         [ -w \"$src\" ] || {{ echo 'native source is read-only' >&2; exit 3; }}\n\
-        dir=$(dirname -- \"$src\")\nbackup=\"$src.ccgui-backup\"\n\
+        dir=$(dirname -- \"$src\")\nbackup=\"$src.thock-backup\"\n\
         [ ! -L \"$backup\" ] && {{ [ ! -e \"$backup\" ] || {{ [ -f \"$backup\" ] && [ -w \"$backup\" ]; }}; }} || {{ echo 'unsafe native backup destination' >&2; exit 3; }}\n\
-        tmp=$(mktemp -- \"$dir/.ccgui-session.XXXXXXXX\")\nbak=''\n\
+        tmp=$(mktemp -- \"$dir/.thock-session.XXXXXXXX\")\nbak=''\n\
         trap 'rm -f -- \"$tmp\"; [ -z \"$bak\" ] || rm -f -- \"$bak\"' EXIT\n\
-        base64 -d > \"$tmp\" <<'CCGUI_SESSION_PAYLOAD'\n{encoded}\nCCGUI_SESSION_PAYLOAD\n\
+        base64 -d > \"$tmp\" <<'THOCK_SESSION_PAYLOAD'\n{encoded}\nTHOCK_SESSION_PAYLOAD\n\
         cp --attributes-only --preserve=mode,ownership -- \"$src\" \"$tmp\"\nsync -f -- \"$tmp\"\n\
-        bak=$(mktemp -- \"$dir/.ccgui-backup.XXXXXXXX\")\n\
+        bak=$(mktemp -- \"$dir/.thock-backup.XXXXXXXX\")\n\
         cp --preserve=mode,ownership -- \"$src\" \"$bak\"\nsync -f -- \"$bak\"\n\
         [ -f \"$src\" ] && [ ! -L \"$src\" ] && [ \"$(stat -c '%d:%i:%s:%y:%z' -- \"$src\")\" = \"$expected\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source changed during save' >&2; exit 5; }}\n\
         [ \"$(realpath -e -- \"$src\")\" = \"$lexical\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source boundary changed during save' >&2; exit 5; }}\n\
@@ -1018,7 +1018,7 @@ mod tests {
     struct Scratch(PathBuf);
     impl Scratch {
         fn new() -> Self {
-            let path = std::env::temp_dir().canonicalize().unwrap().join(format!("ccgui-session-edit-{}", uuid::Uuid::new_v4()));
+            let path = std::env::temp_dir().canonicalize().unwrap().join(format!("thock-session-edit-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&path).unwrap();
             Self(path)
         }
@@ -1050,7 +1050,7 @@ mod tests {
         std::fs::write(&path, &original).unwrap();
         register(&db, "omp", "sid-one", &path);
         let opened = read_local(&db, "omp", "sid-one").unwrap();
-        let backup = scratch.path("sid-one.jsonl.ccgui-backup");
+        let backup = scratch.path("sid-one.jsonl.thock-backup");
         std::fs::write(&backup, b"previous backup").unwrap();
         let opened_modified = std::fs::metadata(&path).unwrap().modified().unwrap();
         for current in [format!("{original}{{\"type\":\"message\"}}\n"), omp_text("sid-one", "newest")] {
@@ -1076,7 +1076,7 @@ mod tests {
             let opened = read_local(&db, engine, "sid-one").unwrap();
             assert_eq!(opened.version, document_version(&bytes));
             let saved = write_local_document(&db, engine, "sid-one", omp_text("sid-one", "first edit"), &opened.version).unwrap();
-            let backup = path.with_file_name(format!("{}.ccgui-backup", path.file_name().unwrap().to_str().unwrap()));
+            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
             assert_eq!(std::fs::read(&backup).unwrap(), bytes);
             let first_bytes = std::fs::read(&path).unwrap();
             assert_eq!(saved.version, document_version(&first_bytes));
@@ -1155,7 +1155,7 @@ mod tests {
         std::fs::write(&path, &original).unwrap();
         register(&db, "omp", "sid-one", &path);
         let opened = read_local(&db, "omp", "sid-one").unwrap();
-        std::fs::create_dir(scratch.path("sid-one.jsonl.ccgui-backup")).unwrap();
+        std::fs::create_dir(scratch.path("sid-one.jsonl.thock-backup")).unwrap();
         assert!(write_local_document(&db, "omp", "sid-one", omp_text("sid-one", "edit"), &opened.version).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
         assert!(validate_engine("agy").is_err());
@@ -1166,7 +1166,7 @@ mod tests {
     fn backup_security_failure_precedes_transcript_write_and_publication() {
         let scratch = Scratch::new();
         let source = scratch.path("aggregate.json");
-        let backup = scratch.path("aggregate.json.ccgui-backup");
+        let backup = scratch.path("aggregate.json.thock-backup");
         std::fs::write(&backup, b"previous secured backup").unwrap();
         let error = stage_backup(&backup, b"private transcript", |staged| {
             assert_eq!(staged.metadata().unwrap().len(), 0);
@@ -1187,11 +1187,11 @@ mod tests {
         let scratch = Scratch::new();
         let source = scratch.path("aggregate.json");
         preserve_private_backup(&source, b"private transcript", BackupName::Beside).unwrap();
-        let backup = scratch.path("aggregate.json.ccgui-backup");
+        let backup = scratch.path("aggregate.json.thock-backup");
         assert_eq!(std::fs::read(&backup).unwrap(), b"private transcript");
         assert_eq!(std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777, 0o600);
         preserve_private_backup(&source, b"next", BackupName::Hidden).unwrap();
-        assert_eq!(std::fs::read(scratch.path(".aggregate.json.ccgui-backup")).unwrap(), b"next");
+        assert_eq!(std::fs::read(scratch.path(".aggregate.json.thock-backup")).unwrap(), b"next");
     }
 
     #[cfg(unix)]
@@ -1203,7 +1203,7 @@ mod tests {
         std::fs::write(&source, b"private bytes").unwrap();
         std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o600)).unwrap();
         preserve_backup(&source, b"private bytes", BackupName::Beside).unwrap();
-        let backup = scratch.path("private.jsonl.ccgui-backup");
+        let backup = scratch.path("private.jsonl.thock-backup");
         assert_eq!(std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777, 0o600);
         std::fs::remove_file(&backup).unwrap();
         let unrelated = scratch.path("unrelated");
@@ -1325,7 +1325,7 @@ mod tests {
         assert!(stat.status.success());
         let signature = String::from_utf8(stat.stdout).unwrap();
         let script = remote_write_script("omp", "sid-one", path.to_str().unwrap(), &omp_text("sid-one", "edited"), signature.trim()).unwrap();
-        let backup = dir.join("sid-one.jsonl.ccgui-backup");
+        let backup = dir.join("sid-one.jsonl.thock-backup");
         let unrelated = dir.join("unrelated");
         std::fs::write(&unrelated, b"private backup").unwrap();
         symlink(&unrelated, &backup).unwrap();
@@ -1354,7 +1354,7 @@ mod tests {
         for engine in ["omp", "dsh"] {
             let path = dir.join(if engine == "dsh" { "session.v3.jsonl.zstd" } else { "timestamp_sid-one.jsonl" });
             let before = omp_text("sid-one", "before");
-            let after = omp_text("sid-one", "edited 汉🦀 $(touch /tmp/ccgui-injected) ' ");
+            let after = omp_text("sid-one", "edited 汉🦀 $(touch /tmp/thock-injected) ' ");
             let bytes = if engine == "dsh" { zstd::stream::encode_all(before.as_bytes(), 3).unwrap() } else { before.into_bytes() };
             std::fs::write(&path, &bytes).unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -1364,7 +1364,7 @@ mod tests {
             let script = remote_write_script(engine, "sid-one", path.to_str().unwrap(), &after, signature.trim()).unwrap();
             let result = std::process::Command::new("bash").args(["-c", &script]).output().unwrap();
             assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-            let backup = path.with_file_name(format!("{}.ccgui-backup", path.file_name().unwrap().to_str().unwrap()));
+            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
             assert_eq!(std::fs::read(&backup).unwrap(), bytes);
             let raw = String::from_utf8(result.stdout).unwrap();
             let document = parse_remote_source(engine, "sid-one", path.to_str().unwrap(), &raw).unwrap();
@@ -1410,15 +1410,15 @@ mod tests {
             // before any post-commit stat/read. No sleeps or script rewrites.
             let external_append = r#"mv() {
                 command mv "$@" || return
-                if [ "${!#}" = "$CCGUI_APPEND_PATH" ]; then
-                    printf '%s' "$CCGUI_APPEND_BYTES" | base64 -d >> "$CCGUI_APPEND_PATH"
+                if [ "${!#}" = "$THOCK_APPEND_PATH" ]; then
+                    printf '%s' "$THOCK_APPEND_BYTES" | base64 -d >> "$THOCK_APPEND_PATH"
                 fi
             }
             "#;
             let result = std::process::Command::new("bash")
                 .args(["-c", &format!("{external_append}{script}")])
-                .env("CCGUI_APPEND_PATH", &path)
-                .env("CCGUI_APPEND_BYTES", base64::engine::general_purpose::STANDARD.encode(&append_bytes))
+                .env("THOCK_APPEND_PATH", &path)
+                .env("THOCK_APPEND_BYTES", base64::engine::general_purpose::STANDARD.encode(&append_bytes))
                 .output().unwrap();
             assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
             let raw = String::from_utf8(result.stdout).unwrap();
@@ -1438,7 +1438,7 @@ mod tests {
             assert_eq!(document.text, next_text);
             assert!(document.text.contains("late CLI turn 汉🦀"));
             assert_eq!(read_native_text(engine, &path).unwrap(), next_text);
-            let backup = path.with_file_name(format!("{}.ccgui-backup", path.file_name().unwrap().to_str().unwrap()));
+            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
             assert_eq!(std::fs::read(&backup).unwrap(), committed_bytes);
         }
     }
@@ -1465,18 +1465,18 @@ mod tests {
             // metadata check. A successful status must never authorize them.
             let external_append = r#"dd() {
                 command dd "$@" || return
-                printf '%s' "$CCGUI_APPEND_BYTES" | base64 -d >> "$CCGUI_APPEND_PATH"
+                printf '%s' "$THOCK_APPEND_BYTES" | base64 -d >> "$THOCK_APPEND_PATH"
             }
             "#;
             let result = std::process::Command::new("bash")
                 .args(["-c", &format!("{external_append}{script}")])
-                .env("CCGUI_APPEND_PATH", &path)
-                .env("CCGUI_APPEND_BYTES", base64::engine::general_purpose::STANDARD.encode(&append_bytes))
+                .env("THOCK_APPEND_PATH", &path)
+                .env("THOCK_APPEND_BYTES", base64::engine::general_purpose::STANDARD.encode(&append_bytes))
                 .output().unwrap();
             assert_eq!(result.status.code(), Some(5), "{}", String::from_utf8_lossy(&result.stderr));
             assert!(String::from_utf8_lossy(&result.stderr).contains(SESSION_EDIT_CONFLICT));
             assert_eq!(read_native_text(engine, &path).unwrap(), format!("{submitted}{append}"));
-            let backup = path.with_file_name(format!("{}.ccgui-backup", path.file_name().unwrap().to_str().unwrap()));
+            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
             assert_eq!(std::fs::read(&backup).unwrap(), bytes);
         }
     }

@@ -11,7 +11,7 @@ import { HtmlPreview } from "./HtmlPreview";
 void i18n;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const URL = "ccgui-preview://localhost/0123456789abcdef0123456789abcdef/index.html";
+const URL = "thock-preview://localhost/0123456789abcdef0123456789abcdef/index.html";
 
 describe("HtmlPreview", () => {
   let container: HTMLDivElement;

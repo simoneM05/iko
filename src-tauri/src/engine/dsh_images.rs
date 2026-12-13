@@ -5,7 +5,7 @@
 //! The host admits images from `resolveModelInfo().inputModalities`, not
 //! from whether the upstream endpoint can actually see. Official adapters
 //! declare their own modalities; hand-declared `llm-pi-ai` routes fall back
-//! to `defaultInput: [text]`, so ccgui writes that one modality claim
+//! to `defaultInput: [text]`, so thock writes that one modality claim
 //! (`settings/mutate`) before dispatching a prompt with attachments. Wire
 //! names verified against the dsh source (`settings/describe`,
 //! `settings/mutate(ns, ops, expectedRevision)`,
@@ -127,7 +127,7 @@ pub(crate) async fn current_selection(
 #[derive(Debug, PartialEq)]
 enum AdmissionPlan {
     /// Nothing to write: an official adapter owns the route, the route is
-    /// outside the configurable directory (ccgui cannot know its settings
+    /// outside the configurable directory (thock cannot know its settings
     /// namespace), or the declaration already covers image input.
     Noop,
     Mutate {
@@ -202,7 +202,7 @@ pub(crate) fn format_prompt_refusal(error: &HostRpcError) -> String {
             == Some("MODEL_DOES_NOT_SUPPORT_IMAGES")
     {
         return format!(
-            "{}。ccgui 已为自定义 llm-pi-ai 路由声明图片输入；仍然被拒绝说明 host 设置不可写、该路由不是 llm-pi-ai 适配器，或上游接口本身拒绝了图片。",
+            "{}。Thock 已为自定义 llm-pi-ai 路由声明图片输入；仍然被拒绝说明 host 设置不可写、该路由不是 llm-pi-ai 适配器，或上游接口本身拒绝了图片。",
             error.message
         );
     }
@@ -219,14 +219,14 @@ fn plan_image_admission(
     let model = model.trim();
     if provider.is_empty() || model.is_empty() {
         return AdmissionPlan::Reject(
-            "需要先选定 provider/model，ccgui 才能为 DSH 声明图片输入".to_string(),
+            "需要先选定 provider/model，Thock 才能为 DSH 声明图片输入".to_string(),
         );
     }
 
     match provider_settings_ns(configurable, provider) {
         // Official adapters (llm-deepseek, …) declare their own modalities.
         Some(ns) if ns != PI_AI_NS => return AdmissionPlan::Noop,
-        // Not in the configurable directory: ccgui cannot know which
+        // Not in the configurable directory: thock cannot know which
         // namespace owns the route, so it must not invent a settings write.
         None => return AdmissionPlan::Noop,
         Some(_) => {}
@@ -255,7 +255,7 @@ fn plan_image_admission(
 
     if value_profile.is_none() && user_profile.is_none() {
         return AdmissionPlan::Reject(format!(
-            "DSH 的 `{PI_AI_NS}` 中没有 `{provider}` 的配置，ccgui 不会仅为发图而凭空创建路由。请先在 DSH 设置中配置该路由。"
+            "DSH 的 `{PI_AI_NS}` 中没有 `{provider}` 的配置，Thock 不会仅为发图而凭空创建路由。请先在 DSH 设置中配置该路由。"
         ));
     }
 
@@ -269,7 +269,7 @@ fn plan_image_admission(
         );
     };
 
-    // The user layer is the one ccgui writes: pin `input` on the exact model
+    // The user layer is the one thock writes: pin `input` on the exact model
     // entry when it exists there, otherwise widen the route's `defaultInput`.
     let ops = if let Some(models) = user_models_array(user_profile) {
         if let Some(index) = model_index(models, model) {

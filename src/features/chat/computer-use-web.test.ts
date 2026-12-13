@@ -3,7 +3,7 @@ import { ipc, type EngineInfo } from "@/lib/ipc";
 import i18n from "@/lib/i18n";
 
 /**
- * Computer use is desktop-only. On a web-access client a `/ccgui-cua` send is
+ * Computer use is desktop-only. On a web-access client a `/thock-cua` send is
  * refused up front with a desktop-only notice: the bridge drops the flag, so
  * sending anyway would run a text-only turn the user did not ask for.
  */

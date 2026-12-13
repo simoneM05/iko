@@ -12,7 +12,7 @@ import { clearPromptHistory, recordPrompt } from "@/features/chat/prompt-history
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
-const PREFILL = "/ccgui-plugin-creator ";
+const PREFILL = "/thock-plugin-creator ";
 
 /**
  * 草稿恢复（外部 value 变化）会重建 editable 的 DOM；重建时浏览器手里的插入

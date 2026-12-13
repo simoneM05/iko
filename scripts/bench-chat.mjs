@@ -19,7 +19,7 @@ if (process.argv[2] === "--native") {
   if (modes.some(mode => !supported.includes(mode))) {
     throw new Error(`Use pnpm bench:chat:native [${supported.join("|")}] ...`);
   }
-  const outDir = mkdtempSync(join(tmpdir(), "ccgui-chat-replay-"));
+  const outDir = mkdtempSync(join(tmpdir(), "thock-chat-replay-"));
   try {
     await buildReplay(outDir);
     // A fresh isolated WebView for each sample. Use the project's locked
@@ -34,7 +34,7 @@ if (process.argv[2] === "--native") {
     rmSync(outDir, { recursive: true, force: true });
   }
 } else {
-  const outDir = "node_modules/.cache/ccgui-chat-stress";
+  const outDir = "node_modules/.cache/thock-chat-stress";
   await buildReplay(outDir);
   const server = await preview({
     build: { outDir },

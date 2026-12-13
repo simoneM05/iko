@@ -112,7 +112,7 @@ describe("crash store", () => {
     // The updater check failing while offline (reqwest's exact wording) is an
     // environment condition, not an app crash.
     rejectWith(
-      "error sending request for url (https://github.com/zhukunpenglinyutong/desktop-cc-gui/releases/latest/download/latest.json)",
+      "error sending request for url (https://github.com/simoneM05/thock/releases/latest/download/latest.json)",
     );
     rejectWith(new TypeError("Load failed"));
 

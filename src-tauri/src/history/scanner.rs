@@ -1133,7 +1133,7 @@ pub(super) mod tests {
     }
 
     pub fn scratch_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccgui-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("thock-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -1222,7 +1222,7 @@ pub(super) mod tests {
                     workspace.display().to_string().replace('\\', "\\\\")
                 ),
                 "{\"type\":\"message\",\"timestamp\":\"2026-09-05T07:14:06.682Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}",
-                "{\"type\":\"message\",\"timestamp\":\"2026-09-05T07:14:07.682Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"answer\\n<CCGUI_INTERNAL_abcdefgh>{\\\"pluginId\\\":\\\"bridge\\\"}</CCGUI_INTERNAL_abcdefgh>\"}]}}",
+                "{\"type\":\"message\",\"timestamp\":\"2026-09-05T07:14:07.682Z\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"answer\\n<THOCK_INTERNAL_abcdefgh>{\\\"pluginId\\\":\\\"bridge\\\"}</THOCK_INTERNAL_abcdefgh>\"}]}}",
             ),
         )
         .map_err(|e| e.to_string())?;
@@ -1251,7 +1251,7 @@ pub(super) mod tests {
         // This rollout's frame was never recorded by a live capture validator,
         // so history keeps it visible: an unrecorded look-alike is model output,
         // not a host-hidden frame.
-        let frame = "<CCGUI_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</CCGUI_INTERNAL_abcdefgh>";
+        let frame = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
         assert_eq!(title, "hello");
         assert_eq!(preview, format!("answer\n{frame}"));
 
@@ -1264,7 +1264,7 @@ pub(super) mod tests {
             conn.execute(
                 "UPDATE sessions SET title=?1, preview=?2, custom_title='My title'",
                 rusqlite::params![
-                    "hello\n\n[CCGUI internal request-tail]\nsecret",
+                    "hello\n\n[THOCK internal request-tail]\nsecret",
                     "answer",
                 ],
             )
@@ -2582,7 +2582,7 @@ pub(super) mod tests {
         #[cfg(target_os = "macos")]
         {
             // An unmounted volume leaves only /Volumes behind.
-            let volume = format!("/Volumes/ccgui-missing-{}", uuid::Uuid::new_v4());
+            let volume = format!("/Volumes/thock-missing-{}", uuid::Uuid::new_v4());
             let sessions = Path::new(&volume).join(".codex").join("sessions");
             assert!(!storage_attached(&sessions, &mut verdicts));
         }
@@ -2592,7 +2592,7 @@ pub(super) mod tests {
             if let Some(letter) =
                 ('D'..='Z').find(|c| std::fs::metadata(format!("{c}:\\")).is_err())
             {
-                let sessions = PathBuf::from(format!("{letter}:\\ccgui\\sessions"));
+                let sessions = PathBuf::from(format!("{letter}:\\thock\\sessions"));
                 assert!(!storage_attached(&sessions, &mut verdicts));
             }
         }
@@ -2698,7 +2698,7 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 没有加入 CC GUI 的「后端」只在终端里用过，它的会话不能出现在「前端」名下。
+    /// 没有加入 Thock 的「后端」只在终端里用过，它的会话不能出现在「前端」名下。
     #[test]
     fn qoder_unregistered_neighbor_stays_out_of_workspace() {
         let home = scratch_dir("qoder-collision-neighbor");

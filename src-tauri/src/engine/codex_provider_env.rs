@@ -68,11 +68,11 @@ mod tests {
     #[test]
     fn shell_credentials_never_replace_explicit_child_env() {
         let mut command = Command::new("codex");
-        command.env("CCGUI_TEST_CHANNEL_KEY", "channel-key");
-        assert!(env_has_non_empty_value(&command, "CCGUI_TEST_CHANNEL_KEY"));
+        command.env("THOCK_TEST_CHANNEL_KEY", "channel-key");
+        assert!(env_has_non_empty_value(&command, "THOCK_TEST_CHANNEL_KEY"));
         // An explicit removal is also intentional, not a missing inherited key.
-        command.env_remove("CCGUI_TEST_CHANNEL_KEY");
-        assert!(env_has_non_empty_value(&command, "CCGUI_TEST_CHANNEL_KEY"));
+        command.env_remove("THOCK_TEST_CHANNEL_KEY");
+        assert!(env_has_non_empty_value(&command, "THOCK_TEST_CHANNEL_KEY"));
     }
 
     #[test]

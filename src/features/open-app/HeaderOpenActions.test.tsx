@@ -128,7 +128,7 @@ describe("HeaderOpenActions add-program", () => {
   });
 
   it("opens the real native session content in a custom editor", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "ccgui-session-editor-"));
+    const directory = mkdtempSync(join(tmpdir(), "thock-session-editor-"));
     const sourcePath = join(directory, "timestamp_edited.jsonl");
     const text = `${JSON.stringify({ text: "会话原文🦀" })}\n`;
     const previous = useFilesStore.getState();

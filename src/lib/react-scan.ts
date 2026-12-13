@@ -13,7 +13,7 @@ import { readStoredBool, writeStored } from "./storage";
 type ReactScanModule = typeof import("react-scan");
 
 /** Settings switch state; off unless the user turned it on. */
-const REACT_SCAN_FLAG_KEY = "ccgui-next.reactScan:v1";
+const REACT_SCAN_FLAG_KEY = "thock.reactScan:v1";
 /**
  * react-scan persists its own options (including `enabled`) under this key:
  * pausing from its toolbar writes `enabled:false`, and every `scan()` call

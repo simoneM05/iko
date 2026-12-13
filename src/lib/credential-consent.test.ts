@@ -10,7 +10,7 @@ vi.mock("./transport", () => ({
 
 type ConsentModule = typeof import("./credential-consent");
 
-const REQUIRED = "CredentialConsentRequired: CC GUI has not been allowed to read local CLI logins";
+const REQUIRED = "CredentialConsentRequired: Thock has not been allowed to read local CLI logins";
 const SOURCES = [
   { provider: "claude", kind: "file", location: "/home/u/.claude/.credentials.json", host: "api.anthropic.com" },
   { provider: "codex", kind: "file", location: "/home/u/.codex/auth.json", host: "chatgpt.com" },

@@ -1933,7 +1933,7 @@ mod staging_tests {
     async fn reader_context_cleans_private_configs_on_completion_and_abort() {
         for abort in [false, true] {
             let directory =
-                std::env::temp_dir().join(format!("ccgui-reader-cleanup-{}", uuid::Uuid::new_v4()));
+                std::env::temp_dir().join(format!("thock-reader-cleanup-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&directory).unwrap();
             std::fs::write(directory.join("config.toml"), "temporary credential").unwrap();
             let mut command = Command::new(if cfg!(windows) { "cmd.exe" } else { "sh" });
@@ -2286,7 +2286,7 @@ mod terminal_event_tests {
             .expect("tool event");
         let rendered = message.to_string();
         assert!(!rendered.contains("\"data\":\"aGk=\""), "base64 leaked: {rendered}");
-        assert!(rendered.contains("ccgui-image:"), "{rendered}");
+        assert!(rendered.contains("thock-image:"), "{rendered}");
     }
 
     #[tokio::test]
@@ -2476,7 +2476,7 @@ mod plan_dispatch_tests {
         drop_table: bool,
     ) -> (TurnCore, Arc<Collector>, Arc<crate::db::Db>) {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-plan-dispatch-{tag}-{}-{}",
+            "thock-plan-dispatch-{tag}-{}-{}",
             std::process::id(),
             plan_review::now_ms()
         ));
@@ -2517,7 +2517,7 @@ mod plan_dispatch_tests {
             plan_id: plan_id.into(),
             engine: "dsh".into(),
             session_id: "sess-plan".into(),
-            workspace_path: "/tmp/ccgui-plan-dispatch-ws".into(),
+            workspace_path: "/tmp/thock-plan-dispatch-ws".into(),
             run_id: Some("run-plan".into()),
             revision: 0,
             title: "Dispatch plan".into(),

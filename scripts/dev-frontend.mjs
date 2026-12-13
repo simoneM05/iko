@@ -1,20 +1,20 @@
 // `tauri dev` beforeDevCommand: start vite at once and build the computer-use
-// helper (src-tauri/src/bin/ccgui-computer-use) beside it.
+// helper (src-tauri/src/bin/thock-computer-use) beside it.
 //
 // `tauri dev` runs `cargo run`, which builds only the main binary, so the
 // helper needs its own build. It must not sit in front of vite: a cold build
 // compiles the whole lib first, and tauri waits for the dev server with a
 // timeout. A failed helper build (e.g. Windows still running an old helper
-// exe) only warns — `/ccgui-cua` then reports the driver missing until the
+// exe) only warns — `/thock-cua` then reports the driver missing until the
 // next successful build. Editing helper sources needs a dev restart or a
-// manual `cargo build --bin ccgui-computer-use`.
+// manual `cargo build --bin thock-computer-use`.
 import { spawn } from "node:child_process";
 
 const isWindows = process.platform === "win32";
 
 const helper = spawn(
   "cargo",
-  ["build", "--manifest-path", "src-tauri/Cargo.toml", "--bin", "ccgui-computer-use"],
+  ["build", "--manifest-path", "src-tauri/Cargo.toml", "--bin", "thock-computer-use"],
   { stdio: ["ignore", "inherit", "inherit"] },
 );
 helper.on("error", (error) => {

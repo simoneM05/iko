@@ -5,7 +5,7 @@ import { closeBrowserWebview } from "./webview";
 /** Persisted browser tabs (order + active), same convention as chat's
  * OPEN_TABS_KEY. Webview handles are runtime-only — they are recreated
  * lazily when a restored tab first becomes active. */
-export const BROWSER_TABS_KEY = "ccgui-next.browserTabs:v1";
+export const BROWSER_TABS_KEY = "thock.browserTabs:v1";
 
 /** Tab strip key prefix; use-chat-tabs routes select/close/reorder by it. */
 export const BROWSER_TAB_PREFIX = "browser:";

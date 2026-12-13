@@ -35,8 +35,8 @@ import { TimelineVisibleContext } from "./timeline-visibility";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
-const REF = `ccgui-image:${"a".repeat(64)}.png`;
-const OTHER = `ccgui-image:${"f".repeat(64)}.png`;
+const REF = `thock-image:${"a".repeat(64)}.png`;
+const OTHER = `thock-image:${"f".repeat(64)}.png`;
 
 describe("MessageImages", () => {
   let container: HTMLDivElement;
@@ -76,7 +76,7 @@ describe("MessageImages", () => {
   it("repaints a remounted thumbnail from cache without another request", async () => {
     // Virtualized rows unmount on scroll; a stored reference names immutable
     // content, so coming back must not re-ask the backend or flash a placeholder.
-    const ref = `ccgui-image:${"b".repeat(64)}.png`;
+    const ref = `thock-image:${"b".repeat(64)}.png`;
     await render([ref]);
     expect(loadSessionImage).toHaveBeenCalledTimes(1);
     await act(async () => {
@@ -123,7 +123,7 @@ describe("MessageImages", () => {
   });
 
   it("degrades an unavailable store reference to a chip", async () => {
-    await render(["ccgui-image:unavailable"]);
+    await render(["thock-image:unavailable"]);
     expect(loadSessionImage).not.toHaveBeenCalled();
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toContain("image");
@@ -141,7 +141,7 @@ describe("MessageImages", () => {
   });
 
   it("shares a pending thumbnail across simultaneous rows and virtualized remounts", async () => {
-    const ref = `ccgui-image:${"c".repeat(64)}.png`;
+    const ref = `thock-image:${"c".repeat(64)}.png`;
     const pending = Promise.withResolvers<string>();
     loadSessionImage.mockImplementationOnce(() => pending.promise);
     const rows = (key: string) => (
@@ -156,7 +156,7 @@ describe("MessageImages", () => {
   });
 
   it("does not accumulate promise callbacks when a slow thumbnail row keeps remounting", async () => {
-    const ref = `ccgui-image:${"e".repeat(64)}.png`;
+    const ref = `thock-image:${"e".repeat(64)}.png`;
     // Only track the IPC promise and its descendants, not React's own promises.
     let attached = 0;
     class ThumbnailPromise<T> extends Promise<T> {
@@ -178,7 +178,7 @@ describe("MessageImages", () => {
   });
 
   it("shares a thumbnail failure but retries after remount", async () => {
-    const ref = `ccgui-image:${"d".repeat(64)}.png`;
+    const ref = `thock-image:${"d".repeat(64)}.png`;
     const pending = Promise.withResolvers<string>();
     loadSessionImage.mockImplementationOnce(() => pending.promise);
     await act(async () => root.render(<><MessageImages images={[ref]} /><MessageImages images={[ref]} /></>));
@@ -192,7 +192,7 @@ describe("MessageImages", () => {
   });
 
   it("does not pin resolved thumbnails beyond the LRU limit", async () => {
-    const refs = Array.from({ length: 49 }, (_, i) => `ccgui-image:${i.toString(16).padStart(64, "0")}.png`);
+    const refs = Array.from({ length: 49 }, (_, i) => `thock-image:${i.toString(16).padStart(64, "0")}.png`);
     await render(refs);
     await act(async () => root.render(null));
     loadSessionImage.mockClear();

@@ -26,7 +26,7 @@ import { SplitLayout } from "../../src/features/chat/split/SplitLayout";
 import { SPLIT_LAYOUT_KEY, useSplitStore } from "../../src/features/chat/split/store";
 import { listPanes } from "../../src/features/chat/split/tree";
 
-localStorage.setItem("ccgui-next.language", "zh");
+localStorage.setItem("thock.language", "zh");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

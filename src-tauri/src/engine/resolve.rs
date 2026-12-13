@@ -118,7 +118,7 @@ fn discover_npm_global_bin_dir(seed_paths: &[PathBuf]) -> Option<PathBuf> {
     super::hide_console(&mut command);
 
     let output_path =
-        std::env::temp_dir().join(format!("ccgui-npm-{}.stdout", uuid::Uuid::new_v4()));
+        std::env::temp_dir().join(format!("thock-npm-{}.stdout", uuid::Uuid::new_v4()));
     let mut output_file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -698,7 +698,7 @@ mod tests {
     #[cfg(unix)]
     fn fake_npm(script: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
-        let root = std::env::temp_dir().join(format!("ccgui npm probe {}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock npm probe {}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let binary = root.join("npm");
         std::fs::write(&binary, format!("#!/bin/sh\n{script}\n")).unwrap();
@@ -793,7 +793,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         use std::process::Command;
 
-        let root = std::env::temp_dir().join(format!("ccgui-shebang-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-shebang-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let node = root.join("node");
         std::fs::write(&node, "#!/bin/sh\nprintf ok\n").unwrap();
@@ -870,7 +870,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn npm_probe_windows_cmd_supports_spaces_and_timeout() {
-        let root = std::env::temp_dir().join(format!("ccgui npm probe {}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock npm probe {}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let binary = root.join("npm.cmd");
         let mut paths = vec![root.clone()];
@@ -909,7 +909,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn npm_probe_windows_sweeps_descendant_after_parent_exit() {
-        let root = std::env::temp_dir().join(format!("ccgui npm orphan {}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock npm orphan {}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(
             root.join("child.cmd"),
@@ -952,7 +952,7 @@ mod tests {
 
     #[test]
     fn prefer_windows_executable_variant_prefers_cmd_over_posix_shim() {
-        let root = std::env::temp_dir().join(format!("ccgui-posix-shim-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("thock-posix-shim-{}", std::process::id()));
         std::fs::create_dir_all(&root).expect("create temp dir");
         let posix_shim = root.join("dsh");
         let cmd_path = root.join("dsh.cmd");
@@ -1045,7 +1045,7 @@ mod tests {
     fn windows_extra_search_paths_cover_openai_codex_installer() {
         // The Programs dir must exist for the installer path to be pushed;
         // emulate %LOCALAPPDATA% with a temp dir.
-        let temp = std::env::temp_dir().join(format!("ccgui-openai-codex-{}", std::process::id()));
+        let temp = std::env::temp_dir().join(format!("thock-openai-codex-{}", std::process::id()));
         let programs = temp.join("Programs");
         std::fs::create_dir_all(&programs).expect("create Programs dir");
 
@@ -1062,7 +1062,7 @@ mod tests {
 
     #[test]
     fn windows_extra_search_paths_cover_codemoss_bundled_claude() {
-        let temp = std::env::temp_dir().join(format!("ccgui-codemoss-sdk-{}", std::process::id()));
+        let temp = std::env::temp_dir().join(format!("thock-codemoss-sdk-{}", std::process::id()));
         // Build the expectation the same way the resolver does: the
         // read_dir entry joins with a platform separator, so the final
         // segment is its own component even though the parents carry
@@ -1086,22 +1086,22 @@ mod tests {
 
     #[test]
     fn expand_windows_env_vars_resolves_known_and_keeps_unknown() {
-        std::env::set_var("CCGUI_TEST_EXPAND_ROOT", r"C:\Users\demo");
+        std::env::set_var("THOCK_TEST_EXPAND_ROOT", r"C:\Users\demo");
         let expanded = expand_windows_env_vars(
-            r"%CCGUI_TEST_EXPAND_ROOT%\bin;C:\tools;%CCGUI_NO_SUCH_VAR%\x;100%",
+            r"%THOCK_TEST_EXPAND_ROOT%\bin;C:\tools;%THOCK_NO_SUCH_VAR%\x;100%",
         );
         assert_eq!(
             expanded,
-            r"C:\Users\demo\bin;C:\tools;%CCGUI_NO_SUCH_VAR%\x;100%"
+            r"C:\Users\demo\bin;C:\tools;%THOCK_NO_SUCH_VAR%\x;100%"
         );
-        std::env::remove_var("CCGUI_TEST_EXPAND_ROOT");
+        std::env::remove_var("THOCK_TEST_EXPAND_ROOT");
     }
 
     #[test]
     fn parse_registry_path_value_splits_and_expands() {
-        std::env::set_var("CCGUI_TEST_PATH_ROOT", r"C:\Users\demo");
+        std::env::set_var("THOCK_TEST_PATH_ROOT", r"C:\Users\demo");
         let paths = parse_registry_path_value(
-            r"C:\Windows;;%CCGUI_TEST_PATH_ROOT%\AppData\Local\Programs\OpenAI\Codex\bin; ",
+            r"C:\Windows;;%THOCK_TEST_PATH_ROOT%\AppData\Local\Programs\OpenAI\Codex\bin; ",
         );
         assert_eq!(
             paths,
@@ -1110,7 +1110,7 @@ mod tests {
                 PathBuf::from(r"C:\Users\demo\AppData\Local\Programs\OpenAI\Codex\bin"),
             ]
         );
-        std::env::remove_var("CCGUI_TEST_PATH_ROOT");
+        std::env::remove_var("THOCK_TEST_PATH_ROOT");
     }
 
     #[test]

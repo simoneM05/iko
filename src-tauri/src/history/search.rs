@@ -783,7 +783,7 @@ mod tests {
     struct Scratch(std::path::PathBuf);
     impl Scratch {
         fn new() -> Self {
-            let dir = std::env::temp_dir().join(format!("ccgui-search-{}", uuid::Uuid::new_v4()));
+            let dir = std::env::temp_dir().join(format!("thock-search-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&dir).unwrap();
             Self(dir)
         }
@@ -1000,7 +1000,7 @@ mod tests {
             .write_to(std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
         let stored = std::env::temp_dir()
-            .join("ccgui-next-session-images-test")
+            .join("thock-session-images-test")
             .join(format!("{:x}.png", sha2::Sha256::digest(&png)));
         let line = serde_json::json!({
             "type": "user",
@@ -1119,7 +1119,7 @@ mod tests {
         let scratch = Scratch::new();
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
         let frame =
-            "<CCGUI_INTERNAL_race-1>{\"note\":\"racehidden\"}</CCGUI_INTERNAL_race-1>".to_string();
+            "<THOCK_INTERNAL_race-1>{\"note\":\"racehidden\"}</THOCK_INTERNAL_race-1>".to_string();
         let path = write_session_file(
             &scratch,
             "race.jsonl",

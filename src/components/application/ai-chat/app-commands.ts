@@ -3,8 +3,8 @@ import type { SlashCommandEntry } from "@/lib/ipc";
 import { useSlashCommandStore } from "./slash-commands";
 
 /**
- * App-level commands: bare slash inputs ccgui handles itself instead of
- * sending to the engine. A few commands need ccgui's own session/panel state
+ * App-level commands: bare slash inputs thock handles itself instead of
+ * sending to the engine. A few commands need thock's own session/panel state
  * (new session, MCP panel) or should stay local instead of spending a turn
  * (/clear, /compact); everything else — including engine built-ins and
  * plugin commands — is sent to the engine as typed.
@@ -21,7 +21,7 @@ export type AppCommand = "new" | "compact" | "mcp" | "cua";
  *  of being sent — the CLIs only run their own `/mcp` in interactive TUI
  *  mode, which is exactly what this launch path bypasses.
  *
- *  `/ccgui-cua <task>` is the one app command that takes an argument (see
+ *  `/thock-cua <task>` is the one app command that takes an argument (see
  *  ARG_COMMANDS): the line after the name is the task, and the app mounts
  *  its computer-use driver on that single send. */
 const APP_COMMAND_NAMES: Record<string, AppCommand> = {
@@ -29,7 +29,7 @@ const APP_COMMAND_NAMES: Record<string, AppCommand> = {
   "/clear": "new",
   "/compact": "compact",
   "/mcp": "mcp",
-  "/ccgui-cua": "cua",
+  "/thock-cua": "cua",
 };
 
 /** Commands whose trailing text is a task argument rather than part of the
@@ -77,7 +77,7 @@ export function matchAppCommand(
 
 /** Parse one composer submission into an app command. Whole-input matching
  *  covers the argument-less commands; an ARG_COMMANDS entry additionally
- *  accepts trailing text as its task (`/ccgui-cua 打开计算器`). Returns null
+ *  accepts trailing text as its task (`/thock-cua 打开计算器`). Returns null
  *  when the input is no app command — it then travels to the engine as
  *  typed. */
 export function parseAppCommand(
@@ -136,9 +136,9 @@ export function appCommandEntries(): SlashCommandEntry[] {
       source: "app",
       kind: "app",
     },
-    // 电脑操控入口：暂时隐藏（输入框仍可手动输入 /ccgui-cua），恢复时取消注释。
+    // 电脑操控入口：暂时隐藏（输入框仍可手动输入 /thock-cua），恢复时取消注释。
     // {
-    //   name: "ccgui-cua",
+    //   name: "thock-cua",
     //   description: i18n.t("chat.slashAppCua"),
     //   source: "app",
     //   kind: "app",

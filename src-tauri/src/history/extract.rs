@@ -791,8 +791,8 @@ impl LineRow {
 
 type LineRows = Vec<LineRow>;
 const INTERNAL_PROMPT_MARKERS: [&str; 2] = [
-    "\n\n[CCGUI internal system-tail]\n",
-    "\n\n[CCGUI internal request-tail]\n",
+    "\n\n[THOCK internal system-tail]\n",
+    "\n\n[THOCK internal request-tail]\n",
 ];
 
 /// agy records the full effective prompt (internal tail included) in its own
@@ -816,7 +816,7 @@ fn valid_internal_nonce(nonce: &str) -> bool {
 /// Opening marker of an internal frame. Shared by the recorder (which derives
 /// an identity from one complete frame) and the parser (which hides only the
 /// frames whose identities were recorded), so both agree on what a frame is.
-const INTERNAL_FRAME_OPEN: &str = "<CCGUI_INTERNAL_";
+const INTERNAL_FRAME_OPEN: &str = "<THOCK_INTERNAL_";
 
 /// Identity of one internal frame: the exact bytes the engine wrote.
 pub fn internal_frame_hash(frame: &str) -> String {
@@ -841,7 +841,7 @@ pub fn recordable_internal_frame_hash(frame: &str) -> Option<String> {
     if !valid_internal_nonce(nonce) {
         return None;
     }
-    let close = format!("</CCGUI_INTERNAL_{nonce}>");
+    let close = format!("</THOCK_INTERNAL_{nonce}>");
     let payload = rest[open_end + 1..].strip_suffix(&close)?;
     // A second close tag inside the payload would make the recorded identity
     // cover more than the frame the parser will later find.
@@ -880,7 +880,7 @@ pub(super) fn strip_recorded_internal_frames(
             rest = &candidate[open_end + 1..];
             continue;
         }
-        let close = format!("</CCGUI_INTERNAL_{nonce}>");
+        let close = format!("</THOCK_INTERNAL_{nonce}>");
         let payload_start = open_end + 1;
         let Some(close_offset) = candidate[payload_start..].find(&close) else {
             out.push_str(candidate);
@@ -2446,7 +2446,7 @@ mod tests {
     fn normalization_hides_internal_prompt_contributions_from_user_history() {
         let row = LineRow::new(
             "user",
-            "visible request\n\n[CCGUI internal request-tail]\nsecret handoff\n\n[CCGUI internal request-tail]\nsemantic protocol".into(),
+            "visible request\n\n[THOCK internal request-tail]\nsecret handoff\n\n[THOCK internal request-tail]\nsemantic protocol".into(),
             None,
         );
 
@@ -2456,8 +2456,8 @@ mod tests {
 
     #[test]
     fn normalization_hides_only_recorded_internal_frames_from_assistant_history() {
-        let accepted = "<CCGUI_INTERNAL_n-1>{\"ok\":true}</CCGUI_INTERNAL_n-1>";
-        let unrecorded = "<CCGUI_INTERNAL_n-2>{\"ok\":true}</CCGUI_INTERNAL_n-2>";
+        let accepted = "<THOCK_INTERNAL_n-1>{\"ok\":true}</THOCK_INTERNAL_n-1>";
+        let unrecorded = "<THOCK_INTERNAL_n-2>{\"ok\":true}</THOCK_INTERNAL_n-2>";
         let row = LineRow::new(
             "assistant",
             format!("visible {accepted} keep {unrecorded}"),
@@ -2474,14 +2474,14 @@ mod tests {
 
         let malformed = LineRow::new(
             "assistant",
-            "keep <CCGUI_INTERNAL_n-1>{bad}</CCGUI_INTERNAL_n-1>".into(),
+            "keep <THOCK_INTERNAL_n-1>{bad}</THOCK_INTERNAL_n-1>".into(),
             None,
         );
         assert_eq!(
             normalize_extracted_row(malformed, &accepted_frames)
                 .expect("unrecorded malformed frame remains visible")
                 .text,
-            "keep <CCGUI_INTERNAL_n-1>{bad}</CCGUI_INTERNAL_n-1>"
+            "keep <THOCK_INTERNAL_n-1>{bad}</THOCK_INTERNAL_n-1>"
         );
     }
 
@@ -2504,14 +2504,14 @@ mod tests {
         // what leaves the row non-empty.
         let only_frame = LineRow::new(
             "assistant",
-            "<CCGUI_INTERNAL_n-1>{\"ok\":true}</CCGUI_INTERNAL_n-1>".into(),
+            "<THOCK_INTERNAL_n-1>{\"ok\":true}</THOCK_INTERNAL_n-1>".into(),
             None,
         );
         assert_eq!(
             normalize_extracted_row(only_frame, &HashSet::new())
                 .expect("unrecorded frame keeps the row")
                 .text,
-            "<CCGUI_INTERNAL_n-1>{\"ok\":true}</CCGUI_INTERNAL_n-1>"
+            "<THOCK_INTERNAL_n-1>{\"ok\":true}</THOCK_INTERNAL_n-1>"
         );
     }
 
@@ -3626,7 +3626,7 @@ mod tests {
 
     fn blob_scratch(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-blob-{tag}-{}",
+            "thock-blob-{tag}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -3686,7 +3686,7 @@ mod tests {
     /// file-history-snapshot / ai-title bookkeeping, ms epoch timestamps.
     fn codebuddy_fixture_file(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-codebuddy-extract-{tag}-{}",
+            "thock-codebuddy-extract-{tag}-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();
@@ -4027,7 +4027,7 @@ mod tests {
     #[test]
     fn claude_compact_summary_keeps_the_sidebar_count() {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-extract-summary-{}",
+            "thock-extract-summary-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).expect("temp dir");
@@ -4130,7 +4130,7 @@ mod tests {
     /// OpenCode fixture tree: storage/session + message + part jsons, shaped
     /// like opencode 1.1.16 on disk.
     fn opencode_fixture() -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("ccgui-extract-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-extract-{}", uuid::Uuid::new_v4()));
         let storage = dir.join("storage");
         let meta = storage.join("session").join("proj1").join("ses_x.json");
         std::fs::create_dir_all(meta.parent().unwrap()).unwrap();
@@ -4238,7 +4238,7 @@ mod tests {
                 "message_id": "m1", "turn_id": "t1",
                 "message": {"role": "user", "content": [
                     {"type": "text", "text": "看这张图"},
-                    {"type": "text", "text": "\n\n<!-- ccgui:minimax-image-attachments -->\n附件如下\n1. /tmp/pic.png\n<image path=\"/tmp/pic.png\"></image>\n"}
+                    {"type": "text", "text": "\n\n<!-- thock:minimax-image-attachments -->\n附件如下\n1. /tmp/pic.png\n<image path=\"/tmp/pic.png\"></image>\n"}
                 ], "timestamp": 1_700_000_000_000i64}
             }),
             ImageMode::SkipDataUrls,
@@ -4294,7 +4294,7 @@ mod tests {
     /// Also covers the flat `modelID` the db rows use versus the tree's nested
     /// `model.modelID`.
     fn opencode_db_fixture() -> (PathBuf, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("ccgui-extract-db-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-extract-db-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("opencode.db");
         let conn = rusqlite::Connection::open(&db).unwrap();

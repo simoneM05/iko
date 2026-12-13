@@ -23,7 +23,7 @@ use serde_json::{json, value::RawValue, Value};
 
 /// argv[1] that selects proxy mode (checked before every other MCP mode).
 pub(crate) const FLAG: &str = "--mcp-lazy";
-const INTERNAL_PREFIX: &str = "ccgui-lazy-";
+const INTERNAL_PREFIX: &str = "thock-lazy-";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const EOF_GRACE: Duration = Duration::from_secs(2);
 const CACHE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);

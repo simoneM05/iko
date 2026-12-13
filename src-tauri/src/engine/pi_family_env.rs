@@ -265,13 +265,13 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn shell_value_is_injected_when_process_lacks_it() {
-        let key = "CCGUI_PI_ENV_FIXTURE";
+        let key = "THOCK_PI_ENV_FIXTURE";
         assert!(std::env::var_os(key).is_none());
         let mut command = Command::new("pi");
         inject_from_probe_cached(
             &mut command,
             "pi",
-            r#"{"providers":{"grok":{"apiKey":"$CCGUI_PI_ENV_FIXTURE"}}}"#,
+            r#"{"providers":{"grok":{"apiKey":"$THOCK_PI_ENV_FIXTURE"}}}"#,
             &bash_probe(vec![(key.to_string(), "from-login-shell".to_string())]),
             &Mutex::new(SessionCache::default()),
         )
@@ -285,7 +285,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn explicit_child_env_is_not_replaced() {
-        let key = "CCGUI_PI_ENV_EXPLICIT";
+        let key = "THOCK_PI_ENV_EXPLICIT";
         for explicit in [Some("channel-key"), Some(""), None] {
             let mut command = Command::new("pi");
             match explicit {
@@ -299,7 +299,7 @@ mod tests {
             inject_from_probe_cached(
                 &mut command,
                 "pi",
-                r#"{"apiKey":"$CCGUI_PI_ENV_EXPLICIT"}"#,
+                r#"{"apiKey":"$THOCK_PI_ENV_EXPLICIT"}"#,
                 &bash_probe(vec![(key.to_string(), "from-login-shell".to_string())]),
                 &Mutex::new(SessionCache::default()),
             )
@@ -311,12 +311,12 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn empty_shell_value_is_not_injected() {
-        let key = "CCGUI_PI_ENV_EMPTY";
+        let key = "THOCK_PI_ENV_EMPTY";
         let mut command = Command::new("pi");
         inject_from_probe_cached(
             &mut command,
             "pi",
-            r#"{"apiKey":"$CCGUI_PI_ENV_EMPTY"}"#,
+            r#"{"apiKey":"$THOCK_PI_ENV_EMPTY"}"#,
             &bash_probe(vec![(key.to_string(), String::new())]),
             &Mutex::new(SessionCache::default()),
         )
@@ -327,8 +327,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn missing_key_is_reprobed_after_user_exports_it() {
-        let key = "CCGUI_PI_ENV_LATE_EXPORT";
-        let text = r#"{"apiKey":"$CCGUI_PI_ENV_LATE_EXPORT"}"#;
+        let key = "THOCK_PI_ENV_LATE_EXPORT";
+        let text = r#"{"apiKey":"$THOCK_PI_ENV_LATE_EXPORT"}"#;
         let cache = Mutex::new(SessionCache::default());
         let mut first = Command::new("pi");
         inject_from_probe_cached(&mut first, "pi", text, &bash_probe(Vec::new()), &cache).await;
@@ -348,8 +348,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn omp_bare_api_key_is_injected() {
-        let key = "CCGUI_OMP_ENV_BARE";
-        let text = "providers:\n  relay:\n    apiKey: CCGUI_OMP_ENV_BARE\n    models:\n      - id: grok-4\n";
+        let key = "THOCK_OMP_ENV_BARE";
+        let text = "providers:\n  relay:\n    apiKey: THOCK_OMP_ENV_BARE\n    models:\n      - id: grok-4\n";
         let mut command = Command::new("omp");
         inject_from_probe_cached(
             &mut command,
@@ -368,8 +368,8 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn cached_key_is_refreshed_after_ttl_and_removed_values_are_not_reused() {
-        let key = "CCGUI_PI_ENV_ROTATED";
-        let text = r#"{"apiKey":"$CCGUI_PI_ENV_ROTATED"}"#;
+        let key = "THOCK_PI_ENV_ROTATED";
+        let text = r#"{"apiKey":"$THOCK_PI_ENV_ROTATED"}"#;
         let cache = Mutex::new(SessionCache::default());
         let mut first = Command::new("pi");
         inject_from_probe_cached(
@@ -402,13 +402,13 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn positive_cache_is_reused_and_config_changes_invalidate_it() {
-        let key = "CCGUI_PI_ENV_CACHED";
-        let text = r#"{"apiKey":"$CCGUI_PI_ENV_CACHED"}"#;
+        let key = "THOCK_PI_ENV_CACHED";
+        let text = r#"{"apiKey":"$THOCK_PI_ENV_CACHED"}"#;
         let cache = Mutex::new(SessionCache::default());
         for (config, shell_value, expected) in [
             (text, "one", "one"),
             (text, "two", "one"),
-            (r#"{"apiKey":"${CCGUI_PI_ENV_CACHED}"}"#, "two", "two"),
+            (r#"{"apiKey":"${THOCK_PI_ENV_CACHED}"}"#, "two", "two"),
         ] {
             let mut command = Command::new("pi");
             inject_from_probe_cached(
@@ -426,11 +426,11 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn failed_probe_is_retried() {
-        let key = "CCGUI_PI_ENV_RETRY";
-        let text = r#"{"apiKey":"$CCGUI_PI_ENV_RETRY"}"#;
+        let key = "THOCK_PI_ENV_RETRY";
+        let text = r#"{"apiKey":"$THOCK_PI_ENV_RETRY"}"#;
         let cache = Mutex::new(SessionCache::default());
         let mut probe = bash_probe(Vec::new());
-        probe.program = PathBuf::from("/nonexistent/ccgui-test-shell");
+        probe.program = PathBuf::from("/nonexistent/thock-test-shell");
         let mut first = Command::new("pi");
         inject_from_probe_cached(&mut first, "pi", text, &probe, &cache).await;
         assert_eq!(command_env(&first, key), None);

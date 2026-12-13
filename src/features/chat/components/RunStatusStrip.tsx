@@ -41,7 +41,7 @@ const STRIP_REFRESH_MS = 250;
  *   the tally grows (see RollingStat) instead of swapping text.
  */
 
-const CHROME_OPEN_KEY = "ccgui.chat.runStatusChromeOpen";
+const CHROME_OPEN_KEY = "thock.chat.runStatusChromeOpen";
 
 function readChromeOpen(): boolean {
   try {

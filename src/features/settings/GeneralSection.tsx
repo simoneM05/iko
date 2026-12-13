@@ -48,7 +48,7 @@ import {
   updateCachedNotificationPreferences,
 } from "@/lib/notifications";
 
-export const LANGUAGE_STORAGE_KEY = "ccgui-next.language";
+export const LANGUAGE_STORAGE_KEY = "thock.language";
 
 /** Compact select trigger (h 32, radius/lg) per the Figma settings rows. */
 const SELECT_TRIGGER = "h-8 w-auto gap-1 rounded-lg px-2 py-1.5";

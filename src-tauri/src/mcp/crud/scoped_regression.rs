@@ -15,7 +15,7 @@ fn cli(binary: &str, home: &Path, work: &Path) -> Option<Command> {
 }
 
 fn check_claude(home: &Path, work: &Path, name: &str, expected_path: &str) {
-    let Some(mut command) = cli("CCGUI_TEST_CLAUDE_BIN", home, work) else {
+    let Some(mut command) = cli("THOCK_TEST_CLAUDE_BIN", home, work) else {
         return;
     };
     let output = command
@@ -38,7 +38,7 @@ fn check_claude(home: &Path, work: &Path, name: &str, expected_path: &str) {
 }
 
 fn cli_opencode(home: &Path, work: &Path, operation: [&str; 2]) -> Option<String> {
-    let mut command = cli("CCGUI_TEST_OPENCODE_BIN", home, work)?;
+    let mut command = cli("THOCK_TEST_OPENCODE_BIN", home, work)?;
     // OpenCode 2.x 的 `mcp list` 走本机后台服务（可能正被用户占用），且不列出这里
     // 的配置；改用私有服务打印实际加载的配置（无效条目会被丢弃）。
     let version = Command::new(command.get_program()).arg("--version").output().unwrap();
@@ -105,7 +105,7 @@ fn http(name: &str, entry: &str, enabled: bool) -> McpServerInput {
 }
 
 fn check_codex_project_cli(home: &Path, work: &Path, expected: Option<&str>) {
-    let Some(mut command) = cli("CCGUI_TEST_CODEX_BIN", home, work) else {
+    let Some(mut command) = cli("THOCK_TEST_CODEX_BIN", home, work) else {
         return;
     };
     let output = command
@@ -128,8 +128,8 @@ fn check_codex_project_cli(home: &Path, work: &Path, expected: Option<&str>) {
 
 fn check_omp_native_loader(home: &Path, agent: &Path, work: &Path) {
     let (Some(bun), Some(source)) = (
-        std::env::var_os("CCGUI_TEST_OMP_BUN"),
-        std::env::var_os("CCGUI_TEST_OMP_SRC"),
+        std::env::var_os("THOCK_TEST_OMP_BUN"),
+        std::env::var_os("THOCK_TEST_OMP_SRC"),
     ) else {
         return;
     };
@@ -144,12 +144,12 @@ fn check_omp_native_loader(home: &Path, agent: &Path, work: &Path) {
         .envs(["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME"]
             .into_iter().map(|key| (key, home)))
         .env("PI_CODING_AGENT_DIR", agent)
-        .env("CCGUI_TEST_OMP_SRC", source)
+        .env("THOCK_TEST_OMP_SRC", source)
         .args(["--eval", r#"
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-const file = relative => pathToFileURL(join(process.env.CCGUI_TEST_OMP_SRC, relative)).href;
+const file = relative => pathToFileURL(join(process.env.THOCK_TEST_OMP_SRC, relative)).href;
 const { readMCPConfigFile } = await import(file("mcp/config-writer.ts"));
 const { validateServerConfig, loadAllMCPConfigs } = await import(file("mcp/config.ts"));
 const user = await readMCPConfigFile(join(process.env.PI_CODING_AGENT_DIR, "mcp.json"));
@@ -603,12 +603,12 @@ fn link_config_directory(link: &Path, target: &Path) {
                 "-Command",
                 concat!(
                     "$ErrorActionPreference = 'Stop'; ",
-                    "New-Item -ItemType Junction -Path $env:CCGUI_TEST_LINK ",
-                    "-Target $env:CCGUI_TEST_TARGET | Out-Null",
+                    "New-Item -ItemType Junction -Path $env:THOCK_TEST_LINK ",
+                    "-Target $env:THOCK_TEST_TARGET | Out-Null",
                 ),
             ])
-            .env("CCGUI_TEST_LINK", link)
-            .env("CCGUI_TEST_TARGET", target)
+            .env("THOCK_TEST_LINK", link)
+            .env("THOCK_TEST_TARGET", target)
             .output()
             .unwrap();
         assert!(

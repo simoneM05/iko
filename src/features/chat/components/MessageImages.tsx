@@ -7,8 +7,8 @@ import { useTimelineVisible } from "./timeline-visibility";
 
 /** History pages reference stored images by content hash instead of shipping
  * base64 inline (see `src-tauri/src/history/images.rs`). */
-const IMAGE_REF_PREFIX = "ccgui-image:";
-const IMAGE_REF_UNAVAILABLE = "ccgui-image:unavailable";
+const IMAGE_REF_PREFIX = "thock-image:";
+const IMAGE_REF_UNAVAILABLE = "thock-image:unavailable";
 
 function isStoreRef(ref: string): boolean {
   return ref.startsWith(IMAGE_REF_PREFIX) && ref !== IMAGE_REF_UNAVAILABLE;

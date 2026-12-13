@@ -232,7 +232,7 @@ describe("worktree store", () => {
 
   it("setPrefs persists to localStorage", () => {
     useWorktreeStore.getState().setPrefs({ location: "/custom/dir", openSessionAfter: false });
-    const raw = localStorage.getItem("ccgui-next.worktreePrefs:v1");
+    const raw = localStorage.getItem("thock.worktreePrefs:v1");
     expect(raw).toBeTruthy();
     expect(JSON.parse(raw!)).toEqual({ location: "/custom/dir", openSessionAfter: false });
   });

@@ -6,7 +6,7 @@ describe("transformMarkdownUrl", () => {
     "https://example.com/a.png",
     "HTTP://example.com",
     "mailto:a@example.com",
-    "ccgui-file:%2Fws%2Fa.ts",
+    "thock-file:%2Fws%2Fa.ts",
     "data:image/png;base64,cG5n",
     "#anchor",
     "/abs/path.ts",

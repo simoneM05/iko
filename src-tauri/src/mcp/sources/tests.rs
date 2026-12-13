@@ -47,7 +47,7 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new(tag: &str) -> Self {
         let path = std::env::temp_dir().join(format!(
-            "ccgui-mcp-sources-{}-{tag}",
+            "thock-mcp-sources-{}-{tag}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&path);

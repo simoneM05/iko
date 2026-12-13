@@ -187,7 +187,7 @@ fn window_ids(result: &ProviderLimits) -> Vec<&str> {
 
 fn scratch_cache_path() -> PathBuf {
     std::env::temp_dir()
-        .join(format!("ccgui-usage-limits-test-{}", uuid::Uuid::new_v4()))
+        .join(format!("thock-usage-limits-test-{}", uuid::Uuid::new_v4()))
         .join("usage-limits-cache.json")
 }
 

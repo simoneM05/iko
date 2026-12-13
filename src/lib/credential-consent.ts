@@ -2,7 +2,7 @@ import { invoke, isWeb } from "./transport";
 import { errorText } from "./errors";
 
 /**
- * Consent before CC GUI reads local CLI logins for the usage-limits lookup.
+ * Consent before Thock reads local CLI logins for the usage-limits lookup.
  * The backend (src-tauri/src/usage_limits/consent.rs) refuses every lookup
  * until the user agreed; `withCredentialConsent` turns that refusal into a
  * one-time desktop prompt (CredentialConsentDialogHost) that lists exactly

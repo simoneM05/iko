@@ -98,7 +98,7 @@ export interface McpConfigEntry {
   /** Content hash at read time; a mismatch on write means an external edit. */
   version: string;
   /** 启动方式：随会话启动（默认）/ 首次调用时才启动（`--mcp-lazy` 代理）。
-   *  只存 ccgui 自己的设置，不写 CLI 配置。 */
+   *  只存 thock 自己的设置，不写 CLI 配置。 */
   launchMode?: McpLaunchMode;
   /** 不能按需启动的原因码（`mcp.launch.unsupported.<code>`）；null = 可选。 */
   launchModeUnsupported?: string | null;

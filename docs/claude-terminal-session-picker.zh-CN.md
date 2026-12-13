@@ -1,4 +1,4 @@
-# 在终端查找 CC GUI 创建的 Claude 会话
+# 在终端查找 Thock 创建的 Claude 会话
 
 在创建会话的工作区和同一个 Claude Code 环境中运行以下命令。选择器会包含 SDK 会话，可按标题或原提示搜索，然后按 Enter 打开。
 

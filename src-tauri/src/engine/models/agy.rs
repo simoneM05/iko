@@ -117,7 +117,7 @@ claude-sonnet-4-6\tClaude Sonnet 4.6 (Thinking)
     // which reset a stored Gemini 4 pick to the first fallback row.
     #[tokio::test]
     async fn failed_probe_falls_back_without_resetting_picks() {
-        let catalog = agy_catalog("/nonexistent/ccgui-test/agy").await;
+        let catalog = agy_catalog("/nonexistent/thock-test/agy").await;
         assert!(!catalog.authoritative);
         assert!(!catalog.models.is_empty());
         assert!(catalog

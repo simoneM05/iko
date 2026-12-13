@@ -298,7 +298,7 @@ interface WorktreePrefs {
 ```
 
 - `pending: PendingCreation[]`：进度行数据源；`done` 即移除（成功 = 行变为正常 worktree 行）；`failed`/`canceled` 保留到用户关闭；
-- 偏好 `localStorage["ccgui-next.worktreePrefs:v1"]`；
+- 偏好 `localStorage["thock.worktreePrefs:v1"]`；
 - 事件订阅在 ChatPage 挂载一次：进度事件 → 更新 pending；`done` → 调 `addWorkspace` 结果已在后端写库，前端走 `sessions://changed` 式的重读（复用现有 workspaces 加载链路）→ 若 `openSessionAfter` 则 `startNewChat(worktreePath)`（**必须先 `dismissCenterSurfaces`**，对齐 center-surfaces 清场契约）。
 
 ### 5.3 `WorktreeCreateDialog.tsx`

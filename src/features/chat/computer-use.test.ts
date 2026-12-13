@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc, type EngineInfo } from "@/lib/ipc";
 
 /**
- * 电脑操控 (computer use) send path: the `/ccgui-cua <task>` flag has to
+ * 电脑操控 (computer use) send path: the `/thock-cua <task>` flag has to
  * reach `sendMessage` (that is what mounts the driver backend-side), and an
  * engine that cannot mount it must be refused up front — never sent as an
  * ordinary chat the user did not ask for.

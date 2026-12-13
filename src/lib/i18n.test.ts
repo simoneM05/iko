@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
-  localStorage.removeItem("ccgui-next.language");
+  localStorage.removeItem("thock.language");
   vi.resetModules();
 });
 
@@ -17,7 +17,7 @@ it("keeps English, Chinese and Korean as independent languages", async () => {
 });
 
 it("loads saved Korean before the first render, without a plugin", async () => {
-  localStorage.setItem("ccgui-next.language", "ko");
+  localStorage.setItem("thock.language", "ko");
   const { default: i18n } = await import("./i18n");
   expect(i18n.language).toBe("ko");
   expect(i18n.t("common.confirm")).toBe("확인");
@@ -25,7 +25,7 @@ it("loads saved Korean before the first render, without a plugin", async () => {
 });
 
 it("falls back safely for an unknown saved locale", async () => {
-  localStorage.setItem("ccgui-next.language", "unknown");
+  localStorage.setItem("thock.language", "unknown");
   const { default: i18n } = await import("./i18n");
   expect(i18n.language).toBe("zh");
 });

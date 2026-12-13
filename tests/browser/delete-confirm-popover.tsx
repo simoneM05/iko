@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import type { ChatPageDialog } from "../../src/features/chat/ChatPageDialogs";
 
-localStorage.setItem("ccgui-next.language", "zh");
+localStorage.setItem("thock.language", "zh");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

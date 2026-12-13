@@ -60,7 +60,7 @@ mod artifact_tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccgui-{tag}-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -543,7 +543,7 @@ pub(crate) fn register_fork_landing_with_path(
         return Ok(false);
     }
     // 帧身份：复制源会话的记录集（设计稿 §4.1 步骤 7）。不复制的话，分支里被
-    // 隐藏的 CCGUI 内部帧会重新显示出来——新 id 的记录集为空，等于"从未接受过
+    // 隐藏的 THOCK 内部帧会重新显示出来——新 id 的记录集为空，等于"从未接受过
     // 任何帧"。分支摘要也要按这套身份算（决定哪些帧该被隐藏），所以先取出来。
     let (frames, _) = db.accepted_internal_frames(engine, source_session_id)?;
     if engine == "claude" {

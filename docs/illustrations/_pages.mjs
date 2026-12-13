@@ -11,8 +11,8 @@ copyFileSync("node_modules/@fontsource-variable/inter/files/inter-latin-wght-nor
 const pages = [
   {
     name: "01-hero", tint: "blue",
-    zh: ["CC GUI", "一个窗口<br>多种编程引擎", "用 Claude Code 修复搜索，再用 Codex 补测试。侧栏按项目整理每段对话。"],
-    en: ["CC GUI", "One window for<br>your coding CLIs", "Fix search with Claude Code and write tests with Codex. Pick up either conversation from the project sidebar."],
+    zh: ["Thock", "一个窗口<br>多种编程引擎", "用 Claude Code 修复搜索，再用 Codex 补测试。侧栏按项目整理每段对话。"],
+    en: ["Thock", "One window for<br>your coding CLIs", "Fix search with Claude Code and write tests with Codex. Pick up either conversation from the project sidebar."],
     crops: [
       ["engines", 0, 138, 308, 242, 1.12, -14, 36],
       ["engines", 700, 169, 254, 532, 1.06, 365, 58],

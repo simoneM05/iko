@@ -2,14 +2,14 @@ import { setWebviewZoom } from "@/lib/platform";
 import { readStoredNumber, writeStored } from "@/lib/storage";
 
 /** localStorage key holding the interface zoom percentage (50–200). */
-export const ZOOM_KEY = "ccgui-next.zoom:v1";
+export const ZOOM_KEY = "thock.zoom:v1";
 export const ZOOM_MIN = 50;
 export const ZOOM_MAX = 200;
 export const ZOOM_STEP = 10;
 /** Window event fired after the zoom changes; carries the applied percent
  *  so every entry point (status bar ±, shortcuts, Settings select) stays in
  *  sync against one stored value. */
-export const ZOOM_CHANGE_EVENT = "ccgui:zoom-change";
+export const ZOOM_CHANGE_EVENT = "thock:zoom-change";
 
 export function readZoomPct(): number {
   const raw = readStoredNumber(ZOOM_KEY, 100);

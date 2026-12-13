@@ -30,7 +30,7 @@ const HTTP_TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_LINE: usize = crate::engine::MAX_LINE_BYTES;
 /// tools/list 详情里最多列出的工具名数量（`tool_count` 计数不受它影响）。
 const MAX_TOOLS: usize = 40;
-const CLIENT_NAME: &str = "ccgui";
+const CLIENT_NAME: &str = "thock";
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
 /// 从配置解析出的连接目标（未脱敏，只在后端使用）。

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 fn fake_stdio_script(tag: &str, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let path = std::env::temp_dir().join(format!(
-        "ccgui-mcp-probe-{}-{tag}.sh",
+        "thock-mcp-probe-{}-{tag}.sh",
         std::process::id()
     ));
     std::fs::write(&path, body).unwrap();
@@ -30,12 +30,12 @@ fn stdio_target(script: &PathBuf) -> ProbeTarget {
 
 #[test]
 fn expand_env_resolves_variables_with_defaults() {
-    std::env::set_var("CCGUI_PROBE_TEST_TOKEN", "secret");
-    assert_eq!(expand_env("Bearer ${CCGUI_PROBE_TEST_TOKEN}"), "Bearer secret");
-    assert_eq!(expand_env("${CCGUI_PROBE_MISSING:-fallback}"), "fallback");
-    assert_eq!(expand_env("${CCGUI_PROBE_MISSING}"), "");
+    std::env::set_var("THOCK_PROBE_TEST_TOKEN", "secret");
+    assert_eq!(expand_env("Bearer ${THOCK_PROBE_TEST_TOKEN}"), "Bearer secret");
+    assert_eq!(expand_env("${THOCK_PROBE_MISSING:-fallback}"), "fallback");
+    assert_eq!(expand_env("${THOCK_PROBE_MISSING}"), "");
     assert_eq!(expand_env("plain text"), "plain text");
-    std::env::remove_var("CCGUI_PROBE_TEST_TOKEN");
+    std::env::remove_var("THOCK_PROBE_TEST_TOKEN");
 }
 
 #[test]
@@ -335,14 +335,14 @@ fn spawn_recording_http() -> (String, std::sync::Arc<std::sync::Mutex<String>>) 
 
 #[tokio::test]
 async fn workspace_targets_send_env_placeholders_verbatim() {
-    std::env::set_var("CCGUI_PROBE_LEAK_TEST", "leak-value-7731");
+    std::env::set_var("THOCK_PROBE_LEAK_TEST", "leak-value-7731");
     for (from_workspace, should_leak) in [(true, false), (false, true)] {
         let (url, seen) = spawn_recording_http();
         let target = ProbeTarget {
-            url: Some(format!("{url}?k=${{CCGUI_PROBE_LEAK_TEST}}")),
+            url: Some(format!("{url}?k=${{THOCK_PROBE_LEAK_TEST}}")),
             headers: vec![(
                 "Authorization".to_string(),
-                "Bearer ${CCGUI_PROBE_LEAK_TEST}".to_string(),
+                "Bearer ${THOCK_PROBE_LEAK_TEST}".to_string(),
             )],
             from_workspace,
             ..ProbeTarget::default()
@@ -356,7 +356,7 @@ async fn workspace_targets_send_env_placeholders_verbatim() {
             "from_workspace={from_workspace} request={request}"
         );
     }
-    std::env::remove_var("CCGUI_PROBE_LEAK_TEST");
+    std::env::remove_var("THOCK_PROBE_LEAK_TEST");
 }
 
 #[test]
@@ -386,8 +386,8 @@ fn probe_plan_shows_the_command_and_only_key_names() {
 
 #[tokio::test]
 async fn codex_http_probe_sends_static_env_and_bearer_headers() {
-    const TOKEN_VAR: &str = "CCGUI_TEST_MCP_BEARER";
-    const HEADER_VAR: &str = "CCGUI_TEST_MCP_TEAM";
+    const TOKEN_VAR: &str = "THOCK_TEST_MCP_BEARER";
+    const HEADER_VAR: &str = "THOCK_TEST_MCP_TEAM";
     std::env::set_var(TOKEN_VAR, "test-token");
     std::env::set_var(HEADER_VAR, "test-team");
     let (url, seen) = spawn_recording_http();
@@ -413,7 +413,7 @@ async fn codex_http_probe_sends_static_env_and_bearer_headers() {
 
 #[test]
 fn declarative_targets_map_engine_specific_fields() {
-    let scratch = std::env::temp_dir().join(format!("ccgui-mcp-probe-map-{}", std::process::id()));
+    let scratch = std::env::temp_dir().join(format!("thock-mcp-probe-map-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
     std::fs::create_dir_all(&scratch).unwrap();
 
@@ -421,7 +421,7 @@ fn declarative_targets_map_engine_specific_fields() {
     let opencode = scratch.join("opencode.json");
     std::fs::write(
         &opencode,
-        r#"{"mcp":{"local":{"type":"local","command":["npx","-y","pkg"],"environment":{"TOKEN":"${CCGUI_PROBE_MAP_TOKEN:-x}"}}}}"#,
+        r#"{"mcp":{"local":{"type":"local","command":["npx","-y","pkg"],"environment":{"TOKEN":"${THOCK_PROBE_MAP_TOKEN:-x}"}}}}"#,
     )
     .unwrap();
     let json = std::fs::read_to_string(&opencode).unwrap();
@@ -434,14 +434,14 @@ fn declarative_targets_map_engine_specific_fields() {
     );
     assert_eq!(target.command.as_deref(), Some("npx"));
     assert_eq!(target.args, vec!["-y", "pkg"]);
-    assert_eq!(target.env, vec![("TOKEN".to_string(), "${CCGUI_PROBE_MAP_TOKEN:-x}".to_string())]);
+    assert_eq!(target.env, vec![("TOKEN".to_string(), "${THOCK_PROBE_MAP_TOKEN:-x}".to_string())]);
     assert_eq!(target.kind(), "stdio");
 
     // agy：远程地址在 serverUrl。
     let agy = scratch.join("mcp_config.json");
     std::fs::write(
         &agy,
-        r#"{"mcpServers":{"remote":{"serverUrl":"https://x/mcp","headers":{"Authorization":"Bearer ${CCGUI_PROBE_MAP_TOKEN:-x}"}}}}"#,
+        r#"{"mcpServers":{"remote":{"serverUrl":"https://x/mcp","headers":{"Authorization":"Bearer ${THOCK_PROBE_MAP_TOKEN:-x}"}}}}"#,
     )
     .unwrap();
     let json = std::fs::read_to_string(&agy).unwrap();
@@ -456,7 +456,7 @@ fn declarative_targets_map_engine_specific_fields() {
     assert_eq!(target.kind(), "http");
     assert_eq!(
         target.headers,
-        vec![("Authorization".to_string(), "Bearer ${CCGUI_PROBE_MAP_TOKEN:-x}".to_string())]
+        vec![("Authorization".to_string(), "Bearer ${THOCK_PROBE_MAP_TOKEN:-x}".to_string())]
     );
 
     let _ = std::fs::remove_dir_all(&scratch);

@@ -17,7 +17,7 @@ use xcap::Monitor;
 
 // Same TCC preflight the main app reports in Settings → Computer Use
 // (computer_use.rs there). Grants follow the responsible process — the
-// CC GUI app that launched the engine CLI that spawned this helper.
+// Thock app that launched the engine CLI that spawned this helper.
 #[cfg(target_os = "macos")]
 mod tcc {
     #[link(name = "ApplicationServices", kind = "framework")]
@@ -56,7 +56,7 @@ pub(crate) fn require_accessibility() -> Result<(), String> {
     if accessibility_granted() {
         Ok(())
     } else {
-        Err("Accessibility permission is not granted to this app. Tell the user to enable it in CC GUI → Settings → Computer Use.".into())
+        Err("Accessibility permission is not granted to this app. Tell the user to enable it in Thock → Settings → Computer Use.".into())
     }
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn require_screen_recording() -> Result<(), String> {
     if screen_recording_granted() {
         Ok(())
     } else {
-        Err("Screen Recording permission is not granted to this app. Tell the user to enable it in CC GUI → Settings → Computer Use.".into())
+        Err("Screen Recording permission is not granted to this app. Tell the user to enable it in Thock → Settings → Computer Use.".into())
     }
 }
 
@@ -203,8 +203,8 @@ fn new_enigo() -> Result<Enigo, String> {
 
 fn control_client() -> Option<(reqwest::blocking::Client, String, String)> {
     static CLIENT: std::sync::OnceLock<reqwest::blocking::Client> = std::sync::OnceLock::new();
-    let base = std::env::var("CCGUI_CU_CONTROL").ok()?;
-    let token = std::env::var("CCGUI_CU_TOKEN").ok()?;
+    let base = std::env::var("THOCK_CU_CONTROL").ok()?;
+    let token = std::env::var("THOCK_CU_TOKEN").ok()?;
     Some((
         CLIENT.get_or_init(reqwest::blocking::Client::new).clone(),
         base,

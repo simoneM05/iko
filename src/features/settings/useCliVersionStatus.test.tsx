@@ -161,7 +161,7 @@ describe("useCliVersionStatus session store", () => {
       mocks.cliVersionStatus.mockResolvedValue(versionStatus("opencode", { localVersion: "0.1.0" }));
       await render("opencode");
       terminal.open.add("tab-ok");
-      terminal.backlog.set("tab-ok", '$ curl … | bash; echo "__CCGUI_CLI_DONE__$?"\r\n');
+      terminal.backlog.set("tab-ok", '$ curl … | bash; echo "__THOCK_CLI_DONE__$?"\r\n');
       const probesBefore = mocks.cliVersionStatus.mock.calls.length;
 
       await act(async () => latest.watchTerminal("tab-ok"));
@@ -173,7 +173,7 @@ describe("useCliVersionStatus session store", () => {
       expect(latest.updating).toBe(true);
       expect(mocks.cliVersionStatus.mock.calls.length).toBe(probesBefore);
 
-      terminal.backlog.set("tab-ok", "…installed\r\n__CCGUI_CLI_DONE__0\r\n$ ");
+      terminal.backlog.set("tab-ok", "…installed\r\n__THOCK_CLI_DONE__0\r\n$ ");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1100);
       });
@@ -192,7 +192,7 @@ describe("useCliVersionStatus session store", () => {
       await render("claude");
       terminal.open.add("tab-fail");
       await act(async () => latest.watchTerminal("tab-fail"));
-      terminal.backlog.set("tab-fail", "boom\r\n__CCGUI_CLI_DONE__1\r\n");
+      terminal.backlog.set("tab-fail", "boom\r\n__THOCK_CLI_DONE__1\r\n");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1100);
       });

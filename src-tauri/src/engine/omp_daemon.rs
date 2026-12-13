@@ -158,7 +158,7 @@ impl OmpDaemonSpec {
             let Some(key_str) = key.to_str() else {
                 continue;
             };
-            if key_str == "CCGUI_SERVED_MODEL_FILE" {
+            if key_str == "THOCK_SERVED_MODEL_FILE" {
                 continue;
             }
             if let Some(val) = value.and_then(|v| v.to_str()) {
@@ -1880,7 +1880,7 @@ fn build_loaded_meta(workspace: &Path, session_id: &str, result: &Value) -> Load
 /// supply MCP servers per session. Intentionally reads ONLY the user's own
 /// config — never workspace `.omp/mcp.json` (untrusted repository content).
 /// Servers marked `onDemand` under `omp_user:<name>` are wrapped through
-/// `ccgui-next --mcp-lazy --` directly, without writing workspace `.omp/mcp.json`.
+/// `thock --mcp-lazy --` directly, without writing workspace `.omp/mcp.json`.
 fn load_user_omp_mcp_servers() -> Vec<Value> {
     let Ok(dir) = super::pi_family_auth::agent_dir("omp") else {
         return Vec::new();
@@ -2258,7 +2258,7 @@ pub(crate) fn permission_answer_frame(parked: &Value, answers: Option<&Value>) -
 const OTHER_SUFFIX: &str = "__other";
 
 /// Project an OMP ACP `elicitation/create` (`mode: "form"`) request into a
-/// CCGUI `EngineEvent::Question` payload + `ompAcpElicitation` answer context.
+/// THOCK `EngineEvent::Question` payload + `ompAcpElicitation` answer context.
 /// Covers OMP's `askDialog` (multi-question, single/multi-select + `__other`),
 /// `select`, `confirm`, `input`/`editor`, and generic `formDialog`.
 pub(crate) fn elicitation_to_question(rpc_id: &Value, params: &Value) -> Option<(String, Value)> {
@@ -2810,12 +2810,12 @@ mod tests {
         let mut req = sample_req();
         let mut cmd = command_for_binary("omp");
         cmd.env("CUSTOM_API_KEY", "secret");
-        cmd.env("CCGUI_SERVED_MODEL_FILE", "/tmp/ignored.tsv");
+        cmd.env("THOCK_SERVED_MODEL_FILE", "/tmp/ignored.tsv");
 
         let spec_a = OmpDaemonSpec::from_launch("omp".into(), &req, &cmd, None).unwrap();
         assert!(!spec_a.auto_approve);
         assert_eq!(spec_a.extra_env.get("CUSTOM_API_KEY").map(String::as_str), Some("secret"));
-        assert!(!spec_a.extra_env.contains_key("CCGUI_SERVED_MODEL_FILE"));
+        assert!(!spec_a.extra_env.contains_key("THOCK_SERVED_MODEL_FILE"));
 
         req.permission = Some("bypass".into());
         let spec_b = OmpDaemonSpec::from_launch("omp".into(), &req, &cmd, None).unwrap();
@@ -2935,10 +2935,10 @@ mod tests {
         let servers = parse_omp_mcp_servers_with_lazy(&doc, &on_demand, |cmd, args| {
             let mut wrapped = vec!["--mcp-lazy".to_string(), "--".to_string(), cmd.to_string()];
             wrapped.extend(args.iter().cloned());
-            Ok(("ccgui-next".to_string(), wrapped))
+            Ok(("thock".to_string(), wrapped))
         });
         let cg = servers.iter().find(|s| s["name"] == "codegraph").unwrap();
-        assert_eq!(cg["command"], "ccgui-next");
+        assert_eq!(cg["command"], "thock");
         assert_eq!(cg["args"], json!(["--mcp-lazy", "--", "node", "serve", "--mcp"]));
         let eager = servers.iter().find(|s| s["name"] == "eager").unwrap();
         assert_eq!(eager["command"], "python");
@@ -2953,7 +2953,7 @@ mod stamp_tests {
     #[test]
     fn file_stamp_ignores_trailing_blank_lines_but_tracks_real_edits() {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-omp-stamp-{}",
+            "thock-omp-stamp-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();
@@ -3006,7 +3006,7 @@ mod stamp_tests {
     /// conversation tree stays linear.
     #[test]
     fn append_model_change_chains_onto_the_last_entry() {
-        let dir = std::env::temp_dir().join(format!("ccgui-omp-mc-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-omp-mc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("s.jsonl");
         std::fs::write(
@@ -3225,7 +3225,7 @@ rl.on("close", () => {
     #[tokio::test]
     #[allow(clippy::await_holding_lock)]
     async fn editing_loaded_session_releases_before_read_and_never_orphans_leaf() {
-        let root = std::env::temp_dir().join(format!("ccgui-omp-edit-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-omp-edit-{}", uuid::Uuid::new_v4()));
         let agent = root.join("agent");
         let workspace = root.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3292,7 +3292,7 @@ rl.on("close", () => {
     #[tokio::test]
     #[allow(clippy::await_holding_lock)]
     async fn external_transcript_edit_hard_kills_idle_daemon_without_session_close() {
-        let root = std::env::temp_dir().join(format!("ccgui-omp-ext-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-omp-ext-{}", uuid::Uuid::new_v4()));
         let agent = root.join("agent");
         let workspace = root.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3349,7 +3349,7 @@ rl.on("close", () => {
     #[tokio::test]
     #[allow(clippy::await_holding_lock)]
     async fn a_stop_restamps_after_the_aborted_line_lands() {
-        let root = std::env::temp_dir().join(format!("ccgui-omp-stop-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-omp-stop-{}", uuid::Uuid::new_v4()));
         let agent = root.join("agent");
         let workspace = root.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3417,7 +3417,7 @@ rl.on("close", () => {
             }
         }
 
-        let root = std::env::temp_dir().join(format!("ccgui-omp-answer-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-omp-answer-{}", uuid::Uuid::new_v4()));
         let workspace = root.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
         let agent = root.join("agent");
@@ -3490,7 +3490,7 @@ rl.on("close", () => {
     #[tokio::test]
     #[allow(clippy::await_holding_lock)]
     async fn a_refused_send_keeps_an_outside_edit_flagged() {
-        let root = std::env::temp_dir().join(format!("ccgui-omp-refused-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-omp-refused-{}", uuid::Uuid::new_v4()));
         let agent = root.join("agent");
         let workspace = root.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -3549,7 +3549,7 @@ rl.on("close", () => {
 
     #[test]
     fn only_a_trailing_aborted_entry_counts() {
-        let dir = std::env::temp_dir().join(format!("ccgui-omp-tail-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-omp-tail-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("t.jsonl");
         let aborted = json!({"message": {"role": "assistant", "stopReason": "aborted"}});

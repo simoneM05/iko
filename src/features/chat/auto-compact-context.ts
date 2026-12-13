@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { readStoredJson, writeStored } from "@/lib/storage";
 
-export const AUTO_COMPACT_STORAGE_KEY = "ccgui-next.chat.autoCompactBySession";
-const AUTO_COMPACT_CHANGED_EVENT = "ccgui-next:auto-compact-changed";
+export const AUTO_COMPACT_STORAGE_KEY = "thock.chat.autoCompactBySession";
+const AUTO_COMPACT_CHANGED_EVENT = "thock:auto-compact-changed";
 export const DEFAULT_AUTO_COMPACT_THRESHOLD = 80;
 
 export interface AutoCompactSettings {

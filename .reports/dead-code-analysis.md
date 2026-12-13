@@ -36,7 +36,7 @@
 
 ## 验证
 
-- `pnpm test` 清理前通过 3,210 项，清理后通过 3,222 项（Node 64、Vitest 3,158）。两次均因缺少相邻仓库的 `ccgui-plugin/git-tasks/main.js` 跳过 10 项。
+- `pnpm test` 清理前通过 3,210 项，清理后通过 3,222 项（Node 64、Vitest 3,158）。两次均因缺少相邻仓库的 `thock-plugin/git-tasks/main.js` 跳过 10 项。
 - `pnpm test:invariants` 通过 688 项，已包含在全量测试范围内。具体约束见[不变量清单](../docs/invariants.zh-CN.md)。
 - `pnpm build` 通过，仍有 4 条 CSS 优化警告和大于 500 kB 的分块提示。
 - [浏览器回放](../tests/browser/README.md) 11 个场景全部通过，覆盖普通及富文本、长代码、持续追加、后台资源和减少动效。使用 Chromium 148 无头模式、1440 × 960 视口、前端生产构建和模拟 IPC。本轮未连接真实引擎或运行原生应用，不能由此推算端到端提速。

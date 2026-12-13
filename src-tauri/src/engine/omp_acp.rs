@@ -1066,7 +1066,7 @@ mod tests {
     fn test_request() -> SendRequest {
         SendRequest {
             session_id: None,
-            workspace: PathBuf::from("/tmp/ccgui-omp-acp-test"),
+            workspace: PathBuf::from("/tmp/thock-omp-acp-test"),
             prompt: "规划一下".to_string(),
             prompt_contributions: Vec::new(),
             native_compact: false,
@@ -1101,7 +1101,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-omp-acp-test-{}-{tag}",
+            "thock-omp-acp-test-{}-{tag}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1347,7 +1347,7 @@ mod tests {
         let built = BuiltCommand {
             // 拒绝必须先于 spawn：填一个必然失败的命令，若真的 spawn 了测试会
             // 以别的错误炸掉，而不是断言消息。
-            command: tokio::process::Command::new("ccgui-definitely-not-a-real-binary"),
+            command: tokio::process::Command::new("thock-definitely-not-a-real-binary"),
             stdin_payload: None,
             keep_stdin_open: false,
             cleanup_files: Vec::new(),

@@ -354,7 +354,7 @@ mod codex_cut_tests {
 
     /// 按 `fork_keep_count_codex` 的切点截出前缀，再用**普通解析**读回来。
     fn branch_messages(lines: &[&str], anchor_text: &str) -> Vec<String> {
-        let dir = std::env::temp_dir().join(format!("ccgui-codex-cut-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("thock-codex-cut-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("rollout-src.jsonl");
         std::fs::write(&source, lines.join("\n") + "\n").unwrap();

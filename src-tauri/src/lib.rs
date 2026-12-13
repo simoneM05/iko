@@ -83,7 +83,7 @@ pub fn run() {
         return;
     }
     // Legacy computer-use MCP mode: the driver is the separate
-    // `ccgui-computer-use` binary now; an engine config written before the
+    // `thock-computer-use` binary now; an engine config written before the
     // split is forwarded to it. stdout is the protocol channel, so no Tauri
     // runtime — and nothing that prints to stdout — may start here.
     if std::env::args().any(|arg| arg == computer_use::LEGACY_MCP_FLAG) {
@@ -209,7 +209,7 @@ pub fn run() {
             app.manage(mcp_server::McpServerState::default());
             mcp_server::spawn_autostart(app.handle());
             // Virtual cursor overlay + its loopback control channel: the
-            // ccgui-computer-use helper posts action targets here so the
+            // thock-computer-use helper posts action targets here so the
             // blue pointer can follow the agent.
             if let Err(error) = cu_overlay::init(app.handle()) {
                 eprintln!("[cu-overlay] init failed (overlay disabled): {error}");
@@ -276,11 +276,11 @@ pub fn run() {
                     }
                 });
             }
-            // Dev convenience: `CCGUI_WEB_AUTOSTART=1 pnpm dev` starts the LAN
+            // Dev convenience: `THOCK_WEB_AUTOSTART=1 pnpm dev` starts the LAN
             // bridge at launch and prints the URL, so the web build can be
             // exercised without clicking the settings toggle.
             #[cfg(debug_assertions)]
-            if std::env::var_os("CCGUI_WEB_AUTOSTART").is_some() {
+            if std::env::var_os("THOCK_WEB_AUTOSTART").is_some() {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     match web::web_access_start(handle).await {
@@ -304,7 +304,7 @@ pub fn run() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("CC GUI")
+            .title("Thock")
             .inner_size(1400.0, 900.0)
             .min_inner_size(900.0, 600.0)
             // 隐藏建窗，摆好几何再 show：最大化必须发生在几何之后，否则系统

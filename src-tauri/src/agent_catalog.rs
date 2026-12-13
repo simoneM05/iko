@@ -570,7 +570,7 @@ mod tests {
         fn new(name: &str) -> Self {
             let guard = crate::paths::HOME_ENV_LOCK.lock();
             let dir = std::env::temp_dir()
-                .join(format!("ccgui-agent-catalog-{name}-{}", std::process::id()));
+                .join(format!("thock-agent-catalog-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             let previous = std::env::var_os("HOME");
@@ -600,7 +600,7 @@ mod tests {
             .expect("clock")
             .as_nanos();
         let root = std::env::temp_dir().join(format!(
-            "ccgui-agent-catalog-{}-{}",
+            "thock-agent-catalog-{}-{}",
             std::process::id(),
             suffix
         ));
@@ -657,7 +657,7 @@ mod tests {
             .expect("clock")
             .as_nanos();
         let root = std::env::temp_dir().join(format!(
-            "ccgui-agent-catalog-identity-{}-{}",
+            "thock-agent-catalog-identity-{}-{}",
             std::process::id(),
             suffix
         ));

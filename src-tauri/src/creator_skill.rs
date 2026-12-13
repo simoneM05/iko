@@ -1,4 +1,4 @@
-//! Residuo del vecchio installatore della skill «ccgui-plugin-creator».
+//! Residuo del vecchio installatore della skill «thock-plugin-creator».
 //!
 //! Il sistema plugin e la skill di creazione plugin sono stati rimossi: l'app
 //! non installa più nulla nelle cartelle skills delle CLI. Restano solo i due
@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 /// Nome della cartella della vecchia skill integrata.
-pub const SKILL_ID: &str = "ccgui-plugin-creator";
+pub const SKILL_ID: &str = "thock-plugin-creator";
 
 /// Radici skills delle CLI installate (stessa tabella di `skills_hub`).
 #[cfg_attr(not(test), allow(dead_code))]

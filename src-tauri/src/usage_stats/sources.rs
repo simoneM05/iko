@@ -1,6 +1,6 @@
 //! Where each CLI keeps its logs, and a read-only walk that lists them.
 //! Roots come from the same helpers the history sidebar uses, so
-//! CLAUDE_CONFIG_DIR / CODEX_HOME (and the CC GUI codex-home override) apply.
+//! CLAUDE_CONFIG_DIR / CODEX_HOME (and the Thock codex-home override) apply.
 
 use super::types::{Engine, SourceStatus};
 use std::path::{Path, PathBuf};

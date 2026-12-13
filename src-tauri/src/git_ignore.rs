@@ -154,7 +154,7 @@ mod tests {
     impl Scratch {
         fn new() -> Self {
             let path = std::env::temp_dir()
-                .join(format!("ccgui-next-git-ignore-{}", uuid::Uuid::new_v4()));
+                .join(format!("thock-git-ignore-{}", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&path).unwrap();
             Self(path)
         }
@@ -207,13 +207,13 @@ mod tests {
     }
 
     /// Same, for a tree rooted at the repository that holds `dir`'s scratch
-    /// (`dir` itself or an ancestor named `ccgui-next-git-ignore-*`).
+    /// (`dir` itself or an ancestor named `thock-git-ignore-*`).
     fn ignored_in(dir: &Path) -> Vec<String> {
         let root = dir
             .ancestors()
             .find(|p| {
                 p.file_name()
-                    .is_some_and(|n| n.to_string_lossy().starts_with("ccgui-next-git-ignore-"))
+                    .is_some_and(|n| n.to_string_lossy().starts_with("thock-git-ignore-"))
             })
             .unwrap();
         ignored_in_tree(dir, root)

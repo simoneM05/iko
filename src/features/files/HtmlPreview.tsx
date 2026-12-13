@@ -14,7 +14,7 @@ type PreviewState = { status: "loading" } | { status: "ready"; url: string } | {
 
 /**
  * Rendered preview of an HTML file: an iframe over the app's own
- * `ccgui-preview` protocol, scoped to the file's directory by a token the
+ * `thock-preview` protocol, scoped to the file's directory by a token the
  * backend issues (`preview_open`). Relative references (`draft.css` next to
  * `index.html`) resolve as they do in a browser; nothing outside that
  * directory is served, and the page's scripts cannot send data anywhere.

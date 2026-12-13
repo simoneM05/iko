@@ -216,12 +216,12 @@ impl Engine for ClaudeEngine {
         if req.computer_use == Some(true) {
             let spec = crate::computer_use::computer_use_spec()?;
             mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
-            preapproved.push("mcp__ccgui-computer");
+            preapproved.push("mcp__thock-computer");
         }
         if let Some(bot_id) = req.memory_bot.as_deref() {
             let spec = crate::memory::mcp::bound_spec(bot_id)?;
             mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
-            preapproved.push("mcp__ccgui-memory");
+            preapproved.push("mcp__thock-memory");
         }
         if !mcp_servers.is_empty() {
             let config = serde_json::json!({ "mcpServers": mcp_servers });

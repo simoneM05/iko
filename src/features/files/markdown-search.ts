@@ -10,8 +10,8 @@ import {
  * （`@/lib/dom-text-search`），高亮名独立，两边可同时开启互不覆盖。
  */
 
-const HIGHLIGHT_ALL = "ccgui-md-search";
-const HIGHLIGHT_CURRENT = "ccgui-md-search-current";
+const HIGHLIGHT_ALL = "thock-md-search";
+const HIGHLIGHT_CURRENT = "thock-md-search-current";
 
 /** 命中滚入视口时上下各留的白（px），避免命中贴边看不清。 */
 const SCROLL_MARGIN = 24;

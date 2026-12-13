@@ -20,7 +20,7 @@ import { isTerminalTask } from "./types";
  * 绝不因为持久化问题影响界面。
  */
 
-export const MISSION_STORAGE_KEY = "ccgui-next.mission:v1";
+export const MISSION_STORAGE_KEY = "thock.mission:v1";
 const MAX_RUNS_PER_FLOW = 5;
 const MAX_INBOX_ITEMS = 200;
 const MAX_MESSAGES_PER_FLOW = 80;

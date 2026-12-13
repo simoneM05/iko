@@ -20,10 +20,10 @@
 //! would be spawned instead. The whole target is gated accordingly.
 #![cfg(target_os = "windows")]
 
-use ccgui_next_lib::db::Db;
-use ccgui_next_lib::engine::{self, ProcessRegistry};
-use ccgui_next_lib::event_sink::{BroadcastEmit, Emit, EventSink, ENGINE_EVENT_NAME};
-use ccgui_next_lib::AppState;
+use thock_lib::db::Db;
+use thock_lib::engine::{self, ProcessRegistry};
+use thock_lib::event_sink::{BroadcastEmit, Emit, EventSink, ENGINE_EVENT_NAME};
+use thock_lib::AppState;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
@@ -45,7 +45,7 @@ impl Emit for Capture {
 
 fn temp_home(tag: &str) -> std::path::PathBuf {
     let dir =
-        std::env::temp_dir().join(format!("ccgui-codex-probe-{}-{}", tag, std::process::id()));
+        std::env::temp_dir().join(format!("thock-codex-probe-{}-{}", tag, std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -59,7 +59,7 @@ fn redirect_env(home: &std::path::Path) {
     std::env::set_var("APPDATA", home.join("appdata"));
     std::env::set_var("USERPROFILE", home.join("profile"));
     std::env::set_var("LOCALAPPDATA", home.join("localappdata"));
-    ccgui_next_lib::engine::resolve::clear_search_paths_cache();
+    thock_lib::engine::resolve::clear_search_paths_cache();
 }
 
 /// Fake codex CLI: `%APPDATA%\npm\codex.cmd` running a Node script that reads
@@ -123,7 +123,7 @@ process.stdin.on("end", () => {
 }
 
 fn build_state(home: &std::path::Path) -> (AppState, Arc<Capture>) {
-    ccgui_next_lib::paths::ensure_dirs().unwrap();
+    thock_lib::paths::ensure_dirs().unwrap();
     let capture = Arc::new(Capture(Mutex::new(Vec::new())));
     let emitter = Arc::clone(&capture) as Arc<dyn Emit>;
     let sink = EventSink::new(Arc::clone(&emitter));
@@ -132,25 +132,25 @@ fn build_state(home: &std::path::Path) -> (AppState, Arc<Capture>) {
         sink,
         terminal_sink: EventSink::with_name(
             Arc::clone(&emitter),
-            ccgui_next_lib::terminal::TERMINAL_OUTPUT_EVENT,
+            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
         ),
         mission_sink: EventSink::with_name(
             Arc::clone(&emitter),
-            ccgui_next_lib::event_sink::MISSION_AGENT_EVENT_NAME,
+            thock_lib::event_sink::MISSION_AGENT_EVENT_NAME,
         ),
-        terminals: ccgui_next_lib::terminal::TerminalRegistry::default(),
+        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
         emitters: BroadcastEmit::new(emitter),
-        web: ccgui_next_lib::web::WebAccessState::default(),
-        relay: ccgui_next_lib::relay::RelayState::default(),
-        dsh_host: Arc::new(ccgui_next_lib::dsh_host::DshHostState::default()),
+        web: thock_lib::web::WebAccessState::default(),
+        relay: thock_lib::relay::RelayState::default(),
+        dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
-            ccgui_next_lib::engine::opencode_server::OpencodeServerState::default(),
+            thock_lib::engine::opencode_server::OpencodeServerState::default(),
         ),
         omp_daemon: std::sync::Arc::new(
-            ccgui_next_lib::engine::omp_daemon::OmpDaemonState::default(),
+            thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: ccgui_next_lib::git_worktree::CreationRegistry::default(),
+        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     (state, capture)
 }
@@ -160,7 +160,7 @@ async fn send_codex_and_wait(
     events: &Arc<Capture>,
     deadline_ms: u64,
 ) -> Vec<Value> {
-    let workspace = std::env::temp_dir().join(format!("ccgui-codex-ws-{}", std::process::id()));
+    let workspace = std::env::temp_dir().join(format!("thock-codex-ws-{}", std::process::id()));
     std::fs::create_dir_all(&workspace).unwrap();
     let result = engine::send_message_inner(
         state,

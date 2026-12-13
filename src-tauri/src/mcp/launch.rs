@@ -1,6 +1,6 @@
 //! 启动方式：每个 MCP 条目可选「随会话启动」（默认）或「按需启动」。
 //!
-//! 设置存在 ccgui 自己的 `AppSettings.mcp_launch_modes`，不写进 CLI 的配置；
+//! 设置存在 thock 自己的 `AppSettings.mcp_launch_modes`，不写进 CLI 的配置；
 //! 只影响本应用拉起的那次引擎进程。发送时 [`on_demand_servers`] 按引擎自己
 //! 的作用域优先级找出每个名字真正生效的条目，筛出启用中、stdio、标了按需
 //! 的那些，交给各引擎适配器用逐次覆盖通道改成经 `--mcp-lazy` 代理启动。

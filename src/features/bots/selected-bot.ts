@@ -16,9 +16,9 @@ import { avatarFromLegacyIcon } from "./bot-avatar-model";
  * conversation already in flight — the same rule the plan applies to
  * `Session.promptSnapshot`. `刷新上下文` clears it to re-assemble.
  */
-const STORAGE_KEY = "ccgui-next.selectedBotByThread:v1";
+const STORAGE_KEY = "thock.selectedBotByThread:v1";
 /** v1 key: agent picks. Read once and converted, never written back. */
-const LEGACY_STORAGE_KEY = "ccgui-next.selectedAgentByThread:v1";
+const LEGACY_STORAGE_KEY = "thock.selectedAgentByThread:v1";
 const DRAFT_SESSION = "draft";
 
 export interface SelectedBot {

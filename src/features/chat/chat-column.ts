@@ -24,12 +24,12 @@ import { useSyncExternalStore } from "react";
 import { readStoredNumber, writeStored } from "@/lib/storage";
 
 /** localStorage key holding the selected preset width. */
-export const CHAT_COLUMN_KEY = "ccgui-next.chat-column-width:v1";
+export const CHAT_COLUMN_KEY = "thock.chat-column-width:v1";
 /** Presets in display order; `0` means "fill the pane". */
 export const CHAT_COLUMN_PRESETS = [750, 960, 1200, 0] as const;
 export const CHAT_COLUMN_DEFAULT = 750;
 /** Window event fired after the preset changes, carrying the applied width. */
-export const CHAT_COLUMN_CHANGE_EVENT = "ccgui:chat-column-change";
+export const CHAT_COLUMN_CHANGE_EVENT = "thock:chat-column-change";
 /** The custom property the narrow classes read. */
 export const CHAT_COLUMN_VAR = "--chat-column-max-width";
 

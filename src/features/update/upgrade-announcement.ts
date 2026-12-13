@@ -10,7 +10,7 @@ import { useReleaseNotesTabStore } from "./notes-tab";
  */
 
 /** 上一次运行记下的应用版本；它就是「这次是不是刚升级」的凭据。 */
-export const LAST_SEEN_VERSION_KEY = "ccgui-next.lastSeenAppVersion:v1";
+export const LAST_SEEN_VERSION_KEY = "thock.lastSeenAppVersion:v1";
 
 function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "");

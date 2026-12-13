@@ -91,20 +91,20 @@ describe("parseAppCommand", () => {
     useSlashCommandStore.setState({ byRoot: {} });
   });
 
-  it("reads the task after /ccgui-cua as the argument", () => {
-    expect(parseAppCommand("/ccgui-cua 打开计算器算 1+1", WS)).toEqual({
+  it("reads the task after /thock-cua as the argument", () => {
+    expect(parseAppCommand("/thock-cua 打开计算器算 1+1", WS)).toEqual({
       command: "cua",
       arg: "打开计算器算 1+1",
     });
-    expect(parseAppCommand("  /ccgui-cua   截图   ", WS)).toEqual({
+    expect(parseAppCommand("  /thock-cua   截图   ", WS)).toEqual({
       command: "cua",
       arg: "截图",
     });
   });
 
   it("keeps the bare form as an argument-less command", () => {
-    // Bare /ccgui-cua opens the setup page instead of sending.
-    expect(parseAppCommand("/ccgui-cua", WS)).toEqual({ command: "cua", arg: "" });
+    // Bare /thock-cua opens the setup page instead of sending.
+    expect(parseAppCommand("/thock-cua", WS)).toEqual({ command: "cua", arg: "" });
   });
 
   it("gives the argument-less commands no argument", () => {
@@ -120,26 +120,26 @@ describe("parseAppCommand", () => {
   });
 
   it("ignores lookalikes and mid-text slashes", () => {
-    expect(parseAppCommand("/ccgui-cua2 任务", WS)).toBeNull();
-    expect(parseAppCommand("/ccgui 任务", WS)).toBeNull();
-    expect(parseAppCommand("hello /ccgui-cua 任务", WS)).toBeNull();
+    expect(parseAppCommand("/thock-cua2 任务", WS)).toBeNull();
+    expect(parseAppCommand("/thock 任务", WS)).toBeNull();
+    expect(parseAppCommand("hello /thock-cua 任务", WS)).toBeNull();
     expect(parseAppCommand("", WS)).toBeNull();
   });
 
-  it("defers to a user-defined catalog command named ccgui-cua", () => {
+  it("defers to a user-defined catalog command named thock-cua", () => {
     useSlashCommandStore.setState({
       byRoot: {
         [WS]: {
           entries: [
-            { name: "ccgui-cua", description: null, source: "workspace", kind: "command" },
+            { name: "thock-cua", description: null, source: "workspace", kind: "command" },
           ],
           status: "ready",
           fetchedAt: Date.now(),
         },
       },
     });
-    expect(parseAppCommand("/ccgui-cua 任务", WS)).toBeNull();
-    expect(parseAppCommand("/ccgui-cua", WS)).toBeNull();
+    expect(parseAppCommand("/thock-cua 任务", WS)).toBeNull();
+    expect(parseAppCommand("/thock-cua", WS)).toBeNull();
   });
 });
 

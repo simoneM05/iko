@@ -12,7 +12,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// Usage bodies are a few KB; anything larger is not the response we expect.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
-const USER_AGENT: &str = concat!("CCGUI/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("THOCK/", env!("CARGO_PKG_VERSION"));
 
 /// One GET against a vendor endpoint. `url` is always one of the fixed
 /// endpoint constants, never caller input. Header values may carry bearer

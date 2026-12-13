@@ -162,8 +162,8 @@ pub(super) fn inject_codebuddy_head_io_error(path: &Path) {
 /// Enumerate every CodeBuddy transcript once per scan.
 ///
 /// The CLI names project dirs with its own encoding (drops the leading
-/// separator, keeps spaces/underscores/case: /Users/a/CCGUI 项目/b →
-/// Users-a-CCGUI 项目-b), which differs from claude_encode_project_path and is
+/// separator, keeps spaces/underscores/case: /Users/a/THOCK 项目/b →
+/// Users-a-THOCK 项目-b), which differs from claude_encode_project_path and is
 /// not publicly specified. Attribution therefore uses the cwd recorded on each
 /// transcript. A bounded (path, size, mtime) cache keeps unchanged heads out
 /// of no-op scans; a changed or new file is identified once, not once per
@@ -1868,14 +1868,14 @@ mod tests {
     fn discover_codebuddy_attributes_by_transcript_cwd_not_dir_name() {
         let home = scratch_dir("discover-codebuddy");
         let config_dir = home.join("codebuddy-config");
-        let workspace = home.join("ws").join("CCGUI 项目");
+        let workspace = home.join("ws").join("THOCK 项目");
         std::fs::create_dir_all(&workspace).unwrap();
         // Real CLI v2.175.0 dir naming: leading separator dropped,
         // spaces/underscores/case kept — nothing like the Claude slug the
         // old code derived. A name the app cannot recompute on purpose.
         let project_dir = config_dir
             .join("projects")
-            .join("Users-someone-CCGUI 项目-ws_backup");
+            .join("Users-someone-THOCK 项目-ws_backup");
         std::fs::create_dir_all(&project_dir).unwrap();
         let cwd = workspace.to_string_lossy().replace('\\', "\\\\");
         std::fs::write(

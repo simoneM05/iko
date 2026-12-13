@@ -156,7 +156,7 @@ async function startRun(args: Record<string, unknown>) {
 
 function notOpen(field: string, path: string, open: Workspace[]): string {
   const listed = open.slice(0, LISTED_WORKSPACES).map((workspace) => workspace.path);
-  return `${field} ${path} is not open in CC GUI. Open ones: ${listed.join(", ") || "none"}`;
+  return `${field} ${path} is not open in Thock. Open ones: ${listed.join(", ") || "none"}`;
 }
 
 function text(value: unknown): string {

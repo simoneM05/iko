@@ -4,7 +4,7 @@
 //!
 //! 与参考实现的差异（均为适配本仓库）：
 //! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `CCGUI_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
+//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
 //!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
 //! 2. 目标引擎首期仅 Claude Code / Codex；引擎目录解析走 `engine::engine_home`
 //!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页

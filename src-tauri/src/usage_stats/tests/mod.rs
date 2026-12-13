@@ -24,7 +24,7 @@ impl Scratch {
     pub fn new(tag: &str) -> Self {
         let n = NEXT_SCRATCH.fetch_add(1, Ordering::SeqCst);
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-usage-stats-{tag}-{}-{n}",
+            "thock-usage-stats-{tag}-{}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);

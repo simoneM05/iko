@@ -635,7 +635,7 @@ mod tests {
     /// 一个临时根目录下的源会话：`<root>/session-<uuid>/session.v<N>.jsonl.zstd`。
     /// 返回 `(根目录, 源转录本路径, 源会话 id)`。
     fn fixture(file_generation: u32, header_version: u32, last_end: bool) -> (PathBuf, PathBuf, String) {
-        let root = std::env::temp_dir().join(format!("ccgui-fork-dsh-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-fork-dsh-{}", uuid::Uuid::new_v4()));
         let session_id = branch_session_id(&uuid::Uuid::new_v4().to_string());
         let dir = root.join(&session_id);
         std::fs::create_dir_all(&dir).unwrap();
@@ -709,8 +709,8 @@ mod tests {
     /// 消息与源一致。
     #[test]
     fn dsh_copy_prefix_rewrites_identity_and_keeps_messages() {
-        let cwd = "D:\\private\\project\\desktop-cc-gui";
-        let root = std::env::temp_dir().join(format!("ccgui-fork-dsh-{}", uuid::Uuid::new_v4()));
+        let cwd = "D:\\private\\project\\thock";
+        let root = std::env::temp_dir().join(format!("thock-fork-dsh-{}", uuid::Uuid::new_v4()));
         let session_id = branch_session_id(&uuid::Uuid::new_v4().to_string());
         let dir = root.join(&session_id);
         std::fs::create_dir_all(&dir).unwrap();
@@ -781,7 +781,7 @@ mod tests {
     /// header 一行）。
     #[test]
     fn multi_frame_transcripts_are_read_across_frames() {
-        let root = std::env::temp_dir().join(format!("ccgui-fork-dsh-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-fork-dsh-{}", uuid::Uuid::new_v4()));
         let session_id = branch_session_id(&uuid::Uuid::new_v4().to_string());
         let dir = root.join(&session_id);
         std::fs::create_dir_all(&dir).unwrap();
@@ -881,7 +881,7 @@ mod tests {
     /// 比留一条永远走不到断言的「端到端」测试有意义。
     #[test]
     fn cleanup_half_written_removes_the_partial_directory() {
-        let root = std::env::temp_dir().join(format!("ccgui-fork-dsh-cleanup-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-fork-dsh-cleanup-{}", uuid::Uuid::new_v4()));
         let dir = root.join(branch_session_id(&uuid::Uuid::new_v4().to_string()));
         let dest = dir.join(transcript_name(4));
         std::fs::create_dir_all(&dir).unwrap();

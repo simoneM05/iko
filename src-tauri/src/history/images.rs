@@ -4,7 +4,7 @@
 //! carried those strings re-sent every byte over IPC / WebSocket and made a
 //! normal reconnect look like a failed request. The history page path (and
 //! live tool events) now write each image once into a content-addressed store
-//! and keep only a short `ccgui-image:<sha>.<ext>` reference in the message;
+//! and keep only a short `thock-image:<sha>.<ext>` reference in the message;
 //! the shared parser itself stays free of disk writes. The renderer asks for a
 //! thumbnail (or the original on click) through `load_session_image`.
 //! Stored images are content-addressed but not garbage-collected yet: deleting
@@ -17,11 +17,11 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-pub(crate) const PREFIX: &str = "ccgui-image:";
+pub(crate) const PREFIX: &str = "thock-image:";
 /// A data URL we could not turn into a reference. Keeping this marker lets the
 /// UI show its usual unavailable-image chip instead of silently dropping a
 /// message's only attachment.
-pub(crate) const UNAVAILABLE: &str = "ccgui-image:unavailable";
+pub(crate) const UNAVAILABLE: &str = "thock-image:unavailable";
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 const THUMB_EDGE: u32 = 512;
@@ -35,7 +35,7 @@ const MIN_EMBEDDED_URL_LEN: usize = 16 * 1024;
 fn store_root() -> PathBuf {
     #[cfg(test)]
     {
-        std::env::temp_dir().join("ccgui-next-session-images-test")
+        std::env::temp_dir().join("thock-session-images-test")
     }
     #[cfg(not(test))]
     {
@@ -297,7 +297,7 @@ pub(crate) fn externalize_value(value: &mut Value) {
         }
         Value::Object(map) => {
             if let Some(reference) = structured_image(map) {
-                *value = serde_json::json!({ "type": "image", "ccguiImage": reference });
+                *value = serde_json::json!({ "type": "image", "thockImage": reference });
                 return;
             }
             for item in map.values_mut() {
@@ -482,7 +482,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-session-images-{name}-{}",
+            "thock-session-images-{name}-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();
@@ -579,7 +579,7 @@ mod tests {
             "source": {"type": "base64", "media_type": "image/png", "data": "not-base64"}
         });
         externalize_value(&mut structured);
-        assert_eq!(structured["ccguiImage"], UNAVAILABLE);
+        assert_eq!(structured["thockImage"], UNAVAILABLE);
         assert!(!structured.to_string().contains("not-base64"));
         let too_large = format!(
             "data:image/png;base64,{}",
@@ -607,7 +607,7 @@ mod tests {
         assert!(encoded.contains('/'), "the escape path needs a `/` in the payload");
         let escaped = format!("data:image\\/png;base64,{}", encoded.replace('/', "\\/"));
         let rewritten = externalize_embedded(&format!("before {escaped} after")).unwrap();
-        assert!(rewritten.starts_with("before ccgui-image:"), "{rewritten}");
+        assert!(rewritten.starts_with("before thock-image:"), "{rewritten}");
         assert!(rewritten.ends_with(" after"), "{rewritten}");
         assert!(!rewritten.contains("data:image"), "{rewritten}");
         let reference = rewritten
@@ -619,9 +619,9 @@ mod tests {
 
     #[test]
     fn references_cannot_escape_the_store() {
-        assert!(parse_ref("ccgui-image:../../secret").is_none());
-        assert!(parse_ref("ccgui-image:abcd.png").is_none());
-        assert!(load_from(&scratch("traversal"), "ccgui-image:../../secret.png", true).is_err());
+        assert!(parse_ref("thock-image:../../secret").is_none());
+        assert!(parse_ref("thock-image:abcd.png").is_none());
+        assert!(load_from(&scratch("traversal"), "thock-image:../../secret.png", true).is_err());
     }
 
     #[test]
@@ -656,7 +656,7 @@ mod tests {
             !rendered.contains(&encoded),
             "raw base64 escaped: {rendered}"
         );
-        let reference = value[0]["content"][1]["ccguiImage"].as_str().unwrap();
+        let reference = value[0]["content"][1]["thockImage"].as_str().unwrap();
         let loaded = load(reference, true).unwrap();
         assert_eq!(
             base64::engine::general_purpose::STANDARD
@@ -679,7 +679,7 @@ mod tests {
         });
         externalize_value(&mut value);
         let text = value["stdout"].as_str().unwrap();
-        assert!(text.starts_with("before ccgui-image:"), "{text}");
+        assert!(text.starts_with("before thock-image:"), "{text}");
         assert!(text.ends_with(" after"), "{text}");
         assert!(!text.contains(&encoded));
     }

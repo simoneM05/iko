@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * another bot) reassembles it.
  */
 
-const NEW_KEY = "ccgui-next.selectedBotByThread:v1";
-const LEGACY_KEY = "ccgui-next.selectedAgentByThread:v1";
+const NEW_KEY = "thock.selectedBotByThread:v1";
+const LEGACY_KEY = "thock.selectedAgentByThread:v1";
 
 type Store = typeof import("./selected-bot");
 

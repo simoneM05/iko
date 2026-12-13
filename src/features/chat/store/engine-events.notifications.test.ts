@@ -193,7 +193,7 @@ describe("engine-events notifications", () => {
     const detail = "HTTP 500";
     handleEngineEvents([{
       runId: "r-1", sessionId: "s-1", engine: "opencode", seq: 2, kind: "error",
-      data: "CCGUI_OPENCODE_PERMISSION_REPLY_FAILED: " + detail,
+      data: "THOCK_OPENCODE_PERMISSION_REPLY_FAILED: " + detail,
     }], deps);
     const message = i18n.t("chat.opencodePermissionReplyFailed", { detail });
     expect(message).toContain(detail);
@@ -205,7 +205,7 @@ describe("engine-events notifications", () => {
     const { state, deps } = createDeps(false);
     const loginMessage = i18n.t("chat.qoderMcpLoginIncomplete");
     handleEngineEvents(
-      [{ runId: "r-1", sessionId: "s-1", engine: "qoder-cn", seq: 3, kind: "error", data: "CCGUI_QODER_MCP_LOGIN_INCOMPLETE" }],
+      [{ runId: "r-1", sessionId: "s-1", engine: "qoder-cn", seq: 3, kind: "error", data: "THOCK_QODER_MCP_LOGIN_INCOMPLETE" }],
       deps,
     );
     expect(state.bySession[KEY].error).toBe(loginMessage);
@@ -215,7 +215,7 @@ describe("engine-events notifications", () => {
     const modelMessage = i18n.t("chat.qoderModelIdUnsupported");
     const next = createDeps(false, "r-2");
     handleEngineEvents(
-      [{ runId: "r-2", sessionId: "s-1", engine: "qoder-cn", seq: 3, kind: "error", data: "CCGUI_QODER_MODEL_ID_UNSUPPORTED" }],
+      [{ runId: "r-2", sessionId: "s-1", engine: "qoder-cn", seq: 3, kind: "error", data: "THOCK_QODER_MODEL_ID_UNSUPPORTED" }],
       next.deps,
     );
     expect(next.state.bySession[KEY].error).toBe(modelMessage);

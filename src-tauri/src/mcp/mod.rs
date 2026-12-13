@@ -471,7 +471,7 @@ pub(crate) async fn mcp_set_enabled(
     )
 }
 
-/// 切换一个条目的启动方式（只写 ccgui 自己的设置，不碰 CLI 配置）。
+/// 切换一个条目的启动方式（只写 thock 自己的设置，不碰 CLI 配置）。
 #[tauri::command]
 pub(crate) async fn mcp_set_launch_mode(
     app: tauri::AppHandle,

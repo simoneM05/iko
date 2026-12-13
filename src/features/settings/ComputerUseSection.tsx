@@ -20,7 +20,7 @@ import { engineSupportsComputerUse } from "@/features/chat/computer-use";
  * which engines can receive it.
  *
  * There is deliberately no on/off switch here. A computer-use turn is opt-in
- * per send (`/ccgui-cua <task>` in the composer), never a global mode: the
+ * per send (`/thock-cua <task>` in the composer), never a global mode: the
  * driver pre-approves machine input, so it must not be reachable from an
  * ordinary message that the user did not mean as a machine command. This
  * page is the setup/status surface that command points at.

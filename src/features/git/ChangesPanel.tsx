@@ -45,7 +45,7 @@ function useVisibleGitValue<Value>(
   return value;
 }
 
-const VIEW_MODE_KEY = "ccgui-next.git.viewMode";
+const VIEW_MODE_KEY = "thock.git.viewMode";
 
 /** Persisted flat/tree preference. The read lives in the lazy initializer, so
  *  a disabled localStorage only costs one fallback on first mount. */

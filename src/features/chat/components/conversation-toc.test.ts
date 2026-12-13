@@ -5,10 +5,10 @@ import { conversationTurnSummary } from "./conversation-toc";
 describe("conversationTurnSummary", () => {
   it("strips known leading context, the query envelope and the appended bot block", () => {
     const text = [
-      "# AGENTS.md instructions for /work/ccgui",
+      "# AGENTS.md instructions for /work/thock",
       "",
       "<INSTRUCTIONS>Private instructions</INSTRUCTIONS>",
-      "<environment_context><cwd>/work/ccgui</cwd></environment_context>",
+      "<environment_context><cwd>/work/thock</cwd></environment_context>",
       "<skill>Tool instructions</skill>",
       "<image_files>private-image.png</image_files>",
       "<user_query>  看看这个 🙂\r\n\t继续  检查 </user_query>",
@@ -17,7 +17,7 @@ describe("conversationTurnSummary", () => {
   });
 
   it("removes runtime reminders and host prompt tails", () => {
-    const text = "<system-reminder>Hidden</system-reminder>Question?\r\n\r\n[CCGUI internal request-tail]\r\nMore hidden instructions";
+    const text = "<system-reminder>Hidden</system-reminder>Question?\r\n\r\n[THOCK internal request-tail]\r\nMore hidden instructions";
     expect(conversationTurnSummary(text)).toBe("Question?");
   });
 

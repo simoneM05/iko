@@ -324,7 +324,7 @@ pub async fn fork_session(
 | 4 | 生成新 id | `Uuid::new_v4()`（`Cargo.toml:41` 已有 `uuid`+`v4`）。**必须 UUIDv4**（实测 #8） |
 | 5 | Claude 中间分叉：写前缀文件 | `create_new(true)`，**不覆盖任何已有文件**；失败即 `remove_file` 清理 |
 | 6 | 登记 `sessions` 行 | **不可复用 `upsert_rows`**（私有 + 绑 `PreparedUpsert`/`Tier1` + `advance_markers` 会写全局 marker）。用 `scan_summary_file`（`extract.rs:50-72`）+ `stat_signature`（`mod.rs:101-114`）+ 一条与 `scanner.rs:525-537` 同形态的 INSERT…ON CONFLICT |
-| 7 | 复制 `accepted_internal_frames` | **必须**（否则分支会把 CCGUI 内部帧重新显示出来）。⚠️ **不要**用 `db.record_accepted_internal_frame_hash`——v7 实测该函数（`db.rs:382-412`）**没有任何上限逻辑**，只是 `INSERT OR IGNORE` + `DELETE FROM fts_state`；上限只活在 IPC 命令 `record_accepted_internal_frame`（`reader.rs:1209`）里，且它的 `Ok(false)` 含义是"标识已存在"（`changed == 0`）而非"超上限"。正确做法：一条 `INSERT OR IGNORE … SELECT … LIMIT`，上限取 `history::reader::{MAX_RECORDED_FRAMES_PER_SESSION, MAX_RECORDED_FRAMES_TOTAL}`（每会话 5 000 / 全局 100 000），并只删一次 `fts_state`。**超限时让分叉失败并回滚文件，而不是复制一个子集**——子集会静默重新显示源会话已隐藏的内部帧，那是假成功 |
+| 7 | 复制 `accepted_internal_frames` | **必须**（否则分支会把 THOCK 内部帧重新显示出来）。⚠️ **不要**用 `db.record_accepted_internal_frame_hash`——v7 实测该函数（`db.rs:382-412`）**没有任何上限逻辑**，只是 `INSERT OR IGNORE` + `DELETE FROM fts_state`；上限只活在 IPC 命令 `record_accepted_internal_frame`（`reader.rs:1209`）里，且它的 `Ok(false)` 含义是"标识已存在"（`changed == 0`）而非"超上限"。正确做法：一条 `INSERT OR IGNORE … SELECT … LIMIT`，上限取 `history::reader::{MAX_RECORDED_FRAMES_PER_SESSION, MAX_RECORDED_FRAMES_TOTAL}`（每会话 5 000 / 全局 100 000），并只删一次 `fts_state`。**超限时让分叉失败并回滚文件，而不是复制一个子集**——子集会静默重新显示源会话已隐藏的内部帧，那是假成功 |
 | 8 | 写 `accepted_frames_signature` | 该列是 `ALTER TABLE … NOT NULL DEFAULT ''`（`db.rs:1022-1032`）；**写 NULL 会失败**。用 `db::accepted_internal_frames_from(&tx, engine, target_session_id)` 取**同一事务内**复制后的集合再算签名 |
 | 9 | 复制会话记忆 | 复用 `db.remember_session_model`（`:223`）/`remember_session_effort`（`:245`）/`remember_session_provider`（`:267`），不手写 SQL。**`session_providers` 只影响计划审批**（唯一消费点 `codex_app.rs:1310` ← `run_plan_decision`:1928），普通对话由前端每次传 providerId |
 | 10 | 标题 | `custom_title` 写分支标题（`upsert_rows` **不碰** `pinned`/`custom_title`），`title` 列写**扫描推导**的标题。**命名规则（v8 用户定，推翻 v7 的"统一世系编号"）**：`<来源会话当前名> (fork #N)`——"当前名" = 源行 `custom_title` 非空则用它，否则用它推导的 `title`；`N = 1 + max{ k \| 存在名为「父当前名 (fork #k)」的会话 }`（**max+1，空号不复用**）。从分支再分叉**会堆叠**成 `数学 (fork #1) (fork #1)`，这是**有意**的：v7 的"反复剥掉后缀、整条世系共用一套编号"在真机上表现为"从 #2 分出来的却叫 #3"，看起来像兄弟而非子节点，血缘丢失。**判兄弟必须整串精确匹配**（前缀匹配会把孙节点算成兄弟而虚高编号）。旧函数 `fork_base_title` 已删除。后缀语言中立 → 由后端拼，不需要走 `src/i18n`。**长度上限（v8）**：整条标题最多 **80 字符**、后缀链最多 **5 段**——超出时丢**最旧**段并在根名后插 `…`；根名被预算截断时同样补 `…`（"凡截断必留痕"，与 `git.rs` 截 diff 插标记同一条约定）；编号 `N` 仍按**完整**父名计算 |
@@ -478,7 +478,7 @@ pub async fn fork_session(
 |---|---|---|---|
 | **Claude Code 2.1.252** | CLI 自己 | 转录本**内联**全部 `tool_result`（实测占转录本 31.5% 字节）；`--resume` 读全量 | 继承多少付多少。只有 `--autocompact <auto\|100k–1M>` 抑制**未来**增长 |
 | **Codex** | CLI / app-server 自己 | rollout 内联；`model_auto_compact_token_limit` 触发压缩；`wire_api="responses"` 时可用服务端保存会话状态（该开关由用户配置决定） | 同上 |
-| **本方案（CC GUI 分叉）** | 借用上面两个 CLI | 复制前缀，**内联全部** | **与原会话同一进度时同价** |
+| **本方案（Thock 分叉）** | 借用上面两个 CLI | 复制前缀，**内联全部** | **与原会话同一进度时同价** |
 
 **核心结论：能不能"把历史挡在请求之外"，取决于谁拥有模型循环。** 自己拼 prompt 的 agent 可以自由决定
 发多少；Claude Code / Codex 是**自成闭环的 CLI**，我们只能通过"往转录本里放什么"来影响它们。

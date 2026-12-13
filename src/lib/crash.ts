@@ -44,7 +44,7 @@ export interface CrashReport {
 }
 
 /** Same key index.html's boot watchdog reads. Keep in sync. */
-export const LAST_CRASH_STORAGE_KEY = "ccgui:last-crash";
+export const LAST_CRASH_STORAGE_KEY = "thock:last-crash";
 const MAX_KEPT = 20;
 /** De-dupe a burst of identical errors (e.g. one rejection loop). */
 const DEDUPE_WINDOW_MS = 2000;
@@ -247,7 +247,7 @@ export function useCrashReport(): CrashReport | null {
 /** Human-readable dump for the "copy details" action. */
 export function formatCrashReport(report: CrashReport): string {
   const lines = [
-    "CC GUI crash report",
+    "Thock crash report",
     `time:    ${report.time}`,
     `source:  ${report.source}`,
     `version: ${report.appVersion ?? "unknown"}`,

@@ -26,7 +26,7 @@ export const en: Messages = {
     renderPanelDetail: "Developer-level tool for local diagnostics only. Note: packaged (production) builds only show re-render highlights and counts, not per-render timings — use a development build (pnpm dev) for timings.",
   },
   crash: {
-    title: "CC GUI hit a problem",
+    title: "Thock hit a problem",
     description: "The interface crashed. The reason is below — copy it to report, or reload to recover.",
     reasonLabel: "Reason",
     details: "Technical details",
@@ -51,7 +51,7 @@ export const en: Messages = {
     refresh: "Refresh",
     copied: "Copied",
     confirmCloseApp:
-      "Quit CC GUI? All running sessions and terminals will be terminated.",
+      "Quit Thock? All running sessions and terminals will be terminated.",
   },
   chat: {
     processHistoryPages: "Process history pages",
@@ -521,12 +521,12 @@ export const en: Messages = {
     slashGroupApp: "Built-in",
     slashKindApp: "App",
     removeTag: "Remove {{name}}",
-    slashAppNew: "Start a new chat (ccgui built-in)",
-    slashAppClear: "Clear context and start a new chat (ccgui built-in)",
-    slashAppCompact: "Compact this session's context (ccgui built-in)",
+    slashAppNew: "Start a new chat (Thock built-in)",
+    slashAppClear: "Clear context and start a new chat (Thock built-in)",
+    slashAppCompact: "Compact this session's context (Thock built-in)",
     slashAppMcp: "Show this CLI's MCP servers",
     slashAppCua:
-      "Computer use: let the agent see the screen and drive apps (/ccgui-cua <task>)",
+      "Computer use: let the agent see the screen and drive apps (/thock-cua <task>)",
     cuaDesktopOnly:
       "Computer use can only be started on the desktop: remote access cannot capture or drive this computer's screen, keyboard and mouse.",
     cuaUnsupportedEngine:
@@ -643,7 +643,7 @@ export const en: Messages = {
     botAvatarColor: "Colour",
     botAvatarColorCustom: "Custom colour",
     botAvatarImageHint:
-      "Drop an image into this bot's folder (~/.ccgui-next/bots/<id>/) and type its file name.",
+      "Drop an image into this bot's folder (~/.thock/bots/<id>/) and type its file name.",
     botEyes: {
       neutral: "Neutral",
       happy: "Happy",
@@ -824,7 +824,7 @@ export const en: Messages = {
     promptScopeWorkspace: "Workspace",
     promptScopeGlobal: "Global",
     promptEmptyTitle: "No prompts yet",
-    promptEmptyDesc: "Create Markdown prompts in the workspace .ccgui/prompts or the global folder.",
+    promptEmptyDesc: "Create Markdown prompts in the workspace .thock/prompts or the global folder.",
     promptNoMatches: "No matching prompts",
     promptWorkspaceRequired: "Open a workspace to manage prompts",
     promptEdit: "Edit",
@@ -938,7 +938,7 @@ export const en: Messages = {
     petActivityWithSession: "{{session}}: {{status}}",
     proxy: "Network Proxy",
     proxyDesc:
-      "When enabled, CC GUI and the networked child processes it launches will prefer this proxy.",
+      "When enabled, Thock and the networked child processes it launches will prefer this proxy.",
     proxyEnabled: "Enable network proxy",
     proxyEnabledDesc:
       "Applies to networked child processes such as CLI engines and terminals.",
@@ -1042,9 +1042,9 @@ export const en: Messages = {
     douyinQrAlt: "Douyin QR code",
     douyinId: "Douyin ID: nengyongai",
     mcpServer: "MCP server",
-    mcpServerIntro: "Let other AI apps drive CC GUI over MCP: create a worktree from a PR, start sessions, follow up and read the results. The sessions show in the sidebar, where you can watch, continue or stop them.",
+    mcpServerIntro: "Let other AI apps drive Thock over MCP: create a worktree from a PR, start sessions, follow up and read the results. The sessions show in the sidebar, where you can watch, continue or stop them.",
     mcpServerEnable: "Turn on MCP server",
-    mcpServerEnableDesc: "Only on this computer (127.0.0.1:14300), while CC GUI is open",
+    mcpServerEnableDesc: "Only on this computer (127.0.0.1:14300), while Thock is open",
     mcpServerUrl: "Address",
     mcpServerCopyUrl: "Copy address",
     mcpServerToken: "Access token",
@@ -1066,7 +1066,7 @@ export const en: Messages = {
     mcpServerClients: "Connected apps",
     mcpServerNoClients: "No app has connected yet",
     mcpServerClientSeen: "Last connected: {{time}}",
-    mcpServerFootnote: "Sessions can only start in workspaces added to CC GUI, with the permission mode you chose in CC GUI.",
+    mcpServerFootnote: "Sessions can only start in workspaces added to Thock, with the permission mode you chose in Thock.",
     mcpServerPortInUse: "Port 14300 is in use. Quit the program using it and try again.",
     mcpServerLocalOnly: "The MCP server can only be set up on the desktop.",
     webAccess: "Remote access",
@@ -1074,17 +1074,17 @@ export const en: Messages = {
     webWan: "Internet",
     webWanRiskTitle: "Internet access: read this first",
     webWanRiskBody:
-      "Turning on internet access exposes this machine's CC GUI to the public internet through the relay. Any device that pairs and that you then approve can read and write your files, run terminal commands, and spend your API quota — the same reach you have sitting at this computer, not limited to a project directory.",
+      "Turning on internet access exposes this machine's Thock to the public internet through the relay. Any device that pairs and that you then approve can read and write your files, run terminal commands, and spend your API quota — the same reach you have sitting at this computer, not limited to a project directory.",
     webWanRiskPoints:
       "So: approve only your own devices, never forward the pairing key, disconnect the relay when you are done, and remove devices you no longer use from the list.",
     webWanRiskAccept: "I understand and accept the risk",
-    webAccessDesc: "Let devices on the same network use CC GUI in a browser",
+    webAccessDesc: "Let devices on the same network use Thock in a browser",
     webAccessStart: "Start web access",
     webAccessStop: "Stop",
     webAccessRunning: "Running",
     webAccessStopped: "Stopped",
     webAccessAutoStart: "Auto-start on launch",
-    webAccessAutoStartDesc: "Automatically start LAN web access when CC GUI launches",
+    webAccessAutoStartDesc: "Automatically start LAN web access when Thock launches",
     webAccessHostIp: "Host IP / Interface",
     webAccessHostIpDesc: "Select the host IP address used in the access URL (e.g., Tailscale or LAN adapter)",
     webAccessPort: "Service Port",
@@ -1136,7 +1136,7 @@ export const en: Messages = {
     webRelayStop: "Disconnect relay",
     webRelayUnattended: "Unattended mode",
     webRelayUnattendedHint:
-      "Unattended: reconnect the relay automatically when CC GUI restarts, and keep redialing while it is up; off means connecting by hand after every launch (this does not disconnect now).",
+      "Unattended: reconnect the relay automatically when Thock restarts, and keep redialing while it is up; off means connecting by hand after every launch (this does not disconnect now).",
     webRelayUrl: "Relay address",
     webRelayKey: "Relay key",
     webRelayKeyHint: "Must match RELAY_KEY set when the relay was deployed",
@@ -1223,10 +1223,10 @@ export const en: Messages = {
     computerUseUsage: "Usage",
     computerUseTrigger: "Start a computer-use turn",
     computerUseTriggerDesc:
-      "Send /ccgui-cua <task> in the composer, e.g. /ccgui-cua open Calculator and compute 1+1. It applies to that one send only and never stays on.",
+      "Send /thock-cua <task> in the composer, e.g. /thock-cua open Calculator and compute 1+1. It applies to that one send only and never stays on.",
     computerUseCursor: "Virtual pointer",
     computerUseCursorDesc:
-      "During a run a pointer follows every action so you can see where the agent acts. CC GUI draws it, keeps it visible for the whole run, and the model cannot turn it off.",
+      "During a run a pointer follows every action so you can see where the agent acts. Thock draws it, keeps it visible for the whole run, and the model cannot turn it off.",
     computerUseEngines: "Engine support",
     computerUseEnginesDesc:
       "Computer use needs an engine that accepts the driver at launch. Engines without it are refused on send instead of being quietly treated as an ordinary chat.",
@@ -1386,7 +1386,7 @@ export const en: Messages = {
       "Authenticate with Tencent Cloud / WeCom / WeChat account (/login)",
     codebuddyAccountCliOwned: "Login state is managed by the CodeBuddy CLI",
     codebuddyAccountCliOwnedDesc:
-      "CC GUI does not read the OS credential store, so it shows no login state; if you already ran /login in a terminal, you can chat right away",
+      "Thock does not read the OS credential store, so it shows no login state; if you already ran /login in a terminal, you can chat right away",
     codebuddyAccountLogin: "Terminal Login",
     codebuddyLoginNoWorkspace:
       "Open a project first: the login runs in a workspace terminal",
@@ -1552,7 +1552,7 @@ export const en: Messages = {
     externalEditorOpening: "Opening…",
     externalEditorOpened: "Requested the external editor to open the file. After saving, choose Refresh rendering in the session context menu. Keep the session stopped while editing.",
     externalEditorFailed: "Could not open the default text editor: {{error}}",
-    externalEditorDesktopOnly: "Open the local session file on the computer running CC GUI. The browser cannot launch your local text editor.",
+    externalEditorDesktopOnly: "Open the local session file on the computer running Thock. The browser cannot launch your local text editor.",
     externalEditorRemote: "This session file is remote. Open it with an editor in its remote environment.",
     externalEditorStructured: "This session uses compressed or database storage. Use external software that supports its format; opening it directly in a text editor could corrupt the original file.",
     unsavedChanges: "Unsaved",
@@ -1796,8 +1796,8 @@ export const en: Messages = {
   },
   plugins: {
     credentialConsent: {
-      message: "Allow CC GUI to read your local CLI logins to look up subscription limits?",
-      detail: "An enabled plugin asked for subscription limits. CC GUI reads only the logins below, on this machine, and sends each one only to the official API listed with it; the plugin never sees them, and they are never modified or refreshed. If you decline, you will not be asked again until restart; you can allow or revoke this any time on the plugin's detail page.",
+      message: "Allow Thock to read your local CLI logins to look up subscription limits?",
+      detail: "An enabled plugin asked for subscription limits. Thock reads only the logins below, on this machine, and sends each one only to the official API listed with it; the plugin never sees them, and they are never modified or refreshed. If you decline, you will not be asked again until restart; you can allow or revoke this any time on the plugin's detail page.",
       keychain: "macOS Keychain item \"{{location}}\"",
       sentTo: "sent only to {{host}}",
       allow: "Allow Reading",

@@ -41,7 +41,7 @@ fn copy_first_lines(bytes: &str, keep: usize) -> String {
 /// 把前 `keep` 行写成一份真实的分支文件，再按普通解析读回来——分支里
 /// 究竟有哪几条消息，只有这么看才算数（切点是个行数，不是消息条数）。
 fn parse_first_lines(bytes: &str, keep: usize) -> Vec<crate::history::Message> {
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-copy-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-copy-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("branch.jsonl");
     let body = copy_first_lines(bytes, keep);
@@ -91,7 +91,7 @@ fn claude_fork_cut_keeps_exactly_the_anchored_turn() {
         claude_assistant_line(session_id, "好", "2026-10-22T11:00:11.000Z"),
     ];
     let bytes = lines.join("\n") + "\n";
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{session_id}.jsonl"));
     std::fs::write(&path, &bytes).unwrap();
@@ -255,7 +255,7 @@ fn claude_fork_cut_keeps_the_whole_file_at_the_last_turn() {
         ),
     ];
     let bytes = lines.join("\n") + "\n";
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{session_id}.jsonl"));
     std::fs::write(&path, &bytes).unwrap();
@@ -380,7 +380,7 @@ fn codex_anchoring_the_second_user_message_of_a_turn_still_cuts_that_turn() {
         r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"第二轮提问"}]}}"#, // 6
         r#"{"type":"event_msg","payload":{"type":"task_complete"}}"#, // 7 轮2结束
     ];
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("rollout-src.jsonl");
     std::fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -425,7 +425,7 @@ fn codex_cut_lands_between_complete_turns() {
         r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"第二轮提问"}]}}"#, // 7
         r#"{"type":"event_msg","payload":{"type":"task_complete"}}"#, // 8 轮2结束
     ];
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("rollout-src.jsonl");
     std::fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -558,7 +558,7 @@ fn fork_numbers_do_not_count_grandchildren_as_siblings() {
     // 改成前缀判据（`name.starts_with("A (fork #")`）后，下面的孙分支
     // `A (fork #1) (fork #1)` 会被数成 `A` 的同级，于是 `A` 的新分支拿到
     // `A (fork #3)`——而正确答案是 #2。
-    let (dir, db) = naming_db("ccgui-fork-name-trap");
+    let (dir, db) = naming_db("thock-fork-name-trap");
     let custom = |db: &crate::db::Db, id: &str, name: &str| {
         insert_named_session(db, "claude", id, Some(name), "转录本推导标题");
     };
@@ -590,7 +590,7 @@ fn forking_a_branch_appends_and_keeps_the_lineage() {
     // 命名规则的核心行为：从源会话的**当前名**追加，不剥任何后缀，所以世系在名字
     // 里可见——`A (fork #1) (fork #1)`。剥掉结尾的 `(fork #N)` 会得到
     // `A (fork #2)`，世系看不见。
-    let (dir, db) = naming_db("ccgui-fork-name-lineage");
+    let (dir, db) = naming_db("thock-fork-name-lineage");
     insert_named_session(&db, "claude", "00000000-0000-4000-8000-000000000001", None, "A");
     let name = |db: &crate::db::Db, id: &str| -> String {
         db.0.lock()
@@ -641,7 +641,7 @@ fn forking_a_branch_appends_and_keeps_the_lineage() {
 fn fork_numbers_use_max_plus_one_and_never_reuse_a_gap() {
     // 同级 {#1, #3}：下一个必须是 **#4**，缺掉的 #2 不复用（产品定的规则：
     // 用户记住的编号不能被悄悄回收）。取最小空闲编号会给出 #2，是错的。
-    let (dir, db) = naming_db("ccgui-fork-name-gap");
+    let (dir, db) = naming_db("thock-fork-name-gap");
     insert_named_session(&db, "claude", "00000000-0000-4000-8000-000000000001", None, "A");
     insert_named_session(
         &db,
@@ -702,7 +702,7 @@ fn fork_title_still_skips_a_name_taken_by_a_transcript_derived_title() {
     // `max+1` 起步之后仍保留一次查重：某个会话的**推导标题**恰好等于我们要发的
     // 名字时，两个会话同名、侧栏分不清谁是谁，所以跳过它。这不是"最小空闲编号"
     // 的回归——起点永远是同级最大值 + 1。
-    let (dir, db) = naming_db("ccgui-fork-name-collision");
+    let (dir, db) = naming_db("thock-fork-name-collision");
     insert_named_session(&db, "claude", "00000000-0000-4000-8000-000000000001", None, "A");
     insert_named_session(
         &db,
@@ -725,7 +725,7 @@ fn fork_title_still_skips_a_name_taken_by_a_transcript_derived_title() {
 fn deep_fork_nesting_elides_to_five_segments_behind_an_ellipsis() {
     // 深度嵌套：没有上限时一路分叉下去名字会无限长。上限是后缀链最多 5 段
     // + 整串最多 80 字符，更早的段用 `…` 表示省略。
-    let (dir, db) = naming_db("ccgui-fork-name-depth");
+    let (dir, db) = naming_db("thock-fork-name-depth");
     let mut parent = "A".to_string();
     let mut produced = Vec::new();
     for level in 0..7 {
@@ -780,7 +780,7 @@ fn deep_fork_nesting_elides_to_five_segments_behind_an_ellipsis() {
 fn a_long_fork_title_truncates_the_root_and_keeps_the_suffix_chain() {
     // 字符预算：整串超过 80 时**只能**截根名——后缀链在段数上限下最多 5 段，
     // 永远放得下；`…` 与后缀链是固定尾部，不能被截掉。
-    let (dir, db) = naming_db("ccgui-fork-name-budget");
+    let (dir, db) = naming_db("thock-fork-name-budget");
     // 100 个汉字 = 300 字节：按字节截会 panic 或切出半个字，按字符截才对。
     let root = "题".repeat(100);
     let parent = format!("{root} (fork #2) (fork #3) (fork #4) (fork #5) (fork #6)");
@@ -833,7 +833,7 @@ fn a_root_cut_by_the_budget_ends_with_a_visible_ellipsis() {
     // 约定）：`history::truncate_chars` 只做 `chars().take(max)`，不留任何提示，
     // 所以补 `…` 是这里的事——并且要从预算里**真的扣掉那 1 个字符**：只补不扣会
     // 超预算，只扣不补会让整串短 1 个字符（80 的预算只用到 79）。
-    let (dir, db) = naming_db("ccgui-fork-name-root-marker");
+    let (dir, db) = naming_db("thock-fork-name-root-marker");
 
     // 根名正好吃满预算（80 - ` (fork #1)` 的 10 个字符 = 70）：没被截，就不该
     // 凭空多出一个 `…`。
@@ -920,7 +920,7 @@ fn forking_a_budget_truncated_branch_never_reuses_the_parent_title() {
 
     // 真实路径：第一层分叉的结果会立刻登记进表（写 `custom_title`），第二层分叉
     // 因此看得见它。两者必须不同名。
-    let (dir, db) = naming_db("ccgui-fork-truncated-branch-chain");
+    let (dir, db) = naming_db("thock-fork-truncated-branch-chain");
     for (n, root_len) in [70usize, 71].into_iter().enumerate() {
         let root = "题".repeat(root_len);
         let a = next_fork_title(&db, "claude", &root).unwrap();
@@ -943,7 +943,7 @@ fn collapsed_fork_titles_still_get_a_free_number() {
     // 上限会把**不同**的父名压成同一个串（根名撞到同一个前缀，或后缀链被省略成
     // 同样的 5 段）。那时 `taken_titles` 的查重必须把编号顶开，否则两个会话同名、
     // 侧栏里分不清谁是谁。
-    let (dir, db) = naming_db("ccgui-fork-name-collapse");
+    let (dir, db) = naming_db("thock-fork-name-collapse");
 
     // (1) 根名被截断后撞车：两个父名只在第 101 个字上不同，截到预算（根名 69 个
     // 字符 + `…`）之后完全一样。截断自己会留下 `…`，所以"被占住的那个候选"也是
@@ -1004,7 +1004,7 @@ fn collapsed_fork_titles_still_get_a_free_number() {
 fn fork_sibling_numbering_uses_the_stored_ellipsis_bearing_parent() {
     // 省略标记是**存下来的父名的一部分**：同级判据必须拿完整父名去比（含 `…`），
     // 不能先"洗干净"——同一个东西两套判据必然分家。
-    let (dir, db) = naming_db("ccgui-fork-name-ellipsis");
+    let (dir, db) = naming_db("thock-fork-name-ellipsis");
     insert_named_session(
         &db,
         "claude",
@@ -1103,7 +1103,7 @@ fn registration_writes_the_numbered_branch_title() {
     // 端到端跑一遍"点击即落盘"的注册链路（真 Db + 真转录本文件），断言
     // `custom_title` 真的被写成 `<源会话当前名> (fork #N)`——这一列是分支编号的
     // 唯一来源，标题没写进去，侧栏就看不出这是分支。
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-title-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-title-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let db = crate::db::Db::open_at(&dir.join("app.db")).unwrap();
 
@@ -1232,7 +1232,7 @@ fn codex_cut_never_lands_inside_a_turn() {
         r#"{"type":"event_msg","payload":{"type":"task_started"}}"#,
         r#"{"type":"response_item","payload":{"type":"message"}}"#,
     ];
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("rollout-src.jsonl");
     std::fs::write(&path, lines.join("\n") + "\n").unwrap();
@@ -1287,7 +1287,7 @@ fn fork_source_fixture(
     workspace_path: &str,
     body: &str,
 ) -> (PathBuf, crate::db::Db, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let db = crate::db::Db::open_at(&dir.join("app.db")).unwrap();
     let source_path = dir.join(format!("{source_id}.jsonl"));
@@ -1773,7 +1773,7 @@ fn read_json_lines(path: &Path) -> Vec<serde_json::Value> {
 /// 父会话 `session_meta`（较早版本原生分叉的产物）描述的是父会话，原样保留。
 #[test]
 fn codex_branch_identity_matches_the_native_fork_shape() {
-    let root = std::env::temp_dir().join(format!("ccgui-codex-id-{}", uuid::Uuid::new_v4()));
+    let root = std::env::temp_dir().join(format!("thock-codex-id-{}", uuid::Uuid::new_v4()));
     let src_id = "01a191b1-7741-71b1-b55b-74b820b5210f";
     let meta = serde_json::json!({"type": "session_meta", "payload": {
         "id": src_id, "session_id": src_id, "cwd": "/w", "history_mode": "paginated"}});
@@ -1806,7 +1806,7 @@ fn codex_branch_identity_matches_the_native_fork_shape() {
 /// 旧格式也不能凭空补一个出来。
 #[test]
 fn codex_branch_keeps_an_existing_lineage() {
-    let root = std::env::temp_dir().join(format!("ccgui-codex-lineage-{}", uuid::Uuid::new_v4()));
+    let root = std::env::temp_dir().join(format!("thock-codex-lineage-{}", uuid::Uuid::new_v4()));
     let src_id = "01a19503-a5fe-7ca0-86cc-ce6a35a6b6a9";
     let base = serde_json::json!({"thread_id": "grand", "end_ordinal_exclusive": 36});
     let meta = serde_json::json!({"type": "session_meta", "payload": {
@@ -1828,7 +1828,7 @@ fn codex_branch_keeps_an_existing_lineage() {
 #[test]
 fn codex_branch_fills_a_null_or_empty_lineage() {
     for empty in [serde_json::Value::Null, serde_json::json!(""), serde_json::json!("  ")] {
-        let root = std::env::temp_dir().join(format!("ccgui-codex-null-{}", uuid::Uuid::new_v4()));
+        let root = std::env::temp_dir().join(format!("thock-codex-null-{}", uuid::Uuid::new_v4()));
         let src_id = "01a191b1-7741-71b1-b55b-74b820b5210f";
         let meta = serde_json::json!({"type": "session_meta", "payload": {
             "id": src_id, "forked_from_id": empty.clone(), "cwd": "/w"}});
@@ -1850,7 +1850,7 @@ fn codex_branch_fills_a_null_or_empty_lineage() {
 /// （"session … is archived"，0.164 实测）。
 #[test]
 fn codex_branch_of_an_archived_session_lands_in_active_sessions() {
-    let root = std::env::temp_dir().join(format!("ccgui-codex-arch-{}", uuid::Uuid::new_v4()));
+    let root = std::env::temp_dir().join(format!("thock-codex-arch-{}", uuid::Uuid::new_v4()));
     let src_id = "01a191b1-7741-71b1-b55b-74b820b5210f";
     let meta = serde_json::json!({"type": "session_meta", "payload": {"id": src_id, "cwd": "/w"}});
     let source = write_codex_rollout(
@@ -1911,7 +1911,7 @@ fn codex_branch_path_uses_local_time_and_falls_back_to_the_source_dir() {
 /// 由 `fork_session_blocking` 在进程内逐个执行。
 #[test]
 fn concurrent_forks_of_one_source_get_distinct_numbers() {
-    let dir = std::env::temp_dir().join(format!("ccgui-fork-race-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("thock-fork-race-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let db = std::sync::Arc::new(crate::db::Db::open_at(&dir.join("app.db")).unwrap());
     let src_id = "11111111-1111-4111-8111-111111111111";

@@ -59,7 +59,7 @@ pub struct Message {
     pub duration_ms: Option<i64>,
     /// Image attachments on user messages: data URLs (claude/pi/omp/opencode)
     /// or absolute paths (kimi/agy) as parsed. Pages swap data URLs for a
-    /// `ccgui-image:<sha>.<ext>` store reference or `ccgui-image:unavailable`
+    /// `thock-image:<sha>.<ext>` store reference or `thock-image:unavailable`
     /// (`history::reader`), resolved by `load_session_image`, so a page never
     /// carries pixel bytes inline. Empty for every other row.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -520,7 +520,7 @@ mod tests {
     #[test]
     fn title_strips_image_path_placeholder() {
         assert_eq!(
-            stripped("[Image #1: /var/folders/qj/T/cc-gui-images/abc-pasted-image-1787459160234.png] 这个报错"),
+            stripped("[Image #1: /var/folders/qj/T/thock-images/abc-pasted-image-1787459160234.png] 这个报错"),
             "这个报错"
         );
     }

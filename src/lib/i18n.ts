@@ -7,7 +7,7 @@ import { ko } from "@/i18n/ko";
 const stored = (() => {
   try {
     return typeof window !== "undefined" && window.localStorage
-      ? window.localStorage.getItem("ccgui-next.language")
+      ? window.localStorage.getItem("thock.language")
       : null;
   } catch {
     return null;

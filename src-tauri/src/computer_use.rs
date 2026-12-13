@@ -2,7 +2,7 @@
 //! half.
 //!
 //! The screenshot/input driver and its stdio MCP server are a separate
-//! binary, `ccgui-computer-use` (src/bin/ccgui-computer-use), installed next
+//! binary, `thock-computer-use` (src/bin/thock-computer-use), installed next
 //! to this executable. Engine CLIs spawn it only for a send the user started
 //! with computer use, so this always-running process never links screen
 //! capture or input injection. What stays here:
@@ -152,7 +152,7 @@ pub fn disarm_esc(app: &tauri::AppHandle) {
 /// The machinery is generic on purpose: computer use and the per-bot memory
 /// tool both ride it, and a run may inject both (one file, two entries, two
 /// journal refs). omp 的本机驱动在 WSL 远端跑不了，调用方负责拒绝。
-pub const MCP_SERVER_NAME: &str = "ccgui-computer";
+pub const MCP_SERVER_NAME: &str = "thock-computer";
 const MCP_SCHEMA_URL: &str = "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json";
 
 /// One app-served MCP entry to merge into the workspace file. `command` is
@@ -166,10 +166,10 @@ pub struct McpServerSpec {
     pub env: Vec<(String, String)>,
 }
 
-/// File stem of the driver binary (src/bin/ccgui-computer-use). Cargo builds
+/// File stem of the driver binary (src/bin/thock-computer-use). Cargo builds
 /// it next to the main executable and the Tauri bundler installs every bin
 /// target of this package side by side, so it is always a sibling.
-pub const HELPER_BIN: &str = "ccgui-computer-use";
+pub const HELPER_BIN: &str = "thock-computer-use";
 
 /// Pre-split argv flag that ran the driver inside the main executable. Kept
 /// only as a forwarding shim (see `forward_to_helper`).
@@ -195,7 +195,7 @@ pub fn helper_path() -> Result<PathBuf, String> {
     #[cfg(not(test))]
     if !path.is_file() {
         return Err(format!(
-            "computer use driver not found at {} — reinstall CC GUI to restore it",
+            "computer use driver not found at {} — reinstall Thock to restore it",
             path.display()
         ));
     }
@@ -211,8 +211,8 @@ pub fn computer_use_spec() -> Result<McpServerSpec, String> {
         crate::cu_overlay::control_base(),
         crate::cu_overlay::control_token(),
     ) {
-        env.push(("CCGUI_CU_CONTROL".to_string(), base));
-        env.push(("CCGUI_CU_TOKEN".to_string(), token));
+        env.push(("THOCK_CU_CONTROL".to_string(), base));
+        env.push(("THOCK_CU_TOKEN".to_string(), token));
     }
     Ok(McpServerSpec {
         name: MCP_SERVER_NAME.to_string(),
@@ -418,7 +418,7 @@ pub fn inject_workspace_mcp(
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("create {}: {e}", parent.display()))?;
         }
-        let tmp = path.with_extension("json.ccgui-tmp");
+        let tmp = path.with_extension("json.thock-tmp");
         let json = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
         std::fs::write(&tmp, json).map_err(|e| format!("write {}: {e}", tmp.display()))?;
         std::fs::rename(&tmp, &path).map_err(|e| format!("replace {}: {e}", path.display()))?;
@@ -509,7 +509,7 @@ fn remove_server_entry(path: &Path, servers_to_remove: &[String], delete_when_em
         return;
     }
     if let Ok(json) = serde_json::to_string_pretty(&doc) {
-        let tmp = path.with_extension("json.ccgui-tmp");
+        let tmp = path.with_extension("json.thock-tmp");
         if std::fs::write(&tmp, json).is_ok() {
             let _ = std::fs::rename(&tmp, path);
         }
@@ -568,11 +568,11 @@ mod tests {
 
     #[test]
     fn helper_resolves_next_to_any_executable() {
-        let exe = Path::new("/opt/CC GUI/ccgui-next");
+        let exe = Path::new("/opt/Thock/thock");
         assert_eq!(
             helper_sibling_of(exe),
             Some(PathBuf::from(format!(
-                "/opt/CC GUI/{HELPER_BIN}{}",
+                "/opt/Thock/{HELPER_BIN}{}",
                 std::env::consts::EXE_SUFFIX
             )))
         );
@@ -629,7 +629,7 @@ mod tests {
     // ---- omp MCP injection ----
 
     fn steer_home(tag: &str) -> PathBuf {
-        let home = std::env::temp_dir().join(format!("ccgui-cu-home-{tag}-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("thock-cu-home-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         std::fs::create_dir_all(&home).unwrap();
         std::env::set_var("HOME", &home);
@@ -637,7 +637,7 @@ mod tests {
     }
 
     fn temp_workspace(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccgui-cu-ws-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("thock-cu-ws-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -654,7 +654,7 @@ mod tests {
     fn test_spec() -> McpServerSpec {
         McpServerSpec {
             name: MCP_SERVER_NAME.to_string(),
-            command: "/tmp/ccgui-computer-use".to_string(),
+            command: "/tmp/thock-computer-use".to_string(),
             args: Vec::new(),
             env: Vec::new(),
         }
@@ -663,7 +663,7 @@ mod tests {
     fn memory_spec() -> McpServerSpec {
         McpServerSpec {
             name: crate::memory::mcp::SERVER_NAME.to_string(),
-            command: "/tmp/ccgui-test".to_string(),
+            command: "/tmp/thock-test".to_string(),
             args: vec!["--memory-mcp".to_string()],
             env: Vec::new(),
         }
@@ -680,7 +680,7 @@ mod tests {
         let doc = mcp_json(&ws);
         let server = &doc["mcpServers"][MCP_SERVER_NAME];
         assert_eq!(server["type"], "stdio");
-        assert_eq!(server["command"], "/tmp/ccgui-computer-use");
+        assert_eq!(server["command"], "/tmp/thock-computer-use");
         assert_eq!(server["args"], serde_json::json!([]));
         restore.restore();
         assert!(!ws.join(".omp").join("mcp.json").exists());
@@ -716,7 +716,7 @@ mod tests {
         steer_home("win");
         let ws = temp_workspace("win");
         std::fs::create_dir_all(ws.join(".omp")).unwrap();
-        let original = r#"{"mcpServers":{"ccgui-computer":{"type":"stdio","command":"mine"}}}"#;
+        let original = r#"{"mcpServers":{"thock-computer":{"type":"stdio","command":"mine"}}}"#;
         std::fs::write(ws.join(".omp").join("mcp.json"), original).unwrap();
         assert!(inject_workspace_mcp(&ws, &[test_spec()]).unwrap().is_none());
         assert_eq!(

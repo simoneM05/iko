@@ -39,7 +39,7 @@ struct TestHome {
 
 impl TestHome {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("ccgui-mcp-ipc-{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("thock-mcp-ipc-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&path).unwrap();
         let mut home = Self {
             path,
@@ -101,7 +101,7 @@ fn desktop(home: &Path, workspaces: &[&Path]) -> tauri::App<MockRuntime> {
 }
 
 fn check_codex_cli(home: &Path, present: bool) {
-    let Some(binary) = std::env::var_os("CCGUI_TEST_CODEX_BIN") else {
+    let Some(binary) = std::env::var_os("THOCK_TEST_CODEX_BIN") else {
         return;
     };
     let output = std::process::Command::new(binary)

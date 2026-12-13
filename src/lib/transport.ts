@@ -9,7 +9,7 @@ import { listen as tauriListen, type UnlistenFn } from "@tauri-apps/api/event";
 export const isWeb =
   typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window);
 
-const WEB_TOKEN_STORAGE_KEY = "ccgui-next.webToken";
+const WEB_TOKEN_STORAGE_KEY = "thock.webToken";
 
 /**
  * Token issued by the desktop on web-access start. It arrives in the URL

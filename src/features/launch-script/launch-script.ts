@@ -4,7 +4,7 @@ import { readStoredJson, writeStored } from "@/lib/storage";
 /**
  * Per-workspace startup scripts ("启动脚本"). The legacy app stored these in
  * backend workspace settings; this rewrite has no per-workspace backend
- * settings, so persistence follows the localStorage `ccgui-next.*`
+ * settings, so persistence follows the localStorage `thock.*`
  * convention used by the open-app header cluster.
  */
 
@@ -15,7 +15,7 @@ export interface LaunchScriptEntry {
   script: string;
 }
 
-const keyFor = (workspacePath: string) => `ccgui-next.launchScripts.${workspacePath}`;
+const keyFor = (workspacePath: string) => `thock.launchScripts.${workspacePath}`;
 
 function normalize(value: unknown): LaunchScriptEntry | null {
   if (!value || typeof value !== "object") return null;

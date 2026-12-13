@@ -11,11 +11,11 @@
 //! `cargo test --test ask_live -- --ignored --nocapture --test-threads=1`
 #![cfg(unix)]
 
-use ccgui_next_lib::config::ConfigStore;
-use ccgui_next_lib::db::Db;
-use ccgui_next_lib::engine::{self, ProcessRegistry};
-use ccgui_next_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
-use ccgui_next_lib::AppState;
+use thock_lib::config::ConfigStore;
+use thock_lib::db::Db;
+use thock_lib::engine::{self, ProcessRegistry};
+use thock_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
+use thock_lib::AppState;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -42,7 +42,7 @@ const BLUE_PNG: &[u8] = &[
 ];
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ccgui-ask-live-{}-{}", tag, std::process::id()));
+    let dir = std::env::temp_dir().join(format!("thock-ask-live-{}-{}", tag, std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -59,25 +59,25 @@ fn build_app(
         sink: EventSink::new(Arc::new(app.handle().clone())),
         terminal_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
-            ccgui_next_lib::terminal::TERMINAL_OUTPUT_EVENT,
+            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
         ),
         mission_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
-            ccgui_next_lib::event_sink::MISSION_AGENT_EVENT_NAME,
+            thock_lib::event_sink::MISSION_AGENT_EVENT_NAME,
         ),
-        terminals: ccgui_next_lib::terminal::TerminalRegistry::default(),
+        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: ccgui_next_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        web: ccgui_next_lib::web::WebAccessState::default(),
-        relay: ccgui_next_lib::relay::RelayState::default(),
-        dsh_host: Arc::new(ccgui_next_lib::dsh_host::DshHostState::default()),
+        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
+        web: thock_lib::web::WebAccessState::default(),
+        relay: thock_lib::relay::RelayState::default(),
+        dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: Arc::new(
-            ccgui_next_lib::engine::opencode_server::OpencodeServerState::default(),
+            thock_lib::engine::opencode_server::OpencodeServerState::default(),
         ),
         omp_daemon: Arc::new(
-            ccgui_next_lib::engine::omp_daemon::OmpDaemonState::default(),
+            thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: ccgui_next_lib::git_worktree::CreationRegistry::default(),
+        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());
@@ -617,7 +617,7 @@ async fn kimi_invalid_model_exposes_the_setup_error() {
         Vec::new(),
         None,
         None,
-        Some("ccgui-nonexistent-model".into()),
+        Some("thock-nonexistent-model".into()),
         None,
         Some("auto".into()),
         Some("__local_settings_json__".into()),
@@ -637,7 +637,7 @@ async fn kimi_invalid_model_exposes_the_setup_error() {
     let error = first_kind(&seen, "error").unwrap();
     let message = error["data"].as_str().unwrap();
     assert!(message.contains("session/set_config_option"), "{message}");
-    assert!(message.contains("ccgui-nonexistent-model"), "{message}");
+    assert!(message.contains("thock-nonexistent-model"), "{message}");
     assert_drained("kimi", &app, "invalid model");
 }
 

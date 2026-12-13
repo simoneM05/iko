@@ -182,11 +182,11 @@ function startErrorText(message: string, t: TFunction): string {
   return message.includes("port_in_use") ? t("settings.mcpServerPortInUse") : message;
 }
 
-/** The mcpServers entry other apps paste; the key `ccgui` is what Nengyong
- *  Bot's connector directory matches its CC GUI entry by. */
+/** The mcpServers entry other apps paste; the key `thock` is what Nengyong
+ *  Bot's connector directory matches its Thock entry by. */
 export function mcpServerConfig(info: Pick<McpServerInfo, "url" | "token">): string {
   const entry = { type: "http", url: info.url, headers: { Authorization: `Bearer ${info.token}` } };
-  return JSON.stringify({ mcpServers: { ccgui: entry } }, null, 2);
+  return JSON.stringify({ mcpServers: { thock: entry } }, null, 2);
 }
 
 function CopyConfigButton({ info }: { info: McpServerInfo }) {

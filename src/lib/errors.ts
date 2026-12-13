@@ -25,21 +25,21 @@ function gitErrorText(text: string): string | null {
 export function errorText(err: unknown): string {
   const text = typeof err === "string" ? err : err instanceof Error ? err.message : null;
   if (text !== null) {
-    if (text === "CCGUI_SESSION_NOT_FOUND") {
+    if (text === "THOCK_SESSION_NOT_FOUND") {
       return i18n.t("chat.renameSessionMissing") || text;
     }
-    if (text.startsWith("CCGUI_SESSION_NATIVE_BUSY:")) {
+    if (text.startsWith("THOCK_SESSION_NATIVE_BUSY:")) {
       return i18n.t("chat.nativeSessionBusy") || text;
     }
-    if (text.startsWith("CCGUI_SESSION_NATIVE_UPDATE_FAILED:")) {
-      return `${i18n.t("chat.nativeSessionUpdateFailed")} (${text.slice("CCGUI_SESSION_NATIVE_UPDATE_FAILED:".length).trim()})`;
+    if (text.startsWith("THOCK_SESSION_NATIVE_UPDATE_FAILED:")) {
+      return `${i18n.t("chat.nativeSessionUpdateFailed")} (${text.slice("THOCK_SESSION_NATIVE_UPDATE_FAILED:".length).trim()})`;
     }
-    if (text.startsWith("CCGUI_SESSION_TITLE_INDEX_FAILED:")) {
-      return `${i18n.t("chat.nativeTitleIndexFailed")} (${text.slice("CCGUI_SESSION_TITLE_INDEX_FAILED:".length).trim()})`;
+    if (text.startsWith("THOCK_SESSION_TITLE_INDEX_FAILED:")) {
+      return `${i18n.t("chat.nativeTitleIndexFailed")} (${text.slice("THOCK_SESSION_TITLE_INDEX_FAILED:".length).trim()})`;
     }
     const git = gitErrorText(text);
     if (git !== null) return git;
-    const prefix = "CCGUI_PROVIDER_MIGRATION_CONFLICT:";
+    const prefix = "THOCK_PROVIDER_MIGRATION_CONFLICT:";
     if (text.startsWith(prefix)) {
       try {
         const detail = JSON.parse(text.slice(prefix.length));

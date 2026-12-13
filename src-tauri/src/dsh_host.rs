@@ -10,7 +10,7 @@
 //! Credential chain: the spawned host prints a one-time launch token
 //! (`dsh web: http://…/?token=…`) on its output; we capture it, exchange it
 //! via `GET /?token=…` (303 + set-cookie, no redirects), and persist the
-//! cookie per-origin in `~/.ccgui-next/dsh-host-credentials.json`. The cookie
+//! cookie per-origin in `~/.thock/dsh-host-credentials.json`. The cookie
 //! rides only on requests to the origin of the child this run spawned
 //! ([`TRUSTED_ORIGIN`]); anything else answering on the port never sees it.
 //!
@@ -18,7 +18,7 @@
 //! [`DshHostState`], restarted and killed (app exit / dsh_host_stop). A host
 //! answering describe without our credentials is adopted as-is; anything else
 //! on the port — a 401, a different HTTP service — is reported as "port
-//! occupied" and left running. CC GUI never looks up and kills whatever
+//! occupied" and left running. Thock never looks up and kills whatever
 //! listens on a port: v1.2.0 did (`netstat` + `taskkill /T /F`, `lsof` +
 //! `kill -KILL`) on every launch and took down other apps' services on 3080.
 
@@ -55,7 +55,7 @@ const SPAWN_READY_TIMEOUT: Duration = Duration::from_secs(20);
 /// Bytes of spawned-host stdout+stderr kept for error reporting.
 const RING_CAP: usize = 8192;
 /// Per-process stdout+stderr log files of spawned hosts, under the app home:
-/// `~/.ccgui-next/dsh-host-logs/dsh-host-<epoch>.log`. The in-memory ring above
+/// `~/.thock/dsh-host-logs/dsh-host-<epoch>.log`. The in-memory ring above
 /// dies with the process, and a host that is killed mid-turn (app exit tears
 /// down its kill-on-close job, `dsh_host_stop`, or an outside kill) leaves no
 /// other trace of why a turn was cut — which is exactly the case this file
@@ -657,11 +657,11 @@ fn ensure_action(probe: &ProbeOutcome, ours: bool) -> EnsureAction {
 
 fn occupied_message(port: u16, detail: &str) -> String {
     format!(
-        "端口 {port} 已被其他程序占用（{detail}）。CC GUI 只会结束自己启动的 dsh web，不会关闭其他程序；请先关闭占用该端口的程序，或在设置里改用其他端口。"
+        "端口 {port} 已被其他程序占用（{detail}）。Thock 只会结束自己启动的 dsh web，不会关闭其他程序；请先关闭占用该端口的程序，或在设置里改用其他端口。"
     )
 }
 
-/// Autostart only when the user can actually be running DSH from CC GUI:
+/// Autostart only when the user can actually be running DSH from Thock:
 /// the switch is on, the engine is enabled in CLI 管理 and a `dsh` binary
 /// resolves. Otherwise the port is not touched at all — no probe, no spawn.
 pub(crate) fn autostart_allowed(settings: &AppSettings) -> bool {
@@ -1238,12 +1238,12 @@ pub async fn dsh_host_stop(state: tauri::State<'_, crate::AppState>) -> Result<O
     }
     Err(if had_child {
         format!(
-            "已结束 CC GUI 启动的 dsh web，但端口 {} 仍有程序在应答。CC GUI 不会结束不是它启动的进程，请手动关闭占用该端口的程序。",
+            "已结束 Thock 启动的 dsh web，但端口 {} 仍有程序在应答。Thock 不会结束不是它启动的进程，请手动关闭占用该端口的程序。",
             cfg.port
         )
     } else {
         format!(
-            "端口 {} 上的 DSH host 不是由 CC GUI 启动的，CC GUI 不会结束它。请在启动它的终端或程序里关闭。",
+            "端口 {} 上的 DSH host 不是由 Thock 启动的，Thock 不会结束它。请在启动它的终端或程序里关闭。",
             cfg.port
         )
     })
@@ -1345,8 +1345,8 @@ mod tests {
     impl ScratchHome {
         fn new() -> Self {
             let lock = crate::paths::HOME_ENV_LOCK.lock();
-            let dir = std::env::temp_dir().join(format!("ccgui-dsh-home-{}", uuid::Uuid::new_v4()));
-            std::fs::create_dir_all(dir.join(".ccgui-next")).unwrap();
+            let dir = std::env::temp_dir().join(format!("thock-dsh-home-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(dir.join(".thock")).unwrap();
             let previous = std::env::var_os("HOME");
             std::env::set_var("HOME", &dir);
             Self {
@@ -1429,7 +1429,7 @@ mod tests {
     /// home, so the surviving file of a killed host is findable by name.
     #[test]
     fn host_log_path_is_stamped_under_the_app_home() {
-        let home = Path::new("C:\\home\\.ccgui-next");
+        let home = Path::new("C:\\home\\.thock");
         let path = HostLog::path_for(home, UNIX_EPOCH + Duration::from_secs(1_791_979_847))
             .expect("a post-epoch clock names a log");
         assert_eq!(
@@ -1445,7 +1445,7 @@ mod tests {
     #[test]
     fn host_log_appends_lines_and_rotates_over_budget() {
         let home = std::env::temp_dir().join(format!(
-            "ccgui-next-host-log-test-{}",
+            "thock-host-log-test-{}",
             uuid::Uuid::new_v4()
         ));
         // One instant for both the name and the assertion: two `now()` calls
@@ -1481,7 +1481,7 @@ mod tests {
     #[test]
     fn host_log_rotates_once_when_two_drains_hit_the_budget() {
         let home = std::env::temp_dir().join(format!(
-            "ccgui-next-host-log-race-{}",
+            "thock-host-log-race-{}",
             uuid::Uuid::new_v4()
         ));
         let path = HostLog::path_for(&home, SystemTime::now()).unwrap();
@@ -1533,7 +1533,7 @@ mod tests {
     #[test]
     fn host_log_prunes_older_runs_beyond_the_keep_count() {
         let home = std::env::temp_dir().join(format!(
-            "ccgui-next-host-log-prune-{}",
+            "thock-host-log-prune-{}",
             uuid::Uuid::new_v4()
         ));
         let dir = home.join(LOG_DIR);
@@ -1579,7 +1579,7 @@ mod tests {
     #[test]
     fn first_run_without_a_log_directory_still_opens_the_sink() {
         let home = std::env::temp_dir().join(format!(
-            "ccgui-next-host-log-first-{}",
+            "thock-host-log-first-{}",
             uuid::Uuid::new_v4()
         ));
         assert!(!home.join(LOG_DIR).exists(), "前提：目录还不存在");
@@ -1616,7 +1616,7 @@ mod tests {
         use tokio::io::AsyncWriteExt;
 
         let home = std::env::temp_dir().join(format!(
-            "ccgui-next-host-log-drain-{}",
+            "thock-host-log-drain-{}",
             uuid::Uuid::new_v4()
         ));
         let path = HostLog::path_for(&home, SystemTime::now()).unwrap();

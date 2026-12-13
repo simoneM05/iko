@@ -2,7 +2,7 @@
  * 用量与限额（插件）—— 交互设计稿样式
  *
  * 变量是 src/styles/theme.css 语义 token 的本地副本（同 plugin-market-discovery.css），
- * 让 HTML 可以离线双击打开；落地时全部换成 @ccgui/plugin-ui 组件与宿主语义 token，
+ * 让 HTML 可以离线双击打开；落地时全部换成 @thock/plugin-ui 组件与宿主语义 token，
  * 图表色对应 --color-chart-1..8，不新增色值。
  * ======================================================================== */
 

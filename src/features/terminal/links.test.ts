@@ -73,35 +73,35 @@ describe("terminal path link provider", () => {
   });
 
   it("links spaced CJK paths with cell-correct range", async () => {
-    mocks.dirs.set("/users/x/desktop/cc gui 项目", ["app.app"]);
-    const line = "/Users/x/Desktop/CC GUI 项目/app.app";
+    mocks.dirs.set("/users/x/desktop/thock app 项目", ["app.app"]);
+    const line = "/Users/x/Desktop/Thock app 项目/app.app";
     const term = fakeTerm([line], [false], 80);
     const links = await getLinks(term, 1, CWD);
     expect(links).toHaveLength(1);
     expect(links?.[0].text).toBe(line);
-    // 24 ASCII cells + 2 wide chars (项目) at 2 cells each + "/app.app" 8 cells.
-    expect(links?.[0].range).toEqual({ start: { x: 1, y: 1 }, end: { x: 36, y: 1 } });
+    // 27 ASCII cells + 2 wide chars (项目) at 2 cells each + "/app.app" 8 cells.
+    expect(links?.[0].range).toEqual({ start: { x: 1, y: 1 }, end: { x: 39, y: 1 } });
   });
 
   it("strips sentence punctuation from the candidate before probing", async () => {
-    mocks.dirs.set("/users/x/desktop/cc gui", ["gui_1.0.6_aarch64.dmg"]);
-    const term = fakeTerm(["Bundling /Users/x/Desktop/CC GUI/GUI_1.0.6_aarch64.dmg)"], [false], 120);
+    mocks.dirs.set("/users/x/desktop/thock", ["gui_1.0.6_aarch64.dmg"]);
+    const term = fakeTerm(["Bundling /Users/x/Desktop/Thock/GUI_1.0.6_aarch64.dmg)"], [false], 120);
     // Probe never sees the ")" — and the link must not cover it.
     const links = await getLinks(term, 1, CWD);
-    expect(links?.[0].text).toBe("/Users/x/Desktop/CC GUI/GUI_1.0.6_aarch64.dmg");
+    expect(links?.[0].text).toBe("/Users/x/Desktop/Thock/GUI_1.0.6_aarch64.dmg");
   });
 
   it("joins soft-wrapped rows so long paths still link", async () => {
-    mocks.dirs.set("/users/x/desktop/cc gui 项目", ["app.app"]);
+    mocks.dirs.set("/users/x/desktop/thock app 项目", ["app.app"]);
     const term = fakeTerm(
-      ["/Users/x/Desktop/CC ", "GUI 项目/app.app"],
+      ["/Users/x/Desktop/Tho", "ck app 项目/app.app"],
       [false, true],
       20,
     );
     const links = await getLinks(term, 2, CWD);
     expect(links).toHaveLength(1);
     expect(links?.[0].range.start).toEqual({ x: 1, y: 1 });
-    expect(links?.[0].range.end).toEqual({ x: 16, y: 2 });
+    expect(links?.[0].range.end).toEqual({ x: 19, y: 2 });
   });
 
   it("ignores URLs and word-glued relative tokens", async () => {

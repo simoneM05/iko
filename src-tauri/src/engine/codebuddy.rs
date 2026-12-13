@@ -279,16 +279,16 @@ impl Engine for CodeBuddyEngine {
         if req.computer_use == Some(true) {
             let spec = crate::computer_use::computer_use_spec()?;
             mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
-            preapproved.push("mcp__ccgui-computer");
+            preapproved.push("mcp__thock-computer");
         }
         if let Some(bot_id) = req.memory_bot.as_deref() {
             let spec = crate::memory::mcp::bound_spec(bot_id)?;
             mcp_servers.insert(spec.name.clone(), crate::computer_use::mcp_server_json(&spec));
-            preapproved.push("mcp__ccgui-memory");
+            preapproved.push("mcp__thock-memory");
         }
         if !mcp_servers.is_empty() {
             let config = serde_json::json!({ "mcpServers": mcp_servers });
-            // The overlay control token (CCGUI_CU_TOKEN) rides the server's
+            // The overlay control token (THOCK_CU_TOKEN) rides the server's
             // `env`; inline JSON would expose it on argv for the child's whole
             // lifetime, so stage it in a private file like the channel overlay.
             let path = stage_private_json(
@@ -681,7 +681,7 @@ mod tests {
         fn new(tag: &str) -> Self {
             let lock = crate::paths::HOME_ENV_LOCK.lock();
             let dir = std::env::temp_dir().join(format!(
-                "ccgui-codebuddy-{tag}-{}",
+                "thock-codebuddy-{tag}-{}",
                 uuid::Uuid::new_v4()
             ));
             std::fs::create_dir_all(&dir).unwrap();
@@ -715,7 +715,7 @@ mod tests {
     #[test]
     fn failed_private_json_write_removes_the_partial_file() {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-codebuddy-write-failure-{}",
+            "thock-codebuddy-write-failure-{}",
             uuid::Uuid::new_v4()
         ));
         let result = stage_private_json_with_writer(
@@ -739,7 +739,7 @@ mod tests {
     #[test]
     fn image_payload_failure_cleans_staged_mcp_config() {
         let home = ScratchHome::new("image-cleanup");
-        let staging = home.dir.join(".ccgui-next/codebuddy-staging");
+        let staging = home.dir.join(".thock/codebuddy-staging");
         let mut req = sample_req();
         req.computer_use = Some(true);
         req.images = vec!["data:image/png;base64,not-valid-base64".to_string()];
@@ -1030,7 +1030,7 @@ mod tests {
             ),
         ]);
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-codebuddy-stage-{}",
+            "thock-codebuddy-stage-{}",
             uuid::Uuid::new_v4()
         ));
         apply_channel(&mut built, &env, None, &dir).unwrap();
@@ -1088,7 +1088,7 @@ mod tests {
             preassigned_session_id: None,
         };
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-codebuddy-model-{}",
+            "thock-codebuddy-model-{}",
             uuid::Uuid::new_v4()
         ));
         apply_channel(

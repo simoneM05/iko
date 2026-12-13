@@ -3,7 +3,7 @@
 //! 复盘可以不走 MCP、直接调 `super::add` 等函数，但写入闸与容量闸是同一条
 //! （都在 super 里），不存在第二套规则。
 //!
-//! 绑定方式：进程参数 `--bot-id <id>`，或环境变量 `CCGUI_MEMORY_BOT`（omp 只从
+//! 绑定方式：进程参数 `--bot-id <id>`，或环境变量 `THOCK_MEMORY_BOT`（omp 只从
 //! 工作区 mcp.json 发现服务器，条目里不带 Bot id，靠父进程环境传下来；见
 //! engine/pi_family.rs）。拿不到 Bot id 时 target=memory 的调用直接拒绝——
 //! 宁可不写，也不能把 A 的笔记写进 B 或全局。
@@ -23,11 +23,11 @@ use crate::db::Db;
 
 /// 环境变量名：omp 注入的工作区 mcp.json 不带每次运行的 Bot id，靠父 CLI 进程
 /// 继承下来的这个变量把身份带进 MCP 子进程。
-pub const BOT_ENV: &str = "CCGUI_MEMORY_BOT";
+pub const BOT_ENV: &str = "THOCK_MEMORY_BOT";
 
-/// MCP 服务器名。claude/codex 的挂载与 preapprove（`mcp__ccgui-memory`）都以
+/// MCP 服务器名。claude/codex 的挂载与 preapprove（`mcp__thock-memory`）都以
 /// 它为准。
-pub const SERVER_NAME: &str = "ccgui-memory";
+pub const SERVER_NAME: &str = "thock-memory";
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct MemoryParams {

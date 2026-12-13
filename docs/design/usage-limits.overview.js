@@ -275,7 +275,7 @@
     return `<div class="ov"><section class="card empty">${p(13)}
       ${mascot(44, { still: true })}
       <h3>还没有用量记录</h3>
-      <p>在 CC GUI 或任一受支持的 CLI 里完成一次对话后，这里会自动出现统计。</p>
+      <p>在 Thock 或任一受支持的 CLI 里完成一次对话后，这里会自动出现统计。</p>
       <details class="empty__dirs"><summary>查找过的目录（${D.SOURCES.length}）</summary><ul>${D.SOURCES.map((src) => `<li><b>${src.name}</b><code>${src.dir}</code></li>`).join("")}</ul></details>
     </section></div>`;
   }

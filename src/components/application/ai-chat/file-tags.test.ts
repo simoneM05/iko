@@ -9,8 +9,8 @@ import {
 
 describe("mentionToken", () => {
   it("normalizes Windows paths to the /-rooted mention form", () => {
-    expect(mentionToken("S:\\AIWorker\\desktop-cc-gui/tests")).toBe(
-      "@/S:/AIWorker/desktop-cc-gui/tests",
+    expect(mentionToken("S:\\AIWorker\\thock/tests")).toBe(
+      "@/S:/AIWorker/thock/tests",
     );
     expect(mentionToken("C:\\Users\\Me\\My Docs\\proj")).toBe(
       '@"/C:/Users/Me/My Docs/proj"',
@@ -28,14 +28,14 @@ describe("renderFileTags", () => {
     // Regression: `@S:\…\path` used to skip the mention grammar entirely, so
     // tree-inserted mentions stayed plain text — no chip, no round-trip.
     const el = document.createElement("div");
-    el.textContent = `${mentionToken("S:\\AIWorker\\desktop-cc-gui/tests")} `;
+    el.textContent = `${mentionToken("S:\\AIWorker\\thock/tests")} `;
     renderFileTags(el);
     const chip = el.querySelector(`.${FILE_TAG_CLASS}`);
     expect(chip).not.toBeNull();
     // The chip carries the canonical mention path (what gets sent), not the
     // native separator spelling.
     expect(chip?.getAttribute("data-file-path")).toBe(
-      "/S:/AIWorker/desktop-cc-gui/tests",
+      "/S:/AIWorker/thock/tests",
     );
   });
 });

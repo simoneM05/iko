@@ -966,7 +966,7 @@ mod tests {
     #[test]
     fn native_preference_defaults_true_and_survives_restart() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-metrics-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-metrics-{}", uuid::Uuid::new_v4()));
         let path = directory.join("performance-diagnostics.json");
         {
             let state = MetricsState::load_from(path.clone()).unwrap();
@@ -994,7 +994,7 @@ mod tests {
 
     #[test]
     fn failed_preference_write_does_not_change_state_or_emit() {
-        let path = std::env::temp_dir().join(format!("ccgui-metrics-{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("thock-metrics-{}", uuid::Uuid::new_v4()));
         std::fs::write(&path, "not a directory").unwrap();
         let mut state = MetricsState::empty();
         state.preference_path = Some(path.join("preference.json"));
@@ -1008,7 +1008,7 @@ mod tests {
     #[test]
     fn invalid_native_preference_starts_disabled_and_can_be_repaired() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-metrics-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-metrics-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("performance-diagnostics.json");
         std::fs::write(&path, "{broken").unwrap();
@@ -1027,7 +1027,7 @@ mod tests {
     #[test]
     fn sampler_start_failure_returns_persisted_enabled_with_unavailable_report() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-metrics-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-metrics-{}", uuid::Uuid::new_v4()));
         let path = directory.join("performance-diagnostics.json");
         let state = MetricsState::load_from(path.clone()).unwrap();
         state.set_enabled(false, |_| {}).unwrap();
@@ -1057,7 +1057,7 @@ mod tests {
 
     #[test]
     fn unreadable_native_preference_fails_closed_without_blocking_startup() {
-        let path = std::env::temp_dir().join(format!("ccgui-metrics-{}", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("thock-metrics-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&path).unwrap();
         let state = MetricsState::load_from(path.clone()).unwrap();
         assert!(!state.enabled().unwrap());
@@ -1119,7 +1119,7 @@ mod tests {
     #[test]
     fn concurrent_toggles_keep_persistence_cache_and_notifications_in_order() {
         let directory =
-            std::env::temp_dir().join(format!("ccgui-metrics-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-metrics-{}", uuid::Uuid::new_v4()));
         let path = directory.join("performance-diagnostics.json");
         let state = Arc::new(MetricsState::load_from(path.clone()).unwrap());
         let notifications = Arc::new(Mutex::new(Vec::new()));

@@ -413,7 +413,7 @@ pub fn web_access_rotate_token(app: tauri::AppHandle) -> Result<String, String> 
 /// approved device, and no script on any surface reads it. Lax rather than
 /// `Secure`: the phone arrives by tapping a link, and the bridge is plain http
 /// on the LAN, so `Secure` would never be sent at all.
-const DEVICE_COOKIE: &str = "ccgui_device";
+const DEVICE_COOKIE: &str = "thock_device";
 /// A device that keeps polling must not write to sqlite on every asset hit.
 const TOUCH_INTERVAL_MS: i64 = 60_000;
 
@@ -530,7 +530,7 @@ fn unlock_page(error: Option<&str>) -> String {
         r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CC GUI 需要配对密钥</title>
+<title>Thock 需要配对密钥</title>
 <style>
 :root{{color-scheme:dark}}
 *{{box-sizing:border-box}}
@@ -571,7 +571,7 @@ fn waiting_page() -> String {
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="2; url=/">
-<title>CC GUI 等待授权</title>
+<title>Thock 等待授权</title>
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -964,14 +964,14 @@ fn read_scoped_file(path: &Path) -> Option<(Vec<u8>, &'static str)> {
     if !canon.starts_with(&home) {
         return None;
     }
-    // Portable mode can move the app home away from ~/.ccgui-next, and the
+    // Portable mode can move the app home away from ~/.thock, and the
     // static deny list below (mirroring tauri.conf.json's assetProtocol
     // scope) only knows that one name — refuse the resolved app_home() too
     // so plugins.json, provider API keys, and session history never leak.
     if canon.starts_with(crate::paths::app_home()) {
         return None;
     }
-    for denied in [".ssh", ".aws", ".gnupg", ".ccgui-next"] {
+    for denied in [".ssh", ".aws", ".gnupg", ".thock"] {
         if canon.starts_with(home.join(denied)) {
             return None;
         }
@@ -1272,15 +1272,15 @@ mod tests {
     impl SettingsHome {
         fn new() -> Self {
             let guard = crate::paths::HOME_ENV_LOCK.lock();
-            let dir = std::env::temp_dir().join(format!("ccgui-web-token-{}", Uuid::new_v4()));
-            std::fs::create_dir_all(dir.join(".ccgui-next")).unwrap();
+            let dir = std::env::temp_dir().join(format!("thock-web-token-{}", Uuid::new_v4()));
+            std::fs::create_dir_all(dir.join(".thock")).unwrap();
             let previous = std::env::var_os("HOME");
             std::env::set_var("HOME", &dir);
             Self { dir, previous, _guard: guard }
         }
 
         fn settings_path(&self) -> std::path::PathBuf {
-            self.dir.join(".ccgui-next/settings.json")
+            self.dir.join(".thock/settings.json")
         }
     }
 
@@ -1355,7 +1355,7 @@ mod tests {
     #[test]
     fn token_initialization_keeps_a_committed_token_despite_apply_warnings() {
         let home = SettingsHome::new();
-        std::fs::write(home.settings_path(), r#"{"claudeBin":"/missing/ccgui-test-binary"}"#).unwrap();
+        std::fs::write(home.settings_path(), r#"{"claudeBin":"/missing/thock-test-binary"}"#).unwrap();
 
         let (settings, changed) = web_access_settings(false).unwrap();
         assert!(changed);

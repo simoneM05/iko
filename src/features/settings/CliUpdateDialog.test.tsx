@@ -10,7 +10,7 @@ import type { CliUpdateFlow, CliUpdateFlowState } from "./useCliUpdateFlow";
 void i18n;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const LINE = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__CCGUI_CLI_DONE__$?"';
+const LINE = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__THOCK_CLI_DONE__$?"';
 
 const terminalPlan: CliUpdatePlan = {
   engine: "claude",

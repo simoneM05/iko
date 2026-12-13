@@ -707,14 +707,14 @@ describe("compactContext and refreshSessionUsage", () => {
     const tab = { engine: "claude", sessionId: "busy-native", workspacePath: WS };
     useChatStore.setState({ sessions: [meta], openTabs: [tab], active: tab,
       bySession: { [key]: current }, streamingByKey: { [key]: true } });
-    vi.mocked(ipc.deleteSession).mockRejectedValueOnce("CCGUI_SESSION_NATIVE_BUSY: running");
+    vi.mocked(ipc.deleteSession).mockRejectedValueOnce("THOCK_SESSION_NATIVE_BUSY: running");
     await useChatStore.getState().deleteSession("claude", "busy-native");
     expect(useChatStore.getState().sessions).toEqual([meta]);
     expect(useChatStore.getState().openTabs).toEqual([tab]);
     expect(useChatStore.getState().bySession[key]).toBe(current);
     expect(useChatStore.getState().streamingByKey[key]).toBe(true);
     expect(useChatStore.getState().actionError).toBeTruthy();
-    vi.mocked(ipc.renameSession).mockRejectedValueOnce("CCGUI_SESSION_NATIVE_BUSY: saving");
+    vi.mocked(ipc.renameSession).mockRejectedValueOnce("THOCK_SESSION_NATIVE_BUSY: saving");
     await useChatStore.getState().renameSession("claude", "busy-native", "新名");
     expect(useChatStore.getState().sessions[0].title).toBe("原名");
     expect(useChatStore.getState().actionError).toBeTruthy();
@@ -1649,7 +1649,7 @@ describe("workspace default engine", () => {
   ] as const)("checks availability for enabled=%s, installed=%s, delegated=%j", (enabled, available, delegated, accepted) => {
     const store = useChatStore.getState();
     useChatStore.setState({ engines: [{ ...store.engines[0]!, enabled, available }] });
-    window.__ccguiWorkspaceUI!.registerHooks({
+    window.__thockWorkspaceUI!.registerHooks({
       allowedEngines: () => delegated === null ? null : [...delegated],
       labelSuffix: () => null,
     });
@@ -1661,7 +1661,7 @@ describe("workspace default engine", () => {
       expect(next.workspaceDefaultEngines).toEqual({ a: "codex" });
       expect(ipc.sendMessage).not.toHaveBeenCalled();
     } finally {
-      window.__ccguiWorkspaceUI!.registerHooks(null);
+      window.__thockWorkspaceUI!.registerHooks(null);
     }
   });
 

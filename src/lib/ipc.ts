@@ -316,7 +316,7 @@ export interface EngineInfo {
   supportsImages: boolean;
   supportsEffort?: boolean;
   /** Whether the engine can mount the app's computer-use driver (an MCP
-   *  server it accepts at launch). The composer's `/ccgui-cua` refuses on
+   *  server it accepts at launch). The composer's `/thock-cua` refuses on
    *  engines that answer false instead of sending a text-only turn. */
   supportsComputerUse?: boolean;
   /** Whether the engine can mount the per-bot memory tool. False means the
@@ -802,7 +802,7 @@ export interface FileIndexEntry {
  *  skills (`.claude/skills/<name>/SKILL.md`) share the picker but stay
  *  distinct: the menu keys icons/badges/section grouping off this field,
  *  and per-kind merging lets a command and a skill share a name. "app" is
- *  frontend-only: injected by the picker for ccgui's own intercepted
+ *  frontend-only: injected by the picker for thock's own intercepted
  *  commands (/new, /compact), never emitted by the backend catalog.
  *  "cli" is a name the engine advertised in `system/init` but that has no
  *  file under the scanned roots (built-in commands, plugin commands/skills,
@@ -875,7 +875,7 @@ export interface BotMemoryConfig {
 }
 
 /** A bot (`bot_list`): identity + SOUL + AGENTS + capabilities + runtime +
- *  memory, stored as `~/.ccgui-next/bots/<id>/{bot.json,SOUL.md,AGENTS.md}`.
+ *  memory, stored as `~/.thock/bots/<id>/{bot.json,SOUL.md,AGENTS.md}`.
  *  v1 agents (name + emoji + prompt) migrate into this shape with the prompt
  *  as `soul`. */
 export interface BotConfig {
@@ -1080,8 +1080,8 @@ export interface ResolvedBuiltInAgent {
   promptHash: string;
 }
 
-/** Where a custom prompt file lives: `<root>/.ccgui/prompts/` or the
- *  app-home `~/.ccgui-next/prompts/`. */
+/** Where a custom prompt file lives: `<root>/.thock/prompts/` or the
+ *  app-home `~/.thock/prompts/`. */
 export type PromptScope = "workspace" | "global";
 
 /** A custom prompt (`prompts_list`): one markdown file with `---`
@@ -1179,7 +1179,7 @@ export interface RelayInfo {
 
 /** Outcome of a one-click relay deploy (mirrors Rust `RelayDeployResult`). */
 export interface RelayDeployResult {
-  /** `https://ccgui-relay.<subdomain>.workers.dev` — a suggestion, not a lock:
+  /** `https://thock-relay.<subdomain>.workers.dev` — a suggestion, not a lock:
    *  the URL field stays editable so a custom domain can replace it. */
   url: string;
   /** The relay key that was uploaded with the Worker. */
@@ -1500,7 +1500,7 @@ export const ipc = {
       visibility: "internal";
       persistence: "turn" | "session";
     }>;
-    /** ccgui 自己拦下来的 `/compact`（底部按钮或内置 app 命令）：OMP 改走
+    /** thock 自己拦下来的 `/compact`（底部按钮或内置 app 命令）：OMP 改走
      *  原生 compact RPC 命令。用户自定义的同名目录命令不会带这个标记，
      *  仍然作为普通提示词发给 CLI。 */
     nativeCompact?: boolean;
@@ -1617,7 +1617,7 @@ export const ipc = {
     beforeSeq?: number | null,
     forceReload?: boolean,
   ) => invoke<SessionPage>("load_session_page", { engine, sessionId, limit, beforeSeq, forceReload }),
-  /** History pages carry `ccgui-image:<sha>.<ext>` references instead of
+  /** History pages carry `thock-image:<sha>.<ext>` references instead of
    *  base64. `full` returns the original for the lightbox; otherwise a
    *  bounded thumbnail is generated once and cached by the backend. */
   loadSessionImage: (reference: string, full?: boolean) =>
@@ -1785,7 +1785,7 @@ export const ipc = {
    *  distinguished by `entry.kind`. */
   listSlashCommands: (path: string) =>
     withGrantRetry(() => invoke<SlashCommandEntry[]>("list_slash_commands", { path })),
-  // bots — one directory per bot under ~/.ccgui-next/bots (app home, so no
+  // bots — one directory per bot under ~/.thock/bots (app home, so no
   // grant flow); picked via the composer `#` menu, managed in settings.
   // bot_update takes a patch; absent fields stay unchanged.
   listBots: () => invoke<BotConfig[]>("bot_list"),
@@ -1833,7 +1833,7 @@ export const ipc = {
   resolveEnabledBuiltInAgent: (agentId: string) =>
     invoke<ResolvedBuiltInAgent>("resolve_enabled_built_in_agent", { agentId }),
   // custom prompts — markdown + frontmatter files under
-  // <root>/.ccgui/prompts (workspace scope) or ~/.ccgui-next/prompts
+  // <root>/.thock/prompts (workspace scope) or ~/.thock/prompts
   // (global scope); picked via the composer `!` menu, managed in settings.
   listPrompts: (path: string) =>
     withGrantRetry(() => invoke<CustomPromptEntry[]>("prompts_list", { path })),

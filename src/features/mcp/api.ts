@@ -65,7 +65,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 启动方式只写 ccgui 设置（settings.json），不碰 CLI 配置文件。 */
+  /** 启动方式只写 thock 设置（settings.json），不碰 CLI 配置文件。 */
   setLaunchMode: async (
     entry: McpConfigEntry,
     mode: McpLaunchMode,

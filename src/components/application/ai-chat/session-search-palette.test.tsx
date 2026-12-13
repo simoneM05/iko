@@ -23,7 +23,7 @@ function contentHit(overrides: Partial<MessageSearchHit>): MessageSearchHit {
     engine: "claude",
     sessionId: "s-1",
     workspacePath: "/ws",
-    workspaceName: "desktop-cc-gui",
+    workspaceName: "thock",
     title: "内容命中",
     customTitle: null,
     updatedAt: null,
@@ -61,7 +61,7 @@ if (typeof HTMLDialogElement.prototype.showModal !== "function") {
 const repos: AiChatRepo[] = [
   {
     id: "ws-a",
-    label: "desktop-cc-gui",
+    label: "thock",
     threads: [
       { id: "t-1", label: "修复登录闪退", time: "1h" },
       { id: "t-2", label: "侧边栏搜索弹窗", time: "2h" },
@@ -69,7 +69,7 @@ const repos: AiChatRepo[] = [
   },
   {
     id: "ws-b",
-    label: "vscode-cc-gui",
+    label: "vscode-thock",
     threads: [{ id: "t-3", label: "发布流水线", time: "3h" }],
   },
 ];
@@ -130,9 +130,9 @@ async function type(value: string) {
 it("lists sessions newest-first on open and jumps on click", async () => {
   const { onThreadSelect, onClose } = await render(true);
   expect(options().map((el) => el.textContent)).toEqual([
-    "修复登录闪退1hdesktop-cc-gui",
-    "侧边栏搜索弹窗2hdesktop-cc-gui",
-    "发布流水线3hvscode-cc-gui",
+    "修复登录闪退1hthock",
+    "侧边栏搜索弹窗2hthock",
+    "发布流水线3hvscode-thock",
   ]);
 
   await act(async () => options()[1].click());
@@ -143,7 +143,7 @@ it("lists sessions newest-first on open and jumps on click", async () => {
 it("filters by session title, not by unrelated content", async () => {
   await render(true);
   await type("流水线");
-  expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-cc-gui"]);
+  expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-thock"]);
 
   await type("不存在的会话");
   expect(options()).toEqual([]);
@@ -152,7 +152,7 @@ it("filters by session title, not by unrelated content", async () => {
 it("matches a workspace name by surfacing its sessions", async () => {
   await render(true);
   await type("vscode");
-  expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-cc-gui"]);
+  expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-thock"]);
 });
 
 it("Enter selects the active row and Escape closes", async () => {
@@ -291,13 +291,13 @@ it("filter chips narrow the title and content lanes inclusively", async () => {
       vi.advanceTimersByTime(350);
     });
     const both = options().map((el) => el.textContent);
-    expect(both[0]).toBe("发布流水线3hvscode-cc-gui");
+    expect(both[0]).toBe("发布流水线3hvscode-thock");
     expect(both[1]).toContain("版本记录");
     expect(both).toHaveLength(2);
 
     // Content off: title rows only, and the FTS query is never fired.
     await act(async () => chip("chat.searchScopeContent").click());
-    expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-cc-gui"]);
+    expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-thock"]);
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
@@ -321,7 +321,7 @@ it("content-only reveals a hit for a session whose title row is hidden", async (
     const titled = [
       {
         id: "ws-a",
-        label: "desktop-cc-gui",
+        label: "thock",
         threads: [{ id: "claude/s-1", label: "版本记录会话", time: "1h" }],
       },
     ];
@@ -334,7 +334,7 @@ it("content-only reveals a hit for a session whose title row is hidden", async (
       vi.advanceTimersByTime(350);
     });
     // Both lanes on: the session shows once, as its title row.
-    expect(options().map((el) => el.textContent)).toEqual(["版本记录会话1hdesktop-cc-gui"]);
+    expect(options().map((el) => el.textContent)).toEqual(["版本记录会话1hthock"]);
 
     // With the title lane hidden there is no row to de-duplicate against, so
     // the same session's body hit is listed.
@@ -358,7 +358,7 @@ it("suspends the stored lane filter while the chips are hidden", async () => {
   // One char: the chips disappear, so the filter must not blank the list.
   await type("闪");
   expect(document.querySelector("dialog [aria-pressed]")).toBeNull();
-  expect(options().map((el) => el.textContent)).toEqual(["修复登录闪退1hdesktop-cc-gui"]);
+  expect(options().map((el) => el.textContent)).toEqual(["修复登录闪退1hthock"]);
 });
 
 it("resets the lane filters on the next open", async () => {

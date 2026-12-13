@@ -10,7 +10,7 @@ export interface PreviewTarget {
 
 /**
  * Rendered-preview URL for a file under a preview root, backed by the app's
- * own `ccgui-preview` protocol (src-tauri/src/preview_protocol.rs).
+ * own `thock-preview` protocol (src-tauri/src/preview_protocol.rs).
  *
  * The URL never carries the absolute path: the backend serves only the
  * directory the token was issued for, so a previewed page can resolve its
@@ -23,8 +23,8 @@ export interface PreviewTarget {
  */
 export function previewUrl(target: PreviewTarget): string {
   const origin = IS_WINDOWS
-    ? "http://ccgui-preview.localhost"
-    : "ccgui-preview://localhost";
+    ? "http://thock-preview.localhost"
+    : "thock-preview://localhost";
   return `${origin}/${encodeURIComponent(target.token)}/${encodeURIComponent(target.name)}`;
 }
 

@@ -17,7 +17,7 @@ panelTabRegistry.register({
   label: () => "Files",
   component: () => (
     <div className="min-h-0 flex-1 overflow-auto p-3 text-sm text-white">
-      <div>desktop-cc-gui</div>
+      <div>thock</div>
       <div>.github</div>
       <div>src-tauri</div>
     </div>

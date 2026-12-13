@@ -9,7 +9,7 @@ struct Scratch(std::path::PathBuf);
 impl Scratch {
     fn new() -> Self {
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-next-memory-pending-test-{}",
+            "thock-memory-pending-test-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir_all(&dir).unwrap();

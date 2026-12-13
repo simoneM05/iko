@@ -41,12 +41,12 @@ describe("cli-nav-order", () => {
     const listener = () => {
       notified += 1;
     };
-    window.addEventListener("ccgui:cli-nav-order", listener);
+    window.addEventListener("thock:cli-nav-order", listener);
     try {
       writeCliNavOrder(["cli:omp"]);
       expect(notified).toBe(1);
     } finally {
-      window.removeEventListener("ccgui:cli-nav-order", listener);
+      window.removeEventListener("thock:cli-nav-order", listener);
     }
   });
 });

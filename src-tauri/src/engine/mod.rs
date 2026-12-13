@@ -124,7 +124,7 @@ fn effective_prompt(prompt: &str, contributions: Vec<PromptContribution>) -> Str
             if contribution.visibility != "internal" || contribution.content.trim().is_empty() {
                 continue;
             }
-            effective.push_str("\n\n[CCGUI internal ");
+            effective.push_str("\n\n[THOCK internal ");
             effective.push_str(label);
             effective.push_str("]\n");
             effective.push_str(&contribution.content);
@@ -139,7 +139,7 @@ pub struct SendRequest {
     pub workspace: PathBuf,
     pub prompt: String,
     pub prompt_contributions: Vec<PromptContribution>,
-    /// True only for ccgui's intercepted `/compact`; a user-defined catalog
+    /// True only for thock's intercepted `/compact`; a user-defined catalog
     /// command with the same text remains an ordinary CLI prompt.
     pub native_compact: bool,
     pub images: Vec<String>,
@@ -1273,7 +1273,7 @@ async fn send_reserved(
             launch
                 .built
                 .command
-                .env("CCGUI_SERVED_MODEL_FILE", path.as_os_str());
+                .env("THOCK_SERVED_MODEL_FILE", path.as_os_str());
         }
     }
     // Host-stream engines drive their own transport: no child process — the
@@ -2246,7 +2246,7 @@ pub async fn list_plan_reviews(
 /// 叶子写成该占位符,发送时替换(如 DSH 的 custom 字段)。无占位符的帧原样
 /// 通过;无反馈时占位符替换为空对象 null 语义由适配器决定——DSH 规则是
 /// 反馈答案 selected:[] + custom 文本,批准答案绝不携带 custom。
-pub(crate) const PLAN_FEEDBACK_PLACEHOLDER: &str = "__CCGUI_PLAN_FEEDBACK__";
+pub(crate) const PLAN_FEEDBACK_PLACEHOLDER: &str = "__THOCK_PLAN_FEEDBACK__";
 fn substitute_plan_feedback(frame: Value, feedback: Option<&str>) -> Value {
     match frame {
         Value::String(text) if text.contains(PLAN_FEEDBACK_PLACEHOLDER) => {
@@ -2300,7 +2300,7 @@ mod prompt_contribution_tests {
 
         assert_eq!(
             prompt,
-            "visible\n\n[CCGUI internal system-tail]\nsystem context\n\n[CCGUI internal request-tail]\nrequest context"
+            "visible\n\n[THOCK internal system-tail]\nsystem context\n\n[THOCK internal request-tail]\nrequest context"
         );
     }
 }
@@ -2320,7 +2320,7 @@ mod codebuddy_launch_tests {
         fn new() -> Self {
             let lock = crate::paths::HOME_ENV_LOCK.lock();
             let dir = std::env::temp_dir().join(format!(
-                "ccgui-codebuddy-launch-test-{}",
+                "thock-codebuddy-launch-test-{}",
                 uuid::Uuid::new_v4()
             ));
             std::fs::create_dir_all(&dir).unwrap();
@@ -2628,7 +2628,7 @@ mod permission_tests {
             .unwrap_or_else(|| panic!("{args:?}"));
         let config: Value =
             serde_json::from_str(&args[at + 1]).expect("mcp config must be inline JSON");
-        let server = &config["mcpServers"]["ccgui-computer"];
+        let server = &config["mcpServers"]["thock-computer"];
         assert_eq!(server["args"], serde_json::json!([]));
         // The driver is the separate helper binary, never this executable.
         assert_eq!(
@@ -2643,13 +2643,13 @@ mod permission_tests {
             .position(|a| a == "--allowedTools")
             .unwrap_or_else(|| panic!("{args:?}"));
         assert!(
-            args[tools_at + 1..].contains(&"mcp__ccgui-computer".to_string()),
+            args[tools_at + 1..].contains(&"mcp__thock-computer".to_string()),
             "{args:?}"
         );
         // Off by default: no driver, no pre-approval.
         let off = argv(&claude::ClaudeEngine::new(), &req(None));
         assert!(!off.contains(&"--mcp-config".to_string()));
-        assert!(!off.contains(&"mcp__ccgui-computer".to_string()));
+        assert!(!off.contains(&"mcp__thock-computer".to_string()));
     }
 
     #[test]
@@ -2663,7 +2663,7 @@ mod permission_tests {
             .unwrap_or_else(|| panic!("{args:?}"));
         let config: Value =
             serde_json::from_str(&args[at + 1]).expect("mcp config must be inline JSON");
-        let server = &config["mcpServers"]["ccgui-memory"];
+        let server = &config["mcpServers"]["thock-memory"];
         assert_eq!(
             server["args"],
             serde_json::json!(["--memory-mcp", "--bot-id", "bot-1"])
@@ -2674,7 +2674,7 @@ mod permission_tests {
             .position(|a| a == "--allowedTools")
             .unwrap_or_else(|| panic!("{args:?}"));
         assert!(
-            args[tools_at + 1..].contains(&"mcp__ccgui-memory".to_string()),
+            args[tools_at + 1..].contains(&"mcp__thock-memory".to_string()),
             "{args:?}"
         );
         // 两个工具同时开启时合并进同一个 --mcp-config。
@@ -2688,8 +2688,8 @@ mod permission_tests {
         );
         let at = args.iter().position(|a| a == "--mcp-config").unwrap();
         let config: Value = serde_json::from_str(&args[at + 1]).unwrap();
-        assert!(config["mcpServers"]["ccgui-memory"].is_object());
-        assert!(config["mcpServers"]["ccgui-computer"].is_object());
+        assert!(config["mcpServers"]["thock-memory"].is_object());
+        assert!(config["mcpServers"]["thock-computer"].is_object());
         // 默认不挂：也没有任何 mcp__ 前缀被预批准。
         let off = argv(&claude::ClaudeEngine::new(), &req(None));
         assert!(!off.contains(&"--mcp-config".to_string()));
@@ -2711,12 +2711,12 @@ mod permission_tests {
             .collect();
         assert!(
             args.iter()
-                .any(|a| a.starts_with("mcp_servers.ccgui-memory.command=")),
+                .any(|a| a.starts_with("mcp_servers.thock-memory.command=")),
             "{args:?}"
         );
         let args_value = args
             .iter()
-            .find(|a| a.starts_with("mcp_servers.ccgui-memory.args="))
+            .find(|a| a.starts_with("mcp_servers.thock-memory.args="))
             .unwrap_or_else(|| panic!("{args:?}"));
         assert!(args_value.contains("--memory-mcp"), "{args_value}");
         assert!(args_value.contains("\"bot-1\""), "{args_value}");
@@ -2724,12 +2724,12 @@ mod permission_tests {
         let off = codex::CodexEngine.host_command(&req(None), "fake-bin").unwrap();
         assert!(!off.command.as_std().get_args().any(|a| a
             .to_string_lossy()
-            .contains("ccgui-memory")));
+            .contains("thock-memory")));
     }
 
     #[test]
     fn engine_info_exposes_computer_use_support_under_its_camel_case_key() {
-        // The composer's /ccgui-cua gate reads `supportsComputerUse` off
+        // The composer's /thock-cua gate reads `supportsComputerUse` off
         // list_engines; a rename (or a lost rename_all) would make the field
         // read undefined and refuse every engine. Pin the wire name.
         let info = EngineInfo {
@@ -2769,7 +2769,7 @@ mod permission_tests {
             .iter()
             .position(|a| a == "--extension")
             .expect("{args:?}");
-        assert!(args[at + 1].ends_with("ccgui-ask-bridge.ts"), "{args:?}");
+        assert!(args[at + 1].ends_with("thock-ask-bridge.ts"), "{args:?}");
         assert!(!args.iter().any(|a| a.contains("first line")), "{args:?}");
         let payload = built.stdin_payload.expect("rpc prompt must ride stdin");
         let mut lines = payload.lines();
@@ -3263,7 +3263,7 @@ mod retry_lifecycle_tests {
         engine_impl: Box<dyn Engine>,
         lines: &[Value],
     ) -> Vec<Value> {
-        let path = std::env::temp_dir().join(format!("ccgui-retry-{}.jsonl", uuid::Uuid::new_v4()));
+        let path = std::env::temp_dir().join(format!("thock-retry-{}.jsonl", uuid::Uuid::new_v4()));
         let mut text = lines
             .iter()
             .map(Value::to_string)
@@ -3903,7 +3903,7 @@ mod codex_home_bin_tests {
     #[test]
     fn engine_bin_prefers_codex_home_bin() {
         let dir =
-            std::env::temp_dir().join(format!("ccgui-codex-home-bin-{}", uuid::Uuid::new_v4()));
+            std::env::temp_dir().join(format!("thock-codex-home-bin-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(dir.join("bin")).unwrap();
         let candidate = dir.join("bin").join("codex");
         std::fs::write(&candidate, "#!/bin/sh\n").unwrap();
@@ -3947,7 +3947,7 @@ mod plan_respond_tests {
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .unwrap();
         let dir = std::env::temp_dir().join(format!(
-            "ccgui-plan-respond-{tag}-{}-{:?}",
+            "thock-plan-respond-{tag}-{}-{:?}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -3985,7 +3985,7 @@ mod plan_respond_tests {
             plan_id: plan_id.into(),
             engine: "dsh".into(),
             session_id: session_id.into(),
-            workspace_path: "/tmp/ccgui-plan-respond-ws".into(),
+            workspace_path: "/tmp/thock-plan-respond-ws".into(),
             run_id: None,
             revision: 0,
             title: "Test plan".into(),
@@ -4072,7 +4072,7 @@ mod plan_respond_tests {
         std::path::PathBuf,
     ) {
         let out_path = std::env::temp_dir().join(format!(
-            "ccgui-plan-frames-{tag}-{}",
+            "thock-plan-frames-{tag}-{}",
             std::process::id()
         ));
         let out_file = std::fs::File::create(&out_path).unwrap();

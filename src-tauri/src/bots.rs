@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 /// Bots (智能体 v2): a long-lived assistant = identity + SOUL + AGENTS +
 /// capabilities + runtime + memory config. Storage is one directory per bot
-/// under `~/.ccgui-next/bots/<id>/`:
+/// under `~/.thock/bots/<id>/`:
 ///
 ///   bot.json    everything except the two prose fields
 ///   SOUL.md     人格 (migrated from the v1 agent prompt)
@@ -1112,7 +1112,7 @@ mod tests {
         fn new(name: &str) -> Self {
             let guard = crate::paths::HOME_ENV_LOCK.lock();
             let dir =
-                std::env::temp_dir().join(format!("ccgui-bots-{name}-{}", std::process::id()));
+                std::env::temp_dir().join(format!("thock-bots-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             let previous = std::env::var_os("HOME");
@@ -1140,7 +1140,7 @@ mod tests {
     impl ScratchDir {
         fn new(name: &str) -> Self {
             let dir = std::env::temp_dir()
-                .join(format!("ccgui-bots-migrate-{name}-{}", std::process::id()));
+                .join(format!("thock-bots-migrate-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
             Self(dir)

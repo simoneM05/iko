@@ -54,8 +54,8 @@ function renameOnConflict(entry: PendingCreation): PendingCreation {
   return { ...entry, branch, args: { ...entry.args, branch, worktreePath: nextPath } };
 }
 
-const PREFS_KEY = "ccgui-next.worktreePrefs:v1";
-const COLLAPSED_KEY = "ccgui-next.worktreeCollapsedGroups:v1";
+const PREFS_KEY = "thock.worktreePrefs:v1";
+const COLLAPSED_KEY = "thock.worktreeCollapsedGroups:v1";
 
 function loadCollapsedGroups(): Record<string, true> {
   try {

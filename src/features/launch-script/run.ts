@@ -15,7 +15,7 @@ import {
  * the previous run never eats the command.
  */
 
-const tabKeyFor = (workspacePath: string) => `ccgui-next.launchTerminal.${workspacePath}`;
+const tabKeyFor = (workspacePath: string) => `thock.launchTerminal.${workspacePath}`;
 
 function readLaunchTabId(workspacePath: string): string | null {
   return readStoredJson(tabKeyFor(workspacePath), (value) =>

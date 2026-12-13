@@ -3,7 +3,7 @@ import { isWeb } from "@/lib/platform";
 
 /**
  * Computer use (电脑操控): frontend helpers shared by the composer's
- * `/ccgui-cua` interception, the send path and the settings section.
+ * `/thock-cua` interception, the send path and the settings section.
  *
  * The driver itself is backend-owned (src-tauri/src/computer_use.rs): the app
  * mounts it as an MCP child on a send whose `computerUse` flag is set, and

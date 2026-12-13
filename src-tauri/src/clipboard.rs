@@ -372,7 +372,7 @@ mod path_tests {
     #[test]
     fn trailing_space_is_part_of_the_existing_path_not_input_to_trim() {
         let directory = std::env::temp_dir().join(format!(
-            "ccgui-clipboard-path-test-{}",
+            "thock-clipboard-path-test-{}",
             uuid::Uuid::new_v4()
         ));
         std::fs::create_dir(&directory).unwrap();

@@ -171,13 +171,13 @@
       </nav>
       <p class="side__label">工作区</p>
       <div class="side__ws">
-        <div class="${cls("side__wsrow", s.flashWs === "ccgui" && "is-flash")}">${icon("folder")}<span>desktop-cc-gui</span></div>
+        <div class="${cls("side__wsrow", s.flashWs === "thock" && "is-flash")}">${icon("folder")}<span>thock</span></div>
         <div class="side__sess is-active">${dot(s.running)}<span>修复状态栏缩放错位</span></div>
         <div class="side__sess">${dot(false)}<span>插件市场精选区</span></div>
-        <div class="${cls("side__wsrow", s.flashWs === "jb" && "is-flash")}">${icon("folder")}<span>jetbrains-cc-gui</span></div>
+        <div class="${cls("side__wsrow", s.flashWs === "jb" && "is-flash")}">${icon("folder")}<span>jetbrains-thock</span></div>
         <div class="side__sess">${dot(false)}<span>Gateway 断线重连</span></div>
-        <div class="${cls("side__wsrow", s.flashWs === "plugins" && "is-flash")}">${icon("folder")}<span>ccgui-plugins</span></div>
-        <div class="${cls("side__wsrow", s.flashWs === "vs" && "is-flash")}">${icon("folder")}<span>vscode-cc-gui</span></div>
+        <div class="${cls("side__wsrow", s.flashWs === "plugins" && "is-flash")}">${icon("folder")}<span>thock-plugins</span></div>
+        <div class="${cls("side__wsrow", s.flashWs === "vs" && "is-flash")}">${icon("folder")}<span>vscode-thock</span></div>
       </div>`;
   }
 
@@ -280,7 +280,7 @@
   }
 
   const popScanning = () => `<div class="pop__state">${icon("loader", "spin")}<div><b>正在首次统计本机用量 · 37%</b><p>已读取 1,284 / 3,460 个会话文件。之后只增量读取新内容。</p></div></div>`;
-  const popEmpty = () => `<div class="pop__state"><div><b>还没有用量记录</b><p>在 CC GUI 或任一受支持的 CLI 里完成一次对话后，这里会自动出现统计。</p></div></div>`;
+  const popEmpty = () => `<div class="pop__state"><div><b>还没有用量记录</b><p>在 Thock 或任一受支持的 CLI 里完成一次对话后，这里会自动出现统计。</p></div></div>`;
 
   function popStats(s) {
     const today = D.sumRange(D.TODAY, D.TODAY);
@@ -417,7 +417,7 @@
       ? `<div class="progress-line">${icon("loader", "spin")}<span>正在重新扫描… ${s.rescan}%</span><span class="progress"><i style="width:${s.rescan}%"></i></span></div>`
       : '<button type="button" class="btn btn--sm" data-action="rescan">重新扫描全部</button><span class="lay__hint">重建本地索引，不改动各 CLI 的原始日志</span>';
     return `<div class="lay lay--sources" data-layer-for="sources" role="dialog" aria-label="数据来源">
-      <header class="lay__head"><b>数据来源</b><span>每个 CLI 的会话日志目录。对话结束后自动增量更新；CC GUI 之外运行的 CLI 由文件监听补齐。</span></header>
+      <header class="lay__head"><b>数据来源</b><span>每个 CLI 的会话日志目录。对话结束后自动增量更新；Thock 之外运行的 CLI 由文件监听补齐。</span></header>
       <ul class="src">${D.SOURCES.map((src) => `<li class="${cls(!s.sources[src.id] && "is-off")}"><i class="src__dot is-${src.status}"></i><div class="src__t"><b>${src.name}</b><code>${src.dir}</code>${src.env ? `<small>可由 ${src.env} 覆盖</small>` : ""}</div>${s.sources[src.id] ? status(src) : '<span class="src__st is-muted">已排除</span>'}</li>`).join("")}</ul>
       <footer class="lay__foot">${foot}</footer>
     </div>`;
@@ -468,7 +468,7 @@
         <span class="set__item is-active">用量与限额${pin("settings", 2)}</span>
       </nav>
       <div class="set__body">
-        <header class="set__head"><h2>用量与限额</h2><p>插件 · v0.1.0 · 数字由 CC GUI 在本机计算，插件只负责显示</p></header>
+        <header class="set__head"><h2>用量与限额</h2><p>插件 · v0.1.0 · 数字由 Thock 在本机计算，插件只负责显示</p></header>
         ${scard("状态栏", [
           srow("显示内容", "", select("chipMode", s.chipMode, [["both", "Tokens + 费用"], ["tokens", "仅 Tokens"], ["cost", "仅费用"], ["limit", "最紧的限额窗口"]], "显示内容")),
           srow("统计范围", "", select("chipPeriod", s.chipPeriod, [["today", "今日"], ["7d", "近 7 天"], ["month", "本月"]], "统计范围")),
@@ -494,7 +494,7 @@
         ])}
         ${scard("隐私与来源", [
           '<p class="sp">用量统计完全在本机完成，不上传任何数据（自动更新价格表只下载公开文件）。</p>',
-          '<p class="sp">查询限额时使用本机 CLI 已有的登录凭据，只发往对应厂商的官方接口。凭据只在 CC GUI 主进程里使用，插件拿不到。</p>',
+          '<p class="sp">查询限额时使用本机 CLI 已有的登录凭据，只发往对应厂商的官方接口。凭据只在 Thock 主进程里使用，插件拿不到。</p>',
           `<p class="sp">交互与信息架构参考了 <span class="lnk">TokenTracker${icon("ext")}</span>（MIT © 2026 xiufengsun）；视觉、文案、吉祥物与代码为本插件原创实现。完整声明见 <span class="lnk">第三方声明</span>。</p>`,
         ], pin("settings", 5))}
       </div>

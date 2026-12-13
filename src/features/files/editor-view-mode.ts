@@ -2,7 +2,7 @@
  * Which open files get a rendered preview in the editor tab, and the mode
  * they open with. Markdown has its own renderer (MarkdownPreview) and opens
  * rendered. HTML renders through HtmlPreview, which needs the desktop
- * `ccgui-preview` protocol — the web-access mode has no equivalent, so there
+ * `thock-preview` protocol — the web-access mode has no equivalent, so there
  * HTML has no preview at all. On desktop HTML still opens in the code view:
  * rendering runs the file's own scripts, so it waits for an explicit
  * "预览" click.

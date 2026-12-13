@@ -33,7 +33,7 @@ import {
  * 空格子（session = null）是允许的：切分出来的新格子先空着，等拖入或新建。
  */
 
-export const SPLIT_LAYOUT_KEY = "ccgui-next.splitLayout:v1";
+export const SPLIT_LAYOUT_KEY = "thock.splitLayout:v1";
 
 interface SplitState {
   /** null = 单栏模式（跟随全局 active，渲染成没有标题栏的那一栏）。 */

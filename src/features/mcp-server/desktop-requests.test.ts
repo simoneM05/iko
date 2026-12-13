@@ -103,7 +103,7 @@ describe("open_pr_worktree", () => {
   it("names the open repositories when repo_path is not one of them", async () => {
     await expect(
       handle({ requestId: "q", kind: "open_pr_worktree", args: { repoPath: "/elsewhere", pr: "1" } }),
-    ).rejects.toThrow(/not open in CC GUI\. Open ones: \/Users\/me\/repo/);
+    ).rejects.toThrow(/not open in Thock\. Open ones: \/Users\/me\/repo/);
   });
 });
 
@@ -133,10 +133,10 @@ describe("run", () => {
     expect(result).toEqual({ runId: "r1", sessionId: null });
   });
 
-  it("refuses a workspace CC GUI does not have", async () => {
+  it("refuses a workspace Thock does not have", async () => {
     await expect(
       handle({ requestId: "q", kind: "run", args: { engine: "claude", workspacePath: "/tmp/x", prompt: "hi" } }),
-    ).rejects.toThrow(/workspace_path \/tmp\/x is not open in CC GUI/);
+    ).rejects.toThrow(/workspace_path \/tmp\/x is not open in Thock/);
     expect(startPluginChatRun).not.toHaveBeenCalled();
   });
 });

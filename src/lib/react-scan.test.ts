@@ -4,7 +4,7 @@ const { scanMock } = vi.hoisted(() => ({ scanMock: vi.fn() }));
 vi.mock("react-scan", () => ({ scan: scanMock }));
 vi.mock("react-scan/install-hook", () => ({}));
 
-const FLAG_KEY = "ccgui-next.reactScan:v1";
+const FLAG_KEY = "thock.reactScan:v1";
 /** react-scan's own options key (not owned by this app). */
 const MODULE_OPTIONS_KEY = "react-scan-options";
 
