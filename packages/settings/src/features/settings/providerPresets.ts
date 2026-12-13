@@ -79,7 +79,6 @@ export function buildDefaultClaudeSettings(): Record<string, unknown> & {
       MCP_TIMEOUT: "60000",
     },
     hasCompletedOnboarding: true,
-    language: "简体中文",
     model: "opus",
     skipAutoPermissionPrompt: true,
     teammateMode: "in-process",

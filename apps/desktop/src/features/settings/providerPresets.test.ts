@@ -2,9 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   PRESETS,
   buildCodexConfigToml,
+  buildDefaultClaudeSettings,
   claudeTemplateJson,
   findMatchedPreset,
 } from "./providerPresets";
+
+describe("default Claude settings template", () => {
+  it("sets no reply language, so Claude answers in the user's language", () => {
+    expect(buildDefaultClaudeSettings()).not.toHaveProperty("language");
+  });
+});
 
 describe("API Route preset configuration", () => {
   it("writes Claude's root endpoint and overrides the template's tier models", () => {
