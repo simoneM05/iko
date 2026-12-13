@@ -1,0 +1,15 @@
+{
+  "name": "@thock/i18n",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Testi dell'interfaccia (zh, en, ko) e istanza i18next condivisa. Livello 0: nessun pacchetto @thock/*.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./messages/*": "./src/messages/*.ts"
+  },
+  "dependencies": {
+    "i18next": "^24",
+    "react-i18next": "^15"
+  }
+}

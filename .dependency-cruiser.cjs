@@ -124,7 +124,16 @@ const layerRules = pkgs
 
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
-  forbidden: layerRules,
+  forbidden: [
+    ...layerRules,
+    {
+      name: "packages-not-into-app",
+      comment: "Un pacchetto in packages/ non importa mai file dell'app (alias @/… o percorsi relativi): usa solo @thock/* dichiarati nel suo package.json",
+      severity: "error",
+      from: { path: "^packages/" },
+      to: { path: "^apps/" },
+    },
+  ],
   options: {
     doNotFollow: { path: "node_modules" },
     exclude: { path: "(^|/)node_modules/|(^|/)dist/" },
