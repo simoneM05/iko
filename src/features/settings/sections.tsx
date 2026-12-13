@@ -15,14 +15,13 @@ import Smartphone from "lucide-react/dist/esm/icons/smartphone";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
 import Plug from "lucide-react/dist/esm/icons/plug";
 import Cable from "lucide-react/dist/esm/icons/cable";
-import Languages from "lucide-react/dist/esm/icons/languages";
 // 电脑操控入口：暂时隐藏，恢复时取消注释。
 // import MousePointer2 from "lucide-react/dist/esm/icons/mouse-pointer-2";
 import i18n from "@/lib/i18n";
 import type { SettingsNavItem } from "@/components/application/settings/settings-shell";
 import { EngineIcon } from "@/components/foundations/icons/engine-icon";
 import { CLI_DISPLAY_NAMES } from "@/components/foundations/icons/engine-brands";
-import { settingsRegistry } from "@ccgui/plugin-sdk";
+import { settingsRegistry } from "@/lib/registry";
 import { cx } from "@/utils/cx";
 import { GeneralSection } from "./GeneralSection";
 import { McpServerSection } from "./McpServerSection";
@@ -38,16 +37,12 @@ import { PerformanceDiagnosticsSection } from "./PerformanceDiagnostics";
 import { BetaFeaturesSection } from "./BetaFeaturesSection";
 import { WebAccessSection } from "./WebAccessSection";
 import { ShortcutsSection } from "@/features/shortcuts/ShortcutsSection";
-import { TRANSLATION_SETTINGS_PAGE } from "@/features/plugins/hub/translation/execution-view";
-import { PluginTranslationSection } from "./PluginTranslationSection";
 import { ENGINE_IDS, type EngineId } from "./providers";
 import { builtinSearchEntries } from "./builtin-search";
 import { registerSettingsSearchEntries } from "./settings-search";
 
 /**
- * Builtin settings sections, registered through the same extension-point
- * registry plugins use (plan §4.2 #1 — the settings page is the dogfood
- * surface). Module-scope side effect, imported once by SettingsPage; the
+ * Builtin settings sections, registered through the settings registry. Module-scope side effect, imported once by SettingsPage; the
  * registry's upsert semantics make HMR re-runs harmless.
  */
 
@@ -222,17 +217,6 @@ settingsRegistry.register({
 //   order: 2,
 //   component: LazyComputerUseSection,
 // });
-// 插件中心「翻译」用哪个引擎/模型：宿主自己的页面，放在「插件」分组最前，
-// 插件注册的设置页排在它后面（插件页 order 从 0 起）。
-settingsRegistry.register({
-  id: TRANSLATION_SETTINGS_PAGE,
-  key: TRANSLATION_SETTINGS_PAGE,
-  label: () => i18n.t("settings.pluginTranslation"),
-  icon: Languages,
-  group: "plugins",
-  order: -1,
-  component: PluginTranslationSection,
-});
 settingsRegistry.register({
   id: "pet",
   key: "pet",

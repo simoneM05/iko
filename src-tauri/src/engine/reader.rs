@@ -2158,7 +2158,7 @@ mod terminal_event_tests {
                 let core = TurnCore {
                     sink: event_sink::EventSink::with_name(
                         collector.clone(),
-                        event_sink::PLUGIN_AGENT_EVENT_NAME,
+                        event_sink::MISSION_AGENT_EVENT_NAME,
                     ),
                     registry: Arc::new(ProcessRegistry::default()),
                     engine_id: engine.into(),
@@ -2372,7 +2372,7 @@ mod terminal_event_tests {
             let collector = Arc::new(Collector::default());
             let sink = event_sink::EventSink::with_name(
                 collector.clone(),
-                event_sink::PLUGIN_AGENT_EVENT_NAME,
+                event_sink::MISSION_AGENT_EVENT_NAME,
             );
             let registry = Arc::new(ProcessRegistry::default());
             let killed = Arc::new(std::sync::atomic::AtomicBool::new(false));

@@ -12,7 +12,6 @@
     metadata: { currentWebview: { label: "main" }, currentWindow: { label: "main" } },
     async invoke(command) {
       if (command === "git_diff") return window.patch;
-      if (command === "plugin_fetch_market_readme") return "## React Doctor";
       return null;
     },
   };

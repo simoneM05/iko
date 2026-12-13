@@ -11,7 +11,6 @@ import type {
 import type { AiChatRepo } from "./ai-chat-sidebar";
 import type { ThreadAction } from "./sidebar-types";
 import { registerShortcutHandler } from "@/features/shortcuts/runtime";
-import { useRegistry, workspaceMenuRegistry } from "@ccgui/plugin-sdk";
 
 /**
  * AiChatSidebar state hooks: search palette (⌘L), persisted workspace
@@ -154,30 +153,17 @@ export function useWorkspaceMenu(
   onSetWorkspacePinned?: (id: string, pinned: boolean) => void,
 ) {
   const [workspaceMenu, setWorkspaceMenu] = useState<WorkspaceMenuState | null>(null);
-  // Registered extension entries can make the menu worth opening even when the
-  // host passed no builtin handlers. Read in render (not from a snapshot inside
-  // the callback) so a (de)registration re-binds the opener.
-  const extensionDefs = useRegistry(workspaceMenuRegistry);
   const openWorkspaceMenu = useCallback(
     (event: ReactMouseEvent<HTMLElement>, workspaceId: string, archived = false) => {
       const target = { workspaceId, archived };
-      // Foreign `visible` predicates can throw; a throwing entry counts as
-      // hidden, matching what WorkspaceContextMenu ends up rendering.
       const hasEntries =
         (!archived && useChatStore.getState().workspaces.some((workspace) => workspace.id === workspaceId)) ||
-        Boolean(onWorkspaceAlias || onSetWorkspaceArchived || (!archived && onSetWorkspacePinned)) ||
-        extensionDefs.some((def) => {
-          try {
-            return def.visible?.(target) !== false;
-          } catch {
-            return false;
-          }
-        });
+        Boolean(onWorkspaceAlias || onSetWorkspaceArchived || (!archived && onSetWorkspacePinned));
       if (!hasEntries) return;
       event.preventDefault();
       setWorkspaceMenu({ x: event.clientX, y: event.clientY, ...target });
     },
-    [extensionDefs, onWorkspaceAlias, onSetWorkspaceArchived, onSetWorkspacePinned],
+    [onWorkspaceAlias, onSetWorkspaceArchived, onSetWorkspacePinned],
   );
   const openArchivedMenu = useCallback(
     (event: ReactMouseEvent<HTMLElement>, workspaceId: string) =>

@@ -52,10 +52,6 @@ fn build_app(
             Arc::new(app.handle().clone()),
             ccgui_next_lib::terminal::TERMINAL_OUTPUT_EVENT,
         ),
-        plugin_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            ccgui_next_lib::event_sink::PLUGIN_AGENT_EVENT_NAME,
-        ),
         mission_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
             ccgui_next_lib::event_sink::MISSION_AGENT_EVENT_NAME,
@@ -466,10 +462,6 @@ fn ipc_send_message_accepts_camel_case_args() {
         terminal_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
             ccgui_next_lib::terminal::TERMINAL_OUTPUT_EVENT,
-        ),
-        plugin_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            ccgui_next_lib::event_sink::PLUGIN_AGENT_EVENT_NAME,
         ),
         mission_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),

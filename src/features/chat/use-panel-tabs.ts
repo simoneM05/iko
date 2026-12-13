@@ -4,7 +4,7 @@ import {
   panelTabRegistry,
   useRegistry,
   type PanelTabDef,
-} from "@ccgui/plugin-sdk";
+} from "@/lib/registry";
 
 /** Registry entries in display order (compareByOrder: undefined order sorts
  *  last, ties by id). Shared by ChatPanelHeader's pills and ChatSidePanel's
@@ -14,11 +14,9 @@ export function useSortedPanelTabs(): PanelTabDef[] {
   return useMemo(() => [...tabs].sort(compareByOrder), [tabs]);
 }
 
-/** Read-side fallback for the persisted active tab: a plugin tab can vanish
- *  (plugin unloaded/quarantined) while its id stays in layout state, which
- *  would hide every panel and blank the sidebar. Resolve to the first tab
- *  instead. Deliberately NOT written back — the stale id re-resolves if the
- *  plugin returns. */
+/** Read-side fallback for the persisted active tab: a stored id (e.g. from a
+ *  tab that no longer exists) would hide every panel and blank the sidebar.
+ *  Resolve to the first tab instead. Deliberately NOT written back. */
 export function resolveActivePanelTab(
   tabs: PanelTabDef[],
   activeId: string,

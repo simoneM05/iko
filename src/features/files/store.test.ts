@@ -19,8 +19,6 @@ vi.mock("@/features/browser/store", () => ({
 import { useChatStore, type SessionState } from "@/features/chat/store";
 import { useGitStore } from "@/features/git/store";
 import { resetMissionStore, useMissionStore } from "@/features/mission/store";
-import { usePluginHubStore } from "@/features/plugins/hub/store";
-import { usePluginTabsStore } from "@/features/plugins/runtime/center-tabs";
 import { fileTreeWorkspaceKey, useFilesStore } from "./store";
 import { useFileTreePreferencesStore } from "./tree-preferences";
 import { buildVisibleNodes } from "./visible-nodes";
@@ -412,8 +410,6 @@ describe("文件打开时的中心面互斥", () => {
       activeFilePath: null,
       dirtyPaths: {},
     });
-    usePluginHubStore.setState({ open: true, active: true, view: "market" });
-    usePluginTabsStore.setState({ tabs: ["plugin:demo:main"], activeId: "plugin:demo:main" });
     resetMissionStore();
     useMissionStore.setState({ open: true, active: true });
     useGitStore.setState({
@@ -422,21 +418,17 @@ describe("文件打开时的中心面互斥", () => {
   });
 
   afterEach(() => {
-    usePluginHubStore.setState({ open: false, active: false, view: "market" });
-    usePluginTabsStore.setState({ tabs: [], activeId: null });
     resetMissionStore();
     useGitStore.setState({ diffView: null });
   });
 
   function expectOnlyFileLeft() {
-    expect(usePluginHubStore.getState().active).toBe(false);
-    expect(usePluginTabsStore.getState().activeId).toBeNull();
     expect(useMissionStore.getState().active).toBe(false);
     expect(useGitStore.getState().diffView).toBeNull();
     expect(browserMock.deactivate).toHaveBeenCalled();
   }
 
-  it("openFile（文件树/搜索/插件桥）让其他中心面靠边", async () => {
+  it("openFile（文件树/搜索）让其他中心面靠边", async () => {
     await useFilesStore.getState().openFile("/repo/a.ts");
     expectOnlyFileLeft();
     expect(useFilesStore.getState().activeFilePath).toBe("/repo/a.ts");

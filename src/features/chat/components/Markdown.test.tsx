@@ -7,8 +7,6 @@ import ReactMarkdown from "react-markdown";
 import { copyText } from "@/lib/clipboard";
 import Markdown from "./Markdown";
 import { TimelineVisibleContext } from "./timeline-visibility";
-import { markdownRegistry } from "@ccgui/plugin-sdk";
-import type { Disposer } from "@ccgui/plugin-sdk";
 import { resetMarkdownImageCaches } from "./markdown-image-source";
 const imageIpc = vi.hoisted(() => ({
   listDir: vi.fn(),
@@ -147,7 +145,7 @@ describe("Markdown visibility and live reveal", () => {
   });
 });
 
-describe("Markdown markdownRegistry merge (plan §4.2 #5)", () => {
+describe("Markdown live rendering", () => {
   it("reuses completed Markdown without disturbing selection, code copy or the reveal cursor", async () => {
     vi.useFakeTimers();
     const prefix = "中文 👩‍💻 e\u0301 **粗体** ".repeat(35) + "$a^2$" +
@@ -177,38 +175,6 @@ describe("Markdown markdownRegistry merge (plan §4.2 #5)", () => {
       expect(copyText).toHaveBeenCalledWith("const a = 1;\nconst b = 2;");
     } finally {
       window.getSelection()!.removeAllRanges();
-      vi.useRealTimers();
-    }
-  });
-
-  it("gives newly registered plugins the entire live document and resolves late references", async () => {
-    vi.useFakeTimers();
-    const prefix = "前文".repeat(300) + "\n\n```ts\nconst numbers = [1, 2];\n```";
-    const next = prefix + "\n\n**尾段** [说明][ref]";
-    const seen: string[] = [];
-    let dispose: Disposer | undefined;
-    try {
-      await renderStream(prefix);
-      await renderStream(next);
-      expect(vi.mocked(ReactMarkdown).mock.lastCall?.[0].children).toBe("\n\n**尾段** [说明][ref]");
-      const before = container.innerHTML;
-      await act(async () => {
-        dispose = markdownRegistry.register({
-          id: "plugin:test:full-body",
-          remarkPlugins: [() => (_: unknown, file: { value: string }) => { seen.push(file.value); }],
-        });
-      });
-      expect(seen).toEqual([next]);
-      expect(container.innerHTML).toBe(before);
-      await renderStream(next + " 继续");
-      expect(seen.at(-1)).toBe(next + " 继续");
-      await act(async () => { dispose?.(); dispose = undefined; });
-      await renderStream(next + " 继续\n\n新段落");
-      await renderStream(next + " 继续\n\n新段落\n\n[ref]: https://example.org");
-      expect(container.querySelector("a")?.textContent).toBe("说明");
-      expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.org");
-    } finally {
-      await act(async () => dispose?.());
       vi.useRealTimers();
     }
   });
@@ -256,28 +222,6 @@ describe("Markdown markdownRegistry merge (plan §4.2 #5)", () => {
     }
   });
 
-  it("keeps a live paragraph intact across plugin registration, disposal and settlement", async () => {
-    const text = "中文 Héllo e\u0301，👩‍💻 世界 123！".repeat(230);
-    await act(async () => root.render(<Markdown text={text} workspacePath="/ws" streaming />));
-    const initial = container.innerHTML;
-    expect(container.textContent).toBe(text);
-    let dispose: Disposer = () => {};
-    try {
-      await act(async () => {
-        dispose = markdownRegistry.register({
-          id: "plugin:test:paragraph",
-          components: { p: ({ children }) => <p data-custom="yes">{children}</p> },
-        });
-      });
-      expect(container.querySelector("p[data-custom]")?.textContent).toBe(text);
-    } finally {
-      await act(async () => dispose());
-    }
-    expect(container.innerHTML).toBe(initial);
-    await renderMarkdown(text);
-    expect(container.innerHTML).toBe(initial);
-  });
-
   it("publishes parsed live text and preserves the full body when settling", async () => {
     vi.useFakeTimers();
     try {
@@ -304,43 +248,6 @@ describe("Markdown markdownRegistry merge (plan §4.2 #5)", () => {
     expect(container.querySelector(".md-codeblock")).not.toBeNull();
   });
 
-  it("applies a registered plugin's component override", async () => {
-    const dispose = markdownRegistry.register({
-      id: "plugin:test:md",
-      components: {
-        code: ({ children }) => <code data-testid="plugin-code">{children}</code>,
-      },
-    });
-    try {
-      await renderMarkdown(FENCE);
-      expect(container.querySelector("[data-testid='plugin-code']")).not.toBeNull();
-    } finally {
-      await act(async () => dispose());
-    }
-  });
-
-  it("registry changes apply live to a mounted render and dispose reverts them", async () => {
-    await renderMarkdown(FENCE);
-    expect(container.querySelector("[data-testid='plugin-code']")).toBeNull();
-    expect(container.querySelector(".md-codeblock")).not.toBeNull();
-
-    let dispose: Disposer = () => {};
-    await act(async () => {
-      dispose = markdownRegistry.register({
-        id: "plugin:test:md",
-        components: {
-          code: ({ children }) => <code data-testid="plugin-code">{children}</code>,
-        },
-      });
-    });
-    expect(container.querySelector("[data-testid='plugin-code']")).not.toBeNull();
-
-    await act(async () => {
-      dispose();
-    });
-    expect(container.querySelector("[data-testid='plugin-code']")).toBeNull();
-    expect(container.querySelector(".md-codeblock")).not.toBeNull();
-  });
 });
 
 describe("large document rendering", () => {
@@ -472,7 +379,6 @@ describe("large document rendering", () => {
     const value = 'const label = "</code><img src=x>中文 👩‍💻 e\u0301";\n' +
       "// " + "大".repeat(18_000) + "\nconsole.log(label);";
     const source = "```ts\n" + value + "\n```";
-    let dispose: Disposer | undefined;
     try {
       await renderStream(source);
       const code = container.querySelector("pre code")!;
@@ -495,26 +401,9 @@ describe("large document rendering", () => {
       expect(container.querySelectorAll(".md-codeblock-copy")).toHaveLength(1);
       await act(async () => container.querySelector<HTMLButtonElement>(".md-codeblock-copy")!.click());
       expect(copyText).toHaveBeenCalledWith(value);
-      // With an extension, ReactMarkdown must receive the full highlight tree.
-      await act(async () => {
-        dispose = markdownRegistry.register({
-          id: "plugin:test:long-code",
-          components: {
-            code: ({ node, children }) => {
-              // An extension may edit its own tree in place.
-              node?.children.splice(0, 1);
-              return <code data-full="yes">{children}</code>;
-            },
-          },
-        });
-      });
-      expect(container.querySelector("code[data-full]")?.innerHTML).toBe(expected);
-      await act(async () => dispose?.());
-      dispose = undefined;
       expect(container.querySelector("pre code")?.innerHTML).toBe(expected);
     } finally {
       window.getSelection()!.removeAllRanges();
-      await act(async () => dispose?.());
       vi.useRealTimers();
     }
   });

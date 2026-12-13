@@ -7,7 +7,7 @@ import { EMPTY_SESSION, type SessionState } from "../store/stream";
 import { SessionScope, useScopedSession } from "../split/session-scope";
 import { useTabModelDisplay } from "./use-tab-model-display";
 import { usePendingQuestion } from "./QuestionDock";
-import { usePendingPlanReview, usePlanReviewGateActive } from "./PlanReviewDock";
+import { usePendingPlanReview } from "./PlanReviewDock";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,13 +33,11 @@ function Probe() {
   });
   const question = usePendingQuestion();
   const plan = usePendingPlanReview();
-  const gate = usePlanReviewGateActive();
   return <output data-context-model={contextModel}>{JSON.stringify({
     model: displayModels.codex,
     effort: displayEfforts.codex,
     question: question?.seq ?? null,
     plan: plan?.seq ?? null,
-    gate,
   })}</output>;
 }
 
@@ -145,7 +143,7 @@ describe("session history selector isolation", () => {
     const plan: Message = { seq: 3, role: "plan_review", text: "plan", ts: null, planReview: planReview("awaiting_review") };
     const history = [{ seq: 1, role: "assistant", text: "reply", ts: null, model: "history-model", effort: "low" }, question, plan];
     patch(KEY, { messages: history });
-    expect(shown()).toEqual({ model: "default-model", effort: "low", question: 2, plan: 3, gate: true });
+    expect(shown()).toEqual({ model: "default-model", effort: "low", question: 2, plan: 3 });
 
     patch(KEY, { activeModel: "reported-model", activeEffort: "high" });
     expect(shown()).toMatchObject({ model: "default-model", effort: "high" });
@@ -158,23 +156,23 @@ describe("session history selector isolation", () => {
     expect(container.querySelector("output")?.dataset.contextModel).toBe("history-model");
 
     patch(KEY, { messages: [history[0], questionMessage(2, "answered"), { ...plan, planReview: planReview("approved") }] });
-    expect(shown()).toEqual({ model: "default-model", effort: "low", question: null, plan: null, gate: false });
+    expect(shown()).toEqual({ model: "default-model", effort: "low", question: null, plan: null });
   });
 
   it("invalidates approval results when resume or streaming changes without replacing history", () => {
     const messages: Message[] = [{ seq: 1, role: "plan_review", text: "plan", ts: null, planReview: planReview("deferred") }];
     patch(KEY, { messages });
     act(() => root.render(<Probe />));
-    expect(shown()).toMatchObject({ plan: null, gate: true });
+    expect(shown()).toMatchObject({ plan: null });
 
     patch(KEY, { planReviewResume: "plan:1" });
-    expect(shown()).toMatchObject({ plan: 1, gate: true });
+    expect(shown()).toMatchObject({ plan: 1 });
     patch(KEY, { streaming: false });
-    expect(shown()).toMatchObject({ plan: 1, gate: false });
+    expect(shown()).toMatchObject({ plan: 1 });
     patch(KEY, { planReviewResume: null });
-    expect(shown()).toMatchObject({ plan: null, gate: false });
+    expect(shown()).toMatchObject({ plan: null });
     patch(KEY, { streaming: true });
-    expect(shown()).toMatchObject({ plan: null, gate: true });
+    expect(shown()).toMatchObject({ plan: null });
     expect(useChatStore.getState().bySession[KEY].messages).toBe(messages);
   });
 
@@ -187,6 +185,6 @@ describe("session history selector isolation", () => {
     act(() => root.render(<SessionScope session={ACTIVE}><Probe /></SessionScope>));
     expect(shown()).toMatchObject({ model: "default-model", effort: "medium", question: null });
     act(() => root.render(<SessionScope session={null}><Probe /></SessionScope>));
-    expect(shown()).toMatchObject({ model: "default-model", effort: "medium", question: null, plan: null, gate: false });
+    expect(shown()).toMatchObject({ model: "default-model", effort: "medium", question: null, plan: null });
   });
 });

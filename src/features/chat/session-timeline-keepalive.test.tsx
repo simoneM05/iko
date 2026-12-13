@@ -37,10 +37,6 @@ vi.mock("@/features/browser/BrowserPane", () => ({ useBrowserNavSync: vi.fn() })
 vi.mock("@/features/git/DiffView", () => ({ DiffView: () => null }));
 vi.mock("@/features/update/ReleaseNotesPane", () => ({ ReleaseNotesPane: () => null }));
 vi.mock("@/features/mcp/McpCommandPanel", () => ({ McpCommandPanel: () => null }));
-vi.mock("@/features/plugins/runtime/loader", () => ({
-  notePluginRenderOk: vi.fn(),
-  reportPluginCrash: vi.fn(),
-}));
 vi.mock("@/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
 vi.mock("@/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
 vi.mock("@/components/application/ai-chat/permission-menu", () => ({
@@ -127,9 +123,8 @@ describe("SessionTimeline keep-alive across tab switches", () => {
     act(() => root.render(
       <ChatCenterPane
         active={useChatStore.getState().active} engines={[]} workspaces={[]}
-        startNewChat={vi.fn()} composerInputRef={composerRef}
+        startNewChat={vi.fn()}
         openFiles={[]} activeFilePath={null} browserTabs={[]} activeBrowserId={null}
-        pluginTabs={[]} activePluginTabId={null} pluginHubOpen={false} pluginHubActive={false}
         missionOpen={false} missionActive={false} notesOpen notesActive={!chatVisible}
         diffView={null} diffStatus={undefined} closeDiff={vi.fn()}
       />,

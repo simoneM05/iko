@@ -26,7 +26,7 @@ import { RevealText } from "./reveal-text";
 import { useLiveReveal } from "./use-live-reveal";
 import { useTimelineVisible } from "./timeline-visibility";
 import { planLiveMarkdown, type LiveMarkdown } from "./live-markdown";
-import { codeTokens, createCachedHighlighter, fenceTokens, sharedCachedHighlighter } from "./cached-highlight";
+import { codeTokens, fenceTokens, sharedCachedHighlighter } from "./cached-highlight";
 import { readLongFence } from "./long-fence";
 import { splitMarkdown } from "./markdown-chunks";
 import { openExternal } from "@/lib/platform";
@@ -35,7 +35,6 @@ import Copy from "lucide-react/dist/esm/icons/copy";
 import Check from "lucide-react/dist/esm/icons/check";
 import { useCopied } from "@/hooks/use-copied";
 import { useLiveMarkdownText } from "@/hooks/use-throttled";
-import { markdownRegistry, useRegistry } from "@ccgui/plugin-sdk";
 import { FileLinkContextMenu } from "./FileLinkContextMenu";
 import {
   imageCacheKey,
@@ -192,13 +191,12 @@ const LivePart = memo(function LivePart({
  *  transition that mounts later slices never re-parses earlier ones. */
 const MarkdownChunk = memo(function MarkdownChunk({
   text,
-  builtInOnly,
   growing,
   remarkPlugins,
   rehypePlugins,
   components,
-}: RenderOptions & { text: string; builtInOnly: boolean; growing: boolean }) {
-  const fence = builtInOnly && text.length > PROGRESSIVE_MARKDOWN_FROM ? readLongFence(text) : undefined;
+}: RenderOptions & { text: string; growing: boolean }) {
+  const fence = text.length > PROGRESSIVE_MARKDOWN_FROM ? readLongFence(text) : undefined;
   const direct = fence && fence.value.length >= PROGRESSIVE_MARKDOWN_FROM ? fence : undefined;
   const highlight = !growing || !!direct?.closed;
   const markdown = direct ? direct.tail : text;
@@ -385,21 +383,12 @@ export default memo(function Markdown({
   workspacePath: string;
   streaming?: boolean;
 }) {
-  const contributions = useRegistry(markdownRegistry);
-  const builtInOnly = contributions.length === 0;
   // Flush a pending parse on hide. The first visible snapshot can include
   // background appends and must reach the reveal cursor in the same commit.
   const visible = useTimelineVisible();
   const wasVisible = useRef(visible);
-  const text = useLiveMarkdownText(source, streaming && visible && wasVisible.current, builtInOnly);
-  // Both rehype plugins and component overrides can mutate highlighted nodes.
-  const cachedHighlight = useMemo(
-    () =>
-      builtInOnly
-        ? sharedCachedHighlighter
-        : createCachedHighlighter(undefined, { entries: 0, characters: 0 }),
-    [builtInOnly],
-  );
+  const text = useLiveMarkdownText(source, streaming && visible && wasVisible.current, true);
+  const cachedHighlight = sharedCachedHighlighter;
   // Historical rows need no reveal spans/subscriptions. Once a live row uses
   // them, retain its DOM shape on settle so selection does not jump.
   const [revealEnabled, setRevealEnabled] = useState(streaming);
@@ -470,18 +459,17 @@ export default memo(function Markdown({
       cancel();
     };
   }, [visible, streaming, revealEnabled, showMarkdown, large, visibleChunks, chunks.length]);
-  // Only committed snapshots can seed reuse. External plugins may transform
-  // the whole document, so give them a single fresh tree every time.
+  // Only committed snapshots can seed reuse.
   const reveal = revealEnabled && !large;
   const committed = useRef<LiveMarkdown>();
   const plan = useMemo(
-    () => reveal ? planLiveMarkdown(mathText, contributions.length ? undefined : committed.current) : undefined,
-    [mathText, contributions, reveal],
+    () => reveal ? planLiveMarkdown(mathText, committed.current) : undefined,
+    [mathText, reveal],
   );
   useLayoutEffect(() => {
     wasVisible.current = visible;
-    committed.current = contributions.length ? undefined : plan;
-  }, [plan, contributions, visible]);
+    committed.current = plan;
+  }, [plan, visible]);
   // Show already-received text on mount (including virtualizer remounts);
   // smooth only subsequent arrivals, never replay a paragraph from empty.
   const controller = useLiveReveal(plan ?? "", streaming && reveal);
@@ -569,30 +557,16 @@ export default memo(function Markdown({
     }),
     [workspacePath, controller],
   );
-  // Plugin pipeline contributions (plan §4.2 #5): host defaults first, then
-  // each plugin's in registration order. Plugin halves arrive as `unknown[]`
-  // — blob bundles can't share the host's unified/react-markdown type
-  // identities — so the merged lists are asserted back to ReactMarkdown's
-  // prop type once, here at the boundary.
-  const remarkPlugins = useMemo(
-    () =>
-      [
-        ...REMARK_PLUGINS,
-        ...contributions.flatMap((c) => c.remarkPlugins ?? []),
-      ] as PluginListProp,
-    [contributions],
-  );
-  // Reveal spans and third-party plugins need the complete highlight tree.
-  const directTokensFrom = large && builtInOnly ? PROGRESSIVE_MARKDOWN_FROM : undefined;
+  const remarkPlugins = REMARK_PLUGINS as PluginListProp;
+  const directTokensFrom = large ? PROGRESSIVE_MARKDOWN_FROM : undefined;
   const chunkRehypePlugins = useMemo(
     () =>
       [
         restoreMathDollars,
         rehypeKatex,
         [cachedHighlight, { streaming: false, directTokensFrom }],
-        ...contributions.flatMap((c) => c.rehypePlugins ?? []),
       ] as PluginListProp,
-    [contributions, cachedHighlight, directTokensFrom],
+    [cachedHighlight, directTokensFrom],
   );
   const rehypePlugins = useMemo(
     () =>
@@ -604,19 +578,10 @@ export default memo(function Markdown({
         restoreMathDollars,
         rehypeKatex,
         [cachedHighlight, { streaming, directTokensFrom }],
-        ...contributions.flatMap((c) => c.rehypePlugins ?? []),
       ] as PluginListProp,
-    [contributions, cachedHighlight, streaming, directTokensFrom],
+    [cachedHighlight, streaming, directTokensFrom],
   );
-  // Later wins: plugin component overrides may intentionally shadow host
-  // keys, and later registrations shadow earlier ones.
-  const components = useMemo<Components>(() => {
-    let merged = hostComponents;
-    for (const contrib of contributions) {
-      if (contrib.components) merged = { ...merged, ...contrib.components };
-    }
-    return merged;
-  }, [hostComponents, contributions]);
+  const components = hostComponents;
 
   return (
     <div className="prose-chat text-body-regular text-text-primary">
@@ -629,7 +594,6 @@ export default memo(function Markdown({
             <MarkdownChunk
               key={chunk.start}
               text={chunk.text}
-              builtInOnly={builtInOnly}
               growing={isGrowingTail}
               remarkPlugins={remarkPlugins}
               rehypePlugins={isGrowingTail ? rehypePlugins : chunkRehypePlugins}

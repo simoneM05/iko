@@ -19,8 +19,6 @@ import { PlanReviewDock, usePendingPlanReview } from "./PlanReviewDock";
 import { ErrorBanner } from "./ErrorBanner";
 import { sessionKey } from "../store";
 import { centerColumnClass } from "../chat-column";
-import { ComposerSlotExtras } from "@/features/plugins/boundary/composer-slot-extras";
-import { COMPOSER_DRAFT_TOPIC, pluginBus } from "@/features/plugins/runtime/events";
 import { USAGE_PART_LABEL_KEYS, usageBreakdown } from "./usage-breakdown";
 import { useComposerFileDrop } from "./use-composer-file-drop";
 import {
@@ -205,9 +203,9 @@ function FooterComposer({
       disabledReason={blockedReason}
       placeholder={blockedPlaceholder}
       inputRef={composerInputRef}
-      addMenu={<>{addMenu}<ComposerSlotExtras slot="addMenu" /></>}
-      cliMenu={<>{cliMenu}<ComposerSlotExtras slot="cliMenu" /></>}
-      permissionMenu={<>{permissionMenu}<ComposerSlotExtras slot="permissionMenu" /></>}
+      addMenu={addMenu}
+      cliMenu={cliMenu}
+      permissionMenu={permissionMenu}
       onPasteImages={supportsImages ? onPasteImages : undefined}
       onPastePaths={onPastePaths}
       workspacePath={active?.workspacePath}
@@ -572,13 +570,6 @@ export function ConversationFooter({
   // A plan revision awaiting the user's decision takes the same slot; the
   // backend serializes native waiting points, so at most one is pending.
   const pendingPlan = usePendingPlanReview();
-
-  // The draft prop is the store's per-session value, so watching it covers
-  // every change source at once: typing, submit-clear, and session switches
-  // all re-emit with the latest text (empty string included).
-  useEffect(() => {
-    pluginBus.emit(COMPOSER_DRAFT_TOPIC, { text: draft });
-  }, [draft]);
 
   const { t } = useTranslation();
   // OS file drop target: the whole footer column (chips + composer + status

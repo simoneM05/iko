@@ -1222,13 +1222,6 @@ export interface McpServerClient {
 }
 
 /** 设置 → MCP 服务 (`mcp_server_status`): desktop only. */
-/** A tool a plugin offers through the MCP server (`ctx.mcp.registerTool`). */
-export interface McpServerPluginTool {
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}
-
 export interface McpServerInfo {
   enabled: boolean;
   running: boolean;
@@ -1352,133 +1345,6 @@ export interface PiFamilyModelsConfigReadResult {
   providers: PiFamilyCustomProviderSummary[];
   parseError: string | null;
 }
-
-// ==================== Plugins (Phase 1 runtime, plan §4.3) ====================
-
-export interface PluginInfo {
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  author: string;
-  tier: "declarative" | "js";
-  source: "marketplace" | "local" | "ai" | "builtin";
-  enabled: boolean;
-  quarantined: boolean;
-  lastError: string | null;
-  permissions: string[];
-  /** Unix 秒（backend `plugins.json` 的 `now_secs`），不是毫秒；重装 / 更新
-   *  保留首次安装时间。 */
-  installedAt: number;
-  minAppVersion: string | null;
-  /** Artwork declared by the installed manifest: `https://` URLs render
-   *  directly, repo-relative paths are read from the plugin directory through
-   *  `plugin_read_artwork`. Null / empty when the plugin ships none — the UI
-   *  then keeps its deterministic letter tile and renders no gallery. */
-  icon: string | null;
-  screenshots: string[];
-}
-
-/** 内置「插件开发」skill 的落盘结果（`creator_skill_install`）：每个引擎
- *  skills 根一条，action 说明本次到底做了什么（written = 新装/刷新，
- *  current = 已最新，conflict = 同名目录非本应用所写、刻意未动，failed = 读写失败）。 */
-export type CreatorSkillAction = "written" | "current" | "conflict" | "failed";
-
-export interface CreatorSkillTarget {
-  /** 目标 skills 根（`<engine home>/skills`）。 */
-  root: string;
-  /** 该 skill 目录的绝对路径。 */
-  path: string;
-  action: CreatorSkillAction;
-  error: string | null;
-}
-
-export interface CreatorSkillReport {
-  /** 随包资源里 skill 的目录；null = 打包缺资源（打包 bug）。 */
-  source: string | null;
-  targets: CreatorSkillTarget[];
-}
-/** Marketplace listing row (plan §6.1): community-plugins.json merged with
- *  plugins/<id>.json — the fields the market UI renders. */
-export interface MarketPlugin {
-  id: string;
-  repo: string;
-  name: string;
-  description: string;
-  author: string;
-  tier: "declarative" | "js";
-  version: string;
-  /** Index-repo stamp of the pinned release's publish time (RFC 3339 UTC);
-   *  null when the index entry predates the field — the rail hides the row. */
-  updatedAt: string | null;
-  minAppVersion: string | null;
-  sdkVersion: string | null;
-  permissions: string[];
-  /** Lifetime download count from the index stats bot; null when the
-   *  stats file is unavailable — decorative, never gates anything. */
-  downloads: number | null;
-  /** Detail-page carousel: absolute https URLs, already resolved by the
-   *  backend from the index's repo-relative paths. Empty when the plugin
-   *  ships no screenshots. */
-  screenshots: string[];
-  /** Market identity tile: absolute https URL, already resolved by the
-   *  backend from the index's repo-relative path. Null when the index
-   *  carries no icon — the row keeps its deterministic letter tile. */
-  icon: string | null;
-}
-
-/** One editorial spotlight row (featured.json), already joined to the index by
- *  the backend: ids the index does not carry are dropped there, so every row
- *  the UI receives is installable. The carousel still looks the entry up in
- *  `entries` for the version/install state it renders. */
-export interface FeaturedPlugin {
-  id: string;
-  /** One-line pitch; null = fall back to the index description. */
-  tagline: string | null;
-  /** Why it is featured (editor voice); null = render no note line. */
-  note: string | null;
-  /** Editorial cover, absolute https URL resolved by the backend from the
-   *  index's repo-relative paths. Null = the carousel falls back to the
-   *  plugin's own screenshot, then its icon, then its letter tile. */
-  image: string | null;
-}
-
-/** One installed marketplace plugin with a newer indexed version. */
-export interface PluginUpdate {
-  id: string;
-  currentVersion: string;
-  latestVersion: string;
-}
-
-export interface PluginWorkspaceMetadata {
-  id: string;
-  path: string;
-  gitBranch?: string;
-  gitHead?: string;
-  dirty?: boolean;
-}
-export type PluginDocumentStorageLocationKind = "data" | "program" | "custom";
-
-/** Raw Rust response. The context boundary drops writable and renames
- * displayPath to the SDK's path field. */
-export interface PluginDocumentStorageLocationResponse {
-  kind: PluginDocumentStorageLocationKind;
-  displayPath: string;
-  writable: boolean;
-}
-
-export interface PluginDocumentReadResponse {
-  content: string;
-  version: string;
-}
-
-export type PluginDocumentWriteResponse =
-  | { status: "written"; version: string }
-  | { status: "conflict"; currentVersion: string | null };
-
-export type PluginDocumentRemoveResponse =
-  | { status: "removed" }
-  | { status: "conflict"; currentVersion: string | null };
 
 export interface OfficialConfigFile {
   /** Absolute path — the pane label, and the write-back key. */
@@ -1701,48 +1567,7 @@ export const ipc = {
   }) => invoke<SendResult>("mission_agent_start", args),
   missionAgentInterrupt: (runId: string) =>
     invoke<boolean>("mission_agent_interrupt", { runId }),
-  /** 插件介绍翻译：零工具纯文本轮次，跑在应用目录下的空沙盒里（后端
-   *  translate.rs）。事件走 mission-agent://event，按 runId 路由。 */
-  translateTextStart: (args: {
-    /** 前端预生成的 runId（translate- 前缀）；先注册监听再 invoke。 */
-    runId: string;
-    engine: string;
-    prompt: string;
-    model: string | null;
-    effort: string | null;
-    providerId: string | null;
-  }) => invoke<SendResult>("translate_text_start", args),
-  translateTextInterrupt: (runId: string) =>
-    invoke<boolean>("translate_text_interrupt", { runId }),
   listEngines: () => invoke<EngineInfo[]>("list_engines"),
-  /** Record a complete internal frame already accepted by its live capture
-   * validator, so history reload can hide only that exact frame.
-   * `workspacePath` is the only key a workspace removal can reclaim the
-   * identity by: a remote session never gets a `sessions` row to join through. */
-  recordAcceptedInternalFrame: (
-    engine: string,
-    sessionId: string,
-    frame: string,
-    workspacePath: string,
-  ) =>
-    invoke<void>("record_accepted_internal_frame", {
-      engine,
-      sessionId,
-      frame,
-      workspacePath,
-    }),
-  recordAcceptedInternalFrames: (
-    engine: string,
-    sessionId: string,
-    frames: string[],
-    workspacePath: string,
-  ) =>
-    invoke<void>("record_accepted_internal_frames", {
-      engine,
-      sessionId,
-      frames,
-      workspacePath,
-    }),
   /** Persist a clipboard image to app home; returns its absolute path so it
    * can flow through the same path-based image pipeline as picked files. */
   savePastedImage: (dataBase64: string, extension: string) =>
@@ -1888,12 +1713,6 @@ export const ipc = {
       kind: "worktree",
       parentId,
     }),
-  /** Plugin-scoped workspace registration: the Rust side re-checks the
-   *  plugin's manifest grants (host:workspace; meta.wsl additionally needs
-   *  host:workspace:remote) — the server-side counterpart of the JS gate in
-   *  plugins/runtime/context.ts. pluginId is injected by the host bridge. */
-  pluginAddWorkspace: (pluginId: string, path: string, meta?: Record<string, unknown>) =>
-    invoke<Workspace>("plugin_add_workspace", { pluginId, path, meta: meta ?? null }),
   reorderWorkspaces: (ids: string[]) => invoke<void>("reorder_workspaces", { ids }),
   setWorkspacePinned: (id: string, pinned: boolean) => invoke<void>("set_workspace_pinned", { id, pinned }),
   removeWorkspace: (id: string) => invoke<void>("remove_workspace", { id }),
@@ -2167,95 +1986,6 @@ export const ipc = {
   performanceDiagnostics: () => invoke<NativePerformanceDiagnostics>("performance_diagnostics"),
   performanceDiagnosticsEnabled: () => invoke<boolean>("performance_diagnostics_enabled"),
   performanceDiagnosticsSetEnabled: (enabled: boolean) => invoke<boolean>("performance_diagnostics_set_enabled", { enabled }),
-  // plugins
-  pluginList: () => invoke<PluginInfo[]>("plugin_list"),
-  pluginInstallFromPath: (path: string) =>
-    invoke<PluginInfo>("plugin_install_from_path", { path }),
-  pluginUninstall: (id: string, deleteData: boolean) =>
-    invoke<void>("plugin_uninstall", { id, deleteData }),
-  pluginSetEnabled: (id: string, enabled: boolean) =>
-    invoke<PluginInfo>("plugin_set_enabled", { id, enabled }),
-  pluginQuarantine: (id: string, error: string) =>
-    invoke<PluginInfo>("plugin_quarantine", { id, error }),
-  pluginReadFile: (id: string, name: string) =>
-    invoke<string>("plugin_read_file", { id, name }),
-  /** One declared artwork file of an installed plugin as a data URL. The
-   *  webview has no filesystem access, so locally installed plugins get their
-   *  icon/gallery through this path-scoped read. */
-  pluginReadArtwork: (id: string, path: string) =>
-    invoke<string>("plugin_read_artwork", { id, path }),
-  pluginStorageGet: (id: string, key: string) =>
-    invoke<unknown>("plugin_storage_get", { id, key }),
-  pluginStorageSet: (id: string, key: string, value: unknown) =>
-    invokePersisted<void>(`plugin-storage:${id}\0${key}`, "plugin_storage_set", { id, key, value }),
-  pluginStorageDelete: (id: string, key: string) =>
-    invokePersisted<void>(`plugin-storage:${id}\0${key}`, "plugin_storage_delete", { id, key }),
-  pluginWorkspaceMetadata: (pluginId: string, workspacePath: string) =>
-    invoke<PluginWorkspaceMetadata>("workspace_metadata", { pluginId, workspacePath }),
-  pluginDocumentStorageGetLocation: (pluginId: string) =>
-    invoke<PluginDocumentStorageLocationResponse>("plugin_document_storage_get_location", {
-      pluginId,
-    }),
-  pluginDocumentStorageSelectLocation: (
-    pluginId: string,
-    kind: PluginDocumentStorageLocationKind,
-    customPath: string | null,
-  ) =>
-    invoke<PluginDocumentStorageLocationResponse>("plugin_document_storage_select_location", {
-      pluginId,
-      kind,
-      customPath,
-    }),
-  pluginDocumentStorageReadText: (pluginId: string, relativePath: string) =>
-    invoke<PluginDocumentReadResponse | null>("plugin_document_storage_read_text", {
-      pluginId,
-      relativePath,
-    }),
-  pluginDocumentStorageWriteTextAtomic: (
-    pluginId: string,
-    relativePath: string,
-    content: string,
-    expectedVersion: string | null,
-  ) =>
-    invoke<PluginDocumentWriteResponse>("plugin_document_storage_write_text_atomic", {
-      pluginId,
-      relativePath,
-      content,
-      expectedVersion,
-    }),
-  pluginDocumentStorageRemove: (
-    pluginId: string,
-    relativePath: string,
-    expectedVersion: string | null,
-  ) =>
-    invoke<PluginDocumentRemoveResponse>("plugin_document_storage_remove", {
-      pluginId,
-      relativePath,
-      expectedVersion,
-    }),
-  pluginDocumentStorageList: (pluginId: string, prefix?: string) =>
-    invoke<string[]>("plugin_document_storage_list", { pluginId, prefix: prefix ?? null }),
-  // plugin marketplace (Phase 3, plan §6) — install is desktop-only on the
-  // web bridge; fetch/checkUpdates ride the read-only whitelist.
-  pluginFetchIndex: (force = false) =>
-    invoke<MarketPlugin[]>("plugin_fetch_index", { force }),
-  /** 编辑精选（featured.json）。软依赖：后端把「文件缺失 / 拉不到」都折成空
-   *  数组，前端拿空数组就不渲染轮播区 —— 市场表格不受影响。调用顺序上要排在
-   *  pluginFetchIndex 之后：它校验 id 用的是索引缓存，先拿到索引就不会重复
-   *  拉取那一批详情。 */
-  pluginFetchFeatured: (force = false) =>
-    invoke<FeaturedPlugin[]>("plugin_fetch_featured", { force }),
-  /** Long-form intro (README.md from the plugin repo's default branch) for
-   *  the market detail page. Fetched on open, cached backend-side for 1h. */
-  pluginFetchMarketReadme: (id: string) =>
-    invoke<string>("plugin_fetch_market_readme", { id }),
-  pluginInstallFromMarketplace: (id: string) =>
-    invoke<PluginInfo>("plugin_install_from_marketplace", { id }),
-  pluginCheckUpdates: () => invoke<PluginUpdate[]>("plugin_check_updates"),
-  /** 内置「插件开发」skill 的落盘：幂等地同步进各引擎的 skills 根（Claude /
-   *  Codex / ~/.agents）。插件中心的「创建插件」在开新会话前调一次，这样
-   *  `/ccgui-plugin-creator` 在引擎侧确实存在、可被解析。 */
-  creatorSkillInstall: () => invoke<CreatorSkillReport>("creator_skill_install"),
   // web access (start/stop are desktop-only; the bridge answers status too)
   webDevices: () => invoke<WebDevice[]>("web_devices"),
   webDeviceApprove: (id: string) => invoke<boolean>("web_device_approve", { id }),
@@ -2297,9 +2027,6 @@ export const ipc = {
   /** Answers an `mcp-server://request` the desktop window handled. */
   mcpServerReply: (requestId: string, result: unknown, error: string | null) =>
     invoke<void>("mcp_server_reply", { requestId, result, error }),
-  /** The tools enabled plugins offer, so tools/list answers without the window. */
-  mcpServerSetPluginTools: (tools: McpServerPluginTool[]) =>
-    invoke<void>("mcp_server_set_plugin_tools", { tools }),
   // DeepSeek Harness local host (dsh web --host H --port P)
   dshHostStatus: () => invoke<DshHostStatus>("dsh_host_status"),
   dshHostStart: () => invoke<DshHostStatus>("dsh_host_start"),

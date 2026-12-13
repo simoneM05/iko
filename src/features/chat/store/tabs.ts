@@ -22,11 +22,6 @@ import { getSelectedBot } from "@/features/bots/selected-bot";
 import { botById } from "@/features/bots/bot-store";
 import { engineSupportsMemory } from "@/features/bots/memory";
 import { isEmptyAttachments, moveComposerState, resolveAttachmentKey } from "./attachments";
-import { emitSessionActivated } from "@/features/plugins/runtime/events";
-import { sessionSelection } from "./selection";
-import { dispatchSessionClosed } from "@/features/plugins/runtime/hooks";
-import { clearScopedContributions, sessionLifecycleBase } from "./lifecycle";
-import { getConversationModeState } from "@/features/plugins/conversation/state";
 import { movePendingPlanReviews } from "./plan-review";
 import type { ChatStore } from "./types";
 import type { StoreGet, StoreSet } from "./context";
@@ -119,7 +114,6 @@ export function createTabActions(
     if (!tab) {
       set({ active: null });
       persistTabs(get().openTabs, null);
-      emitSessionActivated(null, null);
       return;
     }
     if (tab.sessionId) {
@@ -139,11 +133,6 @@ export function createTabActions(
       set({ active: tab, activeEngine: tab.engine, openTabs: tabs });
       persistTabs(tabs, tab);
       prewarmOmpSession(tab);
-      emitSessionActivated(
-        tab.engine,
-        null,
-        sessionSelection(get(), tab.engine, null, tab.workspacePath),
-      );
     }
   }
 
@@ -318,7 +307,6 @@ export function createTabActions(
     sessionId: string | null,
     workspacePath: string,
   ) {
-    if (getConversationModeState().isTabCloseBlocked(sessionKey(engine, sessionId, workspacePath), workspacePath)) return;
     const s = get();
     const idx = s.openTabs.findIndex((t) =>
       sameTab(t, engine, sessionId, workspacePath),
@@ -384,7 +372,6 @@ export function createTabActions(
         }
         return;
       }
-      const usesWorkspaceEngine = Boolean(engineOverride || preferred);
       const engine = engineOverride ?? (preferred || state.activeEngine);
       if (engine !== state.activeEngine) writeStored(ENGINE_PREF_KEY, engine);
       // Before activation: callers clear center surfaces and the /new draft here.
@@ -406,26 +393,6 @@ export function createTabActions(
         };
         const openTabs = existing ? s.openTabs : [...s.openTabs, tab];
         const newKey = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
-        const source = s.active;
-        const pendingRuntimeSwitch =
-          !usesWorkspaceEngine &&
-          source &&
-          source.sessionId !== null &&
-          source.workspacePath === workspacePath &&
-          source.engine !== tab.engine
-            ? {
-                sourceEngine: source.engine,
-                targetEngine: tab.engine,
-                sourceSessionId: source.sessionId,
-                targetSessionId: null,
-                workspacePath,
-              }
-            : usesWorkspaceEngine &&
-                s.pendingRuntimeSwitch?.targetEngine === engine &&
-                s.pendingRuntimeSwitch.targetSessionId === null &&
-                s.pendingRuntimeSwitch.workspacePath === workspacePath
-              ? null
-              : s.pendingRuntimeSwitch;
         persistTabs(openTabs, tab);
         // 没有标签页时贴的图（composerAttachments[""]）同样交给这个会话。
         // 图片能合并去重、不会丢，所以总是搬（不像草稿要让位给已有文字）。
@@ -445,16 +412,14 @@ export function createTabActions(
         // 整个 drafts 对象的订阅者无谓重渲染。
         const unbound = s.drafts[UNBOUND_DRAFT_KEY];
         if (!unbound || s.drafts[newKey] !== undefined) {
-          return { openTabs, active: tab, activeEngine: engine, unavailableNewChat: null, pendingRuntimeSwitch, ...attachments };
+          return { openTabs, active: tab, activeEngine: engine, unavailableNewChat: null, ...attachments };
         }
         const drafts = { ...s.drafts, [newKey]: unbound };
         delete drafts[UNBOUND_DRAFT_KEY];
-        return { openTabs, active: tab, activeEngine: engine, unavailableNewChat: null, pendingRuntimeSwitch, drafts, ...attachments };
+        return { openTabs, active: tab, activeEngine: engine, unavailableNewChat: null, drafts, ...attachments };
       });
       // New-chat entry points (sidebar, ⌘N, workspace plus) skip activateTab,
-      // so announce the switch here — otherwise plugins keep the previous
-      // session's provider/model (and its sessionId) as the active one.
-      // Re-focusing the same pending tab is not a switch: no event.
+      // so prewarm here. Re-focusing the same pending tab is not a switch.
       const tab = get().active;
       if (
         tab &&
@@ -462,26 +427,16 @@ export function createTabActions(
           !sameTab(previous, tab.engine, tab.sessionId, tab.workspacePath))
       ) {
         prewarmOmpSession(tab);
-        emitSessionActivated(
-          tab.engine,
-          tab.sessionId,
-          sessionSelection(get(), tab.engine, tab.sessionId, tab.workspacePath),
-        );
       }
     },
 
     closeTab: (engine, sessionId, workspacePath) => {
-      if (getConversationModeState().isTabCloseBlocked(sessionKey(engine, sessionId, workspacePath), workspacePath)) return;
-      dispatchSessionClosed(
-        sessionLifecycleBase(get, { engine, sessionId, workspacePath }),
-      );
       if (engine === "codebuddy" && sessionId) {
         void ipc.closeIdleCodeBuddy(sessionId).catch(() => {});
       }
       if (engine === "omp" && sessionId) {
         void ipc.closeOmpSession?.(sessionId)?.catch(() => {});
       }
-      clearScopedContributions(set, engine, sessionId, workspacePath);
       removeTab(engine, sessionId, workspacePath);
     },
     focusTab: (engine, sessionId, workspacePath) => {
@@ -505,16 +460,10 @@ export function createTabActions(
     },
 
     setActiveEngine: (engine) => {
-      const current = get().active;
-      if (current && getConversationModeState().isTabCloseBlocked(
-        sessionKey(current.engine, current.sessionId, current.workspacePath), current.workspacePath,
-      )) return;
       writeStored(ENGINE_PREF_KEY, engine);
-      // Plugins follow the active engine through `session://activated`; the
-      // picker is one of the ways it changes. Only the retarget below actually
-      // changes what the active tab runs (a tab with a real session keeps its
-      // own engine, and a first turn still in flight is left alone), so that
-      // is exactly what gets announced.
+      // Only the retarget below actually changes what the active tab runs (a
+      // tab with a real session keeps its own engine, and a first turn still
+      // in flight is left alone).
       const before = get();
       const beforeActive = before.active;
       const retargets =
@@ -608,29 +557,12 @@ export function createTabActions(
           ...attachments,
           pendingPlanReviewsByKey: movePendingPlanReviews(s.pendingPlanReviewsByKey, oldKey, newKey),
           streamingByKey: moveSessionFlag(s.streamingByKey, oldKey, newKey),
-          pendingRuntimeSwitch: {
-            sourceEngine: active.engine,
-            targetEngine: engine,
-            sourceSessionId: active.sessionId,
-            targetSessionId: null,
-            workspacePath: active.workspacePath,
-          },
           retryingByKey: moveSessionFlag(s.retryingByKey, oldKey, newKey),
         };
       });
       if (retargets) {
         const nextActive = get().active;
         if (nextActive) prewarmOmpSession(nextActive);
-        emitSessionActivated(
-          engine,
-          null,
-          sessionSelection(
-            get(),
-            engine,
-            null,
-            nextActive?.workspacePath ?? beforeActive.workspacePath,
-          ),
-        );
       }
     },
   };

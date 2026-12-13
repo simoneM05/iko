@@ -37,8 +37,6 @@ import { ResponseCheckBadge } from "./response-check-badge";
 import { CollapsibleMessage } from "./CollapsibleMessage";
 import { useScrollFollow, useTailPin } from "./use-scroll-follow";
 import { ScrollControl } from "./ScrollControl";
-import { pluginIdFromRegistryKey, timelineRowRegistry, useRegistry } from "@ccgui/plugin-sdk";
-import { PluginBoundary } from "@/features/plugins/boundary/PluginBoundary";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
 import { useLoadEarlier } from "./use-load-earlier";
 import { stripAgentBlock } from "./agent-block";
@@ -164,20 +162,6 @@ const TimelineRowView = memo(function TimelineRowView({
   sessionRemote: boolean;
   forkPending: boolean;
 }) {
-  // Plugin-defined row kinds (plan §4.2 #5) dispatch to the registered
-  // renderer before the builtin switch below; builtin kinds never hit this
-  // unless a plugin deliberately shadows one.
-  const customRenderers = useRegistry(timelineRowRegistry);
-  const custom = customRenderers.find((r) => r.kind === row.kind);
-  if (custom) {
-    const pluginId = pluginIdFromRegistryKey(custom.id);
-    const Renderer = custom.component;
-    return (
-      <PluginBoundary pluginId={pluginId}>
-        <Renderer row={row} />
-      </PluginBoundary>
-    );
-  }
   // The compaction command renders in place, not as a bubble: one grey line
   // that stays after the compaction ends. A reloaded transcript's compaction
   // summary takes the same line in past tense.

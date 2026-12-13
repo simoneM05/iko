@@ -46,10 +46,6 @@ vi.mock("@/lib/events", () => ({
   listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("@/features/plugins/runtime/loader", () => ({
-  notePluginRenderOk: vi.fn(),
-  reportPluginCrash: vi.fn(),
-}));
 vi.mock("@/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
 vi.mock("@/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
 vi.mock("@/components/application/ai-chat/permission-menu", () => ({

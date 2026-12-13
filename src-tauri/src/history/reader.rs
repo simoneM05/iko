@@ -1696,11 +1696,9 @@ pub async fn add_workspace(
     kind: Option<String>,
     parent_id: Option<String>,
 ) -> Result<Workspace, String> {
-    // `wsl` meta steers engine traffic over ssh to a plugin-named host (出站
-    // + 远程执行导向) — it must come through plugin_caps::plugin_add_workspace
-    // where the manifest grant is checked server-side. This general command
-    // serves trusted host UI only (a plugin bypassing the JS gate via direct
-    // IPC would otherwise set it here).
+    // `wsl` meta steers engine traffic over ssh to a remote host (出站 +
+    // 远程执行导向). Only the removed plugin system could set it; this general
+    // command keeps refusing it so no caller can enable it via direct IPC.
     if let Some(m) = &meta {
         if m.as_object().is_some_and(|o| o.contains_key("wsl")) {
             return Err(
@@ -1746,8 +1744,7 @@ pub async fn add_workspace(
     .map_err(|e| e.to_string())?
 }
 
-/// Shared body of `add_workspace` / `plugin_caps::plugin_add_workspace`:
-/// shape checks + upsert. Grant checks live in the callers.
+/// Body of `add_workspace`: shape checks + upsert.
 pub(crate) fn add_workspace_inner(
     db: &Arc<crate::db::Db>,
     sink: &Arc<crate::event_sink::EventSink>,

@@ -99,14 +99,6 @@ describe("ordered persistence commands", () => {
     }
   }
 
-  it("keeps same-key plugin writes behind an older in-flight write", async () => {
-    await expectCommittedInCallOrder([
-      { invoke: () => ipc.pluginStorageSet("plugin", "key", "old"), command: "plugin_storage_set" },
-      { invoke: () => ipc.pluginStorageDelete("plugin", "key"), command: "plugin_storage_delete" },
-      { invoke: () => ipc.pluginStorageSet("plugin", "key", "new"), command: "plugin_storage_set" },
-    ]);
-  });
-
   it("persists consecutive effort choices in selection order", async () => {
     await expectCommittedInCallOrder([
       { invoke: () => ipc.rememberSessionEffort("omp", "s1", "low"), command: "remember_session_effort" },
@@ -116,16 +108,16 @@ describe("ordered persistence commands", () => {
 
   it("isolates independent keys and recovers after a rejected write", async () => {
     const releaseKeyA = Promise.withResolvers<void>();
-    invoke.mockImplementation(async (command: string, args?: { key?: string; value?: unknown }) => {
-      if (command === "plugin_storage_set" && args?.key === "a" && args?.value === "first") {
+    invoke.mockImplementation(async (command: string, args?: { sessionId?: string; effort?: string }) => {
+      if (command === "remember_session_effort" && args?.sessionId === "a" && args?.effort === "first") {
         await releaseKeyA.promise;
         throw new Error("disk busy");
       }
     });
 
-    const firstA = ipc.pluginStorageSet("plugin", "a", "first");
-    const secondA = ipc.pluginStorageSet("plugin", "a", "second");
-    await expect(ipc.pluginStorageSet("plugin", "b", "parallel")).resolves.toBeUndefined();
+    const firstA = ipc.rememberSessionEffort("omp", "a", "first");
+    const secondA = ipc.rememberSessionEffort("omp", "a", "second");
+    await expect(ipc.rememberSessionEffort("omp", "b", "parallel")).resolves.toBeUndefined();
     expect(invoke).toHaveBeenCalledTimes(2);
 
     releaseKeyA.resolve();

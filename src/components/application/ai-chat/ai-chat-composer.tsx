@@ -58,13 +58,6 @@ import {
 } from "@/components/application/ai-chat/use-prompt-history";
 import { cx } from "@/utils/cx";
 import { useDismissOnOutsidePress, useTriggerToggle } from "@/utils/use-dismiss-on-outside-press";
-import {
-  compareByOrder,
-  composerStatusRegistry,
-  pluginIdFromRegistryKey,
-  useRegistry,
-} from "@ccgui/plugin-sdk";
-import { PluginBoundary } from "@/features/plugins/boundary/PluginBoundary";
 
 /**
  * Board UI → "ai_chat" composer + status bar, adapted to live data. The pill
@@ -528,9 +521,6 @@ export function StatusBar({
     contextPopoverRef,
   ]);
   const allowContextOpenChange = useTriggerToggle(contextOpen, contextTriggerRef);
-  // Plugin chips (SDK 0.3.9, permission ui:composer-status) render in the
-  // left group after the branch switcher, each behind its own boundary.
-  const pluginItems = useRegistry(composerStatusRegistry);
   const limitsContext = useMemo(
     () => ({ max: contextMax ?? ASSUMED_CONTEXT_WINDOW, segments: contextSegments ?? [] }),
     [contextMax, contextSegments],
@@ -583,15 +573,6 @@ export function StatusBar({
               </span>
             </span>
           ))}
-        {[...pluginItems].sort(compareByOrder).map((def) => {
-          const pluginId = pluginIdFromRegistryKey(def.id);
-          const Chip = def.component;
-          return (
-            <PluginBoundary key={def.id} pluginId={pluginId}>
-              <Chip />
-            </PluginBoundary>
-          );
-        })}
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <ProxyQuickToggle />

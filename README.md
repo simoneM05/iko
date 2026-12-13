@@ -84,17 +84,6 @@ Ask the agent to fix search, then expand its tool calls to see which files it re
 
 Four files changed, but only the search fix and its tests belong in this commit. Open `src/search.ts` to check the diff, then select it and `src/search.test.ts`. Leave the other edits for later. You can also open files in the editor and rerun tests in the built-in terminal before committing from the Git panel.
 
-### Extend your workspace with plugins
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/04-plugins-en-dark.webp" />
-  <img alt="The marketplace lists Auto Title, React Doctor and Token Meter next to the five permissions requested by React Doctor." src="./assets/illustrations/04-plugins-en-light.webp" />
-</picture>
-
-Browse **Plugins → Marketplace** and open a listing to check its author and permissions. For example, React Doctor adds a panel for code checks and requests permission to run `npx` and `node`. Only install plugins you trust.
-
-Have an idea for a plugin? Open a workspace and click **Create plugin** to describe it in a new conversation. You can also build with the [plugin SDK](./packages/plugin-sdk), follow the [development guide (中文)](./docs/plugin-development-guide.zh-CN.md) or explore the [plugin catalog](https://github.com/zhukunpenglinyutong/ccgui-plugins).
-
 ## Supported engines
 
 [Claude Code](https://code.claude.com/docs/en/cli-reference) · [Codex CLI](https://github.com/openai/codex) · [Kimi CLI](https://www.kimi.com/code/docs/en/) · [Grok CLI](https://x.ai/cli) · [Pi CLI](https://pi.dev/docs/latest/usage) · [OMP CLI](https://omp.sh) · [DeepSeek Harness](https://github.com/deepseek-ai/dsh) · [Antigravity CLI](https://www.antigravity.google/docs/cli/headless/) · [OpenCode](https://opencode.ai/docs/) · [Qoder Global](https://docs.qoder.com/en/cli/using-cli) / [China](https://docs.qoder.com/zh/cli/using-cli) · [MiniMax Code](https://agent.minimax.cn/docs/cli/quick-start) · [CodeBuddy CLI](https://copilot.tencent.com/)

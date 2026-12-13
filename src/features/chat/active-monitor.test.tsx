@@ -3,7 +3,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useBrowserStore } from "@/features/browser/store";
-import { usePluginHubStore } from "@/features/plugins/hub/store";
 import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import i18n from "@/lib/i18n";
 import type { Message, SessionMeta, Workspace } from "@/lib/ipc";
@@ -109,7 +108,6 @@ describe("sidebar active monitor", () => {
     await act(async () => root.unmount());
     container.remove();
     useBrowserStore.setState({ tabs: [], activeId: null });
-    usePluginHubStore.setState({ open: false, active: false });
     useReleaseNotesTabStore.getState().close();
     useSplitStore.getState().resetLayout();
     vi.restoreAllMocks();
@@ -267,7 +265,6 @@ describe("sidebar active monitor", () => {
       tabs: [{ id: "browser", url: "https://example.com", title: "Browser" }],
       activeId: "browser",
     });
-    usePluginHubStore.setState({ open: true, active: true });
     useReleaseNotesTabStore.getState().openTab();
     const dismiss = vi.spyOn(centerSurfaces, "dismissCenterSurfaces");
     await render();
@@ -276,7 +273,6 @@ describe("sidebar active monitor", () => {
 
     expect(dismiss).toHaveBeenCalledTimes(1);
     expect(useBrowserStore.getState()).toMatchObject({ activeId: null, tabs: [{ id: "browser" }] });
-    expect(usePluginHubStore.getState()).toMatchObject({ open: true, active: false });
     expect(useReleaseNotesTabStore.getState()).toMatchObject({ open: true, active: false });
     expect(useChatStore.getState().active).toMatchObject({ sessionId: "review", workspacePath: review.workspacePath });
     expect(useChatStore.getState().openTabs).toContain(useChatStore.getState().active);

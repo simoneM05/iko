@@ -5,7 +5,6 @@ import type { ComposerInputHandle } from "@/components/application/ai-chat/ai-ch
 import { useBrowserStore } from "@/features/browser/store";
 import { useFilesStore } from "@/features/files/store";
 import { useMissionStore } from "@/features/mission/store";
-import { usePluginHubStore } from "@/features/plugins/hub/store";
 import type { AiChatRepo, AiChatRepoSection, ThreadAction } from "@/components/application/ai-chat/ai-chat-sidebar";
 import { ARCHIVED_SECTION_ID } from "@/components/application/ai-chat/use-sidebar-state";
 import { copyText } from "@/lib/clipboard";
@@ -461,7 +460,7 @@ export function useChatSidebar({
   );
   // Sidebar 新建浏览器 nav entry: open a fresh browser tab in the center
   // strip. Other center surfaces step aside (same mutual exclusion as
-  // handleTabSelect) — otherwise an active plugin hub/workbench keeps the
+  // handleTabSelect) — otherwise an active workbench keeps the
   // center in place while the strip already highlights the new tab.
   const handleNewBrowser = useCallback(() => {
     dismissCenterSurfaces();
@@ -469,16 +468,10 @@ export function useChatSidebar({
     collapseSidebarOnMobile();
   }, [collapseSidebarOnMobile]);
   // Sidebar 任务工作台 nav entry（原生）：打开中心页签的工作台，其他
-  // 中心面（浏览器/文件/插件页/差异）暂时让位；数据留在 mission store。
+  // 中心面（浏览器/文件/差异）暂时让位；数据留在 mission store。
   const handleOpenMission = useCallback(() => {
     dismissCenterSurfaces();
     useMissionStore.getState().openWorkbench();
-    collapseSidebarOnMobile();
-  }, [collapseSidebarOnMobile]);
-  // Sidebar 插件 nav entry（原生）：打开插件中心中心页签（市场 + 已安装管理）。
-  const handleOpenPlugins = useCallback(() => {
-    dismissCenterSurfaces();
-    usePluginHubStore.getState().openHub();
     collapseSidebarOnMobile();
   }, [collapseSidebarOnMobile]);
   const handleReorderWorkspaces = useCallback(
@@ -535,7 +528,6 @@ export function useChatSidebar({
     handleNewSession,
     handleNewSessionInWorkspace,
     handleNewBrowser,
-    handleOpenPlugins,
     handleOpenMission,
     handleReorderWorkspaces,
     handleDropWorkspaceToSection,

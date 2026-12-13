@@ -141,10 +141,6 @@ export default function ChatPage() {
     activeFilePath,
     browserTabs,
     activeBrowserId,
-    pluginTabs,
-    activePluginTabId,
-    pluginHubOpen,
-    pluginHubActive,
     missionOpen,
     missionActive,
     notesOpen,
@@ -173,7 +169,6 @@ export default function ChatPage() {
     handleNewSession,
     handleNewSessionInWorkspace,
     handleNewBrowser,
-    handleOpenPlugins,
     handleOpenMission,
     handleReorderWorkspaces,
     handleDropWorkspaceToSection,
@@ -248,7 +243,6 @@ export default function ChatPage() {
         onNewSessionInWorkspace={handleNewSessionInWorkspace}
         onNewSession={handleNewSession}
         onNewBrowser={!isWeb && betaNewBrowser ? handleNewBrowser : undefined}
-        onOpenPlugins={handleOpenPlugins}
         onOpenMission={betaMissionWorkbench ? handleOpenMission : undefined}
         onReorderWorkspaces={handleReorderWorkspaces}
         onDropWorkspaceToSection={handleDropWorkspaceToSection}
@@ -319,15 +313,10 @@ export default function ChatPage() {
             engines={engines}
             workspaces={workspaces}
             startNewChat={startNewChat}
-            composerInputRef={composerInputRef}
             openFiles={openFiles}
             activeFilePath={activeFilePath}
             browserTabs={browserTabs}
             activeBrowserId={activeBrowserId}
-            pluginTabs={pluginTabs}
-            activePluginTabId={activePluginTabId}
-            pluginHubOpen={pluginHubOpen}
-            pluginHubActive={pluginHubActive}
             missionOpen={missionOpen}
             missionActive={missionActive}
             notesOpen={notesOpen}

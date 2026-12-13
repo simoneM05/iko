@@ -7,7 +7,6 @@ import {
   resetMissionStore,
   useMissionStore,
 } from "@/features/mission/store";
-import { PLUGIN_HUB_TAB_KEY, usePluginHubStore } from "@/features/plugins/hub/store";
 import { useBetaFeaturesStore } from "@/features/settings/beta-features";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import i18n from "@/lib/i18n";
@@ -35,8 +34,6 @@ function Probe() {
     activeTabKey,
     browserTabs,
     activeBrowserId,
-    pluginHubOpen,
-    pluginHubActive,
     missionOpen,
     missionActive,
     notesOpen,
@@ -54,8 +51,6 @@ function Probe() {
       <span data-testid="active">{activeTabKey ?? ""}</span>
       <span data-testid="browser-count">{String(browserTabs.length)}</span>
       <span data-testid="browser-active">{activeBrowserId ?? ""}</span>
-      <span data-testid="hub-open">{String(pluginHubOpen)}</span>
-      <span data-testid="hub-active">{String(pluginHubActive)}</span>
       <span data-testid="mission-open">{String(missionOpen)}</span>
       <span data-testid="mission-active">{String(missionActive)}</span>
       <span data-testid="notes-open">{String(notesOpen)}</span>
@@ -83,7 +78,6 @@ beforeEach(() => {
   useBrowserStore.setState({ tabs: [BROWSER_TAB], activeId: BROWSER_TAB.id });
   resetMissionStore();
   useMissionStore.setState({ open: true, active: true });
-  usePluginHubStore.setState({ open: false, active: false, view: "market" });
   useReleaseNotesTabStore.setState({ open: false, active: false, unreadVersion: undefined });
   useBetaFeaturesStore.setState({ features: {} });
   container = document.createElement("div");
@@ -96,7 +90,6 @@ afterEach(() => {
   container.remove();
   useBrowserStore.setState({ tabs: [], activeId: null });
   resetMissionStore();
-  usePluginHubStore.setState({ open: false, active: false, view: "market" });
   useReleaseNotesTabStore.setState({ open: false, active: false });
 });
 
@@ -144,31 +137,12 @@ describe("useChatTabs beta entry gate", () => {
     expect(text("keys")).toBe("");
   });
 
-  it("shows the plugin hub tab without any beta flag and routes the active key to it", () => {
-    useMissionStore.setState({ open: true, active: false });
-    act(() => {
-      usePluginHubStore.setState({ open: true, active: true, view: "market" });
-    });
-    render();
-    expect(text("keys")).toBe(PLUGIN_HUB_TAB_KEY);
-    expect(text("hub-open")).toBe("true");
-    expect(text("hub-active")).toBe("true");
-    expect(text("active")).toBe(PLUGIN_HUB_TAB_KEY);
-  });
-
   it("shows the auto-opened release-notes tab last and routes the active key to it", () => {
-    // 更新检查发现新版本：页签自己挂在条尾，且不抢已在视的插件中心。
-    usePluginHubStore.setState({ open: true, active: true, view: "market" });
     useReleaseNotesTabStore.setState({ open: true, active: true });
     render();
-    expect(text("keys")).toBe(`${PLUGIN_HUB_TAB_KEY},${RELEASE_NOTES_TAB_KEY}`);
+    expect(text("keys")).toBe(RELEASE_NOTES_TAB_KEY);
     expect(text("notes-open")).toBe("true");
     expect(text("notes-active")).toBe("true");
-    expect(text("active")).toBe(PLUGIN_HUB_TAB_KEY);
-
-    act(() => {
-      usePluginHubStore.setState({ active: false });
-    });
     expect(text("active")).toBe(RELEASE_NOTES_TAB_KEY);
   });
 

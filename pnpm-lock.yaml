@@ -16,9 +16,6 @@ importers:
 
   .:
     dependencies:
-      '@ccgui/plugin-sdk':
-        specifier: workspace:*
-        version: link:packages/plugin-sdk
       '@codemirror/language':
         specifier: ^6.12.3
         version: 6.12.4
@@ -158,9 +155,6 @@ importers:
         specifier: ^5
         version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
     devDependencies:
-      '@ccgui/plugin-ui':
-        specifier: workspace:*
-        version: link:packages/plugin-ui
       '@tailwindcss/postcss':
         specifier: ^4.3.3
         version: 4.3.3
@@ -200,33 +194,6 @@ importers:
       vitest:
         specifier: 3.2.4
         version: 3.2.4(@types/debug@4.1.13)(@types/node@22.20.1)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)(yaml@2.9.1)
-
-  packages/plugin-sdk:
-    devDependencies:
-      '@types/react':
-        specifier: ^18.3.12
-        version: 18.3.31
-      react:
-        specifier: ^18.3.1
-        version: 18.3.1
-      react-markdown:
-        specifier: ^9
-        version: 9.1.0(@types/react@18.3.31)(react@18.3.1)
-      typescript:
-        specifier: ^5.6.2
-        version: 5.9.3
-
-  packages/plugin-ui:
-    devDependencies:
-      '@types/react':
-        specifier: ^18.3.12
-        version: 18.3.31
-      react:
-        specifier: ^18.3.1
-        version: 18.3.1
-      typescript:
-        specifier: ^5.6.2
-        version: 5.9.3
 
 packages:
 

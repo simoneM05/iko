@@ -2,22 +2,14 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineInfo, PluginInfo } from "@/lib/ipc";
+import type { EngineInfo } from "@/lib/ipc";
 
 // The settings page never probes IPC for the rail itself (engine states come
-// from the chat store); the proxy resolves any other method to null so section
-// module imports and the stub page stay inert. Methods a rendered section
-// actually consumes are called out: `pluginReadArtwork` so the plugin
-// rail-icon fallback can be asserted.
-const { pluginReadArtwork } = vi.hoisted(() => ({
-  pluginReadArtwork: vi.fn(
-    async (_id: string, _path: string): Promise<string> =>
-      "data:image/png;base64,AAAA",
-  ),
-}));
+// from the chat store); the proxy resolves any method to null so section
+// module imports and the stub page stay inert.
 vi.mock("@/lib/ipc", () => ({
   ipc: new Proxy(
-    { pluginReadArtwork },
+    {},
     {
       get: (target, prop) =>
         prop in target ? Reflect.get(target, prop) : async () => null,
@@ -25,24 +17,10 @@ vi.mock("@/lib/ipc", () => ({
   ),
 }));
 
-import { settingsRegistry } from "@ccgui/plugin-sdk";
+import { settingsRegistry } from "@/lib/registry";
 import i18n from "@/lib/i18n";
 import { useChatStore } from "@/features/chat/store";
-import { usePluginsStore } from "@/features/plugins/manager/usePlugins";
-import SettingsPage, { PLUGINS_NAV_ORDER_KEY, PLUGINS_NAV_EXPANDED_KEY } from "./SettingsPage";
-import { CLI_NAV_ORDER_KEY } from "@/lib/cli-nav-order";
-
-const sortableProbe = vi.hoisted(() => ({ reorder: null as null | ((keys: string[]) => void) }));
-vi.mock("@/components/application/ai-chat/workspace-sortable-list", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/components/application/ai-chat/workspace-sortable-list")>();
-  return {
-    ...actual,
-    WorkspaceSortableList: (props: Parameters<typeof actual.WorkspaceSortableList>[0]) => {
-      if (props.items.some((item) => item.id?.startsWith("plugin:"))) sortableProbe.reorder = props.onReorder ?? null;
-      return <actual.WorkspaceSortableList {...props} />;
-    },
-  };
-});
+import SettingsPage from "./SettingsPage";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {
@@ -150,9 +128,6 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  localStorage.removeItem(PLUGINS_NAV_ORDER_KEY);
-  localStorage.removeItem(PLUGINS_NAV_EXPANDED_KEY);
-  pluginReadArtwork.mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -163,26 +138,6 @@ afterEach(() => {
   container.remove();
   useChatStore.setState({ engines: [] });
 });
-
-function installedPlugin(id: string, icon: string | null): PluginInfo {
-  return {
-    id,
-    name: id,
-    version: "1.0.0",
-    description: "",
-    author: "ccgui",
-    tier: "js",
-    source: "marketplace",
-    enabled: true,
-    quarantined: false,
-    lastError: null,
-    permissions: ["ui:settings-section"],
-    installedAt: 0,
-    minAppVersion: null,
-    icon,
-    screenshots: [],
-  };
-}
 
 /** Rail item button carrying the given label (the icon slot holds no text). */
 function railRow(label: string): HTMLButtonElement | null {
@@ -356,8 +311,8 @@ describe("SettingsPage CLI rail", () => {
       engine("qoder", false, true),
     ]);
 
-    // The three CLI sections and plugins fold; other groups stay static.
-    expect(document.querySelectorAll("nav button[aria-expanded]").length).toBe(4);
+    // The three CLI sections fold; other groups stay static.
+    expect(document.querySelectorAll("nav button[aria-expanded]").length).toBe(3);
     const systemHeading = [...document.querySelectorAll("nav span")].find(
       (el) => el.textContent?.trim() === i18n.t("settings.groupSystem"),
     );
@@ -383,58 +338,6 @@ describe("SettingsPage CLI rail", () => {
       const toggle = groupToggle(key);
       expect(toggle.firstElementChild?.textContent).toBe(i18n.t(key));
       expect(toggle.lastElementChild?.tagName.toLowerCase()).toBe("svg");
-    }
-  });
-
-  it("uses the installed plugin's own artwork when the section registers no icon", async () => {
-    usePluginsStore.setState({
-      installed: [installedPlugin("auto-title", "docs/icon.png")],
-    });
-    const dispose = settingsRegistry.register({
-      id: "plugin:auto-title",
-      key: "plugin:auto-title",
-      label: () => "自动命名",
-      group: "plugins",
-      order: 1000,
-      component: () => <div>auto-title page</div>,
-    });
-    try {
-      await render([]);
-      expect(pluginReadArtwork).toHaveBeenCalledWith("auto-title", "docs/icon.png");
-      expect(railRow("自动命名")?.querySelector("img")?.getAttribute("src")).toBe(
-        "data:image/png;base64,AAAA",
-      );
-    } finally {
-      await act(async () => {
-        dispose();
-        usePluginsStore.setState({ installed: [] });
-      });
-    }
-  });
-
-  it("keeps the shared grid glyph for a plugin that ships no artwork", async () => {
-    usePluginsStore.setState({
-      installed: [installedPlugin("plain-plugin", null)],
-    });
-    const dispose = settingsRegistry.register({
-      id: "plugin:plain-plugin",
-      key: "plugin:plain-plugin",
-      label: () => "无素材插件",
-      group: "plugins",
-      order: 1000,
-      component: () => <div>plain page</div>,
-    });
-    try {
-      await render([]);
-      expect(pluginReadArtwork).not.toHaveBeenCalled();
-      const row = railRow("无素材插件");
-      expect(row?.querySelector("img")).toBeNull();
-      expect(row?.querySelector("svg.lucide-layout-grid")).not.toBeNull();
-    } finally {
-      await act(async () => {
-        dispose();
-        usePluginsStore.setState({ installed: [] });
-      });
     }
   });
 
@@ -542,108 +445,3 @@ describe("SettingsPage capabilities rail", () => {
   });
 });
 
-
-describe("设置页插件导航", () => {
-  it("默认展开、保存折叠态，搜索临时展开并移除拖拽手柄，退出后恢复", async () => {
-    const dispose = settingsRegistry.register({
-      id: "plugin:nav-test:section", key: "plugin:nav-test:section",
-      label: () => "Nav Test Plugin", group: "plugins", order: 1000,
-      component: () => <div>plugin page</div>,
-    });
-    try {
-      await render([]);
-      const toggle = () => groupToggle("settings.groupPlugins");
-      expect(toggle().getAttribute("aria-expanded")).toBe("true");
-      expect(toggle().lastElementChild?.tagName.toLowerCase()).toBe("svg");
-      const block = () => groupBlock("settings.groupPlugins");
-      expect(block().querySelector(`button[title="${i18n.t("settings.cliDrag")}"]`)).not.toBeNull();
-      act(() => toggle().click());
-      expect(localStorage.getItem(PLUGINS_NAV_EXPANDED_KEY)).toBe("false");
-      const input = document.querySelector<HTMLInputElement>('nav input')!;
-      const setQuery = (value: string) => act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      });
-      setQuery("Nav Test Plugin");
-      expect(toggle().getAttribute("aria-expanded")).toBe("true");
-      expect(block().querySelector(`button[title="${i18n.t("settings.cliDrag")}"]`)).toBeNull();
-      act(() => toggle().click());
-      expect(localStorage.getItem(PLUGINS_NAV_EXPANDED_KEY)).toBe("false");
-      setQuery("");
-      expect(toggle().getAttribute("aria-expanded")).toBe("false");
-      act(() => root.unmount());
-      root = createRoot(container);
-      await render([]);
-      expect(toggle().getAttribute("aria-expanded")).toBe("false");
-      expect(document.querySelector("button button")).toBeNull();
-    } finally { await act(async () => dispose()); }
-  });
-
-  it("已保存折叠时深链到插件页会展开分组，手动折叠仍生效且不改写保存值", async () => {
-    const dispose = settingsRegistry.register({
-      id: "plugin:nav-test:deep", key: "plugin:nav-test:deep",
-      label: () => "Nav Deep Plugin", group: "plugins", order: 1000,
-      component: () => <div>plugin page</div>,
-    });
-    try {
-      localStorage.setItem(PLUGINS_NAV_EXPANDED_KEY, "false");
-      await render([], "plugin:nav-test:deep");
-      const toggle = () => groupToggle("settings.groupPlugins");
-      const selected = () => groupBlock("settings.groupPlugins")
-        .querySelector('[data-settings-plugin-items] [aria-current="page"]');
-      expect(toggle().getAttribute("aria-expanded")).toBe("true");
-      expect(selected()?.textContent?.trim()).toBe("Nav Deep Plugin");
-      expect(localStorage.getItem(PLUGINS_NAV_EXPANDED_KEY)).toBe("false");
-      act(() => toggle().click());
-      expect(toggle().getAttribute("aria-expanded")).toBe("false");
-      expect(localStorage.getItem(PLUGINS_NAV_EXPANDED_KEY)).toBe("false");
-      act(() => toggle().click());
-      expect(toggle().getAttribute("aria-expanded")).toBe("true");
-      expect(localStorage.getItem(PLUGINS_NAV_EXPANDED_KEY)).toBe("true");
-    } finally { await act(async () => dispose()); }
-  });
-
-  it("恢复独立排序，新条目追加且插件启停不丢失已有顺序", async () => {
-    const key = (id: string) => `plugin:nav-test:${id}`;
-    localStorage.setItem(PLUGINS_NAV_ORDER_KEY, JSON.stringify([key("b"), key("a")]));
-    localStorage.setItem(CLI_NAV_ORDER_KEY, JSON.stringify(["cli:omp", "cli:claude"]));
-    const register = (id: string) => settingsRegistry.register({
-      id: key(id), key: key(id), label: () => `Nav ${id}`, group: "plugins", order: 1000,
-      component: () => <div>plugin page</div>,
-    });
-    const disposers = [register("a"), register("b")];
-    const labels = () => [...groupBlock("settings.groupPlugins").querySelectorAll("[data-settings-plugin-items] button:not([title])")].map((button) => button.textContent?.trim()).filter((label) => label?.startsWith("Nav "));
-    try {
-      await render([]);
-      expect(labels()).toEqual(["Nav b", "Nav a"]);
-      await act(async () => { disposers.push(register("c")); });
-      expect(labels()).toEqual(["Nav b", "Nav a", "Nav c"]);
-      await act(async () => { disposers[1](); });
-      expect(labels()).toEqual(["Nav a", "Nav c"]);
-      act(() => sortableProbe.reorder!([key("c"), key("a")]));
-      expect(localStorage.getItem(PLUGINS_NAV_ORDER_KEY)).toBe(JSON.stringify([key("b"), key("c"), key("a")]));
-      await act(async () => { disposers.push(register("b")); });
-      expect(labels()).toEqual(["Nav b", "Nav c", "Nav a"]);
-      act(() => sortableProbe.reorder!([key("c"), key("a"), key("b")]));
-      expect(labels()).toEqual(["Nav c", "Nav a", "Nav b"]);
-      expect(localStorage.getItem(CLI_NAV_ORDER_KEY)).toBe(JSON.stringify(["cli:omp", "cli:claude"]));
-      expect(localStorage.getItem(PLUGINS_NAV_ORDER_KEY)).toBe(JSON.stringify([key("c"), key("a"), key("b")]));
-      const handle = groupBlock("settings.groupPlugins").querySelector<HTMLButtonElement>('button[title]')!;
-      act(() => {
-        handle.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
-        window.dispatchEvent(new MouseEvent("pointercancel", { bubbles: true }));
-        handle.click();
-      });
-      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 150)); });
-      expect(localStorage.getItem(PLUGINS_NAV_ORDER_KEY)).toBe(JSON.stringify([key("c"), key("a"), key("b")]));
-      expect(groupToggle("settings.groupPlugins").getAttribute("aria-expanded")).toBe("true");
-      act(() => root.unmount());
-      root = createRoot(container);
-      await render([]);
-      expect(labels()).toEqual(["Nav c", "Nav a", "Nav b"]);
-    } finally {
-      await act(async () => disposers.forEach((dispose) => dispose()));
-      localStorage.removeItem(CLI_NAV_ORDER_KEY);
-    }
-  });
-});

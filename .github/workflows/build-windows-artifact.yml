@@ -25,9 +25,6 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: SDK contract typecheck
-        run: pnpm --filter @ccgui/plugin-sdk typecheck
-
       - name: Frontend tests
         run: pnpm exec vitest run src
 

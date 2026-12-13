@@ -1,7 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { conversationModeRegistry } from "@ccgui/plugin-sdk";
 import i18n from "@/lib/i18n";
 import {
   ipc,
@@ -11,7 +10,7 @@ import {
 } from "@/lib/ipc";
 import { selectActiveMonitorStatuses } from "./active-monitor";
 import { PlanReviewCard } from "./components/PlanReviewCard";
-import { PlanReviewDock, usePlanReviewGateActive } from "./components/PlanReviewDock";
+import { PlanReviewDock } from "./components/PlanReviewDock";
 import { ChatConversation } from "./components/ChatConversation";
 import { ComposerToolbar } from "@/components/application/ai-chat/composer-toolbar";
 import { useChatStore } from "./store";
@@ -24,7 +23,6 @@ import {
 import { sessionKey } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
 import { runRouting } from "./store/stream";
-import { getConversationModeState } from "@/features/plugins/conversation/state";
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
@@ -47,13 +45,8 @@ vi.mock("@/lib/events", () => ({
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
-// ChatConversation's composer stack, same seam the plugin conversation-mode
-// test uses — the mutex case only needs the mode picker entry.
+// ChatConversation's composer stack: stub the heavy menus.
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("@/features/plugins/runtime/loader", () => ({
-  notePluginRenderOk: vi.fn(),
-  reportPluginCrash: vi.fn(),
-}));
 vi.mock("@/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
 vi.mock("@/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
 vi.mock("@/components/application/ai-chat/permission-menu", () => ({ PermissionMenu: () => null }));
@@ -744,14 +737,9 @@ describe("plan review history restore (first-page load)", () => {
   });
 });
 
-describe("conversation-mode mutex", () => {
+describe("plan awaiting on a live run", () => {
   let container: HTMLDivElement;
   let root: Root;
-
-  function GateProbe() {
-    const active = usePlanReviewGateActive();
-    return <span data-testid="gate">{active ? "on" : "off"}</span>;
-  }
 
   function seedGate(record: PlanReview | null, streaming: boolean) {
     useChatStore.setState({
@@ -781,25 +769,6 @@ describe("conversation-mode mutex", () => {
     act(() => root.unmount());
     container.remove();
     useChatStore.setState({ active: null, openTabs: [], bySession: {}, streamingByKey: {} });
-  });
-
-  it("the gate is active only while a plan awaits on a live run", () => {
-    seedGate(recordOf(), true);
-    act(() => root.render(<GateProbe />));
-    expect(container.textContent).toBe("on");
-
-    // next_turn wait: the plan turn is over, switching is allowed.
-    act(() => seedGate(recordOf({ reviewKind: "next_turn" }), false));
-    expect(container.textContent).toBe("off");
-
-    // Live run without a waiting plan: no plan gate (streaming still
-    // disables the picker through the existing busy path).
-    act(() => seedGate(null, true));
-    expect(container.textContent).toBe("off");
-
-    // Settled plan on a live run: nothing to gate.
-    act(() => seedGate(recordOf({ status: "approved" }), true));
-    expect(container.textContent).toBe("off");
   });
 
   it("a deferred plan on a live run still offers the interrupt (stop) button", () => {
@@ -841,36 +810,4 @@ describe("conversation-mode mutex", () => {
     expect(container.querySelector('button[aria-label="发送"]')).toBeFalsy();
   });
 
-  it("the mode picker entry is disabled while a plan awaits on a live run", () => {
-    const dispose = conversationModeRegistry.register({
-      id: "plugin:relay",
-      label: () => "Relay",
-      component: () => null,
-    });
-    try {
-      seedGate(recordOf(), true);
-      const composerRef = { current: null };
-      act(() =>
-        root.render(
-          <ChatConversation
-            active={ACTIVE}
-            engines={[]}
-            workspaces={[]}
-            startNewChat={vi.fn()}
-            composerInputRef={composerRef as never}
-          />,
-        ),
-      );
-      const entry = [...container.querySelectorAll("button")].find(
-        (b) => b.textContent === "Relay",
-      ) as HTMLButtonElement;
-      expect(entry).toBeTruthy();
-      expect(entry.disabled).toBe(true);
-    } finally {
-      dispose();
-      getConversationModeState().exit(
-        getConversationModeState().identity(KEY, ACTIVE.workspacePath, false),
-      );
-    }
-  });
 });

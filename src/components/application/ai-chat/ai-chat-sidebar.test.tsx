@@ -1,7 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { sessionMenuRegistry, workspaceMenuRegistry } from "@ccgui/plugin-sdk";
 import { useChatStore } from "@/features/chat/store";
 import { AiChatSidebar } from "./ai-chat-sidebar";
 import type { AiChatRepo } from "./ai-chat-sidebar";
@@ -451,61 +450,6 @@ it("「打开文件路径」只在桌面端出现：web 访问会在宿主机上
   }
 });
 
-it("renders plugin session-menu items and dispatches the parsed target", async () => {
-  const run = vi.fn();
-  const dispose = sessionMenuRegistry.register({
-    id: "plugin:auto-title:rename",
-    label: () => "AI Rename",
-    run,
-  });
-  try {
-    const thread = { id: "omp/sid-42", label: "拖入分组", time: "1分钟" };
-    await act(async () => {
-      root.render(
-        <AiChatSidebar
-          repos={[{ id: "a", label: "a", defaultOpen: true, threads: [thread] }]}
-          onThreadAction={vi.fn()}
-        />,
-      );
-    });
-
-    await rightClick(threadRow("拖入分组"));
-    const menu = openMenu();
-    await act(async () => menuItem(menu, "AI Rename").click());
-    expect(run).toHaveBeenCalledWith({ engine: "omp", sessionId: "sid-42" });
-    expect(document.body.querySelector("[role='menu']")).toBeNull();
-  } finally {
-    dispose();
-  }
-});
-
-it("renders plugin workspace-menu items for the right-clicked workspace", async () => {
-  const onSelect = vi.fn();
-  const dispose = workspaceMenuRegistry.register({
-    id: "plugin:client-context-bridge:toggle",
-    label: ({ workspaceId }) => ({
-      text: "CCB",
-      status: { text: workspaceId === "b" ? "Disabled" : "Enabled", tone: "muted" },
-    }),
-    visible: ({ workspaceId }) => workspaceId === "b",
-    onSelect,
-  });
-  try {
-    await render([
-      repo("a", true),
-      repo("b"),
-    ]);
-    await rightClick(rowFor("b"));
-    const menu = openMenu();
-    expect(menuItem(menu, "CCB").textContent).toContain("Disabled");
-    await act(async () => menuItem(menu, "CCB").click());
-    expect(onSelect).toHaveBeenCalledWith({ workspaceId: "b", archived: false });
-  } finally {
-    // Disposal re-renders the still-mounted sidebar (useSyncExternalStore).
-    await act(async () => dispose());
-  }
-});
-
 it("只有置顶回调时仍可打开工作区右键菜单", async () => {
   useChatStore.setState({ workspaces: [{ id: "a", path: "/ws/a", name: "a", lastOpenedAt: null, sortOrder: 0, groupId: null, pinned: false }] });
   const onSetWorkspacePinned = vi.fn();
@@ -540,53 +484,44 @@ it("分组内置顶与普通工作区分段排序且仅置顶行显示图钉", a
   expect(rowFor("r1").querySelector(".sr-only")).toBeNull();
 });
 
-it("draft 新对话右键只提供删除,不暴露重命名/复制 ID/插件项", async () => {
+it("draft 新对话右键只提供删除,不暴露重命名/复制 ID", async () => {
   const onThreadAction = vi.fn();
   const onCopyThreadId = vi.fn();
-  const dispose = sessionMenuRegistry.register({
-    id: "plugin:auto-title:rename",
-    label: () => "AI Rename",
-    run: vi.fn(),
+  await act(async () => {
+    root.render(
+      <AiChatSidebar
+        repos={[
+          {
+            id: "a",
+            label: "a",
+            defaultOpen: true,
+            threads: [
+              {
+                id: "new:codex:/ws/a",
+                label: "新对话",
+                time: "",
+                isDraft: true,
+              },
+            ],
+          },
+        ]}
+        onThreadAction={onThreadAction}
+        onCopyThreadId={onCopyThreadId}
+      />,
+    );
   });
-  try {
-    await act(async () => {
-      root.render(
-        <AiChatSidebar
-          repos={[
-            {
-              id: "a",
-              label: "a",
-              defaultOpen: true,
-              threads: [
-                {
-                  id: "new:codex:/ws/a",
-                  label: "新对话",
-                  time: "",
-                  isDraft: true,
-                },
-              ],
-            },
-          ]}
-          onThreadAction={onThreadAction}
-          onCopyThreadId={onCopyThreadId}
-        />,
-      );
-    });
 
-    await rightClick(threadRow("新对话"));
-    const menu = openMenu();
-    // 草稿只能删除与分屏打开：重命名/复制 ID/插件项都不适用。
-    expect([...menu.querySelectorAll("[role='menuitem']")].map((el) => el.textContent)).toEqual([
-      "chat.splitRight",
-      "chat.splitDown",
-      "chat.deleteSession",
-    ]);
-    await act(async () => menuItem(menu, "chat.deleteSession").click());
-    expect(onThreadAction).toHaveBeenCalledWith("new:codex:/ws/a", "delete");
-    expect(onCopyThreadId).not.toHaveBeenCalled();
-  } finally {
-    dispose();
-  }
+  await rightClick(threadRow("新对话"));
+  const menu = openMenu();
+  // 草稿只能删除与分屏打开：重命名/复制 ID 都不适用。
+  expect([...menu.querySelectorAll("[role='menuitem']")].map((el) => el.textContent)).toEqual([
+    "chat.splitRight",
+    "chat.splitDown",
+    "chat.deleteSession",
+  ]);
+  await act(async () => menuItem(menu, "chat.deleteSession").click());
+  expect(onThreadAction).toHaveBeenCalledWith("new:codex:/ws/a", "delete");
+  expect(onCopyThreadId).not.toHaveBeenCalled();
 });
 
 it("keeps right-click inert when no thread handler is wired", async () => {

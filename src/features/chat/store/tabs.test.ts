@@ -46,7 +46,6 @@ function setup(tabs: ActiveSession[], bySession: Record<string, SessionState>) {
     models: {},
     efforts: {},
     workspaceDefaultEngines: {},
-    sessionContributions: {},
     selectSession: vi.fn(async () => {}),
     setAppSettings: vi.fn(),
   }) as unknown as ChatStore);

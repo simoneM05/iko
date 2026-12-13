@@ -586,8 +586,7 @@ async fn run_capture(command: &mut Command, limit: Duration) -> Result<ProcOutpu
 fn spawn_read_all<R: AsyncRead + Unpin + Send + 'static>(pipe: R) -> JoinHandle<String> {
     tokio::spawn(async move {
         // Keep the first CAPTURE_CAP_BYTES + 1 bytes, then drain the rest
-        // to a sink so the child never blocks on a full pipe (same
-        // pattern as plugin_caps::read_stream_capped).
+        // to a sink so the child never blocks on a full pipe.
         let mut taken = pipe.take((CAPTURE_CAP_BYTES + 1) as u64);
         let mut bytes = Vec::new();
         let _ = taken.read_to_end(&mut bytes).await;

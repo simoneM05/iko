@@ -13,9 +13,6 @@ import { EMPTY_SESSION } from "@/features/chat/store/stream";
 import { ChangesPanel } from "@/features/git/ChangesPanel";
 import { DiffView } from "@/features/git/DiffView";
 import { useGitStore } from "@/features/git/store";
-import { PluginHub } from "@/features/plugins/hub/PluginHub";
-import { useMarketplaceStore } from "@/features/plugins/marketplace/store";
-import { usePluginsStore } from "@/features/plugins/manager/usePlugins";
 
 applyTheme("system", { syncNative: false });
 const zh = i18n.language === "zh";
@@ -72,7 +69,7 @@ const aliases = ["Default", "Opus", "Fable", "Sonnet", "Haiku"];
 function Engines() {
   return <>
     <AiChatSidebar width={308} repos={repos} activeThreadId="claude/atlas" onAddWorkspace={noop}
-      onNewSession={noop} onOpenPlugins={noop} onNewSessionInWorkspace={noop} />
+      onNewSession={noop} onNewSessionInWorkspace={noop} />
     <div style={{ margin: "auto auto 64px 414px" }}>
       <CliMenu value="claude" onChange={noop}
         options={ENGINE_IDS.map(id => ({ id, label: CLI_DISPLAY_NAMES[id], available: true }))}
@@ -109,29 +106,11 @@ function Review() {
   </>;
 }
 
-// Public ccgui-plugins entries, with short localized summaries for the demo catalog.
-const entries = [
-  ["token-meter", "0.1.3", zh ? "Token 速度表" : "Token Meter",
-    zh ? "在输入框下方查看输出速度和缓存命中率。" : "See token speed and cache hits.",
-    ["events", "ui:composer-status", "storage"]],
-  ["react-doctor", "0.3.1", "React Doctor",
-    zh ? "按文件查看 React 项目的问题和修复建议。" : "Review React issues by file.",
-    ["ui:panel-tab", "storage", "composer:draft", "exec:npx", "exec:node"]],
-  ["auto-title", "0.7.1", zh ? "会话自动命名" : "Auto Title",
-    zh ? "自动生成会话标题，保留手动命名。" : "Name new chats automatically."],
-].map(([id, version, name, description, permissions = []]) => ({
-  id, name, version, description, permissions, tier: "js", author: "zhukunpenglinyutong",
-  repo: "zhukunpenglinyutong/ccgui-plugin-" + id, screenshots: [], icon: "/artifacts/readme/icons/" + id + ".png",
-}));
-useMarketplaceStore.setState({ entries, loaded: true, fetchIndex: async () => {}, checkUpdates: async () => {} });
-usePluginsStore.setState({ installed: [], refresh: async () => {} });
-
 const view = new URLSearchParams(location.search).get("view");
 createRoot(document.getElementById("root")).render(
   <HashRouter>
     <main className="flex h-dvh bg-background-primary-default text-text-primary">
-      {view === "engines" ? <Engines /> : view === "review" ? <Review /> :
-        <div className="flex" style={{ width: 1040 }}><PluginHub onCreatePluginChat={noop} /></div>}
+      {view === "engines" ? <Engines /> : <Review />}
     </main>
   </HashRouter>
 );

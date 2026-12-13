@@ -1,23 +1,11 @@
-import { clearSelectedBot, selectSelectedBot } from "@/features/bots/selected-bot";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc, type PlanReview, type SessionPage, type ForkPlan, type SessionMeta } from "@/lib/ipc";
-import {
-  pluginBus,
-  resetPluginBusForTests,
-  SESSION_ACTIVATED_TOPIC,
-  SESSION_SELECTION_CHANGED_TOPIC,
-} from "@/features/plugins/runtime/events";
-import { setPluginSessionEffort, useChatStore } from "./store";
+import { useChatStore } from "./store";
 import { OPEN_TABS_KEY, persistTabs, sessionKey } from "./store/persistence";
 import { EMPTY_SESSION, runRouting, untrackRun } from "./store/stream";
 import { selectActiveMonitorStatuses } from "./active-monitor";
 import { listenEngineEvents } from "@/lib/events";
 import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./store/engine-events";
-import { registerSessionHooks, registerTurnHooks } from "@/features/plugins/runtime/hooks";
-import { startPluginChatRun, interruptPluginChatRun } from "@/features/plugins/runtime/session-run-bridge";
-import { usePluginHubStore } from "@/features/plugins/hub/store";
-import { usePluginTabsStore } from "@/features/plugins/runtime/center-tabs";
-import { getConversationModeState } from "@/features/plugins/conversation/state";
 
 vi.mock("@/lib/ipc", () => ({
   ipc: {
@@ -69,7 +57,6 @@ function resetStore() {
   localStorage.clear();
   // Independent tests reuse mock run ids.
   settledRuns.clear();
-  resetPluginBusForTests();
   vi.mocked(ipc.sendMessage).mockClear();
   vi.mocked(ipc.interruptSession).mockClear();
   vi.mocked(ipc.archiveSession).mockClear();
@@ -93,10 +80,6 @@ function resetStore() {
     forkingByKey: {},
     unseen: {},
     drafts: {},
-    restoredSessionKeys: {},
-    createdSessionKeys: {},
-    sessionContributions: {},
-    pendingRuntimeSwitch: null,
   });
 }
 
@@ -189,60 +172,6 @@ describe("per-session composer selection", () => {
     expect(s.active?.effort).toBeUndefined();
   });
 
-  it("announces the picker switch to plugins only when the tab actually retargets", () => {
-    const seen: unknown[] = [];
-    const dispose = pluginBus.on(SESSION_ACTIVATED_TOPIC, (data) => seen.push(data));
-    try {
-      useChatStore.setState({ activeEngine: "omp" });
-      useChatStore.getState().startNewChat(WS);
-
-      useChatStore.getState().setActiveEngine("claude");
-      expect(seen.at(-1)).toEqual({
-        engine: "claude",
-        sessionId: null,
-        provider: null,
-        model: null,
-      });
-
-      // 已经是该引擎：不重复广播（避免插件被无意义的重复事件打扰）
-      const afterRetarget = seen.length;
-      useChatStore.getState().setActiveEngine("claude");
-      expect(seen.length).toBe(afterRetarget);
-    } finally {
-      dispose();
-    }
-  });
-
-  it("keeps the session lifecycle open while its conversation mode blocks closing", async () => {
-    const tab = { engine: "claude", sessionId: "mode-locked", workspacePath: WS };
-    const key = "claude/mode-locked";
-    const contributions = { [key]: { remembered: {}, resets: {}, overflowed: false } };
-    useChatStore.setState({ active: tab, openTabs: [tab], sessionContributions: contributions });
-    const modes = getConversationModeState();
-    const identity = modes.identity(key, WS, false);
-    modes.setExitBlocked(identity, "test.mode", true);
-    const closed = vi.fn();
-    const dispose = registerSessionHooks("test.mode-close", { onClosed: closed });
-    try {
-      useChatStore.getState().closeTab(tab.engine, tab.sessionId, WS);
-      await Promise.resolve();
-      expect(useChatStore.getState().openTabs).toEqual([tab]);
-      expect(useChatStore.getState().sessionContributions).toEqual(contributions);
-      expect(closed).not.toHaveBeenCalled();
-
-      modes.setExitBlocked(identity, "test.mode", false);
-      useChatStore.getState().closeTab(tab.engine, tab.sessionId, WS);
-      await Promise.resolve();
-      expect(useChatStore.getState().openTabs).toEqual([]);
-      expect(useChatStore.getState().sessionContributions).toEqual({});
-      expect(closed).toHaveBeenCalledTimes(1);
-      expect(closed).toHaveBeenCalledWith(expect.objectContaining({ engine: tab.engine, sessionId: tab.sessionId }));
-    } finally {
-      modes.setExitBlocked(identity, "test.mode", false);
-      modes.exit(identity);
-      dispose();
-    }
-  });
 });
 
 describe("closing a CodeBuddy tab", () => {
@@ -547,64 +476,18 @@ describe("stop during an in-flight send", () => {
     expect(vi.mocked(ipc.interruptSession)).toHaveBeenCalledWith("run-9");
   });
 
-  it("does not launch a stopped before-turn generation after a replacement starts", async () => {
-    const tab = { engine: "omp", sessionId: "preparing-42", workspacePath: WS };
-    useChatStore.setState({ activeEngine: "omp", openTabs: [tab], active: tab });
-    const preparation = Promise.withResolvers<void>();
-    const beforeTurns: string[] = [];
-    const started: string[] = [];
-    const finished: string[] = [];
-    const dispose = registerTurnHooks("test.stop-preparation", {
-      beforeTurn: (event) => {
-        beforeTurns.push(event.turnId);
-        if (beforeTurns.length === 1) return preparation.promise;
-      },
-      onTurnStarted: (event) => { started.push(event.turnId); },
-      afterTurn: (event) => { finished.push(event.turnId); },
-    });
-    const first = useChatStore.getState().send("stopped", []);
-    try {
-      await vi.waitFor(() => expect(beforeTurns).toHaveLength(1));
-      await useChatStore.getState().interrupt();
-      expect(ipc.sendMessage).not.toHaveBeenCalled();
-      expect(started).toEqual([]);
-      vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "run-replacement", sessionId: "preparing-42" });
-      await useChatStore.getState().send("replacement", []);
-      preparation.resolve();
-      await first;
-      expect(ipc.sendMessage).toHaveBeenCalledTimes(1);
-      expect(started).toEqual([beforeTurns[1]]);
-      handleEngineEvents([
-        { runId: "run-replacement", sessionId: "preparing-42", engine: "omp", seq: 1, kind: "done", data: { usage: null } },
-      ], engineDeps());
-      await Promise.resolve();
-      expect(finished).toEqual(started);
-    } finally {
-      preparation.resolve();
-      await first;
-      dispose();
-    }
-  });
-
   it("cancels only the old run when its acknowledgement follows a replacement launch", async () => {
     const tab = { engine: "omp", sessionId: "overlap-session", workspacePath: WS };
     const key = "omp/overlap-session";
     useChatStore.setState({ activeEngine: "omp", openTabs: [tab], active: tab });
     const oldLaunch = Promise.withResolvers<{ runId: string; sessionId: string | null }>();
     vi.mocked(ipc.sendMessage).mockReturnValueOnce(oldLaunch.promise);
-    const started: string[] = [];
-    const finished: Array<{ turnId: string; status: string }> = [];
-    const dispose = registerTurnHooks("test.overlapping-launches", {
-      onTurnStarted: (event) => { started.push(event.turnId); },
-      afterTurn: (event) => { finished.push({ turnId: event.turnId, status: event.status }); },
-    });
     const oldSending = useChatStore.getState().send("first", []);
     try {
       await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledTimes(1));
       await useChatStore.getState().interrupt();
       vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "run-overlap-b", sessionId: tab.sessionId });
       await useChatStore.getState().send("replacement", []);
-      const replacementTurnId = started[1];
       vi.mocked(ipc.interruptSession).mockClear();
       oldLaunch.resolve({ runId: "run-overlap-a", sessionId: tab.sessionId });
       await oldSending;
@@ -612,19 +495,14 @@ describe("stop during an in-flight send", () => {
       expect(ipc.interruptSession).not.toHaveBeenCalledWith(tab.sessionId);
       expect(ipc.interruptSession).not.toHaveBeenCalledWith("run-overlap-b");
       expect(useChatStore.getState().streamingByKey[key]).toBe(true);
-      expect(finished).toEqual([{ turnId: started[0], status: "cancelled" }]);
       handleEngineEvents([
         { runId: "run-overlap-b", sessionId: tab.sessionId, engine: "omp", seq: 1, kind: "done", data: { usage: null } },
       ], engineDeps());
       await Promise.resolve();
-      expect(finished).toEqual([
-        { turnId: started[0], status: "cancelled" },
-        { turnId: replacementTurnId, status: "completed" },
-      ]);
+      expect(useChatStore.getState().streamingByKey[key]).toBeFalsy();
     } finally {
       oldLaunch.resolve({ runId: "run-overlap-a", sessionId: tab.sessionId });
       await oldSending;
-      dispose();
     }
   });
 });
@@ -1421,56 +1299,6 @@ describe("refreshSessions and the not-yet-scanned session", () => {
   });
 });
 
-describe("setPluginSessionEffort (ctx.sessions.setEffort backend)", () => {
-  beforeEach(resetStore);
-
-  it("patches an existing session, persists it, and clears the tab stamp", () => {
-    const tab = {
-      engine: "codex",
-      sessionId: "s-effort",
-      workspacePath: WS,
-      effort: "low" as const,
-    };
-    const key = "codex/s-effort";
-    useChatStore.setState({
-      active: tab,
-      openTabs: [tab],
-      bySession: { [key]: { ...EMPTY_SESSION } },
-    });
-    vi.mocked(ipc.rememberSessionEffort).mockClear();
-
-    setPluginSessionEffort("codex", "s-effort", WS, "high");
-
-    expect(useChatStore.getState().bySession[key].activeEffort).toBe("high");
-    expect(ipc.rememberSessionEffort).toHaveBeenCalledWith("codex", "s-effort", "high");
-    // Stamps cleared so refreshSessions cannot resurrect the old level.
-    expect(useChatStore.getState().openTabs[0].effort).toBeUndefined();
-    expect(useChatStore.getState().active?.effort).toBeUndefined();
-    const persisted = JSON.parse(localStorage.getItem(OPEN_TABS_KEY) ?? "[]");
-    expect(persisted[0].effort).toBeUndefined();
-  });
-
-  it("rejects unknown sessions instead of minting a ghost entry", () => {
-    vi.mocked(ipc.rememberSessionEffort).mockClear();
-    expect(() => setPluginSessionEffort("codex", "nope", WS, "high")).toThrow(
-      "unknown session",
-    );
-    expect(useChatStore.getState().bySession["codex/nope"]).toBeUndefined();
-    expect(ipc.rememberSessionEffort).not.toHaveBeenCalled();
-  });
-
-  it("rejects an empty effort and missing ids", () => {
-    const key = "codex/s-effort";
-    useChatStore.setState({ bySession: { [key]: { ...EMPTY_SESSION } } });
-    expect(() => setPluginSessionEffort("codex", "s-effort", WS, "  ")).toThrow(
-      "non-empty",
-    );
-    expect(() => setPluginSessionEffort("", "s-effort", WS, "high")).toThrow(
-      "required",
-    );
-  });
-});
-
 describe("reloadSession renders the edited native history", () => {
   const target: SessionMeta = {
     engine: "omp", sessionId: "edited", workspacePath: WS,
@@ -1569,355 +1397,6 @@ describe("reloadSession renders the edited native history", () => {
     vi.mocked(ipc.loadSessionPage).mockResolvedValueOnce({ messages: [], nextBefore: null, subagentHistory: [] });
     await useChatStore.getState().reloadSession(target);
     expect(useChatStore.getState().bySession[key]).toMatchObject({ messages: [], usage: null, turnUsage: null, nextBefore: null, loading: false });
-  });
-});
-
-describe("session://activated emissions", () => {
-  beforeEach(resetStore);
-
-  function watch() {
-    const seen: unknown[] = [];
-    const dispose = pluginBus.on(SESSION_ACTIVATED_TOPIC, (data) => seen.push(data));
-    return { seen, dispose };
-  }
-
-  /** What a plugin that finishes loading right now would replay. */
-  function retained() {
-    const replay: unknown[] = [];
-    pluginBus.on(SESSION_ACTIVATED_TOPIC, (data) => replay.push(data))();
-    return replay;
-  }
-
-  it("startNewChat announces the switch, but not a re-focus of the same pending tab", () => {
-    const { seen, dispose } = watch();
-    try {
-      const existing = { engine: "claude", sessionId: "s-1", workspacePath: WS };
-      useChatStore.setState({
-        activeEngine: "claude",
-        active: existing,
-        openTabs: [existing],
-      });
-
-      useChatStore.getState().startNewChat(WS);
-      expect(seen.at(-1)).toEqual({
-        engine: "claude",
-        sessionId: null,
-        provider: null,
-        model: null,
-      });
-
-      // Re-focusing the existing pending tab is not a switch: no event.
-      const count = seen.length;
-      useChatStore.getState().startNewChat(WS);
-      expect(seen.length).toBe(count);
-    } finally {
-      dispose();
-    }
-  });
-
-  it("keeps the retained activation current when the send response brings the native id", async () => {
-    const { seen, dispose } = watch();
-    try {
-      useChatStore.setState({ activeEngine: "omp", sessions: [] });
-      useChatStore.getState().startNewChat(WS);
-      vi.mocked(ipc.sendMessage).mockResolvedValueOnce({
-        runId: "run-adopt",
-        sessionId: "s-9",
-      });
-
-      await useChatStore.getState().send("hi", []);
-      expect(useChatStore.getState().active?.sessionId).toBe("s-9");
-      // The adoption re-emits the activation with the native id...
-      expect(seen.at(-1)).toEqual({
-        engine: "omp",
-        sessionId: "s-9",
-        provider: null,
-        model: "kimi-k3",
-      });
-
-      // ...so a later model change can repair the retained snapshot.
-      await useChatStore.getState().setModel("omp", "fufei/kimi-k3");
-      expect(retained()).toEqual([
-        {
-          engine: "omp",
-          sessionId: "s-9",
-          provider: null,
-          model: "fufei/kimi-k3",
-        },
-      ]);
-    } finally {
-      dispose();
-    }
-  });
-
-  it("keeps the retained activation current when a session event names the native id", async () => {
-    const { seen, dispose } = watch();
-    try {
-      useChatStore.setState({ activeEngine: "omp", sessions: [] });
-      useChatStore.getState().startNewChat(WS);
-      vi.mocked(ipc.sendMessage).mockResolvedValueOnce({
-        runId: "run-named",
-        sessionId: null,
-      });
-      await useChatStore.getState().send("hi", []);
-
-      handleEngineEvents(
-        [
-          {
-            runId: "run-named",
-            sessionId: null,
-            engine: "omp",
-            seq: 1,
-            kind: "session",
-            data: "s-9",
-          },
-        ],
-        engineDeps(),
-      );
-
-      expect(useChatStore.getState().active?.sessionId).toBe("s-9");
-      expect(seen.at(-1)).toEqual({
-        engine: "omp",
-        sessionId: "s-9",
-        provider: null,
-        model: "kimi-k3",
-      });
-
-      await useChatStore.getState().setModel("omp", "fufei/kimi-k3");
-      expect(retained()).toEqual([
-        {
-          engine: "omp",
-          sessionId: "s-9",
-          provider: null,
-          model: "fufei/kimi-k3",
-        },
-      ]);
-    } finally {
-      dispose();
-    }
-  });
-
-  it("publishes the hydrated default model on the startup activation", async () => {
-    const tab = { engine: "claude", sessionId: null, workspacePath: WS };
-    localStorage.setItem(OPEN_TABS_KEY, JSON.stringify([tab]));
-    localStorage.setItem("ccgui-next.activeSession:v1", JSON.stringify(tab));
-    vi.mocked(ipc.listWorkspaces).mockResolvedValueOnce([
-      {
-        id: "w-1",
-        path: WS,
-        name: "ws",
-        lastOpenedAt: null,
-        sortOrder: null,
-        groupId: null,
-      },
-    ]);
-    vi.mocked(ipc.getAppSettings).mockResolvedValueOnce({
-      defaultModels: { claude: "claude-default-x" },
-    } as never);
-
-    await useChatStore.getState().init();
-
-    // The activation was emitted AFTER settings hydration, so a plugin
-    // loading late replays the default model instead of null.
-    expect(retained()).toEqual([
-      {
-        engine: "claude",
-        sessionId: null,
-        provider: null,
-        model: "claude-default-x",
-      },
-    ]);
-  });
-});
-
-describe("session://selection-changed emissions", () => {
-  beforeEach(resetStore);
-
-  function watch(topic: string) {
-    const seen: unknown[] = [];
-    const dispose = pluginBus.on(topic, (data) => seen.push(data));
-    return { seen, dispose };
-  }
-
-  function retained() {
-    const replay: unknown[] = [];
-    pluginBus.on(SESSION_ACTIVATED_TOPIC, (data) => replay.push(data))();
-    return replay;
-  }
-
-  it("announces the adoption once when the session event beats the send response", async () => {
-    useChatStore.setState({ activeEngine: "omp", sessions: [] });
-    useChatStore.getState().startNewChat(WS);
-    const activated = watch(SESSION_ACTIVATED_TOPIC);
-    const changed = watch(SESSION_SELECTION_CHANGED_TOPIC);
-    try {
-      vi.mocked(ipc.sendMessage).mockImplementationOnce(async () => {
-        handleEngineEvents(
-          [
-            {
-              runId: "run-race",
-              sessionId: null,
-              engine: "omp",
-              seq: 1,
-              kind: "session",
-              data: "s-7",
-            },
-          ],
-          engineDeps(),
-        );
-        return { runId: "run-race", sessionId: "s-7" };
-      });
-
-      await useChatStore.getState().send("hi", []);
-
-      expect(useChatStore.getState().active?.sessionId).toBe("s-7");
-      expect(
-        activated.seen.filter(
-          (p) => (p as { sessionId: unknown }).sessionId === "s-7",
-        ),
-      ).toEqual([
-        { engine: "omp", sessionId: "s-7", provider: null, model: "kimi-k3" },
-      ]);
-      // Adopting the native id is an activation, not a selection change.
-      expect(changed.seen).toEqual([]);
-    } finally {
-      activated.dispose();
-      changed.dispose();
-    }
-  });
-
-  it("does not read the adoption's half-applied tab strip as a model change", async () => {
-    useChatStore.setState({ activeEngine: "omp", sessions: [] });
-    useChatStore.getState().startNewChat(WS);
-    await useChatStore.getState().setModel("omp", "fufei/kimi-k3");
-    vi.mocked(ipc.sendMessage).mockResolvedValueOnce({
-      runId: "run-reported",
-      sessionId: null,
-    });
-    await useChatStore.getState().send("hi", []);
-    const activated = watch(SESSION_ACTIVATED_TOPIC);
-    const changed = watch(SESSION_SELECTION_CHANGED_TOPIC);
-    try {
-      // The engine names the concrete model before the session id: the
-      // tab's pick still wins on the composer, so nothing changed for plugins.
-      handleEngineEvents(
-        [
-          { runId: "run-reported", sessionId: null, engine: "omp", seq: 1, kind: "model", data: "glm-5" },
-          { runId: "run-reported", sessionId: null, engine: "omp", seq: 2, kind: "session", data: "s-9" },
-        ],
-        engineDeps(),
-      );
-
-      expect(useChatStore.getState().active?.sessionId).toBe("s-9");
-      expect(changed.seen).toEqual([]);
-      expect(activated.seen.at(-1)).toEqual({
-        engine: "omp",
-        sessionId: "s-9",
-        provider: null,
-        model: "fufei/kimi-k3",
-      });
-    } finally {
-      activated.dispose();
-      changed.dispose();
-    }
-  });
-
-  it("follows a default-channel edit made outside the picker (Settings)", async () => {
-    useChatStore.setState({ activeEngine: "omp", providers: { omp: "chan-a" } });
-    useChatStore.getState().startNewChat(WS);
-    const changed = watch(SESSION_SELECTION_CHANGED_TOPIC);
-    try {
-      vi.mocked(ipc.getCliConfig).mockResolvedValueOnce({
-        omp: { current: "chan-b", providers: [] },
-      } as never);
-
-      await useChatStore.getState().refreshEngines();
-
-      expect(changed.seen).toEqual([
-        { engine: "omp", sessionId: null, provider: "chan-b", model: "kimi-k3" },
-      ]);
-      expect(retained()).toEqual([
-        { engine: "omp", sessionId: null, provider: "chan-b", model: "kimi-k3" },
-      ]);
-    } finally {
-      changed.dispose();
-    }
-  });
-
-  it("publishes the model the loaded history reveals", async () => {
-    useChatStore.setState({
-      activeEngine: "omp",
-      sessions: [
-        {
-          engine: "omp",
-          sessionId: "s-old",
-          workspacePath: WS,
-          title: "old",
-          updatedAt: 0,
-        } as SessionMeta,
-      ],
-    });
-    vi.mocked(ipc.loadSessionPage).mockResolvedValueOnce({
-      messages: [
-        { role: "user", text: "q", ts: "2026-01-01T00:00:00Z" },
-        {
-          role: "assistant",
-          text: "a",
-          ts: "2026-01-01T00:00:01Z",
-          model: "glm-5",
-        },
-      ],
-      nextBefore: null,
-      subagentHistory: [],
-    } as never);
-    const changed = watch(SESSION_SELECTION_CHANGED_TOPIC);
-    try {
-      await useChatStore.getState().selectSession("omp", "s-old", WS);
-
-      expect(changed.seen).toEqual([
-        { engine: "omp", sessionId: "s-old", provider: null, model: "glm-5" },
-      ]);
-      expect(retained()).toEqual([
-        { engine: "omp", sessionId: "s-old", provider: null, model: "glm-5" },
-      ]);
-    } finally {
-      changed.dispose();
-    }
-  });
-
-  it("emits a picker change exactly once", async () => {
-    const tab = { engine: "omp", sessionId: "s-1", workspacePath: WS };
-    useChatStore.setState({ activeEngine: "omp", active: tab, openTabs: [tab] });
-    const changed = watch(SESSION_SELECTION_CHANGED_TOPIC);
-    try {
-      await useChatStore.getState().setModel("omp", "fufei/kimi-k3");
-
-      expect(changed.seen).toEqual([
-        {
-          engine: "omp",
-          sessionId: "s-1",
-          provider: null,
-          model: "fufei/kimi-k3",
-        },
-      ]);
-    } finally {
-      changed.dispose();
-    }
-  });
-
-  it("leaves tab switches to session://activated", async () => {
-    const a = { engine: "omp", sessionId: "s-1", workspacePath: WS, model: "m-a" };
-    const b = { engine: "omp", sessionId: "s-2", workspacePath: WS, model: "m-b" };
-    useChatStore.setState({ activeEngine: "omp", active: a, openTabs: [a, b] });
-    const changed = watch(SESSION_SELECTION_CHANGED_TOPIC);
-    try {
-      useChatStore.getState().focusTab("omp", "s-2", WS);
-      useChatStore.getState().startNewChat(WS);
-
-      expect(changed.seen).toEqual([]);
-    } finally {
-      changed.dispose();
-    }
   });
 });
 
@@ -2094,253 +1573,6 @@ describe("forkSession", () => {
     expect(useChatStore.getState().forkingByKey[`claude/${SRC}`]).toBeUndefined();
   });
 
-  it("announces the new session to plugins exactly once", async () => {
-    // 该主题是**保留**主题：晚订阅者会先收到上一次的值（回声），先清干净再订阅，
-    // 否则数到的是上一条测试留下的那一次。
-    resetPluginBusForTests();
-    const seen: { engine: string | null; sessionId: string | null }[] = [];
-    const dispose = pluginBus.on(SESSION_ACTIVATED_TOPIC, (data) =>
-      seen.push(data as { engine: string | null; sessionId: string | null }),
-    );
-    try {
-      useChatStore.setState({
-        openTabs: [{ engine: "claude", sessionId: SRC, workspacePath: WS }],
-        active: { engine: "claude", sessionId: SRC, workspacePath: WS },
-        forkingByKey: {},
-      });
-
-      await useChatStore.getState().forkSession("claude", SRC, WS);
-
-      // selectSession 每次都广播；forkSession 里再补发一次就是同一件事说两遍。
-      expect(seen.filter((event) => event.sessionId === "target-session")).toHaveLength(1);
-    } finally {
-      dispose();
-      resetPluginBusForTests();
-    }
-  });
-});
-
-describe("插件续接原生会话", () => {
-  const target: SessionMeta = {
-    engine: "claude", sessionId: "plugin-resume", workspacePath: WS,
-    filePath: "/tmp/plugin-resume.jsonl", fileSize: 10, fileMtimeMs: 1,
-    title: "续接会话", preview: "", createdAt: 1, updatedAt: 1,
-    messageCount: 0, pinned: false, customTitle: null,
-  };
-  const key = "claude/plugin-resume";
-  const def = { engine: target.engine, sessionId: target.sessionId, workspacePath: WS, prompt: "继续任务" };
-
-  beforeEach(() => {
-    resetStore();
-    usePluginHubStore.getState().close();
-    usePluginTabsStore.setState({ tabs: [], activeId: null });
-    vi.mocked(ipc.loadSessionPage).mockReset();
-    vi.mocked(ipc.loadSessionPage).mockResolvedValue({ messages: [], nextBefore: null, subagentHistory: [] });
-    vi.mocked(ipc.listPlanReviews).mockResolvedValue([]);
-    vi.mocked(ipc.sendMessage).mockResolvedValue({ runId: "resume-integration", sessionId: target.sessionId });
-    useChatStore.setState({ sessions: [target] });
-  });
-
-  it.each(["插件中心", "插件页签"])("从%s续接时显示聊天并保留历史", async (surface) => {
-    if (surface === "插件中心") usePluginHubStore.getState().openHub();
-    else usePluginTabsStore.getState().openTab("plugin:board");
-    vi.mocked(ipc.loadSessionPage).mockResolvedValue({
-      messages: [{ seq: 1, role: "assistant", text: "已有回复", ts: null }], nextBefore: null, subagentHistory: [],
-    });
-
-    await startPluginChatRun("board", def);
-
-    expect(usePluginHubStore.getState().active).toBe(false);
-    expect(usePluginTabsStore.getState().activeId).toBeNull();
-    expect(useChatStore.getState().active).toMatchObject({ engine: def.engine, sessionId: def.sessionId, workspacePath: WS });
-    expect(useChatStore.getState().bySession[key].messages.map((message) => message.text)).toEqual(["已有回复", def.prompt]);
-    expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ sessionId: target.sessionId }));
-    await interruptPluginChatRun("board", def);
-  });
-
-  it("历史读取失败后可重试，成功加载空历史会清除旧错误", async () => {
-    vi.mocked(ipc.loadSessionPage).mockRejectedValueOnce(new Error("读取失败"));
-    await expect(startPluginChatRun("board", def)).rejects.toThrow("session_load_failed");
-    expect(ipc.sendMessage).not.toHaveBeenCalled();
-    expect(useChatStore.getState().bySession[key].error).toContain("读取失败");
-
-    await expect(startPluginChatRun("board", def)).resolves.toMatchObject({ sessionId: target.sessionId });
-    expect(useChatStore.getState().bySession[key].error).toBeNull();
-    expect(ipc.sendMessage).toHaveBeenCalledTimes(1);
-    await interruptPluginChatRun("board", def);
-  });
-
-  it("续接沿用用户在该会话中切换的模型", async () => {
-    vi.mocked(ipc.loadSessionPage).mockResolvedValue({
-      messages: [{ seq: 1, role: "assistant", text: "已有回复", ts: null, model: "old-model" }],
-      nextBefore: null,
-      subagentHistory: [],
-    });
-    await useChatStore.getState().selectSession(target.engine, target.sessionId, WS);
-    await useChatStore.getState().setModel(target.engine, "picked-model");
-
-    await startPluginChatRun("board", { ...def, model: "plugin-override" });
-
-    expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ model: "picked-model" }));
-    await interruptPluginChatRun("board", def);
-  });
-
-  it("引擎回执未返回会话 ID 时仍保留续接身份与停止权限", async () => {
-    vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "resume-no-id", sessionId: null });
-    await expect(startPluginChatRun("board", def)).resolves.toEqual({ runId: "resume-no-id", sessionId: target.sessionId });
-    await interruptPluginChatRun("board", def);
-    expect(ipc.interruptSession).toHaveBeenCalledWith(target.sessionId);
-  });
-
-  it("已有历史加载尚未完成时拒绝发送，不提前追加消息", async () => {
-    const pending = Promise.withResolvers<Awaited<ReturnType<typeof ipc.loadSessionPage>>>();
-    vi.mocked(ipc.loadSessionPage).mockReturnValueOnce(pending.promise);
-    const loading = useChatStore.getState().selectSession(target.engine, target.sessionId, WS);
-    await expect(startPluginChatRun("board", def)).rejects.toThrow("session_busy");
-    expect(ipc.sendMessage).not.toHaveBeenCalled();
-    pending.resolve({ messages: [], nextBefore: null, subagentHistory: [] });
-    await loading;
-  });
-
-  it("不传 sessionId 停止时只停插件自己的续接轮次，不碰用户的新聊天", async () => {
-    const pendingKey = `new:${target.engine}:${WS}`;
-    vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "user-new-chat", sessionId: null });
-    useChatStore.getState().startNewChat(WS);
-    await useChatStore.getState().send("用户自己的新聊天", []);
-    expect(useChatStore.getState().streamingByKey[pendingKey]).toBe(true);
-
-    vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "plugin-resume-run", sessionId: target.sessionId });
-    await startPluginChatRun("stop-probe", def);
-    vi.mocked(ipc.interruptSession).mockClear();
-
-    await interruptPluginChatRun("stop-probe", { engine: def.engine, workspacePath: WS });
-
-    expect(ipc.interruptSession).not.toHaveBeenCalledWith("user-new-chat");
-    expect(useChatStore.getState().streamingByKey[pendingKey]).toBe(true);
-    expect(ipc.interruptSession).toHaveBeenCalledWith(target.sessionId);
-    expect(useChatStore.getState().streamingByKey[key]).toBeFalsy();
-  });
-
-  it("续接时模型、渠道和推理强度都沿用会话自己的，忽略本轮覆盖", async () => {
-    useChatStore.setState({
-      sessions: [{ ...target, model: "session-model", provider: "session-channel", effort: "low" }],
-    });
-    vi.mocked(ipc.rememberSessionModel).mockClear();
-
-    await startPluginChatRun("override-probe", {
-      ...def, model: "plugin-model", providerId: "plugin-channel", effort: "high",
-    });
-
-    expect(ipc.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "session-model", providerId: "session-channel", effort: "low" }),
-    );
-    expect(ipc.rememberSessionModel).not.toHaveBeenCalledWith(target.engine, target.sessionId, "plugin-model");
-  });
-
-  it("不传 sessionId 连续新建时，第二轮不因第一轮尚未拿到原生 id 被拒绝", async () => {
-    vi.mocked(ipc.sendMessage)
-      .mockResolvedValueOnce({ runId: "new-a", sessionId: null })
-      .mockResolvedValueOnce({ runId: "new-b", sessionId: null });
-    const newRun = { engine: def.engine, workspacePath: WS, prompt: "新任务" };
-
-    await startPluginChatRun("new-run-probe", newRun);
-    await expect(startPluginChatRun("new-run-probe", newRun)).resolves.toMatchObject({ runId: "new-b" });
-    expect(ipc.sendMessage).toHaveBeenCalledTimes(2);
-  });
-
-  it("send 层的忙碌检查对续接仍然生效", async () => {
-    useChatStore.setState({ streamingByKey: { [key]: true } });
-    await expect(
-      useChatStore.getState().send("继续", [], { onStarted: () => {} }, {
-        engine: target.engine, sessionId: target.sessionId, workspacePath: WS,
-      }),
-    ).rejects.toThrow("session_busy");
-    expect(ipc.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it.each([true, false])("待发键共享时只停止插件轮次（终态早于回执：%s）", async (early) => {
-    const pendingKey = `new:${target.engine}:${WS}`;
-    vi.mocked(ipc.sendMessage)
-      .mockResolvedValueOnce({ runId: "user-pending-run", sessionId: null })
-      .mockResolvedValueOnce({ runId: "plugin-pending-run", sessionId: null });
-    useChatStore.getState().startNewChat(WS);
-    await useChatStore.getState().send("用户的新聊天", []);
-    const scope = { engine: target.engine, workspacePath: WS };
-    await startPluginChatRun("pending-owner", { ...scope, prompt: "插件的新聊天" });
-
-    const ack = Promise.withResolvers<boolean>();
-    vi.mocked(ipc.interruptSession).mockReturnValueOnce(ack.promise);
-    const stop = interruptPluginChatRun("pending-owner", scope);
-    await vi.waitFor(() => expect(vi.mocked(ipc.interruptSession).mock.calls).toEqual([["plugin-pending-run"]]));
-    const deliverTerminal = () => handleEngineEvents([{
-      engine: target.engine, runId: "plugin-pending-run", kind: "done", sessionId: null, seq: 1, data: {},
-    }], engineDeps());
-    if (early) {
-      deliverTerminal();
-      expect(useChatStore.getState().streamingByKey[pendingKey]).toBe(true);
-    }
-    ack.resolve(true);
-    await stop;
-    if (!early) deliverTerminal();
-    expect(useChatStore.getState().streamingByKey[pendingKey]).toBe(true);
-    expect(useChatStore.getState().bySession[pendingKey].interrupted).toBeFalsy();
-    await useChatStore.getState().interrupt({ ...scope, sessionId: null });
-    expect(ipc.interruptSession).toHaveBeenLastCalledWith("user-pending-run");
-  });
-
-  it("Bot 解析期间开始刷新历史时拒绝续接，不追加消息", async () => {
-    const bot = Promise.withResolvers<Awaited<ReturnType<typeof ipc.resolveEnabledBuiltInAgent>>>();
-    const page = Promise.withResolvers<Awaited<ReturnType<typeof ipc.loadSessionPage>>>();
-    vi.mocked(ipc.resolveEnabledBuiltInAgent).mockReturnValueOnce(bot.promise);
-    selectSelectedBot(WS, target.sessionId, { id: "builtin", name: "内置助手", source: "builtIn", avatar: { type: "emoji", value: "🤖" } });
-    try {
-      const start = startPluginChatRun("loading-owner", def);
-      await vi.waitFor(() => expect(ipc.resolveEnabledBuiltInAgent).toHaveBeenCalled());
-      const before = useChatStore.getState().bySession[key].messages;
-      vi.mocked(ipc.loadSessionPage).mockReturnValueOnce(page.promise);
-      const reload = useChatStore.getState().reloadSession(target);
-      expect(useChatStore.getState().bySession[key].loading).toBe(true);
-      bot.resolve({ id: "builtin", name: "内置助手", icon: null, prompt: "测试", promptHash: "test" });
-      try {
-        await expect(start).rejects.toThrow("session_busy");
-        expect(ipc.sendMessage).not.toHaveBeenCalled();
-        expect(useChatStore.getState().bySession[key].messages).toBe(before);
-      } finally {
-        page.resolve({ messages: [], nextBefore: null, subagentHistory: [] });
-        await reload;
-      }
-    } finally {
-      clearSelectedBot(WS, target.sessionId);
-    }
-  });
-
-  it("停止 IPC 失败后保留待发轮次并允许重试", async () => {
-    const scope = { engine: target.engine, workspacePath: WS };
-    vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "retry-stop", sessionId: null });
-    await startPluginChatRun("retry-stop-owner", { ...scope, prompt: "待发" });
-    const stop = () => interruptPluginChatRun("retry-stop-owner", scope);
-    vi.mocked(ipc.interruptSession).mockRejectedValueOnce(new Error("IPC unavailable"));
-    await expect(stop()).rejects.toThrow("IPC unavailable");
-    vi.mocked(ipc.interruptSession).mockResolvedValueOnce(false);
-    await expect(stop()).rejects.toThrow();
-    expect(useChatStore.getState().streamingByKey[`new:${target.engine}:${WS}`]).toBe(true);
-    await stop();
-    expect(vi.mocked(ipc.interruptSession).mock.calls).toEqual([["retry-stop"], ["retry-stop"], ["retry-stop"]]);
-  });
-
-  it("停止已知会话期间不停止后发的用户轮次", async () => {
-    await startPluginChatRun("known-stop-owner", def);
-    const ack = Promise.withResolvers<boolean>();
-    vi.mocked(ipc.interruptSession).mockReturnValueOnce(ack.promise);
-    const stop = interruptPluginChatRun("known-stop-owner", def);
-    await vi.waitFor(() => expect(ipc.interruptSession).toHaveBeenCalledWith(target.sessionId));
-    vi.mocked(ipc.sendMessage).mockResolvedValueOnce({ runId: "replacement-user", sessionId: target.sessionId });
-    await useChatStore.getState().send("停止期间发送的新消息", [], undefined, def);
-    ack.resolve(true);
-    await stop;
-    expect(ipc.interruptSession).not.toHaveBeenCalledWith("replacement-user");
-    expect(useChatStore.getState().streamingByKey[key]).toBe(true);
-  });
 });
 
 describe("workspace default engine", () => {
@@ -2387,22 +1619,6 @@ describe("workspace default engine", () => {
     });
     await store.send("hello", []);
     expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ engine: "codex" }));
-  });
-
-  it.each(["workspace", "override", "picker"])("tracks a runtime switch only for the picker (%s)", (source) => {
-    useChatStore.setState({
-      active: { engine: "claude", sessionId: "old-session", workspacePath: WS },
-      activeEngine: source === "picker" ? "codex" : "claude",
-      workspaceDefaultEngines: source === "workspace" ? { a: "codex" } : {},
-    });
-    useChatStore.getState().startNewChat(WS, source === "override" ? "codex" : undefined);
-    const state = useChatStore.getState();
-    expect(state.active?.engine).toBe("codex");
-    if (source === "picker") {
-      expect(state.pendingRuntimeSwitch).toMatchObject({ sourceSessionId: "old-session", targetEngine: "codex" });
-    } else {
-      expect(state.pendingRuntimeSwitch).toBeNull();
-    }
   });
 
   it("keeps workspaces independent and permits a one-time override", () => {
@@ -2491,15 +1707,10 @@ describe("workspace default engine", () => {
     });
     useChatStore.getState().startNewChat(WS);
     expect(useChatStore.getState().active?.engine).toBe("gemini");
-    expect(useChatStore.getState().pendingRuntimeSwitch).toMatchObject({
-      sourceSessionId: "old-session",
-      targetEngine: "gemini",
-    });
 
-    useChatStore.setState({ ...established("/other"), pendingRuntimeSwitch: null });
+    useChatStore.setState(established("/other"));
     useChatStore.getState().startNewChat(WS);
     expect(useChatStore.getState().active?.engine).toBe("codex");
-    expect(useChatStore.getState().pendingRuntimeSwitch).toBeNull();
   });
 
   it("keeps the first request's cleanup when the dialog is requested again", () => {
@@ -2532,7 +1743,6 @@ describe("selectSession tab-switch stability", () => {
       openTabs: [tabA, tabB],
       active: tabA,
       activeEngine: "codex",
-      restoredSessionKeys: { "codex/s-a": true, "codex/s-b": true },
       bySession: {
         "codex/s-a": {
           ...EMPTY_SESSION,

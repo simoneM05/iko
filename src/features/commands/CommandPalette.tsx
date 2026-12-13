@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Search from "lucide-react/dist/esm/icons/search";
 import { cx } from "@/utils/cx";
-import { commandRegistry, useRegistry } from "@ccgui/plugin-sdk";
-import type { CommandDef } from "@ccgui/plugin-sdk";
+import { commandRegistry, useRegistry } from "@/lib/registry";
+import type { CommandDef } from "@/lib/registry";
 // Side-effect import: registers the builtin commands into commandRegistry.
 import "./builtins";
 import { registerShortcutHandler } from "@/features/shortcuts/runtime";
@@ -14,9 +14,8 @@ import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@/lib/engin
  * (window-level keydown, so it works in the web build and the desktop shell);
  * Esc or a backdrop click closes it.
  *
- * The palette is a pure projection of commandRegistry — builtin commands
- * (./builtins) and plugin commands (ctx.ui.registerCommand) share the one
- * data source, so a plugin command appears the moment it is registered.
+ * The palette is a pure projection of commandRegistry (builtin commands from
+ * ./builtins), so a command appears the moment it is registered.
  * Matching is a case-insensitive substring test over title() + keywords();
  * both are thunks resolved at render time so a language flip re-titles rows.
  */

@@ -50,9 +50,6 @@ vi.mock("@/components/application/ai-chat/ai-chat-composer", () => ({
 vi.mock("@/components/application/ai-chat/message-queue", () => ({
   MessageQueue: () => null,
 }));
-vi.mock("@/features/plugins/boundary/composer-slot-extras", () => ({
-  ComposerSlotExtras: () => null,
-}));
 vi.mock("./RunStatusStrip", () => ({ RunStatusStrip: () => null }));
 vi.mock("./QuestionDock", () => ({
   QuestionDock: () => null,

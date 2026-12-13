@@ -1,39 +1,13 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PluginInfo } from "@/lib/ipc";
-
-const pluginReadArtwork = vi.fn(
-  async (_id: string, _path: string): Promise<string> => "data:image/png;base64,AAAA",
-);
-vi.mock("@/lib/ipc", () => ({
-  ipc: {
-    pluginReadArtwork: (id: string, path: string) => pluginReadArtwork(id, path),
-  },
-}));
-// Header only needs the plugins store; keep loader/builtin side effects and
-// the panel implementations (which reach for IPC on mount) out of jsdom.
-const STATES_SNAPSHOT: never[] = [];
-vi.mock("@/features/plugins/runtime/loader", () => ({
-  bootstrapPlugins: vi.fn(async () => []),
-  getPluginStatesSnapshot: () => STATES_SNAPSHOT,
-  ipcBackend: {},
-  loadPlugin: vi.fn(async () => {}),
-  reloadPlugin: vi.fn(async () => {}),
-  pluginsBootstrapped: () => true,
-  prunePluginRuntimeState: vi.fn(),
-  subscribePluginStates: () => () => {},
-  unloadPlugin: vi.fn(),
-}));
-vi.mock("@/features/plugins/builtin", () => ({ BUILTIN_PLUGINS: [] }));
+// Keep the panel implementations (which reach for IPC on mount) out of jsdom.
 vi.mock("@/features/open-app/HeaderOpenActions", () => ({ HeaderOpenActions: () => null }));
 vi.mock("@/features/launch-script/LaunchScriptActions", () => ({ LaunchScriptActions: () => null }));
 vi.mock("@/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
 vi.mock("@/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
 
 import "@/lib/i18n";
-import { panelTabRegistry } from "@ccgui/plugin-sdk";
-import { usePluginsStore } from "@/features/plugins/manager/usePlugins";
 import { ChatPanelHeader } from "./ChatPanelHeader";
 // Side-effect import: registers the builtin files/changes tabs.
 import "./panel-tabs";
@@ -53,30 +27,9 @@ class ResizeObserverStub {
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 
-function installedPlugin(overrides: Partial<PluginInfo> & { id: string }): PluginInfo {
-  return {
-    name: "Kimi LB",
-    version: "1.0.0",
-    description: "",
-    author: "ccgui",
-    tier: "js",
-    source: "marketplace",
-    enabled: true,
-    quarantined: false,
-    lastError: null,
-    permissions: ["ui:panel-tab"],
-    installedAt: 0,
-    minAppVersion: null,
-    icon: null,
-    screenshots: [],
-    ...overrides,
-  };
-}
-
-describe("ChatPanelHeader plugin pills", () => {
+describe("ChatPanelHeader pills", () => {
   let container: HTMLDivElement;
   let root: Root;
-  let disposers: Array<() => void>;
   const onPanelTabChange = vi.fn();
 
   function header(panelTab = "files"): ReactNode {
@@ -95,10 +48,7 @@ describe("ChatPanelHeader plugin pills", () => {
   }
 
   beforeEach(() => {
-    pluginReadArtwork.mockClear();
     onPanelTabChange.mockClear();
-    usePluginsStore.setState({ installed: [] });
-    disposers = [];
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -106,22 +56,10 @@ describe("ChatPanelHeader plugin pills", () => {
 
   afterEach(() => {
     act(() => {
-      for (const dispose of disposers) dispose();
       root.unmount();
     });
     container.remove();
   });
-
-  /** Render and flush the artwork read's promise chain. */
-  async function render(node: ReactNode = header()) {
-    await act(async () => {
-      root.render(node);
-    });
-  }
-
-  function pill(label: string): HTMLButtonElement | null {
-    return container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-  }
 
   function pillByText(text: string): HTMLButtonElement | null {
     return (
@@ -138,82 +76,5 @@ describe("ChatPanelHeader plugin pills", () => {
     const files = pillByText("文件");
     expect(files?.querySelector("svg")).not.toBeNull();
     expect(pillByText("变更")?.textContent).toBe("变更");
-  });
-
-  it("renders a plugin pill icon-only with the label as title/accessible name", () => {
-    disposers.push(
-      panelTabRegistry.register({
-        id: "plugin:kimi-lb",
-        label: () => "Kimi LB",
-        icon: () => <svg data-testid="registered-tab-icon" />,
-        component: () => null,
-      }),
-    );
-    act(() => {
-      root.render(header());
-    });
-    const kimi = pill("Kimi LB");
-    expect(kimi).not.toBeNull();
-    expect(kimi?.getAttribute("title")).toBe("Kimi LB");
-    expect(kimi?.querySelector('[data-testid="registered-tab-icon"]')).not.toBeNull();
-    // The plugin-supplied label never renders as text.
-    expect(kimi?.textContent).toBe("");
-    act(() => {
-      kimi?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    expect(onPanelTabChange).toHaveBeenCalledWith("plugin:kimi-lb");
-  });
-
-  it("falls back to the plugin's manifest artwork when no icon is registered", async () => {
-    usePluginsStore.setState({
-      installed: [installedPlugin({ id: "kimi-lb", icon: "docs/icon.png" })],
-    });
-    disposers.push(
-      panelTabRegistry.register({
-        id: "plugin:kimi-lb",
-        label: () => "Kimi LB",
-        component: () => null,
-      }),
-    );
-    await render();
-    expect(pluginReadArtwork).toHaveBeenCalledWith("kimi-lb", "docs/icon.png");
-    const img = pill("Kimi LB")?.querySelector("img");
-    expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
-    // The pill label never renders; only the tile initial sits under the img.
-    expect(pill("Kimi LB")?.textContent).toBe("K");
-  });
-
-  it("keeps the artwork read across header re-renders (stable glyph identity)", async () => {
-    usePluginsStore.setState({
-      installed: [installedPlugin({ id: "kimi-lb", icon: "docs/icon.png" })],
-    });
-    disposers.push(
-      panelTabRegistry.register({
-        id: "plugin:kimi-lb",
-        label: () => "Kimi LB",
-        component: () => null,
-      }),
-    );
-    await render();
-    expect(pluginReadArtwork).toHaveBeenCalledTimes(1);
-    await render(header("changes"));
-    expect(pluginReadArtwork).toHaveBeenCalledTimes(1);
-  });
-
-  it("falls back to the deterministic letter tile without artwork", async () => {
-    disposers.push(
-      panelTabRegistry.register({
-        id: "plugin:code-check",
-        label: () => "代码体检",
-        component: () => null,
-      }),
-    );
-    await render();
-    const check = pill("代码体检");
-    expect(check?.textContent).toBe("代");
-    const tile = Array.from(check?.querySelectorAll("span") ?? []).find((span) =>
-      span.style.backgroundImage.includes("linear-gradient"),
-    );
-    expect(tile?.textContent).toBe("代");
   });
 });

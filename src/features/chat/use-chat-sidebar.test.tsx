@@ -9,8 +9,6 @@ import { useBrowserStore } from "@/features/browser/store";
 import { useFilesStore } from "@/features/files/store";
 import { useGitStore } from "@/features/git/store";
 import { resetMissionStore, useMissionStore } from "@/features/mission/store";
-import { usePluginHubStore } from "@/features/plugins/hub/store";
-import { usePluginTabsStore } from "@/features/plugins/runtime/center-tabs";
 import { useChatStore } from "./store";
 import { UNBOUND_DRAFT_KEY } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
@@ -370,8 +368,6 @@ describe("会话入口切回对话中心面", () => {
     });
     resetMissionStore();
     useMissionStore.setState({ open: true, active: true });
-    usePluginHubStore.setState({ open: true, active: true, view: "market" });
-    usePluginTabsStore.setState({ tabs: ["plugin:demo:main"], activeId: "plugin:demo:main" });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -389,13 +385,9 @@ describe("会话入口切回对话中心面", () => {
     useFilesStore.setState({ activeFilePath: null });
     useGitStore.setState({ diffView: null });
     resetMissionStore();
-    usePluginHubStore.setState({ open: false, active: false, view: "market" });
-    usePluginTabsStore.setState({ tabs: [], activeId: null });
   });
 
   function expectOnlyChatLeft() {
-    expect(usePluginHubStore.getState().active).toBe(false);
-    expect(usePluginTabsStore.getState().activeId).toBeNull();
     expect(useBrowserStore.getState().activeId).toBeNull();
     expect(useMissionStore.getState().active).toBe(false);
     expect(useFilesStore.getState().activeFilePath).toBeNull();
@@ -433,8 +425,6 @@ describe("会话入口切回对话中心面", () => {
     await act(async () => {
       sidebar.handleNewBrowser();
     });
-    expect(usePluginHubStore.getState().active).toBe(false);
-    expect(usePluginTabsStore.getState().activeId).toBeNull();
     expect(useMissionStore.getState().active).toBe(false);
     expect(useFilesStore.getState().activeFilePath).toBeNull();
     expect(useGitStore.getState().diffView).toBeNull();

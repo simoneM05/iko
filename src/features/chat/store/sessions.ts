@@ -39,18 +39,6 @@ import {
 import { dropComposerState } from "./attachments";
 import i18n from "@/lib/i18n";
 import {
-  listExternalSessionMetas,
-  setSessionSourcesChangedCallback,
-} from "@/features/plugins/runtime/session-source";
-import { emitSessionActivated } from "@/features/plugins/runtime/events";
-import { sessionSelection } from "./selection";
-import {
-  dispatchSessionClosed,
-  dispatchSessionRestored,
-} from "@/features/plugins/runtime/hooks";
-import { clearScopedContributions, sessionLifecycleBase } from "./lifecycle";
-import {
-  mergeExternalSessions,
   preserveUnscannedSessions,
   visibleSessions,
 } from "./session-utils";
@@ -905,16 +893,8 @@ export function createSessionActions(
         ipc.getAppSettings().catch(() => null),
         ipc.listPendingPlanReviews().catch(() => []),
       ]);
-      // Plugin session sources (remote/容器内 CLI) merge under the local
-      // scan so WSL 等远端会话进侧栏,且重启时已开标签不至于因“会话表无
-      // 此会话”被清掉。
-      setSessionSourcesChangedCallback(() => void get().refreshSessions());
-      const external = await listExternalSessionMetas();
       const archivedSessionKeys = archivedKeyMap(archivedSessions);
-      const allSessions = withoutArchived(
-        mergeExternalSessions(sessions, external, workspaces.map((w) => w.path)),
-        archivedSessionKeys,
-      );
+      const allSessions = withoutArchived(sessions, archivedSessionKeys);
       set({
         workspaces,
         workspaceDefaultEngines: settings?.workspaceDefaultEngines ?? {},
@@ -965,10 +945,7 @@ export function createSessionActions(
         persistTabs(restoredTabs, activeTab);
       }
       // Hydrate the selection inputs (default models / current providers)
-      // BEFORE the first activation: the retained session://activated payload
-      // reads them via sessionSelection, and nothing re-emits after they
-      // land — a plugin loading later would replay null provider/model
-      // forever (until the user switches tabs or changes a pick).
+      // before the first activation.
       if (settings) {
         set({
           efforts: (settings.defaultEfforts ?? {}) as Record<
@@ -1000,24 +977,13 @@ export function createSessionActions(
     },
 
     refreshSessions: async () => {
-      const [sessions, external, archivedSessions] = await Promise.all([
+      const [sessions, archivedSessions] = await Promise.all([
         ipc.listSessions().catch(() => null),
-        listExternalSessionMetas(),
         ipc.listArchivedSessions().catch(() => null),
       ]);
       if (!sessions || !archivedSessions) return;
       const archivedSessionKeys = archivedKeyMap(archivedSessions);
-      const merged = withoutArchived(
-        mergeExternalSessions(sessions, external, get().workspaces.map((w) => w.path)),
-        archivedSessionKeys,
-      );
-      for (const session of archivedSessions) {
-        clearScopedContributions(set, session.engine, session.sessionId, session.workspacePath);
-        const tab = get().openTabs.find((candidate) =>
-          sameTab(candidate, session.engine, session.sessionId, session.workspacePath),
-        );
-        if (tab) dispatchSessionClosed(sessionLifecycleBase(get, tab));
-      }
+      const merged = withoutArchived(sessions, archivedSessionKeys);
       set((s) => {
         const visible = visibleSessions(
           withoutArchived(
@@ -1093,10 +1059,9 @@ export function createSessionActions(
     },
 
     refreshEngines: async () => {
-      const [engines, sessions, external, archivedSessions, config] = await Promise.all([
+      const [engines, sessions, archivedSessions, config] = await Promise.all([
         ipc.listEngines().catch(() => null),
         ipc.listSessions().catch(() => null),
-        listExternalSessionMetas(),
         ipc.listArchivedSessions().catch(() => null),
         ipc.getCliConfig?.().catch(() => null) ?? Promise.resolve(null),
       ]);
@@ -1115,11 +1080,7 @@ export function createSessionActions(
                 sessions: visibleSessions(
                   withoutArchived(
                     preserveUnscannedSessions(
-                      mergeExternalSessions(
-                        sessions,
-                        external,
-                        s.workspaces.map((w) => w.path),
-                      ),
+                      sessions,
                       s.sessions,
                       s.bySession,
                     ),
@@ -1143,14 +1104,12 @@ export function createSessionActions(
       const key = sessionKey(engine, sessionId, workspacePath);
       const syncEngine = engine !== get().activeEngine;
       if (syncEngine) writeStored(ENGINE_PREF_KEY, engine);
-      let shouldDispatchRestored = false;
       set((s) => {
         // The session remembers the model/effort/provider it ran, and our own
         // record is the only place that carries the provider ("agentrouter qunyou/x",
         // while the engine transcript keeps the bare "x"). Fold any missing
-        // remembered fields, tab activation, unseen clearing, and restored
-        // bookkeeping into ONE store commit so tab switches do not fan out
-        // multiple renders.
+        // remembered fields, tab activation and unseen clearing into ONE
+        // store commit so tab switches do not fan out multiple renders.
         const meta = s.sessions.find(
           (x) => x.engine === engine && x.sessionId === sessionId,
         );
@@ -1199,17 +1158,12 @@ export function createSessionActions(
         if (openTabs !== s.openTabs) persistTabs(openTabs, tab);
         else if (s.active !== tab) persistActiveTab(tab);
         const unseen = key in s.unseen ? omitKey(s.unseen, key) : s.unseen;
-        shouldDispatchRestored = !s.restoredSessionKeys[key];
-        const restoredSessionKeys = shouldDispatchRestored
-          ? { ...s.restoredSessionKeys, [key]: true as const }
-          : s.restoredSessionKeys;
         if (
           openTabs === s.openTabs &&
           s.active === tab &&
           unseen === s.unseen &&
           s.activeEngine === engine &&
-          bySession === s.bySession &&
-          restoredSessionKeys === s.restoredSessionKeys
+          bySession === s.bySession
         ) {
           return {};
         }
@@ -1219,22 +1173,8 @@ export function createSessionActions(
           unseen,
           activeEngine: engine,
           ...(bySession !== s.bySession ? { bySession } : {}),
-          ...(restoredSessionKeys !== s.restoredSessionKeys
-            ? { restoredSessionKeys }
-            : {}),
         };
       });
-      // A selection restores the session whether or not its messages are
-      // already cached (e.g. reopened after a tab close): the hook fires once
-      // per frontend lifetime, before any load.
-      if (shouldDispatchRestored) {
-        dispatchSessionRestored({ ...sessionLifecycleBase(get, { engine, sessionId, workspacePath }), sessionId });
-      }
-      emitSessionActivated(
-        engine,
-        sessionId,
-        sessionSelection(get(), engine, sessionId, workspacePath),
-      );
       const existing = get().bySession[key];
       // A follow-up can resume after its original transcript was evicted.
       // Defer the missing page until the next idle selection, so a disk
@@ -1549,7 +1489,6 @@ export function createSessionActions(
         (item) => item.engine === engine && item.sessionId === sessionId,
       );
       if (tab) get().closeTab(engine, sessionId, tab.workspacePath);
-      else clearScopedContributions(set, engine, sessionId, workspacePath);
     },
 
     deleteSession: async (engine, sessionId) => {
@@ -1573,8 +1512,6 @@ export function createSessionActions(
       const tab = get().openTabs.find(
         (t) => t.engine === engine && t.sessionId === sessionId,
       );
-      // The session is gone: its remembered contributions go with it.
-      clearScopedContributions(set, engine, sessionId, "");
       set((s) => {
         // Permanent delete: the cached session state is dead weight.
         const bySession = { ...s.bySession };

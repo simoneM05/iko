@@ -11,12 +11,6 @@ import Pencil from "lucide-react/dist/esm/icons/pencil";
 import Rows2 from "lucide-react/dist/esm/icons/rows-2";
 import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
-import {
-  sessionMenuRegistry,
-  useRegistry,
-  type SessionMenuItemDef,
-  type SessionMenuTarget,
-} from "@ccgui/plugin-sdk";
 import { ContextMenu, type ContextMenuEntry } from "@/components/context-menu";
 import type { ThreadAction } from "@/components/application/ai-chat/sidebar-types";
 import { openSessionBeside, sessionFromThreadId } from "@/features/chat/split/store";
@@ -43,7 +37,7 @@ function joinSections(sections: MenuEntry[][]): MenuEntry[] {
 }
 
 // threadId 约定为 "<engine>/<sessionId>"（侧栏行 id），引擎段不含 "/"。
-function parseThreadTarget(threadId: string): SessionMenuTarget | null {
+function parseThreadTarget(threadId: string): { engine: string; sessionId: string } | null {
   const slash = threadId.indexOf("/");
   return slash > 0
     ? { engine: threadId.slice(0, slash), sessionId: threadId.slice(slash + 1) }
@@ -143,25 +137,6 @@ function buildHostSections({
   return [actions, danger];
 }
 
-/** 插件追加行（ctx.ui.registerSessionMenuItem）：label 是 thunk，
- *  语言切换即时重命名；run 收到菜单所在的会话。 */
-function buildPluginEntries(
-  defs: readonly SessionMenuItemDef[],
-  target: SessionMenuTarget | null,
-): MenuEntry[] {
-  if (!target) return [];
-  return defs.map((def) => {
-    const Icon = def.icon;
-    return {
-      id: def.id,
-      label: def.label(),
-      icon: Icon ? <Icon className="size-4" aria-hidden /> : null,
-      danger: def.danger,
-      onSelect: () => def.run(target),
-    };
-  });
-}
-
 /** 会话行的分屏入口：等价于把这个会话拖到聚焦格的左/右侧或上/下侧。 */
 function buildSplitEntries(threadId: string, t: TFunction): MenuEntry[] {
   const session = sessionFromThreadId(threadId);
@@ -201,7 +176,6 @@ export function ThreadContextMenu({
   onCopyId?: (id: string) => void;
 }) {
   const { t } = useTranslation();
-  const pluginDefs = useRegistry(sessionMenuRegistry);
   const isDraft = menu.threadId.startsWith("new:");
 
   const hostSections = buildHostSections({
@@ -211,14 +185,9 @@ export function ThreadContextMenu({
     onThreadAction,
     onCopyId,
   });
-  const pluginSection =
-    pluginDefs.length > 0 && !isDraft
-      ? buildPluginEntries(pluginDefs, parseThreadTarget(menu.threadId))
-      : [];
   const entries = joinSections([
     buildSplitEntries(menu.threadId, t),
     ...hostSections,
-    pluginSection,
   ]);
 
   return (

@@ -29,7 +29,6 @@ import { mergeUsage, parseUsage } from "../usage";
 import { moveComposerState } from "./attachments";
 import {
   bindRunLifecycle,
-  finishRunLifecycle,
   handleEngineEvents,
   interruptingRunTerminals,
   type ChatEngineEvent,
@@ -38,6 +37,7 @@ import {
   optimisticMeta,
   patchGrantBySeq,
   registerPendingRunLifecycle,
+  unregisterRunLifecycle,
   replayBufferedEngineEvents,
   rememberModelForRun,
   rememberEffortForRun,
@@ -66,27 +66,6 @@ import { engineSupportsMemory } from "@/features/bots/memory";
 import { botById } from "@/features/bots/bot-store";
 import { assembleBotPrompt, builtInBotShell } from "@/features/bots/bot-prompt";
 import { appendCommittedRows } from "./session-utils";
-import {
-  prepareSessionContributions,
-  sessionContributionScope,
-} from "./session-contributions";
-import {
-  adoptNativeContributions,
-  sessionLifecycleBase,
-  workspaceMetadata,
-} from "./lifecycle";
-import {
-  collectBeforeTurnContributions,
-  confirmPromptContributions,
-  dispatchAfterSwitch,
-  dispatchSessionCreated,
-  dispatchTurnStarted,
-  isInternalMessageCaptureActive,
-  runBeforeSwitch,
-} from "@/features/plugins/runtime/hooks";
-import { emitSessionActivated } from "@/features/plugins/runtime/events";
-import { sessionSelection } from "./selection";
-import type { RuntimeSwitchEvent } from "@ccgui/plugin-sdk";
 import type { ChatStore } from "./types";
 import type {
   LoadHistoryPage,
@@ -301,14 +280,13 @@ export function createMessagingActions(
       }
     }
     // Optimistic user message.
-    const workspace = workspaceMetadata(get().workspaces, tab.workspacePath);
     const hookRunId = newId();
     const previousSend = pendingSends.get(key);
     if (previousSend) previousSend.cancelled = true;
     const pendingSend = { cancelled: false, runId: hookRunId };
     pendingSends.set(key, pendingSend);
-    // Optimistic user message, right away: the hooks below can take up to
-    // their timeout, and the turn must be visible (and stoppable) meanwhile.
+    // Optimistic user message, right away: the turn must be visible (and
+    // stoppable) while the send is in flight.
     set((s) => ({
       streamingByKey: setSessionFlag(s.streamingByKey, key, true),
     }));
@@ -343,56 +321,13 @@ export function createMessagingActions(
         responseCheck: null,
       },
     );
-    // A pending switch prepares its handoff in beforeSwitch, which must run
-    // before the turn's contributions are collected so the first target turn
-    // carries the handoff (and not the second one).
-    const pendingSwitch = get().pendingRuntimeSwitch;
-    let switchEvent: RuntimeSwitchEvent | null = null;
-    if (
-      pendingSwitch &&
-      pendingSwitch.targetEngine === engine &&
-      pendingSwitch.workspacePath === tab.workspacePath
-    ) {
-      switchEvent = {
-        switchId: hookRunId,
-        sourceEngine: pendingSwitch.sourceEngine,
-        targetEngine: pendingSwitch.targetEngine,
-        sourceSessionId: pendingSwitch.sourceSessionId,
-        targetSessionId: tab.sessionId,
-        workspace,
-        occurredAt: new Date().toISOString(),
-      };
-      await runBeforeSwitch(switchEvent);
-      if (pendingSend.cancelled) return;
-    }
-    const scope = sessionContributionScope(engine, tab.sessionId, tab.workspacePath);
-    const beforeTurn = await collectBeforeTurnContributions({
-      runId: hookRunId,
-      turnId: hookRunId,
-      engine,
-      sessionId: tab.sessionId,
-      workspace,
-      occurredAt: new Date().toISOString(),
-    });
-    if (pendingSend.cancelled) return;
-    // Retire old owners and withdraw their native-history instructions once.
-    const prepared = prepareSessionContributions(
-      get().sessionContributions,
-      scope,
-      beforeTurn.promptContributions,
-      tab.sessionId !== null,
-    );
-    if (prepared.next) set({ sessionContributions: prepared.next });
-    const promptContributions = prepared.promptContributions;
     // Register the run lifecycle BEFORE the send: a fast engine's
     // session/delta/done events may outrun the send result, and unregistered
-    // events would lose their runtime and afterTurn delivery.
-    const settleLaunch = registerPendingRunLifecycle(hookRunId, {
-      turnId: hookRunId,
+    // events would have no run to land on.
+    registerPendingRunLifecycle(hookRunId, {
       engine,
       sessionId: tab.sessionId,
-      workspace,
-      captures: beforeTurn.internalMessageCaptures.filter(isInternalMessageCaptureActive),
+      workspacePath: tab.workspacePath,
     });
     // Refresh independently: a slow history read must not delay sending or Stop.
     void get().refreshSessionUsage(key);
@@ -409,25 +344,13 @@ export function createMessagingActions(
       void ipc.computerUseSetActive?.(true)?.catch(() => {});
     }
     try {
-      // Read-only launch observation, after the lifecycle registration so a
-      // fast engine's events cannot precede it, and before the send so the
-      // hook sees the turn start rather than its result. Same turnId as
-      // beforeTurn/afterTurn.
-      dispatchTurnStarted({
-        runId: hookRunId,
-        turnId: hookRunId,
-        engine,
-        sessionId: tab.sessionId,
-        workspace,
-        occurredAt: new Date().toISOString(),
-      });
       const result = await ipc.sendMessage({
         runId: requestedRunId,
         engine,
         workspacePath: tab.workspacePath,
         sessionId: tab.sessionId,
         prompt,
-        promptContributions,
+        promptContributions: [],
         nativeCompact: options?.nativeCompact === true,
         imagePaths: images.length ? images : null,
         model,
@@ -441,24 +364,15 @@ export function createMessagingActions(
         computerUse: options?.computerUse === true,
         memoryBot: memoryToolAvailable ? pinnedBot.id : null,
       });
-      confirmPromptContributions(promptContributions);
-      if (switchEvent) {
-        set((s) => ({
-          pendingRuntimeSwitch:
-            s.pendingRuntimeSwitch === pendingSwitch ? null : s.pendingRuntimeSwitch,
-        }));
-        dispatchAfterSwitch({ ...switchEvent, occurredAt: new Date().toISOString() });
-      }
       // Rekey the pre-registered lifecycle to the real run id (a no-op when an
       // early event already bound it) and adopt the native session id.
       bindRunLifecycle(hookRunId, result.runId, result.sessionId ?? tab.sessionId);
-      settleLaunch(result.sessionId ?? tab.sessionId);
       // Older backends choose their own id. Retire the provisional route.
       if (result.runId !== requestedRunId) {
         runRouting.delete(requestedRunId);
         untrackRun(requestedRunId);
       }
-      // 宿主能力（插件轮次）靠这个钩子在 spawn 成功后拿到轮次身份；
+      // 宿主能力（MCP 会话轮次）靠这个钩子在 spawn 成功后拿到轮次身份；
       // 聊天发送不传，行为不变。
       pendingSend.runId = result.runId;
       options?.onStarted?.({ runId: result.runId, sessionId: result.sessionId ?? null });
@@ -495,7 +409,6 @@ export function createMessagingActions(
           result.sessionId,
           tab.workspacePath,
         );
-        adoptNativeContributions(set, engine, tab.workspacePath, result.sessionId);
         if (model) {
           void ipc
             .rememberSessionModel?.(engine, result.sessionId, model)
@@ -512,14 +425,6 @@ export function createMessagingActions(
             ?.catch(() => {});
         }
         if (!settled) void reapOrphanedRuns(set, routeRun(result.runId, newKey));
-        // Whether this set is the one that hands the active tab its native
-        // id: when the session event beat this response, onSession already
-        // adopted it and announced the activation.
-        const before = get().active;
-        const activeWasPending =
-          before?.engine === engine &&
-          before.sessionId === null &&
-          before.workspacePath === tab.workspacePath;
         set((s) => {
           const bySession = { ...s.bySession };
           if (bySession[key]) {
@@ -582,24 +487,6 @@ export function createMessagingActions(
           };
         });
         persistTabs(get().openTabs, get().active);
-        // The adopting tab may be the active one: its sessionId just went
-        // null → native id, so the retained activation (emitted when the
-        // pending tab was focused) is stale and can never be repaired by
-        // emitSessionSelectionChanged, which matches on engine+sessionId.
-        // Re-emit with the current selection.
-        const adoptedActive = get().active;
-        if (
-          activeWasPending &&
-          adoptedActive?.engine === engine &&
-          adoptedActive.sessionId === result.sessionId &&
-          adoptedActive.workspacePath === tab.workspacePath
-        ) {
-          emitSessionActivated(
-            engine,
-            result.sessionId,
-            sessionSelection(get(), engine, result.sessionId, tab.workspacePath),
-          );
-        }
         // Sidebar row + tab title pick the new session up immediately
         // instead of waiting for the post-turn rescan.
         upsertSessionMetaInto(
@@ -611,14 +498,6 @@ export function createMessagingActions(
             firstLineTitle(prompt),
           ),
         );
-        const createdTab = { ...tab, sessionId: result.sessionId };
-        const createdKey = sessionKey(engine, result.sessionId, tab.workspacePath);
-        if (!get().createdSessionKeys[createdKey]) {
-          set((s) => ({
-            createdSessionKeys: { ...s.createdSessionKeys, [createdKey]: true },
-          }));
-          dispatchSessionCreated(sessionLifecycleBase(get, createdTab));
-        }
       } else if (!runRouting.has(result.runId) && !settled && get().bySession[key]) {
         // The engine can announce its session id while the invoke is in
         // flight; onSession rekeys the run to the native key then, and
@@ -644,7 +523,7 @@ export function createMessagingActions(
           ? sessionKey(engine, result.sessionId, tab.workspacePath)
           : key);
       if (pendingSend.cancelled || get().bySession[liveKey]?.interrupted) {
-        finishRunLifecycle(result.runId, "cancelled");
+        unregisterRunLifecycle(result.runId);
         patchSession(set, liveKey, { settledRunIds: rememberSettledRun(get().bySession[liveKey], result.runId) });
         runRouting.delete(result.runId);
         untrackRun(result.runId);
@@ -654,8 +533,7 @@ export function createMessagingActions(
         await ipc.interruptSession(result.runId).catch(() => false);
       }
     } catch (error) {
-      finishRunLifecycle(hookRunId, "failed", String(error));
-      settleLaunch();
+      unregisterRunLifecycle(hookRunId);
       // An authoritative terminal event already completed this turn. Its
       // late transport error must not fail another turn using the same key.
       if (settledRuns.has(requestedRunId)) return;
@@ -764,7 +642,7 @@ export function createMessagingActions(
   }
 
   function settleInterruptedRun(key: string, runId: string) {
-    finishRunLifecycle(runId, "cancelled");
+    unregisterRunLifecycle(runId);
     patchSession(set, key, {
       settledRunIds: rememberSettledRun(get().bySession[key], runId),
     });
@@ -817,8 +695,8 @@ export function createMessagingActions(
   /** 按会话 key 中断：公共 `interrupt(target)` 与队列「立即发送」共用。
    *  key 而不是会话对象，是因为后台会话的排队项只有 key。 */
   async function interruptByKey(key: string) {
-    // An in-flight send is awaiting plugin beforeTurn hooks: mark it cancelled
-    // so its late launch does not start a run the user already stopped.
+    // An in-flight send not yet launched: mark it cancelled so its late
+    // launch does not start a run the user already stopped.
     const pendingSend = pendingSends.get(key);
     if (pendingSend) {
       pendingSend.cancelled = true;
@@ -842,8 +720,6 @@ export function createMessagingActions(
     // The runs are dead: drop their routing and usage entries so the maps
     // cannot grow forever. (A late done event would also remove them.)
     for (const runId of deadRunIds) {
-      // Plugins observing this turn must receive its cancelled terminal state;
-      // without it a registered lifecycle never settles.
       settleInterruptedRun(key, runId);
     }
     // Refresh without holding Stop: the read can take three loads with

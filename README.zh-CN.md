@@ -84,17 +84,6 @@
 
 这里有四个文件改动，这次只想提交搜索逻辑和测试。点开 `src/search.ts` 核对增删行，勾选它和 `src/search.test.ts`，其余改动留到下次。也可以从文件树打开编辑器，在内置终端重跑测试，再回到 Git 面板提交。
 
-### 用插件扩展工作区
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/illustrations/04-plugins-zh-dark.webp" />
-  <img alt="插件市场列出会话自动命名、React Doctor 和 Token 速度表，旁边展开了 React Doctor 声明的五项权限" src="./assets/illustrations/04-plugins-zh-light.webp" />
-</picture>
-
-在 **插件 → 市场** 中查找工具，打开详情查看作者和权限。例如，React Doctor 可以在右侧面板展示检查结果，还会请求运行 `npx` 和 `node`。只安装你信任的插件。
-
-有自己的想法？打开工作区，点 **创建插件**，在新会话里描述需要的功能。也可以直接使用 [插件 SDK](./packages/plugin-sdk)，参考[开发指南](./docs/plugin-development-guide.zh-CN.md)和[插件目录](https://github.com/zhukunpenglinyutong/ccgui-plugins)。
-
 ## 支持的引擎
 
 [Claude Code](https://code.claude.com/docs/en/cli-reference) · [Codex CLI](https://github.com/openai/codex) · [Kimi CLI](https://www.kimi.com/code/docs/en/) · [Grok CLI](https://x.ai/cli) · [Pi CLI](https://pi.dev/docs/latest/usage) · [OMP CLI](https://omp.sh) · [DeepSeek Harness](https://github.com/deepseek-ai/dsh) · [Antigravity CLI](https://www.antigravity.google/docs/cli/headless/) · [OpenCode](https://opencode.ai/docs/) · [Qoder 全球版](https://docs.qoder.com/en/cli/using-cli) / [国内版](https://docs.qoder.com/zh/cli/using-cli) · [MiniMax Code](https://agent.minimax.cn/docs/cli/quick-start) · [CodeBuddy CLI](https://copilot.tencent.com/)

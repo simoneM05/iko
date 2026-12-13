@@ -227,9 +227,6 @@ impl Db {
             .map_err(|e| e.to_string())?;
         Ok(())
     }
-    /// Per-plugin KV value (plugins::plugin_storage_get). Stored as JSON text;
-    /// a corrupt row surfaces as an error instead of a silent `None` so the
-    /// plugin host notices instead of losing state quietly.
     /// Devices that have reached the LAN bridge, newest first. `approved_at`
     /// being set is what lets a device through: the user approves each new
     /// device in the app before it can see or drive anything.
@@ -402,67 +399,6 @@ impl Db {
         Ok(changed > 0)
     }
 
-    pub fn plugin_kv_get(
-        &self,
-        plugin_id: &str,
-        key: &str,
-    ) -> Result<Option<serde_json::Value>, String> {
-        let conn = self.read();
-        let raw: Option<String> = conn
-            .query_row(
-                "SELECT value FROM plugin_kv WHERE plugin_id=?1 AND key=?2",
-                rusqlite::params![plugin_id, key],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(|e| e.to_string())?;
-        match raw {
-            None => Ok(None),
-            Some(text) => serde_json::from_str(&text)
-                .map(Some)
-                .map_err(|e| format!("decode plugin_kv[{plugin_id}/{key}]: {e}")),
-        }
-    }
-
-    pub fn plugin_kv_set(
-        &self,
-        plugin_id: &str,
-        key: &str,
-        value: &serde_json::Value,
-    ) -> Result<(), String> {
-        let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
-        let conn = self.0.lock();
-        conn.execute(
-            "INSERT INTO plugin_kv(plugin_id, key, value) VALUES(?1, ?2, ?3)
-             ON CONFLICT(plugin_id, key) DO UPDATE SET value=excluded.value",
-            rusqlite::params![plugin_id, key, text],
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
-    pub fn plugin_kv_delete(&self, plugin_id: &str, key: &str) -> Result<(), String> {
-        let conn = self.0.lock();
-        conn.execute(
-            "DELETE FROM plugin_kv WHERE plugin_id=?1 AND key=?2",
-            rusqlite::params![plugin_id, key],
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
-    /// Whole-plugin wipe: uninstall with delete_data, and the tombstone purge
-    /// after the 30-day retention window (plugins::KV_TOMBSTONE_TTL_SECS).
-    pub fn plugin_kv_delete_all(&self, plugin_id: &str) -> Result<(), String> {
-        let conn = self.0.lock();
-        conn.execute(
-            "DELETE FROM plugin_kv WHERE plugin_id=?1",
-            rusqlite::params![plugin_id],
-        )
-        .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
     pub fn record_accepted_internal_frame_hash(
         &self,
         engine: &str,
@@ -620,25 +556,6 @@ pub fn accepted_frame_set_signature(hashes: &HashSet<String>) -> String {
         hasher.update(hash.as_bytes());
     }
     format!("{:x}", hasher.finalize())
-}
-#[tauri::command]
-pub fn workspace_metadata(
-    db: tauri::State<'_, std::sync::Arc<Db>>,
-    plugin_id: String,
-    workspace_path: String,
-) -> Result<WorkspaceMetadata, String> {
-    let (enabled, quarantined, permissions) = crate::plugins::plugin_access(&plugin_id)?;
-    if !enabled {
-        return Err(format!("{plugin_id}: plugin is disabled"));
-    }
-    if quarantined {
-        return Err(format!("{plugin_id}: plugin is quarantined"));
-    }
-    if !permissions.iter().any(|permission| permission == "workspace.metadata.read") {
-        return Err(format!("{plugin_id}: missing workspace.metadata.read permission"));
-    }
-    db.workspace_metadata(workspace_path.trim())?
-        .ok_or_else(|| format!("workspace is not registered: {}", workspace_path.trim()))
 }
 /// One-time import of the legacy desktop-cc-gui workspace list
 /// (`paths::legacy_workspaces_path`): old users open the upgrade and find
@@ -884,12 +801,6 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             last_seen_at INTEGER NOT NULL,
             approved_at INTEGER,
             name TEXT
-        );
-        CREATE TABLE IF NOT EXISTS plugin_kv(
-            plugin_id TEXT NOT NULL,
-            key TEXT NOT NULL,
-            value TEXT NOT NULL,
-            PRIMARY KEY(plugin_id, key)
         );
         -- `workspace_path` is the workspace the frame was accepted in. A
         -- remote session has no `sessions` row, so a purge that joins through
@@ -1642,40 +1553,6 @@ mod tests {
             .unwrap();
         assert_eq!(flag, "1");
     }
-    #[test]
-    fn plugin_kv_roundtrip_and_wipe() {
-        let scratch = Scratch::new();
-        let db = Db::open_at(&scratch.path("app.db")).unwrap();
-        assert_eq!(db.plugin_kv_get("p1", "k").unwrap(), None);
-
-        db.plugin_kv_set("p1", "k", &serde_json::json!({"n": 1}))
-            .unwrap();
-        db.plugin_kv_set("p1", "other", &serde_json::json!("s"))
-            .unwrap();
-        db.plugin_kv_set("p2", "k", &serde_json::json!(true))
-            .unwrap();
-        // Same key under another plugin is an independent row; overwrite wins.
-        db.plugin_kv_set("p1", "k", &serde_json::json!({"n": 2}))
-            .unwrap();
-        assert_eq!(
-            db.plugin_kv_get("p1", "k").unwrap(),
-            Some(serde_json::json!({"n": 2}))
-        );
-        assert_eq!(
-            db.plugin_kv_get("p2", "k").unwrap(),
-            Some(serde_json::json!(true))
-        );
-
-        db.plugin_kv_delete("p1", "other").unwrap();
-        assert_eq!(db.plugin_kv_get("p1", "other").unwrap(), None);
-
-        db.plugin_kv_delete_all("p1").unwrap();
-        assert_eq!(db.plugin_kv_get("p1", "k").unwrap(), None);
-        assert_eq!(
-            db.plugin_kv_get("p2", "k").unwrap(),
-            Some(serde_json::json!(true))
-        );
-    }
 
     #[test]
     fn record_accepted_internal_frame_hash_invalidates_fts_stamp() {
@@ -1856,7 +1733,9 @@ mod tests {
 
         let scratch = Scratch::new();
         let db = Db::open_at(&scratch.path("app.db")).unwrap();
-        db.plugin_kv_set("p1", "k", &serde_json::json!(1)).unwrap();
+        db.0.lock()
+            .execute_batch("CREATE TABLE wal_probe(x INTEGER); INSERT INTO wal_probe VALUES (1);")
+            .unwrap();
         let (_log, _checkpointed) = db.wal_checkpoint_passive().unwrap();
     }
     #[test]

@@ -3,13 +3,10 @@ import { LazyMotion, domAnimation } from "motion/react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import ChatPage from "@/features/chat/ChatPage";
 import { CommandPalette } from "@/features/commands/CommandPalette";
-import PluginPageHost from "@/features/plugins/manager/PluginPageHost";
-import { PluginOverlayHost } from "@/features/plugins/runtime/overlay-host";
 import { bindSystemThemeSync, bindThemeChangePersistence } from "@/features/settings/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
 import { CredentialConsentDialogHost, GrantAccessDialogHost } from "@/components/dialogs";
 import { McpProbeConfirmHost } from "@/features/mcp/McpProbeConfirmHost";
-import { startPluginSystem } from "@/features/plugins";
 import { CloseConfirmDialogHost } from "@/components/dialogs";
 import { installCloseConfirm } from "@/lib/close-confirm";
 import { startShortcutRuntime } from "@/features/shortcuts/runtime";
@@ -56,9 +53,6 @@ function MainApp() {
     const id = setTimeout(() => void loadSettingsPage(), 2000);
     return () => clearTimeout(id);
   }, []);
-  // Plugin system bootstrap: hardening + event bridge + builtin/installed
-  // plugin activation. Failures are logged, never fatal to the host UI.
-  useEffect(() => startPluginSystem(), []);
   // Intercept the window close button so quitting needs a confirmation.
   useEffect(() => installCloseConfirm(), []);
   // Global keyboard-shortcut runtime: one dispatcher handler binding the
@@ -121,12 +115,7 @@ function MainApp() {
               </Suspense>
             }
           />
-          {/* Plugin overlay pages (plan §4.2 #10); ChatPage stays mounted
-              underneath, same as the /settings overlay. */}
-          <Route path="/p/:pageId" element={<PluginPageHost />} />
         </Routes>
-        {/* Non-modal plugin viewport mounts, independent of the route. */}
-        <PluginOverlayHost />
       </HashRouter>
       <GrantAccessDialogHost />
       <CredentialConsentDialogHost />

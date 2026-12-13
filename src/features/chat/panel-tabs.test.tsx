@@ -1,8 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { panelTabRegistry } from "@ccgui/plugin-sdk";
-import { reportPluginCrash } from "@/features/plugins/runtime/loader";
+import { panelTabRegistry } from "@/lib/registry";
 import { ChatSidePanel } from "./ChatSidePanel";
 import type { ActiveSession } from "./store";
 // Side-effect import: registers the builtin files/changes tabs (their panel
@@ -14,12 +13,6 @@ vi.mock("@/features/files/FilesPanel", () => ({
 }));
 vi.mock("@/features/git/ChangesPanel", () => ({
   ChangesPanel: ({ visible = true }: { visible?: boolean }) => visible ? <div>changes-panel-stub</div> : null,
-}));
-// Keep PluginBoundary real. Importing the runtime loader would subscribe to
-// settings://changed through IPC and start a reconnecting WebSocket in jsdom.
-vi.mock("@/features/plugins/runtime/loader", () => ({
-  notePluginRenderOk: vi.fn(),
-  reportPluginCrash: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -97,7 +90,7 @@ describe("panel tabs registry integration (plan §4.2 #4)", () => {
     }
   });
 
-  it("renders a registered plugin tab's component; disposer removes it", () => {
+  it("renders a registered tab's component; disposer removes it", () => {
     const dispose = panelTabRegistry.register({
       id: "plugin:demo:extra",
       label: () => "Extra",
@@ -113,20 +106,4 @@ describe("panel tabs registry integration (plan §4.2 #4)", () => {
     expect(container.textContent).toContain("files-panel-stub");
   });
 
-  it("a crashing plugin tab is contained by PluginBoundary", () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const dispose = panelTabRegistry.register({
-      id: "plugin:demo:crasher",
-      label: () => "Crasher",
-      component: () => {
-        throw new Error("boom");
-      },
-    });
-    render("plugin:demo:crasher");
-    expect(reportPluginCrash).toHaveBeenCalledWith("demo", expect.objectContaining({ message: "boom" }));
-    // The boundary swallows the crash; the host's other panels are intact.
-    expect(container.textContent).toContain("files-panel-stub");
-    act(() => dispose());
-    vi.restoreAllMocks();
-  });
 });

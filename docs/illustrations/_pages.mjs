@@ -38,15 +38,6 @@ const pages = [
       ["review", 636, 513, 464, 268, 1, 181, 306],
     ],
   },
-  {
-    name: "04-plugins", tint: "violet",
-    zh: ["插件市场", "看清权限<br>再装插件", "插件可以给会话起名、检查 React 代码。点开详情，先看看它需要哪些权限。"],
-    en: ["Marketplace", "Check permissions<br>before installing", "Add automatic chat titles or a React code review panel. Open a plugin to see which permissions it requests."],
-    crops: [
-      ["plugins", 0, 0, 386, 359, 1.06, -25, 55],
-      ["permissions", 750, 409, 262, 200, 1.11, 366, 289],
-    ],
-  },
 ];
 
 for (const lang of ["en", "zh"]) {
@@ -95,7 +86,6 @@ for (const lang of ["en", "zh"]) {
   </div>
   <div class="stage ${name.slice(3)}-stage">
     ${slices.join("\n")}
-    ${name === "04-plugins" ? '<span class="crop-label">React Doctor</span>' : ""}
   </div>
 </div>
 </html>`);

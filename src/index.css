@@ -1,17 +1,7 @@
 /* Locally bundled variable fonts (no network fetch): Inter for the UI ramp,
  * JetBrains Mono for code. Exposed as --font-inter / --font-mono-source in
  * styles/theme.css. */
-/* Plugin bundle stylesheets (features/plugins/runtime/context.ts
- * injectBundleCss) mount wrapped in `@layer ccgui-plugins`. The layer sits
- * AFTER Tailwind's base layer: preflight's `* { margin:0; padding:0;
- * border:0 solid }` and `button/input/select { background:transparent }`
- * are resets, and an earlier ccgui-plugins layer would let those resets
- * erase every border/padding/background a plugin declares (all installed
- * plugins lost their card borders this way). It stays ahead of
- * components/utilities so host utilities still win specificity ties and a
- * plugin shipping its own framework build can't silently restyle the host;
- * the host's own global rules are unlayered and outrank every layer. */
-@layer theme, base, ccgui-plugins, components, utilities;
+@layer theme, base, components, utilities;
 
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
@@ -467,16 +457,6 @@ body {
   display: block;
   min-width: max-content;
   font-size: inherit;
-}
-
-/* Plugin README fences render as bare <pre>: they don't go through the chat's
-   carded renderer above, so the block itself has to own the horizontal
-   scroll. Without it a single long command painted across the right-hand
-   rail instead of scrolling inside the document column. */
-.prose-plugin-readme pre {
-  max-width: 100%;
-  overflow-x: auto;
-  white-space: pre;
 }
 
 /* Single-line fence: compact card, copy floats top-right. */

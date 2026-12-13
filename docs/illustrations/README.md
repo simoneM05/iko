@@ -6,15 +6,10 @@
 
 在仓库根目录执行。需要已安装项目依赖、本地的 `readme-illustrations` 技能及其 `scripts/` 依赖，以及 Chrome。当前裁剪坐标按 macOS 的字体度量校准。
 
-1. 将 `SKILL` 指向本机技能目录，下载三枚插件的公开图标。截图过程中只允许访问本地预览服务。
+1. 将 `SKILL` 指向本机技能目录。截图过程中只允许访问本地预览服务。
 
    ```sh
    SKILL=/path/to/readme-illustrations
-   mkdir -p artifacts/readme/icons
-   for plugin in auto-title react-doctor token-meter; do
-     curl -fsSL "https://raw.githubusercontent.com/zhukunpenglinyutong/ccgui-plugin-$plugin/main/docs/icon.png" \
-       -o "artifacts/readme/icons/$plugin.png"
-   done
    ```
 
 2. 在另一个终端启动专用的前端预览服务，确认端口未被占用。无需启动桌面应用。
@@ -33,4 +28,4 @@
 
 4. 检查两种语言和主题的裁剪、断行和图标，再关闭预览服务。仅改文案或坐标时，重跑后两条命令即可。
 
-`_preview.jsx` 用公开示例数据挂载实际的 React 组件，`_preview.html` 模拟桌面 IPC。示例会话、测试结果和 Git 差异仅供演示。插件条目取自[插件目录](https://github.com/zhukunpenglinyutong/ccgui-plugins)，介绍经过缩写和翻译。界面改版时，在 `_scene.mjs` 调整操作步骤，在 `_pages.mjs` 调整文案和裁剪范围。
+`_preview.jsx` 用公开示例数据挂载实际的 React 组件，`_preview.html` 模拟桌面 IPC。示例会话、测试结果和 Git 差异仅供演示。界面改版时，在 `_scene.mjs` 调整操作步骤，在 `_pages.mjs` 调整文案和裁剪范围。

@@ -4,7 +4,7 @@ export const viewport = { width: 1280, height: 800 };
 const origin = "http://127.0.0.1:51467";
 
 export const shots = ["zh", "en"].flatMap(lang =>
-  ["engines", "review", "plugins", "permissions"].map(view => ({
+  ["engines", "review"].map(view => ({
     name: view + "-" + lang,
     async prepare(page) {
       page.setDefaultTimeout(12000);
@@ -14,14 +14,10 @@ export const shots = ["zh", "en"].flatMap(lang =>
       if (view === "engines") {
         await page.getByRole("button", { name: /^Claude Code \// }).click();
         await page.getByText("Haiku", { exact: true }).waitFor();
-      } else if (view === "review") {
+      } else {
         await page.locator("main > div:first-child button[aria-expanded=false]").first().click();
         await page.locator('[data-process-item-index="3"] + div button').first().click();
         await page.getByText("pnpm test search", { exact: true }).waitFor();
-      } else {
-        await page.getByText("React Doctor", { exact: true }).click({ trial: view === "plugins" });
-        if (view === "permissions") await page.locator("aside button[aria-expanded=false]").click();
-        await page.evaluate(() => Promise.all([...document.images].map(img => img.decode())));
       }
       await page.evaluate(() => document.fonts.ready);
     },

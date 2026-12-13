@@ -6,7 +6,7 @@
 // IPC. No app, no backend, no saved state.
 import { createRoot } from "react-dom/client";
 import { useRef } from "react";
-import { panelTabRegistry } from "@ccgui/plugin-sdk";
+import { panelTabRegistry } from "@/lib/registry";
 import "../../src/index.css";
 import "../../src/lib/i18n";
 import { ChatSidePanel } from "../../src/features/chat/ChatSidePanel";

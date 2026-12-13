@@ -21,10 +21,6 @@ const DESKTOP_TIMEOUT: Duration = Duration::from_secs(240);
 /// otherwise spend a bot's step budget on polling.
 const MAX_WAIT_SECONDS: u64 = 240;
 const MAX_PROMPT_CHARS: usize = 200_000;
-/// Against one plugin flooding every client's tools/list.
-const MAX_PLUGIN_TOOLS: usize = 128;
-/// MCP's limit on a tool name.
-const MAX_TOOL_NAME_CHARS: usize = 128;
 
 pub(super) fn exists(state: &McpServerState, name: &str) -> bool {
     list(state)
@@ -32,49 +28,9 @@ pub(super) fn exists(state: &McpServerState, name: &str) -> bool {
         .is_some_and(|tools| tools.iter().any(|tool| tool["name"] == name))
 }
 
-/// The built-in tools, then the ones plugins offer.
-pub(super) fn list(state: &McpServerState) -> Value {
-    let mut tools = builtin();
-    if let Some(list) = tools.as_array_mut() {
-        list.extend(state.plugin_tools.lock().iter().cloned());
-    }
-    tools
-}
-
-/// Checks the plugin tools the window syncs and shapes them as tools/list
-/// entries. Plugin tool names carry `__` (`<pluginId>__<key>`), which no
-/// built-in name does, so they can't shadow one.
-pub(super) fn plugin_tool_entries(tools: Vec<super::PluginTool>) -> Result<Vec<Value>, String> {
-    if tools.len() > MAX_PLUGIN_TOOLS {
-        return Err(format!(
-            "plugins offer {} tools; the limit is {MAX_PLUGIN_TOOLS}",
-            tools.len()
-        ));
-    }
-    tools
-        .into_iter()
-        .map(|tool| {
-            let valid_name = tool.name.len() <= MAX_TOOL_NAME_CHARS
-                && tool.name.contains("__")
-                && tool.name.bytes().all(|byte| {
-                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(&byte)
-                });
-            if !valid_name {
-                return Err(format!("invalid plugin tool name {:?}", tool.name));
-            }
-            if tool.input_schema["type"] != "object" {
-                return Err(format!(
-                    "{} inputSchema must be an object schema",
-                    tool.name
-                ));
-            }
-            Ok(json!({
-                "name": tool.name,
-                "description": tool.description,
-                "inputSchema": tool.input_schema,
-            }))
-        })
-        .collect()
+/// The built-in tools.
+pub(super) fn list(_state: &McpServerState) -> Value {
+    builtin()
 }
 
 fn builtin() -> Value {
@@ -233,15 +189,7 @@ async fn run(app: &tauri::AppHandle, name: &str, arguments: Value) -> Result<Val
                 .map_err(|error| format!("stop failed: {error}"))?;
             Ok(json!({ "stopped": stopped }))
         }
-        // Only plugin tools get here: the caller checked `exists` first.
-        _ => {
-            ask_desktop(
-                app,
-                "plugin_tool",
-                json!({ "name": name, "args": arguments }),
-            )
-            .await
-        }
+        _ => Err(format!("unknown tool: {name}")),
     }
 }
 
@@ -417,52 +365,6 @@ mod tests {
         let state = McpServerState::default();
         assert!(exists(&state, "wait_session"));
         assert!(!exists(&state, "delete_everything"));
-    }
-
-    fn plugin_tool(name: &str, schema: Value) -> super::super::PluginTool {
-        super::super::PluginTool {
-            name: name.into(),
-            description: "Mark a PR".into(),
-            input_schema: schema,
-        }
-    }
-
-    #[test]
-    fn lists_plugin_tools_after_its_own() {
-        let state = McpServerState::default();
-        *state.plugin_tools.lock() = plugin_tool_entries(vec![plugin_tool(
-            "github-tasks__mark_pr",
-            json!({ "type": "object" }),
-        )])
-        .unwrap();
-
-        let tools = list(&state);
-
-        assert_eq!(tools[5]["name"], "github-tasks__mark_pr");
-        assert_eq!(tools[5]["inputSchema"], json!({ "type": "object" }));
-        assert!(exists(&state, "github-tasks__mark_pr"));
-    }
-
-    #[test]
-    fn refuses_plugin_tools_that_could_pass_for_its_own_or_break_clients() {
-        let object = json!({ "type": "object" });
-        for name in [
-            "wait_session",
-            "github-tasks__Mark",
-            "a__b c",
-            &format!("p__{}", "x".repeat(130)),
-        ] {
-            assert!(
-                plugin_tool_entries(vec![plugin_tool(name, object.clone())]).is_err(),
-                "{name}"
-            );
-        }
-        assert!(
-            plugin_tool_entries(vec![plugin_tool("p__x", json!({ "type": "string" }))]).is_err()
-        );
-        let flood = (0..=MAX_PLUGIN_TOOLS)
-            .map(|index| plugin_tool(&format!("p__t{index}"), object.clone()));
-        assert!(plugin_tool_entries(flood.collect()).is_err());
     }
 
     #[test]

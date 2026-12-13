@@ -35,27 +35,6 @@ export function visibleSessions(
   return sessions.filter((s) => enabled.has(s.engine));
 }
 
-/** Merge plugin-sourced external sessions under the local scan: local wins
- *  on the same engine/sessionId/workspacePath, rows outside registered
- *  workspaces are dropped (the sidebar groups by workspacePath). */
-export function mergeExternalSessions(
-  local: SessionMeta[],
-  external: SessionMeta[],
-  workspacePaths: Iterable<string>,
-): SessionMeta[] {
-  if (external.length === 0) return local;
-  const known = new Set(workspacePaths);
-  const seen = new Set(
-    local.map((s) => sessionKey(s.engine, s.sessionId, s.workspacePath)),
-  );
-  const extra = external.filter(
-    (e) =>
-      known.has(e.workspacePath) &&
-      !seen.has(sessionKey(e.engine, e.sessionId, e.workspacePath)),
-  );
-  return extra.length === 0 ? local : [...local, ...extra];
-}
-
 /**
  * Keep locally-live sessions a refresh has not caught up to. A new session
  * is upserted optimistically the moment its id is announced, but the scanner

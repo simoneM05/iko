@@ -4,17 +4,13 @@ import { useShallow } from "zustand/react/shallow";
 import FileText from "lucide-react/dist/esm/icons/file-text";
 import GitBranch from "lucide-react/dist/esm/icons/git-branch";
 import Globe from "lucide-react/dist/esm/icons/globe";
-import LayoutGrid from "lucide-react/dist/esm/icons/layout-grid";
 import Network from "lucide-react/dist/esm/icons/network";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
 import { BROWSER_TAB_PREFIX, useBrowserStore, type BrowserTab } from "@/features/browser/store";
 import { browserTabLabel } from "@/features/browser/address";
 import { useBetaFeature } from "@/features/settings/beta-features";
 import { MISSION_WORKBENCH_TAB_KEY, useMissionStore } from "@/features/mission/store";
-import { PLUGIN_HUB_TAB_KEY, usePluginHubStore } from "@/features/plugins/hub/store";
-import { centerTabRegistry, useRegistry } from "@ccgui/plugin-sdk";
 import type { LucideIcon } from "lucide-react";
-import { PLUGIN_TAB_PREFIX, usePluginTabsStore } from "@/features/plugins/runtime/center-tabs";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import { fileName, useFilesStore } from "@/features/files/store";
 import { useGitStore, type DiffTarget } from "@/features/git/store";
@@ -61,10 +57,6 @@ export interface UseChatTabsResult {
   activeFilePath: string | null;
   browserTabs: BrowserTab[];
   activeBrowserId: string | null;
-  pluginTabs: string[];
-  activePluginTabId: string | null;
-  pluginHubOpen: boolean;
-  pluginHubActive: boolean;
   missionOpen: boolean;
   missionActive: boolean;
   notesOpen: boolean;
@@ -115,21 +107,6 @@ export function useChatTabs({
   // Center diff, opened from the changes panel's file rows.
   const diffView = useGitStore((s) => s.diffView);
   const closeDiff = useGitStore((s) => s.closeDiff);
-  // Plugin center tabs (SDK 0.3.12 ui:center-tab): definitions in the SDK
-  // registry, open instances in the plugin tabs store. Stale ids (plugin
-  // unloaded with a tab open) drop read-side via registry membership.
-  const { pluginTabs, activePluginTabIdRaw, activatePluginTab, deactivatePluginTab, closePluginTab, movePluginTab } =
-    usePluginTabsStore(
-      useShallow((s) => ({
-        pluginTabs: s.tabs,
-        activePluginTabIdRaw: s.activeId,
-        activatePluginTab: s.activate,
-        deactivatePluginTab: s.deactivate,
-        closePluginTab: s.closeTab,
-        movePluginTab: s.moveTab,
-      })),
-    );
-  const centerTabDefs = useRegistry(centerTabRegistry);
   // Browser tabs share the strip too; keyed by id behind BROWSER_TAB_PREFIX.
   const { browserTabs, activeBrowserId, activateBrowserTab, deactivateBrowserTab, closeBrowserTab, moveBrowserTab } =
     useBrowserStore(
@@ -145,11 +122,8 @@ export function useChatTabs({
   // 任务工作台中心页签（单实例）：开关与激活态都在 mission store。
   const missionOpen = useMissionStore((s) => s.open);
   const missionActive = useMissionStore((s) => s.active);
-  // 插件中心页签（原生单实例）：侧栏「插件」入口的落地页。
-  const hubOpen = usePluginHubStore((s) => s.open);
-  const hubActive = usePluginHubStore((s) => s.active);
-  // 版本更新说明页签（原生单实例）：更新检查发现新版本时自动打开，升级后首启
-  // 也可能带着未读标记出现（见 upgrade-announcement.ts）。
+  // 版本更新说明页签（原生单实例）：升级后首启带着未读标记出现（见
+  // upgrade-announcement.ts），也可手动打开。
   const notesOpen = useReleaseNotesTabStore((s) => s.open);
   const notesActive = useReleaseNotesTabStore((s) => s.active);
   const notesUnread = useReleaseNotesTabStore((s) => s.unreadVersion);
@@ -239,31 +213,6 @@ export function useChatTabs({
       })),
     [openFiles, fileStates, dirtyPaths],
   );
-  // Plugin tabs trail the browser tabs in the same strip.
-  const pluginTabItems = useMemo(
-    () =>
-      pluginTabs.flatMap((id) => {
-        const def = centerTabDefs.find((d) => d.id === id);
-        if (!def) return [];
-        const title = def.title();
-        return [
-          {
-            key: PLUGIN_TAB_PREFIX + id,
-            label: title,
-            title,
-            // SDK 插件图标是宽松 ComponentType；宿主页签条按 Lucide 渲染。
-            icon: def.icon as LucideIcon | undefined,
-            streaming: false,
-          },
-        ];
-      }),
-    [pluginTabs, centerTabDefs],
-  );
-  // The active plugin tab only counts while its definition still exists.
-  const activePluginTabId =
-    activePluginTabIdRaw && centerTabDefs.some((d) => d.id === activePluginTabIdRaw)
-      ? activePluginTabIdRaw
-      : null;
   // Browser tabs trail the file tabs in the same strip.
   const browserTabItems = useMemo(
     () =>
@@ -276,23 +225,7 @@ export function useChatTabs({
       })),
     [visibleBrowserTabs, t],
   );
-  // 插件中心页签插在 SDK 插件页签之后、任务工作台之前。
-  const hubTabItems = useMemo(
-    () =>
-      hubOpen
-        ? [
-            {
-              key: PLUGIN_HUB_TAB_KEY,
-              label: t("plugins.hub.title"),
-              title: t("plugins.hub.title"),
-              icon: LayoutGrid as LucideIcon,
-              streaming: false,
-            },
-          ]
-        : [],
-    [hubOpen, t],
-  );
-  // 任务工作台页签插在插件页签之后、差异页签之前。
+  // 任务工作台页签插在浏览器页签之后、差异页签之前。
   const missionTabItems = useMemo(
     () =>
       visibleMissionOpen
@@ -308,7 +241,7 @@ export function useChatTabs({
         : [],
     [visibleMissionOpen, t],
   );
-  // 版本更新说明页签排在最尾：它由更新检查自动弹出，不插到用户自己的页签中间。
+  // 版本更新说明页签排在最尾，不插到用户自己的页签中间。
   const notesTabItems = useMemo(
     () =>
       notesOpen
@@ -331,8 +264,6 @@ export function useChatTabs({
       ...sessionTabItems,
       ...fileTabItems,
       ...browserTabItems,
-      ...pluginTabItems,
-      ...hubTabItems,
       ...missionTabItems,
       ...notesTabItems,
       ...(diffView
@@ -347,13 +278,11 @@ export function useChatTabs({
           ]
         : []),
     ],
-    [sessionTabItems, fileTabItems, browserTabItems, pluginTabItems, hubTabItems, missionTabItems, notesTabItems, diffView],
+    [sessionTabItems, fileTabItems, browserTabItems, missionTabItems, notesTabItems, diffView],
   );
   const activeTabKey = activeCenterTabKey({
     diffView,
     activeBrowserId: visibleActiveBrowserId,
-    activePluginTabId,
-    hubActive,
     missionActive: visibleMissionActive,
     notesActive,
     activeFilePath,
@@ -388,12 +317,6 @@ export function useChatTabs({
     deactivateBrowserTab,
     closeBrowserTab,
     moveBrowserTab,
-    pluginTabs,
-    activePluginTabId,
-    activatePluginTab,
-    deactivatePluginTab,
-    closePluginTab,
-    movePluginTab,
   });
 
   return {
@@ -415,10 +338,6 @@ export function useChatTabs({
     // them; the handlers below keep the raw store values for close actions.
     browserTabs: visibleBrowserTabs,
     activeBrowserId: visibleActiveBrowserId,
-    pluginTabs,
-    activePluginTabId,
-    pluginHubOpen: hubOpen,
-    pluginHubActive: hubActive,
     missionOpen: visibleMissionOpen,
     missionActive: visibleMissionActive,
     notesOpen,
@@ -441,12 +360,10 @@ interface SessionTabItem {
 
 /** Tab-kind routing shared by select/close/reorder: keys carry a prefix so
  *  each kind lands in its own store. */
-type TabKind = "session" | "file" | "browser" | "plugin" | "hub" | "mission" | "notes";
+type TabKind = "session" | "file" | "browser" | "mission" | "notes";
 
 function tabKindOf(key: string): TabKind {
   if (key.startsWith(BROWSER_TAB_PREFIX)) return "browser";
-  if (key.startsWith(PLUGIN_TAB_PREFIX)) return "plugin";
-  if (key === PLUGIN_HUB_TAB_KEY) return "hub";
   if (key === MISSION_WORKBENCH_TAB_KEY) return "mission";
   if (key === RELEASE_NOTES_TAB_KEY) return "notes";
   if (key.startsWith(FILE_TAB_PREFIX)) return "file";
@@ -454,14 +371,12 @@ function tabKindOf(key: string): TabKind {
 }
 
 /** The active center tab key: diff wins, then the mutually exclusive
- *  browser/plugin/file surfaces, then the chat session. A browser tab and
+ *  browser/file surfaces, then the chat session. A browser tab and
  *  a file tab are never active at once (handleTabSelect enforces it), so
  *  this precedence is only a tie-breaker for restores. */
 function activeCenterTabKey({
   diffView,
   activeBrowserId,
-  activePluginTabId,
-  hubActive,
   missionActive,
   notesActive,
   activeFilePath,
@@ -469,8 +384,6 @@ function activeCenterTabKey({
 }: {
   diffView: unknown;
   activeBrowserId: string | null;
-  activePluginTabId: string | null;
-  hubActive: boolean;
   missionActive: boolean;
   notesActive: boolean;
   activeFilePath: string | null;
@@ -478,8 +391,6 @@ function activeCenterTabKey({
 }): string | null {
   if (diffView) return DIFF_TAB_KEY;
   if (activeBrowserId) return BROWSER_TAB_PREFIX + activeBrowserId;
-  if (activePluginTabId) return PLUGIN_TAB_PREFIX + activePluginTabId;
-  if (hubActive) return PLUGIN_HUB_TAB_KEY;
   if (missionActive) return MISSION_WORKBENCH_TAB_KEY;
   if (notesActive) return RELEASE_NOTES_TAB_KEY;
   if (activeFilePath) return FILE_TAB_PREFIX + activeFilePath;
@@ -518,13 +429,6 @@ interface ChatTabHandlerDeps {
   deactivateBrowserTab: () => void;
   closeBrowserTab: (id: string) => void;
   moveBrowserTab: (id: string, toIndex: number) => void;
-  // Plugin center tabs (plugin tabs store).
-  pluginTabs: string[];
-  activePluginTabId?: string | null;
-  activatePluginTab: (id: string) => void;
-  deactivatePluginTab: () => void;
-  closePluginTab: (id: string) => void;
-  movePluginTab: (id: string, toIndex: number) => void;
 }
 
 /** Select/close/reorder/close-all/close-inactive for the center tab strip.
@@ -552,12 +456,6 @@ function useChatTabHandlers({
   deactivateBrowserTab,
   closeBrowserTab,
   moveBrowserTab,
-  pluginTabs,
-  activePluginTabId: _activePluginTabId,
-  activatePluginTab,
-  deactivatePluginTab,
-  closePluginTab,
-  movePluginTab,
 }: ChatTabHandlerDeps) {
   const handleTabSelect = useCallback(
     (tabKey: string) => {
@@ -566,20 +464,9 @@ function useChatTabHandlers({
       // Selecting any other tab dismisses the diff so the tab shows.
       closeDiff();
       const kind = tabKindOf(tabKey);
-      if (kind === "hub") {
-        clearActiveFile();
-        deactivateBrowserTab();
-        deactivatePluginTab();
-        useMissionStore.getState().deactivate();
-        useReleaseNotesTabStore.getState().deactivate();
-        usePluginHubStore.getState().activate();
-        return;
-      }
       if (kind === "mission") {
         clearActiveFile();
         deactivateBrowserTab();
-        deactivatePluginTab();
-        usePluginHubStore.getState().deactivate();
         useReleaseNotesTabStore.getState().deactivate();
         useMissionStore.getState().activate();
         return;
@@ -587,28 +474,18 @@ function useChatTabHandlers({
       if (kind === "notes") {
         clearActiveFile();
         deactivateBrowserTab();
-        deactivatePluginTab();
-        usePluginHubStore.getState().deactivate();
         useMissionStore.getState().deactivate();
         useReleaseNotesTabStore.getState().activate();
         return;
       }
       useMissionStore.getState().deactivate();
-      usePluginHubStore.getState().deactivate();
       useReleaseNotesTabStore.getState().deactivate();
       if (kind === "browser") {
         clearActiveFile();
-        deactivatePluginTab();
         activateBrowserTab(tabKey.slice(BROWSER_TAB_PREFIX.length));
         return;
       }
       deactivateBrowserTab();
-      if (kind === "plugin") {
-        clearActiveFile();
-        activatePluginTab(tabKey.slice(PLUGIN_TAB_PREFIX.length));
-        return;
-      }
-      deactivatePluginTab();
       if (kind === "file") {
         activateFile(tabKey.slice(FILE_TAB_PREFIX.length));
         return;
@@ -617,7 +494,7 @@ function useChatTabHandlers({
       const item = sessionTabItems.find((i) => i.key === tabKey);
       if (item) focusTab(item.tab.engine, item.tab.sessionId, item.tab.workspacePath);
     },
-    [sessionTabItems, focusTab, activateFile, clearActiveFile, closeDiff, activateBrowserTab, deactivateBrowserTab, activatePluginTab, deactivatePluginTab],
+    [sessionTabItems, focusTab, activateFile, clearActiveFile, closeDiff, activateBrowserTab, deactivateBrowserTab],
   );
   const handleTabClose = useCallback(
     (tabKey: string) => {
@@ -626,10 +503,6 @@ function useChatTabHandlers({
         return;
       }
       const kind = tabKindOf(tabKey);
-      if (kind === "hub") {
-        usePluginHubStore.getState().close();
-        return;
-      }
       if (kind === "mission") {
         useMissionStore.getState().close();
         return;
@@ -642,10 +515,6 @@ function useChatTabHandlers({
         closeBrowserTab(tabKey.slice(BROWSER_TAB_PREFIX.length));
         return;
       }
-      if (kind === "plugin") {
-        closePluginTab(tabKey.slice(PLUGIN_TAB_PREFIX.length));
-        return;
-      }
       if (kind === "file") {
         const path = tabKey.slice(FILE_TAB_PREFIX.length);
         if (dirtyPaths[path]) setDialog({ kind: "closeFile", path });
@@ -655,7 +524,7 @@ function useChatTabHandlers({
       const item = sessionTabItems.find((i) => i.key === tabKey);
       if (item) closeTab(item.tab.engine, item.tab.sessionId, item.tab.workspacePath);
     },
-    [sessionTabItems, closeTab, closeFile, dirtyPaths, closeDiff, setDialog, closeBrowserTab, closePluginTab],
+    [sessionTabItems, closeTab, closeFile, dirtyPaths, closeDiff, setDialog, closeBrowserTab],
   );
   // Drag-reorder stays within each tab-kind group (sessions, files,
   // browsers each reorder in their own store); cross-group drops are
@@ -665,22 +534,14 @@ function useChatTabHandlers({
       if (draggedKey === DIFF_TAB_KEY || targetKey === DIFF_TAB_KEY) return;
       const kind = tabKindOf(draggedKey);
       if (kind !== tabKindOf(targetKey)) return;
-      // 任务工作台、插件中心与版本更新说明是单实例页签，不参与拖拽排序。
-      if (kind === "mission" || kind === "hub" || kind === "notes") return;
+      // 任务工作台与版本更新说明是单实例页签，不参与拖拽排序。
+      if (kind === "mission" || kind === "notes") return;
       if (kind === "browser") {
         const draggedId = draggedKey.slice(BROWSER_TAB_PREFIX.length);
         const targetId = targetKey.slice(BROWSER_TAB_PREFIX.length);
         const from = browserTabs.findIndex((t) => t.id === draggedId);
         const target = browserTabs.findIndex((t) => t.id === targetId);
         moveBrowserTab(draggedId, dropTargetIndex(from, target, before));
-        return;
-      }
-      if (kind === "plugin") {
-        const draggedId = draggedKey.slice(PLUGIN_TAB_PREFIX.length);
-        const targetId = targetKey.slice(PLUGIN_TAB_PREFIX.length);
-        const from = pluginTabs.indexOf(draggedId);
-        const target = pluginTabs.indexOf(targetId);
-        movePluginTab(draggedId, dropTargetIndex(from, target, before));
         return;
       }
       if (kind === "file") {
@@ -697,20 +558,19 @@ function useChatTabHandlers({
       if (!dragged || target < 0) return;
       moveTab(dragged.engine, dragged.sessionId, dragged.workspacePath, dropTargetIndex(from, target, before));
     },
-    [openFiles, moveOpenFile, sessionTabItems, moveTab, browserTabs, moveBrowserTab, pluginTabs, movePluginTab],
+    [openFiles, moveOpenFile, sessionTabItems, moveTab, browserTabs, moveBrowserTab],
   );
 
   // Close a specific list of tab keys with the unified invariant:
-  // - Close matching singleton tabs (diff, mission, hub, notes)
+  // - Close matching singleton tabs (diff, mission, notes)
   // - Close matching session tabs (unless streaming)
-  // - Close matching browser and plugin tabs
+  // - Close matching browser tabs
   // - Close matching clean files; prompt on the first dirty file
   const closeKeys = useCallback(
     (keysToClose: string[]) => {
       const keysSet = new Set(keysToClose);
       if (keysSet.has(DIFF_TAB_KEY)) closeDiff();
       if (keysSet.has(MISSION_WORKBENCH_TAB_KEY)) useMissionStore.getState().close();
-      if (keysSet.has(PLUGIN_HUB_TAB_KEY)) usePluginHubStore.getState().close();
       if (keysSet.has(RELEASE_NOTES_TAB_KEY)) useReleaseNotesTabStore.getState().close();
       for (const item of sessionTabItems) {
         if (keysSet.has(item.key) && !item.streaming) {
@@ -720,11 +580,6 @@ function useChatTabHandlers({
       for (const tab of browserTabs) {
         if (keysSet.has(BROWSER_TAB_PREFIX + tab.id)) {
           closeBrowserTab(tab.id);
-        }
-      }
-      for (const id of pluginTabs) {
-        if (keysSet.has(PLUGIN_TAB_PREFIX + id)) {
-          closePluginTab(id);
         }
       }
       const matchingFiles = openFiles.filter((path) => keysSet.has(FILE_TAB_PREFIX + path));
@@ -740,8 +595,6 @@ function useChatTabHandlers({
       closeTab,
       browserTabs,
       closeBrowserTab,
-      pluginTabs,
-      closePluginTab,
       openFiles,
       dirtyPaths,
       closeFile,

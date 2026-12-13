@@ -47,18 +47,6 @@ pub(super) fn requested(req: &SendRequest) -> bool {
     req.permission.as_deref() == Some(PERMISSION)
 }
 
-pub(super) fn fresh_plugin_session(
-    engine: &str,
-    read_only: Option<bool>,
-    session: Option<String>,
-) -> Option<String> {
-    if engine == "codex" && read_only == Some(true) {
-        None
-    } else {
-        session
-    }
-}
-
 pub(super) fn stage(
     req: &SendRequest,
     built: &mut BuiltCommand,
@@ -338,20 +326,6 @@ mod tests {
             Value::Null,
         ] {
             assert!(validate_thread(&json!({"approvalPolicy":"never","sandbox":sandbox})).is_err());
-        }
-    }
-
-    #[test]
-    fn plugin_planning_discards_codex_native_history_but_preserves_other_callers() {
-        assert_eq!(
-            fresh_plugin_session("codex", Some(true), Some("old-session".into())),
-            None
-        );
-        for (engine, read_only) in [("codex", None), ("codex", Some(false)), ("pi", Some(true))] {
-            assert_eq!(
-                fresh_plugin_session(engine, read_only, Some("old-session".into())),
-                Some("old-session".into())
-            );
         }
     }
 

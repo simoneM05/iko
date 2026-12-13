@@ -4,7 +4,7 @@ import type { Message, PlanReviewDecision } from "@/lib/ipc";
 import { useChatStore } from "../store";
 import { centerColumnClass } from "../chat-column";
 import { useScopedSession, useScopedSessionKey } from "../split/session-scope";
-import { isPlanActionable, isPlanReviewPending } from "../store/plan-review";
+import { isPlanReviewPending } from "../store/plan-review";
 import { memoizeMessageHistory } from "./memoize-message-history";
 import {
   CopyPlanButton,
@@ -37,25 +37,6 @@ export function usePendingPlanReview() {
     if (!key) return null;
     const session = s.bySession[key];
     return pendingPlan(session?.messages, session?.planReviewResume);
-  });
-}
-
-/** Conversation-mode mutex: true while a plan awaits decision AND its run is
- *  alive — switching the session into a plugin conversation mode then would
- *  strand the native waiting point, so the picker entry stays disabled. A
- *  settled plan turn (next_turn) does not block the switch. */
-export function usePlanReviewGateActive(): boolean {
-  const key = useScopedSessionKey();
-  const actionablePlan = useMemo(() => memoizeMessageHistory((messages) => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const record = messages[i].planReview;
-      if (record && isPlanActionable(record.status)) return true;
-    }
-    return false;
-  }), []);
-  return useChatStore((s) => {
-    const session = key ? s.bySession[key] : undefined;
-    return session?.streaming ? actionablePlan(session.messages) : false;
   });
 }
 

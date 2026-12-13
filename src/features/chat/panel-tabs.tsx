@@ -1,14 +1,13 @@
 import FolderSymlink from "lucide-react/dist/esm/icons/folder-symlink";
 import GitBranch from "lucide-react/dist/esm/icons/git-branch";
 import i18n from "@/lib/i18n";
-import { panelTabRegistry } from "@ccgui/plugin-sdk";
+import { panelTabRegistry } from "@/lib/registry";
 import { FilesPanel } from "@/features/files/FilesPanel";
 import { ChangesPanel } from "@/features/git/ChangesPanel";
 
 /**
- * Builtin right-panel tabs, registered through the same extension-point
- * registry plugins use (plan §4.2 #4 — files/changes are the dogfood
- * surface). Module-scope side effect, imported once by ChatPage; the
+ * Builtin right-panel tabs, registered through the panel-tab registry.
+ * Module-scope side effect, imported once by ChatPage; the
  * registry's upsert semantics make HMR re-runs harmless.
  */
 

@@ -1,17 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import LayoutGrid from "lucide-react/dist/esm/icons/layout-grid";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   SettingsShell,
   type SettingsNavGroup,
 } from "@/components/application/settings/settings-shell";
-import {
-  pluginIdFromRegistryKey,
-  settingsRegistry,
-  useRegistry,
-} from "@ccgui/plugin-sdk";
-import { PluginBoundary } from "@/features/plugins/boundary/PluginBoundary";
-import { pluginSettingsNavIcon } from "@/features/plugins/hub/PluginSettingsNavIcon";
+import { settingsRegistry, useRegistry } from "@/lib/registry";
 import { useChatStore } from "@/features/chat/store";
 import { ENGINE_IDS, type EngineId } from "./providers";
 import { CliHeaderActions } from "./CliHeaderActions";
@@ -20,13 +15,12 @@ import {
   useCliNavOrder,
   writeCliNavOrder,
 } from "@/lib/cli-nav-order";
-import { readStoredJson, writeStored } from "@/lib/storage";
 import { settingsSearchEntries } from "./settings-search";
 // Side-effect import: registers all builtin sections into settingsRegistry
 // (and their page-internal search rows, see ./sections).
 import "./sections";
 
-/** Rail meta for known nav groups (label + rail order). A group the SDK adds
+/** Rail meta for known nav groups (label + rail order). A group added
  *  later isn't listed here — it falls back to label = group id, appended
  *  after the known rails, so new groups render instead of silently
  *  vanishing (empty groups are filtered out as before). */
@@ -34,14 +28,11 @@ import "./sections";
 type RailGroup = SettingsNavGroup & { order: number };
 const GROUP_META: Record<string, { labelKey: string; order: number }> = {
   system: { labelKey: "settings.groupSystem", order: 0 },
-  plugins: { labelKey: "settings.groupPlugins", order: 1 },
   cli: { labelKey: "settings.cliManage", order: 2 },
   capabilities: { labelKey: "settings.groupCapabilities", order: 3 },
   workspace: { labelKey: "settings.groupWorkspace", order: 4 },
   misc: { labelKey: "settings.groupMisc", order: 5 },
 };
-export const PLUGINS_NAV_ORDER_KEY = "ccgui-next.settingsPluginsNavOrder:v1";
-export const PLUGINS_NAV_EXPANDED_KEY = "ccgui-next.settingsPluginsNavExpanded:v1";
 
 const KNOWN_GROUP_COUNT = Object.keys(GROUP_META).length;
 // The rail order lives in @/lib/cli-nav-order, shared with the composer CLI
@@ -55,15 +46,6 @@ const renderPage = (key: string) => {
     return fallback ? <fallback.component /> : null;
   }
   const Component = def.component;
-  // Plugin-rendered pages are wrapped so a render crash unmounts only the
-  // plugin subtree (plan acceptance 1b); host pages stay unwrapped.
-  if (key.startsWith("plugin:")) {
-    return (
-      <PluginBoundary pluginId={pluginIdFromRegistryKey(key)}>
-        <Component />
-      </PluginBoundary>
-    );
-  }
   return <Component />;
 };
 /** CLI 管理 pages get the docs/version/update cluster next to the title. */
@@ -80,8 +62,7 @@ const renderHeaderActions = (key: string) => {
  * the chat tree.
  *
  * Nav groups and pages come from settingsRegistry: builtin sections register
- * in ./sections, plugin sections arrive via ctx.ui.registerSettingsSection
- * (plan §4.2 #1).
+ * in ./sections.
  */
 export default function SettingsPage() {
   const { t, i18n } = useTranslation();
@@ -89,16 +70,6 @@ export default function SettingsPage() {
   const [searchParams] = useSearchParams();
   const sections = useRegistry(settingsRegistry);
   const cliNavOrder = useCliNavOrder();
-  const [pluginsNavOrder, setPluginsNavOrder] = useState<string[]>(() =>
-    readStoredJson(PLUGINS_NAV_ORDER_KEY, (value) =>
-      Array.isArray(value) && value.every((key) => typeof key === "string") ? value as string[] : null,
-    ) ?? [],
-  );
-  const [pluginsExpanded, setPluginsExpanded] = useState(() =>
-    readStoredJson(PLUGINS_NAV_EXPANDED_KEY, (value) =>
-      typeof value === "boolean" ? value : null,
-    ) ?? true,
-  );
   /** Engine enable states; the chat store refreshes them on every CLI config
    *  change, so toggling a CLI's enable switch moves its rail row live. An
    *  empty list (probe still running or failed) means "don't split" — never
@@ -131,14 +102,14 @@ export default function SettingsPage() {
 
   const groups = useMemo<RailGroup[]>(() => {
     const sorted = [...sections].sort((a, b) => a.order - b.order);
-    // Bucket by group in first-seen order; unknown groups (new SDK group
+    // Bucket by group in first-seen order; unknown groups (new group
     // values) keep their own rail instead of joining nothing.
     const byGroup = new Map<string, SettingsNavGroup["items"]>();
     for (const def of sorted) {
       const item = {
         key: def.key,
         label: def.label(),
-        icon: pluginSettingsNavIcon(def),
+        icon: def.icon ?? LayoutGrid,
       };
       const bucket = byGroup.get(def.group);
       if (bucket) bucket.push(item);
@@ -159,30 +130,6 @@ export default function SettingsPage() {
       .flatMap(([group, items], index) => {
         const meta = GROUP_META[group];
         const order = meta?.order ?? KNOWN_GROUP_COUNT + index;
-        if (group === "plugins") {
-          return [{
-            id: group,
-            label: t("settings.groupPlugins"),
-            order,
-            items: orderByStoredKeys(items, pluginsNavOrder),
-            collapsible: true,
-            expanded: pluginsExpanded,
-            onExpandedChange: (expanded: boolean) => {
-              setPluginsExpanded(expanded);
-              writeStored(PLUGINS_NAV_EXPANDED_KEY, JSON.stringify(expanded));
-            },
-            onReorderItems: (keys: string[]) => {
-              // 保留已禁用插件的位置，重新启用后恢复顺序。
-              let index = 0;
-              const visible = new Set(keys);
-              const next = pluginsNavOrder.map((key) => visible.has(key) ? keys[index++] : key);
-              next.push(...keys.slice(index));
-              setPluginsNavOrder(next);
-              writeStored(PLUGINS_NAV_ORDER_KEY, JSON.stringify(next));
-            },
-            dragHandleLabel: t("settings.cliDrag"),
-          }];
-        }
         if (group !== "cli") {
           // 其余非 CLI 分组保持静态标题和始终可见的条目。
           return [
@@ -199,7 +146,7 @@ export default function SettingsPage() {
         // grayed icons, CLIs the user turned off into the 未启用 bucket.
         // Both buckets only exist once the engine
         // probe has landed and at least one CLI qualifies.
-        // Plugin sections in this rail have no `cli:` key — no engine state,
+        // Sections in this rail without a `cli:` key have no engine state:
         // they always stay in the main group.
         const uninstalledItems =
           engines.length > 0
@@ -285,7 +232,7 @@ export default function SettingsPage() {
       })
       .sort((a, b) => a.order - b.order);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, t, i18n.language, cliNavOrder, orderedCliKeys, engines, pluginsNavOrder, pluginsExpanded]);
+  }, [sections, t, i18n.language, cliNavOrder, orderedCliKeys, engines]);
 
   const titles = useMemo(() => {
     const map: Record<string, string> = {};

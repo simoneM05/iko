@@ -39,10 +39,6 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
         sink: EventSink::new(Arc::new(app.handle().clone())),
         terminal_sink: EventSink::with_name(Arc::new(app.handle().clone()), TERMINAL_OUTPUT_EVENT),
-        plugin_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            ccgui_next_lib::event_sink::PLUGIN_AGENT_EVENT_NAME,
-        ),
         mission_sink: EventSink::with_name(
             Arc::new(app.handle().clone()),
             ccgui_next_lib::event_sink::MISSION_AGENT_EVENT_NAME,

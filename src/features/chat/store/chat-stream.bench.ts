@@ -49,7 +49,7 @@ test("replay interleaved deltas and tool calls against large session histories",
     bySession,
     streamingByKey: Object.fromEntries(sessions.map(id => [`codex/${id}`, true])),
     pendingPlanReviewsByKey: {}, retryingByKey: {}, models: {}, efforts: {}, openTabs: [],
-    active: null, drafts: {}, archivedSessionKeys: {}, createdSessionKeys: {}, sessionContributions: {},
+    active: null, drafts: {}, archivedSessionKeys: {},
   }) as unknown as ChatStore);
   const deps: EngineEventDeps = {
     set: store.setState, get: store.getState, drainQueue: vi.fn(),

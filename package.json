@@ -13,14 +13,12 @@
     "bench:chat:native": "node scripts/bench-chat.mjs --native",
     "bench:chat-stream": "vitest run --config src/features/chat/store/chat-stream.bench.config.ts",
     "bench:reveal": "node --experimental-strip-types scripts/bench-stream-reveal.ts",
-    "plugin-skill:docs": "node --experimental-strip-types scripts/build-plugin-skill-docs.ts",
     "build:mac": "./scripts/build-signed-macos.sh",
     "build:mac:skip-notarize": "SKIP_NOTARIZE=1 ./scripts/build-signed-macos.sh",
     "preview": "vite preview",
     "dev": "tauri dev"
   },
   "dependencies": {
-    "@ccgui/plugin-sdk": "workspace:*",
     "@codemirror/language": "^6.12.3",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.2",
@@ -69,7 +67,6 @@
     "zustand": "^5"
   },
   "devDependencies": {
-    "@ccgui/plugin-ui": "workspace:*",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/vite": "^4",
     "@tauri-apps/cli": "^2.12.0",

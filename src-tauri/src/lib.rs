@@ -29,10 +29,6 @@ pub mod open_app;
 pub mod paths;
 pub mod pet_overlay;
 pub mod pets;
-pub mod plugin_caps;
-pub mod plugin_host;
-pub mod plugin_usage;
-pub mod plugins;
 pub mod preview_protocol;
 pub mod prompts;
 pub mod provider_files;
@@ -44,7 +40,6 @@ pub mod settings;
 pub mod skills_hub;
 pub mod slash_commands;
 pub mod terminal;
-pub mod translate;
 pub mod usage_limits;
 pub mod usage_stats;
 pub mod web;
@@ -58,9 +53,6 @@ pub struct AppState {
     pub db: Arc<db::Db>,
     pub sink: Arc<event_sink::EventSink>,
     pub terminal_sink: Arc<event_sink::EventSink>,
-    /// 插件 agent 轮次（plugin_agent_start）的独立事件流：与聊天引擎流
-    /// 隔离，chat store 不会把插件 run 当孤儿会话收养。
-    pub plugin_sink: Arc<event_sink::EventSink>,
     /// 任务工作台 agent 节点的独立事件流（mission-agent://event）。
     pub mission_sink: Arc<event_sink::EventSink>,
     /// Webview + any attached web-access broadcasters (web.rs).
@@ -125,7 +117,7 @@ pub fn run() {
         settings::apply_codex_home(&settings);
     }
 
-    plugins::asset_protocol::register(preview_protocol::register(tauri::Builder::default()))
+    preview_protocol::register(tauri::Builder::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
@@ -184,10 +176,6 @@ pub fn run() {
                 terminal_sink: event_sink::EventSink::with_name(
                     emitters.clone(),
                     terminal::TERMINAL_OUTPUT_EVENT,
-                ),
-                plugin_sink: event_sink::EventSink::with_name(
-                    emitters.clone(),
-                    event_sink::PLUGIN_AGENT_EVENT_NAME,
                 ),
                 mission_sink: event_sink::EventSink::with_name(
                     emitters.clone(),
@@ -379,7 +367,6 @@ pub fn run() {
                     state.dsh_host.kill_spawned();
                     state.opencode_server.kill_spawned();
                     state.omp_daemon.kill_spawned();
-                    plugin_caps::kill_all_tracked_children();
                     tauri::async_runtime::block_on(terminal::kill_all(&state.terminals));
                     computer_use::disarm_esc(&window.app_handle());
                     cu_overlay::shutdown();
@@ -432,55 +419,11 @@ pub fn run() {
             pet_overlay::pet_set_scale,
             pet_overlay::pet_set_state,
             pet_overlay::pet_save_position,
-            // plugins
-            plugins::plugin_list,
-            plugins::plugin_install_from_path,
-            plugins::plugin_uninstall,
-            plugins::plugin_set_enabled,
-            plugins::plugin_quarantine,
-            plugins::plugin_read_artwork,
-            plugins::plugin_read_file,
-            plugins::plugin_storage_get,
-            plugins::plugin_storage_set,
-            plugins::plugin_storage_delete,
-            plugins::storage::plugin_document_storage_get_location,
-            plugins::storage::plugin_document_storage_select_location,
-            plugins::storage::plugin_document_storage_read_text,
-            plugins::storage::plugin_document_storage_write_text_atomic,
-            plugins::storage::plugin_document_storage_remove,
-            plugins::storage::plugin_document_storage_list,
-            plugins::assets::plugin_asset_grant_directory,
-            plugins::assets::plugin_asset_grant_file,
-            plugins::assets::plugin_asset_list_directories,
-            plugins::assets::plugin_asset_revoke_directory,
-            plugins::assets::plugin_reveal_path,
-            db::workspace_metadata,
             history::reader::record_accepted_internal_frame,
             history::reader::record_accepted_internal_frames,
-            // narrow host capabilities exposed through PluginContext
-            plugin_host::plugin_window_state,
-            plugin_host::plugin_window_set_normal_bounds,
-            plugin_host::plugin_window_sample_wechat,
-            plugin_host::plugin_list_engines,
-            plugin_host::plugin_list_engine_models,
-            plugin_host::plugin_model_catalog,
-            // Usage statistics & subscription limits (plugin usage.read / limits.read)
-            plugin_usage::plugin_usage_query,
-            plugin_usage::plugin_usage_sources,
-            plugin_usage::plugin_usage_refresh,
-            plugin_usage::plugin_usage_rescan,
-            plugin_usage::plugin_usage_prices,
-            plugin_usage::plugin_usage_update_prices,
-            plugin_usage::plugin_limits_get,
             usage_limits::consent::cli_credential_consent_get,
             usage_limits::consent::cli_credential_consent_set,
             usage_limits::consent::cli_credential_sources,
-            // plugin marketplace (Phase 3, plan §6)
-            plugins::market::plugin_fetch_index,
-            plugins::market::plugin_fetch_featured,
-            plugins::market::plugin_fetch_market_readme,
-            plugins::market::plugin_install_from_marketplace,
-            plugins::market::plugin_check_updates,
             // engine
             engine::send_message,
             engine::interrupt_session,
@@ -570,9 +513,6 @@ pub fn run() {
             files::list_file_index,
             // composer `/` slash-command picker
             slash_commands::list_slash_commands,
-            // bundled plugin-development skill (created via the plugin hub's
-            // 创建插件 entry; idempotent per-engine install)
-            creator_skill::creator_skill_install,
             // agents & prompts (composer `#`/`!` pickers)
             bots::bot_list,
             bots::bot_create,
@@ -646,18 +586,8 @@ pub fn run() {
             metrics::performance_diagnostics,
             metrics::performance_diagnostics_enabled,
             metrics::performance_diagnostics_set_enabled,
-            // plugin capability egress (network:/exec: manifest grants)
-            plugin_caps::plugin_http_request,
-            plugin_caps::plugin_add_workspace,
-            plugin_caps::plugin_exec_run,
-            plugin_caps::plugin_exec_spawn,
-            plugin_caps::plugin_exec_kill,
-            plugin_caps::plugin_agent_start,
-            plugin_caps::plugin_agent_interrupt,
             mission::mission_agent_start,
             mission::mission_agent_interrupt,
-            translate::translate_text_start,
-            translate::translate_text_interrupt,
             // web access
             web::web_access_start,
             web::web_access_stop,
@@ -680,7 +610,6 @@ pub fn run() {
             mcp_server::mcp_server_set_enabled,
             mcp_server::mcp_server_rotate_token,
             mcp_server::mcp_server_reply,
-            mcp_server::mcp_server_set_plugin_tools,
             relay::web_relay_start,
             relay::web_relay_stop,
             relay::web_relay_unattended_set,

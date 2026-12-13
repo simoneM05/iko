@@ -22,8 +22,7 @@ const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffec
  *             background/primary/hover on hover (both styles)
  *   icon      optional 16px leading glyph
  *   icon-only label omitted (`children` undefined): just the glyph, labelled
- *             by `title` — used by plugin panel tabs, where the strip is too
- *             tight for plugin-supplied labels
+ *             by `title`, for strips too tight for labels
  *
  * `PillTabList` owns the animated selection background so it can slide
  * between pills with a subtle spring-like settle. `PillTab` remains a plain

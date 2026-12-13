@@ -203,17 +203,6 @@ than `transform` or `opacity` (including `boxShadow`, `filter` or
 `backgroundPosition`). This checks animation contracts and visible states,
 not native CPU/GPU usage; no model, real IPC or saved conversation is used.
 
-Open `/tests/browser/relay-plugin.html` for the installable Relay plugin's actual
-React UI with a fake Agent transport. The plugin source is a sibling checkout at
-`../ccgui-plugin/ccgui-plugin-plan-execute-relay` (dev server allows sibling
-plugin repos per `vite.config.ts`); without that checkout the page cannot load.
-Configure the two nodes, send two planning turns, verify that neither reply
-starts execution, then approve the latest plan.
-An unsent draft must disable approval. The visible request counter distinguishes
-planning and execution. Test editing/version selection, stopping, and returning
-to regular chat. No real model, credentials, CLI or workspace files are used.
-This is not evidence of native read-only enforcement or live-model correctness.
-
 Open `/tests/browser/process-disclosure-bounded.html` for large process groups.
 The production disclosure renders 120 or 500 synthetic tools with at most 40
 items per page. Previous/next/latest preserve access to every item; append while
@@ -485,18 +474,6 @@ highlight and the current one the stronger orange, Enter / Shift+Enter walk
 the matches scrolling each into view, Esc closes and clears the highlights.
 No app, no backend, no saved state.
 
-Open `/tests/browser/plugin-detail-rail.html` to check the plugin detail page
-at a desktop width (1145x731 in the verification run, with the app's 40px tab
-strip and 28px status bar around the real `PluginDetailPage`): a README fence
-whose single PowerShell line is 922px wide inside a 728px column must scroll
-horizontally inside that column, and the expanded 22-permission rail must end
-inside the viewport with its own scrollbar, so `aside.scrollTop` reaches the
-链接 rows while the page stays put. Both were reported broken: the code line
-painted ~190px across the rail, and the pinned 1042px rail could only be read
-by scrolling the README to its end. The readout reports PASS plus the measured
-boxes, `clientHeight`/`scrollHeight` and the page's scrollTop. No app shell,
-no backend, no saved state.
-
 Open `/tests/browser/auto-compact-curtain.html` for the compaction curtain:
 the host's own scheduling rows — the `/compact` command and the resume nudge
 the auto-compaction sends to pick a task back up — must never appear as
@@ -507,23 +484,6 @@ instead of the wave indicator. The four buttons switch idle / host / engine /
 resume states; the readout reports the rendered bubbles against the five
 stored rows, the hint's computed colour and alignment, and PASS/FAIL. No model,
 no IPC, no saved conversation.
-
-Open `/tests/browser/plugin-spotlight.html` for the real 编辑精选轮播
-(`PluginSpotlight`) over a synthetic market whose six covers span the whole
-素材链: an editorial `image` (full-bleed `object-cover`), a 3600×740 and a
-357×425 screenshot (original aspect, `object-contain`), icon-only, no-art at
-all, and one whose cover *and* screenshot both fail. Every image is an inline
-SVG data URL, so the page never touches the network. The readout asserts what
-jsdom cannot: the progress bar's keyframe really is the autoplay timer
-(`getAnimations().playState`), hovering pauses it *and* freezes the advance,
-the shipped `motion-reduce:animate-none` declaration stops both, and no
-screenshot is cropped (a `cover` would cut the two ends off the 4.86:1 status
-bar and blow the 357×425 shot up into a strip). PASS/FAIL lands on
-`<body data-status>` and the title. It measures animation effects in a real
-browser — not CPU/GPU cost, and not the native WKWebView. Drive it with a
-real-clock runner: Chrome's `--virtual-time-budget` fast-forwards `setTimeout`
-without advancing CSS animation clocks, so an autoplay check under it reports a
-false failure.
 
 Open `/tests/browser/omp-custom-provider-edit.html` for the 设置 → CLI 管理 →
 OMP CLI → 自定义供应商 rows. The real `PiFamilyAuthSection` renders against a
@@ -556,11 +516,3 @@ them), not a fixed pixel box. No app, no backend, no real config file.
 底部入口悬停或键盘聚焦应显示完整名称与 ID，打开菜单后提示消失。
 390px 窄屏点击引擎行进入模型对话框，长名称不得横向溢出，发送按钮仍可见。
 此页面不读取真实配置，不调用 CLI，不代表原生 WebView 验证。
-
-## 插件设置导航
-
-打开 `/tests/browser/settings-plugin-nav.html`，使用真实设置页和三个示例插件验证图标拖拽、尾随箭头折叠、搜索临时展开以及刷新后的状态恢复。原生 IPC 被替换，不读取用户数据；持久化仅作用于该预览源的 localStorage，不代表原生应用重启验证。
-
-## 侧栏插件导航
-
-打开 `/tests/browser/sidebar-plugin-nav.html`，使用真实 `SidebarPrimaryNav` 验证图标拖拽、尾随箭头折叠及刷新恢复。增减入口检查 0/1/多入口边界，点击插件中心、条目和手柄检查右侧反馈是否误触；拖动后发送取消事件检查预览回滚且存储不变。示例替换原生 IPC，只在预览源保存 localStorage，不读写真实插件或用户数据。

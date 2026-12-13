@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { installCryptoRandomUUIDPolyfill, newId, safeRandomUUID } from "./id";
-import { ConversationModeState } from "@/features/plugins/conversation/state";
 import { missionId } from "@/features/mission/ids";
 
 describe("id and crypto.randomUUID fallback", () => {
@@ -83,18 +82,6 @@ describe("id and crypto.randomUUID fallback", () => {
   it("newId produces valid UUID", () => {
     const id = newId();
     expect(id).toMatch(UUID_V4_REGEX);
-  });
-
-  it("ConversationModeState.identity works cleanly in draft sessions when randomUUID is deleted", () => {
-    withMockCrypto({ getRandomValues: (arr: Uint8Array) => arr }, () => {
-      const state = new ConversationModeState();
-      const identity = state.identity("new:pi:/workspace", "/workspace", true);
-      expect(identity).toBeTruthy();
-      const parsed = JSON.parse(identity);
-      expect(parsed[0]).toBe("/workspace");
-      expect(parsed[1]).toBe("new:pi:/workspace");
-      expect(parsed[2]).toMatch(UUID_V4_REGEX);
-    });
   });
 
   it("missionId produces safe formatted id when randomUUID is missing", () => {

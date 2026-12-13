@@ -1,6 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { PluginBoundary } from "@/features/plugins/boundary/PluginBoundary";
-import { pluginIdFromRegistryKey } from "@ccgui/plugin-sdk";
 import { cx } from "@/utils/cx";
 import { ChangesTab } from "./panel-tabs";
 import { resolveActivePanelTab, useSortedPanelTabs } from "./use-panel-tabs";
@@ -27,7 +25,7 @@ export function ChatSidePanel({
 }) {
   const { t } = useTranslation();
   const panelTabs = useSortedPanelTabs();
-  // Persisted tab may point at an unloaded plugin tab; fall back to the
+  // Persisted tab may point at a tab that no longer exists; fall back to the
   // first tab so the sidebar never renders fully hidden (read-side only).
   const activeTab = active ? resolveActivePanelTab(panelTabs, panelTab) : undefined;
   if (!active) return null;
@@ -89,14 +87,7 @@ export function ChatSidePanel({
                 activeTab === tab.id ? "flex flex-col" : "hidden",
               )}
             >
-              {tab.id.startsWith("plugin:") ? (
-                // Plugin tabs get a crash boundary scoped to their plugin id.
-                <PluginBoundary pluginId={pluginIdFromRegistryKey(tab.id)}>
-                  {panel}
-                </PluginBoundary>
-              ) : (
-                panel
-              )}
+              {panel}
             </div>
           );
         })}

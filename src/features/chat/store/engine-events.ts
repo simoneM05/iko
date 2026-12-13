@@ -21,7 +21,6 @@ import {
   notifyPermissionRequest,
 } from "@/lib/notifications";
 import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice";
-import { migrateSessionContributions } from "./session-contributions";
 import { moveComposerState } from "./attachments";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
 import {
@@ -65,40 +64,15 @@ import {
   reportedContextWindow,
   type ParsedUsage,
 } from "../usage";
-import type {
-  RegisteredInternalMessageCapture,
-} from "@/features/plugins/runtime/hooks";
-import {
-  dispatchAfterTurn,
-  dispatchInternalMessage,
-  dispatchRuntimeEvent,
-  dispatchSessionCreated,
-  isInternalMessageCaptureActive,
-} from "@/features/plugins/runtime/hooks";
-import { normalizeEngineEvent, type EngineTerminalFact } from "../normalized-runtime-events";
-import { workspaceMetadata } from "./lifecycle";
-import { emitSessionActivated } from "@/features/plugins/runtime/events";
-import { sessionSelection } from "./selection";
-import type { AfterTurnEvent, InternalMessageCapture, WorkspaceMetadata } from "@ccgui/plugin-sdk";
 import { migrateSelectedBot } from "@/features/bots/selected-bot";
+/** A send in flight: which engine/session/workspace its events belong to. */
 interface RunLifecycle {
-  turnId: string;
   engine: string;
   sessionId: string | null;
-  workspace: WorkspaceMetadata;
-  captures: RegisteredInternalMessageCapture[];
-  acceptedFrames?: string[];
-  launchSettled?: boolean;
-  deferredAfterTurn?: AfterTurnEvent;
-}
-
-interface CaptureBuffer {
-  lifecycle: RunLifecycle;
-  text: string;
+  workspacePath: string;
 }
 
 const runLifecycles = new Map<string, RunLifecycle>();
-const captureBuffers = new Map<string, CaptureBuffer>();
 /** Placeholder id -> lifecycle awaiting its real run id. A fast engine can
  * emit session/delta/done before the send resolves, so the lifecycle is
  * registered up front and rekeyed (or bound by the event) once the id exists. */
@@ -132,67 +106,14 @@ function rememberRunId(runId: string): void {
   }
 }
 
-/** A frame identity the host failed to store would silently unhide that frame
- * in reloaded history, so a failed record is retried. Attempts are bounded: a
- * permanently failing backend must not spin. */
-const FRAME_RECORD_RETRY_MS = 500;
-const FRAME_RECORD_MAX_ATTEMPTS = 5;
-const FRAME_RECORD_BATCH_SIZE = 32;
-
-function recordAcceptedFrames(
-  engine: string,
-  sessionId: string,
-  frames: string[],
-  workspacePath: string,
-  attempt: number,
-): void {
-  void ipc.recordAcceptedInternalFrames(engine, sessionId, frames, workspacePath).catch(() => {
-    if (attempt >= FRAME_RECORD_MAX_ATTEMPTS) return;
-    setTimeout(
-      () => recordAcceptedFrames(engine, sessionId, frames, workspacePath, attempt + 1),
-      FRAME_RECORD_RETRY_MS,
-    );
-  });
-}
-
-function persistAcceptedFrames(lifecycle: RunLifecycle): void {
-  const frames = lifecycle.acceptedFrames;
-  const sessionId = lifecycle.sessionId;
-  if (!sessionId || !frames || frames.length === 0) return;
-  const accepted = frames.splice(0);
-  for (let offset = 0; offset < accepted.length; offset += FRAME_RECORD_BATCH_SIZE) {
-    recordAcceptedFrames(
-      lifecycle.engine,
-      sessionId,
-      accepted.slice(offset, offset + FRAME_RECORD_BATCH_SIZE),
-      lifecycle.workspace.path,
-      1,
-    );
-  }
-}
-
-/** Register before sending. Release the returned gate after launch success or
- * rejection, so early terminal hooks cannot outrun contribution acceptance. */
+/** Register before sending, so a fast engine's early events can be routed
+ * to this send before its result returns the real run id. */
 export function registerPendingRunLifecycle(
   placeholderId: string,
   lifecycle: RunLifecycle,
-): (sessionId?: string | null) => void {
-  lifecycle.acceptedFrames = [];
-  lifecycle.launchSettled = false;
+): void {
   runLifecycles.set(placeholderId, lifecycle);
-  captureBuffers.set(placeholderId, { lifecycle, text: "" });
   pendingRuns.set(placeholderId, lifecycle);
-  return (sessionId) => {
-    if (lifecycle.launchSettled) return;
-    lifecycle.launchSettled = true;
-    if (sessionId && !lifecycle.sessionId) lifecycle.sessionId = sessionId;
-    persistAcceptedFrames(lifecycle);
-    const terminal = lifecycle.deferredAfterTurn;
-    if (terminal) {
-      lifecycle.deferredAfterTurn = undefined;
-      dispatchAfterTurn({ ...terminal, sessionId: lifecycle.sessionId });
-    }
-  };
 }
 
 /** Move a pre-registered lifecycle onto the run id the send returned and adopt
@@ -206,31 +127,22 @@ export function bindRunLifecycle(
   const pending = pendingRuns.get(placeholderId);
   if (!pending) {
     // An early event already bound it (or the lifecycle is gone). Still record
-    // the native session so later internal-message events carry it.
+    // the native session.
     const bound = runLifecycles.get(runId);
-    if (bound && sessionId) {
-      bound.sessionId = sessionId;
-      persistAcceptedFrames(bound);
-    }
+    if (bound && sessionId) bound.sessionId = sessionId;
     pendingRuns.delete(placeholderId);
     rememberRunId(runId);
     return;
   }
-  if (sessionId) {
-    pending.sessionId = sessionId;
-    persistAcceptedFrames(pending);
-  }
+  if (sessionId) pending.sessionId = sessionId;
   if (placeholderId === runId) {
     pendingRuns.delete(placeholderId);
     rememberRunId(runId);
     return;
   }
-  const buffer = captureBuffers.get(placeholderId);
   pendingRuns.delete(placeholderId);
   runLifecycles.delete(placeholderId);
-  captureBuffers.delete(placeholderId);
   runLifecycles.set(runId, pending);
-  if (buffer) captureBuffers.set(runId, buffer);
   rememberRunId(runId);
 }
 
@@ -248,8 +160,8 @@ function bindUnboundRun(event: ChatEngineEvent): boolean {
       // Engine events broadcast to every attached client. A pending send that
       // already knows its native session must only adopt events carrying that
       // exact id: an identity-less event can belong to a foreign run (a phone
-      // driving the same engine), and binding it would rekey this turn's
-      // capture buffer and hooks onto the wrong run. Unbound events are
+      // driving the same engine), and binding it would rekey this turn
+      // onto the wrong run. Unbound events are
       // buffered and replayed once the send resolves, so nothing is lost.
       lifecycle.sessionId !== event.sessionId
     ) continue;
@@ -269,227 +181,10 @@ export function replayBufferedEngineEvents(runId: string, deps: EngineEventDeps)
   handleEngineEvents(events, deps);
 }
 
-export function finishRunLifecycle(
-  runId: string,
-  status: "completed" | "cancelled" | "failed",
-  error?: string,
-  sessionId?: string | null,
-): void {
-  const lifecycle = runLifecycles.get(runId);
-  if (!lifecycle) return;
-  if (sessionId) lifecycle.sessionId = sessionId;
-  unregisterRunLifecycle(runId);
-  const terminal: AfterTurnEvent = {
-    runId,
-    turnId: lifecycle.turnId,
-    engine: lifecycle.engine,
-    sessionId: lifecycle.sessionId,
-    workspace: lifecycle.workspace,
-    occurredAt: new Date().toISOString(),
-    status,
-    ...(error === undefined ? {} : { error }),
-  };
-  if (lifecycle.launchSettled === false) lifecycle.deferredAfterTurn = terminal;
-  else dispatchAfterTurn(terminal);
-}
 export function unregisterRunLifecycle(runId: string): void {
-  // A turn can settle before its send result resolved the native session id.
-  // Frames accepted meanwhile are parked on the lifecycle, so flush them here:
-  // after this the lifecycle is gone and a later bind finds nothing, leaving
-  // the frame hidden live but visible again on reload. A run that never
-  // resolved a session id has no scope to record under and cannot be saved.
-  const lifecycle = runLifecycles.get(runId);
-  if (lifecycle) persistAcceptedFrames(lifecycle);
   runLifecycles.delete(runId);
-  captureBuffers.delete(runId);
   pendingRuns.delete(runId);
   bufferedEarlyEvents.delete(runId);
-}
-
-function frameOpen(nonce: string): string {
-  return `<CCGUI_INTERNAL_${nonce}>`;
-}
-
-function frameClose(nonce: string): string {
-  return `</CCGUI_INTERNAL_${nonce}>`;
-}
-function validInternalNonce(nonce: string | undefined): nonce is string {
-  return (
-    nonce !== undefined &&
-    nonce.length >= 1 &&
-    nonce.length <= 128 &&
-    /^[A-Za-z0-9_-]+$/.test(nonce)
-  );
-}
-
-/**
- * A frame is consumed (hidden from the transcript and routed to its plugin)
- * only when it parses as complete JSON, fits the byte budget, and the owning
- * plugin's synchronous validator explicitly accepts the payload. Rejected,
- * oversized, and incomplete frames stay visible — the host must not hide
- * output the plugin cannot vouch for.
- */
-function acceptsCapture(
-  capture: InternalMessageCapture,
-  payload: unknown,
-  bytes: number,
-): boolean {
-  if (payload === undefined || bytes > capture.maxBytes) return false;
-  if (!capture.validate) return true;
-  try {
-    return capture.validate(payload) === true;
-  } catch {
-    return false;
-  }
-}
-
-function processCaptureBuffer(runId: string, flush: boolean): string {
-  const state = captureBuffers.get(runId);
-  if (!state) return "";
-  // No capture registered for this run (the default when no plugin asked for
-  // one): nothing can ever be a hidden frame, so the buffered text is visible
-  // as-is. Returning it here — and clearing it — keeps deltas flowing; the
-  // frame scanner below would otherwise hold the text forever.
-  if (state.lifecycle.captures.length === 0) {
-    const visible = state.text;
-    state.text = "";
-    return visible;
-  }
-  let visible = "";
-  let rest = state.text;
-  while (rest) {
-    let selected:
-      | { capture: RegisteredInternalMessageCapture; index: number; open: string; close: string }
-      | undefined;
-    for (const capture of state.lifecycle.captures) {
-      if (!isInternalMessageCaptureActive(capture)) continue;
-      const nonce = capture.capture.nonce;
-      if (!validInternalNonce(nonce)) continue;
-      const open = frameOpen(nonce);
-      const index = rest.indexOf(open);
-      if (index >= 0 && (!selected || index < selected.index)) {
-        selected = { capture, index, open, close: frameClose(nonce) };
-      }
-    }
-    if (!selected) {
-      if (flush) {
-        visible += rest;
-        rest = "";
-      } else {
-        // Keep the longest suffix that could still become one of this run's
-        // complete opening tags. Deltas may split anywhere, including inside
-        // the nonce; retaining only the fixed marker leaks that frame before
-        // the next chunk can complete it.
-        let split = rest.length;
-        for (const registered of state.lifecycle.captures) {
-          if (!isInternalMessageCaptureActive(registered)) continue;
-          const nonce = registered.capture.nonce;
-          if (!validInternalNonce(nonce)) continue;
-          const open = frameOpen(nonce);
-          const maxPrefix = Math.min(rest.length, open.length - 1);
-          for (let size = maxPrefix; size > 0; size--) {
-            if (open.startsWith(rest.slice(-size))) {
-              split = Math.min(split, rest.length - size);
-              break;
-            }
-          }
-        }
-        visible += rest.slice(0, split);
-        rest = rest.slice(split);
-      }
-      break;
-    }
-    visible += rest.slice(0, selected.index);
-    const contentStart = selected.index + selected.open.length;
-    const closeIndex = rest.indexOf(selected.close, contentStart);
-    if (closeIndex < 0) {
-      rest = rest.slice(selected.index);
-      // A UTF-16 code unit never encodes to fewer than one UTF-8 byte, so more
-      // pending units than the budget means more pending bytes too. Re-encoding
-      // the whole pending payload on every delta would make this quadratic over
-      // a turn; this bound is O(1) and still releases before growth is
-      // unbounded.
-      const pendingUnits = rest.length - selected.open.length;
-      // Flushing, or a payload already past the capture's own budget: this
-      // frame can never be accepted, so release it instead of holding the rest
-      // of the turn behind one unterminated tag.
-      if (flush || pendingUnits > selected.capture.capture.maxBytes) {
-        visible += rest;
-        rest = "";
-      }
-      break;
-    }
-    const payloadText = rest.slice(contentStart, closeIndex);
-    const bytes = new TextEncoder().encode(payloadText).byteLength;
-    let payload: unknown;
-    try {
-      payload = JSON.parse(payloadText);
-    } catch {
-      payload = undefined;
-    }
-    const frameEnd = closeIndex + selected.close.length;
-    const frame = rest.slice(selected.index, frameEnd);
-    if (!acceptsCapture(selected.capture.capture, payload, bytes) || !isInternalMessageCaptureActive(selected.capture)) {
-      visible += frame;
-    } else {
-      const lifecycle = state.lifecycle;
-      (lifecycle.acceptedFrames ??= []).push(frame);
-      persistAcceptedFrames(lifecycle);
-      dispatchInternalMessage(selected.capture, {
-        runId,
-        turnId: lifecycle.turnId,
-        engine: lifecycle.engine,
-        sessionId: lifecycle.sessionId,
-        workspace: lifecycle.workspace,
-        occurredAt: new Date().toISOString(),
-        channel: selected.capture.capture.channel,
-        ...(selected.capture.capture.nonce ? { nonce: selected.capture.capture.nonce } : {}),
-        payload,
-      });
-    }
-    rest = rest.slice(frameEnd);
-  }
-  state.text = rest;
-  return visible;
-}
-
-export function filterInternalFrameDelta(runId: string, text: string): string {
-  const state = captureBuffers.get(runId);
-  if (!state) return text;
-  state.text += text;
-  return processCaptureBuffer(runId, false);
-}
-
-export function flushInternalFrameDelta(runId: string): string {
-  return processCaptureBuffer(runId, true);
-}
-
-function dispatchNormalized(event: ChatEngineEvent, terminal?: EngineTerminalFact): void {
-  // Live tool permission details belong to the approval card. Plan-review
-  // events have no runtime-event projection.
-  if (
-    (event.kind === "question" && (event.data as { permission?: unknown } | null)?.permission) ||
-    event.kind === "plan_draft" ||
-    event.kind === "plan_review" ||
-    event.kind === "plan_review_settled"
-  )
-    return;
-  const lifecycle = runLifecycles.get(event.runId);
-  if (!lifecycle) return;
-  const normalized = normalizeEngineEvent(event as EngineEventPayload, {
-    turnId: lifecycle.turnId,
-    workspaceId: lifecycle.workspace.id,
-    workspacePath: lifecycle.workspace.path,
-    occurredAt: new Date().toISOString(),
-    ...(terminal ? { terminal } : {}),
-  });
-  if (normalized) {
-    // 一次工具调用可能改多个文件（hashline / apply_patch），normalizer 以
-    // 数组返回多条 file-changed；其余事件仍是单个对象。
-    for (const item of Array.isArray(normalized) ? normalized : [normalized]) {
-      dispatchRuntimeEvent(item);
-    }
-  }
 }
 
 /**
@@ -813,10 +508,8 @@ function onDelta(
   deps: EngineEventDeps,
 ) {
   // Content resumed: a re-issued request succeeded, so the retry chip goes.
-  // Before the frame filter: a delta that is nothing but an internal frame
-  // still proves the retried request is streaming again.
   if (retryingKeys.has(key)) clearRetry(key, deps);
-  const text = filterInternalFrameDelta(event.runId, event.data as string);
+  const text = event.data as string;
   if (!text) return;
   const display = streamDisplayContext(event.runId, key, event.engine, deps);
   bufferStreamPart(
@@ -859,15 +552,9 @@ function onMessage(
     text: string;
   };
   if (data.role !== "assistant") return;
-  // Snapshots are a stream boundary: feed them through the same run-scoped
-  // capture parser as deltas, then flush any unmatched/incomplete text so it
-  // remains visible instead of leaking into a later event.
-  const text =
-    filterInternalFrameDelta(event.runId, data.text) +
-    flushInternalFrameDelta(event.runId);
+  const text = data.text;
   // Full-snapshot assistant lines (kimi/codex non-delta) append as settled
-  // messages; any live row above is finished growing even when the snapshot
-  // contained only an accepted internal frame.
+  // messages; any live row above is finished growing.
   deps.set((s) => {
     const prev = s.bySession[key] ?? EMPTY_SESSION;
     const settled = settleLiveRows(prev.messages);
@@ -955,10 +642,7 @@ function onSession(
   // for its full TTL.
   if (event.engine === "claude") invalidateSlashCommandCatalog();
   const lifecycle = runLifecycles.get(event.runId);
-  if (lifecycle) {
-    lifecycle.sessionId = nativeId;
-    persistAcceptedFrames(lifecycle);
-  }
+  if (lifecycle) lifecycle.sessionId = nativeId;
   // Resolve the workspace from the tab that owns this key — not from the
   // active tab. A first message sent on a background tab must not adopt the
   // foreground tab's workspace (the session would be orphaned there).
@@ -984,20 +668,12 @@ function onSession(
   // 认领成这个会话。
   const routedWorkspace = tab ? "" : pendingWorkspaceOfKey(event.engine, key);
   const workspacePath =
-    lifecycle?.workspace.path ||
+    lifecycle?.workspacePath ||
     tab?.workspacePath ||
     routedWorkspace ||
     deps.get().active?.workspacePath ||
     "";
   const newKey = sessionKey(event.engine, nativeId, workspacePath);
-  // The active tab may be the pending tab about to adopt this native id: its
-  // retained activation (sessionId:null) can never be repaired afterwards —
-  // emitSessionSelectionChanged matches the retained payload on
-  // engine+sessionId — so it needs a fresh activation emit below.
-  const activeAdoptsPending =
-    state.active?.engine === event.engine &&
-    state.active.sessionId === null &&
-    state.active.workspacePath === workspacePath;
   // The event can resolve straight to the native key when it beat the send
   // response (the run had no routing entry yet). The turn rows and streaming
   // flag still sit under the pending key then; migrate from there instead of
@@ -1044,19 +720,6 @@ function onSession(
   void reapOrphanedRuns(deps.set, routeRun(event.runId, newKey));
   // Unflushed stream chunks sit under the pre-migration key; move them too.
   migratePendingStream(fromKey, newKey);
-  // A delta-only engine reports no native id from the send, so a remembered
-  // session contribution still sits under the pending scope. Rekey it onto the
-  // native id exactly like the session state (the workspace resolved above is
-  // the one sendPrompt remembered under), so later turns re-inject it.
-  deps.set((s) => {
-    const next = migrateSessionContributions(
-      s.sessionContributions,
-      event.engine,
-      workspacePath,
-      nativeId,
-    );
-    return next ? { sessionContributions: next } : {};
-  });
   // Migrate pending key -> native key.
   deps.set((s) => {
     const prev = s.bySession[fromKey];
@@ -1146,32 +809,6 @@ function onSession(
     persistTabs(openTabs, s.active);
     return { openTabs };
   });
-  if (activeAdoptsPending && deps.get().active?.sessionId === nativeId) {
-    emitSessionActivated(
-      event.engine,
-      nativeId,
-      sessionSelection(deps.get(), event.engine, nativeId, workspacePath),
-    );
-  }
-  const createdKey = sessionKey(event.engine, nativeId, workspacePath);
-  if (!deps.get().createdSessionKeys[createdKey]) {
-    deps.set((s) => ({
-      createdSessionKeys: { ...s.createdSessionKeys, [createdKey]: true },
-    }));
-    // One workspace, one identity: fall back to the same metadata helper every
-    // other hook event uses — fabricating id = path would hand plugins a
-    // second identity for the same directory.
-    // Test doubles and early boot states may lack the workspaces list; the
-    // helper derives a stable id from the path either way.
-    const workspace =
-      lifecycle?.workspace ?? workspaceMetadata(deps.get().workspaces ?? [], workspacePath);
-    dispatchSessionCreated({
-      engine: event.engine,
-      sessionId: nativeId,
-      workspace,
-      occurredAt: new Date().toISOString(),
-    });
-  }
   // The pinned agent followed the draft key; move it onto the native id so
   // the next send in this tab injects it again.
   migrateSelectedBot(workspacePath, nativeId);
@@ -1246,16 +883,11 @@ export function settleOrphanedRuns(
   orphaned: Array<[string, string]>,
 ) {
   if (orphaned.length === 0) return;
-  for (const [runId, key] of orphaned) {
+  for (const [runId] of orphaned) {
     dropRunUsage(runId);
     // An orphaned run is exactly the case where done/error never arrive
-    // (engine hung or died), so settle its plugin lifecycle here: flush any
-    // buffered partial frame back to visible text like onError does, and
-    // deliver the terminal afterTurn — otherwise the lifecycle and capture
-    // buffer leak and a plugin that saw onTurnStarted waits forever.
-    const buffered = flushInternalFrameDelta(runId);
-    if (buffered) bufferStreamPart(key, "delta", buffered, null);
-    finishRunLifecycle(runId, "failed");
+    // (engine hung or died): drop its lifecycle so it cannot leak.
+    unregisterRunLifecycle(runId);
   }
   for (const [, key] of orphaned) retryingKeys.delete(key);
   set((s) => {
@@ -1331,16 +963,6 @@ function onError(
 ) {
   const rawError = typeof event.data === "string" ? event.data : "";
   const errorMessage = localizedEngineError(rawError);
-  const buffered = flushInternalFrameDelta(event.runId);
-  if (buffered) {
-    bufferStreamPart(
-      key,
-      "delta",
-      buffered,
-      stampedModel(deps, event.engine, key),
-      stampedEffort(deps, event.engine, key),
-    );
-  }
   clearRetry(key, deps);
   // A round cannot outlive its turn: the CLI's question died with it.
   if (askLoops.get(key)?.runId === event.runId) askLoops.delete(key);
@@ -1401,8 +1023,7 @@ function onError(
   // Failed turns can still create a transcript; index it just as onDone does.
   ipc.rescanSessions().catch(() => {});
   deps.markUnseenIfBackground(key);
-  dispatchNormalized(event);
-  finishRunLifecycle(event.runId, "failed", typeof event.data === "string" ? event.data : undefined, event.sessionId);
+  unregisterRunLifecycle(event.runId);
   if (!prev.interrupted) {
     if (looksLikeDisconnection(rawError)) {
       void notifyInterrupted(key, errorMessage);
@@ -1954,16 +1575,6 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
   if (deps.get().bySession[key]?.compaction) patchSession(deps.set, key, { compaction: null });
   const prev = deps.get().bySession[key] ?? EMPTY_SESSION;
   const data = event.data as { usage: unknown };
-  const buffered = flushInternalFrameDelta(event.runId);
-  if (buffered) {
-    bufferStreamPart(
-      key,
-      "delta",
-      buffered,
-      stampedModel(deps, event.engine, key),
-      stampedEffort(deps, event.engine, key),
-    );
-  }
   // Occupancy for the context meter: the newest single report (claude's one
   // payload carries the turn's totals; OMP ACP separates `context_usage` from
   // the top-level multi-step billing sum).
@@ -2046,9 +1657,7 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
   });
   // The run is over: drop its routing entry so the map cannot grow forever.
   runRouting.delete(event.runId);
-  const cancelled = prev.interrupted;
-  dispatchNormalized(event, { status: cancelled ? "cancelled" : "completed" });
-  finishRunLifecycle(event.runId, cancelled ? "cancelled" : "completed", undefined, event.sessionId);
+  unregisterRunLifecycle(event.runId);
   untrackRun(event.runId);
   // Native file changed; refresh list cache in background.
   void ipc.rescanSessions().catch(() => {});
@@ -2218,8 +1827,8 @@ export function handleEngineEvents(
     )
       continue;
     // A fast engine's events can land before the send returns its run id:
-    // adopt the pre-registered lifecycle (and route the run) so no session,
-    // runtime, or afterTurn event is dropped.
+    // adopt the pre-registered lifecycle (and route the run) so no event is
+    // dropped.
     if (!settled && !isCardSettlement && bindUnboundRun(event)) {
       const lifecycle = runLifecycles.get(event.runId);
       if (lifecycle) {
@@ -2230,7 +1839,7 @@ export function handleEngineEvents(
             sessionKey(
               lifecycle.engine,
               lifecycle.sessionId,
-              lifecycle.workspace.path,
+              lifecycle.workspacePath,
             ),
           ),
         );
@@ -2286,9 +1895,6 @@ export function handleEngineEvents(
       continue;
     }
 
-    if (event.kind !== "done" && event.kind !== "error") {
-      dispatchNormalized(event);
-    }
     // Engine events reach every attached client, but the running flag is set
     // by the sender's own send path — so an observer (a phone watching the
     // desktop's turn) would never see one. The events are the shared truth:

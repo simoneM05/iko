@@ -50,7 +50,7 @@ function setup(messages: Message[] = [dispatch()], subagentHistory: Message[] = 
     pendingPlanReviewsByKey: {},
     bySession: { [KEY]: { ...EMPTY_SESSION, messages, subagentHistory, nextBefore: 77 } },
     openTabs: [TAB], active: TAB, activeEngine: "omp", sessions: [], unseen: {}, providers: {}, models: {},
-    restoredSessionKeys: { [KEY]: true }, streamingByKey: {}, retryingByKey: {},
+    streamingByKey: {}, retryingByKey: {},
   }) as unknown as ChatStore);
   const loadHistoryPage = vi.fn<LoadHistoryPage>(async () => page([]));
   const tabs = createTabActions({ set: store.setState, get: store.getState });
@@ -822,7 +822,6 @@ describe("refreshSubagentStatus read budget", () => {
     store.setState({
       openTabs: [claudeTab],
       active: claudeTab,
-      restoredSessionKeys: { [claudeKey]: true },
       bySession: {
         [claudeKey]: {
           ...EMPTY_SESSION,
