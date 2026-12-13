@@ -35,34 +35,8 @@ struct PendingTool {
     tool_call_id: Option<String>,
 }
 
-pub(crate) use thock_engine_api::permission::ToolDenial;
-
-/// Reply using the exact input parked by the host.
-pub(crate) fn tool_permission_response(
-    request_id: &str,
-    tool_name: &str,
-    reply: Result<&Value, ToolDenial>,
-) -> Value {
-    let response = match reply {
-        Ok(input) => serde_json::json!({ "behavior": "allow", "updatedInput": input }),
-        Err(denial) => {
-            let message = match denial {
-                ToolDenial::User => format!("The user denied permission for this {tool_name} call."),
-                ToolDenial::Timeout => format!(
-                    "Nobody answered the permission prompt for this {tool_name} call in time, so it was denied. Work around it, or tell the user what you would have run so they can approve it."
-                ),
-                ToolDenial::Unshown => format!(
-                    "The {tool_name} call was denied automatically because its permission request could not be shown to the user. Work around it, or tell the user what you would have run so they can approve it another way."
-                ),
-            };
-            serde_json::json!({ "behavior": "deny", "message": message })
-        }
-    };
-    serde_json::json!({
-        "type": "control_response",
-        "response": { "subtype": "success", "request_id": request_id, "response": response },
-    })
-}
+#[cfg(test)]
+use thock_engine_api::permission::{tool_permission_response, ToolDenial};
 
 impl ClaudeEngine {
     pub fn new() -> Self {

@@ -1057,7 +1057,7 @@ mod tests {
             registry: Arc::clone(&registry),
             engine_id: "omp".to_string(),
             run_id: "test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         (core, registry, emitter)

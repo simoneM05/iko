@@ -1188,7 +1188,7 @@ async fn send_reserved(
             registry: Arc::clone(&state.processes),
             engine_id: engine.clone(),
             run_id: run_id.clone(),
-            db: Some(Arc::clone(&state.db)),
+            plans: Some(crate::engine::plan_review::plan_store(&state.db)),
             // Only chat claude runs park for a background follow-up turn;
             // snapshot the launch settings so a later send can detect drift.
             followup: (engine == "claude" && Arc::ptr_eq(&sink, &state.sink)).then(|| {
@@ -1271,7 +1271,7 @@ async fn send_host_stream(
         registry: Arc::clone(&state.processes),
         engine_id: engine.clone(),
         run_id: run_id.clone(),
-        db: Some(Arc::clone(&state.db)),
+        plans: Some(crate::engine::plan_review::plan_store(&state.db)),
         // Host-stream engines never emit BackgroundTasks; no follow-up parking.
         followup: None,
     };
@@ -2784,7 +2784,7 @@ mod retry_lifecycle_tests {
             registry: Arc::clone(&registry),
             engine_id: "claude".to_string(),
             run_id: "bg-run".to_string(),
-            db: None,
+            plans: None,
             followup: Some(test_followup_prefs()),
         };
         let mut state = TurnState::new(Some("s-1".to_string()));
@@ -2827,7 +2827,7 @@ mod retry_lifecycle_tests {
             registry: Arc::new(ProcessRegistry::default()),
             engine_id: "omp".to_string(),
             run_id: "settled-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         let mut state = TurnState::new(Some("session".to_string()));
@@ -2890,7 +2890,7 @@ mod retry_lifecycle_tests {
                 registry: Arc::new(ProcessRegistry::default()),
                 engine_id: engine_id.to_string(),
                 run_id: "pipe-retry-run".to_string(),
-                db: None,
+                plans: None,
                 // Chat-eligible so claude replays exercise follow-up parking.
                 followup: Some(test_followup_prefs()),
             },
@@ -2942,7 +2942,7 @@ mod retry_lifecycle_tests {
                 registry: Arc::new(ProcessRegistry::default()),
                 engine_id: "codex".to_string(),
                 run_id: "plain-stdout-run".to_string(),
-                db: None,
+                plans: None,
                 followup: None,
             },
             engine_impl: Box::new(codex::CodexEngine),
@@ -3423,7 +3423,7 @@ mod retry_lifecycle_tests {
                 registry: Arc::clone(&registry),
                 engine_id: "omp".to_string(),
                 run_id: "pipe-held-run".to_string(),
-                db: None,
+                plans: None,
                 followup: None,
             },
             engine_impl: Box::new(pi_family::omp()),

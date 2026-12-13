@@ -37,6 +37,7 @@ pub use thock_settings::settings;
 pub mod skills_hub;
 pub mod slash_commands;
 pub mod terminal;
+mod turn_observer;
 pub mod usage_limits;
 pub mod web;
 pub mod window_state;
@@ -85,6 +86,9 @@ pub fn run() {
         }
         return;
     }
+    // Turn side effects owned by the app (image store, MCP snapshot, `/`
+    // catalog): installed before any engine run can start.
+    turn_observer::install();
     engine::images::sweep_pasted_images();
     // Restore workspace .omp/mcp.json files left injected by a crash
     // (omp sends write them per run and restore on run exit).

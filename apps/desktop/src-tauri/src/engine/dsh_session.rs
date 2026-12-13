@@ -1436,7 +1436,7 @@ mod tests {
             registry: Arc::new(ProcessRegistry::default()),
             engine_id: "dsh".to_string(),
             run_id: "test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         let mut state = TurnState::new(None);
@@ -1732,7 +1732,7 @@ mod tests {
             registry: Arc::new(ProcessRegistry::default()),
             engine_id: "dsh".to_string(),
             run_id: "test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         let req = SendRequest {
@@ -1822,7 +1822,7 @@ mod tests {
                     registry: Arc::new(ProcessRegistry::default()),
                     engine_id: "dsh".to_string(),
                     run_id: "test-run".to_string(),
-                    db: None,
+                    plans: None,
                     followup: None,
                 };
                 let req = SendRequest {
@@ -1918,7 +1918,7 @@ mod tests {
             registry: Arc::clone(&registry),
             engine_id: "dsh".to_string(),
             run_id: "test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         (core, registry, emitter)

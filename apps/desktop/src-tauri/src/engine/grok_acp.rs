@@ -581,7 +581,7 @@ mod tests {
             registry: Arc::clone(&registry),
             engine_id: "grok".to_string(),
             run_id: "test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         (core, registry, emitter)
@@ -791,7 +791,8 @@ mod tests {
         };
         let revision = plan_review::record_review(&db, &review).unwrap();
         let (mut core, registry, emitter) = test_core();
-        core.db = Some(Arc::new(db));
+        let db = Arc::new(db);
+        core.plans = Some(plan_review::plan_store(&db));
         let mut state = TurnState::new(None);
         // Park the review under the run-id key exactly as the reader's
         // PlanReviewReady dispatch does (revision injected at the top level).
@@ -814,7 +815,7 @@ mod tests {
             "the parked context leaves the registry with the run"
         );
         let settled =
-            plan_review::get_review(core.db.as_ref().unwrap(), "plan-1", revision)
+            plan_review::get_review(&db, "plan-1", revision)
                 .unwrap()
                 .unwrap();
         assert_eq!(settled.status, plan_review::PlanStatus::Expired);

@@ -2235,7 +2235,7 @@ pub(crate) async fn run_plan_decision(
         registry: Arc::clone(&state.processes),
         engine_id: "codex".to_string(),
         run_id: run_id.clone(),
-        db: Some(Arc::clone(&state.db)),
+        plans: Some(crate::engine::plan_review::plan_store(&state.db)),
         followup: None,
     };
     let mut turn_state = TurnState::new(Some(thread_id.clone()));
@@ -2464,7 +2464,7 @@ mod tests {
             registry: Arc::clone(&registry),
             engine_id: "codex".to_string(),
             run_id: "test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         (core, registry, emitter)

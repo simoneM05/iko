@@ -1,0 +1,1058 @@
+//! Stato e smistamento di un turno: ogni evento normalizzato di un motore
+//! (`EngineEvent`) passa da [`TurnCore::dispatch_event`], che lo inoltra al
+//! sink dell'interfaccia, tiene allineato il registro dei processi e registra
+//! l'attività. Lo usano sia il lettore dello stdout dell'host (engine/reader.rs
+//! dell'app) sia i driver con trasporto proprio dei motori (ACP, app-server,
+//! sessioni host).
+//!
+//! Le parti che appartengono all'app (immagini della cronologia, istantanea
+//! MCP, comandi `/`, persistenza dei piani) passano da due agganci che l'host
+//! installa: [`TurnObserver`] (globale, [`install_observer`]) e [`PlanStore`]
+//! (per turno, campo `TurnCore::plans`).
+
+use crate::events::EngineEvent;
+use crate::permission::ToolDenial;
+use crate::plan_review;
+use crate::registry::{FollowupPrefs, ProcessRegistry};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
+use std::time::Instant;
+use thock_core::event_sink;
+
+/// Effetti collaterali di un turno che appartengono all'host. Ogni metodo ha
+/// un'implementazione vuota: senza host installato (test dei crate motore) il
+/// turno funziona lo stesso, senza quei registri.
+pub trait TurnObserver: Send + Sync {
+    /// Sostituisce le immagini in linea di argomenti/risultati degli strumenti
+    /// con riferimenti all'archivio immagini della cronologia.
+    fn externalize_images(&self, _value: &mut Value) {}
+    /// Il turno è finito (done/error): l'istantanea MCP del workspace è chiusa.
+    fn run_ended(&self, _run_id: &str) {}
+    /// Server MCP e strumenti annunciati dal CLI (`system/init`).
+    fn mcp_servers(
+        &self,
+        _run_id: &str,
+        _session_id: Option<&str>,
+        _servers: Vec<(String, Option<String>)>,
+        _tools: Vec<String>,
+    ) {
+    }
+    /// Comandi `/` annunciati dal CLI.
+    fn slash_commands(&self, _run_id: &str, _commands: Vec<String>) {}
+}
+
+struct NoObserver;
+impl TurnObserver for NoObserver {}
+
+static OBSERVER: OnceLock<Box<dyn TurnObserver>> = OnceLock::new();
+
+/// Installa l'osservatore dell'host (una volta per processo; le chiamate
+/// successive non cambiano nulla).
+pub fn install_observer(observer: Box<dyn TurnObserver>) {
+    let _ = OBSERVER.set(observer);
+}
+
+fn observer() -> &'static dyn TurnObserver {
+    match OBSERVER.get() {
+        Some(observer) => observer.as_ref(),
+        None => &NoObserver,
+    }
+}
+
+/// Archivio delle revisioni dei piani (tabella `plan_reviews` dell'host).
+pub trait PlanStore: Send + Sync {
+    /// Registra una nuova versione del piano; restituisce la revisione assegnata.
+    fn record_review(&self, review: &plan_review::PlanReview) -> Result<i64, String>;
+    /// Fa scadere le revisioni ancora aperte fra quelle date; restituisce
+    /// `(plan_id, revision)` di quelle scadute davvero.
+    fn expire_reviews(&self, parked: &[(String, i64)]) -> Result<Vec<(String, i64)>, String>;
+}
+
+pub const TOOL_PERMISSION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Mutable per-run streaming state shared by the reader loop's dispatch.
+pub struct TurnState {
+    pub seq: u64,
+    pub native_session_id: Option<String>,
+    pub saw_done: bool,
+    pub saw_error: bool,
+    pub attempt_error: Option<String>,
+    pub permission_deadlines: HashMap<String, tokio::time::Instant>,
+    pub resolved_denials: HashSet<String>,
+    // NOTE: TurnState lives for the whole process (one run_reader per
+    // spawn), so once saw_error is set every later event in this process
+    // is suppressed. That is correct for the current one-process-per-turn
+    // engines (omp --print, codex exec); a future multi-turn-per-process
+    // engine must reset this per turn instead.
+    pub saw_any_output: bool,
+    pub pending_terminal: Option<(String, Value)>,
+    pub exit_confirmed: bool,
+    /// Start of the model-generation window currently open, if any.
+    pub gen_open_since: Option<Instant>,
+    /// The open window was opened by an explicit start marker
+    /// (`Generation{active:true}`), so only an explicit end / usage report
+    /// may close it — tool rows stream inside such a response.
+    pub gen_explicit: bool,
+    /// Generation milliseconds closed but not yet attached to a usage report.
+    pub gen_ms: u64,
+    /// Background tasks the CLI reported as still running.
+    pub pending_background_tasks: usize,
+    /// `done` went out while a background task was still running and the CLI
+    /// is kept alive: its self-started follow-up turn is still to come.
+    pub awaiting_followup: bool,
+}
+impl TurnState {
+    pub fn new(preassigned: Option<String>) -> Self {
+        Self {
+            seq: 0,
+            native_session_id: preassigned,
+            saw_done: false,
+            saw_error: false,
+            attempt_error: None,
+            permission_deadlines: HashMap::new(),
+            resolved_denials: HashSet::new(),
+            saw_any_output: false,
+            pending_terminal: None,
+            exit_confirmed: false,
+            gen_open_since: None,
+            gen_explicit: false,
+            gen_ms: 0,
+            pending_background_tasks: 0,
+            awaiting_followup: false,
+        }
+    }
+
+    pub fn push(
+        &mut self,
+        sink: &Arc<event_sink::EventSink>,
+        run_id: &str,
+        engine_id: &str,
+        kind: &str,
+        data: Value,
+    ) {
+        self.push_meta(sink, run_id, engine_id, kind, data, None)
+    }
+
+    /// Push a usage/done report carrying the measured generation window.
+    pub fn push_with_gen_ms(
+        &mut self,
+        sink: &Arc<event_sink::EventSink>,
+        run_id: &str,
+        engine_id: &str,
+        kind: &str,
+        data: Value,
+        gen_ms: Option<u64>,
+    ) {
+        self.push_meta(sink, run_id, engine_id, kind, data, gen_ms)
+    }
+
+    pub fn push_meta(
+        &mut self,
+        sink: &Arc<event_sink::EventSink>,
+        run_id: &str,
+        engine_id: &str,
+        kind: &str,
+        data: Value,
+        gen_ms: Option<u64>,
+    ) {
+        if !self.exit_confirmed
+            && run_id.starts_with("pa-")
+            && matches!(engine_id, "pi" | "codex")
+            && matches!(kind, "done" | "error")
+        {
+            self.pending_terminal = Some((kind.to_string(), data));
+            return;
+        }
+        self.seq += 1;
+        let mut payload = serde_json::json!({
+            "runId": run_id,
+            "sessionId": self.native_session_id,
+            "engine": engine_id,
+            "seq": self.seq,
+            "kind": kind,
+            "data": data,
+            // Emit-side timestamp (Unix ms): plugins compute throughput from
+            // consecutive reports; arrival time would add IPC batching jitter.
+            "ts": std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0),
+        });
+        if let Some(gen_ms) = gen_ms {
+            // Measured generation window (stream open → close, tool execution
+            // excluded) for the report that just landed. Absent on every
+            // report the host could not time; consumers fall back to
+            // consecutive-report timing in that case.
+            payload["genMs"] = Value::from(gen_ms);
+        }
+        sink.push(payload);
+    }
+
+    /// Mark the model as generating: opens the window when none is open.
+    /// `explicit` records an engine-provided start marker (message_start),
+    /// which only an explicit end or a usage report may close.
+    pub fn gen_begin(&mut self, explicit: bool) {
+        if self.gen_open_since.is_none() {
+            self.gen_open_since = Some(Instant::now());
+            self.gen_explicit = explicit;
+        }
+    }
+
+    /// Close the open window, accumulating its span.
+    pub fn gen_end(&mut self) {
+        if let Some(since) = self.gen_open_since.take() {
+            self.gen_ms += since.elapsed().as_millis() as u64;
+        }
+        self.gen_explicit = false;
+    }
+
+    /// Close the open window and consume the accumulated span as this
+    /// report's `genMs`. None when nothing measurable was collected, so the
+    /// consumer keeps its report-to-report fallback.
+    pub fn take_gen_ms(&mut self) -> Option<u64> {
+        self.gen_end();
+        let ms = std::mem::take(&mut self.gen_ms);
+        (ms > 0).then_some(ms)
+    }
+
+    pub fn confirm_exit(&mut self, core: &TurnCore) {
+        self.exit_confirmed = true;
+        if let Some((kind, data)) = self.pending_terminal.take() {
+            self.push(&core.sink, &core.run_id, &core.engine_id, &kind, data);
+        }
+    }
+}
+/// Event-routing core shared by process runs (the host's `RunContext`) and virtual
+/// host-stream runs (`dsh_session::run_host_turn`): the fields
+/// `dispatch_event` needs to route engine events to the UI sink and keep the
+/// registry's session aliasing in step.
+pub struct TurnCore {
+    pub sink: Arc<event_sink::EventSink>,
+    pub registry: Arc<ProcessRegistry>,
+    pub engine_id: String,
+    pub run_id: String,
+    /// 审批事实源:计划事件到达即落盘(宿主的 engine/plan_review.rs,见
+    /// [`PlanStore`])。驱动内部与测试构造点没有存储时为 None——那些路径不产生计划事件。
+    pub plans: Option<Arc<dyn PlanStore>>,
+    /// Launch settings of a chat run eligible for background-follow-up
+    /// parking (`Some` only for chat-sink claude runs). `None` — plugin
+    /// turns, other engines, tests — keeps the old settle behavior:
+    /// stdin closes at `done` and the process exits instead of idling.
+    pub followup: Option<FollowupPrefs>,
+}
+/// 停住的计划审批随运行消亡:原生请求不再有效,记录过期并推送
+/// PlanReviewSettled,历史 UI 不得假装还能批准(PRD §8 防线 3)。
+/// host-transport 驱动(dsh/grok/qoder/codex/omp-acp)在自己的 settle 段
+/// 对每个注册键调用一次,语义与 run_reader 的收尾一致。无 db 句柄的
+/// 路径不产生计划事件,plans 必然为空。
+pub fn expire_parked_plans(core: &TurnCore, state: &mut TurnState, key: &str) {
+    let Some(store) = &core.plans else {
+        return;
+    };
+    let parked: Vec<(String, i64)> = core
+        .registry
+        .take_plans(key)
+        .into_iter()
+        .map(|(plan_id, revision, _)| (plan_id, revision))
+        .collect();
+    if let Ok(expired) = store.expire_reviews(&parked) {
+        for (plan_id, revision) in expired {
+            core.dispatch_event(state, EngineEvent::PlanReviewSettled {
+                plan_id,
+                revision,
+                status: plan_review::PlanStatus::Expired.as_str().to_string(),
+            });
+        }
+    }
+}
+
+impl TurnCore {
+    /// Adopt a native session id: rekey the registry entry (no overwrite) and
+    /// remember it for subsequent event payloads.
+    pub fn adopt_session_id(&self, state: &mut TurnState, id: &str, announce: bool) {
+        if state.native_session_id.as_deref() == Some(id) {
+            return;
+        }
+        state.native_session_id = Some(id.to_string());
+        self.registry.rekey(&self.run_id, id.to_string());
+        if announce {
+            state.push(
+                &self.sink,
+                &self.run_id,
+                &self.engine_id,
+                "session",
+                Value::String(id.to_string()),
+            );
+        }
+    }
+
+    pub async fn resolve_tool_permission(
+        &self,
+        state: &mut TurnState,
+        request_id: &str,
+        verdict: Result<(), ToolDenial>,
+    ) -> Result<(), String> {
+        let entry = self
+            .registry
+            .get(&self.run_id)
+            .ok_or_else(|| "tool permission request has ended".to_string())?;
+        let pending = entry
+            .questions
+            .lock()
+            .map_err(|_| "question state is poisoned".to_string())?
+            .get(request_id)
+            .cloned()
+            .ok_or_else(|| "tool permission request is no longer pending".to_string())?;
+        let input = pending
+            .get("claudePermission")
+            .ok_or_else(|| "request is not a tool permission".to_string())?;
+        let tool_name = pending["toolName"].as_str().unwrap_or("tool");
+        let line = crate::permission::tool_permission_response(
+            request_id,
+            tool_name,
+            verdict.map(|()| input),
+        );
+        self.registry
+            .write_line(&self.run_id, line.to_string())
+            .await?;
+        if let Ok(mut questions) = entry.questions.lock() {
+            questions.remove(request_id);
+        }
+        state.permission_deadlines.remove(request_id);
+        if verdict == Err(ToolDenial::User) {
+            if let Some(id) = pending["toolUseId"]
+                .as_str()
+                .filter(|id| !id.trim().is_empty())
+            {
+                state.resolved_denials.insert(id.to_string());
+            }
+        }
+        // Only the user's own choice is a decision; automatic denials expire the card.
+        let decision = match verdict {
+            Ok(()) => Some("allow"),
+            Err(ToolDenial::User) => Some("deny"),
+            Err(_) => None,
+        };
+        if let Some(decision) = decision {
+            crate::activity::observe(
+                &self.run_id,
+                &self.engine_id,
+                &EngineEvent::QuestionSettled {
+                    request_id: request_id.to_string(),
+                },
+            );
+            state.push(
+                &self.sink,
+                &self.run_id,
+                &self.engine_id,
+                "question_settled",
+                serde_json::json!({
+                    "requestId": request_id,
+                    "decision": decision,
+                }),
+            );
+        } else {
+            self.dispatch_event(
+                state,
+                EngineEvent::QuestionSettled {
+                    request_id: request_id.to_string(),
+                },
+            );
+        }
+        Ok(())
+    }
+
+    pub fn settle_answered_question(&self, state: &mut TurnState, request_id: &str, answered: bool) {
+        if let Some(entry) = self.registry.get(&self.run_id) {
+            if let Ok(mut questions) = entry.questions.lock() {
+                questions.remove(request_id);
+            }
+        }
+        crate::activity::observe(&self.run_id, &self.engine_id,
+            &EngineEvent::QuestionSettled { request_id: request_id.to_owned() });
+        state.push(&self.sink, &self.run_id, &self.engine_id, "question_settled",
+            serde_json::json!({
+                "requestId": request_id,
+                "status": if answered { "answered" } else { "dismissed" },
+            }));
+    }
+
+    pub fn dispatch_event(&self, state: &mut TurnState, event: EngineEvent) {
+        self.dispatch(state, event, false);
+    }
+
+    pub fn dispatch(&self, state: &mut TurnState, event: EngineEvent, keep_stdin: bool) {
+        // Terminal state is monotonic, even if a CLI or its usage tail emits
+        // more data before exiting: no late retry/content/warn event may
+        // revive a settled run. Late identity announcements and card settlements
+        // still belong to this turn and must reach attached clients.
+        if (state.saw_done || state.saw_error)
+            && !matches!(
+                event,
+                EngineEvent::SessionId(_)
+                    | EngineEvent::QuestionSettled { .. }
+                    | EngineEvent::PlanReviewSettled { .. }
+            )
+        {
+            return;
+        }
+        if matches!(event, EngineEvent::Done { .. } | EngineEvent::Error(_)) {
+            state.resolved_denials.clear();
+        }
+        if matches!(event, EngineEvent::Done { .. } | EngineEvent::Error(_))
+            && !state.permission_deadlines.is_empty()
+        {
+            let expired = self
+                .registry
+                .get(&self.run_id)
+                .map_or_else(Vec::new, |entry| {
+                    let Ok(mut questions) = entry.questions.lock() else {
+                        return Vec::new();
+                    };
+                    state
+                        .permission_deadlines
+                        .drain()
+                        .filter_map(|(id, _)| questions.remove(&id).map(|_| id))
+                        .collect()
+                });
+            for request_id in expired {
+                self.dispatch_event(state, EngineEvent::QuestionSettled { request_id });
+            }
+        }
+        // Side record for the run-activity panel (pulled on demand, never
+        // streamed): when the CLI last spoke and what the run is doing.
+        crate::activity::observe(&self.run_id, &self.engine_id, &event);
+        // The CLI's follow-up turn (after a background task) streams under a
+        // run the UI already settled: tell it to reopen the run first.
+        if state.awaiting_followup
+            && matches!(
+                event,
+                EngineEvent::Delta(_) | EngineEvent::Thinking(_) | EngineEvent::Message { .. }
+            )
+        {
+            state.awaiting_followup = false;
+            self.registry.clear_awaiting_followup(&self.run_id);
+            state.push(
+                &self.sink,
+                &self.run_id,
+                &self.engine_id,
+                "turn_resumed",
+                Value::Null,
+            );
+        }
+        match event {
+            EngineEvent::Delta(text) => {
+                state.gen_begin(false);
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "delta",
+                    Value::String(text),
+                )
+            }
+            EngineEvent::Thinking(text) => {
+                state.gen_begin(false);
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "thinking",
+                    Value::String(text),
+                )
+            }
+            // Activity-panel markers only (recorded above).
+            EngineEvent::Block { .. } | EngineEvent::ToolSettled { .. } => {}
+            EngineEvent::Generation { active } => {
+                // Internal marker: never streamed, only folded into genMs.
+                if active {
+                    state.gen_begin(true);
+                } else {
+                    state.gen_end();
+                }
+            }
+            EngineEvent::Message {
+                role,
+                text,
+                path,
+                todos,
+                args,
+                result,
+                patch,
+                tool_call_id,
+            } => {
+                // A tool row opening (or its arg patch), or a completed
+                // assistant snapshot (codex/kimi report whole messages), ends
+                // the response stream that preceded it. Windows opened by an
+                // explicit start marker keep running: claude streams tool
+                // arguments inside the same response and closes it at
+                // message_stop.
+                let response_end = role == "assistant"
+                    || (role == "tool" && result.is_none());
+                if response_end && !state.gen_explicit {
+                    state.gen_end();
+                }
+                let mut payload = serde_json::json!({ "role": role, "text": text });
+                if let Some(path) = path {
+                    payload["path"] = Value::String(path);
+                }
+                if let Some(todos) = todos {
+                    if let Ok(value) = serde_json::to_value(todos) {
+                        payload["todos"] = value;
+                    }
+                }
+                if let Some(args) = args {
+                    let mut args = args;
+                    observer().externalize_images(&mut args);
+                    payload["args"] = args;
+                }
+                if let Some(result) = result {
+                    // A live tool result can carry the same inline screenshots
+                    // as the transcript (Claude `tool_result` content, pi
+                    // details). The event crosses the same IPC / WebSocket
+                    // boundary as a history page, so the bytes must not ride
+                    // along here either; `load_session_image` resolves the
+                    // reference. `text` is deliberately untouched: assistant
+                    // Markdown may legitimately contain a data URL and is not
+                    // resolved through the image store.
+                    let mut result = result;
+                    observer().externalize_images(&mut result);
+                    payload["result"] = result;
+                }
+                // The engine's own call id, when it reported one: the
+                // frontend pairs a result with its call on this rather than
+                // on the tool name, which collides across parallel calls.
+                if let Some(tool_call_id) = tool_call_id {
+                    payload["toolCallId"] = Value::String(tool_call_id);
+                }
+                if patch {
+                    payload["patch"] = Value::Bool(true);
+                }
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "message",
+                    payload,
+                )
+            }
+            EngineEvent::AttemptEnd { error } => state.attempt_error = error,
+            EngineEvent::SessionId(id) => self.adopt_session_id(state, &id, true),
+            EngineEvent::Usage(usage) => {
+                let gen_ms = state.take_gen_ms();
+                state.push_with_gen_ms(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "usage",
+                    usage,
+                    gen_ms,
+                )
+            }
+            EngineEvent::Error(error) => {
+                state.gen_end();
+                state.saw_error = true;
+                observer().run_ended(&self.run_id);
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "error",
+                    Value::String(error),
+                );
+                // The turn failed terminally: the frontend settles (send
+                // button back to idle) on this event, so a still-running
+                // CLI process would keep burning tokens invisibly while the
+                // UI claims the session ended. Kill the process tree now —
+                // the killed flag makes the runner's EOF path a no-op
+                // (saw_error already settled the turn) and the registry
+                // entry drains as usual.
+                //
+                // Off the reader thread: the kill blocks on the Windows tree
+                // walk, and stalling this task would also stall the stdout
+                // drain it owns. saw_error already settled the turn, so
+                // nothing here depends on the kill completing first.
+                let registry = Arc::clone(&self.registry);
+                let run_id = self.run_id.clone();
+                tokio::task::spawn_blocking(move || registry.kill(&run_id));
+            }
+            EngineEvent::Compaction { active, reason } => {
+                // Not terminal: compaction is a mid-turn pause while the CLI
+                // summarizes; the UI swaps its status label until the end
+                // event (or turn settle) clears it.
+                state.gen_end();
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "compaction",
+                    serde_json::json!({ "active": active, "reason": reason }),
+                );
+            }
+            EngineEvent::Warn(error) => {
+                // Not terminal: no saw_error — EOF settle still decides the
+                // turn's fate if the CLI gives up after this notice.
+                state.gen_end();
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "warn",
+                    Value::String(error),
+                );
+            }
+            EngineEvent::Retry {
+                attempt,
+                max,
+                message,
+            } => {
+                // Not terminal: the CLI is backing off and will re-issue the
+                // request. The frontend renders it as live progress in the
+                // run status line (not as an error banner) and clears it on
+                // the next content event.
+                state.gen_end();
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "retry",
+                    serde_json::json!({ "attempt": attempt, "max": max, "message": message }),
+                );
+            }
+            EngineEvent::PermissionDenied {
+                tool,
+                path,
+                message,
+                tool_use_id,
+            } => {
+                if tool_use_id
+                    .as_ref()
+                    .is_some_and(|id| state.resolved_denials.contains(id))
+                {
+                    return;
+                }
+                // Not terminal either: the CLI works around the denial and
+                // the turn continues — the UI offers the grant alongside.
+                state.gen_end();
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "permission_denied",
+                    serde_json::json!({
+                        "tool": tool,
+                        "path": path,
+                        "message": message,
+                        "toolUseId": tool_use_id,
+                    }),
+                );
+            }
+            EngineEvent::Question {
+                request_id,
+                tool_use_id,
+                input,
+            } => {
+                // Park the ask: the answer command rebuilds updatedInput from
+                // this exact input (the control protocol wants the full tool
+                // input back, with the answers merged in).
+                state.gen_end();
+                if let Some(entry) = self.registry.get(&self.run_id) {
+                    if let Ok(mut questions) = entry.questions.lock() {
+                        let parked_input = if self.engine_id == "codebuddy" {
+                            serde_json::json!({
+                                "codebuddyQuestion": { "input": input, "toolUseId": tool_use_id },
+                            })
+                        } else if self.engine_id == "claude" {
+                            serde_json::json!({ "claudeQuestion": input })
+                        } else {
+                            input.clone()
+                        };
+                        questions.insert(request_id.clone(), parked_input);
+                    }
+                }
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "question",
+                    serde_json::json!({
+                        "requestId": request_id,
+                        "toolUseId": tool_use_id,
+                        "input": input,
+                    }),
+                );
+            }
+            EngineEvent::PlanDraft {
+                plan_id,
+                text,
+                replace,
+            } => {
+                // 草稿只是预览:不落盘为可审批版本,UI 不得据此激活批准。
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "plan_draft",
+                    serde_json::json!({
+                        "planId": plan_id,
+                        "text": text,
+                        "replace": replace,
+                    }),
+                );
+            }
+            EngineEvent::PlanReviewReady { record, context } => {
+                state.gen_end();
+                // 完整正文 + 等待点确认后才落盘/下发 awaiting_review;原生
+                // 回复上下文只停在后端注册表,事件载荷永不含它。
+                let mut record = *record;
+                if let Some(store) = &self.plans {
+                    match store.record_review(&record) {
+                        Ok(revision) => record.revision = revision,
+                        Err(error) => {
+                            // 审批事实源写不进去就不能假装可审批:按错误
+                            // 落定,原生上下文不停车,等待点随运行结束消亡。
+                            self.dispatch_event(
+                                state,
+                                EngineEvent::Error(format!(
+                                    "plan review could not be persisted: {error}"
+                                )),
+                            );
+                            return;
+                        }
+                    }
+                }
+                // next_turn(Codex)没有活的原生请求:计划轮次已正常结束,
+                // 批准=另起一次执行 turn;审批元数据在记录本体(session_id=
+                // 线程、native_plan_id=item、content_hash),不停车——否则
+                // 运行一结束就被 expire,用户永远批不了。native_request 才
+                // 停车,形状与 respond_plan_review 的读取约定一致:
+                // {revision, route, frames, ...} 顶层平铺——context 是适配器
+                // 产出的对象,revision 由后端注入,适配器不得占用该键。
+                if record.review_kind == plan_review::PlanReviewKind::NativeRequest {
+                if let Some(entry) = self.registry.get(&self.run_id) {
+                    if let Ok(mut plans) = entry.plans.lock() {
+                        let mut parked = context;
+                        if let Some(map) = parked.as_object_mut() {
+                            map.insert(
+                                "revision".to_string(),
+                                serde_json::Value::from(record.revision),
+                            );
+                        } else {
+                            parked = serde_json::json!({
+                                "revision": record.revision,
+                                "opaque": parked,
+                            });
+                        }
+                        plans.insert(record.plan_id.clone(), parked);
+                    }
+                }
+                }
+                let payload = serde_json::to_value(&record)
+                    .unwrap_or_else(|_| serde_json::json!({ "planId": record.plan_id }));
+                state.push(&self.sink, &self.run_id, &self.engine_id, "plan_review", payload);
+            }
+            EngineEvent::PlanReviewSettled {
+                plan_id,
+                revision,
+                status,
+            } => {
+                if let Some(entry) = self.registry.get(&self.run_id) {
+                    if let Ok(mut plans) = entry.plans.lock() {
+                        plans.remove(&plan_id);
+                    }
+                }
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "plan_review_settled",
+                    serde_json::json!({
+                        "planId": plan_id,
+                        "revision": revision,
+                        "status": status,
+                    }),
+                );
+            }
+            EngineEvent::AgentSettled => {
+                // 等价一次性模式的 EOF 收尾(见下方 finalize):未恢复的尝试
+                // 错误按 Error 落定,否则正常 Done。Done 分支会关掉 stdin,
+                // rpc 进程随之 drain 退出,EOF 收尾看到 saw_done 自然空转。
+                let event = match state.attempt_error.take() {
+                    Some(error) => EngineEvent::Error(error),
+                    None => EngineEvent::Done {
+                        session_id: None,
+                        usage: None,
+                    },
+                };
+                self.dispatch_event(state, event);
+            }
+            EngineEvent::QuestionSettled { request_id } => {
+                state.permission_deadlines.remove(&request_id);
+                if let Some(entry) = self.registry.get(&self.run_id) {
+                    if let Ok(mut questions) = entry.questions.lock() {
+                        questions.remove(&request_id);
+                    }
+                }
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "question_settled",
+                    serde_json::json!({ "requestId": request_id }),
+                );
+            }
+            EngineEvent::ControlPermission {
+                request_id,
+                tool_name,
+                tool_use_id,
+                input,
+            } => {
+                if self.engine_id == "claude"
+                    && self.sink.is_chat()
+                    && !state.awaiting_followup
+                    && tool_name != "ExitPlanMode"
+                    && !tool_name.trim().is_empty()
+                    && input.is_object()
+                {
+                    if let Some(entry) = self.registry.get(&self.run_id) {
+                        if let Ok(mut questions) = entry.questions.lock() {
+                            if questions.contains_key(&request_id) {
+                                return;
+                            }
+                            questions.insert(
+                                request_id.clone(),
+                                serde_json::json!({
+                                    "claudePermission": input,
+                                    "toolName": tool_name,
+                                    "toolUseId": tool_use_id,
+                                }),
+                            );
+                            drop(questions);
+                            state.permission_deadlines.insert(
+                                request_id.clone(),
+                                tokio::time::Instant::now() + TOOL_PERMISSION_TIMEOUT,
+                            );
+                            state.gen_end();
+                            crate::activity::tool_permission_requested(
+                                &self.run_id,
+                                &self.engine_id,
+                                &request_id,
+                            );
+                            state.push(
+                                &self.sink,
+                                &self.run_id,
+                                &self.engine_id,
+                                "question",
+                                serde_json::json!({
+                                    "requestId": request_id,
+                                    "toolUseId": tool_use_id,
+                                    "permission": { "toolName": tool_name, "input": input },
+                                }),
+                            );
+                            return;
+                        }
+                    }
+                }
+                let registry = Arc::clone(&self.registry);
+                let run_id = self.run_id.clone();
+                let line = crate::permission::tool_permission_response(
+                    &request_id,
+                    &tool_name,
+                    Err(ToolDenial::Unshown),
+                )
+                .to_string();
+                tokio::spawn(async move {
+                    let _ = registry.write_line(&run_id, line).await;
+                });
+            }
+            EngineEvent::ElicitationDecline { request_id } => {
+                // No elicitation form in this client: decline in place so the
+                // MCP tool call settles with a declined result instead of
+                // parking the turn forever (issue #1432). The reply is an MCP
+                // elicitation result (`action`), not a permission decision
+                // (`behavior`). Best effort, same as the deny above.
+                let registry = Arc::clone(&self.registry);
+                let run_id = self.run_id.clone();
+                let line = serde_json::json!({
+                    "type": "control_response",
+                    "response": {
+                        "subtype": "success",
+                        "request_id": request_id,
+                        "response": { "action": "decline" },
+                    },
+                })
+                .to_string();
+                tokio::spawn(async move {
+                    let _ = registry.write_line(&run_id, line).await;
+                });
+            }
+            EngineEvent::ControlRequestError {
+                request_id,
+                subtype,
+            } => {
+                // Unknown control_request subtype: reply with an error so the
+                // CLI is not left parked on a response that never comes (the
+                // official SDK's fallback for unsupported subtypes). Best
+                // effort, same as the deny above.
+                let registry = Arc::clone(&self.registry);
+                let run_id = self.run_id.clone();
+                let line = serde_json::json!({
+                    "type": "control_response",
+                    "response": {
+                        "subtype": "error",
+                        "request_id": request_id,
+                        "error": format!("unsupported control request subtype: {subtype}"),
+                    },
+                })
+                .to_string();
+                tokio::spawn(async move {
+                    let _ = registry.write_line(&run_id, line).await;
+                });
+            }
+            EngineEvent::Model(model) => {
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "model",
+                    Value::String(model),
+                );
+            }
+            EngineEvent::Effort(effort) => {
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "effort",
+                    Value::String(effort),
+                );
+            }
+            EngineEvent::Launch {
+                model,
+                effort,
+                comparison_model,
+                reports_served,
+            } => {
+                let mut payload = selection_payload(model, effort);
+                if let Some(model) = comparison_model {
+                    payload["comparisonModel"] = model.map(Value::String).unwrap_or(Value::Null);
+                }
+                if reports_served {
+                    payload["reportsServed"] = Value::Bool(true);
+                }
+                state.push(&self.sink, &self.run_id, &self.engine_id, "launch", payload);
+            }
+            EngineEvent::Served { model, effort } => {
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "served",
+                    selection_payload(model, effort),
+                );
+            }
+            EngineEvent::McpServers { servers, tools } => {
+                // Not a chat event: the MCP settings page reads this snapshot
+                // (workspace-scoped, timestamped) instead of the stream.
+                observer().mcp_servers(
+                    &self.run_id,
+                    state.native_session_id.as_deref(),
+                    servers,
+                    tools,
+                );
+            }
+            EngineEvent::SlashCommands(commands) => {
+                // Not a chat event: the `/` picker's catalog merges this
+                // workspace-scoped snapshot on its next fetch.
+                observer().slash_commands(&self.run_id, commands);
+            }
+            EngineEvent::BackgroundTasks { pending } => {
+                state.pending_background_tasks = pending;
+            }
+            EngineEvent::Done { session_id, usage } => {
+                let gen_ms = state.take_gen_ms();
+                if let Some(id) = session_id {
+                    self.adopt_session_id(state, &id, false);
+                }
+                let park_prefs = if state.pending_background_tasks > 0 {
+                    self.followup.clone()
+                } else {
+                    None
+                };
+                if let Some(prefs) = park_prefs {
+                    // A background task is still running: the CLI opens a
+                    // follow-up turn by itself when it finishes. Settle the
+                    // visible turn now so the UI is usable, but keep stdin and
+                    // the reader alive (saw_done stays false) so that turn is
+                    // still received; `turn_resumed` reopens the run for it.
+                    state.awaiting_followup = true;
+                    if let Some(id) = state.native_session_id.as_deref() {
+                        self.registry
+                            .set_awaiting_followup(id, &self.run_id, prefs);
+                    }
+                } else {
+                    state.saw_done = true;
+                    state.awaiting_followup = false;
+                    self.registry.clear_awaiting_followup(&self.run_id);
+                    observer().run_ended(&self.run_id);
+                    // The turn is over: EOF the interactive stdin so the CLI
+                    // exits instead of waiting for a next message forever.
+                    if !keep_stdin {
+                        self.registry.close_stdin(&self.run_id);
+                    }
+                }
+                state.push_with_gen_ms(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "done",
+                    serde_json::json!({ "usage": usage }),
+                    gen_ms,
+                );
+            }
+        }
+    }
+}
+/// Abort-safe registry cleanup for virtual (host-stream) runs, which own no
+/// the host's `RunContext`: their settle code sits at the end of the transport task,
+/// so an abort (`kill`'s force-abort, shutdown) or a panic inside the turn
+/// would strand their keys and pin a concurrency slot until app exit. Held
+/// by the task for its whole life; idempotent on a healthy settle.
+pub struct VirtualRunGuard {
+    pub registry: Arc<ProcessRegistry>,
+    pub run_id: String,
+    pub virtual_pid: u32,
+}
+
+impl VirtualRunGuard {
+    pub fn new(registry: Arc<ProcessRegistry>, run_id: String, virtual_pid: u32) -> Self {
+        Self {
+            registry,
+            run_id,
+            virtual_pid,
+        }
+    }
+}
+
+impl Drop for VirtualRunGuard {
+    fn drop(&mut self) {
+        crate::activity::end(&self.run_id);
+        self.registry
+            .remove_run_if_pid(&self.run_id, self.virtual_pid);
+    }
+}
+
+/// `{model?, effort?}` for the launch/served selection events. Absent sides
+/// are omitted, not nulled: a sparse report must never read as an
+/// authoritative empty one.
+pub fn selection_payload(model: Option<String>, effort: Option<String>) -> Value {
+    let mut out = serde_json::Map::new();
+    if let Some(model) = model.filter(|m| !m.trim().is_empty()) {
+        out.insert("model".to_string(), Value::String(model));
+    }
+    if let Some(effort) = effort.filter(|e| !e.trim().is_empty()) {
+        out.insert("effort".to_string(), Value::String(effort));
+    }
+    Value::Object(out)
+}

@@ -1514,7 +1514,7 @@ mod tests {
             registry: Arc::clone(&registry),
             engine_id: "opencode".to_string(),
             run_id: "oc-test-run".to_string(),
-            db: None,
+            plans: None,
             followup: None,
         };
         // The virtual registry entry the host path creates at send time.
@@ -1789,7 +1789,7 @@ mod tests {
             registry: Arc::default(),
             engine_id: "opencode".into(),
             run_id: "test".into(),
-            db: None,
+            plans: None,
             followup: None,
         };
         let form = json!({"type":"form.created","data":{"form":{

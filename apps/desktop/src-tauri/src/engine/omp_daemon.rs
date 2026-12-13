@@ -3443,7 +3443,7 @@ rl.on("close", () => {
         req.effort = None;
         let core = TurnCore {
             sink, registry: registry.clone(), engine_id: "omp".into(), run_id: run.into(),
-            db: None, followup: None,
+            plans: None, followup: None,
         };
         let task = tokio::spawn(run_daemon_turn(core, req, spec, daemon.clone(), killed, 1));
         let entry = registry.get(run).unwrap();
@@ -3522,7 +3522,7 @@ rl.on("close", () => {
             registry: Arc::new(crate::engine::ProcessRegistry::default()),
             engine_id: "omp".into(),
             run_id: "run-refused".into(),
-            db: None,
+            plans: None,
             followup: None,
         };
         let mut req = super::tests::sample_req();
