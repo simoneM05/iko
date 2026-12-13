@@ -10,7 +10,9 @@ pub mod computer_use;
 pub mod config;
 pub mod creator_skill;
 pub mod cu_overlay;
-pub mod db;
+pub use thock_db as db;
+#[cfg(test)]
+mod db_cross_tests;
 pub mod dsh_host;
 pub mod engine;
 pub use thock_core::event_sink;

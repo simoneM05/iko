@@ -68,6 +68,23 @@ pub fn workspace_vcs_metadata(path: &Path) -> Option<WorkspaceVcsMetadata> {
     Some(WorkspaceVcsMetadata { git_branch, git_head, dirty })
 }
 
+/// Workspace registrato nel db più i dati del repository (ramo, HEAD, dirty)
+/// quando la cartella è un repository git.
+pub fn workspace_metadata(
+    db: &crate::db::Db,
+    path: &str,
+) -> Result<Option<crate::db::WorkspaceMetadata>, String> {
+    let mut metadata = db.workspace_metadata(path)?;
+    if let Some(metadata) = metadata.as_mut() {
+        if let Some(vcs) = workspace_vcs_metadata(Path::new(&metadata.path)) {
+            metadata.git_branch = vcs.git_branch;
+            metadata.git_head = vcs.git_head;
+            metadata.dirty = Some(vcs.dirty);
+        }
+    }
+    Ok(metadata)
+}
+
 /// Open `path` only when that directory is itself a worktree root. Standard
 /// worktrees have a `.git` directory; linked worktrees carry a `.git` file.
 /// The cheap `.git` existence guard avoids `Repository::discover` walking up

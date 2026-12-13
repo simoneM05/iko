@@ -12,7 +12,10 @@ dirs = "6"
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
 tauri = { version = "2", features = ["protocol-asset", "unstable", "macos-private-api"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"
 thock-core = { path = "crates/thock-core" }
+thock-db = { path = "crates/thock-db" }
 
 [profile.release]
 # Unwind (not abort): a panicking thread must still run destructors so engine

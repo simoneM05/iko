@@ -5,8 +5,6 @@
  "agents -> engine-host | apps/desktop/src-tauri/src/memory/review.rs | engine::resolve_claude_channel_model": 1,
  "core -> db | apps/desktop/src-tauri/src/engine/wsl_transport.rs | db::Db": 2,
  "core -> settings | apps/desktop/src-tauri/src/proxy.rs | settings::AppSettings": 1,
- "db -> git | apps/desktop/src-tauri/src/db.rs | git::workspace_vcs_metadata": 1,
- "db -> remote | apps/desktop/src-tauri/src/db.rs | web::WebDevice": 4,
  "engine-api -> db | apps/desktop/src-tauri/src/engine/plan_review.rs | db::Db": 1,
  "engine-api -> files | apps/desktop/src-tauri/src/engine/images.rs | files::canonicalize_lenient": 3,
  "engine-api -> history | apps/desktop/src-tauri/src/engine/images.rs | history::images::is_ref": 2,

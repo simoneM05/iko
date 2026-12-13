@@ -1,0 +1,19 @@
+[package]
+name = "thock-db"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: database SQLite dell'app (livello 1, usa solo thock-core)"
+
+[dependencies]
+thock-core = { workspace = true }
+rusqlite = { workspace = true }
+sha2 = { workspace = true }
+parking_lot = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }

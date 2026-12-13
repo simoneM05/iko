@@ -109,19 +109,7 @@ pub struct WebAccessInfo {
     pub available_ips: Vec<LanIpEntry>,
 }
 
-/// A browser that reached the bridge. Rows are created by the request itself;
-/// `approved_at` is what lets it through, and only the desktop can set it.
-#[derive(serde::Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct WebDevice {
-    pub id: String,
-    pub user_agent: String,
-    pub created_at: i64,
-    pub last_seen_at: i64,
-    pub approved_at: Option<i64>,
-    /// Name the user gave this device; empty falls back to the user agent.
-    pub name: Option<String>,
-}
+pub use crate::db::WebDevice;
 
 /// A relayed socket is the only thing that means "someone is driving this
 /// machine from outside": LAN browsers and the desktop's own UI are local, and
