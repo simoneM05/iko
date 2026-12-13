@@ -1,23 +1,6 @@
 [
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/chat/ChatCenterPane.tsx",
-    "to": "apps/desktop/src/features/update/ReleaseNotesPane.tsx",
-    "unresolvedTo": "@/features/update/ReleaseNotesPane",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-chat"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/chat/ChatPage.tsx",
     "to": "apps/desktop/src/components/application/app-status-bar/app-status-bar.tsx",
     "unresolvedTo": "@/components/application/app-status-bar/app-status-bar",
@@ -35,60 +18,9 @@
   },
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/chat/components/use-engine-models.ts",
-    "to": "apps/desktop/src/features/settings/providers.ts",
-    "unresolvedTo": "@/features/settings/providers",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-chat"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/chat/store/engine-events.ts",
     "to": "apps/desktop/src/lib/notifications.ts",
     "unresolvedTo": "@/lib/notifications",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-chat"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/chat/store/preferences.ts",
-    "to": "apps/desktop/src/features/settings/providers.ts",
-    "unresolvedTo": "@/features/settings/providers",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-chat"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/chat/store/sessions.ts",
-    "to": "apps/desktop/src/features/settings/providers.ts",
-    "unresolvedTo": "@/features/settings/providers",
     "dependencyTypes": [
       "aliased",
       "aliased-tsconfig",

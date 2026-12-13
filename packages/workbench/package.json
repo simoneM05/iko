@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Banco di lavoro: contesto workspace/sessione esposto ai domini (session.ts, collegato dalla chat), registro delle superfici del centro, scorciatoie (store, azioni, dispatcher, runtime), preferenze di interfaccia (barra del titolo, caratteri, tipografia), pagina note di rilascio, pulsanti della finestra. Livello 3: dipende da @thock/ipc, @thock/ui (e @thock/themes).",
+  "description": "Banco di lavoro: contesto workspace/sessione esposto ai domini (session.ts, collegato dalla chat), registro delle superfici del centro, scorciatoie (store, azioni, dispatcher, runtime), preferenze di interfaccia (barra del titolo, caratteri, tipografia), pagina e pannello delle note di rilascio, catalogo dei provider dei motori (providers.ts), pulsanti della finestra. Livello 3: dipende da @thock/ipc, @thock/ui (e @thock/themes).",
   "exports": {
     "./components/application/window-controls": "./src/components/application/window-controls.tsx",
     "./features/chat/center-surfaces": "./src/features/chat/center-surfaces.ts",
@@ -17,13 +17,18 @@
     "./features/shortcuts/store": "./src/features/shortcuts/store.ts",
     "./features/update/notes-tab": "./src/features/update/notes-tab.ts",
     "./session": "./src/session.ts",
-    "./workspace-terminals": "./src/workspace-terminals.ts"
+    "./workspace-terminals": "./src/workspace-terminals.ts",
+    "./features/settings/providers": "./src/features/settings/providers.ts",
+    "./features/update/ReleaseNotesPane": "./src/features/update/ReleaseNotesPane.tsx"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.0",
     "@thock/ipc": "workspace:*",
     "@thock/ui": "workspace:*",
     "react": "^18.3.1",
+    "react-i18next": "^15",
+    "react-markdown": "^9",
+    "remark-gfm": "^4",
     "zustand": "^5"
   }
 }

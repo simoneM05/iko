@@ -28,7 +28,8 @@ const PACKAGES = [
   [`^${A}lib/i18n\\.ts$`, "i18n"],
   [`^${A}hooks/(use-tauri-event|use-remote-control|use-copied|use-throttled|throttled-text)\\.ts$`, "ipc"],
   [`^${A}features/chat/center-surfaces\\.ts$`, "workbench"],
-  [`^${A}features/update/notes-tab\\.ts$`, "workbench"],
+  [`^${A}features/update/(notes-tab\\.ts|ReleaseNotesPane\\.tsx)$`, "workbench"],
+  [`^${A}features/settings/providers\\.ts$`, "workbench"],
   [`^${A}features/settings/(titlebar|font|interface-typography)\\.ts$`, "workbench"],
   [`^${A}features/shortcuts/(runtime|store|shortcuts|actions)\\.ts$`, "workbench"],
   // pulsanti della finestra: usano @tauri-apps/api, quindi non sono primitive di ui

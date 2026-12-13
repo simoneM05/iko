@@ -33,7 +33,7 @@ vi.mock("@thock/ipc/events", () => ({
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@thock/git/features/git/DiffView", () => ({ DiffView: () => null }));
-vi.mock("@/features/update/ReleaseNotesPane", () => ({ ReleaseNotesPane: () => null }));
+vi.mock("@thock/workbench/features/update/ReleaseNotesPane", () => ({ ReleaseNotesPane: () => null }));
 vi.mock("@thock/mcp/features/mcp/McpCommandPanel", () => ({ McpCommandPanel: () => null }));
 vi.mock("@/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
 vi.mock("@/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
