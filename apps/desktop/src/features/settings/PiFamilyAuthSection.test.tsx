@@ -15,7 +15,7 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("./piFamilyLogin", () => ({
+vi.mock("@thock/settings/features/settings/piFamilyLogin", () => ({
   launchPiFamilyLogin: vi.fn(),
   launchPiFamilyLogout: vi.fn(),
   waitForPiFamilyLogout: vi.fn(),

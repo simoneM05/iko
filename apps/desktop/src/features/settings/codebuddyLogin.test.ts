@@ -25,7 +25,7 @@ vi.mock("@thock/chat/features/chat/store", () => ({
 vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: { getState: () => ({ closeTab: mocks.closeTab }) },
 }));
-vi.mock("./terminalLogin", () => ({
+vi.mock("@thock/settings/features/settings/terminalLogin", () => ({
   openDedicatedTerminalTab: mocks.openDedicatedTerminalTab,
   runCliLogin: mocks.runCliLogin,
   shellQuote: (value: string) => value,

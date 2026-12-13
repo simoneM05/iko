@@ -9,7 +9,7 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 // The auth section owns its own ipc state; CliConfigBody only places it.
-vi.mock("./PiFamilyAuthSection", () => ({
+vi.mock("@thock/settings/features/settings/PiFamilyAuthSection", () => ({
   PiFamilyAuthSection: () => <div data-testid="pi-auth-section" />,
 }));
 

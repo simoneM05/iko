@@ -127,6 +127,9 @@ importers:
       '@thock/pet':
         specifier: workspace:*
         version: link:../../packages/pet
+      '@thock/settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@thock/terminal':
         specifier: workspace:*
         version: link:../../packages/terminal
@@ -560,6 +563,69 @@ importers:
       react-i18next:
         specifier: ^15
         version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+
+  packages/settings:
+    dependencies:
+      '@lobehub/icons-static-svg':
+        specifier: ^1.95.0
+        version: 1.95.0
+      '@tauri-apps/api':
+        specifier: ^2.12.0
+        version: 2.12.4
+      '@thock/agents':
+        specifier: workspace:*
+        version: link:../agents
+      '@thock/chat':
+        specifier: workspace:*
+        version: link:../chat
+      '@thock/files':
+        specifier: workspace:*
+        version: link:../files
+      '@thock/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@thock/ipc':
+        specifier: workspace:*
+        version: link:../ipc
+      '@thock/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@thock/pet':
+        specifier: workspace:*
+        version: link:../pet
+      '@thock/terminal':
+        specifier: workspace:*
+        version: link:../terminal
+      '@thock/themes':
+        specifier: workspace:*
+        version: link:../themes
+      '@thock/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@thock/workbench':
+        specifier: workspace:*
+        version: link:../workbench
+      i18next:
+        specifier: ^24
+        version: 24.2.3(typescript@5.9.3)
+      lucide-react:
+        specifier: ^0.562.0
+        version: 0.562.0(react@18.3.1)
+      qrcode.react:
+        specifier: ^4.2.0
+        version: 4.2.0(react@18.3.1)
+      react:
+        specifier: ^18.3.1
+        version: 18.3.1
+      react-i18next:
+        specifier: ^15
+        version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
+      react-router-dom:
+        specifier: ^7
+        version: 7.18.3(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      zustand:
+        specifier: ^5
+        version: 5.0.15(@types/react@18.3.31)(react@18.3.1)(use-sync-external-store@1.6.0(react@18.3.1))
 
   packages/terminal:
     dependencies:

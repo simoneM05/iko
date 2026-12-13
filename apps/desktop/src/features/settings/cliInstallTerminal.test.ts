@@ -22,7 +22,7 @@ vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   hasTerminalSession: mocks.hasTerminalSession,
   ensureTerminalOutputListener: mocks.ensureTerminalOutputListener,
 }));
-vi.mock("./terminalLogin", () => ({
+vi.mock("@thock/settings/features/settings/terminalLogin", () => ({
   ENTER: "\r",
   openDedicatedTerminalTab: mocks.openDedicatedTerminalTab,
   waitForSession: mocks.waitForSession,

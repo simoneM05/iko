@@ -53,6 +53,7 @@
     "@thock/ipc": "workspace:*",
     "@thock/mcp": "workspace:*",
     "@thock/pet": "workspace:*",
+    "@thock/settings": "workspace:*",
     "@thock/terminal": "workspace:*",
     "@thock/themes": "workspace:*",
     "@thock/ui": "workspace:*",

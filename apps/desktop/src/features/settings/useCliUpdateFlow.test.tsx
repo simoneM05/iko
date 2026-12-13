@@ -13,7 +13,7 @@ vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 vi.mock("@thock/ipc/events", () => ({
   listenCliUpdateProgress: mocks.listenCliUpdateProgress,
 }));
-vi.mock("./cliInstallTerminal", () => ({
+vi.mock("@thock/settings/features/settings/cliInstallTerminal", () => ({
   launchCliInstallInTerminal: terminalMocks.launchCliInstallInTerminal,
 }));
 // The launched installer keeps its tab open for the whole test.

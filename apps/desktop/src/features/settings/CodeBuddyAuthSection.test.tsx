@@ -22,7 +22,7 @@ vi.mock("@thock/ipc", () => ({
     },
   ),
 }));
-vi.mock("./codebuddyLogin", () => ({
+vi.mock("@thock/settings/features/settings/codebuddyLogin", () => ({
   launchCodeBuddyLogin: mocks.launchCodeBuddyLogin,
 }));
 vi.mock("react-router-dom", () => ({
