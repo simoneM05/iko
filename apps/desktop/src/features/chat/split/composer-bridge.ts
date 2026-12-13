@@ -2,6 +2,8 @@ import type { RefObject } from "react";
 import type { ComposerInputHandle } from "@/components/application/ai-chat/ai-chat-composer";
 import { useSplitStore } from "./store";
 import { SOLO_PANE_ID } from "./tree";
+import { bindComposerFocus } from "@thock/workbench/session";
+import { focusComposerWhenVisible } from "../focus-composer";
 
 /**
  * 每栏 composer 句柄的登记表。
@@ -48,3 +50,7 @@ export const composerBridgeRef: RefObject<ComposerInputHandle | null> = {
 export function useComposerBridge(): RefObject<ComposerInputHandle | null> {
   return composerBridgeRef;
 }
+
+// I domini sotto la chat (es. l'editor dei file) portano il fuoco sul
+// compositore tramite @thock/workbench.
+bindComposerFocus(() => focusComposerWhenVisible(composerBridgeRef));

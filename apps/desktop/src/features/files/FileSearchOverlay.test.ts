@@ -4,7 +4,7 @@ import {
   searchEntries,
   workspaceRelativePrefix,
 } from "./file-search";
-import type { MentionEntry } from "@/components/application/ai-chat/mention-files";
+import type { MentionEntry } from "@/features/files/mention-files";
 
 /**
  * The folder scope is the one place this overlay can silently search the

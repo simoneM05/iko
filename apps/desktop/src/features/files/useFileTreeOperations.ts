@@ -7,7 +7,7 @@ import { joinPath, parentPath, useFilesStore, type TreeClipboard } from "./store
 import { choosePasteSource, type PasteSource } from "./paste-source";
 import type { FileTreeMenuState } from "./FileTreeContextMenu";
 import type { VisibleNode } from "./FileTreeRow";
-import { useChatStore } from "@/features/chat/store";
+import { workbenchSession } from "@thock/workbench/session";
 
 interface PromptState {
   kind: "newFile" | "newFolder" | "rename";
@@ -293,7 +293,7 @@ export function useFileTreeOperations(): FileTreeOperations {
 
   const sendPath = useCallback(() => {
     if (!menu) return;
-    useChatStore.getState().requestMention(menu.path);
+    workbenchSession().requestMention(menu.path);
   }, [menu]);
 
   const openInBrowser = useCallback(() => {

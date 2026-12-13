@@ -20,7 +20,6 @@ import {
 import { ModalShell } from "@/components/dialogs";
 import { LocalOnlyNotice } from "@/components/application/settings/local-only-notice";
 import { isWeb } from "@/lib/transport";
-import { useChatStore } from "@/features/chat/store";
 import { McpDetailDialog } from "./McpDetailDialog";
 import { McpConfigList, McpSourceHint, RuntimeBlock } from "./McpSection";
 import {
@@ -33,6 +32,7 @@ import { configErrorText, engineLabel, openMcpSettings } from "./labels";
 import { useMcpPanel } from "./panel";
 import type { McpConfigEntry, McpEngineInventory, McpLaunchMode } from "./types";
 import { useMcpInventory } from "./useMcpInventory";
+import { useWorkbenchSession } from "@thock/workbench/session";
 
 export function McpCommandPanel() {
   const open = useMcpPanel((state) => state.open);
@@ -358,8 +358,8 @@ function PanelContent({
 function PanelBody() {
   const { t } = useTranslation();
   const closePanel = useMcpPanel((state) => state.closePanel);
-  const engineId = useChatStore((state) => state.active?.engine ?? null);
-  const workspacePath = useChatStore((state) => state.active?.workspacePath ?? null);
+  const engineId = useWorkbenchSession((state) => state.active?.engine ?? null);
+  const workspacePath = useWorkbenchSession((state) => state.active?.workspacePath ?? null);
   const store = useMcpInventory(workspacePath);
   const engine = store.inventory?.engines.find((item) => item.id === engineId) ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);

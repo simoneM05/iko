@@ -1,5 +1,5 @@
 import type { IBufferRange, ILink, ILinkProvider, Terminal } from "@xterm/xterm";
-import { isPathUnder, pathExistsOnDisk } from "@/features/chat/file-link-resolution";
+import { isPathUnder, pathExistsOnDisk } from "@/features/files/file-link-resolution";
 import { isMacPlatform } from "@/features/shortcuts/shortcuts";
 
 /**

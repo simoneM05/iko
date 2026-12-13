@@ -6,10 +6,10 @@ import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
 import { ModalShell } from "@/components/dialogs";
 import { Button } from "@/components/base/buttons/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { sessionKey, useChatStore } from "@/features/chat/store";
 import { useTerminalStore } from "@/features/terminal/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@/lib/ipc";
 import { useWorktreeStore } from "./store";
+import { sessionKey, useWorkbenchSession, workbenchSession } from "@thock/workbench/session";
 
 /** 预检结果：null = 还在加载。 */
 interface Preflight {
@@ -241,11 +241,11 @@ export function DeleteWorktreeDialog({
   const meta = worktreeMetaOf(workspace);
   const branch = meta?.branch ?? null;
   const baseRef = meta?.baseRef ?? "main";
-  const parent = useChatStore((s) => s.workspaces.find((w) => w.id === workspace.parentId));
+  const parent = useWorkbenchSession((s) => s.workspaces.find((w) => w.id === workspace.parentId));
   const repoPath = parent?.path;
 
   // 进行中保护：该 worktree 有流式会话或活着的终端页签时额外提示。
-  const hasStreaming = useChatStore((s) =>
+  const hasStreaming = useWorkbenchSession((s) =>
     s.openTabs.some(
       (tab) =>
         tab.workspacePath === workspace.path &&
@@ -271,16 +271,13 @@ export function DeleteWorktreeDialog({
     setSubmitError(null);
     if (!repoPath) {
       // 父行已从侧栏消失：无法定位主仓库，退化为仅移除登记（目录/分支不动）。
-      void import("@/features/chat/store").then(({ useChatStore }) => {
-        void useChatStore
-          .getState()
-          .removeWorkspace(workspace.id)
-          .then(onClose)
-          .catch((error: unknown) => {
-            setSubmitting(false);
-            setSubmitError(String(error));
-          });
-      });
+      void workbenchSession()
+        .removeWorkspace(workspace.id)
+        .then(onClose)
+        .catch((error: unknown) => {
+          setSubmitting(false);
+          setSubmitError(String(error));
+        });
       return;
     }
     useWorktreeStore.getState().remove({

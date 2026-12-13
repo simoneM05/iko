@@ -4,7 +4,7 @@ import Copy from "lucide-react/dist/esm/icons/copy";
 import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
 import { ContextMenu, type ContextMenuEntry } from "@/components/context-menu";
 import { copyText } from "@/lib/clipboard";
-import { isPathUnder, pathExistsOnDisk } from "@/features/chat/file-link-resolution";
+import { isPathUnder, pathExistsOnDisk } from "@/features/files/file-link-resolution";
 import { resolveFilePath } from "@/lib/fileLinks";
 import { ipc } from "@/lib/ipc";
 

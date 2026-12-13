@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { ipc, type BranchInfo, type GitStatus } from "@/lib/ipc";
 import { errorText } from "@/lib/errors";
+import { registerCenterSurface } from "@/features/chat/center-surfaces";
 
 const TTL_MS = 30_000;
 
@@ -194,3 +195,6 @@ export const useGitStore = create<GitStore>((set, get) => {
     },
   };
 });
+
+// Il diff è una superficie del centro: dismissCenterSurfaces (workbench) lo chiude.
+registerCenterSurface("git-diff", () => useGitStore.getState().closeDiff());

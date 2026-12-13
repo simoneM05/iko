@@ -29,7 +29,6 @@ import { Chip } from "@/components/base/chips/chip";
 import { EngineIcon } from "@/components/foundations/icons/engine-icon";
 import { ActionFeedbackIcon, useActionFeedback, type ActionFeedback } from "@/components/base/action-feedback";
 import { LocalOnlyNotice } from "@/components/application/settings/local-only-notice";
-import { useChatStore } from "@/features/chat/store";
 import { isWeb } from "@/lib/transport";
 import { cx } from "@/utils/cx";
 import { McpDetailDialog } from "./McpDetailDialog";
@@ -60,6 +59,7 @@ import type {
   McpSourceInfo,
 } from "./types";
 import { useMcpInventory } from "./useMcpInventory";
+import { useWorkbenchSession } from "@thock/workbench/session";
 
 type KindFilter = "all" | "config" | "runtime";
 
@@ -676,7 +676,7 @@ function CreateMenu({
 
 export function McpSection() {
   const { t } = useTranslation();
-  const activeWorkspace = useChatStore((state) => state.active?.workspacePath ?? null);
+  const activeWorkspace = useWorkbenchSession((state) => state.active?.workspacePath ?? null);
   const store = useMcpInventory(activeWorkspace);
   const canManage = store.inventoryWorkspace === activeWorkspace;
   const [engineId, setEngineId] = useState<McpEngineId>(

@@ -6,7 +6,7 @@
 import {
   MENTION_MENU_LIMIT,
   type MentionEntry,
-} from "@/components/application/ai-chat/mention-files";
+} from "@/features/files/mention-files";
 
 /**
  * Workspace-relative prefix of `absolute` inside `root`: `""` when `absolute`

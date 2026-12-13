@@ -23,6 +23,7 @@ import { createPreferenceActions } from "./store/preferences";
 import { createComposerActions } from "./store/composer";
 import { NO_ATTACHMENT_MOVES, NO_COMPOSER_ATTACHMENTS } from "./store/attachments";
 import type { ChatStore } from "./store/types";
+import { bindActionErrorReporter, bindWorkbenchSession } from "@thock/workbench/session";
 
 // Facade re-exports: callers keep importing everything from "../store".
 export { parseDraftSessionKey, sessionKey } from "./store/persistence";
@@ -215,6 +216,11 @@ export const useChatStore = create<ChatStore>((set, get, api) => {
     ...messagingActions,
   };
 });
+
+// I domini sotto la chat (files, git, mcp…) leggono il contesto
+// workspace/sessione da @thock/workbench, non da qui.
+bindWorkbenchSession(useChatStore);
+bindActionErrorReporter((message) => useChatStore.setState({ actionError: message }));
 
 // Dev-only handle for poking the store from the webview console; stripped
 // from production builds by the env guard.

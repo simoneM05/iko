@@ -22,15 +22,8 @@ export interface ActiveSession {
   provider?: string;
 }
 
-export function sessionKey(
-  engine: string,
-  sessionId: string | null,
-  workspacePath: string,
-) {
-  return sessionId
-    ? `${engine}/${sessionId}`
-    : `new:${engine}:${workspacePath}`;
-}
+// La chiave delle schede è condivisa con i domini sotto la chat.
+export { sessionKey } from "@thock/workbench/session";
 
 /** 还没有任何标签页时的草稿归属（`sessionKey` 在 `active === null` 时返回的
  *  空串）。输入框此时仍可输入，字就落在这个键上——它属于用户接下来的第一个

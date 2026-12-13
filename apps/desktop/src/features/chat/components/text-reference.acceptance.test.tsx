@@ -14,6 +14,8 @@ import { sessionKey, useChatStore } from "../store";
 import { EMPTY_SESSION } from "../store/stream";
 import { MessageRow } from "./MessageTimeline";
 import { useComposerActions } from "./use-composer-actions";
+// Collega il fuoco del compositore a @thock/workbench (lo fa la chat nell'app).
+import "../split/composer-bridge";
 
 const transport = vi.hoisted(() => ({
   deliver: null as ((events: EngineEventPayload[]) => void) | null,

@@ -10,6 +10,8 @@ import {
 } from "@/lib/ipc";
 import { listen } from "@/lib/transport";
 import { randomBranchSuffix, sanitizeDirName } from "./pr-input";
+import { dismissCenterSurfaces } from "@/features/chat/center-surfaces";
+import { reportActionError, workbenchSession } from "@thock/workbench/session";
 
 /** 进行中的创建阶段（后端 validate/fetch/add/register）之外，前端只关心
  *  「还在跑」；failed/canceled 是终态，行保留到用户关闭。 */
@@ -189,15 +191,14 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
 
     remove: ({ workspaceId, worktreePath, repoPath, branch, deleteBranch, silent, onResult }) => {
       void (async () => {
-        const [{ useChatStore }, { useTerminalStore }, i18n] = await Promise.all([
-          import("@/features/chat/store"),
+        const [{ useTerminalStore }, i18n] = await Promise.all([
           import("@/features/terminal/store"),
           import("@/lib/i18n"),
         ]);
         try {
           const result = await ipc.gitWorktreeRemove(repoPath, worktreePath, branch, deleteBranch);
           useTerminalStore.getState().removeWorkspace(worktreePath);
-          await useChatStore.getState().removeWorkspace(workspaceId);
+          await workbenchSession().removeWorkspace(workspaceId);
           // 非致命尾巴（目录没能删/分支保留原因）告知但不打断。
           const notes: string[] = [];
           if (result.orphanDirectory) notes.push(i18n.default.t("worktree.deleteOrphanNote"));
@@ -206,10 +207,10 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
           } else if (result.branchKeptReason === "unknown" && branch) {
             notes.push(i18n.default.t("worktree.branchKeptUnknown", { branch }));
           }
-          if (notes.length > 0 && !silent) useChatStore.setState({ actionError: notes.join(" ") });
+          if (notes.length > 0 && !silent) reportActionError(notes.join(" "));
           onResult?.({ ok: true, value: result });
         } catch (error) {
-          if (!silent) useChatStore.setState({ actionError: String(error) });
+          if (!silent) reportActionError(String(error));
           onResult?.({ ok: false, error });
         }
       })();
@@ -263,8 +264,8 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
         // 注册已在后端落库：重读工作区让侧栏出现子行；按需在该 worktree
         // 里开新会话（先清场再激活，对齐 center-surfaces 契约）。动态引入
         // 避免与 chat store 的模块环。
-        void import("@/features/chat/store").then((chat) => {
-          const store = chat.useChatStore.getState();
+        {
+          const store = workbenchSession();
           // 父工作区已归档时侧栏会把子行降级成顶层行（插件自动建的也会）；
           // 在它下面建出新 worktree 视为恢复使用，取消父的归档让子行挂回原处。
           if (store.archivedWorkspaces.includes(target.parentWorkspaceId)) {
@@ -272,13 +273,9 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
           }
           void store.refreshWorkspaces().then(() => {
             if (!target.openSessionAfter) return;
-            void import("@/features/chat/center-surfaces").then((surfaces) => {
-              chat.useChatStore
-                .getState()
-                .startNewChat(target.args.worktreePath, undefined, surfaces.dismissCenterSurfaces);
-            });
+            workbenchSession().startNewChat(target.args.worktreePath, undefined, dismissCenterSurfaces);
           });
-        });
+        }
         return;
       }
       set((s) => ({

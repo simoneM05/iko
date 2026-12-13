@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { useFilesStore } from "./store";
 import { TreeRow, type VisibleNode } from "./FileTreeRow";
-import { useChatStore } from "@/features/chat/store";
+import { workbenchSession } from "@thock/workbench/session";
 
 interface FileTreeBodyProps {
   virtualizer: Virtualizer<HTMLDivElement, Element>;
@@ -29,7 +29,7 @@ export function FileTreeBody({ virtualizer, visible, onContextMenu }: FileTreeBo
   // Hover "+" on a row: insert an @path mention into the active chat's
   // composer (renders there as an inline chip). Files and folders alike.
   const handleMention = useCallback(
-    (path: string) => useChatStore.getState().requestMention(path),
+    (path: string) => workbenchSession().requestMention(path),
     [],
   );
 

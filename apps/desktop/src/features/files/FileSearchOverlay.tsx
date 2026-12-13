@@ -10,7 +10,7 @@ import {
 import {
   useMentionIndexStore,
   type MentionEntry,
-} from "@/components/application/ai-chat/mention-files";
+} from "@/features/files/mention-files";
 import { getFileTreeIconSvg } from "./fileIcons";
 import { searchEntries } from "./file-search";
 import { joinPath, useFilesStore } from "./store";

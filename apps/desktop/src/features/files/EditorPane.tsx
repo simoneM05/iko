@@ -25,10 +25,7 @@ import {
   createEditorSearchExtensions,
   type EditorSearchKeymapActions,
 } from "./editor-search";
-import { sessionKey, useChatStore } from "@/features/chat/store";
 import { dismissCenterSurfaces } from "@/features/chat/center-surfaces";
-import { focusComposerWhenVisible } from "@/features/chat/focus-composer";
-import { composerBridgeRef } from "@/features/chat/split/composer-bridge";
 import { workspaceRelativePrefix } from "./file-search";
 import { formatTextReference, isTextReferencePath } from "./text-reference";
 import { FileEditorHeader } from "./FileEditorHeader";
@@ -45,6 +42,7 @@ import { registerShortcutHandler } from "@/features/shortcuts/runtime";
 import { EditorView, lineNumbers, type ViewUpdate } from "@codemirror/view";
 import { FONT_CHANGE_EVENT } from "@/features/settings/font";
 import { TYPOGRAPHY_CHANGE_EVENT } from "@/features/settings/interface-typography";
+import { sessionKey, useWorkbenchSession, workbenchSession, focusWorkbenchComposer } from "@thock/workbench/session";
 
 const CM_BASIC_SETUP = { foldGutter: false, highlightActiveLine: true };
 const CM_LINE_SELECTION = lineNumbers({
@@ -252,7 +250,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
       setHasSelection(!update.state.selection.main.empty);
     }
   }, []);
-  const activeWorkspace = useChatStore((s) => s.active?.workspacePath);
+  const activeWorkspace = useWorkbenchSession((s) => s.active?.workspacePath);
   const referencePath = activeWorkspace ? workspaceRelativePrefix(activeWorkspace, path) : null;
   // Transcripts and names the reference syntax cannot carry get no entry;
   // other unmet preconditions stay visible with the reason (ui-ux-spec §3).
@@ -283,7 +281,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   }, [editorView, isActiveTab, lineLocation, onViewModeChange, viewMode]);
 
   const quoteSelection = () => {
-    const { active, drafts, setDraft } = useChatStore.getState();
+    const { active, drafts, setDraft } = workbenchSession();
     const view = editorRef.current;
     if (!active || !view || entry?.session) return;
     const relativePath = workspaceRelativePrefix(active.workspacePath, path);
@@ -295,7 +293,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
     setDraft(key, previous ? `${previous}\n\n${reference}\n\n` : `${reference}\n\n`);
     // The file tab hides the composer; bring it back so the quote is visible.
     dismissCenterSurfaces();
-    focusComposerWhenVisible(composerBridgeRef);
+    focusWorkbenchComposer();
   };
   const [editorSearchOpen, setEditorSearchOpen] = useState(false);
   const [editorSearchReplace, setEditorSearchReplace] = useState(false);

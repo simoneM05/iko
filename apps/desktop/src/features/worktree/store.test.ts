@@ -19,19 +19,18 @@ const refreshWorkspacesMock = vi.fn();
 const startNewChatMock = vi.fn();
 const setWorkspaceArchivedMock = vi.fn();
 let archivedWorkspaces: string[] = [];
-vi.mock("@/features/chat/store", () => ({
-  useChatStore: {
-    getState: () => ({
-      refreshWorkspaces: refreshWorkspacesMock,
-      startNewChat: startNewChatMock,
-      setWorkspaceArchived: setWorkspaceArchivedMock,
-      archivedWorkspaces,
-    }),
-  },
+vi.mock("@thock/workbench/session", () => ({
+  reportActionError: vi.fn(),
+  workbenchSession: () => ({
+    refreshWorkspaces: refreshWorkspacesMock,
+    startNewChat: startNewChatMock,
+    setWorkspaceArchived: setWorkspaceArchivedMock,
+    archivedWorkspaces,
+  }),
 }));
 
-const dismissCenterSurfacesMock = vi.fn();
-vi.mock("@/features/chat/center-surfaces", () => ({
+const { dismissCenterSurfacesMock } = vi.hoisted(() => ({ dismissCenterSurfacesMock: vi.fn() }));
+vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: dismissCenterSurfacesMock,
 }));
 

@@ -1,8 +1,6 @@
 import type { FileLineRange } from "./text-reference";
 import { create } from "zustand";
-import { useGitStore } from "@/features/git/store";
-import { useChatStore } from "@/features/chat/store";
-import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
+import { dismissCenterSurfaces, registerCenterSurface } from "@/features/chat/center-surfaces";
 import {
   ipc,
   type DirEntry,
@@ -17,6 +15,7 @@ import i18n from "@/lib/i18n";
 import { readStoredJson, writeStored } from "@/lib/storage";
 import { nextChainDir } from "./tree-chain";
 import { useFileTreePreferencesStore } from "./tree-preferences";
+import { workbenchSession, subscribeWorkbenchSession } from "@thock/workbench/session";
 
 export const FILES_ROOT_KEY = "thock.filesRoot";
 export const fileTreeWorkspaceKey = (root: string) =>
@@ -152,16 +151,16 @@ export interface OpenFileState {
 function refreshLoadedConversation(target: NonNullable<OpenFileState["session"]>) {
   const key = `${target.engine}/${target.sessionId}`;
   const reload = () => {
-    const chat = useChatStore.getState();
+    const chat = workbenchSession();
     if (!chat.bySession[key]) return;
     const meta = chat.sessions.find((s) => s.engine === target.engine && s.sessionId === target.sessionId);
     if (meta) void chat.reloadSession(meta);
   };
-  if (!useChatStore.getState().bySession[key]?.loading) {
+  if (!workbenchSession().bySession[key]?.loading) {
     reload();
     return;
   }
-  const unsubscribe = useChatStore.subscribe((state) => {
+  const unsubscribe = subscribeWorkbenchSession((state) => {
     if (state.bySession[key]?.loading) return;
     unsubscribe();
     reload();
@@ -260,9 +259,10 @@ interface FilesStore {
  *  让位。页签条的选择器（use-chat-tabs）会完整清场，但文件树、
  *  搜索直接调 openFile 时同样得切过去——否则编辑器页签亮了，画面还
  *  停在上一个面。 */
+const FILES_EDITOR_SURFACE = "files-editor";
+
 function dismissNonFileSurfaces() {
-  useGitStore.getState().closeDiff();
-  useReleaseNotesTabStore.getState().deactivate();
+  dismissCenterSurfaces({ except: FILES_EDITOR_SURFACE });
 }
 
 /** Levels a refresh re-reads: the root, every loaded level reachable through
@@ -620,7 +620,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
           throw new Error(i18n.t("files.externalEditorStructured"));
         }
         const chatKey = `${target.engine}/${target.sessionId}`;
-        const chat = useChatStore.getState();
+        const chat = workbenchSession();
         if (chat.streamingByKey[chatKey] || chat.bySession[chatKey]?.streaming) {
           throw new Error(i18n.t("chat.sessionEditRunning"));
         }
@@ -647,7 +647,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
         throw new Error("Session file is not editable; reload it before saving");
       }
       const key = `${target.engine}/${target.sessionId}`;
-      const chat = useChatStore.getState();
+      const chat = workbenchSession();
       if (chat.streamingByKey[key] || chat.bySession[key]?.streaming) {
         throw new Error(i18n.t("chat.sessionEditRunning"));
       }
@@ -868,3 +868,6 @@ useFilesStore.subscribe((state, previous) => {
     expanded: Object.keys(reachableExpanded(state.root, state.expanded)),
   }));
 });
+
+// L'editor dei file è una superficie del centro: dismissCenterSurfaces (workbench) lo chiude.
+registerCenterSurface(FILES_EDITOR_SURFACE, () => useFilesStore.getState().clearActiveFile());
