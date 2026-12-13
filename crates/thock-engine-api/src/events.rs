@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 use serde_json::Value;
-use super::plan_review::PlanReview;
+use crate::plan_review::PlanReview;
 
 #[derive(Debug)]
 pub enum EngineEvent {
@@ -264,7 +264,7 @@ fn todo_status(raw: Option<&str>) -> &'static str {
 }
 /// Drop empty / null payloads so the UI does not render a blank args panel.
 /// JSON-encoded strings (OpenAI-style `function.arguments`) are parsed first.
-pub(crate) fn parse_tool_args_value(value: &Value) -> Option<Value> {
+pub fn parse_tool_args_value(value: &Value) -> Option<Value> {
     match value {
         Value::Null => None,
         Value::Object(map) if map.is_empty() => None,
@@ -292,11 +292,11 @@ fn tool_call_identity(id: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 /// Tool-call start: name plus parsed args (path / todos derived from args).
-pub(crate) fn tool_call_message(name: impl Into<String>, args: Option<&Value>) -> EngineEvent {
+pub fn tool_call_message(name: impl Into<String>, args: Option<&Value>) -> EngineEvent {
     tool_call_message_with_id(name, args, None)
 }
 /// Same as [`tool_call_message`], carrying the engine's id for the call.
-pub(crate) fn tool_call_message_with_id(
+pub fn tool_call_message_with_id(
     name: impl Into<String>,
     args: Option<&Value>,
     tool_call_id: Option<&str>,
@@ -317,7 +317,7 @@ pub(crate) fn tool_call_message_with_id(
 }
 /// Patches the matching in-flight tool row, carrying the engine's id for the
 /// call when it reports one.
-pub(crate) fn tool_call_patch_with_id(
+pub fn tool_call_patch_with_id(
     name: impl Into<String>,
     args: Option<&Value>,
     tool_call_id: Option<&str>,
@@ -401,7 +401,7 @@ fn created_task(result: &Value) -> Option<(String, String)> {
 /// id and the subject, so it lands on the row the args created. Only
 /// TaskCreate's answer counts: TaskGet answers with the same envelope, and
 /// reading it as a creation reset the task it read back to "pending".
-pub(crate) fn parse_todo_result(tool: &str, result: &Value) -> Option<TodosPayload> {
+pub fn parse_todo_result(tool: &str, result: &Value) -> Option<TodosPayload> {
     if let Some(phases) = result
         .get("details")
         .and_then(|d| d.get("phases"))
@@ -476,11 +476,11 @@ fn phases_payload(phases: &[Value]) -> Option<TodosPayload> {
 /// Patches execution result onto the matching in-flight tool row. A todo
 /// tool's result can double as a todo fact — omp answers with the full list,
 /// claude's TaskCreate with the id it assigned (see [`parse_todo_result`]).
-pub(crate) fn tool_result_patch(name: impl Into<String>, result: Option<&Value>) -> EngineEvent {
+pub fn tool_result_patch(name: impl Into<String>, result: Option<&Value>) -> EngineEvent {
     tool_result_patch_with_id(name, result, None)
 }
 /// Same as [`tool_result_patch`], carrying the id of the call it settles.
-pub(crate) fn tool_result_patch_with_id(
+pub fn tool_result_patch_with_id(
     name: impl Into<String>,
     result: Option<&Value>,
     tool_call_id: Option<&str>,
@@ -499,14 +499,14 @@ pub(crate) fn tool_result_patch_with_id(
     }
 }
 /// A call that ended without a timeline result (see [`EngineEvent::ToolSettled`]).
-pub(crate) fn tool_settled(name: impl Into<String>, tool_call_id: Option<&str>) -> EngineEvent {
+pub fn tool_settled(name: impl Into<String>, tool_call_id: Option<&str>) -> EngineEvent {
     EngineEvent::ToolSettled {
         name: name.into(),
         tool_call_id: tool_call_identity(tool_call_id),
     }
 }
 /// Assistant snapshot with no tool metadata.
-pub(crate) fn assistant_message(text: String) -> EngineEvent {
+pub fn assistant_message(text: String) -> EngineEvent {
     EngineEvent::Message {
         role: "assistant".to_string(),
         text,
@@ -522,7 +522,7 @@ pub(crate) fn assistant_message(text: String) -> EngineEvent {
 /// `path`, claude's tools use `file_path`). Returns None for tools whose
 /// args carry no file target (e.g. bash `command`). Glob patterns are kept
 /// as-is; the UI decides whether the string is chip-worthy.
-pub(crate) fn tool_path_arg(args: &Value) -> Option<String> {
+pub fn tool_path_arg(args: &Value) -> Option<String> {
     ["path", "file_path", "filePath"]
         .iter()
         .filter_map(|key| args.get(key).and_then(Value::as_str))
@@ -534,7 +534,7 @@ pub(crate) fn tool_path_arg(args: &Value) -> Option<String> {
 /// TodoWrite (`todos` array, a full snapshot) and the omp harness todo
 /// protocol (`op` + task/list, mostly patches). None when the args carry
 /// no todo data.
-pub(crate) fn parse_todo_args(args: &Value) -> Option<TodosPayload> {
+pub fn parse_todo_args(args: &Value) -> Option<TodosPayload> {
     // Normal tools (e.g. Bash, Edit, Read, Write) carry command or file_path;
     // their description must NEVER be mistaken for a Todo item.
     if args.get("command").is_some()
@@ -733,7 +733,7 @@ pub(crate) fn parse_todo_args(args: &Value) -> Option<TodosPayload> {
 }
 /// A leading '-' would parse as a flag (pi also treats '@' as a file
 /// reference): prefix a space so the prompt stays positional text.
-pub(crate) fn safe_prompt_arg(prompt: &str) -> String {
+pub fn safe_prompt_arg(prompt: &str) -> String {
     if prompt.starts_with('-') || prompt.starts_with('@') {
         format!(" {prompt}")
     } else {
@@ -742,7 +742,7 @@ pub(crate) fn safe_prompt_arg(prompt: &str) -> String {
 }
 /// Push a `SessionId` event from a JSON string field; blank values are ignored.
 /// Engines disagree on the key (`session_id` / `thread_id` / `id`).
-pub(crate) fn push_session_id(value: &Value, key: &str, out: &mut Vec<EngineEvent>) {
+pub fn push_session_id(value: &Value, key: &str, out: &mut Vec<EngineEvent>) {
     if let Some(id) = value.get(key).and_then(Value::as_str) {
         if !id.trim().is_empty() {
             out.push(EngineEvent::SessionId(id.trim().to_string()));

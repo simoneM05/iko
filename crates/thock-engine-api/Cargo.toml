@@ -1,0 +1,14 @@
+[package]
+name = "thock-engine-api"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: API dei motori (eventi, richiesta di invio, trait Engine, tipi della revisione dei piani). Livello 1: usa solo thock-core"
+
+[dependencies]
+thock-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+regex = { workspace = true }

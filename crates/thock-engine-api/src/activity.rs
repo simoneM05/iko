@@ -13,7 +13,7 @@
 //! when the run's reader context goes away ([`end`]). A hard cap evicts the
 //! least recently touched entry, so a leaked run can never grow the map.
 
-use super::events::EngineEvent;
+use crate::events::EngineEvent;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -395,7 +395,7 @@ fn tool_detail(args: &Value) -> Option<String> {
 /// omp / opencode provider messages), so this reads the text rather than a
 /// per-engine field. An HTTP status always wins over keywords: a status means
 /// the request reached the service.
-pub(crate) fn classify_retry(message: &str) -> (Option<u16>, &'static str) {
+pub fn classify_retry(message: &str) -> (Option<u16>, &'static str) {
     static STATUS: LazyLock<Option<regex::Regex>> = LazyLock::new(|| {
         regex::Regex::new(r"(?i)\b(?:http|status(?:\s*code)?)[\s:=(]*([1-5]\d\d)\b").ok()
     });
@@ -501,7 +501,7 @@ fn with_entry(run_id: &str, engine: &str, now: i64, f: impl FnOnce(&mut RunActiv
 
 /// A process run started: record its pid (shown in the panel so the user can
 /// find the CLI in their own process tools).
-pub(crate) fn begin(run_id: &str, engine: &str, pid: u32) {
+pub fn begin(run_id: &str, engine: &str, pid: u32) {
     let now = now_ms();
     with_entry(run_id, engine, now, |entry| {
         entry.pid = Some(pid);
@@ -510,7 +510,7 @@ pub(crate) fn begin(run_id: &str, engine: &str, pid: u32) {
 }
 
 /// The CLI wrote a stdout line (parsed or not).
-pub(crate) fn output(run_id: &str, engine: &str) {
+pub fn output(run_id: &str, engine: &str) {
     let now = now_ms();
     with_entry(run_id, engine, now, |entry| {
         entry.last_output_at_ms = Some(now);
@@ -519,12 +519,12 @@ pub(crate) fn output(run_id: &str, engine: &str) {
 }
 
 /// The reader dispatched an engine event for this run.
-pub(crate) fn observe(run_id: &str, engine: &str, event: &EngineEvent) {
+pub fn observe(run_id: &str, engine: &str, event: &EngineEvent) {
     let now = now_ms();
     with_entry(run_id, engine, now, |entry| entry.apply(event, now));
 }
 
-pub(crate) fn tool_permission_requested(run_id: &str, engine: &str, request_id: &str) {
+pub fn tool_permission_requested(run_id: &str, engine: &str, request_id: &str) {
     let now = now_ms();
     with_entry(run_id, engine, now, |entry| {
         entry.event("question", now);
@@ -535,14 +535,14 @@ pub(crate) fn tool_permission_requested(run_id: &str, engine: &str, request_id: 
 }
 
 /// The run's reader context is gone: nothing will update this entry again.
-pub(crate) fn end(run_id: &str) {
+pub fn end(run_id: &str) {
     if let Ok(mut runs) = RUNS.lock() {
         runs.remove(run_id);
     }
 }
 
 /// Snapshots of the runs among `run_ids` the host still tracks.
-pub(crate) fn snapshot(run_ids: &[String]) -> Vec<RunActivity> {
+pub fn snapshot(run_ids: &[String]) -> Vec<RunActivity> {
     let now = now_ms();
     let Ok(runs) = RUNS.lock() else {
         return Vec::new();
@@ -562,7 +562,7 @@ pub(crate) fn snapshot(run_ids: &[String]) -> Vec<RunActivity> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::events::{tool_call_message_with_id, tool_call_patch_with_id, tool_result_patch_with_id};
+    use crate::events::{tool_call_message_with_id, tool_call_patch_with_id, tool_result_patch_with_id};
     use serde_json::json;
 
     #[test]
@@ -667,7 +667,7 @@ mod tests {
         let mut a = RunActivity::new("r", "claude", 0);
         a.apply(&tool_call_message_with_id("Bash", Some(&json!({"command": "pnpm test"})), Some("t1")), 1);
         a.apply(&tool_call_message_with_id("Bash", Some(&json!({"command": "pnpm build"})), Some("t2")), 2);
-        a.apply(&crate::engine::events::tool_settled("Bash", Some("t1")), 3);
+        a.apply(&crate::events::tool_settled("Bash", Some("t1")), 3);
         assert_eq!(a.tools.len(), 1);
         assert_eq!(a.tools[0].detail.as_deref(), Some("pnpm build"), "only the settled call ends");
         assert_eq!(a.last_event, Some("tool_result"));

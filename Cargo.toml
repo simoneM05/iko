@@ -15,6 +15,7 @@ tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.10"
 libc = "0.2"
+regex = "1"
 which = "7"
 sysinfo = "0.36.1"
 winreg = "0.55"
@@ -40,6 +41,7 @@ windows = { version = "0.61", features = [
 ] }
 thock-core = { path = "crates/thock-core" }
 thock-db = { path = "crates/thock-db" }
+thock-engine-api = { path = "crates/thock-engine-api" }
 thock-settings = { path = "crates/thock-settings" }
 toml = "0.8"
 toml_edit = "0.22"

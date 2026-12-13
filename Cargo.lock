@@ -5369,6 +5369,7 @@ dependencies = [
  "tauri-plugin-opener",
  "thock-core",
  "thock-db",
+ "thock-engine-api",
  "thock-settings",
  "tokio",
  "tokio-tungstenite 0.26.2",
@@ -5411,6 +5412,17 @@ dependencies = [
  "sha2",
  "thock-core",
  "uuid",
+]
+
+[[package]]
+name = "thock-engine-api"
+version = "0.0.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "thock-core",
+ "tokio",
 ]
 
 [[package]]
