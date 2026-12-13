@@ -16,7 +16,8 @@
     "./features/shortcuts/shortcuts": "./src/features/shortcuts/shortcuts.ts",
     "./features/shortcuts/store": "./src/features/shortcuts/store.ts",
     "./features/update/notes-tab": "./src/features/update/notes-tab.ts",
-    "./session": "./src/session.ts"
+    "./session": "./src/session.ts",
+    "./workspace-terminals": "./src/workspace-terminals.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.0",

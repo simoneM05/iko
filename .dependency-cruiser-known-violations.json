@@ -154,40 +154,6 @@
   },
   {
     "type": "dependency",
-    "from": "apps/desktop/src/features/worktree/DeleteWorktreeDialog.tsx",
-    "to": "apps/desktop/src/features/terminal/store.ts",
-    "unresolvedTo": "@/features/terminal/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-git"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "apps/desktop/src/features/worktree/store.ts",
-    "to": "apps/desktop/src/features/terminal/store.ts",
-    "unresolvedTo": "@/features/terminal/store",
-    "dependencyTypes": [
-      "aliased",
-      "aliased-tsconfig",
-      "aliased-tsconfig-paths",
-      "local",
-      "dynamic-import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-git"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/settings/GeneralSection.tsx",
     "to": "apps/desktop/src/lib/notifications.ts",
     "unresolvedTo": "@/lib/notifications",

@@ -3,6 +3,7 @@ import { ipc } from "@/lib/ipc";
 import { readStoredNumber, writeStored } from "@/lib/storage";
 import { newId } from "@/lib/id";
 import { clearTerminalSessionState } from "./sessions";
+import { bindWorkspaceTerminals } from "@thock/workbench/workspace-terminals";
 
 const HEIGHT_KEY = "thock.terminalHeight";
 export const TERMINAL_MIN_HEIGHT = 120;
@@ -121,3 +122,10 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     }, 300);
   },
 }));
+
+// I terminali di un workspace, visti da git/worktree tramite @thock/workbench.
+bindWorkspaceTerminals({
+  hasTerminals: (workspacePath) => (useTerminalStore.getState().tabsByWorkspace[workspacePath] ?? []).length > 0,
+  subscribe: (listener) => useTerminalStore.subscribe(listener),
+  removeWorkspace: (workspacePath) => useTerminalStore.getState().removeWorkspace(workspacePath),
+});

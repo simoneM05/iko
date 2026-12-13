@@ -6,7 +6,7 @@ import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
 import { ModalShell } from "@/components/dialogs";
 import { Button } from "@/components/base/buttons/button";
 import { Checkbox } from "@/components/base/checkbox/checkbox";
-import { useTerminalStore } from "@/features/terminal/store";
+import { useWorkspaceHasTerminals } from "@thock/workbench/workspace-terminals";
 import { ipc, worktreeMetaOf, type Workspace } from "@/lib/ipc";
 import { useWorktreeStore } from "./store";
 import { sessionKey, useWorkbenchSession, workbenchSession } from "@thock/workbench/session";
@@ -252,9 +252,7 @@ export function DeleteWorktreeDialog({
         s.streamingByKey[sessionKey(tab.engine, tab.sessionId, tab.workspacePath)],
     ),
   );
-  const hasTerminals = useTerminalStore(
-    (s) => (s.tabsByWorkspace[workspace.path] ?? []).length > 0,
-  );
+  const hasTerminals = useWorkspaceHasTerminals(workspace.path);
 
   const preflight = useDeletePreflight(workspace.path, repoPath, branch, baseRef);
   const [deleteBranch, setDeleteBranch] = useState(false);

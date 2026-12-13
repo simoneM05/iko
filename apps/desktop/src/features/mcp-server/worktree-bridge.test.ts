@@ -44,8 +44,8 @@ vi.mock("@thock/workbench/session", () => ({
 }));
 
 const terminalRemoveMock = vi.fn();
-vi.mock("@/features/terminal/store", () => ({
-  useTerminalStore: { getState: () => ({ removeWorkspace: terminalRemoveMock }) },
+vi.mock("@thock/workbench/workspace-terminals", () => ({
+  closeWorkspaceTerminals: (path: string) => terminalRemoveMock(path),
 }));
 vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
 

@@ -12,6 +12,7 @@ import { listen } from "@/lib/transport";
 import { randomBranchSuffix, sanitizeDirName } from "./pr-input";
 import { dismissCenterSurfaces } from "@/features/chat/center-surfaces";
 import { reportActionError, workbenchSession } from "@thock/workbench/session";
+import { closeWorkspaceTerminals } from "@thock/workbench/workspace-terminals";
 
 /** 进行中的创建阶段（后端 validate/fetch/add/register）之外，前端只关心
  *  「还在跑」；failed/canceled 是终态，行保留到用户关闭。 */
@@ -191,13 +192,10 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
 
     remove: ({ workspaceId, worktreePath, repoPath, branch, deleteBranch, silent, onResult }) => {
       void (async () => {
-        const [{ useTerminalStore }, i18n] = await Promise.all([
-          import("@/features/terminal/store"),
-          import("@/lib/i18n"),
-        ]);
+        const i18n = await import("@/lib/i18n");
         try {
           const result = await ipc.gitWorktreeRemove(repoPath, worktreePath, branch, deleteBranch);
-          useTerminalStore.getState().removeWorkspace(worktreePath);
+          closeWorkspaceTerminals(worktreePath);
           await workbenchSession().removeWorkspace(workspaceId);
           // 非致命尾巴（目录没能删/分支保留原因）告知但不打断。
           const notes: string[] = [];
