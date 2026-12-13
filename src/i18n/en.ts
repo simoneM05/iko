@@ -1139,11 +1139,6 @@ export const en: Messages = {
       "No devices yet. A browser shows up here once it submits the pairing key — approve it to let it in.",
     webDeviceAnonymous: "Unknown browser",
     webDevicePending: "Waiting for approval",
-    analyticsTitle: "Usage Statistics",
-    analyticsToggle: "Send anonymous usage statistics",
-    analyticsDesc:
-      "On each launch the app's backend sends one visit record to Baidu Tongji: version, OS, UI language, screen size and a random visitor id. It contains no conversations, files, paths or account details, and no third-party script runs in the app.",
-    analyticsSaveFailed: "Could not save; try again",
     webWanDesktopOnly:
       "Relay connection, unattended mode, deployment and device approval for internet access can only be set on the desktop.",
     webDeviceApproved: "Approved",

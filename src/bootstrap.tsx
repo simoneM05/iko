@@ -109,6 +109,4 @@ export function startApp() {
       </AppCrashBoundary>
     </React.StrictMode>,
   );
-  // Analytics (Baidu Tongji) is a backend-only page-view beacon now
-  // (src-tauri/src/baidu_tongji.rs): no remote script runs in any webview.
 }

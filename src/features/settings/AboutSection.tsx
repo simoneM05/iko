@@ -6,7 +6,6 @@ import { useCopied } from "@/hooks/use-copied";
 import { SettingsSectionLabel } from "@/components/application/settings/settings-rows";
 import { openExternal } from "@/lib/platform";
 import { GITHUB_REPO_URL } from "@/version/changelog";
-import { AnalyticsSetting } from "./AnalyticsSetting";
 import wxqImage from "@/assets/images/wxq.png";
 import douyinImage from "@/assets/images/douyin.png";
 
@@ -147,8 +146,6 @@ export function AboutSection() {
           <SocialLink url={YOUTUBE_URL} label={t("settings.socialYoutube")} path={YOUTUBE_PATH} />
         </div>
       </div>
-
-      <AnalyticsSetting />
     </div>
   );
 }
