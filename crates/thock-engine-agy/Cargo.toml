@@ -1,0 +1,15 @@
+[package]
+name = "thock-engine-agy"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motore agy (Antigravity CLI, `agy -p --json`). Livello motore: usa thock-engine-api e thock-core, mai un altro motore"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-engine-api = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }

@@ -5370,6 +5370,7 @@ dependencies = [
  "thock-acp",
  "thock-core",
  "thock-db",
+ "thock-engine-agy",
  "thock-engine-api",
  "thock-settings",
  "tokio",
@@ -5425,6 +5426,15 @@ dependencies = [
  "sha2",
  "thock-core",
  "uuid",
+]
+
+[[package]]
+name = "thock-engine-agy"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
 ]
 
 [[package]]

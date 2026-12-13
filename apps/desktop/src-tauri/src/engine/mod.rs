@@ -1,5 +1,5 @@
 pub use thock_engine_api::activity;
-pub mod agy;
+pub use thock_engine_agy::agy;
 pub mod claude;
 mod claude_channel;
 
