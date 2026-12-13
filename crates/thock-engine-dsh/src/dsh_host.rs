@@ -1,5 +1,5 @@
 //! DeepSeek Harness (DSH) local-host maintenance: probe/adopt/spawn/stop the
-//! `dsh web` server. CLI version/update lives in [`crate::cli_lifecycle`].
+//! `dsh web` server. CLI version/update lives in the app's `cli_lifecycle`.
 //!
 //! Wire protocol (0.1.2+ typert gateway, verified against tmd-cli's cli-dsh):
 //! `POST {origin}/api/<namespace>/<method>` with
@@ -474,14 +474,14 @@ async fn exchange_token(origin: &str, token: &str) -> Option<String> {
 }
 
 /// Configured `http://host:port` origin for the DSH host.
-pub(crate) fn configured_origin(settings: &AppSettings) -> String {
+pub fn configured_origin(settings: &AppSettings) -> String {
     HostConfig::from(settings).origin
 }
 
 /// The persisted BrowserAuth cookie for `origin`, when this app holds one.
 /// Host-session RPC (chat turns) rides the same credential chain as the
 /// probes: cookie captured from the launch token, keyed by origin.
-pub(crate) fn host_cookie(origin: &str) -> Option<String> {
+pub fn host_cookie(origin: &str) -> Option<String> {
     if !origin_trusted(origin) {
         return None;
     }
@@ -520,7 +520,7 @@ async fn host_post(origin: &str, method: &str, args: Value) -> Result<(u16, Valu
 }
 
 /// One unary RPC round-trip, returning the server-response `result.value`.
-pub(crate) async fn host_call(origin: &str, method: &str, args: Value) -> Result<Value, String> {
+pub async fn host_call(origin: &str, method: &str, args: Value) -> Result<Value, String> {
     host_call_rpc(origin, method, args)
         .await
         .map_err(|error| error.message)
@@ -531,14 +531,14 @@ pub(crate) async fn host_call(origin: &str, method: &str, args: Value) -> Result
 /// leftover refusal) instead of parsing a flattened message. `message`
 /// carries the same flattened text `host_call` reports; transport-level
 /// failures (401, non-envelope) use synthetic codes.
-pub(crate) struct HostRpcError {
+pub struct HostRpcError {
     pub code: String,
     pub message: String,
     pub details: Value,
 }
 
 /// One unary RPC round-trip, returning the server-response `result.value`.
-pub(crate) async fn host_call_rpc(
+pub async fn host_call_rpc(
     origin: &str,
     method: &str,
     args: Value,
@@ -593,7 +593,7 @@ pub(crate) async fn host_call_rpc(
 /// Liveness classification for the describe probe. `Unauthorized` means the
 /// host is up but rejects our credentials — distinct from down, and the
 /// adopt/respawn decision hinges on it (0.1.2 BrowserAuth semantics).
-pub(crate) enum ProbeOutcome {
+pub enum ProbeOutcome {
     Live(Value),
     Unauthorized,
     /// Something answered HTTP but is not a usable DSH host (non-envelope
@@ -612,7 +612,7 @@ impl ProbeOutcome {
 /// One `settings/describe` round-trip against `origin` (0.1.2 removed
 /// host.describe; provider/model live under the `agent-default-model`
 /// namespace of the returned value).
-pub(crate) async fn probe_describe(origin: &str) -> ProbeOutcome {
+pub async fn probe_describe(origin: &str) -> ProbeOutcome {
     let (status, envelope) = match host_post(origin, DESCRIBE_METHOD, json!({})).await {
         Ok(pair) => pair,
         Err(e) => return ProbeOutcome::Down(e),
@@ -664,7 +664,7 @@ fn occupied_message(port: u16, detail: &str) -> String {
 /// Autostart only when the user can actually be running DSH from Thock:
 /// the switch is on, the engine is enabled in CLI 管理 and a `dsh` binary
 /// resolves. Otherwise the port is not touched at all — no probe, no spawn.
-pub(crate) fn autostart_allowed(settings: &AppSettings) -> bool {
+pub fn autostart_allowed(settings: &AppSettings) -> bool {
     should_autostart(
         settings.dsh_auto_start,
         crate::config::ensure_engine_enabled("dsh").is_ok(),
@@ -962,7 +962,7 @@ fn ring_snapshot(buf: &Mutex<String>) -> String {
 /// answering, otherwise spawn `dsh web` and wait for readiness. Anything else
 /// holding the port is reported, never killed. Used by dsh_host_start, chat
 /// turns and the gated setup autostart.
-pub(crate) async fn ensure_host(
+pub async fn ensure_host(
     host_state: &DshHostState,
     settings: &AppSettings,
 ) -> Result<(), String> {
@@ -1136,13 +1136,26 @@ pub(crate) async fn ensure_host(
     }
 }
 
-async fn status_snapshot(host_state: &DshHostState, settings: &AppSettings) -> DshHostStatus {
+/// Installed/version of the local `dsh` CLI. The probe itself lives in the
+/// host (cli_lifecycle::probe_local_version), which hands it in as a closure.
+#[derive(Debug, Clone, Default)]
+pub struct CliVersion {
+    pub installed: bool,
+    pub version: Option<String>,
+}
+
+async fn status_snapshot<P, F>(
+    host_state: &DshHostState,
+    settings: &AppSettings,
+    probe_cli: P,
+) -> DshHostStatus
+where
+    P: FnOnce(String) -> F,
+    F: std::future::Future<Output = CliVersion>,
+{
     let cfg = HostConfig::from(settings);
     let bin = dsh_bin(settings);
-    let (cli, probe) = tokio::join!(
-        crate::cli_lifecycle::probe_local_version(&bin),
-        probe_describe(&cfg.origin)
-    );
+    let (cli, probe) = tokio::join!(probe_cli(bin), probe_describe(&cfg.origin));
     let running = probe.is_live();
     let ownership = if running {
         Some(
@@ -1205,31 +1218,40 @@ fn compose_web_url(
 }
 
 // ==================== Commands ====================
+// Avvolti in #[tauri::command] da lib.rs dell'app (stato in AppState.dsh_host,
+// sonda della versione del CLI in cli_lifecycle).
 
-#[tauri::command]
-pub async fn dsh_host_status(
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<DshHostStatus, String> {
+pub async fn dsh_host_status<P, F>(
+    host_state: &DshHostState,
+    probe_cli: P,
+) -> Result<DshHostStatus, String>
+where
+    P: FnOnce(String) -> F,
+    F: std::future::Future<Output = CliVersion>,
+{
     let settings = crate::settings::read_settings().unwrap_or_default();
-    Ok(status_snapshot(&state.dsh_host, &settings).await)
+    Ok(status_snapshot(host_state, &settings, probe_cli).await)
 }
 
-#[tauri::command]
-pub async fn dsh_host_start(
-    state: tauri::State<'_, crate::AppState>,
-) -> Result<DshHostStatus, String> {
+pub async fn dsh_host_start<P, F>(
+    host_state: &DshHostState,
+    probe_cli: P,
+) -> Result<DshHostStatus, String>
+where
+    P: FnOnce(String) -> F,
+    F: std::future::Future<Output = CliVersion>,
+{
     let settings = crate::settings::read_settings().unwrap_or_default();
-    ensure_host(&state.dsh_host, &settings).await?;
-    Ok(status_snapshot(&state.dsh_host, &settings).await)
+    ensure_host(host_state, &settings).await?;
+    Ok(status_snapshot(host_state, &settings, probe_cli).await)
 }
 
-#[tauri::command]
-pub async fn dsh_host_stop(state: tauri::State<'_, crate::AppState>) -> Result<OkResult, String> {
+pub async fn dsh_host_stop(host_state: &DshHostState) -> Result<OkResult, String> {
     let settings = crate::settings::read_settings().unwrap_or_default();
     let cfg = HostConfig::from(&settings);
     // Only our own child is ever stopped. Whatever else answers on the port
     // (a host the user started, another app) is reported, never killed.
-    let had_child = state.dsh_host.kill_spawned();
+    let had_child = host_state.kill_spawned();
     for _ in 0..STOP_SETTLE_ATTEMPTS {
         if matches!(probe_describe(&cfg.origin).await, ProbeOutcome::Down(_)) {
             return Ok(OkResult { ok: true });

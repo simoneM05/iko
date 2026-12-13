@@ -132,7 +132,7 @@ struct TurnView {
 /// Drive one send as a host turn. Mirrors `run_reader`'s settle contract:
 /// dispatch events until a terminal done/error, then drain this run's
 /// registry entries. Transport/rpc failures surface as `EngineEvent::Error`.
-pub(crate) async fn run_host_turn(
+pub async fn run_host_turn(
     core: TurnCore,
     req: SendRequest,
     host: Arc<crate::dsh_host::DshHostState>,
@@ -1197,7 +1197,7 @@ pub(crate) fn render_questions(request: &Value) -> Vec<Value> {
 /// the UI's map (rendered question text → picked label(s)); a free-form
 /// string matching no option label travels as `custom`. `None` (or a
 /// non-object) means the user dismissed the card.
-pub(crate) fn question_outcome(request: &Value, answers: Option<&Value>) -> Value {
+pub fn question_outcome(request: &Value, answers: Option<&Value>) -> Value {
     let Some(answers) = answers.and_then(Value::as_object) else {
         return json!({
             "kind": "rejected",
