@@ -66,6 +66,7 @@ v1.2.0 曾被企业安全审查提示有问题，起因是隐藏窗口反复执�
   - `pnpm test:node`（`pnpm test` 会先跑它）：`tests/*.test.ts` 下的流式调度、Markdown 与缓存回归，需 Node 22.13+。
   - 在 `src-tauri` 下执行 `cargo test <相关过滤条件>`；发送与中断链路可用 `cargo test --test send_path`。
   - 真实 React 提交与定时器交错验证见 `tests/browser/README.md`。
+  - `pnpm check:deps`: guardie dell'architettura a pacchetti (biglietto #53). TS con dependency-cruiser (`.dependency-cruiser.cjs`, baseline `.dependency-cruiser-known-violations.json`), Rust con `scripts/arch/check-rust-deps.py` (baseline `scripts/arch/rust-deps-baseline.json`). Falliscono solo sulle violazioni nuove; le baseline si aggiornano (`pnpm check:deps:ts:baseline`, `pnpm check:deps:rust:baseline`) solo quando le violazioni scendono, mai per aggiungerne.
 - 报告实际通过、失败、跳过和未覆盖项；不能仅凭退出码为零或构建通过，就声称用户问题已经解决。
 
 ## 运行与交付

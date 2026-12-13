@@ -30,4 +30,5 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      # test:invariants include pnpm check:deps (guardie della matrice dei pacchetti)
       - run: pnpm test:invariants
