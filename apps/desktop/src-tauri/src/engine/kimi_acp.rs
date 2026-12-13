@@ -289,6 +289,47 @@ pub(super) fn answer_frame(context: &Value, answers: Option<&Value>) -> Result<V
     ))
 }
 
+/// Kimi's variations on the shared native ACP driver (grok_acp): handshake
+/// with config options, elicitation forms, usage updates. The host hands this
+/// to the driver for kimi sends.
+pub(crate) struct KimiDialect;
+
+pub(crate) static DIALECT: KimiDialect = KimiDialect;
+
+impl thock_acp::dialect::AcpDialect for KimiDialect {
+    fn selected_model(&self, model: Option<&str>, command: &tokio::process::Command) -> Option<String> {
+        selected_model(model, command)
+    }
+
+    fn initialization(&self) -> Value {
+        initialization()
+    }
+
+    fn attach_session<'a>(
+        &'a self,
+        acp: &'a mut AcpProcess,
+        req: &'a SendRequest,
+        killed: &'a AtomicBool,
+    ) -> Option<thock_acp::dialect::AttachFuture<'a>> {
+        Some(Box::pin(attach_session(acp, req, killed)))
+    }
+
+    fn usage(&self, params: &Value) -> Option<Value> {
+        usage(params)
+    }
+
+    fn agent_request(
+        &self,
+        core: &TurnCore,
+        state: &mut TurnState,
+        id: &Value,
+        method: &str,
+        params: &Value,
+    ) -> Option<Option<Value>> {
+        (method == "elicitation/create").then(|| park_question(core, state, id, params))
+    }
+}
+
 pub(super) fn usage(params: &Value) -> Option<Value> {
     let update = &params["update"];
     if update["sessionUpdate"] != "usage_update" {
@@ -302,6 +343,75 @@ pub(super) fn usage(params: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex as StdMutex};
+    use thock_core::event_sink::{Emit, EventSink};
+    use thock_engine_api::registry::{ChildEntry, ProcessRegistry};
+
+    struct CollectingEmitter(StdMutex<Vec<String>>);
+
+    impl Emit for CollectingEmitter {
+        fn emit_json(&self, _name: &str, raw_json: &str) {
+            self.0.lock().unwrap().push(raw_json.to_string());
+        }
+    }
+
+    fn test_core() -> (TurnCore, Arc<ProcessRegistry>, Arc<CollectingEmitter>) {
+        let emitter = Arc::new(CollectingEmitter(StdMutex::new(Vec::new())));
+        let registry = Arc::new(ProcessRegistry::default());
+        registry.insert(
+            "test-run".to_string(),
+            ChildEntry {
+                child: None,
+                pid: 4_000_000_098,
+                run_id: "test-run".to_string(),
+                killed: Arc::new(AtomicBool::new(false)),
+                reader_abort: Arc::new(std::sync::OnceLock::new()),
+                stdin: None,
+                questions: Arc::new(StdMutex::new(HashMap::new())),
+                plans: Arc::new(StdMutex::new(HashMap::new())),
+            },
+        );
+        let core = TurnCore {
+            sink: EventSink::new(emitter.clone()),
+            registry: Arc::clone(&registry),
+            engine_id: "kimi".to_string(),
+            run_id: "test-run".to_string(),
+            plans: None,
+            followup: None,
+        };
+        (core, registry, emitter)
+    }
+
+    #[tokio::test]
+    async fn kimi_form_parks_all_questions_with_reply_context() {
+        let (core, registry, emitter) = test_core();
+        let mut state = TurnState::new(None);
+        let params = json!({"mode": "form", "toolCallId": "ask-1", "message": "选哪种？", "requestedSchema": {
+            "required": ["q0"], "properties": {"q0": {
+                "type": "string", "title": "选择", "oneOf": [{"const": "A"}, {"const": "B"}]
+            }}
+        }});
+        assert!(
+            park_question(&core, &mut state, &json!(8), &params).is_none()
+        );
+        let entry = registry.get("test-run").unwrap();
+        let parked = entry.questions.lock().unwrap()["8"].clone();
+        assert_eq!(parked["questions"][0]["allowOther"], false);
+        let frame = answer_frame(
+            &parked["kimiAcp"],
+            Some(&json!({"选哪种？": "B"})),
+        )
+        .unwrap();
+        assert_eq!(frame["result"]["content"], json!({"q0": "B"}));
+        core.sink.flush();
+        assert!(emitter.0.lock().unwrap().join(" ").contains("kimiAcp"));
+        let decline =
+            park_question(&core, &mut state, &json!(9), &json!({}))
+                .unwrap();
+        assert_eq!(decline["result"]["action"], "decline");
+        assert_eq!(entry.questions.lock().unwrap().len(), 1);
+    }
 
     #[tokio::test]
     async fn additional_dirs_keep_valid_roots_without_mutating_grants() {

@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 thock-core = { workspace = true }
 thock-db = { workspace = true }
+thock-acp = { workspace = true }
 thock-engine-api = { workspace = true }
 thock-settings = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }

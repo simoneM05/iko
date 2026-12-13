@@ -1,5 +1,7 @@
 //! Shared native ACP turn lifecycle for grok and Kimi.
-//! Kimi's handshake and elicitation forms are implemented in `kimi_acp`.
+//! Kimi's handshake and elicitation forms come in as a dialect
+//! (`thock_acp::dialect::AcpDialect`, implemented in `kimi_acp`) that the host
+//! passes in: this driver never names kimi.
 //!
 //! grok drives its own channel: the app prepares the command (channel flags,
 //! GROK_HOME staging, model/effort) and this driver owns the child for the
@@ -37,12 +39,13 @@ use serde_json::{json, Map, Value};
 use tokio::process::Command;
 
 use super::qoder_session::{
-    answer_agent_request, initialize_params, jsonrpc_id_key, jsonrpc_result_response,
+    answer_agent_request, jsonrpc_id_key, jsonrpc_result_response,
     session_update_from_notification, spawn_piped_acp, teardown, AcpLine, AcpProcess,
     QoderSessionUpdate, PROMPT_TIMEOUT, RPC_HANDSHAKE_TIMEOUT, SESSION_NEW_TIMEOUT,
     SESSION_RESUME_TIMEOUT,
 };
 use super::{BuiltCommand, EngineEvent, SendRequest, TurnCore, TurnState, VirtualRunGuard};
+use thock_acp::dialect::AcpDialect;
 
 /// The agent-initiated request that asks the user to choose. `session/update`
 /// notifications never carry it; it is the only method this driver parks.
@@ -73,15 +76,14 @@ pub(super) async fn run_acp_turn(
     built: BuiltCommand,
     killed: Arc<AtomicBool>,
     virtual_pid: u32,
+    dialect: &'static dyn AcpDialect,
 ) {
     let BuiltCommand {
         mut command,
         cleanup_files,
         ..
     } = built;
-    if core.engine_id == "kimi" {
-        req.model = super::kimi_acp::selected_model(req.model.as_deref(), &command);
-    }
+    req.model = dialect.selected_model(req.model.as_deref(), &command);
     let mut state = TurnState::new(req.session_id.clone());
     let mut view = TurnView::default();
     let preassigned_session_id = req.session_id.clone();
@@ -90,7 +92,8 @@ pub(super) async fn run_acp_turn(
     // keys pinning a concurrency slot until app exit.
     let _registry_guard =
         VirtualRunGuard::new(Arc::clone(&core.registry), core.run_id.clone(), virtual_pid);
-    let result = turn_inner(&core, &mut state, &mut view, &req, &mut command, &killed).await;
+    let result =
+        turn_inner(&core, &mut state, &mut view, &req, &mut command, &killed, dialect).await;
     // Pending questions and parked plan reviews die with the turn: settle the
     // cards and expire the reviews BEFORE any terminal dispatch, or the
     // monotonic saw_done/saw_error guard in dispatch_event would drop these
@@ -152,6 +155,7 @@ async fn turn_inner(
     req: &SendRequest,
     command: &mut Command,
     killed: &Arc<AtomicBool>,
+    dialect: &dyn AcpDialect,
 ) -> Result<(), String> {
     let mut spawned = spawn_piped_acp(command, &core.engine_id, &req.workspace)?;
     // The registry entry exists before this task runs, so a parked question's
@@ -159,7 +163,8 @@ async fn turn_inner(
     // it later, making `answer_question` work by either key).
     core.registry
         .set_stdin(&core.run_id, Arc::clone(&spawned.acp.stdin));
-    let result = handshake_and_prompt(&mut spawned.acp, core, state, view, req, killed).await;
+    let result =
+        handshake_and_prompt(&mut spawned.acp, core, state, view, req, killed, dialect).await;
     // ACP is a session protocol: the CLI stays resident after the prompt
     // response, so every exit path tears the tree down.
     teardown(&mut spawned.child).await;
@@ -176,28 +181,29 @@ async fn handshake_and_prompt(
     view: &mut TurnView,
     req: &SendRequest,
     killed: &AtomicBool,
+    dialect: &dyn AcpDialect,
 ) -> Result<(), String> {
     acp.routed(
         "initialize",
-        if core.engine_id == "kimi" {
-            super::kimi_acp::initialization()
-        } else {
-            initialize_params()
-        },
+        dialect.initialization(),
         RPC_HANDSHAKE_TIMEOUT,
         killed,
         None,
         &mut |_| None,
     )
     .await?;
-    let session_id = if core.engine_id == "kimi" {
-        let (session_id, effort) = super::kimi_acp::attach_session(acp, req, killed).await?;
-        if let Some(effort) = effort {
-            core.dispatch_event(state, EngineEvent::Effort(effort));
+    let attached = match dialect.attach_session(acp, req, killed) {
+        Some(attach) => Some(attach.await?),
+        None => None,
+    };
+    let session_id = match attached {
+        Some((session_id, effort)) => {
+            if let Some(effort) = effort {
+                core.dispatch_event(state, EngineEvent::Effort(effort));
+            }
+            session_id
         }
-        session_id
-    } else {
-        attach_session(acp, req, killed).await?
+        None => attach_session(acp, req, killed).await?,
     };
     core.dispatch_event(state, EngineEvent::SessionId(session_id.clone()));
 
@@ -208,27 +214,22 @@ async fn handshake_and_prompt(
     let result = {
         let mut router = |line: &AcpLine| match line {
             AcpLine::Notification { method, params } if method == "session/update" => {
-                if core.engine_id == "kimi" {
-                    if let Some(usage) = super::kimi_acp::usage(params) {
-                        view.last_usage = Some(usage.clone());
-                        core.dispatch_event(state, EngineEvent::Usage(usage));
-                    }
+                if let Some(usage) = dialect.usage(params) {
+                    view.last_usage = Some(usage.clone());
+                    core.dispatch_event(state, EngineEvent::Usage(usage));
                 }
                 handle_session_update(core, state, view, params);
                 None
             }
-            AcpLine::AgentRequest { id, method, params }
-                if core.engine_id == "kimi" && method == "elicitation/create" =>
-            {
-                super::kimi_acp::park_question(core, state, id, params)
-            }
-            // The ask is the user's line to answer: return None so the frame is
-            // written by `answer_question` (via the registry-held stdin), not
-            // by the read loop.
-            AcpLine::AgentRequest { id, method, params } if method == ASK_METHOD => {
-                park_question(core, state, id, params)
-            }
             AcpLine::AgentRequest { id, method, params } => {
+                if let Some(reply) = dialect.agent_request(core, state, id, method, params) {
+                    return reply;
+                }
+                // The ask is the user's line to answer: None so the frame is
+                // written by `answer_question` (via the registry-held stdin).
+                if method == ASK_METHOD {
+                    return park_question(core, state, id, params);
+                }
                 Some(answer_agent_request(&workspace, id, method, params))
             }
             _ => None,
@@ -721,37 +722,6 @@ mod tests {
                 .len(),
             1
         );
-    }
-
-    #[tokio::test]
-    async fn kimi_form_parks_all_questions_with_reply_context() {
-        let (mut core, registry, emitter) = test_core();
-        core.engine_id = "kimi".into();
-        let mut state = TurnState::new(None);
-        let params = json!({"mode": "form", "toolCallId": "ask-1", "message": "选哪种？", "requestedSchema": {
-            "required": ["q0"], "properties": {"q0": {
-                "type": "string", "title": "选择", "oneOf": [{"const": "A"}, {"const": "B"}]
-            }}
-        }});
-        assert!(
-            super::super::kimi_acp::park_question(&core, &mut state, &json!(8), &params).is_none()
-        );
-        let entry = registry.get("test-run").unwrap();
-        let parked = entry.questions.lock().unwrap()["8"].clone();
-        assert_eq!(parked["questions"][0]["allowOther"], false);
-        let frame = super::super::kimi_acp::answer_frame(
-            &parked["kimiAcp"],
-            Some(&json!({"选哪种？": "B"})),
-        )
-        .unwrap();
-        assert_eq!(frame["result"]["content"], json!({"q0": "B"}));
-        core.sink.flush();
-        assert!(emitter.0.lock().unwrap().join(" ").contains("kimiAcp"));
-        let decline =
-            super::super::kimi_acp::park_question(&core, &mut state, &json!(9), &json!({}))
-                .unwrap();
-        assert_eq!(decline["result"]["action"], "decline");
-        assert_eq!(entry.questions.lock().unwrap().len(), 1);
     }
 
     /// A parked plan review must expire when its run settles: the native

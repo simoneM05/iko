@@ -5367,6 +5367,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
+ "thock-acp",
  "thock-core",
  "thock-db",
  "thock-engine-api",
@@ -5381,6 +5382,18 @@ dependencies = [
  "windows 0.61.3",
  "winreg 0.55.0",
  "zstd",
+]
+
+[[package]]
+name = "thock-acp"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

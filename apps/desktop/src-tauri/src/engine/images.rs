@@ -7,7 +7,6 @@ use std::path::PathBuf;
 #[cfg(test)]
 use std::path::Path;
 pub use thock_engine_api::images::*;
-use thock_engine_api::images::{base64_fits_limit, MAX_PASTED_IMAGE_BYTES};
 /// Pasted clipboard images arrive as bytes with no path; every engine consumes
 /// real files (codex `-i`, kimi path injection, pi/omp `@file`), so persist
 /// them under app home and hand back the absolute path. Mirrors the 8MB cap

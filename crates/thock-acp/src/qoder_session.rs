@@ -65,12 +65,12 @@ fn attach_context_window(mut usage: Value) -> Value {
 use super::{EngineEvent, SendRequest, TurnCore, TurnState, VirtualRunGuard};
 
 const ACP_PROTOCOL_VERSION: u32 = 1;
-pub(crate) const RPC_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+pub const RPC_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
 /// session/new scans the workspace on first contact (measured 30s+ in a
 /// large repo), so the setup call needs far more headroom than a plain RPC.
-pub(crate) const SESSION_NEW_TIMEOUT: Duration = Duration::from_secs(90);
+pub const SESSION_NEW_TIMEOUT: Duration = Duration::from_secs(90);
 /// session/resume re-attaches without the workspace scan.
-pub(crate) const SESSION_RESUME_TIMEOUT: Duration = Duration::from_secs(30);
+pub const SESSION_RESUME_TIMEOUT: Duration = Duration::from_secs(30);
 /// The bypass session/set_mode request can take longer than a plain RPC while
 /// the CLI starts its MCP context; a 15s handshake budget was not enough in
 /// practice. It runs once per session, so give it a generous budget instead
@@ -81,7 +81,7 @@ const SESSION_SETTINGS_TIMEOUT: Duration = Duration::from_secs(60);
 /// 30-minute one cut them off mid-run as "timed out"), and a hung CLI is
 /// still one Stop away. Shared by every ACP driver's session/prompt and the
 /// codex turn (its turn/start ack and turn pump).
-pub(crate) const PROMPT_TIMEOUT: Option<Duration> = None;
+pub const PROMPT_TIMEOUT: Option<Duration> = None;
 /// An MCP OAuth consent prompt on stdout can steal ACP stdin and leave later
 /// requests undelivered. When that prompt was seen, bound the prompt wait so
 /// the turn ends with a login instruction instead of staying in "响应中"
@@ -97,19 +97,19 @@ const PROMPT_TRAILING_CAP: Duration = Duration::from_secs(2);
 /// child is killed anyway.
 const CANCEL_SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 /// Killed-flag poll cadence inside the read loop.
-pub(crate) const KILL_POLL: Duration = Duration::from_millis(150);
+pub const KILL_POLL: Duration = Duration::from_millis(150);
 const POST_TERMINAL_DRAIN: Duration = Duration::from_millis(250);
 /// Catalog probe budget: session/new in the temp dir skips the workspace
 /// scan, so the whole handshake fits in seconds.
 const MODEL_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const MODEL_PROBE_TOTAL: Duration = Duration::from_secs(20);
 
-pub(crate) const JSONRPC_METHOD_NOT_FOUND: i64 = -32601;
-pub(crate) const JSONRPC_INVALID_PARAMS: i64 = -32602;
-pub(crate) const JSONRPC_INTERNAL_ERROR: i64 = -32603;
+pub const JSONRPC_METHOD_NOT_FOUND: i64 = -32601;
+pub const JSONRPC_INVALID_PARAMS: i64 = -32602;
+pub const JSONRPC_INTERNAL_ERROR: i64 = -32603;
 /// Terminal marker for a kill-interrupted request; the driver swallows it
 /// via the killed flag (interrupted runs settle as normal turn ends).
-pub(crate) const CANCELLED: &str = "qoder turn cancelled";
+pub const CANCELLED: &str = "qoder turn cancelled";
 
 // ==================== ACP framing ====================
 
@@ -118,10 +118,10 @@ pub(crate) const CANCELLED: &str = "qoder turn cancelled";
 /// `Some` writes that frame back to the CLI; `None` means the driver has
 /// taken the line over — a question parked for the user must stay
 /// unanswered until the answer command posts its response.
-pub(crate) type LineRouter<'a> = dyn FnMut(&AcpLine) -> Option<Value> + Send + 'a;
+pub type LineRouter<'a> = dyn FnMut(&AcpLine) -> Option<Value> + Send + 'a;
 
 #[derive(Debug)]
-pub(crate) enum AcpLine {
+pub enum AcpLine {
     Response {
         id: Value,
         result: Option<Value>,
@@ -140,12 +140,12 @@ pub(crate) enum AcpLine {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct AcpRpcError {
+pub struct AcpRpcError {
     pub code: i64,
     pub message: String,
 }
 
-pub(crate) fn jsonrpc_id_key(id: &Value) -> Option<String> {
+pub fn jsonrpc_id_key(id: &Value) -> Option<String> {
     match id {
         Value::Number(n) => Some(n.to_string()),
         Value::String(s) => Some(s.clone()),
@@ -153,7 +153,7 @@ pub(crate) fn jsonrpc_id_key(id: &Value) -> Option<String> {
     }
 }
 
-pub(crate) fn parse_acp_line(value: &Value) -> AcpLine {
+pub fn parse_acp_line(value: &Value) -> AcpLine {
     if value.get("jsonrpc").and_then(Value::as_str) != Some("2.0")
         && value.get("method").is_none()
         && value.get("id").is_none()
@@ -210,7 +210,7 @@ pub(crate) fn parse_acp_line(value: &Value) -> AcpLine {
     AcpLine::Other
 }
 
-pub(crate) fn jsonrpc_request(id: u64, method: &str, params: Value) -> Value {
+pub fn jsonrpc_request(id: u64, method: &str, params: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -219,7 +219,7 @@ pub(crate) fn jsonrpc_request(id: u64, method: &str, params: Value) -> Value {
     })
 }
 
-pub(crate) fn jsonrpc_notification(method: &str, params: Value) -> Value {
+pub fn jsonrpc_notification(method: &str, params: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
         "method": method,
@@ -227,7 +227,7 @@ pub(crate) fn jsonrpc_notification(method: &str, params: Value) -> Value {
     })
 }
 
-pub(crate) fn jsonrpc_error_response(id: &Value, code: i64, message: &str) -> Value {
+pub fn jsonrpc_error_response(id: &Value, code: i64, message: &str) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -235,7 +235,7 @@ pub(crate) fn jsonrpc_error_response(id: &Value, code: i64, message: &str) -> Va
     })
 }
 
-pub(crate) fn jsonrpc_result_response(id: &Value, result: Value) -> Value {
+pub fn jsonrpc_result_response(id: &Value, result: Value) -> Value {
     json!({
         "jsonrpc": "2.0",
         "id": id,
@@ -243,7 +243,7 @@ pub(crate) fn jsonrpc_result_response(id: &Value, result: Value) -> Value {
     })
 }
 
-pub(crate) fn encode_ndjson(value: &Value) -> Result<Vec<u8>, String> {
+pub fn encode_ndjson(value: &Value) -> Result<Vec<u8>, String> {
     let mut bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
     Ok(bytes)
@@ -252,7 +252,7 @@ pub(crate) fn encode_ndjson(value: &Value) -> Result<Vec<u8>, String> {
 // ==================== session/update mapping ====================
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum QoderSessionUpdate {
+pub enum QoderSessionUpdate {
     AgentMessageChunk {
         text: String,
     },
@@ -273,7 +273,7 @@ pub(crate) enum QoderSessionUpdate {
     Ignore,
 }
 
-pub(crate) fn extract_content_text(content: Option<&Value>) -> String {
+pub fn extract_content_text(content: Option<&Value>) -> String {
     let Some(content) = content else {
         return String::new();
     };
@@ -361,11 +361,11 @@ fn extract_tool_content_text(update: &Value) -> String {
 /// ("[Error] Network attempt failed") into the text stream; the driver
 /// holds such chunks back and joins them into the terminal error message
 /// instead of rendering them as assistant text.
-pub(crate) fn is_error_prefixed_text(text: &str) -> bool {
+pub fn is_error_prefixed_text(text: &str) -> bool {
     text.trim_start().starts_with("[Error]")
 }
 
-pub(crate) fn map_session_update(update: &Value) -> QoderSessionUpdate {
+pub fn map_session_update(update: &Value) -> QoderSessionUpdate {
     let kind = update
         .get("sessionUpdate")
         .and_then(Value::as_str)
@@ -456,7 +456,7 @@ pub(crate) fn map_session_update(update: &Value) -> QoderSessionUpdate {
     }
 }
 
-pub(crate) fn session_update_from_notification(params: &Value) -> QoderSessionUpdate {
+pub fn session_update_from_notification(params: &Value) -> QoderSessionUpdate {
     let update = params.get("update").unwrap_or(params);
     map_session_update(update)
 }
@@ -466,7 +466,7 @@ pub(crate) fn session_update_from_notification(params: &Value) -> QoderSessionUp
 /// Headless permission policy: pick the first allow* option (bypassPermissions
 /// mode means the CLI should not ask; when it still does, blocking forever
 /// is worse than allowing).
-pub(crate) fn permission_auto_answer(params: &Value) -> Result<Value, String> {
+pub fn permission_auto_answer(params: &Value) -> Result<Value, String> {
     let options = params
         .get("options")
         .and_then(Value::as_array)
@@ -497,7 +497,7 @@ pub(crate) fn permission_auto_answer(params: &Value) -> Result<Value, String> {
 
 /// Confine an agent-requested path to the workspace root; the fs capability
 /// this client advertises must never read or write outside it.
-pub(crate) fn confine_path_to_workspace(
+pub fn confine_path_to_workspace(
     workspace_root: &Path,
     requested: &str,
     for_write: bool,
@@ -561,7 +561,7 @@ pub(crate) fn confine_path_to_workspace(
     }
 }
 
-pub(crate) fn handle_fs_read(workspace_root: &Path, params: &Value) -> Result<Value, String> {
+pub fn handle_fs_read(workspace_root: &Path, params: &Value) -> Result<Value, String> {
     let path = params
         .get("path")
         .and_then(Value::as_str)
@@ -571,7 +571,7 @@ pub(crate) fn handle_fs_read(workspace_root: &Path, params: &Value) -> Result<Va
     Ok(json!({ "content": content }))
 }
 
-pub(crate) fn handle_fs_write(workspace_root: &Path, params: &Value) -> Result<Value, String> {
+pub fn handle_fs_write(workspace_root: &Path, params: &Value) -> Result<Value, String> {
     let path = params
         .get("path")
         .and_then(Value::as_str)
@@ -588,7 +588,7 @@ pub(crate) fn handle_fs_write(workspace_root: &Path, params: &Value) -> Result<V
     Ok(json!({}))
 }
 
-pub(crate) fn answer_agent_request(
+pub fn answer_agent_request(
     workspace_root: &Path,
     id: &Value,
     method: &str,
@@ -613,7 +613,7 @@ pub(crate) fn answer_agent_request(
 
 // ACP clientInfo is optional. Omit host identity so each CLI keeps its native
 // request identity; capability negotiation below is independent of branding.
-pub(crate) fn initialize_params() -> Value {
+pub fn initialize_params() -> Value {
     json!({
         "protocolVersion": ACP_PROTOCOL_VERSION,
         "clientCapabilities": {
@@ -724,10 +724,10 @@ fn assemble_prompt_blocks(
 
 // ==================== ACP process ====================
 
-pub(crate) struct AcpProcess {
+pub struct AcpProcess {
     /// Shared with the registry: a parked question is answered by writing
     /// this child's stdin from `answer_question`, not from the read loop.
-    pub(crate) stdin: Arc<TokioMutex<Option<ChildStdin>>>,
+    pub stdin: Arc<TokioMutex<Option<ChildStdin>>>,
     reader: BufReader<ChildStdout>,
     /// Partial-line bytes survive a cancelled read (KILL_POLL ticks land
     /// mid-line); read_line_capped only ever appends to it.
@@ -760,7 +760,7 @@ impl QoderLoginWatch {
 }
 
 impl AcpProcess {
-    pub(crate) fn new(
+    pub fn new(
         stdin: Arc<TokioMutex<Option<ChildStdin>>>,
         stdout: ChildStdout,
         workspace_root: PathBuf,
@@ -788,7 +788,7 @@ impl AcpProcess {
         }
     }
 
-    pub(crate) async fn write_line(&mut self, value: &Value) -> Result<(), String> {
+    pub async fn write_line(&mut self, value: &Value) -> Result<(), String> {
         let bytes = encode_ndjson(value)?;
         let mut stdin = self.stdin.lock().await;
         let handle = stdin
@@ -849,7 +849,7 @@ impl AcpProcess {
     /// first sends session/cancel and grants the CLI CANCEL_SETTLE_TIMEOUT to
     /// answer typed; without one the call aborts immediately. A `None`
     /// timeout waits as long as the CLI keeps the request open.
-    pub(crate) async fn routed(
+    pub async fn routed(
         &mut self,
         method: &str,
         params: Value,
@@ -1042,20 +1042,20 @@ fn parse_jsonrpc_line(line: &str) -> Option<Value> {
     })
 }
 
-pub(crate) struct SpawnedAcp {
-    pub(crate) child: Child,
-    pub(crate) acp: AcpProcess,
-    pub(crate) stderr_buf: Arc<Mutex<String>>,
+pub struct SpawnedAcp {
+    pub child: Child,
+    pub acp: AcpProcess,
+    pub stderr_buf: Arc<Mutex<String>>,
     /// Kill-on-close job guard (Windows): drops after teardown, sweeping any
     /// grandchild the CLI orphaned before `taskkill /T` could see a tree.
     #[cfg(windows)]
-    pub(crate) _tree_guard: Option<Arc<super::job::KillOnCloseJob>>,
+    pub _tree_guard: Option<Arc<super::job::KillOnCloseJob>>,
 }
 
 /// Spawn a prepared ACP command as this driver's own child: piped stdio, own
 /// process group (so teardown sweeps the tree), and a drop backstop — a
 /// dropped driver future must never orphan the CLI.
-pub(crate) fn spawn_piped_acp(
+pub fn spawn_piped_acp(
     command: &mut Command,
     label: &str,
     workspace: &Path,
@@ -1178,7 +1178,7 @@ fn bypass_mode_active(session_result: &Value) -> bool {
 
 /// The CLI stays resident after the response (ACP is a session protocol);
 /// every exit path tears the tree down so no run orphans a qodercli.
-pub(crate) async fn teardown(child: &mut Child) {
+pub async fn teardown(child: &mut Child) {
     if let Some(pid) = child.id() {
         super::kill_process_group(pid);
     }
@@ -1205,7 +1205,7 @@ struct TurnView {
 /// run's registry entries. Transport/rpc failures surface as
 /// EngineEvent::Error — except on interrupt, which commits partial output
 /// as a normal turn end (the same contract as the SIGKILL'd process path).
-pub(crate) async fn run_acp_turn(
+pub async fn run_acp_turn(
     core: TurnCore,
     req: SendRequest,
     bin: String,
@@ -1452,13 +1452,13 @@ fn terminal_message(raw: String, view: &TurnView, stderr_buf: &Arc<Mutex<String>
 // ==================== model catalog probe ====================
 
 /// One availableModels entry from the session/new result.
-pub(crate) struct QoderModelEntry {
+pub struct QoderModelEntry {
     pub id: String,
     pub name: Option<String>,
     pub is_default: bool,
 }
 
-pub(crate) fn parse_models_from_session_new(result: &Value) -> Vec<QoderModelEntry> {
+pub fn parse_models_from_session_new(result: &Value) -> Vec<QoderModelEntry> {
     let models_node = result.get("models").unwrap_or(result);
     let current = models_node
         .get("currentModelId")
@@ -1505,7 +1505,7 @@ pub(crate) fn parse_models_from_session_new(result: &Value) -> Vec<QoderModelEnt
 /// temp dir (session/new scans the cwd — a real workspace could take 90s).
 /// On-demand only (the model picker); failures degrade to an error so the
 /// frontend keeps whatever catalog it already has.
-pub(crate) async fn probe_models(bin: &str) -> Result<Vec<QoderModelEntry>, String> {
+pub async fn probe_models(bin: &str) -> Result<Vec<QoderModelEntry>, String> {
     if super::qoder::is_qoder_ide_launcher_bin(bin) {
         return Err(
             "qoderBin must point to qodercli, not the Qoder IDE launcher (`qoder`)".to_string(),

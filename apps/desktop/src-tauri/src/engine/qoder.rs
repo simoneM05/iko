@@ -8,7 +8,6 @@
 //! → set_mode bypassPermissions if not already → session/prompt) and
 //! projects session/update notifications to engine events.
 
-use std::path::Path;
 
 use super::{BuiltCommand, Engine, SendRequest};
 
@@ -114,20 +113,10 @@ impl Engine for QoderEngine {
     }
 }
 
-/// File stem of a bin path, lowercased (`/usr/local/bin/qodercli` → `qodercli`).
-pub(crate) fn binary_file_stem(bin: &str) -> String {
-    Path::new(bin.trim())
-        .file_stem()
-        .and_then(|value| value.to_str())
-        .unwrap_or(bin.trim())
-        .to_ascii_lowercase()
-}
-
-/// The Qoder IDE launcher is also called `qoder` but speaks no ACP; only
-/// the CLI (`qodercli`) works as an engine bin.
-pub(crate) fn is_qoder_ide_launcher_bin(bin: &str) -> bool {
-    binary_file_stem(bin) == "qoder"
-}
+// is_qoder_ide_launcher_bin sta in thock-acp: lo usa il trasporto ACP per
+// rifiutare il launcher dell'IDE.
+#[cfg(test)]
+use thock_acp::is_qoder_ide_launcher_bin;
 
 #[cfg(test)]
 mod tests {

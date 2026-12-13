@@ -44,7 +44,7 @@ pub mod pi_family_auth;
 mod pi_family_env;
 pub mod plan_review;
 pub mod qoder;
-mod qoder_session;
+pub(crate) use thock_acp::qoder_session;
 mod reader;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
@@ -1301,6 +1301,11 @@ async fn send_host_stream(
             launch.built,
             killed,
             pid,
+            if engine == "kimi" {
+                &kimi_acp::DIALECT
+            } else {
+                &thock_acp::dialect::NativeDialect
+            },
         )),
         "minimax" => tokio::spawn(minimax_acp::run_acp_turn(
             core,
