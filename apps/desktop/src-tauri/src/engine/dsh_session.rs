@@ -165,7 +165,7 @@ pub(crate) async fn run_host_turn(
             core.dispatch_event(&mut state, EngineEvent::QuestionSettled { request_id });
         }
         // 停住的计划审批随运行消亡即过期（P1 收尾义务，PRD §8 防线 3）。
-        super::reader::expire_parked_plans(&core, &mut state, &key);
+        thock_engine_api::turn::expire_parked_plans(&core, &mut state, &key);
     }
     if let Err(error) = result {
         core.dispatch_event(&mut state, EngineEvent::Error(error));

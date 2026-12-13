@@ -1447,7 +1447,7 @@ pub(crate) async fn run_daemon_turn(
             still_pending_ids.insert(request_id.clone());
             core.dispatch_event(&mut state, EngineEvent::QuestionSettled { request_id });
         }
-        crate::engine::reader::expire_parked_plans(&core, &mut state, &key);
+        thock_engine_api::turn::expire_parked_plans(&core, &mut state, &key);
     }
     if let Some(client) = &daemon_client {
         for (req_id, release) in open_requests {

@@ -141,7 +141,7 @@ fn settle_parked(core: &TurnCore, state: &mut TurnState, keys: [Option<String>; 
         for request_id in core.registry.take_questions(&key) {
             core.dispatch_event(state, EngineEvent::QuestionSettled { request_id });
         }
-        super::reader::expire_parked_plans(core, state, &key);
+        thock_engine_api::turn::expire_parked_plans(core, state, &key);
     }
 }
 

@@ -123,7 +123,7 @@ pub(crate) async fn run_acp_turn(
         for request_id in core.registry.take_questions(&key) {
             core.dispatch_event(&mut state, EngineEvent::QuestionSettled { request_id });
         }
-        crate::engine::reader::expire_parked_plans(&core, &mut state, &key);
+        thock_engine_api::turn::expire_parked_plans(&core, &mut state, &key);
     }
     if let Err(error) = result {
         if !killed.load(Ordering::SeqCst) {

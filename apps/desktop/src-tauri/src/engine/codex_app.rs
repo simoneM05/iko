@@ -1632,7 +1632,7 @@ async fn settle(
         for request_id in core.registry.take_questions(&key) {
             core.dispatch_event(state, EngineEvent::QuestionSettled { request_id });
         }
-        super::reader::expire_parked_plans(core, state, &key);
+        thock_engine_api::turn::expire_parked_plans(core, state, &key);
     }
     core.registry.settle_pending_rpc_replies(&core.run_id);
     // A killed turn is not an error: it was interrupted on purpose, and the
