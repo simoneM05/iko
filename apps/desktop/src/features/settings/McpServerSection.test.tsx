@@ -7,16 +7,16 @@ const mcpServerSetEnabled = vi.fn();
 const mcpServerRotateToken = vi.fn();
 const copyText = vi.fn();
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     mcpServerStatus: () => mcpServerStatus(),
     mcpServerSetEnabled: (enabled: boolean) => mcpServerSetEnabled(enabled),
     mcpServerRotateToken: () => mcpServerRotateToken(),
   },
 }));
-vi.mock("@/lib/platform", () => ({ isWeb: false }));
-vi.mock("@/lib/transport", () => ({ listen: () => Promise.resolve(() => {}) }));
-vi.mock("@/lib/clipboard", () => ({ copyText: (text: string) => copyText(text) }));
+vi.mock("@thock/ipc/platform", () => ({ isWeb: false }));
+vi.mock("@thock/ipc/transport", () => ({ listen: () => Promise.resolve(() => {}) }));
+vi.mock("@thock/ipc/clipboard", () => ({ copyText: (text: string) => copyText(text) }));
 
 import "@/lib/i18n";
 import { McpServerSection, mcpServerConfig } from "./McpServerSection";

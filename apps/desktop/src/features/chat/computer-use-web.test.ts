@@ -8,11 +8,11 @@ import i18n from "@/lib/i18n";
  * sending anyway would run a text-only turn the user did not ask for.
  */
 
-vi.mock("@/lib/platform", async (original) => ({
+vi.mock("@thock/ipc/platform", async (original) => ({
   ...(await original<typeof import("@/lib/platform")>()),
   isWeb: true,
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     interruptSession: vi.fn(async () => true),
@@ -27,7 +27,7 @@ vi.mock("@/lib/ipc", () => ({
     refreshSessionUsage: vi.fn(async () => null),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

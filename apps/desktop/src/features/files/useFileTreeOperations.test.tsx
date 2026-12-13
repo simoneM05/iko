@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   requestMention: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 vi.mock("@/features/browser/store", () => ({
   useBrowserStore: { getState: () => ({ deactivate: vi.fn() }) },
 }));

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
 
-vi.mock("@/lib/transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   invoke: mocks.invoke,
   isWeb: false,
   listen: vi.fn(),

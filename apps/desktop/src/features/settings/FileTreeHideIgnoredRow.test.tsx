@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getAppSettings = vi.fn();
 const updateAppSettings = vi.fn();
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     getAppSettings: () => getAppSettings(),
     updateAppSettings: (settings: unknown) => updateAppSettings(settings),

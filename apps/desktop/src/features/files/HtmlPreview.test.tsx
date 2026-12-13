@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/lib/i18n";
 
 const mocks = vi.hoisted(() => ({ openFilePreview: vi.fn() }));
-vi.mock("@/lib/preview-url", () => ({ openFilePreview: mocks.openFilePreview }));
+vi.mock("@thock/ipc/preview-url", () => ({ openFilePreview: mocks.openFilePreview }));
 
 import { HtmlPreview } from "./HtmlPreview";
 

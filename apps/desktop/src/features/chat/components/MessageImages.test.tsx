@@ -12,7 +12,7 @@ const readFile = vi.fn(async (_path: string) => ({
   dataUrl: "data:image/png;base64,RklMRQ==",
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     loadSessionImage: (reference: string, full?: boolean) =>
       loadSessionImage(reference, full),

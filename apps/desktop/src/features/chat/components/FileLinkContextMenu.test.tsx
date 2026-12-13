@@ -5,7 +5,7 @@ import { ipc } from "@/lib/ipc";
 import { FileLinkContextMenu, type FileLinkMenuState } from "./FileLinkContextMenu";
 
 const platform = vi.hoisted(() => ({ isWeb: false }));
-vi.mock("@/lib/platform", async (importOriginal) => ({
+vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/platform")>(),
   get isWeb() {
     return platform.isWeb;

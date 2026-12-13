@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   closeTab: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
+vi.mock("@thock/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: mocks.active }) },
 }));

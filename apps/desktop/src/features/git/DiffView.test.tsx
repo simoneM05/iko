@@ -7,7 +7,7 @@ const ipcMock = vi.hoisted(() => ({
   gitDiffImages: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: ipcMock }));
+vi.mock("@thock/ipc", () => ({ ipc: ipcMock }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

@@ -11,7 +11,7 @@ const { read, write } = vi.hoisted(() => ({
   write: vi.fn(async (_engine: string, _text: string): Promise<void> => {}),
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     piFamilyAuthList: async () => ({
       store: { path: "/tmp/auth.json", kind: "authJson", exists: true },

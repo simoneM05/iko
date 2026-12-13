@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** The transport is the only backend edge this module has. */
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("./transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   invoke: (...args: unknown[]) => invoke(...args),
   listen: vi.fn(async () => () => {}),
   isWeb: false,

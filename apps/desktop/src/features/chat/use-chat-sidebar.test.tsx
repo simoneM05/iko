@@ -14,11 +14,11 @@ import { UNBOUND_DRAFT_KEY } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
 import { sessionFileLocation, useChatSidebar } from "./use-chat-sidebar";
 // 命名空间导入：vi.mocked 必须走属性访问，命名导入会抛错。
-import * as platform from "@/lib/platform";
+import * as platform from "@thock/ipc/platform";
 
-vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
+vi.mock("@thock/ipc/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 
-vi.mock("@/lib/ipc", async (importOriginal) => ({
+vi.mock("@thock/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
   ipc: {
     getAppSettings: vi.fn(async () => ({})),
@@ -32,7 +32,7 @@ vi.mock("@/lib/ipc", async (importOriginal) => ({
   
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),
@@ -41,7 +41,7 @@ vi.mock("@/lib/events", () => ({
 // 整个 mock 掉会把它的其它导出（含 isWeb）一并抹掉——handleAddWorkspace
 // 第一行就读 isWeb，读不到会抛错并被它自己的 try/catch 吞掉，测试就会
 // 误判成「没调用 addWorkspace」。
-vi.mock("@/lib/platform", async (importOriginal) => ({
+vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/platform")>()),
   isWeb: false,
   pickDirectories: vi.fn(async () => []),

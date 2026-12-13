@@ -5,19 +5,19 @@ import i18n from "@/lib/i18n";
 import { PerformanceDiagnosticsSection, PerformanceDiagnosticsDialog } from "./PerformanceDiagnostics";
 
 const mocks = vi.hoisted(() => ({ native: vi.fn(), writeText: vi.fn(), export: vi.fn(), toggle: vi.fn(), sync: vi.fn(), enabled: true as boolean | null, listeners: new Set<() => void>(), reactScanOn: false, setReactScan: vi.fn() }));
-vi.mock("@/lib/performance-export", () => ({ exportPerformanceReport: mocks.export }));
-vi.mock("@/lib/react-scan", () => ({
+vi.mock("@thock/ipc/performance-export", () => ({ exportPerformanceReport: mocks.export }));
+vi.mock("@thock/ipc/react-scan", () => ({
   isReactScanEnabled: () => mocks.reactScanOn,
   setReactScanEnabled: mocks.setReactScan,
 }));
-vi.mock("@/lib/performance-preference", () => ({
+vi.mock("@thock/ipc/performance-preference", () => ({
   getPerformancePreference: () => mocks.enabled,
   subscribePerformancePreference: (callback: () => void) => { mocks.listeners.add(callback); return () => mocks.listeners.delete(callback); },
   setPerformanceEnabled: mocks.toggle,
   synchronizePerformancePreference: mocks.sync,
 }));
-vi.mock("@/lib/ipc", () => ({ ipc: { performanceDiagnostics: mocks.native } }));
-vi.mock("@/lib/platform", () => ({ getAppVersion: async () => "1.0.8" }));
+vi.mock("@thock/ipc", () => ({ ipc: { performanceDiagnostics: mocks.native } }));
+vi.mock("@thock/ipc/platform", () => ({ getAppVersion: async () => "1.0.8" }));
 vi.mock("@/components/dialogs", () => ({ ModalShell: ({ children }: { children: React.ReactNode }) => <div role="dialog">{children}</div> }));
 
 let container: HTMLDivElement;

@@ -7,7 +7,7 @@ import type { AiChatRepo } from "./ai-chat-sidebar";
 
 // jsdom 没有 Tauri 宿主，真实 isWeb 为 true；默认沿用它，单个用例再切到桌面端。
 const platform = vi.hoisted(() => ({ isWeb: true }));
-vi.mock("@/lib/platform", async (importOriginal) => ({
+vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/platform")>()),
   get isWeb() {
     return platform.isWeb;

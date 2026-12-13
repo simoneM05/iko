@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileTreeContextMenu, type FileTreeMenuState } from "./FileTreeContextMenu";
 
 const platform = vi.hoisted(() => ({ isWeb: false }));
-vi.mock("@/lib/platform", async (importOriginal) => ({
+vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/platform")>(),
   get isWeb() {
     return platform.isWeb;

@@ -10,7 +10,7 @@ import {
   unregisterRunLifecycle,
 } from "./engine-events";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     rescanSessions: vi.fn(async () => undefined),
     usageRecord: vi.fn(async () => undefined),

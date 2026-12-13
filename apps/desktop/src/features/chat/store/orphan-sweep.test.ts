@@ -5,13 +5,13 @@ import { reapOrphanedRuns } from "./engine-events";
 import { sessionKey } from "./persistence";
 import { EMPTY_SESSION, routeRun, runRouting, touchRun, untrackRun } from "./stream";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     liveRuns: vi.fn(),
     rescanSessions: vi.fn(async () => {}),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

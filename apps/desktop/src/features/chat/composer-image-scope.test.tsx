@@ -8,7 +8,7 @@ import { NO_ATTACHMENT_MOVES } from "./store/attachments";
 import { sessionKey, type ActiveSession } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     savePastedImage: vi.fn(async () => "/sandbox/paste-a.png"),
@@ -40,7 +40,7 @@ vi.mock("@/lib/ipc", () => ({
     deleteRemoteSession: vi.fn(async () => {}),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

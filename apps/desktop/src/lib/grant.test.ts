@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("./transport", () => ({ invoke: mocks.invoke, isWeb: false }));
+vi.mock("@thock/ipc/transport", () => ({ invoke: mocks.invoke, isWeb: false }));
 
 import {
   answerGrantRequest,

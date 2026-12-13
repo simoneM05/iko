@@ -16,7 +16,7 @@ const windows = vi.hoisted(() => ({
   destroy: vi.fn(),
 }));
 
-vi.mock("./transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   isWeb: env.isWeb,
   listen: (name: string, cb: (event: { payload: unknown }) => void) => {
     transport.listeners.set(name, cb);
@@ -98,7 +98,7 @@ describe("app close confirmation", () => {
     vi.resetModules();
     // A doMock override (not the hoisted factory) so this import path sees
     // the browser transport regardless of mock-module caching.
-    vi.doMock("./transport", () => ({ isWeb: true, listen: vi.fn() }));
+    vi.doMock("@thock/ipc/transport", () => ({ isWeb: true, listen: vi.fn() }));
     const webModule = await import("./close-confirm");
     webModule.installCloseConfirm();
     expect(windows.closeHandlers).toHaveLength(0);

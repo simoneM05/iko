@@ -5,7 +5,7 @@ import { handleEngineEvents, type EngineEventDeps } from "./store/engine-events"
 import { sessionKey } from "./store/persistence";
 import { EMPTY_SESSION, resolveSessionModel, resolveSessionEffort, runRouting } from "./store/stream";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     loadSessionPage: vi.fn(async () => ({ messages: [], nextBefore: null, subagentHistory: [] })),
@@ -17,7 +17,7 @@ vi.mock("@/lib/ipc", () => ({
     rescanSessions: vi.fn(async () => {}),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

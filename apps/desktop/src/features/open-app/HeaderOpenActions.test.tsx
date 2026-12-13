@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   getProgramIcon: vi.fn().mockResolvedValue("data:image/png;base64,ICON"),
   revealInFileManager: vi.fn(),
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     openWorkspaceIn: mocks.openWorkspaceIn,
     openCustomProgram: mocks.openCustomProgram,
@@ -21,7 +21,7 @@ vi.mock("@/lib/ipc", () => ({
 }));
 // The add-program dialog picks the executable via the platform helper; the
 // test types a path instead, so the picker must never be reached.
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc/platform", () => ({
   pickFile: vi.fn().mockResolvedValue(null),
 }));
 

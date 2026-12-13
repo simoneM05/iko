@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // ipc.ts subscribes to settings://changed at module scope; the stub keeps
 // that subscription inert (the real transport needs Tauri internals).
-vi.mock("@/lib/transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   isWeb: true,
   listen: async () => () => {},
 }));

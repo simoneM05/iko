@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /** Section reads the shared settings promise and writes whole snapshots. */
 const getAppSettings = vi.fn();
 const updateAppSettings = vi.fn();
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     getAppSettings: () => getAppSettings(),
     updateAppSettings: (settings: unknown) => updateAppSettings(settings),

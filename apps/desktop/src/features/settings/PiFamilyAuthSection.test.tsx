@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   modelsRead: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     piFamilyAuthList: mocks.authList,
     piFamilyModelsConfigRead: mocks.modelsRead,

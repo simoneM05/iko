@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   cliVersionStatus: vi.fn(),
   cliUpdate: vi.fn(),
 }));
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 
 import "@/lib/i18n";
 import type { CliVersionStatus } from "@/lib/ipc";

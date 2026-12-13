@@ -11,7 +11,7 @@ vi.mock("react-i18next", () => ({
     t: (key: string, opts?: unknown) => (opts ? `${key}:${JSON.stringify(opts)}` : key),
   }),
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { searchMessages: vi.fn() },
 }));
 // time.ts (relativeTime for content-hit rows) pulls in the real i18n

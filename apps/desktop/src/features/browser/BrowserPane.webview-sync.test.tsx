@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   setVisible: vi.fn(),
 }));
 
-vi.mock("@/lib/transport", () => ({ invoke: vi.fn(), isWeb: false, listen: vi.fn() }));
+vi.mock("@thock/ipc/transport", () => ({ invoke: vi.fn(), isWeb: false, listen: vi.fn() }));
 vi.mock("./webview", () => ({
   createBrowserWebview: mocks.create,
   setBrowserWebviewBounds: mocks.setBounds,

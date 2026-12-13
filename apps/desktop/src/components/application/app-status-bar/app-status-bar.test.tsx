@@ -6,19 +6,19 @@ import i18n from "@/lib/i18n";
 
 // Minimal stubs: the status bar polls ipc.appMetrics / rescanSessions and
 // subscribes via listenScanProgress; none of that is under test here.
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     appMetrics: vi.fn(() => Promise.withResolvers<unknown>().promise),
     rescanSessions: vi.fn(() => Promise.resolve()),
   },
 }));
 
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenScanProgress: vi.fn(() => Promise.resolve(() => {})),
 }));
 
 // Web fallback paths would open a real WebSocket bridge in jsdom; stub them.
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc/platform", () => ({
   isWeb: true,
   getAppVersion: vi.fn(() => Promise.resolve(null)),
   setWebviewZoom: vi.fn(),

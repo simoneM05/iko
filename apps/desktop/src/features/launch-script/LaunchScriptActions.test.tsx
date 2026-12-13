@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
   terminalClose: vi.fn().mockResolvedValue(undefined),
   terminalResize: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc/events", () => ({
   listenTerminalOutput: vi.fn().mockResolvedValue(() => {}),
 }));
 

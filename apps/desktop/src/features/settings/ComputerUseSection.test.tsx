@@ -11,7 +11,7 @@ import type { ComputerUsePermissionStatus } from "@/lib/ipc";
 
 const computerUsePermissionStatus = vi.fn();
 const computerUseOpenPermissionSettings = vi.fn();
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     computerUsePermissionStatus: () => computerUsePermissionStatus(),
     computerUseOpenPermissionSettings: (kind: string) =>

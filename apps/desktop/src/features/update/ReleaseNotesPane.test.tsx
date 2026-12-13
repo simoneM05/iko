@@ -3,8 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@/lib/transport", () => ({ isWeb: false }));
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
+vi.mock("@thock/ipc/platform", () => ({
   getAppVersion: async () => "1.0.5",
   openExternal: vi.fn(),
 }));

@@ -9,8 +9,8 @@ const mocks = vi.hoisted(() => ({
   listenCliUpdateProgress: vi.fn(),
 }));
 const terminalMocks = vi.hoisted(() => ({ launchCliInstallInTerminal: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc/events", () => ({
   listenCliUpdateProgress: mocks.listenCliUpdateProgress,
 }));
 vi.mock("./cliInstallTerminal", () => ({

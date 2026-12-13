@@ -7,7 +7,7 @@ import type { EngineInfo } from "@/lib/ipc";
 // The settings page never probes IPC for the rail itself (engine states come
 // from the chat store); the proxy resolves any method to null so section
 // module imports and the stub page stay inert.
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
     {},
     {

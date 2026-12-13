@@ -8,7 +8,7 @@ import { useComposerImages, type ComposerImages } from "./use-composer-images";
 import { useChatStore } from "../store";
 import { NO_ATTACHMENT_MOVES, moveComposerState } from "../store/attachments";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     importAttachments: vi.fn(async (paths: string[]) =>
       paths.map((p) => `/sandbox/${p.split("/").pop()}`),

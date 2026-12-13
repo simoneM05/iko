@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // No backend here: keep IPC from dialing the web bridge, whose retry timer
 // would outlive the test environment.
-vi.mock("@/lib/transport", async (importOriginal) => ({
+vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/transport")>()),
   isWeb: false,
   invoke: vi.fn(() => Promise.resolve(null)),

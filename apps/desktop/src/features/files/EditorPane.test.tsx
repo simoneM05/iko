@@ -17,9 +17,9 @@ const mocks = vi.hoisted(() => ({
 }));
 const platform = vi.hoisted(() => ({ isWeb: false }));
 const focusComposer = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 vi.mock("@/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
-vi.mock("@/lib/platform", async (importOriginal) => ({
+vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...await importOriginal<typeof Platform>(),
   get isWeb() { return platform.isWeb; },
 }));

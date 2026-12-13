@@ -7,7 +7,7 @@ import type { ChatStore } from "../store";
 import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./engine-events";
 import { appendToolMessages, drainPending, EMPTY_SESSION, flushPendingStreams, runRouting } from "./stream";
 
-vi.mock("@/lib/ipc", () => ({ ipc: { rescanSessions: vi.fn(async () => {}) } }));
+vi.mock("@thock/ipc", () => ({ ipc: { rescanSessions: vi.fn(async () => {}) } }));
 
 const KEY = "codex/first";
 const OTHER = "codex/second";

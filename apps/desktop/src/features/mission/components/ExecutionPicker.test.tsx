@@ -56,14 +56,14 @@ const listEngineModels = vi.fn(async () => ({
   authoritative: true,
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     missionAgentStart: vi.fn(),
     missionAgentInterrupt: vi.fn(),
     listEngineModels: (...args: unknown[]) => listEngineModels(...(args as [])),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenMissionAgentEvents: vi.fn(async () => () => {}),
 }));
 

@@ -409,20 +409,6 @@
   },
   {
     "type": "dependency",
-    "from": "apps/desktop/src/hooks/use-throttled.ts",
-    "to": "apps/desktop/src/hooks/throttled-text.ts",
-    "unresolvedTo": "./throttled-text",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "layer-ipc"
-    }
-  },
-  {
-    "type": "dependency",
     "from": "apps/desktop/src/features/mcp/McpCommandPanel.tsx",
     "to": "apps/desktop/src/features/chat/store.ts",
     "unresolvedTo": "@/features/chat/store",

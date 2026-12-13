@@ -9,7 +9,7 @@ import { handleEngineEvents, type EngineEventDeps } from "./store/engine-events"
 import { sessionKey } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     rememberSessionModel: vi.fn(async () => {}),
@@ -21,7 +21,7 @@ vi.mock("@/lib/ipc", () => ({
     grantRoot: vi.fn(async () => {}),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),
@@ -29,7 +29,7 @@ vi.mock("@/lib/events", () => ({
 // Desktop branch: jsdom has no __TAURI_INTERNALS__ (isWeb true by default),
 // so pin the desktop value the allow-button assertions below expect. The web
 // branch lives in grant.web.test.tsx.
-vi.mock("@/lib/transport", () => ({ isWeb: false }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
 
 const KEY = sessionKey("claude", "s-1", "/tmp/ws");
 

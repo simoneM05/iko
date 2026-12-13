@@ -8,10 +8,10 @@ import { startShortcutRuntime } from "@/features/shortcuts/runtime";
 
 // The palette toggle key lives in the shortcut runtime; its settings load
 // and backend listener are mocked so defaults (⌘K) apply.
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { getAppSettings: vi.fn(async () => ({})) },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenSettingsChanged: vi.fn(async () => () => {}),
 }));
 

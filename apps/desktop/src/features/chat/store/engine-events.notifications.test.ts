@@ -16,7 +16,7 @@ vi.mock("@/lib/notifications", () => ({
   notifyPermissionRequest: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     rescanSessions: vi.fn(async () => []),
     usageRecord: vi.fn(async () => {}),

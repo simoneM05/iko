@@ -11,7 +11,7 @@ import type { ChatStore } from "../store";
 import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./engine-events";
 import { EMPTY_SESSION, runRouting } from "./stream";
 
-vi.mock("@/lib/ipc", () => ({ ipc: { rescanSessions: vi.fn(async () => {}) } }));
+vi.mock("@thock/ipc", () => ({ ipc: { rescanSessions: vi.fn(async () => {}) } }));
 
 const ENGINE = "claude";
 const WORKTREE = "/tmp/app-worktrees/pr-1331-fix";

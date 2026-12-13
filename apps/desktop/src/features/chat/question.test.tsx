@@ -13,7 +13,7 @@ import { sessionKey } from "./store/persistence";
 import { EMPTY_SESSION, runRouting } from "./store/stream";
 import { ASK_OTHER_OPTION, askLoops } from "./store/ask-loop";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     rememberSessionModel: vi.fn(async () => {}),
@@ -25,7 +25,7 @@ vi.mock("@/lib/ipc", () => ({
     interruptSession: vi.fn(async () => true),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/lib/i18n";
-import * as clipboard from "@/lib/clipboard";
+import * as clipboard from "@thock/ipc/clipboard";
 import { ProcessDisclosure } from "./ProcessDisclosure";
 import type { ProcessItem } from "./timeline-rows";
 import { StepRow } from "@/components/application/task-list/task-list";

@@ -17,7 +17,7 @@ const timelineLifecycle = vi.hoisted(() => ({
   renders: {} as Record<string, number>,
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     getAppSettings: vi.fn(async () => ({})),
     refreshAppSettings: vi.fn(async () => ({})),
@@ -27,7 +27,7 @@ vi.mock("@/lib/ipc", () => ({
     listArchivedSessions: vi.fn(async () => []),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

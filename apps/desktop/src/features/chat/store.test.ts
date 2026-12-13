@@ -7,7 +7,7 @@ import { selectActiveMonitorStatuses } from "./active-monitor";
 import { listenEngineEvents } from "@/lib/events";
 import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./store/engine-events";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     answerQuestion: vi.fn(async () => {}),
@@ -45,7 +45,7 @@ vi.mock("@/lib/ipc", () => ({
     getCliConfig: vi.fn(async () => null),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

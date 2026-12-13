@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   closeTab: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     getAppSettings: mocks.getAppSettings,
     terminalHostInfo: mocks.terminalHostInfo,

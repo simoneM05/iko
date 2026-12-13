@@ -5,14 +5,14 @@ const gitResolvePr = vi.fn();
 const createMcpWorktree = vi.fn();
 const startMcpChatRun = vi.fn();
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     gitResolvePr: (...args: unknown[]) => gitResolvePr(...args),
   },
   worktreeMetaOf: (workspace: { meta?: { worktree?: unknown } }) => workspace.meta?.worktree ?? null,
 }));
-vi.mock("@/lib/transport", () => ({ listen: () => Promise.resolve(() => {}) }));
-vi.mock("@/hooks/use-tauri-event", () => ({ subscribeTauriEvent: () => () => {} }));
+vi.mock("@thock/ipc/transport", () => ({ listen: () => Promise.resolve(() => {}) }));
+vi.mock("@thock/ipc/hooks/use-tauri-event", () => ({ subscribeTauriEvent: () => () => {} }));
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ workspaces: workspaces.list }) },
 }));

@@ -6,7 +6,7 @@ import { useComposerFileDrop } from "./use-composer-file-drop";
 
 // Desktop branch: force native mode and capture the webview drag-drop
 // listener the hook registers through @tauri-apps/api/webview.
-vi.mock("@/lib/transport", () => ({ isWeb: false }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
 
 type DragDropPayload = {
   type: "enter" | "over" | "leave" | "drop";

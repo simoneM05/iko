@@ -8,20 +8,20 @@ import { useChatStore } from "./store";
 import { sessionKey } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     grantScope: vi.fn(async () => "/data"),
     grantRoot: vi.fn(async () => {}),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),
 }));
 // Web/remote branch: jsdom has no __TAURI_INTERNALS__ (isWeb true by default),
 // pinned explicitly so the intent survives future setup changes.
-vi.mock("@/lib/transport", () => ({ isWeb: true }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: true }));
 
 const KEY = sessionKey("claude", "s-1", "/tmp/ws");
 

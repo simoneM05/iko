@@ -29,10 +29,10 @@ const chatState: MockChatState = {
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => chatState },
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { missionAgentStart: vi.fn(), missionAgentInterrupt: vi.fn() },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenMissionAgentEvents: vi.fn(async () => () => {}),
 }));
 

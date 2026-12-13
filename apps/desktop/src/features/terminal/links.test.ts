@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
   dirs: new Map<string, string[]>(),
   listDir: vi.fn(),
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     listDir: (path: string) => {
       mocks.listDir(path);

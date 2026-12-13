@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/lib/i18n";
 
 const mocks = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@/lib/transport", () => ({ invoke: mocks.invoke, isWeb: false }));
+vi.mock("@thock/ipc/transport", () => ({ invoke: mocks.invoke, isWeb: false }));
 
 import { CredentialConsentDialogHost } from "./dialogs";
 import { withCredentialConsent } from "@/lib/credential-consent";

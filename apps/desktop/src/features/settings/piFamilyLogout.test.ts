@@ -10,7 +10,7 @@ const { getAppSettings, terminalHostInfo, terminalWrite, piFamilyAuthList, newTa
     closeTab: vi.fn(),
   }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { getAppSettings, terminalHostInfo, terminalWrite, piFamilyAuthList },
 }));
 vi.mock("@/features/chat/store", () => ({

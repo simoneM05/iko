@@ -3,7 +3,7 @@ import { listen } from "./transport";
 import { listenEngineEvents, type EngineEventPayload } from "./events";
 import { performanceRecorder } from "./performance-diagnostics";
 
-vi.mock("./transport", () => ({ listen: vi.fn() }));
+vi.mock("@thock/ipc/transport", () => ({ listen: vi.fn() }));
 afterEach(() => { vi.restoreAllMocks(); performanceRecorder.setEnabled(true); });
 
 describe("engine diagnostic boundary", () => {

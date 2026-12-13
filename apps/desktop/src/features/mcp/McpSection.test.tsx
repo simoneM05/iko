@@ -28,7 +28,7 @@ vi.mock("./api", () => ({
 
 // ipc.ts subscribes to settings://changed at module scope; the stub keeps
 // that subscription inert (the real transport needs Tauri internals).
-vi.mock("@/lib/transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   isWeb: false,
   listen: async () => () => {},
 }));

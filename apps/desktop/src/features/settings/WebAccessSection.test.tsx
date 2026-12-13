@@ -38,7 +38,7 @@ const webAccessRotateToken = vi.fn();
 const getAppSettings = vi.fn();
 const updateAppSettings = vi.fn();
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     webAccessStatus: () => webAccessStatus(),
     webAccessStart: () => webAccessStart(),
@@ -49,7 +49,7 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc/platform", () => ({
   isWeb: false,
 }));
 

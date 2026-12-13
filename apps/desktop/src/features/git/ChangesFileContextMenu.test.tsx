@@ -7,7 +7,7 @@ import { ChangesPanel } from "./ChangesPanel";
 import { useGitStore } from "./store";
 
 const platform = vi.hoisted(() => ({ isWeb: false }));
-vi.mock("@/lib/platform", async (importOriginal) => ({
+vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/platform")>(),
   get isWeb() {
     return platform.isWeb;

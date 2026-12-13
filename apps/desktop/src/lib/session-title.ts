@@ -1,9 +1,2 @@
-import type { SessionMeta } from "./ipc";
-
-/** The display fallback belongs to the current locale, never to the stored title. */
-export function sessionTitle(
-  session: Pick<SessionMeta, "customTitle" | "title">,
-  fallback: string,
-): string {
-  return session.customTitle?.trim() || session.title?.trim() || fallback;
-}
+// Facciata: il codice vive in @thock/ipc/session-title (packages/ipc/src/session-title.ts).
+export * from "@thock/ipc/session-title";

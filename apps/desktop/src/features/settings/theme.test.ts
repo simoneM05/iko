@@ -15,7 +15,7 @@ const webview = vi.hoisted(() => ({
   updateAppSettings: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     setWindowTheme: (requested: unknown) => {
       webview.setWindowTheme(requested);

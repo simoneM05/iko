@@ -38,7 +38,7 @@ vi.mock("./api", () => ({
   skillsHubApi: api,
 }));
 
-vi.mock("@/lib/transport", () => ({ isWeb: false }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
 
 vi.mock("@/features/files/MarkdownPreview", () => ({
   MarkdownPreview: ({ draft }: { draft: string }) => <pre data-testid="markdown">{draft}</pre>,

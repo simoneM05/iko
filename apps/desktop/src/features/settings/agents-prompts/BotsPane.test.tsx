@@ -64,7 +64,7 @@ const ipcMock = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("@/lib/ipc", async (importOriginal) => {
+vi.mock("@thock/ipc", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/ipc")>();
   return { ...actual, ipc: { ...actual.ipc, ...ipcMock } };
 });

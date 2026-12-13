@@ -7,7 +7,7 @@ import type { GitStatus, Workspace } from "@/lib/ipc";
 const gitStatusMock = vi.fn();
 const gitBranchesMock = vi.fn();
 const gitWorktreeListMock = vi.fn();
-vi.mock("@/lib/ipc", async (importOriginal) => ({
+vi.mock("@thock/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
   ipc: {
     gitStatus: (...args: unknown[]) => gitStatusMock(...args),

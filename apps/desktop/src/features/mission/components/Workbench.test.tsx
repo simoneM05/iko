@@ -25,10 +25,10 @@ vi.mock("@/features/chat/store", () => {
   );
   return { useChatStore };
 });
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { missionAgentStart: vi.fn(), missionAgentInterrupt: vi.fn() },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenMissionAgentEvents: vi.fn(async () => () => {}),
 }));
 vi.mock("@xyflow/react", () => ({

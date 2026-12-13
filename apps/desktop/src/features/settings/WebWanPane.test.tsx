@@ -5,8 +5,8 @@ import i18n from "@/lib/i18n";
 
 const mocks = vi.hoisted(() => ({ getAppSettings: vi.fn(), isWeb: false }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: { getAppSettings: mocks.getAppSettings } }));
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc", () => ({ ipc: { getAppSettings: mocks.getAppSettings } }));
+vi.mock("@thock/ipc/platform", () => ({
   get isWeb() {
     return mocks.isWeb;
   },

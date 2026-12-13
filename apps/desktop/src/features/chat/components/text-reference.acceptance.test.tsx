@@ -24,7 +24,7 @@ const transport = vi.hoisted(() => ({
 const focusComposer = vi.hoisted(() => vi.fn());
 vi.mock("@/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     ...transport,
     listWorkspaces: vi.fn(async () => []),
@@ -40,7 +40,7 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async (deliver: typeof transport.deliver) => {
     transport.deliver = deliver;
     return () => {};

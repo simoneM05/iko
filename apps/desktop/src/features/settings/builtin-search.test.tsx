@@ -27,7 +27,7 @@ const { getAppSettings, listPets, webDevices, dshHostStatus, listGrantedRoots } 
       describe: null,
     })),
   }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
     { getAppSettings, listPets, webDevices, listGrantedRoots, dshHostStatus },
     {
@@ -40,7 +40,7 @@ vi.mock("@/lib/ipc", () => ({
 // The app is a desktop client; jsdom looks like the web bridge (no Tauri
 // internals), which hides native-only surfaces (Skills' tabs, 已授权目录).
 // Render as native so the guard covers what desktop users actually see.
-vi.mock("@/lib/transport", async (importOriginal) => ({
+vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/transport")>()),
   isWeb: false,
 }));

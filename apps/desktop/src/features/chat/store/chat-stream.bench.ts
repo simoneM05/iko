@@ -8,7 +8,7 @@ import type { ChatStore } from "../store";
 import { handleEngineEvents, type EngineEventDeps } from "./engine-events";
 import { EMPTY_SESSION, flushPendingStreams, runRouting } from "./stream";
 
-vi.mock("@/lib/ipc", () => ({ ipc: {} }));
+vi.mock("@thock/ipc", () => ({ ipc: {} }));
 
 const sessions = Array.from({ length: 10 }, (_, n) => String(n));
 const historySize = 100_000;

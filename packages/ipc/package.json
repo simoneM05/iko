@@ -1,0 +1,19 @@
+{
+  "name": "@thock/ipc",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Confine con il backend: ipc.ts (comandi Tauri e tipi che specchiano il serde di Rust), trasporto, eventi, piattaforma, utilità di base, versione. Livello 1: dipende solo da @thock/i18n.",
+  "exports": {
+    ".": "./src/ipc.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.0",
+    "@tauri-apps/plugin-dialog": "^2.7.3",
+    "@thock/i18n": "workspace:*",
+    "i18next": "^24",
+    "react": "^18.3.1",
+    "react-scan": "^0.5.7"
+  }
+}

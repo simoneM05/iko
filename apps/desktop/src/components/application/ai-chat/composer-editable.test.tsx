@@ -5,8 +5,8 @@ import "@/lib/i18n";
 import { ipc } from "@/lib/ipc";
 import { ComposerEditable } from "./composer-editable";
 
-vi.mock("@/lib/transport", () => ({ isWeb: false }));
-vi.mock("@/lib/ipc", () => ({ ipc: { clipboardFileSnapshot: vi.fn(async () => ({ paths: [] })) } }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
+vi.mock("@thock/ipc", () => ({ ipc: { clipboardFileSnapshot: vi.fn(async () => ({ paths: [] })) } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

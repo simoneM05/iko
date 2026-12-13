@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   isWeb: false,
 }));
 
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc/platform", () => ({
   get isWeb() {
     return mocks.isWeb;
   },

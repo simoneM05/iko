@@ -37,7 +37,7 @@ vi.mock("@/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: h.dismissCenterSurfaces,
 }));
 
-vi.mock("./platform", () => ({
+vi.mock("@thock/ipc/platform", () => ({
   isWeb: false,
   get IS_WINDOWS() { return h.isWindows; },
 }));
@@ -56,7 +56,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: vi.fn(() => h.win),
 }));
 
-vi.mock("./ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     getAppSettings: vi.fn(async () => ({
       notificationsEnabled: true,

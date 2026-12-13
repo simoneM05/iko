@@ -5,13 +5,13 @@ import { handleEngineEvents, type EngineEventDeps } from "./store/engine-events"
 import { EMPTY_SESSION, runRouting } from "./store/stream";
 import { ASSUMED_CONTEXT_WINDOW, parseUsage } from "./usage";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     loadSessionPage: vi.fn(async () => ({ messages: [], nextBefore: null, subagentHistory: [] })),
     rescanSessions: vi.fn(async () => {}),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

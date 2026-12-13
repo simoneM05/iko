@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   listFileIndex: vi.fn(async (_path: string): Promise<FileIndexEntry[]> => []),
 }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 
 const WS = "S:\\AIWorker\\ZZZrePatch";
 

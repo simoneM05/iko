@@ -6,7 +6,7 @@ const webRelayStop = vi.fn();
 const webRelayUnattended = vi.fn();
 const refreshAppSettings = vi.fn();
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     webRelayStatus: () => webRelayStatus(),
     webRelayStart: (url: string, key: string) => webRelayStart(url, key),
@@ -16,7 +16,7 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenRelay: () => Promise.resolve(() => {}),
   listenSettingsChanged: () => Promise.resolve(() => {}),
 }));

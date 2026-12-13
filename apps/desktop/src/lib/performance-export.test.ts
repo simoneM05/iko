@@ -3,8 +3,8 @@ import { exportPerformanceReport } from "./performance-export";
 import type { PerformanceReport } from "./performance-summary";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), write: vi.fn(), web: false }));
-vi.mock("./platform", () => ({ get isWeb() { return mocks.web; }, pickSavePath: mocks.save }));
-vi.mock("./ipc", () => ({ ipc: { writeFile: mocks.write } }));
+vi.mock("@thock/ipc/platform", () => ({ get isWeb() { return mocks.web; }, pickSavePath: mocks.save }));
+vi.mock("@thock/ipc", () => ({ ipc: { writeFile: mocks.write } }));
 beforeEach(() => { mocks.save.mockReset(); mocks.write.mockReset(); mocks.web = false; });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const report = { generatedAt: "2026-09-23T00:00:00.000Z", native: { samples: [1, 2, 3] } } as unknown as PerformanceReport;

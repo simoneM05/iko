@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   getAppSettings: vi.fn(),
   updateAppSettings: vi.fn(),
 }));
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 
 import { hydrateFileTreePreferences, useFileTreePreferencesStore } from "./tree-preferences";
 

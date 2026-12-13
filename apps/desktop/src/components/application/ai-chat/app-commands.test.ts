@@ -7,7 +7,7 @@ import { sessionKey } from "@/features/chat/store/persistence";
 import { EMPTY_SESSION } from "@/features/chat/store/stream";
 import { useSlashCommandStore } from "./slash-commands";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     rememberSessionModel: vi.fn(async () => {}),
@@ -20,7 +20,7 @@ vi.mock("@/lib/ipc", () => ({
     refreshSessionUsage: vi.fn(async () => null),
   },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
   listenComputerUseEscape: vi.fn(async () => () => {}),

@@ -27,10 +27,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("@/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: null, engines: [], workspaces: [] }) },
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { missionAgentStart: vi.fn(), missionAgentInterrupt: vi.fn() },
 }));
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenMissionAgentEvents: vi.fn(async () => () => {}),
 }));
 

@@ -12,7 +12,7 @@ const { getAppSettings, updateAppSettings, readFontFile, pickFile, platform } = 
   readFontFile: vi.fn(async () => btoa("\x00\x01\x00\x00fake-font-bytes")),
   pickFile: vi.fn(async () => null as string | null),
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
     { getAppSettings, updateAppSettings, readFontFile },
     {
@@ -21,7 +21,7 @@ vi.mock("@/lib/ipc", () => ({
     },
   ),
 }));
-vi.mock("@/lib/platform", () => ({
+vi.mock("@thock/ipc/platform", () => ({
   IS_WINDOWS: false,
   get isWeb() { return platform.isWeb; },
   pickFile,
@@ -31,7 +31,7 @@ vi.mock("@/lib/platform", () => ({
 }));
 // Render as the native desktop client (jsdom otherwise looks like the web
 // bridge, which skips the zoom shortcut wiring).
-vi.mock("@/lib/transport", async (importOriginal) => ({
+vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/transport")>()),
   get isWeb() { return platform.isWeb; },
 }));

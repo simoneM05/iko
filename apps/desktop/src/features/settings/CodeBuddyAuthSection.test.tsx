@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 // Any IPC touched by the section is recorded: the section must not probe the
 // OS credential store (cmdkey / security / secret-tool) on mount or focus.
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
     {},
     {

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
+vi.mock("@thock/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
 vi.mock("@/features/terminal/sessions", () => ({
   ensureTerminalOutputListener: vi.fn(),
   hasTerminalSession: (id: string) => mocks.sessions.has(id),

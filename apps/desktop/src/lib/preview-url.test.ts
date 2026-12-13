@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("./transport", () => ({ invoke: transport.invoke }));
+vi.mock("@thock/ipc/transport", () => ({ invoke: transport.invoke }));
 
 import { openFilePreview, previewUrl } from "./preview-url";
 
@@ -22,7 +22,7 @@ describe("previewUrl", () => {
 
   it("uses the http-over-localhost form on Windows", async () => {
     vi.resetModules();
-    vi.doMock("@/lib/platform", () => ({ IS_WINDOWS: true }));
+    vi.doMock("@thock/ipc/platform", () => ({ IS_WINDOWS: true }));
     const windowsUrl = await import("./preview-url");
     expect(windowsUrl.previewUrl({ token: TOKEN, name: "index.html" })).toBe(
       `http://thock-preview.localhost/${TOKEN}/index.html`,

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpConfigEntry, McpServerInput } from "./types";
 
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@/lib/transport", () => ({ invoke: transport.invoke, isWeb: false, listen: async () => () => {} }));
+vi.mock("@thock/ipc/transport", () => ({ invoke: transport.invoke, isWeb: false, listen: async () => () => {} }));
 
 import { mcpApi } from "./api";
 

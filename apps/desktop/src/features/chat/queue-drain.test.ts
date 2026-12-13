@@ -8,7 +8,7 @@ import { EMPTY_SESSION } from "./store/stream";
  *  backend does: through the store's real wiring, queue drain included. */
 let deliver: ((events: EngineEventPayload[]) => void) | null = null;
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     listWorkspaces: vi.fn(async () => []),
     listPendingPlanReviews: vi.fn(async () => []),
@@ -26,7 +26,7 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(
     async (cb: (events: EngineEventPayload[]) => void) => {
       deliver = cb;

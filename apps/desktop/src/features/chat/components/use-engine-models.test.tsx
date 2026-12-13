@@ -7,7 +7,7 @@ import "@/lib/i18n";
 import i18n from "@/lib/i18n";
 import { useEngineModels, type EngineModelsState } from "./use-engine-models";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     getCliConfig: vi.fn(async () => ({})),
     getAppSettings: vi.fn(async () => ({})),

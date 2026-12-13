@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/transport", () => ({ isWeb: false, invoke }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false, invoke }));
 vi.mock("@/components/application/ai-chat/slash-commands", () => ({
   invalidateSlashCommandCatalog: vi.fn(),
 }));

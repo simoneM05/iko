@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({ getRawEntry: vi.fn() }));
 vi.mock("./api", () => ({ mcpApi: api }));
 
 // Keeps the transport layer's module-scope subscription inert (no Tauri here).
-vi.mock("@/lib/transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   isWeb: false,
   listen: async () => () => {},
 }));

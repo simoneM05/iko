@@ -8,7 +8,7 @@ import { runRouting } from "../store/stream";
 import { RunActivityTrigger } from "./run-activity-panel";
 import { TimelineVisibleContext } from "./timeline-visibility";
 
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: { runActivity: vi.fn() },
 }));
 

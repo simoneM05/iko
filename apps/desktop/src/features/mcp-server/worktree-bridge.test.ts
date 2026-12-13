@@ -3,7 +3,7 @@ import type { WorktreeCreateProgress } from "@/lib/ipc";
 
 const createMock = vi.fn();
 const removeMock = vi.fn();
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     gitWorktreeCreate: (...args: unknown[]) => createMock(...args),
     gitWorktreeCreateCancel: vi.fn(async () => undefined),
@@ -15,7 +15,7 @@ vi.mock("@/lib/ipc", () => ({
 }));
 
 const listenMock = vi.fn();
-vi.mock("@/lib/transport", () => ({
+vi.mock("@thock/ipc/transport", () => ({
   listen: (...args: unknown[]) => listenMock(...args),
 }));
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ gitWorkspaceOwners: vi.fn() }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: { gitWorkspaceOwners: mocks.gitWorkspaceOwners } }));
+vi.mock("@thock/ipc", () => ({ ipc: { gitWorkspaceOwners: mocks.gitWorkspaceOwners } }));
 
 import {
   requestWorkspaceOwners,

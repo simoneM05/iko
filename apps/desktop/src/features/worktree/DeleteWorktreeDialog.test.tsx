@@ -12,7 +12,7 @@ const gitBranchMergedMock = vi.fn();
 const gitWorktreeListMock = vi.fn();
 const gitWorktreeRemoveMock = vi.fn();
 const removeWorkspaceMock = vi.fn(async () => {});
-vi.mock("@/lib/ipc", async (importOriginal) => ({
+vi.mock("@thock/ipc", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/ipc")>()),
   ipc: {
     gitStatus: (...args: unknown[]) => gitStatusMock(...args),

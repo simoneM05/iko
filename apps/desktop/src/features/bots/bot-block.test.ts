@@ -46,7 +46,7 @@ const memory = vi.hoisted(() => ({
   fail: false,
 }));
 
-vi.mock("@/lib/ipc", async (importOriginal) => {
+vi.mock("@thock/ipc", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/ipc")>();
   return {
     ...actual,

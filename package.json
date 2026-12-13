@@ -10,7 +10,7 @@
     "test:invariants": "pnpm run check:deps && pnpm --filter @thock/desktop run test:invariants",
     "check:deps": "pnpm run check:deps:ts && pnpm run check:deps:rust",
     "check:deps:ts": "depcruise apps/desktop/src packages --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json --output-type err",
-    "check:deps:ts:baseline": "depcruise apps/desktop/src packages --config .dependency-cruiser.cjs --output-type baseline --output-to .dependency-cruiser-known-violations.json",
+    "check:deps:ts:baseline": "depcruise apps/desktop/src packages --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json --baseline --baseline-mode shrink-only --output-type err",
     "check:deps:rust": "python3 -I scripts/arch/check-rust-deps.py",
     "check:deps:rust:baseline": "python3 -I scripts/arch/check-rust-deps.py --update-baseline",
     "bench:chat": "pnpm --filter @thock/desktop run bench:chat",

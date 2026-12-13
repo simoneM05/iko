@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   gitFileColors: vi.fn(),
 }));
 const browserMock = vi.hoisted(() => ({ deactivate: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: mocks }));
+vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 vi.mock("@/features/browser/store", () => ({
   useBrowserStore: { getState: () => browserMock },
 }));

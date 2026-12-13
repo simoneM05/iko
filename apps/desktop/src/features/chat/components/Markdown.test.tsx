@@ -14,9 +14,9 @@ const imageIpc = vi.hoisted(() => ({
   readFile: vi.fn(),
 }));
 
-vi.mock("@/lib/ipc", () => ({ ipc: imageIpc }));
+vi.mock("@thock/ipc", () => ({ ipc: imageIpc }));
 vi.mock("react-markdown", { spy: true });
-vi.mock("@/lib/clipboard", () => ({ copyText: vi.fn(async () => true) }));
+vi.mock("@thock/ipc/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 
 
 // React's act() environment flag — a well-known global the runtime can't

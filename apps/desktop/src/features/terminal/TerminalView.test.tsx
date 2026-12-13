@@ -17,7 +17,7 @@ const ipcMocks = vi.hoisted(() => ({
   terminalResize: vi.fn(async () => {}),
   revealInFileManager: vi.fn(async () => {}),
 }));
-vi.mock("@/lib/ipc", () => ({
+vi.mock("@thock/ipc", () => ({
   ipc: {
     terminalOpen: ipcMocks.terminalOpen,
     terminalWrite: ipcMocks.terminalWrite,
@@ -27,7 +27,7 @@ vi.mock("@/lib/ipc", () => ({
 }));
 
 // The global terminal output listener opens a Tauri event; not under test here.
-vi.mock("@/lib/events", () => ({
+vi.mock("@thock/ipc/events", () => ({
   listenTerminalOutput: vi.fn(async () => () => {}),
 }));
 

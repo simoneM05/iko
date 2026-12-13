@@ -3,9 +3,9 @@ import { initializePerformancePreference, setPerformanceEnabled, getPerformanceP
 import { performanceRecorder } from "./performance-diagnostics";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), listen: vi.fn(), start: vi.fn(), stop: vi.fn() }));
-vi.mock("./ipc", () => ({ ipc: { performanceDiagnosticsEnabled: mocks.get, performanceDiagnosticsSetEnabled: mocks.set } }));
-vi.mock("./transport", () => ({ listen: mocks.listen }));
-vi.mock("./performance-monitor", () => ({ startPerformanceMonitor: mocks.start }));
+vi.mock("@thock/ipc", () => ({ ipc: { performanceDiagnosticsEnabled: mocks.get, performanceDiagnosticsSetEnabled: mocks.set } }));
+vi.mock("@thock/ipc/transport", () => ({ listen: mocks.listen }));
+vi.mock("@thock/ipc/performance-monitor", () => ({ startPerformanceMonitor: mocks.start }));
 let dispose: (() => void) | undefined;
 beforeEach(() => {
   mocks.get.mockReset().mockResolvedValue(true);
