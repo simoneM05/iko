@@ -7,13 +7,15 @@ import {
 import type { TimelineRow } from "./timeline-rows";
 
 /**
- * 对话内搜索（⌘F / Ctrl+F）：数据层负责匹配计数与行定位，DOM 层用 CSS
- * Custom Highlight API 给已挂载的行上底色——不改 Markdown/进程行的渲染
- * 管线，未变行的 memo 与缓存全部不受影响。
+ * In-conversation search (⌘F / Ctrl+F): the data layer counts matches and
+ * locates rows, the DOM layer uses the CSS Custom Highlight API to tint
+ * mounted rows. The Markdown/process row render pipeline is untouched, so
+ * memo and caches of unchanged rows are unaffected.
  */
 
-/** 一行时间线的可搜索文本：气泡行取消息正文；进程行把折叠的思考/工具
- *  步骤合成一段，命中后由搜索导航展开该行。 */
+/** Searchable text of one timeline row: bubble rows use the message body;
+ *  process rows join the folded thinking/tool steps into one block, and on a
+ *  match the search navigation expands the row. */
 export function rowSearchText(row: TimelineRow): string {
   if (row.kind === "msg") return row.message.text;
   if (row.kind === "curtain") return "";
@@ -27,9 +29,10 @@ export interface TimelineMatch {
   end: number;
 }
 
-/** 找出所有命中，按文档顺序每处出现一条（与浏览器查找的 “3/12” 计数
- *  一致）。默认大小写不敏感；预览式查找可传 case/wholeWord/regexp。
- *  空查询返回空数组。 */
+/** Find all matches, one entry per occurrence in document order (consistent
+ *  with the browser find's "3/12" count). Case-insensitive by default;
+ *  preview-style find can pass case/wholeWord/regexp. An empty query returns
+ *  an empty array. */
 export function findTimelineMatches(
   rows: TimelineRow[],
   query: string,
@@ -47,7 +50,8 @@ export function findTimelineMatches(
 const HIGHLIGHT_ALL = "thock-chat-search";
 const HIGHLIGHT_CURRENT = "thock-chat-search-current";
 
-/** WKWebView 需 Safari 17.2+；不支持时退化为仅计数+跳转+行圈选。 */
+/** WKWebView needs Safari 17.2+; without support it degrades to count + jump
+ *  + row outline only. */
 export function searchHighlightSupported(): boolean {
   return highlightSupported();
 }
@@ -59,20 +63,26 @@ export function clearSearchHighlights(): void {
 }
 
 /**
- * 给滚动容器内已挂载行的文本命中建 Range 并注册高亮。当前行里选中的那
- * 一处进 CURRENT 组（更高优先级，盖过普通底色），其余命中进 ALL 组。
- * 返回当前命中对应的 Range，调用方据此把单词本身滚进视口——只按行滚会
- * 在同一条长消息有多个命中时停在行首。
+ * Build Ranges for text matches in the rows mounted in the scroll container
+ * and register the highlights. The selected occurrence in the current row
+ * goes into the CURRENT group (higher priority, drawn over the normal tint),
+ * the other matches into the ALL group. Returns the Range of the current
+ * match, which the caller uses to scroll the word itself into view: scrolling
+ * by row alone would stop at the row start when one long message has several
+ * matches.
  *
- * 时间线是虚拟列表，未挂载的行没有 DOM——调用方在虚拟器挂载/流式变更
- * （MutationObserver）后重绘。`currentOccurrence` 是当前行内的第几个命中
- * （0 基）；不传 `currentRowTotal` 时，该页尚未挂载就回落到当前行的第一个
- * 可见命中。
+ * The timeline is a virtual list and unmounted rows have no DOM: the caller
+ * repaints after virtualizer mounts / streaming changes (MutationObserver).
+ * `currentOccurrence` is the index of the match within the current row
+ * (0-based); without `currentRowTotal`, if that part is not mounted yet it
+ * falls back to the current row's first visible match.
  *
- * `currentRowTotal` 是数据层在当前行数到的命中数。计数按原文（Markdown
- * 源码、折叠的过程条目）算，高亮按渲染出的 DOM 算：链接网址、未展开的
- * 条目会让两边对不上，这时按序号挑 Range 会挑错词（“下一个”往回跳）。
- * 对不上就整行标为当前、不返回 Range，只保留按行定位。
+ * `currentRowTotal` is the number of matches the data layer counted in the
+ * current row. Counting runs on the source (Markdown source, folded process
+ * items), highlighting on the rendered DOM: link URLs and unexpanded items
+ * make the two disagree, and picking a Range by index would then pick the
+ * wrong word ("next" jumping backwards). When they disagree the whole row is
+ * marked current and no Range is returned, keeping only row positioning.
  */
 export function paintSearchHighlights(
   root: HTMLElement,
@@ -118,17 +128,20 @@ export function paintSearchHighlights(
   if (all.length > 0) CSS.highlights.set(HIGHLIGHT_ALL, new Highlight(...all));
   if (active) {
     const highlight = new Highlight(active);
-    // 同一段文本同时命中两组时，当前组必须画在上层。
+    // When the same text is in both groups, the current group must be drawn
+    // on top.
     highlight.priority = 1;
     CSS.highlights.set(HIGHLIGHT_CURRENT, highlight);
   }
   return active;
 }
 
-/** 命中滚入视口时上下各留的白（px）；已在视口内则不动。 */
+/** Margin (px) kept above and below a match scrolled into view; no scroll if
+ *  it is already in view. */
 const SCROLL_MARGIN = 24;
 
-/** 只把命中滚到可见为止，与浏览器查找一致；不改变滚动容器的其他祖先。 */
+/** Scroll the match only until it is visible, like the browser find; other
+ *  ancestors of the scroll container are left alone. */
 export function scrollMatchIntoView(
   scrollEl: HTMLElement | null,
   range: Range | null,

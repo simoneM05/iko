@@ -28,7 +28,8 @@ const TOOLS = [
   "stop_session",
 ] as const;
 
-/** 设置 → MCP 服务：开关、地址、凭证、一键复制配置、开放的工具、连着的应用。 */
+/** Settings → MCP server: toggle, address, credentials, one-click config
+ *  copy, exposed tools, connected apps. */
 export function McpServerSection() {
   const { t } = useTranslation();
   if (isWeb) return <LocalOnlyNotice message={t("settings.mcpServerLocalOnly")} />;
@@ -151,7 +152,7 @@ function useMcpServer() {
   }, []);
 
   useEffect(refresh, [refresh]);
-  // A client connecting changes the 连着的应用 list.
+  // A client connecting changes the Connected apps list.
   useTauriEvent(() => listen("mcp-server://changed", refresh));
 
   const run = useCallback(

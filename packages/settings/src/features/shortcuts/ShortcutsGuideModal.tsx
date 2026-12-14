@@ -36,9 +36,11 @@ function GuideRow({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * 快捷键指南弹窗：从 shortcutActions 元数据表 + 当前设置实时生成（未绑定
- * 的动作不展示），末尾附输入框的发送/换行两行（随 composerSendShortcut
- * 动态变化）。入口是命令面板的 builtin:openShortcutsGuide。
+ * Shortcuts guide modal: generated live from the shortcutActions metadata
+ * table + current settings (unbound
+ * actions are hidden), ending with the composer's send/newline rows (they
+ * follow composerSendShortcut
+ * dynamically). Opened from the command palette's builtin:openShortcutsGuide.
  */
 export function ShortcutsGuideModal() {
   const { t } = useTranslation();

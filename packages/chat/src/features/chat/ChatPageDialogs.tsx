@@ -18,11 +18,11 @@ export type ChatPageDialog =
   | { kind: "delete"; session: SessionMeta; anchor?: { x: number; y: number } }
   | { kind: "removeWorkspace"; workspaceId: string }
   | { kind: "workspaceAlias"; workspaceId: string }
-  /** 新建 worktree（目标是该 id 对应的父仓库工作区）。 */
+  /** New worktree (the target is the parent repo workspace with this id). */
   | { kind: "createWorktree"; workspaceId: string }
-  /** 删除 worktree 子工作区的分级确认。 */
+  /** Tiered confirmation for deleting a worktree child workspace. */
   | { kind: "deleteWorktree"; workspaceId: string }
-  /** 归档带 worktree 子项的父工作区时的级联确认。 */
+  /** Cascade confirmation when archiving a parent workspace with worktree children. */
   | { kind: "archiveWorkspace"; workspaceId: string }
   | { kind: "closeFile"; path: string };
 
@@ -119,8 +119,9 @@ export function ChatPageDialogs({
             if (target) removeTerminalWorkspace(target.path);
             await removeWorkspace(id);
           };
-          // 级联提示（确认决策）：父行带 worktree 子项时列出受影响分支，
-          // 确认后先移除子项登记再移除父行；磁盘目录不动。
+          // Cascade prompt (confirmed decision): when the parent row has worktree
+          // children, list the affected branches; on confirm remove the children's
+          // registrations first, then the parent row. Directories on disk are untouched.
           if (parent && children.length > 0) {
             return (
               <ConfirmDialog
@@ -133,8 +134,9 @@ export function ChatPageDialogs({
                 onConfirm={() => {
                   onClose();
                   void (async () => {
-                    // 顺序执行（非并行）：每次 removeWorkspace 都会整体刷新工作区
-                    // 列表，并行的刷新可能乱序返回，把已注销的兄弟行又写回 state。
+                    // Sequential (not parallel): every removeWorkspace refreshes the
+                    // whole workspace list, and parallel refreshes may return out of
+                    // order and write already-removed siblings back into state.
                     await children.reduce(
                       (chain, child) => chain.then(() => removeOne(child.id)),
                       Promise.resolve(),

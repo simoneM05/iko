@@ -39,7 +39,7 @@ function HostFacts({ describe, t }: { describe: DshHostStatus["describe"] | unde
     <p className="flex flex-wrap items-center gap-x-1 text-body-2-regular text-text-secondary">
       {facts.map((fact, i) => (
         <Fragment key={i}>
-          {i > 0 && <span className="text-text-tertiary">｜</span>}
+          {i > 0 && <span className="text-text-tertiary">|</span>}
           {fact}
         </Fragment>
       ))}

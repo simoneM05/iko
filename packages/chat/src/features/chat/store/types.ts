@@ -27,12 +27,12 @@ export type PlanReviewRespondResult =
 
 /** Per-send options carried from the composer to the spawn request. */
 export interface SendOptions {
-  /** thock 自己拦下的 `/compact`（底部按钮或内置 app 命令）：OMP 改走原生
-   *  compact RPC 命令。用户自定义的同名目录命令不带这个标记，仍按普通
-   *  提示词发给 CLI。 */
+  /** A `/compact` intercepted by thock itself (footer button or built-in app command): OMP switches to the native
+   *  compact RPC command. A user-defined directory command with the same name lacks this flag and is still sent
+   *  to the CLI as a normal prompt. */
   nativeCompact?: boolean;
-  /** 内部：宿主能力（插件 session-run bridge）用它在 spawn 成功后拿到
-   *  runId / 原生 sessionId，好把轮次回执给发起方。聊天发送不传。 */
+  /** Internal: host capabilities (plugin session-run bridge) use it to get the
+   *  runId / native sessionId after a successful spawn, to report the turn back to the caller. Chat sends don't pass it. */
   onStarted?: (info: { runId: string; sessionId: string | null }) => void;
 }
 
@@ -70,7 +70,7 @@ export interface ChatStore {
   /** Workspace id -> sidebar display alias, persisted in app settings;
    *  workspaces missing here show their folder name. */
   workspaceAliases: Record<string, string>;
-  /** Ids of workspaces hidden into the sidebar's collapsible 已归档 section,
+  /** Ids of workspaces hidden into the sidebar's collapsible Archived section,
    *  persisted in app settings; records and sessions stay intact. */
   archivedWorkspaces: string[];
   /** Composer send gesture ("enter" | "cmdEnter"), persisted in app settings. */
@@ -79,7 +79,7 @@ export interface ChatStore {
    *  (default), false = stay expanded until the user folds it. Persisted in
    *  app settings. */
   thinkingAutoCollapse: boolean;
-  /** 宽幕布: true = the chat content column fills its pane instead of the
+  /** Wide canvas: true = the chat content column fills its pane instead of the
    *  centered track (750px / 48rem by default). Persisted in app settings. */
   wideLayout: boolean;
   bySession: Record<string, SessionState>;
@@ -92,10 +92,10 @@ export interface ChatStore {
   /** Flat sessionKey -> retrying flag, written only on retry start/stop.
    * Keeps the sidebar out of the per-token bySession update path. */
   retryingByKey: Record<string, true>;
-  /** Flat sessionKey -> 分叉在飞标记（来源会话），只在分叉开始/结束时写。
-   *  分叉是点击即落盘的一次 IPC：双击会让两次调用各建一个分支，用户拿到两条
-   *  看起来一样的会话。入口据此置灰成"进行中"。只管本窗口；跨客户端的并发由
-   *  后端串行化（`fork_session_blocking`）。 */
+  /** Flat sessionKey -> fork-in-flight marker (source session), written only when a fork starts/ends.
+   *  A fork is a single "persisted on click" IPC: a double click makes both calls create a branch, and the user gets two
+   *  identical-looking sessions. The entry point is greyed out as "in progress" from this. Only covers this window; concurrency across clients is
+   *  serialized by the backend (`fork_session_blocking`). */
   forkingByKey: Record<string, true>;
   /** Sessions with activity the user has not opened yet (sidebar green dot),
    * keyed `${engine}/${sessionId}` like the sidebar thread id. In-memory only. */
@@ -125,10 +125,10 @@ export interface ChatStore {
    * history list, migrating the engine pref off a disabled CLI. */
   refreshEngines: () => Promise<void>;
   refreshWorkspaces: () => Promise<void>;
-  /** 登记工作区（单个 / 多个目录同一入口，侧栏「添加工作区」支持一次多选）：
-   *  返回真正登记成功的路径（失败原因只留 actionError）——零工作区的
-   *  「新建会话」据此取首个成功目录接着开待发会话（见 use-chat-sidebar 的
-   *  handleAddWorkspace）。 */
+  /** Register workspaces (one or many directories through the same entry point; the sidebar's "Add workspace" supports multi-select):
+   *  returns the paths actually registered (failure reasons only go to actionError) - with zero workspaces,
+   *  "New chat" takes the first successful directory from it and opens a pending session (see use-chat-sidebar's
+   *  handleAddWorkspace). */
   addWorkspaces: (paths: string[]) => Promise<string[]>;
   reorderWorkspaces: (ids: string[]) => Promise<void>;
   setWorkspacePinned: (id: string, pinned: boolean) => Promise<void>;
@@ -140,9 +140,9 @@ export interface ChatStore {
   ) => Promise<void>;
   /** Re-read one native transcript without changing the active tab or composer. */
   reloadSession: (session: SessionMeta) => Promise<void>;
-  /** 会话分叉：以某条历史消息为分叉点，开一个继承上下文的新会话 tab。
-   *  后端**点击即落盘**（写好继承的前缀转录本并登记新会话），返回的新 tab
-   *  可以直接读历史。`anchor` 省略即从来源会话末尾（完整轮次边界）分叉。 */
+  /** Session fork: use a past message as the fork point and open a new session tab that inherits the context.
+   *  The backend **persists on click** (writes the inherited prefix transcript and registers the new session), so the returned tab
+   *  can read history right away. Omitting `anchor` forks from the end of the source session (a full turn boundary). */
   forkSession: (
     engine: string,
     sessionId: string,
@@ -212,7 +212,7 @@ export interface ChatStore {
   ) => Promise<void>;
   setSendShortcut: (shortcut: string) => void;
   setThinkingAutoCollapse: (autoCollapse: boolean) => void;
-  /** 宽幕布 (设置 → 通用 → 外观), persisted in app settings. */
+  /** Wide canvas (Settings → General → Appearance), persisted in app settings. */
   setWideLayout: (wide: boolean) => void;
   setDraft: (key: string, text: string) => void;
   /** Replace one session's pending image attachments (null = clear). */
@@ -231,7 +231,7 @@ export interface ChatStore {
   refreshSubagentStatus: (key: string) => Promise<void>;
   /** Cancel retries and discard an in-flight subagent-status result. */
   cancelSubagentStatusRefresh: (key: string) => void;
-  /** 发送。`target` 不传时发给当前激活会话；分屏里每格带上自己的会话。 */
+  /** Send. Without `target` it goes to the active session; when split each pane passes its own session. */
   send: (
     prompt: string,
     images: string[],
@@ -259,7 +259,7 @@ export interface ChatStore {
     feedback?: string,
   ) => Promise<PlanReviewRespondResult>;
   /** Reopen the approval dock for a deferred plan (its timeline card's
-   *  「继续审批」), or clear the marker (null) once a decision lands. */
+   *  "Resume review"), or clear the marker (null) once a decision lands. */
   resumePlanReview: (key: string, resume: string | null) => void;
   /** Re-send the session's last user message (grant card's one-click retry
    * after a directory grant takes effect on the next launch). */

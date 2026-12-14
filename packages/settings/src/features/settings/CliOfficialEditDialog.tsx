@@ -1,6 +1,6 @@
 /**
- * 编辑官方配置 dialog: one raw-text pane per native config file of the
- * engine's 官方配置 (claude settings.json; codex config.toml + auth.json;
+ * Edit official config dialog: one raw-text pane per native config file of the
+ * engine's Official config (claude settings.json; codex config.toml + auth.json;
  * kimi/grok config.toml). Panes come from `official_config_read`, so the
  * frontend never hardcodes paths or formats.
  *

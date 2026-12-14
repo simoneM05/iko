@@ -18,7 +18,7 @@ import { GroupNameEditor, GroupRow } from "./WorkspaceGroupRow";
 import { WorkspaceProjectsCard } from "./WorkspaceProjectsCard";
 
 /**
- * 工作区二级分类 settings: group CRUD (create / rename / drag-reorder /
+ * Workspace grouping settings: group CRUD (create / rename / drag-reorder /
  * delete) plus per-project group assignment. State lives in the chat store
  * so the sidebar tree reflects edits immediately. Rows reuse the CLI config
  * page's chrome: drag grip (WorkspaceSortableList), inline name editing,

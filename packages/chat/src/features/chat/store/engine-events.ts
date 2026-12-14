@@ -258,7 +258,7 @@ export function optimisticMeta(
 
 /** Insert a freshly created session into the sidebar list cache (or bump its
  * timestamp when already present). Without this the row and the tab title
- * stayed missing/"新对话" until the post-turn rescan completed. */
+ * stayed missing/"New chat" until the post-turn rescan completed. */
 export function upsertSessionMetaInto(
   set: (fn: (s: ChatStore) => Partial<ChatStore>) => void,
   meta: SessionMeta,
@@ -662,10 +662,10 @@ function onSession(
   // otherwise fall back to the active tab's workspace.
   const tab =
     owner ?? (pendingCandidates.length === 1 ? pendingCandidates[0] : undefined);
-  // 插件轮次（ctx.sessions.startRun）不占标签页：工作区要从轮次路由键
-  // （`new:<engine>:<workspacePath>`）取。回落成「当前激活工作区」会让新行
-  // 先挂在用户正看着的仓库下（点同步才归位），还可能把前台的待发标签页
-  // 认领成这个会话。
+  // Plugin turns (ctx.sessions.startRun) don't own a tab: the workspace must come from the turn's routing key
+  // (`new:<engine>:<workspacePath>`). Falling back to "the currently active workspace" would first hang the new row
+  // under the repo the user is looking at (it only moves after a sync), and could also make the foreground pending tab
+  // claim this session.
   const routedWorkspace = tab ? "" : pendingWorkspaceOfKey(event.engine, key);
   const workspacePath =
     lifecycle?.workspacePath ||
@@ -1508,7 +1508,7 @@ function onWarn(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
 /**
  * Live provider-retry progress (claude `system/api_retry`, codex
  * `Reconnecting... n/m`, omp `auto_retry_start`). Shown in the run status
- * line as "重试中 x/y" — deliberately NOT the error banner: the CLI is
+ * line as "Retrying x/y" — deliberately NOT the error banner: the CLI is
  * backing off and will re-issue the request, so this is progress. An attempt
  * of 0 (or a retry-end event) clears it; so does the next content event.
  */
@@ -1662,8 +1662,8 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
   // Native file changed; refresh list cache in background.
   void ipc.rescanSessions().catch(() => {});
   deps.markUnseenIfBackground(key);
-  // 一轮对话落定（正常完成或被用户中断）时计数；是否到节奏、用哪个 Bot
-  // 复盘由记忆模块判断（features/bots/memory-review.ts）。
+  // Counted when a turn settles (completed normally or interrupted by the user); whether the cadence is due and which Bot
+  // runs the review is decided by the memory module (features/bots/memory-review.ts).
   deps.turnSettled?.(key);
   // An interrupted turn settles here too: keep the queue parked — the user
   // stopped the session, the next message is theirs to send.
@@ -1760,7 +1760,7 @@ function adoptObservedRun(
 export { settledRuns };
 const MAX_SETTLED_RUNS = 256;
 
-// 精确停止等待 IPC 回执时暂存终态，避免终态提前清理共享会话键。
+// Holds terminal events while a precise stop waits for the IPC ack, so they don't clear the shared session key too early.
 export const interruptingRunTerminals = new Map<string, ChatEngineEvent[]>();
 
 /** Resolve an event's session key (run routing, then session-id match) and

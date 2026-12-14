@@ -68,11 +68,11 @@ export const AiChatSidebar = memo(function AiChatSidebar({
   flat = false,
 }: {
   repos?: AiChatRepo[];
-  /** Grouped repo tree (工作区二级分类); omitted = flat `repos` list. */
+  /** Grouped repo tree (second-level workspace groups); omitted = flat `repos` list. */
   sections?: AiChatRepoSection[];
   /** Content above the workspace groups in the scroll area. */
   workspaceMonitor?: ReactNode;
-  /** Archived workspaces for the bottom 已归档 section (labels only). */
+  /** Archived workspaces for the bottom Archived section (labels only). */
   archivedRepos?: AiChatRepo[];
   className?: string;
   /** Sidebar width in px; the parent owns resizing. */
@@ -88,24 +88,24 @@ export const AiChatSidebar = memo(function AiChatSidebar({
   onRemoveWorkspace?: (id: string) => void;
   /** Workspace context-menu action: open the set-alias dialog for the row. */
   onWorkspaceAlias?: (id: string) => void;
-  /** Workspace context-menu action: move the row into / out of 已归档. */
+  /** Workspace context-menu action: move the row into / out of Archived. */
   onSetWorkspaceArchived?: (id: string, archived: boolean) => void;
   onSetWorkspacePinned?: (id: string, pinned: boolean) => void;
-  /** Workspace context-menu / WORKTREES ＋: open the worktree create dialog. */
+  /** Workspace context-menu / WORKTREES +: open the worktree create dialog. */
   onNewWorktree?: (id: string) => void;
-  /** Worktree child-row menu「删除 Worktree…」: open the delete dialog. */
+  /** Worktree child-row menu "Delete Worktree…": open the delete dialog. */
   onDeleteWorktree?: (id: string) => void;
   /** Per-row + button: start a new chat in that workspace. */
   onNewSessionInWorkspace?: (id: string) => void;
   /** Commit of a drag-handle reorder (ordered workspace ids). */
   onReorderWorkspaces?: (orderedIds: string[]) => void;
   /** Workspace row dropped onto a section container: group id, the archived
-   *  sentinel (drop on 已归档), or null (ungrouped). */
+   *  sentinel (drop on Archived), or null (ungrouped). */
   onDropWorkspaceToSection?: (workspaceId: string, targetSectionId: string | null) => void;
-  /** Blank-area menu「新建分组」commit: returns a localized validation error
+  /** Blank-area menu "New group" commit: returns a localized validation error
    *  (keeps the composer open), or null when the name was accepted. */
   onCreateGroup?: (name: string) => string | null;
-  /** 新建会话 nav entry: start a new chat in the current workspace. */
+  /** "New chat" nav entry: start a new chat in the current workspace. */
   onNewSession?: () => void;
   onOpenSettings?: () => void;
   onClose?: () => void;
@@ -118,18 +118,20 @@ export const AiChatSidebar = memo(function AiChatSidebar({
     () => (sections ? sections.flatMap((section) => section.repos) : repos),
     [sections, repos],
   );
-  // Worktree 子行也进展开集/搜索面板的数据源：跟着父行扁平化。
+  // Worktree child rows also feed the expanded set / search palette: flatten
+  // them right after their parent.
   const allRepos = useMemo(
     () => topLevelRepos.flatMap((repo) => [repo, ...(repo.worktrees ?? [])]),
     [topLevelRepos],
   );
-  // 引擎筛选只作用于侧栏树（全局），⌘L 搜索面板与页签不受影响。
+  // The engine filter only applies to the sidebar tree (global); the ⌘L search
+  // palette and the tabs are not affected.
   const { filter: engineFilter, setHidden, setGrouped } = useSessionEngineFilter();
   const { isRepoExpanded, toggleRepoExpanded } = useExpandedWorkspaces(allRepos, activeThreadId);
   const { workspaceMenu, closeWorkspaceMenu, openWorkspaceMenu, openArchivedMenu } =
     useWorkspaceMenu(onWorkspaceAlias, onSetWorkspaceArchived, onSetWorkspacePinned);
   const { blankMenu, openBlankMenu, closeBlankMenu } = useBlankMenu();
-  // Blank-area menu「新建分组」: the inline composer lives at the end of the
+  // Blank-area menu "New group": the inline composer lives at the end of the
   // workspace section until the name commits or the edit is cancelled.
   const [creatingGroup, setCreatingGroup] = useState(false);
   const handleCreateGroupCommit = useCallback(
@@ -144,7 +146,7 @@ export const AiChatSidebar = memo(function AiChatSidebar({
     onThreadAction,
     onCopyThreadId,
   );
-  // Mid-drag the sidebar reveals the 已归档 section even when empty so it
+  // Mid-drag the sidebar reveals the Archived section even when empty so it
   // can accept a dropped workspace row.
   const [workspaceDragging, setWorkspaceDragging] = useState(false);
   const handleDropWorkspaceToSection = useCallback(

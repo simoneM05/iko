@@ -17,7 +17,7 @@ import { ROW } from "../CliChannelRow";
 const ICON_BUTTON =
   "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary";
 
-/** Division filter chip (全部 + one per division). */
+/** Division filter chip (All + one per division). */
 const chipClass = (active: boolean) =>
   cx(
     "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2 py-0.5 text-caption-1-regular transition-colors",
@@ -126,7 +126,7 @@ export function BuiltInAgentRow({
   );
 }
 
-/** Division filter chips (全部 + one per division) plus the per-division
+/** Division filter chips (All + one per division) plus the per-division
  *  bulk enable/disable actions shown while a division is selected. */
 export function DivisionFilterChips({
   divisions,

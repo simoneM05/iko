@@ -48,7 +48,7 @@ export interface AiChatWorktreeMeta {
   prNumber?: number;
 }
 
-/** A workspace group section (工作区二级分类): named groups render with a
+/** A workspace group section (second-level workspace groups): named groups render with a
  *  collapsible header; the single `id: null` section is ungrouped repos
  *  rendered flat, exactly as before groups existed. */
 export interface AiChatRepoSection {

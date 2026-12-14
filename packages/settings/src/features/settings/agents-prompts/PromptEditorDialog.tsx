@@ -19,7 +19,7 @@ export interface PromptEditorValue {
 /**
  * Create/edit one custom prompt (.md with frontmatter). The parent owns the
  * store mutation; this dialog collects fields and calls onSubmit with trimmed
- * values. Scope is only choosable on create — afterwards the row's 移动 menu
+ * values. Scope is only choosable on create — afterwards the row's Move menu
  * moves the file between the workspace and global directories.
  */
 export function PromptEditorDialog({

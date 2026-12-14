@@ -93,10 +93,12 @@ function useGeneralSettingsState() {
   const [error, setError] = useState<string | null>(null);
   // Raw digits while editing the thread limit; null = show the saved value.
   const [limitText, setLimitText] = useState<string | null>(null);
-  // 正在读取/注册上传字体的行；null = 空闲，用于禁用再次点选。
+  // Row whose uploaded font is being read/registered; null = idle. Used to
+  // block a second pick.
   const [typographyBusy, setTypographyBusy] = useState(false);
   const [fontBusy, setFontBusy] = useState<FontField | null>(null);
-  // 窗口当前是否有系统装饰（isDecorated）；null = 还没读回来。
+  // Whether the window currently has system decorations (isDecorated);
+  // null = not read back yet.
   const [decorated, setDecorated] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -151,8 +153,10 @@ function useGeneralSettingsState() {
     onAppearanceChange({ theme: String(key) });
   };
 
-  // 「窗口现在有没有系统装饰」= 当前实际生效的标题栏样式，用来判断设置是否
-  // 需要重启才生效（restart 按钮的可用态）。仅 Windows 桌面环境需要。
+  // "Does the window have system decorations now" = the titlebar style
+  // actually in effect, used to tell whether the setting
+  // needs a restart to apply (enables the restart button). Only needed on
+  // Windows desktop.
   useEffect(() => {
     if (!IS_WINDOWS || isWeb) return;
     let alive = true;
@@ -164,7 +168,7 @@ function useGeneralSettingsState() {
         })
         .catch(() => {});
     } catch {
-      // 在浏览器/非 Tauri 环境下静默跳过
+      // Skip silently in the browser / outside Tauri
     }
     return () => {
       alive = false;
@@ -284,7 +288,8 @@ function useGeneralSettingsState() {
     setTypographyBusy(false);
   };
 
-  /** 上传字体：加载、保存成功后才替换设置；取消或失败保留原选择。 */
+  /** Font upload: the setting is replaced only after load and save succeed;
+   *  cancel or failure keeps the previous choice. */
   const onFontFilePick = async (field: FontField): Promise<boolean> => {
     if (!settings || fontBusy || typographyBusy) return false;
     setFontBusy(field);
@@ -373,8 +378,10 @@ function AppearanceCard({
   onWideLayoutChange: (wide: boolean) => void;
 }) {
   const { t } = useTranslation();
-  // 对话栏宽度档位存在 localStorage（与界面缩放同一范式），不进 AppSettings：
-  // 它只影响前端 CSS 变量，切换即时生效，不需要往返 Rust。
+  // The chat column width step lives in localStorage (same pattern as UI
+  // zoom), not in AppSettings:
+  // it only drives a frontend CSS variable, applies instantly and needs no
+  // round trip to Rust.
   const chatColumnWidth = useChatColumnWidth();
   const onChatColumnWidthChange = (next: number) => {
     applyChatColumnWidth(next);
@@ -772,7 +779,8 @@ function FontFamilyRow({
               setPendingMode("custom");
               if (filePath && !uploaded) {
                 void onModeChange(CUSTOM_FONT_VALUE).then((saved) => {
-                  // 保存失败时回退到实际生效的选项，与 default 分支行为一致。
+                  // On save failure, fall back to the option actually in effect, same
+                  // as the default branch.
                   if (!saved) setPendingMode(null);
                 });
               }

@@ -664,7 +664,7 @@ export function deriveAgentTaskSteps(
 
 /**
  * Unique files touched by edit-class tools across the whole loaded session,
- * in first-edit order — the reference app's contract: the 已编辑 pill is
+ * in first-edit order — the reference app's contract: the Edited pill is
  * session-scoped (survives turn boundaries and history reopen), not
  * turn-scoped. Paths come from the tool start's path arg, so only edits
  * with a real file target count.

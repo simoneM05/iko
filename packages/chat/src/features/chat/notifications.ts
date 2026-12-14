@@ -15,8 +15,8 @@ import i18n from "@thock/i18n";
 import { sessionTitle } from "@thock/ipc/session-title";
 
 /**
- * 缓存的通知设置：在会话事件中避免每次都异步等待 IPC，
- * 默认开启各项通知，随 settings 更新同步。
+ * Cached notification settings: avoids awaiting IPC on every session event.
+ * All notices default to on; kept in sync with settings updates.
  */
 let cachedSettings: Partial<AppSettings> | null = null;
 let actionListenerInstalled = false;
@@ -26,9 +26,10 @@ const MAX_ACTIVE_NOTIFICATIONS = 50;
 const MAIN_WINDOW_LABEL = "main";
 const activeNotifications = new Map<number, { key: string; onClick?: () => void }>();
 /**
- * 格式化通知正文：清理 Markdown 标记（代码块、粗斜体、反引号），
- * 压缩多余空白，并截断至指定长度，以便在桌面 Toast 弹窗中清晰展示。
- * 清理后为空（如正文只是一段代码块）时返回 fallback，避免空 Toast。
+ * Format a notification body: strip Markdown markup (code blocks, bold/italic,
+ * backticks), collapse extra whitespace and truncate to the given length, so it
+ * reads cleanly in a desktop toast. Returns the fallback when nothing is left
+ * after cleaning (e.g. the body was just a code block), to avoid an empty toast.
  *
  * The limit counts user-perceived characters, not UTF-16 units: a cut
  * through an emoji leaves a lone surrogate, which the native side's JSON
@@ -72,7 +73,8 @@ function* characters(text: string): Generator<string> {
 }
 
 /**
- * 确保全局桌面通知点击监听器已安装（桌面端 onAction）。
+ * Make sure the global desktop notification click listener is installed
+ * (desktop onAction).
  *
  * Only the main window listens. Every webview runs bootstrap (the pet
  * overlay loads the same page), and the plugin hands each click to every
@@ -108,11 +110,11 @@ function currentWindowLabel(): string | null {
   }
 }
 
-/** 别名导出，供应用启动阶段 bootstrap.tsx 初始化调用 */
+/** Alias export, called by bootstrap.tsx during app startup. */
 export const initializeNotifications = initNotificationActions;
 
 /**
- * 读取当前通知设置（优先从本地/IPC 读取最新）。
+ * Read the current notification settings (latest from local/IPC first).
  */
 export async function getNotificationPreferences(): Promise<{
   enabled: boolean;
@@ -152,19 +154,19 @@ export async function getNotificationPreferences(): Promise<{
 }
 
 /**
- * 设置发生变更时更新本地缓存。
+ * Update the local cache when settings change.
  */
 export function updateCachedNotificationPreferences(patch: Partial<AppSettings>): void {
   cachedSettings = { ...(cachedSettings ?? {}), ...patch };
 }
 
 /**
- * 检查并请求系统通知权限。
+ * Check and request the system notification permission.
  */
 export async function ensureNotificationPermission(): Promise<boolean> {
   if (typeof window === "undefined") return false;
 
-  // 1. 如果是 Web 模式
+  // 1. Web mode
   if (isWeb) {
     if (!("Notification" in window)) return false;
     if (window.Notification.permission === "granted") return true;
@@ -177,14 +179,14 @@ export async function ensureNotificationPermission(): Promise<boolean> {
     }
   }
 
-  // 2. 桌面模式：调用 Tauri Notification 插件
+  // 2. Desktop mode: use the Tauri Notification plugin
   try {
     const granted = await isPermissionGranted();
     if (granted) return true;
     const res = await requestPermission();
     return res === "granted";
   } catch (err) {
-    // 降级尝试 Web API
+    // Fall back to the Web API
     if ("Notification" in window) {
       try {
         const res = await window.Notification.requestPermission();
@@ -196,7 +198,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * 将 Thock 应用窗口唤醒并置顶聚焦。
+ * Restore the Thock window, bring it to the front and focus it.
  */
 export async function focusAppWindow(): Promise<void> {
   if (isWeb) {
@@ -217,17 +219,17 @@ export async function focusAppWindow(): Promise<void> {
 }
 
 /**
- * 判断特定会话在当前界面是否处于后台或失焦状态。
- * 如果用户正在前台且目光聚焦在该会话，则返回 false（无需弹窗打扰）；
- * 否则返回 true（需要发送系统通知提醒）。
+ * Whether a given session is in the background or unfocused in the current UI.
+ * Returns false when the user is in the foreground looking at that session (no
+ * need to interrupt with a popup); true otherwise (send a system notification).
  */
 export async function isSessionUnfocused(key: string): Promise<boolean> {
-  // 1. document 隐藏或失去焦点（例如切到了其他软件）
+  // 1. Document hidden or unfocused (e.g. the user switched to another app)
   if (typeof document !== "undefined") {
     if (document.hidden || !document.hasFocus()) return true;
   }
 
-  // 2. 桌面环境下原生窗口是否失去焦点
+  // 2. On desktop: has the native window lost focus
   if (!isWeb) {
     try {
       const focused = await getCurrentWindow().isFocused();
@@ -235,7 +237,7 @@ export async function isSessionUnfocused(key: string): Promise<boolean> {
     } catch {}
   }
 
-  // 3. 检查当前会话是否在分屏可见视图中
+  // 3. Is the session visible in a split pane
   const splitRoot = useSplitStore.getState().root;
   if (splitRoot) {
     const isVisibleInSplit = listPanes(splitRoot).some((pane) => {
@@ -245,7 +247,7 @@ export async function isSessionUnfocused(key: string): Promise<boolean> {
     if (isVisibleInSplit) return false;
   }
 
-  // 4. 检查当前活跃标签页是否为当前会话
+  // 4. Is the active tab this session
   const active = useChatStore.getState().active;
   const activeKey = active
     ? sessionKey(active.engine, active.sessionId, active.workspacePath)
@@ -256,8 +258,9 @@ export async function isSessionUnfocused(key: string): Promise<boolean> {
 }
 
 /**
- * 解析会话 key 对应的显示标题，与页签条（use-chat-tabs.ts）同一规则：
- * 已入索引但缺标题时显示「未命名会话」，尚未入索引时显示「新对话」。
+ * Resolve the display title for a session key, same rule as the tab strip
+ * (use-chat-tabs.ts): indexed but untitled shows "Untitled session", not yet
+ * indexed shows "New chat".
  * A first turn settles before rescanSessions has indexed the chat, so the
  * fallback is the tab's own "new chat" label, not a fragment of the id.
  */
@@ -273,7 +276,8 @@ export function getSessionDisplayTitle(key: string): string {
 }
 
 /**
- * 点击通知后的跳转激活处理（窗口聚焦由调用方负责）。
+ * Navigate to the session after a notification click (the caller focuses the
+ * window).
  */
 function navigateToSession(key: string): void {
   const state = useChatStore.getState();
@@ -290,14 +294,14 @@ function navigateToSession(key: string): void {
   // the session; clear it first, as the tab strip and the sidebar do.
   dismissCenterSurfaces();
 
-  // 1. 已打开的页签：与页签条同一入口。A pending tab has no session id yet
+  // 1. Tab already open: same entry as the tab strip. A pending tab has no session id yet
   //    (its first turn failed early); selectSession would add a second tab.
   if (tab) {
     state.focusTab(tab.engine, tab.sessionId, tab.workspacePath);
     return;
   }
 
-  // 2. 页签已关闭：按会话列表重新打开
+  // 2. Tab closed: reopen from the session list
   if (session) void state.selectSession(session.engine, session.sessionId, session.workspacePath);
 }
 
@@ -310,7 +314,7 @@ export interface SendSystemNotificationOptions {
 }
 
 /**
- * 底层跨平台发送系统通知。
+ * Low-level cross-platform system notification send.
  */
 export async function sendOSNotification(options: SendSystemNotificationOptions): Promise<boolean> {
   const prefs = await getNotificationPreferences();
@@ -332,7 +336,8 @@ export async function sendOSNotification(options: SendSystemNotificationOptions)
     }
   };
 
-  // 1. Web 浏览器模式使用标准 Notification 对象，点击由它自己的 onclick 处理
+  // 1. Web browser mode uses the standard Notification object; clicks go
+  //    through its own onclick
   if (isWeb) {
     if (typeof window !== "undefined" && "Notification" in window) {
       try {
@@ -350,7 +355,7 @@ export async function sendOSNotification(options: SendSystemNotificationOptions)
     return false;
   }
 
-  // 2. 桌面模式（Tauri）：点击经 onAction 按 id 回到这里
+  // 2. Desktop mode (Tauri): clicks come back here by id through onAction
   if (activeNotifications.size >= MAX_ACTIVE_NOTIFICATIONS) {
     const oldestKey = activeNotifications.keys().next().value;
     if (oldestKey !== undefined) activeNotifications.delete(oldestKey);
@@ -392,7 +397,7 @@ interface SessionNotice {
 
 /**
  * Shared path of every session notice: honour the master switch, the
- * notice's own switch and「仅在后台或未激活时提醒」, title it after the session,
+ * notice's own switch and "only notify when in background or inactive", title it after the session,
  * post it. Resolves to whether it was posted and never rejects — engine
  * events fire these without awaiting, and an escaped rejection would open the
  * global crash screen.
@@ -432,7 +437,7 @@ function trackCardNotice(key: string, posted: Promise<boolean>): Promise<void> {
 }
 
 /**
- * 对话完成时触发通知。`awaitsUser`: the turn ended on a question, a plan
+ * Notify when a turn completes. `awaitsUser`: the turn ended on a question, a plan
  * awaiting review or a grant card. When that card's own notice reached the
  * user, it is the thing to act on and a "completed" notice on top would be
  * noise; when it did not (its switch is off, or the user was watching then),
@@ -461,8 +466,9 @@ export async function notifyTurnComplete(
 }
 
 /**
- * 对话因 API 异常中断或连接断开时触发通知。只看「会话中断提醒」开关：
- * 用户关掉它时不改走「对话异常」通知。
+ * Notify when a turn is interrupted by an API error or a dropped connection.
+ * Only the "session interrupted" switch counts: when the user turns it off,
+ * this does not fall back to the "turn error" notice.
  */
 export async function notifyInterrupted(key: string, reason?: string): Promise<void> {
   await postSessionNotice(key, "onInterrupted", () => {
@@ -476,7 +482,7 @@ export async function notifyInterrupted(key: string, reason?: string): Promise<v
 }
 
 /**
- * 对话运行异常时触发通知。
+ * Notify when a turn fails.
  */
 export async function notifyTurnError(key: string, errorText?: string): Promise<void> {
   await postSessionNotice(key, "onError", () => {
@@ -490,7 +496,7 @@ export async function notifyTurnError(key: string, errorText?: string): Promise<
 }
 
 /**
- * 模型提问（Ask question / 等待用户输入）时触发通知。
+ * Notify when the model asks a question (Ask question / waiting for user input).
  */
 export function notifyQuestion(key: string, questionText: string): Promise<void> {
   return trackCardNotice(key, postSessionNotice(key, "onQuestion", () => ({
@@ -501,7 +507,7 @@ export function notifyQuestion(key: string, questionText: string): Promise<void>
 }
 
 /**
- * 计划待审批时触发通知。
+ * Notify when a plan awaits review.
  */
 export function notifyPlanReview(key: string, planTitle?: string): Promise<void> {
   return trackCardNotice(key, postSessionNotice(key, "onQuestion", () => {
@@ -515,7 +521,7 @@ export function notifyPlanReview(key: string, planTitle?: string): Promise<void>
 }
 
 /**
- * 权限请求待确认时触发通知。`path` is the denied directory; a denial that
+ * Notify when a permission request awaits confirmation. `path` is the denied directory; a denial that
  * names none (e.g. a blocked command) is described by `detail`, the CLI's own
  * message or the tool name, instead of an empty "access to directory".
  */

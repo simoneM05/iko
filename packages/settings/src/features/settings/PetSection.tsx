@@ -18,7 +18,7 @@ import { PET_SCALE_OPTIONS, normalizePetScale } from "@thock/pet/features/pet/pe
 /** Compact select trigger (h 32, radius/lg) per the Figma settings rows. */
 const SELECT_TRIGGER = "h-8 w-auto gap-1 rounded-lg px-2 py-1.5";
 
-/** App-settings + pet-package state for the 桌面宠物 page. Kept JSX-free so
+/** App-settings + pet-package state for the Desktop pet page. Kept JSX-free so
  *  the component below only composes the card. */
 function usePetState() {
   const { t } = useTranslation();
@@ -255,7 +255,7 @@ function PetCard({
   );
 }
 
-/** 桌面宠物 page: overlay toggle, character import/select/remove and size.
+/** Desktop pet page: overlay toggle, character import/select/remove and size.
  *  The page title already names the page, so the card carries no heading. */
 export function PetSection() {
   const { t } = useTranslation();

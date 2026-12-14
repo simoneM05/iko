@@ -125,7 +125,7 @@ export function BranchMenu({
           <div className="flex w-full flex-col gap-1.5 pt-1">
             {/* The filter is the popover's first element and a sibling of the
                 scroller, not a child: the list below is the max-h-64 scroll
-                body and would carry the field away with it. No "分支" heading —
+                body and would carry the field away with it. No "Branch" heading —
                 the trigger already shows the current branch, the placeholder
                 carries the label, and the dialog keeps `aria-label`. */}
             <div className="flex h-8 w-full items-center gap-1.5 rounded-lg border border-border-button-default px-2 focus-within:ring-2 focus-within:ring-border-focus-ring">

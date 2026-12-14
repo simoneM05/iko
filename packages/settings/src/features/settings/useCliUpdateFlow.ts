@@ -12,7 +12,7 @@ import { useCliVersionStatus } from "./useCliVersionStatus";
  * backend for the exact execution plan (command preview + manual
  * fallback); `confirm` stamps a runId, subscribes to the streamed
  * `cli://update-progress` events for that run, and drives the shared
- * version store's update (which keeps the header pill on 更新中… and
+ * version store's update (which keeps the header pill on Updating… and
  * re-probes the version afterwards).
  *
  * Official installer scripts (`plan.terminalCommand`) take the other

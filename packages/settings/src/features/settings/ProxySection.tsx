@@ -18,7 +18,7 @@ type ProxyPatch = Pick<AppSettings, "systemProxyEnabled" | "systemProxyUrl">;
 
 /**
  * Network proxy page: master switch (persists immediately, applies to new
- * requests) plus the proxy URL (draft until 保存). The backend applies the
+ * requests) plus the proxy URL (draft until Save). The backend applies the
  * saved values to the app process env, so every engine/terminal spawned
  * afterwards inherits HTTP(S)_PROXY/ALL_PROXY; in-flight turns are untouched.
  */

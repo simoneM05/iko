@@ -35,14 +35,14 @@ export interface FileLinkMenuState {
  * dismissal) comes from the shared ContextMenu; this component only owns the
  * file-link entry list:
  *
- * - 打开文件 → center-area editor tab (same as left-click)
- * - 在浏览器中打开 → default web browser; HTML links on desktop only, the
+ * - Open file → center-area editor tab (same as left-click)
+ * - Open in browser → default web browser; HTML links on desktop only, the
  *   same gate the file tree and changes panel menus use
- * - 在 <app> 中打开 → the header's selected "open with" target (VS Code,
+ * - Open in <app> → the header's selected "open with" target (VS Code,
  *   Cursor, IDEA); when that target is the file manager this entry *is* the
  *   reveal action, matching the reference app
- * - 在访达/资源管理器中显示 → OS file manager
- * - 复制链接 → file:// URL for absolute paths, raw path otherwise
+ * - Reveal in Finder/Explorer → OS file manager
+ * - Copy link → file:// URL for absolute paths, raw path otherwise
  *
  * Failures are silent (console only), mirroring HeaderOpenActions: a missing
  * editor binary isn't worth an error surface in the chat timeline.
@@ -72,7 +72,7 @@ export function FileLinkContextMenu({
   // Gate on the resolved path when there is one: a message may write
   // `page.html:12` and resolveFilePath strips the source location before the
   // extension check. With no resolution the entry stays visible-but-disabled,
-  // like 打开文件 / 在访达中显示.
+  // like Open file / Reveal in Finder.
   const canBrowse = canOpenInBrowser(resolved ?? menu.path, !isWeb);
   // The sync `resolved` gates an entry (instant feedback); the async resolver
   // upgrades it to the path actually on disk before the action runs — a link

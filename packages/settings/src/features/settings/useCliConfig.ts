@@ -34,7 +34,7 @@ export interface CliConfigState {
   setDialog: Dispatch<SetStateAction<DialogState>>;
   pendingDelete: ProviderEntry | null;
   setPendingDelete: Dispatch<SetStateAction<ProviderEntry | null>>;
-  /** 官方配置 edit dialog open state (claude/codex/kimi/grok only). */
+  /** Official config edit dialog open state (claude/codex/kimi/grok only). */
   officialEditing: boolean;
   setOfficialEditing: Dispatch<SetStateAction<boolean>>;
   /** Save the edited official files; returns the error message (dialog
@@ -56,10 +56,10 @@ export interface CliConfigState {
  * Semantics (single source of truth is the backend's single `current`):
  *   - Each row carries a Switch showing whether it is current; flipping a
  *     switch on makes that channel current (single-select, radio-style).
- *     Flipping the current custom channel off falls back to 官方配置; the
- *     官方配置 switch can only be turned on, never off.
- *   - 停用 is a per-CLI state (the enable switch), not a channel row.
- *   - 官方配置 is the built-in fallback (the CLI's own config file) and
+ *     Flipping the current custom channel off falls back to Official config; the
+ *     Official config switch can only be turned on, never off.
+ *   - Disable is a per-CLI state (the enable switch), not a channel row.
+ *   - Official config is the built-in fallback (the CLI's own config file) and
  *     sits directly below the enable switch, inside the disabled-overlay
  *     wrapper.
  */

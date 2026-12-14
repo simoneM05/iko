@@ -62,18 +62,22 @@ export function ComposerToolbar({
           <CircleStop className="size-5 text-text-white" aria-hidden />
         </button>
       ) : disabledReason ? (
-        // 前置条件未满足（无会话/无工作区）：保持可 hover、可聚焦，把原因
-        // 说出来。原生 disabled 收不到 hover，tooltip 永远读不到，所以这里
-        // 用 aria-disabled + 点击守卫——与自动压缩开关同一条规则。
+        // Precondition not met (no session / no workspace): stay hoverable and
+        // focusable and say why. A native disabled button gets no hover, so the
+        // tooltip would never show; hence aria-disabled + a click guard, the
+        // same rule as the auto-compact toggle.
         <Tooltip>
-          {/* 触发元素必须被 Focusable 包住：AriaTooltipTrigger 靠 FocusableContext
-              下发 ref 与 hover/focus 处理器，裸 DOM 元素会让 trigger ref 为 null，
-              tooltip 就钉在视口左上角而不是锚在按钮上（见 tooltip.tsx 的契约）。 */}
+          {/* The trigger must be wrapped in Focusable: AriaTooltipTrigger passes
+              the ref and hover/focus handlers through FocusableContext. A bare DOM
+              element leaves the trigger ref null, and the tooltip gets pinned to the
+              top-left of the viewport instead of anchoring to the button (see the
+              tooltip.tsx contract). */}
           <Focusable>
             <button
               type="button"
               aria-label={t("chat.send")}
-              // 与 agent-limits-card 的既有写法一致：只在真禁用时自称禁用。
+              // Same as the existing agent-limits-card: only claim disabled when
+              // actually disabled.
               aria-disabled={disabled || undefined}
               onClick={() => {
                 if (disabled) return;
@@ -81,8 +85,8 @@ export function ComposerToolbar({
               }}
               className={cx(
                 "flex size-9 shrink-0 items-center justify-center rounded-full bg-button-primary p-2 transition-opacity duration-200 ease",
-                // 键盘可达正是这条分支的意义（原生 disabled 收不到 focus），
-                // 所以焦点环必须显式给上。
+                // Keyboard reachability is the whole point of this branch (native
+                // disabled gets no focus), so the focus ring must be set explicitly.
                 "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                 disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
               )}
@@ -100,8 +104,9 @@ export function ComposerToolbar({
           onClick={onSend}
           className={cx(
             "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-button-primary p-2 transition-opacity duration-200 ease",
-            // 与上面那条禁用分支统一到 opacity-50（§3：禁用态 50~60）：同一个
-            // 发送键不该因为「有没有解释」而在两种灰之间跳。
+            // Matches the disabled branch above at opacity-50 (§3: disabled state
+            // 50-60): the same send button should not jump between two greys
+            // depending on whether there is an explanation.
             disabled && "cursor-not-allowed opacity-50",
           )}
         >

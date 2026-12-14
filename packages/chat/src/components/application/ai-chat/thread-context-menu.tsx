@@ -36,7 +36,8 @@ function joinSections(sections: MenuEntry[][]): MenuEntry[] {
   return entries;
 }
 
-// threadId 约定为 "<engine>/<sessionId>"（侧栏行 id），引擎段不含 "/"。
+// threadId is by convention "<engine>/<sessionId>" (the sidebar row id); the
+// engine part contains no "/".
 function parseThreadTarget(threadId: string): { engine: string; sessionId: string } | null {
   const slash = threadId.indexOf("/");
   return slash > 0
@@ -137,7 +138,8 @@ function buildHostSections({
   return [actions, danger];
 }
 
-/** 会话行的分屏入口：等价于把这个会话拖到聚焦格的左/右侧或上/下侧。 */
+/** Split entry on a session row: same as dragging this session to the
+ *  left/right or top/bottom of the focused pane. */
 function buildSplitEntries(threadId: string, t: TFunction): MenuEntry[] {
   const session = sessionFromThreadId(threadId);
   if (!session) return [];

@@ -22,13 +22,13 @@ function limitLabel(block: PromptBlock): string | null {
 }
 
 /**
- * 拼装预览: the blocks this bot contributes, in the order the model reads
+ * Assembly preview: the blocks this bot contributes, in the order the model reads
  * them, with each block's size and opening line. It is assembled from the
  * live editor state — the point is to show the *consequence* of an edit
  * before the next session freezes it.
  *
  * A block that is empty is listed as omitted rather than hidden: the user
- * needs to see that leaving 工作规则 blank is a deliberate "nothing here",
+ * needs to see that leaving Work rules blank is a deliberate "nothing here",
  * not a silent drop.
  */
 export function BotPromptPreview({
@@ -38,7 +38,7 @@ export function BotPromptPreview({
 }: {
   bot: BotConfig;
   onClose: () => void;
-  /** Drops the frozen block of this bot's open sessions (下次发送重新拼装). */
+  /** Drops the frozen block of this bot's open sessions (reassembled on the next send). */
   onRefreshContext?: () => void;
 }) {
   const { t } = useTranslation();
@@ -68,9 +68,12 @@ export function BotPromptPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skillsKey]);
 
-  // 记忆区块按预览打开时的账本渲染。工具可用性由引擎决定（Claude Code /
-  // Codex / omp），预览不知道下一个会话选哪个引擎，所以按「记忆开着就有
-  // 说明」展示；记忆页签里说明了哪些引擎真能写入。
+  // The memory block renders the ledger as of when the preview opened. Tool
+  // availability depends on the engine (Claude Code /
+  // Codex / omp); the preview cannot know which engine the next session
+  // picks, so it assumes "memory on means the
+  // instructions are there"; the Memory tab explains which engines can
+  // actually write.
   const assembled = useMemo(
     () =>
       assembleBotPrompt({

@@ -21,7 +21,7 @@ import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/run
 
 /** localStorage key for the collapsed workspace-group id set. */
 const COLLAPSED_GROUPS_KEY = "thock.sidebarCollapsedGroups:v1";
-/** Reserved id in the collapsed-group set for the 已归档 section (group ids
+/** Reserved id in the collapsed-group set for the Archived section (group ids
  *  are generated, so a sentinel can't collide). */
 export const ARCHIVED_SECTION_ID = "__archived__";
 
@@ -126,7 +126,7 @@ export function useExpandedWorkspaces(allRepos: AiChatRepo[], activeThreadId?: s
   useEffect(() => {
     if (expandedWorkspaces) writeExpandedWorkspaces(expandedWorkspaces);
   }, [expandedWorkspaces]);
-  // Reveal a pending "新对话" once so it is not born inside a collapsed
+  // Reveal a pending "New chat" once so it is not born inside a collapsed
   // folder. Do not keep forcing it open — that would fight the user
   // collapsing the workspace afterwards. Adjusting state during render (the
   // documented replacement for a prop-change effect): the revealed-draft
@@ -146,7 +146,7 @@ export function useExpandedWorkspaces(allRepos: AiChatRepo[], activeThreadId?: s
 }
 
 /** Workspace right-click menu: pointer-anchored, one open at a time. The
- *  archived flag selects the 归档/取消归档 entry label. */
+ *  archived flag selects the Archive/Unarchive entry label. */
 export function useWorkspaceMenu(
   onWorkspaceAlias?: (id: string) => void,
   onSetWorkspaceArchived?: (id: string, archived: boolean) => void,

@@ -22,36 +22,36 @@ import {
 } from "./tree";
 
 /**
- * 中心区分屏布局：Trellis 式的递归切分，格子与会话一一对应。
+ * Split layout of the center area: Trellis-style recursive splitting, one pane per session.
  *
- * 两条不变量：
- * 1. 分屏开启（root 非空）时，页签被关掉/删掉的会话，它所在的格子一起消失；
- * 2. 全局 `active`（页签条高亮的那条对话）变化时，它要么聚焦到自己所在的格子，
- *    要么落进当前聚焦的格子（替换原内容）。所以「点侧栏会话」在分屏下就是
- *    「已在分屏里 → 聚焦那格；否则替换聚焦格」。
+ * Two invariants:
+ * 1. While split (root not null), when a session's tab is closed/deleted, its pane disappears with it;
+ * 2. when the global `active` (the chat highlighted in the tab strip) changes, it either focuses its own pane
+ *    or lands in the focused pane (replacing its content). So "click a sidebar session" while split means
+ *    "already in the split -> focus that pane; otherwise replace the focused pane".
  *
- * 空格子（session = null）是允许的：切分出来的新格子先空着，等拖入或新建。
+ * Empty panes (session = null) are allowed: a freshly split pane starts empty until something is dropped in or created.
  */
 
 export const SPLIT_LAYOUT_KEY = "thock.splitLayout:v1";
 
 interface SplitState {
-  /** null = 单栏模式（跟随全局 active，渲染成没有标题栏的那一栏）。 */
+  /** null = single-pane mode (follows the global active, rendered as the pane without a title bar). */
   root: LayoutNode | null;
   focusedPaneId: string | null;
 }
 
 interface SplitActions {
-  /** 拖动会话落到某格：中心 = 放入/移入，边 = 在该方向切分。 */
+  /** Session dropped on a pane: center = drop in/move in, edge = split in that direction. */
   dropSession: (targetPaneId: string, zone: DropZone, session: ActiveSession) => void;
-  /** 拖动已有格子：中心 = 内容互换，边 = 移动到目标格子旁。 */
+  /** Existing pane dragged: center = swap contents, edge = move next to the target pane. */
   dropPane: (sourcePaneId: string, targetPaneId: string, zone: DropZone) => void;
-  /** 切分出空格子（格子标题栏的「向右/向下分屏」按钮）。 */
+  /** Split off an empty pane (the pane title bar's "split right/down" buttons). */
   splitPane: (paneId: string, direction: SplitDirection) => void;
   closePane: (paneId: string) => void;
   focusPane: (paneId: string) => void;
   setRatio: (branchId: string, ratio: number) => void;
-  /** 退出分屏，回到单栏。 */
+  /** Leave split mode, back to a single pane. */
   resetLayout: () => void;
 }
 
@@ -67,7 +67,7 @@ function paneHolding(root: LayoutNode | null, session: ActiveSession | null): st
   return listPanes(root).find((pane) => keyOf(pane.session) === key)?.id ?? null;
 }
 
-/** 激活一个会话：分屏里点格子、拖入会话、聚焦切换都走这里，页签条随之跟上。 */
+/** Activate a session: clicking a pane, dropping a session and focus changes all go through here; the tab strip follows. */
 function activateSession(session: ActiveSession | null | undefined): void {
   if (!session) return;
   const chat = useChatStore.getState();
@@ -87,7 +87,7 @@ function persist(state: SplitState): void {
     try {
       localStorage.removeItem(SPLIT_LAYOUT_KEY);
     } catch {
-      // 与 writeStored 一致：存储不可用/写满都只影响持久化，不影响内存状态。
+      // Same as writeStored: unavailable/full storage only affects persistence, not in-memory state.
     }
     return;
   }
@@ -98,7 +98,7 @@ function persist(state: SplitState): void {
 }
 
 export const useSplitStore = create<SplitStore>((set, get) => {
-  /** 统一的写入口：只在真的变化时落盘（拖动分隔条会高频调用）。 */
+  /** Single write entry point: only persists on a real change (divider drags call it at high frequency). */
   const commit = (next: Partial<SplitState>) => {
     const before = get();
     const root = next.root !== undefined ? next.root : before.root;
@@ -111,7 +111,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
 
   const focusHold = (paneId: string) => commit({ focusedPaneId: paneId });
 
-  /** 分屏开启后新格子要跟全局 active 对齐（见 reconcileLayout）。 */
+  /** Once split, new panes must line up with the global active (see reconcileLayout). */
   return {
     ...readPersisted(),
 
@@ -120,14 +120,14 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       const sessionKeyValue = keyOf(session);
 
       if (!root) {
-        // 单栏模式：中心 = 直接切到该会话；边 = 以当前会话为邻切出分屏。
+        // Single-pane mode: center = switch straight to that session; edge = split with the current session as neighbor.
         if (zone === "center") {
           activateSession(session);
           return;
         }
         const active = useChatStore.getState().active;
         const sameActive = active ? keyOf(active) === sessionKeyValue : false;
-        // 拖的正是当前显示的会话：切出一格空格子，不去复制同一段对话。
+        // The dragged session is the one already shown: split off an empty pane instead of duplicating the same chat.
         const droppedPane = makePane(sameActive ? null : session);
         const soloPane = makePane(active ?? null);
         const direction: SplitDirection = zone === "left" || zone === "right" ? "row" : "col";
@@ -141,7 +141,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       const sourcePaneId = paneHolding(root, session);
       if (zone === "center") {
         let nextRoot = updatePaneSession(root, targetPaneId, session);
-        // 会话原本在别的格子里：把它从原格摘走（移动，而不是复制）。
+        // The session was in another pane: take it out of that pane (move, not copy).
         if (sourcePaneId && sourcePaneId !== targetPaneId) {
           nextRoot = updatePaneSession(nextRoot, sourcePaneId, null);
         }
@@ -153,7 +153,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       const direction: SplitDirection = zone === "left" || zone === "right" ? "row" : "col";
       const position = zone === "left" || zone === "top" ? "before" : "after";
       if (sourcePaneId) {
-        // 已在某个格子里：整格搬过来（同格自身落边是空操作）。
+        // Already in some pane: move the whole pane over (dropping a pane on its own edge is a no-op).
         if (sourcePaneId === targetPaneId) {
           focusHold(targetPaneId);
           return;
@@ -187,7 +187,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
     splitPane: (paneId, direction) => {
       const { root } = get();
       if (!root) {
-        // 单栏：以当前会话为准左右/上下切分，新格子空着等拖入（在右/下侧）。
+        // Single pane: split left/right or top/bottom around the current session; the new pane stays empty waiting for a drop (on the right/bottom).
         const active = useChatStore.getState().active;
         const soloPane = makePane(active ?? null);
         const emptyPane = makePane(null);
@@ -199,7 +199,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       }
       const pane = makePane(null);
       const next = splitPaneWith(root, paneId, "after", direction, pane);
-      // 目标格已不在树里（旧引用）：不把一个不属于任何格的 id 设成聚焦格。
+      // The target pane is no longer in the tree (stale reference): don't make an id that belongs to no pane the focused one.
       if (next === root) return;
       commit({ root: next, focusedPaneId: pane.id });
     },
@@ -209,7 +209,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       if (!root) return;
       const rest = removePane(root, paneId);
       if (solePane(rest)) {
-        // 只剩一格：回到单栏模式（会话照旧留在页签里，不会被关掉）。
+        // Only one pane left: back to single-pane mode (the session stays in its tab, it is not closed).
         commit({ root: null, focusedPaneId: null });
         return;
       }
@@ -244,7 +244,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
 });
 
 /* ------------------------------------------------------------------ */
-/* 与聊天 store 的同步                                                  */
+/* Sync with the chat store                                           */
 /* ------------------------------------------------------------------ */
 
 export interface ReconcileInput {
@@ -260,8 +260,8 @@ export interface ReconcileResult {
   lastActiveKey: string | null;
 }
 
-/** 原位替换的草稿（包括后台格）沿用格子。关闭会缩短列表，不能把
- * 紧随其后的旧页签当成草稿转正，切引擎合并到已有草稿时也一样。 */
+/** Drafts replaced in place (background panes included) keep their pane. Closing shortens the list, so the
+ * old tab right after it must not be taken for a promoted draft; same when an engine switch merges into an existing draft. */
 function draftReplacement(
   draft: ActiveSession,
   input: ReconcileInput,
@@ -278,11 +278,11 @@ function draftReplacement(
 }
 
 /**
- * 把分屏布局对齐到聊天 store 的事实：
- * - 页签没了的会话，它所在的格子摘掉（关页签 = 退出一格，不额外关会话）；
- * - 激活会话变了：聚焦它所在的格子；它不在任何格子里就落进当前聚焦格；
- * - draft 转正（sessionId 由 null 变成真实 id）时，原格子跟着换成新记录；
- * - 只剩一格就回单栏。
+ * Align the split layout with what the chat store says:
+ * - a session whose tab is gone loses its pane (closing a tab = leaving a pane, the session is not closed on top of that);
+ * - the active session changed: focus its pane; if it is in no pane, it lands in the focused pane;
+ * - when a draft is promoted (sessionId goes from null to a real id), its pane switches to the new record;
+ * - with only one pane left, back to single-pane mode.
  */
 export function reconcileLayout(
   input: ReconcileInput,
@@ -293,8 +293,8 @@ export function reconcileLayout(
     return { root: null, focusedPaneId: null, lastActiveKey: activeKey };
   }
   const tabs = new Map(chat.openTabs.map(tab => [keyOf(tab), tab]));
-  // 关页签先移除 openTabs 再激活邻居；onSession 刚好相反，先给 active
-  // 分配原生 id 再改页签。两个同步写入之间的快照不能用来决定格子的去留。
+  // Closing a tab removes it from openTabs first, then activates a neighbor; onSession is the opposite: it gives active
+  // the native id first, then updates the tabs. A snapshot between two synchronous writes can't decide whether a pane stays.
   if (activeKey && !tabs.has(activeKey)) return input;
   if (chat.active) tabs.set(activeKey, chat.active);
 
@@ -305,7 +305,7 @@ export function reconcileLayout(
     const tab = tabs.get(keyOf(session)) ??
       (session.sessionId === null ? draftReplacement(session, input, chat.openTabs) : undefined);
     if (tab) {
-      // 原生会话按引擎和 id 匹配，扫描纠正工作区路径时原格子跟随。
+      // Native sessions match by engine and id, so the pane follows when a scan corrects the workspace path.
       if (tab !== session) root = updatePaneSession(root, pane.id, tab);
     } else {
       root = removePane(root, pane.id);
@@ -324,13 +324,13 @@ export function reconcileLayout(
   return { root, focusedPaneId: focused.id, lastActiveKey: activeKey };
 }
 
-/** 会话所在的格子 id；未分屏或不在分屏里时为 null。 */
+/** Id of the pane holding the session; null when not split or not in the split. */
 export function paneIdForSession(session: ActiveSession | null): string | null {
   return paneHolding(useSplitStore.getState().root, session);
 }
 
-/** 侧栏行 id（`engine/sessionId`，或 pending 页签的 `new:engine:path`）
- *  → 可拖拽/可落位的会话；查不到时返回 null（不提供拖拽入口）。 */
+/** Sidebar row id (`engine/sessionId`, or a pending tab's `new:engine:path`)
+ *  → a draggable/droppable session; null when not found (no drag entry point). */
 export function sessionFromThreadId(threadId: string | undefined): ActiveSession | null {
   if (!threadId) return null;
   if (threadId.startsWith("new:")) {
@@ -350,7 +350,7 @@ export function sessionFromThreadId(threadId: string | undefined): ActiveSession
   return meta ? { engine, sessionId, workspacePath: meta.workspacePath } : null;
 }
 
-/** 「在右侧/下方分屏打开」类入口：等价于把会话拖到聚焦格的对应边上。 */
+/** "Open in a split to the right/below" entry points: same as dragging the session onto that edge of the focused pane. */
 export function openSessionBeside(session: ActiveSession, zone: "left" | "right" | "top" | "bottom"): void {
   const { root, focusedPaneId } = useSplitStore.getState();
   const target = root
@@ -364,15 +364,15 @@ let lastActive: ActiveSession | null = null;
 let lastOpenTabs: ActiveSession[] | null = null;
 let lastActiveKey: string | null = null;
 
-/** 订阅聊天 store，把分屏布局保持在上面那两条不变量上。幂等。 */
+/** Subscribe to the chat store and keep the split layout on the two invariants above. Idempotent. */
 export function installSplitSync(): void {
   if (installed) return;
   installed = true;
   const sync = () => {
     const chat = useChatStore.getState();
     if (chat.active === lastActive && chat.openTabs === lastOpenTabs) return;
-    // init 一开始即标记 initialized，但 IPC 后才发布 restoredTabs（即使
-    // 为空也是新数组）。初始占位数组不能用来清掉磁盘恢复的分屏。
+    // init marks initialized right away, but restoredTabs is published only after IPC (a
+    // new array even when empty). The initial placeholder array must not clear a split restored from disk.
     if (!chat.active && chat.openTabs === useChatStore.getInitialState().openTabs) return;
     const previousTabs = lastOpenTabs;
     lastActive = chat.active;
@@ -387,7 +387,7 @@ export function installSplitSync(): void {
     useSplitStore.setState({ root: next.root, focusedPaneId: next.focusedPaneId });
     persist({ root: next.root, focusedPaneId: next.focusedPaneId });
   };
-  // 首次对齐：把 lastActiveKey 当作「变了」，让恢复出来的布局聚焦到当前会话。
+  // First alignment: treat lastActiveKey as "changed" so the restored layout focuses the current session.
   lastActive = null;
   lastOpenTabs = null;
   lastActiveKey = null;

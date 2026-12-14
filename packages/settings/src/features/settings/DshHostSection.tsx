@@ -4,8 +4,8 @@ import { DshHostStatusCard } from "./DshHostStatusCard";
 import { useDshHost } from "./useDshHost";
 
 /**
- * DeepSeek Harness host section, embedded in the CLI 管理 dsh page after the
- * 引擎设置 card: local host status (adopt or spawn on demand) and the
+ * DeepSeek Harness host section, embedded in the CLI management dsh page after the
+ * Engine settings card: local host status (adopt or spawn on demand) and the
  * connection settings (custom bin path, host/port, auto-start). CLI
  * version/docs/update live in the page header (CliHeaderActions). Probes
  * run on mount and explicit user actions only — the host has no push

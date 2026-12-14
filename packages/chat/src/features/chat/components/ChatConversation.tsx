@@ -212,11 +212,14 @@ function ConversationBody({
   onLoadEarlier: (sessionKey: string) => void;
 }) {
   const { t } = useTranslation();
-  // 空态的前提有两种，文案不能混：一条工作区都还没有时，「新建会话」会先
-  // 弹目录选择器（use-chat-sidebar 的 handleNewSession），所以这里缺的不是
-  // 「选一个会话」而是「先有一个可归属的目录」——先说来缺什么。
-  // Hook 必须在 early return 之前：这个组件在「没有会话」与「有会话」两种
-  // 形态间来回切换，把订阅放到 return 之后会让 Hook 数量随 props 变化。
+  // The empty state has two preconditions and the copy must not mix them:
+  // with no workspace at all, "New session" first opens the folder picker
+  // (handleNewSession in use-chat-sidebar), so what is missing here is not
+  // "pick a session" but "have a folder to belong to first": say what is
+  // missing first.
+  // Hooks must come before the early return: this component switches back
+  // and forth between "no session" and "has session", and subscribing after
+  // the return would make the hook count change with props.
   const workspaceCount = useChatStore((s) => s.workspaces.length);
   const showTimeline = Boolean(active && hasSession);
   return (
@@ -300,8 +303,9 @@ function useConversationMenus({
   const { t } = useTranslation();
   const navigate = useNavigate();
   // Disabled-in-settings and uninstalled CLIs leave the picker entirely.
-  // 顺序跟随设置页 CLI 管理栏的拖拽排序(同一份 localStorage);设置页里
-  // 拖动时这里通过 useCliNavOrder 的 change 事件同步更新。
+  // Order follows the drag order of the CLI management rail in Settings (same
+  // localStorage); dragging there updates this through useCliNavOrder's
+  // change event.
   const cliNavOrder = useCliNavOrder();
   const cliOptions = useMemo(
     () => orderEngineOptions(filterEngineOptions(engines, t), cliNavOrder),
@@ -561,7 +565,8 @@ export const ChatConversation = memo(function ChatConversation({
     [dismissSessionError, key],
   );
 
-  // 队列操作都按本栏的会话 key 发出：分屏后每格管自己的队列。
+  // Queue actions are issued with this column's session key: in split view
+  // each cell manages its own queue.
   const handleRemoveQueued = useCallback(
     (id: string) => removeQueued(id, key),
     [removeQueued, key],

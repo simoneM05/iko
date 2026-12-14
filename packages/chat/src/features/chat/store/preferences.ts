@@ -15,7 +15,7 @@ import type { StoreGet, StoreSet } from "./context";
 /**
  * Preference actions: composer permission, service tiers, per-engine
  * model/effort/provider picks, and the small settings-backed toggles
- * (thread limit, send shortcut, thinking auto-collapse, 宽幕布).
+ * (thread limit, send shortcut, thinking auto-collapse, wide canvas).
  */
 
 export interface PreferenceDeps {

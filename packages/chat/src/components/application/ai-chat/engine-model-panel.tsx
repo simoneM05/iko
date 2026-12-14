@@ -433,7 +433,7 @@ function sectionTitle(engineId: string, key: string, t: TFunction): string {
  *  pick. Section order comes from `orderModelGroups`: the section holding the
  *  pick leads so the selection is never scrolled out of view, and CodeBuddy's
  *  enterprise section otherwise sits last. The search also matches what a
- *  header reads, so typing 企业模型 finds that section. */
+ *  header reads, so typing "Enterprise models" finds that section. */
 function useOrderedModelGroups(
   models: ModelOption[],
   query: string,
@@ -539,7 +539,7 @@ function EffortFooter({
 }
 
 /**
- * Engine model panel content: "{name} 引擎" header over a search field over
+ * Engine model panel content: "{name} engine" header over a search field over
  * checkmark model rows over the effort slider. Shared by the desktop flyout
  * (EngineFlyout) and the mobile second-level dialog; `onClose` adds a
  * dismiss button to the header, which only the dialog passes. Model picks
@@ -670,12 +670,14 @@ function useFlyoutLayout(ref: RefObject<HTMLDivElement | null>) {
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
     observer?.observe(anchor);
     observer?.observe(panel);
-    // 入口变宽时外层弹层会平移，浮层自身尺寸可能不变。
+    // When the entry gets wider the outer popover shifts, while the flyout's own
+    // size may not change.
     const popover = anchor.closest('[role="dialog"]')?.parentElement;
     const positionObserver = new MutationObserver(update);
     if (popover) positionObserver.observe(popover, { attributes: true, attributeFilter: ["style"] });
-    // 入场动画期间外层弹层只有 95% 大小，上面读到的边界偏小，动画结束后再量一次；
-    // 行悬停等子元素的过渡会冒泡上来，不算。
+    // During the enter animation the outer popover is only at 95% size, so the
+    // bounds read above are too small: measure again when the animation ends.
+    // Transitions bubbling up from children (row hover etc.) don't count.
     const onPopoverTransitionEnd = (event: Event) => {
       if (event.target === popover) update();
     };
@@ -697,7 +699,8 @@ function useFlyoutLayout(ref: RefObject<HTMLDivElement | null>) {
 export function EngineFlyout(props: Parameters<typeof EngineModelPanel>[0]) {
   const ref = useRef<HTMLDivElement>(null);
   const layout = useFlyoutLayout(ref);
-  // 搜索期间保持搜索前的宽度：筛掉最长的名字后，浮层不变窄，输入框也不会横向挪动。
+  // Keep the pre-search width while searching: once the longest names are
+  // filtered out the flyout does not shrink and the input does not shift sideways.
   const searchMinWidth = useLockedMinWidth(Boolean(props.query), ref);
   // data-engine-flyout: CliMenu's hover-intent guard checks focus against
   // this marker so hovering a row never swaps the panel while the user is

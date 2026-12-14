@@ -11,7 +11,7 @@ import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-
  * harmless.
  *
  * Keywords are comma-separated i18n strings so aliases translate with the UI
- * language (e.g. an English UI still matches "shezhi" for 打开设置).
+ * language (e.g. the Italian UI still matches "settings" for "Apri impostazioni").
  */
 
 /** Comma-separated i18n keyword list → lazy matcher array. Shared by the
@@ -36,8 +36,8 @@ commandRegistry.register({
   id: "builtin:openReleaseNotes",
   title: () => i18n.t("commands.openReleaseNotes"),
   keywords: keywords("commands.openReleaseNotesKeywords"),
-  // 更新说明是聊天路由上的中心页签：先离开设置浮层，再让其他中心面让位
-  // ，否则页签高亮与画面不一致（见 center-surfaces.ts）。
+  // Release notes are a center tab on the chat route: leave the settings overlay first, then let the other center surfaces
+  // yield, otherwise the tab highlight and the view disagree (see center-surfaces.ts).
   run: () => {
     window.location.hash = "#/";
     dismissCenterSurfaces();

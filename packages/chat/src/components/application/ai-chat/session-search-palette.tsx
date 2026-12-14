@@ -201,7 +201,7 @@ function PaletteHeader({
  * backend's FTS5 trigram index (debounced, stale responses dropped by a
  * request counter). A stats strip under the input reports the backend
  * query's own wall time and the indexed-message corpus it ran against.
- * The 标题 / 内容 chips are inclusive lane filters — both pressed shows both
+ * The Title / Content chips are inclusive lane filters — both pressed shows both
  * lanes, un-pressing one narrows to the other. Empty query lists the most
  * recent sessions in sidebar order. Enter/click jumps to the session; Esc
  * or a backdrop press closes.
@@ -224,7 +224,7 @@ export function SessionSearchPalette({
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  // Lane filters (标题 / 内容). Both on is the default: title matches first,
+  // Lane filters (Title / Content). Both on is the default: title matches first,
   // then content hits.
   const [showTitle, setShowTitle] = useState(true);
   const [showContent, setShowContent] = useState(true);

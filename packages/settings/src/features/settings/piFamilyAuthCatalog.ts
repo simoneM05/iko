@@ -1,5 +1,5 @@
 /**
- * pi/omp 供应商认证 UI catalog.
+ * pi/omp provider auth UI catalog.
  *
  * Ported from the reference desktop-cc-gui's piAuthProviderCatalog.ts:
  * - `id` matches the backend `pi_family_auth.rs` catalog (pi: auth.json entry

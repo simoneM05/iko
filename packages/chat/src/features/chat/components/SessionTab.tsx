@@ -10,8 +10,9 @@ export interface SessionTabItem {
   key: string;
   label: string;
   streaming: boolean;
-  /** 会话页签的会话身份：向下拖出页签条分屏时用它作为拖拽载荷。
-   *  非会话页签（文件/插件/差异）没有这个字段。 */
+  /** Session identity of a session tab: used as the drag payload when the
+   *  tab is dragged down out of the tab strip to split the view. Non-session
+   *  tabs (file/plugin/diff) do not have this field. */
   session?: ActiveSession;
   /** Provider backoff on the running turn — keep the dot but stop its pulse. */
   retrying?: boolean;
@@ -21,8 +22,8 @@ export interface SessionTabItem {
   icon?: LucideIcon;
   /** Finished activity the user has not opened yet — solid green dot. */
   unseen?: boolean;
-  /** 待读的非会话提醒（如升级后的「新版本」）：强调色圆点，值就是它的
-   *  可访问名与悬停提示。 */
+  /** Unread non-session notice (e.g. "New version" after an update): an
+   *  accent dot; the value is its accessible name and hover tooltip. */
   unread?: string;
   /** Unsaved-changes dot before the label. */
   dirty?: boolean;

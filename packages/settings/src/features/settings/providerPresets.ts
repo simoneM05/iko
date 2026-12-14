@@ -39,7 +39,7 @@ export interface ProviderPreset {
 const DARK_MONO_ICON_CLASS = "dark:invert";
 
 /** Claude-only: the official direct endpoint. Selecting the official card
- *  locks API URL to this value, mirroring the reference's 官方直连 preset. */
+ *  locks API URL to this value, mirroring the reference's official-direct preset. */
 export const OFFICIAL_BASE_URL = "https://api.anthropic.com";
 export const OFFICIAL_CODEX_BASE_URL = "https://api.openai.com/v1";
 
@@ -241,7 +241,8 @@ export const PRESETS: Partial<Record<EngineId, ProviderPreset[]>> = {
       model: "MiniMax-M2.1",
       iconSrc: minimaxIcon,
       env: {
-        // MiniMax 模型响应较慢, 需要 50 分钟 (3,000,000ms) 超时避免长推理请求被截断
+        // MiniMax models respond slowly: a 50-minute (3,000,000ms) timeout keeps
+        // long reasoning requests from being cut off
         API_TIMEOUT_MS: "3000000",
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
         ANTHROPIC_DEFAULT_FABLE_MODEL: "MiniMax-M2.1",
@@ -351,7 +352,7 @@ export const PRESETS: Partial<Record<EngineId, ProviderPreset[]>> = {
   ],
 };
 
-/** The preset matching the current URL; the empty 自定义 URL matches nothing. */
+/** The preset matching the current URL; the empty Custom URL matches nothing. */
 export function findMatchedPreset(
   presets: ProviderPreset[],
   baseUrl: string,

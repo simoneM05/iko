@@ -22,7 +22,7 @@ function charCount(text: string): number {
 }
 
 /**
- * One prose field (人格 / 工作规则). Both are Markdown, both count toward the
+ * One prose field (Persona / Work rules). Both are Markdown, both count toward the
  * same budget, and both carry the same affordances — the two tabs differ in
  * wording and placeholder, not in behaviour.
  */
@@ -328,9 +328,9 @@ export function CapabilitiesSection({
  * the thing they were told about, and a concept diagram is cheaper than a
  * support question about a missing menu.
  *
- * The diagram is read-only and the copy says 「即将支持」 — the roadmap phase
+ * The diagram is read-only and the copy says "Coming soon" — the roadmap phase
  * numbers stay in the data (`bot-prompt.ts` marks blocks the same way) and
- * out of the UI, where 「阶段 3」 read like a version the user could wait for.
+ * out of the UI, where "Phase 3" read like a version the user could wait for.
  */
 export function PlannedSection({
   tab,

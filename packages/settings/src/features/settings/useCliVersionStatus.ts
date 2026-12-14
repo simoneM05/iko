@@ -7,7 +7,7 @@ import type { EngineId } from "@thock/workbench/features/settings/providers";
 
 /**
  * Session-local store for managed-CLI version status, one entry per engine.
- * The CLI 管理 header and the DSH host card both read it, so probes are
+ * The CLI management header and the DSH host card both read it, so probes are
  * deduped: switching engine pages repaints from cache instantly and only
  * soft-refreshes in the background, and concurrent consumers share one
  * in-flight probe. No polling — refresh happens on page mount and explicit
@@ -89,7 +89,7 @@ const TERMINAL_WATCH_LIMIT_MS = 30 * 60 * 1000;
 const terminalWatches = new Map<string, ReturnType<typeof setInterval>>();
 
 /** Track an official installer typed into the built-in terminal: the engine
- * shows 更新中… until the line's completion marker arrives, the tab goes
+ * shows Updating… until the line's completion marker arrives, the tab goes
  * away (closed, Ctrl+C then closed, PTY lost) or the watch times out; every
  * end re-probes the version, and a non-zero exit is surfaced as an error. */
 function watchTerminal(engine: EngineId, terminalId: string): void {

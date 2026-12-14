@@ -1,4 +1,4 @@
-/** 订阅授权 group — OAuth status rows plus CLI-owned login/logout actions in
+/** Subscription auth group — OAuth status rows plus CLI-owned login/logout actions in
  *  the built-in terminal (extracted from
  *  PiFamilyAuthSection). */
 import { useTranslation } from "react-i18next";

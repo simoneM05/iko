@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { SessionTabItem } from "./SessionTab";
 
-/** 纵向离开页签条多远才把这次拖拽交给分屏层：页签条自身高 40px，
- *  留出一段余量，横向排序的误触不会变成分屏。 */
+/** How far a drag must leave the tab strip vertically before it is handed to
+ *  the split layer: the strip itself is 40px tall, and the extra margin keeps
+ *  accidental moves during horizontal reordering from becoming a split. */
 const DRAG_OUT_PX = 24;
 
 /** Pointer-driven tab drag-reorder: dragged key lives in a ref, the
@@ -12,9 +13,10 @@ const DRAG_OUT_PX = 24;
  * native DnD only reordered in Chromium. A 5px threshold keeps plain clicks
  * intact.
  *
- * 纵向拖出页签条时交给 `onDragOut`（分屏层）：横向仍是排序，向下拖到对话
- * 区就是分屏。一旦交接成功，这次拖拽不再参与排序/落点提示，由分屏层自己
- * 跟踪指针与落点。 */
+ * Dragging vertically out of the strip hands off to `onDragOut` (the split
+ * layer): horizontal still reorders, dragging down into the chat area splits.
+ * Once the handoff succeeds this drag no longer takes part in reordering or
+ * drop hints; the split layer tracks the pointer and drop target itself. */
 export function useTabDragReorder(
   onReorder?: (draggedKey: string, targetKey: string, before: boolean) => void,
   onDragOut?: (tab: SessionTabItem, event: PointerEvent) => boolean,
@@ -25,7 +27,8 @@ export function useTabDragReorder(
     startX: number;
     startY: number;
     dragging: boolean;
-    /** 页签条底边（clientY），拖过它才可能交接给分屏。 */
+    /** Bottom edge of the tab strip (clientY); only past it can the drag be
+     *  handed to the split layer. */
     stripBottom: number | null;
     handedOff: boolean;
   } | null>(null);
@@ -88,7 +91,8 @@ export function useTabDragReorder(
         st.dragging = true;
       }
       if (st.handedOff) return;
-      // 纵向拖出页签条：交给分屏层（成功交接后本 hook 不再跟这次拖拽）。
+      // Dragged vertically out of the strip: hand off to the split layer
+      // (after a successful handoff this hook stops following the drag).
       if (
         onDragOut &&
         st.stripBottom !== null &&
@@ -115,7 +119,8 @@ export function useTabDragReorder(
       setDropTarget(null);
       if (!st?.dragging) return;
       swallowClick();
-      // 已交接给分屏层：排序不动，分屏层会在同一个 pointerup 上落位。
+      // Already handed off to the split layer: no reorder; the split layer
+      // drops on the same pointerup.
       if (st.handedOff) return;
       const target = targetAt(e.clientX, e.clientY, st.key);
       if (target) onReorder?.(st.key, target.key, target.before);

@@ -143,7 +143,7 @@ function BotRow({
 }
 
 /**
- * 智能体 pane: the bot library (search, pin/hide, create, duplicate, delete)
+ * Agents pane: the bot library (search, pin/hide, create, duplicate, delete)
  * plus the bundled built-in catalog. Selecting a row opens the full-bleed
  * editor (BotEditor); this pane keeps its own list state so coming back lands
  * on the same filter.

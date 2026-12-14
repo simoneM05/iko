@@ -1,4 +1,4 @@
-/** Shared row chrome for the pi/omp「供应商认证」sections (extracted from
+/** Shared row chrome for the pi/omp "Provider auth" sections (extracted from
  *  PiFamilyAuthSection so each section component can live in its own file). */
 import Globe from "lucide-react/dist/esm/icons/globe";
 import { cx } from "@thock/ui/utils/cx";

@@ -25,14 +25,14 @@ export interface ActiveSession {
 // La chiave delle schede è condivisa con i domini sotto la chat.
 export { sessionKey } from "@thock/workbench/session";
 
-/** 还没有任何标签页时的草稿归属（`sessionKey` 在 `active === null` 时返回的
- *  空串）。输入框此时仍可输入，字就落在这个键上——它属于用户接下来的第一个
- *  会话，`startNewChat` 会把这份草稿搬过去并删掉本键（见 store/tabs.ts）。 */
+/** Draft owner while there are no tabs yet (the empty string `sessionKey` returns when `active === null`).
+ *  The composer still accepts input then, and the text lands on this key - it belongs to the user's next
+ *  session; `startNewChat` moves this draft over and deletes the key (see store/tabs.ts). */
 export const UNBOUND_DRAFT_KEY = "";
 
-/** `sessionKey` 待发键的逆：插件轮次（ctx.sessions.startRun）不占标签页，
- *  会话事件里的工作区只能从路由键取（见 engine-events onSession）。非待发
- *  键返回 ""，调用方继续走原来的回落。 */
+/** Inverse of `sessionKey` for pending keys: plugin turns (ctx.sessions.startRun) don't own a tab,
+ *  so the workspace in session events can only come from the routing key (see engine-events onSession). Non-pending
+ *  keys return "", and the caller keeps its usual fallback. */
 export function pendingWorkspaceOfKey(engine: string, key: string): string {
   const prefix = `new:${engine}:`;
   return key.startsWith(prefix) ? key.slice(prefix.length) : "";

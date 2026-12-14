@@ -183,7 +183,7 @@ export interface AutoCompactResumeInput {
   trigger: "manual" | "threshold";
   /** Session error after the attempt. Every send clears it up front, so a
    *  non-null value means this attempt raised one — omp maps its compact RPC
-   *  failure to 「压缩失败」 — and the task must not resume on top of it. */
+   *  failure to "compaction failed" — and the task must not resume on top of it. */
   errorAfter: string | null;
   interrupted: boolean;
   streaming: boolean;
@@ -193,7 +193,7 @@ export interface AutoCompactResumeInput {
 }
 
 /** After a threshold compaction the task picks itself back up — the point of
- *  auto-compact is not having to type 「继续」 by hand. A manual click stays
+ *  auto-compact is not having to type "continue" by hand. A manual click stays
  *  the user's own move, and stop / queued messages / parked dialogs all mean
  *  someone else owns what happens next. */
 export function shouldResumeAfterAutoCompact(

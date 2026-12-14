@@ -2,13 +2,13 @@ import { dropZoneAt } from "./tree";
 import type { SplitDropTarget } from "./drag";
 
 /**
- * Pure pointer→落点 math for the split drag layer.
+ * Pure pointer→drop-target math for the split drag layer.
  *
  * Kept out of `drag.tsx` (non-component exports there break Fast Refresh) and
  * free of React, so the hit-testing can be reasoned about on its own.
  */
 
-/** 落点提示与目标格子之间的内缩，避免贴住分隔线。 */
+/** Inset between the drop hint and the target pane, so it doesn't touch the divider. */
 const HINT_PAD = 4;
 
 function paneElementAt(x: number, y: number): HTMLElement | null {
@@ -31,7 +31,7 @@ export function dropTargetAt(x: number, y: number): SplitDropTarget | null {
   };
 }
 
-/** 落点提示矩形：中心是整格内缩，边是半格。 */
+/** Drop hint rectangle: the center is the whole pane inset, an edge is half the pane. */
 export function dropHintRect(target: SplitDropTarget) {
   const { left, top, width, height } = target.rect;
   const inner = {

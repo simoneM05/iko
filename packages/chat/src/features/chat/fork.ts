@@ -1,22 +1,29 @@
 /**
- * 会话分叉入口的可用性判定。
+ * Availability check for the session fork entry.
  *
- * 引擎白名单**只有这一份**（`FORK_ENGINES`），权威在后端的**能力表**
- * `src-tauri/src/engine/fork/mod.rs` 的 `FORK_SUPPORT`
- * （`&[CLAUDE_FORK, CODEX_FORK, DSH_FORK]`，由 `fork_support()` 查表）——加引擎时
- * 两处必须一起改。`fork.test.ts` 有一条测试直接读后端源码比对这两份清单，漏改会红。
+ * There is **only one** engine allowlist here (`FORK_ENGINES`); the authority is
+ * the backend **capability table** `FORK_SUPPORT` in
+ * `src-tauri/src/engine/fork/mod.rs` (`&[CLAUDE_FORK, CODEX_FORK, DSH_FORK]`,
+ * looked up by `fork_support()`). When adding an engine both must change
+ * together. A test in `fork.test.ts` reads the backend source and compares the
+ * two lists, so a missed update goes red.
  *
- * 为什么要在前端也拦一道：**远程会话**没有任何本地 `sessions` 行（后端那张表
- * 根本没有 `remote` 列），点下去只会在更深处失败并给出一句与真实原因对不上的
- * 错；所以远程置灰必须由这里负责（依据 store 里 catalog meta 的 `remote`）。
- * 注意后端**没有** `remote` 守卫：那条按构造不可达（远程会话不落 `sessions` 行）。
+ * Why the frontend also guards: a **remote session** has no local `sessions`
+ * row (that backend table has no `remote` column at all), so clicking would
+ * only fail deeper down with an error that doesn't match the real cause. Greying
+ * out remote sessions is therefore this module's job (based on the catalog
+ * meta's `remote` in the store). Note the backend has **no** `remote` guard:
+ * that path is unreachable by construction (remote sessions write no
+ * `sessions` row).
  *
- * 分叉能力将来若在后端扩成按引擎的能力位，这里也要跟着改——两边分开写必然漂移：
- * 后端能力表漏掉的引擎，前端照样会显示入口。
+ * If the backend later turns fork support into a per-engine capability bit,
+ * this must follow. Writing both sides separately is bound to drift: an engine
+ * missing from the backend capability table would still show the entry here.
  */
 
-/** 分叉入口不可用的原因；`null` = 可用。可见性另算（见 MessageTimeline 的
- *  `ForkButton`）：能当锚点就有入口，不可用只置灰，不隐藏。 */
+/** Why the fork entry is unavailable; `null` = available. Visibility is
+ *  separate (see MessageTimeline's `ForkButton`): anything that can be an
+ *  anchor gets the entry; unavailable only greys it out, never hides it. */
 export type ForkUnavailable = "remote" | "engine" | "image-only" | "live" | "busy";
 
 export const FORK_ENGINES: readonly string[] = ["claude", "codex", "dsh"];
@@ -26,23 +33,29 @@ export function engineSupportsFork(engine: string): boolean {
 }
 
 /**
- * 取「用户最该先知道的那一件事」当禁用原因。
+ * Pick "the one thing the user most needs to know first" as the disabled reason.
  *
- * 远程会话排在引擎之前：WSL 一类会话源没有本地转录本，分叉要写本地文件、要查
- * 本地 `sessions` 表，后端一律拒绝，说"引擎不支持"会把人引到错的方向。
- * `image-only` 排在会话级阻塞之后、进行态之前：它说的是**用户刚点的这条消息**
- * 不能当锚点，比"这一轮还在跑"更具体、也更持久。进行中排在流式之前：等待态
- * （`cursor-wait`）比"这一轮还在跑"更具体。
+ * Remote sessions come before the engine: session sources like WSL have no
+ * local transcript, and a fork must write local files and query the local
+ * `sessions` table, so the backend always refuses; saying "engine not
+ * supported" would point people the wrong way. `image-only` comes after the
+ * session-level blockers and before the in-progress states: it says **the
+ * message the user just clicked** cannot be an anchor, which is more specific
+ * and more lasting than "this turn is still running". Busy comes before
+ * streaming: the waiting state (`cursor-wait`) is more specific than "this turn
+ * is still running".
  */
 export function forkUnavailableReason(input: {
   engine: string;
-  /** 会话目录里的 `SessionMeta.remote`（插件会话源，如 WSL 发行版内的 CLI）。 */
+  /** `SessionMeta.remote` from the session catalog (plugin session source,
+   *  e.g. a CLI inside a WSL distro). */
   remote: boolean;
-  /** 这一轮只有图片、没有文字：定位得到，但没有文本摘要可当锚点。 */
+  /** This turn has only images, no text: it can be located, but there is no
+   *  text excerpt to use as an anchor. */
   imageOnly?: boolean;
-  /** 这一轮还在流式：分叉点还没定稿。 */
+  /** This turn is still streaming: the fork point is not final yet. */
   live: boolean;
-  /** 这次分叉还在飞（store 的防重入标记）。 */
+  /** This fork is still in flight (the store's re-entrancy flag). */
   pending: boolean;
 }): ForkUnavailable | null {
   if (input.remote) return "remote";

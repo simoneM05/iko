@@ -22,7 +22,7 @@ import { type BotMenuEntry } from "./bot-menu-model";
  * `#` picker, rendered above the composer while a `#` trigger is active.
  *
  * Rows are the user's bots plus the enabled built-in catalog entries —
- * grouped (置顶 first, then 我的智能体, then one section per catalog
+ * grouped (Pinned first, then My agents, then one section per catalog
  * division) while the query is empty, flat when filtering. Each row answers
  * "who is it, what does it do, where does it run", so the runtime badge is
  * visible before committing to the pick. A fixed footer row jumps to the
@@ -136,7 +136,7 @@ export function BotMenu({
 
   // Items plus a parallel group-label array: with a query both sources
   // flatten into one list; without one, pinned bots come first, then the rest
-  // under "我的智能体", then each division with enabled entries in catalog order.
+  // under "My agents", then each division with enabled entries in catalog order.
   const { items, groups } = useMemo(() => {
     const filtering = query.trim().length > 0;
     const divisionLabelById = new Map(

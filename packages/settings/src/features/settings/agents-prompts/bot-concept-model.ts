@@ -1,5 +1,5 @@
 /**
- * 「即将支持」分区的清单与文案。
+ * List and copy of the "Coming soon" sections.
  *
  * Non-component data for `bot-concept-diagram.tsx`, kept in its own module so
  * the diagram file exports only components (Fast Refresh). The tab list is
@@ -7,18 +7,21 @@
  * the same thing is never written twice.
  */
 
-/** 概念图能画的分区：也是「还没做完」的页签清单。文案与页签标签共用同一份，
- *  避免同一个东西写两遍。记忆已上线（真实面板在 memory-section.tsx），不再
- *  属于这里。 */
+/** Sections the concept diagram can draw: also the list of "not finished
+ *  yet" tabs. Copy and tab labels share one source
+ *  so the same thing isn't written twice. Memory has shipped (the real panel
+ *  is in memory-section.tsx) and no longer
+ *  belongs here. */
 export const PLANNED_TABS = ["runtime", "routines", "collab"] as const;
 export type PlannedTabId = (typeof PLANNED_TABS)[number];
 
-/** 这个页签是否属于「即将支持」的四个分区。 */
+/** Whether this tab is one of the four "Coming soon" sections. */
 export function isPlannedTab(id: string): id is PlannedTabId {
   return (PLANNED_TABS as readonly string[]).includes(id);
 }
 
-/** 页签与分区标题的文案（页签标签本身就是分区标题）。 */
+/** Copy for tabs and section titles (the tab label is itself the section
+ *  title). */
 export const PLANNED_TAB_COPY: Record<
   PlannedTabId,
   { titleKey: string; descKey: string }

@@ -78,8 +78,9 @@ export function BotAvatarStudio({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* 旧数据的 emoji / 图片头像仍然照常显示；这里只说清「选一个形象就会替换」，
-          不静默改掉用户原来的图标。 */}
+      {/* Legacy emoji / image avatars still render as before; this only states
+          that "picking a character replaces it",
+          rather than silently changing the user's original icon. */}
       {!isPaper && (
         <p className="rounded-2lg border border-separator-border bg-background-primary-default px-3 py-2 text-caption-1-regular text-text-tertiary">
           {t("settings.botAvatarLegacyNote", {

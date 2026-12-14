@@ -65,8 +65,9 @@ export default function ChatPage({ statusBar }: ChatPageProps = {}) {
   // Terminal dock: toggled from the header open-actions cluster (and ⌘J).
   const toggleTerminal = useTerminalStore((s) => s.toggle);
   const [dialog, setDialog] = useState<ChatPageDialog | null>(null);
-  // 全局 composer ref 是一层「读到当前聚焦栏」的桥：单栏就是原来那一个输入框，
-  // 分屏后落到聚焦格（空格子没有输入框时为空，不抢焦点）。
+  // The global composer ref is a bridge that "reads the currently focused pane":
+  // with a single pane it is the one input box; once split it lands on the
+  // focused pane (null when that pane has no input box, so it steals no focus).
   const composerInputRef = useComposerBridge();
   const {
     panelWidth,

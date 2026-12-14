@@ -24,8 +24,9 @@ export function GrantCard({ message }: { message: Message }) {
   const { t } = useTranslation();
   const respondToGrant = useChatStore((s) => s.respondToGrant);
   const resendLastUser = useChatStore((s) => s.resendLastUser);
-  // 卡片渲染在所属栏位的对话里，会话 key 也跟着那一栏（分屏后不能再用全局
-  // active，否则非聚焦格子里的授权卡会授到别的会话上）。
+  // The card renders in its own column's conversation, so the session key
+  // follows that column too (in split view the global active session cannot
+  // be used, or a grant card in an unfocused cell would grant another session).
   const key = useScopedSessionKey();
   const streaming = useChatStore((s) => Boolean(key && s.streamingByKey[key]));
   const grant = message.grant ?? { status: "pending" as const };

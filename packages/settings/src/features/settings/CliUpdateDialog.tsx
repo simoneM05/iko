@@ -9,8 +9,8 @@ import type { EngineId } from "@thock/workbench/features/settings/providers";
 import type { CliUpdateFlow, CliUpdateFlowState } from "./useCliUpdateFlow";
 
 /**
- * One-click CLI install/update dialog (CLI 一键安装): shows the exact
- * execution plan (将执行 + 手动命令) for confirmation, then streams the
+ * One-click CLI install/update dialog (one-click CLI install): shows the exact
+ * execution plan ("will run" + manual command) for confirmation, then streams the
  * installer output live while the run is active. All state lives in
  * useCliUpdateFlow; this component is pure rendering.
  *

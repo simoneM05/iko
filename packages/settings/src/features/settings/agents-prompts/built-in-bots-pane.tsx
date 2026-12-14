@@ -161,7 +161,7 @@ export function BuiltInBotsPane({
           useBotStore.getState().create({
             name: agent.name,
             // The catalog description is the bot's one-line intro; the prompt
-            // becomes its 人格 (same mapping the v1 migration uses).
+            // becomes its Persona (same mapping the v1 migration uses).
             description: agent.description,
             avatar: agent.icon
               ? { type: "emoji" as const, value: agent.icon }

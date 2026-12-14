@@ -50,12 +50,12 @@ export function createWorkspaceActions(
     },
 
     addWorkspaces: async (paths) => {
-      // 「添加工作区」支持一次多选多个目录：逐个 upsert，成功后只重读一次列表
-      // （N 次 refreshWorkspaces 会让侧栏逐条闪出来）。单个目录失败不阻断其余
-      // 目录——用户选的是 N 个，成功 N-1 个仍是进步；失败原因汇总进 actionError
-      // （ErrorBanner 是 whitespace-pre-wrap，多条按行显示）。返回真正登记成功的
-      // 路径，调用方据此决定要不要接着开会话——失败只留 actionError、路径列表为
-      // 空，零工作区的「新建会话」就不会开出一个指向未登记目录的待发会话。
+      // "Add workspace" supports picking several directories at once: upsert one by one, then re-read the list only once on success
+      // (N refreshWorkspaces calls would make the sidebar flash in row by row). One failing directory doesn't block the others -
+      // the user picked N, and N-1 succeeding is still progress; failure reasons are collected into actionError
+      // (ErrorBanner is whitespace-pre-wrap, so multiple reasons show one per line). Returns the paths actually registered,
+      // so the caller decides whether to go on and open a session - on failure only actionError is set and the path list is
+      // empty, so "New chat" with zero workspaces never opens a pending session pointing at an unregistered directory.
       const unique = [
         ...new Set(paths.map((path) => path.trim()).filter(Boolean)),
       ];

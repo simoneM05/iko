@@ -14,14 +14,14 @@ import {
 
 /**
  * The response check badge — sits at the end of the tail indicator's meta
- * row ("模型 … · 推理档位 …") while a turn streams: a circled check when the
+ * row ("Model … · Reasoning level …") while a turn streams: a circled check when the
  * response's own account matches the launch selection, a circled caution
  * when it does not. Hovering opens the same rows as a card, mirroring how
  * a gateway reports "requested vs upstream".
  *
  * Renders nothing until there is something to check: evidence from the
  * response, or a request whose engine can report the response side. An
- * absent response side stays unknown ("未上报"), never a pass.
+ * absent response side stays unknown ("not reported"), never a pass.
  */
 export function ResponseCheckBadge({
   check,

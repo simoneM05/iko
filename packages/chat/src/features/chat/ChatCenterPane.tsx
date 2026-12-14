@@ -85,7 +85,7 @@ export function ChatCenterPane({
   startNewChat: (workspacePath: string) => void;
   openFiles: string[];
   activeFilePath: string | null;
-  /** 版本更新说明中心页签：是否打开 / 是否在视。 */
+  /** Release-notes center tab: whether it is open / in view. */
   notesOpen: boolean;
   notesActive: boolean;
   diffView: { workspacePath: string; target: DiffTarget } | null;
@@ -122,8 +122,8 @@ export function ChatCenterPane({
         </Surface>
       )}
 
-      {/* 版本更新说明（原生单实例页签）：
-          只切可见性，读到的进度/滚动位置不因切走而丢。 */}
+      {/* Release notes (native single-instance tab): only visibility is
+          toggled, so reading progress / scroll position survive switching away. */}
       {notesOpen && (
         <Surface visible={surfaces.notes}>
           <ReleaseNotesPane />

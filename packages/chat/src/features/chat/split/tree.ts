@@ -1,21 +1,21 @@
 import type { ActiveSession } from "../store/persistence";
 
 /**
- * 对话区分屏布局树（Trellis 式递归分屏）。
+ * Layout tree of the chat area split (Trellis-style recursive split).
  *
- * 叶子 = 一个分屏格（`session: null` 表示空格子，等待拖入/新建会话）；
- * 分支 = 一次切分，`ratio` 是 first 占的份额。树是纯数据：这里所有导出函数
- * 都是不可变变换，方便 store 比较引用、也方便单测。
+ * Leaf = one split pane (`session: null` means an empty pane, waiting for a session to be dropped in/created);
+ * branch = one split, `ratio` is the share taken by first. The tree is plain data: every exported function here
+ * is an immutable transform, so the store can compare references and unit tests stay easy.
  *
- * 约定：`row` 表示左右切分（first 在左），`col` 表示上下切分（first 在上）。
+ * Convention: `row` is a left/right split (first on the left), `col` is a top/bottom split (first on top).
  */
 
 export type SplitDirection = "row" | "col";
 
-/** 拖拽落点：四条边各划出一块切分带，中心是「替换/互换」。 */
+/** Drop zone: each of the four edges carves out a split band, the center means "replace/swap". */
 export type DropZone = "left" | "right" | "top" | "bottom" | "center";
 
-/** 单栏模式下没有真实格子节点，拖拽落点用它当目标。 */
+/** In single-pane mode there is no real pane node, so drops use this as the target. */
 export const SOLO_PANE_ID = "solo";
 
 export interface PaneNode {
@@ -45,7 +45,7 @@ export function clampRatio(ratio: number): number {
 
 let idCounter = 0;
 
-/** 布局内的节点 id 只在运行时用于 key / 定位，不参与持久化语义。 */
+/** Node ids in the layout are only used at runtime for keys / lookup; they carry no persistence meaning. */
 export function nextNodeId(prefix: "pane" | "split"): string {
   idCounter += 1;
   return `${prefix}-${idCounter.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -65,7 +65,7 @@ export function makeBranch(
   return { kind: "split", id, direction, ratio: clampRatio(ratio), first, second };
 }
 
-/** 深度优先展开所有格子（渲染顺序 = 视觉顺序）。 */
+/** Depth-first list of all panes (render order = visual order). */
 export function listPanes(root: LayoutNode | null): PaneNode[] {
   const out: PaneNode[] = [];
   const walk = (node: LayoutNode) => {
@@ -86,12 +86,12 @@ export function findPane(root: LayoutNode | null, paneId: string): PaneNode | nu
   return findPane(root.first, paneId) ?? findPane(root.second, paneId);
 }
 
-/** 单栏模式判定：整棵树只剩一个格子时按单栏渲染（不带格子标题栏）。 */
+/** Single-pane check: when the whole tree has only one pane, render it as single-pane (no pane title bar). */
 export function solePane(root: LayoutNode | null): PaneNode | null {
   return root && root.kind === "pane" ? root : null;
 }
 
-/** 逐格替换：`fn` 返回同一个引用时不产生新树（store 依赖引用相等早退）。 */
+/** Map over panes: when `fn` returns the same reference no new tree is built (the store relies on reference equality to bail out). */
 export function mapPanes(
   root: LayoutNode,
   fn: (pane: PaneNode) => PaneNode,
@@ -103,7 +103,7 @@ export function mapPanes(
   return { ...root, first, second };
 }
 
-/** 把某个格子的会话换成别的（拖入、全局 active 回填都用它）。 */
+/** Swap a pane's session for another one (used by drops and by back-filling the global active). */
 export function updatePaneSession(
   root: LayoutNode,
   paneId: string,
@@ -134,7 +134,7 @@ export function setBranchRatio(
   return walk(root);
 }
 
-/** 一个格子里切出新的兄弟格：`before` = 新格子排在原格子前面（左/上）。 */
+/** Split a new sibling pane off a pane: `before` = the new pane goes before the original (left/top). */
 export function splitPaneWith(
   root: LayoutNode,
   paneId: string,
@@ -157,7 +157,7 @@ export function splitPaneWith(
   return walk(root);
 }
 
-/** 摘掉一个格子并折叠它的父分支；返回 null 表示树空了。 */
+/** Remove a pane and collapse its parent branch; returns null when the tree is empty. */
 export function removePane(root: LayoutNode, paneId: string): LayoutNode | null {
   const walk = (node: LayoutNode): LayoutNode | null => {
     if (node.kind === "pane") return node.id === paneId ? null : node;
@@ -172,7 +172,7 @@ export function removePane(root: LayoutNode, paneId: string): LayoutNode | null 
   return walk(root);
 }
 
-/** 拖拽重排：把 source 格子摘下来，插到 target 格子的某条边上。 */
+/** Drag reorder: detach the source pane and insert it on one edge of the target pane. */
 export function movePane(
   root: LayoutNode,
   sourcePaneId: string,
@@ -190,7 +190,7 @@ export function movePane(
   return splitPaneWith(rest, targetPaneId, position, direction, source);
 }
 
-/** 两格互换内容（拖到另一格中心）。 */
+/** Swap the contents of two panes (drag onto another pane's center). */
 export function swapPaneSessions(
   root: LayoutNode,
   aPaneId: string,
@@ -207,7 +207,7 @@ export function swapPaneSessions(
 }
 
 /* ------------------------------------------------------------------ */
-/* 几何：把树摊平成绝对定位的矩形（渲染与命中判定共用一套坐标）          */
+/* Geometry: flatten the tree into absolutely positioned rectangles (rendering and hit testing share one coordinate set) */
 /* ------------------------------------------------------------------ */
 
 export interface Rect {
@@ -225,19 +225,19 @@ export interface PaneRect {
 export interface DividerRect {
   branchId: string;
   direction: SplitDirection;
-  /** 该分支当前的 first 份额（分隔条的 aria-valuenow / 键盘调整用）。 */
+  /** The branch's current first share (divider aria-valuenow / keyboard adjustment). */
   ratio: number;
-  /** 分隔条所在分支的矩形（拖拽时把像素换算成 ratio 用）。 */
+  /** Rectangle of the divider's branch (converts pixels to ratio while dragging). */
   branchRect: Rect;
-  /** 分隔条的零厚度位置，渲染时按方向居中描线。 */
+  /** Zero-thickness divider position; rendering centers the line along its direction. */
   rect: Rect;
 }
 
 const UNIT_RECT: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
 /**
- * 树 → 矩形列表。分屏格用扁平的绝对定位渲染（而不是嵌套 flex），这样增删
- * 格子只改坐标、不改组件层级：已有格子不会被卸载，滚动位置与输入状态都留住。
+ * Tree → list of rectangles. Split panes render flat and absolutely positioned (not as nested flex), so adding/removing
+ * panes only changes coordinates, not the component tree: existing panes are never unmounted, scroll position and input state survive.
  */
 export function layoutGeometry(
   root: LayoutNode,
@@ -288,12 +288,12 @@ export function layoutGeometry(
   return { panes, dividers };
 }
 
-/** 边带宽度：格子的 28%，并夹在 28~110px 之间，小格子也不至于全是边带。 */
+/** Edge band width: 28% of the pane, clamped to 28-110px, so small panes are not all edge band. */
 export function edgeBand(size: number): number {
   return Math.max(28, Math.min(110, size * 0.28));
 }
 
-/** 指针坐标 → 落点区域。矩形与坐标同一坐标系（都用 client 像素）。 */
+/** Pointer coordinates → drop zone. Rectangle and coordinates share one coordinate system (client pixels). */
 export function dropZoneAt(rect: Rect, x: number, y: number): DropZone {
   const bx = edgeBand(rect.w);
   const by = edgeBand(rect.h);
@@ -303,7 +303,7 @@ export function dropZoneAt(rect: Rect, x: number, y: number): DropZone {
   const bottom = rect.y + rect.h - y;
   const minX = Math.min(left, right);
   const minY = Math.min(top, bottom);
-  // 先比纵向：否则窄格子里「上/下」会被「左/右」长期压住。
+  // Compare vertically first: otherwise in narrow panes "top/bottom" would stay shadowed by "left/right".
   if (minY <= minX) {
     if (minY > by) return "center";
     return top <= bottom ? "top" : "bottom";
@@ -313,7 +313,7 @@ export function dropZoneAt(rect: Rect, x: number, y: number): DropZone {
 }
 
 /* ------------------------------------------------------------------ */
-/* 持久化                                                              */
+/* Persistence                                                         */
 /* ------------------------------------------------------------------ */
 
 const MAX_PERSISTED_PANES = 12;
@@ -341,7 +341,7 @@ function parseNode(raw: unknown): LayoutNode | null {
   };
   if (node.kind === "pane") {
     if (node.session !== null && !isSession(node.session)) return null;
-    // id 重新生成：持久化里的 id 只保证当时唯一，重建时让它们与运行时一致。
+    // Ids are regenerated: persisted ids were only unique back then; on rebuild they line up with the runtime ones.
     return makePane(node.session ?? null);
   }
   if (node.kind === "split") {
@@ -359,7 +359,7 @@ export interface PersistedLayout {
   focusedPaneId: string | null;
 }
 
-/** 读回一份布局；结构非法、格子过多、只剩一格都按「没有分屏」处理。 */
+/** Read back a layout; an invalid structure, too many panes or a single pane all count as "no split". */
 export function parsePersistedLayout(raw: unknown): PersistedLayout | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as { root?: unknown; focusedPaneId?: unknown };
@@ -370,7 +370,7 @@ export function parsePersistedLayout(raw: unknown): PersistedLayout | null {
   return { root, focusedPaneId: resolveFocusedPaneId(panes, record.focusedPaneId) };
 }
 
-/** 持久化的 focus 只保留「确实存在」的那个 id（顺序可能已被用户改过）。 */
+/** The persisted focus only keeps an id that "really exists" (the user may have reordered things since). */
 function resolveFocusedPaneId(panes: PaneNode[], value: unknown): string | null {
   if (typeof value !== "string") return null;
   return panes.some((pane) => pane.id === value)

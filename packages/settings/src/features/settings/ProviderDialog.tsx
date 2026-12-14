@@ -14,15 +14,15 @@ import { useProviderForm } from "./useProviderForm";
 
 /**
  * Add/edit one provider channel, per engine:
- *   - claude: preset cards → name/remark/URL/key → 模型映射 (per-tier default
- *     models) → JSON 配置 editor. Fields and the JSON editor stay in sync
+ *   - claude: preset cards → name/remark/URL/key → Model mapping (per-tier default
+ *     models) → JSON config editor. Fields and the JSON editor stay in sync
  *     both ways; the JSON is saved as the channel's settingsConfig.
  *   - codex: preset cards → name/remark → config.toml + auth.json editors
  *     (saved as settingsConfig.config / settingsConfig.auth; flat baseUrl/
  *     apiKey/model mirrors are extracted from them at submit for the row
  *     display and model picker).
  *   - kimi/grok/pi/omp/dsh: preset cards → flat name/remark/URL/key/model,
- *     with a 拉取模型 datalist on the model field.
+ *     with a Fetch models datalist on the model field.
  *
  * `raw` stays with the parent and is merged back on save so fields this form
  * doesn't know (source, customModels, …) survive.

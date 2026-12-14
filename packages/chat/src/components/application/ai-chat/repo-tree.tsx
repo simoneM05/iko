@@ -182,8 +182,9 @@ function ThreadItem({
   /** Right-click anywhere on the row: opens the thread context menu. */
   onContextMenu?: (event: ReactMouseEvent<HTMLElement>, id: string) => void;
 }) {
-  // 拖到中心区 = 分屏（边=切分到那一侧，中心=替换/互换）：会话在按下时才查，
-  // 免得每一行都订阅整个会话列表。
+  // Dragging onto the center area = split (edge = split to that side, center =
+  // replace/swap). The session is looked up only on press, so that rows don't
+  // each subscribe to the whole session list.
   const { t } = useTranslation();
   const startDrag = useDragSource(
     useCallback(() => {
@@ -321,11 +322,14 @@ function RepoHeaderRow({
   const { t } = useTranslation();
   const Icon = expanded ? FolderOpen : FolderSymlink;
   const collapseLabel = expanded ? t("chat.collapseWorkspace") : t("chat.expandWorkspace");
-  // 工作区行透传名下所有会话（含 worktree 子工作区）的运行状态：任意线程
-  // 流式中即在前方显示同一个呼吸点；全部在退避重试时降为静态点。
+  // The workspace row passes through the run state of all its sessions
+  // (worktree child workspaces included): any streaming thread shows the same
+  // breathing dot in front; when all are in backoff retry it drops to a static dot.
   const { running, retrying } = aggregateRunState(repo);
-  // 引擎筛选生效时计数显示「匹配 / 总数」，没有匹配会话的工作区变暗但不隐藏
-  // （仍可右键、新建会话）。运行状态点仍按全部会话聚合，不漏掉被筛掉的运行会话。
+  // With the engine filter active the count shows "matching / total"; workspaces
+  // without matching sessions are dimmed but not hidden (still right-clickable,
+  // can still start a new chat). The run-state dot still aggregates all sessions,
+  // so running sessions that were filtered out are not missed.
   const { hidden } = useSessionEngineFilterView();
   const filtering = hidden.length > 0;
   const matched = filtering
@@ -486,10 +490,11 @@ function WorktreeChildRow({
   const missing = useWorktreeStore((s) =>
     repo.path ? s.missingPaths[repo.path] === true : false,
   );
-  // 收起时把线程运行状态聚合到本行（展开时各线程行自己带状态点）：任一
-  // 线程流式中即显示呼吸点；全部流式线程都在退避重试时降为静态点，与会
-  // 话行 / 页签同一套 `sidebar-thread-status` 视觉语言。更深的 worktree
-  // 子级会话一并计入。
+  // When collapsed, aggregate thread run state onto this row (when expanded each
+  // thread row carries its own dot): any streaming thread shows the breathing
+  // dot; when all streaming threads are in backoff retry it drops to a static
+  // dot, the same `sidebar-thread-status` visual language as session rows / tabs.
+  // Sessions of deeper worktree children are counted too.
   const { running, retrying } = aggregateRunState(repo);
   const { hidden } = useSessionEngineFilterView();
   const dimmed = hidden.length > 0 && !hasEngineMatch(repo, hidden);
@@ -530,7 +535,7 @@ function WorktreeChildRow({
         </span>
       </button>
       {/* Chips are siblings of the toggle button, not children. Order stays
-          label → PR# → 目录已丢失. */}
+          label → PR# → directory missing. */}
       {repo.worktree?.prNumber != null && (
         <span className="shrink-0 rounded-sm bg-status-purple-background px-1 py-px text-caption-2-medium text-status-purple-text">
           {t("worktree.prBadge", { number: repo.worktree.prNumber })}
@@ -562,11 +567,13 @@ function WorktreeChildRow({
   );
 }
 
-/** 「WORKTREES · n」分组：父工作区展开区内的子工作区列表 + 进行中的创建
- *  进度行。组折叠态与各子行展开态都可持久化（后者复用侧栏的展开集），
- *  两层的展开/收起都走 `SidebarDisclosure` 的高度动画（不再条件渲染直接
- *  闪现）。没有 worktree 也没有进行中创建时不渲染——首个创建入口在右键
- *  菜单。 */
+/** "WORKTREES · n" group: the child workspace list inside the parent
+ *  workspace's expanded area, plus progress rows for creations in flight. The
+ *  group's collapsed state and each child row's expanded state are persisted
+ *  (the latter reuses the sidebar's expanded set); both levels expand/collapse
+ *  through `SidebarDisclosure`'s height animation (no more conditional render
+ *  that pops in). Not rendered when there are no worktrees and no creation in
+ *  flight; the first create entry lives in the context menu. */
 function WorktreeGroup({
   parent,
   activeThreadId,
@@ -594,8 +601,9 @@ function WorktreeGroup({
   const { t } = useTranslation();
   const children = parent.worktrees ?? [];
   const parentId = parent.id;
-  // 选原始数组（引用稳定），filter 放 useMemo：selector 返回新建数组会让
-  // zustand 的 getSnapshot 缓存检查报无限循环。
+  // Select the raw array (stable reference) and filter in useMemo: a selector
+  // returning a fresh array makes zustand's getSnapshot cache check report an
+  // infinite loop.
   const allPending = useWorktreeStore((s) => s.pending);
   const pending = useMemo(
     () => allPending.filter((p) => p.parentWorkspaceId === parentId),
@@ -604,8 +612,8 @@ function WorktreeGroup({
   const collapsed = useWorktreeStore((s) => (parentId ? s.collapsedGroups[parentId] === true : false));
   const toggleGroupCollapsed = useWorktreeStore((s) => s.toggleGroupCollapsed);
 
-  // 采一次 worktree 列表拿 locked / prunable 状态（右键菜单禁用删除、
-  // 子行「目录已丢失」徽标用）。
+  // Sample the worktree list once for locked / prunable state (used to disable
+  // Delete in the context menu and for the child row's "directory missing" badge).
   const childPathsKey = children.map((c) => c.path ?? "").join("|");
   useEffect(() => {
     if (collapsed) return;
@@ -623,7 +631,7 @@ function WorktreeGroup({
         })
         .catch(() => undefined);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 用路径串代替数组引用
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- path string stands in for the array reference
   }, [childPathsKey, collapsed, parent.path]);
 
   if (children.length === 0 && pending.length === 0) return null;
@@ -814,10 +822,13 @@ interface PagedEngineGroup {
   hiddenCount: number;
 }
 
-/** 「按引擎分组」显示：一个工作区的全部匹配会话先按引擎分成可折叠小组，再在
- *  组内分页（每组各显示 threadLimit 条，「显示更多」同时放宽每组），较旧引擎
- *  的组不会被较新引擎挤出第一页。组头沿用 worktree 子行的 chevron 样式，组内
- *  会话带自己的树形连线。折叠状态只在内存里，工作区收起后重开即全部展开。 */
+/** "Grouped by engine" view: all matching sessions of a workspace are first
+ *  split by engine into collapsible groups, then paginated within each group
+ *  (threadLimit per group; "Show more" widens every group at once), so older
+ *  engines' groups are not pushed off the first page by newer ones. Group
+ *  headers reuse the worktree child row's chevron style; sessions inside carry
+ *  their own tree lines. Collapsed state is in memory only: reopening a
+ *  collapsed workspace expands everything again. */
 function EngineThreadGroups({
   groups,
   renderThread,
@@ -902,9 +913,11 @@ function PagedThreadList({
 }) {
 
   const { t } = useTranslation();
-  // Pagination: 0 = 初始 limit 条, 1 = +50 条, 2 = 全部。收起动画结束前组件保持
-  // 挂载，重开后重新挂载即从 page 0 开始；动画期间快速重开时在 render 中直接
-  // 调整（React 推荐的 adjust-state-during-render 模式，effect 会先闪一帧旧页）。
+  // Pagination: 0 = initial limit, 1 = +50, 2 = all. The component stays mounted
+  // until the collapse animation ends, and remounting on reopen starts from
+  // page 0; a quick reopen during the animation adjusts directly during render
+  // (React's recommended adjust-state-during-render pattern; an effect would
+  // flash the old page for one frame).
   const [page, setPage] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -928,13 +941,15 @@ function PagedThreadList({
   }
   const { hidden, grouped } = useSessionEngineFilterView();
   const filtering = hidden.length > 0;
-  // 换筛选从第一页重新开始，免得「没有符合筛选的会话」旁边还挂着「收起」。
+  // Changing the filter restarts from the first page, so "No sessions match the
+  // filter" doesn't sit next to a leftover "Collapse".
   const [prevHidden, setPrevHidden] = useState(hidden);
   if (prevHidden !== hidden) {
     setPrevHidden(hidden);
     setPage(0);
   }
-  // 当前打开的会话即使不在筛选范围内也保留，避免选中项凭空消失。
+  // Keep the currently open session even if it is outside the filter, so the
+  // selected item doesn't vanish.
   const shownThreads = useMemo(
     () =>
       filtering
@@ -969,7 +984,7 @@ function PagedThreadList({
     <ThreadItem
       key={thread.id ?? thread.label}
       {...thread}
-      // 分组标题已带引擎图标，组内行不再重复。
+      // The group header already shows the engine icon; rows inside don't repeat it.
       engine={inGroup ? undefined : thread.engine}
       filteredOut={filtering && !threadMatchesEngines(thread, hidden)}
       isSelected={thread.id ? thread.id === activeThreadId : thread.isSelected}
@@ -1065,7 +1080,7 @@ export function RepoItem({
   onContextMenu?: (event: ReactMouseEvent<HTMLElement>) => void;
   /** Right-click on a worktree child row: same menu, worktree entries. */
   onRepoContextMenu?: (event: ReactMouseEvent<HTMLElement>, workspaceId: string) => void;
-  /** WORKTREES group ＋ button: open the create dialog for this repo. */
+  /** WORKTREES group + button: open the create dialog for this repo. */
   onNewWorktree?: (workspaceId: string) => void;
   /** Expansion state accessors for worktree child rows (sidebar-owned). */
   isRepoExpanded?: (repo: AiChatRepo) => boolean;

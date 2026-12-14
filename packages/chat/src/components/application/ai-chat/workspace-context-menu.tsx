@@ -23,7 +23,7 @@ export interface WorkspaceMenuState {
   x: number;
   y: number;
   workspaceId: string;
-  /** Row lives in the 已归档 section: the archive entry flips to 取消归档. */
+  /** Row lives in the Archived section: the archive entry flips to Unarchive. */
   archived: boolean;
 }
 
@@ -163,11 +163,13 @@ export function WorkspaceContextMenu({
   onDeleteWorktree?: (workspaceId: string) => void;
 }) {
   const { t } = useTranslation();
-  // Worktree 子行与普通行共用此菜单：worktree 行多出「在访达中显示」
-  // 与「删除 Worktree…」，隐藏归档（子行不支持归档/分组/拖拽）。
+  // Worktree child rows share this menu with regular rows: worktree rows add
+  // "Show in Finder" and "Delete Worktree…" and hide Archive (child rows don't
+  // support archive/grouping/drag).
   const workspace = useChatStore((s) => s.workspaces.find((w) => w.id === menu.workspaceId));
   const isWorktree = workspace != null && (worktreeMetaOf(workspace) != null || workspace.parentId != null);
-  // git 层面 locked 的 worktree 禁删（原因进 title，不谎报可点）。
+  // A worktree locked at the git level cannot be deleted (the reason goes in
+  // the title; never pretend it is clickable).
   const lockReason = useWorktreeStore((s) =>
     workspace ? s.lockedPaths[workspace.path] : undefined,
   );
@@ -220,7 +222,7 @@ export function WorkspaceContextMenu({
 
 /**
  * Right-click menu for the workspace section's blank area: create a group
- * without a trip to Settings → 工作区. Selecting the entry opens the
+ * without a trip to Settings → Workspaces. Selecting the entry opens the
  * sidebar's inline name composer (owned by the sidebar component).
  */
 export function WorkspaceBlankContextMenu({

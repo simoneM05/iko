@@ -93,8 +93,9 @@ export function ComposerEditable({
   onPastePaths?: (paths: string[]) => void;
   /** Explicit editable-area height; null = auto-grow layout. */
   manualHeightPx: number | null;
-  /** 覆盖占位提示。发送被前置条件挡住时用它说明缺什么——默认文案写着
-   *  「Enter 发送」，而那种状态下 Enter 会被丢弃（见 onKeyDown 的守卫）。 */
+  /** Overrides the placeholder. Used to say what is missing when sending is
+   *  blocked by a precondition: the default copy says "Enter to send", but in
+   *  that state Enter is dropped (see the onKeyDown guard). */
   placeholder?: string;
 }) {
   const { t } = useTranslation();
