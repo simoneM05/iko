@@ -24,8 +24,8 @@ describe("fork availability", () => {
     // `fork_dsh.rs` 里的 `DSH_FORK`。**只读这两个文件**：`fork/` 下还有测试与
     // 其它子模块，夹具里也写着 `engine: "..."`，整目录扫会把它们算成后端引擎。
     const sources = [
-      "../../../src-tauri/src/engine/fork/mod.rs",
-      "../../../src-tauri/src/engine/fork_dsh.rs",
+      "../../../../../crates/thock-fork/src/lib.rs",
+      "../../../../../crates/thock-fork/src/fork_dsh.rs",
     ]
       .map((relative) => readFileSync(new URL(relative, import.meta.url), "utf8"))
       .join("\n");
