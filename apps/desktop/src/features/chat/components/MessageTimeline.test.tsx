@@ -673,21 +673,6 @@ describe("fork entry through the real row build", () => {
     expect(container.querySelectorAll(".message-fork-btn")).toHaveLength(1);
   });
 
-  it("greys a remote session's entry with the reason, and never forks", async () => {
-    const forkSession = spyOnFork();
-    useChatStore.setState({ sessions: [{ ...TAB, remote: true } as never] });
-    await renderTimeline();
-
-    const fork = replyForkButton();
-    // 解释性禁用走 aria-disabled + 点击守卫：原生 disabled 收不到 hover /
-    // focus，挂在 title 上的原因就读不到（ui-ux-spec §3）。
-    expect(fork.getAttribute("aria-disabled")).toBe("true");
-    expect(fork.disabled).toBe(false);
-    expect(fork.getAttribute("title")).toBe(i18n.t("chat.forkUnavailableRemote"));
-    await act(async () => fork.click());
-    expect(forkSession).not.toHaveBeenCalled();
-  });
-
   it("greys the entry for an engine outside the backend allow-list", async () => {
     const forkSession = spyOnFork();
     useChatStore.setState({

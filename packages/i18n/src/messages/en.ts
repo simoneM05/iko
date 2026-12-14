@@ -223,7 +223,6 @@ export const en = {
     sessionEditRunning: "Stop the running session before editing its file.",
     sessionRefreshRunning: "Stop the running session before refreshing its rendering.",
     sessionRefreshFailed: "Failed to refresh conversation rendering: {{error}}",
-    sessionRevealRemote: "This session file is remote, so its folder cannot be opened here. Use \"Copy file path\" to find it in its own environment.",
     sessionRevealFailed: "Failed to open the session file location: {{error}}",
     loadEarlier: "Load earlier messages",
     /** Fork conversation: derive a new session that inherits the context up to
@@ -238,7 +237,6 @@ export const en = {
     },
     /** Why the entry is greyed out when it cannot be used (the disabled state
      *  carries this as a `title` plus aria-disabled, so it stays reachable). */
-    forkUnavailableRemote: "Remote (WSL) sessions cannot be forked yet",
     forkUnavailableEngine: "This engine cannot fork conversations yet",
     forkUnavailableImageOnly: "This turn has images but no text, so it cannot be forked yet",
     copied: "Copied",
@@ -1556,7 +1554,6 @@ export const en = {
     externalEditorOpened: "Requested the external editor to open the file. After saving, choose Refresh rendering in the session context menu. Keep the session stopped while editing.",
     externalEditorFailed: "Could not open the default text editor: {{error}}",
     externalEditorDesktopOnly: "Open the local session file on the computer running Thock. The browser cannot launch your local text editor.",
-    externalEditorRemote: "This session file is remote. Open it with an editor in its remote environment.",
     externalEditorStructured: "This session uses compressed or database storage. Use external software that supports its format; opening it directly in a text editor could corrupt the original file.",
     unsavedChanges: "Unsaved",
     emptyTree: "Empty folder",

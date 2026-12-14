@@ -21,6 +21,6 @@ pub(crate) use thock_engine_api::events::{
 #[doc(hidden)]
 pub(crate) use thock_engine_api::images;
 #[doc(hidden)]
-pub(crate) use thock_engine_api::request::{BuiltCommand, SendRequest, Transport};
+pub(crate) use thock_engine_api::request::{BuiltCommand, SendRequest};
 #[doc(hidden)]
 pub(crate) use thock_engine_api::turn::{TurnCore, TurnState};

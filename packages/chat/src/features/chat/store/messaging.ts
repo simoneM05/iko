@@ -1113,12 +1113,7 @@ export function createMessagingActions(
         // therefore read every claude re-read as stale and leave the meter
         // parked on the sum, far past the window it is measured against.
         for (let attempt = 0; attempt < 3; attempt += 1) {
-          const page = await loadHistoryPage(
-            engine,
-            sessionId,
-            targetTab?.workspacePath ?? "",
-            100,
-          );
+          const page = await loadHistoryPage(engine, sessionId, 100);
           const latestUsage =
             [...page.messages].reverse().find((m) => m.usage)?.usage ?? page.latestUsage ?? null;
           if (!latestUsage) return;

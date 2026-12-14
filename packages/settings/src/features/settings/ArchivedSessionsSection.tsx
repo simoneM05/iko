@@ -22,8 +22,7 @@ const pathName = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 
 /** Settings archive manager: app-owned markers hide sessions without moving
- * native CLI files. The archived snapshot keeps remote/plugin sessions
- * restorable and deletable even though they have no local history row. */
+ * native CLI files. */
 export function ArchivedSessionsSection() {
   const { t, i18n } = useTranslation();
   const untitled = t("chat.untitledSession");
@@ -104,20 +103,8 @@ export function ArchivedSessionsSection() {
 
   const permanentlyDelete = (session: SessionMeta) =>
     run(session, async () => {
-      if (session.remote && session.remotePath) {
-        await ipc.deleteRemoteSession(
-          session.workspacePath,
-          session.engine,
-          session.sessionId,
-          session.remotePath,
-        );
-        // Remote rows have no local sessions-table record, so their archive
-        // marker is cleared explicitly after the original remote delete path.
-        await ipc.restoreSession(session.engine, session.sessionId);
-      } else {
-        // Local deletion also removes the archive marker in the same DB tx.
-        await ipc.deleteSession(session.engine, session.sessionId);
-      }
+      // Deletion also removes the archive marker in the same DB tx.
+      await ipc.deleteSession(session.engine, session.sessionId);
     });
 
   return (

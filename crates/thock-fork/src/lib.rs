@@ -255,8 +255,7 @@ const CODEX_FORK: ForkSupport = ForkSupport {
 ///
 /// 只做解析与分配；写前缀文件与登记 `sessions` 行由 `fork_session` 接着完成。
 ///
-/// 分叉可搬动的源转录本体积上限（与 `reader.rs` 的 `MAX_REMOTE_SESSION_BYTES`
-/// 同口径，设计稿 §5）。超过就明确报错，不做同步大复制。
+/// 分叉可搬动的源转录本体积上限（64 MiB，设计稿 §5）。超过就明确报错，不做同步大复制。
 const MAX_FORK_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// 超限就拒绝，且**在读任何内容之前**执行（见 `fork_session` 的调用位置）。

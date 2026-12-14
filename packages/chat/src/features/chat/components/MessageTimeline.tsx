@@ -135,7 +135,6 @@ const TimelineRowView = memo(function TimelineRowView({
   seenTools,
   searchTarget,
   forkAnchor,
-  sessionRemote,
   forkPending,
 }: {
   row: TimelineRow;
@@ -159,7 +158,6 @@ const TimelineRowView = memo(function TimelineRowView({
    *  消息列表：它在每次流式 flush 时都是新数组，行级 `memo` 会全部失效。 */
   forkAnchor: ForkAnchorTarget | null;
   /** 远程会话（不分叉）与该来源会话的分叉在飞标记，透传给消息行。 */
-  sessionRemote: boolean;
   forkPending: boolean;
 }) {
   // The compaction command renders in place, not as a bubble: one grey line
@@ -191,7 +189,6 @@ const TimelineRowView = memo(function TimelineRowView({
       turnFinal={row.turnFinal && !turnLive}
       turnLive={turnLive}
       turnStartSeq={turnStartSeq}
-      sessionRemote={sessionRemote}
       forkPending={forkPending}
       // 一轮里的每个助手分段都解析到**同一个**锚点（`resolveForkAnchors` 按用户
       // 消息分发），把入口摊到每一段只是把同一个操作重复 N 次——真机反馈：一句话
@@ -388,13 +385,11 @@ function ForkButton({
 }) {
   const { t } = useTranslation();
   const blockedReason =
-    unavailable === "remote"
-      ? t("chat.forkUnavailableRemote")
-      : unavailable === "engine"
-        ? t("chat.forkUnavailableEngine")
-        : unavailable === "image-only"
-          ? t("chat.forkUnavailableImageOnly")
-          : null;
+    unavailable === "engine"
+      ? t("chat.forkUnavailableEngine")
+      : unavailable === "image-only"
+        ? t("chat.forkUnavailableImageOnly")
+        : null;
   return (
     <button
       type="button"
@@ -572,7 +567,6 @@ export const MessageRow = memo(function MessageRow({
   forkAnchor,
   turnLive = false,
   turnStartSeq = null,
-  sessionRemote = false,
   forkPending = false,
 }: {
   message: Message;
@@ -587,7 +581,6 @@ export const MessageRow = memo(function MessageRow({
   turnStartSeq?: number | null;
   /** 会话目录里的远程标记（远程会话不分叉）；由时间线取一次往下传，避免每行
    *  各自订阅会话目录、在每个流式 flush 里重扫一遍。 */
-  sessionRemote?: boolean;
   /** 这个来源会话有一次分叉在飞（防重入）；同样由时间线取一次。 */
   forkPending?: boolean;
 }) {
@@ -642,7 +635,6 @@ export const MessageRow = memo(function MessageRow({
   const forkUnavailable = showFork
     ? forkUnavailableReason({
         engine: scoped?.engine ?? "",
-        remote: sessionRemote,
         imageOnly: !forkTarget.text.trim(),
         live: messageLive,
         pending: forkPending,
@@ -942,15 +934,6 @@ export const MessageTimeline = memo(function MessageTimeline({
   // 分叉入口的可用性在这里取一次再往下传（而不是每行各订阅一次）：会话目录
   // 是长列表，逐行订阅会在每个流式 flush 里重扫一遍。
   const scoped = useScopedSession();
-  const sessionRemote = useChatStore((s) => {
-    const engine = scoped?.engine;
-    const sessionId = scoped?.sessionId;
-    if (!engine || !sessionId) return false;
-    return s.sessions.some(
-      (meta) =>
-        meta.engine === engine && meta.sessionId === sessionId && meta.remote === true,
-    );
-  });
   const activeSessionKey = scoped
     ? sessionKey(scoped.engine, scoped.sessionId, scoped.workspacePath)
     : null;
@@ -1314,7 +1297,6 @@ export const MessageTimeline = memo(function MessageTimeline({
                       seenTools={seenTools}
                       searchTarget={item.index === currentSearchRow ? processSearchTarget : undefined}
                       forkAnchor={forkAnchorFor(rows[item.index], forkAnchors)}
-                      sessionRemote={sessionRemote}
                       forkPending={forkPending}
                     />
                   )}

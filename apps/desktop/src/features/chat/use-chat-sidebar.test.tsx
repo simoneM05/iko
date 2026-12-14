@@ -146,11 +146,10 @@ describe("useChatSidebar repo mapping", () => {
     expect(captured[0].threads.map((thread) => thread.label)).toEqual(["第一条消息", "手动命名"]);
   });
 
-  it("索引计数为零时保留远程会话、置顶项、命名分支和有预览的会话", async () => {
+  it("索引计数为零时保留置顶项、命名分支和有预览的会话", async () => {
     const empty = { ...SESSION, messageCount: 0, title: "" };
     await act(async () => useChatStore.setState({
       sessions: [
-        { ...empty, sessionId: "r", remote: true },
         { ...empty, sessionId: "pin", pinned: true },
         { ...empty, sessionId: "branch", customTitle: "开发 (fork #1)" },
         { ...empty, sessionId: "reply", preview: "已有回复" },
@@ -158,7 +157,6 @@ describe("useChatSidebar repo mapping", () => {
     }));
     expect(captured[0].threads).toMatchObject([
       { id: "codex/pin", label: "Untitled session" },
-      { id: "codex/r", label: "Untitled session" },
       { id: "codex/branch", label: "开发 (fork #1)" },
       { id: "codex/reply", label: "Untitled session" },
     ]);
@@ -632,11 +630,10 @@ describe("会话右键: 终端续接与文件定位", () => {
   const UNSAFE: SessionMeta = { ...CLAUDE, sessionId: CLAUDE.sessionId + "\n" };
   const CODEX_UUID: SessionMeta = { ...SESSION, sessionId: "019a0000-0000-7000-8000-000000000001" };
   const OPENCODE: SessionMeta = { ...SESSION, engine: "opencode", sessionId: "ses_1", filePath: "/data/opencode.db\u001fses_1" };
-  const REMOTE: SessionMeta = { ...SESSION, sessionId: "r-1", remote: true, remotePath: "/home/u/.codex/r-1.jsonl" };
   let handle: ReturnType<typeof useChatSidebar>;
 
   function MapHarness() {
-    const sessions = [SESSION, OPENCODE, REMOTE, CLAUDE, UNSAFE, CODEX_UUID];
+    const sessions = [SESSION, OPENCODE, CLAUDE, UNSAFE, CODEX_UUID];
     handle = useChatSidebar({
       sessionById: new Map(sessions.map((session) => [`${session.engine}/${session.sessionId}`, session])),
       threadStreaming: [],
@@ -678,10 +675,9 @@ describe("会话右键: 终端续接与文件定位", () => {
     expect(useChatStore.getState().actionError).toBeNull();
   });
 
-  it("本地给原文件路径，OpenCode 数据库会话给真实 db 文件，远端给环境内路径", () => {
+  it("本地给原文件路径，OpenCode 数据库会话给真实 db 文件", () => {
     expect(sessionFileLocation(SESSION)).toBe("/local/s-1.jsonl");
     expect(sessionFileLocation(OPENCODE)).toBe("/data/opencode.db");
-    expect(sessionFileLocation(REMOTE)).toBe("/home/u/.codex/r-1.jsonl");
   });
 
   it("打开文件路径在文件管理器中定位真实文件，失败时提示而不是静默", async () => {
@@ -691,12 +687,6 @@ describe("会话右键: 终端续接与文件定位", () => {
     vi.mocked(ipc.revealInFileManager).mockRejectedValueOnce(new Error("gone"));
     await act(async () => handle.handleThreadAction("codex/s-1", "reveal"));
     expect(useChatStore.getState().actionError).toContain("gone");
-  });
-
-  it("远端会话不调用本机文件管理器，直接说明原因", async () => {
-    await act(async () => handle.handleThreadAction("codex/r-1", "reveal"));
-    expect(ipc.revealInFileManager).not.toHaveBeenCalled();
-    expect(useChatStore.getState().actionError).toBeTruthy();
   });
 });
 

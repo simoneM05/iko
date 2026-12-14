@@ -22,11 +22,6 @@ vi.mock("@thock/ipc", () => ({
       nextBefore: null,
       subagentHistory: [],
     })),
-    loadRemoteSessionPage: vi.fn(async () => ({
-      messages: [],
-      nextBefore: null,
-      subagentHistory: [],
-    })),
     getAppSettings: vi.fn(async () => ({})),
     updateAppSettings: vi.fn(async () => {}),
     listPlanReviews: vi.fn(async () => []),
@@ -37,7 +32,6 @@ vi.mock("@thock/ipc", () => ({
     archiveSession: vi.fn(async () => {}),
     restoreSession: vi.fn(async () => {}),
     deleteSession: vi.fn(async () => {}),
-    deleteRemoteSession: vi.fn(async () => {}),
   },
 }));
 vi.mock("@thock/ipc/events", () => ({

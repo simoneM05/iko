@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { ipc, type SessionMeta, type SessionPage } from "@thock/ipc";
+import { ipc, type SessionPage } from "@thock/ipc";
 import { botById } from "@thock/agents/features/bots/bot-store";
 import { getSelectedBot } from "@thock/agents/features/bots/selected-bot";
 import {
@@ -40,33 +40,14 @@ export { sortedWorkspaceGroups } from "./store/session-utils";
 /** Unlisteners for the module-scope event subscriptions set up in init. */
 const eventTeardowns: Array<() => void> = [];
 
-/** Load a page of session history, routing remote (plugin-fed, e.g. WSL
- *  distro CLI) transcripts through the host's remote fetch instead of the
- *  local db lookup. `meta` is looked up from the current session catalog
- *  when not supplied (usage refresh can't key by workspace). */
+/** Load a page of session history from the local transcript. */
 function loadHistoryPage(
   engine: string,
   sessionId: string,
-  workspacePath: string,
   limit?: number,
   beforeSeq?: number | null,
-  meta?: SessionMeta,
   forceReload?: boolean,
 ): Promise<SessionPage> {
-  const m =
-    meta ??
-    useChatStore
-      .getState()
-      .sessions.find(
-        (s) =>
-          s.engine === engine &&
-          s.sessionId === sessionId &&
-          s.workspacePath === workspacePath,
-      );
-  if (m?.remote && m.remotePath) {
-    if (forceReload) return ipc.loadRemoteSessionPage(workspacePath, engine, sessionId, m.remotePath, limit, beforeSeq, true);
-    return ipc.loadRemoteSessionPage(workspacePath, engine, sessionId, m.remotePath, limit, beforeSeq);
-  }
   if (forceReload) return ipc.loadSessionPage(engine, sessionId, limit, beforeSeq, true);
   return beforeSeq === undefined
     ? ipc.loadSessionPage(engine, sessionId, limit)

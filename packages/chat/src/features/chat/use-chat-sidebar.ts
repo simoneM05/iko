@@ -19,12 +19,10 @@ import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "./time";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
-/** Absolute path of the file holding a session's history. Remote rows give
- *  the path inside their environment; OpenCode db rows carry a virtual
+/** Absolute path of the file holding a session's history. OpenCode db rows carry a virtual
  *  `<db>\u001f<sessionId>` address (Rust `opencode_db_session_path`) whose
  *  real file is the shared database. */
 export function sessionFileLocation(session: SessionMeta): string {
-  if (session.remote) return session.remotePath ?? "";
   return session.filePath.split("\u001f")[0] ?? "";
 }
 
@@ -130,10 +128,10 @@ export function useChatSidebar({
     [draftTabsKey],
   );
   // A scan can see just the transcript header before the first turn lands.
-  // Remote sources don't report counts. Keep named forks and pinned entries.
+  // Keep named forks and pinned entries.
   const emptyKeys = useMemo(() => new Set(
     sessions
-      .filter((s) => !s.remote && s.messageCount === 0 && !s.pinned && !sessionTitle(s, "") && !s.preview?.trim())
+      .filter((s) => s.messageCount === 0 && !s.pinned && !sessionTitle(s, "") && !s.preview?.trim())
       .map((s) => sessionKey(s.engine, s.sessionId, s.workspacePath)),
   ), [sessions]);
   // Check only cached conversations on stream updates. Changes to the message
@@ -317,10 +315,6 @@ export function useChatSidebar({
         } else if (action === "copyPath") {
           void copyText(sessionFileLocation(session));
         } else if (action === "reveal") {
-          if (session.remote) {
-            useChatStore.setState({ actionError: t("chat.sessionRevealRemote") });
-            return;
-          }
           ipc.revealInFileManager(sessionFileLocation(session)).catch((error: unknown) => {
             useChatStore.setState({ actionError: t("chat.sessionRevealFailed", { error: errorText(error) }) });
           });

@@ -120,17 +120,15 @@ function FileLoadError({ path, entry }: { path: string; entry: OpenFileState }) 
   const openError = launch?.status === "error" ? launch.error : null;
 
   // Native read commands return strings; all document-size guards name the
-  // same limit, including compressed, database and remote read paths.
+  // same limit, including compressed and database read paths.
   const tooLarge = entry.session !== undefined && /\bexceeds\b[^\n]*\b64 MiB\b/.test(entry.error ?? "");
   const invalidJsonl = entry.session !== undefined && /(?:invalid native JSONL on line|native JSONL line \d+ must be an object)/.test(entry.error ?? "");
   const externalRecovery = tooLarge || invalidJsonl;
   const unavailableReason = isWeb
     ? "files.externalEditorDesktopOnly"
-    : entry.session?.remote || entry.session?.remotePath
-      ? "files.externalEditorRemote"
-      : ["dsh", "opencode", "agy"].includes(entry.session?.engine ?? "")
-        ? "files.externalEditorStructured"
-        : null;
+    : ["dsh", "opencode", "agy"].includes(entry.session?.engine ?? "")
+      ? "files.externalEditorStructured"
+      : null;
 
   const openExternalEditor = async () => {
     if (opening || unavailableReason) return;

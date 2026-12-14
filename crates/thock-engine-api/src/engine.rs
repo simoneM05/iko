@@ -4,7 +4,7 @@
 use crate::events::EngineEvent;
 use crate::on_demand::OnDemandServer;
 use crate::plan_review::PlanApproval;
-use crate::request::{BuiltCommand, SendRequest, Transport};
+use crate::request::{BuiltCommand, SendRequest};
 use tokio::process::Command;
 
 pub trait Engine: Send + Sync {
@@ -46,19 +46,6 @@ pub trait Engine: Send + Sync {
     /// abort handle, and the transport task settles the turn itself.
     fn drives_own_transport(&self) -> bool {
         false
-    }
-    /// Transport for one send. Default: an engine that drives its own
-    /// transport keeps it for every workspace, so a WSL one has to be
-    /// rejected — the driver spawns locally and its session has no remote
-    /// path. codex and grok override this: their native harness protocol
-    /// carries the question channel for a local workspace, while a remote one
-    /// keeps today's one-shot CLI child, which the ssh wrapper owns.
-    fn transport_for(&self, _wsl: bool) -> Transport {
-        if self.drives_own_transport() {
-            Transport::Own
-        } else {
-            Transport::Child
-        }
     }
     /// Whether this engine accepts image attachments.
     fn supports_images(&self) -> bool;

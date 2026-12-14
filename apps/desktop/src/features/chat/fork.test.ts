@@ -5,7 +5,7 @@ import { FORK_ENGINES, engineSupportsFork, forkUnavailableReason } from "./fork"
 /** 分叉入口的可用性判定：引擎白名单必须与后端 `fork_session` 的允许集合一致，
  *  原因按"用户最该先知道的那一件事"取。 */
 describe("fork availability", () => {
-  const base = { engine: "claude", remote: false, live: false, pending: false };
+  const base = { engine: "claude", live: false, pending: false };
 
   it("is available for every engine the backend can fork, at rest", () => {
     // 逐引擎列出来而不是只挑两个：漏掉任何一个，那个引擎的分叉入口会永远置灰，
@@ -36,20 +36,6 @@ describe("fork availability", () => {
     expect([...new Set(declared)].sort()).toEqual([...FORK_ENGINES].sort());
   });
 
-  it("reports remote ahead of everything else", () => {
-    // 远程会话即使引擎在白名单里也只能说远程：没有本地转录本可写，说"引擎
-    // 不支持"会把用户引到错的方向。
-    expect(forkUnavailableReason({ ...base, remote: true })).toBe("remote");
-    expect(
-      forkUnavailableReason({
-        engine: "kimi",
-        remote: true,
-        live: true,
-        pending: true,
-      }),
-    ).toBe("remote");
-  });
-
   it("reports an engine outside the backend allow-list", () => {
     expect(forkUnavailableReason({ ...base, engine: "kimi" })).toBe("engine");
     expect(forkUnavailableReason({ ...base, engine: "" })).toBe("engine");
@@ -65,10 +51,7 @@ describe("fork availability", () => {
     expect(forkUnavailableReason({ ...base, imageOnly: true, pending: true })).toBe(
       "image-only",
     );
-    // 会话级阻塞仍然优先：远程 / 引擎不支持时，说"这一轮只有图片"会把方向引错。
-    expect(forkUnavailableReason({ ...base, imageOnly: true, remote: true })).toBe(
-      "remote",
-    );
+    // 会话级阻塞仍然优先：引擎不支持时，说"这一轮只有图片"会把方向引错。
     expect(
       forkUnavailableReason({ ...base, imageOnly: true, engine: "kimi" }),
     ).toBe("engine");

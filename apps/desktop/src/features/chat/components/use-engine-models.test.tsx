@@ -21,7 +21,6 @@ const ENGINE = { id: "omp", enabled: true, available: true } as EngineInfo;
 // 模块级稳定引用:与应用内 zustand 提供的 engines 同形。探针记录存在 ref
 // 里,数组身份抖动不再引发重复探测(见 use-engine-models 的探针 effect)。
 const ENGINES = [ENGINE];
-const WS_REMOTE = "//wsl$/Ubuntu/home/u/proj";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -55,16 +54,14 @@ afterEach(async () => {
 function Harness({
   models,
   pinModels,
-  workspacePath,
   providers = {},
 }: {
   models: Record<string, string>;
   pinModels: (updates: Record<string, string>, persist?: boolean) => Promise<void>;
-  workspacePath?: string;
   /** Session-resolved channel per engine (what the picker refreshes on). */
   providers?: Record<string, string>;
 }) {
-  latest = useEngineModels(engines, models, pinModels, providers, workspacePath);
+  latest = useEngineModels(engines, models, pinModels, providers);
   return null;
 }
 
@@ -87,13 +84,9 @@ const settle = () =>
   });
 
 /** 探针类用例的渲染入口:可换 engines,渲染后等窗口落定。 */
-async function show(
-  next: EngineInfo[] | null,
-  workspacePath?: string,
-  providers?: Record<string, string>,
-) {
+async function show(next: EngineInfo[] | null, providers?: Record<string, string>) {
   if (next) engines = next;
-  await render({ models: {}, pinModels: noopPin, workspacePath, providers });
+  await render({ models: {}, pinModels: noopPin, providers });
   await settle();
 }
 
@@ -142,7 +135,7 @@ describe("useEngineModels channel models", () => {
       authoritative: true,
     } as unknown as EngineCatalog);
 
-    await show([engineInfo("claude", true)], undefined, { claude: "c1" });
+    await show([engineInfo("claude", true)], { claude: "c1" });
     const opusLabel = () =>
       latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.label;
     expect(opusLabel()).toBe("one-opus");
@@ -151,7 +144,7 @@ describe("useEngineModels channel models", () => {
       latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.description,
     ).toBe(i18n.t("chat.customFamilyModel", { family: "Opus" }));
 
-    await show(null, undefined, { claude: "c2" });
+    await show(null, { claude: "c2" });
     expect(opusLabel()).toBe("two-opus");
   });
 
@@ -177,7 +170,7 @@ describe("useEngineModels channel models", () => {
       authoritative: true,
     } as unknown as EngineCatalog);
 
-    await show([engineInfo("codebuddy", true)], undefined, { codebuddy: "cb1" });
+    await show([engineInfo("codebuddy", true)], { codebuddy: "cb1" });
     const ids = latest.modelsByEngine.codebuddy?.map((m) => m.id);
     expect(ids).toEqual(["glm-5.3", "custom:kimi-k3", "hy4-preview", "deepseek-v4-pro"]);
   });
@@ -219,19 +212,6 @@ describe("useEngineModels channel models", () => {
 });
 
 describe("useEngineModels pin effect", () => {
-  it("远端(remote)catalog 只做展示:永不触发 pin,不污染全局 models / persisted 默认", async () => {
-    vi.mocked(ipc.listEngineModels).mockResolvedValue({
-      models: [{ id: "remote-m1", name: "Remote M1" }],
-      authoritative: true,
-      remote: true,
-    } as unknown as EngineCatalog);
-    const pinModels = vi.fn(async () => {});
-    // stored 与远端 catalog 不相交 —— 修复前这里会 volatile pin,进而在
-    // 切回本地工作区时被 persisted pin 覆盖用户保存的默认模型。
-    await render({ models: { omp: "user-pick" }, pinModels, workspacePath: WS_REMOTE });
-    expect(pinModels).not.toHaveBeenCalled();
-  });
-
   it("本地 authoritative catalog 仍重置过期 stored pick(persist 默认值不变)", async () => {
     vi.mocked(ipc.listEngineModels).mockResolvedValue({
       models: [{ id: "m1", name: "M1" }],
@@ -309,28 +289,15 @@ describe("useEngineModels probe dispatch", () => {
     expect(latest.catalogs.opencode?.models[0]?.id).toBe("opencode/big-pickle");
   });
 
-  it("探针记录按工作区隔离", async () => {
-    vi.mocked(ipc.listEngineModels).mockRejectedValue(new Error("down"));
-    await show([engineInfo("dsh", true)], "/ws-a");
-    expect(ipc.listEngineModels).toHaveBeenCalledTimes(1);
-    await show(null, "/ws-b");
-    expect(ipc.listEngineModels).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(ipc.listEngineModels).mock.calls.map((call) => call[1])).toEqual([
-      "/ws-a",
-      "/ws-b",
-    ]);
-  });
 });
 
-describe("useEngineModels refresh scope", () => {
-  it("刷新模型全局生效:本地工作区共用一份目录,刷新后切到别的工作区也是新目录", async () => {
+describe("useEngineModels refresh", () => {
+  it("刷新后目录更新为新结果", async () => {
     vi.mocked(ipc.listEngineModels).mockResolvedValue({
       models: [{ id: "stale-m", provider: "pi" }],
       authoritative: true,
     } as unknown as EngineCatalog);
-    // 两个本地工作区各探一次(靠首次应答认定是本地上下文),之后共用同一份目录。
-    await show([engineInfo("omp", true)], "/ws-a");
-    await show(null, "/ws-b");
+    await show([engineInfo("omp", true)]);
     expect(latest.catalogs.omp?.models[0]?.id).toBe("stale-m");
 
     vi.mocked(ipc.listEngineModels).mockClear();
@@ -338,42 +305,10 @@ describe("useEngineModels refresh scope", () => {
       models: [{ id: "fresh-m", provider: "pi" }],
       authoritative: true,
     } as unknown as EngineCatalog);
-    // 在 /ws-b 刷新 —— 修复前这里只更新当前工作区的桶,/ws-a 会一直停在旧目录。
     await act(async () => {
       await latest.refresh();
     });
+    expect(ipc.listEngineModels).toHaveBeenCalledWith("omp", true);
     expect(latest.catalogs.omp?.models[0]?.id).toBe("fresh-m");
-
-    // 回到另一个本地工作区读到的也是刷新后的目录。
-    await show(null, "/ws-a");
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("fresh-m");
-  });
-
-  it("远端(发行版)目录独立成桶,刷新时两个上下文一并更新", async () => {
-    const catalogFor = (ws?: string): EngineCatalog =>
-      ws === WS_REMOTE
-        ? ({ models: [{ id: "distro-m", provider: "pi" }], authoritative: true, remote: true } as EngineCatalog)
-        : ({ models: [{ id: "local-m", provider: "pi" }], authoritative: true } as EngineCatalog);
-    vi.mocked(ipc.listEngineModels).mockImplementation(async (_engine, ws) => catalogFor(ws));
-    await show([engineInfo("omp", true)], "/ws-local");
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("local-m");
-
-    await show(null, WS_REMOTE);
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("distro-m");
-
-    // 刷新:本地上下文 + 已缓存的远端上下文都在范围内。
-    vi.mocked(ipc.listEngineModels).mockImplementation(async (_engine, ws) =>
-      ws === WS_REMOTE
-        ? ({ models: [{ id: "distro-new", provider: "pi" }], authoritative: true, remote: true } as EngineCatalog)
-        : ({ models: [{ id: "local-new", provider: "pi" }], authoritative: true } as EngineCatalog),
-    );
-    await act(async () => {
-      await latest.refresh();
-    });
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("distro-new");
-
-    // 回到本地工作区:本地目录同样刷新过,且没有被发行版目录污染。
-    await show(null, "/ws-other");
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("local-new");
   });
 });

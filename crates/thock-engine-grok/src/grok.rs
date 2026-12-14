@@ -1,6 +1,5 @@
 use super::{
     command_for_binary, images, safe_prompt_arg, BuiltCommand, Engine, EngineEvent, SendRequest,
-    Transport,
 };
 use serde_json::Value;
 
@@ -474,16 +473,6 @@ impl Engine for GrokEngine {
     /// launch never had — there it answered the user's questions itself.
     fn drives_own_transport(&self) -> bool {
         true
-    }
-
-    /// A remote workspace keeps the CLI child path: the ACP driver spawns the
-    /// CLI locally and has no ssh path into the distro.
-    fn transport_for(&self, wsl: bool) -> Transport {
-        if wsl {
-            Transport::Child
-        } else {
-            Transport::Own
-        }
     }
 
     /// The command the ACP driver spawns, carrying the same model/effort and

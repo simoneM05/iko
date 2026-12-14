@@ -4,7 +4,7 @@
 //! (https://agent.minimax.cn/docs/cli/automation).
 
 use super::{
-    command_for_binary, images, BuiltCommand, Engine, EngineEvent, SendRequest, Transport,
+    command_for_binary, images, BuiltCommand, Engine, EngineEvent, SendRequest,
 };
 use serde_json::Value;
 
@@ -70,14 +70,6 @@ impl Engine for MiniMaxEngine {
 
     fn drives_own_transport(&self) -> bool {
         true
-    }
-
-    fn transport_for(&self, wsl: bool) -> Transport {
-        if wsl {
-            Transport::Child
-        } else {
-            Transport::Own
-        }
     }
 
     fn host_command(&self, _req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
@@ -247,9 +239,7 @@ mod tests {
     }
 
     #[test]
-    fn local_transport_is_acp_and_wsl_falls_back_to_exec() {
-        assert!(MiniMaxEngine.transport_for(false) == Transport::Own);
-        assert!(MiniMaxEngine.transport_for(true) == Transport::Child);
+    fn local_transport_is_acp() {
         let built = MiniMaxEngine.host_command(&request(), "mcode").unwrap();
         assert_eq!(argv(&built), ["acp"]);
         assert!(built.keep_stdin_open);

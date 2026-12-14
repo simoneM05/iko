@@ -1,6 +1,5 @@
 use super::{
     command_for_binary, images, push_session_id, BuiltCommand, Engine, EngineEvent, SendRequest,
-    Transport,
 };
 use serde_json::Value;
 
@@ -228,16 +227,6 @@ impl Engine for CodexEngine {
     /// exec mode` and picks the answers itself.
     fn drives_own_transport(&self) -> bool {
         true
-    }
-
-    /// A remote workspace keeps the CLI child path: the app-server driver
-    /// spawns the CLI locally and has no ssh path into the distro.
-    fn transport_for(&self, wsl: bool) -> Transport {
-        if wsl {
-            Transport::Child
-        } else {
-            Transport::Own
-        }
     }
 
     /// The command the driver spawns. Model/effort/provider flags land on it

@@ -721,8 +721,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     }
 
     // Additive migration: opaque per-workspace metadata from host-capability
-    // callers (plugin `workspaces.add`, e.g. { wsl: { hostId, distro } } for
-    // remote distro paths that do not exist on this machine).
+    // callers (originally plugin `workspaces.add`).
     let has_meta = conn
         .prepare("PRAGMA table_info(workspaces)")?
         .query_map([], |row| row.get::<_, String>(1))?
