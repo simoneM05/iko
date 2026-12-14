@@ -1,5 +1,5 @@
 /**
- * 导入本地技能: pick a directory (mapped back to a path relative to an engine
+ * Import local skill: pick a directory (mapped back to a path relative to an engine
  * skills root), choose which engines get a managed copy, then import.
  *
  * The backend only accepts a relative directory inside a known skills root —

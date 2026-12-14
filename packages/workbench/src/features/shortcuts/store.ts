@@ -3,15 +3,15 @@ import { ipc } from "@thock/ipc";
 import type { ShortcutSettingKey } from "./actions";
 
 /**
- * 快捷键设置的运行时镜像：dispatcher 在 keydown 热路径上同步读它，
- * 不能每次按键都 await getAppSettings。初始为空对象 → resolveShortcut
- * 回退默认键位，设置加载完成后热更新。
+ * Runtime mirror of the shortcut settings: the dispatcher reads it synchronously on the keydown hot path
+ * and can't await getAppSettings on every keypress. Starts as an empty object → resolveShortcut
+ * falls back to the default bindings, then hot-updates once settings load.
  */
 
 interface ShortcutsState {
   values: Partial<Record<ShortcutSettingKey, string | null>>;
   reload: () => Promise<void>;
-  /** 快捷键指南弹窗开关（命令面板 builtin:openShortcutsGuide 触发）。 */
+  /** Open state of the shortcut guide dialog (triggered by the command palette's builtin:openShortcutsGuide). */
   guideOpen: boolean;
   setGuideOpen: (open: boolean) => void;
 }

@@ -36,10 +36,10 @@ export function slugifyTitle(title: string): string {
     .join("-");
 }
 
-/** 三位随机后缀（100–999）。本地残留的同名分支/目录会让「从 PR 创建」反复
- *  失败（branch_exists / dir_exists），所以默认建议名带一个随机后缀。随机值
- *  由调用方持有：同一次对话框内必须保持不变，否则每次重算都换名字，PR 解析
- *  会在两个 key 之间来回打转。 */
+/** Three-digit random suffix (100–999). A leftover local branch/directory with the same name makes "Create from PR" fail
+ *  over and over (branch_exists / dir_exists), so the default suggested name carries a random suffix. The random value
+ *  is held by the caller: it must stay the same within one dialog, otherwise every recompute changes the name and PR resolution
+ *  bounces between two keys. */
 export function randomBranchSuffix(): string {
   return String(Math.floor(Math.random() * 900) + 100);
 }

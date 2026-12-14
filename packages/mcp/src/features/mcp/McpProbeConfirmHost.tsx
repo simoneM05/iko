@@ -45,7 +45,7 @@ function PlanDetails({ plan }: { plan: McpProbePlan }) {
  * Confirmation before probing MCP servers whose config came with the
  * workspace (probe-confirm.ts). Lists the exact command / address of each so
  * the user sees what would run. Mounted once at the app root. Opens without
- * focusing "运行检测": running repo-supplied commands takes a deliberate click.
+ * focusing "Run check": running repo-supplied commands takes a deliberate click.
  */
 export function McpProbeConfirmHost() {
   const { t } = useTranslation();

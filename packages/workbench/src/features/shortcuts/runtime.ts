@@ -9,18 +9,18 @@ import {
 import { useShortcutsStore } from "./store";
 
 /**
- * 快捷键绑定运行时。startShortcutRuntime() 在 App 挂载时调用一次：
- * 向全局 dispatcher 注册一个 handler，按键时按 shortcutActions 表序匹配
- * 有效键位（设置值优先，缺省回退默认），命中后执行该动作已注册的组件
- * handler，无组件 handler 时运行其 commandRegistry 命令。
+ * Shortcut binding runtime. startShortcutRuntime() is called once when App mounts:
+ * it registers one handler with the global dispatcher; on keydown it matches the effective bindings in shortcutActions table order
+ * (settings value first, default as fallback), and on a hit runs the action's registered component
+ * handler, or its commandRegistry command when no component handler exists.
  */
 
 export type ShortcutHandler = () => void;
 
 const handlers = new Map<string, Set<ShortcutHandler>>();
 
-/** 组件作用域动作在此注册回调（终端、侧栏搜索、编辑器保存等）。
- *  同一动作可有多个注册者（如每个编辑器实例），全部调用、各自自检。 */
+/** Component-scoped actions register callbacks here (terminal, sidebar search, editor save, etc.).
+ *  One action may have several registrants (e.g. each editor instance); all are called and each checks for itself. */
 export function registerShortcutHandler(
   actionId: string,
   handler: ShortcutHandler,

@@ -132,7 +132,7 @@ interface ConfirmDialogProps {
   message: string;
   danger?: boolean;
   /** Override for the confirm button's label when the action needs to be
-   *  spelled out (e.g. 一并归档). */
+   *  spelled out (e.g. "Archive too"). */
   confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;

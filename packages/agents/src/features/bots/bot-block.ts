@@ -13,7 +13,7 @@ import { renderMemory } from "./memory";
  * global USER profile and this bot's MEMORY. The memory guide is included
  * only when `memoryToolAvailable` is true (the engine can mount the app's
  * memory MCP server, see features/bots/memory.ts) — otherwise the model
- * would be told to call a tool it cannot call. 协作者 arrives with
+ * would be told to call a tool it cannot call. Collaborators arrives with
  * delegation; `assembleBotPrompt` marks it as planned instead of silently
  * leaving it out.
  */

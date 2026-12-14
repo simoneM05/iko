@@ -1,7 +1,8 @@
 import i18n from "i18next";
 
-/** Git 打开仓库失败的分类前缀 → i18n key。后端按错误类型分流
- * （`map_open_repo_error`），所有权问题与「不是仓库」不再混报。 */
+/** Category prefix of a Git open-repo failure → i18n key. The backend splits
+ *  errors by type (`map_open_repo_error`), so ownership problems are no longer
+ *  reported the same way as "not a repository". */
 const GIT_ERROR_PREFIXES: [prefix: string, key: string][] = [
   ["GIT_UNSAFE_REPO:", "git.unsafeRepo"],
   ["GIT_OPEN_FAILED:", "git.openFailed"],

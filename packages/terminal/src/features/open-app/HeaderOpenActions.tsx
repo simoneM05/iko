@@ -44,7 +44,7 @@ import {
 
 /**
  * Titlebar cluster migrated from the legacy MainHeader: pinned "open in"
- * targets, the terminal dock toggle, and the "更多" menu holding every open
+ * targets, the terminal dock toggle, and the "More" menu holding every open
  * target plus the terminal row, each with a pin checkbox controlling header
  * visibility. The menu footer can add a custom program (executable path the
  * backend spawns directly), which then appears as a normal target row.

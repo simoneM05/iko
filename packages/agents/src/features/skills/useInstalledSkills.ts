@@ -65,7 +65,7 @@ export function useInstalledSkills(active: boolean): InstalledSkillsStore {
       if (!canCommit()) return;
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
-      // 只清自己这一次的加载态；功能函数可看到最新序号，避免旧请求提前收尾。
+      // Only clear this request's own loading state; the function sees the latest sequence number so an old request can't finish early.
       setLoading((value) => (canCommit() ? false : value));
     }
   }, []);

@@ -425,8 +425,8 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
     onViewModeChange(mode);
   }, [closeEditorSearch, onViewModeChange]);
 
-  // 刷新走 §4.1 转圈 → 对号：iframe 重挂载没有可等待的完成事件，对号 = 重新
-  // 加载指令已下发。
+  // Refresh follows §4.1 spinner → check mark: an iframe remount has no completion event to await, so the check = the
+  // reload command has been issued.
   const reloadPreview = useActionFeedback({ spin: true });
   const handleReloadPreview = () => {
     void reloadPreview.start(() => {

@@ -255,10 +255,10 @@ interface FilesStore {
   closeSearch: () => void;
 }
 
-/** 文件抢到中心前，非文件面（差异/版本更新说明）
- *  让位。页签条的选择器（use-chat-tabs）会完整清场，但文件树、
- *  搜索直接调 openFile 时同样得切过去——否则编辑器页签亮了，画面还
- *  停在上一个面。 */
+/** Before a file takes the center, non-file surfaces (diff / release notes)
+ *  make way. The tab bar's selector (use-chat-tabs) clears the stage fully, but the file tree and
+ *  search calling openFile directly must switch over too — otherwise the editor tab lights up while the view
+ *  stays on the previous surface. */
 const FILES_EDITOR_SURFACE = "files-editor";
 
 function dismissNonFileSurfaces() {

@@ -1,10 +1,10 @@
 /**
- * `/mcp`：输入框里敲 `/mcp`（或在 `/` 选择器里点它）弹出的 MCP 面板——
- * 相当于 CLI 的 `/mcp` 交互命令，按当前会话引擎列出配置清单与运行时状态。
+ * `/mcp`: the MCP panel that pops up when typing `/mcp` in the composer (or picking it in the `/` picker) —
+ * the equivalent of the CLI's interactive `/mcp` command, listing the configuration and runtime state for the current session's engine.
  *
- * 数据来自与设置页同一个 `mcp_inventory` 命令（`useMcpInventory`），因此两处
- * 的「配置已启用 / 运行时已连接」永远一致；面板不做搜索与筛选，只回答
- * 「这台 CLI 现在有哪些 MCP 服务、什么状态」。
+ * Data comes from the same `mcp_inventory` command as the settings page (`useMcpInventory`), so both places
+ * always agree on "enabled in config / connected at runtime"; the panel has no search or filters and only answers
+ * "which MCP servers does this CLI have right now, and in what state".
  */
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -40,7 +40,7 @@ export function McpCommandPanel() {
   return <PanelBody />;
 }
 
-/** Title + 检测全部 / 刷新 / 管理; the parent owns the refresh feedback cycle. */
+/** Title + Check all / Refresh / Manage; the parent owns the refresh feedback cycle. */
 function PanelHeader({
   label,
   loading,
@@ -363,7 +363,7 @@ function PanelBody() {
   const store = useMcpInventory(workspacePath);
   const engine = store.inventory?.engines.find((item) => item.id === engineId) ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // 弹窗跟随回读后的清单（切换后显示真实状态）。
+  // The dialog follows the re-read inventory (shows the real state after a toggle).
   const selected = engine?.config.entries.find((entry) => entry.id === selectedId) ?? null;
   const [toggleError, setToggleError] = useState<string | null>(null);
   const refreshAction = useActionFeedback({ spin: true });
@@ -373,7 +373,7 @@ function PanelBody() {
   const probeResults = useMcpProbeStore((state) => state.results);
   const label = engineId ? engineLabel(engineId) : t("mcp.command.title");
   const probeableCount = (engine?.config.entries ?? []).filter(probeable).length;
-  // 打开面板即检测：新鲜缓存直接复用（重复打开不重复启动服务）。
+  // Opening the panel triggers a check: a fresh cache is reused (reopening does not restart servers).
   useAutoProbe(engine?.config.entries, workspacePath, !isWeb);
   const checkedAt = latestCheckedAt(engine?.config.entries ?? [], probeResults);
 

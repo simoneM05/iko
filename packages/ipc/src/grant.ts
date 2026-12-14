@@ -2,7 +2,7 @@ import { invoke, isWeb } from "./transport";
 import { errorText } from "./errors";
 
 /**
- * On-demand directory grants ("方案 A"). The backend confines every file
+ * On-demand directory grants ("plan A"). The backend confines every file
  * command to registered workspaces + user-granted directories; when it
  * rejects a path as outside all roots, `withGrantRetry` asks the desktop
  * user once (GrantAccessDialogHost renders the prompt), persists the grant

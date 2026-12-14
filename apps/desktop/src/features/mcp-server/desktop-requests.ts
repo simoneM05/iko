@@ -12,16 +12,16 @@ import {
 } from "@/features/worktree/pr-input";
 
 /**
- * 设置 → MCP 服务 的桌面端执行者：后端 MCP 服务把建 worktree、开会话的请求
- * 只发给主窗口（`mcp-server://request`），这里走宿主管线
- * （worktree-bridge / session-run-bridge）去做，再用 `mcp_server_reply` 回话。
- * 所以 MCP 建的 worktree 有创建进度行，开的会话进侧栏、可看可停，和用户
- * 自己点出来的一样。
+ * Desktop executor for Settings → MCP server: the backend MCP server sends create-worktree and open-session requests
+ * only to the main window (`mcp-server://request`); here they run through the host pipeline
+ * (worktree-bridge / session-run-bridge), and the answer goes back through `mcp_server_reply`.
+ * So a worktree created via MCP gets a creation progress row, and the session it opens lands in the sidebar where it can be watched and stopped,
+ * exactly like one the user started themselves.
  */
 
-/** 宿主 bridge 记录这些轮次与 worktree 时用的属主 id。 */
+/** Owner id the host bridges use when recording these turns and worktrees. */
 const OWNER = "host:mcp-server";
-/** 报错里最多列出几个已打开的工作区，帮调用方改对路径。 */
+/** At most how many open workspaces an error lists, to help the caller fix the path. */
 const LISTED_WORKSPACES = 20;
 
 interface McpRequest {
@@ -30,10 +30,10 @@ interface McpRequest {
   args: Record<string, unknown>;
 }
 
-/** 同一仓库同一 PR 正在建的 worktree：重试或并发调用等同一次创建，不另建一个。 */
+/** Worktrees being created for the same repo and PR: a retry or concurrent call awaits the same creation instead of making another. */
 const creating = new Map<string, Promise<unknown>>();
 
-/** 只在桌面端调用；返回的函数取消订阅（effect 清理、HMR 时不重复挂）。 */
+/** Desktop only; the returned function unsubscribes (effect cleanup, no double subscription on HMR). */
 export function startMcpServerRequests(): () => void {
   const stopListening = subscribeTauriEvent(() =>
     listen<McpRequest>("mcp-server://request", (event) => {
@@ -54,7 +54,7 @@ async function answer(request: McpRequest): Promise<void> {
     error = cause instanceof Error ? cause.message : String(cause);
   }
   await ipc.mcpServerReply(request.requestId, result, error).catch(() => {
-    // 回不去时后端会按超时给调用方报错，这里没有别的可做。
+    // If the reply can't get through, the backend reports a timeout to the caller; nothing else to do here.
   });
 }
 

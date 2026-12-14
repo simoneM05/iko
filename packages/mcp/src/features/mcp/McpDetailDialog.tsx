@@ -36,7 +36,7 @@ export function McpDetailDialog({
 }: {
   entry: McpConfigEntry;
   pending: boolean;
-  /** 连接检测需要工作区（项目级来源的条目按此定位）。 */
+  /** Connection checks need a workspace (project-scoped entries are located through it). */
   workspacePath: string | null;
   onToggle: (enabled: boolean) => void;
   onLaunchMode: (mode: McpLaunchMode) => void;
@@ -64,7 +64,7 @@ export function McpDetailDialog({
             {t("mcp.detail.reveal")}
           </Button>
         ) : null}
-        {/* 只读来源也常驻开关、显示真实状态，置灰不可点；原因写在下面的说明里。 */}
+        {/* Read-only sources also keep the toggle, showing the real state but greyed out and not clickable; the reason is in the note below. */}
         <Switch
           size="sm"
           aria-label={t("mcp.toggle", { name: entry.name })}
@@ -73,7 +73,7 @@ export function McpDetailDialog({
           onChange={onToggle}
         />
       </div>
-      {/* 标题行固定，其余一起滚动：工具清单很长时弹窗不能超出视口。 */}
+      {/* The title row is fixed and the rest scrolls together: with a long tool list the dialog must not exceed the viewport. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
         {!isWeb ? <LaunchModeRow entry={entry} pending={pending} onChange={onLaunchMode} /> : null}
         <div className="shrink-0 rounded-2lg border border-separator-border px-3 py-1">

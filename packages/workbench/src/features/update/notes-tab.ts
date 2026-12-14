@@ -2,30 +2,30 @@ import { create } from "zustand";
 import { registerCenterSurface } from "../chat/center-surfaces";
 
 /**
- * 版本更新说明的中心页签（原生单实例，可开/关、可激活）。
- * 升级后首启（`upgrade-announcement.ts`）打开它并留下未读标记；状态栏版本号
- * 也能手动打开。
+ * Center tab for release notes (native single instance, can be opened/closed and activated).
+ * The first launch after an upgrade (`upgrade-announcement.ts`) opens it and leaves an unread marker; the status-bar version
+ * can also open it manually.
  */
 
 export const RELEASE_NOTES_TAB_KEY = "release-notes:latest";
 
 interface ReleaseNotesTabState {
-  /** 页签存在（保持挂载，可见性由 active 决定）。 */
+  /** The tab exists (stays mounted; visibility is decided by active). */
   open: boolean;
-  /** 该页签是否为当前中心面。 */
+  /** Whether this tab is the current center surface. */
   active: boolean;
   /**
-   * 未读的新版本说明（版本号）：升级后首启由 `announceNewVersion` 写入，
-   * 未读期间页签挂强调色圆点、页头显示「新版本」，用户关掉页签即视为已读。
+   * Unread release notes (a version number): written by `announceNewVersion` on the first launch after an upgrade;
+   * while unread the tab shows an accent-colour dot and the header shows "New version"; closing the tab marks it read.
    */
   unreadVersion?: string;
-  /** 打开或聚焦说明页签（不产生未读标记）。 */
+  /** Open or focus the notes tab (no unread marker). */
   openTab: () => void;
-  /** 升级后首启宣布新版本：打开页签并标记未读。 */
+  /** Announce a new version on the first launch after an upgrade: open the tab and mark it unread. */
   announceNewVersion: (version: string) => void;
   activate: () => void;
   deactivate: () => void;
-  /** 关掉页签：未读标记一并清掉（看过了就不再提醒）。 */
+  /** Close the tab: the unread marker is cleared too (once seen, no more reminders). */
   close: () => void;
 }
 

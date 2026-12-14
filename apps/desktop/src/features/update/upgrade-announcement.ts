@@ -4,19 +4,19 @@ import { changelogEntryFor } from "@/version/changelog";
 import { useReleaseNotesTabStore } from "./notes-tab";
 
 /**
- * 升级后首启的版本说明宣布：自动升级（或手动装新包）重启进来时，把这次更新的
- * 说明开成中心页签并标记「新版本」——用户第一眼就能看到更新带来了什么，
- * 不用自己去状态栏版本号里找。每个版本只宣布一次。
+ * Release-notes announcement on the first launch after an upgrade: when the app restarts after an auto-upgrade (or a
+ * manually installed new package), this release's notes open as a center tab marked "New version", so the user sees
+ * right away what the update brought without digging through the status-bar version. Each version is announced once.
  */
 
-/** 上一次运行记下的应用版本；它就是「这次是不是刚升级」的凭据。 */
+/** The app version recorded by the previous run; it is the evidence for "did we just upgrade". */
 export const LAST_SEEN_VERSION_KEY = "thock.lastSeenAppVersion:v1";
 
 function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "");
 }
 
-/** 读不到（首次安装、存储被禁用）时返回 null，调用方按首次安装处理。 */
+/** Returns null when unreadable (fresh install, storage disabled); the caller treats it as a fresh install. */
 function readLastSeenVersion(): string | null {
   try {
     return localStorage.getItem(LAST_SEEN_VERSION_KEY);
@@ -26,9 +26,9 @@ function readLastSeenVersion(): string | null {
 }
 
 /**
- * 版本号比较：`a` 比 `b` 新返回正数、旧返回负数、相同返回 0。段位按数字比、
- * 缺位补 0；段位不是纯数字（预发布后缀之类）一律按「认不出」处理成相等——
- * 宁可少宣布一次，也不把降级或认不出的版本号说成「新版本」。
+ * Version comparison: positive if `a` is newer than `b`, negative if older, 0 if equal. Segments compare numerically,
+ * missing segments count as 0; any non-numeric segment (pre-release suffix and the like) is "unrecognized" and compares equal —
+ * better to skip an announcement than call a downgrade or an unrecognized version "new".
  */
 export function compareVersions(a: string, b: string): number {
   const segments = (version: string) =>
@@ -46,12 +46,12 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /**
- * 升级后首启：版本真的前进了、且本地版本记录里有这个版本的说明，就把说明开成
- * 中心页签并标记未读（页签圆点 + 页头「新版本」，关掉页签即视为已读）。
+ * First launch after an upgrade: if the version really moved forward and the local changelog has notes for it, open them
+ * as a center tab marked unread (tab dot + "New version" in the header; closing the tab counts as read).
  *
- * 不做的事：首次安装只记基线（没有可对比的旧版本，谈不上「更新」）；版本没变、
- * 降级、版本号认不出只更新基线；本地没有这个版本的条目就不打开空页签（发布时
- * 补上 CHANGELOG_DATA 条目即生效）；远程 Web 端没有本地壳版本，同更新检查跳过。
+ * What it does not do: a fresh install only records the baseline (no older version to compare, so no "update"); an unchanged
+ * version, a downgrade or an unrecognized version only update the baseline; with no local entry for this version no empty tab
+ * opens (adding the CHANGELOG_DATA entry at release time is enough); the remote web client has no local shell version and skips this, like the update check.
  */
 export async function announceReleaseAfterUpgrade(): Promise<void> {
   if (isWeb) return;
@@ -60,7 +60,7 @@ export async function announceReleaseAfterUpgrade(): Promise<void> {
   if (!current) return;
 
   const lastSeen = readLastSeenVersion();
-  // 基线先写：宣布失败（比如没有说明条目）也不该在下次启动重来一遍。
+  // Write the baseline first: a failed announcement (e.g. no notes entry) should not repeat on the next launch.
   writeStored(LAST_SEEN_VERSION_KEY, current);
 
   if (!lastSeen) return;

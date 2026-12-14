@@ -24,14 +24,14 @@ export interface McpWorktreeCreateDef {
   existingBranch?: boolean;
 }
 
-/** 终态行里的 kind 直接进 reject message 前缀，插件据此映射可读文案。 */
+/** The kind from the terminal row goes straight into the reject message prefix; the plugin maps it to readable text. */
 function creationError(kind: string | undefined, detail: string | null | undefined): Error {
   const text = (detail ?? "").trim();
   return new Error(text ? `${kind}: ${text}` : (kind ?? "unknown"));
 }
 
-/** 等待一次创建走到终态：done = 从 pending 里消失（store 的既有语义），
- *  failed / canceled = 行留在侧栏可重试，同时把原因 reject 给插件。 */
+/** Wait for a creation to reach a terminal state: done = gone from pending (the store's existing semantics);
+ *  failed / canceled = the row stays in the sidebar for retry, and the reason is rejected back to the plugin. */
 function awaitCreation(creationId: string, worktreePath: string): Promise<{ worktreePath: string }> {
   return new Promise((resolve, reject) => {
     const inspect = () => {
@@ -97,8 +97,8 @@ export function createMcpWorktree(
     prUrl: def.prUrl ?? null,
     existingBranch: def.existingBranch ?? false,
   };
-  // openSessionAfter=false：会话交给调用方（插件在自己的 worktree 里起 agent
-  // 轮次），宿主不在这里抢开一个空会话。
+  // openSessionAfter=false: the session belongs to the caller (the plugin starts agent turns in its own worktree);
+  // the host does not grab it by opening an empty session here.
   const creationId = useWorktreeStore
     .getState()
     .start(args, { parentPath: repoPath, openSessionAfter: false });

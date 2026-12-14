@@ -2,7 +2,7 @@ import { newId } from "@thock/ipc/id";
 import { readStoredJson, writeStored } from "@thock/ipc/storage";
 
 /**
- * Per-workspace startup scripts ("启动脚本"). The legacy app stored these in
+ * Per-workspace startup scripts ("Launch script"). The legacy app stored these in
  * backend workspace settings; this rewrite has no per-workspace backend
  * settings, so persistence follows the localStorage `thock.*`
  * convention used by the open-app header cluster.
@@ -47,7 +47,7 @@ export function createLaunchScriptEntry(label: string, script: string): LaunchSc
   return { id: newId(), label: label.trim(), script: script.trim() };
 }
 
-// ---------- cross-cluster editor requests (更多 menu row → header cluster) ----------
+// ---------- cross-cluster editor requests (More menu row → header cluster) ----------
 
 const editorRequestListeners = new Set<() => void>();
 

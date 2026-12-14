@@ -5,7 +5,7 @@
  * `thock-preview` protocol — the web-access mode has no equivalent, so there
  * HTML has no preview at all. On desktop HTML still opens in the code view:
  * rendering runs the file's own scripts, so it waits for an explicit
- * "预览" click.
+ * "Preview" click.
  */
 
 export type EditorViewMode = "edit" | "preview";
@@ -35,7 +35,7 @@ export function opensInPreview(name: string): boolean {
   return isMarkdownFile(name);
 }
 
-/** Whether context menus offer "在浏览器中打开": HTML files on desktop only.
+/** Whether context menus offer "Open in browser": HTML files on desktop only.
  *  Over web access the host would launch its own browser, which the remote
  *  user never sees. */
 export function canOpenInBrowser(name: string, isDesktop: boolean): boolean {

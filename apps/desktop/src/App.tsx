@@ -59,11 +59,11 @@ function MainApp() {
   // Global keyboard-shortcut runtime: one dispatcher handler binding the
   // configured keys to registered action handlers / palette commands.
   useEffect(() => startShortcutRuntime(), []);
-  // 设置 → MCP 服务: the backend hands worktree and session requests to this
+  // Settings → MCP server: the backend hands worktree and session requests to this
   // window only; the LAN web client never receives them.
   useEffect(() => (isWeb ? undefined : startMcpServerRequests()), []);
-  // 升级后首启：版本真的前进了就把这次更新的说明开成中心页签（「新版本」标记
-  // 直到用户关掉页签；每个版本只宣布一次，见 upgrade-announcement.ts）。
+  // First launch after an upgrade: if the version really moved forward, open this
+  // release's notes as a center tab ("New version" badge until the user closes the tab; each version is announced once, see upgrade-announcement.ts).
   useEffect(() => {
     void announceReleaseAfterUpgrade();
   }, []);

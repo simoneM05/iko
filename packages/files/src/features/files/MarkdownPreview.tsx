@@ -34,9 +34,9 @@ const LINK_SAFETY = { enabled: false };
 
 const BROWSER_LOADABLE_SRC_RE = /^(?:https?:|data:|blob:|asset:)/i;
 
-/** 预览正文内的链接样式（index.css 的 .md-preview-link）：沿用聊天
- *  Markdown 的绿色点状下划线，深浅色随语义 token 翻转。Streamdown 只在
- *  自己的 link 组件上写类名，组件被替换后会丢——这里显式带上。 */
+/** Link style inside the preview body (.md-preview-link in index.css): reuses chat
+ *  Markdown's green dotted underline, with light/dark following the semantic tokens. Streamdown only
+ *  puts the class on its own link component, and it is lost once the component is replaced — so it is added explicitly here. */
 const LINK_CLASS = "md-preview-link";
 
 function normalizePathSegments(path: string): string {

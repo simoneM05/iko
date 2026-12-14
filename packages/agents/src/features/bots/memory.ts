@@ -1,11 +1,11 @@
 /**
- * 记忆的前端入口：注入渲染规则（必须与 Rust `memory::render` 一致，界面上的
- * 用量条就是模型实际读到的字符数）、写入错误的本地化、引擎能力判断，以及记忆
- * 页签与拼装预览共用的只读 store。
+ * Frontend entry for memory: the injection render rule (must match Rust `memory::render`; the usage bar in the UI
+ * is the number of characters the model actually reads), localization of write errors, engine capability checks, and the
+ * read-only store shared by the Memory tab and the prompt preview.
  *
- * 写入本身没有前端校验：扫描与容量闸只有后端一处（memory/mcp.rs），界面
- * 只是把它的结构化错误翻成人话。这样面板、MCP 工具、将来的复盘共享同一套
- * 规则，不存在「界面能存进去但工具存不进去」的分叉。
+ * Writes have no frontend validation: scanning and the capacity gate live only in the backend (memory/mcp.rs); the UI
+ * only turns its structured errors into plain language. That way the panel, the MCP tool and the future review share one set of
+ * rules, with no "the UI can save it but the tool can't" split.
  */
 import { create } from "zustand";
 import i18n from "@thock/i18n";
@@ -20,14 +20,14 @@ import {
   type MemoryView,
 } from "@thock/ipc";
 
-/** 条目 → 注入行。与 `memory::render` 同一条规则：每条一行、`- ` 前缀。 */
+/** Entries → injected lines. Same rule as `memory::render`: one line per entry, `- ` prefix. */
 export function renderMemory(entries: MemoryEntry[]): string {
   return entries.map((entry) => `- ${entry.content}`).join("\n");
 }
 
-/** 能否把 `memory` 工具挂给这个引擎（后端 `supportsMemory`，能力来自它是否
- *  有 MCP 挂载通道）。false 时提示词里不写「记忆使用说明」——不能教模型调用
- *  一个不存在的工具。 */
+/** Whether the `memory` tool can be mounted for this engine (backend `supportsMemory`, a capability that depends on whether it
+ *  has an MCP mounting channel). When false the prompt omits "How to use memory" — you can't teach the model to call
+ *  a tool that doesn't exist. */
 export function engineSupportsMemory(engines: EngineInfo[], engine: string): boolean {
   return engines.find((entry) => entry.id === engine)?.supportsMemory === true;
 }
@@ -47,8 +47,8 @@ function asPayload(error: unknown): MemoryErrorPayload | null {
   return null;
 }
 
-/** 后端 MemoryError → 可展示文案。扫描细节原样附在括号里：它说明命中了什么
- *  （只给类目的话，用户不知道怎么改）。 */
+/** Backend MemoryError → displayable text. Scan details are appended verbatim in parentheses: they say what matched
+ *  (with only the category, the user wouldn't know what to change). */
 export function memoryErrorMessage(error: unknown): string {
   const payload = asPayload(error);
   if (!payload) return errorText(error);
@@ -79,17 +79,17 @@ export function memoryErrorMessage(error: unknown): string {
 }
 
 interface MemoryStore {
-  /** 当前载入的是哪个 Bot 的视图；刷新回来时用它丢弃过期响应。 */
+  /** Which Bot's view is currently loaded; used to drop stale responses when they come back. */
   botId: string | null;
   view: MemoryView | null;
   loading: boolean;
   error: string | null;
-  /** 最近一次后台复盘的结果（按 Bot 过滤展示；内存态，重启即清）。 */
+  /** Result of the most recent background review (shown filtered by Bot; in memory, cleared on restart). */
   lastReview: { botId: string; outcome: MemoryReviewOutcome } | null;
-  /** 重新拉取一个 Bot 的两个账本（botId=null 时只有 USER）。失败保留旧
-   *  视图并记下错误，面板上的条目不会因为一次查询失败消失。 */
+  /** Re-fetch a Bot's two ledgers (only USER when botId=null). On failure keep the old
+   *  view and record the error, so one failed query never makes the panel's entries disappear. */
   refresh: (botId: string | null) => Promise<void>;
-  /** 记录一次复盘结果（features/bots/memory-review.ts 调用）。 */
+  /** Record a review result (called by features/bots/memory-review.ts). */
   setReview: (botId: string, outcome: MemoryReviewOutcome) => void;
 }
 
@@ -113,25 +113,25 @@ export const useMemoryStore = create<MemoryStore>()((set, get) => ({
   setReview: (botId, outcome) => set({ lastReview: { botId, outcome } }),
 }));
 
-/** 面板里这个 Bot 的最近复盘结果；别的 Bot 的不展示。 */
+/** This Bot's latest review result for the panel; other Bots' results are not shown. */
 export function useMemoryReview(botId: string): MemoryReviewOutcome | null {
   return useMemoryStore((state) =>
     state.lastReview?.botId === botId ? state.lastReview.outcome : null,
   );
 }
 
-/** 面板里这个 Bot 的视图：过期的一次查询结果不展示（store 仍是另一个 Bot 的）。 */
+/** This Bot's view for the panel: a stale query result is not shown (the store still belongs to another Bot). */
 export function useMemoryView(botId: string): MemoryView | null {
   return useMemoryStore((state) => (state.botId === botId ? state.view : null));
 }
 
-/** 导出为 markdown：`- 内容` 行，和注入到提示词的形状一致，便于直接对照。 */
+/** Export as markdown: `- content` lines, the same shape injected into the prompt, easy to compare. */
 export function memoryMarkdown(title: string, entries: MemoryEntry[]): string {
   return `# ${title}\n\n${renderMemory(entries)}\n`;
 }
 
-/** 一键导出：桌面弹出保存对话框，网页端降级为下载。与性能报告导出同一套
- *  处理（lib/performance-export.ts）。 */
+/** One-click export: a save dialog on desktop, a download on the web. Same handling as the
+ *  performance report export (lib/performance-export.ts). */
 export async function exportMemoryLedger(
   title: string,
   filename: string,

@@ -14,7 +14,7 @@ import { avatarFromLegacyIcon } from "./bot-avatar-model";
  * thread sends with this bot and reused for the rest of the session, so a
  * mid-session edit (or another window's edit) can never change the prompt of a
  * conversation already in flight — the same rule the plan applies to
- * `Session.promptSnapshot`. `刷新上下文` clears it to re-assemble.
+ * `Session.promptSnapshot`. `Refresh context` clears it to re-assemble.
  */
 const STORAGE_KEY = "thock.selectedBotByThread:v1";
 /** v1 key: agent picks. Read once and converted, never written back. */
@@ -31,7 +31,7 @@ export interface SelectedBot {
   source?: "custom" | "builtIn";
   /** Frozen `## Agent Role and Instructions` block (see the module comment). */
   block?: string;
-  /** When `block` was last assembled; the editor shows it as "本次会话的提示词". */
+  /** When `block` was last assembled; the editor shows it as "Frozen at session start". */
   assembledAt?: number;
 }
 
@@ -201,7 +201,7 @@ export function freezeSelectedBotBlock(
     .patch(selectedBotKey(root, sessionId), { block, assembledAt: Date.now() });
 }
 
-/** Drop the frozen block so the next send re-assembles it (刷新上下文). */
+/** Drop the frozen block so the next send re-assembles it (Refresh context). */
 export function refreshSelectedBotBlock(root: string, sessionId: string | null): void {
   useSelectedBotStore
     .getState()
@@ -219,7 +219,7 @@ export function forgetBotSelection(botId: string): void {
 }
 
 /** Drop the frozen block of every thread that has this bot pinned, so the
- *  next send in each of them re-assembles it (the editor's 刷新上下文).
+ *  next send in each of them re-assembles it (the editor's Refresh context).
  *  Returns how many threads were affected — 0 is worth reporting. */
 export function refreshBotBlocks(botId: string): number {
   const store = useSelectedBotStore.getState();

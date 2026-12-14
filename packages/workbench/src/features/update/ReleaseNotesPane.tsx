@@ -7,18 +7,18 @@ import { CHANGELOG_DATA, changelogEntryFor, type ChangelogEntry } from "@thock/i
 import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 
 /**
- * Resolve content to display. Shows both EN and ZH when both exist,
- * ordered by the active UI language (zh / zh-TW get Chinese first).
+ * Resolve content to display. Shows both IT and EN when both exist,
+ * ordered by the active UI language (it / it-* get Italian first).
  */
 function resolveChangelogContent(
   entry: ChangelogEntry,
   language?: string,
-): { lang: "zh" | "en"; text: string }[] {
+): { lang: "it" | "en"; text: string }[] {
   const parts = [
-    { lang: "zh" as const, text: entry.content.zh },
+    { lang: "it" as const, text: entry.content.it },
     { lang: "en" as const, text: entry.content.en },
   ].filter((part) => part.text);
-  return (language ?? "").toLowerCase().startsWith("zh") ? parts : parts.reverse();
+  return (language ?? "").toLowerCase().startsWith("it") ? parts : parts.reverse();
 }
 
 /** One release-notes markdown body (a local bilingual entry) in the app's
@@ -53,20 +53,23 @@ function ChangelogMarkdown({ text }: { text: string }) {
   );
 }
 
-/** 本地版本记录里与 `version` 同名的条目；没有版本号（手动打开页签）时取最新
- *  一条，读到的就是最近一次发布的说明。有版本号但没有对应条目时不回落到
- *  别的版本——不能把 v1.0.7 的说明挂在 v1.0.8 的标题下。 */
+/** The local changelog entry named `version`; with no version (tab opened
+ *  manually) take the newest one, i.e. the notes of the latest release. With a
+ *  version but no matching entry there is no fallback to another version —
+ *  v1.0.7's notes must not show under a v1.0.8 heading. */
 function localEntryFor(version?: string): ChangelogEntry | undefined {
   return version ? changelogEntryFor(version) : CHANGELOG_DATA[0];
 }
 
 /**
- * 版本更新说明页签（中心面，单实例）：本地 `CHANGELOG_DATA` 的版本说明（双语
- * 按当前语言排序），没有条目时显示「该版本未附带说明」。
+ * Release-notes tab (center surface, single instance): the release notes from
+ * the local `CHANGELOG_DATA` (bilingual, ordered by the current language); with
+ * no entry it shows "This release ships no release notes".
  *
- * 升级后首启（`upgrade-announcement.ts`）会宣布一次本地记录的版本说明，并在
- * 未读期间给页签圆点与页头的「新版本」标记，版本号来自页签 store 的
- * `unreadVersion`。
+ * The first launch after an upgrade (`upgrade-announcement.ts`) announces the
+ * locally recorded notes once and, while unread, puts a dot on the tab and a
+ * "New version" badge in the header; the version comes from the tab store's
+ * `unreadVersion`.
  */
 /** Pane header: title and announced version/date. */
 function ReleaseHeader({
@@ -76,7 +79,7 @@ function ReleaseHeader({
 }: {
   displayVersion: string | undefined;
   displayDate: string | undefined;
-  /** 升级后首启的未读标记：版本号旁挂「新版本」。 */
+  /** Unread flag after the first post-upgrade launch: shows "New version" next to the version. */
   unread: boolean;
 }) {
   const { t } = useTranslation();
@@ -103,7 +106,7 @@ function ReleaseHeader({
 }
 
 /** Release-notes body: bilingual local entry, or the empty copy. */
-function ReleaseBody({ parts }: { parts: { lang: "zh" | "en"; text: string }[] }) {
+function ReleaseBody({ parts }: { parts: { lang: "it" | "en"; text: string }[] }) {
   const { t } = useTranslation();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -130,7 +133,7 @@ function ReleaseBody({ parts }: { parts: { lang: "zh" | "en"; text: string }[] }
 export function ReleaseNotesPane() {
   const { i18n } = useTranslation();
   const unreadVersion = useReleaseNotesTabStore((s) => s.unreadVersion);
-  // 页签标题上的版本：升级后首启宣布的未读版本，否则是本地最新条目。
+  // Version in the tab header: the unread version announced after an upgrade, else the newest local entry.
   const local = useMemo(() => localEntryFor(unreadVersion), [unreadVersion]);
   const displayVersion = unreadVersion ?? local?.version;
   const displayDate = local?.date;

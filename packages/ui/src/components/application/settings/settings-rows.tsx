@@ -19,9 +19,9 @@ import { cx } from "../../../utils/cx";
  *          (`settings-shell.tsx`), so the row carries `data-setting-anchor`
  *          and matches the hit's `anchor` (see `settings-search.ts`). A row
  *          renders its own highlight because the shell cannot know when an
- *          async page (通用 reads its settings first) finally paints it.
+ *          async page (General reads its settings first) finally paints it.
  *          `SettingsSectionLabel` takes the same anchor for the sections that
- *          are themselves the setting (供应商渠道).
+ *          are themselves the setting (Provider channels).
  *   label  Body 1/Medium text/primary above a card (14px, near-black, like
  *          the reference); row labels Body 1/Regular text/primary with an
  *          optional Body 2/Regular text/secondary description underneath.
@@ -36,7 +36,7 @@ type IconComponent = ComponentType<{
 
 /** Anchor of the row a search hit just revealed (`null` = nothing flashing).
  *  The settings shell owns the state and the scrolling; rows only consult the
- *  context to draw their own ring, which keeps async pages correct — 通用
+ *  context to draw their own ring, which keeps async pages correct — General
  *  renders its rows long after the click, and each row flashes with the value
  *  that is current when it finally mounts. */
 const SettingsAnchorFlashContext = createContext<string | null>(null);
@@ -81,7 +81,7 @@ export function SettingsCard({ className, children }: { className?: string; chil
  *  "Notifications") — the reference's label hierarchy: cards and rows carry
  *  the dark text, section headings around them do not shrink to mute grey.
  *  A heading can carry a search `anchor` of its own: some sections *are* the
- *  setting (供应商渠道, 订阅授权) and their rows are user data. */
+ *  setting (Provider channels, Subscription auth) and their rows are user data. */
 export function SettingsSectionLabel({
   className,
   anchor,

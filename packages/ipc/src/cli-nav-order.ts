@@ -1,4 +1,4 @@
-/** Shared CLI display order. The settings CLI 管理 rail is drag-sortable and
+/** Shared CLI display order. The settings CLI Management rail is drag-sortable and
  *  persists its order here; the composer CLI picker reads the same list so
  *  both surfaces show engines in the user's order. Keys are settings section
  *  keys ("cli:<engineId>"); engines absent from the stored list (new engines)
@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { readStoredJson, writeStored } from "./storage";
 
-/** localStorage key for the user's CLI 管理 rail order (section keys). */
+/** localStorage key for the user's CLI Management rail order (section keys). */
 export const CLI_NAV_ORDER_KEY = "thock.settingsCliNavOrder:v1";
 
 /** Same-tab change signal; the "storage" event only fires in other tabs. */

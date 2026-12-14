@@ -1,6 +1,6 @@
 /**
- * MCP 页面的展示用映射：引擎显示名与只读原因本地化。放在独立模块里，
- * 设置页、`/mcp` 面板与详情弹窗共用，避免互相 import 造成循环依赖。
+ * Display mappings for the MCP page: localized engine names and read-only reasons. Kept in a separate module,
+ * shared by the settings page, the `/mcp` panel and the detail dialog, so they don't import each other circularly.
  */
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import type { McpConfigEntry } from "./types";
@@ -14,7 +14,7 @@ export type Translate = (
   options?: { defaultValue?: string; detail?: string },
 ) => string;
 
-/** 只读说明：优先用可本地化的原因码，其次后端下发的字面文案，最后兜底。 */
+/** Read-only note: prefer a localizable reason code, then the literal text from the backend, then a fallback. */
 export function readonlyReasonText(t: Translate, entry: McpConfigEntry): string {
   const code = entry.readonlyReasonCode;
   if (code) {
@@ -25,7 +25,7 @@ export function readonlyReasonText(t: Translate, entry: McpConfigEntry): string 
   return entry.readonlyReason ?? t("mcp.readonly");
 }
 
-/** 增删改的错误信息是原因码（`reason` 或 `reason:细节`）；其它信息原样显示。 */
+/** Add/edit/delete errors are reason codes (`reason` or `reason:detail`); other messages are shown as-is. */
 const CRUD_ERROR = /^([a-z_]+)(?::(.+))?$/;
 
 export function configErrorText(t: Translate, error: unknown): string {
@@ -41,15 +41,15 @@ export function configErrorText(t: Translate, error: unknown): string {
   return t(`mcp.crudError.${reason[1]}`, { detail: reason[2] ?? "", defaultValue: message });
 }
 
-/** 引擎深链（`#/settings?page=mcp&engine=codex`）——从 hash 读取，让设置
- *  区块在 Router 之外（测试、嵌入式使用）也能渲染。 */
+/** Engine deep link (`#/settings?page=mcp&engine=codex`) — read from the hash so the settings
+ *  section also renders outside the Router (tests, embedded use). */
 export function engineIdFromHash(hash: string): string | null {
   const query = hash.split("?")[1];
   if (!query) return null;
   return new URLSearchParams(query).get("engine");
 }
 
-/** 深链到设置页的 MCP 区块。 */
+/** Deep link to the MCP section of the settings page. */
 export function openMcpSettings(engineId: string): void {
   window.location.hash = `#/settings?page=mcp&engine=${encodeURIComponent(engineId)}`;
 }

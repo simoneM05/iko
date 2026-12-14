@@ -11,18 +11,19 @@ export interface ChangelogEntry {
   version: string;
   date: string;
   content: {
+    it: string;
     en: string;
-    zh: string;
   };
 }
 
-/** 版本号比较：两边都去掉可选前缀 v，忽略大小写。 */
+/** Version comparison: strip an optional leading v on both sides, case-insensitive. */
 export function sameVersion(a: string, b: string): boolean {
   return a.trim().replace(/^v/i, "").toLowerCase() === b.trim().replace(/^v/i, "").toLowerCase();
 }
 
-/** 本地版本记录里与 `version` 同名的条目；没有就是没有——不回落相邻版本，
- *  否则会把 v1.0.7 的说明挂在 v1.0.8 的标题下。 */
+/** The local changelog entry named `version`; if there is none, there is none —
+ *  no fallback to a neighbouring version, or v1.0.7's notes would show under a
+ *  v1.0.8 heading. */
 export function changelogEntryFor(version: string): ChangelogEntry | undefined {
   return CHANGELOG_DATA.find((entry) => sameVersion(entry.version, version));
 }
@@ -32,8 +33,8 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
     version: "0.1.0",
     date: "2026-12-13",
     content: {
-      zh: `✨ **第一个版本**
-- Thock 的第一个版本。`,
+      it: `✨ **Prima versione**
+- La prima versione di Thock.`,
       en: `✨ **First release**
 - The first release of Thock.`,
     },

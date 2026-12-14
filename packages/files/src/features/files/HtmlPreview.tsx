@@ -19,7 +19,7 @@ type PreviewState = { status: "loading" } | { status: "ready"; url: string } | {
  * `index.html`) resolve as they do in a browser; nothing outside that
  * directory is served, and the page's scripts cannot send data anywhere.
  * Drafts that pull scripts from a CDN or use module imports may render
- * incompletely — "在浏览器中打开" shows the full page.
+ * incompletely — "Open in browser" shows the full page.
  *
  * Desktop only — EditorPane offers this only where the preview protocol
  * exists. `reloadKey` remounts the frame; that is the whole reload mechanism

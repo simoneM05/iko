@@ -195,7 +195,7 @@ export interface Workspace {
   lastOpenedAt: number | null;
   sortOrder: number | null;
   pinned?: boolean;
-  /** Sidebar group id (工作区分组); null = ungrouped. */
+  /** Sidebar group id (workspace group); null = ungrouped. */
   groupId: string | null;
   /** "worktree" = git worktree child under its parent workspace row;
    *  undefined = ordinary workspace. */
@@ -208,8 +208,9 @@ export interface Workspace {
   meta?: Record<string, unknown>;
 }
 
-/** meta.worktree：worktree 子工作区的自描述（分支/来源 PR），由宿主在
- *  创建时写入，侧栏徽标与删除流程读取。 */
+/** meta.worktree: self-description of a worktree child workspace (branch /
+ *  source PR), written by the host at creation and read by the sidebar badge
+ *  and the delete flow. */
 export interface WorktreeMeta {
   branch: string;
   baseRef?: string;
@@ -235,7 +236,7 @@ export interface WorktreeInfo {
   isMain: boolean;
   locked: boolean;
   lockReason?: string;
-  /** git 判定目录已丢失（porcelain 的 prunable 属性）。 */
+  /** git considers the directory missing (the porcelain `prunable` attribute). */
   prunable: boolean;
 }
 
@@ -251,7 +252,7 @@ export interface WorktreeCreateArgs {
   existingBranch: boolean;
 }
 
-/** git_worktree_create 的阶段事件载荷（"worktree://create-progress"）。 */
+/** Stage event payload of git_worktree_create ("worktree://create-progress"). */
 export type WorktreeCreateStage =
   | "validate"
   | "fetch"
@@ -296,7 +297,7 @@ export interface PrPreview {
   number: number;
   /** "owner/repo" on GitHub. */
   repo: string;
-  /** true = gh CLI 不可用/失败，仅 PR 号可确认。 */
+  /** true = gh CLI unavailable/failed; only the PR number could be confirmed. */
   degraded: boolean;
   title?: string;
   author?: string;
@@ -317,19 +318,21 @@ export interface EngineInfo {
   supportsEffort?: boolean;
   /** Whether the engine can mount the per-bot memory tool. False means the
    *  session still gets MEMORY/USER injected, but the prompt omits the
-   *  记忆使用说明 (it would instruct a tool that does not exist). */
+   *  memory usage instructions (it would instruct a tool that does not exist). */
   supportsMemory?: boolean;
   /** Permission modes the engine honors at spawn ("auto" | "manual" |
    * "plan" | "bypass"); the composer picker greys out the rest. */
   permissions: string[];
-  /** 引擎能否兑现逐次调用的工具白名单。 */
+  /** Whether the engine can honor a per-call tool allowlist. */
   supportsToolConstraints?: boolean;
-  /** 计划审批能力；旧后端/旧记录缺省视为不可用之外的既有行为。 */
+  /** Plan-approval capability; absent on old backends/records, meaning the existing
+   *  behavior other than "unavailable". */
   plan?: PlanApprovalInfo;
 }
-/** 计划预览与人工审批能力（后端 Engine.plan_approval）：
- *  typed = 审批主干已接通；legacy = 引擎原生计划入口（不经主干）；
- *  unavailable = 显式计划请求将被受控拒绝，UI 不得提供可点的计划入口。 */
+/** Plan preview and human-approval capability (backend Engine.plan_approval):
+ *  typed = the approval pipeline is wired up; legacy = the engine's native plan
+ *  entry point (bypasses the pipeline); unavailable = explicit plan requests are
+ *  rejected in a controlled way, and the UI must not offer a clickable plan entry. */
 export type PlanApprovalInfo =
   | {
       kind: "typed";
@@ -340,8 +343,9 @@ export type PlanApprovalInfo =
   | { kind: "legacy" }
   | { kind: "unavailable"; reason: string };
 
-/** 两种原生生命周期：native_request = 原生请求真实暂停等待回答；
- *  next_turn = 计划轮次结束后客户端仲裁，批准 = 原子创建一次执行 turn。 */
+/** Two native lifecycles: native_request = the native request really pauses
+ *  waiting for an answer; next_turn = the client arbitrates after the plan turn
+ *  ends, and approval = atomically creating one execution turn. */
 export type PlanReviewKind = "native_request" | "next_turn";
 
 export type PlanReviewStatus =
@@ -363,7 +367,7 @@ export type PlanExecutionStatus =
   | "failed"
   | "unknown";
 
-/** 计划审批记录（审批事实源在后端；前端 localStorage 不是权威）。 */
+/** Plan review record (the backend is the source of truth; frontend localStorage is not authoritative). */
 export interface PlanReview {
   planId: string;
   engine: string;
@@ -372,14 +376,14 @@ export interface PlanReview {
   runId: string | null;
   revision: number;
   title: string;
-  /** 用户看到并复制的最终 Markdown，与原生最终正文逐字一致。 */
+  /** The final Markdown the user sees and copies, identical to the native final text. */
   content: string;
   contentHash: string;
-  /** false = 草稿/来源不确定：批准按钮必须保持不可用。 */
+  /** false = draft / uncertain origin: the approve button must stay disabled. */
   complete: boolean;
   reviewKind: PlanReviewKind;
   nativePlanId: string | null;
-  /** 批准将沿用的执行权限快照；批准不得改变它。 */
+  /** Snapshot of the execution permission approval will use; approval must not change it. */
   execPermission: string;
   status: PlanReviewStatus;
   execution: PlanExecutionStatus;
@@ -391,8 +395,8 @@ export interface PlanReview {
   supersededBy: number | null;
 }
 
-/** 决策只提交 planId + expectedRevision + decision + 可选反馈；
- *  原生 RPC 方法、路径与审批 token 永不离开后端。 */
+/** A decision submits only planId + expectedRevision + decision + optional
+ *  feedback; native RPC methods, paths and approval tokens never leave the backend. */
 export type PlanReviewDecision = "approve" | "request_changes" | "defer";
 
 export type PlanRespondOutcome =
@@ -485,25 +489,30 @@ export interface SendResult {
   sessionId: string | null;
 }
 
-/** 会话分叉：`fork_session` 的返回。命令返回时分叉会话**已经落盘**（前缀转录本
- *  写好 + `sessions` 行登记完成），前端直接按 `targetSessionId` 打开即可。 */
+/** Session fork: the result of `fork_session`. When the command returns, the
+ *  forked session is **already persisted** (prefix transcript written + `sessions`
+ *  row registered), so the frontend just opens `targetSessionId`. */
 export interface ForkPlan {
   sourceSessionId: string;
   sourceEngine: string;
-  /** 为分支分配的新会话 id（UUIDv4）。 */
+  /** New session id assigned to the branch (UUIDv4). */
   targetSessionId: string;
-  /** 分叉点是否在来源末尾（完整轮次边界）。 */
+  /** Whether the fork point is at the end of the source (a complete turn boundary). */
   atTip: boolean;
-  /** 分支保留的源记录条数（`usize::MAX` = 保留整个文件）。 */
+  /** Number of source records the branch keeps (`usize::MAX` = keep the whole file). */
   keepRecords?: number;
   sourceTitle: string;
-  /** 来源会话所属工作区。分支的 `sessions` 行是**按这个**写的，所以页签也必须
-   *  用它打开：否则两者不一致时，分支首轮会以别的工作区为 cwd 启动，
-   *  而引擎按 cwd 解析转录本，`--resume` 可能找不到分支文件。
-   *  可选是为了兼容旧后端（缺省时回退到调用方工作区）。 */
+  /** Workspace of the source session. The branch's `sessions` row is written
+   *  **with this one**, so the tab must open with it too: if they differ, the
+   *  branch's first turn starts with another workspace as cwd, and since the
+   *  engine resolves transcripts by cwd, `--resume` may not find the branch file.
+   *  Optional for compatibility with old backends (absent = fall back to the
+   *  caller's workspace). */
   workspacePath?: string;
-  /** 已降级、但分支仍算成功的项：`model` / `effort` / `provider`。
-   *  缺省或空数组表示全部继承成功。后端返回的是**稳定代码**，文案由前端 i18n 拼。 */
+  /** Items that were downgraded while the fork still counts as successful:
+   *  `model` / `effort` / `provider`. Absent or empty means everything was
+   *  inherited. The backend returns **stable codes**; the frontend builds the
+   *  text via i18n. */
   degraded?: string[];
 }
 
@@ -554,16 +563,17 @@ export interface AppSettings {
   themeLight?: string;
   /** Testo delle risposte: "theme" | "sans" | "serif" | "mono". */
   replyFont?: string;
-  /** Windows 标题栏样式："native" | "mac"（仿 mac 自绘标题栏）。仅 Windows 生效，
-   *  改动需重启应用；macOS 恒为系统原生红绿灯。 */
+  /** Windows titlebar style: "native" | "mac" (custom-drawn mac-style titlebar).
+   *  Windows only; changes need an app restart. macOS always uses the native
+   *  traffic lights. */
   titlebar: string;
-  /** Sidebar workspace groups (工作区二级分类), ordered by sortOrder then name.
+  /** Sidebar workspace groups (second-level workspace categories), ordered by sortOrder then name.
    *  The assignment lives on each workspace (`Workspace.groupId`). */
   workspaceGroups: WorkspaceGroup[];
   /** Workspace id -> sidebar display alias; absent = show the folder name. */
   workspaceAliases: Record<string, string>;
   workspaceDefaultEngines?: Record<string, string>;
-  /** Ids of workspaces hidden into the sidebar's collapsible 已归档 section. */
+  /** Ids of workspaces hidden into the sidebar's collapsible Archived section. */
   archivedWorkspaces: string[];
   language: string;
   claudeBin: string | null;
@@ -580,7 +590,7 @@ export interface AppSettings {
   minimaxBin: string | null;
   codebuddyBin: string | null;
   defaultModels: Record<string, string>;
-  /** Per-engine user-added custom model ids (设置 → CLI → 自定义模型). */
+  /** Per-engine user-added custom model ids (Settings → CLI → Custom models). */
   customModels: Record<string, string[]>;
   defaultEfforts: Record<string, string>;
   ompOpenaiServiceTier?: "default" | "priority" | null;
@@ -593,7 +603,7 @@ export interface AppSettings {
   /** UI font: empty/system = bundled default, custom = uploaded fontFile,
    *  otherwise a CSS font-family list of locally available fonts. */
   fontFamily: string;
-  /** Absolute path of the uploaded UI font file (设置 → 外观). */
+  /** Absolute path of the uploaded UI font file (Settings → Appearance). */
   fontFile: string;
   /** Base UI font size in px; layout spacing stays unchanged. */
   uiFontSize: number;
@@ -607,7 +617,7 @@ export interface AppSettings {
   codeFontFile: string;
   /** Composer send gesture: "enter" (Enter sends) or "cmdEnter" (⌘/Ctrl+Enter sends). */
   composerSendShortcut: string;
-  /** Keyboard shortcuts (快捷键), format "cmd+ctrl+alt+shift+key" lowercase;
+  /** Keyboard shortcuts, format "cmd+ctrl+alt+shift+key" lowercase;
    *  null = unbound. Defaults live in src/features/shortcuts/actions.ts;
    *  interruptShortcut null = platform default (mac ctrl+c, win ctrl+shift+c). */
   newSessionShortcut?: string | null;
@@ -627,7 +637,7 @@ export interface AppSettings {
   /** Thinking-process row behavior once its thinking settles: true/absent =
    *  auto-fold (default), false = stay expanded until the user folds it. */
   thinkingAutoCollapse?: boolean | null;
-  /** System notifications master switch (设置 → 通用 → 行为 → 系统通知): true/absent = enabled (default). */
+  /** System notifications master switch (Settings → General → Behavior → System notifications): true/absent = enabled (default). */
   notificationsEnabled?: boolean | null;
   notificationSoundEnabled?: boolean | null;
   /** Notify when conversation turn completes: true/absent = enabled (default). */
@@ -640,10 +650,10 @@ export interface AppSettings {
   notifyOnError?: boolean | null;
   /** Only notify when app window/session is unfocused/background: true/absent = true (default). */
   notifyWhenUnfocusedOnly?: boolean | null;
-  /** 宽幕布 (设置 → 通用 → 外观): true = the chat content column fills its
+  /** Wide layout (Settings → General → Appearance): true = the chat content column fills its
    *  pane instead of the centered column (750px / 48rem by default). */
   chatWideLayout?: boolean | null;
-  /** File tree entries Git ignores (设置 → 通用 → 行为): absent/false = listed
+  /** File tree entries Git ignores (Settings → General → Behavior): absent/false = listed
    *  and drawn faded, true = hidden from the tree. */
   fileTreeHideIgnored?: boolean | null;
   /** Terminal shell override; null/empty = auto-detect. */
@@ -667,7 +677,7 @@ export interface AppSettings {
   petScale?: number;
   /** Last desktop-pet position in logical desktop pixels. */
   petPosition?: { x: number; y: number } | null;
-  /** LAN web access auto-start on app launch (设置 → 远程访问 → 内网访问: 随应用自动开启). */
+  /** LAN web access auto-start on app launch (Settings → Remote access → LAN access: start with the app). */
   webAccessAutoStart?: boolean | null;
   /** LAN web access fixed port (null/0 = auto). */
   webAccessPort?: number | null;
@@ -853,9 +863,9 @@ export interface BotConfig {
   title?: string | null;
   description?: string | null;
   avatar: BotAvatar;
-  /** 人格: how it talks (v1's agent prompt lands here). */
+  /** Personality: how it talks (v1's agent prompt lands here). */
   soul: string;
-  /** 工作规则: what it does and how. */
+  /** Work rules: what it does and how. */
   instructions: string;
   capabilities: BotCapabilities;
   runtime: BotRuntimeConfig;
@@ -869,20 +879,23 @@ export interface BotConfig {
   updatedAt: number;
 }
 
-/** 一条持久记忆（memory/mcp.rs）。`target=user` 的条目全局共用、`botId` 为空；
- *  `target=memory` 的条目属于 `botId` 这一个 Bot。 */
+/** One persistent memory (memory/mcp.rs). `target=user` entries are shared
+ *  globally with an empty `botId`; `target=memory` entries belong to the single
+ *  Bot `botId`. */
 export interface MemoryEntry {
   id: string;
   target: "memory" | "user";
   botId: string;
   content: string;
-  /** `user` = 面板手动写入；`agent` = memory 工具写入；`review` = 后台复盘写入。 */
+  /** `user` = written by hand in the panel; `agent` = written by the memory tool;
+   *  `review` = written by the background review. */
   source: "user" | "agent" | "review";
   createdAt: number;
   updatedAt: number;
 }
 
-/** 一个账本：条目 + 注入时实际占用的字符数（把每条渲染成 `- 内容` 行）。 */
+/** One ledger: entries + the characters they actually take when injected (each
+ *  entry rendered as a `- content` line). */
 export interface MemoryLedger {
   target: "memory" | "user";
   botId: string;
@@ -891,9 +904,9 @@ export interface MemoryLedger {
   limit: number;
 }
 
-/** 一条等待用户批准的写入（memory/pending.rs，启用「写入需要审批」时出现）。
- *  `content`/`oldText` 的必填组合与记忆工具一致：add 要 content，replace 两个
- *  都要，remove 只要 oldText。 */
+/** A write waiting for user approval (memory/pending.rs; appears when "writes
+ *  require approval" is on). The required `content`/`oldText` combination matches
+ *  the memory tool: add needs content, replace needs both, remove only oldText. */
 export interface PendingMemoryWrite {
   id: string;
   op: "add" | "replace" | "remove";
@@ -901,45 +914,46 @@ export interface PendingMemoryWrite {
   botId: string;
   content?: string;
   oldText?: string;
-  /** 暂存时锁定的条目 id（replace/remove）。 */
+  /** Entry id locked at staging time (replace/remove). */
   targetEntryId?: string;
-  /** 暂存时目标条目的原文；审批时原文已变会拒绝执行。 */
+  /** Original text of the target entry at staging time; approval is refused if it has changed since. */
   targetSnapshot?: string;
-  /** `agent`（记忆工具）| `review`（后台复盘）。 */
+  /** `agent` (memory tool) | `review` (background review). */
   origin: "agent" | "review";
   createdAt: number;
 }
 
-/** `memory_pending_approve` 的结果：落盘/删除成功后的条目信息。 */
+/** Result of `memory_pending_approve`: the entry after a successful write/delete. */
 export interface MemoryWriteOutcome {
   kind: "applied";
-  /** remove 成功时为 null。 */
+  /** null after a successful remove. */
   entry: MemoryEntry | null;
   created: boolean;
 }
 
-/** `memory_review` 的结果（Rust `ReviewOutcome`）。 */
+/** Result of `memory_review` (Rust `ReviewOutcome`). */
 export interface MemoryReviewOutcome {
   status: "applied" | "staged" | "empty" | "skipped" | "failed";
   applied: number;
   staged: number;
-  /** 解析跳过或执行失败的条目数。 */
+  /** Number of entries skipped while parsing or failed while applying. */
   failed: number;
-  /** 跳过/失败的原因（`no_channel`、`busy` 或渠道错误原文）。 */
+  /** Skip/failure reason (`no_channel`, `busy`, or the channel's raw error). */
   message?: string;
   at: number;
 }
 
-/** `memory_list` 的返回值；没有选中 Bot 时 `memory` 为 null。 */
+/** Return value of `memory_list`; `memory` is null when no Bot is selected. */
 export interface MemoryView {
   memory: MemoryLedger | null;
   user: MemoryLedger;
-  /** 等待用户批准的写入（这个 Bot 的 MEMORY + 全局 USER）。 */
+  /** Writes waiting for user approval (this Bot's MEMORY + the global USER). */
   pending: PendingMemoryWrite[];
 }
 
-/** 记忆写入被退回的结构化原因（Rust `MemoryError`）。`code` 本地化用，
- *  `message` 是具体细节（安全扫描说明命中什么 / 超限的用量）。 */
+/** Structured reason a memory write was rejected (Rust `MemoryError`). `code`
+ *  is for localization, `message` carries the details (what the security scan
+ *  matched / the usage over the limit). */
 export interface MemoryErrorPayload {
   code:
     | "bad_target"
@@ -1157,7 +1171,7 @@ export interface McpServerClient {
   lastSeenAt: number;
 }
 
-/** 设置 → MCP 服务 (`mcp_server_status`): desktop only. */
+/** Settings → MCP server (`mcp_server_status`): desktop only. */
 export interface McpServerInfo {
   enabled: boolean;
   running: boolean;
@@ -1244,7 +1258,7 @@ function fetchAppSettings(): Promise<AppSettings> {
   }));
 }
 
-// ---- pi-family (pi/omp) provider auth & custom providers (供应商认证) ----
+// ---- pi-family (pi/omp) provider auth & custom providers (provider auth) ----
 
 export type PiFamilyAuthState = "configured" | "none";
 export type PiFamilyKeySource = "literal" | "command" | "envRef";
@@ -1327,15 +1341,15 @@ export const ipc = {
     invoke<void>("delete_provider", { engine, id }),
   setCurrentProvider: (engine: string, id: string) =>
     invoke<void>("set_current_provider", { engine, id }),
-  /** Native config files of this engine (官方配置 editor). Empty for
+  /** Native config files of this engine (Official config editor). Empty for
    *  engines whose official state lives in auth stores. */
   providerFilePaths: (engine: string) =>
     invoke<string[]>("provider_file_paths", { engine }),
-  /** Editable files of the engine's 官方配置 (pane order); empty for
+  /** Editable files of the engine's Official config (pane order); empty for
    *  pi/omp/dsh, whose official state lives in auth stores. */
   officialConfigRead: (engine: string) =>
     invoke<OfficialConfigFile[]>("official_config_read", { engine }),
-  /** Gated backend-side on 官方配置 being the active configuration. */
+  /** Gated backend-side on Official config being the active configuration. */
   officialConfigWrite: (engine: string, files: OfficialConfigDraft[]) =>
     invoke<void>("official_config_write", { engine, files }),
   reorderProviders: (engine: string, ids: string[]) =>
@@ -1354,7 +1368,7 @@ export const ipc = {
     invoke<PiFamilyModelsConfigReadResult>("pi_family_models_config_read", { engine }),
   piFamilyModelsConfigWrite: (engine: string, text: string) =>
     invoke<void>("pi_family_models_config_write", { engine, text }),
-  /** 拉取模型: probe the channel's /v1/models endpoint for its model list. */
+  /** Fetch models: probe the channel's /v1/models endpoint for its model list. */
   fetchProviderModels: (baseUrl: string, apiKey: string) =>
     invoke<ProviderModelList>("fetch_provider_models", { baseUrl, apiKey }),
   // settings
@@ -1380,7 +1394,7 @@ export const ipc = {
     settingsPromise = null;
   },
   listPets: () => invoke<PetSummary[]>("pet_list"),
-  /** Raw bytes of an uploaded font file, base64-encoded (设置 → 外观): the
+  /** Raw bytes of an uploaded font file, base64-encoded (Settings → Appearance): the
    *  webview cannot read the native dialog's file itself. */
   readFontFile: (path: string) => invoke<string>("read_font_file", { path }),
   importPet: (path: string) => invoke<PetSummary>("pet_import", { path }),
@@ -1412,7 +1426,7 @@ export const ipc = {
   /** "system" clears the native override so the window follows the OS. */
   setWindowTheme: (theme: "system" | "light" | "dark") =>
     invoke<void>("set_window_theme", { theme }),
-  /** 立即重启应用（标题栏样式等需重启生效的设置项用）。 */
+  /** Restart the app now (for settings such as titlebar style that need a restart). */
   restartApp: () => invoke<void>("restart_app"),
   // engine
   sendMessage: (args: {
@@ -1429,20 +1443,22 @@ export const ipc = {
       visibility: "internal";
       persistence: "turn" | "session";
     }>;
-    /** thock 自己拦下来的 `/compact`（底部按钮或内置 app 命令）：OMP 改走
-     *  原生 compact RPC 命令。用户自定义的同名目录命令不会带这个标记，
-     *  仍然作为普通提示词发给 CLI。 */
+    /** A `/compact` intercepted by thock itself (bottom button or built-in app
+     *  command): OMP uses the native compact RPC command instead. A user-defined
+     *  directory command with the same name does not carry this flag and is
+     *  still sent to the CLI as a plain prompt. */
     nativeCompact?: boolean;
     imagePaths: string[] | null;
     model: string | null;
     effort: string | null;
     permission: string | null;
     providerId: string | null;
-    /** 记忆：把 memory MCP 工具挂给本次会话并绑定到这个 Bot（仅当这个 Bot
-     *  开启了记忆、引擎支持挂载时传）。 */
+    /** Memory: mount the memory MCP tool for this session and bind it to this Bot
+     *  (passed only when the Bot has memory on and the engine supports mounting). */
     memoryBot?: string | null;
   }) => invoke<SendResult>("send_message", args),
-  /** 预热常驻 OMP ACP 守护进程（若带 sessionId 则同步预加载会话，不产生用户回合）。 */
+  /** Prewarm the resident OMP ACP daemon (with a sessionId it also preloads the
+   *  session, without creating a user turn). */
   prewarmOmpSession: (args: {
     workspacePath: string;
     sessionId: string | null;
@@ -1452,7 +1468,8 @@ export const ipc = {
     providerId: string | null;
     memoryBot: string | null;
   }) => invoke<void>("prewarm_omp_session", args),
-  /** 关闭常驻 OMP ACP 守护进程中的空闲会话句柄（释放内存，不影响守护进程与其他会话）。 */
+  /** Close an idle session handle in the resident OMP ACP daemon (frees memory;
+   *  the daemon and other sessions are unaffected). */
   closeOmpSession: (sessionId: string) =>
     invoke<void>("close_omp_session", { sessionId }),
   closeIdleCodeBuddy: (sessionId: string) =>
@@ -1567,11 +1584,13 @@ export const ipc = {
     invoke<void>("pin_session", { engine, sessionId, pinned }),
   renameSession: (engine: string, sessionId: string, title: string) =>
     invoke<void>("rename_session", { engine, sessionId, title }),
-  /** 会话分叉：**点击即落盘**——后端在这一步就把裁剪后的前缀写成分支转录本并
-   *  登记 `sessions` 行，返回的 `ForkPlan` 带着新会话 id（见 `engine/fork/mod.rs` 与
-   *  `docs/design/session-fork-conversation.zh-CN.md` §2.3）。
-   *  分支之后的每条消息都只是**普通续接**，发送路径上没有分叉字段。
-   *  `anchor` 省略即 tip 分叉（完整轮次末尾）。 */
+  /** Session fork: **persisted on click**. In this step the backend writes the
+   *  trimmed prefix as the branch transcript and registers the `sessions` row;
+   *  the returned `ForkPlan` carries the new session id (see `engine/fork/mod.rs`
+   *  and `docs/design/session-fork-conversation.zh-CN.md` §2.3).
+   *  Every message after the branch is a **plain continuation**; the send path
+   *  has no fork fields. Omitting `anchor` forks at the tip (end of the last
+   *  complete turn). */
   forkSession: (
     engine: string,
     sessionId: string,
@@ -1693,9 +1712,9 @@ export const ipc = {
     invoke<BotConfig | null>("bot_update", { id, patch }),
   deleteBot: (id: string) => invoke<boolean>("bot_delete", { id }),
   duplicateBot: (id: string) => invoke<BotConfig | null>("bot_duplicate", { id }),
-  // 记忆（memory/mcp.rs）：两个账本、写入前扫描 + 容量闸。写入失败时 reject
-  // 的值是 MemoryErrorPayload（对象，或 JSON 字符串）——用 memoryErrorMessage
-  // 转成用户可读文案。
+  // Memory (memory/mcp.rs): two ledgers, pre-write scan + capacity gate. A failed
+  // write rejects with a MemoryErrorPayload (object, or JSON string); turn it
+  // into user-readable text with memoryErrorMessage.
   memoryList: (botId: string | null) => invoke<MemoryView>("memory_list", { botId }),
   memoryAdd: (args: { botId: string | null; target: "memory" | "user"; content: string }) =>
     invoke<MemoryEntry>("memory_add", args),
@@ -1708,8 +1727,9 @@ export const ipc = {
     invoke<MemoryWriteOutcome>("memory_pending_approve", { id }),
   memoryPendingReject: (id: string) =>
     invoke<PendingMemoryWrite>("memory_pending_reject", { id }),
-  /** 后台复盘：用该引擎已配置的 API 渠道整理一段对话。失败原因收在返回值里
-   *  （status=skipped/failed），不抛异常。 */
+  /** Background review: distills a conversation through the engine's configured
+   *  API channel. Failure reasons come back in the return value
+   *  (status=skipped/failed); it does not throw. */
   memoryReview: (args: {
     botId: string;
     engine: string;
@@ -1778,8 +1798,9 @@ export const ipc = {
     requestId: string,
     answers: Record<string, string | string[]> | null,
   ) => invoke<void>("answer_question", { sessionId, requestId, answers }),
-  /** 提交计划审批决策（approve / request_changes / defer）。重复提交同一
-   *  revision 返回 conflict 与当前状态，不会重复执行。 */
+  /** Submit a plan review decision (approve / request_changes / defer).
+   *  Resubmitting the same revision returns conflict with the current state
+   *  and does not execute twice. */
   respondPlanReview: (
     planId: string,
     expectedRevision: number,
@@ -1792,9 +1813,10 @@ export const ipc = {
       decision,
       feedback: feedback ?? null,
     }),
-  /** 启动时恢复仍在等待用户处理的计划。 */
+  /** On startup, restore plans still waiting for the user. */
   listPendingPlanReviews: () => invoke<PlanReview[]>("list_pending_plan_reviews"),
-  /** 会话的计划审批历史（重启后历史页加载；按 planId/revision 去重）。 */
+  /** A session's plan review history (loaded by the history view after a restart;
+   *  deduplicated by planId/revision). */
   listPlanReviews: (engine: string, sessionId: string) =>
     invoke<PlanReview[]>("list_plan_reviews", { engine, sessionId }),
   revokeGrantedRoot: (path: string) => invoke<void>("revoke_granted_root", { path }),
@@ -1829,7 +1851,7 @@ export const ipc = {
   gitCreateBranch: (path: string, name: string) =>
     invoke<void>("git_create_branch", { path, name }),
   gitInit: (path: string) => invoke<void>("git_init", { path }),
-  // git worktree (子工作区)
+  // git worktree (child workspaces)
   gitWorktreeList: (repoPath: string) =>
     invoke<WorktreeInfo[]>("git_worktree_list", { repoPath }),
   /** Starts a background worktree creation; progress arrives on
@@ -1902,7 +1924,7 @@ export const ipc = {
   dshHostStatus: () => invoke<DshHostStatus>("dsh_host_status"),
   dshHostStart: () => invoke<DshHostStatus>("dsh_host_start"),
   dshHostStop: () => invoke<{ ok: boolean }>("dsh_host_stop"),
-  // managed-CLI lifecycle (CLI 管理 header: version probe + install/update)
+  // managed-CLI lifecycle (CLI Management header: version probe + install/update)
   cliVersionStatus: (engine: string) =>
     invoke<CliVersionStatus>("cli_version_status", { engine }),
   cliUpdatePlan: (engine: string) =>
