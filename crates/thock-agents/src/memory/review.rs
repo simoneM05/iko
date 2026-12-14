@@ -1,13 +1,19 @@
-//! 后台复盘（「会话结束后后台复盘」开关）：会话结束时（或每 N 轮）用该引擎
-//! 已配置的 API 渠道跑一次轻量模型调用，读一遍对话，把值得长期保存的内容按
-//! 固定 JSON 交回来，再逐条走与记忆工具相同的写入闸（扫描 / 容量 / 审批）。
+//! Background review (the "review in background after the session" switch):
+//! at session end (or every N turns) run one lightweight model call through
+//! the engine's configured API provider, read the conversation, get back
+//! whatever is worth keeping long term as fixed-shape JSON, then run each item
+//! through the same write gate as the memory tool (scan / capacity / approval).
 //!
-//! 只走渠道 HTTP：没有自定义渠道（官方登录、本地配置）时明确跳过并说明原因，
-//! 不偷偷换成别的方式调用模型。渠道字段的解析复用 provider_files 的 env 映射，
-//! 模型默认沿用当前会话的模型，渠道里配了更便宜的模型也不会被这里改掉。
+//! HTTP through the provider only: with no custom provider (official login,
+//! local config) it skips explicitly and says why, never quietly switching to
+//! another way of calling the model. Provider fields are resolved by reusing
+//! the provider_files env mapping; the model defaults to the current
+//! session's, and a cheaper model configured in the provider is not
+//! overridden here.
 //!
-//! 复盘自身不落库：结果要么写进记忆，要么留给用户在待审批队列里处理。运行中
-//! 的复盘用进程内集合去重，同一个 Bot 同时只跑一个。
+//! The review itself is not persisted: results either go into memory or are
+//! left in the pending queue for the user. Running reviews are deduplicated
+//! with an in-process set; only one runs per Bot at a time.
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -19,19 +25,22 @@ use super::pending::{gated, WriteOp, WriteOutcome};
 use super::{ledger, render, MemoryError, Target};
 use crate::db::Db;
 
-/// 送给模型的对话片段上限（保留最近的：越靠后的上下文越相关）。
+/// Cap on the conversation excerpt sent to the model (keeps the most recent
+/// part: later context is more relevant).
 const MAX_TRANSCRIPT_CHARS: usize = 12_000;
-/// 一次复盘最多执行几条（模型偶尔会把同一件事拆成多条写回来）。
+/// Max ops executed per review (the model sometimes splits one thing into
+/// several writes).
 const MAX_OPS: usize = 8;
-/// 复盘回复的生成上限；整理任务不该写长文。
+/// Generation cap for the review reply; a curation task should not write essays.
 const MAX_REPLY_TOKENS: u32 = 2_048;
 
-/// 复盘结果。`status` 是给界面看的粗粒度状态：
-/// - `applied`：至少写进了一条；
-/// - `staged`：至少转成了一条待审批（开关开着）；
-/// - `empty`：读完认为没有值得保存的内容；
-/// - `skipped`：没跑（开关关了 / 没有可用渠道 / 同一 Bot 已有复盘在跑）；
-/// - `failed`：跑了但失败（HTTP、解析、渠道返回错误）。
+/// Review result. `status` is a coarse status for the UI:
+/// - `applied`: at least one entry was written;
+/// - `staged`: at least one was turned into a pending write (switch on);
+/// - `empty`: nothing worth keeping was found;
+/// - `skipped`: did not run (switch off / no usable provider / a review is
+///   already running for this Bot);
+/// - `failed`: ran but failed (HTTP, parsing, provider returned an error).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewOutcome {
@@ -72,7 +81,7 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// 一条模型交回的整理动作（已通过结构校验）。
+/// One curation op returned by the model (already structurally validated).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MemoryOp {
     Add {
@@ -90,8 +99,9 @@ pub enum MemoryOp {
     },
 }
 
-/// 解析结果：能执行的动作 + 被跳过的坏条目数（模型返回非法 JSON 整次失败；
-/// 单条结构不完整只跳过该条，不让一条坏数据带崩整次复盘）。
+/// Parse result: executable ops + number of skipped bad items (invalid JSON
+/// from the model fails the whole run; a single malformed item is just
+/// skipped, so one bad item does not bring down the whole review).
 #[derive(Debug, Default)]
 pub struct ParsedOps {
     pub ops: Vec<MemoryOp>,
@@ -114,16 +124,18 @@ fn text_of(value: Option<&Value>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// 把模型回复里的一段文本当 JSON 读：容忍 ```json 围栏和前后解释文字，
-/// 只取第一个 `{` 到最后一个 `}` 之间的对象。
+/// Read a slice of the model reply as JSON: tolerates ```json fences and
+/// explanatory text around it, taking only the object between the first `{`
+/// and the last `}`.
 fn json_slice(reply: &str) -> Option<&str> {
     let start = reply.find('{')?;
     let end = reply.rfind('}')?;
     (end > start).then(|| &reply[start..=end])
 }
 
-/// 校验 `memory_ops`：action/target 未知、add/replace 缺 content、replace/remove
-/// 缺 old_text 的条目计为 invalid 跳过；超出 [`MAX_OPS`] 的也计入。
+/// Validate `memory_ops`: items with an unknown action/target, add/replace
+/// without content, or replace/remove without old_text are counted as invalid
+/// and skipped; items beyond [`MAX_OPS`] are counted too.
 pub fn parse_ops(reply: &str) -> Result<ParsedOps, String> {
     let slice = json_slice(reply).ok_or_else(|| "reply contained no JSON object".to_string())?;
     let value: Value = serde_json::from_str(slice).map_err(|e| format!("invalid JSON: {e}"))?;
@@ -161,7 +173,8 @@ pub fn parse_ops(reply: &str) -> Result<ParsedOps, String> {
     Ok(parsed)
 }
 
-/// 复盘提示词（计划 §8.5 的收敛版：学习建议留给后续阶段，这里只要记忆动作）。
+/// Review prompt (a narrowed version of plan §8.5: learning suggestions are
+/// left for a later phase, here we only want memory ops).
 pub fn review_prompt(
     memory: &str,
     user: &str,
@@ -201,7 +214,8 @@ pub fn review_prompt(
     )
 }
 
-/// 对话片段只保留最近的一段：复盘看的是刚结束的会话，越靠后越相关。
+/// Keep only the most recent part of the excerpt: the review looks at the
+/// session that just ended, and later content is more relevant.
 pub fn clip_transcript(transcript: &str) -> String {
     let count = transcript.chars().count();
     if count <= MAX_TRANSCRIPT_CHARS {
@@ -215,8 +229,9 @@ pub fn clip_transcript(transcript: &str) -> String {
     clipped
 }
 
-/// 逐条执行整理动作，走与记忆工具相同的写入闸。单条失败不中断其余条目：
-/// 计数后继续，并把第一条失败原因带回去。返回 (applied, staged, failed, first error)。
+/// Execute the curation ops one by one through the same write gate as the
+/// memory tool. A single failure does not stop the rest: count it, continue,
+/// and report the first failure reason. Returns (applied, staged, failed, first error).
 pub fn apply_ops(
     db: &Db,
     bot_id: &str,
@@ -226,8 +241,8 @@ pub fn apply_ops(
     let mut staged = 0;
     let mut failed = 0;
     let mut first_error: Option<String> = None;
-    // USER 的写入不属于任何 Bot，但审批开关取发起写入的这个 Bot；
-    // 一次复盘内读一次，所有动作共享同一个开关状态。
+    // A USER write belongs to no Bot, but the approval switch is taken from
+    // the Bot issuing the write; read once per review, shared by all ops.
     let bot = Some(bot_id);
     let approval = crate::bots::memory_write_approval(bot_id);
     for op in ops {
@@ -266,8 +281,9 @@ pub fn apply_ops(
     Ok((applied, staged, failed, first_error))
 }
 
-/// 同一个 Bot 同时只跑一个复盘（前端有 in-flight 守卫，后端再兜一层：
-/// 两次触发竞态时不该付两份模型调用）。
+/// Only one review per Bot at a time (the frontend has an in-flight guard; the
+/// backend adds another layer: two racing triggers should not pay for two
+/// model calls).
 static IN_FLIGHT: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 struct InFlight(String);
@@ -286,7 +302,8 @@ impl InFlight {
 
 impl Drop for InFlight {
     fn drop(&mut self) {
-        // 中毒也要清（into_inner）：不然一次 panic 会让这个 Bot 永远 busy。
+        // Clear even when poisoned (into_inner): otherwise one panic would
+        // leave this Bot busy forever.
         let mut guard = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(set) = guard.as_mut() {
             set.remove(&self.0);
@@ -294,7 +311,8 @@ impl Drop for InFlight {
     }
 }
 
-/// 一次渠道调用需要的全部字段（已从 provider JSON / env 映射解析出来）。
+/// All fields needed for one provider call (already resolved from the
+/// provider JSON / env mapping).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Wire {
     /// `anthropic` | `openai` | `openai-responses`
@@ -311,8 +329,10 @@ fn non_empty(value: Option<&str>) -> Option<String> {
         .map(str::to_string)
 }
 
-/// 从渠道配置解析调用参数。`model` 是当前会话的模型（优先），渠道里配置的
-/// 模型兜底；两者都拿不到就无法调用，报错误原因给界面。
+/// Resolve call parameters from the provider config. `model` is the current
+/// session's model (preferred), with the provider's configured model as
+/// fallback; if neither is available the call cannot be made and the reason
+/// is reported to the UI.
 pub fn resolve_wire(
     engine: &str,
     provider: &Value,
@@ -324,8 +344,8 @@ pub fn resolve_wire(
     let from_json = |key: &str| non_empty(provider.get(key).and_then(Value::as_str));
     let pick = |keys: &[&str]| keys.iter().find_map(|key| from_env(key).or_else(|| from_json(key)));
 
-    // codex 的渠道把 wire_api 写进 configToml；responses 走 /responses，
-    // 其余（relay 预设默认）走 chat/completions。
+    // codex providers put wire_api in configToml; responses uses /responses,
+    // everything else (the relay preset default) uses chat/completions.
     let responses = engine == "codex"
         && provider
             .get("configToml")
@@ -356,10 +376,11 @@ pub fn resolve_wire(
         "apiKey",
     ])
     .ok_or_else(|| "channel has no API key".to_string())?;
-    // Claude 渠道的会话模型常是别名（opus/sonnet/…），直接拿它发 HTTP 会被
-    // 渠道当成未知模型；复用 spawn 的解析（槽位映射 + `[1m]` 去掉——那是 CLI
-    // 的 beta 约定，不是模型 id）。
-    // "default" 是界面上的「渠道默认」，不是模型 id。
+    // The session model of a Claude provider is often an alias
+    // (opus/sonnet/...); sending it over HTTP as-is makes the provider treat it
+    // as an unknown model, so reuse the spawn resolution (slot mapping + strip
+    // `[1m]` - that is a CLI beta convention, not a model id).
+    // "default" is the UI's "provider default", not a model id.
     let session_model = non_empty(session_model).filter(|model| model != "default");
     let model = if engine == "claude" {
         crate::engine::resolve_claude_channel_model(
@@ -386,9 +407,10 @@ pub fn resolve_wire(
     })
 }
 
-/// POST 的候选 URL：渠道的 base 可能是 origin、带 `/v1`，或厂商自定义前缀。
-/// base 已经带版本段时不再拼 `/v1`（`…/v1/v1/chat/completions` 只会浪费一次
-/// 请求）；没带版本段的两种拼法都试。
+/// Candidate POST URLs: the provider base may be an origin, include `/v1`, or
+/// use a vendor-specific prefix. When the base already has a version segment,
+/// `/v1` is not appended (`.../v1/v1/chat/completions` would only waste a
+/// request); without one, both forms are tried.
 fn request_urls(wire: &Wire) -> Vec<String> {
     let base = wire.base_url.trim().trim_end_matches('/').to_string();
     let versioned = base
@@ -413,7 +435,8 @@ fn request_urls(wire: &Wire) -> Vec<String> {
     if versioned {
         push_unique(&mut urls, format!("{base}{suffix}"));
     } else if wire.kind == "anthropic" {
-        // Anthropic 路由惯例是 /v1/messages；没带版本段的 base 先试它。
+        // The Anthropic routing convention is /v1/messages; try it first for
+        // a base without a version segment.
         push_unique(&mut urls, format!("{base}/v1{suffix}"));
         push_unique(&mut urls, format!("{base}{suffix}"));
     } else {
@@ -446,9 +469,10 @@ fn request_body(wire: &Wire, prompt: &str) -> Value {
     }
 }
 
-/// 从响应体里取出模型的文本回复。Anthropic 是 `content[].text`，OpenAI chat
-/// 是 `choices[0].message.content`（个别渠道给数组），Responses 是
-/// `output[].content[].text`。
+/// Extract the model's text reply from the response body. Anthropic uses
+/// `content[].text`, OpenAI chat uses `choices[0].message.content` (some
+/// providers return an array), Responses uses
+/// `output[].content[].text`.
 fn reply_text(wire: &Wire, body: &Value) -> Option<String> {
     match wire.kind {
         "anthropic" => {
@@ -492,7 +516,8 @@ fn reply_text(wire: &Wire, body: &Value) -> Option<String> {
     }
 }
 
-/// 出错时截取渠道返回的正文首段，让界面能说清为什么失败（401、模型不存在…）。
+/// On error, take the start of the body returned by the provider so the UI
+/// can explain why it failed (401, model not found...).
 fn error_excerpt(status: u16, body: &str) -> String {
     let excerpt: String = body.trim().chars().take(300).collect();
     if excerpt.is_empty() {
@@ -544,9 +569,10 @@ async fn call_channel(wire: &Wire, prompt: &str) -> Result<String, String> {
     Err(last_error.unwrap_or_else(|| "no candidate endpoint succeeded".to_string()))
 }
 
-/// 跑一次复盘。`engine`/`provider_id` 决定用哪个渠道，`model` 是当前会话的
-/// 模型（None 时用渠道默认）。整个过程不阻塞对话：调用方 await 这个 future
-/// 即可（Tauri 命令在自己的异步任务里等它）。
+/// Run one review. `engine`/`provider_id` pick the provider, `model` is the
+/// current session's model (provider default when None). The whole process
+/// does not block the conversation: the caller just awaits this future (the
+/// Tauri command waits on it in its own async task).
 pub async fn review(
     db: &Db,
     bot_id: &str,
@@ -570,7 +596,7 @@ pub async fn review(
         Ok(wire) => wire,
         Err(error) => return ReviewOutcome::skipped(&format!("channel_incomplete: {error}")),
     };
-    // 提示词先拼账本快照，再交给渠道。
+    // Build the prompt from the ledger snapshot first, then hand it to the provider.
     let (memory, user) = match (ledger(db, Target::Memory, bot_id), ledger(db, Target::User, "")) {
         (Ok(memory), Ok(user)) => (memory, user),
         (Err(error), _) | (_, Err(error)) => return ReviewOutcome::failed(error.message),
@@ -586,8 +612,9 @@ pub async fn review(
         Ok(reply) => reply,
         Err(error) => return ReviewOutcome::failed(error),
     };
-    // 模型调用期间用户可能关掉了复盘或删了这个 Bot：写回之前先复查一遍，
-    // 不给已经删除的 Bot 留下没人能看到的条目。
+    // The user may have turned review off or deleted this Bot during the
+    // model call: re-check before writing back, so a deleted Bot is not left
+    // with entries nobody can see.
     if !crate::bots::memory_review_enabled(bot_id) {
         return ReviewOutcome::skipped("disabled");
     }

@@ -65,7 +65,7 @@ pub enum EngineEvent {
     AttemptEnd { error: Option<String> },
     /// The CLI is backing off before re-issuing a request (claude
     /// `system/api_retry`, omp `auto_retry_start`). Distinct from `Warn`
-    /// because the UI shows it as live progress ("重试中 2/5") in the run
+    /// because the UI shows it as live progress ("retrying 2/5") in the run
     /// status line rather than as an error banner; cleared by the next
     /// content event or by the turn settling.
     Retry {
@@ -99,22 +99,25 @@ pub enum EngineEvent {
     /// A parked question no longer needs an answer (the CLI cancelled it or
     /// the run settled): the UI resolves the card without a choice.
     QuestionSettled { request_id: String },
-    /// 计划草稿的流式预览:正文不完整,任何批准路径都必须拒绝。
-    /// `replace` = 引擎给的是全量快照(如 ACP plan.entries),否则追加。
+    /// Streaming preview of a plan draft: the body is incomplete, and every approval
+    /// path must refuse it. `replace` = the engine sent a full snapshot (e.g. ACP
+    /// plan.entries), otherwise append.
     PlanDraft {
         plan_id: String,
         text: String,
         replace: bool,
     },
-    /// 完整计划到达并等待人工审批。`record` 是审批事实(落盘 + 下发);
-    /// `context` 是不透明的原生回复上下文,只停在后端注册表,永不下发
-    /// 前端(前端不能提交任意原生 RPC 方法、路径或审批 token)。
+    /// A complete plan arrived and awaits human approval. `record` is the approval
+    /// fact (persisted + emitted); `context` is the opaque native reply context, kept
+    /// only in the backend registry and never sent to the frontend (the frontend
+    /// cannot submit arbitrary native RPC methods, paths or approval tokens).
     PlanReviewReady {
         record: Box<PlanReview>,
         context: Value,
     },
-    /// 一个计划版本不再可审批(被取代/过期/取消/已决策):卡片按 status
-    /// 落定。与 QuestionSettled 同级,不复用——approve 不是问答字符串选项。
+    /// A plan version is no longer approvable (superseded/expired/cancelled/decided):
+    /// the card settles by status. Peer of QuestionSettled, not reused - approve is
+    /// not a Q&A string option.
     PlanReviewSettled {
         plan_id: String,
         revision: i64,
@@ -128,10 +131,11 @@ pub enum EngineEvent {
         active: bool,
         reason: Option<String>,
     },
-    /// pi rpc 模式的完全落定信号(omp 用 isTerminal agent_end;pi 的
-    /// agent_end 没有 isTerminal,结果在 print 模式里本来到 EOF 才定论,而
-    /// rpc 长驻进程没有 EOF)。语义等价 EOF 收尾:有未恢复的尝试错误按
-    /// Error 落定,否则 Done —— 由 dispatch 侧读 TurnState 决定。
+    /// Full-settle signal for pi rpc mode (omp uses agent_end with isTerminal; pi's
+    /// agent_end has no isTerminal - in print mode the result is only final at EOF,
+    /// but a long-lived rpc process has no EOF). Semantically equivalent to the EOF
+    /// wrap-up: an unrecovered attempt error
+    /// settles as Error, otherwise Done - decided on the dispatch side from TurnState.
     AgentSettled,
     /// A control-protocol permission request for a specific tool invocation.
     ControlPermission {

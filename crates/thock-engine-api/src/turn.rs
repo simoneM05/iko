@@ -232,8 +232,9 @@ pub struct TurnCore {
     pub registry: Arc<ProcessRegistry>,
     pub engine_id: String,
     pub run_id: String,
-    /// 审批事实源:计划事件到达即落盘(宿主的 engine/plan_review.rs,见
-    /// [`PlanStore`])。驱动内部与测试构造点没有存储时为 None——那些路径不产生计划事件。
+    /// Approval source of truth: plan events are persisted on arrival (the host's
+    /// engine/plan_review.rs, see [`PlanStore`]). None where driver internals and
+    /// test construction sites have no store - those paths produce no plan events.
     pub plans: Option<Arc<dyn PlanStore>>,
     /// Launch settings of a chat run eligible for background-follow-up
     /// parking (`Some` only for chat-sink claude runs). `None` — plugin
@@ -241,11 +242,13 @@ pub struct TurnCore {
     /// stdin closes at `done` and the process exits instead of idling.
     pub followup: Option<FollowupPrefs>,
 }
-/// 停住的计划审批随运行消亡:原生请求不再有效,记录过期并推送
-/// PlanReviewSettled,历史 UI 不得假装还能批准(PRD §8 防线 3)。
-/// host-transport 驱动(dsh/grok/qoder/codex/omp-acp)在自己的 settle 段
-/// 对每个注册键调用一次,语义与 run_reader 的收尾一致。无 db 句柄的
-/// 路径不产生计划事件,plans 必然为空。
+/// A parked plan approval dies with the run: the native request is no longer
+/// valid, the record expires and PlanReviewSettled is pushed, and the history UI
+/// must not pretend it can still be approved (PRD §8 defense line 3).
+/// host-transport drivers (dsh/grok/qoder/codex/omp-acp) call it once per
+/// registered key in their own settle step, with the same semantics as
+/// run_reader's wrap-up. Paths without a db handle
+/// produce no plan events, so plans is necessarily empty.
 pub fn expire_parked_plans(core: &TurnCore, state: &mut TurnState, key: &str) {
     let Some(store) = &core.plans else {
         return;
@@ -688,7 +691,8 @@ impl TurnCore {
                 text,
                 replace,
             } => {
-                // 草稿只是预览:不落盘为可审批版本,UI 不得据此激活批准。
+                // A draft is only a preview: it is not persisted as an approvable version and
+                // the UI must not enable approval from it.
                 state.push(
                     &self.sink,
                     &self.run_id,
@@ -703,15 +707,17 @@ impl TurnCore {
             }
             EngineEvent::PlanReviewReady { record, context } => {
                 state.gen_end();
-                // 完整正文 + 等待点确认后才落盘/下发 awaiting_review;原生
-                // 回复上下文只停在后端注册表,事件载荷永不含它。
+                // Only the complete body + wait point gets persisted/emitted as
+                // awaiting_review; the native reply context stays only in the backend
+                // registry and is never part of the event payload.
                 let mut record = *record;
                 if let Some(store) = &self.plans {
                     match store.record_review(&record) {
                         Ok(revision) => record.revision = revision,
                         Err(error) => {
-                            // 审批事实源写不进去就不能假装可审批:按错误
-                            // 落定,原生上下文不停车,等待点随运行结束消亡。
+                            // If the approval source of truth cannot be written, we must not pretend
+                            // it is approvable: settle as an error, don't park the native context,
+                            // and the wait point dies with the run.
                             self.dispatch_event(
                                 state,
                                 EngineEvent::Error(format!(
@@ -722,13 +728,16 @@ impl TurnCore {
                         }
                     }
                 }
-                // next_turn(Codex)没有活的原生请求:计划轮次已正常结束,
-                // 批准=另起一次执行 turn;审批元数据在记录本体(session_id=
-                // 线程、native_plan_id=item、content_hash),不停车——否则
-                // 运行一结束就被 expire,用户永远批不了。native_request 才
-                // 停车,形状与 respond_plan_review 的读取约定一致:
-                // {revision, route, frames, ...} 顶层平铺——context 是适配器
-                // 产出的对象,revision 由后端注入,适配器不得占用该键。
+                // next_turn (Codex) has no live native request: the plan turn ended normally,
+                // and approval = start a new execution turn; the approval metadata lives in
+                // the record itself (session_id =
+                // thread, native_plan_id = item, content_hash), no parking - otherwise
+                // it would be expired as soon as the run ends and the user could never
+                // approve it. Only native_request
+                // parks, with a shape matching respond_plan_review's read convention:
+                // {revision, route, frames, ...} flat at the top level - context is the
+                // object produced by the adapter, revision is injected by the backend, and
+                // adapters must not use that key.
                 if record.review_kind == plan_review::PlanReviewKind::NativeRequest {
                 if let Some(entry) = self.registry.get(&self.run_id) {
                     if let Ok(mut plans) = entry.plans.lock() {
@@ -775,9 +784,11 @@ impl TurnCore {
                 );
             }
             EngineEvent::AgentSettled => {
-                // 等价一次性模式的 EOF 收尾(见下方 finalize):未恢复的尝试
-                // 错误按 Error 落定,否则正常 Done。Done 分支会关掉 stdin,
-                // rpc 进程随之 drain 退出,EOF 收尾看到 saw_done 自然空转。
+                // Equivalent to one-shot mode's EOF wrap-up (see finalize below): an
+                // unrecovered attempt error settles as Error, otherwise Done. The Done branch
+                // closes stdin,
+                // the rpc process then drains and exits, and the EOF wrap-up sees saw_done
+                // and does nothing.
                 let event = match state.attempt_error.take() {
                     Some(error) => EngineEvent::Error(error),
                     None => EngineEvent::Done {

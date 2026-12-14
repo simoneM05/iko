@@ -1,6 +1,7 @@
-//! 复盘的解析与执行回归：模型回复的 JSON 容错、渠道字段解析、逐条执行时
-//! 单条失败不中断其余条目。真实 HTTP 不在这里打——请求形状由 URL/正文构造
-//! 的纯函数覆盖。
+//! Regressions for review parsing and execution: tolerant JSON parsing of model
+//! replies, provider field resolution, a single failing op not stopping the rest.
+//! No real HTTP here - request shape is covered by the pure functions that build
+//! the URL/body.
 
 use super::*;
 use crate::memory::store;
@@ -67,7 +68,7 @@ fn parse_ops_tolerates_fences_and_prose_around_the_json() {
     let reply = "好的，整理结果如下：\n```json\n{\"memory_ops\":[{\"action\":\"add\",\"target\":\"memory\",\"content\":\"macOS 上要用 pnpm\"}]}\n```\n以上。";
     let parsed = parse_ops(reply).unwrap();
     assert_eq!(parsed.ops.len(), 1);
-    // 没有值得记的内容：空数组不是错误。
+    // Nothing worth remembering: an empty array is not an error.
     let empty = parse_ops("{\"memory_ops\":[]}").unwrap();
     assert!(empty.ops.is_empty());
     let missing = parse_ops("{}").unwrap();
@@ -120,7 +121,7 @@ fn clip_transcript_keeps_the_most_recent_tail() {
     let long: String = std::iter::repeat('长').take(MAX_TRANSCRIPT_CHARS + 100).collect();
     let clipped = clip_transcript(&long);
     assert!(clipped.starts_with("…(earlier messages omitted)"));
-    // 截断按字符（不是字节）：中文结尾不会被劈成半个。
+    // Truncation is by char (not byte): a Chinese ending is never split in half.
     assert_eq!(clipped.chars().count(), MAX_TRANSCRIPT_CHARS + 28);
 }
 
@@ -138,14 +139,15 @@ fn resolve_wire_uses_the_channel_fields_per_engine() {
     assert_eq!(wire.kind, "anthropic");
     assert_eq!(wire.base_url, "https://relay.example/anthropic");
     assert_eq!(wire.api_key, "sk-claude");
-    // 具体模型名原样用。
+    // A concrete model name is used as-is.
     assert_eq!(wire.model, "claude-opus");
-    // 会话里的槽位别名要走 spawn 同一套映射（不然渠道认不出来）。
+    // Slot aliases from the session go through the same mapping as spawn
+    // (otherwise the provider won't recognize them).
     assert_eq!(
         resolve_wire("claude", &claude, Some("opus")).unwrap().model,
         "claude-opus-4-relay"
     );
-    // CLI 的 1m beta 后缀不是模型 id，发 HTTP 前去掉。
+    // The CLI's 1m beta suffix is not a model id; strip it before HTTP.
     assert_eq!(
         resolve_wire("claude", &claude, Some("claude-opus[1m]"))
             .unwrap()
@@ -306,7 +308,8 @@ fn apply_ops_runs_every_valid_action_and_counts_the_failures() {
             old_text: "并不存在的条目".into(),
         },
     ];
-    // 测试环境读不到 bot.json，写入闸按「不审批」处理，直接落盘。
+    // The test env cannot read bot.json, so the write gate treats it as "no
+    // approval" and persists directly.
     let (applied, staged, failed, first_error) =
         apply_ops(&db, "bot-review-test", &ops).unwrap();
     assert_eq!((applied, staged, failed), (2, 0, 1));
@@ -316,7 +319,8 @@ fn apply_ops_runs_every_valid_action_and_counts_the_failures() {
         .into_iter()
         .map(|entry| entry.content)
         .collect();
-    // 同一次复盘的两条可能落在同一毫秒里，排序只用来抹掉存储层的靠 id 兜底。
+    // Two ops from the same review may land in the same millisecond; sorting only
+    // removes the storage layer's id-based tiebreak.
     contents.sort();
     assert_eq!(contents, vec!["项目用 pnpm", "项目跑在 macOS"]);
 }

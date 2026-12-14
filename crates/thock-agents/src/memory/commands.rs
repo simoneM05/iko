@@ -1,6 +1,7 @@
-//! Tauri 命令入口（设置 → 智能体 → 记忆页签）。与 MCP 工具共用 mod.rs 里的
-//! 同一套 `add` / `update` / `remove` / `clear`：命令层不加规则，只把 IPC 参数
-//! 翻译成类型（target 字符串）并透传结构化错误。
+//! Tauri command entry points (Settings -> Agents -> Memory tab). They share
+//! the same `add` / `update` / `remove` / `clear` in mod.rs with the MCP tool:
+//! the command layer adds no rules, it only turns IPC arguments into types
+//! (the target string) and passes structured errors through.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -32,8 +33,9 @@ pub async fn memory_list(
     spawn_memory(move || view(&db, bot_id.as_deref())).await
 }
 
-/// 面板手动新增。`source` 固定为 `user`：区分「人写的」和「模型写的」，
-/// 面板上可以标注来源，复盘与工具写入走 `agent`。
+/// Manual add from the panel. `source` is always `user`: it separates
+/// "written by a human" from "written by the model" so the panel can label the
+/// origin; review and tool writes use `agent`.
 #[tauri::command]
 pub async fn memory_add(
     db: State<'_, Arc<Db>>,
@@ -80,9 +82,11 @@ pub async fn memory_clear(
     .await
 }
 
-/// 批准一条待审批写入并落盘。失败（超限 / 暂存后原文已变 / 扫描）时条目
-/// 保留在队列里，错误就地交给面板展示——批准是用户看过内容后的明确动作，
-/// 不能悄悄丢掉。
+/// Approve a pending write and persist it. On failure (over the limit /
+/// original text changed since staging / scan) the entry stays in the queue
+/// and the error is shown in place by the panel - approval is an explicit
+/// action taken after the user has read the content, so it must not be
+/// silently dropped.
 #[tauri::command]
 pub async fn memory_pending_approve(
     db: State<'_, Arc<Db>>,
@@ -92,7 +96,7 @@ pub async fn memory_pending_approve(
     spawn_memory(move || pending::approve(&db, &id)).await
 }
 
-/// 驳回一条待审批写入；内容不再落盘。
+/// Reject a pending write; its content is never persisted.
 #[tauri::command]
 pub async fn memory_pending_reject(
     db: State<'_, Arc<Db>>,
@@ -102,9 +106,11 @@ pub async fn memory_pending_reject(
     spawn_memory(move || pending::reject(&db, &id)).await
 }
 
-/// 后台复盘：会话结束（或每 N 轮）时用渠道跑一次模型调用，整理本轮对话。
-/// 复盘失败的细节都收在 `ReviewOutcome` 里返回（不是命令错误）：界面据此
-/// 说明「跳过 / 失败」的原因，Err 只留给真正的系统级错误。
+/// Background review: at session end (or every N turns) run one model call
+/// through the provider to distill this conversation. Review failure details
+/// are returned inside `ReviewOutcome` (not as a command error) so the UI can
+/// explain why it was "skipped / failed"; Err is reserved for real
+/// system-level errors.
 #[tauri::command]
 pub async fn memory_review(
     db: State<'_, Arc<Db>>,

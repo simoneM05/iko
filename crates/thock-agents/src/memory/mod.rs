@@ -1,17 +1,24 @@
-//! 持久记忆（计划 §8）：两个账本、写入前的一道闸、下一次会话注入。
+//! Persistent memory (plan §8): two ledgers, one gate before every write,
+//! injection into the next session.
 //!
-//! - 账本一：每个 Bot 一份 MEMORY（`target='memory'`），上限取该 Bot 的
-//!   `memoryCharLimit`（默认 2,200 字）。
-//! - 账本二：全局共用一份 USER（`target='user'`），上限 1,375 字。所有 Bot
-//!   面对同一个用户，不应该让用户对每个 Bot 重复介绍自己。
+//! - Ledger one: one MEMORY per Bot (`target='memory'`), capped at that Bot's
+//!   `memoryCharLimit` (default 2,200 chars).
+//! - Ledger two: a single global USER (`target='user'`), capped at 1,375 chars.
+//!   Every Bot faces the same user, who should not have to introduce
+//!   themselves again to each Bot.
 //!
-//! 写入只有三条路径——记忆面板的手动增改、`memory` MCP 工具（CLI 引擎里的
-//! 模型调用）、以及将来的后台复盘——全部走这里同一套 `add`/`replace`/
-//! `remove`：先过安全扫描，再查容量，重复条目直接返回成功。超限时**拒绝**
-//! 并附上当前用量，由调用方合并后重试，绝不截断或静默丢弃（计划 §8.2）。
+//! Writes have only three paths - manual edits in the memory panel, the
+//! `memory` MCP tool (model calls inside CLI engines), and the background
+//! review - and all of them go through the same `add`/`replace`/`remove`
+//! here: security scan first, then the capacity check; a duplicate entry
+//! simply returns success. Over the limit the write is **rejected** with the
+//! current usage attached, so the caller can merge and retry; nothing is ever
+//! truncated or silently dropped (plan §8.2).
 //!
-//! 存储是独立的 `memory_entries` 表而不是 Bot 目录里的文件：USER 是全局的、
-//! MCP 子进程要在主进程之外读写、将来按来源会话回溯，这些都是表比文件自然。
+//! Storage is a dedicated `memory_entries` table rather than files in the Bot
+//! directory: USER is global, the MCP subprocess reads and writes outside the
+//! main process, and tracing back to the source session later is all more
+//! natural with a table than with files.
 
 pub mod commands;
 pub mod mcp;
@@ -26,14 +33,14 @@ use serde::Serialize;
 
 use crate::db::Db;
 
-/// 全局用户画像的字数上限（计划 §8.1）。
+/// Character cap for the global user profile (plan §8.1).
 pub const USER_LIMIT: usize = 1375;
-/// Bot 自己的笔记没有配置时的默认上限。
+/// Default cap for a Bot's own notes when none is configured.
 pub const DEFAULT_MEMORY_LIMIT: usize = 2200;
-/// USER 账本不属于任何 Bot；数据库里以空 bot_id 表示。
+/// The USER ledger belongs to no Bot; the database represents it with an empty bot_id.
 pub const GLOBAL_BOT_ID: &str = "";
 
-/// 一条记忆属于哪个账本。
+/// Which ledger a memory entry belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Memory,
@@ -60,17 +67,18 @@ impl Target {
     }
 }
 
-/// 写入被退回时的结构化原因。前端按 `code` 本地化，`message` 说明具体细节
-/// （也原样交给模型，让它改写后重试）。
+/// Structured reason for a rejected write. The frontend localizes by `code`;
+/// `message` carries the specifics (also passed verbatim to the model so it
+/// can rewrite and retry).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryError {
     pub code: &'static str,
     pub message: String,
-    /// 安全扫描命中时，`injection` | `secret` | `invisible`。
+    /// On a security-scan hit: `injection` | `secret` | `invisible`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// 超限时带上账本当前用量与上限。
+    /// Over the limit: the ledger's current usage and its cap.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -100,7 +108,7 @@ impl MemoryError {
     }
 }
 
-/// 落盘后的一条记忆。
+/// A memory entry as persisted.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryEntry {
@@ -108,20 +116,21 @@ pub struct MemoryEntry {
     pub target: String,
     pub bot_id: String,
     pub content: String,
-    /// `user`（手动写入）| `agent`（memory 工具写入）。
+    /// `user` (written manually) | `agent` (written by the memory tool).
     pub source: String,
     pub created_at: i64,
     pub updated_at: i64,
 }
 
-/// 一个账本的当前状态：条目 + 注入时会用掉多少字。
+/// Current state of one ledger: entries + how many chars injection will use.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryLedger {
     pub target: String,
     pub bot_id: String,
     pub entries: Vec<MemoryEntry>,
-    /// 把条目渲染成 `- 内容` 行之后的字符数：注入提示词时实际占用的额度。
+    /// Char count after rendering entries as `- content` lines: the budget
+    /// actually used when injected into the prompt.
     pub used: usize,
     pub limit: usize,
 }
@@ -129,15 +138,16 @@ pub struct MemoryLedger {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryView {
-    /// 当前 Bot 的 MEMORY；没有选中 Bot 时为 None。
+    /// The current Bot's MEMORY; None when no Bot is selected.
     pub memory: Option<MemoryLedger>,
     pub user: MemoryLedger,
-    /// 等待用户批准的写入（这个 Bot 的 MEMORY + 全局 USER）。
+    /// Writes awaiting user approval (this Bot's MEMORY + the global USER).
     pub pending: Vec<pending::PendingWrite>,
 }
 
-/// 删除一个 Bot 时清掉它的 MEMORY 与待审批写入（USER 是全局的，不动）。
-/// 两条存储各删各的，这里合成一个入口，调用方不会漏掉队列。
+/// When a Bot is deleted, clear its MEMORY and pending writes (USER is
+/// global and left alone). The two stores are deleted separately; this single
+/// entry point makes sure callers never forget the queue.
 pub fn forget_bot(db: &Db, bot_id: &str) -> Result<usize, MemoryError> {
     let entries = store::forget_bot(db, bot_id)?;
     pending::forget_bot(db, bot_id)?;

@@ -1,11 +1,16 @@
-//! 待审批写入（「写入需要审批」开关）：模型工具与后台复盘的写入先转成待审批，
-//! 用户在记忆面板里批准才真正落盘。面板手动写入永远直接落盘——审批的对象是
-//! 模型，不是用户自己。
+//! Pending writes (the "require approval for writes" switch): writes from the
+//! model tool and the background review are first turned into pending writes
+//! and only persisted once the user approves them in the memory panel. Manual
+//! panel writes always persist directly - approval is about the model, not
+//! the user themselves.
 //!
-//! 暂存时就把确定性的错误挡掉（空内容 / 安全扫描 / old_text 匹配不到或匹配
-//! 多条），模型在当轮就能拿到原因改写；只有「审批时条目已变」和「审批时超限」
-//! 留到批准那一刻判断，因为这两件事在暂存之后仍可能发生。批准走的是 store 里
-//! 同一套 add/update/remove_by_id，所以容量闸与扫描在落盘前会再过一遍。
+//! Deterministic errors are caught at staging time (empty content / security
+//! scan / old_text matching nothing or several entries), so the model gets the
+//! reason in the same turn and can rewrite; only "entry changed by approval
+//! time" and "over the limit at approval time" are checked when approving,
+//! because both can still happen after staging. Approval uses the same
+//! add/update/remove_by_id in store, so the capacity gate and the scan run
+//! again before persisting.
 
 use rusqlite::OptionalExtension;
 use serde::Serialize;
@@ -18,8 +23,9 @@ pub const OP_ADD: &str = "add";
 pub const OP_REPLACE: &str = "replace";
 pub const OP_REMOVE: &str = "remove";
 
-/// 一条等待用户批准的写入。`content`/`old_text` 的必填组合与记忆工具一致：
-/// add 要 content，replace 两个都要，remove 只要 old_text。
+/// A write awaiting user approval. The required `content`/`old_text`
+/// combinations match the memory tool: add needs content, replace needs both,
+/// remove needs only old_text.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingWrite {
@@ -32,23 +38,24 @@ pub struct PendingWrite {
     pub content: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub old_text: Option<String>,
-    /// 暂存时锁定的条目 id（replace/remove）。
+    /// Entry id pinned at staging time (replace/remove).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_entry_id: Option<String>,
-    /// 暂存时目标条目的原文；审批时原文已变就拒绝执行，不覆盖用户的编辑。
+    /// The target entry's text at staging time; if it changed by approval
+    /// time the write is refused, so the user's edit is not overwritten.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub target_snapshot: Option<String>,
-    /// `agent`（记忆工具）| `review`（后台复盘）。
+    /// `agent` (memory tool) | `review` (background review).
     pub origin: String,
     pub created_at: i64,
 }
 
-/// 一次写入的结果：直接落盘，或转成待审批。
+/// Result of one write: persisted directly, or turned into a pending write.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum WriteOutcome {
     Applied {
-        /// remove 成功时没有条目。
+        /// No entry when a remove succeeds.
         entry: Option<MemoryEntry>,
         created: bool,
     },
@@ -75,8 +82,8 @@ fn row_to_pending(row: &rusqlite::Row<'_>) -> rusqlite::Result<PendingWrite> {
 const SELECT_COLUMNS: &str =
     "id, op, target, bot_id, content, old_text, target_entry_id, target_snapshot, origin, created_at";
 
-/// 已有一条完全相同的待审批时返回它：模型重试同一次写入不该在队列里堆出
-/// 一串一模一样、要逐条批准的项目。
+/// Return an identical pending write if one exists: a model retrying the same
+/// write should not pile up a row of identical items to approve one by one.
 fn find_same(
     db: &Db,
     target: &str,
@@ -99,8 +106,9 @@ fn find_same(
     .map_err(|e| MemoryError::new("db", e.to_string()))
 }
 
-/// 把一次写入转成待审批。确定性问题（空 / 扫描 / 匹配不到）在这里就报错，
-/// 队列里不会出现一个批准时注定失败的条目。
+/// Turn a write into a pending write. Deterministic problems (empty / scan /
+/// no match) are reported here, so the queue never holds an item bound to
+/// fail on approval.
 pub fn stage(
     db: &Db,
     target: Target,
@@ -144,8 +152,9 @@ pub fn stage(
         }
     };
 
-    // replace / remove：在这一刻就锁定目标条目并记下原文。之后条目被改，
-    // 批准时会因快照不一致而拒绝（见 approve）。
+    // replace / remove: pin the target entry and record its text right now.
+    // If the entry is changed later, approval is refused because the
+    // snapshot no longer matches (see approve).
     let (target_entry_id, target_snapshot) = match op {
         OP_ADD => (None, None),
         _ => {
@@ -200,8 +209,9 @@ pub fn stage(
     Ok(pending)
 }
 
-/// 面板看到的待审批列表：这个 Bot 的 MEMORY 写入 + 全局 USER 写入（USER 没有
-/// 主人，任何 Bot 的面板都能批准它）。`bot_id` 为空时只有 USER。
+/// Pending list shown in the panel: this Bot's MEMORY writes + global USER
+/// writes (USER has no owner, so any Bot's panel can approve it). With an
+/// empty `bot_id`, only USER.
 pub fn list(db: &Db, bot_id: Option<&str>) -> Result<Vec<PendingWrite>, MemoryError> {
     let conn = db.read();
     let rows = match bot_id.map(str::trim).filter(|id| !id.is_empty()) {
@@ -263,8 +273,9 @@ fn delete(db: &Db, id: &str) -> Result<(), MemoryError> {
     Ok(())
 }
 
-/// 批准时目标条目还在、且原文没被改过才执行。返回 `stale` 而不是覆盖：
-/// 暂存之后用户可能手动改过这条，模型的旧计划已经过期。
+/// Execute on approval only if the target entry still exists and its text is
+/// unchanged. Return `stale` instead of overwriting: the user may have edited
+/// the entry by hand after staging, making the model's old plan outdated.
 fn ensure_unchanged(db: &Db, pending: &PendingWrite) -> Result<(), MemoryError> {
     let Some(expected) = pending.target_snapshot.as_deref() else {
         return Ok(());
@@ -294,12 +305,14 @@ fn ensure_unchanged(db: &Db, pending: &PendingWrite) -> Result<(), MemoryError> 
     }
 }
 
-/// 执行一条待审批。成功才从队列删除；失败（超限 / 原文已变 / 扫描）保留条目，
-/// 面板就地展示原因，用户可以驳回或修改后重试。
+/// Execute a pending write. Only on success is it removed from the queue; on
+/// failure (over the limit / text changed / scan) the item stays, the panel
+/// shows the reason in place, and the user can reject it or edit and retry.
 pub fn approve(db: &Db, id: &str) -> Result<WriteOutcome, MemoryError> {
     let pending = find_by_id(db, id)?;
     let target = Target::parse(&pending.target)?;
-    // USER 的写入不属于任何 Bot，但开关是当初发起写入的那个 Bot 的。
+    // A USER write belongs to no Bot, but the switch belongs to the Bot that
+    // originally issued the write.
     let bot_id = (!pending.bot_id.is_empty()).then_some(pending.bot_id.as_str());
     let outcome = match pending.op.as_str() {
         OP_ADD => {
@@ -348,14 +361,15 @@ pub fn approve(db: &Db, id: &str) -> Result<WriteOutcome, MemoryError> {
     Ok(outcome)
 }
 
-/// 驳回一条待审批，返回被丢掉的内容（面板可以据此提示）。
+/// Reject a pending write, returning the discarded content (the panel can
+/// use it in its notice).
 pub fn reject(db: &Db, id: &str) -> Result<PendingWrite, MemoryError> {
     let pending = find_by_id(db, id)?;
     delete(db, id)?;
     Ok(pending)
 }
 
-/// 删除一个 Bot 时清掉它的待审批 MEMORY 写入（USER 是全局的，保留）。
+/// When a Bot is deleted, clear its pending MEMORY writes (USER is global and kept).
 pub fn forget_bot(db: &Db, bot_id: &str) -> Result<usize, MemoryError> {
     let conn = db.0.lock();
     conn.execute(
@@ -365,16 +379,18 @@ pub fn forget_bot(db: &Db, bot_id: &str) -> Result<usize, MemoryError> {
     .map_err(|e| MemoryError::new("db", e.to_string()))
 }
 
-/// 模型 / 复盘的一次写入动作（面板手动写入不走闸，没有这个枚举的入口）。
+/// One write action from the model / review (manual panel writes bypass the
+/// gate and never enter through this enum).
 pub enum WriteOp<'a> {
     Add { content: &'a str },
     Replace { old_text: &'a str, content: &'a str },
     Remove { old_text: &'a str },
 }
 
-/// 写入闸的统一实现：`approval` 由调用方从 Bot 配置读一次传进来（工具进程
-/// 每次发送都会重启，设置改了下一轮就生效；复盘一次运行内保持同一开关）。
-/// 面板手动写入（source=user）不经过这里。
+/// Single implementation of the write gate: `approval` is read once from the
+/// Bot config by the caller and passed in (the tool process restarts on every
+/// send, so a settings change applies next turn; a review run keeps the same
+/// switch throughout). Manual panel writes (source=user) do not go through here.
 pub fn gated(
     db: &Db,
     target: Target,

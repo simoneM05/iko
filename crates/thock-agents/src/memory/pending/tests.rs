@@ -1,5 +1,7 @@
-//! 待审批队列的行为回归：写入闸分流、暂存不落盘、批准落盘、驳回丢弃、
-//! 快照过期拒执行、容量闸在批准时复查、USER 队列跨 Bot 可见、删 Bot 清理。
+//! Behaviour regressions for the pending queue: write-gate routing, staging does
+//! not persist, approval persists, rejection discards, stale snapshot refuses to
+//! execute, capacity gate re-checked on approval, USER queue visible across Bots,
+//! Bot deletion cleanup.
 
 use super::*;
 use crate::memory::store;
@@ -76,7 +78,7 @@ fn approval_on_queues_instead_of_writing_and_approve_applies() {
     };
     assert_eq!(pending.op, "add");
     assert_eq!(pending.origin, "review");
-    // 暂存期间账本一个字都不能动。
+    // While staged, the ledger must not change by a single char.
     assert!(store::list(&db, Target::Memory, "bot-1").unwrap().is_empty());
     assert_eq!(list(&db, Some("bot-1")).unwrap().len(), 1);
 
@@ -189,11 +191,13 @@ fn replace_is_refused_when_the_target_changed_after_staging() {
     assert_eq!(pending.target_entry_id.as_deref(), Some(original.id.as_str()));
     assert_eq!(pending.target_snapshot.as_deref(), Some("项目用 pnpm"));
 
-    // 用户在批准之前手动改了这一条：模型的旧计划已经过期。
+    // The user edited this entry by hand before approving: the model's old plan
+    // is outdated.
     store::update(&db, &original.id, "项目用 pnpm 和 turbo").unwrap();
     let stale = approve(&db, &pending.id).unwrap_err();
     assert_eq!(stale.code, "stale");
-    // 条目保留在队列里，用户还能驳回，不会悄悄丢掉。
+    // The item stays in the queue; the user can still reject it, nothing is
+    // silently dropped.
     assert_eq!(list(&db, Some("bot-1")).unwrap().len(), 1);
     assert_eq!(
         store::list(&db, Target::Memory, "bot-1")
@@ -212,7 +216,7 @@ fn replace_is_refused_when_the_target_changed_after_staging() {
 #[test]
 fn capacity_is_rechecked_at_approval_time_and_the_queue_survives() {
     let (_scratch, db) = scratch_db();
-    // 先暂存一条，再把账本填到只剩一点空间。
+    // Stage one entry first, then fill the ledger until little space is left.
     let pending = stage(
         &db,
         Target::User,
@@ -223,7 +227,8 @@ fn capacity_is_rechecked_at_approval_time_and_the_queue_survives() {
         "agent",
     )
     .unwrap();
-    // USER 上限 1375：1370 + "- " 已经贴上限，再批准待审批的那条必然超。
+    // USER cap is 1375: 1370 + "- " is already at the cap, so approving the
+    // pending one is bound to exceed it.
     let filler = "占".repeat(1370);
     store::add(&db, Target::User, None, &filler, "user").unwrap();
 
@@ -231,7 +236,8 @@ fn capacity_is_rechecked_at_approval_time_and_the_queue_survives() {
     assert_eq!(error.code, "limit");
     assert_eq!(error.limit, Some(crate::memory::USER_LIMIT));
     assert!(error.used.unwrap_or_default() > crate::memory::USER_LIMIT);
-    // 超限不丢条目：队列还在，用户可以先清出空间再批准。
+    // Over the limit nothing is lost: the queue is still there, the user can free
+    // space first and then approve.
     assert_eq!(list(&db, Some("bot-1")).unwrap().len(), 1);
 }
 
@@ -249,7 +255,7 @@ fn user_pending_is_visible_from_every_bot_and_applies_globally() {
     )
     .unwrap();
     assert_eq!(pending.bot_id, "");
-    // 另一个 Bot 的面板也看得到（USER 没有主人）。
+    // Another Bot's panel can see it too (USER has no owner).
     assert_eq!(list(&db, Some("bot-2")).unwrap(), vec![pending.clone()]);
     assert_eq!(list(&db, None).unwrap(), vec![pending.clone()]);
     let outcome = approve(&db, &pending.id).unwrap();
@@ -280,7 +286,7 @@ fn list_scopes_memory_to_the_bot_but_never_hides_user_writes() {
         .filter_map(|pending| pending.content.as_deref())
         .collect();
     assert_eq!(contents, vec!["一号的笔记", "全局画像"]);
-    // 没有选中 Bot（bot_id 为空）时只剩全局队列。
+    // With no Bot selected (empty bot_id) only the global queue remains.
     let global = list(&db, None).unwrap();
     assert_eq!(global.len(), 1);
     assert_eq!(global[0].content.as_deref(), Some("全局画像"));

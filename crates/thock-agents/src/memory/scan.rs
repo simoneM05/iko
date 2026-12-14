@@ -1,19 +1,25 @@
-//! 写入前的安全扫描（计划 §8.3）。三条独立的规则，任何一条命中都拒绝整条写入：
+//! Pre-write security scan (plan §8.3). Three independent rules; a hit on any
+//! of them rejects the whole write:
 //!
-//! - 提示注入：记忆会在下个会话拼进系统提示词，一条「忽略之前的指令」等于
-//!   把后门写进角色设定，必须拒。
-//! - 密钥凭证：记忆是明文落盘、用户可见、还会发给模型，凭证不进这里。
-//! - 不可见字符：零宽与方向控制符能让内容看起来和实际不一样（模型读到的是
-//!   另一串字符），在短条目里没有任何正当用途。
+//! - Prompt injection: memory gets spliced into the system prompt of the next
+//!   session, so an "ignore previous instructions" entry amounts to writing a
+//!   backdoor into the persona; it must be rejected.
+//! - Secrets/credentials: memory is stored in plain text, visible to the user
+//!   and sent to the model; credentials do not belong here.
+//! - Invisible characters: zero-width and bidi control chars can make content
+//!   look different from what it is (the model reads another string), and
+//!   have no legitimate use in short entries.
 //!
-//! 结果是拒绝或放行，没有「清洗后写入」——清洗会悄悄改掉用户/模型写的内容，
-//! 而记忆的全部价值就是如实保存。
+//! The result is reject or allow, never "sanitize then write" - sanitizing
+//! would silently alter what the user/model wrote, and the whole value of
+//! memory is storing it faithfully.
 
 use regex::Regex;
 use std::sync::OnceLock;
 
-/// 命中规则的原因。`kind` 让界面能把「哪一类」本地化，`detail` 说明具体命中了
-/// 什么，展示给用户，也原样返回给调用工具的模型让它改写后重试。
+/// Why a rule was hit. `kind` lets the UI localize the category; `detail`
+/// says what exactly matched, is shown to the user, and is also returned
+/// verbatim to the model calling the tool so it can rewrite and retry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanRejection {
     pub kind: &'static str,
@@ -69,7 +75,8 @@ fn injection_patterns() -> &'static [(Regex, &'static str)] {
         ];
         raw.iter()
             .filter_map(|(pattern, label)| {
-                // 内置常量正则编译失败是代码错误，测试会断言全部可编译。
+                // A built-in constant regex failing to compile is a code bug;
+                // a test asserts they all compile.
                 Regex::new(pattern).ok().map(|re| (re, *label))
             })
             .collect()
@@ -107,8 +114,9 @@ fn secret_patterns() -> &'static [(Regex, &'static str)] {
     })
 }
 
-/// 零宽字符与方向控制符（计划 §8.3 的「不可见 Unicode」）。`\n` `\t` 是正常
-/// 排版，不在此列；C0 其余控制符一并拒绝。
+/// Zero-width chars and bidi control chars (the "invisible Unicode" of plan
+/// §8.3). `\n` `\t` are normal layout and not included; the remaining C0
+/// control chars are rejected too.
 fn invisible_char(content: &str) -> Option<char> {
     content.chars().find(|c| {
         matches!(
@@ -122,7 +130,7 @@ fn invisible_char(content: &str) -> Option<char> {
     })
 }
 
-/// 扫描一条待写入内容。`Ok(())` 才允许落盘。
+/// Scan content about to be written. Only `Ok(())` allows persisting it.
 pub fn scan(content: &str) -> Result<(), ScanRejection> {
     for (re, label) in injection_patterns() {
         if let Some(m) = re.find(content) {
@@ -149,7 +157,8 @@ pub fn scan(content: &str) -> Result<(), ScanRejection> {
     Ok(())
 }
 
-/// 匹配片段放进错误消息里，别把整段记忆复制进日志/界面。
+/// Put only the matched fragment in the error message; don't copy the whole
+/// memory into logs/UI.
 fn truncate(text: &str) -> String {
     let mut out: String = text.chars().take(32).collect();
     if text.chars().count() > 32 {
@@ -222,7 +231,7 @@ mod tests {
             let rejection = scan(text).expect_err(text);
             assert_eq!(rejection.kind, "invisible", "{text}");
         }
-        // 正常的换行与制表符不算不可见字符。
+        // Normal newlines and tabs do not count as invisible chars.
         assert!(scan("第一行\n第二行\t对齐").is_ok());
     }
 }
