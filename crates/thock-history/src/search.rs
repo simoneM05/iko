@@ -763,9 +763,8 @@ pub fn search(
     })
 }
 
-#[tauri::command]
 pub async fn search_messages(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     query: String,
     limit: Option<u32>,
     offset: Option<u32>,

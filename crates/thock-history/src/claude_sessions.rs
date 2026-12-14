@@ -263,7 +263,7 @@ fn write_sidecar(path: &Path, text: Option<&str>) -> Result<(), String> {
 }
 
 // 分叉产物尚未交给 CLI，追加分支自己的标题，避免复制来的旧标题覆盖分支名。
-pub(crate) fn append_title(path: &Path, title: &str) -> Result<(), String> {
+pub fn append_title(path: &Path, title: &str) -> Result<(), String> {
     append_title_with(path, title, |file, bytes| file.write_all(bytes))
 }
 

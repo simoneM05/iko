@@ -95,7 +95,7 @@ pub fn scan_summary_file(
 /// 只读第一帧），而真实转录本的第 1 帧通常只有 header 一行（实测：7.4 MB / 3 887
 /// 帧 / 首帧 216 B）。分叉也要按行读这个文件（`engine::fork_dsh`），所以按 crate
 /// 可见性暴露出去——两处各包一层 zstd 解码必然漂移。
-pub(crate) fn open_line_reader(engine: &str, path: &Path) -> Result<Box<dyn BufRead>, String> {
+pub fn open_line_reader(engine: &str, path: &Path) -> Result<Box<dyn BufRead>, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
     if engine == "dsh" {
         let decoder = zstd::stream::read::Decoder::new(std::io::BufReader::new(file))
@@ -321,7 +321,7 @@ fn walk_lines(
 /// 数原始行），结果 `# AGENTS.md instructions` / `<environment_context>` / `<skill>`
 /// 这类会被规范化丢弃的注入行仍被计数，序号比锚点大，切点提前一轮，分支静默丢掉
 /// 用户点的那一轮。
-pub(crate) fn user_row_lines(
+pub fn user_row_lines(
     engine: &str,
     reader: impl BufRead,
     accepted_internal_frames: &HashSet<String>,
@@ -332,7 +332,7 @@ pub(crate) fn user_row_lines(
 /// Imported background notifications can start a separate Codex turn
 /// continuing the previous prompt. Search for its end after the last such
 /// notification, without adding another user ordinal.
-pub(crate) fn codex_fork_lines(
+pub fn codex_fork_lines(
     reader: impl BufRead,
     accepted_internal_frames: &HashSet<String>,
 ) -> Vec<usize> {

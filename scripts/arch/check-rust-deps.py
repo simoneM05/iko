@@ -67,7 +67,7 @@ CORE_SYMS = {"engine": {"hide_console", "kill_process_group", "command_for_binar
              "settings": {"atomic_write", "atomic_replace"},
              "open_app": {"expand_user_path"}}
 RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
-    ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"), ("engine::wsl_transport", "core"),
+    ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"), ("engine::wsl_transport", "history"),
     ("engine::events", "engine-api"), ("engine::registry", "engine-api"), ("engine::activity", "engine-api"), ("engine::images", "engine-api"), ("engine::plan_review", "engine-api"),
     ("engine::qoder_session", "acp"),
     ("engine::claude", "engine-claude"), ("engine::claude_channel", "engine-claude"), ("engine::codebuddy", "engine-claude"),
@@ -98,6 +98,14 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("web::dispatch", "app"), ("web", "remote"),
     ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, fonts, app_info
 ]
+
+
+# File dell'app che sono solo facciata + comandi Tauri sottili di un crate già
+# estratto (la logica sta nel crate): come sorgente contano come "app", perché
+# passano i campi di AppState; come destinazione restano del loro crate.
+THIN_WRAPPERS = {
+    "history.rs",
+}
 
 
 def pkg_of_mod(mod):
@@ -360,7 +368,7 @@ def violations():
     out = collections.Counter()
     where = collections.defaultdict(list)
     for fm, tm, rel, line, path in scan():
-        a = pkg_of_mod(fm)
+        a = "app" if rel in THIN_WRAPPERS else pkg_of_mod(fm)
         b = pkg_of_target(path, tm)
         if a == b or b in CLOSURE[a]:
             continue

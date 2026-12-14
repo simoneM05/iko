@@ -95,9 +95,8 @@ fn list_sessions_from(db: &crate::db::Db) -> Result<Vec<SessionMeta>, String> {
     )
 }
 
-#[tauri::command]
 pub async fn list_sessions(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
 ) -> Result<Vec<SessionMeta>, String> {
     let db = Arc::clone(&state.db);
     tauri::async_runtime::spawn_blocking(move || list_sessions_from(&db))
@@ -108,7 +107,7 @@ pub async fn list_sessions(
 /// 单个会话的元信息（与 `list_sessions` 同一套 JOIN 与行映射，只是按
 /// `(engine, session_id)` 收口）。会话分叉需要它来拿源会话的 `file_path`
 /// 与标题，而不必把整个目录列出来。
-pub(crate) fn session_meta_by_id(
+pub fn session_meta_by_id(
     db: &crate::db::Db,
     engine: &str,
     session_id: &str,
@@ -172,9 +171,8 @@ fn list_archived_sessions_from(db: &crate::db::Db) -> Result<Vec<SessionMeta>, S
     Ok(out)
 }
 
-#[tauri::command]
 pub async fn list_archived_sessions(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
 ) -> Result<Vec<SessionMeta>, String> {
     let db = Arc::clone(&state.db);
     tauri::async_runtime::spawn_blocking(move || list_archived_sessions_from(&db))
@@ -214,9 +212,8 @@ fn archive_session_in(db: &crate::db::Db, session: &SessionMeta) -> Result<(), S
     Ok(())
 }
 
-#[tauri::command]
 pub async fn archive_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     session: SessionMeta,
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
@@ -238,9 +235,8 @@ fn restore_session_in(db: &crate::db::Db, engine: &str, session_id: &str) -> Res
     Ok(())
 }
 
-#[tauri::command]
 pub async fn restore_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
 ) -> Result<(), String> {
@@ -257,9 +253,8 @@ pub async fn restore_session(
 /// ("provider/model"). The engine's transcript only carries the bare model
 /// name, so this row is what keeps a session's provider and model across
 /// clients and restarts — see [`SessionMeta::model`].
-#[tauri::command]
 pub async fn remember_session_model(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     model: String,
@@ -281,9 +276,8 @@ pub async fn remember_session_model(
 
 /// Remember the reasoning effort a session ran, beside its model and for the
 /// same reason — see [`SessionMeta::effort`].
-#[tauri::command]
 pub async fn remember_session_effort(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     effort: String,
@@ -305,9 +299,8 @@ pub async fn remember_session_effort(
 
 /// Remember the in-app channel a session ran. Spawn injects env from this id
 /// and never rewrites the CLI's own files — see [`SessionMeta::provider`].
-#[tauri::command]
 pub async fn remember_session_provider(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     provider_id: String,
@@ -836,9 +829,8 @@ fn remote_session_page_blocking(
     Ok(page_from_cached(&cached, limit, before_seq))
 }
 
-#[tauri::command]
 pub async fn load_session_page(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     limit: Option<usize>,
@@ -857,7 +849,6 @@ pub async fn load_session_page(
 /// returns a bounded thumbnail for the timeline; the lightbox asks for the
 /// original only after the user clicks. Work runs off the IPC thread because
 /// generating a thumbnail decodes the image.
-#[tauri::command]
 pub async fn load_session_image(
     reference: String,
     full: Option<bool>,
@@ -901,9 +892,8 @@ const MAX_REMOTE_SESSION_BYTES: u64 = 64 * 1024 * 1024;
 /// 上报;这里经引擎 spawn 同一套远程通道 `base64` 拉回转录本,落到本机缓存
 /// 文件后复用既有解析/分页/子代理折叠。缓存文件仅在内容有变化时重写(stat
 /// 签名不变 → 翻页命中解析缓存;显式强制刷新不依赖缓存文件的 stat)。
-#[tauri::command]
 pub async fn load_remote_session_page(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     workspace_path: String,
     engine: String,
     session_id: String,
@@ -1268,9 +1258,8 @@ pub(super) fn delete_session_blocking(
     tx.commit().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
 pub async fn delete_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
 ) -> Result<(), String> {
@@ -1340,9 +1329,8 @@ async fn delete_remote_session_and_frames(
 /// rm。dsh 的同目录旧世代日志一并清掉,目录仅在删空时移除(有其它文件
 /// 则保留)。成功后回收本地 accepted_internal_frames;远程会话没有本地
 /// sessions 行,无需 emit_sessions_changed——前端删除后自行刷新。
-#[tauri::command]
 pub async fn delete_remote_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     workspace_path: String,
     engine: String,
     session_id: String,
@@ -1360,9 +1348,8 @@ pub async fn delete_remote_session(
     .await
 }
 
-#[tauri::command]
 pub async fn pin_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     pinned: bool,
@@ -1382,9 +1369,8 @@ pub async fn pin_session(
     Ok(())
 }
 
-#[tauri::command]
 pub async fn rename_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     title: String,
@@ -1451,8 +1437,7 @@ fn rename_session_in(
     Ok(())
 }
 
-#[tauri::command]
-pub fn rescan_sessions(state: tauri::State<'_, crate::AppState>) {
+pub fn rescan_sessions(state: &crate::HistoryState) {
     super::scanner::spawn_scan(Arc::clone(&state.db), Arc::clone(&state.sink));
 }
 
@@ -1462,12 +1447,12 @@ pub fn rescan_sessions(state: tauri::State<'_, crate::AppState>) {
 /// the user has already stopped seeing.
 /// `pub(crate)` because the fork copy (`engine::fork::copy_accepted_frames`)
 /// writes the same table and must not exceed what a live session may record.
-pub(crate) const MAX_RECORDED_FRAMES_PER_SESSION: i64 = 5_000;
+pub const MAX_RECORDED_FRAMES_PER_SESSION: i64 = 5_000;
 
 /// Ceiling across every session. The per-session cap alone bounds nothing
 /// globally, because the scope is chosen by the caller; every scan reads and
 /// hashes this whole table, so unbounded growth is a permanent tax.
-pub(crate) const MAX_RECORDED_FRAMES_TOTAL: i64 = 100_000;
+pub const MAX_RECORDED_FRAMES_TOTAL: i64 = 100_000;
 
 /// Longest native session id an identity is scoped to. Native ids are short
 /// (uuid-like), so this only rejects abuse.
@@ -1500,9 +1485,8 @@ fn recordable_frame_scope(engine: &str, session_id: &str) -> Result<(String, Str
 /// capture accepted the frame — validators run in the renderer — so this is a
 /// trusted-caller command: the plugin bridge's allowlist covers only its
 /// http/exec commands and rejects this one.
-#[tauri::command]
 pub async fn record_accepted_internal_frame(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     frame: String,
@@ -1522,9 +1506,8 @@ pub async fn record_accepted_internal_frame(
 /// and invalidating the session index once. The renderer already validated
 /// each complete frame; this function only re-derives their hashes and stores
 /// the identities as one atomic batch.
-#[tauri::command]
 pub async fn record_accepted_internal_frames(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     frames: Vec<String>,
@@ -1678,9 +1661,8 @@ fn list_workspaces_from(db: &crate::db::Db) -> Result<Vec<Workspace>, String> {
     )
 }
 
-#[tauri::command]
 pub async fn list_workspaces(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
 ) -> Result<Vec<Workspace>, String> {
     let db = Arc::clone(&state.db);
     tauri::async_runtime::spawn_blocking(move || list_workspaces_from(&db))
@@ -1688,9 +1670,8 @@ pub async fn list_workspaces(
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
 pub async fn add_workspace(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     path: String,
     meta: Option<serde_json::Value>,
     kind: Option<String>,
@@ -1745,7 +1726,7 @@ pub async fn add_workspace(
 }
 
 /// Body of `add_workspace`: shape checks + upsert.
-pub(crate) fn add_workspace_inner(
+pub fn add_workspace_inner(
     db: &Arc<crate::db::Db>,
     sink: &Arc<crate::event_sink::EventSink>,
     path: &str,
@@ -1816,9 +1797,8 @@ pub(crate) fn add_workspace_inner(
 }
 /// Assign a workspace to a sidebar group (None = ungrouped). The group must
 /// exist in app settings so a deleted group never lingers on a row.
-#[tauri::command]
 pub async fn set_workspace_group(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     id: String,
     group_id: Option<String>,
 ) -> Result<(), String> {
@@ -1858,9 +1838,8 @@ fn reorder_workspaces_blocking(db: &crate::db::Db, ids: &[String]) -> Result<(),
     tx.commit().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
 pub async fn reorder_workspaces(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     ids: Vec<String>,
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
@@ -1888,9 +1867,8 @@ fn set_workspace_pinned_blocking(db: &crate::db::Db, id: &str, pinned: bool) -> 
 /// Async + spawn_blocking like the other workspace writes: a sync command
 /// runs on the main thread and would freeze the window while a background
 /// index pass holds the writer lock.
-#[tauri::command]
 pub async fn set_workspace_pinned(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     id: String,
     pinned: bool,
 ) -> Result<(), String> {
@@ -1947,9 +1925,8 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
     tx.commit().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
 pub async fn remove_workspace(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     id: String,
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);

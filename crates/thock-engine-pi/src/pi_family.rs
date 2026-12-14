@@ -1246,20 +1246,7 @@ fn attempt_error(value: &Value) -> Option<String> {
                 .then(|| "Model request failed".to_string())
         })
 }
-/// Display label for a tool call: the human-readable intent when the CLI
-/// provides one, prefixed with the tool name so the frontend's type
-/// classification still sees the raw name token.
-pub fn tool_label(name: &str, intent: Option<&str>) -> String {
-    match intent {
-        Some(intent) if !intent.trim().is_empty() && intent.trim() != name => {
-            format!("{} · {}", name, intent.trim())
-                .chars()
-                .take(120)
-                .collect()
-        }
-        _ => name.to_string(),
-    }
-}
+pub use thock_engine_api::pi_family::tool_label;
 
 /// Find the first non-empty error text across the shapes omp emits:
 /// `<prefix>.errorMessage`, top-level `errorMessage`, `error.message`, and

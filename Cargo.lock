@@ -5381,6 +5381,7 @@ dependencies = [
  "thock-engine-opencode",
  "thock-engine-pi",
  "thock-engine-qoder",
+ "thock-history",
  "thock-settings",
  "thock-terminal",
  "tokio",
@@ -5590,6 +5591,31 @@ dependencies = [
  "thock-acp",
  "thock-core",
  "thock-engine-api",
+]
+
+[[package]]
+name = "thock-history"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
+ "image",
+ "libc",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "uuid",
+ "windows 0.61.3",
+ "zstd",
 ]
 
 [[package]]
