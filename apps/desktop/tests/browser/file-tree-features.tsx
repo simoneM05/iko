@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { DirEntry } from "../../src/lib/ipc";
-import { ipc } from "../../src/lib/ipc";
-import { FilesPanel } from "../../src/features/files/FilesPanel";
-import { fileTreeWorkspaceKey, useFilesStore } from "../../src/features/files/store";
-import { useFileTreePreferencesStore } from "../../src/features/files/tree-preferences";
+import type { DirEntry } from "@thock/ipc";
+import { ipc } from "@thock/ipc";
+import { FilesPanel } from "@thock/files/features/files/FilesPanel";
+import { fileTreeWorkspaceKey, useFilesStore } from "@thock/files/features/files/store";
+import { useFileTreePreferencesStore } from "@thock/files/features/files/tree-preferences";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import "@thock/i18n";
 
 const A = "/fixture/tree-a";
 const B = "/fixture/tree-b";

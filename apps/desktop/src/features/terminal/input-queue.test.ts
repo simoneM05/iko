@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createInputQueue } from "./input-queue";
+import { createInputQueue } from "@thock/terminal/features/terminal/input-queue";
 
 const isSessionGone = (error: unknown) => String(error).includes("Terminal session not found");
 

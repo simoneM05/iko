@@ -5,23 +5,23 @@ import i18n, {
   LANGUAGE_STORAGE_KEY,
   normalizeLanguagePreference,
   resolveLanguage,
-} from "./lib/i18n";
-import { ipc } from "./lib/ipc";
-import { applyAppearance, readCachedAppearance } from "./features/settings/theme";
-import { applyFontPreferences, readCachedFontPreferences } from "./features/settings/font";
-import { hydrateFileTreePreferences } from "./features/files/tree-preferences";
-import { initializePerformancePreference } from "./lib/performance-preference";
-import { sessionKey, useChatStore } from "./features/chat/store";
-import { getAppVersion } from "./lib/platform";
-import { installTauriUnlistenGuard } from "./lib/tauri-unlisten-guard";
+} from "@thock/i18n";
+import { ipc } from "@thock/ipc";
+import { applyAppearance, readCachedAppearance } from "@thock/themes/theme";
+import { applyFontPreferences, readCachedFontPreferences } from "@thock/workbench/features/settings/font";
+import { hydrateFileTreePreferences } from "@thock/files/features/files/tree-preferences";
+import { initializePerformancePreference } from "@thock/ipc/performance-preference";
+import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
+import { getAppVersion } from "@thock/ipc/platform";
+import { installTauriUnlistenGuard } from "@thock/ipc/tauri-unlisten-guard";
 import {
   installGlobalCrashHandlers,
   setCrashAppVersion,
-} from "./lib/crash";
+} from "@thock/ipc/crash";
 import {
   initializeNotifications,
   updateCachedNotificationPreferences,
-} from "./features/chat/notifications";
+} from "@thock/chat/features/chat/notifications";
 import { AppCrashBoundary } from "./components/crash/AppCrashBoundary";
 
 /**

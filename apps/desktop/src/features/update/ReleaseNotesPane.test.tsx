@@ -9,10 +9,10 @@ vi.mock("@thock/ipc/platform", () => ({
   openExternal: vi.fn(),
 }));
 
-import i18n from "@/lib/i18n";
-import { CHANGELOG_DATA } from "@/version/changelog";
-import { ReleaseNotesPane } from "./ReleaseNotesPane";
-import { useReleaseNotesTabStore } from "./notes-tab";
+import i18n from "@thock/i18n";
+import { CHANGELOG_DATA } from "@thock/ipc/version/changelog";
+import { ReleaseNotesPane } from "@thock/workbench/features/update/ReleaseNotesPane";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

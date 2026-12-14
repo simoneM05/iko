@@ -1,12 +1,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { ipc } from "@/lib/ipc";
-import type { RunActivitySnapshot } from "../run-activity";
-import { runRouting } from "../store/stream";
-import { RunActivityTrigger } from "./run-activity-panel";
-import { TimelineVisibleContext } from "./timeline-visibility";
+import i18n from "@thock/i18n";
+import { ipc } from "@thock/ipc";
+import type { RunActivitySnapshot } from "@thock/chat/features/chat/run-activity";
+import { runRouting } from "@thock/chat/features/chat/store/stream";
+import { RunActivityTrigger } from "@thock/chat/features/chat/components/run-activity-panel";
+import { TimelineVisibleContext } from "@thock/chat/features/chat/components/timeline-visibility";
 
 vi.mock("@thock/ipc", () => ({
   ipc: { runActivity: vi.fn() },

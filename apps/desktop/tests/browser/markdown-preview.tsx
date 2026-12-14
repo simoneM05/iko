@@ -6,8 +6,8 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { MarkdownPreview } from "../../src/features/files/MarkdownPreview";
+import "@thock/i18n";
+import { MarkdownPreview } from "@thock/files/features/files/MarkdownPreview";
 
 const DOC = `# ChatMoss service shutdown & minimal refund portal rebuild plan (review draft)
 

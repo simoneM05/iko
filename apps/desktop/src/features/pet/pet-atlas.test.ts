@@ -6,7 +6,7 @@ import {
   PET_CELL_WIDTH,
   PET_ANIMATION_ROWS,
   PET_STATUS_ROWS,
-} from "./pet-atlas";
+} from "@thock/pet/features/pet/pet-atlas";
 
 describe("pet v2 atlas", () => {
   it("uses the standard 192x208 cells and action rows", () => {

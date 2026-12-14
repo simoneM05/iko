@@ -13,10 +13,10 @@ vi.mock("@thock/settings/features/settings/PiFamilyAuthSection", () => ({
   PiFamilyAuthSection: () => <div data-testid="pi-auth-section" />,
 }));
 
-import { CLI_DISPLAY_NAMES } from "@/components/foundations/icons/engine-brands";
-import i18n from "@/lib/i18n";
-import { CliConfigBody } from "./CliConfigBody";
-import type { CliConfigState } from "./useCliConfig";
+import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
+import i18n from "@thock/i18n";
+import { CliConfigBody } from "@thock/settings/features/settings/CliConfigBody";
+import type { CliConfigState } from "@thock/settings/features/settings/useCliConfig";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

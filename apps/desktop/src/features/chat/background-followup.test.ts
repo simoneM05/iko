@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useChatStore } from "./store";
-import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./store/engine-events";
-import { sessionKey } from "./store/persistence";
-import { EMPTY_SESSION, runRouting } from "./store/stream";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, settledRuns, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

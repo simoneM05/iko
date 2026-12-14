@@ -5,7 +5,7 @@ import {
   buildDefaultClaudeSettings,
   claudeTemplateJson,
   findMatchedPreset,
-} from "./providerPresets";
+} from "@thock/settings/features/settings/providerPresets";
 
 describe("default Claude settings template", () => {
   it("sets no reply language, so Claude answers in the user's language", () => {

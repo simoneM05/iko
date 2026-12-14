@@ -8,10 +8,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 
-import "@/lib/i18n";
-import type { CliVersionStatus } from "@/lib/ipc";
-import { CliHeaderActions } from "./CliHeaderActions";
-import type { EngineId } from "./providers";
+import "@thock/i18n";
+import type { CliVersionStatus } from "@thock/ipc";
+import { CliHeaderActions } from "@thock/settings/features/settings/CliHeaderActions";
+import type { EngineId } from "@thock/workbench/features/settings/providers";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

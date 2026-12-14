@@ -1,14 +1,14 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import type { McpConfigEntry, McpProbePlan } from "./types";
+import i18n from "@thock/i18n";
+import type { McpConfigEntry, McpProbePlan } from "@thock/mcp/features/mcp/types";
 
 const api = vi.hoisted(() => ({ probePlan: vi.fn() }));
 vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
 
-import { McpProbeConfirmHost } from "./McpProbeConfirmHost";
-import { confirmWorkspaceProbe, forgetProbeConfirm } from "./probe-confirm";
+import { McpProbeConfirmHost } from "@thock/mcp/features/mcp/McpProbeConfirmHost";
+import { confirmWorkspaceProbe, forgetProbeConfirm } from "@thock/mcp/features/mcp/probe-confirm";
 
 void i18n;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

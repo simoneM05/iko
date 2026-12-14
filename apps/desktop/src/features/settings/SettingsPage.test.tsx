@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineInfo } from "@/lib/ipc";
+import type { EngineInfo } from "@thock/ipc";
 
 // The settings page never probes IPC for the rail itself (engine states come
 // from the chat store); the proxy resolves any method to null so section
@@ -17,10 +17,10 @@ vi.mock("@thock/ipc", () => ({
   ),
 }));
 
-import { settingsRegistry } from "@/lib/registry";
-import i18n from "@/lib/i18n";
-import { useChatStore } from "@/features/chat/store";
-import SettingsPage from "./SettingsPage";
+import { settingsRegistry } from "@thock/ipc/registry";
+import i18n from "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import SettingsPage from "@thock/settings/features/settings/SettingsPage";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

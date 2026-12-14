@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FileRow, DirectoryRow } from "./GitTreeRow";
-import type { GitFileEntry } from "@/lib/ipc";
-import type { GitTreeDirNode } from "./git-tree";
+import { FileRow, DirectoryRow } from "@thock/git/features/git/GitTreeRow";
+import type { GitFileEntry } from "@thock/ipc";
+import type { GitTreeDirNode } from "@thock/git/features/git/git-tree";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string) => k }),

@@ -3,7 +3,7 @@ import {
   copyText,
   copyTextWithExecCommand,
   installClipboardPolyfill,
-} from "./clipboard";
+} from "@thock/ipc/clipboard";
 
 describe("clipboard utilities", () => {
   const originalClipboard = navigator.clipboard;

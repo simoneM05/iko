@@ -33,7 +33,7 @@ vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   terminalBacklog: () => "",
 }));
 
-import { launchPiFamilyLogout, waitForPiFamilyLogout } from "./piFamilyLogin";
+import { launchPiFamilyLogout, waitForPiFamilyLogout } from "@thock/settings/features/settings/piFamilyLogin";
 
 beforeEach(() => {
   getAppSettings.mockClear();

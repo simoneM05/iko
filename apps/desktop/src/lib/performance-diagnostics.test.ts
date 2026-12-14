@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PerformanceRecorder } from "./performance-diagnostics";
+import { PerformanceRecorder } from "@thock/ipc/performance-diagnostics";
 
 beforeEach(() => vi.spyOn(Date, "now").mockReturnValue(15000));
 afterEach(() => vi.restoreAllMocks());

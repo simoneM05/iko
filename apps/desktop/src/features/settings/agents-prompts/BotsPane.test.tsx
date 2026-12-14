@@ -7,7 +7,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BotConfig } from "@/lib/ipc";
+import type { BotConfig } from "@thock/ipc";
 
 const bots = vi.hoisted(() => ({
   list: [] as unknown[],
@@ -66,12 +66,12 @@ const ipcMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/ipc")>();
+  const actual = await importOriginal<typeof import("@thock/ipc")>();
   return { ...actual, ipc: { ...actual.ipc, ...ipcMock } };
 });
 
 vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/skills/api")>();
+  const actual = await importOriginal<typeof import("@thock/agents/features/skills/api")>();
   return {
     ...actual,
     cachedInstalledSkills: vi.fn(async () => ({
@@ -100,11 +100,11 @@ vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
   };
 });
 
-import "@/lib/i18n";
-import { useBotStore } from "@/features/bots/bot-store";
-import { useMemoryStore } from "@/features/bots/memory";
-import { BotsPane } from "./BotsPane";
-import { PlannedSection } from "./bot-editor-sections";
+import "@thock/i18n";
+import { useBotStore } from "@thock/agents/features/bots/bot-store";
+import { useMemoryStore } from "@thock/agents/features/bots/memory";
+import { BotsPane } from "@thock/settings/features/settings/agents-prompts/BotsPane";
+import { PlannedSection } from "@thock/settings/features/settings/agents-prompts/bot-editor-sections";
 
 globalThis.ResizeObserver ??= class {
   observe() {}

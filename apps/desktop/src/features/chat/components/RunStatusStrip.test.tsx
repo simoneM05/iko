@@ -1,12 +1,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { useChatStore } from "../store";
-import { useGitStore } from "@/features/git/store";
-import { RunStatusStrip } from "./RunStatusStrip";
-import { deriveTodoList } from "./agent-task-steps";
-import { AGENT_STATUS_ROLE, ipc, type Message, type TodosPayload } from "@/lib/ipc";
+import i18n from "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { useGitStore } from "@thock/git/features/git/store";
+import { RunStatusStrip } from "@thock/chat/features/chat/components/RunStatusStrip";
+import { deriveTodoList } from "@thock/chat/features/chat/components/agent-task-steps";
+import { AGENT_STATUS_ROLE, ipc, type Message, type TodosPayload } from "@thock/ipc";
 
 // React's act() environment flag — a well-known global the runtime can't
 // validate, so a named cast with no narrowing is the right boundary.

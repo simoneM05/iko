@@ -1,16 +1,16 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { ipc } from "@/lib/ipc";
-import { useChatStore } from "../store";
-import { sessionKey } from "../store/persistence";
-import { EMPTY_SESSION } from "../store/stream";
+import i18n from "@thock/i18n";
+import { ipc } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 import {
   setAutoCompactEnabled,
   setAutoCompactThreshold,
-} from "../auto-compact-context";
-import { ConversationFooter } from "./ConversationFooter";
+} from "@thock/chat/features/chat/auto-compact-context";
+import { ConversationFooter } from "@thock/chat/features/chat/components/ConversationFooter";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

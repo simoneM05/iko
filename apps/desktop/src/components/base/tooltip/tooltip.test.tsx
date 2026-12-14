@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { InfoTip } from "./tooltip";
+import { InfoTip } from "@thock/ui/components/base/tooltip/tooltip";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

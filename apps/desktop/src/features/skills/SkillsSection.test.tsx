@@ -5,7 +5,7 @@ import type {
   SkillMutationResult,
   SkillRow,
   SkillsInstalledResult,
-} from "./types";
+} from "@thock/agents/features/skills/types";
 
 const api = vi.hoisted(() => ({
   installed: vi.fn(),
@@ -36,9 +36,9 @@ vi.mock("@thock/files/features/files/MarkdownPreview", () => ({
   MarkdownPreview: ({ draft }: { draft: string }) => <pre data-testid="markdown">{draft}</pre>,
 }));
 
-import "@/lib/i18n";
-import { SkillsSection } from "./SkillsSection";
-import { InstalledPane } from "./InstalledPane";
+import "@thock/i18n";
+import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
+import { InstalledPane } from "@thock/agents/features/skills/InstalledPane";
 
 // jsdom has no ResizeObserver; PillTabList measures with one.
 globalThis.ResizeObserver ??= class {

@@ -1,7 +1,7 @@
-import { useChatStore } from "@/features/chat/store";
-import { defaultWorktreePath } from "@/features/worktree/pr-input";
-import { useWorktreeStore } from "@/features/worktree/store";
-import type { WorktreeCreateArgs } from "@/lib/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { defaultWorktreePath } from "@thock/git/features/worktree/pr-input";
+import { useWorktreeStore } from "@thock/git/features/worktree/store";
+import type { WorktreeCreateArgs } from "@thock/ipc";
 
 /**
  * Creazione worktree per le richieste del server MCP (desktop-requests.ts).

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
-import { ipc, type Message, type PlanReview } from "@/lib/ipc";
-import { deriveActiveMonitorItems, selectActiveMonitorStatuses } from "../active-monitor";
-import { handleEngineEvents, type EngineEventDeps } from "./engine-events";
-import type { ActiveSession } from "./persistence";
-import { EMPTY_SESSION, type SessionState } from "./stream";
-import { dropComposerState, NO_ATTACHMENT_MOVES } from "./attachments";
-import { createTabActions } from "./tabs";
-import type { ChatStore } from "./types";
+import { ipc, type Message, type PlanReview } from "@thock/ipc";
+import { deriveActiveMonitorItems, selectActiveMonitorStatuses } from "@thock/chat/features/chat/active-monitor";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
+import { dropComposerState, NO_ATTACHMENT_MOVES } from "@thock/chat/features/chat/store/attachments";
+import { createTabActions } from "@thock/chat/features/chat/store/tabs";
+import type { ChatStore } from "@thock/chat/features/chat/store/types";
 
 function makeTab(id: string): ActiveSession {
   return { engine: "omp", sessionId: id, workspacePath: "/ws" };

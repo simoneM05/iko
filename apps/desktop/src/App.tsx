@@ -1,29 +1,29 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { LazyMotion, domAnimation } from "motion/react";
 import { HashRouter, Route, Routes } from "react-router-dom";
-import ChatPage from "@/features/chat/ChatPage";
+import ChatPage from "@thock/chat/features/chat/ChatPage";
 import { AppStatusBar } from "@/components/application/app-status-bar/app-status-bar";
-import { CommandPalette } from "@/features/commands/CommandPalette";
-import { bindSystemThemeSync, bindThemeChangePersistence } from "@/features/settings/theme";
+import { CommandPalette } from "@thock/chat/features/commands/CommandPalette";
+import { bindSystemThemeSync, bindThemeChangePersistence } from "@thock/themes/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
 import { CredentialConsentDialogHost, GrantAccessDialogHost } from "@/components/dialog-hosts";
-import { McpProbeConfirmHost } from "@/features/mcp/McpProbeConfirmHost";
+import { McpProbeConfirmHost } from "@thock/mcp/features/mcp/McpProbeConfirmHost";
 import { CloseConfirmDialogHost } from "@/components/dialog-hosts";
-import { installCloseConfirm } from "@/lib/close-confirm";
-import { startShortcutRuntime } from "@/features/shortcuts/runtime";
-import { ShortcutsGuideModal } from "@/features/shortcuts/ShortcutsGuideModal";
-import PetOverlayApp from "@/features/pet/PetOverlayApp";
-import { PetRuntime } from "@/features/pet/PetRuntime";
-import { ipc } from "@/lib/ipc";
-import { isWeb } from "@/lib/platform";
+import { installCloseConfirm } from "@thock/ipc/close-confirm";
+import { startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtime";
+import { ShortcutsGuideModal } from "@thock/settings/features/shortcuts/ShortcutsGuideModal";
+import PetOverlayApp from "@thock/pet/features/pet/PetOverlayApp";
+import { PetRuntime } from "@thock/pet/features/pet/PetRuntime";
+import { ipc } from "@thock/ipc";
+import { isWeb } from "@thock/ipc/platform";
 import { startMcpServerRequests } from "@/features/mcp-server/desktop-requests";
-import { readStoredBool } from "@/lib/storage";
-import { WEB_ACCESS_AUTO_START_KEY } from "@/features/settings/web-access-keys";
-import { NativeTitleTooltip } from "@/components/base/tooltip/native-title-tooltip";
+import { readStoredBool } from "@thock/ipc/storage";
+import { WEB_ACCESS_AUTO_START_KEY } from "@thock/settings/features/settings/web-access-keys";
+import { NativeTitleTooltip } from "@thock/ui/components/base/tooltip/native-title-tooltip";
 
 // Settings is a rare route; load it on demand so startup ships less JS.
 // Warm the chunk shortly after startup so the first click has no fetch gap.
-const loadSettingsPage = () => import("@/features/settings/SettingsPage");
+const loadSettingsPage = () => import("@thock/settings/features/settings/SettingsPage");
 const SettingsPage = lazy(loadSettingsPage);
 
 export default function App() {

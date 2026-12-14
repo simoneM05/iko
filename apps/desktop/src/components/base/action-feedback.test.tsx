@@ -6,7 +6,7 @@ import {
   ActionFeedbackIcon,
   useActionFeedback,
   useRunningFeedback,
-} from "./action-feedback";
+} from "@thock/ui/components/base/action-feedback";
 
 // React 18's act() requires this flag to be set by the test environment.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =

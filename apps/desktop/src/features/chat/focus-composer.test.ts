@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { focusComposerWhenVisible } from "./focus-composer";
+import { focusComposerWhenVisible } from "@thock/chat/features/chat/focus-composer";
 
 /**
  * Helper that focuses the composer after switching back to the chat center

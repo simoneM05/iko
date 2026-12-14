@@ -3,23 +3,23 @@
 // (lib/grant, lib/credential-consent, lib/close-confirm).
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfirmDialog } from "@/components/dialogs";
+import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import {
   answerGrantRequest,
   currentGrantRequest,
   subscribeGrantDialog,
-} from "@/lib/grant";
+} from "@thock/ipc/grant";
 import {
   answerCredentialConsent,
   currentCredentialConsent,
   subscribeCredentialConsent,
-} from "@/lib/credential-consent";
+} from "@thock/ipc/credential-consent";
 import {
   cancelAppClose,
   closeConfirmPending,
   confirmAppClose,
   subscribeCloseConfirm,
-} from "@/lib/close-confirm";
+} from "@thock/ipc/close-confirm";
 
 /** Renders the on-demand directory-grant prompt driven by lib/grant.ts.
  *  Mounted once at the app root (App.tsx); hidden whenever no file command

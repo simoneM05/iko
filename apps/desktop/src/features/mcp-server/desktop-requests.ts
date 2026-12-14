@@ -1,7 +1,7 @@
-import { useChatStore } from "@/features/chat/store";
-import { ipc, worktreeMetaOf, type Workspace } from "@/lib/ipc";
-import { listen } from "@/lib/transport";
-import { subscribeTauriEvent } from "@/hooks/use-tauri-event";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
+import { listen } from "@thock/ipc/transport";
+import { subscribeTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
 import { startMcpChatRun } from "./session-run-bridge";
 import { createMcpWorktree } from "./worktree-bridge";
 import {
@@ -9,7 +9,7 @@ import {
   parsePrInput,
   randomBranchSuffix,
   suggestPrBranch,
-} from "@/features/worktree/pr-input";
+} from "@thock/git/features/worktree/pr-input";
 
 /**
  * Desktop executor for Settings → MCP server: the backend MCP server sends create-worktree and open-session requests

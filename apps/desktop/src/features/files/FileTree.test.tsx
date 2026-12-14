@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import { useFilesStore } from "./store";
-import { FileTree } from "./FileTree";
+import "@thock/i18n";
+import { useFilesStore } from "@thock/files/features/files/store";
+import { FileTree } from "@thock/files/features/files/FileTree";
 
 vi.mock("@thock/files/features/files/useFileTreeVirtualList", () => ({
   useFileTreeVirtualList: () => ({ parentRef: { current: null }, virtualizer: {}, visible: [] }),

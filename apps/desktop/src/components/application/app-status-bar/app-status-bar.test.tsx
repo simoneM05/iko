@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 // Side-effect import: initializes the i18next instance useTranslation reads.
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 
 // Minimal stubs: the status bar polls ipc.appMetrics / rescanSessions and
 // subscribes via listenScanProgress; none of that is under test here.
@@ -26,8 +26,8 @@ vi.mock("@thock/ipc/platform", () => ({
 }));
 
 import { AppStatusBar } from "./app-status-bar";
-import { getAppVersion } from "@/lib/platform";
-import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
+import { getAppVersion } from "@thock/ipc/platform";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

@@ -1,4 +1,4 @@
-import { performanceRecorder } from "@/lib/performance-diagnostics";
+import { performanceRecorder } from "@thock/ipc/performance-diagnostics";
 
 // Only the isolated native replay enables these probes. The browser baseline
 // keeps its original sampling cost. No commands or production telemetry.

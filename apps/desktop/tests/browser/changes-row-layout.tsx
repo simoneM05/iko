@@ -10,11 +10,11 @@
 // are stubbed. No app, no backend.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { ChangesPanel } from "../../src/features/git/ChangesPanel";
-import { useGitStore } from "../../src/features/git/store";
-import { useFilesStore } from "../../src/features/files/store";
-import type { GitStatus } from "../../src/lib/ipc";
+import "@thock/i18n";
+import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
+import { useGitStore } from "@thock/git/features/git/store";
+import { useFilesStore } from "@thock/files/features/files/store";
+import type { GitStatus } from "@thock/ipc";
 
 localStorage.setItem("thock.language", "en");
 

@@ -1,12 +1,12 @@
 import { act, Profiler, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActiveSession } from "../store/persistence";
-import { useChatStore } from "../store";
-import { SplitDragProvider, useDragSource } from "./drag";
-import { useSplitStore } from "./store";
-import { SplitLayout } from "./SplitLayout";
-import { listPanes, makeBranch, makePane } from "./tree";
+import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { SplitDragProvider, useDragSource } from "@thock/chat/features/chat/split/drag";
+import { useSplitStore } from "@thock/chat/features/chat/split/store";
+import { SplitLayout } from "@thock/chat/features/chat/split/SplitLayout";
+import { listPanes, makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
 
 // The real ChatConversation pulls in markdown / the engine catalog / IPC; this
 // only checks the layout layer (cells, title bars, dividers, drop targets). The

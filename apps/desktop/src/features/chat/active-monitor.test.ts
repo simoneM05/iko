@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Message, PlanReview, SessionMeta } from "@/lib/ipc";
-import { deriveActiveMonitorItems, selectActiveMonitorStatuses } from "./active-monitor";
-import { updatePendingPlanReviews } from "./store/plan-review";
-import { EMPTY_SESSION } from "./store/stream";
+import type { Message, PlanReview, SessionMeta } from "@thock/ipc";
+import { deriveActiveMonitorItems, selectActiveMonitorStatuses } from "@thock/chat/features/chat/active-monitor";
+import { updatePendingPlanReviews } from "@thock/chat/features/chat/store/plan-review";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 
 function session(sessionId: string, title: string, workspacePath = "/work/app"): SessionMeta {
   return {

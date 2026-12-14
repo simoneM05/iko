@@ -1,23 +1,23 @@
 import { act, useMemo } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { copyText } from "@/lib/clipboard";
-import type { AiChatRepo } from "@/components/application/ai-chat/ai-chat-sidebar";
-import { ipc, type SessionMeta, type Workspace } from "@/lib/ipc";
-import { useFilesStore } from "@/features/files/store";
-import { useGitStore } from "@/features/git/store";
-import { useChatStore } from "./store";
-import { UNBOUND_DRAFT_KEY } from "./store/persistence";
-import { EMPTY_SESSION } from "./store/stream";
-import { sessionFileLocation, useChatSidebar } from "./use-chat-sidebar";
+import i18n from "@thock/i18n";
+import { copyText } from "@thock/ipc/clipboard";
+import type { AiChatRepo } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
+import { ipc, type SessionMeta, type Workspace } from "@thock/ipc";
+import { useFilesStore } from "@thock/files/features/files/store";
+import { useGitStore } from "@thock/git/features/git/store";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { UNBOUND_DRAFT_KEY } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { sessionFileLocation, useChatSidebar } from "@thock/chat/features/chat/use-chat-sidebar";
 // Namespace import: vi.mocked needs property access; a named import would throw.
 import * as platform from "@thock/ipc/platform";
 
 vi.mock("@thock/ipc/clipboard", () => ({ copyText: vi.fn(async () => true) }));
 
 vi.mock("@thock/ipc", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/ipc")>()),
+  ...(await importOriginal<typeof import("@thock/ipc")>()),
   ipc: {
     getAppSettings: vi.fn(async () => ({})),
     updateAppSettings: vi.fn(async () => {}),
@@ -40,7 +40,7 @@ vi.mock("@thock/ipc/events", () => ({
 // would throw, get swallowed by its own try/catch, and the test would wrongly
 // conclude "addWorkspace was not called".
 vi.mock("@thock/ipc/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/platform")>()),
+  ...(await importOriginal<typeof import("@thock/ipc/platform")>()),
   isWeb: false,
   pickDirectories: vi.fn(async () => []),
 }));

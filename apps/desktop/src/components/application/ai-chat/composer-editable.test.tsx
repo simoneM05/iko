@@ -1,9 +1,9 @@
 import { act, createRef, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import { ipc } from "@/lib/ipc";
-import { ComposerEditable } from "./composer-editable";
+import "@thock/i18n";
+import { ipc } from "@thock/ipc";
+import { ComposerEditable } from "@thock/chat/components/application/ai-chat/composer-editable";
 
 vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
 vi.mock("@thock/ipc", () => ({ ipc: { clipboardFileSnapshot: vi.fn(async () => ({ paths: [] })) } }));

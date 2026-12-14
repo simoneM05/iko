@@ -2,11 +2,11 @@
 // menu, store action and ordering with synthetic workspaces; native IPC is stubbed.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { AiChatSidebar } from "../../src/components/application/ai-chat/ai-chat-sidebar";
-import { useChatSidebar } from "../../src/features/chat/use-chat-sidebar";
-import { useChatStore } from "../../src/features/chat/store";
-import type { Workspace } from "../../src/lib/ipc";
+import "@thock/i18n";
+import { AiChatSidebar } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
+import { useChatSidebar } from "@thock/chat/features/chat/use-chat-sidebar";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import type { Workspace } from "@thock/ipc";
 
 const workspaces: Workspace[] = [
   { id: "alpha", path: "/demo/alpha", name: "Alpha project", lastOpenedAt: null, sortOrder: 0, groupId: null, pinned: false },

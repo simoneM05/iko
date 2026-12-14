@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { collectPerformanceReport } from "./performance-report";
+import { collectPerformanceReport } from "@thock/ipc/performance-report";
 
 afterEach(() => vi.useRealTimers());
 

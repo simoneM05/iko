@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installEngineCompatPolyfills } from "./engine-compat";
-import { hideModalDialog, isModalDialogOpen, showModalDialog } from "@/utils/modal-dialog";
+import { installEngineCompatPolyfills } from "@thock/ipc/engine-compat";
+import { hideModalDialog, isModalDialogOpen, showModalDialog } from "@thock/ui/utils/modal-dialog";
 
 type Mutable = Record<string, unknown>;
 
@@ -99,7 +99,7 @@ describe("engine-compat polyfills", () => {
 
   it("installs before the app module is imported", () => {
     const main = readFileSync(resolve(process.cwd(), "src/main.tsx"), "utf8");
-    const compat = main.indexOf("./lib/engine-compat");
+    const compat = main.indexOf("@thock/ipc/engine-compat");
     expect(compat).toBeGreaterThanOrEqual(0);
     // Static side-effect import must precede the dynamic ./bootstrap import.
     expect(compat).toBeLessThan(main.indexOf("./bootstrap"));

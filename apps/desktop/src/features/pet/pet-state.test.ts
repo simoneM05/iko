@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { derivePetStates } from "./pet-state";
+import { derivePetStates } from "@thock/pet/features/pet/pet-state";
 
 const chat = (session: Record<string, unknown>) => ({ bySession: { current: session } }) as never;
 

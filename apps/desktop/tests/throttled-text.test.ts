@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ThrottledText, type ThrottleClock } from "../src/hooks/throttled-text.ts";
-import { nextParseInterval, streamParseInterval } from "../src/hooks/throttled-text.ts";
+import { ThrottledText, type ThrottleClock } from "@thock/ipc/hooks/throttled-text";
+import { nextParseInterval, streamParseInterval } from "@thock/ipc/hooks/throttled-text";
 function clock() {
   let now = 0, nextId = 0;
   const timers = new Map<number, { at: number; run: () => void }>();

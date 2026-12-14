@@ -26,9 +26,9 @@ vi.mock("@thock/git/features/git/store", () => ({
   },
 }));
 
-import "@/lib/i18n";
-import { ChangesPanelHeader } from "./ChangesPanelHeader";
-import type { BranchInfo } from "@/lib/ipc";
+import "@thock/i18n";
+import { ChangesPanelHeader } from "@thock/git/features/git/ChangesPanelHeader";
+import type { BranchInfo } from "@thock/ipc";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

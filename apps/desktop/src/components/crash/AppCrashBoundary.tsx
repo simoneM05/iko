@@ -7,7 +7,7 @@ import {
   publishCrash,
   useCrashReport,
   type CrashReport,
-} from "@/lib/crash";
+} from "@thock/ipc/crash";
 
 /**
  * Top-level crash boundary — the app's last line of defence against a silent

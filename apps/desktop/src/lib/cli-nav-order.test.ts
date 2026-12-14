@@ -4,7 +4,7 @@ import {
   orderByStoredKeys,
   readCliNavOrder,
   writeCliNavOrder,
-} from "./cli-nav-order";
+} from "@thock/ipc/cli-nav-order";
 
 afterEach(() => {
   localStorage.removeItem(CLI_NAV_ORDER_KEY);

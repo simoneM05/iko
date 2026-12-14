@@ -22,10 +22,10 @@ vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   hasTerminalSession: () => true,
 }));
 
-import type { CliUpdatePlan, CliVersionStatus } from "@/lib/ipc";
-import type { CliUpdateProgress } from "@/lib/events";
-import type { EngineId } from "./providers";
-import { useCliUpdateFlow, type CliUpdateFlow } from "./useCliUpdateFlow";
+import type { CliUpdatePlan, CliVersionStatus } from "@thock/ipc";
+import type { CliUpdateProgress } from "@thock/ipc/events";
+import type { EngineId } from "@thock/workbench/features/settings/providers";
+import { useCliUpdateFlow, type CliUpdateFlow } from "@thock/settings/features/settings/useCliUpdateFlow";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

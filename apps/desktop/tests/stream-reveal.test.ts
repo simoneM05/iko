@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { StreamReveal, REVEAL_MAX_LAG_MS, createVisiblePrefixReader } from "../src/features/chat/components/stream-reveal.ts";
+import { StreamReveal, REVEAL_MAX_LAG_MS, createVisiblePrefixReader } from "@thock/chat/features/chat/components/stream-reveal";
 import { clock } from "./helpers/reveal-clock.ts";
 import * as fc from "fast-check";
 

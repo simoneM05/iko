@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "@/lib/i18n";
-import { AgentThinking } from "@/components/application/agent-thinking/agent-thinking";
-import { ResponseCheckBadge } from "@/features/chat/components/response-check-badge";
-import { MessageRow } from "@/features/chat/components/MessageTimeline";
-import { checkResponseSelection } from "@/features/chat/response-check";
-import { useChatStore } from "@/features/chat/store";
-import { handleEngineEvents, type EngineEventDeps } from "@/features/chat/store/engine-events";
-import { sessionKey } from "@/features/chat/store/persistence";
-import { EMPTY_SESSION, runRouting } from "@/features/chat/store/stream";
+import i18n from "@thock/i18n";
+import { AgentThinking } from "@thock/ui/components/application/agent-thinking/agent-thinking";
+import { ResponseCheckBadge } from "@thock/chat/features/chat/components/response-check-badge";
+import { MessageRow } from "@thock/chat/features/chat/components/MessageTimeline";
+import { checkResponseSelection } from "@thock/chat/features/chat/response-check";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
 import { modelDisplayName } from "@/features/settings/usage-model";
 
 /**

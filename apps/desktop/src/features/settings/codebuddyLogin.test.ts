@@ -32,7 +32,7 @@ vi.mock("@thock/settings/features/settings/terminalLogin", () => ({
   waitForSession: mocks.waitForSession,
 }));
 
-import { launchCodeBuddyLogin } from "./codebuddyLogin";
+import { launchCodeBuddyLogin } from "@thock/settings/features/settings/codebuddyLogin";
 
 beforeEach(() => {
   mocks.active = { workspacePath: "/project" };

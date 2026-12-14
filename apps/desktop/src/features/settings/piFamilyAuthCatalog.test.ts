@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { en } from "@/i18n/en";
-import { it as itMessages } from "@/i18n/it";
-import { PI_FAMILY_OAUTH_PROVIDERS } from "./piFamilyAuthCatalog";
+import { en } from "@thock/i18n/messages/en";
+import { it as itMessages } from "@thock/i18n/messages/it";
+import { PI_FAMILY_OAUTH_PROVIDERS } from "@thock/settings/features/settings/piFamilyAuthCatalog";
 
 describe("PI_FAMILY_OAUTH_PROVIDERS", () => {
   it("includes google-antigravity in omp OAuth providers", () => {

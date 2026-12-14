@@ -29,8 +29,8 @@ vi.mock("@thock/ui/components/base/image-lightbox", () => ({
   ),
 }));
 
-import { MessageImages } from "./MessageImages";
-import { TimelineVisibleContext } from "./timeline-visibility";
+import { MessageImages } from "@thock/chat/features/chat/components/MessageImages";
+import { TimelineVisibleContext } from "@thock/chat/features/chat/components/timeline-visibility";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DirEntry } from "@/lib/ipc";
-import { buildVisibleNodes, type TreeSnapshot } from "./visible-nodes";
+import type { DirEntry } from "@thock/ipc";
+import { buildVisibleNodes, type TreeSnapshot } from "@thock/files/features/files/visible-nodes";
 
 const entry = (name: string, extra: Partial<DirEntry> = {}): DirEntry => ({
   name,

@@ -9,11 +9,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const NEW_KEY = "thock.selectedBotByThread:v1";
 const LEGACY_KEY = "thock.selectedAgentByThread:v1";
 
-type Store = typeof import("./selected-bot");
+type Store = typeof import("@thock/agents/features/bots/selected-bot");
 
 async function freshStore(): Promise<Store> {
   vi.resetModules();
-  return import("./selected-bot");
+  return import("@thock/agents/features/bots/selected-bot");
 }
 
 describe("selected-bot store", () => {

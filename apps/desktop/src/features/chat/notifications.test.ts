@@ -12,11 +12,11 @@ import {
   notifyPermissionRequest,
   focusAppWindow,
   getSessionDisplayTitle,
-} from "./notifications";
+} from "@thock/chat/features/chat/notifications";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useChatStore } from "@/features/chat/store";
-import i18n from "@/lib/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import i18n from "@thock/i18n";
 
 // Shared across `vi.resetModules()`: the mock factories re-run for a fresh
 // module registry but keep pointing at these objects.
@@ -70,7 +70,7 @@ vi.mock("@thock/ipc", () => ({
 vi.mock("@thock/chat/features/chat/store", async () => ({
   // The real key shape (`engine/sessionId`, `new:engine:workspace` while
   // pending): title and click routing both match tabs and sessions by it.
-  sessionKey: (await vi.importActual<typeof import("@/features/chat/store/persistence")>(
+  sessionKey: (await vi.importActual<typeof import("@thock/chat/features/chat/store/persistence")>(
     "@thock/chat/features/chat/store/persistence"
   )).sessionKey,
   useChatStore: {
@@ -186,8 +186,8 @@ describe("notifications", () => {
       // load the module boundary anew. Both modules must also share the same
       // (re-created) ipc mock instance.
       vi.resetModules();
-      const { ipc } = await import("@/lib/ipc");
-      const fresh = await import("./notifications");
+      const { ipc } = await import("@thock/ipc");
+      const fresh = await import("@thock/chat/features/chat/notifications");
 
       vi.mocked(ipc.getAppSettings).mockRejectedValueOnce(new Error("ipc down"));
       const fallback = await fresh.getNotificationPreferences();
@@ -264,7 +264,7 @@ describe("notifications", () => {
       h.win.label = "pet-overlay";
       vi.resetModules();
       const plugin = await import("@tauri-apps/plugin-notification");
-      const fresh = await import("./notifications");
+      const fresh = await import("@thock/chat/features/chat/notifications");
       fresh.initNotificationActions();
       expect(plugin.onAction).not.toHaveBeenCalled();
     });
@@ -274,7 +274,7 @@ describe("notifications", () => {
       vi.resetModules();
       const plugin = await import("@tauri-apps/plugin-notification");
       const core = await import("@tauri-apps/api/core");
-      const fresh = await import("./notifications");
+      const fresh = await import("@thock/chat/features/chat/notifications");
       fresh.updateCachedNotificationPreferences({ notificationsEnabled: true });
 
       await fresh.sendOSNotification({ title: "T", sessionKey });

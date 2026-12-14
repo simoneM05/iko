@@ -6,7 +6,7 @@ import {
   RUN_SILENCE_WARN_MS,
   runSilenceMs,
   type RunActivitySnapshot,
-} from "./run-activity";
+} from "@thock/chat/features/chat/run-activity";
 
 function snap(over: Partial<RunActivitySnapshot> = {}): RunActivitySnapshot {
   return {

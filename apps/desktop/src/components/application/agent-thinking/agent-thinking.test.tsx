@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentThinking } from "./agent-thinking";
+import { AgentThinking } from "@thock/ui/components/application/agent-thinking/agent-thinking";
 import "../../../index.css";
 
 const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };

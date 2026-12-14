@@ -1,11 +1,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FileTreeContextMenu, type FileTreeMenuState } from "./FileTreeContextMenu";
+import { FileTreeContextMenu, type FileTreeMenuState } from "@thock/files/features/files/FileTreeContextMenu";
 
 const platform = vi.hoisted(() => ({ isWeb: false }));
 vi.mock("@thock/ipc/platform", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/lib/platform")>(),
+  ...await importOriginal<typeof import("@thock/ipc/platform")>(),
   get isWeb() {
     return platform.isWeb;
   },

@@ -1,8 +1,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useTabDragReorder } from "./use-tab-drag-reorder";
-import type { SessionTabItem } from "./SessionTab";
+import { useTabDragReorder } from "@thock/chat/features/chat/components/use-tab-drag-reorder";
+import type { SessionTabItem } from "@thock/chat/features/chat/components/SessionTab";
 
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>();

@@ -1,8 +1,8 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineEventPayload } from "@/lib/events";
-import { ipc } from "@/lib/ipc";
-import { sessionKey, useChatStore } from "./store";
-import { EMPTY_SESSION } from "./store/stream";
+import type { EngineEventPayload } from "@thock/ipc/events";
+import { ipc } from "@thock/ipc";
+import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 
 /** Captured by the mocked listener so a test can settle a turn the way the
  *  backend does: through the store's real wiring, queue drain included. */

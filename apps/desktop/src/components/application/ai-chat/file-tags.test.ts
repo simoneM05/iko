@@ -5,7 +5,7 @@ import {
   insertTextAtCaret,
   mentionToken,
   renderFileTags,
-} from "./file-tags";
+} from "@thock/chat/components/application/ai-chat/file-tags";
 
 describe("mentionToken", () => {
   it("normalizes Windows paths to the /-rooted mention form", () => {

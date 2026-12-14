@@ -32,7 +32,7 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 
-import { createPathLinkProvider } from "./links";
+import { createPathLinkProvider } from "@thock/terminal/features/terminal/links";
 
 /** Minimal buffer fake: rows padded to `cols` like xterm's translateToString(false). */
 function fakeTerm(rows: string[], wrapped: boolean[], cols: number): Terminal {

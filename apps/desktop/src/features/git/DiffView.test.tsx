@@ -15,7 +15,7 @@ vi.mock("react-i18next", () => ({
 // view's rendering contract.
 vi.mock("@thock/ui/components/base/image-lightbox", () => ({ ImageLightbox: () => null }));
 
-import { DiffView } from "./DiffView";
+import { DiffView } from "@thock/git/features/git/DiffView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

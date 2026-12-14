@@ -1,11 +1,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CliConfig, EngineCatalog, EngineInfo, ProviderSection } from "@/lib/ipc";
-import { ipc } from "@/lib/ipc";
-import "@/lib/i18n";
-import i18n from "@/lib/i18n";
-import { useEngineModels, type EngineModelsState } from "./use-engine-models";
+import type { CliConfig, EngineCatalog, EngineInfo, ProviderSection } from "@thock/ipc";
+import { ipc } from "@thock/ipc";
+import "@thock/i18n";
+import i18n from "@thock/i18n";
+import { useEngineModels, type EngineModelsState } from "@thock/chat/features/chat/components/use-engine-models";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

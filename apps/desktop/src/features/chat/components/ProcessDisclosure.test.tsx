@@ -1,13 +1,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import * as clipboard from "@thock/ipc/clipboard";
-import { ProcessDisclosure } from "./ProcessDisclosure";
-import type { ProcessItem } from "./timeline-rows";
-import { StepRow } from "@/components/application/task-list/task-list";
-import { findTimelineMatches } from "./timeline-search";
-import { useFilesStore } from "@/features/files/store";
+import { ProcessDisclosure } from "@thock/chat/features/chat/components/ProcessDisclosure";
+import type { ProcessItem } from "@thock/chat/features/chat/components/timeline-rows";
+import { StepRow } from "@thock/ui/components/application/task-list/task-list";
+import { findTimelineMatches } from "@thock/chat/features/chat/components/timeline-search";
+import { useFilesStore } from "@thock/files/features/files/store";
 
 // The on-disk fallbacks behind the resolver probe through IPC, which has no
 // backend under jsdom. The resolver's own nesting/ambiguity rules live in
@@ -17,7 +17,7 @@ const resolveMock = vi.hoisted(() => vi.fn(async (path: string, _workspace: stri
 vi.mock("@thock/files/features/files/file-link-resolution", () => ({ resolveChatFileLink: resolveMock }));
 
 vi.mock("@thock/ui/components/application/task-list/task-list", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/components/application/task-list/task-list")>();
+  const actual = await importOriginal<typeof import("@thock/ui/components/application/task-list/task-list")>();
   return { ...actual, StepRow: vi.fn(actual.StepRow) };
 });
 

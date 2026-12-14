@@ -2,10 +2,10 @@ import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Settings from "lucide-react/dist/esm/icons/settings";
-import i18n from "@/lib/i18n";
-import type { SettingsSearchEntry } from "@/features/settings/settings-search";
-import { SettingsRow } from "./settings-rows";
-import { SettingsShell, type SettingsNavGroup } from "./settings-shell";
+import i18n from "@thock/i18n";
+import type { SettingsSearchEntry } from "@thock/settings/features/settings/settings-search";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { SettingsShell, type SettingsNavGroup } from "@thock/settings/components/application/settings/settings-shell";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;

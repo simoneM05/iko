@@ -9,9 +9,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "../../src/lib/i18n";
-import { BotsPane } from "../../src/features/settings/agents-prompts/BotsPane";
-import type { BotConfig } from "../../src/lib/ipc";
+import i18n from "@thock/i18n";
+import { BotsPane } from "@thock/settings/features/settings/agents-prompts/BotsPane";
+import type { BotConfig } from "@thock/ipc";
 
 const bot = (overrides: Partial<BotConfig>): BotConfig => ({
   id: "bot-1",

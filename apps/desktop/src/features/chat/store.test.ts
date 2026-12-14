@@ -1,11 +1,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ipc, type PlanReview, type SessionPage, type ForkPlan, type SessionMeta } from "@/lib/ipc";
-import { useChatStore } from "./store";
-import { OPEN_TABS_KEY, persistTabs, sessionKey } from "./store/persistence";
-import { EMPTY_SESSION, runRouting, untrackRun } from "./store/stream";
-import { selectActiveMonitorStatuses } from "./active-monitor";
-import { listenEngineEvents } from "@/lib/events";
-import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./store/engine-events";
+import { ipc, type PlanReview, type SessionPage, type ForkPlan, type SessionMeta } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { OPEN_TABS_KEY, persistTabs, sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, runRouting, untrackRun } from "@thock/chat/features/chat/store/stream";
+import { selectActiveMonitorStatuses } from "@thock/chat/features/chat/active-monitor";
+import { listenEngineEvents } from "@thock/ipc/events";
+import { handleEngineEvents, settledRuns, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

@@ -1,12 +1,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import { ipc } from "@/lib/ipc";
+import "@thock/i18n";
+import { ipc } from "@thock/ipc";
 
-import { useComposerImages, type ComposerImages } from "./use-composer-images";
-import { useChatStore } from "../store";
-import { NO_ATTACHMENT_MOVES, moveComposerState } from "../store/attachments";
+import { useComposerImages, type ComposerImages } from "@thock/chat/features/chat/components/use-composer-images";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { NO_ATTACHMENT_MOVES, moveComposerState } from "@thock/chat/features/chat/store/attachments";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

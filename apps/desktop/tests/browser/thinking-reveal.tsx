@@ -5,8 +5,8 @@
 // commit, so the text landed in 100-character chunks several times a second.
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import "@/lib/i18n";
-import { ThinkingSurface } from "@/features/chat/components/ProcessDisclosure";
+import "@thock/i18n";
+import { ThinkingSurface } from "@thock/chat/features/chat/components/ProcessDisclosure";
 
 const BURST_CHARS = 100;
 const BURST_MS = 144;

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ipc } from "@/lib/ipc";
-import { matchAppCommand } from "./app-commands";
-import { useChatStore } from "@/features/chat/store";
-import { handleEngineEvents, type EngineEventDeps } from "@/features/chat/store/engine-events";
-import { sessionKey } from "@/features/chat/store/persistence";
-import { EMPTY_SESSION } from "@/features/chat/store/stream";
+import { ipc } from "@thock/ipc";
+import { matchAppCommand } from "@thock/chat/components/application/ai-chat/app-commands";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 import { useSlashCommandStore } from "./slash-commands";
 
 vi.mock("@thock/ipc", () => ({

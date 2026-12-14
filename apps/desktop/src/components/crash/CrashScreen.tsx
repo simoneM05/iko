@@ -4,15 +4,15 @@ import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
 import Copy from "lucide-react/dist/esm/icons/copy";
 import Check from "lucide-react/dist/esm/icons/check";
 import Power from "lucide-react/dist/esm/icons/power";
-import { Button } from "@/components/base/buttons/button";
-import { useCopied } from "@/hooks/use-copied";
-import { isWeb } from "@/lib/transport";
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { useCopied } from "@thock/ipc/hooks/use-copied";
+import { isWeb } from "@thock/ipc/transport";
 import {
   formatCrashReport,
   quitApp,
   reloadApp,
   type CrashReport,
-} from "@/lib/crash";
+} from "@thock/ipc/crash";
 
 /**
  * Full-page crash surface: the reason a broken app can't be a silent white

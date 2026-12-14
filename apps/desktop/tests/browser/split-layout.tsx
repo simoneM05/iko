@@ -11,20 +11,20 @@ import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { useChatStore } from "../../src/features/chat/store";
-import { useGitStore } from "../../src/features/git/store";
-import type { Workspace } from "../../src/lib/ipc";
-import type { SessionMeta } from "../../src/lib/ipc";
+import "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { useGitStore } from "@thock/git/features/git/store";
+import type { Workspace } from "@thock/ipc";
+import type { SessionMeta } from "@thock/ipc";
 import {
   SplitDragProvider,
   useDragSource,
-} from "../../src/features/chat/split/drag";
-import { SessionTabStrip } from "../../src/features/chat/components/SessionTabStrip";
-import type { SessionTabItem } from "../../src/features/chat/components/SessionTab";
-import { SplitLayout } from "../../src/features/chat/split/SplitLayout";
-import { SPLIT_LAYOUT_KEY, useSplitStore } from "../../src/features/chat/split/store";
-import { listPanes } from "../../src/features/chat/split/tree";
+} from "@thock/chat/features/chat/split/drag";
+import { SessionTabStrip } from "@thock/chat/features/chat/components/SessionTabStrip";
+import type { SessionTabItem } from "@thock/chat/features/chat/components/SessionTab";
+import { SplitLayout } from "@thock/chat/features/chat/split/SplitLayout";
+import { SPLIT_LAYOUT_KEY, useSplitStore } from "@thock/chat/features/chat/split/store";
+import { listPanes } from "@thock/chat/features/chat/split/tree";
 
 localStorage.setItem("thock.language", "en");
 

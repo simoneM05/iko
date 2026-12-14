@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { useChatStore, sessionKey } from "../store";
-import { EMPTY_SESSION } from "../store/stream";
-import { useTabModelDisplay } from "./use-tab-model-display";
+import { useChatStore, sessionKey } from "@thock/chat/features/chat/store";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { useTabModelDisplay } from "@thock/chat/features/chat/components/use-tab-model-display";
 
 // React's act() environment flag — a well-known global the runtime can't
 // validate, so a named cast with no narrowing is the right boundary.

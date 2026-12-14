@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { McpConfigSource, McpEngineId } from "./types";
+import type { McpConfigSource, McpEngineId } from "@thock/mcp/features/mcp/types";
 
 describe("CodeBuddy MCP inventory contract", () => {
   it("accepts the engine and every source registered by the backend", () => {

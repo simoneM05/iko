@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./engine-events";
-import { ipc, type Message } from "@/lib/ipc";
-import { selectActiveMonitorStatuses } from "../active-monitor";
-import type { ChatStore } from "./types";
-import { EMPTY_SESSION, runRouting } from "./stream";
+import { handleEngineEvents, settledRuns, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { ipc, type Message } from "@thock/ipc";
+import { selectActiveMonitorStatuses } from "@thock/chat/features/chat/active-monitor";
+import type { ChatStore } from "@thock/chat/features/chat/store/types";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
 import * as notifications from "@thock/chat/features/chat/notifications";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 
 vi.mock("@thock/chat/features/chat/notifications", () => ({
   notifyTurnComplete: vi.fn(),

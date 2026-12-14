@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCopied } from "./use-copied";
+import { useCopied } from "@thock/ipc/hooks/use-copied";
 
 function renderHook<T>(hook: () => T) {
   const result: { current: T } = {} as { current: T };

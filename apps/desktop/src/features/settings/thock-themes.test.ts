@@ -8,7 +8,7 @@ import {
   registerThemes,
   THOCK_TOKEN_NAMES,
   validateThockTheme,
-} from "./thock-themes";
+} from "@thock/themes/thock-themes";
 
 // I JSON dei temi vivono nel pacchetto @thock/themes.
 const THEMES_DIR = join(__dirname, "../../../../../packages/themes/src/themes");

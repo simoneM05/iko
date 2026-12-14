@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { paginateThreads } from "./repo-pagination";
-import type { AiChatThread } from "./sidebar-types";
+import { paginateThreads } from "@thock/chat/components/application/ai-chat/repo-pagination";
+import type { AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
 
 function threads(count: number): AiChatThread[] {
   return Array.from({ length: count }, (_, index) => ({

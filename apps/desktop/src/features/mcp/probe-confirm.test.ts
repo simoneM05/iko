@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpConfigEntry, McpProbePlan } from "./types";
+import type { McpConfigEntry, McpProbePlan } from "@thock/mcp/features/mcp/types";
 
 const api = vi.hoisted(() => ({ probePlan: vi.fn() }));
 vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
 
-type ConfirmModule = typeof import("./probe-confirm");
+type ConfirmModule = typeof import("@thock/mcp/features/mcp/probe-confirm");
 
 function entry(overrides: Partial<McpConfigEntry> = {}): McpConfigEntry {
   return {
@@ -58,7 +58,7 @@ function autoAnswer(answer: boolean) {
 
 beforeEach(async () => {
   vi.resetModules();
-  confirm = await import("./probe-confirm");
+  confirm = await import("@thock/mcp/features/mcp/probe-confirm");
   api.probePlan.mockReset().mockResolvedValue(PLAN);
 });
 

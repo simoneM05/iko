@@ -9,9 +9,9 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { FileSearchOverlay } from "../../src/features/files/FileSearchOverlay";
-import { useFilesStore } from "../../src/features/files/store";
+import "@thock/i18n";
+import { FileSearchOverlay } from "@thock/files/features/files/FileSearchOverlay";
+import { useFilesStore } from "@thock/files/features/files/store";
 
 const WORKSPACE = "S:/AIWorker/proj";
 

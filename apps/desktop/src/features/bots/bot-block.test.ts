@@ -5,7 +5,7 @@
  * not injecting it).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BotConfig } from "@/lib/ipc";
+import type { BotConfig } from "@thock/ipc";
 
 const memory = vi.hoisted(() => ({
   view: {
@@ -49,7 +49,7 @@ const memory = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/ipc")>();
+  const actual = await importOriginal<typeof import("@thock/ipc")>();
   return {
     ...actual,
     ipc: {
@@ -64,11 +64,11 @@ vi.mock("@thock/ipc", async (importOriginal) => {
 });
 
 vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/features/skills/api")>();
+  const actual = await importOriginal<typeof import("@thock/agents/features/skills/api")>();
   return { ...actual, cachedInstalledSkills: vi.fn(async () => null) };
 });
 
-import { buildBotPromptBlock } from "./bot-block";
+import { buildBotPromptBlock } from "@thock/agents/features/bots/bot-block";
 
 function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
   return {

@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import type { McpConfigEntry, McpConfigSource, McpCrudForm, McpServerInput } from "./types";
+import type { McpConfigEntry, McpConfigSource, McpCrudForm, McpServerInput } from "@thock/mcp/features/mcp/types";
 
 const api = vi.hoisted(() => ({ getRawEntry: vi.fn() }));
 
@@ -13,8 +13,8 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import "@/lib/i18n";
-import { McpConfigFormDialog, McpDeleteConfirmDialog } from "./McpConfigFormDialog";
+import "@thock/i18n";
+import { McpConfigFormDialog, McpDeleteConfirmDialog } from "@thock/mcp/features/mcp/McpConfigFormDialog";
 
 declare global {
   // eslint-disable-next-line no-var

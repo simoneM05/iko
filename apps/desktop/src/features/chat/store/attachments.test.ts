@@ -10,7 +10,7 @@ import {
   resolveAttachmentKey,
   withoutComposerAttachments,
   type ComposerAttachmentsByKey,
-} from "./attachments";
+} from "@thock/chat/features/chat/store/attachments";
 
 function slice(images: string[], error: string | null = null) {
   return {

@@ -9,10 +9,10 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { ChangesPanelHeader } from "../../src/features/git/ChangesPanelHeader";
-import { useGitStore } from "../../src/features/git/store";
-import type { BranchInfo } from "../../src/lib/ipc";
+import "@thock/i18n";
+import { ChangesPanelHeader } from "@thock/git/features/git/ChangesPanelHeader";
+import { useGitStore } from "@thock/git/features/git/store";
+import type { BranchInfo } from "@thock/ipc";
 
 localStorage.setItem("thock.language", "en");
 

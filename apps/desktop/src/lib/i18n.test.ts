@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizeLanguagePreference, resolveLanguage, systemLanguage } from "./i18n";
+import { normalizeLanguagePreference, resolveLanguage, systemLanguage } from "@thock/i18n";
 
 afterEach(() => {
   localStorage.removeItem("thock.language");
@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 it("keeps Italian and English as independent languages", async () => {
-  const { default: i18n } = await import("./i18n");
+  const { default: i18n } = await import("@thock/i18n");
   for (const [language, confirm] of [["en", "Confirm"], ["it", "Conferma"]]) {
     await i18n.changeLanguage(language);
     expect(i18n.t("common.confirm")).toBe(confirm);
@@ -19,13 +19,13 @@ it("keeps Italian and English as independent languages", async () => {
 });
 
 it("ships no Chinese or Korean resources", async () => {
-  const { default: i18n } = await import("./i18n");
+  const { default: i18n } = await import("@thock/i18n");
   expect(Object.keys(i18n.options.resources ?? {}).sort()).toEqual(["en", "it"]);
 });
 
 it("loads saved Italian before the first render, without a plugin", async () => {
   localStorage.setItem("thock.language", "it");
-  const { default: i18n } = await import("./i18n");
+  const { default: i18n } = await import("@thock/i18n");
   expect(i18n.language).toBe("it");
   expect(i18n.t("common.confirm")).toBe("Conferma");
   expect(document.documentElement.lang).toBe("it");
@@ -36,7 +36,7 @@ it("follows the system when the saved language is retired or unknown", async () 
   for (const saved of ["zh", "ko", "unknown", "system"]) {
     localStorage.setItem("thock.language", saved);
     vi.resetModules();
-    const { default: i18n } = await import("./i18n");
+    const { default: i18n } = await import("@thock/i18n");
     expect(i18n.language).toBe("it");
   }
 });

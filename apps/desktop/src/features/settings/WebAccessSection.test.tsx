@@ -53,12 +53,12 @@ vi.mock("@thock/ipc/platform", () => ({
   isWeb: false,
 }));
 
-import "@/lib/i18n";
-import { WebAccessSection } from "./WebAccessSection";
+import "@thock/i18n";
+import { WebAccessSection } from "@thock/settings/features/settings/WebAccessSection";
 import {
   WEB_ACCESS_AUTO_START_KEY,
   WEB_ACCESS_SELECTED_IP_KEY,
-} from "./web-access-keys";
+} from "@thock/settings/features/settings/web-access-keys";
 
 declare global {
   // eslint-disable-next-line no-var

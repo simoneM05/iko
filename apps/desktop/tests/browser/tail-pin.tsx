@@ -2,9 +2,9 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import "../../src/index.css";
-import "@/lib/i18n";
-import Markdown from "@/features/chat/components/Markdown";
-import { useScrollFollow, useTailPin } from "@/features/chat/components/use-scroll-follow";
+import "@thock/i18n";
+import Markdown from "@thock/chat/features/chat/components/Markdown";
+import { useScrollFollow, useTailPin } from "@thock/chat/features/chat/components/use-scroll-follow";
 
 const unit = "Stable CJK 中文 and emoji 🙂 must not be lost. Already displayed text stays intact. **bold** and `inline code`.\n\n";
 const source = unit.repeat(45);

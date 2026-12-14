@@ -1,10 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SessionSearchPalette } from "./session-search-palette";
-import { formatSearchDuration } from "./session-search-format";
-import type { AiChatRepo } from "./sidebar-types";
-import { ipc, type MessageSearchHit, type MessageSearchPage } from "@/lib/ipc";
+import { SessionSearchPalette } from "@thock/chat/components/application/ai-chat/session-search-palette";
+import { formatSearchDuration } from "@thock/chat/components/application/ai-chat/session-search-format";
+import type { AiChatRepo } from "@thock/chat/components/application/ai-chat/sidebar-types";
+import { ipc, type MessageSearchHit, type MessageSearchPage } from "@thock/ipc";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({

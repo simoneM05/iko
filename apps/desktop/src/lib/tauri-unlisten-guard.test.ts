@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   installTauriUnlistenGuard,
   type TauriEventPluginInternals,
-} from "./tauri-unlisten-guard";
+} from "@thock/ipc/tauri-unlisten-guard";
 
 const invokeMock = vi.fn();
 
@@ -14,7 +14,7 @@ const invokeMock = vi.fn();
   invoke: (cmd: string, args?: unknown) => invokeMock(cmd, args),
   transformCallback: (handler: unknown) => handler,
 };
-const { listen } = await import("@/lib/transport");
+const { listen } = await import("@thock/ipc/transport");
 
 const LISTEN_ID = 7;
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { AGENT_STATUS_ROLE, type Message } from "@/lib/ipc";
+import { AGENT_STATUS_ROLE, type Message } from "@thock/ipc";
 import {
   deriveAgentTaskSteps,
   deriveTodoList,
   agentState,
   sameSummaryHistory,
   subagentRefsFromArgs,
-} from "./agent-task-steps";
+} from "@thock/chat/features/chat/components/agent-task-steps";
 
 function tool(seq: number, text: string, args?: unknown, result?: unknown): Message {
   return { seq, role: "tool", text, ts: null, args, result } as Message;

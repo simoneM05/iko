@@ -1,12 +1,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { panelTabRegistry } from "@/lib/registry";
-import { ChatSidePanel } from "./ChatSidePanel";
-import type { ActiveSession } from "./store";
+import { panelTabRegistry } from "@thock/ipc/registry";
+import { ChatSidePanel } from "@thock/chat/features/chat/ChatSidePanel";
+import type { ActiveSession } from "@thock/chat/features/chat/store";
 // Side-effect import: registers the builtin files/changes tabs (their panel
 // components are mocked below so no IPC runs under jsdom).
-import "./panel-tabs";
+import "@thock/chat/features/chat/panel-tabs";
 
 vi.mock("@thock/files/features/files/FilesPanel", () => ({
   FilesPanel: () => <div>files-panel-stub</div>,

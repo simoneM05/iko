@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { githubAvatarUrl } from "./github-avatar";
+import { githubAvatarUrl } from "@thock/ipc/github-avatar";
 
 describe("githubAvatarUrl", () => {
   it("asks GitHub for the account avatar at 2× the chip size, capped", () => {

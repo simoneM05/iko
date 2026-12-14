@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterEngineOptions, orderEngineOptions } from "./engine-options";
-import type { EngineInfo } from "@/lib/ipc";
+import { filterEngineOptions, orderEngineOptions } from "@thock/chat/features/chat/components/engine-options";
+import type { EngineInfo } from "@thock/ipc";
 
 function engine(id: string, over: Partial<EngineInfo> = {}): EngineInfo {
   return { id, enabled: true, available: true, ...over } as EngineInfo;

@@ -1,10 +1,10 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import type { DirEntry } from "@/lib/ipc";
-import { useFilesStore } from "./store";
-import { useFileTreePreferencesStore } from "./tree-preferences";
-import { useFileTreeVirtualList } from "./useFileTreeVirtualList";
+import type { DirEntry } from "@thock/ipc";
+import { useFilesStore } from "@thock/files/features/files/store";
+import { useFileTreePreferencesStore } from "@thock/files/features/files/tree-preferences";
+import { useFileTreeVirtualList } from "@thock/files/features/files/useFileTreeVirtualList";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

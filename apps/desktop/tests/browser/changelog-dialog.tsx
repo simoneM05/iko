@@ -19,10 +19,10 @@ function fail(reason: string): never {
 async function main() {
   // Dynamic imports: localStorage language above must land before the i18n
   // module's top-level side effects run; static imports would hoist.
-  await import("../../src/lib/i18n");
+  await import("@thock/i18n");
   const [{ ChangelogDialog }, { GITHUB_REPO_URL }] = await Promise.all([
     import("../../src/features/settings/ChangelogDialog"),
-    import("../../src/version/changelog"),
+    import("@thock/ipc/version/changelog"),
   ]);
   const notes = Array.from({ length: 40 }, (_, i) => `- **Entry ${i + 1}** a filler line that makes the body scroll`).join("\n");
   const CHANGELOG_DATA = Array.from({ length: 6 }, (_, i) => ({

@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { splitMarkdown, type MarkdownChunk } from "./markdown-chunks";
+import { splitMarkdown, type MarkdownChunk } from "@thock/chat/features/chat/components/markdown-chunks";
 
 const para = (label: string, width = 120) => `${label} ${"w".repeat(width)}`;
 const renderMarkdown = (text: string) =>

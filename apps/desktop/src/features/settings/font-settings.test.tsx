@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSettings } from "@/lib/ipc";
+import type { AppSettings } from "@thock/ipc";
 
 // GeneralSection reads settings on mount; updateAppSettings is the
 // persistence assertion point; readFontFile delivers the uploaded bytes.
@@ -32,11 +32,11 @@ vi.mock("@thock/ipc/platform", () => ({
 // Render as the native desktop client (jsdom otherwise looks like the web
 // bridge, which skips the zoom shortcut wiring).
 vi.mock("@thock/ipc/transport", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/transport")>()),
+  ...(await importOriginal<typeof import("@thock/ipc/transport")>()),
   get isWeb() { return platform.isWeb; },
 }));
 
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import {
   applyFontPreferences,
   codeFontStack,
@@ -49,11 +49,11 @@ import {
   readCachedFontPreferences,
   UI_SYSTEM_STACK,
   uiFontStack,
-} from "./font";
-import { GeneralSection } from "./GeneralSection";
-import { useChatStore } from "@/features/chat/store";
-import { terminalFontFamily } from "@/features/terminal/appearance";
-import { changeZoom, onZoomChange, readZoomPct, ZOOM_KEY } from "@/lib/zoom";
+} from "@thock/workbench/features/settings/font";
+import { GeneralSection } from "@thock/settings/features/settings/GeneralSection";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { terminalFontFamily } from "@thock/terminal/features/terminal/appearance";
+import { changeZoom, onZoomChange, readZoomPct, ZOOM_KEY } from "@thock/ipc/zoom";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom lacks CSS.escape, which react-aria's listbox calls when a Select

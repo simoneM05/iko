@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DirEntry, FileContent, SessionFileDocument, SessionMeta } from "@/lib/ipc";
+import type { DirEntry, FileContent, SessionFileDocument, SessionMeta } from "@thock/ipc";
 
 const mocks = vi.hoisted(() => ({
   listDir: vi.fn(),
@@ -12,11 +12,11 @@ const mocks = vi.hoisted(() => ({
   gitFileColors: vi.fn(),
 }));
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
-import { useChatStore, type SessionState } from "@/features/chat/store";
-import { useGitStore } from "@/features/git/store";
-import { fileTreeWorkspaceKey, useFilesStore } from "./store";
-import { useFileTreePreferencesStore } from "./tree-preferences";
-import { buildVisibleNodes } from "./visible-nodes";
+import { useChatStore, type SessionState } from "@thock/chat/features/chat/store";
+import { useGitStore } from "@thock/git/features/git/store";
+import { fileTreeWorkspaceKey, useFilesStore } from "@thock/files/features/files/store";
+import { useFileTreePreferencesStore } from "@thock/files/features/files/tree-preferences";
+import { buildVisibleNodes } from "@thock/files/features/files/visible-nodes";
 
 const entry = (name: string, isDir = false): DirEntry => ({ name, isDir, size: 0, mtimeMs: 0 });
 const emptyStatus = () => ({ repositories: [], fileColors: {} });

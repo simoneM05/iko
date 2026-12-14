@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createImageCache, isDirectImageSource, type LoadedImage } from "./markdown-image-source";
+import { createImageCache, isDirectImageSource, type LoadedImage } from "@thock/chat/features/chat/components/markdown-image-source";
 
 function image(dataUrl: string): LoadedImage {
   return { path: `/ws/${dataUrl}.png`, version: "1:1", dataUrl };

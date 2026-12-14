@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 async function loadTransport() {
   vi.resetModules();
-  return import("./transport");
+  return import("@thock/ipc/transport");
 }
 
 beforeEach(() => {

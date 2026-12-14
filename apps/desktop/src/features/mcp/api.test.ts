@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpConfigEntry, McpServerInput } from "./types";
+import type { McpConfigEntry, McpServerInput } from "@thock/mcp/features/mcp/types";
 
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@thock/ipc/transport", () => ({ invoke: transport.invoke, isWeb: false, listen: async () => () => {} }));
 
-import { mcpApi } from "./api";
+import { mcpApi } from "@thock/mcp/features/mcp/api";
 
 const entry = {
   id: "claude_user:api",

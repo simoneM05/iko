@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { ipc } from "@/lib/ipc";
-import { useChatStore } from "./store";
+import { ipc } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
 
 vi.mock("@thock/ipc", () => ({ ipc: {
   setCurrentProvider: vi.fn(async () => {}),

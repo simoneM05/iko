@@ -7,10 +7,10 @@ vi.mock("@thock/terminal/features/launch-script/LaunchScriptActions", () => ({ L
 vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
 vi.mock("@thock/git/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
 
-import "@/lib/i18n";
-import { ChatPanelHeader } from "./ChatPanelHeader";
+import "@thock/i18n";
+import { ChatPanelHeader } from "@thock/chat/features/chat/ChatPanelHeader";
 // Side-effect import: registers the builtin files/changes tabs.
-import "./panel-tabs";
+import "@thock/chat/features/chat/panel-tabs";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

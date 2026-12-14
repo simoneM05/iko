@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PET_SCALE, PET_BASE_SCALE, PET_SCALE_OPTIONS, normalizePetScale } from "./pet-scale";
+import { DEFAULT_PET_SCALE, PET_BASE_SCALE, PET_SCALE_OPTIONS, normalizePetScale } from "@thock/pet/features/pet/pet-scale";
 
 describe("desktop pet scale", () => {
   it("uses the old 60% size as the new 100% baseline", () => {

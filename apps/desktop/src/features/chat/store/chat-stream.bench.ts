@@ -2,11 +2,11 @@
 import { performance } from "node:perf_hooks";
 import { afterEach, expect, test, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
-import type { EngineEventPayload } from "@/lib/events";
-import type { Message } from "@/lib/ipc";
-import type { ChatStore } from "../store";
-import { handleEngineEvents, type EngineEventDeps } from "./engine-events";
-import { EMPTY_SESSION, flushPendingStreams, runRouting } from "./stream";
+import type { EngineEventPayload } from "@thock/ipc/events";
+import type { Message } from "@thock/ipc";
+import type { ChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { EMPTY_SESSION, flushPendingStreams, runRouting } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({ ipc: {} }));
 

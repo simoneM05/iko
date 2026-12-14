@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileIndexEntry } from "@/lib/ipc";
+import type { FileIndexEntry } from "@thock/ipc";
 import { resolveChatFileLink } from "./file-link-resolution";
 
 const mocks = vi.hoisted(() => ({

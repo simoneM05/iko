@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sha256Hex } from "./sha256";
+import { sha256Hex } from "@thock/ipc/sha256";
 
 /**
  * Known-answer tests (FIPS 180-4 / NIST examples). Session forking uses this

@@ -2,8 +2,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "@/lib/i18n";
-import { BranchMenu, type BranchMenuItem } from "./branch-menu";
+import "@thock/i18n";
+import { BranchMenu, type BranchMenuItem } from "@thock/chat/components/application/ai-chat/branch-menu";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

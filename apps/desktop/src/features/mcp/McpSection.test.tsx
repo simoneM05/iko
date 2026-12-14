@@ -6,7 +6,7 @@ import type {
   McpEngineInventory,
   McpInventory,
   McpRuntimeSection,
-} from "./types";
+} from "@thock/mcp/features/mcp/types";
 
 const api = vi.hoisted(() => ({
   inventory: vi.fn(),
@@ -33,11 +33,11 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import i18n from "@/lib/i18n";
-import { useChatStore } from "@/features/chat/store";
-import { engineLabel } from "./labels";
-import { useMcpProbeStore } from "./probe-store";
-import { McpSection } from "./McpSection";
+import i18n from "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { engineLabel } from "@thock/mcp/features/mcp/labels";
+import { useMcpProbeStore } from "@thock/mcp/features/mcp/probe-store";
+import { McpSection } from "@thock/mcp/features/mcp/McpSection";
 
 declare global {
   // eslint-disable-next-line no-var

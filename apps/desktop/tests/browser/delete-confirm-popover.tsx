@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import type { ChatPageDialog } from "../../src/features/chat/ChatPageDialogs";
+import type { ChatPageDialog } from "@thock/chat/features/chat/ChatPageDialogs";
 
 localStorage.setItem("thock.language", "en");
 
@@ -49,15 +49,15 @@ function press(el: Element, x?: number, y?: number) {
 }
 
 async function main() {
-  const { default: i18n } = await import("../../src/lib/i18n");
+  const { default: i18n } = await import("@thock/i18n");
   const { AiChatSidebar } = await import(
-    "../../src/components/application/ai-chat/ai-chat-sidebar"
+    "@thock/chat/components/application/ai-chat/ai-chat-sidebar"
   );
   const { ChatPageDialogs } = await import(
-    "../../src/features/chat/ChatPageDialogs"
+    "@thock/chat/features/chat/ChatPageDialogs"
   );
-  const { recentPointerAnchor } = await import("../../src/lib/pointer-anchor");
-  const { useChatStore } = await import("../../src/features/chat/store");
+  const { recentPointerAnchor } = await import("@thock/ipc/pointer-anchor");
+  const { useChatStore } = await import("@thock/chat/features/chat/store");
 
   // Stub the destructive store action; every other store field stays default.
   useChatStore.setState({

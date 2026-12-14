@@ -8,7 +8,7 @@
 import { createElement, useCallback, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import { useScrollFollow, useTailPin } from "../../src/features/chat/components/use-scroll-follow";
+import { useScrollFollow, useTailPin } from "@thock/chat/features/chat/components/use-scroll-follow";
 
 const ROW_H = 72;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { transformMarkdownUrl } from "./markdown-url";
+import { transformMarkdownUrl } from "@thock/chat/features/chat/components/markdown-url";
 
 describe("transformMarkdownUrl", () => {
   it.each([

@@ -2,12 +2,12 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { Composer, StatusBar } from "./ai-chat-composer";
-import { getProxyQuickToggleAction } from "./proxy-toggle";
-import { ipc, type AppSettings } from "@/lib/ipc";
-import { extractText, getCaretOffset } from "./file-tags";
-import { clearPromptHistory, recordPrompt } from "@/features/chat/prompt-history";
+import i18n from "@thock/i18n";
+import { Composer, StatusBar } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
+import { getProxyQuickToggleAction } from "@thock/chat/components/application/ai-chat/proxy-toggle";
+import { ipc, type AppSettings } from "@thock/ipc";
+import { extractText, getCaretOffset } from "@thock/chat/components/application/ai-chat/file-tags";
+import { clearPromptHistory, recordPrompt } from "@thock/chat/features/chat/prompt-history";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;

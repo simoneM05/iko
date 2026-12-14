@@ -1,28 +1,28 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import {
   ipc,
   type Message,
   type PlanRespondOutcome,
   type PlanReview,
-} from "@/lib/ipc";
-import { selectActiveMonitorStatuses } from "./active-monitor";
-import { PlanReviewCard } from "./components/PlanReviewCard";
-import { PlanReviewDock } from "./components/PlanReviewDock";
-import { ChatConversation } from "./components/ChatConversation";
-import { ComposerToolbar } from "@/components/application/ai-chat/composer-toolbar";
-import { useChatStore } from "./store";
+} from "@thock/ipc";
+import { selectActiveMonitorStatuses } from "@thock/chat/features/chat/active-monitor";
+import { PlanReviewCard } from "@thock/chat/features/chat/components/PlanReviewCard";
+import { PlanReviewDock } from "@thock/chat/features/chat/components/PlanReviewDock";
+import { ChatConversation } from "@thock/chat/features/chat/components/ChatConversation";
+import { ComposerToolbar } from "@thock/chat/components/application/ai-chat/composer-toolbar";
+import { useChatStore } from "@thock/chat/features/chat/store";
 import {
   handleEngineEvents,
   settledRuns,
   type ChatEngineEvent,
   type EngineEventDeps,
-} from "./store/engine-events";
-import { sessionKey } from "./store/persistence";
-import { EMPTY_SESSION } from "./store/stream";
-import { runRouting } from "./store/stream";
+} from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { runRouting } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

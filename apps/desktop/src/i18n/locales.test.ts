@@ -1,6 +1,6 @@
 import { describe, expect, it as test } from "vitest";
-import { en } from "./en";
-import { it } from "./it";
+import { en } from "@thock/i18n/messages/en";
+import { it } from "@thock/i18n/messages/it";
 
 type Tree = { [key: string]: string | Tree };
 

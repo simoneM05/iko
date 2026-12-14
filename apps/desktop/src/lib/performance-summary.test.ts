@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { collectPerformanceReport } from "./performance-report";
-import { summarizePerformanceReport, SUMMARY_MAX_BYTES } from "./performance-summary";
-import type { NativePerformanceDiagnostics } from "./performance-types";
+import { collectPerformanceReport } from "@thock/ipc/performance-report";
+import { summarizePerformanceReport, SUMMARY_MAX_BYTES } from "@thock/ipc/performance-summary";
+import type { NativePerformanceDiagnostics } from "@thock/ipc/performance-types";
 
 describe("bounded diagnostic summary", () => {
   it("keeps missing metrics unavailable rather than zero", async () => {

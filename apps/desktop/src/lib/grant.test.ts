@@ -8,7 +8,7 @@ import {
   currentGrantRequest,
   subscribeGrantDialog,
   withGrantRetry,
-} from "./grant";
+} from "@thock/ipc/grant";
 
 describe("withGrantRetry", () => {
   let unsubscribe: (() => void) | null = null;

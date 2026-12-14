@@ -11,15 +11,15 @@ import "../../src/index.css";
 const params = new URLSearchParams(location.search);
 
 async function main() {
-  await import("../../src/lib/i18n");
+  await import("@thock/i18n");
   const [{ applyAppearance }, { ThemePicker }, { Button }, { Kbd }, rows, MarkdownModule] =
     await Promise.all([
-      import("../../src/features/settings/theme"),
-      import("../../src/features/settings/ThemePicker"),
-      import("../../src/components/base/buttons/button"),
-      import("../../src/components/base/kbd"),
-      import("../../src/components/application/settings/settings-rows"),
-      import("../../src/features/chat/components/Markdown"),
+      import("@thock/themes/theme"),
+      import("@thock/settings/features/settings/ThemePicker"),
+      import("@thock/ui/components/base/buttons/button"),
+      import("@thock/ui/components/base/kbd"),
+      import("@thock/ui/components/application/settings/settings-rows"),
+      import("@thock/chat/features/chat/components/Markdown"),
     ]);
   const Markdown = MarkdownModule.default;
   const { SettingsCard, SettingsRow, SettingsSectionLabel } = rows;

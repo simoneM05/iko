@@ -3,7 +3,7 @@ import {
   formatShortcutForPlatform,
   matchesShortcutForPlatform,
   splitShortcutForPlatform,
-} from "./shortcuts";
+} from "@thock/workbench/features/shortcuts/shortcuts";
 
 describe("splitShortcutForPlatform", () => {
   it("splits shortcuts into key-cap segments on mac", () => {

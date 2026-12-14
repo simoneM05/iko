@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
-import Markdown from "@/features/chat/components/Markdown";
-import { performanceRecorder } from "@/lib/performance-diagnostics";
+import Markdown from "@thock/chat/features/chat/components/Markdown";
+import { performanceRecorder } from "@thock/ipc/performance-diagnostics";
 
 // Give every fence a highlighted final token. Plain code or a partially
 // highlighted first batch must not count as a completed historical reply.

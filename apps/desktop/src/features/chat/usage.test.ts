@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mergeUsage, parseUsage, reportedContextWindow } from "./usage";
-import { usageBreakdown } from "./components/usage-breakdown";
+import { mergeUsage, parseUsage, reportedContextWindow } from "@thock/chat/features/chat/usage";
+import { usageBreakdown } from "@thock/chat/features/chat/components/usage-breakdown";
 
 describe("parseUsage", () => {
   it("recognizes 1M metadata before tokens arrive and rejects invalid capacities", () => {

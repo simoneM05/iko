@@ -5,7 +5,7 @@
  * requests for the same session).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Message } from "@/lib/ipc";
+import type { Message } from "@thock/ipc";
 
 const ipcMock = vi.hoisted(() => ({
   memoryReview: vi.fn(),
@@ -13,11 +13,11 @@ const ipcMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/ipc")>();
+  const actual = await importOriginal<typeof import("@thock/ipc")>();
   return { ...actual, ipc: { ...actual.ipc, ...ipcMock } };
 });
 
-import { useMemoryStore } from "./memory";
+import { useMemoryStore } from "@thock/agents/features/bots/memory";
 import {
   noteSessionEnded,
   noteTurnCompleted,
@@ -25,7 +25,7 @@ import {
   reviewSchedule,
   reviewTranscript,
   type ReviewContext,
-} from "./memory-review";
+} from "@thock/agents/features/bots/memory-review";
 
 function message(role: string, text: string): Message {
   return { seq: 1, role, text, ts: null };

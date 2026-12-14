@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NativeTitleTooltip } from "./native-title-tooltip";
+import { NativeTitleTooltip } from "@thock/ui/components/base/tooltip/native-title-tooltip";
 
 // React's act() environment flag — a well-known global the runtime can't
 // validate, so a named cast with no narrowing is the right boundary.

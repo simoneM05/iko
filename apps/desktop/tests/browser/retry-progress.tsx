@@ -6,8 +6,8 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { AgentThinking } from "../../src/components/application/agent-thinking/agent-thinking";
+import "@thock/i18n";
+import { AgentThinking } from "@thock/ui/components/application/agent-thinking/agent-thinking";
 
 type Retry = { attempt: number; max: number; message: string } | null;
 

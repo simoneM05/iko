@@ -1,13 +1,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { GrantCard } from "./components/GrantCard";
-import { ipc } from "@/lib/ipc";
-import { useChatStore } from "./store";
-import { handleEngineEvents, type EngineEventDeps } from "./store/engine-events";
-import { sessionKey } from "./store/persistence";
-import { EMPTY_SESSION } from "./store/stream";
+import i18n from "@thock/i18n";
+import { GrantCard } from "@thock/chat/features/chat/components/GrantCard";
+import { ipc } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

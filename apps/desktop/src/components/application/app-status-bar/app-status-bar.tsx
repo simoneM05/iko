@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { getAppVersion, isWeb } from "@/lib/platform";
+import { getAppVersion, isWeb } from "@thock/ipc/platform";
 import Activity from "lucide-react/dist/esm/icons/activity";
 import Minus from "lucide-react/dist/esm/icons/minus";
 import Plus from "lucide-react/dist/esm/icons/plus";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import { ActionFeedbackIcon, useRunningFeedback } from "@/components/base/action-feedback";
-import { ipc, type AppMetrics } from "@/lib/ipc";
-import { listenScanProgress, type ScanProgress } from "@/lib/events";
-import { useTauriEvent } from "@/hooks/use-tauri-event";
-import { cx } from "@/utils/cx";
-import { dismissCenterSurfaces } from "@/features/chat/center-surfaces";
-import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
-import { registerShortcutHandler } from "@/features/shortcuts/runtime";
-import { PerformanceDiagnosticsDialog } from "@/features/settings/PerformanceDiagnostics";
+import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
+import { ipc, type AppMetrics } from "@thock/ipc";
+import { listenScanProgress, type ScanProgress } from "@thock/ipc/events";
+import { useTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
+import { cx } from "@thock/ui/utils/cx";
+import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
+import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/runtime";
+import { PerformanceDiagnosticsDialog } from "@thock/settings/features/settings/PerformanceDiagnostics";
 
-import { applyZoom, changeZoom, onZoomChange, readZoomPct, ZOOM_STEP } from "@/lib/zoom";
+import { applyZoom, changeZoom, onZoomChange, readZoomPct, ZOOM_STEP } from "@thock/ipc/zoom";
 
 const METRICS_POLL_MS = 3000;
 

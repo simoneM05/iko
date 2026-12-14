@@ -1,8 +1,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { SidebarPrimaryNav } from "./sidebar-chrome";
+import i18n from "@thock/i18n";
+import { SidebarPrimaryNav } from "@thock/chat/components/application/ai-chat/sidebar-chrome";
 
 /**
  * M0 entry acceptance: the sidebar "Automation" placeholder is replaced by

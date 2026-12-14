@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_SESSION, routeRun } from "./stream";
+import { EMPTY_SESSION, routeRun } from "@thock/chat/features/chat/store/stream";
 import {
   bindRunLifecycle,
   handleEngineEvents,
@@ -8,7 +8,7 @@ import {
   settleOrphanedRuns,
   settledRuns,
   unregisterRunLifecycle,
-} from "./engine-events";
+} from "@thock/chat/features/chat/store/engine-events";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

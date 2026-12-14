@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Message } from "@/lib/ipc";
+import type { Message } from "@thock/ipc";
 import {
   appendToolMessages, applyStreamParts, settleLiveRows, EMPTY_SESSION, type BySessionSlice,
   setSessionFlag, moveSessionFlag,
-} from "./stream";
+} from "@thock/chat/features/chat/store/stream";
 
 describe("session flags", () => {
   it("preserves references on no-ops and leaves old snapshots untouched", () => {

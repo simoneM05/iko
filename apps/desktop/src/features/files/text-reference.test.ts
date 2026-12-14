@@ -1,6 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { formatTextReference, parseTextReferenceLocation } from "./text-reference";
+import { formatTextReference, parseTextReferenceLocation } from "@thock/files/features/files/text-reference";
 
 describe("file text references", () => {
   it("quotes the exact reversed selection and excludes the next line at its start", () => {

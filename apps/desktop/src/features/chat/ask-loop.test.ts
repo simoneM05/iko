@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Message } from "@/lib/ipc";
-import { ASK_OTHER_OPTION, declaredMulti, parseAskFrame } from "./store/ask-loop";
+import type { Message } from "@thock/ipc";
+import { ASK_OTHER_OPTION, declaredMulti, parseAskFrame } from "@thock/chat/features/chat/store/ask-loop";
 
 const OPTIONS = [{ label: "A" }, { label: "B" }, { label: "C" }];
 

@@ -1,17 +1,17 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import { ipc, type Message } from "@/lib/ipc";
+import i18n from "@thock/i18n";
+import { ipc, type Message } from "@thock/ipc";
 import * as notifications from "@thock/chat/features/chat/notifications";
-import { QuestionDock } from "./components/QuestionDock";
-import { QuestionCard, QuestionRecord } from "./components/QuestionCard";
-import { SessionScope } from "./split/session-scope";
-import { useChatStore } from "./store";
-import { handleEngineEvents, type EngineEventDeps } from "./store/engine-events";
-import { sessionKey } from "./store/persistence";
-import { EMPTY_SESSION, runRouting } from "./store/stream";
-import { ASK_OTHER_OPTION, askLoops } from "./store/ask-loop";
+import { QuestionDock } from "@thock/chat/features/chat/components/QuestionDock";
+import { QuestionCard, QuestionRecord } from "@thock/chat/features/chat/components/QuestionCard";
+import { SessionScope } from "@thock/chat/features/chat/split/session-scope";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
+import { ASK_OTHER_OPTION, askLoops } from "@thock/chat/features/chat/store/ask-loop";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

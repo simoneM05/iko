@@ -1,15 +1,15 @@
 // Engine-compat polyfills (Object.hasOwn, Promise.withResolvers, .at,
 // URL.canParse, structuredClone) must be installed before any other module
 // can run; this side-effect import is intentionally first.
-import "./lib/engine-compat";
+import "@thock/ipc/engine-compat";
 import "./index.css";
-import { installClipboardPolyfill } from "./lib/clipboard";
-import { installCryptoRandomUUIDPolyfill } from "./lib/id";
+import { installClipboardPolyfill } from "@thock/ipc/clipboard";
+import { installCryptoRandomUUIDPolyfill } from "@thock/ipc/id";
 import {
   installReactScanHook,
   isReactScanEnabled,
   startReactScanOverlay,
-} from "./lib/react-scan";
+} from "@thock/ipc/react-scan";
 
 // Ensure crypto.randomUUID and clipboard APIs are available in non-secure HTTP contexts (e.g. LAN web bridge).
 installCryptoRandomUUIDPolyfill();

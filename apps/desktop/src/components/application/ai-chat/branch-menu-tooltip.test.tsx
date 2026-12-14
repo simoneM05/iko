@@ -2,9 +2,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import "@/lib/i18n";
-import { NativeTitleTooltip } from "@/components/base/tooltip/native-title-tooltip";
-import { BranchMenu, type BranchMenuItem } from "./branch-menu";
+import "@thock/i18n";
+import { NativeTitleTooltip } from "@thock/ui/components/base/tooltip/native-title-tooltip";
+import { BranchMenu, type BranchMenuItem } from "@thock/chat/components/application/ai-chat/branch-menu";
 
 declare global {
   // eslint-disable-next-line no-var

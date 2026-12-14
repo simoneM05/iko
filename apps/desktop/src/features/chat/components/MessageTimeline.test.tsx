@@ -1,16 +1,16 @@
-import { useFilesStore } from "@/features/files/store";
+import { useFilesStore } from "@thock/files/features/files/store";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDuration } from "./format-duration";
-import { MessageRow, MessageTimeline, resolveForkAnchors } from "./MessageTimeline";
+import { formatDuration } from "@thock/chat/features/chat/components/format-duration";
+import { MessageRow, MessageTimeline, resolveForkAnchors } from "@thock/chat/features/chat/components/MessageTimeline";
 import { buildBotBlock } from "./agent-block";
-import { useChatStore } from "../store";
-import { useBotStore } from "@/features/bots/bot-store";
-import type { BotConfig, Message } from "@/lib/ipc";
-import { EMPTY_SESSION, type SessionState } from "../store/stream";
-import { sha256Hex } from "@/lib/sha256";
-import i18n from "@/lib/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { useBotStore } from "@thock/agents/features/bots/bot-store";
+import type { BotConfig, Message } from "@thock/ipc";
+import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
+import { sha256Hex } from "@thock/ipc/sha256";
+import i18n from "@thock/i18n";
 
 const searchHarness = vi.hoisted(() => ({
   itemKey: undefined as undefined | ((index: number) => string | number),
@@ -21,7 +21,7 @@ const searchHarness = vi.hoisted(() => ({
 
 // Word-level scrolling is a no-op in jsdom (no layout); count the calls.
 vi.mock("@thock/chat/features/chat/components/timeline-search", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./timeline-search")>();
+  const actual = await importOriginal<typeof import("@thock/chat/features/chat/components/timeline-search")>();
   return {
     ...actual,
     scrollMatchIntoView: (...args: Parameters<typeof actual.scrollMatchIntoView>) =>

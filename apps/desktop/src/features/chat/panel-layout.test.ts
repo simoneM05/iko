@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolvePanelLayout } from "./panel-layout";
+import { resolvePanelLayout } from "@thock/chat/features/chat/panel-layout";
 
 describe("resolvePanelLayout", () => {
   it("lets a narrow remote panel use the full available row without clipping", () => {

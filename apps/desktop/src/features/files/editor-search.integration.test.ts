@@ -15,7 +15,7 @@ import {
   dispatchEditorSearchQuery,
   editorSearchMatchInfo,
   type EditorSearchKeymapActions,
-} from "./editor-search";
+} from "@thock/files/features/files/editor-search";
 
 const mounted: Array<{ view: EditorView; parent: HTMLDivElement }> = [];
 

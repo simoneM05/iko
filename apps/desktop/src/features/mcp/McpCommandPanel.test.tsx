@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpConfigEntry, McpEngineInventory, McpInventory } from "./types";
+import type { McpConfigEntry, McpEngineInventory, McpInventory } from "@thock/mcp/features/mcp/types";
 
 const api = vi.hoisted(() => ({
   inventory: vi.fn(),
@@ -27,12 +27,12 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import "@/lib/i18n";
-import { useChatStore } from "@/features/chat/store";
-import { McpCommandPanel } from "./McpCommandPanel";
-import { engineIdFromHash, openMcpSettings } from "./labels";
-import { useMcpPanel } from "./panel";
-import { useMcpProbeStore } from "./probe-store";
+import "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { McpCommandPanel } from "@thock/mcp/features/mcp/McpCommandPanel";
+import { engineIdFromHash, openMcpSettings } from "@thock/mcp/features/mcp/labels";
+import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
+import { useMcpProbeStore } from "@thock/mcp/features/mcp/probe-store";
 
 declare global {
   // eslint-disable-next-line no-var

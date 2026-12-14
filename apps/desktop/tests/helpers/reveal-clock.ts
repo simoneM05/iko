@@ -1,4 +1,4 @@
-import type { RevealClock } from "../../src/features/chat/components/stream-reveal.ts";
+import type { RevealClock } from "@thock/chat/features/chat/components/stream-reveal";
 
 export function clock() {
   let now = 0, id = 0;

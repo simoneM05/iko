@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { findMarkdownMatches, scrollRangeIntoView } from "./markdown-search";
+import { findMarkdownMatches, scrollRangeIntoView } from "@thock/files/features/files/markdown-search";
 
 const roots: HTMLElement[] = [];
 

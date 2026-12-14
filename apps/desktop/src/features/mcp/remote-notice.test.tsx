@@ -9,9 +9,9 @@ vi.mock("@thock/ipc/transport", () => ({
   listen: async () => () => {},
 }));
 
-import "@/lib/i18n";
-import { SkillsSection } from "@/features/skills/SkillsSection";
-import { McpSection } from "./McpSection";
+import "@thock/i18n";
+import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
+import { McpSection } from "@thock/mcp/features/mcp/McpSection";
 
 declare global {
   // eslint-disable-next-line no-var

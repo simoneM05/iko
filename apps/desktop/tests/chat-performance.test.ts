@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAnchorRowsBuilder } from "../src/features/chat/components/timeline-anchors.ts";
-import type { TimelineRow } from "../src/features/chat/components/timeline-rows.ts";
+import { createAnchorRowsBuilder } from "@thock/chat/features/chat/components/timeline-anchors";
+import type { TimelineRow } from "@thock/chat/features/chat/components/timeline-rows";
 
 function row(seq: number, text: string, role = "user"): TimelineRow {
   return { kind: "msg", message: { seq, text, role }, turnFinal: false };

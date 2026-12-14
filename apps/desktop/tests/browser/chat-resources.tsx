@@ -1,10 +1,10 @@
 import { createRoot } from "react-dom/client";
-import type { Message } from "@/lib/ipc";
+import type { Message } from "@thock/ipc";
 import { buildBotBlock } from "@/features/chat/components/agent-block";
-import { MessageTimeline } from "@/features/chat/components/MessageTimeline";
-import { useChatStore } from "@/features/chat/store";
-import { handleEngineEvents } from "@/features/chat/store/engine-events";
-import { EMPTY_SESSION, runRouting } from "@/features/chat/store/stream";
+import { MessageTimeline } from "@thock/chat/features/chat/components/MessageTimeline";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents } from "@thock/chat/features/chat/store/engine-events";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const noop = () => {};

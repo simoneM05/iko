@@ -11,7 +11,7 @@ import {
   sanitizeDirName,
   slugifyTitle,
   suggestPrBranch,
-} from "./pr-input";
+} from "@thock/git/features/worktree/pr-input";
 
 describe("parsePrInput", () => {
   it("accepts bare numbers and #-prefixed numbers", () => {

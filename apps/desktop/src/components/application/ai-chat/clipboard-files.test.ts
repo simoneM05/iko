@@ -3,7 +3,7 @@ import {
   filePathsFromUriList,
   fileUrlToPath,
   readClipboardFiles,
-} from "./clipboard-files";
+} from "@thock/chat/components/application/ai-chat/clipboard-files";
 
 function fakeClipboardData(options: {
   items?: { kind: string; type: string; file?: File }[];

@@ -4,11 +4,11 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "../../src/lib/i18n";
-import { useChatStore } from "../../src/features/chat/store";
-import { useGitStore } from "../../src/features/git/store";
-import { RunStatusStrip } from "../../src/features/chat/components/RunStatusStrip";
-import { AGENT_STATUS_ROLE, type Message, type TodosPayload } from "../../src/lib/ipc";
+import i18n from "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { useGitStore } from "@thock/git/features/git/store";
+import { RunStatusStrip } from "@thock/chat/features/chat/components/RunStatusStrip";
+import { AGENT_STATUS_ROLE, type Message, type TodosPayload } from "@thock/ipc";
 
 const KEY = "run-status-fixture";
 const WS = "/ws";

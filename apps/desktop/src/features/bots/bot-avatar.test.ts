@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BotAvatar } from "@/lib/ipc";
+import type { BotAvatar } from "@thock/ipc";
 import {
   BOT_COLOR_PRESETS,
   BOT_EYES,
@@ -12,7 +12,7 @@ import {
   defaultGeneratedAvatar,
   hexToAppearance,
   normalizeAvatar,
-} from "./bot-avatar-model";
+} from "@thock/agents/features/bots/bot-avatar-model";
 
 /**
  * The avatar is the one field a user recognises a bot by, so the mapping

@@ -8,7 +8,7 @@ vi.mock("@thock/chat/features/chat/workspace-avatars", () => ({
   useWorkspaceAvatarUrl: mocks.useWorkspaceAvatarUrl,
 }));
 
-import { WorkspaceAvatar } from "./workspace-avatar";
+import { WorkspaceAvatar } from "@thock/chat/components/application/ai-chat/workspace-avatar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

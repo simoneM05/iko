@@ -1,14 +1,14 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useChatStore } from "@/features/chat/store";
-import { AiChatSidebar } from "./ai-chat-sidebar";
-import type { AiChatRepo } from "./ai-chat-sidebar";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { AiChatSidebar } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
+import type { AiChatRepo } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
 
 // jsdom has no Tauri host, so the real isWeb is true; keep that by default and switch single cases to desktop.
 const platform = vi.hoisted(() => ({ isWeb: true }));
 vi.mock("@thock/ipc/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/platform")>()),
+  ...(await importOriginal<typeof import("@thock/ipc/platform")>()),
   get isWeb() {
     return platform.isWeb;
   },

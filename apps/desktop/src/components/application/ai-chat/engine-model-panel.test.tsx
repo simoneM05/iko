@@ -1,10 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
-import "@/lib/i18n";
-import i18n from "@/lib/i18n";
-import { EngineFlyout, EngineModelPanel } from "./engine-model-panel";
-import type { ModelOption } from "./cli-menu";
+import "@thock/i18n";
+import i18n from "@thock/i18n";
+import { EngineFlyout, EngineModelPanel } from "@thock/chat/components/application/ai-chat/engine-model-panel";
+import type { ModelOption } from "@thock/chat/components/application/ai-chat/cli-menu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;

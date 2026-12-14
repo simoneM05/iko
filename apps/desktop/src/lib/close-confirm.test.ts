@@ -33,7 +33,7 @@ vi.mock("@tauri-apps/api/window", () => ({
   }),
 }));
 
-type CloseConfirm = typeof import("./close-confirm");
+type CloseConfirm = typeof import("@thock/ipc/close-confirm");
 let confirm: CloseConfirm;
 
 /** Fresh module per case: `installed` is module state. */
@@ -43,7 +43,7 @@ beforeEach(async () => {
   windows.closeHandlers.length = 0;
   windows.destroy.mockReset();
   vi.resetModules();
-  confirm = await import("./close-confirm");
+  confirm = await import("@thock/ipc/close-confirm");
 });
 
 describe("app close confirmation", () => {
@@ -99,7 +99,7 @@ describe("app close confirmation", () => {
     // A doMock override (not the hoisted factory) so this import path sees
     // the browser transport regardless of mock-module caching.
     vi.doMock("@thock/ipc/transport", () => ({ isWeb: true, listen: vi.fn() }));
-    const webModule = await import("./close-confirm");
+    const webModule = await import("@thock/ipc/close-confirm");
     webModule.installCloseConfirm();
     expect(windows.closeHandlers).toHaveLength(0);
     expect(transport.listeners.size).toBe(0);

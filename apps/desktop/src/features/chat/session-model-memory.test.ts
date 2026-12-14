@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ipc, type SessionMeta } from "@/lib/ipc";
-import { useChatStore } from "./store";
-import { handleEngineEvents, type EngineEventDeps } from "./store/engine-events";
-import { sessionKey } from "./store/persistence";
-import { EMPTY_SESSION, resolveSessionModel, resolveSessionEffort, runRouting } from "./store/stream";
+import { ipc, type SessionMeta } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, resolveSessionModel, resolveSessionEffort, runRouting } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

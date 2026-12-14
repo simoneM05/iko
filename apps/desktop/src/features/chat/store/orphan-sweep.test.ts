@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ipc } from "@/lib/ipc";
-import { useChatStore } from "../store";
-import { reapOrphanedRuns } from "./engine-events";
-import { sessionKey } from "./persistence";
-import { EMPTY_SESSION, routeRun, runRouting, touchRun, untrackRun } from "./stream";
+import { ipc } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { reapOrphanedRuns } from "@thock/chat/features/chat/store/engine-events";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION, routeRun, runRouting, touchRun, untrackRun } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

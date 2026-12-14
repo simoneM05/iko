@@ -2,9 +2,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Side-effect import: initializes the i18next instance useTranslation reads.
-import i18n from "@/lib/i18n";
-import type { EditorViewMode } from "./editor-view-mode";
-import { FileEditorHeader } from "./FileEditorHeader";
+import i18n from "@thock/i18n";
+import type { EditorViewMode } from "@thock/files/features/files/editor-view-mode";
+import { FileEditorHeader } from "@thock/files/features/files/FileEditorHeader";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

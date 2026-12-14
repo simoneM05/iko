@@ -7,9 +7,9 @@ vi.mock("@thock/ipc/events", () => ({
   listenSettingsChanged: vi.fn(async () => () => {}),
 }));
 
-import { defaultShortcutFor, resolveShortcut, shortcutActions } from "./actions";
-import { registerShortcutHandler, startShortcutRuntime } from "./runtime";
-import { useShortcutsStore } from "./store";
+import { defaultShortcutFor, resolveShortcut, shortcutActions } from "@thock/workbench/features/shortcuts/actions";
+import { registerShortcutHandler, startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtime";
+import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
 
 const action = (id: string) => {
   const found = shortcutActions.find((a) => a.id === id);

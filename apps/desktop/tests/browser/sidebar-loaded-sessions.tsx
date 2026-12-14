@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "../../src/lib/i18n";
-import { AiChatSidebar } from "../../src/components/application/ai-chat/ai-chat-sidebar";
-import type { AiChatRepo } from "../../src/components/application/ai-chat/sidebar-types";
+import i18n from "@thock/i18n";
+import { AiChatSidebar } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
+import type { AiChatRepo } from "@thock/chat/components/application/ai-chat/sidebar-types";
 
 const grouped = new URLSearchParams(location.search).get("grouped") === "true";
 const initialCount = grouped ? 10 : 5;

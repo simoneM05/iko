@@ -10,7 +10,7 @@ import {
   editorSearchReplaceKey,
   selectEditorSearchMatchFromCursor,
   type EditorSearchKeymapActions,
-} from "./editor-search";
+} from "@thock/files/features/files/editor-search";
 
 function keymapActions(): EditorSearchKeymapActions {
   return {

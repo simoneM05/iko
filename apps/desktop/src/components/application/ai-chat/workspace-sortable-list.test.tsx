@@ -1,7 +1,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { WorkspaceSortableList } from "./workspace-sortable-list";
+import { WorkspaceSortableList } from "@thock/ui/components/application/ai-chat/workspace-sortable-list";
 
 // Manually drive the real list's preview and Motion's late-arriving end callbacks.
 const motion = vi.hoisted(() => ({

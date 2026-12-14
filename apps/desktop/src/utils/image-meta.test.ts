@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dataUrlBytes, formatFileSize, imageMetaText } from "./image-meta";
+import { dataUrlBytes, formatFileSize, imageMetaText } from "@thock/ui/utils/image-meta";
 
 describe("formatFileSize", () => {
   it("formats bytes, KB and MB like the reference UI", () => {

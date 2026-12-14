@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Terminal } from "@xterm/xterm";
-import { attachInputBridge } from "./input-bridge";
+import { attachInputBridge } from "@thock/terminal/features/terminal/input-bridge";
 
 interface SetupOptions {
   /** Stands in for xterm's `_inputEvent` gate: true when it also emits. */

@@ -5,12 +5,12 @@
 // renders a filtered `#` query to check flat mode.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { useBotStore } from "../../src/features/bots/bot-store";
-import { usePromptStore } from "../../src/features/prompts/prompt-store";
-import type { BotConfig } from "../../src/lib/ipc";
-import { BotMenu } from "../../src/components/application/ai-chat/bot-menu";
-import { PromptMenu } from "../../src/components/application/ai-chat/prompt-menu";
+import "@thock/i18n";
+import { useBotStore } from "@thock/agents/features/bots/bot-store";
+import { usePromptStore } from "@thock/agents/features/prompts/prompt-store";
+import type { BotConfig } from "@thock/ipc";
+import { BotMenu } from "@thock/chat/components/application/ai-chat/bot-menu";
+import { PromptMenu } from "@thock/chat/components/application/ai-chat/prompt-menu";
 
 const ROOT = "/fixture-ws";
 

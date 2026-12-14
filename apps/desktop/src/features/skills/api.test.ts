@@ -14,8 +14,8 @@ vi.mock("@thock/agents/features/skills/slash-commands", () => ({
   invalidateSlashCommandCatalog: vi.fn(),
 }));
 
-import { SkillsHubError, skillsHubApi } from "./api";
-import type { DiscoveredSkill } from "./types";
+import { SkillsHubError, skillsHubApi } from "@thock/agents/features/skills/api";
+import type { DiscoveredSkill } from "@thock/agents/features/skills/types";
 
 const discovered: DiscoveredSkill = {
   key: "anthropics/skills:alpha",

@@ -1,7 +1,7 @@
-import { getAppVersion, isWeb } from "@/lib/platform";
-import { writeStored } from "@/lib/storage";
-import { changelogEntryFor } from "@/version/changelog";
-import { useReleaseNotesTabStore } from "./notes-tab";
+import { getAppVersion, isWeb } from "@thock/ipc/platform";
+import { writeStored } from "@thock/ipc/storage";
+import { changelogEntryFor } from "@thock/ipc/version/changelog";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 
 /**
  * Release-notes announcement on the first launch after an upgrade: when the app restarts after an auto-upgrade (or a

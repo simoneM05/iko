@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
 
-import { hydrateFileTreePreferences, useFileTreePreferencesStore } from "./tree-preferences";
+import { hydrateFileTreePreferences, useFileTreePreferencesStore } from "@thock/files/features/files/tree-preferences";
 
 describe("file tree preferences", () => {
   beforeEach(() => {

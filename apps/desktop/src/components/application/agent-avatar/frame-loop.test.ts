@@ -3,7 +3,7 @@
  * callback, and the loop only lives while it has subscribers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { subscribeFrame } from "./frame-loop";
+import { subscribeFrame } from "@thock/ui/components/application/agent-avatar/frame-loop";
 
 let scheduled: Array<{ id: number; cb: FrameRequestCallback }> = [];
 let cancelled: number[] = [];

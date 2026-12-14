@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ipc } from "@/lib/ipc";
+import { ipc } from "@thock/ipc";
 
 /**
  * Built-in agent picks (`source: "builtIn"`) store no prompt: sendPrompt
@@ -49,11 +49,11 @@ localStorage.setItem(
   JSON.stringify({ [`${WS}::draft`]: BUILT_IN_PICK }),
 );
 
-const { useChatStore } = await import("./store");
+const { useChatStore } = await import("@thock/chat/features/chat/store");
 const { getSelectedBot, selectSelectedBot } = await import(
-  "@/features/bots/selected-bot"
+  "@thock/agents/features/bots/selected-bot"
 );
-const { sessionKey } = await import("./store/persistence");
+const { sessionKey } = await import("@thock/chat/features/chat/store/persistence");
 describe("sendPrompt with a built-in agent pinned", () => {
   beforeEach(() => {
     vi.mocked(ipc.sendMessage).mockClear();

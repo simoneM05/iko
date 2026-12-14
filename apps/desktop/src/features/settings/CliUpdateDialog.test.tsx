@@ -2,10 +2,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import type { CliUpdatePlan } from "@/lib/ipc";
-import { CliUpdateDialog } from "./CliUpdateDialog";
-import type { CliUpdateFlow, CliUpdateFlowState } from "./useCliUpdateFlow";
+import i18n from "@thock/i18n";
+import type { CliUpdatePlan } from "@thock/ipc";
+import { CliUpdateDialog } from "@thock/settings/features/settings/CliUpdateDialog";
+import type { CliUpdateFlow, CliUpdateFlowState } from "@thock/settings/features/settings/useCliUpdateFlow";
 
 void i18n;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

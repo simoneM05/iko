@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { performanceRecorder } from "./performance-diagnostics";
-import { performanceMonitorCapabilities, startPerformanceMonitor } from "./performance-monitor";
+import { performanceRecorder } from "@thock/ipc/performance-diagnostics";
+import { performanceMonitorCapabilities, startPerformanceMonitor } from "@thock/ipc/performance-monitor";
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
-import { AGENT_STATUS_ROLE, ipc, type Message, type SessionMeta, type SessionPage } from "@/lib/ipc";
-import { deriveAgentTaskSteps } from "../components/agent-task-steps";
-import type { LoadHistoryPage } from "./context";
-import { createSessionActions } from "./sessions";
-import { EMPTY_SESSION } from "./stream";
-import { createTabActions } from "./tabs";
-import type { ChatStore } from "./types";
+import { AGENT_STATUS_ROLE, ipc, type Message, type SessionMeta, type SessionPage } from "@thock/ipc";
+import { deriveAgentTaskSteps } from "@thock/chat/features/chat/components/agent-task-steps";
+import type { LoadHistoryPage } from "@thock/chat/features/chat/store/context";
+import { createSessionActions } from "@thock/chat/features/chat/store/sessions";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { createTabActions } from "@thock/chat/features/chat/store/tabs";
+import type { ChatStore } from "@thock/chat/features/chat/store/types";
 
 const KEY = "omp/session-status";
 const TAB = { engine: "omp", sessionId: "session-status", workspacePath: "/tmp/workspace" };

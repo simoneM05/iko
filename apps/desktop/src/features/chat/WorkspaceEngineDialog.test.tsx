@@ -5,15 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // No backend here: keep IPC from dialing the web bridge, whose retry timer
 // would outlive the test environment.
 vi.mock("@thock/ipc/transport", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/transport")>()),
+  ...(await importOriginal<typeof import("@thock/ipc/transport")>()),
   isWeb: false,
   invoke: vi.fn(() => Promise.resolve(null)),
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 
-import i18n from "@/lib/i18n";
-import { useChatStore } from "./store";
-import { WorkspaceEngineDialog } from "./WorkspaceEngineDialog";
+import i18n from "@thock/i18n";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { WorkspaceEngineDialog } from "@thock/chat/features/chat/WorkspaceEngineDialog";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

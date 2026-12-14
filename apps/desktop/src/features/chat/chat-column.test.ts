@@ -8,7 +8,7 @@ import {
   CHAT_COLUMN_VAR,
   readChatColumnWidth,
   timelineColumnClass,
-} from "./chat-column";
+} from "@thock/chat/features/chat/chat-column";
 
 const columnVar = () => document.documentElement.style.getPropertyValue(CHAT_COLUMN_VAR);
 

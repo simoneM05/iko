@@ -1,12 +1,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import { ChatConversation } from "./components/ChatConversation";
-import { useChatStore } from "./store";
-import { NO_ATTACHMENT_MOVES } from "./store/attachments";
-import { sessionKey, type ActiveSession } from "./store/persistence";
-import { EMPTY_SESSION } from "./store/stream";
+import "@thock/i18n";
+import { ChatConversation } from "@thock/chat/features/chat/components/ChatConversation";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { NO_ATTACHMENT_MOVES } from "@thock/chat/features/chat/store/attachments";
+import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

@@ -3,7 +3,7 @@ import {
   checkResponseSelection,
   compareEffort,
   compareModel,
-} from "./response-check";
+} from "@thock/chat/features/chat/response-check";
 
 describe("compareModel", () => {
   it("reads a provider-qualified id as the same model", () => {

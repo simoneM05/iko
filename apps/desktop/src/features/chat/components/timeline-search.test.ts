@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Message } from "@/lib/ipc";
-import { buildRows } from "./timeline-rows";
+import type { Message } from "@thock/ipc";
+import { buildRows } from "@thock/chat/features/chat/components/timeline-rows";
 import {
   findTimelineMatches,
   paintSearchHighlights,
   rowSearchText,
   scrollMatchIntoView,
-} from "./timeline-search";
+} from "@thock/chat/features/chat/components/timeline-search";
 
 const msg = (seq: number, role: string, text: string): Message => ({
   seq,

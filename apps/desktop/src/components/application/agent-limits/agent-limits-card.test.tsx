@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AgentLimitsCard, type AgentLimitsCardProps } from "./agent-limits-card";
+import { AgentLimitsCard, type AgentLimitsCardProps } from "@thock/chat/components/application/agent-limits/agent-limits-card";
 
 const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;

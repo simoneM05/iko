@@ -16,9 +16,9 @@ vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   hasTerminalSession: (id: string) => terminal.open.has(id),
 }));
 
-import type { CliVersionStatus } from "@/lib/ipc";
-import type { EngineId } from "./providers";
-import { useCliVersionStatus, type CliVersionStatusView } from "./useCliVersionStatus";
+import type { CliVersionStatus } from "@thock/ipc";
+import type { EngineId } from "@thock/workbench/features/settings/providers";
+import { useCliVersionStatus, type CliVersionStatusView } from "@thock/settings/features/settings/useCliVersionStatus";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {

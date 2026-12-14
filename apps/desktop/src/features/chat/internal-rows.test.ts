@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { en } from "@/i18n/en";
-import { it as itMessages } from "@/i18n/it";
+import { en } from "@thock/i18n/messages/en";
+import { it as itMessages } from "@thock/i18n/messages/it";
 import {
   COMPACT_COMMAND_TEXT,
   COMPACT_SUMMARY_ROLE,
   isCompactCommandRow,
   isCompactSummaryRow,
   isResumeNudgeRow,
-} from "./internal-rows";
+} from "@thock/chat/features/chat/internal-rows";
 
 const SUMMARY_TEXT =
   "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.";

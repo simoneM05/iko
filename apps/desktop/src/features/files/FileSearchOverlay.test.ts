@@ -3,8 +3,8 @@ import {
   scopeEntries,
   searchEntries,
   workspaceRelativePrefix,
-} from "./file-search";
-import type { MentionEntry } from "@/features/files/mention-files";
+} from "@thock/files/features/files/file-search";
+import type { MentionEntry } from "@thock/files/features/files/mention-files";
 
 /**
  * The folder scope is the one place this overlay can silently search the

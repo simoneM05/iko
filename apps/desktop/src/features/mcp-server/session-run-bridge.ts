@@ -1,5 +1,5 @@
-import { dismissCenterSurfaces } from "@/features/chat/center-surfaces";
-import type { ActiveSession } from "@/features/chat/store";
+import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
+import type { ActiveSession } from "@thock/chat/features/chat/store";
 
 /**
  * Avvia un turno di chat per conto del server MCP (desktop-requests.ts).
@@ -49,7 +49,7 @@ export async function startMcpChatRun(
   const sessionId = normalizeSessionId(def.sessionId);
 
   // Dynamic import: the chat store has a heavy dependency chain.
-  const chat = await import("@/features/chat/store");
+  const chat = await import("@thock/chat/features/chat/store");
   const store = chat.useChatStore.getState();
   const resumeKey = sessionId ? `${engine}/${sessionId}` : null;
   if (sessionId) {

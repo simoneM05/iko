@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ReactI18next from "react-i18next";
-import type { VisibleNode } from "./FileTreeRow";
+import type { VisibleNode } from "@thock/files/features/files/FileTreeRow";
 
 const mocks = vi.hoisted(() => ({
   clipboardFileSnapshot: vi.fn(),
@@ -29,8 +29,8 @@ vi.mock("react-i18next", async (importOriginal) => ({
   }),
 }));
 
-import { useFilesStore } from "./store";
-import { useFileTreeOperations } from "./useFileTreeOperations";
+import { useFilesStore } from "@thock/files/features/files/store";
+import { useFileTreeOperations } from "@thock/files/features/files/useFileTreeOperations";
 
 /**
  * The tree's Copy/Paste must be the OS clipboard's Copy/Paste: Copy stages

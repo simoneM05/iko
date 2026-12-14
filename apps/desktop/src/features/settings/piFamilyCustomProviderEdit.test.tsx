@@ -23,8 +23,8 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 
-import i18n from "@/lib/i18n";
-import { PiFamilyAuthSection } from "./PiFamilyAuthSection";
+import i18n from "@thock/i18n";
+import { PiFamilyAuthSection } from "@thock/settings/features/settings/PiFamilyAuthSection";
 
 declare global {
   // eslint-disable-next-line no-var

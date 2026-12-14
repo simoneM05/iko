@@ -11,10 +11,10 @@ vi.mock("@thock/ipc", () => ({
   },
 }));
 
-import "@/lib/i18n";
-import i18n from "@/lib/i18n";
-import { useFileTreePreferencesStore } from "@/features/files/tree-preferences";
-import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
+import "@thock/i18n";
+import i18n from "@thock/i18n";
+import { useFileTreePreferencesStore } from "@thock/files/features/files/tree-preferences";
+import { FileTreeHideIgnoredRow } from "@thock/settings/features/settings/FileTreeHideIgnoredRow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

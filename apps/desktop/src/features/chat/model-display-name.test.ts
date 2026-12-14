@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelDisplayName } from "./model-display-name";
+import { modelDisplayName } from "@thock/chat/features/chat/model-display-name";
 
 describe("modelDisplayName", () => {
   it("drops a relay provider prefix so one model is one name", () => {

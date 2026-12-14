@@ -5,8 +5,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { expect, it } from "vitest";
-import { readLongFence } from "./long-fence";
-import { prepareMathText } from "./math-delimiters";
+import { readLongFence } from "@thock/chat/features/chat/components/long-fence";
+import { prepareMathText } from "@thock/chat/features/chat/components/math-delimiters";
 
 function reference(text: string) {
   return renderToStaticMarkup(createElement(ReactMarkdown, {

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ASSUMED_CONTEXT_WINDOW } from "./usage";
+import { ASSUMED_CONTEXT_WINDOW } from "@thock/chat/features/chat/usage";
 import {
   recallContextWindow,
   rememberContextWindow,
   resolveContextMax,
-} from "./context-window-memory";
+} from "@thock/chat/features/chat/context-window-memory";
 
 describe("context window memory", () => {
   beforeEach(() => {

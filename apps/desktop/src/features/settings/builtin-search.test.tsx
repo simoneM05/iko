@@ -2,7 +2,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppSettings } from "@/lib/ipc";
+import type { AppSettings } from "@thock/ipc";
 
 // Pages read their settings (and the pet page its package list) on mount; the
 // proxy keeps every other method inert for the module tree they pull in.
@@ -39,26 +39,26 @@ vi.mock("@thock/ipc", () => ({
 // internals), which hides native-only surfaces (Skills' tabs, Authorized folders).
 // Render as native so the guard covers what desktop users actually see.
 vi.mock("@thock/ipc/transport", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/transport")>()),
+  ...(await importOriginal<typeof import("@thock/ipc/transport")>()),
   isWeb: false,
 }));
 
-import i18n from "@/lib/i18n";
-import { BotsPane } from "./agents-prompts/BotsPane";
-import { PromptsPane } from "./agents-prompts/PromptsPane";
-import { builtinSearchEntries } from "./builtin-search";
-import { CliConfigBody } from "./CliConfigBody";
-import { GeneralSection } from "./GeneralSection";
-import { PerformanceDiagnosticsSection } from "./PerformanceDiagnostics";
-import { PetSection } from "./PetSection";
-import { ProxySection } from "./ProxySection";
-import { ENGINE_IDS, type EngineId } from "./providers";
-import type { CliConfigState } from "./useCliConfig";
-import { WebAccessSection } from "./WebAccessSection";
-import { WorkspacesSection } from "./WorkspacesSection";
-import { useChatStore } from "@/features/chat/store";
-import { ShortcutsSection } from "@/features/shortcuts/ShortcutsSection";
-import { SkillsSection } from "@/features/skills/SkillsSection";
+import i18n from "@thock/i18n";
+import { BotsPane } from "@thock/settings/features/settings/agents-prompts/BotsPane";
+import { PromptsPane } from "@thock/settings/features/settings/agents-prompts/PromptsPane";
+import { builtinSearchEntries } from "@thock/settings/features/settings/builtin-search";
+import { CliConfigBody } from "@thock/settings/features/settings/CliConfigBody";
+import { GeneralSection } from "@thock/settings/features/settings/GeneralSection";
+import { PerformanceDiagnosticsSection } from "@thock/settings/features/settings/PerformanceDiagnostics";
+import { PetSection } from "@thock/settings/features/settings/PetSection";
+import { ProxySection } from "@thock/settings/features/settings/ProxySection";
+import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
+import type { CliConfigState } from "@thock/settings/features/settings/useCliConfig";
+import { WebAccessSection } from "@thock/settings/features/settings/WebAccessSection";
+import { WorkspacesSection } from "@thock/settings/features/settings/WorkspacesSection";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { ShortcutsSection } from "@thock/settings/features/shortcuts/ShortcutsSection";
+import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;

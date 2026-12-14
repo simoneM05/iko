@@ -1,10 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commandRegistry } from "@/lib/registry";
-import type { CommandDef, Disposer } from "@/lib/registry";
-import { CommandPalette } from "./CommandPalette";
-import { startShortcutRuntime } from "@/features/shortcuts/runtime";
+import { commandRegistry } from "@thock/ipc/registry";
+import type { CommandDef, Disposer } from "@thock/ipc/registry";
+import { CommandPalette } from "@thock/chat/features/commands/CommandPalette";
+import { startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtime";
 
 // The palette toggle key lives in the shortcut runtime; its settings load
 // and backend listener are mocked so defaults (⌘K) apply.

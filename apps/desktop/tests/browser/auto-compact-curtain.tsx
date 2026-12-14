@@ -10,10 +10,10 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "../../src/lib/i18n";
-import type { Message } from "../../src/lib/ipc";
-import { EMPTY_SESSION, type SessionState } from "../../src/features/chat/store/stream";
-import { MessageTimeline } from "../../src/features/chat/components/MessageTimeline";
+import i18n from "@thock/i18n";
+import type { Message } from "@thock/ipc";
+import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
+import { MessageTimeline } from "@thock/chat/features/chat/components/MessageTimeline";
 
 const RESUME = i18n.t("chat.autoCompactResume");
 

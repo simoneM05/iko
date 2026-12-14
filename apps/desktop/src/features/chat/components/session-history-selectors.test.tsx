@@ -1,13 +1,13 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Message, PlanReview } from "@/lib/ipc";
-import { sessionKey, useChatStore } from "../store";
-import { EMPTY_SESSION, type SessionState } from "../store/stream";
-import { SessionScope, useScopedSession } from "../split/session-scope";
-import { useTabModelDisplay } from "./use-tab-model-display";
-import { usePendingQuestion } from "./QuestionDock";
-import { usePendingPlanReview } from "./PlanReviewDock";
+import type { Message, PlanReview } from "@thock/ipc";
+import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
+import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
+import { SessionScope, useScopedSession } from "@thock/chat/features/chat/split/session-scope";
+import { useTabModelDisplay } from "@thock/chat/features/chat/components/use-tab-model-display";
+import { usePendingQuestion } from "@thock/chat/features/chat/components/QuestionDock";
+import { usePendingPlanReview } from "@thock/chat/features/chat/components/PlanReviewDock";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

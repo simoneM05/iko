@@ -13,19 +13,19 @@ vi.mock("@thock/ipc/events", () => ({
   listenTerminalOutput: vi.fn().mockResolvedValue(() => {}),
 }));
 
-import "@/lib/i18n";
+import "@thock/i18n";
 import {
   LAUNCH_SCRIPT_ACTION_ID,
   LAUNCH_SCRIPT_PIN_MIGRATION_KEY,
   writePinnedIds,
-} from "@/features/open-app/open-app";
-import { LaunchScriptActions } from "./LaunchScriptActions";
+} from "@thock/terminal/features/open-app/open-app";
+import { LaunchScriptActions } from "@thock/terminal/features/launch-script/LaunchScriptActions";
 import {
   readLaunchScripts,
   requestLaunchScriptEditor,
   writeLaunchScripts,
-} from "./launch-script";
-import { useTerminalStore } from "@/features/terminal/store";
+} from "@thock/terminal/features/launch-script/launch-script";
+import { useTerminalStore } from "@thock/terminal/features/terminal/store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

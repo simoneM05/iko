@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { McpConfigEntry, McpProbeResult } from "./types";
+import type { McpConfigEntry, McpProbeResult } from "@thock/mcp/features/mcp/types";
 
 const api = vi.hoisted(() => ({ probe: vi.fn() }));
 vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
@@ -18,7 +18,7 @@ import {
   probeable,
   probeStateFor,
   useMcpProbeStore,
-} from "./probe-store";
+} from "@thock/mcp/features/mcp/probe-store";
 
 function entry(overrides: Partial<McpConfigEntry> = {}): McpConfigEntry {
   return {

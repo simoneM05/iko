@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import i18n from "@/lib/i18n";
+import i18n from "@thock/i18n";
 import {
   matchSettingsSearch,
   registerSettingsSearchEntries,
   settingsSearchEntries,
   type SettingsSearchEntry,
-} from "./settings-search";
+} from "@thock/settings/features/settings/settings-search";
 
 const translate = (key: string) => i18n.t(key);
 

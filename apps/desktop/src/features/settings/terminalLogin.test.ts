@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TerminalHostInfo } from "@/lib/ipc";
+import type { TerminalHostInfo } from "@thock/ipc";
 
 const mocks = vi.hoisted(() => ({
   backlogs: new Map<string, string>(),
@@ -38,7 +38,7 @@ import {
   settleTerminalBacklog,
   shellQuote,
   waitForCliReady,
-} from "./terminalLogin";
+} from "@thock/settings/features/settings/terminalLogin";
 
 const MAC_HOST: TerminalHostInfo = { platform: "macos", shellPath: "/bin/zsh" };
 const WINDOWS_HOST: TerminalHostInfo = {

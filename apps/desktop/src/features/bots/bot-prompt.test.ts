@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BotConfig } from "@/lib/ipc";
+import type { BotConfig } from "@thock/ipc";
 import {
   PROSE_LIMIT,
   SKILL_INDEX_LIMIT,
@@ -9,7 +9,7 @@ import {
   identityText,
   proseOverLimit,
   skillsIndexText,
-} from "./bot-prompt";
+} from "@thock/agents/features/bots/bot-prompt";
 
 function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
   return {

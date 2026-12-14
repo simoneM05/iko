@@ -5,7 +5,7 @@ import {
   isHtmlFile,
   isMarkdownFile,
   opensInPreview,
-} from "./editor-view-mode";
+} from "@thock/files/features/files/editor-view-mode";
 
 describe("editor view mode", () => {
   it("opens Markdown in preview on every platform", () => {

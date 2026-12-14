@@ -1,7 +1,7 @@
 import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCoalescedValue, useLiveMarkdownText } from "./use-throttled";
+import { useCoalescedValue, useLiveMarkdownText } from "@thock/ipc/hooks/use-throttled";
 
 it("backs off after a slow Markdown commit even when the next store updates are cheap", () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;

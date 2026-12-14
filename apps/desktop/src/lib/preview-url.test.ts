@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const transport = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@thock/ipc/transport", () => ({ invoke: transport.invoke }));
 
-import { openFilePreview, previewUrl } from "./preview-url";
+import { openFilePreview, previewUrl } from "@thock/ipc/preview-url";
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
 
@@ -23,11 +23,11 @@ describe("previewUrl", () => {
   it("uses the http-over-localhost form on Windows", async () => {
     vi.resetModules();
     vi.doMock("@thock/ipc/platform", () => ({ IS_WINDOWS: true }));
-    const windowsUrl = await import("./preview-url");
+    const windowsUrl = await import("@thock/ipc/preview-url");
     expect(windowsUrl.previewUrl({ token: TOKEN, name: "index.html" })).toBe(
       `http://thock-preview.localhost/${TOKEN}/index.html`,
     );
-    vi.doUnmock("@/lib/platform");
+    vi.doUnmock("@thock/ipc/platform");
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildGitTree, flattenGitTree, type GitTreeDirNode } from "./git-tree";
-import type { GitFileEntry } from "@/lib/ipc";
+import { buildGitTree, flattenGitTree, type GitTreeDirNode } from "@thock/git/features/git/git-tree";
+import type { GitFileEntry } from "@thock/ipc";
 
 describe("buildGitTree", () => {
   it("returns empty array for empty entries", () => {

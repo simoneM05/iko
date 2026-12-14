@@ -7,10 +7,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
-import type { EngineEventPayload } from "@/lib/events";
-import type { ChatStore } from "../store";
-import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./engine-events";
-import { EMPTY_SESSION, runRouting } from "./stream";
+import type { EngineEventPayload } from "@thock/ipc/events";
+import type { ChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, settledRuns, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({ ipc: { rescanSessions: vi.fn(async () => {}) } }));
 

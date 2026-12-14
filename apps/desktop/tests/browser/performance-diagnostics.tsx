@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import i18n from "@/lib/i18n";
-import { ipc } from "@/lib/ipc";
-import { performanceRecorder } from "@/lib/performance-diagnostics";
-import { initializePerformancePreference } from "@/lib/performance-preference";
-import { PerformanceDiagnosticsDialog } from "@/features/settings/PerformanceDiagnostics";
+import i18n from "@thock/i18n";
+import { ipc } from "@thock/ipc";
+import { performanceRecorder } from "@thock/ipc/performance-diagnostics";
+import { initializePerformancePreference } from "@thock/ipc/performance-preference";
+import { PerformanceDiagnosticsDialog } from "@thock/settings/features/settings/PerformanceDiagnostics";
 
 ipc.performanceDiagnostics = async () => ({
   enabled: true,

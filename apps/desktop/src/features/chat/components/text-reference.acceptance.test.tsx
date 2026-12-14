@@ -3,19 +3,19 @@ import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Composer, type ComposerInputHandle } from "@/components/application/ai-chat/ai-chat-composer";
-import { extractText } from "@/components/application/ai-chat/file-tags";
-import { EditorPane } from "@/features/files/EditorPane";
-import { useFilesStore } from "@/features/files/store";
-import type { EngineEventPayload } from "@/lib/events";
-import type { FileContent, Message, SessionMeta } from "@/lib/ipc";
-import i18n from "@/lib/i18n";
-import { sessionKey, useChatStore } from "../store";
-import { EMPTY_SESSION } from "../store/stream";
-import { MessageRow } from "./MessageTimeline";
-import { useComposerActions } from "./use-composer-actions";
+import { Composer, type ComposerInputHandle } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
+import { extractText } from "@thock/chat/components/application/ai-chat/file-tags";
+import { EditorPane } from "@thock/files/features/files/EditorPane";
+import { useFilesStore } from "@thock/files/features/files/store";
+import type { EngineEventPayload } from "@thock/ipc/events";
+import type { FileContent, Message, SessionMeta } from "@thock/ipc";
+import i18n from "@thock/i18n";
+import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { MessageRow } from "@thock/chat/features/chat/components/MessageTimeline";
+import { useComposerActions } from "@thock/chat/features/chat/components/use-composer-actions";
 // Collega il fuoco del compositore a @thock/workbench (lo fa la chat nell'app).
-import "../split/composer-bridge";
+import "@thock/chat/features/chat/split/composer-bridge";
 
 const transport = vi.hoisted(() => ({
   deliver: null as ((events: EngineEventPayload[]) => void) | null,

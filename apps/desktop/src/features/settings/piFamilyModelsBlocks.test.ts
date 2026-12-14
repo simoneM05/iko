@@ -4,7 +4,7 @@ import {
   removeProviderBlock,
   replaceProviderBlock,
   setProviderField,
-} from "./piFamilyModelsBlocks";
+} from "@thock/settings/features/settings/piFamilyModelsBlocks";
 
 const yamlConfig = `providers:
   first:

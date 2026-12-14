@@ -5,7 +5,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import type { CliUpdateFlow, CliUpdateFlowState } from "../../src/features/settings/useCliUpdateFlow";
+import type { CliUpdateFlow, CliUpdateFlowState } from "@thock/settings/features/settings/useCliUpdateFlow";
 
 localStorage.setItem("thock.language", "en");
 
@@ -14,8 +14,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const IDLE: CliUpdateFlowState = { status: "idle", plan: null, error: null, runId: null, logs: [] };
 
 async function main() {
-  await import("../../src/lib/i18n");
-  const { CliUpdateDialog } = await import("../../src/features/settings/CliUpdateDialog");
+  await import("@thock/i18n");
+  const { CliUpdateDialog } = await import("@thock/settings/features/settings/CliUpdateDialog");
 
   function Fixture() {
     const [state, setState] = useState<CliUpdateFlowState>(IDLE);

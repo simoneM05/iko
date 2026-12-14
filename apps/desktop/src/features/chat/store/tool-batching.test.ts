@@ -1,11 +1,11 @@
 import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
-import type { EngineEventPayload } from "@/lib/events";
-import type { Message } from "@/lib/ipc";
-import type { ChatStore } from "../store";
-import { handleEngineEvents, settledRuns, type EngineEventDeps } from "./engine-events";
-import { appendToolMessages, drainPending, EMPTY_SESSION, flushPendingStreams, runRouting } from "./stream";
+import type { EngineEventPayload } from "@thock/ipc/events";
+import type { Message } from "@thock/ipc";
+import type { ChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, settledRuns, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { appendToolMessages, drainPending, EMPTY_SESSION, flushPendingStreams, runRouting } from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({ ipc: { rescanSessions: vi.fn(async () => {}) } }));
 

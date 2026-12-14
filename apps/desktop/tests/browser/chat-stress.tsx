@@ -1,10 +1,10 @@
 import { useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
-import type { Message } from "@/lib/ipc";
-import { MessageTimeline } from "@/features/chat/components/MessageTimeline";
-import { useChatStore } from "@/features/chat/store";
-import { handleEngineEvents, type EngineEventDeps } from "@/features/chat/store/engine-events";
-import { EMPTY_SESSION, runRouting } from "@/features/chat/store/stream";
+import type { Message } from "@thock/ipc";
+import { MessageTimeline } from "@thock/chat/features/chat/components/MessageTimeline";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
 import { startNativeSample } from "./chat-stress-native";
 
 // A standalone browser replay. Ten independent arrays share immutable history.

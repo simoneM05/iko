@@ -1,8 +1,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { OmpSpeedSection } from "./omp-speed-section";
-import { supportsOmpFastMode } from "@/lib/omp-service-tier";
+import { OmpSpeedSection } from "@thock/chat/components/application/ai-chat/omp-speed-section";
+import { supportsOmpFastMode } from "@thock/ipc/omp-service-tier";
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 let node: HTMLDivElement, root: Root;
 beforeEach(() => {

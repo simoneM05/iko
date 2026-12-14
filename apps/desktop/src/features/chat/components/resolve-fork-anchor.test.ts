@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { resolveForkAnchors } from "./MessageTimeline";
-import type { Message } from "@/lib/ipc";
+import { resolveForkAnchors } from "@thock/chat/features/chat/components/MessageTimeline";
+import type { Message } from "@thock/ipc";
 
 const msg = (seq: number, role: string, text: string): Message => ({
   seq,

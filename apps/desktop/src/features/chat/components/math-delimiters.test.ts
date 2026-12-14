@@ -3,7 +3,7 @@ import {
   NESTED_DOLLAR,
   prepareMathText,
   restoreNestedMathDollars,
-} from "./math-delimiters";
+} from "@thock/chat/features/chat/components/math-delimiters";
 
 describe("prepareMathText", () => {
   it("preserves literal delimiters inside a tilde fence, including a partial stream", () => {

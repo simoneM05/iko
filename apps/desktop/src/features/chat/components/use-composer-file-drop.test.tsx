@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useComposerFileDrop } from "./use-composer-file-drop";
+import { useComposerFileDrop } from "@thock/chat/features/chat/components/use-composer-file-drop";
 
 // jsdom has no __TAURI_INTERNALS__, so the hook takes the web (HTML5) branch.
 

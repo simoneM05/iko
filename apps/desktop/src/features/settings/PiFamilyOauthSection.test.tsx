@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import { PiFamilyOauthSection } from "./PiFamilyOauthSection";
-import type { PiFamilyOauthProvider } from "./piFamilyAuthCatalog";
+import "@thock/i18n";
+import { PiFamilyOauthSection } from "@thock/settings/features/settings/PiFamilyOauthSection";
+import type { PiFamilyOauthProvider } from "@thock/settings/features/settings/piFamilyAuthCatalog";
 
 const provider: PiFamilyOauthProvider = {
   id: "openai-codex",

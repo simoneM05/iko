@@ -1,9 +1,9 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { it as itMessages } from "@/i18n/it";
-import { AGENT_STATUS_ROLE, type Message } from "@/lib/ipc";
-import { COMPACT_SUMMARY_ROLE } from "../internal-rows";
-import { buildRows, collectToolKeys, createTimelineRowsBuilder, rowKey } from "./timeline-rows";
+import { it as itMessages } from "@thock/i18n/messages/it";
+import { AGENT_STATUS_ROLE, type Message } from "@thock/ipc";
+import { COMPACT_SUMMARY_ROLE } from "@thock/chat/features/chat/internal-rows";
+import { buildRows, collectToolKeys, createTimelineRowsBuilder, rowKey } from "@thock/chat/features/chat/components/timeline-rows";
 
 describe("incremental timeline rows", () => {
   const prompt: Message = { seq: 1, role: "user", text: "continue", ts: null };

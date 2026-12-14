@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { familyAliasOfEnvKey, providerFamilyModels, stripConventionEnv } from "./providers";
+import { familyAliasOfEnvKey, providerFamilyModels, stripConventionEnv } from "@thock/workbench/features/settings/providers";
 
 describe("familyAliasOfEnvKey", () => {
   it("derives the alias id from the CLI's family env key shape", () => {

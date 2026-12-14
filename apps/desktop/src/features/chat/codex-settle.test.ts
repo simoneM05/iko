@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { EngineEventPayload } from "@/lib/events";
+import type { EngineEventPayload } from "@thock/ipc/events";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {
@@ -32,12 +32,12 @@ if (!globalThis.localStorage) {
   });
 }
 
-const { ipc } = await import("@/lib/ipc");
-const { useChatStore } = await import("./store");
-const { handleEngineEvents } = await import("./store/engine-events");
-type EngineEventDeps = import("./store/engine-events").EngineEventDeps;
-const { sessionKey } = await import("./store/persistence");
-const { runRouting } = await import("./store/stream");
+const { ipc } = await import("@thock/ipc");
+const { useChatStore } = await import("@thock/chat/features/chat/store");
+const { handleEngineEvents } = await import("@thock/chat/features/chat/store/engine-events");
+type EngineEventDeps = import("@thock/chat/features/chat/store/engine-events").EngineEventDeps;
+const { sessionKey } = await import("@thock/chat/features/chat/store/persistence");
+const { runRouting } = await import("@thock/chat/features/chat/store/stream");
 
 const WS = "/tmp/ws";
 const PENDING = sessionKey("codex", null, WS);

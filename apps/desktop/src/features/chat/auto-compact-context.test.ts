@@ -10,7 +10,7 @@ import {
   setAutoCompactThreshold,
   shouldAutoCompact,
   shouldResumeAfterAutoCompact,
-} from "./auto-compact-context";
+} from "@thock/chat/features/chat/auto-compact-context";
 
 const SESSION_A = "omp/session-a/workspace-a";
 const SESSION_B = "claude/session-b/workspace-b";

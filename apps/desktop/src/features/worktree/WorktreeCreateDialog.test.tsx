@@ -1,14 +1,14 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import type { GitStatus, Workspace } from "@/lib/ipc";
+import "@thock/i18n";
+import type { GitStatus, Workspace } from "@thock/ipc";
 
 const gitStatusMock = vi.fn();
 const gitBranchesMock = vi.fn();
 const gitWorktreeListMock = vi.fn();
 vi.mock("@thock/ipc", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/ipc")>()),
+  ...(await importOriginal<typeof import("@thock/ipc")>()),
   ipc: {
     gitStatus: (...args: unknown[]) => gitStatusMock(...args),
     gitBranches: (...args: unknown[]) => gitBranchesMock(...args),
@@ -16,9 +16,9 @@ vi.mock("@thock/ipc", async (importOriginal) => ({
   },
 }));
 
-import { useGitStore } from "@/features/git/store";
-import { useWorktreeStore } from "./store";
-import { WorktreeCreateDialog } from "./WorktreeCreateDialog";
+import { useGitStore } from "@thock/git/features/git/store";
+import { useWorktreeStore } from "@thock/git/features/worktree/store";
+import { WorktreeCreateDialog } from "@thock/git/features/worktree/WorktreeCreateDialog";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

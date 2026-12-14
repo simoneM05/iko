@@ -1,8 +1,8 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ChangesPanel } from "./ChangesPanel";
-import { useGitStore } from "./store";
+import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
+import { useGitStore } from "@thock/git/features/git/store";
 
 vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
 

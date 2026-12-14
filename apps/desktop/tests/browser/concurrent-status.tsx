@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { AiChatSidebar, type AiChatRepo } from "../../src/components/application/ai-chat/ai-chat-sidebar";
-import { SessionTab } from "../../src/features/chat/components/SessionTab";
+import "@thock/i18n";
+import { AiChatSidebar, type AiChatRepo } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
+import { SessionTab } from "@thock/chat/features/chat/components/SessionTab";
 
 type Status = "processing" | "retry" | "complete";
 type Motion = "normal" | "reduce";

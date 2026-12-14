@@ -1,11 +1,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import type { Workspace } from "@/lib/ipc";
-import { useChatStore } from "@/features/chat/store";
-import { useTerminalStore } from "@/features/terminal/store";
-import { useWorktreeStore } from "./store";
+import "@thock/i18n";
+import type { Workspace } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { useTerminalStore } from "@thock/terminal/features/terminal/store";
+import { useWorktreeStore } from "@thock/git/features/worktree/store";
 
 const gitStatusMock = vi.fn();
 const gitBranchMergedMock = vi.fn();
@@ -13,7 +13,7 @@ const gitWorktreeListMock = vi.fn();
 const gitWorktreeRemoveMock = vi.fn();
 const removeWorkspaceMock = vi.fn(async () => {});
 vi.mock("@thock/ipc", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/ipc")>()),
+  ...(await importOriginal<typeof import("@thock/ipc")>()),
   ipc: {
     gitStatus: (...args: unknown[]) => gitStatusMock(...args),
     gitBranchMerged: (...args: unknown[]) => gitBranchMergedMock(...args),
@@ -22,7 +22,7 @@ vi.mock("@thock/ipc", async (importOriginal) => ({
   },
 }));
 
-import { DeleteWorktreeDialog } from "./DeleteWorktreeDialog";
+import { DeleteWorktreeDialog } from "@thock/git/features/worktree/DeleteWorktreeDialog";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

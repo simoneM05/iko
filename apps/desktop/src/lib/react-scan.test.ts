@@ -16,7 +16,7 @@ beforeEach(() => {
 
 /** Fresh controller per test: the module caches the dynamic import. */
 async function load() {
-  return import("./react-scan");
+  return import("@thock/ipc/react-scan");
 }
 
 describe("react-scan controller", () => {

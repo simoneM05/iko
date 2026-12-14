@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ActiveSession } from "../store/persistence";
+import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
 import {
   clampRatio,
   dropZoneAt,
@@ -18,7 +18,7 @@ import {
   swapPaneSessions,
   updatePaneSession,
   type LayoutNode,
-} from "./tree";
+} from "@thock/chat/features/chat/split/tree";
 
 function session(id: string): ActiveSession {
   return { engine: "claude", sessionId: id, workspacePath: "/repo" };

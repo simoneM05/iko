@@ -11,7 +11,7 @@ import {
   reportCrash,
   setCrashAppVersion,
   subscribeCrashes,
-} from "./crash";
+} from "@thock/ipc/crash";
 
 describe("crash store", () => {
   beforeEach(() => {

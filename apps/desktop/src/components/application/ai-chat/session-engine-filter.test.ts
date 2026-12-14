@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { AiChatRepo, AiChatThread } from "./sidebar-types";
+import type { AiChatRepo, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import {
   engineSessionCounts,
   groupThreadsByEngine,
   parseSessionEngineFilter,
   threadMatchesEngines,
   toggleFilterEngine,
-} from "./session-engine-filter";
+} from "@thock/chat/components/application/ai-chat/session-engine-filter";
 
 const thread = (id: string, engine?: string): AiChatThread => ({ id, label: id, engine, time: "" });
 

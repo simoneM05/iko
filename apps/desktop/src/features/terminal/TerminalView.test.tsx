@@ -154,17 +154,17 @@ const fontMocks = vi.hoisted(() => {
 });
 
 
-import i18n from "@/lib/i18n";
-import { TerminalView } from "./TerminalView";
-import { computedMonoFontStack, terminalFontFamily, terminalFontSize } from "./appearance";
+import i18n from "@thock/i18n";
+import { TerminalView } from "@thock/terminal/features/terminal/TerminalView";
+import { computedMonoFontStack, terminalFontFamily, terminalFontSize } from "@thock/terminal/features/terminal/appearance";
 import {
   CODE_FONT_FAMILY_STORAGE_KEY,
   CUSTOM_CODE_FONT_FAMILY,
   DEFAULT_CODE_FONT_STACK,
   FONT_CHANGE_EVENT,
-} from "@/features/settings/font";
-import { applyInterfaceTypography } from "@/features/settings/interface-typography";
-import { clearTerminalSessionState } from "./sessions";
+} from "@thock/workbench/features/settings/font";
+import { applyInterfaceTypography } from "@thock/workbench/features/settings/interface-typography";
+import { clearTerminalSessionState } from "@thock/terminal/features/terminal/sessions";
 
 void i18n;
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

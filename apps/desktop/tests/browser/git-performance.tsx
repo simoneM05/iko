@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { panelTabRegistry } from "@/lib/registry";
+import { panelTabRegistry } from "@thock/ipc/registry";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { ChatSidePanel } from "../../src/features/chat/ChatSidePanel";
-import { useGitStore } from "../../src/features/git/store";
-import { useFilesStore } from "../../src/features/files/store";
+import "@thock/i18n";
+import { ChatSidePanel } from "@thock/chat/features/chat/ChatSidePanel";
+import { useGitStore } from "@thock/git/features/git/store";
+import { useFilesStore } from "@thock/files/features/files/store";
 
 const workspacePath = "/performance-fixture";
 let refreshes = 0;

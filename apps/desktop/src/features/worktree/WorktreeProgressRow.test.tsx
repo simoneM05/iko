@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import i18n from "@/lib/i18n";
-import type { PendingCreation } from "./store";
-import { WorktreeProgressRow } from "./WorktreeProgressRow";
+import i18n from "@thock/i18n";
+import type { PendingCreation } from "@thock/git/features/worktree/store";
+import { WorktreeProgressRow } from "@thock/git/features/worktree/WorktreeProgressRow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

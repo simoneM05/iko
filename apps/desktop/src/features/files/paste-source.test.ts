@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choosePasteSource } from "./paste-source";
+import { choosePasteSource } from "@thock/files/features/files/paste-source";
 
 const tree = (osChangeCount?: number | null) => ({
   path: "/repo/b.md",

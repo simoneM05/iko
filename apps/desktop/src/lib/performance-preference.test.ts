@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initializePerformancePreference, setPerformanceEnabled, getPerformancePreference, synchronizePerformancePreference } from "./performance-preference";
-import { performanceRecorder } from "./performance-diagnostics";
+import { initializePerformancePreference, setPerformanceEnabled, getPerformancePreference, synchronizePerformancePreference } from "@thock/ipc/performance-preference";
+import { performanceRecorder } from "@thock/ipc/performance-diagnostics";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), listen: vi.fn(), start: vi.fn(), stop: vi.fn() }));
 vi.mock("@thock/ipc", () => ({ ipc: { performanceDiagnosticsEnabled: mocks.get, performanceDiagnosticsSetEnabled: mocks.set } }));

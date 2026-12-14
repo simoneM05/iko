@@ -1,2 +1,2 @@
 // Facciata: il codice vive nel dominio files (features/files/mention-files.ts).
-export * from "@/features/files/mention-files";
+export * from "@thock/files/features/files/mention-files";

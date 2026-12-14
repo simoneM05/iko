@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { WorktreeCreateProgress } from "@/lib/ipc";
+import type { WorktreeCreateProgress } from "@thock/ipc";
 
 const createMock = vi.fn();
 const removeMock = vi.fn();
@@ -56,7 +56,7 @@ vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
 }));
 
 // vi.mock is hoisted, so the static import gets the mocked version.
-import { useWorktreeStore } from "@/features/worktree/store";
+import { useWorktreeStore } from "@thock/git/features/worktree/store";
 import { createMcpWorktree } from "./worktree-bridge";
 
 const DEF = {

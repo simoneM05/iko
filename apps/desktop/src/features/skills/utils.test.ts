@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SkillRow, SkillTargetInfo } from "./types";
+import type { SkillRow, SkillTargetInfo } from "@thock/agents/features/skills/types";
 import {
   copiedTargets,
   filterSkills,
@@ -11,7 +11,7 @@ import {
   summarizeTargetResults,
   syncedTargets,
   visibleEngines,
-} from "./utils";
+} from "@thock/agents/features/skills/utils";
 
 function target(id: string, available: boolean): SkillTargetInfo {
   return { id, label: id, path: `/home/u/.${id}/skills`, readonly: false, available };

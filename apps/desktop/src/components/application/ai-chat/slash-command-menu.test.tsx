@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SlashCommandMenu, type SlashCommandMenuHandle } from "./slash-command-menu";
+import { SlashCommandMenu, type SlashCommandMenuHandle } from "@thock/chat/components/application/ai-chat/slash-command-menu";
 import { useSlashCommandStore } from "./slash-commands";
-import { type SlashCommandEntry } from "@/lib/ipc";
+import { type SlashCommandEntry } from "@thock/ipc";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

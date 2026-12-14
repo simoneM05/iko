@@ -10,7 +10,7 @@ vi.mock("@thock/files/features/files/store", () => ({
   useFilesStore: { getState: () => ({ refreshTree: vi.fn().mockResolvedValue(undefined) }) },
 }));
 
-import { useGitStore } from "./store";
+import { useGitStore } from "@thock/git/features/git/store";
 
 const freshStatus = { branch: "main", staged: [], unstaged: [], untracked: [] };
 

@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useComposerFileDrop } from "./use-composer-file-drop";
+import { useComposerFileDrop } from "@thock/chat/features/chat/components/use-composer-file-drop";
 
 // Desktop branch: force native mode and capture the webview drag-drop
 // listener the hook registers through @tauri-apps/api/webview.

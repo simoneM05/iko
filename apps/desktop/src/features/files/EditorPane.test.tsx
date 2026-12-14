@@ -4,9 +4,9 @@ import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { SearchQuery, replaceNext, searchPanelOpen, setSearchQuery } from "@codemirror/search";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileContent, SessionFileDocument, SessionMeta } from "@/lib/ipc";
-import type * as Platform from "@/lib/platform";
-import i18n from "@/lib/i18n";
+import type { FileContent, SessionFileDocument, SessionMeta } from "@thock/ipc";
+import type * as Platform from "@thock/ipc/platform";
+import i18n from "@thock/i18n";
 
 const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
@@ -24,10 +24,10 @@ vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   get isWeb() { return platform.isWeb; },
 }));
 
-import { sessionKey, useChatStore } from "@/features/chat/store";
-import { composerBridgeRef } from "@/features/chat/split/composer-bridge";
-import { useFilesStore } from "./store";
-import { EditorPane } from "./EditorPane";
+import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
+import { composerBridgeRef } from "@thock/chat/features/chat/split/composer-bridge";
+import { useFilesStore } from "@thock/files/features/files/store";
+import { EditorPane } from "@thock/files/features/files/EditorPane";
 
 // React's testing flag is a test-runner global, not part of the DOM globals.
 const reactTestGlobal = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };

@@ -1,14 +1,14 @@
 import * as fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ipc, type Message, type SessionMeta } from "@/lib/ipc";
-import { useChatStore } from "./store";
-import { sessionKey } from "./store/persistence";
+import { ipc, type Message, type SessionMeta } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
 import {
   EMPTY_SESSION,
   resolveLaunchModel,
   resolveSessionModel,
   runRouting,
-} from "./store/stream";
+} from "@thock/chat/features/chat/store/stream";
 
 vi.mock("@thock/ipc", () => ({
   ipc: {

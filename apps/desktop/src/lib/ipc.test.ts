@@ -15,11 +15,11 @@ const settings = (over: Record<string, unknown>) =>
   ({ theme: "system", ...over }) as never;
 
 /** Fresh module per case: the cache is module state. */
-let ipc: (typeof import("./ipc"))["ipc"];
+let ipc: (typeof import("@thock/ipc"))["ipc"];
 beforeEach(async () => {
   invoke.mockReset();
   vi.resetModules();
-  ({ ipc } = await import("./ipc"));
+  ({ ipc } = await import("@thock/ipc"));
 });
 
 describe("app settings cache", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRevealPlan } from "./reveal-plan";
+import { createRevealPlan } from "@thock/chat/features/chat/components/reveal-plan";
 
 /** Minimal hast builders — the plugin only reads `type`/`tagName`/`value`/
  *  `properties.className`, so a full syntax tree would add noise. */

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
-import { createCachedHighlighter } from "../src/features/chat/components/cached-highlight.ts";
+import { createCachedHighlighter } from "@thock/chat/features/chat/components/cached-highlight";
 
 function render(text: string, plugin = createCachedHighlighter(), streaming = false) {
   return renderToStaticMarkup(createElement(Markdown, {
@@ -99,7 +99,7 @@ test("cache eviction and oversized blocks retain identical output", () => {
 });
 
 test("reveal wrapping preserves code cache, tables, inline paths and visible text", async () => {
-  const { createRevealPlan } = await import("../src/features/chat/components/reveal-plan.ts");
+  const { createRevealPlan } = await import("@thock/chat/features/chat/components/reveal-plan");
   const cached = createCachedHighlighter();
   const text = "**你好 👩‍💻** `src/app.ts`\n\n```js\nconst x = '<script>';\n```\n\n|a|b|\n|-|-|\n|1|2|\n\n[link](https://example.com)";
   const plan = createRevealPlan();
@@ -128,8 +128,8 @@ test("external mutating rehype plugins cannot accumulate changes with caching di
 });
 
 test("live Markdown parts preserve the full document's markup and reveal offsets after every update", async () => {
-  const { planLiveMarkdown } = await import("../src/features/chat/components/live-markdown.ts");
-  const { createRevealPlan } = await import("../src/features/chat/components/reveal-plan.ts");
+  const { planLiveMarkdown } = await import("@thock/chat/features/chat/components/live-markdown");
+  const { createRevealPlan } = await import("@thock/chat/features/chat/components/reveal-plan");
   const renderPart = (source: string, plan: ReturnType<typeof createRevealPlan>) =>
     renderToStaticMarkup(createElement(Markdown, {
       remarkPlugins: [remarkGfm],

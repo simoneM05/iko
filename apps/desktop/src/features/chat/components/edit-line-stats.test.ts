@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import type { Message } from "@/lib/ipc";
+import type { Message } from "@thock/ipc";
 import {
   countEditLines,
   createEditLineStatsBuilder,
@@ -8,7 +8,7 @@ import {
   previewEditLines,
   type DiffLine,
   type EditArgs,
-} from "./edit-line-stats";
+} from "@thock/chat/features/chat/components/edit-line-stats";
 
 function editRow(seq: number, path: string, args: unknown, text = "edit · Applying"): Message {
   return { seq, role: "tool", text, ts: null, path, args } as Message;

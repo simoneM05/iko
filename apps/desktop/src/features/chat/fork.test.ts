@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FORK_ENGINES, engineSupportsFork, forkUnavailableReason } from "./fork";
+import { FORK_ENGINES, engineSupportsFork, forkUnavailableReason } from "@thock/chat/features/chat/fork";
 
 /** Availability of the fork entry point: the engine allow-list must match the
  *  set `fork_session` allows on the backend, and the reason picked is "the one

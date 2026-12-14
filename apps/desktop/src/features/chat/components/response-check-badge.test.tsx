@@ -1,9 +1,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import i18n from "@/lib/i18n";
-import type { ResponseCheckState } from "../response-check";
-import { ResponseCheckBadge } from "./response-check-badge";
+import i18n from "@thock/i18n";
+import type { ResponseCheckState } from "@thock/chat/features/chat/response-check";
+import { ResponseCheckBadge } from "@thock/chat/features/chat/components/response-check-badge";
 
 const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;

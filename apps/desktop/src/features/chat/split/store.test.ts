@@ -1,14 +1,14 @@
 import * as fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useChatStore } from "../store";
-import { sessionKey, type ActiveSession } from "../store/persistence";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/persistence";
 import {
   installSplitSync,
   reconcileLayout,
   SPLIT_LAYOUT_KEY,
   useSplitStore,
-} from "./store";
-import { listPanes, makeBranch, makePane, solePane } from "./tree";
+} from "@thock/chat/features/chat/split/store";
+import { listPanes, makeBranch, makePane, solePane } from "@thock/chat/features/chat/split/tree";
 
 function session(id: string | null, workspacePath = "/repo", engine = "claude"): ActiveSession {
   return { engine, sessionId: id, workspacePath };

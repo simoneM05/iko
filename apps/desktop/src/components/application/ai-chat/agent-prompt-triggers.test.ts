@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   findBangTrigger,
   findHashTrigger,
-} from "@/components/application/ai-chat/agent-prompt-triggers";
+} from "@thock/chat/components/application/ai-chat/agent-prompt-triggers";
 
 /**
  * Trigger contract for the `#` agent and `!` prompt pickers (desktop-cc-gui

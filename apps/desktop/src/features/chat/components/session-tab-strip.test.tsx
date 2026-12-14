@@ -1,8 +1,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { SessionTabStrip, type SessionTabItem } from "./SessionTabStrip";
-import { TabStripContextMenu } from "./TabStripContextMenu";
+import { SessionTabStrip, type SessionTabItem } from "@thock/chat/features/chat/components/SessionTabStrip";
+import { TabStripContextMenu } from "@thock/chat/features/chat/components/TabStripContextMenu";
 
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>();

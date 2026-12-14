@@ -25,10 +25,10 @@ vi.mock("@thock/ipc/platform", () => ({
   pickFile: vi.fn().mockResolvedValue(null),
 }));
 
-import { useFilesStore } from "@/features/files/store";
-import "@/lib/i18n";
-import { onLaunchScriptEditorRequest } from "@/features/launch-script/launch-script";
-import { HeaderOpenActions } from "./HeaderOpenActions";
+import { useFilesStore } from "@thock/files/features/files/store";
+import "@thock/i18n";
+import { onLaunchScriptEditorRequest } from "@thock/terminal/features/launch-script/launch-script";
+import { HeaderOpenActions } from "@thock/terminal/features/open-app/HeaderOpenActions";
 import {
   CUSTOM_APPS_KEY,
   LAUNCH_SCRIPT_ACTION_ID,
@@ -36,7 +36,7 @@ import {
   readPinnedIds,
   writeCustomApps,
   writePinnedIds,
-} from "./open-app";
+} from "@thock/terminal/features/open-app/open-app";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import "../../src/index.css";
-import "@/lib/i18n";
-import { ThinkingSurface } from "@/features/chat/components/ProcessDisclosure";
-import { useScrollFollow, useTailPin } from "@/features/chat/components/use-scroll-follow";
+import "@thock/i18n";
+import { ThinkingSurface } from "@thock/chat/features/chat/components/ProcessDisclosure";
+import { useScrollFollow, useTailPin } from "@thock/chat/features/chat/components/use-scroll-follow";
 
 const source = Array.from({ length: 100 }, (_, index) => `[row-${index.toString().padStart(3, "0")}] ${index % 10 < 5 ? "A long paragraph with CJK 中文 and emoji 🙂 and code references. ".repeat(5) : "<Button disabled={pending}>"}\n`).join("");
 

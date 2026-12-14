@@ -1,15 +1,15 @@
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import "@/lib/i18n";
-import { ChatCenterPane } from "./ChatCenterPane";
-import { ChatConversation } from "./components/ChatConversation";
-import { useScopedSession } from "./split/session-scope";
-import { useSplitStore } from "./split/store";
-import { makeBranch, makePane } from "./split/tree";
-import { useChatStore } from "./store";
-import { sessionKey, type ActiveSession } from "./store/persistence";
-import { EMPTY_SESSION } from "./store/stream";
+import "@thock/i18n";
+import { ChatCenterPane } from "@thock/chat/features/chat/ChatCenterPane";
+import { ChatConversation } from "@thock/chat/features/chat/components/ChatConversation";
+import { useScopedSession } from "@thock/chat/features/chat/split/session-scope";
+import { useSplitStore } from "@thock/chat/features/chat/split/store";
+import { makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/persistence";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 
 const timelineLifecycle = vi.hoisted(() => ({
   mounts: [] as string[],

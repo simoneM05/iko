@@ -4,8 +4,8 @@ import {
   groupModelsByProvider,
   isEnterpriseGroup,
   orderModelGroups,
-} from "./model-list";
-import type { ModelOption } from "./cli-menu";
+} from "@thock/chat/components/application/ai-chat/model-list";
+import type { ModelOption } from "@thock/chat/components/application/ai-chat/cli-menu";
 
 const model = (
   id: string,

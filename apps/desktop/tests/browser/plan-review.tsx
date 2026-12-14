@@ -7,18 +7,18 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import type { PlanReview } from "../../src/lib/ipc";
-import { useChatStore } from "../../src/features/chat/store";
-import { EMPTY_SESSION } from "../../src/features/chat/store/stream";
-import { sessionKey } from "../../src/features/chat/store/persistence";
-import { PlanReviewCard } from "../../src/features/chat/components/PlanReviewCard";
+import "@thock/i18n";
+import type { PlanReview } from "@thock/ipc";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { PlanReviewCard } from "@thock/chat/features/chat/components/PlanReviewCard";
 import {
   PlanReviewDock,
   usePendingPlanReview,
-} from "../../src/features/chat/components/PlanReviewDock";
-import { PlanPreviewOverlay } from "../../src/features/chat/components/PlanReviewCard";
-import Markdown from "../../src/features/chat/components/Markdown";
+} from "@thock/chat/features/chat/components/PlanReviewDock";
+import { PlanPreviewOverlay } from "@thock/chat/features/chat/components/PlanReviewCard";
+import Markdown from "@thock/chat/features/chat/components/Markdown";
 
 const LONG_PLAN = `# Desktop plan approval rework 🚀
 

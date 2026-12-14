@@ -3,7 +3,7 @@
 import React, { StrictMode, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { streamParseInterval, useThrottled } from "../../src/hooks/use-throttled";
+import { streamParseInterval, useThrottled } from "@thock/ipc/hooks/use-throttled";
 
 type Commit = { input: string; shown: string; interval: number; at: number };
 const commits: Commit[] = [];

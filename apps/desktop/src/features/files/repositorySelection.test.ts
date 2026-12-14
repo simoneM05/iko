@@ -3,7 +3,7 @@ import {
   isWithinDirectory,
   resolveSelectedRepository,
   resolveWorkspaceRepository,
-} from "./repositorySelection";
+} from "@thock/files/features/files/repositorySelection";
 
 
 describe("resolveSelectedRepository", () => {

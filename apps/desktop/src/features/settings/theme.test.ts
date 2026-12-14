@@ -39,7 +39,7 @@ import {
   resolveAppearance,
   resolveTheme,
   themesForScheme,
-} from "./theme";
+} from "@thock/themes/theme";
 
 const mediaQuery = {
   get matches() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildBotBlock } from "./agent-block";
-import { conversationTurnSummary } from "./conversation-toc";
+import { conversationTurnSummary } from "@thock/chat/features/chat/components/conversation-toc";
 
 describe("conversationTurnSummary", () => {
   it("strips known leading context, the query envelope and the appended bot block", () => {

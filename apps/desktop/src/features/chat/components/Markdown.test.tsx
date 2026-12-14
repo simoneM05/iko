@@ -4,10 +4,10 @@ import { createRequire } from "node:module";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactMarkdown from "react-markdown";
-import { copyText } from "@/lib/clipboard";
-import Markdown from "./Markdown";
-import { TimelineVisibleContext } from "./timeline-visibility";
-import { resetMarkdownImageCaches } from "./markdown-image-source";
+import { copyText } from "@thock/ipc/clipboard";
+import Markdown from "@thock/chat/features/chat/components/Markdown";
+import { TimelineVisibleContext } from "@thock/chat/features/chat/components/timeline-visibility";
+import { resetMarkdownImageCaches } from "@thock/chat/features/chat/components/markdown-image-source";
 const imageIpc = vi.hoisted(() => ({
   listDir: vi.fn(),
   listFileIndex: vi.fn(),

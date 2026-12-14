@@ -8,7 +8,7 @@ vi.mock("@thock/ipc/transport", () => ({
   },
 }));
 
-type ConsentModule = typeof import("./credential-consent");
+type ConsentModule = typeof import("@thock/ipc/credential-consent");
 
 const REQUIRED = "CredentialConsentRequired: Thock has not been allowed to read local CLI logins";
 const SOURCES = [
@@ -33,7 +33,7 @@ function autoAnswer(answer: boolean, seen: unknown[] = []) {
 
 beforeEach(async () => {
   vi.resetModules();
-  consent = await import("./credential-consent");
+  consent = await import("@thock/ipc/credential-consent");
   granted = false;
   mocks.isWeb = false;
   mocks.invoke.mockReset().mockImplementation(async (command: string, args?: { granted?: boolean }) => {

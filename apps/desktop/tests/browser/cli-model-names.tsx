@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
-import { CliMenu } from "../../src/components/application/ai-chat/cli-menu";
-import { MOBILE_MEDIA } from "../../src/hooks/use-media-query";
+import "@thock/i18n";
+import { CliMenu } from "@thock/chat/components/application/ai-chat/cli-menu";
+import { MOBILE_MEDIA } from "@thock/ui/hooks/use-media-query";
 
 const models = [
   { id: "relay/deepseek-v4-pro", label: "deepseek-v4-pro" },

@@ -10,7 +10,7 @@ import {
   requestWorkspaceOwners,
   resetWorkspaceAvatarsForTests,
   useWorkspaceAvatarUrl,
-} from "./workspace-avatars";
+} from "@thock/chat/features/chat/workspace-avatars";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

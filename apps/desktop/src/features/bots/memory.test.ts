@@ -4,8 +4,8 @@
  * localized copy, and engine capability checks trust only the backend field.
  */
 import { describe, expect, it } from "vitest";
-import { engineSupportsMemory, memoryErrorMessage, renderMemory } from "./memory";
-import type { EngineInfo, MemoryEntry } from "@/lib/ipc";
+import { engineSupportsMemory, memoryErrorMessage, renderMemory } from "@thock/agents/features/bots/memory";
+import type { EngineInfo, MemoryEntry } from "@thock/ipc";
 
 function entry(id: string, content: string): MemoryEntry {
   return {

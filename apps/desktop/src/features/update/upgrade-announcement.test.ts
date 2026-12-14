@@ -12,8 +12,8 @@ vi.mock("@thock/ipc/platform", () => ({
   getAppVersion: async () => mocks.appVersion,
 }));
 
-import { CHANGELOG_DATA } from "@/version/changelog";
-import { useReleaseNotesTabStore } from "./notes-tab";
+import { CHANGELOG_DATA } from "@thock/ipc/version/changelog";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 import {
   LAST_SEEN_VERSION_KEY,
   announceReleaseAfterUpgrade,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { exportPerformanceReport } from "./performance-export";
-import type { PerformanceReport } from "./performance-summary";
+import { exportPerformanceReport } from "@thock/ipc/performance-export";
+import type { PerformanceReport } from "@thock/ipc/performance-summary";
 
 const mocks = vi.hoisted(() => ({ save: vi.fn(), write: vi.fn(), web: false }));
 vi.mock("@thock/ipc/platform", () => ({ get isWeb() { return mocks.web; }, pickSavePath: mocks.save }));

@@ -1,10 +1,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import Markdown from "./Markdown";
-import { isAlertClassName } from "./remark-github-alerts";
-import type { AlertType } from "./remark-github-alerts";
-import i18n from "@/lib/i18n";
+import Markdown from "@thock/chat/features/chat/components/Markdown";
+import { isAlertClassName } from "@thock/chat/features/chat/components/remark-github-alerts";
+import type { AlertType } from "@thock/chat/features/chat/components/remark-github-alerts";
+import i18n from "@thock/i18n";
 
 // React's act() environment flag — a well-known global the runtime can't
 // validate, so a named cast with no narrowing is the right boundary.

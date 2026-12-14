@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTokens } from "./format-tokens";
+import { formatTokens } from "@thock/ui/utils/format-tokens";
 
 describe("formatTokens", () => {
   it("carries into the next unit instead of overflowing the last one", () => {

@@ -29,7 +29,7 @@ vi.mock("@thock/settings/features/settings/terminalLogin", () => ({
   settleTerminalBacklog: mocks.settleTerminalBacklog,
 }));
 
-import { launchCliInstallInTerminal, terminalInstallOutcome } from "./cliInstallTerminal";
+import { launchCliInstallInTerminal, terminalInstallOutcome } from "@thock/settings/features/settings/cliInstallTerminal";
 
 const LINE = 'curl -fsSL https://claude.ai/install.sh | bash; echo "__THOCK_CLI_DONE__$?"';
 

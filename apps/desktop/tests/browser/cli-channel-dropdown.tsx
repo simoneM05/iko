@@ -5,9 +5,9 @@
 // Reports PASS/FAIL plus measured heights and focus. No app, no backend.
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { CliMenu, type EffortLevel } from "../../src/components/application/ai-chat/cli-menu";
+import { CliMenu, type EffortLevel } from "@thock/chat/components/application/ai-chat/cli-menu";
 import "../../src/index.css";
-import i18n from "../../src/lib/i18n";
+import i18n from "@thock/i18n";
 
 /** The reported machine: a dozen relays plus the official entry. */
 const CHANNELS = [

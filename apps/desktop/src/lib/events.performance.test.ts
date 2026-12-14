@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listen } from "./transport";
-import { listenEngineEvents, type EngineEventPayload } from "./events";
-import { performanceRecorder } from "./performance-diagnostics";
+import { listen } from "@thock/ipc/transport";
+import { listenEngineEvents, type EngineEventPayload } from "@thock/ipc/events";
+import { performanceRecorder } from "@thock/ipc/performance-diagnostics";
 
 vi.mock("@thock/ipc/transport", () => ({ listen: vi.fn() }));
 afterEach(() => { vi.restoreAllMocks(); performanceRecorder.setEnabled(true); });
