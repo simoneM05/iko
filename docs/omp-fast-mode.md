@@ -1,36 +1,21 @@
-# OMP Fast 模式
+# OMP Fast mode
 
-在聊天输入框的模型菜单中选择 OMP，再选择明确的 `openai-codex/…` 模型。思考强度区域左侧的闪电按钮控制 Fast，右侧重置按钮恢复 OMP 设置：
+In the model menu of the chat composer, pick OMP and then an explicit `openai-codex/…` model. The lightning button to the left of the reasoning effort area ("Fast mode") controls Fast; the reset button to its right ("Reset speed setting") restores the OMP setting:
 
-- 点击重置恢复 OMP 设置：不传递覆盖参数，保留 CLI 自己的默认值。
-- 关闭闪电按钮使用标准速度：下一次发送传入 `--service-tier default`。
-- 点亮闪电按钮启用 Fast：下一次发送传入 `--service-tier priority`，输入框模型按钮显示 Fast。
+- Click reset to restore the OMP setting: no override is passed, and the CLI keeps its own default (the lightning button tooltip then reads "Use CLI setting").
+- Turn the lightning button off ("Disable Fast") for standard speed: the next send passes `--service-tier default`.
+- Turn the lightning button on ("Enable Fast") for Fast: the next send passes `--service-tier priority`, and the composer's model button shows Fast.
 
-设置保存在本应用的 `ompOpenaiServiceTier` 字段中，适用于各会话之后发送的
-OMP Codex 请求。默认不覆盖；不会改写 OMP 的全局配置，亦不调整思考强度。
-正在生成的回复不受切换影响。切换到其他供应商（包括 `openai/…` API 模型）或 CLI 默认模型时，本应用不发送
-这个覆盖参数，也不显示 Fast 控件；原有思考深度控件保持原样。
+The setting is stored in this app's `ompOpenaiServiceTier` field and applies to OMP Codex requests sent afterwards from any session. By default there is no override; OMP's global configuration is never rewritten, and reasoning effort is not changed. A reply that is already being generated is not affected by switching. When you switch to another provider (including `openai/…` API models) or to the CLI default model, the app does not send this override and does not show the Fast control (its tooltip reads "Select a Codex model to configure Fast."); the existing reasoning depth control stays as it is.
 
-Fast 会增加额度或费用消耗，实际支持与速度取决于模型、账户和服务端。
-界面的 Fast 标记表示请求偏好，不表示服务端已确认按该档处理。
+Fast consumes more quota or costs more; actual support and speed depend on the model, the account and the server. The Fast label in the UI shows the request preference, not confirmation that the server processed the request at that tier.
 
-需要支持 `--service-tier` 的 OMP，已核对本地 18.1.14 的 CLI 帮助。
-旧版 CLI 若拒绝该参数，发送会显示错误；可点击重置恢复无覆盖的
-启动方式，或升级 OMP。没有为验证功能发起付费模型请求。
+This requires an OMP version that supports `--service-tier`; this was checked against the CLI help of local version 18.1.14. If an older CLI rejects the flag, sending shows an error; click reset to go back to launching without an override, or upgrade OMP. No paid model requests were made to verify the feature.
 
-验证覆盖：三档参数、设置兼容与保存、思考强度独立、供应商与引擎隔离，
-以及使用假 OMP 进程的真实发送链路；前端测试覆盖选择、保存中状态及保存失败。
+Verification covers: the three tier values, settings compatibility and saving, independence from reasoning effort, provider and engine isolation, and the real send path using a fake OMP process. Frontend tests cover selection, the saving state and save failure ("Could not save. Speed setting is unchanged; please retry.").
 
-## 推理参数的协议边界
+## Protocol boundary for reasoning parameters
 
-Pi/OMP 的推理档位通过 `--thinking` 和 RPC `set_thinking_level` 原样交给 CLI，
-由 CLI 根据实际模型与供应商协议生成请求。本应用的提问桥不再追加推理字段。
-例如 Codex Responses 使用 `reasoning.effort`，不能同时加入 Chat Completions 的
-顶层 `reasoning_effort`；Anthropic 和 Google 的原生思考配置也由 CLI 负责。
-这修复了 1.0.6 起通用字段注入导致的 `Unsupported parameter: reasoning_effort`，
-不要求降低 `xhigh`，也不改变 Fast 的 `service_tier` 行为。
+Pi/OMP reasoning levels are passed to the CLI unchanged via `--thinking` and the RPC `set_thinking_level`; the CLI builds the request according to the actual model and provider protocol. The app's prompt bridge no longer adds reasoning fields. For example, Codex Responses uses `reasoning.effort` and cannot also carry the top-level Chat Completions `reasoning_effort`; Anthropic and Google native thinking configuration is also handled by the CLI. This fixes the `Unsupported parameter: reasoning_effort` error caused by generic field injection since 1.0.6, without requiring a lower setting than `xhigh` and without changing Fast's `service_tier` behavior.
 
-协议回归：`node --experimental-strip-types --test tests/pi-request-payload.test.ts`。
-本地验证还使用 OMP 18.2.10 的 Codex 请求模块发送至回环校验端点：
-旧桥触发参数拒绝，修复后保留 `reasoning.effort=xhigh` 并完成 SSE 响应。
-这不是线上账户或已打包桌面应用的端到端验证。
+Protocol regression (run from `apps/desktop`): `node --experimental-strip-types --test tests/pi-request-payload.test.ts`. Local verification also used the Codex request module of OMP 18.2.10, sending to a loopback validation endpoint: the old bridge triggered the parameter rejection, while after the fix `reasoning.effort=xhigh` is kept and the SSE response completes. This is not end-to-end verification against a live account or the packaged desktop app.

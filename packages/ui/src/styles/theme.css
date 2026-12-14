@@ -6,8 +6,6 @@
  *   :root { ... }      semantic tokens (light mode) — reference primitives
  *   .dark { ... }      semantic overrides (dark mode) — landed when designed
  *   @theme inline {..} re-export of semantic tokens so they become utilities
- *
- * See docs/FIGMA_WORKFLOW.md for how tokens get added (Figma is source of truth).
  * --------------------------------------------------------------------------- */
 
 @theme {
@@ -125,7 +123,7 @@
   /* Git refresh-button click feedback: one snappy lap per iteration. The
    * swap-to-check timing in the shared action-feedback module mirrors this
    * duration (SPIN_MS), so the arrow is upright when the check replaces it.
-   * Rules: docs/ui-ux-spec.zh-CN.md §4.1. */
+   * Rules: docs/ui-ux-spec.md §4.1. */
   --animate-refresh-spin: refresh-spin 0.6s linear infinite;
   @keyframes refresh-spin {
     to { transform: rotate(360deg); }
@@ -134,7 +132,7 @@
   /* Progress bar of the editor's-picks carousel: one full run means "next slide", so **it is the timer**
    * (animationend flips the page; pausing on hover freezes bar and paging together).
    * Uses scaleX rather than width: no layout every frame. See the "editor's-picks carousel" rule
-   * in docs/ui-ux-spec.zh-CN.md §3. */
+   * in docs/ui-ux-spec.md §3. */
   --animate-spotlight-progress: spotlight-progress 6s linear forwards;
   @keyframes spotlight-progress {
     from { transform: scaleX(0); }
@@ -142,7 +140,7 @@
   }
 
   /* Editor find/replace overlay entrance: fade in + slight slide down. Rule in
-   * the "code editor find/replace" entry of docs/ui-ux-spec.zh-CN.md §3. */
+   * the "code editor find/replace" entry of docs/ui-ux-spec.md §3. */
   --animate-editor-search-in: editor-search-in 150ms ease-out;
   @keyframes editor-search-in {
     from { opacity: 0; transform: translateY(-4px); }

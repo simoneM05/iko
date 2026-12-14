@@ -82,7 +82,7 @@ Use a fresh browser context for each run and keep the page visible throughout.
    record `Runtime.getHeapUsage`. Click Next and repeat at `done`. Compare
    `backingStorageSize` and `usedSize` separately. Chromium can keep the
    decoded strings outside the JS heap. Neither value measures process RSS.
-   Timings are diagnostic only. See the [recorded comparison](../../docs/invariants.zh-CN.md#关闭会话与空闲时间线).
+   Timings are diagnostic only. See the [recorded comparison](../../docs/invariants.md#closed-sessions-and-idle-timelines).
 
 ### Native WebView replay
 

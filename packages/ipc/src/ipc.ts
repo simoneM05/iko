@@ -1542,7 +1542,7 @@ export const ipc = {
   /** Session fork: **persisted on click**. In this step the backend writes the
    *  trimmed prefix as the branch transcript and registers the `sessions` row;
    *  the returned `ForkPlan` carries the new session id (see `engine/fork/mod.rs`
-   *  and `docs/design/session-fork-conversation.zh-CN.md` §2.3).
+   *  and `docs/design/session-fork-conversation.md` §2.3).
    *  Every message after the branch is a **plain continuation**; the send path
    *  has no fork fields. Omitting `anchor` forks at the tip (end of the last
    *  complete turn). */

@@ -1,5 +1,5 @@
 //! Built-in agent catalog: the bundled, read-only
-//! agency-agents pack (248 agents / 17 divisions, MIT) that backs the
+//! agency-agents pack (238 agents / 17 divisions, MIT) that backs the
 //! settings-page catalog tab and the composer `#` picker alongside the
 //! user-defined agents in agents.rs.
 //!
@@ -37,8 +37,10 @@ const SOURCE_REVISION: &str = "459dce837db3bdfdc4763d3fefd1fd854e73c8f1";
 #[serde(rename_all = "camelCase")]
 struct LocalizedText {
     en: String,
-    #[serde(rename = "zh-CN")]
-    zh_cn: String,
+    /// Optional Simplified Chinese override; the bundled catalog ships
+    /// English only, so Chinese locales fall back to `en`.
+    #[serde(default, rename = "zh-CN")]
+    zh_cn: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -313,10 +315,9 @@ fn use_chinese_catalog(locale: &str) -> bool {
 }
 
 fn localized_text<'a>(value: &'a LocalizedText, locale: &str) -> &'a str {
-    if use_chinese_catalog(locale) {
-        value.zh_cn.as_str()
-    } else {
-        value.en.as_str()
+    match value.zh_cn.as_deref() {
+        Some(zh) if use_chinese_catalog(locale) && !zh.trim().is_empty() => zh,
+        _ => value.en.as_str(),
     }
 }
 
@@ -660,9 +661,10 @@ mod tests {
         let catalog = load_catalog(None).expect("catalog");
         assert_eq!(catalog.root, default_catalog_root());
         assert_eq!(catalog.manifest.divisions.len(), 17);
-        assert_eq!(catalog.agents.len(), 248);
+        assert_eq!(catalog.agents.len(), 238);
+        assert_eq!(catalog.manifest.agent_count, 238);
         assert!(catalog.agents.iter().all(|agent| {
-            !agent.name.zh_cn.trim().is_empty() && !agent.description.zh_cn.trim().is_empty()
+            !agent.name.en.trim().is_empty() && !agent.description.en.trim().is_empty()
         }));
     }
 
@@ -733,13 +735,26 @@ mod tests {
     fn chinese_locale_resolves_for_both_chinese_variants() {
         let value = LocalizedText {
             en: "Engineering".to_string(),
-            zh_cn: "Engineering (zh-CN)".to_string(),
+            zh_cn: Some("Engineering (zh-CN)".to_string()),
         };
         assert_eq!(localized_text(&value, "zh"), "Engineering (zh-CN)");
         assert_eq!(localized_text(&value, "zh-CN"), "Engineering (zh-CN)");
         assert_eq!(localized_text(&value, "zh-TW"), "Engineering (zh-CN)");
         assert_eq!(localized_text(&value, "ja"), "Engineering");
         assert_eq!(localized_text(&value, "en"), "Engineering");
+    }
+
+    #[test]
+    fn missing_or_blank_chinese_text_falls_back_to_english() {
+        let missing: LocalizedText =
+            serde_json::from_str(r#"{"en":"Engineering"}"#).expect("zh-CN is optional");
+        assert_eq!(missing.zh_cn, None);
+        assert_eq!(localized_text(&missing, "zh-CN"), "Engineering");
+        let blank = LocalizedText {
+            en: "Engineering".to_string(),
+            zh_cn: Some("  ".to_string()),
+        };
+        assert_eq!(localized_text(&blank, "zh"), "Engineering");
     }
 
     #[test]
@@ -751,14 +766,15 @@ mod tests {
         assert_eq!(view.provider.id, PROVIDER_ID);
         assert_eq!(view.provider.license, "MIT");
         assert_eq!(view.divisions.len(), 17);
-        assert_eq!(view.agents.len(), 248);
+        assert_eq!(view.agents.len(), 238);
         let enabled_view = view
             .agents
             .iter()
             .find(|a| a.id == agent.id)
             .expect("agent view");
         assert!(enabled_view.enabled);
-        assert_eq!(enabled_view.name, agent.name.zh_cn);
+        // The bundled catalog is English-only: a Chinese locale falls back.
+        assert_eq!(enabled_view.name, agent.name.en);
         let division = view
             .divisions
             .iter()
@@ -774,7 +790,7 @@ mod tests {
                 .find(|d| d.id == agent.division_id)
                 .expect("division")
                 .label
-                .zh_cn
+                .en
         );
     }
 
