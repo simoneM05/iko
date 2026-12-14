@@ -1281,9 +1281,11 @@ mod terminal_event_tests {
 }
 #[cfg(test)]
 mod plan_dispatch_tests {
-    //! PlanReviewReady 的 dispatch 契约:落盘赋 revision、停车上下文顶层
-    //! 平铺 {revision, route, frames, ...}(respond_plan_review 按此读取)、
-    //! 事件载荷不含原生上下文;审批事实源写失败则转 Error 落定、不停车。
+    //! Dispatch contract of PlanReviewReady: persisting assigns the revision, the
+    //! parked context is flattened at the top level as {revision, route, frames,
+    //! ...} (respond_plan_review reads it that way), and the event payload never
+    //! carries the native context; if writing the approval source of truth fails
+    //! it settles as Error and nothing is parked.
     use super::*;
     use crate::engine::ChildEntry;
     use std::collections::HashMap;
@@ -1382,21 +1384,21 @@ mod plan_dispatch_tests {
         );
         core.sink.flush();
 
-        // 落盘:revision 由后端赋值。
+        // Persisted: the backend assigns the revision.
         let stored = plan_review::get_review(&db, "plan-x", 1)
             .unwrap()
             .expect("record persisted");
         assert_eq!(stored.revision, 1);
         assert_eq!(stored.status, plan_review::PlanStatus::AwaitingReview);
 
-        // 停车:context 顶层平铺 + 后端注入的 revision,供 respond 直接读。
+        // Parked: context flattened at the top level + the backend-injected revision, read directly by respond.
         let entry = core.registry.get("run-plan").unwrap();
         let parked = entry.plans.lock().unwrap().get("plan-x").cloned().unwrap();
         assert_eq!(parked["revision"], 1);
         assert_eq!(parked["route"], "stdin");
         assert!(parked["frames"]["approve"]["ok"].as_bool().unwrap());
 
-        // 事件:camelCase record,永不含原生回复上下文。
+        // Event: camelCase record, never containing the native reply context.
         let events = collector.0.lock().unwrap();
         let payload = events
             .iter()
@@ -1422,8 +1424,8 @@ mod plan_dispatch_tests {
         );
         core.sink.flush();
 
-        // 审批事实源写不进去:不停车、不推 plan_review,按 Error 落定——
-        // 绝不假装这个计划可以审批。
+        // The approval source of truth cannot be written: do not park, do not
+        // emit plan_review, settle as Error — never pretend this plan can be approved.
         let entry = core.registry.get("run-plan").unwrap();
         assert!(entry.plans.lock().unwrap().is_empty());
         let events = collector.0.lock().unwrap();

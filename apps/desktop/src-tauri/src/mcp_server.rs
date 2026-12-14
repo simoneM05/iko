@@ -1,4 +1,4 @@
-//! MCP server (设置 → MCP 服务): lets another app on this computer, such as
+//! MCP server (Settings → MCP server): lets another app on this computer, such as
 //! a bot, open PR worktrees and drive Thock sessions the user can watch.
 //!
 //! Its switch and token live in their own owner-only file, not in

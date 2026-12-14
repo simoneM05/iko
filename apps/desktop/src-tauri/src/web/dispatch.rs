@@ -19,8 +19,8 @@ fn ser<T: serde::Serialize>(r: Result<T, String>) -> Result<Value, String> {
     r.and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string()))
 }
 
-/// 记忆写入失败保持结构化：错误以 JSON 字符串过桥，前端 memoryErrorMessage
-/// 按 code/kind 本地化。
+/// Memory write failures stay structured: the error crosses the bridge as a JSON
+/// string, and the frontend memoryErrorMessage localizes it by code/kind.
 fn memory_ser<T: serde::Serialize>(
     r: Result<T, crate::memory::MemoryError>,
 ) -> Result<Value, String> {
@@ -80,7 +80,7 @@ struct SendMessageArgs {
     prompt: String,
     #[serde(default)]
     prompt_contributions: Vec<crate::engine::PromptContribution>,
-    /// thock 内置 `/compact`：OMP 走原生 compact RPC 命令。默认值让旧客户端保持可用。
+    /// thock built-in `/compact`: OMP uses the native compact RPC command. The default keeps old clients working.
     #[serde(default)]
     native_compact: Option<bool>,
     image_paths: Option<Vec<String>>,
@@ -88,7 +88,7 @@ struct SendMessageArgs {
     effort: Option<String>,
     permission: Option<String>,
     provider_id: Option<String>,
-    /// 记忆工具挂载（memory/mcp.rs）：默认值让旧客户端保持可用。
+    /// Memory tool mount (memory/mcp.rs): the default keeps old clients working.
     #[serde(default)]
     memory_bot: Option<String>,
 }
@@ -205,7 +205,7 @@ struct DeleteRemoteSessionArgs {
     session_id: String,
     remote_path: String,
 }
-/// 会话分叉：`at` 省略即 tip 分叉（完整轮次末尾）。
+/// Session fork: omitting `at` forks at the tip (end of the last complete turn).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ForkSessionArgs {
@@ -290,7 +290,7 @@ struct PathArgs {
     /// Optional workspace meta passthrough (plugin workspaces.add keeps
     /// transport descriptions alive on the web runtime too).
     meta: Option<serde_json::Value>,
-    /// Optional worktree registration (host UI: 新建/恢复 worktree 子工作区).
+    /// Optional worktree registration (host UI: create/restore worktree sub-workspace).
     kind: Option<String>,
     parent_id: Option<String>,
 }
@@ -698,7 +698,7 @@ pub(super) async fn dispatch(
             ser(crate::engine::run_activity(a.run_ids).await)
         }
         // The remote UI renders the same AskUserQuestion card as the desktop
-        // (events already reach it); without this case its 提交/忽略 buttons
+        // (events already reach it); without this case its Submit/Dismiss buttons
         // failed with `unknown command: answer_question`.
         "answer_question" => {
             let a: AnswerQuestionArgs = parse_args(&raw)?;
@@ -1048,8 +1048,9 @@ pub(super) async fn dispatch(
             let a: IdArgs = parse_args(&raw)?;
             ser(crate::bots::bot_duplicate(a.id).await)
         }
-        // 记忆（memory/mcp.rs）：写入错误保持结构化（JSON 字符串过桥），
-        // 远程界面才能和桌面一致地本地化「超限 / 安全扫描」。
+        // Memory (memory/mcp.rs): write errors stay structured (JSON string over the
+        // bridge) so the remote UI can localize "over limit / security scan" the same
+        // way as the desktop.
         "memory_list" => {
             let a: MemoryListArgs = parse_args(&raw)?;
             memory_ser(crate::memory::commands::memory_list(app.state(), a.bot_id).await)
@@ -1201,7 +1202,7 @@ pub(super) async fn dispatch(
             ser(crate::git::git_unstage(a.path, a.files).await)
         }
         // Same shared changes panel as the desktop, so the remote client's
-        // 「撤销更改」 must route too (it falls through to unknown otherwise).
+        // "Discard changes" must route too (it falls through to unknown otherwise).
         "git_discard" => {
             let a: GitFilesArgs = parse_args(&raw)?;
             ser(crate::git::git_discard(a.path, a.files).await)

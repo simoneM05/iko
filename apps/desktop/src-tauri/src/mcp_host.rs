@@ -25,7 +25,7 @@ pub(crate) fn install() {
     });
 }
 
-/// 配置清单：每个引擎都有独立分区（vedi `thock_mcp::inventory`).
+/// Config inventory: each engine has its own section (see `thock_mcp::inventory`).
 #[tauri::command]
 pub(crate) async fn mcp_inventory(
     db: tauri::State<'_, Arc<crate::db::Db>>,

@@ -314,7 +314,7 @@ mod tests {
         assert!(!valid_id("DaMiao"));
         let manifest = PetManifest {
             id: "codex-pet".to_string(),
-            display_name: "大喵".to_string(),
+            display_name: "Big Meow".to_string(),
             description: String::new(),
             sprite_version_number: 2,
             spritesheet_path: "spritesheet.webp".to_string(),
@@ -340,7 +340,7 @@ mod tests {
     fn rejects_windows_prefix_and_root_components() {
         let manifest = PetManifest {
             id: "codex-pet".to_string(),
-            display_name: "大喵".to_string(),
+            display_name: "Big Meow".to_string(),
             description: String::new(),
             sprite_version_number: 2,
             spritesheet_path: "spritesheet.webp".to_string(),

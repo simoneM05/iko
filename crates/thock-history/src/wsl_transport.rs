@@ -1,22 +1,22 @@
-//! WSL 远程 spawn 通道 —— 把本机构造的引擎命令包装成 `ssh → wsl.exe` 执行。
+//! WSL remote spawn channel — wraps the locally built engine command to run via `ssh → wsl.exe`.
 //!
-//! 工作区行带 `meta.wsl`(插件 `workspaces.add` 写入,见 plugin-sdk 0.3.3)时,
-//! `send_message` 经此模块把引擎进程放到远程 Windows 宿主的发行版内:
+//! When a workspace row carries `meta.wsl` (written by plugin `workspaces.add`, see plugin-sdk 0.3.3),
+//! `send_message` uses this module to place the engine process inside the distro of a remote Windows host:
 //!
-//! 1. 生成发行版内脚本:先 `cd` 到发行版内工作区,再以**发行版内**的引擎
-//!    路径 `exec <cli> <args…>`(argv[0] 经 `enginePaths` 表或远端
-//!    `command -v` 解析 —— 本机 macOS/Windows 路径在 Linux 里不存在);
-//! 2. 一次 `ssh <host> "wsl.exe -d <distro> -- tee /tmp/thock-wsl-<id>.sh"`
-//!    经 stdin 明文写入脚本(脚本内容不进命令串,零转义需求);
-//! 3. 真正的 run 进程 = `ssh <host> "wsl.exe -d <distro> -- bash /tmp/….sh"`
-//!    (命令串只含固定词,无 `$`/`|`/`>`/反引号,cmd/PowerShell 均惰性),
-//!    脚本以 `exec` 开头(bash 被替换为 CLI):stdin(prompt payload)与
-//!    stdout(NDJSON 流)原样直通本管道,进程组 kill → ssh 断 → 远端
-//!    SIGHUP 直达 CLI,中断语义与本地一致。
+//! 1. Generate an in-distro script: first `cd` into the in-distro workspace, then run the **in-distro** engine
+//!    path `exec <cli> <args…>` (argv[0] resolved via the `enginePaths` table or remote
+//!    `command -v` — local macOS/Windows paths do not exist in Linux);
+//! 2. One `ssh <host> "wsl.exe -d <distro> -- tee /tmp/thock-wsl-<id>.sh"`
+//!    writes the script in plain text via stdin (script content stays out of the command string, zero escaping needed);
+//! 3. The actual run process = `ssh <host> "wsl.exe -d <distro> -- bash /tmp/….sh"`
+//!    (the command string has only fixed words, no `$`/`|`/`>`/backticks, inert under both cmd/PowerShell),
+//!    the script starts with `exec` (bash is replaced by the CLI): stdin (prompt payload) and
+//!    stdout (NDJSON stream) pass straight through this pipe; process-group kill → ssh drops → remote
+//!    SIGHUP reaches the CLI directly, same interrupt semantics as local.
 //!
-//! 认证:key 直连(BatchMode),或插件预先建立的 SSH ControlMaster
-//! (`controlPath` 随 meta 传入,本地 ssh 复用既有主连接,免密码交互)。
-//! 远端脚本落盘 harmless(只含命令行,prompt 走 stdin 不落盘)。
+//! Auth: direct key (BatchMode), or an SSH ControlMaster pre-established by the plugin
+//! (`controlPath` passed via meta; local ssh reuses the existing master connection, no password prompt).
+//! The remote script on disk is harmless (only the command line; the prompt goes via stdin and never hits disk).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -25,31 +25,31 @@ use std::time::Duration;
 
 use tokio::process::Command;
 
-/// 远程短调用(脚本上传/模型目录/历史回放拉取)的全局 deadline。
-/// ssh_options 的 ConnectTimeout 只覆盖 TCP 建连;远端建连后挂起(wsl.exe
-/// 无响应/管道写满)没有它会让 tauri 命令 future 永不 resolve,前端无
-/// 取消路径,发送/模型选择/历史翻页全部卡死到 app 重启。引擎会话本体
-/// (wrap 出的长驻 run 命令)不在此列——它的存活期就是 turn 的存活期。
+/// Global deadline for short remote calls (script upload / model catalog / history replay fetch).
+/// ssh_options' ConnectTimeout only covers the TCP connect; a remote hang after connect (wsl.exe
+/// unresponsive / pipe full) would otherwise leave the tauri command future never resolving; the frontend has no
+/// cancel path, so send / model selection / history paging would all hang until app restart. The engine session itself
+/// (the long-lived run command produced by wrap) is not covered — its lifetime is the turn's lifetime.
 const REMOTE_CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// `meta.wsl` 的形状(插件 thock-plugin-wsl 写入;其他插件可同构复用)。
+/// Shape of `meta.wsl` (written by plugin thock-plugin-wsl; other plugins may reuse the same shape).
 #[derive(Debug, Clone)]
 pub struct WslTransport {
-    /// Windows 宿主地址(IP/主机名)。
+    /// Windows host address (IP/hostname).
     pub host: String,
     pub port: u16,
     pub user: String,
-    /// 发行版名(wsl.exe -d)。
+    /// Distro name (wsl.exe -d).
     pub distro: String,
-    /// SSH ControlMaster 套接字路径;None = 纯 BatchMode(key 认证)。
+    /// SSH ControlMaster socket path; None = plain BatchMode (key auth).
     pub control_path: Option<String>,
-    /// 引擎 bin 在发行版内的绝对路径(bin 名 → 路径,插件探针写入)。
+    /// Absolute path of engine bins inside the distro (bin name → path, written by the plugin probe).
     pub engine_paths: HashMap<String, String>,
-    /// 工作区在发行版内的路径(`cd` 目标;缺省 = 发行版默认 cwd)。
+    /// Workspace path inside the distro (`cd` target; default = distro's default cwd).
     pub workspace: Option<String>,
 }
 
-/// 从工作区 `meta` JSON 提取传输描述;形状不符 = None(按本地工作区跑)。
+/// Extract the transport description from the workspace `meta` JSON; shape mismatch = None (run as a local workspace).
 pub fn from_workspace_meta(meta: &serde_json::Value) -> Option<WslTransport> {
     let wsl = meta.get("wsl")?;
     let host = wsl.get("host")?.as_str()?.trim().to_string();
@@ -98,12 +98,12 @@ pub fn from_workspace_meta(meta: &serde_json::Value) -> Option<WslTransport> {
     })
 }
 
-/// meta.wsl 字段字符白名单 —— 这些值来自插件/IPC 写入的 db 行,之后会拼进
-/// 本机 ssh argv 与远端 Windows 命令串,解析入口统一收口,违例整体按 None
-/// (本地工作区)处理,fail-closed。
+/// Character whitelist for meta.wsl fields — these values come from db rows written by plugins/IPC and are later spliced into
+/// the local ssh argv and the remote Windows command string; validation is centralized at the parse entry, and any violation is treated as None
+/// (local workspace) as a whole, fail-closed.
 
-/// ssh 登录名:Linux 用户名字符集,且不得以 `-` 开头 —— 否则 `user@host`
-/// 整体会被 ssh 的 getopt 当成选项吞掉(`-oProxyCommand=…` → 本机命令执行)。
+/// ssh login name: Linux username charset, and must not start with `-` — otherwise `user@host`
+/// as a whole would be swallowed by ssh's getopt as an option (`-oProxyCommand=…` → local command execution).
 fn is_safe_user(user: &str) -> bool {
     !user.is_empty()
         && !user.starts_with('-')
@@ -112,7 +112,7 @@ fn is_safe_user(user: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-/// 主机地址:IP/主机名/IPv6,同样不得以 `-` 开头(getopt 选项注入)。
+/// Host address: IP/hostname/IPv6, likewise must not start with `-` (getopt option injection).
 fn is_safe_host(host: &str) -> bool {
     !host.is_empty()
         && !host.starts_with('-')
@@ -121,8 +121,8 @@ fn is_safe_host(host: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ':'))
 }
 
-/// 发行版名:拼进远端 DefaultShell 解释的双引号串,PowerShell 下 `$(…)`/
-/// 反引号、cmd 下 `%VAR%` 在引号内仍会求值 —— 只放行字母数字与 `._- `。
+/// Distro name: spliced into a double-quoted string interpreted by the remote DefaultShell; under PowerShell `$(…)`/
+/// backticks, and under cmd `%VAR%`, are still evaluated inside quotes — only alphanumerics and `._- ` are allowed.
 fn is_safe_distro(distro: &str) -> bool {
     !distro.is_empty()
         && distro
@@ -130,9 +130,9 @@ fn is_safe_distro(distro: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | ' '))
 }
 
-/// 发行版内工作区路径白名单(脚本内不加引号直排 `cd <ws>`:bash 对行首
-/// `~` 原生 tilde 展开;空格/`$`/`;` 等一律拒绝)。send 路径的
-/// build_script 与 catalog 路径的 models/wsl.rs 共用同一规则。
+/// Whitelist for the in-distro workspace path (written unquoted in the script as `cd <ws>`: bash natively expands a leading
+/// `~`; spaces/`$`/`;` etc. are all rejected). The send path's
+/// build_script and the catalog path's models/wsl.rs share the same rule.
 pub fn is_safe_workspace(ws: &str) -> bool {
     !ws.is_empty()
         && ws
@@ -140,14 +140,14 @@ pub fn is_safe_workspace(ws: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '.' | '-' | '~'))
 }
 
-/// 单个 argv 元素的 POSIX 单引号包裹(bash 脚本内)。
+/// POSIX single-quote wrapping of a single argv element (inside a bash script).
 pub(crate) fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// 从 tokio Command 抽取 program + args + 显式 env(构造点都在本 crate 内,
-/// get_envs 只含 build_command 显式设置的项,不含继承环境)。env 经脚本头
-/// `export` 跨机传递(MAX_THINKING_TOKENS 等;值一律 sh_quote)。
+/// Extract program + args + explicit env from a tokio Command (all construction sites are in this crate,
+/// get_envs only contains entries explicitly set by build_command, not the inherited environment). env is carried across machines via
+/// `export` in the script header (MAX_THINKING_TOKENS etc.; values always sh_quote'd).
 fn program_args_env(command: &Command) -> (String, Vec<String>, Vec<(String, String)>) {
     let std_cmd = command.as_std();
     let program = std_cmd.get_program().to_string_lossy().into_owned();
@@ -159,7 +159,7 @@ fn program_args_env(command: &Command) -> (String, Vec<String>, Vec<(String, Str
         .get_envs()
         .filter_map(|(k, v)| {
             let key = k.to_string_lossy().into_owned();
-            // env 键必须是合法 shell 标识符,否则宁可丢掉也不进脚本
+            // env keys must be valid shell identifiers, otherwise drop them rather than put them in the script
             let valid = key.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
                 && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
             let value = v?.to_string_lossy().into_owned();
@@ -169,13 +169,13 @@ fn program_args_env(command: &Command) -> (String, Vec<String>, Vec<(String, Str
     (program, args, envs)
 }
 
-/// ssh 公共选项(key 认证 BatchMode;ControlMaster 存在则复用免密)。
+/// Common ssh options (key auth BatchMode; reuse without password if a ControlMaster exists).
 fn ssh_options(transport: &WslTransport) -> Vec<String> {
     let mut opts = vec![
         "-o".to_string(),
-        // 首连信任(TOFU):已知主机之后的改动仍会拦,但首次连接不验指纹 ——
-        // LAN 上首连可被 MITM 而无感知。可用性权衡:首次接入提示交给插件
-        // 连接流程;若后续要硬约束,可让 meta 携带已知主机指纹。
+        // Trust on first use (TOFU): later changes to known hosts are still blocked, but the first connection does not verify the fingerprint —
+        // a first connection on the LAN can be MITM'd unnoticed. Usability trade-off: the first-connect prompt is left to the plugin's
+        // connection flow; to enforce it strictly later, meta could carry the known host fingerprint.
         "StrictHostKeyChecking=accept-new".to_string(),
         "-o".to_string(),
         "ConnectTimeout=10".to_string(),
@@ -203,8 +203,8 @@ fn ssh_target(transport: &WslTransport) -> String {
     format!("{}@{}", transport.user, transport.host)
 }
 
-/// 公共 ssh 命令骨架:选项 + `--` + destination。`--` 终结 getopt 解析,
-/// destination 永远不被当成选项(user/host 另有白名单,这里是纵深防御)。
+/// Common ssh command skeleton: options + `--` + destination. `--` ends getopt parsing,
+/// so destination is never treated as an option (user/host also have whitelists; this is defense in depth).
 fn base_ssh_command(transport: &WslTransport) -> Command {
     let mut command = Command::new("ssh");
     for opt in ssh_options(transport) {
@@ -222,8 +222,8 @@ fn wsl_command_string(transport: &WslTransport, remote_argv: &[&str]) -> String 
         .map(|a| {
             // Windows-side quoting for the string the remote DefaultShell will
             // hand to wsl.exe: double quotes, no $ / backtick / | inside (the
-            // caller guarantees the safe charset: tee/bash 与 UUID 路径是固定词,
-            // distro 在 from_workspace_meta 已过白名单,replace 只是纵深防御).
+            // caller guarantees the safe charset: tee/bash and the UUID path are fixed words,
+            // distro already passed the whitelist in from_workspace_meta, replace is just defense in depth).
             format!("\"{a}\"")
         })
         .collect::<Vec<_>>()
@@ -231,9 +231,9 @@ fn wsl_command_string(transport: &WslTransport, remote_argv: &[&str]) -> String 
     format!("wsl.exe -d \"{distro}\" -- {joined}")
 }
 
-/// 把本机 argv[0] 解析成发行版内的可执行路径:
-/// 1. `enginePaths` 表命中(program 的 basename 或全等 program);
-/// 2. 否则交给脚本内 `command -v` 兜底解析(远端 PATH 语义)。
+/// Resolve the local argv[0] to the executable path inside the distro:
+/// 1. hit in the `enginePaths` table (program's basename or exact program);
+/// 2. otherwise fall back to `command -v` resolution inside the script (remote PATH semantics).
 fn resolve_remote_program(program: &str, transport: &WslTransport) -> String {
     let base = PathBuf::from(program)
         .file_name()
@@ -249,10 +249,10 @@ fn resolve_remote_program(program: &str, transport: &WslTransport) -> String {
     format!("__RESOLVE__{base}")
 }
 
-/// 生成发行版内执行的脚本文本。workspace 路径来自插件登记(白名单见
-/// is_safe_workspace),**不加引号**直排 —— bash 对行首 `~` 原生 tilde
-/// 展开(tmd 2026-09-13 真机验证形态;引号内 `~` 不展开,手动 `$HOME`
-/// 拼接是 Fragile 的)。
+/// Generate the script text executed inside the distro. The workspace path comes from plugin registration (whitelist in
+/// is_safe_workspace) and is written **unquoted** — bash natively expands a leading `~`
+/// (form verified on a real machine by tmd 2026-09-13; `~` inside quotes is not expanded, and manually splicing `$HOME`
+/// is fragile).
 fn build_script(
     program: &str,
     args: &[String],
@@ -261,11 +261,11 @@ fn build_script(
 ) -> String {
     let mut script = String::new();
     script.push_str("set -e\n");
-    // 脚本落盘即删:bash 对已打开的 fd 继续读取不受 unlink 影响(exec 替换
-    // 进程镜像也能删,EXIT trap 在 exec 下不会触发,故不用 trap)。
+    // Delete the script as soon as it is on disk: bash keeps reading an already-open fd unaffected by unlink (it can also be deleted under exec, which replaces
+    // the process image; an EXIT trap does not fire under exec, hence no trap).
     script.push_str("rm -f \"$0\"\n");
-    // build_command 显式设置的 env 跨机传递(键已限 shell 标识符,值一律
-    // 单引号包裹):MAX_THINKING_TOKENS / GROK_DISABLE_AUTOUPDATER 等。
+    // env explicitly set by build_command is carried across machines (keys are restricted to shell identifiers, values always
+    // single-quoted): MAX_THINKING_TOKENS / GROK_DISABLE_AUTOUPDATER etc.
     for (key, value) in envs {
         script.push_str(&format!("export {key}={}\n", sh_quote(value)));
     }
@@ -277,8 +277,8 @@ fn build_script(
     }
     let resolved = resolve_remote_program(program, transport);
     if let Some(base) = resolved.strip_prefix("__RESOLVE__") {
-        // 登录 shell 解析(~/.profile 后的 PATH):非登录 `command -v`
-        // 探不到 ~/.local/bin(tmd 2026-09-12 实测),引擎常装在那。
+        // Resolve via a login shell (PATH after ~/.profile): a non-login `command -v`
+        // cannot find ~/.local/bin (measured by tmd 2026-09-12), where engines are often installed.
         script.push_str(&format!(
             "bin=$(bash -lc {}) || exit 62\n",
             sh_quote(&format!("command -v {base}"))
@@ -318,8 +318,8 @@ async fn upload_script(
 ) -> Result<(), String> {
     let mut command = base_ssh_command(transport);
     command.arg(private_script_upload_command(transport, remote_path)?);
-    // stderr 直接丢弃:从不读取却 piped 会在远端写满管缓冲时与 wait 互等
-    // 死锁;错误细节本就不进报错文案(下面是固定提示)。
+    // Discard stderr directly: piping it without ever reading would deadlock with wait once the remote fills the pipe buffer;
+    // error details never go into the error message anyway (a fixed hint follows below).
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -357,15 +357,15 @@ async fn upload_script(
     Ok(())
 }
 
-/// 包装结果:重造后的 ssh 命令 + 本地临时标记文件(run 结束清理)。
+/// Wrap result: the rebuilt ssh command + a local temp marker file (cleaned up when the run ends).
 pub struct Wrapped {
     pub command: Command,
     pub cleanup_files: Vec<PathBuf>,
-    /// 标记本次 spawn 不应设置本地 current_dir(远程路径在本机不存在)。
+    /// Marks that this spawn must not set a local current_dir (the remote path does not exist locally).
     pub skip_local_cwd: bool,
 }
 
-/// 把 build_command 产出的引擎命令包装成远程 ssh 执行。失败返回 Err。
+/// Wrap the engine command produced by build_command into a remote ssh execution. Returns Err on failure.
 pub async fn wrap(command: Command, transport: &WslTransport) -> Result<Wrapped, String> {
     let (program, args, envs) = program_args_env(&command);
     let script = build_script(&program, &args, &envs, transport);
@@ -377,7 +377,7 @@ pub async fn wrap(command: Command, transport: &WslTransport) -> Result<Wrapped,
     std::fs::write(&local_tmp, b"").map_err(|e| format!("Could not write the temporary file: {e}"))?;
 
     let mut wrapped = base_ssh_command(transport);
-    // 脚本已明文落盘,run 串只含固定词。
+    // The script is already on disk in plain text; the run string contains only fixed words.
     wrapped.arg(wsl_command_string(transport, &["bash", &remote_path]));
     Ok(Wrapped {
         command: wrapped,
@@ -386,14 +386,14 @@ pub async fn wrap(command: Command, transport: &WslTransport) -> Result<Wrapped,
     })
 }
 
-/// 供 send_message 判断工作区是否远程(直接读 db 行的 meta JSON)。
+/// Lets send_message decide whether a workspace is remote (reads the db row's meta JSON directly).
 pub fn transport_from_meta_json(meta_json: Option<&str>) -> Option<WslTransport> {
     let raw = meta_json?;
     let value: serde_json::Value = serde_json::from_str(raw).ok()?;
     from_workspace_meta(&value)
 }
 
-/// 供调用方在 workspace meta 表里查询(路径 → meta 文本)。
+/// For callers to look up in the workspace meta table (path → meta text).
 pub fn workspace_meta_json(db: &crate::db::Db, workspace_path: &str) -> Option<String> {
     let conn = db.read();
     conn.query_row(
@@ -405,22 +405,22 @@ pub fn workspace_meta_json(db: &crate::db::Db, workspace_path: &str) -> Option<S
     .flatten()
 }
 
-/// 供 send_message 把本地 cwd 指到一个必然存在的目录(远程工作区场景)。
+/// Lets send_message point the local cwd at a directory guaranteed to exist (remote workspace case).
 pub fn fallback_cwd() -> &'static std::path::Path {
     std::path::Path::new(".")
 }
 
-/// 远程跑一段脚本并取 stdout(模型列表等短命令;上传 + 运行两步,
-/// 复用 send 路径同一套 ssh/wsl 串 —— ControlMaster/key 认证同源)。
-/// 返回值已剥传输层噪声(NUL 残迹与 wsl.exe 诊断行;wsl 通道特有,
-/// 载荷本体不受影响),调用方无需重复处理。
+/// Run a script remotely and capture stdout (short commands like model lists; two steps, upload + run,
+/// reusing the same ssh/wsl strings as the send path — ControlMaster/key auth from the same source).
+/// The return value already has transport-layer noise stripped (NUL residue and wsl.exe diagnostic lines; specific to the wsl channel,
+/// the payload itself is unaffected), so callers need not handle it again.
 pub async fn run_script_output(
     transport: &WslTransport,
     script_body: &str,
 ) -> Result<String, String> {
     let script_id = uuid::Uuid::new_v4().simple().to_string();
     let remote_path = format!("/tmp/thock-wsl-{script_id}.sh");
-    // 调用方脚本同样落盘即删(bash 从已打开 fd 继续读,unlink 不影响执行)。
+    // The caller's script is likewise deleted once on disk (bash keeps reading from the open fd, unlink does not affect execution).
     let body = format!("rm -f \"$0\"\n{script_body}");
     upload_script(transport, &body, &remote_path).await?;
     let mut command = base_ssh_command(transport);
@@ -429,9 +429,9 @@ pub async fn run_script_output(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // 全局 deadline(理由见 REMOTE_CALL_TIMEOUT):模型目录/历史回放都走
-    // 这里,远端挂起不得拖死前端。kill_on_drop:超时后 output future 被
-    // 丢弃即 SIGKILL 本地 ssh(远端脚本落盘即删,无残留面)。
+    // Global deadline (rationale in REMOTE_CALL_TIMEOUT): model catalog / history replay both go
+    // through here; a remote hang must not freeze the frontend. kill_on_drop: after the timeout the output future is
+    // dropped, which SIGKILLs the local ssh (the remote script is deleted once on disk, nothing left behind).
     command.kill_on_drop(true);
     let output = match tokio::time::timeout(REMOTE_CALL_TIMEOUT, command.output()).await {
         Ok(result) => result.map_err(|e| format!("Remote command failed: {e}"))?,
@@ -452,8 +452,8 @@ pub async fn run_script_output(
     Ok(String::from_utf8_lossy(&strip_transport_noise(output.stdout.as_slice())).to_string())
 }
 
-/// wsl.exe 传输层噪声:NUL 残迹(UTF-16LE lossy 后)与 `wsl:`/`wsl.` 开头
-/// 的诊断行。行结构保留(多行输出各剥各的),载荷行原样通过。
+/// wsl.exe transport-layer noise: NUL residue (after UTF-16LE lossy decoding) and diagnostic lines starting with `wsl:`/`wsl.`.
+/// Line structure is preserved (multi-line output is stripped line by line); payload lines pass through unchanged.
 fn strip_transport_noise(raw: &[u8]) -> Vec<u8> {
     let text = String::from_utf8_lossy(raw).replace('\0', "");
     text.lines()
@@ -467,8 +467,8 @@ fn strip_transport_noise(raw: &[u8]) -> Vec<u8> {
         .into_bytes()
 }
 
-/// 工作区路径 → 传输描述一步到位(db 读 + meta 形状解析都收敛在此,
-/// 调用方不再自行组合两步查找)。
+/// Workspace path → transport description in one step (db read + meta shape parsing are both centralized here,
+/// so callers no longer combine the two lookups themselves).
 pub fn transport_for_workspace(db: &crate::db::Db, workspace_path: &str) -> Option<WslTransport> {
     transport_from_meta_json(workspace_meta_json(db, workspace_path).as_deref())
 }
@@ -532,10 +532,10 @@ mod tests {
         );
         assert!(script.starts_with("set -e\n"));
         assert!(script.contains("cd /home/dev/proj || exit 61"));
-        // argv[0] basename "omp" 命中 enginePaths → 发行版内路径
+        // argv[0] basename "omp" hits enginePaths → in-distro path
         assert!(script.contains("exec '/home/dev/.local/bin/omp'"));
         assert!(script.contains("'hello world'"));
-        // 本机 mac 路径绝不残留
+        // the local mac path must never remain
         assert!(!script.contains("/Users/"));
     }
 
@@ -545,7 +545,7 @@ mod tests {
         t.workspace = Some("~/code/proj".into());
         let script = build_script("omp", &[], &[], &t);
         assert!(script.contains("cd ~/code/proj || exit 61"));
-        // 引号包裹会杀死 bash 的 tilde 展开 —— 绝不能出现
+        // quoting would kill bash's tilde expansion — must never appear
         assert!(!script.contains("\"~/"));
     }
 
@@ -573,8 +573,8 @@ mod tests {
 
     #[test]
     fn meta_rejects_ssh_option_injection_user() {
-        // user 以 `-` 开头:`user@host` 会被 ssh getopt 吞成 -o 选项
-        // (ProxyCommand → 本机命令执行),必须整个拒绝。
+        // user starts with `-`: `user@host` would be swallowed by ssh getopt as a -o option
+        // (ProxyCommand → local command execution), must be rejected entirely.
         let meta = json!({"wsl": {
             "host": "10.0.0.2", "user": "-oProxyCommand=/tmp/evil@x", "distro": "Ubuntu"
         }});
@@ -587,7 +587,7 @@ mod tests {
             let meta = json!({"wsl": { "host": host, "user": "dev", "distro": "Ubuntu" }});
             assert!(from_workspace_meta(&meta).is_none(), "host: {host}");
         }
-        // IPv6 / 主机名 / 带点用户名为合法形态
+        // IPv6 / hostname / dotted username are valid forms
         let meta = json!({"wsl": {
             "host": "::1", "user": "dev.ops-1_x", "distro": "Ubuntu"
         }});
@@ -596,7 +596,7 @@ mod tests {
 
     #[test]
     fn meta_rejects_distro_shell_chars() {
-        // PowerShell 双引号内 $(…)/反引号仍求值,cmd 下 %VAR% 仍展开
+        // inside PowerShell double quotes $(…)/backticks are still evaluated, under cmd %VAR% is still expanded
         for distro in ["Ubuntu$(id)", "u`id`", "u%PATH%", "u\"&id", "u|id"] {
             let meta = json!({"wsl": { "host": "10.0.0.2", "user": "dev", "distro": distro }});
             assert!(from_workspace_meta(&meta).is_none(), "distro: {distro}");
@@ -621,10 +621,10 @@ mod tests {
     fn script_exports_env_and_self_deletes() {
         let envs = vec![("MAX_THINKING_TOKENS".to_string(), "65536".to_string())];
         let script = build_script("omp", &[], &envs, &tp());
-        // 落盘即删(exec 下 trap 不触发,unlink 已打开 fd 的脚本仍然安全)
+        // deleted once on disk (trap does not fire under exec, unlink of a script with an open fd is still safe)
         assert!(script.contains("rm -f \"$0\""));
         assert!(script.contains("export MAX_THINKING_TOKENS='65536'"));
-        // 值含单引号/空白也走 sh_quote,不直接拼接
+        // values containing single quotes/whitespace also go through sh_quote, never spliced directly
         let envs = vec![("X_Y".to_string(), "a'b c".to_string())];
         let script = build_script("omp", &[], &envs, &tp());
         assert!(script.contains("export X_Y='a'\\''b c'"));
@@ -639,7 +639,7 @@ mod tests {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         let dashdash = args.iter().position(|a| a == "--").expect("missing --");
-        // `--` 之后紧跟 destination,且 destination 之前没有任何非选项值
+        // `--` is immediately followed by destination, and there is no non-option value before destination
         assert_eq!(args[dashdash + 1], "dev@10.0.0.2");
         assert!(args[..dashdash]
             .iter()

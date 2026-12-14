@@ -1,4 +1,4 @@
-//! Managed-CLI lifecycle behind the CLI 管理 settings header: local version
+//! Managed-CLI lifecycle behind the CLI management settings header: local version
 //! probe (`<bin> --version`), npm registry latest probe, and one-click
 //! install/update. Generalizes the retired dsh-only dsh_cli_version /
 //! dsh_cli_update pair to every engine.
@@ -941,7 +941,7 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let native = root.join("standalone-cli");
         std::fs::write(&native, b"fixture").unwrap();
-        // 隔离本机实际安装；包目录路径的断言保持原样。
+        // Isolate from the real local install; the package-directory path assertions stay as they are.
         let update_kind = |engine: &str, bin: &str| {
             let path = if bin.starts_with("/usr/local/bin/") { native.to_str().unwrap() } else { bin };
             super::update_kind(engine, path)

@@ -167,7 +167,7 @@ pub fn run() {
             // otherwise every provider mutation panics with "state() called
             // before manage()".
             app.manage(config::ConfigStore::default());
-            // 设置 → MCP 服务: managed before the window exists, which reads its
+            // Settings → MCP server: managed before the window exists, which reads its
             // status on the settings page; comes back on when left on.
             app.manage(mcp_server::McpServerState::default());
             mcp_server::spawn_autostart(app.handle());
@@ -191,7 +191,7 @@ pub fn run() {
                     }
                 });
             }
-            // Web access autostart (设置 → 远程访问 → 内网访问: 随应用自动开启)
+            // Web access autostart (Settings → Remote access → LAN access: start with the app)
             {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
@@ -217,15 +217,18 @@ pub fn run() {
                     }
                 });
             }
-            // 窗口在 setup 末尾创建（tauri.conf.json 不再声明 windows），这样能按持久化
-            // 设置决定装饰：Windows 可选仿 mac 自绘标题栏（decorations=false + shadow，
-            // 保留 DWM 阴影与四边缩放），macOS 保持 Overlay + 系统原生红绿灯（与原配置
-            // 一致）。放在 manage(state) 之后：窗口一开始加载前端就会 invoke 命令，
-            // 状态必须已经就位。设置改动需重启应用。
+            // The window is created at the end of setup (tauri.conf.json no longer declares
+            // windows) so the persisted settings can decide decorations: Windows can opt
+            // into a mac-like custom title bar (decorations=false + shadow, keeping the DWM
+            // shadow and edge resizing), macOS keeps Overlay + the native traffic lights
+            // (same as the old config). It comes after manage(state): the window invokes
+            // commands as soon as it starts loading the frontend, so state must already be
+            // in place. Changing the setting requires an app restart.
             #[cfg(target_os = "windows")]
             let settings = settings::read_settings().unwrap_or_default();
-            // 窗口大小/位置/最大化/全屏跨启动记忆（issue #1381）。窗口以隐藏
-            // 状态建出来，几何与状态先应用再 show，避免先闪默认尺寸。
+            // Window size/position/maximized/fullscreen remembered across launches
+            // (issue #1381). The window is built hidden, geometry and state are applied
+            // first and then it is shown, avoiding a flash of the default size.
             let (window_restore, saved_window) = window_state::restore_plan(app.handle());
             let mut window_builder = tauri::WebviewWindowBuilder::new(
                 app,
@@ -235,12 +238,13 @@ pub fn run() {
             .title("Thock")
             .inner_size(1400.0, 900.0)
             .min_inner_size(900.0, 600.0)
-            // 隐藏建窗，摆好几何再 show：最大化必须发生在几何之后，否则系统
-            // 记录的「还原矩形」是建窗默认值，取消最大化会跳回错误尺寸。
+            // Build hidden, set geometry, then show: maximizing must happen after the
+            // geometry, otherwise the OS records the build-time default as the "restore
+            // rectangle" and un-maximizing jumps back to the wrong size.
             .visible(false);
             #[cfg(target_os = "macos")]
             {
-                // 原 tauri.conf.json: titleBarStyle "Overlay" + hiddenTitle true。
+                // Formerly in tauri.conf.json: titleBarStyle "Overlay" + hiddenTitle true.
                 window_builder = window_builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true);
@@ -250,7 +254,7 @@ pub fn run() {
                 let mac_like = settings.titlebar == "mac";
                 window_builder = window_builder.decorations(!mac_like);
                 if mac_like {
-                    // 无装饰窗口默认没有 DWM 阴影；打开它保住阴影（也让四边缩放走原生路径）。
+                    // Undecorated windows have no DWM shadow by default; enable it to keep the shadow (and native edge resizing).
                     window_builder = window_builder.shadow(true);
                 }
             }
@@ -301,7 +305,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info::host_app_version,
-            // 窗口
+            // window
             settings::restart_app,
             // config
             config::get_cli_config,
@@ -319,7 +323,7 @@ pub fn run() {
             settings::update_app_settings,
             settings::set_workspace_default_engine,
             settings::set_window_theme,
-            // uploaded font files (设置 → 外观 字体行)
+            // uploaded font files (Settings → Appearance font row)
             fonts::read_font_file,
             // desktop pet
             pets::pet_list,
@@ -361,7 +365,7 @@ pub fn run() {
             clipboard::clipboard_file_snapshot,
             clipboard::clipboard_change_count,
             clipboard::clipboard_set_file_paths,
-            // MCP inventory (设置 → 能力扩展 → MCP); desktop-only — the
+            // MCP inventory (Settings → Extensions → MCP); desktop-only — the
             // web bridge intentionally does not dispatch these.
             mcp_host::mcp_inventory,
             mcp::mcp_set_enabled,
@@ -372,7 +376,7 @@ pub fn run() {
             mcp::mcp_delete_entry,
             mcp::probe::mcp_probe,
             mcp::probe::mcp_probe_plan,
-            // skills hub (设置 → 能力扩展 → Skills)
+            // skills hub (Settings → Extensions → Skills)
             skills_hub::skills_hub_query,
             skills_hub::skills_hub_mutate,
             // history
@@ -391,7 +395,7 @@ pub fn run() {
             history::reader::delete_remote_session,
             history::reader::pin_session,
             history::reader::rename_session,
-            // 会话分叉：解析分叉点、分配新 id，并**当场**写出继承过来的前缀转录本、登记 `sessions` 行（点击即落盘，不分两次做）
+            // Session fork: resolve the fork point, allocate a new id, and **immediately** write the inherited prefix transcript and register the `sessions` row (persisted on click, not in two steps)
             engine::fork::fork_session,
             history::reader::remember_session_model,
             history::reader::remember_session_effort,
@@ -426,7 +430,7 @@ pub fn run() {
             bots::bot_update,
             bots::bot_delete,
             bots::bot_duplicate,
-            // 记忆（设置 → 智能体 → 记忆页签）
+            // Memory (Settings → Agents → Memory tab)
             memory::commands::memory_list,
             memory::commands::memory_add,
             memory::commands::memory_update,
@@ -516,9 +520,10 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                // macOS 空闲时的 ⌘Q / 程序坞退出不经过窗口的 CloseRequested /
-                // Destroyed（见 quit_guard.rs），只走到这里：兜底落盘最后一次窗口
-                // 变化。其余平台窗口关闭时已 flush，这里重复写同一份快照，无害。
+                // On macOS, an idle ⌘Q / Dock quit skips the window's CloseRequested /
+                // Destroyed (see quit_guard.rs) and only reaches here: persist the last
+                // window change as a fallback. Other platforms already flushed on window
+                // close; writing the same snapshot again here is harmless.
                 window_state::flush();
                 if let Some(metrics) = app.try_state::<metrics::MetricsState>() {
                     metrics.stop();

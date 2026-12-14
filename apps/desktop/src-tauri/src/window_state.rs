@@ -1,51 +1,60 @@
-//! 主窗口几何与状态持久化（上游 issue #1381）。
+//! Main window geometry and state persistence (upstream issue #1381).
 //!
-//! 窗口大小/位置/最大化/全屏在退出时丢失，重开一律回到硬编码的 1400×900 与
-//! 系统摆放的位置。这里用独立的 `window-state.json` 记住这些状态，与
-//! `settings.json` 解耦：窗口几何在拖动时每秒变多次，而 settings.json 的写入
-//! 是全局串行化的 read-modify-write，混在一起会放大丢字段的风险。
+//! Window size/position/maximized/fullscreen were lost on exit, and reopening always fell
+//! back to the hardcoded 1400×900 and a system-chosen position. Here a separate
+//! `window-state.json` remembers this state, decoupled from `settings.json`: window
+//! geometry changes several times per second while dragging, and settings.json writes
+//! are a globally serialized read-modify-write; mixing the two raises the risk of lost fields.
 //!
-//! 四条关键语义：
-//! - **最大化/全屏不覆盖普通几何**：最大化后 `inner_size()` 返回屏幕尺寸，
-//!   当成普通尺寸保存后用户就再也回不到原窗口大小；
-//! - **越界即丢弃**：保存的矩形必须与某个显示器工作区有足够交集，否则该副屏
-//!   已断开（或分辨率/缩放变了），恢复默认居中的窗口；
-//! - **坐标单位跟随平台**：Windows/Linux 记物理像素，macOS 记逻辑点（见
-//!   [`LOGICAL_UNITS`]），保证窗口与各显示器在同一套坐标里比较、摆放；
-//! - **写盘节流**：Resized/Moved 只更新内存快照，最后一次变化 500 ms 后落盘，
-//!   退出时立即 flush。写文件复用 `settings::atomic_write`，崩溃不留半截 JSON。
+//! Four key semantics:
+//! - **Maximized/fullscreen never overwrite normal geometry**: when maximized, `inner_size()`
+//!   returns the screen size; saving it as the normal size means the user can never get back
+//!   to the original window size;
+//! - **Out of bounds means discard**: the saved rect must intersect some monitor's work area
+//!   enough, otherwise that secondary monitor is gone (or resolution/scale changed), and the
+//!   default centered window is restored;
+//! - **Coordinate units follow the platform**: Windows/Linux store physical pixels, macOS
+//!   stores logical points (see [`LOGICAL_UNITS`]), so the window and every monitor are
+//!   compared and placed in the same coordinate space;
+//! - **Throttled disk writes**: Resized/Moved only update the in-memory snapshot, written
+//!   500 ms after the last change, flushed immediately on exit. Writes reuse
+//!   `settings::atomic_write`, so a crash never leaves half-written JSON.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-/// 默认窗口尺寸（逻辑像素），与建窗时的初始值一致。
+/// Default window size (logical pixels), matching the initial value at window creation.
 const DEFAULT_WIDTH: f64 = 1400.0;
 const DEFAULT_HEIGHT: f64 = 900.0;
-/// 与建窗时的 `min_inner_size` 保持一致。
+/// Kept in sync with `min_inner_size` at window creation.
 const MIN_WIDTH: f64 = 900.0;
 const MIN_HEIGHT: f64 = 600.0;
-/// 最后一次几何变化后等待这么久再落盘，避免拖动过程中高频写文件。
+/// Wait this long after the last geometry change before writing, to avoid frequent writes while dragging.
 const DEBOUNCE: Duration = Duration::from_millis(500);
-/// 窗口矩形与显示器工作区的最小交集：宽高各至少这么多物理像素，且面积占比
-/// 不低于 20%。低于阈值视为该显示器已不可用（拔掉副屏、改分辨率/缩放）。
+/// Minimum intersection between the window rect and a monitor work area: at least this many
+/// physical pixels in width and height, and an area ratio of at least 20%. Below the threshold
+/// the monitor is considered unavailable (secondary unplugged, resolution/scale changed).
 const MIN_INTERSECT_PX: i64 = 120;
 const MIN_INTERSECT_RATIO: f64 = 0.2;
-/// 明显不合理的历史记录（显示器尺寸上限之外）按损坏处理。
+/// Clearly unreasonable stored records (beyond monitor size limits) are treated as corrupt.
 const MAX_DIMENSION: u32 = 20_000;
 
-/// 记录、校验与摆放使用的坐标单位：macOS 用逻辑点，其余平台用物理像素。
+/// Coordinate unit used for recording, validation and placement: logical points on macOS,
+/// physical pixels elsewhere.
 ///
-/// Windows（按显示器 DPI 感知）与 Linux 的物理像素是一张统一的虚拟屏幕坐标，
-/// 窗口与各显示器可以直接比较。macOS 不是：tao 按「窗口当前所在屏」的倍数把点
-/// 换算成物理像素，各显示器也各按自己的倍数换算。Retina 内建屏（2x）+ 普通外接
-/// 屏（1x）时，同一个物理坐标在两边指的是不同位置——按物理像素恢复，外接屏上的
-/// 窗口会被除以内建屏的倍数，落到内建屏上、尺寸减半。macOS 的全局坐标本来就以
-/// 点为单位，因此那里一律记逻辑点。
+/// Physical pixels on Windows (per-monitor DPI aware) and Linux form one unified virtual
+/// screen space, so the window and monitors can be compared directly. macOS is different: tao
+/// converts points to physical pixels using the factor of the screen the window is currently
+/// on, and each monitor uses its own factor. With a Retina built-in display (2x) plus a regular
+/// external display (1x), the same physical coordinate means different places on each: restoring
+/// in physical pixels divides a window on the external display by the built-in factor, so it
+/// lands on the built-in display at half size. macOS global coordinates are in points anyway,
+/// so there we always store logical points.
 const LOGICAL_UNITS: bool = cfg!(target_os = "macos");
 
-/// 坐标矩形（单位见 [`LOGICAL_UNITS`]），纯数据，便于单测不依赖真实窗口。
+/// Coordinate rect (units: see [`LOGICAL_UNITS`]), plain data so unit tests need no real window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Rect {
     pub x: i32,
@@ -64,7 +73,7 @@ impl Rect {
     fn area(&self) -> f64 {
         f64::from(self.width) * f64::from(self.height)
     }
-    /// `(宽度交集, 高度交集)`，都不小于 0。
+    /// `(width overlap, height overlap)`, both non-negative.
     fn intersection(&self, other: &Rect) -> (i64, i64) {
         let w = self.right().min(other.right()) - i64::from(self.x).max(i64::from(other.x));
         let h = self.bottom().min(other.bottom()) - i64::from(self.y).max(i64::from(other.y));
@@ -72,15 +81,15 @@ impl Rect {
     }
 }
 
-/// 一块显示器的工作区，以及「逻辑像素 → 坐标单位」的倍数：物理像素坐标下是
-/// 该显示器自己的缩放系数，逻辑点坐标下恒为 1。
+/// A monitor's work area plus the "logical pixel -> coordinate unit" factor: in physical
+/// pixel coordinates it is that monitor's own scale factor, in logical point coordinates always 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Display {
     pub area: Rect,
     pub scale: f64,
 }
 
-/// 缩放系数兜底：拿不到或数值异常时按 1 处理，避免除零与 NaN。
+/// Scale factor fallback: treat missing or abnormal values as 1, avoiding division by zero and NaN.
 fn valid_scale(scale_factor: f64) -> f64 {
     if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
@@ -89,10 +98,11 @@ fn valid_scale(scale_factor: f64) -> f64 {
     }
 }
 
-/// tauri 报告的物理像素矩形 → 记录用的坐标单位。
+/// Physical pixel rect reported by tauri -> the coordinate unit used for records.
 ///
-/// `logical` 为真时按 `scale_factor` 除回逻辑点：tauri 在 macOS 上就是用同一个
-/// 倍数（窗口取自身所在屏，显示器取自己的）把点乘成物理像素的。
+/// When `logical` is true, divide by `scale_factor` back to logical points: on macOS tauri
+/// multiplies points into physical pixels with that same factor (the window uses its own
+/// screen's, a monitor uses its own).
 fn to_record_units(rect: Rect, scale_factor: f64, logical: bool) -> Rect {
     if !logical {
         return rect;
@@ -107,7 +117,7 @@ fn to_record_units(rect: Rect, scale_factor: f64, logical: bool) -> Rect {
     }
 }
 
-/// 由 tauri 的显示器工作区（物理像素）与该屏缩放系数得到 [`Display`]。
+/// Builds a [`Display`] from tauri's monitor work area (physical pixels) and that screen's scale factor.
 fn display_from(work_area: Rect, scale_factor: f64, logical: bool) -> Display {
     Display {
         area: to_record_units(work_area, scale_factor, logical),
@@ -119,8 +129,8 @@ fn display_from(work_area: Rect, scale_factor: f64, logical: bool) -> Display {
     }
 }
 
-/// 落盘内容。宽高是 `inner_size()`，位置是 `outer_position()`，单位见
-/// [`LOGICAL_UNITS`]（macOS 为逻辑点，其余平台为物理像素）。
+/// Persisted content. Size is `inner_size()`, position is `outer_position()`; units: see
+/// [`LOGICAL_UNITS`] (logical points on macOS, physical pixels elsewhere).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SavedState {
@@ -128,7 +138,7 @@ pub(crate) struct SavedState {
     pub height: u32,
     pub x: i32,
     pub y: i32,
-    /// 仅用于诊断（跨 DPI 显示器时物理像素与逻辑尺寸的换算依据）。
+    /// Diagnostics only (basis for converting physical pixels to logical size across DPI monitors).
     #[serde(default)]
     pub scale_factor: f64,
     #[serde(default)]
@@ -147,7 +157,7 @@ impl SavedState {
         }
     }
 
-    /// 结构上像一条可用记录：尺寸在合理区间内、位置未明显溢出。
+    /// Structurally looks like a usable record: size within a sane range, position not clearly overflowing.
     fn is_plausible(&self) -> bool {
         self.width >= 1
             && self.height >= 1
@@ -158,18 +168,19 @@ impl SavedState {
     }
 }
 
-/// 启动时决定怎么摆放窗口。
+/// How to place the window at startup.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Placement {
-    /// 有可用记录：应用保存的几何。
+    /// A usable record exists: apply the saved geometry.
     Restore(Rect),
-    /// 没有记录 / 记录损坏 / 记录落在已不存在的显示器上：默认尺寸，居中放在
-    /// 主显示器（displays[0]）的工作区里。位置和尺寸都显式算好，不用系统的
-    /// 「窗口摆在哪」——多显示器混合 DPI 下系统摆放不稳定。
+    /// No record / corrupt record / record on a monitor that no longer exists: default size,
+    /// centered in the work area of the primary monitor (displays[0]). Position and size are
+    /// computed explicitly rather than letting the system decide where the window goes: system
+    /// placement is unreliable with multiple mixed-DPI monitors.
     Default(Rect),
 }
 
-/// 恢复结论：几何 + 两个状态标志。
+/// Restore decision: geometry + two state flags.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Resolution {
     pub placement: Placement,
@@ -177,7 +188,7 @@ pub(crate) struct Resolution {
     pub fullscreen: bool,
 }
 
-/// 默认摆放：尺寸按主显示器工作区收缩逻辑像素的 1400×900，并居中。
+/// Default placement: logical 1400×900 shrunk to fit the primary monitor's work area, centered.
 fn default_placement(displays: &[Display]) -> Rect {
     let scale = displays.first().map_or(1.0, |primary| primary.scale).max(1.0);
     let width = (DEFAULT_WIDTH * scale).round() as u32;
@@ -205,8 +216,9 @@ impl Resolution {
     }
 }
 
-/// 保存的矩形与某个显示器工作区是否有足够交集。交集过小说明该屏幕已不可用，
-/// 恢复过去会得到看不见、也拖不回来的窗口。
+/// Whether the saved rect intersects some monitor's work area enough. Too small an overlap
+/// means that screen is unavailable; restoring there would yield an invisible window that
+/// cannot be dragged back.
 fn visible_enough(rect: &Rect, displays: &[Display]) -> bool {
     displays.iter().any(|display| {
         let (w, h) = rect.intersection(&display.area);
@@ -218,14 +230,17 @@ fn visible_enough(rect: &Rect, displays: &[Display]) -> bool {
     })
 }
 
-/// 把恢复的尺寸钳制到目标显示器工作区与最小尺寸之间。
+/// Clamp the restored size between the target monitor's work area and the minimum size.
 ///
-/// 目标显示器取与矩形交集最大的那一块（`visible_enough` 已保证至少有一块交集
-/// 足够）。逻辑的最小尺寸按**目标显示器自己**的倍数换算：窗口恢复后就在那块屏
-/// 上，系统也按它的 DPI 约束最小尺寸。按主显示器的倍数换算会在混合 DPI 下把
-/// 副屏上合法的小窗口撑大（主屏 150%、副屏 100% 时，副屏上 1000×700 会被抬成
-/// 1350×900）。工作区永远优先于最小尺寸：高 DPI 屏上 900×600 逻辑可能换算成
-/// 比屏幕还大的物理尺寸，此时让步给屏幕，否则会恢复出一个比显示器还大的窗口。
+/// The target monitor is the one with the largest overlap with the rect (`visible_enough`
+/// already guarantees at least one has enough). The logical minimum size is converted with
+/// **the target monitor's own** factor: after restore the window is on that screen, and the
+/// system enforces the minimum size by its DPI. Using the primary monitor's factor would, with
+/// mixed DPI, inflate a legitimately small window on the secondary (primary 150%, secondary
+/// 100%: 1000×700 on the secondary would be raised to 1350×900). The work area always wins over
+/// the minimum size: on a high-DPI screen 900×600 logical can convert to a physical size larger
+/// than the screen; then yield to the screen, otherwise the restored window would be bigger than
+/// the monitor.
 fn clamp_size(rect: Rect, displays: &[Display]) -> Rect {
     let target = displays
         .iter()
@@ -248,14 +263,14 @@ fn clamp_size(rect: Rect, displays: &[Display]) -> Rect {
     }
 }
 
-/// 解析 + 校验 + 钳制，得到可应用的结论。纯函数，单测直接喂合成显示器。
-/// `displays[0]` 是主显示器（默认摆放以它为中心）。
+/// Parse + validate + clamp, producing an applicable decision. Pure function; unit tests feed
+/// it synthetic monitors. `displays[0]` is the primary monitor (default placement centers on it).
 pub(crate) fn resolve(saved: Option<&SavedState>, displays: &[Display]) -> Resolution {
     let Some(saved) = saved.filter(|state| state.is_plausible()) else {
         return Resolution::fallback(displays);
     };
     if displays.is_empty() || !visible_enough(&saved.geometry(), displays) {
-        // 显示器信息拿不到时也不冒险恢复：宁可默认居中，也不把窗口放到未知位置。
+        // Without monitor info, don't risk restoring: better to center by default than put the window somewhere unknown.
         return Resolution::fallback(displays);
     }
     Resolution {
@@ -265,10 +280,11 @@ pub(crate) fn resolve(saved: Option<&SavedState>, displays: &[Display]) -> Resol
     }
 }
 
-/// 事件驱动的快照更新规则。
+/// Event-driven snapshot update rule.
 ///
-/// 最大化/全屏期间 `inner_size()` 是屏幕尺寸，不能覆盖普通几何；标志本身任何
-/// 时刻都记录。返回新快照（`None` 表示这次事件不值得关注）。
+/// While maximized/fullscreen `inner_size()` is the screen size and must not overwrite the
+/// normal geometry; the flags themselves are always recorded. Returns the new snapshot (`None`
+/// means this event is not worth tracking).
 pub(crate) fn state_after_event(
     previous: &SavedState,
     size: (u32, u32),
@@ -290,7 +306,7 @@ pub(crate) fn state_after_event(
     next
 }
 
-// ==================== 磁盘 ====================
+// ==================== Disk ====================
 
 pub(crate) fn state_path() -> PathBuf {
     crate::paths::app_home().join("window-state.json")
@@ -320,7 +336,7 @@ fn write_at(path: &Path, state: &SavedState) {
     }
 }
 
-// ==================== 运行期跟踪 ====================
+// ==================== Runtime tracking ====================
 
 struct Tracker {
     window: WebviewWindow,
@@ -332,8 +348,9 @@ struct Tracker {
 
 static TRACKER: parking_lot::Mutex<Option<Tracker>> = parking_lot::Mutex::new(None);
 
-/// 窗口当前的几何（内容区尺寸 + 外框位置，已换算成记录用的坐标单位）与缩放
-/// 系数。窗口已经销毁时读不到几何，返回 `None`。
+/// The window's current geometry (content size + outer position, already converted to the
+/// record coordinate unit) and scale factor. Returns `None` when the window is already destroyed
+/// and geometry cannot be read.
 fn measure(window: &WebviewWindow) -> Option<(Rect, f64)> {
     let (Ok(size), Ok(position)) = (window.inner_size(), window.outer_position()) else {
         return None;
@@ -351,10 +368,11 @@ fn measure(window: &WebviewWindow) -> Option<(Rect, f64)> {
     ))
 }
 
-/// 按记录用的坐标单位摆放窗口：先摆位置再定尺寸。
+/// Place the window in record coordinate units: position first, then size.
 ///
-/// 先改尺寸时系统会按旧位置/旧显示器的工作区算一次约束，窗口尺寸随后被改小而
-/// 记录不一致。macOS 用逻辑点摆放，与窗口此刻落在哪块屏、倍数多少无关。
+/// If the size is changed first, the system computes constraints from the old position/old
+/// monitor's work area, the window size then gets shrunk and diverges from the record. macOS
+/// places in logical points, independent of which screen the window is on and its factor.
 fn place(window: &WebviewWindow, rect: Rect) -> Result<(), String> {
     if LOGICAL_UNITS {
         window
@@ -373,15 +391,16 @@ fn place(window: &WebviewWindow, rect: Rect) -> Result<(), String> {
     }
 }
 
-/// 按窗口**当前**状态合并快照。
+/// Merge the snapshot using the window's **current** state.
 ///
-/// 读取时机是关键：Windows 上最大化/还原时 `Resized` 事件先于窗口标志更新，
-/// 在事件回调里读 `is_maximized()` 会拿到 false，把屏幕尺寸当成普通尺寸记下来，
-/// 之后取消最大化就回不到原窗口大小。因此几何与标志一律在落盘前（事件已静默
-/// 500 ms）重新采样，而不是在事件时刻。
-/// 窗口已经销毁时读不到几何：返回 `None`，调用方保留原快照。
-/// （`Destroyed` 之后也走一次 flush，那时 `is_maximized()` 会报错并被当成
-/// false，若照常采样会把「最大化」标志抹掉。）
+/// Timing of the read is key: on Windows, when maximizing/restoring the `Resized` event fires
+/// before the window flags are updated, so reading `is_maximized()` in the event callback gets
+/// false, records the screen size as the normal size, and un-maximizing can no longer return to
+/// the original window size. So geometry and flags are always resampled right before writing
+/// (after events have been quiet for 500 ms), not at event time.
+/// When the window is already destroyed geometry can't be read: returns `None` and the caller
+/// keeps the old snapshot. (A flush also runs after `Destroyed`; then `is_maximized()` errors and
+/// is treated as false, so sampling as usual would erase the "maximized" flag.)
 fn sample(window: &WebviewWindow, previous: &SavedState) -> Option<SavedState> {
     let (rect, scale_factor) = measure(window)?;
     Some(state_after_event(
@@ -394,8 +413,9 @@ fn sample(window: &WebviewWindow, previous: &SavedState) -> Option<SavedState> {
     ))
 }
 
-/// 取一份锁外的采样任务：窗口句柄 + 当前快照。窗口 API 会同步等待主线程，
-/// 必须在释放跟踪表锁之后再调用，否则主线程处理窗口事件时抢同一把锁会死锁。
+/// Take a sampling job outside the lock: window handle + current snapshot. Window APIs wait
+/// synchronously on the main thread, so they must be called after releasing the tracker lock,
+/// otherwise the main thread handling window events would contend for the same lock and deadlock.
 fn take_job() -> Option<(WebviewWindow, SavedState, PathBuf, Instant, bool)> {
     let guard = TRACKER.lock();
     let tracker = guard.as_ref()?;
@@ -408,8 +428,8 @@ fn take_job() -> Option<(WebviewWindow, SavedState, PathBuf, Instant, bool)> {
     ))
 }
 
-/// 采样完成后写回。`expected` 是采样开始时的快照：期间若有新事件改变了快照，
-/// 说明这次采样已经过时，保持 dirty 让下一轮重来。
+/// Write back after sampling. `expected` is the snapshot when sampling started: if a new event
+/// changed the snapshot meanwhile, this sample is stale, so stay dirty and retry next round.
 fn commit(job_state: SavedState, next: SavedState) -> Option<(PathBuf, SavedState)> {
     let mut guard = TRACKER.lock();
     let tracker = guard.as_mut()?;
@@ -418,15 +438,16 @@ fn commit(job_state: SavedState, next: SavedState) -> Option<(PathBuf, SavedStat
     }
     tracker.dirty = false;
     if next == job_state {
-        // 采样后发现什么都没变（例如只是鼠标悬停触发的事件）：不落盘。
+        // Nothing changed after sampling (e.g. an event triggered just by mouse hover): don't write.
         return None;
     }
     tracker.state = next.clone();
     Some((tracker.path.clone(), next))
 }
 
-/// 落盘线程只在第一次跟踪时启动；它按 200 ms 粒度检查「最后一次变化是否
-/// 已静默超过 DEBOUNCE」，满足才写盘，因此拖动过程中不会产生写放大。
+/// The writer thread is started only on first tracking; every 200 ms it checks whether "the
+/// last change has been quiet for more than DEBOUNCE" and only then writes, so dragging causes
+/// no write amplification.
 fn ensure_writer() {
     static STARTED: std::sync::Once = std::sync::Once::new();
     STARTED.call_once(|| {
@@ -440,7 +461,7 @@ fn ensure_writer() {
                 if !dirty || last_change.elapsed() < DEBOUNCE {
                     continue;
                 }
-                // 落盘前重采样：此时最大化/全屏标志已经稳定。
+                // Resample before writing: by now the maximized/fullscreen flags are stable.
                 let Some(next) = sample(&window, &previous) else {
                     continue;
                 };
@@ -452,7 +473,7 @@ fn ensure_writer() {
     });
 }
 
-/// 事件只负责标记「有变化」；真正的采样在落盘前统一做（见 `sample`）。
+/// Events only mark "something changed"; actual sampling happens right before writing (see `sample`).
 fn mark_dirty() {
     let mut guard = TRACKER.lock();
     if let Some(tracker) = guard.as_mut() {
@@ -461,7 +482,7 @@ fn mark_dirty() {
     }
 }
 
-/// 退出路径：先重采样（窗口通常仍然可读），再同步落盘。
+/// Exit path: resample first (the window is usually still readable), then write synchronously.
 pub(crate) fn flush() {
     let Some((window, previous, path, _, _)) = take_job() else {
         return;
@@ -471,8 +492,8 @@ pub(crate) fn flush() {
         let mut guard = TRACKER.lock();
         match guard.as_mut() {
             Some(tracker) => {
-                // 采样期间没被新事件改写才用新快照，否则沿用最新快照。
-                // 窗口已销毁（采样返回 None）时同样只写已有快照。
+                // Use the new snapshot only if no new event overwrote it during sampling; otherwise keep the latest.
+                // When the window is destroyed (sampling returns None) likewise only write the existing snapshot.
                 if let Some(next) = next.filter(|_| tracker.state == previous) {
                     tracker.state = next;
                 }
@@ -487,11 +508,12 @@ pub(crate) fn flush() {
     }
 }
 
-/// 建窗后调用：应用恢复结论、显示窗口，然后开始跟踪后续变化。
+/// Call after window creation: apply the restore decision, show the window, then track later changes.
 ///
-/// 窗口以 `visible(false)` 建出来，几何与标志先应用再 `show()`，避免先闪一下
-/// 默认尺寸再跳到目标位置。macOS 的原生全屏需要窗口可见才能进入 space 动画，
-/// 所以那里在 show 之后再切全屏。
+/// The window is created with `visible(false)`; geometry and flags are applied before `show()`,
+/// to avoid flashing the default size before jumping to the target position. macOS native
+/// fullscreen needs a visible window to run the space animation, so there fullscreen is toggled
+/// after show.
 pub(crate) fn apply_and_track(
     window: &WebviewWindow,
     resolution: &Resolution,
@@ -508,8 +530,8 @@ pub(crate) fn apply_and_track(
             .set_fullscreen(resolution.fullscreen)
             .map_err(|e| format!("set fullscreen: {e}"))?;
     }
-    // 最大化在 show 之前设置：几何已经摆好，因此系统记录的「还原矩形」就是
-    // 保存的普通几何；show 之后再最大化会先闪一下普通尺寸。
+    // Maximize before show: geometry is already in place, so the "restore rect" the system records
+    // is the saved normal geometry; maximizing after show would briefly flash the normal size.
     if resolution.maximized && !resolution.fullscreen {
         window
             .maximize()
@@ -523,8 +545,9 @@ pub(crate) fn apply_and_track(
             .map_err(|e| format!("set fullscreen: {e}"))?;
     }
 
-    // 跟踪器的初始快照取恢复后的实际状态。有可用记录时直接沿用它的普通几何：
-    // 最大化/全屏期间测量到的是屏幕尺寸，不能当成普通尺寸写回。
+    // The tracker's initial snapshot is the actual state after restore. With a usable record, reuse
+    // its normal geometry directly: what is measured while maximized/fullscreen is the screen size and
+    // must not be written back as the normal size.
     let initial = saved
         .filter(|state| state.is_plausible())
         .map(|state| SavedState {
@@ -564,16 +587,18 @@ pub(crate) fn apply_and_track(
         });
     }
     ensure_writer();
-    // 恢复请求不一定原样生效：系统可能按工作区钳制尺寸；macOS 上 tao 的
-    // set_position / set_size / maximize / set_fullscreen 还是派发到主队列异步
-    // 执行的，此刻立即采样读到的是建窗时的默认几何且「未最大化」——它会覆盖
-    // 普通几何，随后窗口被最大化，这份默认几何就一直被当成普通尺寸保留下去。
-    // 所以这里只标记有变化，由写盘线程在几何静默 500 ms 后统一重采样。
+    // Restore requests don't necessarily take effect as-is: the system may clamp size to the work
+    // area; on macOS tao's set_position / set_size / maximize / set_fullscreen are also dispatched
+    // asynchronously to the main queue, so sampling right now reads the default creation geometry
+    // and "not maximized" — that would overwrite the normal geometry, then the window gets
+    // maximized and this default geometry is kept as the normal size forever.
+    // So only mark a change here; the writer thread resamples once geometry is quiet for 500 ms.
     mark_dirty();
 
     window.on_window_event(|event| match event {
-        // 只标记有变化：几何与最大化/全屏标志在落盘前统一重采样，避免事件
-        // 时刻的标志与几何不同步（最大化时 `is_maximized()` 会晚一步为 true）。
+        // Only mark a change: geometry and maximized/fullscreen flags are resampled right before
+        // writing, avoiding flags and geometry out of sync at event time (`is_maximized()` becomes
+        // true one step late when maximizing).
         tauri::WindowEvent::Resized(_)
         | tauri::WindowEvent::Moved(_)
         | tauri::WindowEvent::ScaleFactorChanged { .. } => mark_dirty(),
@@ -583,7 +608,7 @@ pub(crate) fn apply_and_track(
     Ok(())
 }
 
-/// 启动流程的入口：读记录、按显示器校验，返回恢复结论（建窗前调用）。
+/// Startup entry point: read the record, validate against monitors, return the restore decision (call before creating the window).
 pub(crate) fn restore_plan(app: &tauri::AppHandle) -> (Resolution, Option<SavedState>) {
     let saved = read_at(&state_path());
     let display = |monitor: &tauri::Monitor| {
@@ -596,7 +621,7 @@ pub(crate) fn restore_plan(app: &tauri::AppHandle) -> (Resolution, Option<SavedS
         };
         display_from(work_area, monitor.scale_factor(), LOGICAL_UNITS)
     };
-    // displays[0] 必须是主显示器：默认摆放以它为中心。
+    // displays[0] must be the primary monitor: default placement centers on it.
     let mut displays: Vec<Display> = app
         .primary_monitor()
         .ok()
@@ -650,7 +675,7 @@ mod tests {
 
     #[test]
     fn restore_discards_geometry_on_a_disconnected_monitor() {
-        // 保存位置在已拔掉的副屏上：只剩 1920×1080 主屏时不能恢复过去。
+        // Saved position is on an unplugged secondary: with only the 1920×1080 primary left it must not be restored.
         let monitors = [monitor(0, 0, 1920, 1080)];
         let saved = state(1200, 800, 3000, 200);
         assert!(matches!(
@@ -680,13 +705,13 @@ mod tests {
 
     #[test]
     fn default_size_shrinks_to_the_work_area() {
-        // 1440×900 屏幕扣掉任务栏只剩 852 高：默认 900 高会压到任务栏下面。
+        // A 1440×900 screen minus the taskbar leaves only 852 height: the default 900 height would go under the taskbar.
         let monitors = [monitor(0, 0, 1440, 852)];
         assert_eq!(
             resolve(None, &monitors).placement,
             Placement::Default(Rect { x: 20, y: 0, width: 1400, height: 852 })
         );
-        // 大屏上保持默认尺寸，不放大，并居中。
+        // On a large screen keep the default size, don't enlarge, and center.
         assert_eq!(
             resolve(None, &[monitor(0, 0, 2560, 1400)]).placement,
             Placement::Default(Rect { x: 580, y: 250, width: 1400, height: 900 })
@@ -724,12 +749,12 @@ mod tests {
     #[test]
     fn maximized_never_overwrites_the_normal_geometry() {
         let previous = state(1200, 800, 50, 40);
-        // 最大化期间的 inner_size 是整屏尺寸，位置也常变成 0,0。
+        // While maximized inner_size is the full screen size, and position often becomes 0,0.
         let next = state_after_event(&previous, (1920, 1040), (0, 0), true, false, 1.0);
         assert_eq!((next.width, next.height), (1200, 800));
         assert_eq!((next.x, next.y), (50, 40));
         assert!(next.maximized);
-        // 取消最大化后恢复普通几何记录。
+        // After un-maximizing the normal geometry record is restored.
         let restored = state_after_event(&next, (1200, 800), (50, 40), false, false, 1.0);
         assert_eq!((restored.width, restored.height), (1200, 800));
         assert!(!restored.maximized);
@@ -773,7 +798,7 @@ mod tests {
         };
         write_at(&path, &saved);
         assert_eq!(read_at(&path), Some(saved));
-        // 损坏文件按无记录处理，重新写回后恢复可用。
+        // A corrupt file is treated as no record; after writing it back it becomes usable again.
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(read_at(&path), None);
         let fallback = state(1400, 900, 0, 0);
@@ -784,19 +809,19 @@ mod tests {
 
     #[test]
     fn minimum_size_follows_the_target_display_scale() {
-        // 物理像素坐标（Windows）：主屏 150%，右侧副屏 100%。
+        // Physical pixel coordinates (Windows): primary at 150%, secondary on the right at 100%.
         let displays = [
             display_from(monitor(0, 0, 2880, 1680).area, 1.5, false),
             display_from(monitor(2880, 0, 1920, 1040).area, 1.0, false),
         ];
-        // 副屏上 1000×700 物理像素 = 1000×700 逻辑，高于最小值，原样恢复，
-        // 不能按主屏倍数抬成 1350×900。
+        // 1000×700 physical on the secondary = 1000×700 logical, above the minimum, restored as-is;
+        // must not be raised to 1350×900 using the primary's factor.
         let saved = state(1000, 700, 3000, 100);
         let Placement::Restore(rect) = resolve(Some(&saved), &displays).placement else {
             panic!("expected restore");
         };
         assert_eq!((rect.width, rect.height), (1000, 700));
-        // 同样的物理尺寸在 150% 主屏上只有约 667×467 逻辑：按主屏倍数抬到最小值。
+        // The same physical size on the 150% primary is only ~667×467 logical: raised to the minimum using the primary's factor.
         let saved = state(1000, 700, 100, 100);
         let Placement::Restore(rect) = resolve(Some(&saved), &displays).placement else {
             panic!("expected restore");
@@ -818,22 +843,23 @@ mod tests {
 
     #[test]
     fn mac_mixed_dpi_restores_on_the_saved_display_in_points() {
-        // MacBook 内建屏 2x（1728×1117 点）+ 右侧 1x 外接屏（1920×1080 点）。tauri 给的
-        // 工作区是各屏按自己倍数换算的物理像素：内建屏宽 3456，外接屏从 1728 开始，
-        // 两块屏的物理坐标互相重叠、对不齐。换回点坐标后才是统一的一张坐标纸。
+        // MacBook built-in display 2x (1728×1117 points) + external 1x display on the right (1920×1080
+        // points). The work areas tauri gives are physical pixels per screen's own factor: built-in is 3456
+        // wide, external starts at 1728, so the two screens' physical coordinates overlap and misalign.
+        // Only after converting back to points do they share one coordinate sheet.
         let displays = [
             display_from(Rect { x: 0, y: 0, width: 3456, height: 2234 }, 2.0, true),
             display_from(Rect { x: 1728, y: 0, width: 1920, height: 1080 }, 1.0, true),
         ];
         assert_eq!(displays[0].area, Rect { x: 0, y: 0, width: 1728, height: 1117 });
         assert_eq!(displays[0].scale, 1.0);
-        // 内建屏（2x）上的窗口：测得的物理像素按窗口自己的倍数除回点。
+        // Window on the built-in display (2x): measured physical pixels divided back to points by the window's own factor.
         assert_eq!(
             to_record_units(Rect { x: 400, y: 200, width: 2800, height: 1800 }, 2.0, true),
             Rect { x: 200, y: 100, width: 1400, height: 900 }
         );
-        // 外接屏（1x）上的窗口：点坐标原样恢复，仍在外接屏上，尺寸不减半、不被
-        // 抬到最小值。
+        // Window on the external display (1x): point coordinates restored as-is, still on the external
+        // display, size not halved and not raised to the minimum.
         let measured = Rect { x: 1900, y: 100, width: 1600, height: 1000 };
         let window = to_record_units(measured, 1.0, true);
         let saved = state(window.width, window.height, window.x, window.y);
