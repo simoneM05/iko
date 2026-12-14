@@ -36,10 +36,10 @@ use tokio_tungstenite::tungstenite::Message;
 use super::{dsh_images, EngineEvent, SendRequest, TurnCore, TurnState, VirtualRunGuard};
 use crate::dsh_host::host_call;
 
-/// 提取并规范化上下文窗口字段。DSH 的 `TokenUsage` 不带窗口，窗口只在
-/// `request/context` 事件里（`RequestContext.contextWindow`），所以调用方把
-/// 该事件缓存下来的值作为 `fallback` 传进来：usage 报告自带窗口时以它为准，
-/// 否则补上 host 声明的真实窗口——缺了它前端只剩 200k 假定值。
+/// Extracts and normalizes the context-window fields. DSH's `TokenUsage` carries no window; the window only appears in
+/// the `request/context` event (`RequestContext.contextWindow`), so the caller passes
+/// the value cached from that event in as `fallback`: when the usage report carries its own window, that wins,
+/// otherwise fill in the real window the host announced; without it the frontend only has the assumed 200k.
 fn attach_context_window(mut usage: Value, fallback: Option<i64>) -> Value {
     if usage.get("model_context_window").is_some() {
         return usage;
@@ -66,9 +66,9 @@ fn attach_context_window(mut usage: Value, fallback: Option<i64>) -> Value {
     usage
 }
 
-/// `request/context` 的窗口通告（`RequestContext { provider, model,
-/// contextWindow? }`）：DSH 已发布事件里唯一的窗口来源。读出来缓存到 view，
-/// 供本轮的 usage 事件与 done 载荷补窗口。
+/// The window announcement of `request/context` (`RequestContext { provider, model,
+/// contextWindow? }`): the only window source among DSH's published events. It is read and cached on the view
+/// to fill in the window for this turn's usage events and done payload.
 fn context_window_of(data: &Value) -> Option<i64> {
     data.get("contextWindow")
         .or_else(|| data.get("context_window"))
@@ -90,12 +90,12 @@ const KILL_POLL: Duration = Duration::from_millis(150);
 /// Wait for the follow snapshot (proof the subscription is live) at most
 /// this long before dispatching the prompt.
 const FOLLOW_READY_TIMEOUT: Duration = Duration::from_secs(5);
-/// plan 权限下等待 host 回读 plan/mode{active:true} 的上限：无 open turn
-/// 时 /plan 立即 committed 并追加该日志事件，超时即 host 未确认。
+/// Upper bound for waiting for the host to read back plan/mode{active:true} under plan permission: with no open turn
+/// /plan commits immediately and appends that log event; a timeout means the host did not confirm.
 const PLAN_MODE_CONFIRM_TIMEOUT: Duration = Duration::from_secs(10);
-/// 订阅时还没收尾的那一轮结束后，等本次 `turn/start` 的上限。
+/// Upper bound for waiting for this send's `turn/start` after the turn still open at subscription time ends.
 const QUEUED_TURN_START_TIMEOUT: Duration = Duration::from_secs(15);
-/// 续聊前等同一会话上一个 thock 运行收尾（发完 `session/cancel`）的上限。
+/// Upper bound for waiting, before a follow-up, for the previous thock run on the same session to wrap up (after sending `session/cancel`).
 const PREVIOUS_RUN_WAIT: Duration = Duration::from_secs(5);
 
 type Ws =
@@ -108,24 +108,24 @@ struct TurnView {
     attempt_streamed_text: bool,
     last_usage: Option<Value>,
     turn_ended: bool,
-    /// 本次发送的轮次已开始（follow 增量里见到了 `turn/start`）。续聊复用同一
-    /// 会话，订阅时可能还有一轮没收尾（如刚取消的上一轮）：在它之前到达的轮内
-    /// 事件——尤其是那一轮的 `turn/end`——不属于本次发送。follow 未在 prompt
-    /// 前就绪、或快照迟到时无法区分，直接置真，退回不过滤。
+    /// This send's turn has started (`turn/start` was seen in the follow deltas). Follow-ups reuse the same
+    /// session, and at subscription time a turn may still be unfinished (e.g. the previous one just cancelled): in-turn
+    /// events arriving before it, especially that turn's `turn/end`, do not belong to this send. When follow is not ready
+    /// before the prompt, or the snapshot arrives late, they cannot be told apart, so set it true directly and fall back to no filtering.
     turn_started: bool,
-    /// 丢弃那一轮遗留 `turn/end` 的时刻。DSH 在一轮结束后会立刻开下一轮排队
-    /// 的消息；超过 [`QUEUED_TURN_START_TIMEOUT`] 还没有 `turn/start`，说明
-    /// 本次消息被留在了 DSH 队列里，主循环据此报错而不是无限等待。
+    /// When that turn's leftover `turn/end` was dropped. DSH starts the next queued turn right after one ends;
+    /// if there is still no `turn/start` after [`QUEUED_TURN_START_TIMEOUT`], this
+    /// message was left in DSH's queue, and the main loop reports an error instead of waiting forever.
     stale_turn_ended_at: Option<std::time::Instant>,
-    /// `request/context` 通告的上下文窗口（本轮内有效）。usage 报告自带窗口时
-    /// 由它兜底，done 载荷也要带上，否则前端在回合结束时丢回 200k 假定值。
+    /// Context window announced by `request/context` (valid within this turn). Used as a fallback when the usage report
+    /// carries no window, and also carried in the done payload, otherwise the frontend drops back to the assumed 200k at turn end.
     context_window: Option<i64>,
     /// `$events` clientId from the ready frame; required on every answer.
     events_client_id: Option<String>,
     /// callId → tool name from dispatched `tool/call` rows, so the matching
     /// `tool/result` patch can find the row it belongs to.
     tool_names: HashMap<String, String>,
-    /// 工作区路径：plan-review 记录的身份字段（record.workspace_path）。
+    /// Workspace path: the identity field of the plan-review record (record.workspace_path).
     workspace: String,
 }
 
@@ -164,7 +164,7 @@ pub async fn run_host_turn(
         for request_id in core.registry.take_questions(&key) {
             core.dispatch_event(&mut state, EngineEvent::QuestionSettled { request_id });
         }
-        // 停住的计划审批随运行消亡即过期（P1 收尾义务，PRD §8 防线 3）。
+        // Parked plan reviews expire when the run dies (P1 wrap-up duty, PRD §8 defense line 3).
         thock_engine_api::turn::expire_parked_plans(&core, &mut state, &key);
     }
     if let Err(error) = result {
@@ -176,8 +176,8 @@ pub async fn run_host_turn(
         let usage = if killed.load(Ordering::SeqCst) {
             None
         } else {
-            // 没有 usage 分片但 host 通告过窗口时，done 也要把窗口带上，
-            // 否则回合结束前端又掉回 200k 假定值。
+            // With no usage chunk but a window announced by the host, done must still carry the window,
+            // otherwise the frontend falls back to the assumed 200k at turn end.
             view.last_usage
                 .clone()
                 .or_else(|| view.context_window.map(|window| json!({ "contextWindow": window })))
@@ -321,9 +321,9 @@ async fn turn_inner(
     let mut start = session_start(req.session_id.as_deref());
     if let SessionStart::Resume(session_id) = start {
         if session_missing(&origin, session_id).await {
-            // 宿主已没有这个会话（数据被清、换了 host 地址）：prompt 会回
-            // session/not-found，这段对话此后每轮都会失败。改开新会话并明说
-            // 上下文没带过去，而不是让用户卡在报错里。
+            // The host no longer has this session (data wiped, host address changed): prompt would return
+            // session/not-found and every later turn of this conversation would fail. Open a new session and say clearly
+            // that the context was not carried over, instead of leaving the user stuck on an error.
             core.dispatch_event(
                 state,
                 EngineEvent::Warn(
@@ -352,9 +352,9 @@ async fn turn_inner(
     if killed.load(Ordering::SeqCst) {
         return Ok(()); // stopped while waiting: nothing reached the host
     }
-    // 计划审批模式（PRD §5-DSH.2）：先经 commands/list 探测 host 是否组合了
-    // plan-mode 插件，缺失即受控报错——HTTP 200 不等于命令存在，绝不降级
-    // auto 执行。
+    // Plan approval mode (PRD §5-DSH.2): first probe via commands/list whether the host includes
+    // the plan-mode plugin; if missing, return a controlled error. HTTP 200 does not mean the command exists; never downgrade
+    // to auto execution.
     let plan_mode = req.permission.as_deref() == Some("plan");
     if plan_mode {
         ensure_plan_command(&origin, &session_id).await?;
@@ -415,12 +415,12 @@ async fn turn_inner(
         );
     }
     if plan_mode {
-        // 进入 plan 模式：commands/execute "/plan"，并等 follow 流回读
-        // plan/mode{active:true} 提交后才允许下发 prompt（事件回读确认）。
+        // Enter plan mode: commands/execute "/plan", and only send the prompt after the follow stream reads back
+        // the committed plan/mode{active:true} (confirmed by event read-back).
         enter_plan_mode(&origin, &session_id, &mut ws, opened.plan_active).await?;
     } else if opened.plan_active {
-        // 续聊恢复的是整段会话日志，plan 状态也随之回来（如上轮停在计划审批
-        // 就被中止）。本轮不是 plan 权限，就不能继续按计划模式回复。
+        // A follow-up restores the whole session log, and the plan state comes back with it (e.g. the last turn was aborted while
+        // parked on plan approval). If this turn is not under plan permission, it must not keep replying in plan mode.
         if let Err(error) = leave_plan_mode(&origin, &session_id).await {
             core.dispatch_event(
                 state,
@@ -546,8 +546,8 @@ impl TurnView {
 
 // ==================== plan mode entry ====================
 
-/// 前置探测（PRD §5-DSH.1/2）：commands/list 确认 plan 命令存在。缺插件
-/// （列表无 plan）或探测失败都受控报错，不降级 auto。
+/// Pre-probe (PRD §5-DSH.1/2): commands/list confirms the plan command exists. A missing plugin
+/// (no plan in the list) or a failed probe both return a controlled error; never downgrade to auto.
 async fn ensure_plan_command(origin: &str, session_id: &str) -> Result<(), String> {
     let listed = host_call(origin, "commands/list", json!({ "agentId": session_id }))
         .await
@@ -561,7 +561,7 @@ async fn ensure_plan_command(origin: &str, session_id: &str) -> Result<(), Strin
     Ok(())
 }
 
-/// commands/list 应答里的 plan 命令存在性（纯函数，便于单测）。
+/// Whether the plan command exists in the commands/list reply (pure function, easy to unit-test).
 fn plan_command_listed(listed: &Value) -> bool {
     listed
         .as_array()
@@ -573,9 +573,9 @@ fn plan_command_listed(listed: &Value) -> bool {
         .unwrap_or(false)
 }
 
-/// commands/execute 的应答分类（纯函数，便于单测）：未知命令返回
-/// undefined（线上为 null/缺 commandId）——HTTP 200 不算成功；handler 级
-/// 错误（result.kind=="error"）同样受控拒绝。
+/// Classifies the commands/execute reply (pure function, easy to unit-test): an unknown command returns
+/// undefined (null/missing commandId on the wire); HTTP 200 does not count as success; handler-level
+/// errors (result.kind=="error") are also rejected in a controlled way.
 fn plan_execute_outcome(result: &Value) -> Result<(), String> {
     if result.get("commandId").and_then(Value::as_str).is_none() {
         return Err(
@@ -593,9 +593,9 @@ fn plan_execute_outcome(result: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// plan 权限的进入序列（PRD §5-DSH.2，P0 取证 DSH 节）：commands/execute
-/// {agentId, line:"/plan", submittedAttachments:[]}，然后等 follow 流回读
-/// plan/mode{active:true} 才返回。任何一步失败都受控报错，不降级 auto。
+/// Entry sequence for plan permission (PRD §5-DSH.2, P0 evidence DSH section): commands/execute
+/// {agentId, line:"/plan", submittedAttachments:[]}, then wait for the follow stream to read back
+/// plan/mode{active:true} before returning. Any failed step returns a controlled error; never downgrade to auto.
 async fn enter_plan_mode(
     origin: &str,
     session_id: &str,
@@ -615,16 +615,16 @@ async fn enter_plan_mode(
     .map_err(|error| format!("Could not enter plan mode (commands/execute /plan): {error}"))?;
     plan_execute_outcome(&result)?;
     if already_active {
-        // 快照投影已显示 plan.active：本次 /plan 是 noop，不会再追加
-        // plan/mode 事件，无需等待回读。
+        // The snapshot projection already shows plan.active: this /plan is a noop and will not append another
+        // plan/mode event, so no read-back wait is needed.
         return Ok(());
     }
     await_plan_mode_active(ws).await
 }
 
-/// 退出续聊带回来的 plan 状态：`/plan off` 在无 open turn 时立即 committed，
-/// 有 open turn 时排到下一个 pre-step，两者都早于本轮 prompt 的第一步，
-/// 所以不必像进入那样等回读。
+/// Exit the plan state carried back by a follow-up: `/plan off` commits immediately with no open turn,
+/// and with an open turn is queued to the next pre-step; both happen before this turn's prompt's first step,
+/// so there is no need to wait for read-back as on entry.
 async fn leave_plan_mode(origin: &str, session_id: &str) -> Result<(), String> {
     let result = host_call(
         origin,
@@ -639,8 +639,8 @@ async fn leave_plan_mode(origin: &str, session_id: &str) -> Result<(), String> {
     plan_off_outcome(&result)
 }
 
-/// `/plan off` 的应答：只有 `result.kind == "success"` 算退出成功（含
-/// "已是非计划模式" 的 noop）；undefined 应答或 error 结果都如实上报。
+/// The `/plan off` reply: only `result.kind == "success"` counts as a successful exit (including
+/// the "already not in plan mode" noop); undefined replies or error results are reported as is.
 fn plan_off_outcome(result: &Value) -> Result<(), String> {
     if result.pointer("/result/kind").and_then(Value::as_str) == Some("success") {
         return Ok(());
@@ -653,10 +653,10 @@ fn plan_off_outcome(result: &Value) -> Result<(), String> {
         .to_string())
 }
 
-/// 等 follow 流回读 plan/mode{active:true}（P0：无 open turn 时 /plan 立即
-/// committed 并向会话日志追加该事件，随 follow 流下行）。超时/断流 =
-/// host 未确认，受控报错；期间到达的其它事件（含 plan/mode:false）按
-/// 正常事件忽略。
+/// Waits for the follow stream to read back plan/mode{active:true} (P0: with no open turn /plan immediately
+/// commits and appends that event to the session log, which flows down the follow stream). Timeout/stream drop =
+/// host did not confirm, controlled error; other events arriving meanwhile (including plan/mode:false) are
+/// ignored as normal events.
 async fn await_plan_mode_active(ws: &mut Ws) -> Result<(), String> {
     let started = tokio::time::Instant::now();
     while started.elapsed() < PLAN_MODE_CONFIRM_TIMEOUT {
@@ -804,16 +804,16 @@ fn handle_session_event(
                 core.dispatch_event(state, EngineEvent::Warn(format!("Turn ended ({kind})")));
             }
         }
-        // 计划审批的配套状态事件：批准后的 plan/mode:false 与 pending
-        // inactive 投影都是正常会话日志事件（PRD §5-DSH.6/7）——既不是
-        // 审批退出路径（/plan off 不实现为退出捷径），也不是错误。
+        // Companion state events of plan approval: the post-approval plan/mode:false and the pending
+        // inactive projection are both normal session-log events (PRD §5-DSH.6/7): neither an
+        // approval exit path (/plan off is not implemented as an exit shortcut) nor an error.
         "plan/mode" => {}
-        // 请求上下文：DSH 在这里通告本次请求的真实窗口（provider/model/
-        // contextWindow），是已发布事件里唯一的窗口来源——TokenUsage 与
-        // session/modelCatalog 都不带窗口。按请求配对：每个通告都覆盖缓存
-        // （不带窗口的通告清掉上一请求的值，窗口不会错配给下一个请求），
-        // 供本轮 usage/done 补窗口；丢掉它前端就只剩 200k 假定值（mify 的
-        // 1M 模型因此显示成 200k）。
+        // Request context: DSH announces this request's real window here (provider/model/
+        // contextWindow); it is the only window source among published events: TokenUsage and
+        // session/modelCatalog carry no window. Paired per request: each announcement overwrites the cache
+        // (an announcement without a window clears the previous request's value, so a window is never mismatched to the next request),
+        // to fill in this turn's usage/done window; drop it and the frontend only has the assumed 200k (mify's
+        // 1M model showed up as 200k because of this).
         "request/context" => {
             view.context_window = context_window_of(data);
         }
@@ -961,8 +961,8 @@ async fn park_question(
     event_id: &str,
 ) {
     let request = value.get("request").cloned().unwrap_or(Value::Null);
-    // plan-review presentation intent（PRD §5-DSH.6：仅以 intent.kind 识别
-    // 计划）走类型化审批主干，不再折叠进普通问题卡。
+    // The plan-review presentation intent (PRD §5-DSH.6: plans are identified only by intent.kind)
+    // goes through the typed approval core, no longer folded into a normal question card.
     if let Some(question) = plan_review_question(&request) {
         park_plan_review(core, state, view, &question, origin, client_id, event_id).await;
         return;
@@ -1022,8 +1022,8 @@ async fn reject_waterfall(origin: &str, client_id: &str, event_id: &str, message
     .await;
 }
 
-/// plan-review intent 识别（PRD §5-DSH.6：仅以 intent.kind=="plan-review"
-/// 识别计划；P0 取证的结构里它是 questions[0]）。
+/// plan-review intent detection (PRD §5-DSH.6: plans are identified only by intent.kind=="plan-review";
+/// in the P0 evidence structure it is questions[0]).
 fn plan_review_question(request: &Value) -> Option<Value> {
     request
         .get("questions")?
@@ -1035,8 +1035,8 @@ fn plan_review_question(request: &Value) -> Option<Value> {
         .cloned()
 }
 
-/// 正文首个 markdown 标题（与 dsh-plan-mode firstHeading 同规则：行首
-/// 1-6 个 # + 空白 + 非空文本）；无标题返回 None，调用方给默认名。
+/// First markdown heading of the body (same rule as dsh-plan-mode firstHeading: at line start
+/// 1-6 # + whitespace + non-empty text); returns None without a heading, and the caller supplies a default name.
 fn first_heading(plan: &str) -> Option<String> {
     plan.lines().find_map(|line| {
         let line = line.trim_end();
@@ -1053,12 +1053,12 @@ fn first_heading(plan: &str) -> Option<String> {
     })
 }
 
-/// plan-review presentation intent（P0 取证：dsh-plan-mode exit_plan_mode
-/// 经 userQuestions.ask 下行，questions[0] 的 detail 是完整 markdown、
-/// intent.approve 是原生批准标签）：构造类型化 PlanReview 并 dispatch
-/// PlanReviewReady——落盘赋 revision、native_request 停车由 reader 统一
-/// 处理。原生回复上下文（$events/result 帧）随 context 停在后端注册表，
-/// 事件载荷永不含它。
+/// plan-review presentation intent (P0 evidence: dsh-plan-mode exit_plan_mode
+/// flows down via userQuestions.ask, questions[0]'s detail is the full markdown,
+/// intent.approve is the native approve label): builds a typed PlanReview and dispatches
+/// PlanReviewReady; the reader handles revision assignment on persist and native_request parking
+/// uniformly. The native reply context ($events/result frames) stays with the context in the backend registry,
+/// and event payloads never contain it.
 async fn park_plan_review(
     core: &TurnCore,
     state: &mut TurnState,
@@ -1082,9 +1082,9 @@ async fn park_plan_review(
         .filter(|id| !id.is_empty());
     let (Some(content), Some(approve), Some(question_id)) = (content, approve, question_id)
     else {
-        // fail-closed：正文/批准标签/问题 id 缺一都无法构造忠实于原生语义
-        // 的审批——拒绝该 waterfall 让 host 解除阻塞并警告，绝不降级为普通
-        // 问题卡（那会丢失审批语义）。
+        // fail-closed: missing body/approve label/question id makes it impossible to build an approval faithful to the native
+        // semantics; reject the waterfall so the host unblocks and warns, and never downgrade to a normal
+        // question card (that would lose the approval semantics).
         reject_waterfall(origin, client_id, event_id, "malformed plan-review request").await;
         core.dispatch_event(
             state,
@@ -1096,12 +1096,12 @@ async fn park_plan_review(
     };
     let title = first_heading(content).unwrap_or_else(|| "Plan review".to_string());
     let content_hash = super::plan_review::content_hash(content);
-    // 回复帧照 question_outcome/answer_question 的既有 $events/result 形状
-    // （{clientId, eventId, outcome:{kind:"result", value:{answers:[…]}}}）。
-    // 批准帧：selected=[intent.approve 的真实标签] 且绝不携带 custom 键
-    // （Host 严格判定 selected.length===1 && selected[0]===approve &&
-    // custom===void 0）；反馈帧：selected:[] + custom 占位符，发送时由
-    // respond_plan_review 把占位符替换为用户反馈文本。
+    // Reply frames follow the existing $events/result shape of question_outcome/answer_question
+    // ({clientId, eventId, outcome:{kind:"result", value:{answers:[…]}}}).
+    // Approve frame: selected=[the real label of intent.approve] and never carries a custom key
+    // (the host strictly checks selected.length===1 && selected[0]===approve &&
+    // custom===void 0); feedback frame: selected:[] + custom placeholder, which
+    // respond_plan_review replaces with the user's feedback text when sending.
     let outcome = |answers: Value| {
         json!({
             "clientId": client_id,
@@ -1120,15 +1120,15 @@ async fn park_plan_review(
         session_id: state.native_session_id.clone().unwrap_or_default(),
         workspace_path: view.workspace.clone(),
         run_id: Some(core.run_id.clone()),
-        revision: 0, // dispatch 落盘时赋 revision，适配器不自带
+        revision: 0, // revision is assigned when dispatch persists; the adapter does not set it
         title,
         content: content.to_string(),
         content_hash: content_hash.clone(),
         complete: true,
         review_kind: super::plan_review::PlanReviewKind::NativeRequest,
         native_plan_id: Some(question_id.to_string()),
-        // plan 是软行为引导：批准后 plan mode 退出，工具调用回到 host 会话
-        // 既有策略（v1 auto-allow），审批本身不改变执行权限。
+        // plan is soft behavioral guidance: after approval plan mode exits and tool calls return to the host session's
+        // existing policy (v1 auto-allow); the approval itself does not change execution permissions.
         exec_permission: "auto".to_string(),
         status: super::plan_review::PlanStatus::AwaitingReview,
         execution: super::plan_review::PlanExecution::NotStarted,
@@ -1139,8 +1139,8 @@ async fn park_plan_review(
         updated_at: now,
         superseded_by: None,
     };
-    // 停车上下文（respond_plan_review 的读取约定）：route/origin/path/
-    // contentHash/frames 顶层平铺；revision 键由 dispatch 注入，适配器不占。
+    // Parking context (the reading convention of respond_plan_review): route/origin/path/
+    // contentHash/frames flat at top level; the revision key is injected by dispatch, the adapter does not claim it.
     let context = json!({
         "route": "http",
         "origin": origin,
@@ -1160,8 +1160,8 @@ async fn park_plan_review(
 /// Project a dsh `user-questions/request` payload onto the QuestionSpec shape
 /// the UI renders (the claude control-protocol shape): `header` defaults,
 /// `detail` folds into the question text, options pass through unchanged.
-/// (plan-review intent 的请求在 park_question 入口就被拦截去审批主干，
-/// 永不经过这个映射。) The answer command
+/// (plan-review intent requests are intercepted at the park_question entry and sent to the approval core,
+/// never going through this mapping.) The answer command
 /// re-derives answer keys from the parked original request through this same
 /// mapping, so the two must never drift apart.
 pub(crate) fn render_questions(request: &Value) -> Vec<Value> {
@@ -1277,12 +1277,12 @@ async fn ws_send(ws: &mut Ws, payload: Value) -> Result<(), String> {
 }
 
 /// Streams opened on the mux: the events clientId plus the plan projection
-/// read off the follow snapshot (plan 权限下区分 /plan noop 与 committed —
-/// 已激活时不会再有 plan/mode 事件可回读）。
+/// read off the follow snapshot (under plan permission, distinguishes a /plan noop from committed:
+/// once active, there is no further plan/mode event to read back).
 struct StreamsOpened {
     events_client_id: Option<String>,
-    /// follow 快照里的 plan 投影见 [`plan_engaged`]；快照缺失或投影未注册时
-    /// 为 false。
+    /// The plan projection in the follow snapshot, see [`plan_engaged`]; false when the snapshot is missing or the projection
+    /// is not registered.
     plan_active: bool,
     /// The follow snapshot arrived before the prompt, so every later follow
     /// event postdates the subscription.
@@ -1375,11 +1375,11 @@ async fn ws_open_and_wait(ws: &mut Ws, session_id: &str) -> StreamsOpened {
     }
 }
 
-/// plan 投影的裁剪视图 {active, pending}（dsh-plan-mode planProjectionDefinition
-/// wire；缺失即未注册插件）。`pending` 表示已记录、尚未生效的切换（有 open
-/// turn 时 `/plan` 排到下一个 pre-step），所以两位任一为真都说明这个会话
-/// 已经或即将处在计划模式：进入时 `/plan` 不会再追加 plan/mode 可回读，非
-/// plan 轮次则要 `/plan off`。
+/// Trimmed view {active, pending} of the plan projection (dsh-plan-mode planProjectionDefinition
+/// wire; missing means the plugin is not registered). `pending` is a recorded switch not yet in effect (with an open
+/// turn, `/plan` is queued to the next pre-step), so either bit being true means this session
+/// is or is about to be in plan mode: on entry `/plan` will not append a readable plan/mode, and non-
+/// plan turns need `/plan off`.
 fn plan_engaged(snapshot_frame: &Value) -> bool {
     let plan = snapshot_frame.pointer("/value/projections/values/plan");
     let flag = |key: &str| {
@@ -1949,8 +1949,8 @@ mod tests {
         assert_eq!(rendered[0]["header"], "方案");
         assert_eq!(rendered[0]["multiSelect"], true);
         assert_eq!(rendered[0]["options"][0]["label"], "A");
-        // 普通问题的 detail 仍折叠进问题文本；plan-review intent 的请求不
-        // 走这个映射（park_question 入口拦截，见审批主干测试）。
+        // A normal question's detail is still folded into the question text; plan-review intent requests do not
+        // go through this mapping (intercepted at the park_question entry, see the approval core tests).
         assert_eq!(
             rendered[1]["question"],
             "为什么选这个方案？\n\n背景：上一轮评审要求收紧范围"
@@ -1959,8 +1959,8 @@ mod tests {
         assert_eq!(rendered[1]["multiSelect"], false);
         assert_eq!(rendered[1]["options"], json!([]));
         assert_eq!(render_questions(&json!({})), Vec::<Value>::new());
-        // 仅 intent.kind=="plan-review" 被识别为计划评审；普通 intent 或缺
-        // intent 的请求仍走旧问题路径。
+        // Only intent.kind=="plan-review" is recognized as a plan review; a normal intent or a missing
+        // intent still goes down the old question path.
         assert!(plan_review_question(&request).is_none());
         let review_request = json!({
             "questions": [{
@@ -2141,10 +2141,10 @@ mod tests {
             "{kinds:?}"
         );
     }
-    /// plan-review intent（P0 取证结构）→ 类型化 PlanReview 记录 + 停车的
-    /// 原生回复帧：批准帧 selected=[intent.approve] 且无 custom 键，反馈帧
-    /// selected:[] + custom 占位符；批准标签来自 intent.approve（这里故意
-    /// 用非英文标签），标题取正文首个 markdown 标题。
+    /// plan-review intent (P0 evidence structure) -> typed PlanReview record + parked
+    /// native reply frames: approve frame selected=[intent.approve] with no custom key, feedback frame
+    /// selected:[] + custom placeholder; the approve label comes from intent.approve (deliberately
+    /// a non-English label here), and the title is the body's first markdown heading.
     #[tokio::test]
     async fn plan_review_intent_builds_record_and_parks_native_frames() {
         let (core, registry, emitter) = test_core();
@@ -2184,11 +2184,11 @@ mod tests {
         .await;
         core.sink.flush();
 
-        // 走审批主干：有 plan_review 事件，没有普通 question 卡。
+        // Goes through the approval core: there is a plan_review event and no normal question card.
         let kinds = collect_kinds(&emitter.0.lock().unwrap());
         assert!(
             !kinds.iter().any(|(kind, _)| kind == "question"),
-            "plan-review 不得走普通问题路径: {kinds:?}"
+            "plan-review must not take the normal question path: {kinds:?}"
         );
         let record = kinds
             .iter()
@@ -2209,12 +2209,12 @@ mod tests {
         assert_eq!(record["reviewKind"], "native_request");
         assert_eq!(record["nativePlanId"], "plan-review");
         assert_eq!(record["status"], "awaiting_review");
-        // 事件载荷永不含原生回复上下文。
+        // Event payloads never contain the native reply context.
         assert!(record.get("frames").is_none(), "{record}");
         assert!(record.get("context").is_none(), "{record}");
 
-        // 停车上下文：{revision, route, origin, path, contentHash, frames}
-        // 顶层平铺（revision 由 dispatch 注入；测试无 db，保持 0）。
+        // Parking context: {revision, route, origin, path, contentHash, frames}
+        // flat at top level (revision injected by dispatch; no db in the test, so it stays 0).
         let parked = registry
             .get("test-run")
             .and_then(|entry| {
@@ -2233,8 +2233,8 @@ mod tests {
             parked["contentHash"],
             crate::engine::plan_review::content_hash(content)
         );
-        // 批准帧：$events/result 既有形状，selected=[intent.approve 的真实
-        // 标签]，且绝不携带 custom 键（Host 严格判定 custom===void 0）。
+        // Approve frame: existing $events/result shape, selected=[the real label of intent.approve
+        // ], and never carries a custom key (the host strictly checks custom===void 0).
         let approve = &parked["frames"]["approve"];
         assert_eq!(approve["clientId"], "client-1");
         assert_eq!(approve["eventId"], "evt-plan-1");
@@ -2249,7 +2249,7 @@ mod tests {
             !approve.to_string().contains("custom"),
             "approve frame must not carry a custom key: {approve}"
         );
-        // 反馈帧：selected:[] + custom 占位符（发送时替换为用户反馈）。
+        // Feedback frame: selected:[] + custom placeholder (replaced with the user's feedback when sending).
         let changes = &parked["frames"]["changes"];
         assert_eq!(
             changes["outcome"],
@@ -2264,8 +2264,8 @@ mod tests {
         );
     }
 
-    /// 残缺的 plan-review 请求（缺 intent.approve）fail-closed：拒绝
-    /// waterfall + 警告，不落 plan_review 事件、不停车、不降级为问题卡。
+    /// An incomplete plan-review request (missing intent.approve) fails closed: reject the
+    /// waterfall + warn, no plan_review event, no parking, no downgrade to a question card.
     #[tokio::test]
     async fn malformed_plan_review_is_rejected_fail_closed() {
         let (core, registry, emitter) = test_core();
@@ -2310,15 +2310,15 @@ mod tests {
         assert_eq!(empty, Some(true));
     }
 
-    /// commands 应答分类：undefined（线上 null/缺 commandId）≠ 成功；
-    /// handler 级 error 同样拒绝；commands/list 的 plan 探测。
+    /// commands reply classification: undefined (null/missing commandId on the wire) != success;
+    /// handler-level errors are also rejected; plan probe of commands/list.
     #[test]
     fn commands_results_are_not_http_success() {
-        // 未知命令 → undefined → 线上 null：HTTP 200 也不算成功。
+        // Unknown command -> undefined -> null on the wire: HTTP 200 does not count as success either.
         assert!(plan_execute_outcome(&Value::Null).is_err());
         assert!(plan_execute_outcome(&json!({})).is_err());
         assert!(plan_execute_outcome(&json!({ "result": { "kind": "success" } })).is_err());
-        // handler 级错误（如 /plan off 携带附件）受控拒绝并带原文。
+        // Handler-level error (e.g. /plan off with attachments) rejected in a controlled way with the original text.
         let error = plan_execute_outcome(
             &json!({ "commandId": "cmd-1", "result": { "kind": "error", "text": "boom" } }),
         )
@@ -2328,7 +2328,7 @@ mod tests {
             &json!({ "commandId": "cmd-1", "result": { "kind": "success", "text": "Plan mode on." } }),
         )
         .is_ok());
-        // commands/list：无 plan = 插件未组合。
+        // commands/list: no plan = plugin not included.
         assert!(plan_command_listed(
             &json!([{ "name": "plan", "description": "Enter or leave plan mode" }])
         ));
@@ -2337,8 +2337,8 @@ mod tests {
         assert!(!plan_command_listed(&Value::Null));
     }
 
-    /// 标题取正文首个 markdown 标题（与 dsh-plan-mode firstHeading 同
-    /// 规则）；无标题时记录标题回退为「计划评审」。
+    /// The title is the body's first markdown heading (same rule as dsh-plan-mode firstHeading);
+    /// without a heading the record title falls back to the default plan-review title.
     #[test]
     fn first_heading_matches_the_native_rule() {
         assert_eq!(first_heading("# 标题\nbody"), Some("标题".to_string()));

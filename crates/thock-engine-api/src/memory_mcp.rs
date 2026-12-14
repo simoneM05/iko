@@ -2,12 +2,13 @@
 //! memory/mcp.rs dell'app): nome del server, variabile d'ambiente del bot e
 //! specifica di avvio.
 
-/// 环境变量名：omp 注入的工作区 mcp.json 不带每次运行的 Bot id，靠父 CLI 进程
-/// 继承下来的这个变量把身份带进 MCP 子进程。
+/// Env var name: the workspace mcp.json injected for omp carries no per-run Bot
+/// id, so the identity reaches the MCP subprocess through this variable,
+/// inherited from the parent CLI process.
 pub const BOT_ENV: &str = "THOCK_MEMORY_BOT";
 
-/// MCP 服务器名。claude/codex 的挂载与 preapprove（`mcp__thock-memory`）都以
-/// 它为准。
+/// MCP server name. Mounting and preapproval (`mcp__thock-memory`) for
+/// claude/codex both key off it.
 pub const SERVER_NAME: &str = "thock-memory";
 
 fn spec_with(args: Vec<String>) -> Result<thock_core::mcp_inject::McpServerSpec, String> {
@@ -20,13 +21,15 @@ fn spec_with(args: Vec<String>) -> Result<thock_core::mcp_inject::McpServerSpec,
     })
 }
 
-/// 注入式挂载（omp 的工作区 `.omp/mcp.json`）：文档里不带每次运行的 Bot
-/// id，身份由父进程的 [`BOT_ENV`] 继承给子进程（见 engine/pi_family.rs）。
+/// Injected mount (omp's workspace `.omp/mcp.json`): the document carries no
+/// per-run Bot id; the identity is inherited by the subprocess from the parent's
+/// [`BOT_ENV`] (see engine/pi_family.rs).
 pub fn server_spec() -> Result<thock_core::mcp_inject::McpServerSpec, String> {
     spec_with(vec!["--memory-mcp".to_string()])
 }
 
-/// 参数式挂载（claude 的 --mcp-config / codex 的 -c）：Bot id 直接写进 argv。
+/// Argument mount (claude's --mcp-config / codex's -c): the Bot id goes straight
+/// into argv.
 pub fn bound_spec(bot_id: &str) -> Result<thock_core::mcp_inject::McpServerSpec, String> {
     spec_with(vec![
         "--memory-mcp".to_string(),

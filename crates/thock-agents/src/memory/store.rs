@@ -1,5 +1,7 @@
-//! 两个账本的读写（mod.rs 的 `add`/`replace`/`remove` 是唯一写入口，MCP 工具
-//! 与 IPC 命令都从这里走）。规则与容量闸在 mod.rs，这里只管落库、匹配与作用域。
+//! Reads and writes for the two ledgers (`add`/`replace`/`remove` re-exported
+//! by mod.rs are the only write entry points; both the MCP tool and the IPC
+//! commands go through here). Rules and the capacity gate are described in
+//! mod.rs; this file handles persistence, matching and scoping.
 
 use rusqlite::OptionalExtension;
 
@@ -16,8 +18,9 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// 注入时的渲染：每条一行。写入上限与提示词注入共用这一个函数，界面上显示的
-/// 用量就是模型真正读到的字符数。
+/// Rendering used for injection: one line per entry. The write cap and prompt
+/// injection share this single function, so the usage shown in the UI is
+/// exactly the number of chars the model reads.
 pub fn render(entries: &[MemoryEntry]) -> String {
     entries
         .iter()
@@ -44,8 +47,8 @@ fn row_to_entry(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryEntry> {
 
 const SELECT_COLUMNS: &str = "id, target, bot_id, content, source, created_at, updated_at";
 
-/// 解析 (target, botId) 成落库的 scope：USER 永远属于全局，不接受 bot id；
-/// MEMORY 必须指名一个 Bot。
+/// Resolve (target, botId) into the stored scope: USER is always global and
+/// takes no bot id; MEMORY must name a Bot.
 pub fn scope(target: Target, bot_id: Option<&str>) -> Result<(String, String), MemoryError> {
     match target {
         Target::User => Ok(("user".into(), GLOBAL_BOT_ID.into())),
@@ -59,8 +62,9 @@ pub fn scope(target: Target, bot_id: Option<&str>) -> Result<(String, String), M
     }
 }
 
-/// 这个账本的上限：USER 固定，MEMORY 读 Bot 配置（Bot 已删则退回默认值，
-/// 会话中途删掉 Bot 不会让在跑的工具失效）。
+/// This ledger's cap: fixed for USER, read from the Bot config for MEMORY
+/// (falls back to the default if the Bot is gone, so deleting a Bot mid-session
+/// does not break a running tool).
 pub fn ledger_limit(target: Target, bot_id: &str) -> usize {
     match target {
         Target::User => USER_LIMIT,
@@ -141,8 +145,9 @@ fn entry_by_content(
     .map_err(|e| MemoryError::new("db", e.to_string()))
 }
 
-/// 容量闸：加入/替换后会超过上限就拒绝，报出当前用量与上限。调用方拿到
-/// `limit` 错误后应合并或删除后重试——这里不做任何截断。
+/// Capacity gate: reject if the add/replace would exceed the cap, reporting
+/// current usage and the cap. On a `limit` error the caller should merge or
+/// remove entries and retry - nothing is ever truncated here.
 fn ensure_limit(entries: &[MemoryEntry], limit: usize) -> Result<(), MemoryError> {
     let used = used_chars(entries);
     if used > limit {
@@ -155,8 +160,9 @@ fn ensure_limit(entries: &[MemoryEntry], limit: usize) -> Result<(), MemoryError
     Ok(())
 }
 
-/// 写前扫描 + trim。空内容直接拒绝。
-/// 待审批的暂存也会调用它：队列里不放注定会被扫描拒绝的内容。
+/// Pre-write scan + trim. Empty content is rejected outright.
+/// Pending staging calls it too: the queue never holds content the scan is
+/// bound to reject.
 pub fn clean(content: &str) -> Result<String, MemoryError> {
     let trimmed = content.trim();
     if trimmed.is_empty() {
@@ -170,7 +176,8 @@ pub fn clean(content: &str) -> Result<String, MemoryError> {
     Ok(trimmed.to_string())
 }
 
-/// 新增一条。与已有条目完全重复时不新增，返回已有条目与 `created=false`。
+/// Add an entry. An exact duplicate of an existing entry is not added; the
+/// existing entry is returned with `created=false`.
 pub fn add(
     db: &Db,
     target: Target,
@@ -215,8 +222,9 @@ pub fn add(
     Ok((entry, true))
 }
 
-/// 按子串唯一匹配一条。0 条 → `no_match`，多条 → `ambiguous`（要求更具体的
-/// 子串，而不是猜测写哪条）。待审批的暂存也用它锁定目标条目。
+/// Match exactly one entry by substring. 0 hits -> `no_match`, several ->
+/// `ambiguous` (ask for a more specific substring instead of guessing which
+/// entry to write). Pending staging also uses it to pin the target entry.
 pub fn match_one(
     db: &Db,
     target: Target,
@@ -251,7 +259,7 @@ pub fn match_one(
     }
 }
 
-/// 用子串定位并替换整条内容。
+/// Locate by substring and replace the whole entry content.
 pub fn replace(
     db: &Db,
     target: Target,
@@ -286,7 +294,7 @@ pub fn replace(
     Ok(updated)
 }
 
-/// 用子串定位并删除。
+/// Locate by substring and delete.
 pub fn remove(
     db: &Db,
     target: Target,
@@ -298,7 +306,7 @@ pub fn remove(
     Ok(existing)
 }
 
-/// 面板编辑：按 id 改内容（同样过扫描与容量闸）。
+/// Panel edit: change content by id (also goes through the scan and capacity gate).
 pub fn update(db: &Db, id: &str, content: &str) -> Result<MemoryEntry, MemoryError> {
     let existing = find_by_id(db, id)?;
     let content = clean(content)?;
@@ -346,7 +354,7 @@ fn write_content(db: &Db, entry: &MemoryEntry) -> Result<(), MemoryError> {
     Ok(())
 }
 
-/// 面板按 id 删除（`memory_remove` 命令与 web 桥共用）。
+/// Panel delete by id (shared by the `memory_remove` command and the web bridge).
 pub fn remove_by_id(db: &Db, id: &str) -> Result<(), MemoryError> {
     delete(db, id)
 }
@@ -365,7 +373,7 @@ fn delete(db: &Db, id: &str) -> Result<(), MemoryError> {
     Ok(())
 }
 
-/// 清空一个账本，返回删掉的条数。
+/// Clear a ledger, returning how many entries were deleted.
 pub fn clear(db: &Db, target: Target, bot_id: Option<&str>) -> Result<usize, MemoryError> {
     let (db_target, db_bot) = scope(target, bot_id)?;
     let conn = db.0.lock();
@@ -376,8 +384,9 @@ pub fn clear(db: &Db, target: Target, bot_id: Option<&str>) -> Result<usize, Mem
     .map_err(|e| MemoryError::new("db", e.to_string()))
 }
 
-/// 删除一个 Bot 时顺带清掉它的 MEMORY（USER 是全局的，不动）。没有这条，
-/// 记忆会留在库里但没有任何入口能看到或删掉。
+/// When a Bot is deleted, clear its MEMORY too (USER is global and left
+/// alone). Without this, the memory would stay in the database with no way to
+/// see or delete it.
 pub fn forget_bot(db: &Db, bot_id: &str) -> Result<usize, MemoryError> {
     let conn = db.0.lock();
     conn.execute(

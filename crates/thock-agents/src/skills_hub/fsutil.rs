@@ -1,24 +1,24 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 目标引擎首期仅 Claude Code / Codex；引擎目录解析走 `engine::engine_home`
-//!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
-//!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
-//!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Target engines in the first phase are only Claude Code / Codex; engine directories resolve via `engine::engine_home`
+//!    and `engine::codex_home`, honouring `CLAUDE_CONFIG_DIR` / `CODEX_HOME` and the settings page's
+//!    Codex directory override. Targets that only appear in CLI directories and are not managed by this app are read-only sources
+//!    (Codex `.system`, plugin caches, bundled built-in skills).
+//! 3. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::Value;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use super::core::*;
-// ===== 小工具：JSON / fs / 编码 / JS 语义兼容 =====
+// ===== Small utilities: JSON / fs / encoding / JS semantics compatibility =====
 
 pub(super) fn read_text(path: &Path) -> Option<String> {
     fs::read(path)
@@ -34,7 +34,7 @@ pub(super) fn ensure_dir(path: &Path) -> std::io::Result<()> {
     fs::create_dir_all(path)
 }
 
-/// unix 下把文件权限收紧到 0o600（registry/cache/activity 共用）；Windows 退化为 no-op。
+/// On unix, tighten file permissions to 0o600 (shared by registry/cache/activity); on Windows a no-op.
 pub(super) fn set_private_permissions(path: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
@@ -46,13 +46,13 @@ pub(super) fn set_private_permissions(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 以 unix 0o600 权限写文件（Windows 下退化为普通写；registry/cache/activity 共用）。
+/// Write a file with unix 0o600 permissions (plain write on Windows; shared by registry/cache/activity).
 pub(super) fn write_file_private(path: &Path, contents: &str) -> std::io::Result<()> {
     fs::write(path, contents)?;
     set_private_permissions(path)
 }
 
-/// upstream writeJson：pretty 2 空格 + 尾换行 + 0o600。
+/// upstream writeJson: pretty with 2 spaces + trailing newline + 0o600.
 pub(super) fn write_json(path: &Path, value: &Value) -> SkillResult<()> {
     if let Some(parent) = path.parent() {
         ensure_dir(parent)?;
@@ -69,10 +69,10 @@ pub(super) fn is_symlink(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// upstream removePath：entity 或 dangling symlink 存在才删除，递归 force、吞错。
-/// 符号链接按平台挑删除方式：Windows 的目录 symlink 只有 `remove_dir` 能删
-/// （`remove_file` 报 Access denied），Unix 则相反 —— 先试 `remove_file`，
-/// 失败再试 `remove_dir`，否则残留链接会被后续 copy 当作空目录写穿。
+/// upstream removePath: delete only if the entity or a dangling symlink exists, recursive force, errors swallowed.
+/// Symlinks pick the delete method per platform: on Windows a directory symlink can only be removed by `remove_dir`
+/// (`remove_file` reports Access denied), on Unix it is the other way round: try `remove_file` first,
+/// then `remove_dir` on failure, otherwise a leftover link would be written through as an empty directory by a later copy.
 pub(super) fn remove_path(path: &Path) {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return;
@@ -88,7 +88,7 @@ pub(super) fn remove_path(path: &Path) {
     }
 }
 
-/// 类似 Node `path.resolve`：拼成绝对路径并做词法归一（不解 symlink、不触盘）。
+/// Like Node `path.resolve`: build an absolute path and normalize it lexically (no symlink resolution, no disk access).
 pub(super) fn resolve_lexical(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -104,7 +104,7 @@ pub(super) fn resolve_lexical(path: &Path) -> PathBuf {
             Component::RootDir => out.push(component.as_os_str()),
             Component::CurDir => {}
             Component::ParentDir => {
-                out.pop(); // root 处的 `..` 归一时丢弃（root 上 pop 返回 false）
+                out.pop(); // a `..` at the root is dropped during normalization (pop at the root returns false)
             }
             Component::Normal(part) => out.push(part),
         }
@@ -112,7 +112,7 @@ pub(super) fn resolve_lexical(path: &Path) -> PathBuf {
     out
 }
 
-/// 对应 upstream pathStrictlyWithin：child 必须严格位于 parent 之内（词法判定）。
+/// Equivalent to upstream pathStrictlyWithin: child must be strictly inside parent (lexical check).
 pub(super) fn path_strictly_within(parent: &Path, child: &Path) -> bool {
     match child.strip_prefix(parent) {
         Ok(rest) => !rest.as_os_str().is_empty(),
@@ -120,7 +120,7 @@ pub(super) fn path_strictly_within(parent: &Path, child: &Path) -> bool {
     }
 }
 
-/// upstream removeEmptyAncestors：从 startDir 逐级向上删空目录直到 stopDir。
+/// upstream removeEmptyAncestors: delete empty directories upwards from startDir until stopDir.
 pub(super) fn remove_empty_ancestors(start_dir: &Path, stop_dir: &Path) {
     let stop = resolve_lexical(stop_dir);
     let mut current = resolve_lexical(start_dir);
@@ -135,7 +135,7 @@ pub(super) fn remove_empty_ancestors(start_dir: &Path, stop_dir: &Path) {
     }
 }
 
-/// 对应 fs.cpSync(source, dest, {recursive, force})（默认 follow symlink）。
+/// Equivalent to fs.cpSync(source, dest, {recursive, force}) (follows symlinks by default).
 pub(super) fn copy_dir_recursive(source: &Path, dest: &Path) -> std::io::Result<()> {
     fs::create_dir_all(dest)?;
     for entry in fs::read_dir(source)? {
@@ -151,12 +151,12 @@ pub(super) fn copy_dir_recursive(source: &Path, dest: &Path) -> std::io::Result<
     Ok(())
 }
 
-/// upstream copyDir：先防嵌套、清空 dest，再整目录递归 copy。
+/// upstream copyDir: guard against nesting first, clear dest, then copy the whole directory recursively.
 pub(super) fn copy_dir(source: &Path, dest: &Path) -> SkillResult<()> {
     assert_not_nested(source, dest)?;
     remove_path(dest);
-    // 删不掉的残留链接不能当空目录写：create_dir_all 会顺着链接把文件灌进
-    // 链接目标（SSOT 或用户自己的目录）。
+    // A leftover link that cannot be deleted must not be written as an empty directory: create_dir_all would follow the link and pour files into
+    // the link target (the SSOT or the user's own directory).
     if is_symlink(dest) {
         return Err(SkillError::other(format!(
             "Could not clear symbolic link before copy: {}",
@@ -166,7 +166,7 @@ pub(super) fn copy_dir(source: &Path, dest: &Path) -> SkillResult<()> {
     copy_dir_recursive(source, dest).map_err(SkillError::from)
 }
 
-/// 平台 symlink（目录）；任何失败由调用方回退到 copy。
+/// Platform symlink (directory); on any failure the caller falls back to copy.
 pub(super) fn symlink_dir(source: &Path, dest: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     return std::os::unix::fs::symlink(source, dest);
@@ -176,7 +176,7 @@ pub(super) fn symlink_dir(source: &Path, dest: &Path) -> std::io::Result<()> {
     unreachable!("unsupported platform")
 }
 
-/// JS `encodeURIComponent`：保留 A-Za-z0-9 与 `- _ . ! ~ * ' ( )`。
+/// JS `encodeURIComponent`: keeps A-Za-z0-9 and `- _ . ! ~ * ' ( )`.
 pub(super) fn encode_uri_component(value: &str) -> String {
     const UNRESERVED: &[u8] =
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()";
@@ -191,7 +191,7 @@ pub(super) fn encode_uri_component(value: &str) -> String {
     out
 }
 
-/// GitHub raw/doc URL 的 path 部分逐段 encodeURIComponent。
+/// encodeURIComponent each segment of the path part of a GitHub raw/doc URL.
 pub(super) fn encode_url_path(path: &str) -> String {
     path.split('/')
         .map(encode_uri_component)
@@ -211,13 +211,13 @@ pub(super) fn github_doc_url(owner: &str, name: &str, branch: &str, file_path: &
     )
 }
 
-/// uninstall trash 名：`base64url(directory, 无 padding)`。
+/// uninstall trash name: `base64url(directory, no padding)`.
 pub(super) fn base64url_no_pad(value: &str) -> String {
     use base64::Engine as _;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.as_bytes())
 }
 
-/// 近似 JS `String(value)`：null/missing → ""，基本类型转字符串，object/array → ""。
+/// Approximates JS `String(value)`: null/missing -> "", primitives to string, object/array -> "".
 pub(super) fn js_string(value: Option<&Value>) -> String {
     match value {
         None | Some(Value::Null) => String::new(),
@@ -228,14 +228,14 @@ pub(super) fn js_string(value: Option<&Value>) -> String {
     }
 }
 
-/// JS 的 Unicode 大小写不敏感比较（`a.toLowerCase() === b.toLowerCase()`）。
+/// JS-style Unicode case-insensitive comparison (`a.toLowerCase() === b.toLowerCase()`).
 pub(super) fn eq_ignore_case(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-// ===== 安全函数：sanitize 三件套 + targetSkillPath + assertNotNested =====
+// ===== Safety functions: the three sanitizers + targetSkillPath + assertNotNested =====
 
-/// upstream sanitizePathSegment：拒空/`.`/`..`/含 `/` `\` `\0`；允许 `.hidden`。
+/// upstream sanitizePathSegment: rejects empty/`.`/`..`/containing `/` `\` `\0`; allows `.hidden`.
 pub(super) fn sanitize_path_segment(value: &str) -> Option<String> {
     let segment = value.trim();
     if segment.is_empty() || segment == "." || segment == ".." {
@@ -247,7 +247,7 @@ pub(super) fn sanitize_path_segment(value: &str) -> Option<String> {
     Some(segment.to_string())
 }
 
-/// Node `path.win32.isAbsolute`：以 `/` 或 `\` 开头，或 `X:` 后接分隔符。
+/// Node `path.win32.isAbsolute`: starts with `/` or `\`, or `X:` followed by a separator.
 pub(super) fn is_win32_absolute(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.is_empty() {
@@ -262,7 +262,7 @@ pub(super) fn is_win32_absolute(value: &str) -> bool {
         && (bytes[2] == b'/' || bytes[2] == b'\\')
 }
 
-/// upstream sanitizeRelativePath：`\`→`/`，拒绝对路径/NUL/`.`/`..`/含 `:` 段。
+/// upstream sanitizeRelativePath: `\`->`/`, rejects absolute paths/NUL/`.`/`..`/segments containing `:`.
 pub(super) fn sanitize_relative_path(value: &str) -> Option<String> {
     let input = value.trim();
     let raw = input.replace('\\', "/");
@@ -283,7 +283,7 @@ pub(super) fn sanitize_relative_path(value: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// upstream sanitizeLocalSkillPath = sanitizeRelativePath + 拒任何 `.` 开头段。
+/// upstream sanitizeLocalSkillPath = sanitizeRelativePath + rejects any segment starting with `.`.
 pub(super) fn sanitize_local_skill_path(value: &str) -> Option<String> {
     let safe = sanitize_relative_path(value)?;
     if safe.split('/').any(|part| part.starts_with('.')) {
@@ -292,13 +292,13 @@ pub(super) fn sanitize_local_skill_path(value: &str) -> Option<String> {
     Some(safe)
 }
 
-/// upstream installNameFromDirectory：末段再过 sanitizePathSegment。
+/// upstream installNameFromDirectory: the last segment goes through sanitizePathSegment again.
 pub(super) fn install_name_from_directory(directory: &str) -> Option<String> {
     let safe = sanitize_relative_path(directory)?;
     safe.rsplit('/').next().and_then(sanitize_path_segment)
 }
 
-/// upstream targetSkillPath：词法归一 + 严格内含 + 中间祖先 lstat 校验。
+/// upstream targetSkillPath: lexical normalization + strict containment + lstat check of intermediate ancestors.
 pub(super) fn target_skill_path(base_dir: &Path, directory: &str) -> Option<PathBuf> {
     let safe = sanitize_relative_path(directory)?;
     let root = resolve_lexical(base_dir);
@@ -306,14 +306,14 @@ pub(super) fn target_skill_path(base_dir: &Path, directory: &str) -> Option<Path
     if !path_strictly_within(&root, &target) {
         return None;
     }
-    // root 若存在必须是目录；ENOENT 放行。
+    // root, if it exists, must be a directory; ENOENT is allowed.
     match fs::metadata(&root) {
         Ok(meta) if meta.is_dir() => {}
         Ok(_) => return None,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return None,
     }
-    // safe 的中间祖先逐段 lstat：ENOENT 继续，symlink 或非目录 → None。
+    // lstat the safe intermediate ancestors segment by segment: ENOENT continues, symlink or non-directory -> None.
     let parts: Vec<&str> = safe.split('/').collect();
     let mut current = root.clone();
     for part in &parts[..parts.len() - 1] {
@@ -328,13 +328,13 @@ pub(super) fn target_skill_path(base_dir: &Path, directory: &str) -> Option<Path
     Some(target)
 }
 
-/// upstream managedSkillPath：SSOT managed/ 下的目标路径。
+/// upstream managedSkillPath: target path under SSOT managed/.
 pub(super) fn managed_skill_path(directory: &str) -> SkillResult<PathBuf> {
     target_skill_path(&ssot_dir(), directory)
         .ok_or_else(|| SkillError::other(format!("Invalid skill directory: {directory}")))
 }
 
-/// upstream assertNotNested：resolve 后相等放行，互为严格祖先则拒绝。
+/// upstream assertNotNested: equal after resolve is allowed, strict ancestor either way is rejected.
 pub(super) fn assert_not_nested(source: &Path, dest: &Path) -> SkillResult<()> {
     let a = resolve_lexical(source);
     let b = resolve_lexical(dest);

@@ -1,7 +1,7 @@
-//! 服务器表读取：JSON / JSONC / TOML 与 dsh 的 profile YAML。
+//! Server table reading: JSON / JSONC / TOML and dsh profile YAML.
 //!
-//! 解析一律只读文件；条目字段按 `Source.fields` 映射，启停按 `Source.toggle`
-//! 解读（字符串 "false"/"0" 也按停用处理）。
+//! Parsing only ever reads files; entry fields are mapped via `Source.fields`, enable state is interpreted via
+//! `Source.toggle` (the strings "false"/"0" also count as disabled).
 
 use crate::mcp::probe::ProbeTarget;
 use super::{
@@ -14,8 +14,8 @@ use serde_json::{Map, Value};
 use std::path::Path;
 use toml_edit::DocumentMut;
 
-/// JSONC（opencode 的 `opencode.jsonc`）允许注释与尾逗号；写入会丢注释，
-/// 所以这类文件只读。解析先做字符串感知的注释/尾逗号清理，再走 serde_json。
+/// JSONC (opencode's `opencode.jsonc`) allows comments and trailing commas; writing would drop comments,
+/// so such files are read-only. Parsing first strips comments/trailing commas string-aware, then goes through serde_json.
 pub(super) fn parse_jsonc(text: &str, path: &str) -> Result<Value, McpError> {
     let stripped = strip_jsonc(text)
         .ok_or_else(|| McpError::format(format!("{path}: unterminated string in JSONC")))?;
@@ -68,7 +68,7 @@ pub(super) fn strip_jsonc(text: &str) -> Option<String> {
     if in_string {
         return None;
     }
-    // 尾逗号：在对象/数组闭合前删掉逗号（字符串外已经安全）。
+    // Trailing commas: drop a comma right before an object/array close (already safe outside strings).
     let mut trimmed = String::with_capacity(out.len());
     let mut pending_comma: Option<usize> = None;
     for ch in out.chars() {
@@ -134,7 +134,7 @@ pub(super) fn build_entry(
     is_jsonc: bool,
 ) -> McpConfigEntry {
     let spec = source_spec(source.id).expect("registered source");
-    // JSONC 写入会丢注释：按文件降级为只读，不按来源降级。
+    // Writing JSONC would drop comments: downgrade to read-only per file, not per source.
     let writable = spec.writable && !is_jsonc;
     let readonly_reason_code = if is_jsonc {
         Some(REASON_JSONC_READONLY.to_string())
@@ -176,7 +176,7 @@ pub(super) fn build_entry(
     }
 }
 
-/// 取一个非空字符串字段（空字符串视为未声明）。
+/// Take a non-empty string field (an empty string counts as undeclared).
 pub(super) fn string_field(object: &Map<String, Value>, key: &str) -> Option<String> {
     if key.is_empty() {
         return None;
@@ -196,7 +196,7 @@ pub(super) fn command_and_args(source: &Source, spec_object: &Map<String, Value>
         .map(Vec::len)
         .unwrap_or(0);
     match spec_object.get(source.fields.command) {
-        // opencode 的 local server：`command: ["npx","-y","pkg"]`。
+        // opencode local server: `command: ["npx","-y","pkg"]`.
         Some(Value::Array(items)) if source.command_is_array => {
             let command = items
                 .first()
@@ -215,8 +215,8 @@ pub(super) fn command_and_args(source: &Source, spec_object: &Map<String, Value>
     }
 }
 
-/// 启停字段：`enabled`（缺省 true）/ `disabled`（缺省 false）；字符串
-/// `"false"` / `"0"` 也按停用处理（OMP 的宽容解析）。
+/// Enable field: `enabled` (default true) / `disabled` (default false); the strings
+/// `"false"` / `"0"` also count as disabled (OMP's lenient parsing).
 fn bool_field(object: &Map<String, Value>, key: &str) -> Option<bool> {
     match object.get(key) {
         Some(Value::Bool(value)) => Some(*value),
@@ -237,8 +237,8 @@ fn entry_enabled(source: &Source, spec_object: &Map<String, Value>) -> bool {
     }
 }
 
-/// Grok：`[mcp_servers.<name>]`；用户级的 `disabled_mcp_servers` 列表按名称
-/// 停用（对项目级条目同样生效，所以项目来源也要读用户列表）。
+/// Grok: `[mcp_servers.<name>]`; the user-level `disabled_mcp_servers` list disables by name
+/// (it also applies to project-level entries, so project sources read the user list too).
 pub fn read_toml_source(source: &Source, path: &Path) -> Result<Vec<McpConfigEntry>, McpError> {
     let raw = read_text(path)?;
     let version = file_hash(raw.as_bytes());
@@ -349,17 +349,17 @@ pub(super) fn string_array(document: &DocumentMut, key: &str) -> Result<Vec<Stri
     }
 }
 
-/// dsh：profile 的 cordis 配置里每个 `dsh-mcp-client` 插件实例就是一台 MCP
-/// 服务；loader 条目的 `disabled` 就是启停开关。
-/// 一个 dsh 的 MCP 插件实例（原始 config，未脱敏）。
+/// dsh: every `dsh-mcp-client` plugin instance in a profile's cordis config is one MCP
+/// server; the loader entry's `disabled` is the enable switch.
+/// One dsh MCP plugin instance (raw config, not redacted).
 pub(super) struct DshPluginEntry {
     pub name: String,
     pub disabled: bool,
     pub config: Option<serde_yaml::Value>,
 }
 
-/// 扫 profile 的 cordis 配置，收集 `dsh-mcp-client` 插件实例（含 `insert`
-/// 这类嵌套插入列表）。
+/// Scan a profile's cordis config and collect `dsh-mcp-client` plugin instances (including nested
+/// insert lists such as `insert`).
 pub(super) fn dsh_plugin_entries(path: &Path) -> Result<Vec<DshPluginEntry>, McpError> {
     let raw = read_text(path)?;
     let root: serde_yaml::Value = serde_yaml::from_str(&raw)
@@ -517,9 +517,9 @@ fn yaml_keys(config: Option<&serde_yaml::Value>, key: &str) -> Vec<String> {
     keys
 }
 
-// ===== 连接检测的目标解析 =====
+// ===== Probe target resolution =====
 
-/// 从 JSON 服务器表条目构造探针目标（未脱敏，只在后端使用）。
+/// Build a probe target from a JSON server table entry (not redacted, backend only).
 pub fn probe_target_from_json(
     object: &Map<String, Value>,
     command_is_array: bool,
@@ -540,7 +540,7 @@ pub fn probe_target_from_json(
     }
 }
 
-/// 从 TOML 服务器表构造探针目标（Codex / Grok）。
+/// Build a probe target from a TOML server table (Codex / Grok).
 pub fn probe_target_from_toml(
     table: &dyn toml_edit::TableLike,
     fields: Fields,
@@ -609,7 +609,7 @@ fn string_map(value: Option<&Value>) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// 命令行与参数（opencode 的 `command` 是数组）。
+/// Command and args (opencode's `command` is an array).
 fn command_and_args_raw(
     object: &Map<String, Value>,
     command_is_array: bool,
@@ -647,7 +647,7 @@ fn command_and_args_raw(
     }
 }
 
-/// 声明式来源的探针目标：重新读文件并取原始条目（不经过脱敏）。
+/// Probe target for declarative sources: re-read the file and take the raw entry (no redaction).
 pub fn probe_target_for_source(
     source: &Source,
     name: &str,

@@ -9,7 +9,7 @@
 //!
 //! The machinery is generic: the per-bot memory tool and the on-demand MCP
 //! entries both ride it, and a run may inject several (one file, several
-//! entries, one journal ref each). omp 的本机驱动在 WSL 远端跑不了，调用方负责拒绝。
+//! entries, one journal ref each). omp's local driver cannot run on a WSL remote; callers must refuse it.
 
 use std::path::{Path, PathBuf};
 
@@ -205,9 +205,9 @@ pub fn inject_workspace_mcp(
     Ok(Some(McpRestore { refs }))
 }
 
-/// 文件在就合并（哪怕是本次运行早先创建的），不在才用骨架。`created_file`
-/// 只决定恢复时删不删文件，不参与读取——第二轮注入拿到的是同一份已合并的
-/// 文档，不会把上一轮写进去的条目覆盖掉。
+/// If the file exists, merge into it (even if it was created earlier in this run); only if absent use the skeleton. `created_file`
+/// only decides whether restore deletes the file and plays no part in reading: the second injection gets the same merged
+/// document and won't overwrite entries written by the previous one.
 fn load_workspace_doc(path: &Path) -> Result<serde_json::Value, String> {
     if !path.exists() {
         return Ok(serde_json::json!({ "$schema": MCP_SCHEMA_URL, "mcpServers": {} }));
@@ -219,7 +219,7 @@ fn load_workspace_doc(path: &Path) -> Result<serde_json::Value, String> {
 
 impl McpRestore {
     /// Fold another injection of the same run into this handle, so one
-    /// restore at run end releases both (按需 MCP 与记忆共用一次恢复).
+    /// restore at run end releases both (on-demand MCP and memory share one restore).
     pub fn absorb(&mut self, other: McpRestore) {
         self.refs.extend(other.refs);
     }
@@ -354,7 +354,7 @@ mod tests {
     /// Name the app's memory tool serves under (memory/mcp.rs SERVER_NAME).
     const MEMORY_SERVER: &str = "thock-memory";
 
-    /// 测试用的 spec：不看本机 exe，只验证注入/恢复的账。
+    /// Test spec: ignores the local exe, only checks the inject/restore bookkeeping.
     fn test_spec() -> McpServerSpec {
         McpServerSpec {
             name: TEST_SERVER.to_string(),
@@ -437,7 +437,7 @@ mod tests {
         let ws = temp_workspace("shared");
         let first = inject_workspace_mcp(&ws, &[test_spec()]).unwrap().unwrap();
         let second = inject_workspace_mcp(&ws, &[test_spec()]).unwrap().unwrap();
-        // 两次注入只写一次文件、只留一条记录。
+        // Two injections write the file once and leave one record.
         assert_eq!(journal_read().len(), 1);
         first.restore();
         assert!(mcp_json(&ws)["mcpServers"].get(TEST_SERVER).is_some());
@@ -452,7 +452,7 @@ mod tests {
         steer_home("sweep");
         let ws = temp_workspace("sweep");
         let _restore = inject_workspace_mcp(&ws, &[test_spec()]).unwrap().unwrap();
-        // 模拟崩溃:不 restore 直接扫尾。
+        // Simulated crash: sweep up without restore.
         sweep_mcp_injections();
         assert!(!ws.join(".omp").join("mcp.json").exists());
         assert!(journal_read().is_empty());
@@ -463,7 +463,7 @@ mod tests {
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         steer_home("two-tools");
         let ws = temp_workspace("two-tools");
-        // 两个工具先后注入同一工作区文件：两个条目、两条记录，各自持有。
+        // Two tools inject the same workspace file one after another: two entries, two records, each owned separately.
         let tool = inject_workspace_mcp(&ws, &[test_spec()]).unwrap().unwrap();
         let memory = inject_workspace_mcp(&ws, &[memory_spec()]).unwrap().unwrap();
         let doc = mcp_json(&ws);
@@ -472,7 +472,7 @@ mod tests {
             .get(MEMORY_SERVER)
             .is_some());
         assert_eq!(journal_read().len(), 2);
-        // 只恢复记忆那一个：文件还在，另一个条目不动。
+        // Restore only the memory one: the file stays, the other entry is untouched.
         memory.restore();
         let doc = mcp_json(&ws);
         assert!(doc["mcpServers"].get(TEST_SERVER).is_some());
@@ -489,7 +489,7 @@ mod tests {
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         steer_home("two-runs");
         let ws = temp_workspace("two-runs");
-        // 同一次运行同时挂两个工具：一个文件两个条目、两条记录。
+        // One run mounts two tools at once: one file, two entries, two records.
         let both = inject_workspace_mcp(&ws, &[test_spec(), memory_spec()])
             .unwrap()
             .expect("must inject");

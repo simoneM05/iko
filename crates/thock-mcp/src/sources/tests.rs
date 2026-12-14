@@ -1,5 +1,5 @@
-//! `sources` 的单元测试（读取/写入/路径解析）。所有用例都用临时 HOME 或
-//! 临时目录，不读写真实用户配置。
+//! Unit tests for `sources` (read/write/path resolution). Every case uses a temp HOME or
+//! temp directory and never reads or writes the real user config.
 
 use super::read::{read_dsh_profile, read_json_source, read_toml_source};
 use super::write::{set_json_enabled, write_enabled};
@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 
-/// 测试期间的 scratch HOME：持全 crate 共享的 HOME 串行锁，并在 Windows 上
-/// 同时指向 USERPROFILE（engine_home 的测试回落两者都读）。此前不持锁时，
-/// 并发改 HOME 的测试会把这里的 grok home 解析到别的 scratch 目录。
+/// Scratch HOME for the test: holds the crate-wide shared HOME serial lock, and on Windows
+/// also points USERPROFILE there (engine_home's test fallback reads both). Before it held the lock,
+/// tests changing HOME concurrently would resolve the grok home here to another scratch dir.
 struct HomeGuard {
     _lock: parking_lot::MutexGuard<'static, ()>,
     home: Option<std::ffi::OsString>,
@@ -80,7 +80,7 @@ fn every_declared_source_is_registered_and_consistent() {
             assert!(!entry.readonly_reason_code.is_empty());
         }
     }
-    // 没有 `disabled_mcp_servers` 之类跨文件语义的来源才开放写入。
+    // Only sources without cross-file semantics like `disabled_mcp_servers` are open for writing.
     assert!(source("grok_user").writable);
     assert!(!source("grok_project").writable);
 }
@@ -177,7 +177,7 @@ fn opencode_toggle_writes_enabled_and_round_trips() {
     .unwrap();
     assert!(read_json_source(source("opencode_project"), &path).unwrap()[0].enabled);
 
-    // 版本冲突拒绝写入；未知服务 not_found。
+    // Version conflict rejects the write; unknown server is not_found.
     let error =
         set_json_enabled(source("opencode_project"), &path, "local", false, "stale").unwrap_err();
     assert_eq!(error.code, "conflict");
@@ -196,7 +196,7 @@ fn opencode_toggle_writes_enabled_and_round_trips() {
 
 #[test]
 fn omp_toggle_writes_the_enabled_field_and_round_trips() {
-    // OMP 原生 mcp.json：`enabled: false` 就是 `/mcp disable` 写的停用字段。
+    // OMP native mcp.json: `enabled: false` is the disabled field `/mcp disable` writes.
     let scratch = Scratch::new("omp-write");
     let path = scratch.path().join("mcp.json");
     let original = "{\n  \"mcpServers\": {\n    \"rea\": {\n      \"command\": \"cmd.exe\",\n      \"args\": [\"/c\", \"rea\"]\n    }\n  }\n}\n";
@@ -209,7 +209,7 @@ fn omp_toggle_writes_the_enabled_field_and_round_trips() {
     assert!(!entries[0].enabled);
     let written: serde_json::Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(written["mcpServers"]["rea"]["enabled"], serde_json::json!(false));
-    // 其余字段原样保留。
+    // Other fields kept verbatim.
     assert_eq!(written["mcpServers"]["rea"]["command"], "cmd.exe");
     set_json_enabled(source("omp_user"), &path, "rea", true, &file_hash(raw.as_bytes())).unwrap();
     let entries = read_json_source(source("omp_user"), &path).unwrap();
@@ -233,7 +233,7 @@ fn grok_disabled_list_and_enabled_field_combine_for_both_scopes() {
     assert!(!entries.iter().find(|entry| entry.name == "beta").unwrap().enabled);
     assert_eq!(entries[0].format, "toml");
 
-    // 项目级同名服务同样受用户停用列表影响。
+    // Same-named project-level servers are also affected by the user disabled list.
     let workspace = scratch.path().join("ws");
     std::fs::create_dir_all(workspace.join(".grok")).unwrap();
     let project_path = workspace.join(".grok").join("config.toml");
@@ -347,7 +347,7 @@ fn jsonc_sources_parse_comments_and_stay_readonly() {
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].command.as_deref(), Some("npx"));
     assert_eq!(entries[0].args_count, 2);
-    // 注释会丢，所以 JSONC 一律按只读降级（来源本身可写也不开）。
+    // Comments would be lost, so JSONC is always downgraded to read-only (even when the source itself is writable).
     assert!(!entries[0].writable);
     assert_eq!(
         entries[0].readonly_reason_code.as_deref(),
@@ -356,7 +356,7 @@ fn jsonc_sources_parse_comments_and_stay_readonly() {
     assert!(source("opencode_user").writable);
     let error = set_json_enabled(source("opencode_user"), &path, "local", false, "").unwrap_err();
     assert_eq!(error.code, "readonly");
-    // 原文件未被改写（注释还在）。
+    // Original file not rewritten (comments still there).
     assert!(std::fs::read_to_string(&path).unwrap().contains("全局配置"));
 }
 
@@ -390,8 +390,8 @@ fn candidate_paths_follow_cli_homes() {
 
 #[test]
 fn omp_server_lists_decide_the_state_and_make_the_entry_readonly() {
-    // omp 18.12 suppress 规则：用户级 disabledServers 直接停用；enabled:false 的
-    // 条目在 enabledServers 里仍启用。名单里的名字只改 enabled 字段改不动。
+    // omp 18.12 suppress rules: user-level disabledServers disables directly; an entry with enabled:false
+    // is still enabled when on enabledServers. For names on the lists, changing the enabled field alone has no effect.
     let scratch = Scratch::new("omp-lists");
     let path = scratch.path().join("mcp.json");
     let text = r#"{
@@ -423,7 +423,7 @@ fn omp_server_lists_decide_the_state_and_make_the_entry_readonly() {
     assert!(!plain.enabled && plain.writable, "unlisted entries keep the enabled field");
     assert!(find("listed_off", "kimi").writable, "only OMP follows OMP's lists");
 
-    // 后端写入同样拒绝（不只靠界面置灰）；名单外的条目照常可写。
+    // Backend writes are rejected too (not just greyed out in the UI); entries not on the lists stay writable.
     let _guard = crate::paths::HOME_ENV_LOCK.lock();
     std::env::set_var("OMP_CODING_AGENT_DIR", scratch.path());
     let version = file_hash(text.as_bytes());

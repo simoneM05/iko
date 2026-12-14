@@ -76,17 +76,20 @@ pub struct SendRequest {
     /// Session-scoped channel id. Official / empty injects nothing; spawn
     /// falls back to the engine's `current` when this is None.
     pub provider_id: Option<String>,
-    /// 记忆：把 `memory` MCP 工具（memory/mcp.rs）挂给本次会话，并绑定到这
-    /// 个 Bot 的账本。只在选中的 Bot 开启记忆、且引擎能挂 MCP 时由发送路径
-    /// 传入；引擎不能兑现时 prepare_launch 过滤掉（提示词里的记忆区块仍然
-    /// 注入，只是模型拿不到写入工具）。
+    /// Memory: mount the `memory` MCP tool (memory/mcp.rs) for this session, bound to
+    /// this Bot's ledger. Passed in by the send path only when the selected Bot has
+    /// memory enabled and the engine can mount MCP; when the engine cannot honor it,
+    /// prepare_launch filters it out (the memory block in the prompt is still
+    /// injected, the model just gets no write tool).
     pub memory_bot: Option<String>,
-    /// 逐次调用的工具白名单（任务工作台只读节点）：引擎必须真正把它兑现
-    /// 为运行时约束，否则 prepare_launch 直接拒绝——不允许用节点名假装。
+    /// Per-call tool allowlist (read-only task-board nodes): the engine must really
+    /// enforce it as a runtime constraint, otherwise prepare_launch refuses outright -
+    /// faking it via the node name is not allowed.
     pub allowed_tools: Option<Vec<String>>,
-    /// 纯文本轮次（插件介绍翻译，translate.rs）：不给模型任何工具、不挂
-    /// MCP、不加载扩展。输入是不可信的第三方文本，必须真正零工具；引擎
-    /// 不能兑现（`Engine::supports_no_tools`）时 prepare_launch 直接拒绝。
+    /// Text-only turn (plugin description translation, translate.rs): no tools for
+    /// the model, no MCP, no extensions loaded. The input is untrusted third-party
+    /// text, so it must truly have zero tools; when the engine
+    /// cannot honor it (`Engine::supports_no_tools`) prepare_launch refuses outright.
     pub no_tools: bool,
 }
 pub struct BuiltCommand {

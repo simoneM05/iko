@@ -901,9 +901,9 @@ fn run_log_epoch(name: &str) -> Option<u64> {
         .ok()
 }
 
-/// 一行 host 输出在落盘前是否要脱敏：启动令牌行换成固定标记。识别器复用
-/// `extract_launch_token`（同一份判据），不新增解析规则——令牌能换取 host 的
-/// auth cookie，而内存 ring 随进程消失，落盘会让凭据留在磁盘上。
+/// Whether a host output line must be redacted before it hits disk: the launch-token line becomes a fixed marker. The detector reuses
+/// `extract_launch_token` (the same criterion) and adds no new parsing rule: the token can be exchanged for the host's
+/// auth cookie, and while the in-memory ring dies with the process, writing it to disk would leave the credential on disk.
 fn loggable_line(line: &str) -> &str {
     if extract_launch_token(line).is_some() {
         "=== [redacted] launch token line ===\n"
@@ -1494,12 +1494,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// stdout 与 stderr 各跑一个 drain 任务（Tauri 的 tokio 是多线程 runtime，两者
-    /// 真并发），而超预算判断原先在锁外：两个 drain 会各自认定「该轮转」，第二次轮转
-    /// 把刚建好、几乎为空的文件改名覆盖 `.1`——正好毁掉这份日志唯一要留的「死前
-    /// 窗口」。这里由测试线程先持锁，把交错逼到近似确定：两个线程都先穿过判断、再卡在
-    /// 锁上（200ms 等待窗），解锁后旧实现几乎必然各轮转一次（修复后只会轮转一次）；
-    /// 调度极不配合时旧实现可能侥幸通过，但修复后的实现在任何调度下都通过。
+    /// stdout and stderr each run a drain task (Tauri's tokio is a multi-threaded runtime, so the two
+    /// truly run concurrently), and the over-budget check used to be outside the lock: both drains would decide "time to rotate", and the second rotation
+    /// would rename the freshly created, nearly empty file over `.1`, destroying exactly the one thing this log must keep: the "pre-death
+    /// window". Here the test thread holds the lock first to make the interleaving near-deterministic: both threads get past the check and then block on
+    /// the lock (200ms wait window); after unlocking, the old implementation almost surely rotates twice (the fix rotates only once);
+    /// under very uncooperative scheduling the old implementation might pass by luck, but the fixed one passes under any scheduling.
     #[test]
     fn host_log_rotates_once_when_two_drains_hit_the_budget() {
         let home = std::env::temp_dir().join(format!(
@@ -1549,9 +1549,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// 一次 spawn 一份日志、只轮转不回收：崩溃重启循环会把 dsh-host-logs 一直撑大。
-    /// 按文件名里的 epoch（不是 mtime）保留最近 LOG_KEEP_RUNS 份，被淘汰那份的 `.1`
-    /// 一起删，当前这轮与解析不出 epoch 的文件都不碰。
+    /// One log per spawn, rotated but never reclaimed: a crash-restart loop would keep growing dsh-host-logs.
+    /// Keep the most recent LOG_KEEP_RUNS by the epoch in the file name (not mtime); the evicted one's `.1`
+    /// is deleted with it, and the current run and files whose epoch cannot be parsed are left alone.
     #[test]
     fn host_log_prunes_older_runs_beyond_the_keep_count() {
         let home = std::env::temp_dir().join(format!(
@@ -1596,15 +1596,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// 首次运行（日志目录还不存在）不能因为「没有目录可清理」而出错：prune 早退，
-    /// 建目录由 open 负责。
+    /// The first run (log directory does not exist yet) must not fail because there is "no directory to clean": prune returns early,
+    /// and open is responsible for creating the directory.
     #[test]
     fn first_run_without_a_log_directory_still_opens_the_sink() {
         let home = std::env::temp_dir().join(format!(
             "thock-host-log-first-{}",
             uuid::Uuid::new_v4()
         ));
-        assert!(!home.join(LOG_DIR).exists(), "前提：目录还不存在");
+        assert!(!home.join(LOG_DIR).exists(), "precondition: directory does not exist yet");
         let now = SystemTime::now();
         let log = HostLog::for_new_run_at(&home, now).unwrap();
         log.line("first words\n");
@@ -1612,9 +1612,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
     }
 
-    /// 启动令牌能换取 host 的 auth cookie，因此**绝不能**进磁盘日志——这条是
-    /// 发货不变量，不是可选优化（AGENTS.md：日志不输出凭据）。host 打印的形状
-    /// 是 `dsh web: http://…/?token=<URL-safe>`。
+    /// The launch token can be exchanged for the host's auth cookie, so it must **never** reach the disk log. This is
+    /// a shipping invariant, not an optional optimization (AGENTS.md: logs never output credentials). The host prints the shape
+    /// `dsh web: http://…/?token=<URL-safe>`.
     #[test]
     fn host_log_redacts_the_launch_token_line() {
         let token_line = "dsh web: http://127.0.0.1:3080/?token=AbC-123_xyz\n";
@@ -1622,17 +1622,17 @@ mod tests {
             loggable_line(token_line),
             "=== [redacted] launch token line ===\n"
         );
-        // 普通行原样保留，脱敏不能顺手吃掉诊断信息。
+        // Ordinary lines are kept as is; redaction must not swallow diagnostics along the way.
         let plain = "ready on http://127.0.0.1:3080\n";
         assert_eq!(loggable_line(plain), plain);
-        // 只是提到 token 字样（不是查询参数）不算令牌，不该被替换。
+        // Merely mentioning the word token (not as a query parameter) is not a token and must not be replaced.
         let mentions = "GET /?notoken=1&tokenish=2\n";
         assert_eq!(loggable_line(mentions), mentions);
     }
 
-    /// 真实 drain 路径的唯一端到端断言：ring 必须留下启动令牌（就绪循环要从内存
-    /// 里再取一次），而磁盘日志必须一个字节都拿不到它——宿主被中途杀掉时，日志
-    /// 是唯一幸存的产物，它得能直接交给别人看。
+    /// The only end-to-end assertion on the real drain path: the ring must keep the launch token (the readiness loop reads it
+    /// again from memory), while the disk log must not get a single byte of it: when the host is killed midway, the log
+    /// is the only surviving artifact, and it must be safe to hand to someone else as is.
     #[tokio::test]
     async fn ring_drain_keeps_the_token_in_memory_and_out_of_the_log() {
         use tokio::io::AsyncWriteExt;

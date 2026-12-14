@@ -1,52 +1,62 @@
-//! 计划预览与人工审批的最小类型化契约（PRD §4）。
+//! Minimal typed contract for plan preview and human approval (PRD §4).
 //!
-//! 审批事实源是 `plan_reviews` 表与后端注册表里停住的原生回复上下文；
-//! CLI transcript 与 session_messages 搜索索引都不承担审批语义。前端只提交
-//! `planId + expectedRevision + decision + 可选反馈`，原生 RPC 方法、路径与
-//! 回复上下文永不离开后端。
+//! The approval source of truth is the `plan_reviews` table plus the parked native
+//! reply context in the backend registry; neither the CLI transcript nor the
+//! session_messages search index carries approval semantics. The frontend only
+//! submits `planId + expectedRevision + decision + optional feedback`; native RPC
+//! methods, paths and reply context never leave the backend.
 //!
-//! 状态机（审批）：
+//! State machine (approval):
 //! `draft → awaiting_review → submitting → approved | changes_requested | deferred`
-//! 另加终态 `cancelled | expired | superseded`。`deferred`（暂不执行）不是
-//! 终态：原生等待点仍然停着，用户可以回到同一会话继续审批（deferred 与
-//! awaiting_review 都允许提交）。
+//! plus terminal states `cancelled | expired | superseded`. `deferred` (not now)
+//! is not terminal: the native wait point is still parked and the user can come
+//! back to the same session to continue approval (both deferred and
+//! awaiting_review accept submissions).
 //!
-//! 执行状态另记：`not_started / starting / running / completed / failed /
-//! unknown`。approved ≠ 执行成功；写管道成功也不是远端已执行的证据——
-//! 失联只许标 unknown 并先核对上游，禁止盲目重发（五引擎均无幂等批准键，
-//! 见 p0-evidence-plan-approval-2026-09-24.md §跨引擎约束 6）。
+//! Execution state is tracked separately: `not_started / starting / running /
+//! completed / failed / unknown`. approved != executed successfully; a successful
+//! pipe write is not evidence the remote side executed either -
+//! on lost contact only unknown may be set, and upstream must be checked first;
+//! blind resends are forbidden (none of the five engines has an idempotent
+//! approval key, see p0-evidence-plan-approval-2026-09-24.md §cross-engine
+//! constraint 6).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// 计划审批能力声明（PRD §4.1：是否支持、证据、reviewKind、限制说明）。
+/// Plan approval capability declaration (PRD §4.1: supported or not, evidence,
+/// reviewKind, limitation notes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum PlanApproval {
-    /// 类型化人工审批主干已接通（P3+ 适配器逐引擎声明）。
+    /// The typed human approval backbone is wired (P3+ adapters declare it per engine).
     Typed {
         #[serde(rename = "reviewKind")]
         review_kind: PlanReviewKind,
-        /// transport/version 校验证据（来源 + 版本）。
+        /// transport/version validation evidence (source + version).
         evidence: &'static str,
-        /// 用户可见的限制说明。
+        /// User-visible limitation notes.
         limitations: &'static str,
     },
-    /// 引擎自身的原生计划入口，保持既有行为（claude/kimi/agy/opencode）；
-    /// 不经过本审批主干，也不在本轮迁移范围。
+    /// The engine's own native plan entry point, keeping existing behaviour
+    /// (claude/kimi/agy/opencode); it does not go through this approval backbone and
+    /// is out of scope for this migration.
     Legacy,
-    /// 没有可验证的人工计划审批路径：显式计划请求必须在发送前受控拒绝，
-    /// 禁止经 resolve_permission 静默回退或自动批准参数降级启动。
+    /// No verifiable human plan approval path: an explicit plan request must be
+    /// refused in a controlled way before sending; silently falling back via
+    /// resolve_permission or downgrading to auto-approve flags is forbidden.
     Unavailable { reason: &'static str },
 }
 
-/// 两种原生生命周期（PRD §4.3）。
+/// The two native lifecycles (PRD §4.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanReviewKind {
-    /// 原生请求真实暂停执行，等待客户端按原生格式回答（OMP/DSH/Grok/Qoder）。
+    /// The native request really pauses execution, waiting for the client to answer
+    /// in the native format (OMP/DSH/Grok/Qoder).
     NativeRequest,
-    /// 计划轮次正常结束后由客户端仲裁；批准 = 原子创建一次执行 turn（Codex）。
+    /// Arbitrated by the client after the plan turn ends normally; approval =
+    /// atomically create one execution turn (Codex).
     NextTurn,
 }
 
@@ -108,8 +118,8 @@ impl PlanStatus {
             _ => return None,
         })
     }
-    /// 提交决策只允许从这两个状态原子抢占：其余状态（含 submitting、
-    /// 一切终态）都是冲突。
+    /// Submitting a decision may only atomically claim from these two states: any
+    /// other state (including submitting and every terminal state) is a conflict.
     pub fn accepts_submission(self) -> bool {
         matches!(self, Self::AwaitingReview | Self::Deferred)
     }
@@ -150,7 +160,8 @@ impl PlanExecution {
     }
 }
 
-/// 用户决策。前端只提交这个枚举 + 可选反馈文本；批准不携带任何原生参数。
+/// The user's decision. The frontend submits only this enum + optional feedback
+/// text; approval carries no native parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanDecision {
@@ -160,7 +171,7 @@ pub enum PlanDecision {
 }
 
 impl PlanDecision {
-    /// 决策生效后的审批状态。
+    /// Approval state after the decision takes effect.
     pub fn settled_status(self) -> PlanStatus {
         match self {
             Self::Approve => PlanStatus::Approved,
@@ -177,8 +188,9 @@ impl PlanDecision {
     }
 }
 
-/// 计划审批记录（审批事实源）。身份 = workspace + engine + session +
-/// run/turn + planId + revision（PRD §3.3）。
+/// Plan approval record (approval source of truth). Identity = workspace + engine +
+/// session +
+/// run/turn + planId + revision (PRD §3.3).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanReview {
@@ -189,34 +201,42 @@ pub struct PlanReview {
     pub run_id: Option<String>,
     pub revision: i64,
     pub title: String,
-    /// 用户看到并复制的最终 Markdown；必须与原生最终正文逐字一致。
+    /// Final Markdown the user sees and copies; must match the native final body
+    /// verbatim.
     pub content: String,
-    /// 正文变化检测（非安全哈希；submit 前重核，文件型来源 TOCTOU 限制按
-    /// PRD §5-OMP.3 记录在能力声明里）。
+    /// Body change detection (non-cryptographic hash; re-checked before submit; the
+    /// TOCTOU limitation of file-based sources is recorded in the capability
+    /// declaration per PRD §5-OMP.3).
     pub content_hash: String,
-    /// false = 草稿/来源不确定：任何批准路径都必须拒绝。
+    /// false = draft/uncertain source: every approval path must refuse it.
     pub complete: bool,
     pub review_kind: PlanReviewKind,
-    /// 原生 plan/item ID（引擎自己的标识，原样保存）。
+    /// Native plan/item ID (the engine's own identifier, stored as-is).
     pub native_plan_id: Option<String>,
-    /// 批准将沿用的执行权限快照；批准不得改变它（PRD §1 不变量 4）。
+    /// Snapshot of the execution permissions approval will use; approval must not
+    /// change it (PRD §1 invariant 4).
     pub exec_permission: String,
     pub status: PlanStatus,
     pub execution: PlanExecution,
-    /// 已落盘的决策意图 {decision, feedback?}；写管道失败/失联时留存。
+    /// Persisted decision intent {decision, feedback?}; kept when the pipe write
+    /// fails or contact is lost.
     pub decision: Option<Value>,
     pub decision_intent_at: Option<i64>,
-    /// 原生确认/状态变化落账时间；None = 尚未确认（含 unknown）。
+    /// When the native confirmation/state change was recorded; None = not yet
+    /// confirmed (including unknown).
     pub applied_at: Option<i64>,
     pub created_at: i64,
     pub updated_at: i64,
     pub superseded_by: Option<i64>,
 }
 
-/// 反馈文本注入原生回复帧:适配器在停车时把帧里需要携带用户反馈的字符串
-/// 叶子写成该占位符,发送时替换(如 DSH 的 custom 字段)。无占位符的帧原样
-/// 通过;无反馈时占位符替换为空对象 null 语义由适配器决定——DSH 规则是
-/// 反馈答案 selected:[] + custom 文本,批准答案绝不携带 custom。
+/// Feedback text injection into the native reply frame: when parking, the adapter
+/// writes the string leaves of the frame that must carry user feedback as this
+/// placeholder, replaced at send time (e.g. DSH's custom field). Frames without a
+/// placeholder pass through unchanged; what the placeholder becomes without
+/// feedback (empty / null semantics) is up to the adapter - the DSH rule is
+/// feedback answer = selected:[] + custom text, and an approval answer never
+/// carries custom.
 pub const PLAN_FEEDBACK_PLACEHOLDER: &str = "__THOCK_PLAN_FEEDBACK__";
 
 pub fn now_ms() -> i64 {
@@ -226,9 +246,10 @@ pub fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// 非加密的正文指纹：检测 revision 之间与提交前后的正文变化。不用于安全
-/// 绑定（原生文件并发修改的竞态只能由上游不可变 proposal 解决，见 PRD
-/// §5-OMP.3），所以标准库 SipHash 足够，不引入新依赖。
+/// Non-cryptographic body fingerprint: detects body changes between revisions
+/// and before/after submit. Not used for security binding (races from concurrent
+/// native file edits can only be solved by an immutable upstream proposal, see PRD
+/// §5-OMP.3), so the std SipHash is enough and no new dependency is added.
 pub fn content_hash(content: &str) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();

@@ -291,9 +291,9 @@ impl Engine for CodexEngine {
     fn supports_memory(&self) -> bool {
         true
     }
-    /// 按需条目：`-c mcp_servers.<name>.command/args` 按键合并到用户定义上，
-    /// env/cwd/timeout 等继续继承。`-c` 写在 app-server 之后也生效（同上面
-    /// 的 service_tier）。
+    /// On-demand entries: `-c mcp_servers.<name>.command/args` merge key by key into the user definition,
+    /// env/cwd/timeout etc. are still inherited. `-c` placed after app-server still takes effect (same as
+    /// service_tier above).
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
@@ -317,10 +317,10 @@ impl Engine for CodexEngine {
         &["auto", "manual", "bypass", "plan"]
     }
 
-    /// 人工计划审批走 next_turn 生命周期(turn/start collaborationMode.plan
-    /// → 完整 plan item → 批准后原子创建一次 default 执行 turn),由本机
-    /// app-server 传输兑现(见 codex_app.rs);exec/WSL fallback 没有这条
-    /// 协议,在 build_command 里继续受控拒绝。
+    /// Manual plan approval follows the next_turn lifecycle (turn/start collaborationMode.plan
+    /// -> full plan item -> on approval, atomically create one default execution turn), delivered by the local
+    /// app-server transport (see codex_app.rs); the exec/WSL fallback has no such
+    /// protocol and keeps rejecting it in a controlled way in build_command.
     fn plan_approval(&self) -> super::plan_review::PlanApproval {
         super::plan_review::PlanApproval::Typed {
             review_kind: super::plan_review::PlanReviewKind::NextTurn,
@@ -523,7 +523,7 @@ fn attach_context_window(mut usage: Value, source: &Value) -> Value {
 
 /// codex's reconnect notice: `Reconnecting... 3/5 (stream disconnected …)`.
 /// Returns `(attempt, max, reason)` so the run status line can show
-/// "重试中 3/5"; `None` for every other error line.
+/// "Retrying 3/5"; `None` for every other error line.
 fn parse_reconnect_notice(value: &Value) -> Option<(u64, u64, String)> {
     let text = error_message(value);
     let rest = text.strip_prefix("Reconnecting...")?.trim_start();
@@ -738,8 +738,8 @@ mod tests {
         assert!(overrides(&off.command).get("mcp_servers").is_none());
     }
 
-    /// Codex 的人工计划审批能力声明:类型化 next_turn,且 plan 重新出现在
-    /// 支持列表里(resolve_permission 不再静默回退 auto)。
+    /// Codex's manual plan approval capability: typed next_turn, and plan is back in
+    /// the supported list (resolve_permission no longer silently falls back to auto).
     #[test]
     fn plan_approval_is_typed_next_turn_and_advertised() {
         assert!(CodexEngine.supported_permissions().contains(&"plan"));
@@ -760,8 +760,8 @@ mod tests {
         }
     }
 
-    /// exec/WSL fallback 没有 collaborationMode 协议:显式 plan 请求必须
-    /// fail-closed,不能随 resolve_permission 静默降级为 workspace-write。
+    /// The exec/WSL fallback has no collaborationMode protocol: an explicit plan request must
+    /// fail closed and must not be silently downgraded to workspace-write by resolve_permission.
     #[test]
     fn exec_path_refuses_plan_permission() {
         let mut req = base_req();

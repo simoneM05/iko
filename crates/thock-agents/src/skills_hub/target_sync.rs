@@ -1,23 +1,23 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 同步目标覆盖本应用接入的全部 CLI（Claude / Codex / Kimi / Grok / PI /
-//!    OMP / dsh / Antigravity / Gemini / OpenCode / Qoder / Qoder CN / Hermes）
-//!    加跨 agent 的 `~/.agents`；引擎目录解析走 `engine::engine_home` 与
-//!    `engine::codex_home`，尊重各 CLI 自己的 env（`CLAUDE_CONFIG_DIR` /
-//!    `CODEX_HOME` / `GROK_HOME` / `PI_CODING_AGENT_DIR`…）与设置页的 Codex
-//!    目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
-//!    （Codex / dsh 的 `.system`、Codex 插件缓存、随包分发的内置 skill）。
-//! 3. skill_usage 的统计范围固定为 Claude Code 会话转录
-//!    （`<claude home>/projects/**/*.jsonl`），响应带 scope 字段说明；其他
-//!    引擎没有可可靠读取的 Skill 调用记录，不可用时显示"暂无可用数据"。
-//! 4. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Sync targets cover every CLI this app integrates (Claude / Codex / Kimi / Grok / PI /
+//!    OMP / dsh / Antigravity / Gemini / OpenCode / Qoder / Qoder CN / Hermes)
+//!    plus the cross-agent `~/.agents`; engine directories resolve via `engine::engine_home` and
+//!    `engine::codex_home`, honouring each CLI's own env (`CLAUDE_CONFIG_DIR` /
+//!    `CODEX_HOME` / `GROK_HOME` / `PI_CODING_AGENT_DIR`...) and the settings page's Codex
+//!    directory override. Targets that only appear in CLI directories and are not managed by this app are read-only sources
+//!    (Codex / dsh `.system`, Codex plugin cache, bundled built-in skills).
+//! 3. skill_usage statistics are scoped to Claude Code session transcripts
+//!    (`<claude home>/projects/**/*.jsonl`), and the response carries a scope field explaining it; other
+//!    engines have no reliably readable Skill invocation records, so when unavailable it shows "no data available yet".
+//! 4. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -28,11 +28,11 @@ use super::core::*;
 use super::fsutil::*;
 use super::registry::*;
 use super::scan::*;
-// ===== classify / scan / sync / remove / installed 列表 =====
+// ===== classify / scan / sync / remove / installed list =====
 
-/// 单个 (skill, target) 的磁盘三态（upstream classifyTargetSkill 的多目录版核心）：
-/// 任一 baseDir 下存在（symlink 可 resolve 或实体）→ "synced"（短路）；
-/// 否则若候选是悬空 symlink → "orphan"；否则 "off"。
+/// On-disk tri-state of a single (skill, target) (multi-directory core of upstream classifyTargetSkill):
+/// exists under any baseDir (resolvable symlink or real entity) -> "synced" (short-circuit);
+/// otherwise if the candidate is a dangling symlink -> "orphan"; otherwise "off".
 pub(super) fn classify_in_dirs(directory: &str, base_dirs: &[PathBuf]) -> &'static str {
     let mut state = "off";
     for base_dir in base_dirs {
@@ -56,7 +56,7 @@ pub(super) fn classify_target_skill(directory: &str, target_id: &str) -> &'stati
     classify_in_dirs(directory, &target_dirs(target))
 }
 
-/// upstream scanTargetSkill：任一 baseDir 下候选存在（含 symlink）即 true。
+/// upstream scanTargetSkill: true if the candidate exists (symlinks included) under any baseDir.
 pub(super) fn scan_target_skill(directory: &str, target_id: &str) -> bool {
     let Some(target) = target_by_id(target_id) else {
         return false;
@@ -68,8 +68,8 @@ pub(super) fn scan_target_skill(directory: &str, target_id: &str) -> bool {
     })
 }
 
-/// import 时记录的本地来源目录：这是用户自己的文件，同步与移除都必须避开它，
-/// 否则「纳管」会静默覆盖/删除用户的本地副本（迁移计划 §3.2 的硬性要求）。
+/// Local source directory recorded at import: these are the user's own files, and sync and remove must both avoid them,
+/// otherwise "taking it under management" would silently overwrite/delete the user's local copy (hard requirement of migration plan §3.2).
 fn preserved_source_for(directory: &str) -> Option<PathBuf> {
     let registry = read_registry();
     registry
@@ -83,7 +83,7 @@ fn preserved_source_for(directory: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// upstream syncSkillToTarget：SSOT → target 的 symlink，任何失败回退整目录递归 copy。
+/// upstream syncSkillToTarget: SSOT -> target symlink; on any failure fall back to a recursive copy of the whole directory.
 pub(super) fn sync_skill_to_target(directory: &str, target_id: &str) -> SkillResult<()> {
     let target = target_by_id(target_id)
         .ok_or_else(|| SkillError::other(format!("Unsupported target: {target_id}")))?;
@@ -97,7 +97,7 @@ pub(super) fn sync_skill_to_target(directory: &str, target_id: &str) -> SkillRes
     for base_dir in target_dirs(target) {
         let dest = target_skill_path(&base_dir, directory)
             .ok_or_else(|| SkillError::other(format!("Invalid skill directory: {directory}")))?;
-        // 用户自己的来源副本保持原样；它本来就被视为该目标的一份副本。
+        // The user's own source copy is left as is; it already counts as a copy for this target.
         if preserved.as_deref() == Some(dest.as_path()) {
             continue;
         }
@@ -113,7 +113,7 @@ pub(super) fn sync_skill_to_target(directory: &str, target_id: &str) -> SkillRes
     Ok(())
 }
 
-/// upstream removeSkillFromTarget：removePath + 逐级清理空祖先到 baseDir。
+/// upstream removeSkillFromTarget: removePath + clean up empty ancestors level by level up to baseDir.
 pub(super) fn remove_skill_from_target(directory: &str, target_id: &str) {
     let Some(target) = target_by_id(target_id) else {
         return;
@@ -133,10 +133,10 @@ pub(super) fn remove_skill_from_target(directory: &str, target_id: &str) {
     }
 }
 
-// ===== 多目标同步结果（逐目标上报，不用整体 ok 掩盖部分失败） =====
+// ===== Multi-target sync results (reported per target; an overall ok never hides partial failures) =====
 
-/// 逐目标同步并收集结果。调用方（UI）据此把"全部同步完成"与"部分失败"
-/// 区分开，而不是拿到一个笼统的成功。
+/// Sync per target and collect the results. The caller (UI) uses them to tell "all synced" apart from "partial failure"
+/// instead of getting a vague success.
 pub(super) fn sync_targets_with_results(
     directory: &str,
     target_ids: &[String],
@@ -155,15 +155,15 @@ pub(super) fn sync_targets_with_results(
     (all_ok, results)
 }
 
-/// 逐目标移除并回读结果：ok = 该目标下已无该 skill 的实体/悬空链接。
-/// 删除本身是 best-effort（与上游一致），但结果不静默：UI 可以告诉用户
-/// 哪个引擎副本没删干净。`kept` 标记该目标是用户自己的来源副本（本来就不
-/// 在删除范围内，保留它就是正确结果）——UI 据此不要说成“已移除”。
+/// Remove per target and read back the result: ok = no entity/dangling link of the skill remains under that target.
+/// The deletion itself is best-effort (same as upstream), but the result is not silent: the UI can tell the user
+/// which engine copy was not fully removed. `kept` marks that the target is the user's own source copy (never
+/// in scope for deletion, so keeping it is the correct result); the UI uses it to avoid saying "removed".
 pub(super) fn remove_targets_with_results(directory: &str, target_ids: &[String]) -> Vec<Value> {
     let preserved = preserved_source_for(directory);
     let mut results = Vec::new();
     for target_id in target_ids {
-        // 用户自己的来源副本不在删除范围内：保留它就是正确结果。
+        // The user's own source copy is not in scope for deletion: keeping it is the correct result.
         let keep_preserved = preserved.as_deref().is_some_and(|path| {
             target_by_id(target_id).is_some_and(|target| {
                 target_dirs(target)
@@ -183,7 +183,7 @@ pub(super) fn remove_targets_with_results(directory: &str, target_ids: &[String]
     results
 }
 
-/// 校验前端传来的 target 列表：未知 id 直接拒绝（不静默过滤）。
+/// Validate the target list sent by the frontend: unknown ids are rejected outright (not silently filtered).
 pub(super) fn validate_targets(target_ids: &[String]) -> SkillResult<()> {
     for id in target_ids {
         if target_by_id(id).is_none() {
@@ -196,7 +196,7 @@ pub(super) fn validate_targets(target_ids: &[String]) -> SkillResult<()> {
     Ok(())
 }
 
-/// 在 registry skills 中按 `id == id || key == id` 查找（upstream 多个 mutation 共用）。
+/// Look up in registry skills by `id == id || key == id` (shared by several upstream mutations).
 pub(super) fn find_skill_position(skills: &[Value], id: &str) -> Option<usize> {
     skills.iter().position(|entry| {
         entry.get("id").and_then(Value::as_str) == Some(id)
@@ -204,7 +204,7 @@ pub(super) fn find_skill_position(skills: &[Value], id: &str) -> Option<usize> {
     })
 }
 
-/// upstream listInstalledSkills：先 purge trash，再 managed + unmanaged 合并按 name 排序。
+/// upstream listInstalledSkills: purge trash first, then merge managed + unmanaged and sort by name.
 pub(super) fn list_installed_skills() -> Vec<Value> {
     purge_expired_trash();
     let registry = read_registry();
@@ -228,7 +228,7 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
         let mut targets: Vec<Value> = Vec::new();
         for target in TARGETS.iter() {
             let mut state = classify_target_skill(&directory, target.id);
-            // registry 意图包含但磁盘丢失 → orphan。
+            // The registry intends it but it is missing on disk -> orphan.
             if state == "off" && intended.contains(target.id) {
                 state = "orphan";
             }
@@ -249,13 +249,13 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
         .map(|skill| js_string(skill.get("directory")).to_lowercase())
         .collect();
 
-    // unmanaged：扫描全部 target 的本地 skill + 只读来源（Codex `.system`、
-    // Codex 插件缓存），跨来源按 directory 小写合并。只读来源里的 skill
-    // 标记 sourceKind/readonly，UI 据此禁用删除入口。
+    // unmanaged: scan the local skills of every target + read-only sources (Codex `.system`,
+    // Codex plugin cache), merged across sources by lowercased directory. Skills from read-only sources
+    // are marked sourceKind/readonly, and the UI disables delete entry points accordingly.
     let mut unmanaged: Vec<Value> = Vec::new();
     let mut unmanaged_index: HashMap<String, usize> = HashMap::new();
 
-    /// 同类合并时的来源优先级：只读保护重于普通本地条目。
+    /// Source priority when merging same-kind entries: read-only protection outranks plain local entries.
     fn kind_rank(kind: &str) -> u8 {
         match kind {
             "builtin" => 4,
@@ -287,8 +287,8 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
             let fallback =
                 install_name_from_directory(&directory).unwrap_or_else(|| directory.clone());
             let metadata = read_skill_metadata(&markdown, &fallback);
-            // 内置 skill 名保留（creator_skill 安装到各引擎 skills 根），
-            // 以及只读来源目录本身，都按只读处理。
+            // Built-in skill names are reserved (creator_skill installs them into each engine's skills root),
+            // and the read-only source directories themselves are treated as read-only too.
             let kind = if is_bundled_skill_name(&directory) {
                 "builtin".to_string()
             } else if let Some(kind) = readonly_kind {
@@ -332,7 +332,7 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
                 entry["sourceKind"] = json!(kind);
                 entry["readonly"] = json!(kind != "local");
             }
-            // 只读来源不是某个引擎的受管副本：不参与 targetStates 的 synced 标记。
+            // A read-only source is not a managed copy of any engine: it does not take part in targetStates' synced marking.
             let Some(target) = target else {
                 if let Some(paths) = entry.get_mut("targetPaths").and_then(Value::as_object_mut) {
                     let label = format!("{}:{}", kind, base_dir.to_string_lossy());
@@ -351,7 +351,7 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
                 states.insert(target.id.to_string(), json!("synced"));
             }
             if let Some(paths) = entry.get_mut("targetPaths").and_then(Value::as_object_mut) {
-                // 只记录首个命中的 target 路径。
+                // Record only the first matching target path.
                 paths
                     .entry(target.id.to_string())
                     .or_insert_with(|| json!(base_dir.join(&directory).to_string_lossy()));
@@ -360,14 +360,14 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
     }
 
     managed.extend(unmanaged);
-    // codepoint 排序（upstream localeCompare 的计划内偏差）；Rust sort_by 稳定。
+    // codepoint ordering (a planned deviation from upstream's localeCompare); Rust sort_by is stable.
     managed.sort_by(|a, b| js_string(a.get("name")).cmp(&js_string(b.get("name"))));
     managed
 }
 
-/// 读取一个已安装/本地 skill 的 SKILL.md（详情面板用）。目录参数经过与
-/// 其它入口相同的相对路径净化与符号链接防护；只返回文本与截断标记，
-/// 不接受前端指定的绝对路径。
+/// Read the SKILL.md of an installed/local skill (for the detail panel). The directory parameter goes through the same
+/// relative-path sanitization and symlink protection as the other entry points; returns only the text and a truncation flag,
+/// and does not accept absolute paths supplied by the frontend.
 pub(super) const SKILL_CONTENT_MAX_BYTES: usize = 512 * 1024;
 
 pub(super) fn read_skill_content(directory: &str) -> SkillResult<Value> {

@@ -1,12 +1,15 @@
-//! `memory` MCP 工具（计划 §8.2）。CLI 引擎（Claude Code / Codex / omp）把本模块
-//! 当子进程拉起，模型通过它读写两个账本；应用内的直接运行与将来阶段 2b 的后台
-//! 复盘可以不走 MCP、直接调 `super::add` 等函数，但写入闸与容量闸是同一条
-//! （都在 super 里），不存在第二套规则。
+//! The `memory` MCP tool (plan §8.2). CLI engines (Claude Code / Codex / omp)
+//! launch this module as a subprocess and the model reads and writes both
+//! ledgers through it; in-app direct runs and the phase-2b background review
+//! may skip MCP and call `super::add` etc. directly, but the write gate and the
+//! capacity gate are the same (both in super) - there is no second rule set.
 //!
-//! 绑定方式：进程参数 `--bot-id <id>`，或环境变量 `THOCK_MEMORY_BOT`（omp 只从
-//! 工作区 mcp.json 发现服务器，条目里不带 Bot id，靠父进程环境传下来；见
-//! engine/pi_family.rs）。拿不到 Bot id 时 target=memory 的调用直接拒绝——
-//! 宁可不写，也不能把 A 的笔记写进 B 或全局。
+//! Binding: process arg `--bot-id <id>`, or env var `THOCK_MEMORY_BOT` (omp
+//! only discovers servers from the workspace mcp.json, whose entry carries no
+//! Bot id, so it is passed down via the parent process env; see
+//! engine/pi_family.rs). Without a Bot id, target=memory calls are refused -
+//! better not to write at all than to write A's notes into B or the global
+//! ledger.
 
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{
@@ -49,7 +52,7 @@ struct ToolResult {
     /// "1474/2200" — current ledger usage after the call (or at refusal).
     usage: String,
     /// The write went into the approval queue instead of the ledger (the
-    /// bot's 写入需要审批 switch). The model must NOT retry it: usage is
+    /// bot's "require approval for writes" switch). The model must NOT retry it: usage is
     /// unchanged until the user approves.
     #[serde(skip_serializing_if = "is_false")]
     pending: bool,
@@ -70,8 +73,9 @@ pub struct MemoryServer {
     db: Arc<Db>,
     /// Bot this session belongs to; empty when neither arg nor env named one.
     bot_id: String,
-    /// 写入是否转待审批（这个 Bot 的「写入需要审批」开关）。构造时读一次：
-    /// 进程每次发送都会重新拉起，用户改了开关下一轮就生效。
+    /// Whether writes go to the approval queue (this Bot's "require approval
+    /// for writes" switch). Read once at construction: the process is
+    /// relaunched on every send, so a toggle takes effect on the next turn.
     write_approval: bool,
 }
 
@@ -79,8 +83,9 @@ impl MemoryServer {
     fn target(&self, raw: &str) -> Result<Target, String> {
         // Fail closed without an identity: a server injected by a concurrent
         // run in the same workspace could otherwise write USER notes for a
-        // session the app never opted in. 同工作区的另一个会话可能共享这个
-        // 文件，靠环境变量区分；拿不到就别写。
+        // session the app never opted in. Another session in the same
+        // workspace may share this file and is told apart by the env var;
+        // without it, don't write.
         if self.bot_id.is_empty() {
             return Err(
                 "this session is not bound to a bot; the memory tool is unavailable".into(),
@@ -234,7 +239,8 @@ struct Applied {
     pending: bool,
 }
 
-/// 写入失败 + 是否属于容量问题（决定要不要把当前条目带回去）。
+/// A failed write + whether it is a capacity problem (decides whether the
+/// current entries are handed back).
 struct Failure {
     target: Target,
     over_limit: bool,
@@ -304,7 +310,7 @@ impl ServerHandler for MemoryServer {
     }
 }
 
-/// 从进程参数 / 环境变量解析绑定的 Bot id。
+/// Resolve the bound Bot id from process args / env var.
 fn bound_bot_id(args: impl IntoIterator<Item = String>) -> String {
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -325,7 +331,8 @@ fn bound_bot_id(args: impl IntoIterator<Item = String>) -> String {
 /// Versione dell'app annunciata dal server (quella del crate è 0.0.0).
 static APP_VERSION: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 
-/// stdio 上服务直到父 CLI 关闭通道。stdout 只走协议帧，诊断一律 stderr。
+/// Serve on stdio until the parent CLI closes the channel. stdout carries only
+/// protocol frames; all diagnostics go to stderr.
 /// `app_version`: la versione dell'app (`CARGO_PKG_VERSION` del crate thock).
 pub fn serve_stdio(app_version: &'static str) -> Result<(), String> {
     let _ = APP_VERSION.set(app_version);

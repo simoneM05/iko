@@ -36,7 +36,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex as TokioMutex;
 use tokio::time::{timeout, Instant};
 
-/// 提取并规范化上下文窗口字段
+/// Extract and normalize the context window field
 fn attach_context_window(mut usage: Value) -> Value {
     if usage.get("model_context_window").is_some() {
         return usage;
@@ -84,7 +84,7 @@ const SESSION_SETTINGS_TIMEOUT: Duration = Duration::from_secs(60);
 pub const PROMPT_TIMEOUT: Option<Duration> = None;
 /// An MCP OAuth consent prompt on stdout can steal ACP stdin and leave later
 /// requests undelivered. When that prompt was seen, bound the prompt wait so
-/// the turn ends with a login instruction instead of staying in "响应中"
+/// the turn ends with a login instruction instead of staying in "responding"
 /// forever. Normal turns stay uncapped (PROMPT_TIMEOUT).
 const OAUTH_LOGIN_TIMEOUT: Duration = Duration::from_secs(90);
 const OAUTH_LOGIN_TIMEOUT_MESSAGE: &str = "THOCK_QODER_MCP_LOGIN_INCOMPLETE";

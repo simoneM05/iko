@@ -337,8 +337,8 @@ fn stdio(name: &str, args: &[&str]) -> McpServerInput {
         .unwrap()
 }
 
-/// Claude Code 运行时会改写 `~/.claude.json` 的其它键；只要目标条目没变，
-/// 用条目版本编辑和删除就不算冲突，写入保留别处的新内容。
+/// Claude Code rewrites other keys of `~/.claude.json` while running; as long as the target entry is unchanged,
+/// editing and deleting by entry version is not a conflict, and the write keeps the new content elsewhere.
 #[test]
 fn unrelated_writes_elsewhere_do_not_block_editing_or_deleting_an_entry() {
     let _lock = crate::paths::HOME_ENV_LOCK.lock();
@@ -383,7 +383,7 @@ fn unrelated_writes_elsewhere_do_not_block_editing_or_deleting_an_entry() {
     assert_eq!(root["numStartups"], 3);
     assert!(root["mcpServers"].get("b").is_none());
 
-    // 这一条本身被别处改过：仍按冲突拒绝，文件不动。
+    // This entry itself was changed elsewhere: still rejected as a conflict, file untouched.
     let mut root: Value = serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
     root["mcpServers"]["a"]["command"] = json!("changed-elsewhere");
     std::fs::write(&config, root.to_string()).unwrap();

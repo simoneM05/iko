@@ -1,16 +1,16 @@
-//! MCP 配置来源的读取、脱敏与安全写入。
+//! Reading, redaction and safe writing of MCP config sources.
 //!
-//! 来源与作用域对齐两个 CLI 的原生文件：
-//! - Claude `~/.claude.json` 顶层 `mcpServers`（user）与
-//!   `projects.<workspace>.mcpServers`（local）——都只读；
-//! - Claude 工作区 `.mcp.json`（project）——经 `.claude/settings.local.json`
-//!   的 `enabledMcpjsonServers` / `disabledMcpjsonServers` 启停；
-//! - Codex `$CODEX_HOME/config.toml` 与工作区 `.codex/config.toml` 的
-//!   `[mcp_servers.<name>] enabled`——直接改字段。
+//! Sources and scopes mirror the two CLIs' native files:
+//! - Claude `~/.claude.json` top-level `mcpServers` (user) and
+//!   `projects.<workspace>.mcpServers` (local): both read-only;
+//! - Claude workspace `.mcp.json` (project): enabled/disabled via `.claude/settings.local.json`
+//!   `enabledMcpjsonServers` / `disabledMcpjsonServers`;
+//! - Codex `$CODEX_HOME/config.toml` and workspace `.codex/config.toml`
+//!   `[mcp_servers.<name>] enabled`: the field is changed directly.
 //!
-//! 写入端不重建整份文件：TOML 走 toml_edit（保留注释与无关字段），JSON
-//! 走 serde_json 的 preserve_order（保留键序），再经 `settings::atomic_write`
-//! 原子替换。所有写入先做内容哈希比对，外部修改后拒绝覆盖。
+//! Writes never rebuild the whole file: TOML goes through toml_edit (keeps comments and unrelated fields), JSON
+//! through serde_json's preserve_order (keeps key order), then `settings::atomic_write`
+//! replaces atomically. Every write first compares a content hash and refuses to overwrite external changes.
 
 use super::probe::ProbeTarget;
 use super::sources::{
@@ -32,12 +32,12 @@ pub fn file_hash(bytes: &[u8]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// 单个 JSON 服务定义的版本（与 `McpConfigEntry::entry_version` 同一算法）。
+/// Version of a single JSON server definition (same algorithm as `McpConfigEntry::entry_version`).
 pub fn json_entry_version(spec: &Map<String, Value>) -> String {
     file_hash(serde_json::to_string(spec).unwrap_or_default().as_bytes())
 }
 
-/// 单个 TOML 服务表的版本（与 `McpConfigEntry::entry_version` 同一算法）。
+/// Version of a single TOML server table (same algorithm as `McpConfigEntry::entry_version`).
 pub fn toml_entry_version(item: &toml_edit::Item) -> String {
     file_hash(item.to_string().as_bytes())
 }
@@ -52,7 +52,7 @@ pub fn read_text(path: &Path) -> Result<String, McpError> {
         .map_err(|error| McpError::format(format!("{}: invalid UTF-8: {error}", path.display())))
 }
 
-/// 用户级 Claude 配置：`CLAUDE_CONFIG_DIR` 覆盖默认目录，包括首次创建。
+/// User-level Claude config: `CLAUDE_CONFIG_DIR` overrides the default directory, including on first creation.
 pub fn claude_user_config_path() -> PathBuf {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty()) {
         return PathBuf::from(dir).join(".claude.json");
@@ -74,9 +74,9 @@ pub fn codex_project_config_path(workspace: &Path) -> PathBuf {
     workspace.join(".codex").join("config.toml")
 }
 
-// ===== 读取与解析 =====
+// ===== Reading and parsing =====
 
-/// Claude / Codex 的来源文件清单（含尚未创建的首选路径）。
+/// Claude / Codex source file list (including preferred paths not created yet).
 pub(super) fn engine_source_infos(
     engine: &str,
     workspace: Option<&str>,
@@ -113,12 +113,12 @@ pub(super) fn engine_source_infos(
     }
 }
 
-/// 连接检测用：重新读配置取原始条目（未脱敏，只在本后端使用）。
+/// For connection checks: re-read the config for the raw entry (not redacted, used only in this backend).
 pub(super) fn probe_target(
     source: &str,
     name: &str,
     workspace: Option<&str>,
-    // 连接检测需包含 Codex 的环境变量请求头，按需启动使用静态定义。
+    // Connection checks include Codex's env-var headers; on-demand launch uses the static definition.
     env_headers: bool,
 ) -> Result<ProbeTarget, McpError> {
     let missing = || McpError::not_found(format!("MCP server \"{name}\" not found in the config file"));
@@ -245,9 +245,9 @@ pub fn read_config_entries(workspace: Option<&str>) -> McpConfigSection {
     section
 }
 
-/// `~/.claude.json`：顶层 user 服务 + 当前工作区 local 服务。停用状态来自
-/// `projects[<workspace>].disabledMcpServers`（Claude Code TUI 的「停用（本项目）」
-/// 就是写这个键，已用 `claude mcp list` 对拍：列表里显示 ⊘ Disabled）。
+/// `~/.claude.json`: top-level user servers + the current workspace's local servers. Disabled state comes from
+/// `projects[<workspace>].disabledMcpServers` (Claude Code TUI's "Disable (this project)"
+/// writes exactly this key; cross-checked with `claude mcp list`: the list shows ⊘ Disabled).
 pub fn read_claude_json(
     path: &Path,
     workspace: Option<&str>,
@@ -270,7 +270,7 @@ pub fn read_claude_json(
         &project_disabled,
         workspace.is_some(),
     )?;
-    // local 作用域：projects[<workspace>].mcpServers，只属于当前工作区。
+    // local scope: projects[<workspace>].mcpServers, belongs only to the current workspace.
     if let Some(entry) = project {
         let mut local = parse_claude_servers(
             entry.get("mcpServers"),
@@ -286,8 +286,8 @@ pub fn read_claude_json(
     Ok(entries)
 }
 
-/// 项目键可能是规范化路径（Claude Code 用 realpath 作键）：先按原样查，
-/// 再试 canonicalize，避免符号链接路径读不到 local 配置。
+/// The project key may be a normalized path (Claude Code keys by realpath): look up as-is first,
+/// then try canonicalize, so symlinked paths still find the local config.
 fn project_entry<'a>(projects: &'a Map<String, Value>, workspace: &str) -> Option<&'a Value> {
     workspace_key(projects, workspace).and_then(|key| projects.get(&key))
 }
@@ -305,8 +305,8 @@ fn disabled_names(value: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 工作区 `.mcp.json`：project 服务，启用状态来自 `.claude/settings.local.json`
-/// 的审批列表与 `.claude.json` 的项目停用列表。
+/// Workspace `.mcp.json`: project servers; enabled state comes from the approval lists in `.claude/settings.local.json`
+/// and the project disabled list in `.claude.json`.
 pub fn read_claude_project(workspace: &Path) -> Result<Vec<McpConfigEntry>, McpError> {
     let path = claude_project_config_path(workspace);
     let raw = read_text(&path)?;
@@ -326,7 +326,7 @@ pub fn read_claude_project(workspace: &Path) -> Result<Vec<McpConfigEntry>, McpE
     )
 }
 
-/// `.claude.json` 里该工作区的 `disabledMcpServers`（读不到就是空列表）。
+/// This workspace's `disabledMcpServers` in `.claude.json` (empty list if unreadable).
 fn read_project_disabled(claude_json_path: &Path, workspace: &Path) -> Vec<String> {
     let Some(workspace) = workspace.to_str() else {
         return Vec::new();
@@ -357,7 +357,7 @@ fn parse_claude_servers(
     let spec = source_spec(source).ok_or_else(|| McpError::internal("unknown MCP source"))?;
     let mut entries = Vec::new();
     let Some(Value::Object(servers)) = servers else {
-        // 缺失或非对象：没有可展示条目，也不算文件损坏（其它键仍可用）。
+        // Missing or not an object: no entries to show, and not file corruption either (other keys still usable).
         return Ok(entries);
     };
     let disabled_list = approval.get(1);
@@ -373,9 +373,9 @@ fn parse_claude_servers(
         let Some(spec_object) = raw_spec.as_object() else {
             continue;
         };
-        // 停用列表优先；未登记的服务保持 Claude Code 的项目服务默认（可用），
-        // `enableAllProjectMcpServers` 与显式启用列表都不改变这一点。项目键里的
-        // `disabledMcpServers` 对任何作用域都生效（TUI 的「停用（本项目）」）。
+        // The disabled list wins; unlisted servers keep Claude Code's project server default (available);
+        // neither `enableAllProjectMcpServers` nor the explicit enable list changes that. The project key's
+        // `disabledMcpServers` applies to every scope (the TUI's "Disable (this project)").
         let enabled = if project_disabled.iter().any(|item| item == name) {
             false
         } else if source == SOURCE_CLAUDE_PROJECT {
@@ -384,7 +384,7 @@ fn parse_claude_servers(
             true
         };
         let mut entry = build_entry(&spec, name, path, version, enabled, spec_object);
-        // 用户 / local 作用域的启停写按项目存的列表：没有工作区就没有写入位置。
+        // User / local scope toggles write a per-project list: no workspace means nowhere to write.
         if matches!(source, SOURCE_CLAUDE_USER | SOURCE_CLAUDE_LOCAL) && !has_workspace {
             entry.writable = false;
             entry.readonly_reason_code = Some(REASON_NEEDS_WORKSPACE.to_string());
@@ -463,10 +463,10 @@ pub(super) fn object_keys(value: Option<&Value>) -> Vec<String> {
     keys
 }
 
-/// Codex 的 HTTP 请求头不叫 `headers`：静态值在 `http_headers`，值取自环境变量的
-/// 在 `env_http_headers`（请求头名 -> 变量名），`bearer_token_env_var` 指向装
-/// Bearer 令牌的变量。后两者转成 `${VAR}` 占位，沿用探测里已有的展开规则
-/// （工作区文件里的条目不展开，原样发送占位）。返回按请求头名排序、去重的键值对。
+/// Codex HTTP headers are not called `headers`: static values are in `http_headers`, env-sourced values
+/// in `env_http_headers` (header name -> var name), and `bearer_token_env_var` names the var holding
+/// the Bearer token. The latter two become `${VAR}` placeholders, reusing the probe's existing expansion rules
+/// (entries from workspace files are not expanded; the placeholder is sent verbatim). Returns key/value pairs sorted and deduped by header name.
 pub(super) fn codex_http_headers(table: &dyn toml_edit::TableLike) -> Vec<(String, String)> {
     let strings = |key: &str| -> Vec<(String, String)> {
         table
@@ -584,10 +584,10 @@ pub fn read_codex_toml(path: &Path, source: &str) -> Result<Vec<McpConfigEntry>,
     Ok(entries)
 }
 
-// ===== 脱敏 =====
+// ===== Redaction =====
 
-/// 判断一个键名是否属于敏感凭据（大小写不敏感，命中 `key`/`token`/`secret`
-/// 等词或带 `_`/`-` 前缀/后缀的形式）。
+/// Whether a key name is a sensitive credential (case-insensitive, matches words like `key`/`token`/`secret`
+/// or forms with a `_`/`-` prefix/suffix).
 pub(super) fn is_sensitive_key(key: &str) -> bool {
     const SENSITIVE: [&str; 16] = [
         "key",
@@ -619,8 +619,8 @@ pub(super) fn is_sensitive_key(key: &str) -> bool {
     })
 }
 
-/// URL 默认脱敏：去掉 userinfo，敏感查询参数值改为 `***`。
-/// 解析失败时保守地把查询串整体抹掉，只保留 origin + path。
+/// Default URL redaction: strip userinfo, replace sensitive query parameter values with `***`.
+/// On parse failure conservatively wipe the whole query string, keeping only origin + path.
 pub(super) fn redact_url(raw: &str) -> String {
     match reqwest::Url::parse(raw) {
         Ok(url) => {
@@ -662,7 +662,7 @@ pub(super) fn redact_url(raw: &str) -> String {
     }
 }
 
-// ===== 写入 =====
+// ===== Writing =====
 
 pub(super) fn write_enabled(
     entry_id: &str,
@@ -687,8 +687,8 @@ pub(super) fn write_enabled(
         return Err(McpError::invalid("MCP server name must not be empty"));
     }
 
-    // 新引擎来源由 sources::write_enabled 自己拿 WRITE_LOCK；这把锁不可重入，
-    // 先拿再转交会让 grok / opencode / omp 的开关永远卡住。
+    // New engine sources take WRITE_LOCK themselves in sources::write_enabled; the lock is not reentrant,
+    // so taking it first and handing off would hang the grok / opencode / omp toggles forever.
     if !matches!(
         source,
         SOURCE_CODEX_USER
@@ -756,7 +756,7 @@ fn reread_entry(
     {
         read_codex_toml(config_path, source)?
     } else if matches!(source, SOURCE_CLAUDE_USER | SOURCE_CLAUDE_LOCAL) {
-        // `.claude.json`：写入的是项目停用列表，回读 user + local 两个作用域。
+        // `.claude.json`: writes the project disabled list, reads back both user + local scopes.
         read_claude_json(
             config_path,
             workspace.and_then(|path| path.to_str()),
@@ -798,7 +798,7 @@ fn reread_entry(
         .ok_or_else(|| McpError::not_found(format!("MCP server \"{name}\" not found after write")))
 }
 
-/// 读取 Claude 项目设置里的三个审批字段，返回 `[enabled, disabled, enableAll]`。
+/// Read the three approval fields from Claude project settings, returning `[enabled, disabled, enableAll]`.
 fn read_approval_lists(path: &Path) -> Result<Vec<Value>, McpError> {
     if !path.is_file() {
         return Ok(vec![Value::Null, Value::Null, Value::Bool(false)]);
@@ -822,8 +822,8 @@ pub(super) fn validate_claude_project_approvals(workspace: &Path) -> Result<(), 
     read_approval_lists(&claude_project_settings_path(workspace)).map(|_| ())
 }
 
-/// Codex：`[mcp_servers.<name>] enabled = <bool>`。表不存在 / 服务不存在
-/// 都按 not_found 返回，绝不新建服务或整表。
+/// Codex: `[mcp_servers.<name>] enabled = <bool>`. Missing table / missing server
+/// both return not_found; never creates a server or a table.
 fn set_codex_enabled_in(
     path: &Path,
     name: &str,
@@ -862,10 +862,10 @@ fn set_codex_enabled_in(
     write(path, &document.to_string()).map_err(McpError::internal)
 }
 
-/// Claude 用户 / local 作用域的启停：写 `~/.claude.json` 里该项目的
-/// `disabledMcpServers` 列表（与 Claude Code TUI 的「停用（本项目）」同一把开关；
-/// 已用 `claude mcp list` 对拍：列表里显示 µDisable）。服务定义本身不动；
-/// 项目记录不存在时不新建（用户可能从未在该目录启动过 CLI）。
+/// Claude user / local scope toggle: write this project's `disabledMcpServers` list in `~/.claude.json`
+/// (the same switch as Claude Code TUI's "Disable (this project)";
+/// cross-checked with `claude mcp list`: the list shows µDisable). The server definition itself is untouched;
+/// a missing project record is not created (the user may never have started the CLI in that directory).
 fn set_claude_disabled_in(
     path: &Path,
     workspace: &str,
@@ -938,11 +938,11 @@ fn set_claude_disabled_in(
     crate::settings::atomic_write(path, &text).map_err(McpError::internal)
 }
 
-/// 找出 `projects` 里对应 `workspace` 的那个键（返回文件里的原样键，写回时不改名）。
-/// 两边写法不同：Claude Code 在 Windows 上存 `S:/a/b`，本应用传来的工作区经
-/// `ensure_allowed` 规范化后是 `\\?\S:\a\b`。比较前统一去掉 `\\?\` 前缀、分隔符
-/// 换成 `/`、去尾部分隔符，Windows 上再忽略大小写；仍对不上时用 canonicalize
-/// 兜底（符号链接）。
+/// Find the key in `projects` matching `workspace` (returns the key as written in the file, not renamed on write-back).
+/// The two sides spell it differently: Claude Code on Windows stores `S:/a/b`, while the workspace passed by this app after
+/// `ensure_allowed` normalization is `\\?\S:\a\b`. Before comparing, strip the `\\?\` prefix, turn separators
+/// into `/`, drop trailing separators, and ignore case on Windows; if still no match, fall back to canonicalize
+/// (symlinks).
 pub(super) fn workspace_key(projects: &Map<String, Value>, workspace: &str) -> Option<String> {
     if projects.contains_key(workspace) {
         return Some(workspace.to_string());
@@ -957,7 +957,7 @@ pub(super) fn workspace_key(projects: &Map<String, Value>, workspace: &str) -> O
     })
 }
 
-/// 只用于比较的路径形式：不落盘、不回写。
+/// Path form used only for comparison: never written to disk or back.
 fn comparable_path(path: &str) -> String {
     let normalized = claude_workspace_path(path);
     let trimmed = normalized.trim_end_matches('/');
@@ -973,9 +973,9 @@ pub(super) fn claude_workspace_path(path: &str) -> String {
     path.replace('\\', "/")
 }
 
-/// Claude 项目级：服务定义留在 `.mcp.json`，启停写入
-/// `.claude/settings.local.json` 的 enabled/disabled 列表（个人文件，
-/// 不改团队共享的 `settings.json`）。
+/// Claude project level: the server definition stays in `.mcp.json`; toggles are written to
+/// the enabled/disabled lists in `.claude/settings.local.json` (a personal file;
+/// the team-shared `settings.json` is not changed).
 fn set_claude_project_enabled(
     config_path: &Path,
     settings_path: &Path,
@@ -1085,12 +1085,12 @@ mod tests {
             redact_url("https://example.com/mcp?token=abc"),
             "https://example.com/mcp?token=***"
         );
-        // 无查询串 → 原样。
+        // No query string → unchanged.
         assert_eq!(
             redact_url("https://example.com/mcp"),
             "https://example.com/mcp"
         );
-        // 非 URL：保守抹掉查询串。
+        // Not a URL: conservatively wipe the query string.
         assert_eq!(redact_url("not a url?token=abc"), "not a url?***");
     }
 
@@ -1150,7 +1150,7 @@ mod tests {
         std::fs::write(&path, "[mcp_servers.alpha]\ncommand = \"npx\"\n").unwrap();
         let error = set_codex_enabled_in(&path, "alpha", false, "stale-hash", false).unwrap_err();
         assert_eq!(error.code, "conflict");
-        // 文件未被改写。
+        // File not rewritten.
         assert!(std::fs::read_to_string(&path).unwrap().contains("command"));
     }
 
@@ -1183,16 +1183,16 @@ mod tests {
         assert_eq!(error.code, "format");
     }
 
-    /// 路径插进 JSON 文本前按 JSON 字符串转义：Windows 路径带 `\`，直接
-    /// 拼接会写出非法 JSON（invalid escape）。
+    /// Escape the path as a JSON string before inserting it into JSON text: Windows paths contain `\`, and plain
+    /// concatenation would produce invalid JSON (invalid escape).
     fn json_key(value: &str) -> String {
         serde_json::to_string(value).expect("json string")
     }
 
     #[test]
     fn claude_project_toggle_writes_personal_settings_only() {
-        // read_claude_project 会经 claude_user_config_path() 读进程级 env；和
-        // 其它 HOME / CLAUDE_CONFIG_DIR 测试共用一把锁，避免读到切换中的值。
+        // read_claude_project reads process-level env via claude_user_config_path(); share one lock with
+        // the other HOME / CLAUDE_CONFIG_DIR tests so it never reads a value mid-switch.
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         let dir = TempDir::new("claude-project-toggle");
         let mcp = dir.path().join(".mcp.json");
@@ -1221,7 +1221,7 @@ mod tests {
         assert!(beta.enabled);
         assert_eq!(beta.url.as_deref(), Some("https://x/mcp?key=***"));
 
-        // 再次启用：disabled 列表清空，enabled 列表补上。
+        // Re-enable: the disabled list is cleared, the enabled list gets the name.
         let version = file_hash(&std::fs::read(&mcp).unwrap());
         set_claude_project_enabled(&mcp, &settings, "alpha", true, &version).unwrap();
         let written: Value =
@@ -1270,7 +1270,7 @@ mod tests {
             .iter()
             .find(|entry| entry.source == SOURCE_CLAUDE_USER)
             .unwrap();
-        // 用户级服务被项目停用列表关掉，且现在可以就地启停。
+        // A user-level server turned off by the project disabled list, and it can now be toggled in place.
         assert!(!user.enabled);
         assert!(user.writable);
         let local = entries
@@ -1281,7 +1281,7 @@ mod tests {
         assert!(local.writable);
         assert!(local.enabled);
 
-        // 无工作区：读得到但写不了（停用列表按项目存）。
+        // No workspace: readable but not writable (the disabled list is per project).
         let without = read_claude_json(&path, None).unwrap();
         assert!(!without[0].writable);
         assert_eq!(
@@ -1292,8 +1292,8 @@ mod tests {
 
     #[test]
     fn claude_user_toggle_writes_the_project_disable_list() {
-        // `write_enabled` 走 claude_user_config_path()：把 CLAUDE_CONFIG_DIR 指到
-        // 临时目录，既不碰真实 ~/.claude.json，也覆盖派发 + 写入 + 回读整条链。
+        // `write_enabled` goes through claude_user_config_path(): point CLAUDE_CONFIG_DIR at a
+        // temp dir, so the real ~/.claude.json is never touched and the whole dispatch + write + read-back chain is covered.
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         let dir = TempDir::new("claude-toggle");
         let path = dir.path().join(".claude.json");
@@ -1307,7 +1307,7 @@ mod tests {
         std::fs::write(&path, &original).unwrap();
         std::env::set_var("CLAUDE_CONFIG_DIR", dir.path());
 
-        // 形如 Claude Code TUI 的「停用（本项目）」：写项目键里的 disabledMcpServers。
+        // Like Claude Code TUI's "Disable (this project)": write disabledMcpServers under the project key.
         let entry = write_enabled(
             "claude_user:alpha",
             false,
@@ -1321,11 +1321,11 @@ mod tests {
             written["projects"][&workspace_key]["disabledMcpServers"],
             serde_json::json!(["alpha"])
         );
-        // 服务定义本身不动：不往条目里塞 enabled 字段。
+        // The server definition itself is untouched: no enabled field is stuffed into the entry.
         assert!(written["mcpServers"]["alpha"]["command"] == "npx");
         assert!(written["mcpServers"]["alpha"].get("enabled").is_none());
 
-        // 重新启用：名字从列表里消失（空列表整键删除）。
+        // Re-enable: the name disappears from the list (an empty list removes the whole key).
         let entry = write_enabled(
             "claude_user:alpha",
             true,
@@ -1347,9 +1347,9 @@ mod tests {
 
     #[test]
     fn claude_project_keys_match_across_windows_path_spellings() {
-        // Claude Code 在 Windows 上存 `S:/a/b`；本应用的工作区经 ensure_allowed
-        // 后是 `\\?\S:\a\b`。两者必须指向同一个项目键，否则启停永远报「没有这个
-        // 项目的记录」。返回的是文件里的原样键，写回时不改名。
+        // Claude Code on Windows stores `S:/a/b`; this app's workspace after ensure_allowed
+        // is `\\?\S:\a\b`. Both must resolve to the same project key, otherwise toggling always fails with "no record
+        // for this project". The key is returned as written in the file, not renamed on write-back.
         let projects: Map<String, Value> = serde_json::from_str(
             r#"{ "S:/AIWorker/Proj": {}, "/home/u/ws": {} }"#,
         )
@@ -1366,7 +1366,7 @@ mod tests {
         assert!(workspace_key(&projects, r"S:\AIWorker\Other").is_none());
         assert!(project_entry(&projects, r"\\?\S:\AIWorker\Proj").is_some());
         if cfg!(windows) {
-            // Windows 路径不分大小写。
+            // Windows paths are case-insensitive.
             assert_eq!(
                 workspace_key(&projects, r"\\?\s:\aiworker\proj").as_deref(),
                 Some("S:/AIWorker/Proj")
@@ -1390,10 +1390,10 @@ mod tests {
         .unwrap();
         std::env::set_var("CLAUDE_CONFIG_DIR", dir.path());
 
-        // 没有工作区：停用列表按项目存，没有写入位置。
+        // No workspace: the disabled list is per project, so there is nowhere to write.
         let error = write_enabled("claude_user:alpha", false, "", None).unwrap_err();
         assert_eq!(error.code, "invalid_input");
-        // 项目记录不存在：不新建，也不写。
+        // Project record missing: neither created nor written.
         let error =
             write_enabled("claude_user:alpha", false, "", Some(&workspace_key)).unwrap_err();
         assert_eq!(error.code, "not_found");
@@ -1405,7 +1405,7 @@ mod tests {
             ),
         )
         .unwrap();
-        // 服务不存在：拒绝。
+        // Server missing: rejected.
         let error = write_enabled(
             "claude_user:ghost",
             false,
@@ -1414,7 +1414,7 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.code, "not_found");
-        // 版本冲突：拒绝覆盖外部改动，文件保持原样。
+        // Version conflict: refuse to overwrite the external change; the file stays as it was.
         let error =
             write_enabled("claude_user:alpha", false, "stale", Some(&workspace_key)).unwrap_err();
         assert_eq!(error.code, "conflict");
@@ -1435,8 +1435,8 @@ mod tests {
 
     #[test]
     fn new_engine_toggle_through_the_command_path_does_not_deadlock() {
-        // mcp_set_enabled → config::write_enabled → sources::write_enabled：外层
-        // 若先拿 WRITE_LOCK，内层再拿就死锁。放到线程里限时，卡住时测试报错而不是挂起。
+        // mcp_set_enabled → config::write_enabled → sources::write_enabled: if the outer layer
+        // took WRITE_LOCK first, the inner one would deadlock. Run it in a thread with a time limit so a hang fails the test instead of stalling.
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         let dir = TempDir::new("omp-toggle-command-path");
         let path = dir.path().join("mcp.json");

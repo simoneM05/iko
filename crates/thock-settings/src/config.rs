@@ -106,7 +106,7 @@ fn write_config(config: &CliConfig) -> Result<(), String> {
     crate::settings::atomic_write(&path, &content)
 }
 
-/// Launch gate: the 停用 pseudo-provider refuses sends. Channel env is
+/// Launch gate: the Disabled pseudo-provider refuses sends. Channel env is
 /// resolved at spawn (`resolve_provider_env`) and injected onto the child.
 pub fn ensure_engine_enabled(engine: &str) -> Result<(), String> {
     let config = read_config()?;
@@ -272,7 +272,7 @@ fn delete_provider_inner(store: &ConfigStore, engine: String, id: String) -> Res
     mutate_section(&store, &engine, |section| {
         section.providers.remove(&id);
         if section.current.as_deref() == Some(id.as_str()) {
-            // Fall back to 官方配置: spawn injects nothing for official.
+            // Fall back to the official config: spawn injects nothing for official.
             section.current = None;
         }
         Ok(())
@@ -281,7 +281,7 @@ fn delete_provider_inner(store: &ConfigStore, engine: String, id: String) -> Res
 
 /// Enable-switch semantics: disabling remembers the current provider in
 /// `disabled_from` and parks `current` on `__disabled__`; enabling restores
-/// it (falling back to 官方配置 when nothing was remembered or the remembered
+/// it (falling back to the official config when nothing was remembered or the remembered
 /// provider was deleted in between).
 #[tauri::command]
 pub fn set_engine_enabled(

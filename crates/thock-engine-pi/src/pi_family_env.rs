@@ -1,10 +1,10 @@
-//! 为 GUI 拉起的 PI/OMP 补充登录 shell 中的密钥，只读取当前引擎的配置。
+//! Supplies secrets from the login shell to GUI-launched PI/OMP, reading only the current engine's config.
 //!
-//! PI 使用 `$NAME` / `${NAME}` 模板（`$$` 转义）；OMP 的 providers.*.apiKey
-//! 使用裸变量名，`!` 命令和字面量由 OMP 自己处理。配置和用户 rc 文件均不改写。
-//! 状态：收集引用 → 跳过进程或命令已有项 → 复用未过期正值 → 按名字探测缺项。
-//! 未找到、失败和超时不缓存；正值最多缓存 5 秒，换密钥无需重启应用。
-//! 只注入本次子进程，不记录值。WSL 由调用方跳过，本机环境不跨 ssh。
+//! PI uses `$NAME` / `${NAME}` templates (`$$` escapes); OMP's providers.*.apiKey
+//! uses bare variable names, and OMP itself handles `!` commands and literals. Neither config nor user rc files are rewritten.
+//! Flow: collect references -> skip those already set in the process or by a command -> reuse unexpired positive values -> probe missing ones by name.
+//! Not-found, failures and timeouts are not cached; positive values are cached for at most 5 seconds, so changing a key needs no app restart.
+//! Injected only into this child process, values are never logged. Callers skip WSL; the local environment does not cross ssh.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -40,8 +40,8 @@ impl SessionCache {
     }
 
     fn store(&mut self, fingerprint: &str, values: &BTreeMap<String, String>) {
-        // 不记录“问过但没找到”：用户补上 export 后，下次发送必须重新探测。
-        // 每个正值单独计时，新增变量不能延长旧密钥的寿命。
+        // Do not record "asked but not found": after the user adds an export, the next send must probe again.
+        // Each positive value is timed separately; a newly added variable must not extend an old key's lifetime.
         if self.fingerprint != fingerprint {
             self.fingerprint = fingerprint.to_string();
             self.values.clear();
@@ -84,8 +84,8 @@ async fn inject_from_probe_cached(
         return;
     }
     let fingerprint = texts_fingerprint(&[engine, text, &probe.program.to_string_lossy()]);
-    // 在 await 前取得本次快照；其他并发发送即使切换配置，也不能抹掉本次结果。
-    // 锁不跨 await 持有；缓存不可用时仍可直接探测并注入。
+    // Take this call's snapshot before the await; even if another concurrent send switches config, it must not wipe out this result.
+    // The lock is not held across await; if the cache is unavailable we can still probe and inject directly.
     let mut values = cache
         .lock()
         .ok()
@@ -135,7 +135,7 @@ fn collect_refs(engine: &str, text: &str) -> BTreeSet<String> {
 }
 
 fn collect_pi_value_refs(value: &serde_json::Value, refs: &mut BTreeSet<String>) {
-    // 先解析配置再扫描字符串，避免注释、JSON 转义或相邻字段干扰模板边界。
+    // Parse the config first and then scan strings, so comments, JSON escapes or adjacent fields cannot disturb template boundaries.
     match value {
         serde_json::Value::String(text) => refs.extend(collect_env_refs(text)),
         serde_json::Value::Array(items) => {
@@ -163,7 +163,7 @@ fn collect_omp_env_refs(text: &str) -> BTreeSet<String> {
         .flat_map(|providers| providers.values())
         .filter_map(|provider| provider.get("apiKey"))
         .filter_map(serde_json::Value::as_str)
-        // OMP 把整个字符串当变量名；不 trim、不展开 $，也不执行 ! 命令。
+        // OMP treats the whole string as a variable name; no trim, no $ expansion, and no execution of ! commands.
         .filter(|key| is_valid_env_name(key))
         .map(ToOwned::to_owned)
         .collect()
@@ -171,7 +171,7 @@ fn collect_omp_env_refs(text: &str) -> BTreeSet<String> {
 
 fn collect_env_refs(text: &str) -> BTreeSet<String> {
     if text.starts_with('!') {
-        return BTreeSet::new(); // 命令由 PI 自己执行，不把其中的 shell 表达式当模板。
+        return BTreeSet::new(); // PI runs the command itself; shell expressions inside it are not treated as templates.
     }
     let chars: Vec<char> = text.chars().collect();
     let mut refs = BTreeSet::new();
@@ -183,7 +183,7 @@ fn collect_env_refs(text: &str) -> BTreeSet<String> {
         }
         index += 1;
         if matches!(chars.get(index), Some('$' | '!')) {
-            index += 1; // PI 的 $$ / $! 分别转义为字面量 $ / !。
+            index += 1; // PI's $$ / $! escape to the literals $ / ! respectively.
             continue;
         }
         if chars.get(index) == Some(&'{') {
@@ -193,10 +193,10 @@ fn collect_env_refs(text: &str) -> BTreeSet<String> {
                 if is_valid_env_name(&name) {
                     refs.insert(name);
                 }
-                // 有闭合括号时，PI 将整个无效模板视为字面量，不能探测其嵌套 $。
+                // With a closing brace, PI treats the whole invalid template as a literal, so its nested $ must not be probed.
                 index = end + 1;
             }
-            // 未闭合时仅消费 $；继续扫描，不能吞掉后面的合法引用。
+            // When unclosed, only the $ is consumed; keep scanning so later valid references are not swallowed.
             continue;
         }
         let start = index;
@@ -207,7 +207,7 @@ fn collect_env_refs(text: &str) -> BTreeSet<String> {
         if is_valid_env_name(&name) {
             refs.insert(name);
         }
-        // 非括号写法只消费合法名字，因此 $KEY-suffix 仍会收集 KEY。
+        // The unbraced form only consumes a valid name, so $KEY-suffix still collects KEY.
     }
     refs
 }
@@ -222,7 +222,7 @@ fn config_source(engine: &str) -> Option<PathBuf> {
 }
 
 fn texts_fingerprint(texts: &[&str]) -> String {
-    // FNV-1a：引擎、配置内容和 shell 路径共同隔离缓存，不存明文配置。
+    // FNV-1a: engine, config content and shell path together partition the cache; no plaintext config is stored.
     let mut hash: u64 = 0xcbf29ce484222325;
     for text in texts {
         for byte in text.as_bytes() {
@@ -381,7 +381,7 @@ mod tests {
         )
         .await;
         assert_eq!(command_env(&first, key).as_deref(), Some("old-key"));
-        // 只推进缓存时间，不 sleep、不改全局进程环境，确保并行测试相互独立。
+        // Only advance the cache clock: no sleep and no change to the global process env, so parallel tests stay independent.
         cache.lock().unwrap().values.get_mut(key).unwrap().0 = Instant::now() - CACHE_TTL;
         let mut second = Command::new("pi");
         inject_from_probe_cached(

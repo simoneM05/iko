@@ -746,7 +746,7 @@ mod tests {
 
     #[test]
     fn disk_entries_stay_within_the_menu_cap_when_cli_advertises_many() {
-        // 前端 `/` 菜单默认只渲染前 50 条（SLASH_MENU_LIMIT）
+        // The frontend `/` menu renders only the first 50 entries by default (SLASH_MENU_LIMIT)
         let advertised: Vec<String> = (0..60).map(|i| format!("builtin-{i:02}")).collect();
         let merged = merge_catalog(
             vec![vec![mk_entry("commit", SlashEntryKind::Command)]],
@@ -754,8 +754,8 @@ mod tests {
             advertised,
         );
         let first_50: Vec<&str> = merged.iter().take(50).map(|e| e.name.as_str()).collect();
-        assert!(first_50.contains(&"commit"), "用户命令被挤出前 50 条");
-        assert!(first_50.contains(&"code-review"), "用户技能被挤出前 50 条");
+        assert!(first_50.contains(&"commit"), "user command pushed out of the first 50 entries");
+        assert!(first_50.contains(&"code-review"), "user skill pushed out of the first 50 entries");
     }
 
     #[test]

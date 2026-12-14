@@ -58,14 +58,14 @@ impl Engine for QoderEngine {
         &["bypass"]
     }
 
-    /// Qoder 的人工计划审批(ACP session/set_mode plan + ExitPlanMode 的
-    /// request_permission)仅有文档与二进制字符串级证据:国际版 CLI 未
-    /// 安装(PATH/npm 均无,按约束不安装),CN 证据来自 QoderWork CN.app
-    /// 捆绑的 qoderclicn 1.0.41 与官方文档互证,ACP 报文细节未实机抓取,
-    /// 且该捆绑 CLI 的 --help 未列出 --acp/plan 入口(可能门控)。当前
-    /// 驱动固定 bypassPermissions——显式 plan 请求必须受控拒绝,而不是
-    /// 静默以 bypass 执行(P0 取证 Qoder 节;接入前置条件:可登录实机 +
-    /// 确认新旧 CLI 入口)。两发行版各自验证前都是 Unavailable。
+    /// Qoder's manual plan approval (ACP session/set_mode plan + ExitPlanMode's
+    /// request_permission) has only docs and binary-strings evidence: the international CLI is not
+    /// installed (neither PATH nor npm, and per constraints not installed), CN evidence comes from the qoderclicn 1.0.41
+    /// bundled in QoderWork CN.app cross-checked with the official docs, ACP traffic details were not captured live,
+    /// and that bundled CLI's --help lists no --acp/plan entry (possibly gated). Currently
+    /// the driver pins bypassPermissions: an explicit plan request must be rejected in a controlled way, not
+    /// silently run as bypass (P0 evidence, Qoder section; prerequisites to wire it: a live machine that can log in +
+    /// confirming the old and new CLI entry points). Both distributions stay Unavailable until each is verified.
     fn plan_approval(&self) -> super::plan_review::PlanApproval {
         super::plan_review::PlanApproval::Unavailable {
             reason: match self.distribution {

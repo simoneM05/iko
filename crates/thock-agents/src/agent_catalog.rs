@@ -1,4 +1,4 @@
-//! Built-in agent catalog (内置智能体目录): the bundled, read-only
+//! Built-in agent catalog: the bundled, read-only
 //! agency-agents pack (248 agents / 17 divisions, MIT) that backs the
 //! settings-page catalog tab and the composer `#` picker alongside the
 //! user-defined agents in agents.rs.

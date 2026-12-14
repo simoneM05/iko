@@ -132,8 +132,8 @@ fn entry_target<'a>(
     Ok((resolve_target(source, workspace)?, name))
 }
 
-// 增删改的错误信息都是原因码（`reason` 或 `reason:细节`），前端按
-// `mcp.crudError.<reason>` 本地化。
+// Create/update/delete errors are all reason codes (`reason` or `reason:detail`); the frontend
+// localizes them via `mcp.crudError.<reason>`.
 fn missing_entry() -> McpError {
     McpError::not_found("not_found")
 }
@@ -150,9 +150,9 @@ fn changed_config() -> McpError {
     McpError::conflict("config_changed")
 }
 
-/// `expected` 可以是整个文件的版本，也可以是这一条的 `entry_version`：文件别处
-/// 被改（Claude Code 运行中会频繁改写 `~/.claude.json`）但这一条没变时照常继续，
-/// 写入时仍基于最新的文件内容。
+/// `expected` can be the whole file's version or this entry's `entry_version`: if the file changed
+/// elsewhere (Claude Code rewrites `~/.claude.json` often while running) but this entry did not, we proceed;
+/// the write is still based on the latest file content.
 fn check_version(target: &Target<'_>, raw: &str, name: &str, expected: &str) -> Result<(), McpError> {
     if expected.is_empty() {
         return Err(McpError::conflict("version_missing"));

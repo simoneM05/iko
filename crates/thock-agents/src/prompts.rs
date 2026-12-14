@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Custom prompts (提示词) for the composer `!` picker (ported from
+/// Custom prompts for the composer `!` picker (ported from
 /// desktop-cc-gui's prompts.rs, re-rooted: workspace scope now lives at
 /// `<workspace>/.thock/prompts/*.md` and global scope at
 /// `~/.thock/prompts/*.md`, next to the rest of this app's state).

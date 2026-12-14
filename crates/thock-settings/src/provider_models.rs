@@ -1,4 +1,4 @@
-//! 拉取模型: probe a channel's `/v1/models`-style endpoint for the model
+//! Fetch models: probe a channel's `/v1/models`-style endpoint for the model
 //! list shown in the provider dialog's datalists.
 //!
 //! Ported from the reference desktop-cc-gui's `vendor_fetch_claude_models`,

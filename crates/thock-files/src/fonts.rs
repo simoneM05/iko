@@ -1,4 +1,4 @@
-//! Uploaded font files for the 设置 → 外观 font rows (界面字体 / 代码字体).
+//! Uploaded font files for the Settings → Appearance font rows (UI font / code font).
 //!
 //! The webview cannot read the file picked through the native dialog, so the
 //! frontend asks this command for the bytes and registers them with the

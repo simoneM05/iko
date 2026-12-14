@@ -1,17 +1,17 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 目标引擎首期仅 Claude Code / Codex；引擎目录解析走 `engine::engine_home`
-//!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
-//!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
-//!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Target engines in the first phase are only Claude Code / Codex; engine directories resolve via `engine::engine_home`
+//!    and `engine::codex_home`, honouring `CLAUDE_CONFIG_DIR` / `CODEX_HOME` and the settings page's
+//!    Codex directory override. Targets that only appear in CLI directories and are not managed by this app are read-only sources
+//!    (Codex `.system`, plugin caches, bundled built-in skills).
+//! 3. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -24,9 +24,9 @@ use super::http::*;
 use super::registry::*;
 use super::scan::*;
 use super::target_sync::*;
-// ===== mutations：install / uninstall / restore / set_targets / import_local / delete_local =====
+// ===== mutations: install / uninstall / restore / set_targets / import_local / delete_local =====
 
-/// upstream installSkill：GitHub tree → tmp 下载 → rename 进 SSOT → registry → sync targets。
+/// upstream installSkill: GitHub tree -> download into tmp -> rename into SSOT -> registry -> sync targets.
 pub(super) async fn install_skill(
     skill_input: &Value,
     target_ids: &[String],
@@ -52,7 +52,7 @@ pub(super) async fn install_skill(
         ));
     }
     let source_dir = sanitize_relative_path(&directory_input);
-    // GitHub 来源的 skill 即使 sourceDirectory 嵌套也沿用扁平 installName。
+    // Skills from GitHub keep the flat installName even when sourceDirectory is nested.
     let install_name = source_dir.as_deref().and_then(install_name_from_directory);
     let (source_dir, install_name) = match (source_dir, install_name) {
         (Some(dir), Some(name)) => (dir, name),
@@ -94,10 +94,10 @@ pub(super) async fn install_skill(
 
     let client = http_client()?;
     let (branch, tree) = get_repo_tree(&client, &repo_owner, &repo_name, &repo_branch).await?;
-    // skills.sh 的 id 未必等于仓库里的目录名（`vercel-react-best-practices`
-    // 在 vercel-labs/agent-skills 里是 `skills/react-best-practices`）：给定
-    // 目录没有 SKILL.md 时按同一套对齐规则再解析一次，别让安装死在一个
-    // 目录名上（详情面板的远端 SKILL.md 读的是同一份树）。
+    // A skills.sh id is not necessarily the directory name in the repo (`vercel-react-best-practices`
+    // is `skills/react-best-practices` in vercel-labs/agent-skills): when the given
+    // directory has no SKILL.md, resolve again with the same matching rules, so the install does not die on a
+    // directory name (the detail panel's remote SKILL.md reads the same tree).
     let Some(source_dir) = resolve_existing_skill_dir(&tree, &source_dir) else {
         return Err(SkillError::coded(
             "invalid_input",
@@ -107,8 +107,8 @@ pub(super) async fn install_skill(
     let files = skill_dir_files(&tree, &source_dir);
 
     let dest = managed_skill_path(&install_name)?;
-    // 本地修改保护：托管副本的磁盘哈希与注册表记录不一致时拒绝覆盖，
-    // 只有调用方显式带 force（用户在冲突提示里确认更新）才继续。
+    // Local modification guard: refuse to overwrite when the managed copy's on-disk hash differs from the registry record;
+    // continue only when the caller explicitly passes force (the user confirmed the update in the conflict prompt).
     if dest.exists() && !force {
         let recorded = registry
             .skills
@@ -130,7 +130,7 @@ pub(super) async fn install_skill(
     let temp = tmp_dir().join(format!("{install_name}-{}", now_ms()));
     remove_path(&temp);
     ensure_dir(&temp)?;
-    // 逐文件串行下载；任何失败清理 tmp 后上抛。
+    // Download files one at a time; on any failure clean up tmp and propagate.
     let download = async {
         for entry in &files {
             let path = entry.get("path").and_then(Value::as_str).unwrap_or("");
@@ -168,7 +168,7 @@ pub(super) async fn install_skill(
         return Err(error);
     }
 
-    // 从落盘 SKILL.md（优先大写，其次 skill.md）重读 name/description。
+    // Re-read name/description from the SKILL.md on disk (uppercase first, then skill.md).
     let marker = find_skill_marker(&dest);
     let skill_md = marker.and_then(|m| read_text(&m)).unwrap_or_default();
     let fallback_name = if skill_name_input.is_empty() {
@@ -193,7 +193,7 @@ pub(super) async fn install_skill(
     installed.insert("description".to_string(), json!(description));
     installed.insert("directory".to_string(), json!(install_name));
     installed.insert("sourceDirectory".to_string(), json!(source_dir));
-    // readmeUrl 恒用大写 SKILL.md（与 upstream 一致）。
+    // readmeUrl always uses uppercase SKILL.md (same as upstream).
     installed.insert(
         "readmeUrl".to_string(),
         json!(github_doc_url(
@@ -226,8 +226,8 @@ pub(super) async fn install_skill(
     Ok(json!({"ok": true, "skill": Value::Object(skill), "targetResults": target_results}))
 }
 
-/// upstream uninstallSkill：全部 target 摘除后 SSOT 移入 .trash（5 分钟可 restore），
-/// rename 失败或 SSOT 缺失则彻底删除。
+/// upstream uninstallSkill: after detaching from every target, move the SSOT into .trash (restorable for 5 minutes);
+/// if the rename fails or the SSOT is missing, delete it outright.
 pub(super) fn uninstall_skill(id: &str) -> SkillResult<Value> {
     let mut registry = read_registry();
     let Some(position) = find_skill_position(&registry.skills, id) else {
@@ -270,7 +270,7 @@ pub(super) fn uninstall_skill(id: &str) -> SkillResult<Value> {
                 "targetResults": target_results,
             }));
         }
-        // rename 失败：回退彻底删除。
+        // rename failed: fall back to deleting outright.
         remove_path(&ssot_path);
         if let Some(parent) = ssot_path.parent() {
             remove_empty_ancestors(parent, &ssot_dir());
@@ -283,7 +283,7 @@ pub(super) fn uninstall_skill(id: &str) -> SkillResult<Value> {
     Ok(json!({"ok": true, "trashed": false, "targetResults": target_results}))
 }
 
-/// upstream restoreSkill：trash 窗口内 rename 回 SSOT 并按 previousTargets 重新 symlink。
+/// upstream restoreSkill: within the trash window, rename back into the SSOT and re-symlink per previousTargets.
 pub(super) fn restore_skill(id: &str) -> SkillResult<Value> {
     let mut registry = read_registry();
     let Some(index) = find_skill_position(&registry.skills, id) else {
@@ -330,7 +330,7 @@ pub(super) fn restore_skill(id: &str) -> SkillResult<Value> {
     Ok(json!({"ok": true, "skill": Value::Object(restored), "targetResults": target_results}))
 }
 
-/// upstream setSkillTargets：对新开 target sync、对关闭 target remove。
+/// upstream setSkillTargets: sync newly enabled targets, remove disabled targets.
 pub(super) fn set_skill_targets(id: &str, target_ids: &[String]) -> SkillResult<Value> {
     let mut registry = read_registry();
     let Some(index) = find_skill_position(&registry.skills, id) else {
@@ -361,7 +361,7 @@ pub(super) fn set_skill_targets(id: &str, target_ids: &[String]) -> SkillResult<
     Ok(json!({"ok": true, "skill": Value::Object(updated), "targetResults": target_results}))
 }
 
-/// upstream findLocalSkillSource：在某 target 下找到含 marker 的源目录。
+/// upstream findLocalSkillSource: find the source directory containing a marker under a given target.
 pub(super) fn find_local_skill_source(directory: &str) -> Option<(PathBuf, String)> {
     let source_dir = sanitize_local_skill_path(directory)?;
     for target in TARGETS.iter() {
@@ -377,9 +377,9 @@ pub(super) fn find_local_skill_source(directory: &str) -> Option<(PathBuf, Strin
     None
 }
 
-/// upstream importLocalSkill：把本地 skill 复制（非 symlink）进 SSOT 并登记 `local:<dir>`。
-/// 只读来源（内置 / 系统 / 插件）拒绝导入：复制一份到 SSOT 会按同名覆盖
-/// 引擎目录里的原物，等于绕过只读保护。
+/// upstream importLocalSkill: copy (not symlink) a local skill into the SSOT and register it as `local:<dir>`.
+/// Read-only sources (built-in / system / plugin) refuse import: copying one into the SSOT would overwrite the
+/// original with the same name in the engine directory, bypassing the read-only protection.
 pub(super) fn import_local_skill(directory: &str, target_ids: &[String]) -> SkillResult<Value> {
     let Some(source_dir) = sanitize_local_skill_path(directory) else {
         return Err(SkillError::other("Invalid skill directory"));
@@ -432,7 +432,7 @@ pub(super) fn import_local_skill(directory: &str, target_ids: &[String]) -> Skil
     let Some((source_path, _target_id)) = find_local_skill_source(&source_dir) else {
         return Err(SkillError::coded("not_found", "Local skill not found"));
     };
-    // 记下来源目录：它属于用户，同步/移除/卸载都不得覆盖或删除它。
+    // Record the source directory: it belongs to the user; sync/remove/uninstall must never overwrite or delete it.
     let preserved_source = source_path.to_string_lossy().into_owned();
     let dest = managed_skill_path(&source_dir)?;
     copy_dir(&source_path, &dest)?;
@@ -487,9 +487,9 @@ pub(super) fn import_local_skill(directory: &str, target_ids: &[String]) -> Skil
     Ok(json!({"ok": true, "skill": Value::Object(skill), "targetResults": target_results}))
 }
 
-/// upstream deleteLocalSkill：从指定（缺省全部）target 删除本地 skill。
-/// 只读来源与受管条目在这里被拒绝：前者是应用/引擎自己的文件，后者必须
-/// 走 uninstall 才能保持注册表与磁盘一致。
+/// upstream deleteLocalSkill: delete a local skill from the given targets (all by default).
+/// Read-only sources and managed entries are refused here: the former are the app's/engine's own files, the latter must
+/// go through uninstall to keep the registry and disk consistent.
 pub(super) fn delete_local_skill(directory: &str, target_ids: &[String]) -> SkillResult<Value> {
     let Some(install_name) = sanitize_local_skill_path(directory) else {
         return Err(SkillError::other("Invalid skill directory"));

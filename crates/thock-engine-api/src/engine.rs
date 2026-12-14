@@ -68,7 +68,7 @@ pub trait Engine: Send + Sync {
     fn supports_memory(&self) -> bool {
         false
     }
-    /// Mount the user's「按需启动」MCP entries for this launch: re-point each
+    /// Mount the user's "start on demand" MCP entries for this launch: re-point each
     /// winning definition at `--mcp-lazy` through the engine's own per-launch
     /// channel (the host picks them in mcp/launch.rs). Default: no channel, nothing to do.
     fn mount_on_demand(
@@ -110,11 +110,12 @@ pub trait Engine: Send + Sync {
             .and_then(|mode| supported.iter().copied().find(|m| *m == mode))
             .unwrap_or(supported[0])
     }
-    /// 计划预览与人工审批能力(plan_review.rs)。默认 Legacy:引擎
-    /// 自身的原生计划入口保持既有行为。返回 Unavailable 时,显式 plan 请求
-    /// 必须在发送前受控拒绝——计划审批是用户决策,auto/bypass、静默回退
-    /// 和自动批准参数都不能代替(OMP/Codex/DSH/Grok/Qoder 在各自适配器
-    /// 接通前都是 Unavailable;PRD §1 原则 1/4)。
+    /// Plan preview and human approval capability (plan_review.rs). Default Legacy:
+    /// the engine's own native plan entry point keeps its existing behaviour. When it
+    /// returns Unavailable, an explicit plan request must be refused in a controlled
+    /// way before sending - plan approval is a user decision, and auto/bypass, silent
+    /// fallback or auto-approve flags cannot replace it (OMP/Codex/DSH/Grok/Qoder are
+    /// Unavailable until their adapters are wired; PRD §1 principles 1/4).
     fn plan_approval(&self) -> PlanApproval {
         PlanApproval::Legacy
     }

@@ -90,9 +90,11 @@ pub struct ChildEntry {
     /// Pending question requests (request_id -> full tool input) awaiting the
     /// user's answer; shared by both registry keys of the run.
     pub questions: Arc<Mutex<HashMap<String, Value>>>,
-    /// 停住的计划审批原生回复上下文(plan_id -> {revision, context}):只存
-    /// 后端,永不下发前端;由 respond_plan_review 按 planId+revision 消费,
-    /// 运行结束时随进程一并过期(与 questions 同生命周期)。
+    /// Native reply context of parked plan approvals (plan_id -> {revision, context}):
+    /// backend only, never sent to the frontend; consumed by respond_plan_review via
+    /// planId+revision,
+    /// and expired together with the process when the run ends (same lifetime as
+    /// questions).
     pub plans: Arc<Mutex<HashMap<String, Value>>>,
 }
 
@@ -182,7 +184,8 @@ impl ProcessRegistry {
         Ok(())
     }
 
-    /// 注册答题命令需要等待的 JSON-RPC 回复，并按运行 id 隔离 app-server 连接。
+    /// Register the JSON-RPC replies that answer commands must wait for, isolating
+    /// app-server connections by run id.
     pub fn register_pending_rpc_reply(
         &self,
         run_id: &str,
@@ -201,7 +204,7 @@ impl ProcessRegistry {
         Ok(receiver)
     }
 
-    /// 处理 app-server 读取循环收到的回复。
+    /// Handle a reply received by the app-server read loop.
     pub fn resolve_pending_rpc_reply(
         &self,
         run_id: &str,
@@ -219,14 +222,14 @@ impl ProcessRegistry {
         }
     }
 
-    /// 移除写入失败或等待超时的答题请求。
+    /// Remove answer requests whose write failed or whose wait timed out.
     pub fn remove_pending_rpc_reply(&self, run_id: &str, request_id: &str) {
         if let Ok(mut pending) = self.1.lock() {
             pending.remove(&(run_id.to_string(), request_id.to_string()));
         }
     }
 
-    /// app-server 回合在回复前结束时，唤醒仍在等待的答题命令。
+    /// When an app-server turn ends before replying, wake answer commands still waiting.
     pub fn settle_pending_rpc_replies(&self, run_id: &str) {
         let pending = match self.1.lock() {
             Ok(mut pending) => {

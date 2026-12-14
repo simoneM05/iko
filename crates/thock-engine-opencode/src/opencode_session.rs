@@ -78,7 +78,7 @@ pub async fn run_server_turn(
     .await
 }
 
-/// `probe_port` 可注入:测试让驱动 adopt mock server,不必占用默认端口。
+/// `probe_port` is injectable: tests make the driver adopt a mock server without taking the default port.
 async fn run_server_turn_with_probe_port(
     core: TurnCore,
     req: SendRequest,
@@ -1354,7 +1354,7 @@ mod tests {
         assert_eq!(rendered[0]["options"][0]["description"], "预发");
         assert_eq!(rendered[1]["multiSelect"], true);
         assert_eq!(rendered[2]["options"], json!([]));
-        // 缺 header 时兜底。
+        // Fallback when the header is missing.
         assert_eq!(
             render_questions(&json!({ "questions": [{ "question": "x" }] }))[0]["header"],
             "Question"
@@ -1378,10 +1378,10 @@ mod tests {
                 vec!["周三灰度".to_string()],
             ]
         );
-        // 未回答的问题回空数组,位置不动。
+        // Unanswered questions get an empty array, positions unchanged.
         let partial = reply_answers(&asked(), &json!({})).expect("reply");
         assert_eq!(partial, vec![Vec::<String>::new(), Vec::new(), Vec::new()]);
-        // 畸形上下文不悄悄吞掉。
+        // A malformed context is not silently swallowed.
         assert!(reply_answers(&json!({}), &answers).is_none());
     }
 
@@ -1416,8 +1416,8 @@ mod tests {
 
         let (reply_seen_tx, mut reply_seen) = mpsc::channel::<String>(1);
         // The mock server: one connection at a time, scripted responses.
-        // 非默认端口:不跟本机真实 opencode serve(4096)打架,驱动侧也用同
-        // 一个探测端口 adopt 这个 mock。
+        // Non-default port: does not clash with a real local opencode serve (4096); the driver side also uses the same
+        // probe port to adopt this mock.
         const MOCK_PORT: u16 = 4190;
         let listener = TcpListener::bind(("127.0.0.1", MOCK_PORT))
             .await
@@ -1441,7 +1441,7 @@ mod tests {
                 }
                 let head = String::from_utf8_lossy(&head).to_string();
                 let request_line = head.lines().next().unwrap_or("").to_string();
-                // Header 名大小写不敏感:本机代理会重写为 Content-Length。
+                // Header names are case-insensitive: the local proxy rewrites it as Content-Length.
                 let content_length: usize = head
                     .lines()
                     .find_map(|l| {
@@ -1557,8 +1557,8 @@ mod tests {
             4_000_000_201,
             MOCK_PORT,
         ));
-        // 等提问 park 进 registry,然后走 answer_question 的完整路径:读
-        // parked 上下文 → reply_answers → POST /question/:id/reply。
+        // Wait for the question to park in the registry, then go through the full answer_question path: read
+        // the parked context -> reply_answers -> POST /question/:id/reply.
         let mut parked = None;
         for _ in 0..40 {
             tokio::time::sleep(Duration::from_millis(100)).await;

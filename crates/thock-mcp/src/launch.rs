@@ -1,22 +1,22 @@
-//! 启动方式：每个 MCP 条目可选「随会话启动」（默认）或「按需启动」。
+//! Launch mode: each MCP entry can be "start with session" (default) or "start on demand".
 //!
-//! 设置存在 thock 自己的 `AppSettings.mcp_launch_modes`，不写进 CLI 的配置；
-//! 只影响本应用拉起的那次引擎进程。发送时 [`on_demand_servers`] 按引擎自己
-//! 的作用域优先级找出每个名字真正生效的条目，筛出启用中、stdio、标了按需
-//! 的那些，交给各引擎适配器用逐次覆盖通道改成经 `--mcp-lazy` 代理启动。
+//! The setting lives in thock's own `AppSettings.mcp_launch_modes`, never in the CLI config;
+//! it only affects the engine process this app spawns. At send time [`on_demand_servers`] uses
+//! the engine's own scope precedence to find the entry that actually wins for each name, keeps the
+//! enabled, stdio, on-demand ones, and hands them to the engine adapters, which use the per-run override channel to launch them via the `--mcp-lazy` proxy.
 
 use super::{McpConfigEntry, McpConfigSection, McpError};
 
 pub use thock_engine_api::on_demand::ON_DEMAND;
 pub const EAGER: &str = "eager";
 
-/// 有逐次覆盖通道的引擎（claude/codebuddy `--mcp-config`、codex `-c`、
-/// omp 工作区 `.omp/mcp.json`）。
+/// Engines with a per-run override channel (claude/codebuddy `--mcp-config`, codex `-c`,
+/// omp workspace `.omp/mcp.json`).
 pub fn engine_supports(engine: &str) -> bool {
     matches!(engine, "claude" | "codebuddy" | "codex" | "omp")
 }
 
-/// 不能按需启动的原因码（UI 按 `mcp.launch.unsupported.<code>` 本地化）。
+/// Reason codes for why on-demand launch is unavailable (UI localizes `mcp.launch.unsupported.<code>`).
 pub fn unsupported_reason(entry: &McpConfigEntry) -> Option<&'static str> {
     if !engine_supports(&entry.engine) {
         return Some("engine");
@@ -24,23 +24,23 @@ pub fn unsupported_reason(entry: &McpConfigEntry) -> Option<&'static str> {
     if !is_stdio(entry.transport.as_deref(), entry.command.is_some()) {
         return Some("transport");
     }
-    // omp 的覆盖写在工作区 `.omp/mcp.json`；条目本身就在那份文件里时没法
-    // 「同名覆盖 + 回合结束原样恢复」。
+    // omp's override goes into the workspace `.omp/mcp.json`; when the entry itself lives in that file
+    // we cannot do "override same name + restore verbatim at turn end".
     if entry.source == "omp_project" {
         return Some("workspace_file");
     }
-    // 同上，omp 唯一的逐次通道是项目里的文件：带 env 的条目得把 env（常含令牌）
-    // 原样抄进去并留一整个回合，`git add -A` 会把它一起提交。env 又必须交给
-    // OMP 自己解析（变量名 / 命令 / envPolicy），不能挪进代理里原样设置。
+    // Same as above: omp's only per-run channel is a file in the project, so an entry with env would need its env (often holding tokens)
+    // copied in verbatim and left there for a whole turn, and `git add -A` would commit it. The env must also be
+    // resolved by OMP itself (var names / commands / envPolicy), so it cannot be moved into the proxy and set verbatim.
     if entry.engine == "omp" && !entry.env_keys.is_empty() {
         return Some("workspace_env");
     }
-    // Codex 只在受信任的项目里读 `.codex/config.toml`；`-c` 覆盖写在命令行上，
-    // 不受这道检查约束，未受信任时会凭空造出一个本不会运行的 server。
+    // Codex only reads `.codex/config.toml` in trusted projects; a `-c` override is on the command line,
+    // bypasses that check, and in an untrusted project would conjure a server that would never have run.
     if entry.source == "codex_project" {
         return Some("project_trust");
     }
-    // `-c mcp_servers.<name>.…` 是点路径：名字里的 `.`、引号会把它拆坏。
+    // `-c mcp_servers.<name>.…` is a dotted path: `.` or quotes in the name would break it.
     if entry.engine == "codex" && !plain_name(&entry.name) {
         return Some("name");
     }
@@ -54,8 +54,8 @@ fn is_stdio(transport: Option<&str>, has_command: bool) -> bool {
     }
 }
 
-/// 设置键：用户作用域 = 条目 id；项目作用域另加规范化后的工作区前缀，
-/// 同名项目条目在不同工作区互不影响。
+/// Settings key: user scope = entry id; project scope adds the normalized workspace prefix,
+/// so same-named project entries in different workspaces do not affect each other.
 pub fn mode_key(entry_id: &str, scope: &str, workspace: Option<&str>) -> Option<String> {
     if scope != "project" {
         return Some(entry_id.to_string());
@@ -67,7 +67,7 @@ pub fn mode_key(entry_id: &str, scope: &str, workspace: Option<&str>) -> Option<
     Some(format!("{canonical}|{entry_id}"))
 }
 
-/// 清单回填：每个条目带上当前启动方式与不可用原因。
+/// Inventory backfill: attach each entry's current launch mode and unavailability reason.
 pub fn annotate(section: &mut McpConfigSection, workspace: Option<&str>) {
     let modes = crate::settings::read_settings()
         .map(|settings| settings.mcp_launch_modes)
@@ -82,7 +82,7 @@ pub fn annotate(section: &mut McpConfigSection, workspace: Option<&str>) {
     }
 }
 
-/// 不能改成按需启动的原因：条目自身的限制，或被同名条目遮住。
+/// Why an entry cannot be switched to on-demand: its own limitation, or shadowed by a same-named entry.
 fn blocked_reason(
     entry: &McpConfigEntry,
     shadowed: &std::collections::HashSet<String>,
@@ -90,8 +90,8 @@ fn blocked_reason(
     unsupported_reason(entry).or_else(|| shadowed.contains(&entry.id).then_some("shadowed"))
 }
 
-/// 写一条启动方式。`eager` 删除键（缺省即随会话启动）。`entries` 是同一次读取
-/// 的完整清单，用来判断是否被同名条目遮住（与清单回填同一规则）。
+/// Write one launch mode. `eager` deletes the key (absent = start with session). `entries` is the full
+/// inventory from the same read, used to check shadowing by a same-named entry (same rule as the inventory backfill).
 pub fn write_mode(
     entry: &McpConfigEntry,
     entries: &[McpConfigEntry],
@@ -120,8 +120,8 @@ pub fn write_mode(
         .map_err(McpError::internal)
 }
 
-/// 被同引擎、同名、优先级更高的条目遮住的条目：引擎只拉起生效的那条，
-/// 给它选按需启动不会有任何效果（与 [`on_demand_servers`] 的取胜规则一致）。
+/// Entries shadowed by a higher-precedence entry with the same engine and name: the engine only spawns the winning one,
+/// so choosing on-demand for them has no effect (consistent with the winning rule in [`on_demand_servers`]).
 fn shadowed_ids(entries: &[McpConfigEntry]) -> std::collections::HashSet<String> {
     let mut best: std::collections::HashMap<(&str, &str), u8> = Default::default();
     for entry in entries {
@@ -140,12 +140,12 @@ fn shadowed_ids(entries: &[McpConfigEntry]) -> std::collections::HashSet<String>
         .collect()
 }
 
-/// 作用域优先级（数字小的赢）。同名条目只有生效的那条会被引擎拉起。
+/// Scope precedence (lower number wins). Of same-named entries, only the winning one is spawned by the engine.
 fn rank(engine: &str, source: &str) -> u8 {
     let scope = source.rsplit('_').next().unwrap_or_default();
     match (engine, scope) {
-        // Claude Code：local > project > user（code.claude.com/docs/en/mcp
-        // 「Scope hierarchy and precedence」）；CodeBuddy 沿用同一套文件布局。
+        // Claude Code: local > project > user (code.claude.com/docs/en/mcp
+        // "Scope hierarchy and precedence"); CodeBuddy uses the same file layout.
         ("claude" | "codebuddy", "local") => 0,
         ("claude" | "codebuddy", "project") => 1,
         (_, "project") => 1,
@@ -156,8 +156,8 @@ fn rank(engine: &str, source: &str) -> u8 {
 pub use thock_engine_api::on_demand::OnDemandServer;
 use thock_engine_api::on_demand::plain_name;
 
-/// 发送时调用：本引擎在该工作区里标了按需、启用中、stdio 的生效条目。
-/// 没有任何按需设置时直接返回空，不读 CLI 配置。
+/// Called at send time: this engine's winning entries in this workspace that are on-demand, enabled and stdio.
+/// Returns empty right away when there are no on-demand settings, without reading the CLI config.
 pub fn on_demand_servers(engine: &str, workspace: &std::path::Path) -> Vec<OnDemandServer> {
     if !engine_supports(engine) {
         return Vec::new();
@@ -186,7 +186,7 @@ pub fn on_demand_servers(engine: &str, workspace: &std::path::Path) -> Vec<OnDem
         })
         .filter_map(|entry| {
             let target = super::probe_target(&entry.id, Some(&workspace)).ok()?;
-            // 代理命令在这里就包好：引擎适配器只写覆盖通道，不认识 `--mcp-lazy`。
+            // The proxy command is wrapped here: engine adapters only write the override channel and do not know `--mcp-lazy`.
             let command = target.command.as_deref()?;
             let (command, args) = super::lazy::wrap(command, &target.args).ok()?;
             Some(OnDemandServer {
@@ -244,16 +244,16 @@ mod tests {
 
     #[test]
     fn omp_env_codex_project_and_dotted_codex_names_cannot_go_on_demand() {
-        // OMP 的覆盖写进项目里的 .omp/mcp.json：带 env 的条目会把令牌抄进去。
+        // OMP's override is written to the project's .omp/mcp.json: an entry with env would copy tokens into it.
         let mut omp = entry("omp", "omp_user", "gh");
         assert_eq!(unsupported_reason(&omp), None);
         omp.env_keys = vec!["GITHUB_TOKEN".to_string()];
         assert_eq!(unsupported_reason(&omp), Some("workspace_env"));
-        // Codex 未受信任的项目不读 .codex/config.toml，`-c` 覆盖会绕过这道检查。
+        // Codex does not read .codex/config.toml in untrusted projects; a `-c` override would bypass that check.
         assert_eq!(unsupported_reason(&entry("codex", "codex_project", "a")), Some("project_trust"));
         assert_eq!(unsupported_reason(&entry("codex", "codex_user", "a-b_1")), None);
         assert_eq!(unsupported_reason(&entry("codex", "codex_user", "a.b")), Some("name"));
-        // 其余引擎的名字不受 Codex 点路径限制。
+        // Other engines' names are not subject to Codex's dotted-path limit.
         assert_eq!(unsupported_reason(&entry("claude", "claude_user", "a.b")), None);
     }
 
@@ -275,7 +275,7 @@ mod tests {
             vec!["claude_project:fx", "claude_user:fx", "omp_user:fx"],
             "local wins for Claude, project wins for OMP; other engines are independent"
         );
-        // 后端写入与清单回填同一规则：被遮住的条目不能改成按需（改回随会话不受限）。
+        // Backend writes follow the inventory backfill rule: shadowed entries cannot be set to on-demand (switching back to eager is unrestricted).
         let error = write_mode(&entries[0], &entries, ON_DEMAND, None).unwrap_err();
         assert_eq!(error.code, "unsupported");
     }

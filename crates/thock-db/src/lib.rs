@@ -589,10 +589,10 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             FOREIGN KEY(engine, session_id)
                 REFERENCES sessions(engine, session_id) ON DELETE CASCADE
         );
-        -- 计划预览与人工审批的审批事实源(engine/plan_review.rs)。独立于
-        -- session_messages 搜索索引,不声明 FK:sessions 行由扫描器从
-        -- transcript 建立,可能晚于计划记录到达,删除由 sessions 的清理
-        -- 路径显式级联(delete_reviews_for_session/_workspace)。
+        -- Source of truth for plan previews and manual approval (engine/plan_review.rs). Independent of the
+        -- session_messages search index, no FK declared: sessions rows are built by the scanner from the
+        -- transcript and may arrive after the plan record; deletion is cascaded explicitly by the sessions cleanup
+        -- path (delete_reviews_for_session/_workspace).
         CREATE TABLE IF NOT EXISTS plan_reviews(
             plan_id TEXT NOT NULL,
             engine TEXT NOT NULL,
@@ -619,9 +619,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_plan_reviews_session
             ON plan_reviews(engine, session_id);
-        -- 持久记忆条目(memory.rs):每个 Bot 一份 MEMORY(target='memory',
-        -- bot_id=Bot id),全局共用一份 USER(target='user', bot_id='')。
-        -- 上限是写入时的闸,不是存储的约束:超限的写入被拒绝而不是截断。
+        -- Persistent memory entries (memory.rs): one MEMORY per Bot (target='memory',
+        -- bot_id=Bot id), one global shared USER (target='user', bot_id='').
+        -- The limit is a gate at write time, not a storage constraint: over-limit writes are rejected, not truncated.
         CREATE TABLE IF NOT EXISTS memory_entries(
             id TEXT PRIMARY KEY,
             target TEXT NOT NULL,
@@ -633,9 +633,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_memory_scope
             ON memory_entries(target, bot_id);
-        -- 待审批写入(memory/pending.rs):开启「写入需要审批」后,模型/复盘的
-        -- 写入先落在这里,用户批准才执行。target_snapshot 是暂存时目标条目的
-        -- 原文,审批时原文已变就拒绝执行(而不是覆盖用户的编辑)。
+        -- Pending writes (memory/pending.rs): with 'writes need approval' on, writes from the model/review
+        -- land here first and run only after user approval. target_snapshot is the target entry's original text
+        -- at staging time; if it changed by approval time the write is refused (rather than overwriting the user's edit).
         CREATE TABLE IF NOT EXISTS pending_memory_writes(
             id TEXT PRIMARY KEY,
             target TEXT NOT NULL,
@@ -677,7 +677,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         conn.execute("ALTER TABLE workspaces ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0", [])?;
     }
 
-    // Additive migration: sidebar group assignment (工作区分组), matching the
+    // Additive migration: sidebar group assignment (workspace groups), matching the
     // legacy app's per-workspace `settings.groupId` in workspaces.json.
     let has_group_id = conn
         .prepare("PRAGMA table_info(workspaces)")?
@@ -701,7 +701,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         )?;
     }
 
-    // 原生标题的上次观测值与 sidecar 签名单独保存，不混入消息帧身份。
+    // The native title's last observed value and sidecar signature are stored separately, not mixed into message frame identity.
     let mut added_native_title_columns = false;
     for (name, definition) in [
         ("native_title", "TEXT"),
@@ -716,7 +716,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         }
     }
     if added_native_title_columns {
-        // 新列尚无观测值，不能沿用此前的全局扫描缓存。
+        // The new column has no observed value yet, so the previous global scan cache cannot be reused.
         conn.execute("DELETE FROM meta WHERE key='stat_signature'", [])?;
     }
 
@@ -773,7 +773,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The old in-app usage ledger (settings 用量) is retired. Nothing writes or
+/// The old in-app usage ledger (settings usage) is retired. Nothing writes or
 /// reads the table any more, but it is renamed rather than dropped: it holds
 /// history whose CLI logs were cleaned up, so the data stays recoverable. A
 /// later release can drop the legacy table.

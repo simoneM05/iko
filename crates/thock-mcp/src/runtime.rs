@@ -1,12 +1,12 @@
-//! MCP 运行时清单：来自实际会话的观测，而不是猜测。
+//! MCP runtime inventory: observations from real sessions, not guesses.
 //!
-//! 数据源：Claude CLI 的 `system/init` 事件（`mcp_servers` + `tools`）。
-//! 引擎层把事件转成 `EngineEvent::McpServers`，这里按键为 workspace 的快照
-//! 保存，并记录采集时间与会话；会话结束时只把状态标为"会话已结束"，快照
-//! 保留（用户仍能看到最近一次实际连接情况），绝不冒充实时状态。
+//! Data source: the Claude CLI `system/init` event (`mcp_servers` + `tools`).
+//! The engine layer turns the event into `EngineEvent::McpServers`; here it is stored as a snapshot keyed by
+//! workspace, with capture time and session. When the session ends the state is only marked "session ended"; the snapshot
+//! is kept (the user can still see the latest real connection state) and never passes itself off as live.
 //!
-//! Codex 在当前架构下没有运行时探测通道：`mcp_inventory` 直接给出
-//! unsupported 原因，不启动额外 CLI。
+//! Codex has no runtime probe channel in the current architecture: `mcp_inventory` reports the
+//! unsupported reason directly and starts no extra CLI.
 
 use super::{now_ms, McpRuntimeEntry, McpRuntimeSection};
 use std::collections::HashMap;
@@ -37,7 +37,7 @@ pub fn workspace_for_run(run_id: &str) -> Option<String> {
     run_workspace().lock().get(run_id).cloned()
 }
 
-/// 记录 run → workspace：`dispatch_event` 只有 run_id，工作区在 spawn 时已知。
+/// Record run → workspace: `dispatch_event` only has the run_id; the workspace is known at spawn.
 pub fn register_run(run_id: &str, workspace: &str) {
     if run_id.is_empty() || workspace.is_empty() {
         return;
@@ -47,7 +47,7 @@ pub fn register_run(run_id: &str, workspace: &str) {
         .insert(run_id.to_string(), workspace.to_string());
 }
 
-/// 记录一次会话的 MCP 快照（claude `system/init`）。
+/// Record a session's MCP snapshot (claude `system/init`).
 pub fn record_from_run(
     run_id: &str,
     session_id: Option<&str>,
@@ -55,7 +55,7 @@ pub fn record_from_run(
     tools: Vec<String>,
 ) {
     let Some(workspace) = run_workspace().lock().get(run_id).cloned() else {
-        // 未注册的 run（如任务工作台的临时 run）：不猜测工作区，宁可不展示。
+        // Unregistered run (e.g. a task workbench's temporary run): don't guess the workspace; better not to show it.
         return;
     };
     let entries: Vec<McpRuntimeEntry> = servers
@@ -103,7 +103,7 @@ pub fn record_from_run(
     }
 }
 
-/// 会话落定（done/error）：快照保留但标记为已结束；run 映射清理。
+/// Session settled (done/error): keep the snapshot but mark it ended; clean up the run mapping.
 pub fn mark_run_ended(run_id: &str) {
     let workspace = run_workspace().lock().remove(run_id);
     let Some(workspace) = workspace else {
@@ -116,7 +116,7 @@ pub fn mark_run_ended(run_id: &str) {
     }
 }
 
-/// Claude 的运行时分区。没有工作区 / 没有会话 / 没有快照都给出具体原因。
+/// Claude's runtime section. No workspace / no session / no snapshot each gives a specific reason.
 pub fn claude_section(workspace: Option<&str>) -> McpRuntimeSection {
     let Some(workspace) = workspace else {
         return McpRuntimeSection {

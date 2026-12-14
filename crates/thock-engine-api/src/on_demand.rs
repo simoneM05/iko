@@ -1,11 +1,13 @@
-//! MCP 条目「按需启动」交给引擎的形状。宿主（`mcp::launch::on_demand_servers`）
-//! 选出生效条目，并已把命令包成 `--mcp-lazy --` 代理；引擎适配器只负责把它
-//! 写进自己的逐次覆盖通道（claude/codebuddy `--mcp-config`、codex `-c`、
-//! omp 工作区 `.omp/mcp.json`）。
+//! Shape handed to engines for "start on demand" MCP entries. The host
+//! (`mcp::launch::on_demand_servers`) picks the effective entries and has already
+//! wrapped their commands in the `--mcp-lazy --` proxy; the engine adapter only
+//! writes them into its own per-launch override channel (claude/codebuddy
+//! `--mcp-config`, codex `-c`, omp workspace `.omp/mcp.json`).
 
-/// 一个要改成经代理启动的服务。`command`/`args` 已经是代理命令（本应用 exe +
-/// `--mcp-lazy -- <原命令> <原参数>`）；`env`/`cwd` 是配置里的原值（不展开，
-/// 交给 CLI 自己按原规则展开）。
+/// A server to be switched to launching through the proxy. `command`/`args` are
+/// already the proxy command (this app's exe + `--mcp-lazy -- <orig command>
+/// <orig args>`); `env`/`cwd` are the original config values (not expanded,
+/// the CLI expands them by its own rules).
 #[derive(Debug, Clone, Default)]
 pub struct OnDemandServer {
     pub name: String,
@@ -15,7 +17,7 @@ pub struct OnDemandServer {
     pub cwd: Option<String>,
 }
 
-/// Valore di `AppSettings.mcp_launch_modes` per «按需启动» (mcp/launch.rs).
+/// Valore di `AppSettings.mcp_launch_modes` per «start on demand» (mcp/launch.rs).
 pub const ON_DEMAND: &str = "onDemand";
 
 /// argv[1] che mette l'eseguibile dell'app in modalità proxy (mcp/lazy.rs).
@@ -30,15 +32,17 @@ pub fn lazy_wrap(command: &str, args: &[String]) -> Result<(String, Vec<String>)
     Ok((exe.to_string_lossy().into_owned(), wrapped))
 }
 
-/// codex `-c mcp_servers.<name>.…` 是点路径：名字里的 `.`、引号会把它拆坏。
+/// codex `-c mcp_servers.<name>.…` is a dotted path: a `.` or quotes in the name
+/// would break it.
 pub fn plain_name(name: &str) -> bool {
     name.chars()
         .all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
 }
 
 impl OnDemandServer {
-    /// claude / codebuddy `--mcp-config` 条目：同名覆盖整条，env/cwd 原样带上
-    /// （值不展开，交给 CLI 自己按原规则展开）。
+    /// claude / codebuddy `--mcp-config` entry: a same-name entry overrides the whole
+    /// entry; env/cwd are carried as-is (values not expanded, the CLI expands them
+    /// by its own rules).
     pub fn claude_json(&self) -> serde_json::Value {
         let mut server =
             serde_json::json!({ "type": "stdio", "command": self.command, "args": self.args });
@@ -56,8 +60,9 @@ impl OnDemandServer {
         server
     }
 
-    /// codex `-c` 覆盖：按键合并，只改 command/args，其余字段继续继承。
-    /// 名字里带 `.`、引号等会破坏点路径的条目跳过（保持随会话启动）。
+    /// codex `-c` override: merged per key, only command/args change, other fields
+    /// are still inherited. Entries whose name contains `.`, quotes etc. that would
+    /// break the dotted path are skipped (they keep starting with the session).
     pub fn codex_overrides(&self, quote: impl Fn(&str) -> String) -> Option<Vec<String>> {
         if !plain_name(&self.name) {
             return None;
@@ -69,9 +74,10 @@ impl OnDemandServer {
         ])
     }
 
-    /// omp 工作区 `.omp/mcp.json` 注入用：工作区条目优先于用户条目。带 env 的
-    /// 条目不注入（`mcp::launch::unsupported_reason` 的 `workspace_env`）：这里再拦一次，
-    /// 防止读清单与发送之间配置文件被改出 env。
+    /// For injection into the omp workspace `.omp/mcp.json`: workspace entries win
+    /// over user entries. Entries with env are not injected (`workspace_env` in
+    /// `mcp::launch::unsupported_reason`): checked again here,
+    /// in case the config file gained env between reading the list and sending.
     pub fn omp_spec(&self) -> Result<thock_core::mcp_inject::McpServerSpec, String> {
         if !self.env.is_empty() {
             return Err(format!("{}: entries with env are not written to the workspace", self.name));
@@ -85,9 +91,11 @@ impl OnDemandServer {
     }
 }
 
-/// claude / codebuddy：把按需条目写进私有 0600 文件交给 `--mcp-config`。
-/// 条目带着用户的 env（可能含密钥），不能放进 argv。目录在启动清扫名单里
-/// （engine/reader.rs `sweep_staging_dirs`），崩溃残留下次启动会删。
+/// claude / codebuddy: write the on-demand entries to a private 0600 file for
+/// `--mcp-config`. Entries carry the user's env (may contain keys), so they must
+/// not go into argv. The directory is on the startup sweep list
+/// (engine/reader.rs `sweep_staging_dirs`); leftovers from a crash are deleted on
+/// the next start.
 pub fn stage_claude_config(
     servers: &[OnDemandServer],
     staging_dir: &str,

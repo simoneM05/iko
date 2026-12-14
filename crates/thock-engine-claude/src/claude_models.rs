@@ -215,10 +215,10 @@ fn resolve_launch_model_from(config: &CliModelConfig, selector: &str) -> String 
             .resolved_default()
             .unwrap_or_else(|| selector.to_string());
     }
-    // 用户显式选了「1M 变体」（`<family>[1m]`）：后缀只用于查家族映射，命中
-    // 覆盖时把它接回映射值上——曾经这里返回不带后缀的覆盖值，官方配置下同一
-    // 个后缀被静默吞掉，1M 请求降级成普通窗口，而渠道侧（claude_channel）是
-    // 保留的。未命中覆盖时 `unwrap_or_else` 已原样返回选择器，不动。
+    // The user explicitly picked the "1M variant" (`<family>[1m]`): the suffix is only used to look up the family mapping; on an
+    // override hit it is re-attached to the mapped value. This used to return the override without the suffix, so with the official config the same
+    // suffix was silently dropped and a 1M request downgraded to the normal window, while the channel side (claude_channel)
+    // kept it. Without an override hit `unwrap_or_else` already returns the selector unchanged.
     let wants_1m = bare != selector;
     config
         .override_for(bare)
@@ -293,9 +293,9 @@ fn comparison_model_from(
         selector.to_string()
     };
     let bare = selector.strip_suffix("[1m]").unwrap_or(&selector);
-    // 比对值是「具体模型名」，不是启动器：`[1m]` 属于选择器/启动侧约定，server
-    // 上报的模型名不带它——前端 compareModel 的 bareModel 也是先剥掉 `[1m]` 再比。
-    // 所以这里保持既有的「剥后缀」语义，只有启动值那条路需要把它接回去。
+    // The compared value is the "concrete model name", not the launcher: `[1m]` is a selector/launch-side convention, the model name
+    // reported by the server does not carry it; the frontend compareModel's bareModel also strips `[1m]` before comparing.
+    // So this keeps the existing "strip suffix" semantics; only the launch-value path needs to re-attach it.
     let mapped = config.override_for(bare).unwrap_or(bare);
     if !CLI_ALIASES.iter().any(|(alias, _)| *alias == mapped) {
         return Some(mapped.to_string());
@@ -485,9 +485,9 @@ mod tests {
             resolve_launch_model_from(&config, "opus"),
             "gemini-3.8-flash"
         );
-        // `<family>[1m]` + 覆盖：用户点的是「1M 变体」，后缀必须跟到映射值上。
-        // 曾经这里返回不带后缀的覆盖值——同一个后缀在渠道侧（claude_channel）
-        // 会被保留、在官方配置侧被吞掉，1M 请求静默降级成普通窗口。
+        // `<family>[1m]` + override: the user picked the "1M variant", the suffix must follow onto the mapped value.
+        // This used to return the override without the suffix: the same suffix was kept on the channel side (claude_channel)
+        // but dropped on the official-config side, silently downgrading a 1M request to the normal window.
         assert_eq!(
             resolve_launch_model_from(&config, "opus[1m]"),
             "gemini-3.8-flash[1m]"
@@ -575,10 +575,10 @@ mod tests {
                 .into_iter()
                 .collect(),
         };
-        // 默认模型写成 `<family>[1m]` 且命中覆盖：后缀跟到映射值上，
-        // 与 resolve_launch_model_from 的选择器路径同一条约定。
+        // The default model is `<family>[1m]` and hits an override: the suffix follows onto the mapped value,
+        // same convention as the selector path of resolve_launch_model_from.
         assert_eq!(config.resolved_default().as_deref(), Some("grok-4.5[1m]"));
-        // 覆盖值自带 `[1m]` 时不叠双后缀。
+        // No double suffix when the override value already carries `[1m]`.
         let config = CliModelConfig {
             provider_flags: Default::default(),
             env_model: None,
@@ -641,8 +641,8 @@ mod tests {
             comparison_model_from("opus", &config, Some(&registry)).as_deref(),
             Some("custom-opus")
         );
-        // 1M 变体的比对值同样是「具体模型名」：bareModel 会先剥掉 `[1m]` 再比，
-        // 徽标左侧已经显示用户选的 `opus[1m]`，右侧该给实际模型名。
+        // For the 1M variant the compared value is also the "concrete model name": bareModel strips `[1m]` first,
+        // the badge's left side already shows the user's pick `opus[1m]`, the right side should show the actual model name.
         assert_eq!(
             comparison_model_from("opus[1m]", &config, Some(&registry)).as_deref(),
             Some("custom-opus")

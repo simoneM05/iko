@@ -1,6 +1,8 @@
-//! memory 模块的规则测试：容量闸、安全扫描、唯一匹配、作用域隔离。
-//! 上限用默认值（测试环境读不到某个 Bot 的 bot.json，`ledger_limit` 退回
-//! 2,200；USER 恒为 1,375），所以这里只验证闸门本身，不依赖真实 HOME。
+//! Rule tests for the memory module: capacity gate, security scan, unique match,
+//! scope isolation.
+//! Limits use the defaults (the test env cannot read any Bot's bot.json, so
+//! `ledger_limit` falls back to 2,200; USER is always 1,375), so only the gate
+//! itself is verified here, without depending on the real HOME.
 
 use super::*;
 use crate::db::Db;
@@ -65,11 +67,11 @@ fn user_ledger_is_shared_and_ignores_the_bot_id() {
     let (_scratch, db) = scratch_db();
     add(&db, Target::User, Some("bot-1"), "用户喜欢先给结论", "user").unwrap();
     add(&db, Target::User, Some("bot-2"), "沟通用中文", "agent").unwrap();
-    // 从任意 Bot 看，USER 都是同一份、且不属于任何 Bot。
+    // Seen from any Bot, USER is the same single ledger and belongs to no Bot.
     let from_two = list(&db, Target::User, "bot-2").unwrap();
     assert_eq!(from_two.len(), 2);
     assert!(from_two.iter().all(|entry| entry.bot_id.is_empty()));
-    // MEMORY 才是隔离的。
+    // Only MEMORY is isolated.
     assert!(list(&db, Target::Memory, "bot-2").unwrap().is_empty());
 }
 
@@ -111,7 +113,7 @@ fn capacity_refuses_instead_of_truncating() {
         "agent",
     )
     .unwrap();
-    // 2 × (1000 + 2) + 换行 ≈ 2005，还差最后一条就到 2200 以上。
+    // 2 x (1000 + 2) + newline = 2005; one more entry pushes it over 2200.
     let error = add(
         &db,
         Target::Memory,
@@ -122,7 +124,7 @@ fn capacity_refuses_instead_of_truncating() {
     .unwrap_err();
     assert_eq!(error.code, "limit");
     assert!(error.used.unwrap() > error.limit.unwrap());
-    // 超限被拒绝，但已存在的两条一条不少。
+    // Over-limit is rejected, but both existing entries are still there.
     assert_eq!(list(&db, Target::Memory, "bot-1").unwrap().len(), 2);
 
     let error = add(&db, Target::User, None, &"x".repeat(USER_LIMIT), "user").unwrap_err();
@@ -165,7 +167,7 @@ fn replace_needs_a_unique_substring_and_keeps_the_budget() {
     )
     .unwrap();
     assert_eq!(updated.content, "项目用 pnpm workspace");
-    // 整条替换，不是子串替换。
+    // Whole-entry replacement, not substring replacement.
     assert_eq!(list(&db, Target::Memory, "bot-1").unwrap().len(), 2);
 }
 
@@ -215,7 +217,7 @@ fn view_reports_usage_and_limits_for_both_ledgers() {
     assert_eq!(memory.limit, DEFAULT_MEMORY_LIMIT);
     assert_eq!(memory.used, "- 笔记".chars().count());
     assert_eq!(snapshot.user.limit, USER_LIMIT);
-    // 没有选中 Bot 时不产生 MEMORY 账本。
+    // No MEMORY ledger is produced when no Bot is selected.
     assert!(view(&db, None).unwrap().memory.is_none());
 }
 
