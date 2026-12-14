@@ -1,3 +1,6 @@
+//! (Crate thock-fork, livello 4: usa solo thock-history e i crate sotto di lui.
+//! Il comando Tauri `fork_session` è un involucro in engine/fork.rs dell'app.)
+//!
 //! 会话分叉（Fork Conversation）。
 //!
 //! 设计稿：`docs/design/session-fork-conversation.zh-CN.md`。
@@ -28,6 +31,18 @@ use crate::history::reader::{MAX_RECORDED_FRAMES_PER_SESSION, MAX_RECORDED_FRAME
 mod anchor;
 mod landing;
 mod title;
+pub mod fork_dsh;
+
+// Alias nascosti: i file vengono da engine/fork/ e engine/fork_dsh.rs dell'app
+// e usano `crate::history::…`, `crate::db::…` e `super::fork::…` come prima.
+#[doc(hidden)]
+pub(crate) use crate as fork;
+#[doc(hidden)]
+pub(crate) use thock_db as db;
+#[doc(hidden)]
+pub(crate) use thock_history as history;
+#[doc(hidden)]
+pub(crate) use thock_history::HistoryState;
 
 use anchor::*;
 use landing::*;
@@ -183,7 +198,7 @@ fn remove_written_file(written: &Path) {
 ///
 /// 前端 `src/features/chat/fork.ts` 的 `FORK_ENGINES` 是这张表的镜像，加引擎时
 /// 两处一起改（前端没有别的办法知道后端收了哪些引擎）。
-const FORK_SUPPORT: &[ForkSupport] = &[CLAUDE_FORK, CODEX_FORK, super::fork_dsh::DSH_FORK];
+const FORK_SUPPORT: &[ForkSupport] = &[CLAUDE_FORK, CODEX_FORK, fork_dsh::DSH_FORK];
 
 /// 按引擎 id 查能力表。两行数据线性查，不为此引入 map。
 pub(crate) fn fork_support(engine: &str) -> Option<&'static ForkSupport> {
@@ -307,9 +322,8 @@ fn decompressed_len_bounded(path: &std::path::Path) -> Option<u64> {
 /// 立刻能读到继承的上下文。不需要先发一条消息——前缀文件是我们自己写的，
 /// 既不花 token 也不多出轮次。不能改成惰性落地（等第一条消息才创建）：分支窗口
 /// 在用户点击后会是空的。
-#[tauri::command]
 pub async fn fork_session(
-    state: tauri::State<'_, crate::AppState>,
+    state: &crate::HistoryState,
     engine: String,
     session_id: String,
     at: Option<ForkAnchor>,

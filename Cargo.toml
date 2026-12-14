@@ -56,6 +56,7 @@ thock-engine-agy = { path = "crates/thock-engine-agy" }
 thock-engine-opencode = { path = "crates/thock-engine-opencode" }
 thock-engine-codex = { path = "crates/thock-engine-codex" }
 thock-history = { path = "crates/thock-history" }
+thock-fork = { path = "crates/thock-fork" }
 portable-pty = "0.8"
 toml = "0.8"
 toml_edit = "0.22"

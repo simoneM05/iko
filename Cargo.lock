@@ -5381,6 +5381,7 @@ dependencies = [
  "thock-engine-opencode",
  "thock-engine-pi",
  "thock-engine-qoder",
+ "thock-fork",
  "thock-history",
  "thock-settings",
  "thock-terminal",
@@ -5591,6 +5592,23 @@ dependencies = [
  "thock-acp",
  "thock-core",
  "thock-engine-api",
+]
+
+[[package]]
+name = "thock-fork"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-history",
+ "uuid",
+ "zstd",
 ]
 
 [[package]]

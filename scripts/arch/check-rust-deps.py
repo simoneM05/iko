@@ -73,7 +73,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("engine::claude", "engine-claude"), ("engine::claude_channel", "engine-claude"), ("engine::codebuddy", "engine-claude"),
     ("engine::codex", "engine-codex"), ("engine::codex_app", "engine-codex"), ("engine::codex_provider_env", "engine-codex"),
     ("engine::codex_read_only", "engine-codex"), ("engine::codex_usage", "engine-codex"),
-    ("engine::dsh", "engine-dsh"), ("engine::dsh_images", "engine-dsh"), ("engine::dsh_session", "engine-dsh"), ("engine::fork_dsh", "engine-dsh"),
+    ("engine::dsh", "engine-dsh"), ("engine::dsh_images", "engine-dsh"), ("engine::dsh_session", "engine-dsh"), ("engine::fork_dsh", "fork"),
     ("dsh_host", "engine-dsh"),
     ("engine::grok", "engine-grok"), ("engine::grok_acp", "engine-grok"),
     ("engine::kimi", "engine-kimi"), ("engine::kimi_acp", "engine-kimi"),
@@ -104,7 +104,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
 # estratto (la logica sta nel crate): come sorgente contano come "app", perché
 # passano i campi di AppState; come destinazione restano del loro crate.
 THIN_WRAPPERS = {
-    "history.rs",
+    "history.rs", "engine/fork.rs",
 }
 
 
