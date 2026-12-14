@@ -212,8 +212,8 @@ impl Engine for CodeBuddyEngine {
         true
     }
 
-    /// 同 Claude：私有文件经 `--mcp-config` 交给 CLI（提示词走 stdin，追加在
-    /// 末尾不会被当成位置参数）。
+    /// Same as Claude: the private file goes to the CLI via `--mcp-config` (the prompt goes through stdin, so appending at
+    /// the end is not taken as a positional argument).
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,

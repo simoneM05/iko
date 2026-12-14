@@ -66,9 +66,9 @@ impl Engine for ClaudeEngine {
     fn supports_memory(&self) -> bool {
         true
     }
-    /// 按需条目经私有文件交给 `--mcp-config`：同名时它覆盖用户/项目/本地
-    /// 作用域的定义（整条替换），只对这一次进程生效。`--mcp-config` 是可
-    /// 重复的列表参数，追加在末尾不会吞掉别的参数。
+    /// On-demand entries go to `--mcp-config` via a private file: on a name clash it overrides the user/project/local
+    /// scope definition (whole-entry replace), only for this process. `--mcp-config` is a
+    /// repeatable list flag, so appending it at the end does not swallow other args.
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
@@ -87,14 +87,14 @@ impl Engine for ClaudeEngine {
         &["auto", "manual", "plan", "bypass"]
     }
 
-    /// 只读工具约束：claude 的 plan 模式会拒绝一切编辑/命令，再叠加
-    /// 逐次 --allowedTools 白名单与显式 --disallowedTools。
+    /// Read-only tool constraint: claude's plan mode rejects every edit/command, plus
+    /// a per-run --allowedTools allowlist and an explicit --disallowedTools.
     fn supports_tool_constraints(&self) -> bool {
         true
     }
 
-    /// 零工具轮次：`--tools ""` 卸掉全部内置工具，`--strict-mcp-config`
-    /// 且不给 `--mcp-config` 就不连任何 MCP 服务器。
+    /// Zero-tool turn: `--tools ""` drops all built-in tools, and `--strict-mcp-config`
+    /// without `--mcp-config` connects no MCP server.
     fn supports_no_tools(&self) -> bool {
         true
     }
@@ -117,10 +117,10 @@ impl Engine for ClaudeEngine {
         // Explicit tool allowlists are applied before any host approval prompt.
         let mut preapproved: Vec<&str> = Vec::new();
         if req.no_tools {
-            // 纯文本轮次（插件介绍翻译）：输入是不可信的第三方文本，模型手里
-            // 不能有任何工具。prepare_launch 已保证不带白名单/电脑操控/记忆，
-            // 所以下面的 --mcp-config / --allowedTools 都不会出现。会话不落盘：
-            // 这类轮次从不续接，也不该出现在历史里。
+            // Plain-text turn (plugin description translation): the input is untrusted third-party text, the model
+            // must have no tools. prepare_launch already guarantees no allowlist/computer use/memory,
+            // so --mcp-config / --allowedTools below never appear. The session is not persisted:
+            // these turns are never resumed and should not show up in history.
             cmd.arg("--tools");
             cmd.arg("");
             cmd.arg("--strict-mcp-config");
@@ -128,9 +128,9 @@ impl Engine for ClaudeEngine {
             cmd.arg("default");
             cmd.arg("--no-session-persistence");
         } else if let Some(tools) = req.allowed_tools.as_deref() {
-            // 任务工作台的只读约束：plan 模式拒绝任何编辑/命令，再叠加
-            // 白名单；headless -p 下未列入 --allowedTools 的工具会被拒。
-            // 已知写工具额外显式 deny，防止模式解析差异。
+            // Task workbench read-only constraint: plan mode rejects any edit/command, plus
+            // the allowlist; under headless -p tools not listed in --allowedTools are rejected.
+            // Known write tools are also denied explicitly, guarding against mode parsing differences.
             cmd.arg("--permission-mode");
             cmd.arg("plan");
             cmd.arg("--allowedTools");
@@ -256,7 +256,7 @@ impl Engine for ClaudeEngine {
                 if subtype == Some("api_retry") {
                     // Live progress, not an error: the CLI backs off for
                     // minutes (10 attempts, 30s+ delays) and then continues.
-                    // The run status line shows "重试中 x/y"; the detail
+                    // The run status line shows "Retrying x/y"; the detail
                     // rides along for its tooltip.
                     out.push(EngineEvent::Retry {
                         attempt: value.get("attempt").and_then(Value::as_u64).unwrap_or(0),
@@ -1049,7 +1049,7 @@ mod tests {
             &vec!["Bash".to_string(), "mcp__alpha__search".to_string()]
         );
 
-        // 没有 mcp_servers 的 init 不产生事件（不凭空造快照）。
+        // An init without mcp_servers produces no event (no snapshot out of thin air).
         let mut out = Vec::new();
         ClaudeEngine::new().parse_line(
             &serde_json::json!({
@@ -1109,7 +1109,7 @@ mod tests {
 
     #[test]
     fn local_command_output_reaches_the_chat() {
-        // 本地命令不走模型：文本只在 `<synthetic>` assistant 快照与 result.result 里。
+        // Local commands skip the model: the text is only in the `<synthetic>` assistant snapshot and result.result.
         let engine = ClaudeEngine::new();
         let mut out = Vec::new();
         for line in [
@@ -1136,11 +1136,11 @@ mod tests {
             }
             _ => false,
         });
-        assert!(shown, "本地命令的输出没有产生任何文字事件：{out:?}");
+        assert!(shown, "local command output produced no text event: {out:?}");
         assert!(
             !out.iter()
                 .any(|event| matches!(event, EngineEvent::Model(model) if model.starts_with('<'))),
-            "`<synthetic>` 不应替换会话的模型显示：{out:?}"
+            "`<synthetic>` must not replace the session model display: {out:?}"
         );
     }
 
@@ -2344,8 +2344,8 @@ mod tests {
         );
     }
 
-    /// 任务工作台只读节点：必须真正落到启动参数（plan 模式 + 白名单 +
-    /// 显式拒绝写工具），不允许只靠节点名假装。
+    /// Task workbench read-only node: must really reach the launch args (plan mode + allowlist +
+    /// explicit write-tool deny), not just pretend through the node name.
     #[test]
     fn read_only_tool_constraints_force_plan_mode_and_whitelist() {
         let engine = ClaudeEngine::new();
@@ -2386,7 +2386,7 @@ mod tests {
                 "{tool} must be explicitly denied"
             );
         }
-        // 普通权限参数不应同时出现（避免 mode 冲突）。
+        // Normal permission args must not appear at the same time (avoids a mode conflict).
         assert!(!args
             .windows(2)
             .any(|w| w == ["--permission-mode", "acceptEdits"]));

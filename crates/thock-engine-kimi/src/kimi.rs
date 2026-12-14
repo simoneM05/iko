@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 pub struct KimiEngine;
 
-/// 提取并规范化上下文窗口字段
+/// Extracts and normalizes the context window field
 fn attach_context_window(mut usage: Value) -> Value {
     if usage.get("model_context_window").is_some() {
         return usage;

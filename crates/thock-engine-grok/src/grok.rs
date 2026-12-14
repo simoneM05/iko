@@ -413,25 +413,25 @@ mod channel_tests {
     }
 }
 
-/// 提取并规范化上下文窗口字段，确保前端可以识别
+/// Extracts and normalizes the context window field so the frontend can recognize it
 fn attach_context_window(mut usage: Value) -> Value {
-    // 如果已经有标准字段，直接返回
+    // If the standard field is already there, return as is
     if usage.get("model_context_window").is_some() {
         return usage;
     }
 
-    // 尝试从多种可能的字段名中提取窗口大小
+    // Try to extract the window size from several possible field names
     let window = usage
         .get("context_window")
         .or_else(|| usage.get("contextWindow"))
         .or_else(|| usage.get("model_context_window"))
         .and_then(|v| {
-            // 支持数字或字符串格式（如 "1M"）
+            // Accepts a number or a string (e.g. "1M")
             match v {
                 Value::Number(n) => n.as_i64(),
                 Value::String(s) => {
                     let s = s.trim();
-                    // 支持 "1M", "1000k" 等格式
+                    // Accepts "1M", "1000k" and similar formats
                     if let Some(captures) = regex::Regex::new(r"^(\d+(?:\.\d+)?)\s*([kKmM]?)$")
                         .ok()
                         .and_then(|re| re.captures(s))
@@ -451,7 +451,7 @@ fn attach_context_window(mut usage: Value) -> Value {
             }
         });
 
-    // 如果找到窗口大小，附加到标准字段名
+    // If a window size was found, attach it under the standard field name
     if let Some(w) = window {
         if w > 0 {
             if let Some(obj) = usage.as_object_mut() {
@@ -533,15 +533,15 @@ impl Engine for GrokEngine {
         &["bypass"]
     }
 
-    /// Grok ACP 的人工计划审批走 x.ai/toggle_plan_mode 进入、
-    /// x.ai/exit_plan_mode 扩展方法等待(1.0.40 二进制 strings 取证:方法名、
-    /// planFileContent/planFileUri/executePlan 字段名、awaiting_plan_approval
-    /// 状态与 resume re-park 均可确认)。但 P5 取证无法从二进制还原
-    /// ExitPlanModeExtResponse(2 字段)的字段名与批准/修改/放弃编码,也无法
-    /// 确认 toggle_plan_mode 进入计划模式的参数编码——没有实机抓报文就接线
-    /// 等于编造审批回复,故保持 Unavailable(fail-closed)。当前
-    /// supported_permissions 只有 bypass:显式 plan 请求若放行会被静默
-    /// 映射成 bypassPermissions——那是最坏的降级,必须受控拒绝。
+    /// Grok ACP manual plan approval enters via x.ai/toggle_plan_mode and
+    /// waits on the x.ai/exit_plan_mode extension method (1.0.40 binary strings evidence: method names,
+    /// planFileContent/planFileUri/executePlan field names, awaiting_plan_approval
+    /// state and resume re-park are all confirmed). But P5 evidence cannot recover from the binary
+    /// the field names and approve/revise/abandon encoding of ExitPlanModeExtResponse (2 fields), nor
+    /// confirm the param encoding toggle_plan_mode uses to enter plan mode: wiring it without captured live traffic
+    /// would mean inventing the approval reply, so it stays Unavailable (fail-closed). Currently
+    /// supported_permissions is only bypass: letting an explicit plan request through would silently
+    /// map it to bypassPermissions, the worst downgrade, so it must be rejected in a controlled way.
     fn plan_approval(&self) -> super::plan_review::PlanApproval {
         super::plan_review::PlanApproval::Unavailable {
             reason: "Grok plan review rides ACP x.ai/toggle_plan_mode + x.ai/exit_plan_mode (1.0.40 binary strings), but the ExitPlanModeExtResponse schema is not recoverable from the binary: its 2 field names (decision discriminant and feedback text) and the approve/revise/abandon encoding are unknown, and toggle_plan_mode's enter-plan-mode params encoding is unverified; wiring it without a live frame capture would fabricate the approval reply, and today a plan request would silently degrade to bypassPermissions",

@@ -278,8 +278,8 @@ impl AppServer {
             };
             let id = value.get("id").filter(|id| !id.is_null());
             if value.get("method").is_none() {
-                // 当前 pump 可能在等待另一个请求或回合结束，因此也要转发未匹配的
-                // 回复；答题命令等待的 turn/steer 确认由这个循环读取 stdout。
+                // The current pump may be waiting for another request or for the turn to end, so it
+                // also forwards unmatched replies; this loop reads stdout for the turn/steer ack the answer command waits on.
                 let expected = matches!(expect, Expect::Reply(key)
                     if jsonrpc_id_key(id.unwrap_or(&Value::Null)).as_deref() == Some(key));
                 if !expected {
@@ -991,7 +991,7 @@ fn park_question(
     }
 }
 
-/// 将 app-server 异步 AgentMessage 提问元数据转换为通用提问卡数据。
+/// Converts app-server async AgentMessage question metadata into generic question-card data.
 fn async_question_cards(item: &Value) -> Vec<Value> {
     let Some(questions) = item.get("questions").and_then(Value::as_array) else {
         return Vec::new();
@@ -1027,7 +1027,7 @@ fn async_question_cards(item: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// 发布异步提问，并保存用户答复时 steer 当前回合所需的 app-server 标识。
+/// Publishes an async question and stores the app-server ids needed to steer the current turn when the user answers.
 fn park_async_question(
     core: &TurnCore,
     state: &mut TurnState,
@@ -1062,9 +1062,9 @@ fn park_async_question(
     }
 }
 
-/// 为异步提问构造 `turn/steer` 请求。
-/// app-server 将这类问题附在 AgentMessage 上，而不是作为挂起的 JSON-RPC
-/// 服务端请求，因此回答作为用户输入发到当前回合，并在文本中保留原始 call id。
+/// Builds the `turn/steer` request for an async question.
+/// The app-server attaches these questions to an AgentMessage instead of a pending JSON-RPC
+/// server request, so the answer goes to the current turn as user input, keeping the original call id in the text.
 pub fn async_answer_request(
     parked: &Value,
     rpc_id: &str,
@@ -1391,8 +1391,8 @@ fn plan_collaboration(
 }
 
 /// collaborationMode for a decision turn: the thread metadata carries no
-/// mode field, so the client must restate it explicitly (P0: "模式状态需客户
-/// 端重新断言"); settings inherit the thread's current model/effort as
+/// mode field, so the client must restate it explicitly (P0: "the mode state must be
+/// re-asserted by the client"); settings inherit the thread's current model/effort as
 /// reported by thread/resume.
 fn decision_collaboration(
     mode: &'static str,
@@ -2189,7 +2189,7 @@ pub async fn run_plan_decision(
         session_id: Some(thread_id.clone()),
         workspace: PathBuf::from(&review.workspace_path),
         prompt: spec.prompt,
-        // 内部校验 spawn:不属于任何插件回合,没有可注入的贡献。
+        // Internal validation spawn: not part of any plugin turn, nothing to inject.
         prompt_contributions: Vec::new(),
         native_compact: false,
         images: Vec::new(),
@@ -3722,12 +3722,12 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
             collaboration_mode("plan", "gpt-5", Some("high")),
             json!({"mode": "plan", "settings": {"model": "gpt-5", "reasoning_effort": "high"}})
         );
-        // 没有 effort:settings 只带 schema 必填的 model。
+        // No effort: settings carry only the schema-required model.
         assert_eq!(
             collaboration_mode("default", "gpt-5", None),
             json!({"mode": "default", "settings": {"model": "gpt-5"}})
         );
-        // 空白 effort 等同于没有。
+        // A blank effort is the same as none.
         assert_eq!(
             collaboration_mode("plan", "gpt-5", Some("  ")),
             json!({"mode": "plan", "settings": {"model": "gpt-5"}})
@@ -3736,17 +3736,17 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
 
     #[test]
     fn plan_collaboration_prefers_the_request_and_fails_closed_without_a_model() {
-        // 显式模型优先于线程报告值;effort 仅在有值时携带。
+        // An explicit model wins over the thread-reported one; effort is sent only when set.
         assert_eq!(
             plan_collaboration(Some("gpt-5"), Some("thread-model"), Some("low")).unwrap(),
             json!({"mode": "plan", "settings": {"model": "gpt-5", "reasoning_effort": "low"}})
         );
-        // 请求没选模型:沿用线程当前模型。
+        // The request picked no model: keep the thread's current model.
         assert_eq!(
             plan_collaboration(None, Some("thread-model"), None).unwrap(),
             json!({"mode": "plan", "settings": {"model": "thread-model"}})
         );
-        // 两者都没有:settings.model 是必填,缺了就是 schema 级非法参数。
+        // Neither is set: settings.model is required, so missing it is a schema-level invalid param.
         let error = plan_collaboration(None, None, None).unwrap_err();
         assert!(error.contains("model"), "{error}");
         let error = plan_collaboration(Some("  "), Some(" "), None).unwrap_err();
@@ -3763,7 +3763,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
             decision_collaboration("plan", Some("thread-model"), None).unwrap(),
             json!({"mode": "plan", "settings": {"model": "thread-model"}})
         );
-        // 线程模型未知就不能重建 settings——恢复后必须显式断言模式。
+        // With an unknown thread model settings cannot be rebuilt: after resume the mode must be asserted explicitly.
         assert!(decision_collaboration("default", None, None).is_err());
     }
 
@@ -3791,7 +3791,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
                 ("plan_draft".to_string(), json!({"planId": "thread-1/plan", "text": "ft", "replace": false})),
             ]
         );
-        // 非计划轮:同样的 delta 一律忽略,永不进入审批主干。
+        // Not a plan turn: the same delta is always ignored and never enters the approval path.
         let (core, _registry, emitter) = test_core();
         let mut state = TurnState::new(Some("thread-1".into()));
         let mut view = TurnView::default();
@@ -3839,7 +3839,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         let kinds: Vec<&str> = events.iter().map(|(kind, _)| kind.as_str()).collect();
         assert_eq!(kinds, ["plan_draft", "plan_review"]);
         let review = &events[1].1;
-        // 最终 item 权威替换:正文不是 delta 拼接,而是 completed item 的全文。
+        // The final item replaces authoritatively: the body is the full text of the completed item, not the joined deltas.
         assert_eq!(review["content"], json!("# Final plan\n- step one"));
         assert_eq!(
             review["contentHash"],
@@ -3886,7 +3886,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         let (core, _registry, emitter) = test_core();
         let mut state = TurnState::new(Some("thread-1".into()));
         let mut view = plan_view();
-        // turn/plan/updated:update_plan 工具的任务清单(步骤状态),不是方案正文。
+        // turn/plan/updated: the update_plan tool's task list (step states), not the plan body.
         route(
             &core,
             &mut state,
@@ -3900,7 +3900,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
                 },
             }),
         );
-        // 普通 agentMessage 完成项:走消息投影,与审批无关。
+        // A plain completed agentMessage: goes through message projection, unrelated to approval.
         route(
             &core,
             &mut state,
@@ -3953,16 +3953,16 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         ], "nextCursor": null});
         let hash = plan_review::content_hash("# Plan\n- a");
         assert!(check_plan_item(&page, "item-9", &hash).is_ok());
-        // 正文变了:staleness,版本必须 expire。
+        // Body changed: stale, the version must expire.
         let error = check_plan_item(&page, "item-9", "0123456789abcdef").unwrap_err();
         assert!(error.starts_with(PLAN_STALE_PREFIX), "{error}");
-        // item 没了:同上。
+        // Item gone: same as above.
         let error = check_plan_item(&page, "item-404", &hash).unwrap_err();
         assert!(error.starts_with(PLAN_STALE_PREFIX), "{error}");
-        // 空页找不到 item 也是 staleness。
+        // An empty page without the item is stale too.
         let error = check_plan_item(&json!({"data": []}), "item-9", &hash).unwrap_err();
         assert!(error.starts_with(PLAN_STALE_PREFIX), "{error}");
-        // 畸形响应不是 staleness:普通错误,提交回退、版本保留。
+        // A malformed response is not staleness: a plain error, the commit rolls back and the version is kept.
         let error = check_plan_item(&json!({}), "item-9", &hash).unwrap_err();
         assert!(!error.starts_with(PLAN_STALE_PREFIX), "{error}");
     }
@@ -3971,7 +3971,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
     fn plan_title_takes_the_first_atx_heading() {
         assert_eq!(plan_title("# 实施方案\n- a"), "实施方案");
         assert_eq!(plan_title("intro\n## Steps\n- a"), "Steps");
-        // `#` 后不跟空白不是标题。
+        // `#` not followed by whitespace is not a heading.
         assert_eq!(plan_title("#tag\nbody"), DEFAULT_PLAN_TITLE);
         assert_eq!(plan_title("no heading here"), DEFAULT_PLAN_TITLE);
         assert_eq!(plan_title(""), DEFAULT_PLAN_TITLE);
@@ -3996,23 +3996,23 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
     #[test]
     fn decision_spec_rejects_before_touching_the_transport() {
         let review = next_turn_review();
-        // 修改必须带非空反馈(CAS 已保证,这里是传输层之前的最后一道)。
+        // Request-changes needs non-empty feedback (CAS already ensures it; this is the last check before transport).
         assert!(decision_spec(&review, PlanDecision::RequestChanges, None).is_err());
         assert!(decision_spec(&review, PlanDecision::RequestChanges, Some("  ")).is_err());
-        // Defer 是本地落定,从不创建 turn。
+        // Defer settles locally and never creates a turn.
         assert!(decision_spec(&review, PlanDecision::Defer, None).is_err());
-        // 非 next_turn 记录不该走到这里。
+        // Records that are not next_turn must not get here.
         let mut wrong_kind = next_turn_review();
         wrong_kind.review_kind = PlanReviewKind::NativeRequest;
         assert!(decision_spec(&wrong_kind, PlanDecision::Approve, None).is_err());
-        // 缺原生 item id / 执行权限快照:没法核对、没法沿用,拒绝。
+        // Missing native item id / execution permission snapshot: nothing to verify or carry over, reject.
         let mut no_item = next_turn_review();
         no_item.native_plan_id = None;
         assert!(decision_spec(&no_item, PlanDecision::Approve, None).is_err());
         let mut no_permission = next_turn_review();
         no_permission.exec_permission = "  ".into();
         assert!(decision_spec(&no_permission, PlanDecision::Approve, None).is_err());
-        // 批准携带的固定执行指令不含任何用户文本。
+        // The fixed execution instruction sent on approval contains no user text.
         let spec = decision_spec(&review, PlanDecision::Approve, Some("ignored")).unwrap();
         assert_eq!(spec.prompt, EXECUTE_PLAN_PROMPT);
     }
