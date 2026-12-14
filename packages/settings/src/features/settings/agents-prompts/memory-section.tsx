@@ -292,14 +292,14 @@ function reviewSummary(outcome: MemoryReviewOutcome, t: TFunction): string {
         failure(),
       ]
         .filter(Boolean)
-        .join("，");
+        .join(", ");
     case "staged":
       return [
         t("settings.memoryReviewStaged", { staged: outcome.staged }),
         failure(),
       ]
         .filter(Boolean)
-        .join("，");
+        .join(", ");
     case "empty":
       return t("settings.memoryReviewEmpty");
     case "skipped":

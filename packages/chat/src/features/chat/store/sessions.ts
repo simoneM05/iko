@@ -1363,7 +1363,7 @@ export function createSessionActions(
         if (plan.degraded && plan.degraded.length > 0) {
           set({
             actionError: i18n.t("chat.forkDegraded", {
-              items: plan.degraded.map((item) => i18n.t(`chat.forkDegradedItem.${item}`)).join("、"),
+              items: plan.degraded.map((item) => i18n.t(`chat.forkDegradedItem.${item}`)).join(", "),
             }),
           });
         }
