@@ -14,7 +14,7 @@ const MAX_ICON_EDGE: u32 = 256;
 /// alpha byte 0) take transparency from the AND mask read as 32bpp: a set
 /// mask pixel (white) is transparent, anything else opaque.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn bgra_to_rgba(color: &[u8], mask: Option<&[u8]>) -> Vec<u8> {
+pub fn bgra_to_rgba(color: &[u8], mask: Option<&[u8]>) -> Vec<u8> {
     let has_alpha = color.chunks_exact(4).any(|pixel| pixel[3] != 0);
     color
         .chunks_exact(4)
@@ -34,7 +34,7 @@ pub(crate) fn bgra_to_rgba(color: &[u8], mask: Option<&[u8]>) -> Vec<u8> {
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) fn encode_png(width: u32, height: u32, rgba: Vec<u8>) -> Option<Vec<u8>> {
+pub fn encode_png(width: u32, height: u32, rgba: Vec<u8>) -> Option<Vec<u8>> {
     let image = image::RgbaImage::from_raw(width, height, rgba)?;
     let mut out = std::io::Cursor::new(Vec::new());
     image.write_to(&mut out, image::ImageFormat::Png).ok()?;
@@ -44,7 +44,7 @@ pub(crate) fn encode_png(width: u32, height: u32, rgba: Vec<u8>) -> Option<Vec<u
 /// The shell's associated (large) icon for `path` as PNG bytes — the same
 /// icon `System.Drawing.Icon.ExtractAssociatedIcon` returned.
 #[cfg(windows)]
-pub(crate) fn program_icon_png(path: &std::path::Path) -> Option<Vec<u8>> {
+pub fn program_icon_png(path: &std::path::Path) -> Option<Vec<u8>> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;

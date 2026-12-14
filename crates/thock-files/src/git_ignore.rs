@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 
 /// Names among `dir`'s direct children (`(name, is_dir)`) that Git ignores,
 /// for a file tree rooted at `tree_root`. Outside any work tree nothing is.
-pub(crate) fn ignored_names<'a>(
+pub fn ignored_names<'a>(
     dir: &Path,
     tree_root: &Path,
     children: impl IntoIterator<Item = (&'a str, bool)>,

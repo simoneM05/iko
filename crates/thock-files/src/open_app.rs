@@ -8,7 +8,7 @@
 
 use std::process::Stdio;
 
-pub(crate) mod browser;
+pub mod browser;
 mod program_icon;
 
 #[cfg(target_os = "macos")]
@@ -20,7 +20,7 @@ use std::process::Command;
 #[cfg(target_os = "macos")]
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(crate) use thock_core::homes::expand_user_path;
+pub use thock_core::homes::expand_user_path;
 
 /// Trim whitespace and one layer of wrapping quotes; empty → None.
 fn normalize_target_value(value: Option<String>) -> Option<String> {
@@ -262,7 +262,7 @@ async fn start_idea(mut cmd: tokio::process::Command) -> Result<(), String> {
 
 /// Open a folder (or file) in an external application by name.
 #[tauri::command]
-pub(crate) async fn open_workspace_in(
+pub async fn open_workspace_in(
     path: String,
     app: Option<String>,
     args: Vec<String>,
@@ -306,7 +306,7 @@ pub(crate) async fn open_workspace_in(
 /// In particular, JSONL often has no association, and its open handler need
 /// not be a text editor. The original file is passed without copying it.
 #[cfg(target_os = "windows")]
-pub(crate) fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), String> {
+pub fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
@@ -351,7 +351,7 @@ pub(crate) fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), 
 }
 
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), String> {
+pub fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let mut command = {
         let mut command = std::process::Command::new("/usr/bin/open");
@@ -389,7 +389,7 @@ pub(crate) fn open_in_default_text_editor(path: &std::path::Path) -> Result<(), 
 /// That is still not arbitrary command execution: the path must exist on
 /// disk, and nothing shell-like is ever parsed (no `sh -c`, no splitting).
 #[tauri::command]
-pub(crate) async fn open_custom_program(
+pub async fn open_custom_program(
     executable_path: String,
     path: String,
 ) -> Result<(), String> {
@@ -456,7 +456,7 @@ pub(crate) async fn open_custom_program(
 /// macOS: the icon inside the `.app` bundle when the path points at one.
 /// Linux: not implemented — returns None, and the UI falls back to a letter.
 #[tauri::command]
-pub(crate) async fn get_program_icon(executable_path: String) -> Result<Option<String>, String> {
+pub async fn get_program_icon(executable_path: String) -> Result<Option<String>, String> {
     let trimmed = executable_path.trim().to_string();
     if trimmed.is_empty() {
         return Ok(None);
@@ -633,7 +633,7 @@ fn explorer_select_arg(path: &str) -> String {
 /// plugin's SHOpenFolderAndSelectItems can fail with non-FILE_NOT_FOUND
 /// HRESULTs that it silently swallows, which presents as "click does nothing".
 #[tauri::command]
-pub(crate) async fn reveal_in_file_manager(path: String) -> Result<(), String> {
+pub async fn reveal_in_file_manager(path: String) -> Result<(), String> {
     let expanded = expand_user_path(&path)?;
     // dunce: strip the \\?\ prefix std::fs::canonicalize adds on Windows;
     // `explorer /select` cannot parse UNC-prefixed paths.
