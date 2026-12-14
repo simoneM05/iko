@@ -95,7 +95,7 @@ describe("McpServerSection", () => {
     await turnOn();
 
     await act(async () => {
-      button("复制配置").click();
+      button("Copy config").click();
     });
 
     const copied = JSON.parse(copyText.mock.calls[0][0]);
@@ -104,7 +104,7 @@ describe("McpServerSection", () => {
       url: "http://127.0.0.1:14300/mcp",
       headers: { Authorization: `Bearer ${TOKEN}` },
     });
-    expect(container.textContent).toContain("已复制");
+    expect(container.textContent).toContain("Copied");
   });
 
   it("asks before regenerating the token", async () => {
@@ -112,13 +112,13 @@ describe("McpServerSection", () => {
     await turnOn();
 
     await act(async () => {
-      button("重新生成").click();
+      button("Regenerate").click();
     });
     expect(mcpServerRotateToken).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("旧凭证立刻失效");
+    expect(document.body.textContent).toContain("The old one stops working at once");
 
     const confirm = [...document.body.querySelectorAll("button")].filter(
-      (candidate) => candidate.textContent?.trim() === "重新生成",
+      (candidate) => candidate.textContent?.trim() === "Regenerate",
     );
     await act(async () => {
       confirm[confirm.length - 1].click();
@@ -134,14 +134,14 @@ describe("McpServerSection", () => {
 
     await turnOn();
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("端口 14300 被占用了");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Port 14300 is in use");
   });
 
   it("says why it did not come back on at launch", async () => {
     mcpServerStatus.mockResolvedValue({ ...OFF, enabled: true, startError: "port_in_use: 14300: busy" });
     await render();
 
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("端口 14300 被占用了");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Port 14300 is in use");
   });
 
   it("lists connected apps", async () => {

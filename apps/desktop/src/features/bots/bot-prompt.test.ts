@@ -72,9 +72,9 @@ describe("assembleBotPrompt", () => {
       "collaborators",
     ]);
     // The host prompt is context, not something the bot authored.
-    expect(assembled.text).not.toContain("应用基础系统提示");
+    expect(assembled.text).not.toContain("App base system prompt");
     // Order is observable in the text itself.
-    const order = ["# 你的身份", "# 你的人格", "# 工作规则", "# 关于用户 (USER)"];
+    const order = ["# Your identity", "# Your personality", "# Working rules", "# About the user (USER)"];
     const positions = order.map((heading) => assembled.text.indexOf(heading));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
@@ -85,13 +85,13 @@ describe("assembleBotPrompt", () => {
     const headings = assembled.blocks
       .filter((block) => !block.omitted && !block.external)
       .map((block) => block.title);
-    expect(headings).toEqual(["你的身份", "你的人格"]);
+    expect(headings).toEqual(["Your identity", "Your personality"]);
     // The empty blocks leave no trace at all.
-    expect(assembled.text).not.toContain("# 工作规则");
-    expect(assembled.text).not.toContain("# 可用 Skills");
-    expect(assembled.text).not.toContain("# 协作者");
+    expect(assembled.text).not.toContain("# Working rules");
+    expect(assembled.text).not.toContain("# Available skills");
+    expect(assembled.text).not.toContain("# Collaborators");
     // The memory guide is a later phase, so it contributes no heading yet.
-    expect(assembled.text).not.toContain("# 记忆使用说明");
+    expect(assembled.text).not.toContain("# How to use memory");
   });
 
   it("a v1-era bot (soul only) adds nothing but the identity block", () => {
@@ -104,7 +104,7 @@ describe("assembleBotPrompt", () => {
     });
     const assembled = assembleBotPrompt({ bot: legacy });
     expect(assembled.text).toBe(
-      "# 你的身份\n你是「太奶」。\n\n# 你的人格\n你是代码审查员，只看会不会坏。",
+      "# Your identity\nYou are \"太奶\".\n\n# Your personality\n你是代码审查员，只看会不会坏。",
     );
     expect(assembled.totalChars).toBe([...assembled.text].length);
   });
@@ -126,7 +126,7 @@ describe("assembleBotPrompt", () => {
       memoryAvailable: true,
       memory: "- 用户喜欢先看结论",
     });
-    expect(live.text).toContain("# 记忆使用说明");
+    expect(live.text).toContain("# How to use memory");
     expect(live.text).toContain("memory");
     expect(live.blocks.find((b) => b.id === "memory")).toMatchObject({ omitted: false });
 
@@ -135,7 +135,7 @@ describe("assembleBotPrompt", () => {
       bot: makeBot({ memory: { ...makeBot().memory, enabled: false } }),
       memoryAvailable: true,
     });
-    expect(off.text).not.toContain("# 记忆使用说明");
+    expect(off.text).not.toContain("# How to use memory");
     expect(off.blocks.find((b) => b.id === "memoryGuide")?.planned).toBeUndefined();
   });
 
@@ -164,7 +164,7 @@ describe("skillsIndexText", () => {
     const index = skillsIndexText([
       { name: "pdf-translate", description: "翻译长文档并保留中英对照" },
     ]);
-    expect(index.text).toBe("- pdf-translate：翻译长文档并保留中英对照");
+    expect(index.text).toBe("- pdf-translate: 翻译长文档并保留中英对照");
     expect(index.truncated).toBe(0);
   });
 
@@ -177,10 +177,10 @@ describe("skillsIndexText", () => {
     expect(index.truncated).toBeGreaterThan(0);
     expect([...index.text].length).toBeLessThanOrEqual(SKILL_INDEX_LIMIT + 40);
     expect(index.text).toContain(
-      `还有 ${index.truncated} 个 skill 可以用 skill_list 查看`,
+      `${index.truncated} more skills are available through skill_list`,
     );
     // Everything that did fit was kept in order.
-    expect(index.text.startsWith("- skill-0：")).toBe(true);
+    expect(index.text.startsWith("- skill-0: ")).toBe(true);
   });
 
   it("keeps the counter honest when nothing was dropped", () => {
@@ -216,14 +216,14 @@ describe("prose budget", () => {
 describe("identityText", () => {
   it("lists only the parts that exist", () => {
     expect(identityText({ name: "太奶", title: null, description: null })).toBe(
-      "你是「太奶」。",
+      "You are \"太奶\".",
     );
     expect(
       identityText({ name: "太奶", title: "讲解员", description: "先讲结论" }),
-    ).toBe("你是「太奶」。\n头衔：讲解员\n简介：先讲结论");
+    ).toBe("You are \"太奶\".\nTitle: 讲解员\nAbout: 先讲结论");
     // Whitespace-only parts count as absent.
     expect(identityText({ name: "太奶", title: "  ", description: "" })).toBe(
-      "你是「太奶」。",
+      "You are \"太奶\".",
     );
   });
 });

@@ -1,0 +1,15 @@
+{
+  "name": "@thock/themes",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Temi Thock: i JSON dei temi, il validatore e il registro (thock-themes.ts), l'applicatore dell'aspetto (theme.ts) e la mappatura dei token sulla base (thock-mapping.css). Livello 2: dipende solo da @thock/ipc.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./thock-mapping.css": "./src/thock-mapping.css",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "@thock/ipc": "workspace:*"
+  }
+}

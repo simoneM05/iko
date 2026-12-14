@@ -2,10 +2,10 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Keep the panel implementations (which reach for IPC on mount) out of jsdom.
-vi.mock("@/features/open-app/HeaderOpenActions", () => ({ HeaderOpenActions: () => null }));
-vi.mock("@/features/launch-script/LaunchScriptActions", () => ({ LaunchScriptActions: () => null }));
-vi.mock("@/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
-vi.mock("@/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
+vi.mock("@thock/terminal/features/open-app/HeaderOpenActions", () => ({ HeaderOpenActions: () => null }));
+vi.mock("@thock/terminal/features/launch-script/LaunchScriptActions", () => ({ LaunchScriptActions: () => null }));
+vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => null }));
+vi.mock("@thock/git/features/git/ChangesPanel", () => ({ ChangesPanel: () => null }));
 
 import "@/lib/i18n";
 import { ChatPanelHeader } from "./ChatPanelHeader";
@@ -73,8 +73,8 @@ describe("ChatPanelHeader pills", () => {
     act(() => {
       root.render(header());
     });
-    const files = pillByText("文件");
+    const files = pillByText("Files");
     expect(files?.querySelector("svg")).not.toBeNull();
-    expect(pillByText("变更")?.textContent).toBe("变更");
+    expect(pillByText("Changes")?.textContent).toBe("Changes");
   });
 });

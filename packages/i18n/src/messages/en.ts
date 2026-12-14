@@ -1,6 +1,4 @@
-import type { Messages } from "./zh";
-
-export const en: Messages = {
+export const en = {
   diagnostics: {
     title: "Performance diagnostics",
     open: "View performance diagnostics",
@@ -45,6 +43,9 @@ export const en: Messages = {
     delete: "Delete",
     cancel: "Cancel",
     close: "Close",
+    minimize: "Minimize",
+    maximize: "Maximize",
+    restore: "Restore",
     search: "Search",
     loading: "Loading…",
     error: "Error",
@@ -640,6 +641,10 @@ export const en: Messages = {
     botProseDuplicate:
       "{{count}} line(s) also appear on the other page — the model reads them twice; keep each statement in one place",
     botInsertTemplate: "Insert template",
+    botSoulTemplate:
+      "You are \"{name}\".\n\n- Speaks like… (tone)\n- When unsure, says plainly \"I'm not sure about this\" and explains why\n- Never uses jargon; explains any technical term in passing",
+    botAgentsTemplate:
+      "# Responsibilities\n-\n\n# Process\n1.\n\n# Output format\n-\n\n# Never\n- Make up APIs or version numbers",
     botAvatarColor: "Colour",
     botAvatarColorCustom: "Custom colour",
     botAvatarImageHint:
@@ -1025,7 +1030,10 @@ export const en: Messages = {
     promptHistoryClearConfirm:
       "Clear all prompt history? This cannot be undone.",
     promptHistoryDelete: "Delete this entry",
-    about: "Community & Feedback",
+    about: "About",
+    aboutVersion: "Version",
+    aboutRepository: "Repository",
+    aboutLicense: "License",
     betaFeatures: "Beta features",
     betaFeaturesDesc:
       "Experimental entry points that may be unstable. Enabling one shows its entry immediately; disabling hides it again (off by default)",
@@ -1033,24 +1041,9 @@ export const en: Messages = {
     betaNewBrowserDesc: "Show “New browser” in the sidebar and the new-tab menu",
     betaMissionWorkbench: "Mission workbench entry",
     betaMissionWorkbenchDesc: "Show “Mission workbench” in the sidebar",
-    community: "Official Community",
-    communityDesc:
-      "Scan the author's WeChat official-account QR code to get the group invite and join for the latest news and technical support",
-    communityQrTip: "Scan with WeChat",
-    communityQrAlt: "Official WeChat community QR code",
-    socialTitle: "Follow Us",
-    socialDocs: "Documentation",
     updateNotesEmpty: "This release ships no release notes.",
     openSourceBannerStar: "Star us",
     openSourceBannerStarAria: "Star the project on GitHub",
-    socialGithub: "GitHub repository — star us!",
-    socialX: "X (Twitter) @ZPeng31310",
-    socialZhihu: "Zhihu @vscodeai",
-    socialXiaohongshu: "Xiaohongshu (RED)",
-    socialDouyin: "Douyin — hover to scan the QR code, click to copy the ID",
-    socialYoutube: "YouTube channel",
-    douyinQrAlt: "Douyin QR code",
-    douyinId: "Douyin ID: nengyongai",
     mcpServer: "MCP server",
     mcpServerIntro: "Let other AI apps drive Thock over MCP: create a worktree from a PR, start sessions, follow up and read the results. The sessions show in the sidebar, where you can watch, continue or stop them.",
     mcpServerEnable: "Turn on MCP server",
@@ -1480,9 +1473,9 @@ export const en: Messages = {
     piAuthCustomEditorTips:
       "Loose validation: structure only, unknown fields are preserved. apiKey accepts literal values, $ENV_VAR and !command.",
 
-    langZh: "中文",
+    langSystem: "System language",
+    langIt: "Italiano",
     langEn: "English",
-    langKo: "한국어",
     grantedRoots: "Granted Directories",
     grantedRootsDesc:
       "Directories outside workspaces that you explicitly allowed",
@@ -1816,15 +1809,15 @@ export const en: Messages = {
     placeholder: "Type a command…",
     empty: "No matching commands",
     openSettings: "Open Settings",
-    openSettingsKeywords: "settings,preferences,shezhi,设置",
+    openSettingsKeywords: "settings,preferences",
     openReleaseNotes: "View Release Notes",
-    openReleaseNotesKeywords: "release notes,changelog,update,gengxin,banben,更新,版本更新",
+    openReleaseNotesKeywords: "release notes,changelog,update",
     toggleSidePanel: "Toggle Side Panel",
-    toggleSidePanelKeywords: "panel,side panel,files,changes,cebianlan,面板",
+    toggleSidePanelKeywords: "panel,side panel,files,changes",
     toggleSidebar: "Toggle Sidebar",
-    toggleSidebarKeywords: "sidebar,sessions,cebian,侧边栏",
+    toggleSidebarKeywords: "sidebar,sessions",
     openShortcutsGuide: "Keyboard Shortcuts",
-    openShortcutsGuideKeywords: "shortcuts,keyboard,hotkeys,kuaijiejian,快捷键,键盘",
+    openShortcutsGuideKeywords: "shortcuts,keyboard,hotkeys",
   },
   shortcuts: {
     sectionTitle: "Shortcuts",
@@ -2526,6 +2519,7 @@ export const en: Messages = {
       manage: "Manage in settings",
     },
     probe: {
+      invalidResult: "The MCP check returned a result that could not be read",
       check: "Check {{name}}",
       checkAll: "Check all",
       hint: "A check starts the stdio server from your config (npx may download packages) or connects to the remote URL and performs a handshake, then ends the process. It only means this app can connect right now. Opening the page checks the servers in your own config and reuses results younger than 3 minutes; \"Check all\" forces a fresh run. Servers configured inside the workspace are never checked automatically, and a manual check lists what will run first.",
@@ -2553,3 +2547,6 @@ export const en: Messages = {
     },
   },
 };
+
+/** Shape of every locale: en.ts is the source of truth. */
+export type Messages = typeof en;

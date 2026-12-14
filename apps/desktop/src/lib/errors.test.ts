@@ -6,8 +6,8 @@ it("localizes provider migration conflicts from native and web errors", async ()
   const path = "D:\\配置\\config.toml";
   const backup = "D:\\备份\\config.toml";
   const message = "THOCK_PROVIDER_MIGRATION_CONFLICT:" + JSON.stringify({ path, backup });
-  await i18n.changeLanguage("zh");
-  expect(errorText(message)).toContain("旧版渠道配置无法自动恢复");
+  await i18n.changeLanguage("en");
+  expect(errorText(message)).toContain("Cannot restore the legacy channel configuration");
   expect(errorText(message)).toContain(path);
   await i18n.changeLanguage("en");
   expect(errorText(new Error(message))).toContain("Both files have been preserved");
@@ -20,13 +20,13 @@ it("preserves unknown and malformed errors", () => {
 });
 
 it("distinguishes git ownership failures from a missing repository", async () => {
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("en");
   const unsafe = errorText("GIT_UNSAFE_REPO:repository path 'C:/x' is not owned by current user");
-  expect(unsafe).toContain("所有权不受信任");
+  expect(unsafe).toContain("ownership is not trusted");
   expect(unsafe).toContain("safe.directory");
   expect(unsafe).toContain("C:/x");
   const open = errorText("GIT_OPEN_FAILED:path too long");
-  expect(open).toContain("无法打开 Git 仓库");
+  expect(open).toContain("Could not open the git repository");
   expect(open).toContain("path too long");
   await i18n.changeLanguage("en");
   expect(errorText("GIT_UNSAFE_REPO:x")).toContain("safe.directory");
@@ -34,19 +34,19 @@ it("distinguishes git ownership failures from a missing repository", async () =>
 });
 
 it("localizes a rename that did not update any session", async () => {
-  await i18n.changeLanguage("zh");
-  expect(errorText("THOCK_SESSION_NOT_FOUND")).toContain("未能保存名称");
+  await i18n.changeLanguage("en");
+  expect(errorText("THOCK_SESSION_NOT_FOUND")).toContain("The name was not saved");
   await i18n.changeLanguage("en");
   expect(errorText(new Error("THOCK_SESSION_NOT_FOUND"))).toContain("The name was not saved");
 });
 
 it("explains native session contention and a committed title with a failed index", async () => {
-  await i18n.changeLanguage("zh");
-  expect(errorText("THOCK_SESSION_NATIVE_BUSY: running")).toContain("停止正在运行的 Claude 会话");
-  expect(errorText("THOCK_SESSION_NATIVE_UPDATE_FAILED: permission denied")).toContain("原生会话操作失败");
+  await i18n.changeLanguage("en");
+  expect(errorText("THOCK_SESSION_NATIVE_BUSY: running")).toContain("Stop the running Claude session");
+  expect(errorText("THOCK_SESSION_NATIVE_UPDATE_FAILED: permission denied")).toContain("The Claude session could not be updated");
   expect(errorText("THOCK_SESSION_NATIVE_UPDATE_FAILED: permission denied")).toContain("permission denied");
   const partial = errorText("THOCK_SESSION_TITLE_INDEX_FAILED: database locked");
-  expect(partial).toContain("原生标题已保存");
+  expect(partial).toContain("The Claude title was saved");
   expect(partial).toContain("database locked");
   await i18n.changeLanguage("en");
   expect(errorText(new Error("THOCK_SESSION_NATIVE_BUSY: running"))).toContain("before renaming or deleting");

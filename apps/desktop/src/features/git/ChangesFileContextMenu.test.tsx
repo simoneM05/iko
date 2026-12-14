@@ -17,10 +17,10 @@ vi.mock("react-i18next", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-i18next")>(),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("./ChangesPanelHeader", () => ({
+vi.mock("@thock/git/features/git/ChangesPanelHeader", () => ({
   ChangesPanelHeader: ({ error }: { error?: string }) => <header>{error}</header>,
 }));
-vi.mock("./CommitFooter", () => ({ CommitFooter: () => <footer /> }));
+vi.mock("@thock/git/features/git/CommitFooter", () => ({ CommitFooter: () => <footer /> }));
 vi.mock("react-aria-components", () => ({
   Focusable: ({ children }: { children: ReactNode }) => children,
   Checkbox: ({ isSelected, onChange, ...props }: any) => (
@@ -32,7 +32,7 @@ vi.mock("react-aria-components", () => ({
     />
   ),
 }));
-vi.mock("@/components/base/tooltip/tooltip", () => ({
+vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipContent: () => null,
 }));

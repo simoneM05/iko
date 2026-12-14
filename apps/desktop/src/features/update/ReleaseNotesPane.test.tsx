@@ -88,7 +88,7 @@ describe("ReleaseNotesPane", () => {
     await render();
 
     expect(container.textContent).toContain(`v${unknown}`);
-    expect(container.textContent).toContain("这个版本没有附带更新说明。");
+    expect(container.textContent).toContain("This release ships no release notes.");
     expect(container.textContent).not.toContain(newestMarker);
   });
 });

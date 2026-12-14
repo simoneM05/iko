@@ -121,7 +121,7 @@ const xtermMocks = vi.hoisted(() => {
   return { instances, fits, FakeTerminal, FakeFitAddon, FakeWebglAddon };
 });
 
-vi.mock("./xterm-loader", () => ({
+vi.mock("@thock/terminal/features/terminal/xterm-loader", () => ({
   loadXterm: async () => ({
     Terminal: xtermMocks.FakeTerminal,
     FitAddon: xtermMocks.FakeFitAddon,

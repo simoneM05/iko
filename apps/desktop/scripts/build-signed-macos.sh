@@ -24,11 +24,11 @@ cd "$(dirname "$0")/.."
 : "${APPLE_SIGNING_IDENTITY:?set APPLE_SIGNING_IDENTITY to your Developer ID Application identity}"
 export APPLE_SIGNING_IDENTITY
 
-# Updater (minisign/rsign) key, stored base64-encoded at ~/.tauri/codemoss-new.key.
+# Updater (minisign/rsign) key, stored base64-encoded at ~/.tauri/thock.key.
 # TAURI_SIGNING_PRIVATE_KEY expects the base64 blob as-is (same as CI's
 # TAURI_SIGNING_PRIVATE_KEY_B64 secret) — do NOT decode it.
 if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-  KEY_FILE="$HOME/.tauri/codemoss-new.key"
+  KEY_FILE="$HOME/.tauri/thock.key"
   [ -f "$KEY_FILE" ] || { echo "error: updater key not found: $KEY_FILE" >&2; exit 1; }
   TAURI_SIGNING_PRIVATE_KEY="$(tr -d '[:space:]' < "$KEY_FILE")"
   export TAURI_SIGNING_PRIVATE_KEY

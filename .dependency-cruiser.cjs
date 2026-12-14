@@ -18,24 +18,23 @@ const A = esc(APP);
 // [regex sul percorso, pacchetto]: la prima che combacia vince.
 const PACKAGES = [
   // pacchetti già estratti in packages/<nome>/
-  ...["i18n", "ui", "ipc", "themes", "workbench", "files", "browser", "mcp", "mission", "git", "terminal", "agents", "chat", "settings"].map(
+  ...["i18n", "ui", "ipc", "themes", "workbench", "files", "browser", "mcp", "mission", "git", "terminal", "agents", "chat", "pet", "settings"].map(
     (p) => [`^packages/${p}/`, p],
   ),
   // spostamenti di file previsti (mosse senza riscrittura)
   [`^${A}components/application/settings/(settings-rows|local-only-notice)\\.tsx$`, "ui"],
   [`^${A}components/application/ai-chat/(workspace-sortable-list|create-root-cache-store)\\.tsx?$`, "ui"],
-  [`^${A}features/files/MarkdownPreview\\.tsx$`, "ui"],
-  [`^${A}lib/notifications\\.ts$`, "app"],
   [`^${A}lib/i18n\\.ts$`, "i18n"],
   [`^${A}hooks/(use-tauri-event|use-remote-control|use-copied|use-throttled|throttled-text)\\.ts$`, "ipc"],
   [`^${A}features/chat/center-surfaces\\.ts$`, "workbench"],
-  [`^${A}features/update/notes-tab\\.ts$`, "workbench"],
+  [`^${A}features/update/(notes-tab\\.ts|ReleaseNotesPane\\.tsx)$`, "workbench"],
+  [`^${A}features/settings/providers\\.ts$`, "workbench"],
   [`^${A}features/settings/(titlebar|font|interface-typography)\\.ts$`, "workbench"],
   [`^${A}features/shortcuts/(runtime|store|shortcuts|actions)\\.ts$`, "workbench"],
-  // temi: dati JSON + applicatore
-  [`^${A}themes/`, "themes"],
+  // pulsanti della finestra: usano @tauri-apps/api, quindi non sono primitive di ui
+  [`^${A}components/application/window-controls\\.tsx$`, "workbench"],
+  // facciate dei temi (il codice è in packages/themes)
   [`^${A}features/settings/(theme|thock-themes)\\.ts$`, "themes"],
-  [`^${A}styles/thock-mapping\\.css$`, "themes"],
   // pacchetti
   [`^${A}i18n/`, "i18n"],
   [`^${A}(utils|styles|assets|types)/`, "ui"],
@@ -43,7 +42,6 @@ const PACKAGES = [
   [`^${A}components/(base|foundations)/`, "ui"],
   [`^${A}components/(context-menu|dialogs)\\.tsx$`, "ui"],
   [`^${A}components/application/(collapsible|agent-avatar|agent-thinking|agent-log|task-list|multi-agent-chat|theme)/`, "ui"],
-  [`^${A}components/application/window-controls\\.tsx$`, "ui"],
   [`^${A}(lib|version)/`, "ipc"],
   [`^${A}features/files/`, "files"],
   [`^${A}features/(git|worktree)/`, "git"],
@@ -52,14 +50,15 @@ const PACKAGES = [
   [`^${A}features/mcp/`, "mcp"],
   [`^${A}features/(chat|commands)/`, "chat"],
   [`^${A}components/application/(ai-chat|agent-limits)/`, "chat"],
+  [`^${A}features/pet/`, "pet"],
   [`^${A}features/(settings|shortcuts)/`, "settings"],
   [`^${A}components/application/settings/`, "settings"],
-  [`^${A}`, "app"], // App.tsx, main, bootstrap, crash, app-status-bar, mcp-server, pet, update
+  [`^${A}`, "app"], // App.tsx, main, bootstrap, crash, app-status-bar, mcp-server, update
 ];
 
 // Dipendenze dirette ammesse (righe dipendono da colonne). Livelli:
 // 0 i18n · 1 ipc, ui · 2 themes · 3 workbench · 4 browser, files, mcp, mission
-// · 5 agents, git, terminal · 6 chat · 7 settings · 8 app
+// · 5 agents, git, terminal · 6 chat · 7 pet · 8 settings · 9 app
 const ALLOW = {
   i18n: [],
   ui: ["i18n"],
@@ -74,7 +73,10 @@ const ALLOW = {
   terminal: ["files"],
   agents: ["files"],
   chat: ["git", "terminal", "agents", "mcp", "mission", "browser"],
-  settings: ["chat"],
+  // l'animaletto legge lo stato delle sessioni; la sua sezione impostazioni
+  // usa codici di errore e scale del pacchetto
+  pet: ["chat"],
+  settings: ["pet"],
   app: ["settings"],
 };
 

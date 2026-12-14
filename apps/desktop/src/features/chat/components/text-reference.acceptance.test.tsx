@@ -14,6 +14,8 @@ import { sessionKey, useChatStore } from "../store";
 import { EMPTY_SESSION } from "../store/stream";
 import { MessageRow } from "./MessageTimeline";
 import { useComposerActions } from "./use-composer-actions";
+// Collega il fuoco del compositore a @thock/workbench (lo fa la chat nell'app).
+import "../split/composer-bridge";
 
 const transport = vi.hoisted(() => ({
   deliver: null as ((events: EngineEventPayload[]) => void) | null,
@@ -22,7 +24,7 @@ const transport = vi.hoisted(() => ({
   loadSessionPage: vi.fn(),
 }));
 const focusComposer = vi.hoisted(() => vi.fn());
-vi.mock("@/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
+vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
 
 vi.mock("@thock/ipc", () => ({
   ipc: {
@@ -89,7 +91,7 @@ describe("#1521 text reference acceptance", () => {
   beforeAll(async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-    await i18n.changeLanguage("zh");
+    await i18n.changeLanguage("it");
     await useChatStore.getState().init();
   });
 

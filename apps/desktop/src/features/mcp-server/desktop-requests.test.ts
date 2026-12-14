@@ -13,7 +13,7 @@ vi.mock("@thock/ipc", () => ({
 }));
 vi.mock("@thock/ipc/transport", () => ({ listen: () => Promise.resolve(() => {}) }));
 vi.mock("@thock/ipc/hooks/use-tauri-event", () => ({ subscribeTauriEvent: () => () => {} }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: { getState: () => ({ workspaces: workspaces.list }) },
 }));
 vi.mock("./worktree-bridge", () => ({

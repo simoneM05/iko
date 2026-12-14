@@ -5,7 +5,7 @@ import i18n from "@/lib/i18n";
 import type { McpConfigEntry, McpProbePlan } from "./types";
 
 const api = vi.hoisted(() => ({ probePlan: vi.fn() }));
-vi.mock("./api", () => ({ mcpApi: api }));
+vi.mock("@thock/mcp/features/mcp/api", () => ({ mcpApi: api }));
 
 import { McpProbeConfirmHost } from "./McpProbeConfirmHost";
 import { confirmWorkspaceProbe, forgetProbeConfirm } from "./probe-confirm";

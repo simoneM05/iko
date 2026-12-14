@@ -54,13 +54,13 @@ describe("memoryErrorMessage", () => {
       message: 'injection: ignore previous instructions ("忽略之前的指令")',
       kind: "injection",
     });
-    expect(text).toContain("提示词注入");
+    expect(text).toContain("prompt injection");
     expect(text).toContain("忽略之前的指令");
   });
 
   it("accepts a JSON-string error (older bridge shape)", () => {
     const text = memoryErrorMessage(JSON.stringify({ code: "empty", message: "must not be empty" }));
-    expect(text).toContain("不能为空");
+    expect(text).toContain("must not be empty");
   });
 
   it("falls back to the raw message for unknown shapes", () => {

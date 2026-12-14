@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanel } from "./ChangesPanel";
 import { useGitStore } from "./store";
 
-vi.mock("@/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
+vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
 
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
@@ -30,12 +30,12 @@ vi.mock("react-aria-components", async (importOriginal) => {
   };
 });
 
-vi.mock("@/components/base/tooltip/tooltip", () => ({
+vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipContent: () => null,
 }));
 
-vi.mock("@/components/dialogs", () => ({
+vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) => (
     <>
       <button onClick={onConfirm}>confirm</button>

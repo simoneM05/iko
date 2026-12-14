@@ -11,7 +11,7 @@ const terminal = vi.hoisted(() => ({
   open: new Set<string>(),
 }));
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   terminalBacklog: (id: string) => terminal.backlog.get(id) ?? "",
   hasTerminalSession: (id: string) => terminal.open.has(id),
 }));

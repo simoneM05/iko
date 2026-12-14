@@ -10,7 +10,7 @@ import { listPanes, makeBranch, makePane } from "./tree";
 
 // 真实的 ChatConversation 会拉进 markdown / 引擎目录 / IPC；这里只验证布局层
 // （格子、标题栏、分隔条、落点），对话本身在浏览器 fixture 与真实应用里验。
-vi.mock("../components/ChatConversation", () => ({
+vi.mock("@thock/chat/features/chat/components/ChatConversation", () => ({
   ChatConversation: ({ active }: { active: ActiveSession | null }) => (
     <div data-testid="conversation">{active?.sessionId ?? "none"}</div>
   ),
@@ -20,7 +20,7 @@ vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>();
   return {
     ...actual,
-    useTranslation: () => ({ t: (key: string) => key, i18n: { language: "zh" } }),
+    useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
   };
 });
 

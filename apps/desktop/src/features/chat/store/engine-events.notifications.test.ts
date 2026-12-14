@@ -4,10 +4,10 @@ import { ipc, type Message } from "@/lib/ipc";
 import { selectActiveMonitorStatuses } from "../active-monitor";
 import type { ChatStore } from "./types";
 import { EMPTY_SESSION, runRouting } from "./stream";
-import * as notifications from "@/lib/notifications";
+import * as notifications from "@thock/chat/features/chat/notifications";
 import i18n from "@/lib/i18n";
 
-vi.mock("@/lib/notifications", () => ({
+vi.mock("@thock/chat/features/chat/notifications", () => ({
   notifyTurnComplete: vi.fn(),
   notifyInterrupted: vi.fn(),
   notifyTurnError: vi.fn(),
@@ -492,7 +492,7 @@ describe("engine-events notifications", () => {
   });
 
   // Whether the card's own notice actually went out is settled inside
-  // notifyTurnComplete (src/lib/notifications.test.ts); here the turn only
+  // notifyTurnComplete (src/features/chat/notifications.test.ts); here the turn only
   // reports that it left a pending card.
   it("reports a plan left awaiting review to the completed notice", () => {
     const { deps } = createDeps(false);

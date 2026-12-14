@@ -1,2 +1,2 @@
-export const WEB_ACCESS_AUTO_START_KEY = "thock.webAccessAutoStart";
-export const WEB_ACCESS_SELECTED_IP_KEY = "thock.webAccessSelectedIp";
+// Facciata: il codice vive in @thock/settings/features/settings/web-access-keys (packages/settings/src/features/settings/web-access-keys.ts).
+export * from "@thock/settings/features/settings/web-access-keys";

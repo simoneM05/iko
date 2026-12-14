@@ -12,17 +12,17 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", () => ({ ipc: { terminalWrite: mocks.terminalWrite } }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: mocks.active }) },
 }));
-vi.mock("@/features/terminal/store", () => ({
+vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: { getState: () => ({ closeTab: mocks.closeTab }) },
 }));
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   hasTerminalSession: mocks.hasTerminalSession,
   ensureTerminalOutputListener: mocks.ensureTerminalOutputListener,
 }));
-vi.mock("./terminalLogin", () => ({
+vi.mock("@thock/settings/features/settings/terminalLogin", () => ({
   ENTER: "\r",
   openDedicatedTerminalTab: mocks.openDedicatedTerminalTab,
   waitForSession: mocks.waitForSession,

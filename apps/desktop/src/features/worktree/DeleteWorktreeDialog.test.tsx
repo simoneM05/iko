@@ -112,9 +112,9 @@ describe("DeleteWorktreeDialog", () => {
     render();
     await act(async () => {});
     const text = bodyText();
-    expect(text).toContain("2 个文件有未提交变更");
-    expect(text).toContain("1 个提交未推送");
-    expect(text).toContain("未合入 main");
+    expect(text).toContain("2 files have uncommitted changes");
+    expect(text).toContain("1 commits have not been pushed");
+    expect(text).toContain("not merged into main");
     expect(gitStatusMock).toHaveBeenCalledWith(WT.path);
     expect(gitBranchMergedMock).toHaveBeenCalledWith(PARENT.path, "pr-1842-fix", "main");
   });
@@ -125,11 +125,11 @@ describe("DeleteWorktreeDialog", () => {
     render();
     await act(async () => {});
     const text = bodyText();
-    expect(text).toContain("没有未提交或未推送的改动");
+    expect(text).toContain("No uncommitted or unpushed changes");
     // 不出现三类警告行（分支勾选提示里本来就含「未合入」字样，不能粗暴断言）。
-    expect(text).not.toContain("有未提交变更");
-    expect(text).not.toContain("个提交未推送");
-    expect(text).not.toContain("分支 pr-1842-fix 未合入");
+    expect(text).not.toContain("have uncommitted changes");
+    expect(text).not.toContain("have not been pushed");
+    expect(text).not.toContain("Branch pr-1842-fix is not merged");
   });
 
   it("locked 的 worktree 禁提交并说明原因", async () => {
@@ -139,7 +139,7 @@ describe("DeleteWorktreeDialog", () => {
     render();
     await act(async () => {});
     expect(bodyText()).toContain("out on loan");
-    const submit = button("删除 Worktree")!;
+    const submit = button("Delete Worktree")!;
     expect(submit.disabled).toBe(true);
   });
 
@@ -147,7 +147,7 @@ describe("DeleteWorktreeDialog", () => {
     useChatStore.setState({ removeWorkspace: removeWorkspaceMock } as never);
     render();
     await act(async () => {});
-    expect(button("删除 Worktree 和分支")).toBeNull();
+    expect(button("Delete Worktree and branch")).toBeNull();
 
     const checkbox = document.body.querySelector('input[type="checkbox"]') ??
       document.body.querySelector("[role=checkbox]");
@@ -155,7 +155,7 @@ describe("DeleteWorktreeDialog", () => {
     await act(async () => {
       (checkbox as HTMLElement).click();
     });
-    const submit = button("删除 Worktree 和分支")!;
+    const submit = button("Delete Worktree and branch")!;
     expect(submit.disabled).toBe(false);
 
     await act(async () => {
@@ -175,21 +175,21 @@ describe("DeleteWorktreeDialog", () => {
     render();
     await act(async () => {});
     const hint = [...document.body.querySelectorAll("span")].find(
-      (el) => el.textContent === "未合入 main 的分支删除后不可恢复；不勾选则分支保留在仓库里",
+      (el) => el.textContent === "A branch not merged into main cannot be recovered once deleted; unchecked keeps the branch in the repository",
     );
     expect(hint).toBeDefined();
     const input = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(input.getAttribute("aria-describedby")).toBe(hint!.id);
     const name = document.getElementById(input.getAttribute("aria-labelledby") ?? "");
-    expect(name?.textContent).toBe("同时删除本地分支 pr-1842-fix");
+    expect(name?.textContent).toBe("Also delete local branch pr-1842-fix");
 
     await press(hint!);
     expect(input.checked).toBe(true);
-    expect(button("删除 Worktree 和分支")).not.toBeNull();
+    expect(button("Delete Worktree and branch")).not.toBeNull();
 
     await press(hint!);
     expect(input.checked).toBe(false);
-    expect(button("删除 Worktree 和分支")).toBeNull();
+    expect(button("Delete Worktree and branch")).toBeNull();
   });
 
   it("父工作区缺失时退化为仅移除登记（不碰 git）", async () => {
@@ -199,8 +199,8 @@ describe("DeleteWorktreeDialog", () => {
     useChatStore.setState({ removeWorkspace: removeWorkspaceMock } as never);
     render();
     await act(async () => {});
-    expect(bodyText()).toContain("无法定位主仓库");
-    const submit = button("移除登记")!;
+    expect(bodyText()).toContain("the main repository cannot be located");
+    const submit = button("Remove registration")!;
     await act(async () => {
       submit.click();
     });

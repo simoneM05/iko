@@ -181,7 +181,7 @@ describe("EngineModelPanel channel picker", () => {
   it("renders effort slider for all supported CLI engines", () => {
     // Supported engine: codex
     render("p1");
-    expect(container.querySelector("[aria-label='推理强度']")).toBeTruthy();
+    expect(container.querySelector("[aria-label='Effort']")).toBeTruthy();
 
     // Supported engine: kimi
     act(() => {
@@ -205,7 +205,7 @@ describe("EngineModelPanel channel picker", () => {
         />,
       );
     });
-    expect(container.querySelector("[aria-label='推理强度']")).toBeTruthy();
+    expect(container.querySelector("[aria-label='Effort']")).toBeTruthy();
   });
 });
 

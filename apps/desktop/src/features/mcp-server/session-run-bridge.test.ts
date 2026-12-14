@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/features/chat/center-surfaces", () => ({ dismissCenterSurfaces: vi.fn() }));
+vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({ dismissCenterSurfaces: vi.fn() }));
 
 const sendMock = vi.fn();
 const interruptMock = vi.fn();
@@ -11,7 +11,7 @@ const chatState = {
   bySession: {} as Record<string, { error?: string; messages: unknown[] }>,
   openTabs: [] as { engine: string; sessionId: string | null; workspacePath: string; model?: string }[],
 };
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: {
     getState: () => ({ ...chatState, send: sendMock, interrupt: interruptMock, selectSession: selectMock }),
   },

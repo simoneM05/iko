@@ -129,7 +129,7 @@ async function press(input: HTMLInputElement, key: string) {
 
 function fieldInput(name: string, titleKey: string): HTMLInputElement {
   const input = container.querySelector<HTMLInputElement>(
-    'input[aria-label="' + i18n.t(titleKey, { name }) + '"]',
+    `input[aria-label=${JSON.stringify(i18n.t(titleKey, { name }))}]`,
   );
   if (!input) throw new Error(`field input not rendered for ${name}`);
   return input;
@@ -236,7 +236,7 @@ describe("PiFamilyAuthSection custom provider inline edit", () => {
     expect(write).not.toHaveBeenCalled();
     expect(
       container.querySelector(
-        'input[aria-label="' + i18n.t("settings.piAuthCustomEditName", { name: "last" }) + '"]',
+        `input[aria-label=${JSON.stringify(i18n.t("settings.piAuthCustomEditName", { name: "last" }))}]`,
       ),
     ).toBeNull();
     expect(rowOf("last").textContent).toContain("last");

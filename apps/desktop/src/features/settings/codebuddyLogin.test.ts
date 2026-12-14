@@ -17,15 +17,15 @@ vi.mock("@thock/ipc", () => ({
     terminalHostInfo: mocks.terminalHostInfo,
   },
 }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: {
     getState: () => ({ active: mocks.active, workspaces: mocks.workspaces }),
   },
 }));
-vi.mock("@/features/terminal/store", () => ({
+vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: { getState: () => ({ closeTab: mocks.closeTab }) },
 }));
-vi.mock("./terminalLogin", () => ({
+vi.mock("@thock/settings/features/settings/terminalLogin", () => ({
   openDedicatedTerminalTab: mocks.openDedicatedTerminalTab,
   runCliLogin: mocks.runCliLogin,
   shellQuote: (value: string) => value,

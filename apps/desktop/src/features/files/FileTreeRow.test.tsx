@@ -66,14 +66,14 @@ describe("TreeRow root-row actions", () => {
           onSelectDir={onSelectDir}
           onContextMenu={() => {}}
           onMention={onMention}
-          mentionLabel="添加到聊天"
+          mentionLabel="添加到聊d"
         />,
       );
     });
   }
 
   function refreshButton(): HTMLButtonElement | null {
-    return container.querySelector<HTMLButtonElement>('button[aria-label="刷新"]');
+    return container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]');
   }
 
   it("only the workspace-root row carries the refresh, revealed on hover", () => {
@@ -100,18 +100,18 @@ describe("TreeRow root-row actions", () => {
 
   it("根行同样带展开/收起，随悬停露出，其他行没有", () => {
     render(childNode, false);
-    expect(container.querySelector('button[aria-label="展开已加载的文件夹"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Expand loaded folders"]')).toBeNull();
     render(rootNode, true);
-    const expand = container.querySelector<HTMLButtonElement>('button[aria-label="展开已加载的文件夹"]');
-    const collapse = container.querySelector<HTMLButtonElement>('button[aria-label="收起全部文件夹"]');
+    const expand = container.querySelector<HTMLButtonElement>('button[aria-label="Expand loaded folders"]');
+    const collapse = container.querySelector<HTMLButtonElement>('button[aria-label="Collapse all folders"]');
     for (const button of [expand, collapse]) {
       expect(button).not.toBeNull();
       // 与刷新同一槽位：行悬停或键盘聚焦才出现，不额外占一行。
       expect(button!.className).toContain("group-hover:flex");
       expect(button!.className).toContain("focus-visible:flex");
     }
-    expect(expand!.title).toMatch(/^展开已加载的文件夹 \((⌥⇧→|Alt\+Shift\+.+)\)$/);
-    expect(collapse!.title).toMatch(/^收起全部文件夹 \((⌥⇧←|Alt\+Shift\+.+)\)$/);
+    expect(expand!.title).toMatch(/^Expand loaded folders \((⌥⇧→|Alt\+Shift\+.+)\)$/);
+    expect(collapse!.title).toMatch(/^Collapse all folders \((⌥⇧←|Alt\+Shift\+.+)\)$/);
     expect(expand!.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+ArrowRight");
     expect(collapse!.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+ArrowLeft");
   });
@@ -119,8 +119,8 @@ describe("TreeRow root-row actions", () => {
   it("点击展开/收起只做批量操作，不切换目录", () => {
     render(rootNode, true);
     act(() => {
-      container.querySelector<HTMLButtonElement>('button[aria-label="展开已加载的文件夹"]')!.click();
-      container.querySelector<HTMLButtonElement>('button[aria-label="收起全部文件夹"]')!.click();
+      container.querySelector<HTMLButtonElement>('button[aria-label="Expand loaded folders"]')!.click();
+      container.querySelector<HTMLButtonElement>('button[aria-label="Collapse all folders"]')!.click();
     });
     expect(expandLoadedDirs).toHaveBeenCalledTimes(1);
     expect(collapseAllDirs).toHaveBeenCalledTimes(1);
@@ -175,7 +175,7 @@ describe("TreeRow git-ignored entries", () => {
           onSelectDir={() => {}}
           onContextMenu={() => {}}
           onMention={() => {}}
-          mentionLabel="添加到聊天"
+          mentionLabel="添加到聊d"
         />,
       );
     });

@@ -22,29 +22,35 @@ vi.mock("@thock/ipc/transport", () => ({
 const refreshWorkspacesMock = vi.fn();
 const removeWorkspaceMock = vi.fn(async () => {});
 const setChatStateMock = vi.fn();
-vi.mock("@/features/chat/store", () => ({
-  useChatStore: {
-    getState: () => ({
-      workspaces: [
+const chatState = () => ({
+  workspaces: [
         { id: "ws-parent", path: "/repo/app", name: "app", lastOpenedAt: 1, sortOrder: null, groupId: null },
         { id: "ws-wt", path: "/repo/app-worktrees/pr-7-x", name: "pr-7-x", kind: "worktree", parentId: "ws-parent", lastOpenedAt: null, sortOrder: null, groupId: null },
       ],
       archivedWorkspaces: [],
       refreshWorkspaces: refreshWorkspacesMock,
       removeWorkspace: removeWorkspaceMock,
-    }),
+    });
+vi.mock("@thock/chat/features/chat/store", () => ({
+  useChatStore: {
+    getState: () => chatState(),
     setState: (...args: unknown[]) => setChatStateMock(...args),
   },
 }));
+// Lo store dei worktree legge la sessione da @thock/workbench (collegato alla chat).
+vi.mock("@thock/workbench/session", () => ({
+  workbenchSession: () => chatState(),
+  reportActionError: (message: string) => setChatStateMock({ actionError: message }),
+}));
 
 const terminalRemoveMock = vi.fn();
-vi.mock("@/features/terminal/store", () => ({
-  useTerminalStore: { getState: () => ({ removeWorkspace: terminalRemoveMock }) },
+vi.mock("@thock/workbench/workspace-terminals", () => ({
+  closeWorkspaceTerminals: (path: string) => terminalRemoveMock(path),
 }));
-vi.mock("@/lib/i18n", () => ({ default: { t: (key: string) => key } }));
+vi.mock("@thock/i18n", () => ({ default: { t: (key: string) => key } }));
 
-const dismissCenterSurfacesMock = vi.fn();
-vi.mock("@/features/chat/center-surfaces", () => ({
+const { dismissCenterSurfacesMock } = vi.hoisted(() => ({ dismissCenterSurfacesMock: vi.fn() }));
+vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: dismissCenterSurfacesMock,
 }));
 

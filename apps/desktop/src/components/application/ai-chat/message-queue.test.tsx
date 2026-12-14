@@ -18,7 +18,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(async () => {
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("en");
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -42,7 +42,7 @@ describe("MessageQueue", () => {
     const onSendNow = vi.fn();
     await render({ onSendNow });
 
-    const rows = [...container.querySelectorAll("button[aria-label='发送']")];
+    const rows = [...container.querySelectorAll("button[aria-label='Send']")];
     expect(rows).toHaveLength(2);
 
     // Newest first: the top row is the second message.
@@ -56,8 +56,8 @@ describe("MessageQueue", () => {
     const onMove = vi.fn();
     await render({ onMove });
 
-    const up = [...container.querySelectorAll<HTMLButtonElement>("button[aria-label='上移']")];
-    const down = [...container.querySelectorAll<HTMLButtonElement>("button[aria-label='下移']")];
+    const up = [...container.querySelectorAll<HTMLButtonElement>("button[aria-label='Move up']")];
+    const down = [...container.querySelectorAll<HTMLButtonElement>("button[aria-label='Move down']")];
     expect(up).toHaveLength(2);
     expect(down).toHaveLength(2);
 
@@ -81,14 +81,14 @@ describe("MessageQueue", () => {
   it("leaves the reorder arrows out when a single message is queued", async () => {
     await render({ onMove: () => {}, queue: [QUEUE[0]] });
 
-    expect(container.querySelectorAll("button[aria-label='上移']")).toHaveLength(0);
-    expect(container.querySelectorAll("button[aria-label='下移']")).toHaveLength(0);
+    expect(container.querySelectorAll("button[aria-label='Move up']")).toHaveLength(0);
+    expect(container.querySelectorAll("button[aria-label='Move down']")).toHaveLength(0);
   });
 
   it("leaves the row actions out when the caller cannot send now", async () => {
     await render();
 
-    expect(container.querySelectorAll("button[aria-label='发送']")).toHaveLength(0);
-    expect(container.querySelectorAll("button[aria-label='移出队列']")).toHaveLength(2);
+    expect(container.querySelectorAll("button[aria-label='Send']")).toHaveLength(0);
+    expect(container.querySelectorAll("button[aria-label='Remove from queue']")).toHaveLength(2);
   });
 });

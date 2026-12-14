@@ -34,7 +34,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(async () => {
-  await i18n.changeLanguage("zh");
+  await i18n.changeLanguage("en");
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -50,8 +50,8 @@ it("shows why a repository that exists could not be opened", () => {
   act(() => root.render(<WorktreeProgressRow pending={failed({ errorKind: "repo_open_failed", error: cause })} />));
 
   const text = container.querySelector('[role="alert"]')!.textContent!;
-  expect(text).toContain("所有权不受信任");
-  expect(text).not.toContain("不是 Git 仓库");
+  expect(text).toContain("ownership is not trusted");
+  expect(text).not.toContain("is not a git repository");
   expect(text).not.toContain("GIT_UNSAFE_REPO");
   // The row truncates to one line; the full reason stays readable on hover.
   const line = container.querySelector<HTMLElement>("span[title]")!;
@@ -61,5 +61,5 @@ it("shows why a repository that exists could not be opened", () => {
 it("keeps the not-a-repository wording for a plain directory", () => {
   act(() => root.render(<WorktreeProgressRow pending={failed({ errorKind: "not_a_repo", error: "/repo is not a git repository" })} />));
 
-  expect(container.querySelector('[role="alert"]')!.textContent).toContain("当前工作区不是 Git 仓库");
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain("Current workspace is not a git repository");
 });

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ useWorkspaceAvatarUrl: vi.fn() }));
 
-vi.mock("@/features/chat/workspace-avatars", () => ({
+vi.mock("@thock/chat/features/chat/workspace-avatars", () => ({
   useWorkspaceAvatarUrl: mocks.useWorkspaceAvatarUrl,
 }));
 

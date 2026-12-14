@@ -145,7 +145,7 @@ describe("GrantCard", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    void i18n.changeLanguage("zh");
+    void i18n.changeLanguage("it");
   });
 
   afterEach(() => {

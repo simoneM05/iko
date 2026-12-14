@@ -1,0 +1,38 @@
+{
+  "name": "@thock/terminal",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Dominio terminale: terminali integrati (xterm), script di avvio, apertura del workspace in app esterne. Livello 5: dipende da @thock/files (e da ciò che sta sotto).",
+  "exports": {
+    "./features/launch-script/LaunchScriptActions": "./src/features/launch-script/LaunchScriptActions.tsx",
+    "./features/launch-script/launch-script": "./src/features/launch-script/launch-script.ts",
+    "./features/launch-script/run": "./src/features/launch-script/run.ts",
+    "./features/open-app/HeaderOpenActions": "./src/features/open-app/HeaderOpenActions.tsx",
+    "./features/open-app/open-app": "./src/features/open-app/open-app.ts",
+    "./features/terminal/TerminalContextMenu": "./src/features/terminal/TerminalContextMenu.tsx",
+    "./features/terminal/TerminalDock": "./src/features/terminal/TerminalDock.tsx",
+    "./features/terminal/TerminalView": "./src/features/terminal/TerminalView.tsx",
+    "./features/terminal/appearance": "./src/features/terminal/appearance.ts",
+    "./features/terminal/input-bridge": "./src/features/terminal/input-bridge.ts",
+    "./features/terminal/input-queue": "./src/features/terminal/input-queue.ts",
+    "./features/terminal/links": "./src/features/terminal/links.ts",
+    "./features/terminal/sessions": "./src/features/terminal/sessions.ts",
+    "./features/terminal/store": "./src/features/terminal/store.ts",
+    "./features/terminal/xterm-loader": "./src/features/terminal/xterm-loader.ts"
+  },
+  "dependencies": {
+    "@thock/files": "workspace:*",
+    "@thock/ipc": "workspace:*",
+    "@thock/ui": "workspace:*",
+    "@thock/workbench": "workspace:*",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
+    "lucide-react": "^0.562.0",
+    "react": "^18.3.1",
+    "react-aria-components": "^1.21.1",
+    "react-i18next": "^15",
+    "zustand": "^5"
+  }
+}

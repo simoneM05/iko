@@ -61,7 +61,7 @@ vi.mock("@thock/ipc", async (importOriginal) => {
   };
 });
 
-vi.mock("@/features/skills/api", async (importOriginal) => {
+vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/skills/api")>();
   return { ...actual, cachedInstalledSkills: vi.fn(async () => null) };
 });
@@ -113,18 +113,18 @@ describe("buildBotPromptBlock", () => {
   it("injects both ledgers and the guide when the tool will be mounted", async () => {
     const block = await buildBotPromptBlock(makeBot(), { memoryToolAvailable: true });
     expect(block).toContain("## Agent Role and Instructions");
-    expect(block).toContain("# 关于用户 (USER)");
+    expect(block).toContain("# About the user (USER)");
     expect(block).toContain("- 用户喜欢先给结论");
-    expect(block).toContain("# 你的笔记 (MEMORY)");
+    expect(block).toContain("# Your notes (MEMORY)");
     expect(block).toContain("- 项目用 pnpm workspace");
-    expect(block).toContain("# 记忆使用说明");
+    expect(block).toContain("# How to use memory");
   });
 
   it("injects the ledgers but not the guide when the engine cannot mount the tool", async () => {
     const block = await buildBotPromptBlock(makeBot());
-    expect(block).toContain("# 你的笔记 (MEMORY)");
+    expect(block).toContain("# Your notes (MEMORY)");
     expect(block).toContain("- 项目用 pnpm workspace");
-    expect(block).not.toContain("# 记忆使用说明");
+    expect(block).not.toContain("# How to use memory");
   });
 
   it("skips both the ledgers and the guide when memory is off", async () => {
@@ -132,17 +132,17 @@ describe("buildBotPromptBlock", () => {
       makeBot({ memory: { ...makeBot().memory, enabled: false } }),
       { memoryToolAvailable: true },
     );
-    expect(block).not.toContain("# 你的笔记 (MEMORY)");
-    expect(block).not.toContain("# 关于用户 (USER)");
-    expect(block).not.toContain("# 记忆使用说明");
+    expect(block).not.toContain("# Your notes (MEMORY)");
+    expect(block).not.toContain("# About the user (USER)");
+    expect(block).not.toContain("# How to use memory");
     expect(memory.calls).toBe(0);
   });
 
   it("sends without memory when the ledger read fails", async () => {
     memory.fail = true;
     const block = await buildBotPromptBlock(makeBot(), { memoryToolAvailable: true });
-    expect(block).toContain("# 你的人格");
-    expect(block).toContain("# 记忆使用说明");
-    expect(block).not.toContain("# 你的笔记 (MEMORY)");
+    expect(block).toContain("# Your personality");
+    expect(block).toContain("# How to use memory");
+    expect(block).not.toContain("# Your notes (MEMORY)");
   });
 });

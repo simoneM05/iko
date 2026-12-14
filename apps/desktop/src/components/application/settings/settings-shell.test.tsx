@@ -21,7 +21,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 const GROUPS: SettingsNavGroup[] = [
   {
     id: "system",
-    label: "系统",
+    label: "System",
     items: [{ key: "demo", label: "演示页", icon: Settings }],
   },
 ];
@@ -81,7 +81,7 @@ async function render() {
       <SettingsShell
         onClose={() => {}}
         defaultPage="demo"
-        ariaLabel="设置"
+        ariaLabel="Settings"
         groups={GROUPS}
         titles={TITLES}
         renderPage={() => <LatePage />}
@@ -140,7 +140,7 @@ async function click(element: HTMLElement) {
 describe("SettingsShell search", () => {
   it("lists rows inside the page under the page title, as a path", async () => {
     await render();
-    await typeQuery("宠物");
+    await typeQuery("pet");
     expect(
       railButton(i18n.t("settings.petCharacter"), i18n.t("settings.pet")),
     ).not.toBeNull();
@@ -163,7 +163,7 @@ describe("SettingsShell search", () => {
 
   it("reveals the hit once the page paints it, and flashes the row", async () => {
     await render();
-    await typeQuery("宠物");
+    await typeQuery("pet");
     const hit = railButton(
       i18n.t("settings.petCharacter"),
       i18n.t("settings.pet"),
@@ -181,7 +181,7 @@ describe("SettingsShell search", () => {
   it("drops the reveal ring after the flash window", async () => {
     vi.useFakeTimers();
     await render();
-    await typeQuery("宠物");
+    await typeQuery("pet");
     await click(
       railButton(i18n.t("settings.petCharacter"), i18n.t("settings.pet"))!,
     );
@@ -199,7 +199,7 @@ describe("SettingsShell search", () => {
 
   it("opens the top hit on Enter", async () => {
     await render();
-    await typeQuery("宠物");
+    await typeQuery("pet");
     const input = document.querySelector<HTMLInputElement>("nav input")!;
     await act(async () => {
       input.dispatchEvent(
@@ -223,7 +223,7 @@ describe("SettingsShell search behind a pane tab", () => {
   const PANE_GROUPS: SettingsNavGroup[] = [
     {
       id: "system",
-      label: "系统",
+      label: "System",
       items: [{ key: "pane", label: "分页页", icon: Settings }],
     },
   ];
@@ -263,7 +263,7 @@ describe("SettingsShell search behind a pane tab", () => {
         <SettingsShell
           onClose={() => {}}
           defaultPage="pane"
-          ariaLabel="设置"
+          ariaLabel="Settings"
           groups={PANE_GROUPS}
           titles={{ pane: "分页页" }}
           renderPage={() => <PanePage />}
@@ -271,7 +271,7 @@ describe("SettingsShell search behind a pane tab", () => {
         />,
       );
     });
-    await typeQuery("宠物大小");
+    await typeQuery("Pet size");
     await click(
       railButton(i18n.t("settings.petScale"), i18n.t("settings.pet"))!,
     );

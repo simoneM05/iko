@@ -44,7 +44,7 @@ vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   pickDirectories: vi.fn(async () => []),
 }));
 // 聚焦助手自带 rAF 重试窗口，单测里只关心语义。
-vi.mock("./focus-composer", () => ({ focusComposerWhenVisible: vi.fn() }));
+vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: vi.fn() }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -139,7 +139,7 @@ describe("useChatSidebar repo mapping", () => {
     await act(async () => useChatStore.setState({
       sessions: [empty, { ...other, messageCount: 1, updatedAt: 2 }],
     }));
-    expect(captured[0].threads).toMatchObject([{ id: "codex/01a2682f-ce41", label: "未命名会话" }]);
+    expect(captured[0].threads).toMatchObject([{ id: "codex/01a2682f-ce41", label: "Untitled session" }]);
     await act(async () => useChatStore.setState({
       sessions: [{ ...empty, messageCount: 1, title: "第一条消息" }, { ...other, messageCount: 1, customTitle: "手动命名" }],
     }));
@@ -157,10 +157,10 @@ describe("useChatSidebar repo mapping", () => {
       ],
     }));
     expect(captured[0].threads).toMatchObject([
-      { id: "codex/pin", label: "未命名会话" },
-      { id: "codex/r", label: "未命名会话" },
+      { id: "codex/pin", label: "Untitled session" },
+      { id: "codex/r", label: "Untitled session" },
       { id: "codex/branch", label: "开发 (fork #1)" },
-      { id: "codex/reply", label: "未命名会话" },
+      { id: "codex/reply", label: "Untitled session" },
     ]);
   });
 
@@ -187,7 +187,7 @@ describe("useChatSidebar repo mapping", () => {
     const named = { ...SESSION, sessionId: "01a2682f-f99d", title: "01a2682f" };
     await act(async () => useChatStore.setState({ sessions: [named, { ...SESSION, title: " " }] }));
     try {
-      for (const [language, fallback] of [["zh", "未命名会话"], ["en", "Untitled session"], ["ko", "제목 없는 대화"]]) {
+      for (const [language, fallback] of [["it", "Sessione senza titolo"], ["en", "Untitled session"]]) {
         await act(async () => { await i18n.changeLanguage(language); });
         expect(captured[0].threads.map((thread) => thread.label)).toEqual([named.title, fallback]);
       }
@@ -196,7 +196,7 @@ describe("useChatSidebar repo mapping", () => {
     }
   });
 
-  it("只在所属分组内把置顶工作区排在普通工作区前", async () => {
+  it("只在所属分组内把置顶工作区排在普通工作区 ago", async () => {
     await act(async () => {
       useChatStore.setState({
         workspaces: [
@@ -205,7 +205,7 @@ describe("useChatSidebar repo mapping", () => {
           { ...WS, id: "c", pinned: false, groupId: "g" },
           { ...WS, id: "d", pinned: true, groupId: null },
         ],
-        workspaceGroups: [{ id: "g", name: "分组", sortOrder: 0 }],
+        workspaceGroups: [{ id: "g", name: "Divisions", sortOrder: 0 }],
       });
     });
     expect(sidebar.sections?.map((section) => section.repos.map((repo) => repo.id))).toEqual([
@@ -250,7 +250,7 @@ describe("useChatSidebar repo mapping", () => {
       "codex/s-1",
     ]);
     expect(captured[0]?.threads[0]).toMatchObject({
-      label: "新对话",
+      label: "New chat",
       isDraft: true,
       engine: "codex",
     });
@@ -585,7 +585,7 @@ describe("首启草稿迁移", () => {
     expect(UNBOUND_DRAFT_KEY in drafts).toBe(false);
   });
 
-  it("只搬一次：第二个工作区不会拿到同一份草稿", () => {
+  it("只搬一次: 第二个工作区不会拿到同一份草稿", () => {
     act(() => useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "只属于第一个会话"));
 
     act(() => useChatStore.getState().startNewChat("/ws/a"));
@@ -627,7 +627,7 @@ describe("首启草稿迁移", () => {
   });
 });
 
-describe("会话右键：终端续接与文件定位", () => {
+describe("会话右键: 终端续接与文件定位", () => {
   const CLAUDE: SessionMeta = { ...SESSION, engine: "claude", sessionId: "12345678-abcd-4000-9000-123456789abc" };
   const UNSAFE: SessionMeta = { ...CLAUDE, sessionId: CLAUDE.sessionId + "\n" };
   const CODEX_UUID: SessionMeta = { ...SESSION, sessionId: "019a0000-0000-7000-8000-000000000001" };

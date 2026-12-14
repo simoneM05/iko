@@ -5,13 +5,13 @@ import { ChangesPanel } from "./ChangesPanel";
 import { useGitStore } from "./store";
 import { ChatSidePanel } from "@/features/chat/ChatSidePanel";
 
-vi.mock("@/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
+vi.mock("@thock/files/features/files/FilesPanel", () => ({ FilesPanel: () => <div>files</div> }));
 
 vi.mock("react-i18next", async (importOriginal) => ({
   ...await importOriginal<typeof import("react-i18next")>(),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("./ChangesPanelHeader", () => ({
+vi.mock("@thock/git/features/git/ChangesPanelHeader", () => ({
   ChangesPanelHeader: ({ error, pending, run, onDismissError }: {
     error?: string;
     pending: Record<string, true>;
@@ -25,7 +25,7 @@ vi.mock("./ChangesPanelHeader", () => ({
     </header>
   ),
 }));
-vi.mock("./CommitFooter", () => ({
+vi.mock("@thock/git/features/git/CommitFooter", () => ({
   CommitFooter: ({ commitMsg, onCommitMsgChange }: { commitMsg: string; onCommitMsgChange: (value: string) => void }) => (
     <footer><textarea value={commitMsg} onChange={(event) => onCommitMsgChange(event.target.value)} /><button onClick={() => onCommitMsgChange("saved draft")}>write draft</button></footer>
   ),
@@ -44,11 +44,11 @@ vi.mock("react-aria-components", () => ({
     </label>
   ),
 }));
-vi.mock("@/components/base/tooltip/tooltip", () => ({
+vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
   TooltipContent: () => null,
 }));
-vi.mock("@/components/dialogs", () => ({
+vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm }: { onConfirm: () => void }) => <button onClick={onConfirm}>confirm</button>,
 }));
 

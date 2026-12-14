@@ -31,7 +31,7 @@ function entry(
 
 describe("matchSettingsSearch", () => {
   it("matches the row label", () => {
-    const hits = matchSettingsSearch([entry()], "角色", translate);
+    const hits = matchSettingsSearch([entry()], "Character", translate);
     expect(hits).toEqual([
       {
         entry: entry(),
@@ -43,7 +43,7 @@ describe("matchSettingsSearch", () => {
 
   it("matches the card heading, so 「桌面宠物」 finds that card's rows", () => {
     const other = entry({ anchor: "petScale", labelKey: "settings.petScale" });
-    const hits = matchSettingsSearch([entry(), other], "桌面宠物", translate);
+    const hits = matchSettingsSearch([entry(), other], "Desktop pet", translate);
     expect(hits.map((hit) => hit.entry.anchor)).toEqual([
       "petCharacter",
       "petScale",
@@ -67,7 +67,7 @@ describe("matchSettingsSearch", () => {
         entry({ anchor: "petEnabled", labelKey: "settings.petEnabled" }),
         entry({ anchor: "petScale", labelKey: "settings.petScale" }),
       ],
-      "宠物大小",
+      "Pet size",
       translate,
     );
     expect(hits.map((hit) => hit.entry.anchor)).toEqual(["petScale"]);
@@ -89,10 +89,10 @@ describe("matchSettingsSearch", () => {
           sectionKey: "settings.promptHistoryManage",
         }),
       ],
-      "管理",
+      "Manage",
       translate,
     );
-    expect(hits[0].label).toBe("管理历史记录");
+    expect(hits[0].label).toBe("Manage history");
   });
 });
 

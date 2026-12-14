@@ -75,20 +75,20 @@ describe("reviewTranscript", () => {
       message("assistant", "好的，我记住了。"),
       message("thinking", "先检查一下"),
     ]);
-    expect(transcript).toBe("用户：记住项目用 pnpm\n\n助手：好的，我记住了。");
+    expect(transcript).toBe("User: 记住项目用 pnpm\n\nAssistant: 好的，我记住了。");
   });
 
   it("clips one huge message and keeps the tail of the whole transcript", () => {
     const huge = "长".repeat(5_000);
     expect(reviewTranscript([message("user", huge)])).toBe(
-      `用户：${"长".repeat(4_000)}……`,
+      `User: ${"长".repeat(4_000)}…`,
     );
 
     const many = Array.from({ length: 200 }, (_, i) =>
       message("user", `第 ${i} 轮：${"字".repeat(200)}`),
     );
     const clipped = reviewTranscript(many);
-    expect(clipped.startsWith("……（更早的对话已省略）")).toBe(true);
+    expect(clipped.startsWith("…(earlier messages omitted)")).toBe(true);
     // 保留的是最近的一段：最后一轮一定在。
     expect(clipped).toContain("第 199 轮");
     expect(clipped).not.toContain("第 0 轮");

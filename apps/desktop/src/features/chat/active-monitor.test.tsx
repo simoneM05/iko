@@ -7,7 +7,7 @@ import { useReleaseNotesTabStore } from "@/features/update/notes-tab";
 import i18n from "@/lib/i18n";
 import type { Message, SessionMeta, Workspace } from "@/lib/ipc";
 import { ChatSidebarFrame } from "./ChatSidebarFrame";
-import * as centerSurfaces from "./center-surfaces";
+import * as centerSurfaces from "@thock/workbench/features/chat/center-surfaces";
 import { QuestionDock } from "./components/QuestionDock";
 import { installSplitSync, paneIdForSession, useSplitStore } from "./split/store";
 import { findPane, makeBranch, makePane } from "./split/tree";

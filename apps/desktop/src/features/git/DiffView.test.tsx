@@ -13,7 +13,7 @@ vi.mock("react-i18next", () => ({
 }));
 // The lightbox pulls in the native browser/webview bridges; not part of this
 // view's rendering contract.
-vi.mock("@/components/base/image-lightbox", () => ({ ImageLightbox: () => null }));
+vi.mock("@thock/ui/components/base/image-lightbox", () => ({ ImageLightbox: () => null }));
 
 import { DiffView } from "./DiffView";
 

@@ -10,7 +10,8 @@ import {
   validateThockTheme,
 } from "./thock-themes";
 
-const THEMES_DIR = join(__dirname, "../../themes");
+// I JSON dei temi vivono nel pacchetto @thock/themes.
+const THEMES_DIR = join(__dirname, "../../../../../packages/themes/src/themes");
 const files = readdirSync(THEMES_DIR).filter((name) => name.endsWith(".json"));
 const read = (name: string) => JSON.parse(readFileSync(join(THEMES_DIR, name), "utf8")) as unknown;
 

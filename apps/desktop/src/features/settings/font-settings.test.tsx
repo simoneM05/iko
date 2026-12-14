@@ -92,7 +92,7 @@ Object.defineProperty(document, "fonts", {
 const SETTINGS = {
   theme: "light",
   titlebar: "native",
-  language: "zh",
+  language: "system",
   sidebarThreadLimit: 5,
   uiFontSize: 16,
   contentFontSize: 14,

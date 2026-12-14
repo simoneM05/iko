@@ -45,15 +45,15 @@ vi.mock("@thock/ipc/events", () => ({
   listenSessionsChanged: vi.fn(async () => () => {}),
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
-vi.mock("@/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
-vi.mock("@/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
-vi.mock("@/components/application/ai-chat/permission-menu", () => ({
+vi.mock("@thock/chat/components/application/ai-chat/cli-menu", () => ({ CliMenu: () => null }));
+vi.mock("@thock/chat/components/application/ai-chat/add-menu", () => ({ AddMenu: () => null }));
+vi.mock("@thock/chat/components/application/ai-chat/permission-menu", () => ({
   PermissionMenu: () => null,
 }));
-vi.mock("@/features/chat/components/use-branch-switcher", () => ({
+vi.mock("@thock/chat/features/chat/components/use-branch-switcher", () => ({
   useBranchSwitcher: () => ({}),
 }));
-vi.mock("@/features/chat/components/use-engine-models", () => ({
+vi.mock("@thock/chat/features/chat/components/use-engine-models", () => ({
   useEngineModels: () => ({
     catalogs: {},
     modelsByEngine: {},
@@ -62,7 +62,7 @@ vi.mock("@/features/chat/components/use-engine-models", () => ({
     refresh: vi.fn(),
   }),
 }));
-vi.mock("@/features/chat/components/MessageTimeline", () => ({
+vi.mock("@thock/chat/features/chat/components/MessageTimeline", () => ({
   MessageTimeline: () => <div data-testid="timeline" />,
 }));
 
@@ -74,7 +74,7 @@ const footerState = vi.hoisted(() => ({
   draft: "",
   onPasteImages: null as null | ((files: File[]) => void),
 }));
-vi.mock("@/features/chat/components/ConversationFooter", () => ({
+vi.mock("@thock/chat/features/chat/components/ConversationFooter", () => ({
   ConversationFooter: ({
     images,
     draft,

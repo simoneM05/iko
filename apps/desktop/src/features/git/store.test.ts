@@ -6,7 +6,7 @@ const ipcMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@thock/ipc", () => ({ ipc: ipcMock }));
-vi.mock("@/features/files/store", () => ({
+vi.mock("@thock/files/features/files/store", () => ({
   useFilesStore: { getState: () => ({ refreshTree: vi.fn().mockResolvedValue(undefined) }) },
 }));
 

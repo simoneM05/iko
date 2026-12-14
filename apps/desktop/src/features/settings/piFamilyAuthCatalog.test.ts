@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
-import { zh } from "@/i18n/zh";
+import { it as itMessages } from "@/i18n/it";
 import { PI_FAMILY_OAUTH_PROVIDERS } from "./piFamilyAuthCatalog";
 
 describe("PI_FAMILY_OAUTH_PROVIDERS", () => {
@@ -22,7 +22,7 @@ describe("PI_FAMILY_OAUTH_PROVIDERS", () => {
     expect(geminiCli?.loginArg).toBe("google-gemini-cli");
   });
 
-  it("ensures every OAuth provider has corresponding translation keys in zh and en", () => {
+  it("ensures every OAuth provider has corresponding translation keys in it and en", () => {
     const allProviders = [
       ...PI_FAMILY_OAUTH_PROVIDERS.pi,
       ...PI_FAMILY_OAUTH_PROVIDERS.omp,
@@ -31,11 +31,11 @@ describe("PI_FAMILY_OAUTH_PROVIDERS", () => {
     for (const provider of allProviders) {
       const suffix =
         provider.descKey.charAt(0).toUpperCase() + provider.descKey.slice(1);
-      const descKey = `piAuthOauthDesc${suffix}` as keyof typeof zh.settings;
+      const descKey = `piAuthOauthDesc${suffix}` as keyof typeof en.settings;
 
-      expect(zh.settings[descKey]).toBeDefined();
-      expect(typeof zh.settings[descKey]).toBe("string");
-      expect((zh.settings[descKey] as string).length).toBeGreaterThan(0);
+      expect(itMessages.settings[descKey]).toBeDefined();
+      expect(typeof itMessages.settings[descKey]).toBe("string");
+      expect((itMessages.settings[descKey] as string).length).toBeGreaterThan(0);
 
       expect(en.settings[descKey]).toBeDefined();
       expect(typeof en.settings[descKey]).toBe("string");

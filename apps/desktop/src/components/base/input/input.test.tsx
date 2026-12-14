@@ -31,7 +31,7 @@ describe("Input password reveal", () => {
     const input = container.querySelector("input")!;
     expect(input.type).toBe("password");
     const eye = [...container.querySelectorAll("button")].find(
-      (b) => b.getAttribute("aria-label") === "显示明文",
+      (b) => b.getAttribute("aria-label") === "Show password",
     );
     expect(eye).toBeTruthy();
     await act(async () => {
@@ -41,7 +41,7 @@ describe("Input password reveal", () => {
     expect(input.type).toBe("text");
     expect(
       [...container.querySelectorAll("button")].some(
-        (b) => b.getAttribute("aria-label") === "隐藏明文",
+        (b) => b.getAttribute("aria-label") === "Hide password",
       ),
     ).toBe(true);
   });

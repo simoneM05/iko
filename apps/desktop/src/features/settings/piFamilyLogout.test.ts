@@ -13,10 +13,10 @@ const { getAppSettings, terminalHostInfo, terminalWrite, piFamilyAuthList, newTa
 vi.mock("@thock/ipc", () => ({
   ipc: { getAppSettings, terminalHostInfo, terminalWrite, piFamilyAuthList },
 }));
-vi.mock("@/features/chat/store", () => ({
+vi.mock("@thock/chat/features/chat/store", () => ({
   useChatStore: { getState: () => ({ active: { workspacePath: "/project" } }) },
 }));
-vi.mock("@/features/terminal/store", () => ({
+vi.mock("@thock/terminal/features/terminal/store", () => ({
   useTerminalStore: {
     getState: () => ({
       open: true,
@@ -27,7 +27,7 @@ vi.mock("@/features/terminal/store", () => ({
     }),
   },
 }));
-vi.mock("@/features/terminal/sessions", () => ({
+vi.mock("@thock/terminal/features/terminal/sessions", () => ({
   ensureTerminalOutputListener: vi.fn(),
   hasTerminalSession: () => true,
   terminalBacklog: () => "",

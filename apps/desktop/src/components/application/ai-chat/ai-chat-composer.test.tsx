@@ -252,7 +252,7 @@ describe("代理快捷开关文案", () => {
       );
     });
     expect(
-      container.querySelector('button[aria-label="网络代理：已关闭，点击开启"]'),
+      container.querySelector('button[aria-label="Proxy: off - click to turn on"]'),
     ).not.toBeNull();
     expect(container.querySelector('button[aria-label="chat.proxyOff"]')).toBeNull();
   });
@@ -280,7 +280,7 @@ describe("发送键的前置条件解释", () => {
 
   it("有禁用原因时保持可 hover（aria-disabled + 守卫），而不是原生 disabled", async () => {
     const onSubmit = vi.fn();
-    const reason = "先在侧栏新建一个会话，才能发送消息";
+    const reason = "Start a session in the sidebar before sending";
     await act(async () => {
       root.render(
         <HashRouter>
@@ -322,7 +322,7 @@ describe("发送键的前置条件解释", () => {
   });
 
   it("有原因时原因能被读到（tooltip 真的挂在按钮上，而不是只传了个 prop）", async () => {
-    const reason = "先在侧栏新建一个会话，才能发送消息";
+    const reason = "Start a session in the sidebar before sending";
     await act(async () => {
       root.render(
         <HashRouter>
@@ -366,7 +366,7 @@ describe("输入框占位提示的前提改口", () => {
   });
 
   it("给了 placeholder 就顶掉默认文案", async () => {
-    const blocked = "先在侧栏新建一个会话，再在这里输入";
+    const blocked = "Start a session in the sidebar, then type here";
     await act(async () => {
       root.render(
         <HashRouter>

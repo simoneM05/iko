@@ -1,12 +1,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  hideModalDialog,
-  installEngineCompatPolyfills,
-  isModalDialogOpen,
-  showModalDialog,
-} from "./engine-compat";
+import { installEngineCompatPolyfills } from "./engine-compat";
+import { hideModalDialog, isModalDialogOpen, showModalDialog } from "@/utils/modal-dialog";
 
 type Mutable = Record<string, unknown>;
 
