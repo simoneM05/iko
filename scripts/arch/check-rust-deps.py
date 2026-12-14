@@ -72,7 +72,6 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("engine::qoder_session", "acp"),
     ("engine::claude", "engine-claude"), ("engine::claude_channel", "engine-claude"), ("engine::codebuddy", "engine-claude"),
     ("engine::codex", "engine-codex"), ("engine::codex_app", "engine-codex"), ("engine::codex_provider_env", "engine-codex"),
-    ("engine::codex_read_only", "engine-codex"), ("engine::codex_usage", "engine-codex"),
     ("engine::dsh", "engine-dsh"), ("engine::dsh_images", "engine-dsh"), ("engine::dsh_session", "engine-dsh"), ("engine::fork_dsh", "fork"),
     ("dsh_host", "engine-dsh"),
     ("engine::grok", "engine-grok"), ("engine::grok_acp", "engine-grok"),
