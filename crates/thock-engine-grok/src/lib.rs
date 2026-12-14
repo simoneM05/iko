@@ -20,7 +20,7 @@ pub(crate) use thock_core::process::command_for_binary;
 #[doc(hidden)]
 pub(crate) use thock_engine_api::engine::Engine;
 #[doc(hidden)]
-pub(crate) use thock_engine_api::events::{safe_prompt_arg, tool_call_message, tool_result_patch, EngineEvent};
+pub(crate) use thock_engine_api::events::{tool_call_message, tool_result_patch, EngineEvent};
 #[doc(hidden)]
 pub(crate) use thock_engine_api::{images, plan_review};
 #[doc(hidden)]

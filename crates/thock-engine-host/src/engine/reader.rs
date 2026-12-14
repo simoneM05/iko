@@ -4,7 +4,6 @@
 //! temp-file cleanup, terminal done/error, CodeBuddy idle parking).
 
 use thock_engine_api::permission::ToolDenial;
-use super::codex_usage;
 use super::events::EngineEvent;
 #[cfg(test)]
 use super::grok;
@@ -243,28 +242,11 @@ pub(crate) async fn run_process_reader(
     stderr_reset: Option<StderrReset>,
 ) {
     let (signature, workspace) = signature.unzip();
-    // codex reports usage into its own session log instead of the stdout
-    // stream (the stream only carries it with `turn.completed`), so a long
-    // turn would otherwise show nothing until it ended. Poll that log
-    // alongside the stream once the thread id is known. `read_line_capped`
-    // is what makes the select safe: partial bytes stay in the caller-owned
-    // buffer across polls, so a tick landing mid-line consumes and drops
+    // `read_line_capped` keeps partial bytes in the caller-owned buffer
+    // across select wakeups, so a tick landing mid-line consumes and drops
     // nothing, and one runaway line can't grow without bound.
     let mut reader = BufReader::new(stdout);
     let mut line_buf = Vec::new();
-    let is_codex = ctx.core.engine_id == "codex";
-    let mut usage_tail: Option<codex_usage::UsageTail> = None;
-    // Only the stream's own thread id (thread.started) may open the log: a
-    // resumed run's preassigned id can name a thread the CLI is no longer
-    // writing to, and tailing that file would miss this run's reports.
-    let mut stream_session_id = false;
-    // The CLI writes the rollout at thread start, so the open normally
-    // succeeds on the first tick. Bound the retries anyway: each one walks
-    // the whole `sessions/**` tree, and a run whose home is not the one being
-    // written would walk it every tick for the length of the turn.
-    let mut tail_attempts = 0u32;
-    let mut poll = tokio::time::interval(std::time::Duration::from_millis(500));
-    poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     // Pipe EOF alone cannot settle a run: a background grandchild that
     // inherited stdout keeps the pipe open after the CLI's death and parked
     // this loop forever — wait()/registry cleanup never ran and the run's
@@ -326,24 +308,6 @@ pub(crate) async fn run_process_reader(
                 child_exited = true;
                 continue;
             }
-            _ = poll.tick(), if is_codex && !state.saw_done && !state.saw_error => {
-                if let Some(tail) = usage_tail.as_mut() {
-                    for usage in tail.poll() {
-                        ctx.dispatch_event(&mut state, EngineEvent::Usage(usage));
-                    }
-                } else if stream_session_id && tail_attempts < 20 {
-                    // The CLI creates the log a moment after the thread
-                    // id arrives. Attempt every tick rather than backing
-                    // off: the tail starts at the file's end, so any wait
-                    // here is a window in which a record lands unread.
-                    tail_attempts += 1;
-                    usage_tail = state
-                        .native_session_id
-                        .as_deref()
-                        .and_then(codex_usage::UsageTail::open);
-                }
-                continue;
-            }
             _ = tokio::time::sleep(POST_EXIT_DRAIN), if child_exited => break,
         };
         let line = match read {
@@ -380,28 +344,7 @@ pub(crate) async fn run_process_reader(
         }
         let mut events = Vec::new();
         ctx.engine_impl.parse_line(trimmed, &mut events);
-        stream_session_id |= events
-            .iter()
-            .any(|event| matches!(event, EngineEvent::SessionId(_)));
-        for mut event in events {
-            // Flush the final rollout records BEFORE done/error. Sending them
-            // afterwards made observers adopt the already-finished run again.
-            if matches!(event, EngineEvent::Done { .. } | EngineEvent::Error(_))
-                && !state.saw_done
-                && !state.saw_error
-            {
-                if let Some(tail) = usage_tail.as_mut() {
-                    for usage in tail.poll() {
-                        ctx.dispatch_event(&mut state, EngineEvent::Usage(usage));
-                    }
-                    if let EngineEvent::Done {
-                        usage: Some(usage), ..
-                    } = &mut event
-                    {
-                        *usage = tail.with_window(usage);
-                    }
-                }
-            }
+        for event in events {
             // A parked Claude turn keeps stdin alive for its background tasks.
             // Finish their pending callbacks before publishing the visible Done.
             if matches!(event, EngineEvent::Done { .. })
@@ -503,14 +446,6 @@ pub(crate) async fn run_process_reader(
                 }
             }
             break 'read;
-        }
-    }
-
-    // Last look at the session log: the final response's record may have
-    // landed after the last poll tick.
-    if let Some(tail) = usage_tail.as_mut() {
-        for usage in tail.poll() {
-            ctx.dispatch_event(&mut state, EngineEvent::Usage(usage));
         }
     }
 

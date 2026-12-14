@@ -1,6 +1,4 @@
-use super::{
-    command_for_binary, images, safe_prompt_arg, BuiltCommand, Engine, EngineEvent, SendRequest,
-};
+use super::{command_for_binary, BuiltCommand, Engine, EngineEvent, SendRequest};
 use serde_json::Value;
 
 pub struct GrokEngine;
@@ -412,56 +410,6 @@ mod channel_tests {
     }
 }
 
-/// Extracts and normalizes the context window field so the frontend can recognize it
-fn attach_context_window(mut usage: Value) -> Value {
-    // If the standard field is already there, return as is
-    if usage.get("model_context_window").is_some() {
-        return usage;
-    }
-
-    // Try to extract the window size from several possible field names
-    let window = usage
-        .get("context_window")
-        .or_else(|| usage.get("contextWindow"))
-        .or_else(|| usage.get("model_context_window"))
-        .and_then(|v| {
-            // Accepts a number or a string (e.g. "1M")
-            match v {
-                Value::Number(n) => n.as_i64(),
-                Value::String(s) => {
-                    let s = s.trim();
-                    // Accepts "1M", "1000k" and similar formats
-                    if let Some(captures) = regex::Regex::new(r"^(\d+(?:\.\d+)?)\s*([kKmM]?)$")
-                        .ok()
-                        .and_then(|re| re.captures(s))
-                    {
-                        let num: f64 = captures.get(1)?.as_str().parse().ok()?;
-                        let multiplier = match captures.get(2)?.as_str().to_lowercase().as_str() {
-                            "k" => 1000.0,
-                            "m" => 1_000_000.0,
-                            _ => 1.0,
-                        };
-                        Some((num * multiplier) as i64)
-                    } else {
-                        s.parse().ok()
-                    }
-                }
-                _ => None,
-            }
-        });
-
-    // If a window size was found, attach it under the standard field name
-    if let Some(w) = window {
-        if w > 0 {
-            if let Some(obj) = usage.as_object_mut() {
-                obj.insert("model_context_window".to_string(), Value::Number(w.into()));
-            }
-        }
-    }
-
-    usage
-}
-
 impl Engine for GrokEngine {
     fn id(&self) -> &'static str {
         "grok"
@@ -537,128 +485,23 @@ impl Engine for GrokEngine {
         }
     }
 
-    fn build_command(&self, req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
-        let mut cmd = command_for_binary(bin);
-        cmd.arg("--output-format");
-        cmd.arg("streaming-json");
-        // The only verified headless behavior: without --always-approve the CLI
-        // would block on an approval prompt nobody can answer.
-        cmd.arg("--always-approve");
-        if let Some(model) = req.model.as_deref() {
-            cmd.arg("-m");
-            cmd.arg(model);
-        }
-        if let Some(effort) = req
-            .effort
-            .as_deref()
-            .map(str::trim)
-            .filter(|e| !e.is_empty())
-        {
-            cmd.arg("--effort");
-            cmd.arg(effort);
-        }
-        // `-s` creates a NEW session with a caller-chosen UUID and errors if it
-        // already exists; `-r` resumes. Never both.
-        let preassigned = match req.session_id.as_deref() {
-            Some(existing) => {
-                cmd.arg("-r");
-                cmd.arg(existing);
-                Some(existing.to_string())
-            }
-            None => {
-                let id = uuid::Uuid::new_v4().to_string();
-                cmd.arg("-s");
-                cmd.arg(&id);
-                Some(id)
-            }
-        };
-
-        let mut cleanup_files = Vec::new();
-        match images::grok_prompt_json(&req.prompt, &req.images, &req.workspace)? {
-            Some(prompt_json) => {
-                // Staging file so base64 payloads never hit ARG_MAX.
-                let dir = crate::paths::app_home().join("grok-staging");
-                std::fs::create_dir_all(&dir)
-                    .map_err(|e| format!("create grok staging dir: {e}"))?;
-                let path = dir.join(format!("grok-prompt-{}.json", uuid::Uuid::new_v4()));
-                std::fs::write(&path, prompt_json)
-                    .map_err(|e| format!("write grok prompt file: {e}"))?;
-                cmd.arg("--prompt-file");
-                cmd.arg(&path);
-                cleanup_files.push(path);
-            }
-            None => {
-                cmd.arg("-p");
-                cmd.arg(safe_prompt_arg(&req.prompt));
-            }
-        }
-        // Grok 0.2.x has no --no-auto-update flag; disable via env.
-        cmd.env("GROK_DISABLE_AUTOUPDATER", "1");
-        Ok(BuiltCommand {
-            command: cmd,
-            stdin_payload: None,
-            keep_stdin_open: false,
-            cleanup_files,
-            mcp_restore: None,
-            preassigned_session_id: preassigned,
-        })
+    /// Never invoked: grok drives its own transport (`grok_acp`), so
+    /// `send_host_stream` branches before any child command is built.
+    fn build_command(&self, _req: &SendRequest, _bin: &str) -> Result<BuiltCommand, String> {
+        Err("grok runs on its ACP transport; no child process to build".to_string())
     }
 
-    fn parse_line(&self, line: &str, out: &mut Vec<EngineEvent>) {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            return;
-        };
-        let event_type = value.get("type").and_then(Value::as_str).unwrap_or("");
-        match event_type {
-            "text" => {
-                if let Some(text) = value.get("data").and_then(Value::as_str) {
-                    if !text.is_empty() {
-                        out.push(EngineEvent::Delta(text.to_string()));
-                    }
-                }
-            }
-            "thought" => {
-                if let Some(text) = value.get("data").and_then(Value::as_str) {
-                    if !text.is_empty() {
-                        out.push(EngineEvent::Thinking(text.to_string()));
-                    }
-                }
-            }
-            "end" => {
-                let session_id = value
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_string);
-                let usage = value
-                    .get("usage")
-                    .cloned()
-                    .map(|u| attach_context_window(u));
-                out.push(EngineEvent::Done { session_id, usage });
-            }
-            "error" => {
-                let message = value
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("grok error")
-                    .to_string();
-                out.push(EngineEvent::Error(message));
-            }
-            _ => {}
-        }
-    }
+    /// Never invoked: ACP frames are projected in `grok_acp`.
+    fn parse_line(&self, _line: &str, _out: &mut Vec<EngineEvent>) {}
 }
 
 #[cfg(test)]
-mod tests {
+mod host_command_tests {
     use super::*;
     use std::path::PathBuf;
 
     #[test]
-    fn build_command_passes_effort_flag() {
+    fn host_command_passes_effort_flag() {
         let req = SendRequest {
             session_id: Some("s1".into()),
             prompt: "hi".into(),
@@ -676,7 +519,7 @@ mod tests {
             allowed_tools: None,
             no_tools: false,
         };
-        let built = GrokEngine.build_command(&req, "grok").unwrap();
+        let built = GrokEngine.host_command(&req, "grok").unwrap();
         let args: Vec<String> = built
             .command
             .as_std()

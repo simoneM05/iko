@@ -15,11 +15,7 @@ pub(crate) use thock_core::process::command_for_binary;
 #[doc(hidden)]
 pub(crate) use thock_engine_api::engine::Engine;
 #[doc(hidden)]
-pub(crate) use thock_engine_api::events::{
-    assistant_message, push_session_id, safe_prompt_arg, tool_call_message, EngineEvent,
-};
-#[doc(hidden)]
-pub(crate) use thock_engine_api::images;
+pub(crate) use thock_engine_api::events::EngineEvent;
 #[doc(hidden)]
 pub(crate) use thock_engine_api::request::{BuiltCommand, SendRequest};
 #[doc(hidden)]

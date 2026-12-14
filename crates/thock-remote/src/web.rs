@@ -95,8 +95,24 @@ pub struct WebAccessInfo {
     pub url: String,
     pub port: u16,
     pub token: String,
+    /// Host shown in the URL: the bound address, or the best LAN address
+    /// when the bridge listens on every interface.
     pub lan_ip: String,
     pub available_ips: Vec<LanIpEntry>,
+    /// The address the listener is bound to ("0.0.0.0" = every interface).
+    pub bind_address: String,
+    /// The setting this run was started with (None = automatic), so the page
+    /// can tell a changed choice still needs a restart.
+    pub bind_choice: Option<String>,
+}
+
+/// What the settings page offers as listen addresses.
+#[derive(serde::Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct WebAccessBindOptions {
+    /// What "automatic" resolves to right now.
+    pub default_address: String,
+    pub addresses: Vec<LanIpEntry>,
 }
 
 #[tauri::command]
@@ -146,16 +162,24 @@ async fn ensure_web_access_locked(app: tauri::AppHandle) -> Result<WebAccessInfo
     let (stop_watch, _) = watch::channel(false);
     let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
 
+    let bind_choice = settings.web_access_bind_address.clone();
+    let bind_ip = resolve_bind_address(bind_choice.as_deref())?;
     let bind_port = settings.web_access_port.unwrap_or(0);
-    let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, bind_port))
-        .await
-        .map_err(|e| {
-            if bind_port > 0 {
-                format!("Could not bind port {bind_port} (already in use or not permitted): {e}")
+    let listener = match tokio::net::TcpListener::bind((bind_ip, bind_port)).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            emitters.remove(emit_id);
+            return Err(if e.kind() == std::io::ErrorKind::AddrNotAvailable {
+                format!(
+                    "Could not listen on {bind_ip}: the address no longer belongs to this computer; choose another one in Settings ({e})"
+                )
+            } else if bind_port > 0 {
+                format!("Could not bind {bind_ip}:{bind_port} (already in use or not permitted): {e}")
             } else {
-                format!("bind: {e}")
-            }
-        })?;
+                format!("bind {bind_ip}: {e}")
+            });
+        }
+    };
     let port = listener
         .local_addr()
         .map_err(|e| format!("local_addr: {e}"))?
@@ -177,18 +201,24 @@ async fn ensure_web_access_locked(app: tauri::AppHandle) -> Result<WebAccessInfo
     });
 
     let available_ips = available_lan_ips();
-    let lan_ip = lan_ip().unwrap_or_else(|| {
-        available_ips
-            .first()
-            .map(|e| e.ip.clone())
-            .unwrap_or_else(|| "127.0.0.1".to_string())
-    });
+    let lan_ip = if bind_ip.is_unspecified() {
+        lan_ip().unwrap_or_else(|| {
+            available_ips
+                .first()
+                .map(|e| e.ip.clone())
+                .unwrap_or_else(|| "127.0.0.1".to_string())
+        })
+    } else {
+        bind_ip.to_string()
+    };
     let info = WebAccessInfo {
         url: format!("http://{lan_ip}:{port}/?token={token}"),
         port,
         token,
         lan_ip,
         available_ips,
+        bind_address: bind_ip.to_string(),
+        bind_choice,
     };
     let mut candidate = Some(Running {
         info: info.clone(),
@@ -244,8 +274,11 @@ pub fn web_access_status(app: tauri::AppHandle) -> Option<WebAccessInfo> {
 }
 
 #[tauri::command]
-pub fn web_access_available_ips() -> Vec<LanIpEntry> {
-    available_lan_ips()
+pub fn web_access_bind_options() -> WebAccessBindOptions {
+    WebAccessBindOptions {
+        default_address: default_bind_address(route_ip(), &native_interface_ips()).to_string(),
+        addresses: available_lan_ips(),
+    }
 }
 
 #[tauri::command(async)]
@@ -490,6 +523,66 @@ fn read_scoped_file(path: &Path) -> Option<(Vec<u8>, &'static str)> {
     Some((bytes, mime))
 }
 
+// ==================== Listen address ====================
+
+/// The listen address for a `webAccessBindAddress` setting: None (or empty)
+/// is the main interface's private address, never every interface; that one
+/// only comes from an explicit "0.0.0.0".
+fn resolve_bind_address(choice: Option<&str>) -> Result<std::net::Ipv4Addr, String> {
+    match choice.map(str::trim).filter(|c| !c.is_empty()) {
+        None => Ok(default_bind_address(route_ip(), &native_interface_ips())),
+        Some(choice) => choice
+            .parse::<std::net::Ipv4Addr>()
+            .map_err(|_| format!("Invalid listen address in settings: {choice}")),
+    }
+}
+
+/// Virtual adapters (containers, VMs) carry private addresses a phone on the
+/// Wi-Fi cannot reach.
+fn is_virtual_adapter(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    ["docker", "br-", "veth", "virbr", "vboxnet", "vmnet", "podman", "cni", "flannel", "lxc", "lxd"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+        || name.contains("virtualbox")
+        || name.contains("vmware")
+        || name.contains("hyper-v")
+        || name.contains("vethernet")
+        || name.contains("wsl")
+}
+
+/// The automatic listen address: the private address of the interface that
+/// carries the default route, else the first private address of a physical
+/// adapter, else any private address, else loopback (reachable from this
+/// computer only). Never 0.0.0.0.
+fn default_bind_address(
+    route_ip: Option<std::net::Ipv4Addr>,
+    interfaces: &[(std::net::Ipv4Addr, String)],
+) -> std::net::Ipv4Addr {
+    if let Some(ip) = route_ip.filter(|ip| ip.is_private()) {
+        return ip;
+    }
+    interfaces
+        .iter()
+        .find(|(ip, name)| ip.is_private() && !is_virtual_adapter(name))
+        .or_else(|| interfaces.iter().find(|(ip, _)| ip.is_private()))
+        .map(|(ip, _)| *ip)
+        .unwrap_or(std::net::Ipv4Addr::LOCALHOST)
+}
+
+/// The address of the interface carrying the default route: a UDP "connect"
+/// picks the outbound interface without sending a single packet.
+fn route_ip() -> Option<std::net::Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket
+        .connect((std::net::Ipv4Addr::new(192, 0, 2, 1), 80))
+        .ok()?;
+    match socket.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) if !ip.is_loopback() && !ip.is_unspecified() => Some(ip),
+        _ => None,
+    }
+}
+
 // ==================== Misc ====================
 
 /// Best-effort LAN address for the QR/URL. Interface enumeration prefers
@@ -509,18 +602,7 @@ fn lan_ip() -> Option<String> {
     if let Some(ip) = pick {
         return Some(ip.to_string());
     }
-    // Fallback: a UDP "connect" picks the outbound interface without sending
-    // a single packet.
-    let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-    socket
-        .connect((std::net::Ipv4Addr::new(192, 0, 2, 1), 80))
-        .ok()?;
-    let ip = socket.local_addr().ok()?.ip();
-    if ip.is_loopback() {
-        None
-    } else {
-        Some(ip.to_string())
-    }
+    route_ip().map(|ip| ip.to_string())
 }
 
 /// 198.18.0.0/15 — reserved for benchmarks, hijacked by VPN fake interfaces.
@@ -886,6 +968,54 @@ mod tests {
         assert_eq!(format_ip_label(&ts_ip, None), "100.101.102.103 (CGNAT)");
         assert_eq!(format_ip_label(&ts_ip, Some("Tailscale")), "100.101.102.103 (Tailscale)");
         assert_eq!(format_ip_label(&normal_ip, Some("Wi-Fi")), "192.168.1.10 (Wi-Fi)");
+    }
+
+    #[test]
+    fn automatic_listen_address_is_the_main_private_address_never_all_interfaces() {
+        let ip = |s: &str| s.parse::<std::net::Ipv4Addr>().unwrap();
+        let ifaces = vec![
+            (ip("127.0.0.1"), "lo".to_string()),
+            (ip("172.17.0.1"), "docker0".to_string()),
+            (ip("100.101.102.103"), "tailscale0".to_string()),
+            (ip("192.168.1.20"), "wlan0".to_string()),
+            (ip("10.0.0.7"), "eth1".to_string()),
+        ];
+        // The default-route interface wins when its address is private.
+        assert_eq!(default_bind_address(Some(ip("10.0.0.7")), &ifaces), ip("10.0.0.7"));
+        // A VPN that owns the default route (public / CGNAT / benchmark
+        // range) does not: the first physical private adapter does.
+        assert_eq!(default_bind_address(Some(ip("198.18.0.1")), &ifaces), ip("192.168.1.20"));
+        assert_eq!(default_bind_address(None, &ifaces), ip("192.168.1.20"));
+        // Only a container bridge: still private, better than nothing.
+        let only_docker = vec![(ip("172.17.0.1"), "docker0".to_string())];
+        assert_eq!(default_bind_address(None, &only_docker), ip("172.17.0.1"));
+        // No private address at all: this computer only.
+        let public = vec![(ip("203.0.113.9"), "eth0".to_string())];
+        assert_eq!(default_bind_address(Some(ip("203.0.113.9")), &public), ip("127.0.0.1"));
+        assert_eq!(default_bind_address(None, &[]), ip("127.0.0.1"));
+        // Whatever this machine has, automatic is never every interface.
+        assert!(!resolve_bind_address(None).unwrap().is_unspecified());
+        assert!(!resolve_bind_address(Some("  ")).unwrap().is_unspecified());
+    }
+
+    #[test]
+    fn explicit_listen_address_choices_are_honoured() {
+        assert!(resolve_bind_address(Some("0.0.0.0")).unwrap().is_unspecified());
+        assert_eq!(
+            resolve_bind_address(Some("192.168.1.20")).unwrap(),
+            "192.168.1.20".parse::<std::net::Ipv4Addr>().unwrap()
+        );
+        assert!(resolve_bind_address(Some("eth0")).is_err());
+    }
+
+    #[test]
+    fn virtual_adapters_are_recognised() {
+        for name in ["docker0", "br-1a2b", "veth12", "virbr0", "vboxnet0", "vEthernet (WSL)"] {
+            assert!(is_virtual_adapter(name), "{name}");
+        }
+        for name in ["wlan0", "eth0", "en0", "Wi-Fi", "Ethernet"] {
+            assert!(!is_virtual_adapter(name), "{name}");
+        }
     }
 
     #[test]

@@ -22,7 +22,6 @@ pub use thock_engine_claude::codebuddy;
 use thock_engine_codex::codex_app;
 use thock_engine_codex::codex_provider_env;
 use thock_engine_codex::codex_read_only;
-use thock_engine_codex::codex_usage;
 pub use thock_engine_dsh::dsh;
 use thock_engine_dsh::dsh_session;
 pub use thock_engine_api::events;
@@ -387,8 +386,6 @@ fn prepare_launch(
         // The driver spawns this command with the workspace as its cwd.
         own.command.current_dir(&req.workspace);
         own
-    } else if engine == "kimi" && provider.is_some() {
-        kimi::build_channel_command(&req, &bin)?
     } else {
         engine_impl.build_command(&req, &bin)?
     };
@@ -909,8 +906,8 @@ async fn send_reserved(
     if launch.engine_impl.drives_own_transport()
         || (engine == "omp" && pi_family::acp_plan_requested(&launch.req))
     {
-        // The child path resolves codex's provider credentials further down;
-        // the app-server driver owns its own process, so it needs them here.
+        // The app-server driver owns its own process, so codex's provider
+        // credentials land on its command here.
         if engine == "codex" && !codex_read_only::requested(&launch.req) {
             codex_provider_env::apply(&mut launch.built.command).await;
         }
@@ -928,13 +925,6 @@ async fn send_reserved(
     }
     let mut command = launch.built.command;
     let cleanup_files = launch.built.cleanup_files;
-    if engine == "codex" {
-        // v1.0.0 switched codex to `codex exec --json`: a CLI that predates
-        // the exec transport exits 1 before any event, surfacing as a bare
-        // "exit code: 1" banner. Fail fast with an actionable message.
-        codex::check_exec_support(&launch.bin, launch.req.session_id.is_some()).await?;
-        codex_provider_env::apply(&mut command).await;
-    }
     command
         .stdin(
             if launch.built.stdin_payload.is_some() || launch.built.keep_stdin_open {
@@ -2459,91 +2449,6 @@ mod permission_tests {
     }
 
     #[test]
-    fn codex_maps_modes_to_sandbox_flags() {
-        let e = codex::CodexEngine;
-        let auto = argv(&e, &req(Some("auto")));
-        assert!(auto.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
-        assert!(!auto.contains(&"--dangerously-bypass-approvals-and-sandbox".to_string()));
-
-        let manual = argv(&e, &req(Some("manual")));
-        assert!(manual.contains(&"sandbox_mode=\"read-only\"".to_string()));
-
-        let bypass = argv(&e, &req(Some("bypass")));
-        assert!(bypass.contains(&"--dangerously-bypass-approvals-and-sandbox".to_string()));
-    }
-
-    #[test]
-    fn codex_resume_avoids_unsupported_sandbox_flag() {
-        // `codex exec resume` rejects --sandbox (clap exit 2); the sandbox must
-        // travel via -c sandbox_mode on both fresh and resumed sessions.
-        let e = codex::CodexEngine;
-        let mut resume = req(Some("manual"));
-        resume.session_id = Some("00000000-0000-0000-0000-000000000000".to_string());
-        let args = argv(&e, &resume);
-        assert!(args.contains(&"resume".to_string()));
-        assert!(!args.contains(&"--sandbox".to_string()));
-        assert!(args.contains(&"sandbox_mode=\"read-only\"".to_string()));
-
-        let fresh = argv(&e, &req(Some("auto")));
-        assert!(!fresh.contains(&"--sandbox".to_string()));
-        assert!(fresh.contains(&"sandbox_mode=\"workspace-write\"".to_string()));
-    }
-
-    #[test]
-    fn codex_prompt_goes_through_stdin_not_argv() {
-        // Windows resolves npm codex to a `.cmd` shim spawned via `cmd /c`;
-        // cmd.exe cuts a multiline argument at the first newline, so only line
-        // 1 ever reached the model. The prompt must ride stdin (`-`) verbatim.
-        let e = codex::CodexEngine;
-        let mut request = req(Some("auto"));
-        request.prompt = "first line\nmodel = \"gpt-5\"\n%PATH%".to_string();
-        let built = e.build_command(&request, "fake-bin").unwrap();
-        let args: Vec<String> = built
-            .command
-            .as_std()
-            .get_args()
-            .map(|a| a.to_string_lossy().to_string())
-            .collect();
-        assert!(args.contains(&"-".to_string()));
-        assert!(!args.iter().any(|a| a.contains("first line")));
-        assert_eq!(
-            built.stdin_payload.as_deref(),
-            Some(request.prompt.as_str())
-        );
-
-        let mut resume = req(Some("auto"));
-        resume.session_id = Some("00000000-0000-0000-0000-000000000000".to_string());
-        let built = e.build_command(&resume, "fake-bin").unwrap();
-        let args: Vec<String> = built
-            .command
-            .as_std()
-            .get_args()
-            .map(|a| a.to_string_lossy().to_string())
-            .collect();
-        assert!(args.contains(&"-".to_string()));
-        assert_eq!(built.stdin_payload.as_deref(), Some("hi"));
-    }
-
-    #[test]
-    fn kimi_prompt_mode_never_combines_interactive_permission_flags() {
-        let e = kimi::KimiEngine;
-        let auto = argv(&e, &req(Some("auto")));
-        assert!(!auto.contains(&"--yolo".to_string()));
-        assert!(!auto.contains(&"--plan".to_string()));
-
-        assert!(e.build_command(&req(Some("plan")), "kimi").is_err());
-
-        let bypass = argv(&e, &req(Some("bypass")));
-        assert!(!bypass.contains(&"--yolo".to_string()));
-        assert!(!bypass.contains(&"--auto".to_string()));
-
-        // Manual is unsupported: falls back to auto (no flags).
-        let manual = argv(&e, &req(Some("manual")));
-        assert!(!manual.contains(&"--yolo".to_string()));
-        assert!(!manual.contains(&"--plan".to_string()));
-    }
-
-    #[test]
     fn plan_capability_matrix_matches_the_adapter_evidence() {
         // Capability matrix (new form of the acceptance spec §2 last-row assertion): engines with wired adapters declare
         // Typed (reviewKind consistent with the protocol lifecycle) and the gate lets plan through; unwired ones
@@ -2651,7 +2556,14 @@ mod permission_tests {
         assert_eq!(pairs[0][1], "/data/shared");
 
         // Other engines have no equivalent flag: the field stays inert.
-        let codex_args = argv(&codex::CodexEngine, &r);
+        let codex_args: Vec<String> = codex::CodexEngine
+            .host_command(&r, "fake-bin")
+            .unwrap()
+            .command
+            .as_std()
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
         assert!(!codex_args.iter().any(|a| a == "--add-dir"));
     }
 
@@ -2665,7 +2577,12 @@ mod permission_tests {
             Some("bypass"),
             None,
         ] {
-            assert!(argv(&e, &req(mode)).contains(&"--always-approve".to_string()));
+            let built = e.host_command(&req(mode), "fake-bin").unwrap();
+            assert!(built
+                .command
+                .as_std()
+                .get_args()
+                .any(|a| a == "--always-approve"));
         }
     }
 }

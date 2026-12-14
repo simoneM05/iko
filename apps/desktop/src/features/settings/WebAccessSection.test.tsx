@@ -35,6 +35,7 @@ const webAccessStatus = vi.fn();
 const webAccessStart = vi.fn();
 const webAccessStop = vi.fn();
 const webAccessRotateToken = vi.fn();
+const webAccessBindOptions = vi.fn();
 const getAppSettings = vi.fn();
 const updateAppSettings = vi.fn();
 
@@ -44,6 +45,7 @@ vi.mock("@thock/ipc", () => ({
     webAccessStart: () => webAccessStart(),
     webAccessStop: () => webAccessStop(),
     webAccessRotateToken: () => webAccessRotateToken(),
+    webAccessBindOptions: () => webAccessBindOptions(),
     getAppSettings: () => getAppSettings(),
     updateAppSettings: (settings: unknown) => updateAppSettings(settings),
   },
@@ -74,6 +76,14 @@ beforeEach(() => {
   webAccessStatus.mockReset().mockResolvedValue(null);
   webAccessStart.mockReset();
   webAccessStop.mockReset().mockResolvedValue(undefined);
+  webAccessBindOptions.mockReset().mockResolvedValue({
+    defaultAddress: "192.168.1.100",
+    addresses: [
+      { ip: "192.168.1.100", label: "192.168.1.100 (wlan0)" },
+      { ip: "100.88.99.11", label: "100.88.99.11 (Tailscale)" },
+      { ip: "127.0.0.1", label: "127.0.0.1 (Localhost)" },
+    ],
+  });
   getAppSettings.mockReset().mockResolvedValue({ webAccessAutoStart: false });
   updateAppSettings.mockReset().mockResolvedValue(undefined);
 
@@ -86,6 +96,25 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
 });
+
+/** Select triggers in render order: listen address first, host IP last. */
+function selectTriggers() {
+  return Array.from(container.querySelectorAll("button[aria-haspopup='listbox']"));
+}
+
+async function pickOption(trigger: Element | undefined, text: string) {
+  expect(trigger).toBeTruthy();
+  await act(async () => {
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+  const option = Array.from(document.querySelectorAll("[role='option']")).find((opt) =>
+    opt.textContent?.includes(text),
+  );
+  expect(option).toBeTruthy();
+  await act(async () => {
+    option?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+  });
+}
 
 async function render() {
   await act(async () => {
@@ -146,8 +175,7 @@ describe("WebAccessSection", () => {
     expect(container.textContent).toContain("Host IP / Interface");
     expect(container.textContent).toContain("http://192.168.1.100:7316/?token=mock-token");
 
-    const selectTrigger = container.querySelector("button[aria-haspopup='listbox']");
-    expect(selectTrigger).toBeTruthy();
+    expect(selectTriggers()).toHaveLength(2);
   });
 
   it("changes display URL when selecting a different IP from the dropdown", async () => {
@@ -164,20 +192,7 @@ describe("WebAccessSection", () => {
 
     await render();
 
-    const trigger = container.querySelector("button[aria-haspopup='listbox']");
-    expect(trigger).toBeTruthy();
-
-    await act(async () => {
-      trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
-
-    const options = Array.from(document.querySelectorAll("[role='option']"));
-    const tailscaleOption = options.find((opt) => opt.textContent?.includes("Tailscale"));
-    expect(tailscaleOption).toBeTruthy();
-
-    await act(async () => {
-      tailscaleOption?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-    });
+    await pickOption(selectTriggers().at(-1), "Tailscale");
 
     expect(container.textContent).toContain("http://100.88.99.11:7316/?token=mock-token");
     expect(storage.get(WEB_ACCESS_SELECTED_IP_KEY)).toBe("100.88.99.11");
@@ -271,7 +286,7 @@ describe("WebAccessSection", () => {
     });
 
     expect(webAccessRotateToken).toHaveBeenCalled();
-    expect(container.textContent).toContain("Settings saved. Restart service to apply new port or token");
+    expect(container.textContent).toContain("Settings saved. Restart service to apply the new port, token or listen address");
     expect(container.textContent).toContain("Restart Service");
   });
 
@@ -329,5 +344,112 @@ describe("WebAccessSection", () => {
       expect.objectContaining({ webAccessToken: "abc" }),
     );
     expect(container.textContent).toContain("Access token too short");
+  });
+
+  describe("listen address", () => {
+    it("defaults to the automatic private address, without the all-interfaces warning", async () => {
+      getAppSettings.mockResolvedValue({ webAccessAutoStart: false, webAccessBindAddress: null });
+      await render();
+
+      expect(container.textContent).toContain("Listen on");
+      expect(selectTriggers()[0]?.textContent).toContain("Automatic (192.168.1.100)");
+      expect(container.textContent).not.toContain("Listening on all interfaces");
+    });
+
+    it("saves a chosen address, and automatic as null", async () => {
+      await render();
+
+      await pickOption(selectTriggers()[0], "100.88.99.11 (Tailscale)");
+      expect(updateAppSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ webAccessBindAddress: "100.88.99.11" }),
+      );
+
+      await pickOption(selectTriggers()[0], "Automatic");
+      expect(updateAppSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ webAccessBindAddress: null }),
+      );
+    });
+
+    it("offers all interfaces only as an explicit choice, with a visible warning", async () => {
+      await render();
+      expect(container.textContent).not.toContain("Listening on all interfaces");
+
+      await pickOption(selectTriggers()[0], "All interfaces (0.0.0.0)");
+      expect(updateAppSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({ webAccessBindAddress: "0.0.0.0" }),
+      );
+      expect(container.querySelector("[role='alert']")?.textContent).toContain(
+        "Listening on all interfaces",
+      );
+    });
+
+    it("keeps a migrated 0.0.0.0 setting working and shows the warning", async () => {
+      getAppSettings.mockResolvedValue({
+        webAccessAutoStart: true,
+        webAccessToken: "existing-token-123456",
+        webAccessBindAddress: "0.0.0.0",
+      });
+      webAccessStatus.mockResolvedValue({
+        url: "http://192.168.1.100:7316/?token=existing-token-123456",
+        port: 7316,
+        token: "existing-token-123456",
+        lanIp: "192.168.1.100",
+        bindAddress: "0.0.0.0",
+        bindChoice: "0.0.0.0",
+        availableIps: [{ ip: "192.168.1.100", label: "192.168.1.100 (wlan0)" }],
+      });
+      await render();
+
+      expect(container.textContent).toContain("Running");
+      expect(selectTriggers()[0]?.textContent).toContain("All interfaces (0.0.0.0)");
+      expect(container.textContent).toContain("Listening on all interfaces");
+      expect(container.textContent).not.toContain("Restart Service");
+    });
+
+    it("bound to one address: the URL uses it and the host picker is hidden", async () => {
+      getAppSettings.mockResolvedValue({ webAccessBindAddress: "192.168.1.100" });
+      webAccessStatus.mockResolvedValue({
+        url: "http://192.168.1.100:7316/?token=mock-token",
+        port: 7316,
+        token: "mock-token",
+        lanIp: "192.168.1.100",
+        bindAddress: "192.168.1.100",
+        bindChoice: "192.168.1.100",
+        availableIps: [
+          { ip: "192.168.1.100", label: "192.168.1.100 (wlan0)" },
+          { ip: "100.88.99.11", label: "100.88.99.11 (Tailscale)" },
+        ],
+      });
+      storage.set(WEB_ACCESS_SELECTED_IP_KEY, "100.88.99.11");
+      await render();
+
+      expect(selectTriggers()).toHaveLength(1);
+      expect(container.textContent).not.toContain("Host IP / Interface");
+      expect(container.textContent).toContain("http://192.168.1.100:7316/?token=mock-token");
+    });
+
+    it("asks for a restart when the running bridge was started with another choice", async () => {
+      webAccessStatus.mockResolvedValue({
+        url: "http://192.168.1.100:7316/?token=mock-token",
+        port: 7316,
+        token: "mock-token",
+        lanIp: "192.168.1.100",
+        bindAddress: "192.168.1.100",
+        bindChoice: null,
+        availableIps: [{ ip: "192.168.1.100", label: "192.168.1.100 (wlan0)" }],
+      });
+      await render();
+      expect(container.textContent).not.toContain("Restart Service");
+
+      await pickOption(selectTriggers()[0], "All interfaces");
+      expect(container.textContent).toContain("Restart Service");
+    });
+
+    it("keeps a saved address that is no longer on this computer visible", async () => {
+      getAppSettings.mockResolvedValue({ webAccessBindAddress: "10.9.8.7" });
+      await render();
+
+      expect(selectTriggers()[0]?.textContent).toContain("10.9.8.7 (not found on this computer)");
+    });
   });
 });

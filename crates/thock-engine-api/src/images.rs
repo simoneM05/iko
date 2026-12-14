@@ -221,40 +221,6 @@ pub fn agy_prompt_with_images(prompt: &str, images: &[String], workspace: &Path)
     out
 }
 
-/// Grok ACP content blocks for `--prompt-file`; None when no images.
-pub fn grok_prompt_json(
-    prompt: &str,
-    images: &[String],
-    workspace: &Path,
-) -> Result<Option<String>, String> {
-    if images.iter().all(|i| i.trim().is_empty()) {
-        return Ok(None);
-    }
-    let mut blocks: Vec<Value> = Vec::new();
-    if !prompt.trim().is_empty() {
-        blocks.push(json!({ "type": "text", "text": prompt }));
-    }
-    for raw in images {
-        if raw.trim().is_empty() {
-            continue;
-        }
-        let (mime, data) = load_image(raw, workspace)?;
-        blocks.push(json!({ "type": "image", "mimeType": mime, "data": data }));
-    }
-    if blocks
-        .iter()
-        .all(|b| b.get("type").and_then(Value::as_str) != Some("text"))
-    {
-        blocks.insert(
-            0,
-            json!({ "type": "text", "text": "Please analyze the attached image(s)." }),
-        );
-    }
-    serde_json::to_string(&blocks)
-        .map(Some)
-        .map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

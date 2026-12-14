@@ -92,6 +92,12 @@ pub struct AppSettings {
     /// If None, a token is generated at first start and persisted.
     #[serde(default)]
     pub web_access_token: Option<String>,
+    /// LAN web access listen address (Settings → Remote access → LAN access:
+    /// listen on). None = the private LAN address of the main interface,
+    /// resolved at each start; "0.0.0.0" = every interface (an explicit
+    /// choice the UI warns about); otherwise one local IPv4 address.
+    #[serde(default)]
+    pub web_access_bind_address: Option<String>,
     /// Max sessions shown per workspace in the sidebar before collapsing
     /// behind a "show more" row.
     #[serde(default = "default_sidebar_thread_limit")]
@@ -330,6 +336,46 @@ fn normalize_language(settings: &mut AppSettings) {
     }
 }
 
+/// The LAN bridge listen address for every interface.
+pub const WEB_ACCESS_ALL_INTERFACES: &str = "0.0.0.0";
+
+/// Before the listen-address choice existed the LAN bridge always bound every
+/// interface. A settings file written then (no `webAccessBindAddress` key) by
+/// someone who already used LAN access (a token was generated on the first
+/// start) keeps that reach, so phones and VPN peers set up before still
+/// connect; the settings page shows the all-interfaces warning for it. Anyone
+/// else gets the default: the main interface's private address.
+fn migrate_web_access_bind(raw: &Value, settings: &mut AppSettings) {
+    if raw.get("webAccessBindAddress").is_some() {
+        return;
+    }
+    let used_lan_access = settings
+        .web_access_token
+        .as_deref()
+        .is_some_and(|token| !token.trim().is_empty());
+    if used_lan_access {
+        settings.web_access_bind_address = Some(WEB_ACCESS_ALL_INTERFACES.to_string());
+    }
+}
+
+/// Keeps the listen address to None (automatic) or one IPv4 address.
+fn normalize_web_access_bind(settings: &mut AppSettings) -> Result<(), String> {
+    let Some(raw) = settings.web_access_bind_address.take() else {
+        return Ok(());
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(());
+    }
+    match trimmed.parse::<std::net::Ipv4Addr>() {
+        Ok(ip) => {
+            settings.web_access_bind_address = Some(ip.to_string());
+            Ok(())
+        }
+        Err(_) => Err(format!("webAccessBindAddress: not an IPv4 address: {trimmed}")),
+    }
+}
+
 fn default_pet_id() -> String {
     String::new()
 }
@@ -395,6 +441,7 @@ impl Default for AppSettings {
             web_access_auto_start: None,
             web_access_port: None,
             web_access_token: None,
+            web_access_bind_address: None,
             language: default_language(),
             default_models: HashMap::new(),
             custom_models: HashMap::new(),
@@ -569,8 +616,11 @@ pub fn read_settings() -> Result<AppSettings, String> {
     if content.trim().is_empty() {
         return Ok(AppSettings::default());
     }
-    let mut settings: AppSettings =
+    let raw: Value =
         serde_json::from_str(&content).map_err(|e| format!("parse {}: {e}", path.display()))?;
+    let mut settings: AppSettings =
+        serde_json::from_value(raw.clone()).map_err(|e| format!("parse {}: {e}", path.display()))?;
+    migrate_web_access_bind(&raw, &mut settings);
     normalize_pet_settings(&mut settings);
     normalize_language(&mut settings);
     Ok(settings)
@@ -824,6 +874,9 @@ fn persist_settings_to(
             }
         }
     }
+    if let Err(reason) = normalize_web_access_bind(settings) {
+        rejected.push(reason);
+    }
     if let Some(home) = settings.codex_home.take() {
         let trimmed = home.trim().to_string();
         if !trimmed.is_empty() {
@@ -953,6 +1006,58 @@ mod tests {
             };
             normalize_language(&mut settings);
             assert_eq!(settings.language, expected, "saved {saved:?}");
+        }
+    }
+
+    #[test]
+    fn web_access_bind_migrates_existing_lan_users_to_all_interfaces() {
+        let migrate = |raw: Value| {
+            let mut settings: AppSettings = serde_json::from_value(raw.clone()).unwrap();
+            migrate_web_access_bind(&raw, &mut settings);
+            settings.web_access_bind_address
+        };
+        // Used LAN access before the choice existed: keeps binding everywhere.
+        assert_eq!(
+            migrate(serde_json::json!({"webAccessToken": "abc"})).as_deref(),
+            Some(WEB_ACCESS_ALL_INTERFACES)
+        );
+        // Never started it: the private default.
+        assert_eq!(migrate(serde_json::json!({})), None);
+        assert_eq!(migrate(serde_json::json!({"webAccessToken": "  "})), None);
+        // An explicit choice (automatic included) is never rewritten.
+        assert_eq!(
+            migrate(serde_json::json!({"webAccessToken": "abc", "webAccessBindAddress": null})),
+            None
+        );
+        assert_eq!(
+            migrate(serde_json::json!({"webAccessToken": "abc", "webAccessBindAddress": "192.168.1.5"}))
+                .as_deref(),
+            Some("192.168.1.5")
+        );
+        assert_eq!(AppSettings::default().web_access_bind_address, None);
+    }
+
+    #[test]
+    fn web_access_bind_address_is_validated_when_saved() {
+        let scratch = Scratch::new();
+        let path = scratch.path("settings.json");
+        for (input, kept, warns) in [
+            (Some(" 192.168.1.5 "), Some("192.168.1.5"), false),
+            (Some("0.0.0.0"), Some("0.0.0.0"), false),
+            (Some(""), None, false),
+            (None, None, false),
+            (Some("eth0"), None, true),
+            (Some("::1"), None, true),
+        ] {
+            let mut settings = AppSettings {
+                web_access_bind_address: input.map(str::to_string),
+                ..AppSettings::default()
+            };
+            let warning = persist_settings_to(&mut settings, &path).unwrap();
+            assert_eq!(warning.is_some(), warns, "{input:?}");
+            let saved: AppSettings =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved.web_access_bind_address.as_deref(), kept, "{input:?}");
         }
     }
 
