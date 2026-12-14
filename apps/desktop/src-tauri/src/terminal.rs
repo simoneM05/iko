@@ -1,12 +1,12 @@
 //! Comandi Tauri del terminale integrato: la logica sta in thock-terminal;
 //! qui solo il passaggio del registro delle sessioni e del sink dell'output
-//! che vivono in `AppState`.
+//! (`TerminalState`, stato Tauri a sé).
 
 use tauri::State;
 
-use crate::AppState;
 pub use thock_terminal::{
-    kill_all, resolve_shell_path, TerminalHostInfo, TerminalRegistry, TERMINAL_OUTPUT_EVENT,
+    kill_all, resolve_shell_path, TerminalHostInfo, TerminalRegistry, TerminalState,
+    TERMINAL_OUTPUT_EVENT,
 };
 
 #[tauri::command]
@@ -20,16 +20,16 @@ pub async fn terminal_open(
     cwd: String,
     cols: u16,
     rows: u16,
-    state: State<'_, AppState>,
+    state: State<'_, TerminalState>,
 ) -> Result<(), String> {
-    thock_terminal::terminal_open(&state.terminals, &state.terminal_sink, id, cwd, cols, rows).await
+    thock_terminal::terminal_open(&state.terminals, &state.output, id, cwd, cols, rows).await
 }
 
 #[tauri::command]
 pub async fn terminal_write(
     id: String,
     data: String,
-    state: State<'_, AppState>,
+    state: State<'_, TerminalState>,
 ) -> Result<(), String> {
     thock_terminal::terminal_write(&state.terminals, id, data).await
 }
@@ -39,12 +39,12 @@ pub async fn terminal_resize(
     id: String,
     cols: u16,
     rows: u16,
-    state: State<'_, AppState>,
+    state: State<'_, TerminalState>,
 ) -> Result<(), String> {
     thock_terminal::terminal_resize(&state.terminals, id, cols, rows).await
 }
 
 #[tauri::command]
-pub async fn terminal_close(id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn terminal_close(id: String, state: State<'_, TerminalState>) -> Result<(), String> {
     thock_terminal::terminal_close(&state.terminals, id).await
 }

@@ -45,7 +45,6 @@ mod macos {
     use tauri::{Emitter, Manager};
 
     use super::EXIT_REQUESTED_EVENT;
-    use crate::AppState;
 
     /// `NSApplicationTerminateReply`.
     pub(super) const NS_TERMINATE_CANCEL: isize = 0;
@@ -98,7 +97,7 @@ mod macos {
             return NS_TERMINATE_NOW;
         };
         let active = app
-            .try_state::<AppState>()
+            .try_state::<crate::engine::EngineHostState>()
             .map(|state| state.processes.active_run_count())
             .unwrap_or(0);
         let reply = should_terminate_reply(active);

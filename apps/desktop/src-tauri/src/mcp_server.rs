@@ -187,8 +187,7 @@ async fn start(app: &tauri::AppHandle, token: String) -> Result<(), String> {
         }
     });
     let tap_id = app
-        .state::<crate::AppState>()
-        .emitters
+        .state::<Arc<crate::event_sink::BroadcastEmit>>()
         .add(Arc::new(runs::Tap(Arc::clone(&state.runs))));
     *state.running.lock() = Some(Running {
         token,
@@ -206,8 +205,7 @@ async fn stop(app: &tauri::AppHandle) {
     let Some(running) = state.running.lock().take() else {
         return;
     };
-    app.state::<crate::AppState>()
-        .emitters
+    app.state::<Arc<crate::event_sink::BroadcastEmit>>()
         .remove(running.tap_id);
     state.clients.lock().clear();
     let _ = running.stop.send(true);

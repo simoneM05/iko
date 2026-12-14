@@ -1,6 +1,6 @@
 //! Funzioni dell'host prestate a thock-agents: guardia dei percorsi e cestino
 //! (files), modello del canale Claude (motore), annuncio delle impostazioni a
-//! ogni emettitore (AppState).
+//! ogni emettitore (BroadcastEmit).
 
 use tauri::Manager;
 
@@ -14,8 +14,8 @@ pub(crate) fn install() {
     }
     fn announce_settings_changed(app: &tauri::AppHandle) {
         use crate::event_sink::Emit;
-        if let Some(state) = app.try_state::<crate::AppState>() {
-            state.emitters.emit_json("settings://changed", "null");
+        if let Some(emitters) = app.try_state::<std::sync::Arc<crate::event_sink::BroadcastEmit>>() {
+            emitters.emit_json("settings://changed", "null");
         }
     }
     thock_agents::install_host(thock_agents::Host {

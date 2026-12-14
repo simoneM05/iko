@@ -3,7 +3,7 @@
 //! rimozione, PR). Livello 4 della matrice: usa thock-files (confini dei
 //! workspace, immagini) e thock-history (registrazione del worktree nella
 //! barra laterale). I comandi che prima prendevano `AppState` ricevono un
-//! [`GitState`].
+//! [`GitState`], gestito dall'app come stato Tauri a sé.
 
 pub mod git;
 pub mod git_worktree;

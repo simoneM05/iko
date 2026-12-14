@@ -819,11 +819,11 @@ pub fn performance_diagnostics_enabled(
 pub fn performance_diagnostics_set_enabled(
     enabled: bool,
     state: tauri::State<'_, MetricsState>,
-    app_state: tauri::State<'_, crate::AppState>,
+    emitters: tauri::State<'_, std::sync::Arc<crate::event_sink::BroadcastEmit>>,
 ) -> Result<bool, String> {
     use crate::event_sink::Emit;
     state.set_enabled(enabled, |enabled| {
-        app_state.emitters.emit_json(
+        emitters.emit_json(
             "performance-diagnostics-enabled",
             if enabled {
                 "{\"enabled\":true}"

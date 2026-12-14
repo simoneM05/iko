@@ -47,36 +47,6 @@ pub mod window_state;
 use std::sync::Arc;
 use tauri::Manager;
 
-pub struct AppState {
-    pub db: Arc<db::Db>,
-    pub sink: Arc<event_sink::EventSink>,
-    pub terminal_sink: Arc<event_sink::EventSink>,
-    /// Webview + any attached web-access broadcasters (web.rs).
-    pub emitters: Arc<event_sink::BroadcastEmit>,
-    pub terminals: terminal::TerminalRegistry,
-    pub processes: Arc<engine::ProcessRegistry>,
-    pub dsh_host: std::sync::Arc<dsh_host::DshHostState>,
-    pub opencode_server: std::sync::Arc<engine::opencode_server::OpencodeServerState>,
-    pub omp_daemon: std::sync::Arc<engine::omp_daemon::OmpDaemonState>,
-    /// In-flight worktree creations (git_worktree_create) by creationId —
-    /// the cancel command signals through this registry.
-    pub worktree_creations: git_worktree::CreationRegistry,
-}
-
-impl AppState {
-    /// Lo stato dei comandi dei motori (thock-engine-host), sugli stessi Arc.
-    pub fn engine_host(&self) -> engine::EngineHostState {
-        engine::EngineHostState {
-            db: Arc::clone(&self.db),
-            sink: Arc::clone(&self.sink),
-            processes: Arc::clone(&self.processes),
-            dsh_host: Arc::clone(&self.dsh_host),
-            opencode_server: Arc::clone(&self.opencode_server),
-            omp_daemon: Arc::clone(&self.omp_daemon),
-        }
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     paths::ensure_dirs().expect("failed to create app home");
@@ -150,43 +120,53 @@ pub fn run() {
             let emitters = event_sink::BroadcastEmit::new(Arc::new(app.handle().clone()));
             // thock-settings (announce_settings) legge i broadcaster come stato a sé.
             app.manage(Arc::clone(&emitters));
-            let state = AppState {
-                db,
-                sink: event_sink::EventSink::new(emitters.clone()),
-                terminal_sink: event_sink::EventSink::with_name(
+            // Uno stato Tauri per dominio: ogni comando prende solo il suo.
+            // Gli Arc condivisi (db, sink della chat, registro dei processi,
+            // demone omp) sono gli stessi oggetti in tutti gli stati.
+            let sink = event_sink::EventSink::new(emitters.clone());
+            let processes = Arc::new(engine::ProcessRegistry::default());
+            let omp_daemon = Arc::new(engine::omp_daemon::OmpDaemonState::default());
+            // Il server MCP (mcp_server) guarda i run vivi solo attraverso il registro.
+            app.manage(Arc::clone(&processes));
+            app.manage(engine::EngineHostState {
+                db: Arc::clone(&db),
+                sink: Arc::clone(&sink),
+                processes: Arc::clone(&processes),
+                dsh_host: Arc::new(dsh_host::DshHostState::default()),
+                opencode_server: Arc::new(engine::opencode_server::OpencodeServerState::default()),
+                omp_daemon: Arc::clone(&omp_daemon),
+            });
+            app.manage(history::history_state(
+                Arc::clone(&db),
+                Arc::clone(&sink),
+                Arc::clone(&processes),
+                omp_daemon,
+            ));
+            app.manage(thock_git::GitState {
+                db: Arc::clone(&db),
+                sink: Arc::clone(&sink),
+                worktree_creations: git_worktree::CreationRegistry::default(),
+            });
+            app.manage(terminal::TerminalState {
+                terminals: terminal::TerminalRegistry::default(),
+                output: event_sink::EventSink::with_name(
                     emitters.clone(),
                     terminal::TERMINAL_OUTPUT_EVENT,
                 ),
-                emitters,
-                terminals: terminal::TerminalRegistry::default(),
-                processes: Arc::new(engine::ProcessRegistry::default()),
-                dsh_host: std::sync::Arc::new(dsh_host::DshHostState::default()),
-                opencode_server: std::sync::Arc::new(
-                    engine::opencode_server::OpencodeServerState::default(),
-                ),
-                omp_daemon: std::sync::Arc::new(
-                    engine::omp_daemon::OmpDaemonState::default(),
-                ),
-                worktree_creations: git_worktree::CreationRegistry::default(),
-            };
-            // Clone what the initial scan needs before state moves into manage.
-            let scan_db = Arc::clone(&state.db);
-            let scan_sink = Arc::clone(&state.sink);
-            app.manage(state.engine_host());
-            // Accesso in LAN (thock-remote): stato a sé.
+            });
+            // Accesso in LAN (thock-remote).
             app.manage(web::WebAccessState::default());
-            app.manage(state);
+            let scan_db = Arc::clone(&db);
+            let scan_sink = Arc::clone(&sink);
             // Cambio della home di Codex nelle impostazioni: rilancia la scansione.
             let scan_handle = app.handle().clone();
             settings::on_codex_home_changed(move || {
-                if let Some(state) = scan_handle.try_state::<AppState>() {
+                if let Some(state) = scan_handle.try_state::<history::HistoryState>() {
                     history::scanner::spawn_scan(Arc::clone(&state.db), Arc::clone(&state.sink));
                 }
             });
-            // Provider commands inject State<'_, ConfigStore> directly (not
-            // via AppState), so the store must be managed as its own type —
-            // otherwise every provider mutation panics with "state() called
-            // before manage()".
+            // Provider commands inject State<'_, ConfigStore>: without it every
+            // provider mutation panics with "state() called before manage()".
             app.manage(config::ConfigStore::default());
             // Settings → MCP server: managed before the window exists, which reads its
             // status on the settings page; comes back on when left on.
@@ -206,7 +186,7 @@ pub fn run() {
                     if !dsh_host::autostart_allowed(&settings) {
                         return;
                     }
-                    let state = handle.state::<AppState>();
+                    let state = handle.state::<engine::EngineHostState>();
                     if let Err(error) = dsh_host::ensure_host(&state.dsh_host, &settings).await {
                         eprintln!("[dsh] autostart failed: {error}");
                     }
@@ -315,12 +295,14 @@ pub fn run() {
                 if let Some(pet) = window.app_handle().get_webview_window("pet-overlay") {
                     let _ = pet.destroy();
                 }
-                if let Some(state) = window.try_state::<AppState>() {
+                if let Some(state) = window.try_state::<engine::EngineHostState>() {
                     state.processes.kill_all();
                     state.dsh_host.kill_spawned();
                     state.opencode_server.kill_spawned();
                     state.omp_daemon.kill_spawned();
-                    tauri::async_runtime::block_on(terminal::kill_all(&state.terminals));
+                }
+                if let Some(terminal) = window.try_state::<terminal::TerminalState>() {
+                    tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));
                 }
             }
         })
@@ -648,7 +630,7 @@ fn pi_family_models_config_write(engine: String, text: String) -> Result<(), Str
 }
 
 // ==================== Comandi dei crate motore: host DSH ====================
-// thock-engine-dsh non conosce AppState né cli_lifecycle: qui lo stato
+// thock-engine-dsh non conosce lo stato dei motori né cli_lifecycle: qui lo stato
 // dell'host e la sonda della versione del CLI `dsh`.
 
 async fn probe_dsh_cli(bin: String) -> dsh_host::CliVersion {
@@ -660,16 +642,16 @@ async fn probe_dsh_cli(bin: String) -> dsh_host::CliVersion {
 }
 
 #[tauri::command]
-async fn dsh_host_status(state: tauri::State<'_, AppState>) -> Result<dsh_host::DshHostStatus, String> {
+async fn dsh_host_status(state: tauri::State<'_, engine::EngineHostState>) -> Result<dsh_host::DshHostStatus, String> {
     dsh_host::dsh_host_status(&state.dsh_host, probe_dsh_cli).await
 }
 
 #[tauri::command]
-async fn dsh_host_start(state: tauri::State<'_, AppState>) -> Result<dsh_host::DshHostStatus, String> {
+async fn dsh_host_start(state: tauri::State<'_, engine::EngineHostState>) -> Result<dsh_host::DshHostStatus, String> {
     dsh_host::dsh_host_start(&state.dsh_host, probe_dsh_cli).await
 }
 
 #[tauri::command]
-async fn dsh_host_stop(state: tauri::State<'_, AppState>) -> Result<dsh_host::OkResult, String> {
+async fn dsh_host_stop(state: tauri::State<'_, engine::EngineHostState>) -> Result<dsh_host::OkResult, String> {
     dsh_host::dsh_host_stop(&state.dsh_host).await
 }

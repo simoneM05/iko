@@ -25,7 +25,6 @@ use tokio::time::timeout;
 
 use crate::engine::{command_for_binary, resolve};
 use crate::event_sink::{BroadcastEmit, EventSink, CLI_UPDATE_PROGRESS_EVENT};
-use crate::AppState;
 
 const CLI_VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const NPM_VIEW_TIMEOUT: Duration = Duration::from_secs(15);
@@ -302,12 +301,12 @@ pub async fn cli_update_plan(engine: String) -> Result<CliUpdatePlan, String> {
 pub async fn cli_update(
     engine: String,
     run_id: String,
-    state: State<'_, AppState>,
+    emitters: State<'_, Arc<BroadcastEmit>>,
 ) -> Result<UpdateResult, String> {
     let engine = checked_engine(&engine)?;
     let settings = crate::settings::read_settings().unwrap_or_default();
     let bin = crate::engine::engine_bin(&settings, &engine);
-    let reporter = ProgressReporter::new(state.emitters.clone(), run_id, engine.clone());
+    let reporter = ProgressReporter::new(Arc::clone(&emitters), run_id, engine.clone());
     let kind = update_kind(&engine, &bin).unwrap_or("none");
     match run_location(kind) {
         Some(RunLocation::App) => {

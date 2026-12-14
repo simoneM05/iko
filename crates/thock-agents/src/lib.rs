@@ -71,7 +71,7 @@ pub struct Host {
     /// `engine::resolve_claude_channel_model` (motore Claude, livello host).
     pub resolve_claude_channel_model:
         fn(Option<&str>, &serde_json::Value, &HashMap<String, String>) -> Option<String>,
-    /// `settings://changed` alla webview e a ogni browser collegato (AppState.emitters).
+    /// `settings://changed` alla webview e a ogni browser collegato (il BroadcastEmit gestito dall'app).
     pub announce_settings_changed: fn(&tauri::AppHandle),
 }
 

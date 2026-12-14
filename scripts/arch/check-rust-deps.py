@@ -98,13 +98,13 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("usage_limits", "usage"),
     ("metrics", "app"),  # metriche del processo (sysinfo, MetricsState): non è usage, resta nell'app
     ("web::dispatch", "app"), ("web", "remote"),
-    ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, app_info
+    ("", "app"),  # lib.rs (stati Tauri per dominio, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, app_info
 ]
 
 
 # File dell'app che sono solo facciata + comandi Tauri sottili di un crate già
 # estratto (la logica sta nel crate): come sorgente contano come "app", perché
-# passano i campi di AppState; come destinazione restano del loro crate.
+# passano lo stato Tauri del loro dominio; come destinazione restano del loro crate.
 THIN_WRAPPERS = {
     "history.rs", "engine/fork.rs", "git_worktree.rs",
 }

@@ -10,7 +10,7 @@
 //! I file sono stati spostati senza riscriverli (dentro usano `super::…`,
 //! `crate::engine::…`, `crate::settings` ecc.): gli alias nascosti qui sotto li
 //! fanno risolvere. I comandi tauri dell'host (`dsh_host::dsh_host_*`) sono
-//! funzioni normali che lib.rs dell'app avvolge (stato in AppState, sonda
+//! funzioni normali che lib.rs dell'app avvolge (stato in EngineHostState, sonda
 //! della versione del CLI in cli_lifecycle).
 
 pub mod dsh;

@@ -1,8 +1,8 @@
 //! Cronologia delle sessioni dei CLI: scoperta e scansione dei transcript,
 //! lettura a pagine, ricerca, modifica, workspace. Livello 3: usa
 //! thock-settings e thock-engine-api, mai un crate motore. I comandi Tauri
-//! sono involucri nell'app (history/), che passano i campi di `AppState`
-//! raccolti in [`HistoryState`].
+//! sono involucri nell'app (history/), che prendono lo stato Tauri
+//! [`HistoryState`].
 
 mod agy;
 mod codex_titles;

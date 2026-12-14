@@ -4,11 +4,8 @@
 //! output arrives as `terminal://output` batches, close kills the session.
 
 use thock_lib::config::ConfigStore;
-use thock_lib::db::Db;
-use thock_lib::engine::ProcessRegistry;
 use thock_lib::event_sink::EventSink;
 use thock_lib::terminal::{self, TERMINAL_OUTPUT_EVENT};
-use thock_lib::AppState;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,21 +32,9 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         ])
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .unwrap();
-    app.manage(AppState {
-        db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
-        sink: EventSink::new(Arc::new(app.handle().clone())),
-        terminal_sink: EventSink::with_name(Arc::new(app.handle().clone()), TERMINAL_OUTPUT_EVENT),
+    app.manage(terminal::TerminalState {
         terminals: terminal::TerminalRegistry::default(),
-        processes: Arc::new(ProcessRegistry::default()),
-        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
-        opencode_server: std::sync::Arc::new(
-            thock_lib::engine::opencode_server::OpencodeServerState::default(),
-        ),
-        omp_daemon: std::sync::Arc::new(
-            thock_lib::engine::omp_daemon::OmpDaemonState::default(),
-        ),
-        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
+        output: EventSink::with_name(Arc::new(app.handle().clone()), TERMINAL_OUTPUT_EVENT),
     });
     app.manage(ConfigStore::default());
     app

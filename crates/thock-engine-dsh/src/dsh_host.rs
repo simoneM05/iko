@@ -82,7 +82,7 @@ const TOKEN_EXCHANGE_RETRY_INTERVAL: Duration = Duration::from_millis(400);
 const TOKEN_REEXCHANGE_INTERVAL: Duration = Duration::from_secs(1);
 // ==================== State ====================
 
-/// Managed inside AppState; holds the spawned host child, if any.
+/// Held by the engine host state (EngineHostState.dsh_host); holds the spawned host child, if any.
 #[derive(Default)]
 pub struct DshHostState {
     spawned: Mutex<Option<Spawned>>,
@@ -1218,7 +1218,7 @@ fn compose_web_url(
 }
 
 // ==================== Commands ====================
-// Avvolti in #[tauri::command] da lib.rs dell'app (stato in AppState.dsh_host,
+// Avvolti in #[tauri::command] da lib.rs dell'app (stato in EngineHostState.dsh_host,
 // sonda della versione del CLI in cli_lifecycle).
 
 pub async fn dsh_host_status<P, F>(

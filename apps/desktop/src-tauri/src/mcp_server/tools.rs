@@ -165,7 +165,7 @@ async fn run(app: &tauri::AppHandle, name: &str, arguments: Value) -> Result<Val
                 .unwrap_or(MAX_WAIT_SECONDS)
                 .clamp(1, MAX_WAIT_SECONDS);
             let runs = Arc::clone(&app.state::<McpServerState>().runs);
-            let processes = Arc::clone(&app.state::<crate::AppState>().processes);
+            let processes = Arc::clone(&app.state::<Arc<crate::engine::ProcessRegistry>>());
             let run_id = args.run_id;
             let live = [run_id.clone()];
             runs.wait(
@@ -181,7 +181,7 @@ async fn run(app: &tauri::AppHandle, name: &str, arguments: Value) -> Result<Val
             app.state::<McpServerState>()
                 .runs
                 .request_stop(&args.run_id)?;
-            let processes = Arc::clone(&app.state::<crate::AppState>().processes);
+            let processes = Arc::clone(&app.state::<Arc<crate::engine::ProcessRegistry>>());
             let run_id = args.run_id;
             // `kill` spawns its reader-abort timer, so it needs the runtime.
             let stopped = tauri::async_runtime::spawn_blocking(move || processes.kill(&run_id))

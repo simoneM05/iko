@@ -22,7 +22,7 @@ pub trait OmpSessions: Send + Sync {
     fn close_session<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, ()>;
 }
 
-/// I campi di `AppState` che i comandi della cronologia usano.
+/// Lo stato dei comandi della cronologia, gestito dall'app come stato Tauri a sé.
 pub struct HistoryState {
     pub db: Arc<Db>,
     pub sink: Arc<EventSink>,

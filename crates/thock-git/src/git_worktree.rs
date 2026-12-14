@@ -688,11 +688,10 @@ pub async fn git_worktree_list(repo_path: String) -> Result<Vec<WorktreeInfo>, S
     list_worktrees_cli(&PathBuf::from(repo_path)).await
 }
 
-/// Logic of the `git_worktree_create` command (the Tauri wrapper lives in
-/// the app, which builds the [`GitState`]).
+#[tauri::command]
 pub async fn git_worktree_create(
     app: tauri::AppHandle,
-    state: &GitState,
+    state: tauri::State<'_, GitState>,
     creation_id: String,
     args: WorktreeCreateArgs,
 ) -> Result<(), String> {
@@ -701,7 +700,7 @@ pub async fn git_worktree_create(
         return Err("empty creation_id".to_string());
     }
     let cancel = state.worktree_creations.register(&id);
-    let result = run_create(Some(&app), Some(state), &id, &args, &cancel).await;
+    let result = run_create(Some(&app), Some(&*state), &id, &args, &cancel).await;
     state.worktree_creations.finish(&id);
     match result {
         Ok(()) => Ok(()),
@@ -718,8 +717,9 @@ pub async fn git_worktree_create(
 
 /// Signals a running creation to stop at the next stage boundary; a git
 /// subprocess in flight is killed. false = no such live creation.
+#[tauri::command]
 pub fn git_worktree_create_cancel(
-    state: &GitState,
+    state: tauri::State<'_, GitState>,
     creation_id: String,
 ) -> bool {
     state.worktree_creations.cancel(&creation_id)

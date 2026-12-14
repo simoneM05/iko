@@ -1,6 +1,6 @@
 //! Integrated terminal: one PTY session per frontend terminal tab.
 //! The Tauri commands are thin wrappers in the app (terminal.rs) that hand
-//! over the session registry and the output sink they hold in `AppState`.
+//! over the session registry and the output sink they hold in `TerminalState`.
 //!
 //! Output is pushed through the terminal `EventSink` (32ms / 64KB batching)
 //! as `terminal://output` arrays of `{ id, data }` so output floods (e.g.
@@ -27,6 +27,13 @@ pub struct TerminalSession {
 
 /// Sessions keyed by frontend-generated terminal id (globally unique).
 pub type TerminalRegistry = Arc<Mutex<HashMap<String, Arc<TerminalSession>>>>;
+
+/// Stato del terminale integrato, gestito dall'app come stato Tauri a sé.
+pub struct TerminalState {
+    pub terminals: TerminalRegistry,
+    /// Sink dell'output (`terminal://output`), separato da quello della chat.
+    pub output: Arc<EventSink>,
+}
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
