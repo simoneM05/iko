@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
 import { PerformanceDiagnosticsSection, PerformanceDiagnosticsDialog } from "@thock/settings/features/settings/PerformanceDiagnostics";
 
-const mocks = vi.hoisted(() => ({ native: vi.fn(), writeText: vi.fn(), export: vi.fn(), toggle: vi.fn(), sync: vi.fn(), enabled: true as boolean | null, listeners: new Set<() => void>(), reactScanOn: false, setReactScan: vi.fn() }));
+const mocks = vi.hoisted(() => ({ native: vi.fn(), writeText: vi.fn(), export: vi.fn(), toggle: vi.fn(), sync: vi.fn(), enabled: true as boolean | null, listeners: new Set<() => void>(), reactScanOn: false, reactScanAvailable: true, setReactScan: vi.fn() }));
 vi.mock("@thock/ipc/performance-export", () => ({ exportPerformanceReport: mocks.export }));
 vi.mock("@thock/ipc/react-scan", () => ({
+  isReactScanAvailable: () => mocks.reactScanAvailable,
   isReactScanEnabled: () => mocks.reactScanOn,
   setReactScanEnabled: mocks.setReactScan,
 }));
@@ -29,6 +30,7 @@ beforeEach(async () => {
   mocks.native.mockReset().mockResolvedValue({ samples: [], cpuUnit: "one-core-percent" });
   mocks.enabled = true;
   mocks.reactScanOn = false;
+  mocks.reactScanAvailable = true;
   mocks.setReactScan.mockReset().mockResolvedValue(undefined);
   mocks.sync.mockReset().mockResolvedValue(undefined);
   mocks.export.mockReset().mockResolvedValue("saved");
@@ -152,5 +154,12 @@ describe("performance diagnostic feedback", () => {
     await act(async () => renderPanelSwitch.click());
     expect(mocks.setReactScan).toHaveBeenCalledWith(true);
     expect(renderPanelSwitch.checked).toBe(true);
+  });
+
+  it("hides the react-scan switch in builds that do not carry react-scan", async () => {
+    mocks.reactScanAvailable = false;
+    await act(async () => root.render(<PerformanceDiagnosticsSection />));
+    expect(container.querySelector('[data-setting-anchor="renderScan"]')).toBeNull();
+    expect(container.querySelector('input[role="switch"][aria-label*="react-scan"]')).toBeNull();
   });
 });

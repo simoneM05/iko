@@ -9,6 +9,7 @@ const FLAG_KEY = "thock.reactScan:v1";
 const MODULE_OPTIONS_KEY = "react-scan-options";
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   vi.resetModules();
   scanMock.mockReset();
   localStorage.clear();
@@ -40,7 +41,6 @@ describe("react-scan controller", () => {
       expect.objectContaining({
         enabled: true,
         showToolbar: true,
-        dangerouslyForceRunInProduction: true,
       }),
     );
   });
@@ -90,5 +90,18 @@ describe("react-scan controller", () => {
     expect(scanMock).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true }),
     );
+  });
+
+  it("is inert in a production build, whatever a dev run stored", async () => {
+    vi.stubEnv("DEV", false);
+    localStorage.setItem(FLAG_KEY, "1");
+    const controller = await load();
+    expect(controller.isReactScanAvailable()).toBe(false);
+    expect(controller.isReactScanEnabled()).toBe(false);
+    await controller.installReactScanHook();
+    await controller.startReactScanOverlay();
+    await controller.setReactScanEnabled(true);
+    expect(scanMock).not.toHaveBeenCalled();
+    expect(localStorage.getItem(FLAG_KEY)).toBe("1");
   });
 });

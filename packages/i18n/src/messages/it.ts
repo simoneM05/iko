@@ -23,7 +23,7 @@ export const it: Messages = {
     copyFailed: "Copia non riuscita. Seleziona e copia manualmente il testo del report.",
     renderPanelTitle: "Pannello prestazioni di rendering (react-scan)",
     renderPanelDescription: "Evidenzia nell'interfaccia i componenti che si stanno ri-renderizzando in questo momento, con il numero di render, per aiutarti a individuare gli scatti nella conversazione. Effetto immediato.",
-    renderPanelDetail: "Strumento per sviluppatori, solo per la diagnostica locale. Nota: le build pacchettizzate (produzione) mostrano solo evidenziazioni e conteggi dei re-render, non i tempi di ogni render — per i tempi usa una build di sviluppo (pnpm dev).",
+    renderPanelDetail: "Strumento per sviluppatori, solo per la diagnostica locale. Disponibile solo nelle build di sviluppo (pnpm dev); le build pacchettizzate non lo includono.",
   },
   crash: {
     title: "Thock ha riscontrato un problema",

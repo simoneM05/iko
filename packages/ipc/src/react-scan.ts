@@ -4,10 +4,11 @@ import { readStoredBool, writeStored } from "./storage";
  * Runtime controller for the react-scan render-profiling overlay
  * (Settings → Other → Performance diagnostics → Render performance panel).
  *
- * react-scan ships inside production bundles on purpose so the packaged app
- * can toggle the overlay, but the module itself is loaded through a dynamic
- * import: it stays in its own chunk and is only fetched when the overlay is
- * actually switched on.
+ * Development only (`pnpm dev`): every `import("react-scan…")` sits behind a
+ * literal `import.meta.env.DEV` check, which Vite replaces with `false` in a
+ * production build, so Rollup drops the imports and react-scan never reaches
+ * the packaged bundle. In production every entry point below is a no-op and
+ * the settings switch is hidden.
  */
 
 type ReactScanModule = typeof import("react-scan");
@@ -26,17 +27,27 @@ const REACT_SCAN_MODULE_OPTIONS_KEY = "react-scan-options";
 let cachedModule: ReactScanModule | null = null;
 let loadPromise: Promise<ReactScanModule> | null = null;
 
-/** Whether the overlay was switched on in settings (persisted). */
+/** Whether this build carries react-scan at all (development builds only). */
+export function isReactScanAvailable(): boolean {
+  return import.meta.env.DEV;
+}
+
+/** Whether the overlay was switched on in settings (persisted). Always false
+ *  in production, whatever an earlier development run stored. */
 export function isReactScanEnabled(): boolean {
+  if (!import.meta.env.DEV) return false;
   return readStoredBool(REACT_SCAN_FLAG_KEY, false);
 }
 
 function loadReactScan(): Promise<ReactScanModule> {
-  loadPromise ??= import("react-scan").then((mod) => {
-    cachedModule = mod;
-    return mod;
-  });
-  return loadPromise;
+  if (import.meta.env.DEV) {
+    loadPromise ??= import("react-scan").then((mod) => {
+      cachedModule = mod;
+      return mod;
+    });
+    return loadPromise;
+  }
+  return Promise.reject(new Error("react-scan is only available in development builds"));
 }
 
 function sanitizePersistedReactScanOptions(): void {
@@ -60,7 +71,7 @@ function sanitizePersistedReactScanOptions(): void {
 }
 
 async function applyReactScan(enabled: boolean): Promise<void> {
-  if (typeof window === "undefined") return;
+  if (!import.meta.env.DEV || typeof window === "undefined") return;
   // Nothing to tear down if react-scan was never loaded.
   if (!enabled && cachedModule === null && loadPromise === null) return;
   try {
@@ -69,12 +80,8 @@ async function applyReactScan(enabled: boolean): Promise<void> {
     mod.scan({
       enabled,
       showToolbar: enabled,
-      // FPS at a glance in the toolbar; packaged builds only expose FPS and
-      // re-render counts (React strips per-render timings from production).
+      // FPS at a glance in the toolbar.
       showFPS: true,
-      // Without this react-scan refuses to run outside development; this app
-      // bundles it intentionally so the packaged build can toggle the panel.
-      dangerouslyForceRunInProduction: true,
     });
   } catch (error) {
     console.error("Failed to apply react-scan overlay:", error);
@@ -99,11 +106,14 @@ export async function startReactScanOverlay(): Promise<void> {
  * react-scan UI still loads only when the switch is turned on.
  */
 export async function installReactScanHook(): Promise<void> {
-  await import("react-scan/install-hook");
+  if (import.meta.env.DEV) {
+    await import("react-scan/install-hook");
+  }
 }
 
 /** Toggle from settings: persist the choice and apply it live. */
 export async function setReactScanEnabled(enabled: boolean): Promise<void> {
+  if (!import.meta.env.DEV) return;
   writeStored(REACT_SCAN_FLAG_KEY, enabled ? "1" : "0");
   await applyReactScan(enabled);
 }

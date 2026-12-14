@@ -400,11 +400,16 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
   ...workspaceEntries,
 
   // Performance diagnostics: this switch is the page's only settings row (the
-  // block that opens the diagnostics dialog is an action entry).
-  {
-    page: "diagnostics",
-    anchor: "renderScan",
-    labelKey: "diagnostics.renderPanelTitle",
-    keywords: ["react-scan"],
-  },
+  // block that opens the diagnostics dialog is an action entry). react-scan
+  // exists only in development builds, and so does its row.
+  ...(import.meta.env.DEV
+    ? [
+        {
+          page: "diagnostics",
+          anchor: "renderScan",
+          labelKey: "diagnostics.renderPanelTitle",
+          keywords: ["react-scan"],
+        } as const,
+      ]
+    : []),
 ];

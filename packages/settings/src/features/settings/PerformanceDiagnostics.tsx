@@ -16,7 +16,7 @@ import { Switch } from "@thock/ui/components/base/switch/switch";
 import { summarizePerformanceReport, type PerformanceReport } from "@thock/ipc/performance-summary";
 import { exportPerformanceReport } from "@thock/ipc/performance-export";
 import { getPerformancePreference, subscribePerformancePreference, setPerformanceEnabled, synchronizePerformancePreference } from "@thock/ipc/performance-preference";
-import { isReactScanEnabled, setReactScanEnabled } from "@thock/ipc/react-scan";
+import { isReactScanAvailable, isReactScanEnabled, setReactScanEnabled } from "@thock/ipc/react-scan";
 
 function DiagnosticsHeader({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -267,7 +267,7 @@ export function PerformanceDiagnosticsSection() {
         <p className="text-body-regular text-text-secondary">{t("diagnostics.description")}</p>
         <Button size="small" variant="secondary" leadingIcon={Activity} onClick={() => setOpen(true)}>{t("diagnostics.open")}</Button>
       </div>
-      <div
+      {isReactScanAvailable() && <div
         data-setting-anchor="renderScan"
         className="flex items-center justify-between gap-4 rounded-xl border border-separator-border p-3"
       >
@@ -282,7 +282,7 @@ export function PerformanceDiagnosticsSection() {
           isSelected={renderScanOn}
           onChange={toggleRenderScan}
         />
-      </div>
+      </div>}
       {open && <PerformanceDiagnosticsDialog onClose={() => setOpen(false)} />}
     </div>
   );

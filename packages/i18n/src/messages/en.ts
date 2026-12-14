@@ -21,7 +21,7 @@ export const en = {
     copyFailed: "Copy failed. Select and copy the report text manually.",
     renderPanelTitle: "Render performance panel (react-scan)",
     renderPanelDescription: "Overlays highlights on the UI to mark the components re-rendering right now, with render counts, to help locate conversation jank. Takes effect immediately.",
-    renderPanelDetail: "Developer-level tool for local diagnostics only. Note: packaged (production) builds only show re-render highlights and counts, not per-render timings — use a development build (pnpm dev) for timings.",
+    renderPanelDetail: "Developer-level tool for local diagnostics only. Available only in development builds (pnpm dev); packaged builds do not include it.",
   },
   crash: {
     title: "Thock hit a problem",
