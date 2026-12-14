@@ -18,6 +18,11 @@ fn temp_home(tag: &str) -> std::path::PathBuf {
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
+    // HOME points here: without startup files zsh runs its new-user wizard,
+    // which swallows the test's input. Empty files keep every shell quiet.
+    for rc in [".zshrc", ".zshenv", ".bashrc"] {
+        std::fs::write(dir.join(rc), "").unwrap();
+    }
     dir
 }
 

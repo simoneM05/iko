@@ -3417,7 +3417,10 @@ mod codex_home_bin_tests {
                 "codexBin".to_string(),
                 serde_json::Value::String("/bin/sh".to_string()),
             );
-            assert_eq!(engine_bin(&settings, "codex"), "/bin/sh");
+            // The override is validated and canonicalized: on usrmerge distros
+            // /bin/sh resolves to e.g. /usr/bin/dash, so compare resolved paths.
+            let expected = std::fs::canonicalize("/bin/sh").unwrap();
+            assert_eq!(PathBuf::from(engine_bin(&settings, "codex")), expected);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
