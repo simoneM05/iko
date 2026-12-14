@@ -1,6 +1,8 @@
-//! WSL 发行版内的引擎模型目录:经 wsl_transport 远程跑各 CLI 的模型命令
-//! (bin = 插件探针写进 meta 的发行版内绝对路径),解析复用本机同名解析器。
-//! 所有远程 catalog 都带 remote 旗标:即使为空,前端也不得掺本机配置。
+//! Engine model catalogs inside a WSL distro: each CLI's model command runs
+//! remotely through wsl_transport (bin = the in-distro absolute path the plugin
+//! probe wrote into meta), and parsing reuses the local parser of the same name.
+//! Every remote catalog carries the remote flag: even when empty, the frontend
+//! must not mix in the local config.
 
 use super::{pi, EngineCatalog, EngineModel};
 
@@ -23,8 +25,9 @@ pub(super) async fn pi_family_catalog_remote(
     }
 }
 
-/// Codex 远程目录:`<bin> debug models`(与本机 codex_catalog 同一命令),
-/// 失败/为空时回退发行版 `$CODEX_HOME/config.toml` 的 model= 单条。
+/// Remote Codex catalog: `<bin> debug models` (same command as the local
+/// codex_catalog); on failure/empty it falls back to the single model= entry of
+/// the distro's `$CODEX_HOME/config.toml`.
 pub(super) async fn codex_catalog_remote(transport: &WslTransport) -> EngineCatalog {
     let (Some(bin), Some(cwd)) = (bin_for(transport, "codex"), remote_cwd(transport)) else {
         return EngineCatalog::authoritative_remote(Vec::new());
@@ -48,7 +51,7 @@ pub(super) async fn codex_catalog_remote(transport: &WslTransport) -> EngineCata
     )
 }
 
-/// Kimi 远程目录:`<bin> provider list --json`(与本机同命令)。
+/// Remote Kimi catalog: `<bin> provider list --json` (same command as locally).
 pub(super) async fn kimi_catalog_remote(transport: &WslTransport) -> EngineCatalog {
     let (Some(bin), Some(cwd)) = (bin_for(transport, "kimi"), remote_cwd(transport)) else {
         return EngineCatalog::authoritative_remote(Vec::new());
@@ -58,16 +61,18 @@ pub(super) async fn kimi_catalog_remote(transport: &WslTransport) -> EngineCatal
     if let Ok(stdout) = crate::engine::wsl_transport::run_script_output(transport, &script).await {
         let models = super::kimi::parse_kimi_provider_list(&stdout);
         if !models.is_empty() {
-            // 与本机 kimi_catalog 同语义:配置默认置顶(pick 重置以首项为
-            // "CLI 实际默认",字母序兜底会重置到任意条目)。
+            // Same semantics as the local kimi_catalog: the configured default goes
+            // first (pick reset treats the first entry as "the CLI's actual
+            // default"; an alphabetical fallback would reset to an arbitrary entry).
             return EngineCatalog::authoritative_remote(super::with_default_first(models, default));
         }
     }
     EngineCatalog::authoritative_remote(default.into_iter().collect())
 }
 
-/// 发行版内 `$KIMI_CODE_HOME/config.toml`(默认 ~/.kimi-code)的顶层
-/// `default_model = "…"`:provider list 失败时唯一可跑的条目。
+/// Top-level `default_model = "…"` of the in-distro
+/// `$KIMI_CODE_HOME/config.toml` (default ~/.kimi-code): the only runnable entry
+/// when provider list fails.
 async fn kimi_config_model_remote(transport: &WslTransport) -> Option<EngineModel> {
     let script = r#"cat "${KIMI_CODE_HOME:-$HOME/.kimi-code}/config.toml" 2>/dev/null"#;
     let content = crate::engine::wsl_transport::run_script_output(transport, script)
@@ -83,12 +88,14 @@ async fn kimi_config_model_remote(transport: &WslTransport) -> Option<EngineMode
     })
 }
 
-/// Claude 远程目录:CLI 别名是内置常量,逐字段合并发行版
-/// `$CLAUDE_CONFIG_DIR` 的 settings.json / settings.local.json(与本机
-/// read_cli_config_from 同一合并语义),复现 distro 自己的 /model 菜单。
+/// Remote Claude catalog: the CLI aliases are built-in constants, merged field
+/// by field with the distro's `$CLAUDE_CONFIG_DIR` settings.json /
+/// settings.local.json (same merge semantics as the local read_cli_config_from),
+/// reproducing the distro's own /model menu.
 pub(super) async fn claude_catalog_remote(transport: &WslTransport) -> EngineCatalog {
-    // 随机分隔符:固定串可能出现在 settings 内容里(env 值等),split_once
-    // 取首次出现会把 user settings 后半截当 local 合并,优先级错乱。
+    // Random separator: a fixed string could appear inside the settings content
+    // (env values etc.), and split_once on the first occurrence would merge the
+    // tail of the user settings as local, messing up precedence.
     let sep = format!("=THOCK_SEP_{}=", uuid::Uuid::new_v4().simple());
     let script = format!(
         r#"d="${{CLAUDE_CONFIG_DIR:-$HOME/.claude}}"; cat "$d/settings.json" 2>/dev/null; echo "{sep}"; cat "$d/settings.local.json" 2>/dev/null"#
@@ -110,7 +117,7 @@ fn bin_for(transport: &WslTransport, engine: &str) -> Option<String> {
         .filter(|b| !b.is_empty())
 }
 
-/// 发行版内 `$CODEX_HOME/config.toml`(默认 ~/.codex)的顶层 model=。
+/// Top-level model= of the in-distro `$CODEX_HOME/config.toml` (default ~/.codex).
 async fn codex_config_model_remote(transport: &WslTransport) -> Option<EngineModel> {
     let script = r#"cat "${CODEX_HOME:-$HOME/.codex}/config.toml" 2>/dev/null"#;
     let content = crate::engine::wsl_transport::run_script_output(transport, script)
@@ -126,9 +133,11 @@ async fn codex_config_model_remote(transport: &WslTransport) -> Option<EngineMod
     })
 }
 
-/// 发行版内 `cd` 目标;workspace 字符白名单与 send 路径 build_script 同一
-/// 规则(is_safe_workspace),违例返回 None —— 调用方给空 catalog,绝不
-/// 拿违例路径发脚本(此前 catalog 路径绕过白名单直排,是注入面)。
+/// The in-distro `cd` target; the workspace character allowlist is the same rule
+/// as the send path's build_script (is_safe_workspace). Violations return None —
+/// the caller gives an empty catalog and never sends a script with the offending
+/// path (previously the catalog path bypassed the allowlist and was inlined
+/// directly, an injection surface).
 fn remote_cwd(transport: &WslTransport) -> Option<String> {
     match &transport.workspace {
         Some(ws) => crate::engine::wsl_transport::is_safe_workspace(ws).then(|| ws.clone()),
@@ -136,8 +145,10 @@ fn remote_cwd(transport: &WslTransport) -> Option<String> {
     }
 }
 
-/// 探针写入的路径来自 `command -v` 输出(发行版内绝对路径),再过一遍
-/// 白名单防御:仅 `[A-Za-z0-9_./~-]`,违例返回空串让命令失败而非注入。
+/// The path written by the probe comes from `command -v` output (an in-distro
+/// absolute path); it goes through the allowlist again as defense: only
+/// `[A-Za-z0-9_./~-]`, violations return an empty string so the command fails
+/// instead of injecting.
 fn shell_safe_bin(bin: &str) -> String {
     if bin.is_empty()
         || bin
@@ -178,9 +189,10 @@ mod tests {
 
     #[test]
     fn remote_cwd_rejects_injection_shaped_workspace() {
-        // catalog 脚本直排 `cd <cwd>`,违例 workspace 必须拿不到 cwd
-        // (空 catalog),而不是拼进脚本(catalog 路径曾与 build_script
-        // 白名单脱节,是注入面)。
+        // The catalog script inlines `cd <cwd>`; an offending workspace must get
+        // no cwd (empty catalog) rather than being spliced into the script (the
+        // catalog path once drifted from the build_script allowlist, an
+        // injection surface).
         assert_eq!(
             remote_cwd(&tp(Some("/home/dev/proj"))).as_deref(),
             Some("/home/dev/proj")

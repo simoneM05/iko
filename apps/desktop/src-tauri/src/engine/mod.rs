@@ -3,9 +3,9 @@ pub use thock_engine_agy::agy;
 pub use thock_engine_claude::claude;
 use thock_engine_claude::claude_channel;
 
-/// Claude 渠道下的实际模型名（opus/sonnet/haiku/fable 别名 → 渠道的槽位模型，
-/// `default` → 渠道默认）。后台复盘直接对渠道发 HTTP，需要和 spawn 用同一份
-/// 解析结果，否则会话里正常的别名到了复盘调用就成了未知模型。
+/// Actual model name under the Claude channel (opus/sonnet/haiku/fable alias → the channel's slot model,
+/// `default` → the channel default). Background review sends HTTP straight to the channel and must share the
+/// spawn's resolution, otherwise an alias that works in the session becomes an unknown model in the review call.
 pub(crate) fn resolve_claude_channel_model(
     selected: Option<&str>,
     provider: &serde_json::Value,
@@ -143,9 +143,9 @@ pub struct EngineInfo {
     /// Permission modes the engine honors at spawn; drives the composer
     /// picker's disabled options.
     pub permissions: Vec<String>,
-    /// 计划预览与人工审批能力(engine/plan_review.rs):typed = 审批主干已
-    /// 接通;legacy = 引擎原生计划入口(不经主干);unavailable + reason =
-    /// 显式计划请求将被受控拒绝,UI 不得提供可点的计划入口。
+    /// Plan preview and human approval capability (engine/plan_review.rs): typed = approval pipeline is
+    /// wired; legacy = the engine's native plan entry (bypasses the pipeline); unavailable + reason =
+    /// explicit plan requests are rejected in a controlled way, and the UI must not offer a clickable plan entry.
     pub plan: PlanApproval,
 }
 fn codex_bin_from_home(settings: &crate::settings::AppSettings) -> Option<String> {
@@ -242,10 +242,10 @@ fn list_engines_blocking() -> Vec<EngineInfo> {
 /// under both its run id and its session alias, so an entry count would
 /// halve the real ceiling.
 const MAX_CONCURRENT_RUNS: usize = 64;
-/// 显式计划请求的能力门禁:计划审批是用户决策,能力不足必须报错,禁止
-/// 降级——auto/bypass、resolve_permission 的静默回退和自动批准参数
-/// (如 --plan-yolo)都不能代替用户批准(PRD §1 原则 1/4、§3.1)。
-/// prepare_launch 在构建命令与 spawn 之前调用;Typed/Legacy 路径放行。
+/// Capability gate for explicit plan requests: plan approval is a user decision, so missing capability must error,
+/// never degrade — auto/bypass, resolve_permission's silent fallback and auto-approve flags
+/// (e.g. --plan-yolo) cannot replace user approval (PRD §1 principles 1/4, §3.1).
+/// prepare_launch calls this before building the command and spawning; Typed/Legacy paths pass.
 fn ensure_plan_approval(
     engine: &str,
     engine_impl: &dyn Engine,
@@ -288,17 +288,17 @@ fn prepare_launch(
     wsl: bool,
 ) -> Result<Launch, String> {
     let engine_impl = engine_by_id(engine).ok_or_else(|| format!("unknown engine: {engine}"))?;
-    // 停用 still gates sending. Channel settings apply to this child below;
+    // Disabling still gates sending. Channel settings apply to this child below;
     // native CLI files remain the official configuration.
     crate::config::ensure_engine_enabled(engine)?;
     ensure_plan_approval(engine, engine_impl.as_ref(), permission.as_deref())?;
-    // 记忆工具注入的是本机 exe + 本机数据库,远端(WSL)CLI 拉不起来。
-    // 发送时提示词快照已经冻结(里面写着「用 memory 工具」),所以这里显式
-    // 拒绝,而不是挂一个起不来的服务器让模型自己发现工具不存在。
+    // Memory tool injection uses the local exe + local database; a remote (WSL) CLI cannot launch it.
+    // The prompt snapshot is already frozen at send time (it says "use the memory tool"), so we explicitly
+    // reject here rather than attach a server that cannot start and let the model discover the tool is missing.
     if wsl && memory_bot.as_deref().is_some_and(|id| !id.trim().is_empty()) {
         return Err("Memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
     }
-    // 工具白名单是硬约束：引擎不能兑现就直接拒绝启动（不降级为无约束）。
+    // The tool allowlist is a hard constraint: if the engine cannot honor it, refuse to start (never degrade to unconstrained).
     let allowed_tools = match allowed_tools {
         Some(tools) if !tools.is_empty() => {
             if !engine_impl.supports_tool_constraints() {
@@ -318,7 +318,7 @@ fn prepare_launch(
         Some(_) => return Err("tool constraints must not be empty".into()),
         None => None,
     };
-    // 零工具轮次与白名单/记忆互斥：它们都会往进程里挂工具。
+    // Zero-tool turns are mutually exclusive with allowlist/memory: both attach tools to the process.
     if no_tools {
         if !engine_impl.supports_no_tools() {
             return Err(format!("engine {engine} does not support tool-less runs"));
@@ -405,10 +405,10 @@ fn prepare_launch(
     } else {
         engine_impl.build_command(&req, &bin)?
     };
-    // 按需启动的 MCP 条目：只对本机工作区、无工具白名单的普通发送生效
-    // （远端 CLI 读不到本机 exe；只读/计划隔离要求零 MCP）。
-    // 走常驻 OMP ACP 守护进程时，按需 MCP 直接在 ACP `mcpServers` 里包
-    // `--mcp-lazy --`，不再写工作区 `.omp/mcp.json`。失败就保持随会话启动。
+    // On-demand MCP entries: only apply to plain sends on a local workspace without a tool allowlist
+    // (a remote CLI cannot read the local exe; read-only/plan isolation requires zero MCP).
+    // When going through the resident OMP ACP daemon, on-demand MCP is wrapped directly in ACP `mcpServers`
+    // with `--mcp-lazy --`, and `.omp/mcp.json` in the workspace is no longer written. On failure it keeps starting with the session.
     if !wsl
         && req.allowed_tools.is_none()
         && !req.no_tools
@@ -839,10 +839,10 @@ async fn send_reserved(
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
 ) -> Result<SendResult, String> {
-    // WSL 远程工作区:引擎进程经 ssh 在发行版内执行(见 wsl_transport)。
-    // 工作区探测、路径解析、配置读取与临时文件落盘都是同步 I/O(Windows 上
-    // 还有 npm prefix 探测与二进制元数据读取)，放进 blocking 池，避免卡住
-    // Tokio 异步 worker 拖慢其他会话的发送与事件。
+    // WSL remote workspace: the engine process runs inside the distro via ssh (see wsl_transport).
+    // Workspace probing, path resolution, config reads and temp file writes are all synchronous I/O (on Windows
+    // also npm prefix probing and binary metadata reads), so run them on the blocking pool to avoid stalling
+    // Tokio async workers and slowing down other sessions' sends and events.
     let db = Arc::clone(&state.db);
     let engine_for_launch = engine.clone();
     let workspace_for_launch = workspace_path.clone();
@@ -881,8 +881,8 @@ async fn send_reserved(
         .await
         .map_err(|e| format!("prepare launch task failed: {e}"))??;
     if wsl_tp.is_none() && matches!(engine.as_str(), "pi" | "omp") {
-        // 只向登录 shell 查询当前引擎配置中的变量：PI 用 $VAR，OMP 用裸名字。
-        // 只注入这次子进程；WSL 不带本机 env，跳过。
+        // Only query the login shell for variables in the current engine config: PI uses $VAR, OMP the bare name.
+        // Injected only into this child process; WSL does not carry local env, so skip.
         pi_family_env::apply(&mut launch.built.command, &engine).await;
     }
     // Eligible local OMP turns run on the shared long-lived `omp --mode acp`
@@ -937,14 +937,14 @@ async fn send_reserved(
     // Host-stream engines drive their own transport: no child process — the
     // registry entry only routes interrupts to the transport task. Their
     // drivers spawn locally, so a remote workspace either keeps the CLI
-    // transport (codex/grok) or has no path at all — 显式拒绝。
-    // OMP 的显式计划会话固定走 ACP 传输(elicitation.form 握手 + 计划文件
-    // 全文,见 omp_acp.rs);其余 omp/pi 请求保持既有子进程路径,不迁移。
+    // transport (codex/grok) or has no path at all — reject explicitly.
+    // OMP explicit plan sessions always use the ACP transport (elicitation.form handshake + full plan file
+    // text, see omp_acp.rs); other omp/pi requests keep the existing child-process path, not migrated.
     if launch.engine_impl.transport_for(wsl_tp.is_some()) == Transport::Own
         || (engine == "omp" && pi_family::acp_plan_requested(&launch.req))
     {
-        // 本机驱动没有远端路径:远程工作区显式拒绝(与旧行为一致),而不是
-        // 静默起一个连不上远端工作区的本地会话。codex/grok 在上面退回 child。
+        // Local drivers have no remote path: reject remote workspaces explicitly (consistent with old behavior) rather than
+        // silently starting a local session that cannot reach the remote workspace. codex/grok fall back to child above.
         if wsl_tp.is_some() {
             return Err(format!("Engine {engine} does not support remote workspaces (WSL)"));
         }
@@ -967,15 +967,15 @@ async fn send_reserved(
     }
     let (mut command, extra_cleanup, skip_local_cwd) = match &wsl_tp {
         Some(tp) => {
-            // 注入的是本机 .omp/mcp.json 与本机 exe:WSL 远端 omp 都用不上,
-            // 先恢复再拒绝,不留下被改过的工作区文件。
+            // What gets injected is the local .omp/mcp.json and local exe: a WSL remote omp can use neither,
+            // so restore first and then reject, leaving no modified workspace file behind.
             if let Some(restore) = &launch.built.mcp_restore {
                 restore.restore();
                 return Err("Computer use and memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
             }
-            // 依赖本机 staging 文件的引擎(grok 等 cleanup_files 非空):
-            // 远端 CLI 读不到本机文件,直接拒绝而非跑出莫名其妙的失败;
-            // 已写盘的 staging 文件顺手清掉,不 strand。
+            // Engines relying on local staging files (grok etc., non-empty cleanup_files):
+            // a remote CLI cannot read local files, so reject outright rather than fail mysteriously;
+            // staging files already written are cleaned up too, not stranded.
             if !launch.built.cleanup_files.is_empty() {
                 for path in &launch.built.cleanup_files {
                     let _ = std::fs::remove_file(path);
@@ -991,7 +991,7 @@ async fn send_reserved(
                     wrapped.skip_local_cwd,
                 ),
                 Err(error) => {
-                    // wrap 失败(ssh 上传失败等)同样不许 strand staging 文件。
+                    // A failed wrap (ssh upload failure etc.) must not strand staging files either.
                     for path in &launch.built.cleanup_files {
                         let _ = std::fs::remove_file(path);
                     }
@@ -1003,8 +1003,8 @@ async fn send_reserved(
     };
     let mut cleanup_files = launch.built.cleanup_files;
     cleanup_files.extend(extra_cleanup);
-    // 本地 env 不跨 ssh:WSL 分支的 command 是本地 ssh 进程,apply 无意义
-    // (还白跑一次登录 shell 解析);远端 codex 用发行版自己的配置。
+    // Local env does not cross ssh: the WSL branch's command is a local ssh process, so apply is pointless
+    // (and would waste a login shell resolution); remote codex uses the distro's own config.
     if engine == "codex" && wsl_tp.is_none() {
         // v1.0.0 switched codex to `codex exec --json`: a CLI that predates
         // the exec transport exits 1 before any event, surfacing as a bare
@@ -1022,7 +1022,7 @@ async fn send_reserved(
         )
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    // 远程工作区路径在本机不存在 → cwd 落本地当前目录(wsl.exe/ssh 不关心)。
+    // The remote workspace path does not exist locally → cwd falls back to the local current dir (wsl.exe/ssh don't care).
     if skip_local_cwd {
         command.current_dir(wsl_transport::fallback_cwd());
     } else {
@@ -1407,8 +1407,8 @@ pub async fn run_activity(run_ids: Vec<String>) -> Result<Vec<activity::RunActiv
 /// - grok (ACP) and codex (app-server): the parked value carries the server
 ///   request's JSON-RPC id — codex additionally the question-text→id map its
 ///   protocol answers by; the answer is the response frame on the CLI's stdin.
-/// - Codex 异步提问：app-server item id 是原始 call id；回答通过 `turn/steer`
-///   发送，并由正在运行的 app-server pump 确认。
+/// - Codex async questions: the app-server item id is the raw call id; the answer is sent via `turn/steer`
+///   and acknowledged by the running app-server pump.
 /// `answers` maps each question's text to the chosen option label — an array
 /// of labels for multiSelect questions. `None` means the user
 /// skipped/dismissed. Accepts either the run id or the conversation session
@@ -1491,8 +1491,8 @@ pub async fn answer_question(
         }
         return Ok(());
     }
-    // Codex 异步提问附在 AgentMessage 上，不是挂起的 JSON-RPC 服务端请求。
-    // 将选择发给当前回合，收到 Codex 确认后再收起提问卡。
+    // Codex async questions are attached to an AgentMessage, not a pending JSON-RPC server request.
+    // Send the choice to the current turn and collapse the question card once Codex acknowledges it.
     if let Some(app) = input.get("codexAppAsync") {
         let rpc_id = codex_app::next_async_question_rpc_id();
         let frame = codex_app::async_answer_request(app, &rpc_id, answers.as_ref())?;
@@ -1605,8 +1605,8 @@ pub async fn answer_question(
             .and_then(Value::as_str)
             .ok_or_else(|| "question answer context is missing the request id".to_string())?;
         let request = opencode.get("request").cloned().unwrap_or(Value::Null);
-        // 忽略 = reject(工具侧抛 QuestionRejectedError,模型得到「用户拒绝
-        // 回答」并继续);否则 reply,answers 与 questions 同序。
+        // Ignore = reject (the tool side throws QuestionRejectedError, the model gets "user declined
+        // to answer" and continues); otherwise reply, with answers in the same order as questions.
         let result = match answers.as_ref() {
             None => {
                 handle
@@ -1712,9 +1712,9 @@ pub async fn answer_question(
     Ok(())
 }
 
-/// respond_plan_review 的结果:决策已生效,或冲突(当前状态原样返回,供
-/// UI 呈现"已被另一窗口/新版本取代"而不是重复执行)。重复点击返回相同
-/// 结果或明确冲突——PRD §4.2。
+/// Result of respond_plan_review: the decision took effect, or a conflict (current state returned as is, so the
+/// UI can show "superseded by another window/newer revision" instead of executing again). Repeated clicks return the same
+/// result or an explicit conflict — PRD §4.2.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "outcome")]
 pub enum PlanRespondOutcome {
@@ -1722,14 +1722,14 @@ pub enum PlanRespondOutcome {
     Conflict { review: PlanReview },
 }
 
-/// 计划审批决策入口。前端只提交 planId + expectedRevision + decision +
-/// 可选反馈;原生回复上下文从不离开后端。流程:
-/// 1. expectedRevision + 状态条件原子抢占(plan_review::submit_decision),
-///    决策意图先落盘;
-/// 2. 按停住的原生上下文构造回复并写出——写管道失败退回待审、意图留存,
-///    批准绝不显示成功;
-/// 3. 原生确认后 mark_applied 落账。写成功 ≠ 远端已执行:失联只能标
-///    unknown 并核对上游,本客户端保证不重复提交同一批准。
+/// Plan approval decision entry point. The frontend only submits planId + expectedRevision + decision +
+/// optional feedback; the native reply context never leaves the backend. Flow:
+/// 1. expectedRevision + state condition claimed atomically (plan_review::submit_decision),
+///    with the decision intent persisted first;
+/// 2. build the reply from the parked native context and write it — on pipe write failure revert to pending, keep the intent,
+///    and never show an approval as successful;
+/// 3. after native acknowledgement, mark_applied records it. Write success ≠ executed remotely: a lost connection can only be marked
+///    unknown and reconciled upstream; this client guarantees it never resubmits the same approval.
 #[tauri::command]
 pub async fn respond_plan_review(
     state: tauri::State<'_, crate::AppState>,
@@ -1751,15 +1751,15 @@ pub async fn respond_plan_review(
         plan_review::SubmitOutcome::Claimed { previous } => previous,
     };
     let fail = |message: String| -> Result<PlanRespondOutcome, String> {
-        // 提交权已抢占但路由/写入失败:退回待审,决策意图留存待恢复。
+        // Submission was claimed but routing/write failed: revert to pending, keeping the decision intent for recovery.
         plan_review::revert_submission(&state.db, &plan_id, expected_revision, claimed)?;
         Err(message)
     };
     let review = plan_review::get_review(&state.db, &plan_id, expected_revision)?
         .ok_or_else(|| "plan review vanished mid-decision".to_string())?;
 
-    // 暂不执行:任何生命周期都不需要写原生回复;原生等待点保持停着,
-    // 用户可回到同一会话继续审批(deferred 允许再次提交)。
+    // Defer: no lifecycle needs a native reply written; the native wait point stays parked,
+    // and the user can return to the same session to continue reviewing (deferred allows resubmission).
     if decision == plan_review::PlanDecision::Defer {
         plan_review::mark_applied(&state.db, &plan_id, expected_revision, decision)?;
         let review = plan_review::get_review(&state.db, &plan_id, expected_revision)?
@@ -1768,11 +1768,11 @@ pub async fn respond_plan_review(
     }
 
     if review.review_kind == plan_review::PlanReviewKind::NextTurn {
-        // next_turn:计划轮次已正常结束,没有停着的原生请求;批准=原子创建
-        // 一次 default 执行 turn,修改=新 plan turn 携反馈。执行器核对线程
-        // 存在且最终 plan item 未变(stale 由其就地 expire)。今天只有 codex
-        // 是 next_turn;其他引擎声明 next_turn 却没有执行器是编程错误,
-        // fail-closed 而不是静默无事发生。
+        // next_turn: the plan turn already ended normally, no native request is parked; approve = atomically create
+        // one default execution turn, revise = new plan turn carrying the feedback. The executor checks the thread
+        // exists and the final plan item is unchanged (stale ones it expires in place). Today only codex
+        // is next_turn; any other engine declaring next_turn without an executor is a programming error,
+        // so fail closed rather than silently do nothing.
         if review.engine != "codex" {
             return fail(format!(
                 "no next_turn plan executor is wired for engine {}",
@@ -1794,8 +1794,8 @@ pub async fn respond_plan_review(
         }
         plan_review::mark_applied(&state.db, &plan_id, expected_revision, decision)?;
         if decision == plan_review::PlanDecision::Approve {
-            // 执行 turn 已被服务端确认创建(原子一次);完成/失败由该 run 的
-            // 后续事件推进,approved ≠ 执行成功。
+            // The execution turn was confirmed created by the server (atomically, once); completion/failure is driven by that run's
+            // subsequent events, approved ≠ executed successfully.
             plan_review::mark_execution(
                 &state.db,
                 &plan_id,
@@ -1808,7 +1808,7 @@ pub async fn respond_plan_review(
         return Ok(PlanRespondOutcome::Applied { review });
     }
 
-    // native_request:取出停住的上下文,校验它属于同一版本、正文未变。
+    // native_request: take the parked context and verify it belongs to the same revision with unchanged body.
     let session_key = review.run_id.clone().unwrap_or_else(|| review.session_id.clone());
     let entry = state
         .processes
@@ -1833,8 +1833,8 @@ pub async fn respond_plan_review(
     }
     if let Some(hash) = parked.get("contentHash").and_then(Value::as_str) {
         if hash != review.content_hash {
-            // 正文在审批期间变化:不能让已抢占版本带着旧正文继续执行——
-            // 先失效,要求重新审阅(PR §4.2 末条)。
+            // Body changed during review: the claimed revision must not proceed with the old body —
+            // invalidate first and require a fresh review (PR §4.2 last item).
             let _ = plan_review::expire_reviews(&state.db, &[(plan_id.clone(), expected_revision)]);
             return Err("plan content changed while awaiting review; the revision was expired"
                 .to_string());
@@ -1878,8 +1878,8 @@ pub async fn respond_plan_review(
 
     plan_review::mark_applied(&state.db, &plan_id, expected_revision, decision)?;
     if decision == plan_review::PlanDecision::Approve {
-        // 原生确认已收到,实施开始;approved ≠ 执行成功,完成/失败由后续
-        // 运行事件推进。
+        // Native acknowledgement received, implementation starts; approved ≠ executed successfully, completion/failure is driven by
+        // subsequent run events.
         plan_review::mark_execution(
             &state.db,
             &plan_id,
@@ -1900,8 +1900,8 @@ pub async fn list_pending_plan_reviews(state: tauri::State<'_, crate::AppState>)
     plan_review::list_pending_reviews(&state.db)
 }
 
-/// 计划审批历史(重启后历史页加载):按 planId/revision 主键去重,随会话
-/// 删除清理。前端 localStorage 不是审批权威。
+/// Plan approval history (loaded by the history page after restart): deduplicated by planId/revision primary key,
+/// cleaned up when the session is deleted. Frontend localStorage is not the approval authority.
 #[tauri::command]
 pub async fn list_plan_reviews(
     state: tauri::State<'_, crate::AppState>,
@@ -1911,7 +1911,7 @@ pub async fn list_plan_reviews(
     plan_review::list_reviews(&state.db, &engine, &session_id)
 }
 
-/// 反馈文本注入原生回复帧(占位符见 thock_engine_api::plan_review)。
+/// Inject feedback text into the native reply frame (placeholder see thock_engine_api::plan_review).
 pub(crate) use thock_engine_api::plan_review::PLAN_FEEDBACK_PLACEHOLDER;
 fn substitute_plan_feedback(frame: Value, feedback: Option<&str>) -> Value {
     match frame {
@@ -2120,8 +2120,8 @@ mod permission_tests {
         }
     }
 
-    /// 工具白名单是显式能力：只有实现了约束的引擎才允许被任务工作台
-    /// 用于只读节点，其余引擎必须在启动时被拒绝。
+    /// The tool allowlist is an explicit capability: only engines that implement the constraint may be used by
+    /// the task workbench for read-only nodes; all other engines must be rejected at startup.
     #[test]
     fn tool_constraint_support_is_explicit() {
         assert!(engine_by_id("claude").unwrap().supports_tool_constraints());
@@ -2199,8 +2199,8 @@ mod permission_tests {
         assert!(pi_family::omp().build_command(&request, "omp").is_err());
     }
 
-    /// 纯文本轮次（插件介绍翻译）：claude 必须卸掉全部内置工具、不连 MCP、
-    /// 不预批任何工具、不落盘会话。
+    /// Plain-text turn (plugin description translation): claude must drop all built-in tools, connect no MCP,
+    /// pre-approve no tools and persist no session.
     #[test]
     fn claude_no_tools_launch_strips_tools_and_mcp() {
         let mut request = req(Some("bypass"));
@@ -2295,7 +2295,7 @@ mod permission_tests {
             server["args"],
             serde_json::json!(["--memory-mcp", "--bot-id", "bot-1"])
         );
-        // 单条 --allowedTools 前缀覆盖该服务器的全部工具。
+        // A single --allowedTools prefix covers all tools of this server.
         let tools_at = args
             .iter()
             .position(|a| a == "--allowedTools")
@@ -2304,7 +2304,7 @@ mod permission_tests {
             args[tools_at + 1..].contains(&"mcp__thock-memory".to_string()),
             "{args:?}"
         );
-        // 默认不挂：也没有任何 mcp__ 前缀被预批准。
+        // Not attached by default: and no mcp__ prefix is pre-approved either.
         let off = argv(&claude::ClaudeEngine::new(), &req(None));
         assert!(!off.contains(&"--mcp-config".to_string()));
         assert!(!off.iter().any(|a| a.starts_with("mcp__")));
@@ -2334,7 +2334,7 @@ mod permission_tests {
             .unwrap_or_else(|| panic!("{args:?}"));
         assert!(args_value.contains("--memory-mcp"), "{args_value}");
         assert!(args_value.contains("\"bot-1\""), "{args_value}");
-        // 默认不挂。
+        // Not attached by default.
         let off = codex::CodexEngine.host_command(&req(None), "fake-bin").unwrap();
         assert!(!off.command.as_std().get_args().any(|a| a
             .to_string_lossy()
@@ -2363,8 +2363,8 @@ mod permission_tests {
 
     #[test]
     fn pi_prompt_rides_the_rpc_prompt_command() {
-        // pi 也走 rpc 模式(提问桥扩展需要):prompt 是 stdin NDJSON 命令的
-        // message 字段,多行文本不再被 Windows 的 cmd.exe shim 截断。
+        // pi also uses rpc mode (needed by the question bridge extension): the prompt is the message field of a stdin NDJSON
+        // command, so multi-line text is no longer truncated by the Windows cmd.exe shim.
         let mut request = req(None);
         request.prompt = "first line\nsecond line\n%PATH%".to_string();
         let built = pi_family::pi().build_command(&request, "fake-bin").unwrap();
@@ -2384,7 +2384,7 @@ mod permission_tests {
         assert!(!args.iter().any(|a| a.contains("first line")), "{args:?}");
         let payload = built.stdin_payload.expect("rpc prompt must ride stdin");
         let mut lines = payload.lines();
-        // pi 只有 v1:没有 negotiate_protocol 前导。
+        // pi only has v1: no negotiate_protocol preamble.
         let state: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
         assert_eq!(state["type"], "get_state");
         let prompt: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
@@ -2394,8 +2394,8 @@ mod permission_tests {
             lines.next().is_none(),
             "unexpected extra command: {payload}"
         );
-        // 末尾不得自带换行:writer 统一补 `\n`,自带会在 rpc stdin 上产生
-        // 空行,pi 回一帧 `command:"parse"` 失败响应(parse 错误警告横幅)。
+        // Must not end with its own newline: the writer appends `\n`, and an extra one produces an empty line on rpc stdin,
+        // to which pi replies with a `command:"parse"` failure frame (parse error warning banner).
         assert!(
             !payload.ends_with('\n'),
             "writer appends the terminator: {payload:?}"
@@ -2405,9 +2405,9 @@ mod permission_tests {
 
     #[test]
     fn omp_prompt_rides_the_rpc_prompt_command() {
-        // rpc-ui 模式拒绝位置参数与 @file:prompt 是 stdin NDJSON 命令里的
-        // message 字段,图片是命令里的 base64 payload,argv 只带协议 flags。
-        // 图片走 prompt 命令的 base64 字段(load_image 覆盖),这里纯文本即可。
+        // rpc-ui mode rejects positional args and @file: the prompt is the message field of the stdin NDJSON
+        // command, images are the base64 payload in the command, argv only carries protocol flags.
+        // Images go in the prompt command's base64 field (load_image override), so plain text is enough here.
         let mut request = req(None);
         request.prompt = "first line\nsecond line".to_string();
         let built = pi_family::omp()
@@ -2503,15 +2503,15 @@ mod permission_tests {
 
     #[test]
     fn unsupported_mode_falls_back_to_first_supported() {
-        // codex/omp/dsh 的 typed 计划适配器已接通:plan 不再回退 auto。
+        // Typed plan adapters for codex/omp/dsh are wired: plan no longer falls back to auto.
         let codex = codex::CodexEngine;
         assert_eq!(codex.resolve_permission(Some("plan")), "plan");
         assert_eq!(codex.resolve_permission(Some("manual")), "manual");
         assert_eq!(codex.resolve_permission(None), "auto");
         assert_eq!(pi_family::omp().resolve_permission(Some("plan")), "plan");
         assert_eq!(dsh::DshEngine.resolve_permission(Some("plan")), "plan");
-        // 未接通引擎保持回退(门禁 ensure_plan_approval 先拒绝显式 plan,
-        // 回退只是防御层)。
+        // Unwired engines keep the fallback (the ensure_plan_approval gate rejects explicit plan first;
+        // the fallback is only a defensive layer).
         assert_eq!(pi_family::pi().resolve_permission(Some("plan")), "auto");
         let grok = grok::GrokEngine;
         assert_eq!(grok.resolve_permission(Some("auto")), "bypass");
@@ -2630,11 +2630,11 @@ mod permission_tests {
 
     #[test]
     fn plan_capability_matrix_matches_the_adapter_evidence() {
-        // 能力矩阵(验收规格 §2 末行断言的新形态):适配器已接通的引擎声明
-        // Typed(reviewKind 与协议生命周期一致),门禁放行 plan;未接通的
-        // 保持 fail-closed,显式 plan 请求在构建命令与 spawn 之前受控拒绝,
-        // 禁止降级 auto/bypass。各引擎适配器的细节断言(命令行/帧/正文)
-        // 在各自模块的测试里,这里只锁矩阵与门禁。
+        // Capability matrix (new form of the acceptance spec §2 last-row assertion): engines with wired adapters declare
+        // Typed (reviewKind consistent with the protocol lifecycle) and the gate lets plan through; unwired ones
+        // stay fail-closed, explicit plan requests are rejected in a controlled way before building the command and spawning,
+        // never degrading to auto/bypass. Per-engine adapter detail assertions (command line/frames/body)
+        // live in each module's tests; this only locks the matrix and the gate.
         let typed: Vec<(Box<dyn Engine>, plan_review::PlanReviewKind)> = vec![
             (
                 Box::new(pi_family::omp()),
@@ -2690,8 +2690,8 @@ mod permission_tests {
             assert!(ensure_plan_approval(&id, engine.as_ref(), Some("auto")).is_ok());
         }
 
-        // omp 计划会话的真实入口是 ACP 传输(--mode acp),不是自动批准的
-        // --plan-yolo;细节断言见 pi_family::tests。
+        // The real entry of an omp plan session is the ACP transport (--mode acp), not the auto-approving
+        // --plan-yolo; detail assertions in pi_family::tests.
         let mut plan_req = req(Some("plan"));
         plan_req.model = Some("openai-codex/gpt-5.4".into());
         let plan = argv(&pi_family::omp(), &plan_req);
@@ -2700,7 +2700,7 @@ mod permission_tests {
         assert!(!plan.contains(&"--plan-yolo-into".to_string()));
         assert!(!plan.contains(&"--auto-approve".to_string()));
 
-        // auto/bypass 路径不受计划门禁影响:模型原样传递,不强制降级。
+        // auto/bypass paths are unaffected by the plan gate: the model passes through as is, no forced downgrade.
         let mut auto_req = req(Some("auto"));
         auto_req.model = Some("openai-codex/gpt-5.4".into());
         let auto = argv(&pi_family::omp(), &auto_req);
@@ -3509,9 +3509,9 @@ mod codex_home_bin_tests {
 }
 #[cfg(test)]
 mod plan_respond_tests {
-    //! respond_plan_review 的交付路径测试:批准/修改帧真实写进子进程
-    //! stdin、写失败退回待审、重复提交冲突。停车上下文需要 pub(crate)
-    //! 的 registry insert,故在 crate 内;IPC 形状与 fail-closed 见
+    //! Delivery-path tests for respond_plan_review: approve/revise frames really written to the child's
+    //! stdin, write failure reverts to pending, duplicate submission conflicts. Parking a context needs the pub(crate)
+    //! registry insert, hence inside the crate; IPC shape and fail-closed see
     //! tests/plan_review.rs。
     use super::*;
     use crate::engine::plan_review::{self, PlanDecision, PlanReview};
@@ -3578,7 +3578,7 @@ mod plan_respond_tests {
         }
     }
 
-    /// 停车一个 native_request 上下文并(可选)接一根真实 stdin。
+    /// Park a native_request context and (optionally) attach a real stdin.
     fn park(
         app: &tauri::App<tauri::test::MockRuntime>,
         key: &str,
@@ -3617,10 +3617,10 @@ mod plan_respond_tests {
         );
     }
 
-    /// 一个把 stdin 原样转到 stdout 的子进程；stdout 落进文件，返回
-    /// (child, stdin, 输出路径)。Unix 用 `cat`；Windows 没有 `cat`，而 `more`
-    /// 会分页并把制表符展开——这三个用例断言的是应用写进原生进程的帧，任何改写
-    /// 都会让断言失去意义，所以让 PowerShell 逐字节复制标准流。
+    /// A child process that copies stdin verbatim to stdout; stdout goes to a file, returns
+    /// (child, stdin, output path). Unix uses `cat`; Windows has no `cat`, and `more`
+    /// paginates and expands tabs — these three cases assert the frames the app writes to the native process, any rewrite
+    /// would make the assertions meaningless, so let PowerShell copy the standard streams byte for byte.
     fn frame_sink_command() -> tokio::process::Command {
         if cfg!(windows) {
             let mut command = tokio::process::Command::new("powershell");
@@ -3696,7 +3696,7 @@ mod plan_respond_tests {
         let written = drain_frames(&app, "sess-a", child, &out_path).await;
         assert!(written.contains("\"outcome\":\"approved\""), "{written}");
 
-        // 停住的上下文已移除;重复提交同一 revision 返回冲突而非重复执行。
+        // The parked context was removed; resubmitting the same revision returns a conflict instead of executing again.
         let entry = app.state::<crate::AppState>().processes.get("sess-a").unwrap();
         assert!(entry.plans.lock().unwrap().is_empty());
         let again = respond_plan_review(
@@ -3726,7 +3726,7 @@ mod plan_respond_tests {
             "plan-b".to_string(),
             1,
             PlanDecision::RequestChanges,
-            Some("收紧范围,别动鉴权模块".to_string()),
+            Some("Narrow the scope, don't touch the auth module".to_string()),
         )
         .await
         .expect("changes must apply");
@@ -3736,7 +3736,7 @@ mod plan_respond_tests {
         assert_eq!(review.status, plan_review::PlanStatus::ChangesRequested);
 
         let written = drain_frames(&app, "sess-b", child, &out_path).await;
-        assert!(written.contains("收紧范围,别动鉴权模块"), "{written}");
+        assert!(written.contains("Narrow the scope, don't touch the auth module"), "{written}");
         assert!(!written.contains(PLAN_FEEDBACK_PLACEHOLDER), "{written}");
     }
 
@@ -3744,7 +3744,7 @@ mod plan_respond_tests {
     async fn a_closed_stdin_reverts_to_pending_and_keeps_the_intent() {
         let (app, db) = build_state("revert");
         plan_review::record_review(&db, &review("plan-c", "sess-c")).unwrap();
-        // stdin 已关闭:写管道失败,批准绝不显示成功。
+        // stdin is closed: pipe write fails, an approval is never shown as successful.
         park(
             &app,
             "sess-c",
@@ -3771,7 +3771,7 @@ mod plan_respond_tests {
         assert_eq!(reverted.execution, plan_review::PlanExecution::NotStarted);
         assert!(reverted.decision_intent_at.is_some());
         assert!(reverted.applied_at.is_none());
-        // 停住的上下文保留,用户可重试。
+        // The parked context is kept, the user can retry.
         let entry = app.state::<crate::AppState>().processes.get("sess-c").unwrap();
         assert!(entry.plans.lock().unwrap().contains_key("plan-c"));
     }
@@ -3781,8 +3781,8 @@ mod plan_respond_tests {
         let (app, db) = build_state("stale-body");
         plan_review::record_review(&db, &review("plan-d", "sess-d")).unwrap();
         let (_child, stdin, _out) = spawn_frame_sink("stale-body");
-        // 停车上下文记录的正文哈希与落盘记录不一致:审批期间正文已变,
-        // 先失效再要求重新审阅,绝不带着旧正文执行(PRD §4.2 末条)。
+        // The body hash recorded in the parked context differs from the persisted record: the body changed during review,
+        // so invalidate first and require a fresh review, never execute with the old body (PRD §4.2 last item).
         park(
             &app,
             "sess-d",

@@ -473,14 +473,14 @@ pub async fn list_engine_models(
     workspace: Option<String>,
     force: Option<bool>,
 ) -> Result<EngineCatalog, String> {
-    // 停用 (设置 → CLI 管理) gates the catalog too: every branch below either
+    // Disabling (Settings → CLI management) gates the catalog too: every branch below either
     // runs the engine's CLI here or asks the distro to (`opencode models`,
     // `mcode acp`, …), and a user who turned the engine off must not see it
     // launched — the chat picker and the plugin agent catalog already hide
     // disabled engines, so no consumer needs this answer. Same contract as the
     // send path (config::ensure_engine_enabled).
     crate::config::ensure_engine_enabled(&engine)?;
-    // WSL 工作区:模型目录必须来自发行版内的 CLI(探针 bin),不是本机。
+    // WSL workspace: the model catalog must come from the CLI inside the distro (probe bin), not the local one.
     if let Some(ws) = workspace.as_deref() {
         if let Some(transport) =
             crate::engine::wsl_transport::transport_for_workspace(&state.db, ws)
@@ -498,9 +498,10 @@ pub async fn list_engine_models(
                 "claude" => {
                     return Ok(wsl::claude_catalog_remote(&transport).await);
                 }
-                // 其余引擎暂无远程 catalog 命令形态(grok/dsh/agy 等
-                // 是本机推导):空目录 + remote 旗标,前端不掺本机配置 ——
-                // 发行版里的 CLI 用自己配置里的默认模型。
+                // The other engines have no remote catalog command yet (grok/dsh/agy
+                // etc. are derived locally): empty catalog + remote flag, the frontend
+                // does not mix in the local config — the CLI in the distro uses the
+                // default model from its own config.
                 _ => return Ok(EngineCatalog::authoritative_remote(Vec::new())),
             }
         }

@@ -1,20 +1,25 @@
-//! 计划预览与人工审批的最小类型化契约（PRD §4）。
+//! Minimal typed contract for plan preview and human approval (PRD §4).
 //!
-//! 审批事实源是 `plan_reviews` 表与后端注册表里停住的原生回复上下文；
-//! CLI transcript 与 session_messages 搜索索引都不承担审批语义。前端只提交
-//! `planId + expectedRevision + decision + 可选反馈`，原生 RPC 方法、路径与
-//! 回复上下文永不离开后端。
+//! The source of truth for approval is the `plan_reviews` table plus the
+//! parked native reply context in the backend registry; neither the CLI
+//! transcript nor the session_messages search index carries approval
+//! semantics. The frontend only submits
+//! `planId + expectedRevision + decision + optional feedback`; the native RPC
+//! method, path and reply context never leave the backend.
 //!
-//! 状态机（审批）：
+//! State machine (approval):
 //! `draft → awaiting_review → submitting → approved | changes_requested | deferred`
-//! 另加终态 `cancelled | expired | superseded`。`deferred`（暂不执行）不是
-//! 终态：原生等待点仍然停着，用户可以回到同一会话继续审批（deferred 与
-//! awaiting_review 都允许提交）。
+//! plus the terminal states `cancelled | expired | superseded`. `deferred`
+//! ("not now") is not terminal: the native wait point is still parked, and the
+//! user can come back to the same session and keep reviewing (both deferred
+//! and awaiting_review accept submissions).
 //!
-//! 执行状态另记：`not_started / starting / running / completed / failed /
-//! unknown`。approved ≠ 执行成功；写管道成功也不是远端已执行的证据——
-//! 失联只许标 unknown 并先核对上游，禁止盲目重发（五引擎均无幂等批准键，
-//! 见 p0-evidence-plan-approval-2026-09-24.md §跨引擎约束 6）。
+//! Execution state is tracked separately: `not_started / starting / running /
+//! completed / failed / unknown`. approved ≠ executed successfully; a
+//! successful pipe write is not proof that the remote side executed either —
+//! on lost contact only mark unknown and check upstream first, never blindly
+//! resend (none of the five engines has an idempotent approval key, see
+//! p0-evidence-plan-approval-2026-09-24.md §cross-engine constraint 6).
 
 use crate::db::Db;
 use rusqlite::OptionalExtension;
@@ -44,9 +49,10 @@ pub(crate) fn plan_store(db: &std::sync::Arc<Db>) -> std::sync::Arc<dyn thock_en
     std::sync::Arc::new(DbPlanStore(std::sync::Arc::clone(db)))
 }
 
-/// 新计划版本登记：revision = 该 planId 现有最大 revision + 1，旧版本全部
-/// 标记 superseded（已批准/已替代版本只有查看与复制，不再提供批准）。
-/// 返回新记录的 revision。
+/// Records a new plan version: revision = the planId's current max revision + 1,
+/// and every older version is marked superseded (approved/superseded versions
+/// can only be viewed and copied, never approved again).
+/// Returns the new record's revision.
 pub(crate) fn record_review(db: &Db, review: &PlanReview) -> Result<i64, String> {
     let conn = db.0.lock();
     let next: i64 = conn
@@ -152,7 +158,7 @@ pub(crate) fn get_review(
     .map_err(|e| e.to_string())
 }
 
-/// 会话的全部计划版本（历史页加载；按 planId/revision 主键天然去重）。
+/// All plan versions of a session (history page load; naturally deduplicated by the planId/revision primary key).
 pub(crate) fn list_reviews(db: &Db, engine: &str, session_id: &str) -> Result<Vec<PlanReview>, String> {
     let conn = db.0.lock();
     let mut stmt = conn
@@ -184,19 +190,21 @@ pub(crate) fn list_pending_reviews(db: &Db) -> Result<Vec<PlanReview>, String> {
     rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| e.to_string())
 }
 
-/// CAS 结果：要么本次调用抢占了提交权，要么原样返回当前状态供调用方
-/// 呈现冲突（重复点击返回相同结果或明确冲突——PRD §4.2）。
+/// CAS result: either this call claimed the right to submit, or the current
+/// state is returned as-is so the caller can show the conflict (repeated
+/// clicks return the same result or an explicit conflict — PRD §4.2).
 #[derive(Debug)]
 pub(crate) enum SubmitOutcome {
-    /// 抢占成功：记录已进入 submitting，决策意图已落盘。
+    /// Claimed: the record is now submitting and the decision intent is persisted.
     Claimed { previous: PlanStatus },
-    /// 冲突：当前状态/版本与调用方预期不符。
+    /// Conflict: the current state/revision does not match what the caller expected.
     Conflict(Box<PlanReview>),
 }
 
-/// 原子抢占提交：expectedRevision + 状态条件更新。db 互斥锁内先读再写，
-/// 本进程内串行；同一 planId/revision 最多一个提交者（验收规格 §2「双击、
-/// 两个窗口、重试」）。
+/// Atomically claims the submission: expectedRevision + conditional status
+/// update. Read-then-write under the db mutex, serialized within this process;
+/// at most one submitter per planId/revision (acceptance spec §2 "double click,
+/// two windows, retry").
 pub(crate) fn submit_decision(
     db: &Db,
     plan_id: &str,
@@ -250,7 +258,7 @@ pub(crate) fn submit_decision(
     })
 }
 
-/// 原生确认后落账：submitting → 决策对应终态，applied_at 记录确认时间。
+/// Settles after native confirmation: submitting → the decision's final state, applied_at records the confirmation time.
 pub(crate) fn mark_applied(
     db: &Db,
     plan_id: &str,
@@ -273,8 +281,9 @@ pub(crate) fn mark_applied(
     Ok(())
 }
 
-/// 写管道失败：决策意图留存（decision/decision_intent_at 不动），状态退回
-/// 抢占前状态，批准绝不显示成功（验收规格 §2「写管道失败」）。
+/// Pipe write failed: the decision intent is kept (decision/decision_intent_at
+/// untouched), the status reverts to its pre-claim value, and approval is never
+/// shown as successful (acceptance spec §2 "pipe write failure").
 pub(crate) fn revert_submission(
     db: &Db,
     plan_id: &str,
@@ -297,7 +306,7 @@ pub(crate) fn revert_submission(
     Ok(())
 }
 
-/// 执行状态推进（approved ≠ 执行成功；失联标 unknown，先核对上游）。
+/// Advances the execution state (approved ≠ executed successfully; on lost contact mark unknown and check upstream first).
 pub(crate) fn mark_execution(
     db: &Db,
     plan_id: &str,
@@ -314,9 +323,10 @@ pub(crate) fn mark_execution(
     Ok(())
 }
 
-/// 运行结束时这批停住的计划全部过期：原生请求随进程消失，历史 UI 不得
-/// 假装还能批准（PRD §8 防线 3）。next_turn 计划没有停住的上下文，不会
-/// 出现在这里。返回 (plan_id, revision, 原状态)。
+/// When a run ends, all of its parked plans expire: the native requests die with
+/// the process, and the history UI must not pretend they can still be approved
+/// (PRD §8 line of defense 3). next_turn plans have no parked context and never
+/// show up here. Returns (plan_id, revision, previous status).
 pub(crate) fn expire_reviews(
     db: &Db,
     parked: &[(String, i64)],
@@ -338,7 +348,7 @@ pub(crate) fn expire_reviews(
             .map_err(|e| e.to_string())?
             .and_then(|s| PlanStatus::parse(&s));
         let Some(previous) = previous else { continue };
-        // 只有仍开放审批的版本会过期；已决策/终态版本保持原状。
+        // Only versions still open for review expire; decided/terminal versions stay as they are.
         if !matches!(
             previous,
             PlanStatus::Draft
@@ -359,9 +369,11 @@ pub(crate) fn expire_reviews(
     Ok(expired)
 }
 
-/// 会话删除/工作区移除时随现有生命周期清理（PRD §4.4：删除会话后无幽灵
-/// 计划；sessions 行可能晚于计划记录创建，故不用 FK 而由删除点显式清理）。
-/// 调用方在既有事务/锁内传入连接（Transaction 解引用为 Connection）。
+/// Cleaned up with the existing lifecycle when a session is deleted or a
+/// workspace removed (PRD §4.4: no ghost plans after deleting a session; the
+/// sessions row may be created after the plan record, so instead of an FK the
+/// deletion points clean up explicitly). The caller passes the connection from
+/// inside its existing transaction/lock (Transaction derefs to Connection).
 pub(crate) fn delete_reviews_for_session(
     conn: &rusqlite::Connection,
     engine: &str,
@@ -410,9 +422,9 @@ mod tests {
             workspace_path: "/tmp/ws".into(),
             run_id: Some("run-1".into()),
             revision: 1,
-            title: "测试计划".into(),
-            content: "# 计划\n第一步".into(),
-            content_hash: content_hash("# 计划\n第一步"),
+            title: "Test plan".into(),
+            content: "# Plan\nStep one".into(),
+            content_hash: content_hash("# Plan\nStep one"),
             complete: true,
             review_kind: PlanReviewKind::NativeRequest,
             native_plan_id: Some("plan-review".into()),
@@ -433,9 +445,9 @@ mod tests {
         let (db, dir) = temp_db("supersede");
         let r = review("p1", "s1");
         assert_eq!(record_review(&db, &r).unwrap(), 1);
-        // 第二个版本:旧版本 superseded,新版本 revision=2。
+        // Second version: the old one is superseded, the new one has revision=2.
         let mut r2 = review("p1", "s1");
-        r2.content = "# 计划\n第一步\n第二步".into();
+        r2.content = "# Plan\nStep one\nStep two".into();
         r2.content_hash = content_hash(&r2.content);
         assert_eq!(record_review(&db, &r2).unwrap(), 2);
         let old = get_review(&db, "p1", 1).unwrap().unwrap();
@@ -443,7 +455,7 @@ mod tests {
         assert_eq!(old.superseded_by, Some(2));
         let new = get_review(&db, "p1", 2).unwrap().unwrap();
         assert_eq!(new.status, PlanStatus::AwaitingReview);
-        // 第三个版本:已 superseded 的 r1 保持原状,r2 被取代。
+        // Third version: the already superseded r1 stays as is, r2 gets superseded.
         assert_eq!(record_review(&db, &review("p1", "s1")).unwrap(), 3);
         let r1 = get_review(&db, "p1", 1).unwrap().unwrap();
         assert_eq!(r1.superseded_by, Some(2));
@@ -457,7 +469,7 @@ mod tests {
     fn cas_claims_exactly_once_and_conflicts_afterwards() {
         let (db, dir) = temp_db("cas");
         record_review(&db, &review("p1", "s1")).unwrap();
-        // 第一个提交者抢占成功。
+        // The first submitter claims it.
         let first = submit_decision(&db, "p1", 1, PlanDecision::Approve, None).unwrap();
         assert!(matches!(
             first,
@@ -465,7 +477,7 @@ mod tests {
                 previous: PlanStatus::AwaitingReview
             }
         ));
-        // 双击/第二个窗口:同一 revision 不再可提交,返回冲突与当前状态。
+        // Double click/second window: the same revision can no longer be submitted; returns a conflict with the current state.
         let second = submit_decision(&db, "p1", 1, PlanDecision::Approve, None).unwrap();
         match second {
             SubmitOutcome::Conflict(current) => {
@@ -473,7 +485,7 @@ mod tests {
             }
             SubmitOutcome::Claimed { .. } => panic!("double submit must conflict"),
         }
-        // 过期 revision 不是可提交版本。
+        // A stale revision is not a submittable version.
         let stale = submit_decision(&db, "p1", 99, PlanDecision::Approve, None);
         assert!(stale.is_err());
         std::fs::remove_dir_all(&dir).ok();
@@ -493,7 +505,7 @@ mod tests {
         submit_decision(&db, "p2", 1, PlanDecision::Defer, None).unwrap();
         revert_submission(&db, "p2", 1, PlanStatus::AwaitingReview).unwrap();
         let reverted = get_review(&db, "p2", 1).unwrap().unwrap();
-        // 写管道失败:退回待审,决策意图留存,不显示批准成功。
+        // Pipe write failed: back to awaiting review, decision intent kept, approval not shown as successful.
         assert_eq!(reverted.status, PlanStatus::AwaitingReview);
         assert!(reverted.decision_intent_at.is_some());
         assert!(reverted.applied_at.is_none());
@@ -506,7 +518,7 @@ mod tests {
         record_review(&db, &review("p1", "s1")).unwrap();
         assert!(submit_decision(&db, "p1", 1, PlanDecision::RequestChanges, None).is_err());
         assert!(submit_decision(&db, "p1", 1, PlanDecision::RequestChanges, Some("  ")).is_err());
-        // 暂不执行后可以回到同一版本继续审批。
+        // After "not now" the same version can be reviewed again.
         submit_decision(&db, "p1", 1, PlanDecision::Defer, None).unwrap();
         mark_applied(&db, "p1", 1, PlanDecision::Defer).unwrap();
         let deferred = get_review(&db, "p1", 1).unwrap().unwrap();
@@ -543,7 +555,7 @@ mod tests {
             get_review(&db, "p1", 1).unwrap().unwrap().status,
             PlanStatus::Expired
         );
-        // 已批准版本不过期。
+        // Approved versions do not expire.
         assert_eq!(
             get_review(&db, "p2", 1).unwrap().unwrap().status,
             PlanStatus::Approved
@@ -595,7 +607,7 @@ mod tests {
         drop(db);
         let reopened = Db::open_at(&path).unwrap();
         let loaded = get_review(&reopened, "p1", 1).unwrap().unwrap();
-        assert_eq!(loaded.content, "# 计划\n第一步");
+        assert_eq!(loaded.content, "# Plan\nStep one");
         assert_eq!(loaded.status, PlanStatus::AwaitingReview);
         assert_eq!(list_reviews(&reopened, "dsh", "s1").unwrap().len(), 1);
         std::fs::remove_dir_all(&dir).ok();
