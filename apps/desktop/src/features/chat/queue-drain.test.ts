@@ -89,7 +89,7 @@ describe("queued messages after a turn settles", () => {
           streaming: true,
           turnStartedAt: Date.now(),
           messages: [{ seq: 1, role: "user", text: "hi", ts: null }],
-          queue: [{ id: "q-1", text: "继续", images: [], queuedAt: 0 }],
+          queue: [{ id: "q-1", text: "continue", images: [], queuedAt: 0 }],
         },
       },
     });
@@ -100,7 +100,7 @@ describe("queued messages after a turn settles", () => {
 
     expect(deliver, "engine listener registered").not.toBeNull();
     await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: "继续" }),
+      expect.objectContaining({ prompt: "continue" }),
     ));
     expect(queueOf()).toHaveLength(0);
   });
@@ -112,7 +112,7 @@ describe("queued messages after a turn settles", () => {
 
     expect(deliver, "engine listener registered").not.toBeNull();
     await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: "继续" }),
+      expect.objectContaining({ prompt: "continue" }),
     ));
     expect(queueOf()).toHaveLength(0);
   });
@@ -133,8 +133,8 @@ describe("queued messages after a turn settles", () => {
         [KEY]: {
           ...s.bySession[KEY],
           queue: [
-            { id: "q-1", text: "继续", images: [], queuedAt: 0 },
-            { id: "q-2", text: "再看一遍", images: [], queuedAt: 1 },
+            { id: "q-1", text: "continue", images: [], queuedAt: 0 },
+            { id: "q-2", text: "take another look", images: [], queuedAt: 1 },
           ],
         },
       },
@@ -144,9 +144,9 @@ describe("queued messages after a turn settles", () => {
 
     expect(ipc.interruptSession).toHaveBeenCalled();
     await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: "再看一遍" }),
+      expect.objectContaining({ prompt: "take another look" }),
     ));
-    expect(queueOf().map((item) => item.text)).toEqual(["继续"]);
+    expect(queueOf().map((item) => item.text)).toEqual(["continue"]);
   });
 
   it("sends without stopping when no turn is running", async () => {
@@ -158,7 +158,7 @@ describe("queued messages after a turn settles", () => {
 
     expect(ipc.interruptSession).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: "继续" }),
+      expect.objectContaining({ prompt: "continue" }),
     ));
   });
 
@@ -172,8 +172,8 @@ describe("queued messages after a turn settles", () => {
         [KEY]: {
           ...s.bySession[KEY],
           queue: [
-            { id: "q-1", text: "继续", images: [], queuedAt: 0 },
-            { id: "q-2", text: "再看一遍", images: [], queuedAt: 1 },
+            { id: "q-1", text: "continue", images: [], queuedAt: 0 },
+            { id: "q-2", text: "take another look", images: [], queuedAt: 1 },
           ],
         },
       },
@@ -183,7 +183,7 @@ describe("queued messages after a turn settles", () => {
 
     await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledTimes(2));
     expect(ipc.sendMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({ prompt: "再看一遍" }),
+      expect.objectContaining({ prompt: "take another look" }),
     );
     expect(queueOf()).toHaveLength(0);
   });
@@ -201,7 +201,7 @@ describe("queued message reorder", () => {
         [KEY]: {
           ...EMPTY_SESSION,
           streaming: true,
-          queue: ["继续", "再看一遍", "再改一版"].map((text, index) => ({
+          queue: ["continue", "take another look", "one more revision"].map((text, index) => ({
             id: `q-${index + 1}`,
             text,
             images: [],

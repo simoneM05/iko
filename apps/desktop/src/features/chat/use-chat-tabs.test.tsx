@@ -8,7 +8,7 @@ import { useChatTabs, type UseChatTabsResult } from "./use-chat-tabs";
 import type { SessionTabItem } from "./components/SessionTab";
 
 /**
- * 中心页签条：版本更新说明页签与批量关闭处理。
+ * Center tab strip: the release-notes tab and bulk close handling.
  */
 
 // React 18's act() requires this flag to be set by the test environment.
@@ -25,7 +25,8 @@ function Probe() {
     notesOpen,
     notesActive,
   } = useChatTabs({ setDialog: () => {} });
-  // 未读标记只挂在版本更新页签上；页签条按公共 SessionTabItem 渲染，这里也按它读。
+  // Only the release-notes tab carries the unread mark; the tab strip renders the
+  // shared SessionTabItem, so the test reads it the same way.
   const notesTab: SessionTabItem | undefined = tabItems.find(
     (item) => item.key === RELEASE_NOTES_TAB_KEY,
   );
@@ -90,7 +91,8 @@ describe("useChatTabs release-notes tab", () => {
   });
 
   it("marks the release-notes tab unread until the user closes it", () => {
-    // 升级后首启（upgrade-announcement.ts）：页签带未读标记，关掉即已读。
+    // First launch after an upgrade (upgrade-announcement.ts): the tab is marked
+    // unread; closing it marks it read.
     useReleaseNotesTabStore.getState().announceNewVersion("1.0.9");
     render();
     expect(text("notes-unread")).toBe(i18n.t("changelog.newVersion"));
@@ -178,12 +180,14 @@ describe("batch tab close handlers", () => {
   });
 });
 
-/** 分支页签的标题。
+/** The branch tab's title.
  *
- *  分叉是**点击即落盘**的：后端在 `fork_session` 里就写好继承过来的转录本并
- *  登记 `sessions` 行，所以分支页签从出现的第一刻起就有 meta，标题走
- *  `customTitle`（后端存下的「<来源标题> (fork #N)」——编号要去重，后缀语言
- *  中立，故由后端拼；早先前端拼「· 分支」的做法已废弃）。 */
+ *  A fork is **written to disk on click**: the backend writes the inherited
+ *  transcript and registers the `sessions` row inside `fork_session`, so the
+ *  branch tab has meta from the moment it appears, and its title comes from
+ *  `customTitle` (the backend-stored "<source title> (fork #N)"; the number must
+ *  be deduplicated and the suffix is language-neutral, so the backend builds it;
+ *  the old frontend-built "· branch" suffix is gone). */
 describe("useChatTabs branch tab label", () => {
   const BRANCH = {
     engine: "claude",
@@ -203,7 +207,7 @@ describe("useChatTabs branch tab label", () => {
     expect(text("labels")).toBe(`${i18n.t("chat.untitledSession")}|${i18n.t("chat.newChat")}`);
   });
 
-  it("uses the branch title the backend stored, not 新对话", () => {
+  it("uses the branch title the backend stored, not New chat", () => {
     useChatStore.setState({
       openTabs: [BRANCH],
       sessions: [
@@ -211,16 +215,17 @@ describe("useChatTabs branch tab label", () => {
           engine: "claude",
           sessionId: BRANCH.sessionId,
           workspacePath: "/ws",
-          title: "数学",
-          // 后端按 `<来源标题> (fork #N)` 生成并写进 custom_title。
-          customTitle: "数学 (fork #1)",
+          title: "Math",
+          // The backend builds `<source title> (fork #N)` and writes it to custom_title.
+          customTitle: "Math (fork #1)",
         } as never,
       ],
     });
     render();
 
-    // customTitle 优先于 title（否则会显示来源会话的名字，看不出这是分支）。
-    expect(text("labels")).toBe("数学 (fork #1)");
+    // customTitle wins over title (otherwise the source session's name would show
+    // and nobody could tell this is a branch).
+    expect(text("labels")).toBe("Math (fork #1)");
     expect(text("labels")).not.toBe(i18n.t("chat.newChat"));
   });
 });

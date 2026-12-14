@@ -16,7 +16,7 @@ describe("host compaction rows", () => {
   it("recognises the compaction command, whatever the session replay spelled", () => {
     expect(isCompactCommandRow({ role: "user", text: COMPACT_COMMAND_TEXT })).toBe(true);
     expect(isCompactCommandRow({ role: "user", text: " /compact " })).toBe(true);
-    expect(isCompactCommandRow({ role: "user", text: "/compact 之后再继续" })).toBe(false);
+    expect(isCompactCommandRow({ role: "user", text: "/compact then continue" })).toBe(false);
     expect(isCompactCommandRow({ role: "assistant", text: COMPACT_COMMAND_TEXT })).toBe(false);
     expect(isCompactCommandRow({ role: "tool", text: COMPACT_COMMAND_TEXT })).toBe(false);
   });
@@ -43,13 +43,13 @@ describe("host compaction rows", () => {
     expect(
       isResumeNudgeRow({
         role: "user",
-        text: `${itMessages.chat.autoCompactResume}\n\n你是评审工程师。`,
+        text: `${itMessages.chat.autoCompactResume}\n\nYou are a review engineer.`,
       }),
     ).toBe(true);
   });
 
   it("keeps ordinary user text and non-user rows", () => {
-    expect(isResumeNudgeRow({ role: "user", text: "帮我压一下上下文" })).toBe(false);
+    expect(isResumeNudgeRow({ role: "user", text: "please compress the context for me" })).toBe(false);
     expect(isResumeNudgeRow({ role: "assistant", text: itMessages.chat.autoCompactResume })).toBe(false);
   });
 });

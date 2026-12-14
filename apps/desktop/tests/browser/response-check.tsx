@@ -41,7 +41,7 @@ const SCENARIOS: Record<string, Scenario> = {
   match: {
     label: "Match",
     events: [
-      { kind: "launch", data: { model: "百倍baibei/claude-opus-5-5", effort: "xhigh" } },
+      { kind: "launch", data: { model: "relay/claude-opus-5-5", effort: "xhigh" } },
       { kind: "served", data: { model: "claude-opus-5-5", effort: "xhigh" } },
     ],
     expected: { verdict: "match", visible: true },

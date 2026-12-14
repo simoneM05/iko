@@ -62,7 +62,7 @@ describe("GrantCard on the web bridge", () => {
   /** The bridge deliberately has no grant_root route (web/dispatch.rs):
    * remote clients must not widen the filesystem boundary. The card must say
    * so instead of rendering a button that can only fail. */
-  it("explains the boundary instead of offering 允许", () => {
+  it("explains the boundary instead of offering Allow", () => {
     act(() => root.render(<GrantCard message={PENDING} />));
     expect(container.textContent).toContain("/data/x");
     expect(container.textContent).toContain(i18n.t("chat.grantWebUnavailable"));

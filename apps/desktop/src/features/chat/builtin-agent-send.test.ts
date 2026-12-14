@@ -24,9 +24,9 @@ vi.mock("@thock/ipc", () => ({
     rescanSessions: vi.fn(async () => {}),
     resolveEnabledBuiltInAgent: vi.fn(async () => ({
       id: "agency-agents:design/design-ui-designer",
-      name: "UI 设计师",
+      name: "UI Designer",
       icon: "🎨",
-      prompt: "你是 UI 设计师。",
+      prompt: "You are a UI designer.",
       promptHash: "hash",
     })),
   },
@@ -40,7 +40,7 @@ const WS = "/tmp/ws";
 const STORAGE_KEY = "thock.selectedBotByThread:v1";
 const BUILT_IN_PICK = {
   id: "agency-agents:design/design-ui-designer",
-  name: "UI 设计师",
+  name: "UI Designer",
   avatar: { type: "emoji" as const, value: "🎨" },
   source: "builtIn" as const,
 };
@@ -88,8 +88,8 @@ describe("sendPrompt with a built-in agent pinned", () => {
     };
     expect(sent.prompt).toContain("hi");
     expect(sent.prompt).toContain("## Agent Role and Instructions");
-    expect(sent.prompt).toContain("Agent Name: UI 设计师");
-    expect(sent.prompt).toContain("你是 UI 设计师。");
+    expect(sent.prompt).toContain("Agent Name: UI Designer");
+    expect(sent.prompt).toContain("You are a UI designer.");
   });
 
   it("a failed resolve clears the pin, flags the session error, and sends bare text", async () => {

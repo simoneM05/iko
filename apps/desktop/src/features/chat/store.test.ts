@@ -30,14 +30,14 @@ vi.mock("@thock/ipc", () => ({
     deleteSession: vi.fn(async () => {}),
     renameSession: vi.fn(async () => {}),
     deleteRemoteSession: vi.fn(async () => {}),
-    // 回显被要求分叉的那个会话（真后端就是这样返回的）。
+    // Echo back the session asked to fork (that is what the real backend returns).
     forkSession: vi.fn(async (_engine: string, sessionId: string) => ({
       sourceSessionId: sessionId,
       sourceEngine: "claude",
       targetSessionId: "target-session",
       atTip: false,
       keepRecords: 6,
-      sourceTitle: "甲会话",
+      sourceTitle: "Session A",
     })),
     getAppSettings: vi.fn(async () => ({})),
     updateAppSettings: vi.fn(async () => {}),
@@ -698,7 +698,7 @@ describe("compactContext and refreshSessionUsage", () => {
     const meta: SessionMeta = {
       engine: "claude", sessionId: "busy-native", workspacePath: WS,
       filePath: "/tmp/busy-native.jsonl", fileSize: 1, fileMtimeMs: 1,
-      title: "原名", customTitle: null, preview: "", createdAt: 1, updatedAt: 1,
+      title: "Original name", customTitle: null, preview: "", createdAt: 1, updatedAt: 1,
       messageCount: 1, pinned: false,
     };
     const key = "claude/busy-native";
@@ -714,8 +714,8 @@ describe("compactContext and refreshSessionUsage", () => {
     expect(useChatStore.getState().streamingByKey[key]).toBe(true);
     expect(useChatStore.getState().actionError).toBeTruthy();
     vi.mocked(ipc.renameSession).mockRejectedValueOnce("THOCK_SESSION_NATIVE_BUSY: saving");
-    await useChatStore.getState().renameSession("claude", "busy-native", "新名");
-    expect(useChatStore.getState().sessions[0].title).toBe("原名");
+    await useChatStore.getState().renameSession("claude", "busy-native", "New name");
+    expect(useChatStore.getState().sessions[0].title).toBe("Original name");
     expect(useChatStore.getState().actionError).toBeTruthy();
   });
 
@@ -753,14 +753,14 @@ describe("compactContext and refreshSessionUsage", () => {
     expect(useChatStore.getState().bySession["codex/archive-1"]).toBeUndefined();
   });
 
-  it("pinModels(updates, false) 只更新内存 models,不触碰 persisted 默认", async () => {
+  it("pinModels(updates, false) only updates in-memory models, leaving the persisted defaults alone", async () => {
     vi.mocked(ipc.updateAppSettings).mockClear();
     await useChatStore.getState().pinModels({ omp: "remote-only-model" }, false);
     expect(useChatStore.getState().models.omp).toBe("remote-only-model");
     expect(ipc.updateAppSettings).not.toHaveBeenCalled();
   });
 
-  it("pinModels 默认 persist:写 settings.defaultModels", async () => {
+  it("pinModels persists by default: writes settings.defaultModels", async () => {
     vi.mocked(ipc.updateAppSettings).mockClear();
     await useChatStore.getState().pinModels({ omp: "m1" });
     expect(useChatStore.getState().models.omp).toBe("m1");
@@ -988,7 +988,7 @@ describe("refreshSessions and the not-yet-scanned session", () => {
     vi.mocked(ipc.listSessions).mockResolvedValue([]);
   });
 
-  const meta = (sessionId: string, title = "新会话"): SessionMeta => ({
+  const meta = (sessionId: string, title = "New session"): SessionMeta => ({
     engine: "omp",
     sessionId,
     workspacePath: WS,
@@ -1264,7 +1264,7 @@ describe("refreshSessions and the not-yet-scanned session", () => {
       bySession: { "omp/s-new": { ...EMPTY_SESSION, streaming: true } },
     });
     vi.mocked(ipc.listSessions).mockResolvedValue([
-      { ...meta("s-new", "VPN 一直超时"), filePath: "s.jsonl" },
+      { ...meta("s-new", "VPN keeps timing out"), filePath: "s.jsonl" },
     ]);
 
     await useChatStore.getState().refreshSessions();
@@ -1273,7 +1273,7 @@ describe("refreshSessions and the not-yet-scanned session", () => {
     expect(sessions).toHaveLength(1);
     expect(sessions[0]).toMatchObject({
       sessionId: "s-new",
-      title: "VPN 一直超时",
+      title: "VPN keeps timing out",
       filePath: "s.jsonl",
     });
   });
@@ -1399,12 +1399,15 @@ describe("reloadSession renders the edited native history", () => {
   });
 });
 
-/** 会话分叉的点击入口（真机反馈：点分支后当前窗口变空白）。
+/** The click entry point for forking a session (real-device report: after
+ *  clicking branch the current window went blank).
  *
- *  分叉是**点击即落盘**的（后端在 `fork_session` 里就写好继承过来的前缀转录本
- *  并登记 `sessions` 行），所以分支页签从出现的第一刻起就有历史可读。这里盯的
- *  是**页签**：如果 `openTabs` 里没有它，页签条上就看不到这条分支，用户无法切回
- *  原会话，观感就是"当前窗口被清空了"。 */
+ *  A fork is **written to disk on click** (the backend writes the inherited
+ *  prefix transcript and registers the `sessions` row inside `fork_session`), so
+ *  the branch tab has history to read from the moment it appears. What this
+ *  watches is the **tab**: if `openTabs` lacks it, the branch never shows on the
+ *  tab strip, the user cannot switch back to the source session, and it looks
+ *  like "the current window was wiped". */
 describe("forkSession", () => {
   const SRC = "11111111-2222-4333-8444-555555555555";
 
@@ -1413,13 +1416,13 @@ describe("forkSession", () => {
       openTabs: [{ engine: "claude", sessionId: SRC, workspacePath: WS }],
       active: { engine: "claude", sessionId: SRC, workspacePath: WS },
       activeEngine: "claude",
-      // 分支标题的来源：会话目录里的这条（`customTitle` 优先）。
+      // Source of the branch title: this entry in the session index (`customTitle` wins).
       sessions: [
         {
           engine: "claude",
           sessionId: SRC,
           workspacePath: WS,
-          title: "甲会话",
+          title: "Session A",
         } as never,
       ],
       bySession: {},
@@ -1428,23 +1431,27 @@ describe("forkSession", () => {
     await useChatStore.getState().forkSession("claude", SRC, WS);
 
     const s = useChatStore.getState();
-    // 原会话仍在（不能被替换掉，否则用户回不去）。
+    // The source session is still there (it must not be replaced, or the user cannot go back).
     expect(s.openTabs.some((t) => t.sessionId === SRC)).toBe(true);
-    // 新分支页签真的加进来了，并且是当前激活项。
+    // The new branch tab was really added and is the active one.
     expect(s.openTabs).toHaveLength(2);
     const forkTab = s.openTabs.find((t) => t.sessionId === "target-session");
     expect(forkTab).toBeDefined();
     expect(s.active?.sessionId).toBe("target-session");
-    // 标题由后端生成（`<来源标题> (fork #N)`），前端不再传标题，也无需自己查重。
+    // The backend builds the title (`<source title> (fork #N)`); the frontend no
+    // longer passes a title or deduplicates it.
     expect(ipc.forkSession).toHaveBeenCalledWith("claude", SRC, null);
     expect(s.actionError).toBeFalsy();
   });
 
   it("opens the branch in the workspace the backend reports, not blindly the source's", async () => {
-    // 后端可能把分支落在**另一个**工作区（Claude 按"源转录本所在目录"找文件）。
-    // 这个字段一旦被前端忽略，页签会指向源会话的工作区，而转录本在别处——用户看到
-    // 的分支就是空的历史。默认 mock 不返回 `workspacePath`，所以只覆盖了回退分支；
-    // 这里显式覆盖"后端给了不同工作区"的那条路。
+    // The backend may place the branch in a **different** workspace (Claude
+    // locates files by "the directory holding the source transcript"). If the
+    // frontend ignores this field, the tab points at the source session's
+    // workspace while the transcript lives elsewhere, and the user sees a branch
+    // with empty history. The default mock returns no `workspacePath`, so only
+    // the fallback path is covered; this explicitly covers "the backend reported
+    // a different workspace".
     vi.mocked(ipc.forkSession).mockResolvedValueOnce({
       sourceSessionId: SRC,
       sourceEngine: "claude",
@@ -1452,14 +1459,14 @@ describe("forkSession", () => {
       workspacePath: "D:/some/other/workspace",
       atTip: false,
       keepRecords: 6,
-      sourceTitle: "甲会话",
+      sourceTitle: "Session A",
     });
     useChatStore.setState({
       openTabs: [{ engine: "claude", sessionId: SRC, workspacePath: WS }],
       active: { engine: "claude", sessionId: SRC, workspacePath: WS },
       activeEngine: "claude",
       sessions: [
-        { engine: "claude", sessionId: SRC, workspacePath: WS, title: "甲会话" } as never,
+        { engine: "claude", sessionId: SRC, workspacePath: WS, title: "Session A" } as never,
       ],
       bySession: {},
     });
@@ -1483,18 +1490,20 @@ describe("forkSession", () => {
     await useChatStore.getState().forkSession("claude", SRC, WS);
 
     const s = useChatStore.getState();
-    // 失败要说清是"创建分支"失败，而不是丢一句原始错误。
+    // A failure must say it was "creating the branch" that failed, not just
+    // surface the raw error.
     expect(s.actionError).toContain("boom");
     expect(s.actionError).not.toBe("boom");
-    // 失败不动原会话、不加页签。
+    // A failure leaves the source session alone and adds no tab.
     expect(s.openTabs).toHaveLength(1);
     expect(s.active?.sessionId).toBe(SRC);
   });
 
   it("does not report a fork failure when only reading the branch history fails", async () => {
-    // 分叉本身已经成功（分支文件 + sessions 行都落地了），只有后续"把历史读进
-    // 时间线"失败。这时报「创建分支失败」会让用户以为白点了一次，而分支其实
-    // 已经存在、页签也开好了。
+    // The fork itself succeeded (branch file + sessions row are both on disk);
+    // only the follow-up "load history into the timeline" failed. Reporting
+    // "failed to create branch" here would make the user think the click was
+    // wasted, while the branch already exists and its tab is open.
     useChatStore.setState({
       openTabs: [{ engine: "claude", sessionId: SRC, workspacePath: WS }],
       active: { engine: "claude", sessionId: SRC, workspacePath: WS },
@@ -1511,9 +1520,9 @@ describe("forkSession", () => {
 
     const s = useChatStore.getState();
     expect(s.actionError).toBeFalsy();
-    // 分支页签已经在了 —— 证明分叉确实成功。
+    // The branch tab is already there, proving the fork really succeeded.
     expect(s.openTabs.some((t) => t.sessionId === "target-session")).toBe(true);
-    // 防重入标记也要清掉，否则入口永远停在"进行中"。
+    // The re-entry guard must be cleared too, or the entry stays "in progress" forever.
     expect(s.forkingByKey[`claude/${SRC}`]).toBeUndefined();
     selectSpy.mockRestore();
     errorSpy.mockRestore();
@@ -1538,10 +1547,11 @@ describe("forkSession", () => {
     const first = useChatStore.getState().forkSession("claude", SRC, WS);
     const second = useChatStore.getState().forkSession("claude", SRC, WS);
 
-    // 防重入：双击不该建出两个分支（后端各自分配标题编号，用户拿到两条看起来
-    // 一样的会话）。第二次点击直接丢弃。
+    // Re-entry guard: a double click must not create two branches (the backend
+    // numbers each title separately, leaving the user two sessions that look
+    // alike). The second click is simply dropped.
     expect(ipc.forkSession).toHaveBeenCalledTimes(1);
-    // 在飞期间入口显示"进行中"（按钮据此置灰）。
+    // While in flight the entry shows "in progress" (the button greys out from it).
     expect(useChatStore.getState().forkingByKey[`claude/${SRC}`]).toBe(true);
 
     releaseFork({
@@ -1549,7 +1559,7 @@ describe("forkSession", () => {
       sourceEngine: "claude",
       targetSessionId: "target-session",
       atTip: true,
-      sourceTitle: "甲会话",
+      sourceTitle: "Session A",
     });
     await Promise.all([first, second]);
 
@@ -1568,7 +1578,7 @@ describe("forkSession", () => {
 
     await useChatStore.getState().forkSession("claude", SRC, WS);
 
-    // 失败也要解锁，否则入口会永远停在"进行中"。
+    // A failure must unlock too, or the entry stays "in progress" forever.
     expect(useChatStore.getState().forkingByKey[`claude/${SRC}`]).toBeUndefined();
   });
 
