@@ -73,7 +73,7 @@ struct ErrorBody {
     code: Option<i64>,
 }
 
-/// JSON-RPC「Method not found」。
+/// JSON-RPC "Method not found".
 const METHOD_NOT_FOUND: i64 = -32601;
 
 enum Phase {
@@ -360,8 +360,8 @@ impl<S: CacheStore> Proxy<S> {
             Some(result) => {
                 fetch.results.insert(method, result);
             }
-            // 声明了能力却没实现这一项（常见：resources/templates/list）：按空清单
-            // 缓存。否则缓存永远不完整，每次会话都会在握手时启动真实 server。
+            // Capability declared but this method not implemented (common: resources/templates/list): cache it as an
+            // empty list. Otherwise the cache is never complete and every session starts the real server at handshake.
             None if not_found => {
                 let empty = empty_list(&method);
                 fetch.results.insert(method, empty);
@@ -480,7 +480,7 @@ fn list_methods(initialize: &Value) -> Vec<&'static str> {
     methods
 }
 
-/// 清单方法的空结果（字段名按 MCP 规范）。
+/// Empty result for a list method (field names per the MCP spec).
 fn empty_list(method: &str) -> Value {
     let field = match method {
         "tools/list" => "tools",
@@ -800,16 +800,16 @@ mod runner {
         tokio::process::Command::new(program)
     }
 
-    /// 会话结束：按 MCP stdio 的关闭顺序先关 stdin、等 server 自己收尾退出，
-    /// Unix 上再给一次 SIGTERM，仍不退才强制结束（[`kill`]）。启动失败 /
-    /// 超时那种 server 不需要收尾，直接 [`kill`]。
+    /// Session end: following MCP stdio shutdown order, close stdin first and wait for the server to exit on its own,
+    /// then send SIGTERM once on Unix, and force-kill only if it still does not exit ([`kill`]). Servers that failed
+    /// to start / timed out need no graceful shutdown: [`kill`] directly.
     async fn close_gracefully(live: &mut Option<Live>) {
         if let Some(current) = live.as_mut() {
             current.stdin = None;
             let exited = tokio::time::timeout(EOF_GRACE, current.child.wait()).await.is_ok();
             #[cfg(unix)]
             if !exited {
-                // wait() 未返回 = 进程还没被回收，pid 仍属于它。
+                // wait() has not returned = the process is not reaped yet, so the pid still belongs to it.
                 if let Some(pid) = current.child.id() {
                     unsafe {
                         libc::kill(pid as libc::pid_t, libc::SIGTERM);

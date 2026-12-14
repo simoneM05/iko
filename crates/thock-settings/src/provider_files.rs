@@ -22,11 +22,11 @@ use toml_edit::{value, DocumentMut, Item, Table};
 use crate::config::{DISABLED_PROVIDER_ID, LEGACY_LOCAL_CONFIG_TOML_ID, LOCAL_PROVIDER_ID};
 
 /// Legacy writer retained only to build migration regression fixtures.
-/// `provider` is `None` for the pseudo ids (官方配置 / 停用).
+/// `provider` is `None` for the pseudo ids (official config / Disabled).
 #[cfg(test)]
 fn apply(engine: &str, id: &str, provider: Option<&Value>) -> Result<(), String> {
     if id == DISABLED_PROVIDER_ID {
-        // 停用 gates sending only; the CLI's files stay as they are.
+        // Disabled gates sending only; the CLI's files stay as they are.
         return Ok(());
     }
     let targets = targets(engine);
@@ -227,7 +227,7 @@ fn migrate_targets(
     }
     Ok(())
 }
-/// Native config files of `engine` (the 官方配置 editor's pane list). Empty for
+/// Native config files of `engine` (the official config editor's pane list). Empty for
 /// engines whose official state lives in auth stores (pi/omp/dsh).
 #[tauri::command]
 pub fn provider_file_paths(engine: String) -> Vec<String> {
@@ -237,9 +237,9 @@ pub fn provider_file_paths(engine: String) -> Vec<String> {
         .collect()
 }
 
-// ── 官方配置 editing ────────────────────────────────────────────────────────
+// ── Official config editing ──────────────────────────────────────────────────
 
-/// One editable file of an engine's 官方配置 (the CLI's own config), one pane
+/// One editable file of an engine's official config (the CLI's own config), one pane
 /// of the edit dialog.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct OfficialConfigFile {
@@ -267,7 +267,7 @@ fn file_format(path: &Path) -> &'static str {
     }
 }
 
-/// Files of the engine's 官方配置, in pane order. Empty for engines without
+/// Files of the engine's official config, in pane order. Empty for engines without
 /// a native config file (pi/omp/dsh — their official state lives in auth
 /// stores edited by their own sections).
 #[tauri::command]
@@ -295,7 +295,7 @@ pub fn official_config_read(engine: String) -> Result<Vec<OfficialConfigFile>, S
         .collect()
 }
 
-/// Overwrite 官方配置 files. Native files stay the official configuration
+/// Overwrite official config files. Native files stay the official configuration
 /// (channels inject env at spawn and never rewrite them), so editing is
 /// always allowed. Everything is validated before any write.
 #[tauri::command]
@@ -380,7 +380,7 @@ fn snapshot_once(target: &Target) -> Result<(), String> {
     Ok(())
 }
 
-/// 官方配置: put the pre-thock file back. No backup and no marker means we
+/// Official config: put the pre-thock file back. No backup and no marker means we
 /// never managed the file — leave it alone.
 #[cfg(test)]
 fn restore(target: &Target) -> Result<(), String> {
@@ -610,8 +610,8 @@ pub fn channel_env(
     }
     if engine == "codebuddy" && !seen.contains("CODEBUDDY_INTERNET_ENVIRONMENT") {
         // CodeBuddy requires CODEBUDDY_INTERNET_ENVIRONMENT to pick the right
-        // auth/endpoint family (CN 中国版 "internal", iOA "ioa", 专属
-        // "cloudhosted", 自建 "selfhosted"); without it an API-Key channel
+        // auth/endpoint family (CN China edition "internal", iOA "ioa", dedicated
+        // "cloudhosted", self-hosted "selfhosted"); without it an API-Key channel
         // authenticates against the wrong service and fails with 401. Derive
         // the two derivable editions from the channel's baseUrl; raw env
         // still wins (checked above) for the editions we cannot infer.
@@ -671,7 +671,7 @@ fn render_claude(base: &str, provider: &Value) -> Result<String, String> {
     // the file before thock (another provider switcher captured in the
     // snapshot). A channel owns them outright: strip them so a polluted
     // snapshot can't resurrect foreign endpoints/credentials/model mappings
-    // on every apply. The 官方配置 restore path is untouched — it still
+    // on every apply. The official config restore path is untouched — it still
     // returns the snapshot byte-for-byte.
     if let Some(env) = doc.get_mut("env").and_then(Value::as_object_mut) {
         for key in CLAUDE_MANAGED_ENV_KEYS {
@@ -1189,7 +1189,7 @@ mod tests {
 
     #[test]
     fn channel_env_codebuddy_derives_internet_environment() {
-        // CN 中国版 endpoint → internal.
+        // CN China edition endpoint → internal.
         let cn = serde_json::json!({
             "baseUrl": "https://copilot.tencent.com/v1",
             "apiKey": "sk-cn",
@@ -1211,7 +1211,7 @@ mod tests {
             Some("ioa")
         );
 
-        // Raw env wins over the derivation (专属 cloudhosted / 自建
+        // Raw env wins over the derivation (dedicated cloudhosted / self-hosted
         // selfhosted cannot be inferred from the baseUrl).
         let explicit = serde_json::json!({
             "baseUrl": "https://copilot.tencent.com/v1",
@@ -1497,7 +1497,7 @@ mod tests {
         ] {
             assert!(out["env"].get(key).is_none(), "{key} must not survive");
         }
-        // 官方配置 restore still returns the polluted original byte-for-byte.
+        // Official config restore still returns the polluted original byte-for-byte.
         restore(&target).unwrap();
         assert_eq!(std::fs::read_to_string(&target.path).unwrap(), original);
         let _ = std::fs::remove_dir_all(&dir);

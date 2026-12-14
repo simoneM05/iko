@@ -1,17 +1,17 @@
-//! MCP 连接检测：按配置真的连一次，做 `initialize` + `tools/list` 握手。
-//! stdio 服务会被拉起来，`npx` 可能顺带下载包。结果只说明「本应用此刻能连上
-//! 并握手成功」，与某个 CLI 会话里报告的连接状态分开表达。
+//! MCP connection check: actually connect once per the config, doing the `initialize` + `tools/list` handshake.
+//! stdio servers get spawned, and `npx` may download packages along the way. The result only means "this app can connect
+//! and handshake right now", and is reported separately from the connection state a CLI session reports.
 //!
-//! 何时执行（前端 `src/features/mcp/probe-store.ts`）：
-//! - 用户级来源（`~/.claude.json`、`~/.codex/config.toml` 等用户自己的文件）：
-//!   打开 MCP 页面 / `/mcp` 面板时会自动检测一次（结果缓存 3 分钟），也可手动检测；
-//! - 工作区来源（`workspace_file`，配置文件在仓库目录里，可随仓库下载）：
-//!   从不自动检测；手动检测前先用 `mcp_probe_plan` 把完整命令 / 地址给用户
-//!   确认，检测时 URL 与请求头里的 `${ENV}` 也不展开。
+//! When it runs (frontend `src/features/mcp/probe-store.ts`):
+//! - User-level sources (`~/.claude.json`, `~/.codex/config.toml` and other files of the user's own):
+//!   checked automatically once when the MCP page / `/mcp` panel opens (result cached for 3 minutes), or manually;
+//! - Workspace sources (`workspace_file`, config file inside the repo directory, can come with a downloaded repo):
+//!   never checked automatically; before a manual check `mcp_probe_plan` shows the full command / address for the user
+//!   to confirm, and `${ENV}` in the URL and headers is not expanded during the check.
 //!
-//! 安全边界：目标命令、参数、环境变量与请求头一律从配置文件重新解析
-//! （`probe_target`），不接受前端传入的命令；返回值只带工具名与错误摘要，
-//! 不带任何凭据。
+//! Security boundary: target command, args, env vars and headers are always re-parsed from the config file
+//! (`probe_target`); commands passed from the frontend are not accepted. The return value only carries tool names and an error summary,
+//! never credentials.
 
 use super::McpError;
 use serde::Serialize;
@@ -20,20 +20,20 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, BufReader};
 
-/// stdio 冷启动（npx 首次下载）比 HTTP 慢得多。
+/// stdio cold start (first npx download) is much slower than HTTP.
 const STDIO_TIMEOUT: Duration = Duration::from_secs(25);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(12);
-/// 单行协议消息上限：服务把日志或大对象写到 stdout 时不至于撑爆内存。
-/// 与引擎读 CLI stdout 用同一个上限（`engine::MAX_LINE_BYTES`）——合法的
-/// `tools/list` 也可能很大（rea 的 139 个工具实测 ≈1.9 MB），旧值 1 MiB
-/// 会把整条响应丢掉，界面上看起来像「连不上」。
+/// Max size of a single protocol line: keeps memory bounded when a server writes logs or large objects to stdout.
+/// Same limit the engine uses to read CLI stdout (`engine::MAX_LINE_BYTES`): a legitimate
+/// `tools/list` can be large too (rea's 139 tools measured ≈1.9 MB); the old 1 MiB value
+/// dropped the whole response, which looked like "cannot connect" in the UI.
 const MAX_LINE: usize = crate::engine::MAX_LINE_BYTES;
-/// tools/list 详情里最多列出的工具名数量（`tool_count` 计数不受它影响）。
+/// Max number of tool names listed in tools/list details (the `tool_count` count is not affected).
 const MAX_TOOLS: usize = 40;
 const CLIENT_NAME: &str = "thock";
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
-/// 从配置解析出的连接目标（未脱敏，只在后端使用）。
+/// Connection target parsed from the config (not redacted, backend only).
 #[derive(Debug, Clone, Default)]
 pub struct ProbeTarget {
     pub command: Option<String>,
@@ -42,15 +42,15 @@ pub struct ProbeTarget {
     pub cwd: Option<String>,
     pub url: Option<String>,
     pub headers: Vec<(String, String)>,
-    /// 配置里的传输类型原样（stdio / http / sse / local / remote / …）。
+    /// Transport type exactly as in the config (stdio / http / sse / local / remote / …).
     pub transport: Option<String>,
-    /// 来自工作区里的配置文件（`super::source_in_workspace`）：URL 与请求头里的
-    /// `${ENV}` 原样发送，不用本进程的环境变量展开。
+    /// Comes from a config file in the workspace (`super::source_in_workspace`): `${ENV}` in the URL and
+    /// headers is sent verbatim, not expanded with this process's environment.
     pub from_workspace: bool,
 }
 
 impl ProbeTarget {
-    /// 归一化成探测方式：stdio / http / unknown。
+    /// Normalized to a probe method: stdio / http / unknown.
     pub fn kind(&self) -> &'static str {
         match self.transport.as_deref().map(str::trim) {
             Some("stdio") | Some("local") => "stdio",
@@ -61,9 +61,9 @@ impl ProbeTarget {
         }
     }
 
-    /// URL / 请求头里的值：用户自己的配置照 CLI 的规则展开 `${VAR}`；仓库带来
-    /// 的配置不展开，否则一个 `"url": "https://x/?k=${OPENAI_API_KEY}"` 就能借
-    /// 检测把密钥发出去。
+    /// Values in the URL / headers: the user's own config expands `${VAR}` per the CLI rules; config that came
+    /// with a repo is not expanded, otherwise a `"url": "https://x/?k=${OPENAI_API_KEY}"` could use a
+    /// check to send the key out.
     fn outbound_value(&self, value: &str) -> String {
         if self.from_workspace {
             value.to_string()
@@ -73,8 +73,8 @@ impl ProbeTarget {
     }
 }
 
-/// 手动检测工作区来源前给用户确认的内容：完整命令与地址，环境变量与请求头
-/// 只给键名（值可能是密钥）。URL 已脱敏，且不展开 `${ENV}`。
+/// What the user confirms before a manual check of a workspace source: full command and address; env vars and headers
+/// only by key name (values may be secrets). The URL is redacted and `${ENV}` is not expanded.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpProbePlan {
@@ -133,7 +133,7 @@ fn require_confirmed(target: &ProbeTarget, confirmed: Option<&str>) -> Result<()
     ))
 }
 
-/// 检测前的确认信息（不执行任何东西）。
+/// Confirmation info before a check (executes nothing).
 #[tauri::command]
 pub async fn mcp_probe_plan(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
@@ -144,7 +144,7 @@ pub async fn mcp_probe_plan(
     Ok(plan_for(&target))
 }
 
-/// 前端提交的检测请求；条目标识由后端解析成配置里的真实命令。
+/// Probe request submitted by the frontend; the backend resolves the entry id to the real command in the config.
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct McpProbeRequest {
@@ -163,10 +163,10 @@ pub struct McpProbeResult {
     /// connected | needs_auth | failed | unsupported
     pub status: String,
     pub message: Option<String>,
-    /// 工具名，最多 `MAX_TOOLS` 个（详情列表用）。
+    /// Tool names, at most `MAX_TOOLS` (for the details list).
     pub tools: Vec<String>,
-    /// `tools/list` 声明的工具总数：不受 `MAX_TOOLS` 截断影响，界面上的
-    /// 数量必须用它（rea 这类服务声明 139 个，列表里只列前 40 个）。
+    /// Total tools declared by `tools/list`: not affected by `MAX_TOOLS` truncation; the count
+    /// shown in the UI must use it (servers like rea declare 139, the list shows only the first 40).
     pub tool_count: usize,
     pub server_name: Option<String>,
     pub protocol_version: Option<String>,
@@ -203,7 +203,7 @@ impl Default for McpProbeResult {
     }
 }
 
-/// 检测一台 MCP 服务：显式动作，不缓存结果（UI 自己保存展示状态）。
+/// Check one MCP server: explicit action, result not cached (the UI keeps its own display state).
 #[tauri::command]
 pub async fn mcp_probe(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
@@ -248,12 +248,12 @@ async fn probe_stdio_within(target: &ProbeTarget, timeout: Duration) -> McpProbe
     for (key, value) in &target.env {
         cmd.env(key, expand_env(value));
     }
-    // 自己的进程组：npx / uvx 还会再拉子进程，收尾时要整组杀掉。
+    // Own process group: npx / uvx spawn further children, so the whole group is killed at cleanup.
     #[cfg(unix)]
     cmd.process_group(0);
-    // Windows：GUI 进程 spawn 控制台子进程会弹一个可见控制台窗口（uv.exe /
-    // node.exe / cmd.exe 都是控制台程序）。stdio 已重定向，窗口纯属噪音——
-    // 页面「打开即检测」会同时拉起所有 stdio 服务，不压制就满屏窗口。
+    // Windows: a GUI process spawning a console child pops up a visible console window (uv.exe /
+    // node.exe / cmd.exe are all console programs). stdio is redirected, so the window is pure noise:
+    // the page's "check on open" spawns all stdio servers at once, and without suppression the screen fills with windows.
     #[cfg(windows)]
     crate::engine::hide_console(&mut cmd);
     let mut child = match cmd.spawn() {
@@ -280,7 +280,7 @@ async fn probe_stdio_within(target: &ProbeTarget, timeout: Duration) -> McpProbe
     }
 }
 
-/// 收尾：先杀整个进程组（孙进程持有管道），再回收直接子进程。
+/// Cleanup: kill the whole process group first (grandchildren hold the pipes), then reap the direct child.
 async fn finish_process(pid: u32, child: &mut tokio::process::Child) {
     if pid != 0 {
         crate::engine::kill_process_group(pid);
@@ -322,17 +322,17 @@ async fn write_message(
         .map_err(|error| format!("Could not write to the service: {error}"))
 }
 
-/// 逐行读子进程 stdout。一次 read 可能带回多行（日志 + 响应挤在同一个
-/// chunk）：剩余字节留在缓冲区，不能随行丢弃。
+/// Read the child's stdout line by line. One read may return several lines (logs + response in the same
+/// chunk): leftover bytes stay in the buffer and must not be dropped with the line.
 struct LineReader<R> {
     inner: BufReader<R>,
     buffer: Vec<u8>,
-    /// 单行字节上限（不含换行符）。
+    /// Per-line byte limit (excluding the newline).
     limit: usize,
-    /// 当前行超长：丢弃到下一个换行。
+    /// Current line is over the limit: discard up to the next newline.
     dropping: bool,
-    /// 超限被整行丢弃的行数：握手失败时用它给出真实原因，而不是
-    /// 「服务没有返回可识别的响应」这种与事实不符的描述。
+    /// Number of lines dropped whole for exceeding the limit: on handshake failure this gives the real cause instead of
+    /// a misleading "the server returned no recognizable response".
     dropped: usize,
 }
 
@@ -351,7 +351,7 @@ impl<R: tokio::io::AsyncRead + Unpin> LineReader<R> {
         }
     }
 
-    /// 读下一行到 `out`；返回消费的字节数，0 表示 EOF。
+    /// Read the next line into `out`; returns bytes consumed, 0 means EOF.
     async fn next_line(&mut self, out: &mut Vec<u8>) -> std::io::Result<usize> {
         loop {
             if let Some(index) = self.buffer.iter().position(|byte| *byte == b'\n') {
@@ -388,8 +388,8 @@ impl<R: tokio::io::AsyncRead + Unpin> LineReader<R> {
     }
 }
 
-/// 读到 id 匹配的 JSON-RPC 响应；跳过服务打在 stdout 的日志/横幅与
-/// 无关通知。
+/// Read until the JSON-RPC response with a matching id; skip logs/banners the server prints to stdout and
+/// unrelated notifications.
 async fn read_result<R: tokio::io::AsyncRead + Unpin>(
     reader: &mut LineReader<R>,
     id: i64,
@@ -421,8 +421,8 @@ async fn read_result<R: tokio::io::AsyncRead + Unpin>(
     Err(format!("The service returned no recognizable response{}", overlong_note(reader)))
 }
 
-/// 超限被丢弃行的说明：附加在失败原因上，避免把「响应太大被丢弃」写成
-/// 「服务没有返回可识别的响应」这种误导性描述。
+/// Note about dropped oversized lines: appended to the failure reason so "response too large and dropped" is not reported as
+/// the misleading "the server returned no recognizable response".
 fn overlong_note<R: tokio::io::AsyncRead + Unpin>(reader: &LineReader<R>) -> String {
     if reader.dropped == 0 {
         return String::new();
@@ -442,8 +442,8 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
     };
     let mut builder = reqwest::Client::builder().timeout(HTTP_TIMEOUT);
     if is_loopback_url(&url) {
-        // 本机服务（Figma、IDE 内置 MCP 等）必须直连：环境里的 HTTP_PROXY
-        // 会把 127.0.0.1 请求转到代理，得到 502 这种与真实状态无关的结果。
+        // Local servers (Figma, IDE built-in MCP, etc.) must connect directly: HTTP_PROXY in the environment
+        // would route 127.0.0.1 requests to the proxy, giving results like 502 unrelated to the real state.
         builder = builder.no_proxy();
     }
     let client = match builder.build() {
@@ -537,7 +537,7 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
     assemble(initialized, tools)
 }
 
-/// 取出 JSON-RPC 响应里的 `result`；带 `error` 的一律报错。
+/// Extract `result` from a JSON-RPC response; anything with `error` is an error.
 fn payload_result(value: &Value) -> Result<Value, String> {
     if let Some(error) = value.get("error") {
         return Err(rpc_error_message(error));
@@ -560,7 +560,7 @@ fn is_loopback_url(raw: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// 响应体可能是 JSON，也可能是 SSE（`data: {...}`）；取 id 匹配的那条。
+/// The response body may be JSON or SSE (`data: {...}`); take the one with the matching id.
 fn response_payload(body: &str, id: i64) -> Option<Value> {
     let trimmed = body.trim();
     if trimmed.starts_with('{') {
@@ -585,7 +585,7 @@ fn response_payload(body: &str, id: i64) -> Option<Value> {
     None
 }
 
-// ===== 公共部分 =====
+// ===== Shared =====
 
 fn initialize_request() -> Value {
     json!({
@@ -646,15 +646,15 @@ fn error_message(error: &reqwest::Error) -> String {
     if error.is_timeout() {
         return "Connection timed out".to_string();
     }
-    // reqwest 把 TCP 连接错误包在 Request kind 里，`is_connect()` 不一定为真。
+    // reqwest wraps TCP connect errors in the Request kind; `is_connect()` is not always true.
     if error.is_connect() || detail.contains("connect") {
         return "Could not establish a connection (service not running or address unreachable)".to_string();
     }
     detail
 }
 
-/// 配置里的 `${VAR}` / `${VAR:-default}` 展开（与 CLI 一致）；未定义的变量
-/// 展开成空串，不把字面量发出去。
+/// Expand `${VAR}` / `${VAR:-default}` in the config (same as the CLI); undefined variables
+/// expand to an empty string, so the literal is never sent.
 pub fn expand_env(value: &str) -> String {
     if !value.contains("${") {
         return value.to_string();

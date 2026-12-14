@@ -39,8 +39,8 @@ fn check_claude(home: &Path, work: &Path, name: &str, expected_path: &str) {
 
 fn cli_opencode(home: &Path, work: &Path, operation: [&str; 2]) -> Option<String> {
     let mut command = cli("THOCK_TEST_OPENCODE_BIN", home, work)?;
-    // OpenCode 2.x 的 `mcp list` 走本机后台服务（可能正被用户占用），且不列出这里
-    // 的配置；改用私有服务打印实际加载的配置（无效条目会被丢弃）。
+    // OpenCode 2.x `mcp list` goes through a local background service (possibly in use by the user) and does not list
+    // this config; use a private service instead to print the config actually loaded (invalid entries are dropped).
     let version = Command::new(command.get_program()).arg("--version").output().unwrap();
     let major = String::from_utf8_lossy(&version.stdout)
         .trim()
@@ -174,7 +174,7 @@ fn codex_project_crud_through_desktop_commands_keeps_user_config() {
     let work_arg = workspace(&work);
     let config = work.join(".codex").join("config.toml");
     let user = home.path.join("config.toml");
-    // Codex 按规范化路径找信任记录（macOS 的临时目录 /var 实为 /private/var）。
+    // Codex looks up trust records by normalized path (on macOS the temp dir /var is really /private/var).
     let mut trusted = vec![work_arg.clone()];
     let canonical = work.canonicalize().unwrap().to_string_lossy().into_owned();
     if canonical != work_arg {

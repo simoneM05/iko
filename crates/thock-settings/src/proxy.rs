@@ -1,4 +1,4 @@
-//! Global network proxy (网络代理).
+//! Global network proxy.
 //!
 //! Persisted in settings.json (`systemProxyEnabled` / `systemProxyUrl`) and
 //! applied to this process's own environment: every child spawned afterwards

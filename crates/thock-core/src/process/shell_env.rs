@@ -1,5 +1,5 @@
-//! GUI 引擎共用的登录 shell 环境探测。只查询配置点名的合法变量，值不进日志。
-//! 名字作为独立位置参数传递，不拼进 shell 代码；超时丢弃时终止探测进程。
+//! Login shell environment probe shared by GUI engines. Only queries valid variables named by the config; values never go to logs.
+//! Names are passed as separate positional args, never spliced into shell code; on timeout the probe process is killed.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -68,7 +68,7 @@ pub fn env_name_eq(name: &std::ffi::OsStr, key: &str) -> bool {
 }
 
 pub fn env_has_non_empty_value(command: &Command, key: &str) -> bool {
-    // 显式赋值、空值和移除都属于本次启动的决定，不用登录 shell 的值覆盖。
+    // Explicit assignments, empty values and removals are all decisions of this launch; don't override them with login shell values.
     command
         .as_std()
         .get_envs()
@@ -103,7 +103,7 @@ pub async fn resolve_from_shell(
         .await
         .ok()?
         .ok()?;
-    // 启动失败、rc 提前退出或超时均不提供结果，调用方可在下次发送时重试。
+    // Spawn failure, early rc exit or timeout all yield no result; the caller can retry on the next send.
     if !output.status.success() {
         return None;
     }

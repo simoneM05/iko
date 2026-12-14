@@ -621,7 +621,7 @@ fn program_icon_sync(_path: &str) -> Option<String> {
 /// line itself, so the path is quoted *inside* the switch: Rust's default
 /// argument escaping wraps the whole switch instead, which ends the path at
 /// the first space and makes Explorer fall back to the default folder
-/// (`…\Sublime Text 4\patch.zip` opened 文档).
+/// (`…\Sublime Text 4\patch.zip` opened Documents).
 #[cfg(target_os = "windows")]
 fn explorer_select_arg(path: &str) -> String {
     format!("/select,\"{path}\"")

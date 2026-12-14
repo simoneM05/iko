@@ -1,5 +1,5 @@
 //! Git-ignore state for one file tree listing (the tree draws ignored
-//! entries faded, or hides them when 设置 → 通用 → 行为 asks it to).
+//! entries faded, or hides them when Settings → General → Behavior asks it to).
 //!
 //! libgit2 supplies git's own rules: every `.gitignore` from the work tree
 //! root down, `.git/info/exclude`, `core.excludesFile`, negations, and its

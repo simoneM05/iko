@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// Sidebar workspace group (工作区二级分类): an ordered named bucket that
+/// Sidebar workspace group (second-level workspace category): an ordered named bucket that
 /// workspaces are assigned into. Same shape as the legacy app's
 /// `settings.json` `workspaceGroups` so imported groups round-trip
 /// losslessly; the assignment itself lives on the workspace row (`group_id`
@@ -37,9 +37,9 @@ pub struct AppSettings {
     /// Carattere del testo delle risposte: "theme" (del tema) | "sans" | "serif" | "mono".
     #[serde(default = "default_reply_font")]
     pub reply_font: String,
-    /// Windows 标题栏样式："native"（系统原生）| "mac"（仿 mac 自绘标题栏 +
-    /// 三色按钮）。仅 Windows 生效；macOS 固定系统原生红绿灯（Overlay）。
-    /// 窗口在启动时按此值创建，改动需重启应用。
+    /// Windows title bar style: "native" (system native) | "mac" (mac-style custom title bar +
+    /// traffic-light buttons). Windows only; macOS always uses the native traffic lights (Overlay).
+    /// The window is created from this value at startup; changes need an app restart.
     #[serde(default = "default_titlebar")]
     pub titlebar: String,
     /// Sidebar workspace groups, ordered by `sortOrder` (fallback: name).
@@ -52,10 +52,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub workspace_default_engines: HashMap<String, String>,
     /// Ids of workspaces hidden from the sidebar into the collapsible
-    /// 已归档 section; the record and its sessions stay intact.
+    /// Archived section; the record and its sessions stay intact.
     #[serde(default)]
     pub archived_workspaces: Vec<String>,
-    /// Enabled built-in catalog agents (设置 → 智能体 内置目录 tab + composer
+    /// Enabled built-in catalog agents (Settings → Agents built-in catalog tab + composer
     /// `#` picker). Normalized by agent_catalog (sorted, deduped,
     /// `agency-agents:`-prefixed); unknown ids are inert.
     #[serde(default)]
@@ -65,7 +65,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub default_models: HashMap<String, String>,
     /// Per-engine user-added custom model ids, merged into the chat model
-    /// picker alongside the CLI's catalog (设置 → CLI → 自定义模型).
+    /// picker alongside the CLI's catalog (Settings → CLI → Custom models).
     #[serde(default)]
     pub custom_models: HashMap<String, Vec<String>>,
     #[serde(default)]
@@ -80,15 +80,15 @@ pub struct AppSettings {
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
     pub codex_home: Option<String>,
-    /// LAN web access auto-start switch (设置 → 远程访问 → 内网访问: 随应用自动开启).
+    /// LAN web access auto-start switch (Settings → Remote access → LAN access: start with the app).
     /// Some(true) starts the LAN bridge at application launch.
     #[serde(default)]
     pub web_access_auto_start: Option<bool>,
-    /// LAN web access fixed port (设置 → 远程访问 → 内网访问: 服务端口).
+    /// LAN web access fixed port (Settings → Remote access → LAN access: server port).
     /// None or Some(0) binds a random ephemeral port.
     #[serde(default)]
     pub web_access_port: Option<u16>,
-    /// LAN web access fixed auth token (设置 → 远程访问 → 内网访问: 访问凭证).
+    /// LAN web access fixed auth token (Settings → Remote access → LAN access: access token).
     /// If None, a token is generated at first start and persisted.
     #[serde(default)]
     pub web_access_token: Option<String>,
@@ -123,7 +123,7 @@ pub struct AppSettings {
     /// "cmdEnter" (Cmd/Ctrl+Enter sends, Enter newline).
     #[serde(default = "default_composer_send_shortcut")]
     pub composer_send_shortcut: String,
-    /// Keyboard shortcuts (快捷键), format "cmd+ctrl+alt+shift+key" lowercase;
+    /// Keyboard shortcuts, format "cmd+ctrl+alt+shift+key" lowercase;
     /// None = unbound. Defaults mirror src/features/shortcuts/actions.ts.
     #[serde(default = "default_new_session_shortcut")]
     pub new_session_shortcut: Option<String>,
@@ -157,10 +157,10 @@ pub struct AppSettings {
     pub reset_ui_scale_shortcut: Option<String>,
     /// Thinking-process row behavior once its thinking stream settles:
     /// None/Some(true) = auto-fold (default), Some(false) = stay expanded
-    /// until the user folds it (设置 → 通用 → 行为 → 思考过程).
+    /// until the user folds it (Settings → General → Behavior → Thinking process).
     #[serde(default)]
     pub thinking_auto_collapse: Option<bool>,
-    /// Notifications master switch (设置 → 通用 → 行为 → 系统通知): None/Some(true) = enabled (default).
+    /// Notifications master switch (Settings → General → Behavior → System notifications): None/Some(true) = enabled (default).
     #[serde(default)]
     pub notifications_enabled: Option<bool>,
     /// Play the Windows system notification sound. Defaults to off.
@@ -181,17 +181,17 @@ pub struct AppSettings {
     /// Only notify when the window/session is in background: None/Some(true) = enabled (default).
     #[serde(default)]
     pub notify_when_unfocused_only: Option<bool>,
-    /// Chat content column width (设置 → 通用 → 外观 → 宽幕布): None/Some(false)
+    /// Chat content column width (Settings → General → Appearance → Wide layout): None/Some(false)
     /// = the default centered column, Some(true) = the timeline, composer and
     /// docks fill their pane (only the 16px gutter stays).
     #[serde(default)]
     pub chat_wide_layout: Option<bool>,
-    /// File tree entries Git ignores (设置 → 通用 → 行为): None/Some(false) =
+    /// File tree entries Git ignores (Settings → General → Behavior): None/Some(false) =
     /// listed, drawn faded; Some(true) = hidden from the tree.
     #[serde(default)]
     pub file_tree_hide_ignored: Option<bool>,
-    /// MCP 条目的启动方式（mcp/launch.rs）：键 = 条目 id（项目作用域再加
-    /// `<工作区>|` 前缀），值 = `"onDemand"`。缺省即随会话启动。
+    /// Launch mode of MCP entries (mcp/launch.rs): key = entry id (project scope adds a
+    /// `<workspace>|` prefix), value = `"onDemand"`. Absent means start with the session.
     #[serde(default)]
     pub mcp_launch_modes: HashMap<String, String>,
     /// Terminal shell override; None/empty = auto-detect from $SHELL/COMSPEC.
@@ -373,7 +373,7 @@ fn normalize_pet_settings(settings: &mut AppSettings) {
 impl Default for AppSettings {
     fn default() -> Self {
         let mut default_efforts = HashMap::new();
-        // 为所有引擎设置默认推理强度为 "medium"
+        // Set the default reasoning effort to "medium" for all engines
         for engine in &[
             "claude", "pi", "omp", "agy", "codex", "grok", "opencode", "kimi", "dsh", "qoder",
             "qoder-cn", "minimax", "codebuddy",
@@ -779,7 +779,7 @@ fn persist_settings_to(
     // Fields of removed features land in the flattened extras map (they are
     // not known fields any more) and would round-trip forever, so drop them
     // before writing: the internet relay with its pairing key (the relay key
-    // is a secret) and the 内测功能 page.
+    // is a secret) and the beta features page.
     for retired in [
         "webRelayOn",
         "webRelayUrl",
@@ -894,7 +894,7 @@ pub fn valid_pet_id(id: &str) -> bool {
 }
 
 /// Codex config/session home. Settings override wins in production so CLI
-/// 管理's directory is what history, official config, and `codex exec` all
+/// manager's directory is what history, official config, and `codex exec` all
 /// read — not a leftover `~/.codex` default. Tests keep using `CODEX_HOME`
 /// / `HOME/.codex` so HomeGuard scratch dirs stay isolated.
 pub fn codex_home() -> std::path::PathBuf {
@@ -1158,8 +1158,8 @@ mod tests {
             .contains("\"titlebar\":\"mac\""));
     }
 
-    /// 宽幕布（设置 → 通用 → 外观）：缺字段 / false 都是默认列宽，true 才会占满窗格，
-    /// 且 camelCase 键名要能往返（前端 `AppSettings.chatWideLayout` 直接读写）。
+    /// Wide layout (Settings → General → Appearance): missing field / false both mean the default column width, only true fills the pane,
+    /// and the camelCase key must round-trip (the frontend reads/writes `AppSettings.chatWideLayout` directly).
     #[test]
     fn chat_wide_layout_defaults_to_narrow_and_round_trips() {
         assert_eq!(AppSettings::default().chat_wide_layout, None);
@@ -1176,8 +1176,8 @@ mod tests {
         let narrow: AppSettings = serde_json::from_str(r#"{"chatWideLayout":false}"#).unwrap();
         assert_eq!(narrow.chat_wide_layout, Some(false));
     }
-    /// 文件树隐藏 Git 忽略项（设置 → 通用 → 行为）：缺字段 / false 都是照常列出
-    /// （浅色显示），true 才隐藏；camelCase 键名要能往返。
+    /// File tree hides Git-ignored entries (Settings → General → Behavior): missing field / false both list them as usual
+    /// (shown faded), only true hides them; the camelCase key must round-trip.
     #[test]
     fn file_tree_hide_ignored_defaults_to_shown_and_round_trips() {
         assert_eq!(AppSettings::default().file_tree_hide_ignored, None);
@@ -1271,7 +1271,7 @@ mod tests {
     #[test]
     fn system_theme_never_pins_the_native_window() {
         // "system" must reach tao as None so the window keeps following the OS;
-        // pinning either scheme is what froze 跟随系统 to dark on Windows
+        // pinning either scheme is what froze Follow system to dark on Windows
         // (issue #1553). Each explicit mode pins exactly itself.
         assert_eq!(preferred_window_theme("system"), None);
         assert_eq!(preferred_window_theme("dark"), Some(tauri::Theme::Dark));
@@ -1311,7 +1311,7 @@ pub fn set_window_theme(app: tauri::AppHandle, theme: String) -> Result<(), Stri
     Ok(())
 }
 
-/// 立即重启应用。用于「标题栏样式」这类在启动时按设置建窗、只能重启生效的选项。
+/// Restart the app immediately. Used for options like "Title bar style" that build the window from settings at startup and only take effect after a restart.
 #[tauri::command]
 pub fn restart_app(app: tauri::AppHandle) {
     app.restart();

@@ -1,12 +1,12 @@
-//! MCP 来源注册表 + 其余 CLI 的声明式配置读写。
+//! MCP source registry + declarative config read/write for the other CLIs.
 //!
-//! Claude / Codex 的读写在 `config.rs`（两者的作用域规则特殊）；这里用一张
-//! 声明表覆盖其他引擎：文件位置、服务器表键名、字段名与启停语义都在表里，
-//! 读取只解析文件、绝不启动 CLI。
+//! Claude / Codex read/write lives in `config.rs` (both have special scope rules); here one
+//! declaration table covers the other engines: file locations, server table key, field names and toggle semantics are all in the table,
+//! and reading only parses files, never starts a CLI.
 //!
-//! 读取（read）与写入（write）分文件；写入只对在真实 CLI 上验证过语义的来源开放（grok：`enabled` +
-//! `disabled_mcp_servers`；opencode：`enabled`），其余来源返回 `writable=false`
-//! 与原因码，由 UI 本地化展示，不提供会写坏别人配置的假开关。
+//! Reading (read) and writing (write) are in separate files; writing is only open for sources whose semantics were verified on the real CLI (grok: `enabled` +
+//! `disabled_mcp_servers`; opencode: `enabled`); other sources return `writable=false`
+//! plus a reason code, localized by the UI, instead of a fake switch that would corrupt someone else's config.
 
 use super::{parse_json, McpConfigEntry, McpConfigSection, McpSourceError, McpSourceInfo};
 use serde_json::Value;
@@ -22,7 +22,7 @@ use read::{read_dsh_profile, read_json_source, read_toml_source};
 #[cfg(test)]
 mod tests;
 
-// ===== 来源注册表 =====
+// ===== Source registry =====
 
 pub(super) const SOURCE_CLAUDE_USER: &str = "claude_user";
 pub(super) const SOURCE_CLAUDE_LOCAL: &str = "claude_local";
@@ -41,32 +41,32 @@ pub(super) fn entry_name_for_source<'a>(source: &str, name: &'a str) -> &'a str 
     }
 }
 
-/// 只读原因码：UI 按 `mcp.readonlyReason.<code>` 本地化。
+/// Read-only reason codes: the UI localizes `mcp.readonlyReason.<code>`.
 pub(super) const REASON_UNVERIFIED_WRITE: &str = "unverified_write";
 pub(super) const REASON_SHARED_PROJECT_FILE: &str = "shared_project_file";
 pub(super) const REASON_GROK_PROJECT: &str = "grok_project_toggle";
 pub(super) const REASON_DSH_PLUGIN: &str = "dsh_plugin";
 pub(super) const REASON_JSONC_READONLY: &str = "jsonc_readonly";
-/// 启停写按项目存（Claude 用户/local），没有活动工作区就没有写入位置。
+/// Toggles are stored per project (Claude user/local); without an active workspace there is nowhere to write.
 pub(super) const REASON_NEEDS_WORKSPACE: &str = "needs_workspace";
-/// OMP 用户级 mcp.json 的 `disabledServers` / `enabledServers` 名单里有这个名字：
-/// 实际启停以名单为准，只改条目的 `enabled` 字段不一定生效。
+/// The name is on the `disabledServers` / `enabledServers` lists of OMP's user-level mcp.json:
+/// the lists decide the real state, so changing only the entry's `enabled` field may have no effect.
 pub(super) const REASON_OMP_SERVER_LIST: &str = "omp_server_list";
 
-/// 一个配置来源：条目标识前缀、引擎、作用域与写入能力。
+/// A config source: entry id prefix, engine, scope and write capability.
 pub struct SourceSpec {
     pub id: &'static str,
     pub engine: &'static str,
     pub scope: &'static str,
     pub writable: bool,
-    /// 旧来源的说明文案（保留原样，不翻译）。
+    /// Description text for legacy sources (kept verbatim, not translated).
     pub readonly_reason: Option<&'static str>,
-    /// 新来源的原因码（UI 本地化）。
+    /// Reason code for new sources (localized by the UI).
     pub readonly_reason_code: Option<&'static str>,
 }
 
-/// 服务器表里的字段名（不同 CLI 的写法差异都收在这里；`*_alt` 是同一含义
-/// 的第二个键名，先看 `x` 再看 `x_alt`）。
+/// Field names in the server table (all CLI spelling differences live here; `*_alt` is a second key name
+/// with the same meaning: `x` is checked first, then `x_alt`).
 #[derive(Clone, Copy)]
 pub struct Fields {
     pub command: &'static str,
@@ -80,7 +80,7 @@ pub struct Fields {
     pub transport_alt: &'static str,
 }
 
-/// Claude 形状：`command` 字符串 + `args` 数组。
+/// Claude shape: `command` string + `args` array.
 pub const CLAUDE_FIELDS: Fields = Fields {
     command: "command",
     args: "args",
@@ -92,27 +92,27 @@ pub const CLAUDE_FIELDS: Fields = Fields {
     transport: "type",
     transport_alt: "",
 };
-/// Codex：服务器表没有 `type`（有 `command` 即 stdio，有 `url` 即 streamable
-/// HTTP），静态请求头叫 `http_headers`。`env_http_headers` / `bearer_token_env_var`
-/// 不在表单管理范围内，更新时原样保留。
+/// Codex: the server table has no `type` (`command` means stdio, `url` means streamable
+/// HTTP); static headers are called `http_headers`. `env_http_headers` / `bearer_token_env_var`
+/// are outside what the form manages and are kept verbatim on update.
 pub const CODEX_FIELDS: Fields = Fields {
     headers: "http_headers",
     transport: "",
     ..CLAUDE_FIELDS
 };
-/// Kimi CLI：传输方式键叫 `transport`（`type` 也兼容）。
+/// Kimi CLI: the transport key is `transport` (`type` is also accepted).
 pub(super) const KIMI_FIELDS: Fields = Fields {
     transport: "transport",
     transport_alt: "type",
     ..CLAUDE_FIELDS
 };
-/// Antigravity CLI：远程地址必须是 `serverUrl`（文档明确不支持 `url`）。
+/// Antigravity CLI: the remote address must be `serverUrl` (the docs explicitly do not support `url`).
 pub(super) const AGY_FIELDS: Fields = Fields {
     url: "serverUrl",
     url_alt: "url",
     ..CLAUDE_FIELDS
 };
-/// OpenCode：`command` 是数组（首个元素是命令），环境变量键叫 `environment`。
+/// OpenCode: `command` is an array (first element is the command), the env var key is `environment`.
 pub(super) const OPENCODE_FIELDS: Fields = Fields {
     command: "command",
     args: "args",
@@ -125,7 +125,7 @@ pub(super) const OPENCODE_FIELDS: Fields = Fields {
     transport_alt: "",
 };
 
-/// 原生启停语义：`enabled` 缺省 true；`disabled` 缺省 false。
+/// Native toggle semantics: `enabled` defaults to true; `disabled` defaults to false.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Toggle {
     Enabled,
@@ -140,7 +140,7 @@ pub struct Source {
     pub format: &'static str,
     pub servers_key: &'static str,
     pub fields: Fields,
-    /// `command` 是数组（opencode local 形式）。
+    /// `command` is an array (opencode local form).
     pub command_is_array: bool,
     pub toggle: Option<Toggle>,
     pub writable: bool,
@@ -164,7 +164,7 @@ macro_rules! json_source {
     };
 }
 
-/// 新来源表。`paths()` 负责把每个来源解析成候选文件（第一个存在的生效）。
+/// New source table. `paths()` resolves each source to candidate files (the first existing one wins).
 pub const SOURCES: &[Source] = &[
     Source {
         id: "kimi_user",
@@ -226,8 +226,8 @@ pub const SOURCES: &[Source] = &[
         writable: false,
         readonly_reason_code: REASON_GROK_PROJECT,
     },
-    // OMP 自己的 mcp.json：`enabled: false` 即停用（与 `/mcp disable` 写的同一字段，
-    // 文档 mcp-config「Server fields」），可以就地启停。
+    // OMP's own mcp.json: `enabled: false` means disabled (the same field `/mcp disable` writes,
+    // docs mcp-config "Server fields"), so it can be toggled in place.
     json_source!(
         "omp_user",
         "omp",
@@ -360,9 +360,9 @@ pub const SOURCES: &[Source] = &[
         writable: false,
         readonly_reason_code: REASON_DSH_PLUGIN,
     },
-    // CodeBuddy natively supports MCP (官方 .codebuddy 目录文档：
-    // ~/.codebuddy/mcp.json 与项目 .mcp.json，CLI 有 codebuddy mcp 子命令)。
-    // 写语义尚未在真实 CLI 上对拍，先只读接入。
+    // CodeBuddy natively supports MCP (official .codebuddy directory docs:
+    // ~/.codebuddy/mcp.json and project .mcp.json, the CLI has a codebuddy mcp subcommand).
+    // Write semantics not yet cross-checked on the real CLI, so wired in read-only for now.
     json_source!(
         "codebuddy_user",
         "codebuddy",
@@ -392,19 +392,19 @@ pub const SOURCES: &[Source] = &[
     ),
 ];
 
-/// dsh 里一个 MCP 服务 = 一个 `dsh-mcp-client` 插件实例。
+/// In dsh one MCP server = one `dsh-mcp-client` plugin instance.
 const DSH_MCP_PLUGIN: &str = "@deepseek-ai/dsh-mcp-client";
 
-/// 全部来源（Claude / Codex 的特殊来源 + 声明表）。
+/// All sources (Claude / Codex special sources + the declaration table).
 pub fn source_spec(id: &str) -> Option<SourceSpec> {
     match id {
         SOURCE_CLAUDE_USER => Some(SourceSpec {
             id: SOURCE_CLAUDE_USER,
             engine: "claude",
             scope: "user",
-            // 启停写进 `~/.claude.json` 的 `projects[<ws>].disabledMcpServers`
-            // （TUI 的「停用（本项目）」用同一把开关，已用 `claude mcp list` 对拍），
-            // 因此需要一个工作区才能确定写入位置。
+            // Toggles are written to `projects[<ws>].disabledMcpServers` in `~/.claude.json`
+            // (the TUI's "Disable (this project)" uses the same switch, cross-checked with `claude mcp list`),
+            // so a workspace is needed to know where to write.
             writable: true,
             readonly_reason: None,
             readonly_reason_code: None,
@@ -462,7 +462,7 @@ pub(super) fn engine_of_source(id: &str) -> Option<&'static str> {
     source_spec(id).map(|spec| spec.engine)
 }
 
-/// 连接检测的目标：重新读文件拿原始条目（未脱敏，仅后端使用）。
+/// Connection check target: re-read the file for the raw entry (not redacted, backend only).
 pub(super) fn probe_target(
     source_id: &str,
     name: &str,
@@ -475,15 +475,15 @@ pub(super) fn probe_target(
     read::probe_target_for_source(source, name, workspace)
 }
 
-/// 某个引擎实际会被读取的来源文件（含尚未创建的首选路径），用于空状态
-/// 解释「本页看的是哪些文件」。
+/// Source files an engine actually reads (including preferred paths not created yet), used by the empty state
+/// to explain "which files this page looks at".
 pub(super) fn engine_source_infos(engine: &str, workspace: Option<&str>) -> Vec<McpSourceInfo> {
     SOURCES
         .iter()
         .filter(|source| source.engine == engine)
         .filter_map(|source| {
             let candidates = candidate_paths(source.id, workspace);
-            // 展示实际生效的候选（第一个存在的），否则第一个预期位置。
+            // Show the candidate actually in effect (the first existing one), otherwise the first expected location.
             let path = first_existing(candidates.clone())
                 .or_else(|| candidates.into_iter().next())?;
             Some(super::crud::source_info(source.id, &path, workspace))
@@ -491,20 +491,20 @@ pub(super) fn engine_source_infos(engine: &str, workspace: Option<&str>) -> Vec<
         .collect()
 }
 
-/// 该引擎是否提供 MCP 配置：native（原生）/ plugin（插件提供）/ none。
+/// Whether the engine provides MCP config: native / plugin (provided by a plugin) / none.
 pub(super) fn engine_support(id: &str) -> &'static str {
     match id {
-        // PI CLI 明确不内置 MCP（上游文档：No MCP），本项目不伪造来源。
+        // PI CLI explicitly has no built-in MCP (upstream docs: No MCP); this project doesn't fake a source.
         "pi" => "none",
         "dsh" => "plugin",
-        // mcode 自己的 MCP 配置在 ~/.minimax/config.yaml 里管理；本项目尚未
-        // 接管其读写，先如实标 none，不要让它以 native 身份顶着空来源列表。
+        // mcode manages its own MCP config in ~/.minimax/config.yaml; this project does not yet
+        // take over reading/writing it, so it is honestly marked none rather than posing as native with an empty source list.
         "minimax" => "none",
         _ => "native",
     }
 }
 
-// ===== 路径解析 =====
+// ===== Path resolution =====
 
 fn kimi_home() -> PathBuf {
     crate::engine::engine_home(Some("KIMI_CODE_HOME"), ".kimi-code")
@@ -534,7 +534,7 @@ fn omp_profile_name() -> Option<String> {
     (!reserved).then(|| name.to_owned())
 }
 
-/// OMP 的 agent 目录（用户级 mcp.json 就在其下）。
+/// OMP's agent directory (the user-level mcp.json lives under it).
 fn omp_agent_dir() -> Option<PathBuf> {
     let profile = omp_profile_name();
     if profile.is_none() {
@@ -579,7 +579,7 @@ fn join_all(home: PathBuf, names: &[&str]) -> Vec<PathBuf> {
     names.iter().map(|name| home.join(name)).collect()
 }
 
-/// 一个来源的候选文件（按优先级；读取时取第一个存在的）。
+/// Candidate files of a source (by priority; reading takes the first existing one).
 pub(super) fn candidate_paths(id: &str, workspace: Option<&str>) -> Vec<PathBuf> {
     let workspace_path = workspace.map(PathBuf::from);
     match id {
@@ -645,7 +645,7 @@ fn first_existing(paths: Vec<PathBuf>) -> Option<PathBuf> {
     paths.into_iter().find(|path| path.is_file())
 }
 
-// ===== 读取 =====
+// ===== Reading =====
 
 pub(super) fn append_entries(section: &mut McpConfigSection, workspace: Option<&str>) {
     for source in SOURCES {
@@ -671,11 +671,11 @@ pub(super) fn append_entries(section: &mut McpConfigSection, workspace: Option<&
     }
 }
 
-/// OMP 判断停用不只看条目的 `enabled`（omp 18.12 `mcp/config.ts` 的 suppress
-/// 规则，对用户级与工作区条目都生效）：用户级 mcp.json 的 `disabledServers`
-/// 名单直接停用；`enabled: false` 的条目在 `enabledServers` 名单里时仍启用。
-/// 名单里出现的名字按这条规则显示真实状态，并改成只读：只改 `enabled` 字段
-/// 改不动名单，开关会看起来没反应。读不到 / 解析失败时不动（错误已由来源本身上报）。
+/// OMP decides disabled state not only from the entry's `enabled` (omp 18.12 `mcp/config.ts` suppress
+/// rules, applying to both user-level and workspace entries): the user-level mcp.json `disabledServers`
+/// list disables directly; an entry with `enabled: false` stays enabled when it is on the `enabledServers` list.
+/// Names on the lists show their real state per this rule and become read-only: changing only the `enabled` field
+/// cannot override the lists, so the switch would seem to do nothing. Unreadable / parse failure: leave as is (the source itself already reports the error).
 pub(super) fn apply_omp_server_lists(entries: &mut [McpConfigEntry], user_path: &Path) {
     let (disabled, enabled) = omp_server_lists(user_path);
     if disabled.is_empty() && enabled.is_empty() {
@@ -694,7 +694,7 @@ pub(super) fn apply_omp_server_lists(entries: &mut [McpConfigEntry], user_path: 
     }
 }
 
-/// OMP 用户级 mcp.json 的 `(disabledServers, enabledServers)`；读不到即两张空表。
+/// OMP user-level mcp.json `(disabledServers, enabledServers)`; unreadable means two empty lists.
 pub(super) fn omp_server_lists(user_path: &Path) -> (Vec<String>, Vec<String>) {
     let root = std::fs::read_to_string(user_path)
         .ok()

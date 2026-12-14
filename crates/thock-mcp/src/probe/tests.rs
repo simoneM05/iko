@@ -1,12 +1,12 @@
-//! 探针单元测试：用假 MCP 服务验证 stdio / HTTP 两条握手指令链、跳过日志行、
-//! 超时与错误路径，以及条目 → 探测目标的字段映射（不在测试里碰真实配置）。
+//! Probe unit tests: use fake MCP servers to verify the stdio / HTTP handshake sequences, skipping log lines,
+//! timeout and error paths, and the entry → probe target field mapping (no real config touched in tests).
 
 use super::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
 
-/// 可执行的假 stdio 服务脚本（unix：/bin/sh 在 CI 与本地都有）。
+/// Executable fake stdio server script (unix: /bin/sh exists in CI and locally).
 #[cfg(unix)]
 fn fake_stdio_script(tag: &str, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -50,7 +50,7 @@ fn target_kind_follows_declared_transport_then_fields() {
         ..ProbeTarget::default()
     };
     assert_eq!(remote.kind(), "http");
-    // opencode 的 local/remote 也是同一条归一化路径。
+    // opencode local/remote go through the same normalization path.
     let local = ProbeTarget {
         transport: Some("local".to_string()),
         command: Some("npx".to_string()),
@@ -66,13 +66,13 @@ fn payload_parses_plain_json_and_sse() {
     assert!(response_payload(json, 2).is_some());
     let sse = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n\n";
     assert!(response_payload(sse, 1).is_some());
-    // 其他 id 的帧不算命中。
+    // Frames with other ids don't count as a match.
     assert!(response_payload(sse, 2).is_none());
     assert!(response_payload("not json", 1).is_none());
 }
 
-/// 界面上的数量必须是服务声明的实际工具数：详情只列前 `MAX_TOOLS` 个名字，
-/// 但计数不能被截断（rea 声明 139 个，早先界面只显示 40）。
+/// The count in the UI must be the number of tools the server actually declares: details list only the first `MAX_TOOLS` names,
+/// but the count must not be truncated (rea declares 139, the UI used to show only 40).
 #[test]
 fn assemble_reports_the_declared_tool_count_not_the_truncated_list() {
     let tools = json!({
@@ -155,9 +155,9 @@ async fn stdio_probe_reports_exit_before_handshake_and_timeout() {
     let _ = std::fs::remove_file(hanging);
 }
 
-/// 单行上限与引擎同源（16 MiB）：合法的大响应不能被丢掉。
-/// 真实回归——rea 的 `tools/list` 是 ≈1.9 MB 的单行 JSON，旧的 1 MiB
-/// 上限会把整行丢进 `dropping`，界面上表现为「连接失败」。
+/// The line limit matches the engine's (16 MiB): a legitimate large response must not be dropped.
+/// Real regression: rea's `tools/list` is a ≈1.9 MB single-line JSON; the old 1 MiB
+/// limit sent the whole line into `dropping`, shown in the UI as "connection failed".
 #[tokio::test]
 async fn line_reader_keeps_a_response_larger_than_one_megabyte() {
     let body = format!(
@@ -175,8 +175,8 @@ async fn line_reader_keeps_a_response_larger_than_one_megabyte() {
     assert_eq!(reader.dropped, 0);
 }
 
-/// 超限行仍要丢弃（内存保护），但不能吃掉紧跟其后的正常响应，
-/// 也不能把原因说成「服务没有返回可识别的响应」。
+/// Oversized lines must still be dropped (memory protection), but must not swallow the normal response right after,
+/// nor report the cause as "the server returned no recognizable response".
 #[tokio::test]
 async fn overlong_lines_are_dropped_without_eating_the_next_line() {
     let wire = format!(
@@ -190,8 +190,8 @@ async fn overlong_lines_are_dropped_without_eating_the_next_line() {
     assert_eq!(reader.dropped, 1);
 }
 
-/// 丢弃发生在握手响应上时，失败原因必须点明超限，而不是让用户
-/// 看到与事实不符的「服务没有返回可识别的响应」。
+/// When the drop happens on the handshake response, the failure reason must name the limit, rather than showing the user
+/// the misleading "the server returned no recognizable response".
 #[tokio::test]
 async fn a_dropped_handshake_response_reports_the_real_cause() {
     let wire = format!("{}\n", "x".repeat(1_200_000));
@@ -202,7 +202,7 @@ async fn a_dropped_handshake_response_reports_the_real_cause() {
     assert_eq!(reader.dropped, 1);
 }
 
-/// 按请求内容回应的假 HTTP MCP 服务（initialize / tools/login 各一份）。
+/// Fake HTTP MCP server that responds by request content (one each for initialize / tools/login).
 fn spawn_fake_http(initialize: String, tools: String, unauthorized: bool) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -293,7 +293,7 @@ async fn http_probe_maps_auth_and_unreachable_to_distinct_states() {
     assert_eq!(result.status, "needs_auth");
     assert!(result.message.unwrap().contains("authentication"));
 
-    // 未监听的端口：连接失败，不是「未配置」。
+    // Port with no listener: connection failure, not "not configured".
     let target = ProbeTarget {
         url: Some("http://127.0.0.1:9/mcp".to_string()),
         ..ProbeTarget::default()
@@ -417,7 +417,7 @@ fn declarative_targets_map_engine_specific_fields() {
     let _ = std::fs::remove_dir_all(&scratch);
     std::fs::create_dir_all(&scratch).unwrap();
 
-    // opencode：`command` 是数组，环境变量叫 environment。
+    // opencode: `command` is an array, env vars are called environment.
     let opencode = scratch.join("opencode.json");
     std::fs::write(
         &opencode,
@@ -437,7 +437,7 @@ fn declarative_targets_map_engine_specific_fields() {
     assert_eq!(target.env, vec![("TOKEN".to_string(), "${THOCK_PROBE_MAP_TOKEN:-x}".to_string())]);
     assert_eq!(target.kind(), "stdio");
 
-    // agy：远程地址在 serverUrl。
+    // agy: the remote address is in serverUrl.
     let agy = scratch.join("mcp_config.json");
     std::fs::write(
         &agy,

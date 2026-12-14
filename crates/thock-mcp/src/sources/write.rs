@@ -1,7 +1,7 @@
-//! 启停写入：只对在本机真实 CLI 上验证过语义的来源开放（grok / opencode / omp）。
+//! Enable/disable writes: only open for sources whose semantics were verified on the real CLI (grok / opencode / omp).
 //!
-//! 三个不变量：写入前比对文件哈希（外部改动即拒绝）、只改目标条目那一个
-//! 字段、原子替换后回读文件作为返回状态。
+//! Three invariants: compare the file hash before writing (reject on external change), change only that one field
+//! of the target entry, and after the atomic replace re-read the file as the returned state.
 
 use super::read::{is_jsonc, read_dsh_profile, read_json_source, read_toml_source, string_array};
 use super::{
@@ -45,7 +45,7 @@ pub fn write_enabled(
         first_existing(candidate_paths(source_id, workspace))
             .ok_or_else(|| McpError::not_found("The config file does not exist; nothing changed"))?
     };
-    // 与清单同一规则（apply_omp_server_lists）：名单里的名字只改 `enabled` 改不动。
+    // Same rule as the inventory (apply_omp_server_lists): for names on the lists, changing `enabled` alone has no effect.
     if source.engine == "omp" {
         if let Some(user_path) = first_existing(candidate_paths("omp_user", workspace)) {
             let (disabled, enabled_list) = omp_server_lists(&user_path);
@@ -97,7 +97,7 @@ pub fn verify_version(raw: &str, expected_version: &str) -> Result<(), McpError>
     Ok(())
 }
 
-/// JSON 来源：只改服务表里那一个条目的启停字段，不动其他键与键序。
+/// JSON source: change only that entry's enable field in the server table, leaving other keys and key order alone.
 pub(super) fn set_json_enabled(
     source: &Source,
     path: &Path,
@@ -177,8 +177,8 @@ fn json_with_enabled(
     Ok(text)
 }
 
-/// Grok 用户级：`[mcp_servers.<name>] enabled` + `disabled_mcp_servers` 列表
-/// （两者都是 CLI 自己写入的形态，缺一不可 —— 只改其一会留下假状态）。
+/// Grok user level: `[mcp_servers.<name>] enabled` + the `disabled_mcp_servers` list
+/// (both are shapes the CLI writes itself and both are required; changing only one leaves a false state).
 fn set_grok_user_enabled(
     path: &Path,
     name: &str,

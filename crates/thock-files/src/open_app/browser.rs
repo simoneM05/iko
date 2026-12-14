@@ -1,4 +1,4 @@
-//! "在浏览器中打开" for local HTML files (file tree and changes panel menus).
+//! "Open in browser" for local HTML files (file tree and changes panel menus).
 //!
 //! The file goes to the user's default *web browser*, not to the default app
 //! for `.html`: on developer machines that type is often claimed by an editor
