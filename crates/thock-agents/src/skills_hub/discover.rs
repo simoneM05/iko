@@ -1,23 +1,23 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 目标引擎首期仅 Claude Code / Codex；引擎目录解析走 `engine::engine_home`
-//!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
-//!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
-//!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Target engines in the first phase are only Claude Code / Codex; engine directories resolve via `engine::engine_home`
+//!    and `engine::codex_home`, honouring `CLAUDE_CONFIG_DIR` / `CODEX_HOME` and the settings page's
+//!    Codex directory override. Targets that only appear in CLI directories and are not managed by this app are read-only sources
+//!    (Codex `.system`, plugin caches, bundled built-in skills).
+//! 3. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::Value;
 
-// ===== 仓库树里定位 skill 目录（安装与更新共用） =====
+// ===== Locate skill directories in the repo tree (shared by install and update) =====
 
-/// upstream 的 `/(^|\/)SKILL\.md$/i` 判定（大小写不敏感）。
+/// upstream's `/(^|\/)SKILL\.md$/i` check (case-insensitive).
 pub(super) fn is_skill_md_path(path: &str) -> bool {
     let bytes = path.as_bytes();
     if bytes.len() == "skill.md".len() {
@@ -27,7 +27,7 @@ pub(super) fn is_skill_md_path(path: &str) -> bool {
         && bytes[bytes.len() - "/skill.md".len()..].eq_ignore_ascii_case(b"/skill.md")
 }
 
-/// 对应 upstream 的 `docPath.replace(/(^|\/)(?:SKILL|skill)\.md$/i, "")`。
+/// Equivalent to upstream's `docPath.replace(/(^|\/)(?:SKILL|skill)\.md$/i, "")`.
 pub(super) fn strip_skill_md_suffix(doc_path: &str) -> &str {
     let bytes = doc_path.as_bytes();
     if bytes.len() == "skill.md".len() && bytes.eq_ignore_ascii_case(b"skill.md") {
@@ -41,16 +41,16 @@ pub(super) fn strip_skill_md_suffix(doc_path: &str) -> &str {
     doc_path
 }
 
-// ===== skills.sh 详情：仓库里找 SKILL.md 并读回正文 =====
+// ===== skills.sh details: find SKILL.md in the repo and read back its body =====
 
-/// skills.sh 的 skill id 归一化：小写、`:` → `-`（网站上的
-/// `react:components` 在仓库里是 `react-components`）。
+/// Normalize a skills.sh skill id: lowercase, `:` -> `-` (the site's
+/// `react:components` is `react-components` in the repo).
 pub(super) fn normalize_skill_id(value: &str) -> String {
     value.trim().to_lowercase().replace(':', "-")
 }
 
-/// 目录名与 skill id 的对齐分：3 = 完全相同；2 = 一方是另一方去掉仓库前缀后的
-/// 名字（`vercel-react-best-practices` ↔ `react-best-practices`）；0 = 不对齐。
+/// Match score between a directory name and a skill id: 3 = identical; 2 = one is the other with the repo prefix
+/// stripped (`vercel-react-best-practices` <-> `react-best-practices`); 0 = no match.
 fn skill_dir_score(folder: &str, wanted: &str) -> u8 {
     let folder = normalize_skill_id(folder);
     if folder.is_empty() {
@@ -65,13 +65,13 @@ fn skill_dir_score(folder: &str, wanted: &str) -> u8 {
     0
 }
 
-/// 在仓库 tree 里按目录名给 skills.sh 的 skill id 找 `SKILL.md` 所在目录
-/// （返回不带 `/SKILL.md` 的目录路径；根目录 SKILL.md 返回空串——skills.sh
-/// 只在 id 等于仓库名时才会指到它）。
+/// Find, by directory name in the repo tree, the directory holding `SKILL.md` for a skills.sh skill id
+/// (returns the directory path without `/SKILL.md`; a root SKILL.md returns an empty string, since skills.sh
+/// only points at it when the id equals the repo name).
 ///
-/// 对齐规则只认「同名 / 去掉仓库前缀 / `:` 换 `-`」三种，命中多个取最浅的，
-/// 认不出来返回 None：宁可报 not_found 让人去 GitHub 看，也不拿另一个技能的
-/// 正文冒充。
+/// The matching rules accept only three cases: "same name / repo prefix stripped / `:` replaced by `-`"; with several hits the shallowest wins;
+/// if nothing matches, return None: better to report not_found and send people to GitHub than to pass off another skill's
+/// body as this one.
 pub(super) fn resolve_skill_dir_in_tree(tree: &[Value], skill_id: &str) -> Option<String> {
     let wanted = normalize_skill_id(skill_id);
     if wanted.is_empty() {
@@ -111,7 +111,7 @@ pub(super) fn resolve_skill_dir_in_tree(tree: &[Value], skill_id: &str) -> Optio
     best.map(|(_, _, dir)| dir)
 }
 
-/// 同一目录下的所有 blob（安装按目录下载文件时用同一份判定）。
+/// All blobs in the same directory (install uses the same check when downloading a directory's files).
 pub(super) fn skill_dir_files<'a>(tree: &'a [Value], dir: &str) -> Vec<&'a Value> {
     let prefix = format!("{dir}/");
     tree.iter()
@@ -126,7 +126,7 @@ pub(super) fn skill_dir_files<'a>(tree: &'a [Value], dir: &str) -> Vec<&'a Value
         .collect()
 }
 
-/// 目录里有没有 `SKILL.md`（大写优先，其次 `skill.md`）。
+/// Whether the directory has a `SKILL.md` (uppercase first, then `skill.md`).
 pub(super) fn dir_has_skill_md(tree: &[Value], dir: &str) -> bool {
     skill_dir_files(tree, dir).iter().any(|entry| {
         entry
@@ -137,8 +137,8 @@ pub(super) fn dir_has_skill_md(tree: &[Value], dir: &str) -> bool {
     })
 }
 
-/// 给定目录没有 SKILL.md 时，按 skills.sh 的 id 规则在 tree 里再解析一次
-/// （`vercel-react-best-practices` → `skills/react-best-practices`）。
+/// When the given directory has no SKILL.md, resolve again in the tree using the skills.sh id rules
+/// (`vercel-react-best-practices` → `skills/react-best-practices`).
 pub(super) fn resolve_existing_skill_dir(tree: &[Value], requested: &str) -> Option<String> {
     if dir_has_skill_md(tree, requested) {
         return Some(requested.to_string());

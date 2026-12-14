@@ -1,18 +1,18 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 对外只暴露两个 Tauri command，语义与参考实现的 HTTP 端点对齐，但前端以
-//! 判别联合消费（见 `src/lib/ipc.ts`）：
-//! - [`skills_hub_query`]：installed / updates / skill_content
-//! - [`skills_hub_mutate`]：install / uninstall / restore / set_targets /
+//! Exposes only two Tauri commands; their semantics match the reference implementation's HTTP endpoints, but the frontend
+//! consumes them as discriminated unions (see `src/lib/ipc.ts`):
+//! - [`skills_hub_query`]: installed / updates / skill_content
+//! - [`skills_hub_mutate`]: install / uninstall / restore / set_targets /
 //!   import_local / delete_local
 //!
-//! 变更接口的返回里，多目标同步逐目标给出 `targetResults`；`ok` 只描述主操作
-//! （注册表变更）是否成功，部分目标的失败不会伪装成整体成功。
-//! 错误统一序列化为 `{ code, message }`，code 区分 rate_limited /
+//! In mutation responses, multi-target sync reports `targetResults` per target; `ok` only describes whether the main operation
+//! (the registry change) succeeded, and partial target failures never masquerade as overall success.
+//! Errors are uniformly serialized as `{ code, message }`, with code distinguishing rate_limited /
 //! invalid_input / not_found / conflict / readonly / permission / network /
-//! http / internal，前端据此给出对应恢复路径。
+//! http / internal, so the frontend can offer the matching recovery path.
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -39,10 +39,10 @@ use scan::*;
 use target_sync::*;
 use updates_popular::*;
 
-/// 供 `creator_skill` 复用同一张引擎目标表（内置 skill 落到每个已安装的 CLI）。
+/// Lets `creator_skill` reuse the same engine target table (built-in skills land in every installed CLI).
 pub use core::installed_engine_skill_roots;
 
-/// 归一化的错误：Tauri 把 `Err` 的序列化值交给前端（不是字符串）。
+/// Normalized error: Tauri hands the serialized value of `Err` to the frontend (not a string).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HubError {
@@ -66,12 +66,12 @@ impl From<SkillError> for HubError {
     }
 }
 
-/// query 的 `force` 仅字符串 "1" 生效（对齐 upstream `get("force") === "1"`）。
+/// The query's `force` only takes effect for the string "1" (matching upstream `get("force") === "1"`).
 fn param_force(params: &Value) -> bool {
     params.get("force").and_then(Value::as_str) == Some("1")
 }
 
-/// payload 里的字符串数组参数；key 缺失/非数组 → None（调用方决定默认值）。
+/// String-array parameter from the payload; missing key / not an array -> None (the caller picks the default).
 fn string_array_param(payload: &Value, key: &str) -> Option<Vec<String>> {
     payload.get(key).and_then(Value::as_array).map(|arr| {
         arr.iter()
@@ -81,7 +81,7 @@ fn string_array_param(payload: &Value, key: &str) -> Option<Vec<String>> {
     })
 }
 
-/// Skills Hub 查询端点。
+/// Skills Hub query endpoint.
 #[tauri::command]
 pub async fn skills_hub_query(mode: String, params: Value) -> Result<Value, HubError> {
     let mode = if mode.is_empty() {
@@ -120,7 +120,7 @@ pub async fn skills_hub_query(mode: String, params: Value) -> Result<Value, HubE
     }
 }
 
-/// Skills Hub 变更端点。
+/// Skills Hub mutation endpoint.
 #[tauri::command]
 pub async fn skills_hub_mutate(action: String, payload: Value) -> Result<Value, HubError> {
     match action.as_str() {

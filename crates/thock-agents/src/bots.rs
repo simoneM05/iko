@@ -1,16 +1,16 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Bots (智能体 v2): a long-lived assistant = identity + SOUL + AGENTS +
+/// Bots (agents v2): a long-lived assistant = identity + SOUL + AGENTS +
 /// capabilities + runtime + memory config. Storage is one directory per bot
 /// under `~/.thock/bots/<id>/`:
 ///
 ///   bot.json    everything except the two prose fields
-///   SOUL.md     人格 (migrated from the v1 agent prompt)
-///   AGENTS.md   工作规则
+///   SOUL.md     persona (migrated from the v1 agent prompt)
+///   AGENTS.md   working rules
 ///
 /// Files, not one blob, so a user can read and edit a bot with an editor of
-/// their choice — the product promise is "Bot 只是一组配置，没有魔法".
+/// their choice — the product promise is "a Bot is just a set of config, no magic".
 ///
 /// Migration is idempotent: `migrate_agents_once` turns every entry of the
 /// v1 store (`agents.json`) into a bot directory, keeps a `.bak` of the
@@ -690,17 +690,20 @@ fn bot_update_blocking(id: String, patch: BotPatch) -> Result<Option<Bot>, Strin
     Ok(Some(bot))
 }
 
-/// 一个 Bot 的 MEMORY 字数上限（memory.rs 的写入闸与注入用量共用）。Bot 已删
-/// 或配置损坏时返回 None，调用方退回默认值——在跑的会话不该因为用户删了
-/// Bot 而让记忆工具突然失效。
+/// A Bot's MEMORY character limit (shared by memory.rs's write gate and the
+/// injection budget). Returns None when the Bot was deleted or its config is
+/// broken, and the caller falls back to the default: a running session should
+/// not have its memory tools suddenly break because the user deleted the Bot.
 pub fn memory_char_limit(id: &str) -> Option<usize> {
     let bot = load_bot(&bot_dir(&bots_dir(), id)).ok().flatten()?;
     Some(bot.memory.memory_char_limit as usize).filter(|limit| *limit > 0)
 }
 
-/// 这个 Bot 是否要求记忆写入先审批（memory/pending.rs 的写入闸）。Bot 已删
-/// 或配置读不到时按默认（不审批）处理：会话还在跑，工具不该因为主人删了 Bot
-/// 变得不可用；面板手动写入本来就不走审批。
+/// Whether this Bot requires memory writes to be approved first (the write gate
+/// in memory/pending.rs). When the Bot was deleted or its config cannot be
+/// read, the default (no approval) applies: the session is still running and
+/// its tools should not become unusable because the owner deleted the Bot;
+/// manual writes from the panel never go through approval anyway.
 pub fn memory_write_approval(id: &str) -> bool {
     load_bot(&bot_dir(&bots_dir(), id))
         .ok()
@@ -708,9 +711,10 @@ pub fn memory_write_approval(id: &str) -> bool {
         .is_some_and(|bot| bot.memory.write_approval)
 }
 
-/// 这个 Bot 是否参与后台复盘（记忆开着、复盘也开着）。前端按它决定要不要
-/// 发起 `memory_review`，命令层再查一次（界面可能拿着过期配置）。Bot 已删时
-/// false。
+/// Whether this Bot takes part in the background review (memory on and review
+/// on). The frontend uses it to decide whether to start `memory_review`, and
+/// the command layer checks again (the UI may hold a stale config). False when
+/// the Bot was deleted.
 pub fn memory_review_enabled(id: &str) -> bool {
     load_bot(&bot_dir(&bots_dir(), id))
         .ok()
@@ -891,7 +895,7 @@ fn migrate_agents_from(db: &crate::db::Db, source: &Path, root: &Path) -> Result
                         title: None,
                         description: None,
                         avatar,
-                        // v1's single prompt is the bot's 人格 (default
+                        // v1's single prompt is the bot's persona (default
                         // decision in the plan: prompt → SOUL).
                         soul: agent.prompt.unwrap_or_default().trim().to_string(),
                         instructions: String::new(),

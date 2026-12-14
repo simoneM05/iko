@@ -1,17 +1,17 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 目标引擎首期仅 Claude Code / Codex；引擎目录解析走 `engine::engine_home`
-//!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
-//!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
-//!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Target engines in the first phase are only Claude Code / Codex; engine directories resolve via `engine::engine_home`
+//!    and `engine::codex_home`, honouring `CLAUDE_CONFIG_DIR` / `CODEX_HOME` and the settings page's
+//!    Codex directory override. Targets that only appear in CLI directories and are not managed by this app are read-only sources
+//!    (Codex `.system`, plugin caches, bundled built-in skills).
+//! 3. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -21,7 +21,7 @@ use super::fsutil::*;
 use super::http::*;
 use super::registry::*;
 use super::scan::*;
-/// 缓存命中判定：`fingerprint` 相等 + `<key>` 时间戳在 TTL 内 + 指定字段类型校验。
+/// Cache hit check: `fingerprint` equal + `<key>` timestamp within the TTL + type check on the given fields.
 pub(super) fn cache_hit(
     cached: &Value,
     fingerprint: &str,
@@ -45,8 +45,8 @@ pub(super) fn cache_hit(
     }
 }
 
-/// upstream checkUpdates：候选 = `!trashedAt && repoOwner && repoName && sourceSignature`；
-/// 按 `"owner/name@branch".toLowerCase()` 分组并发 2 拉 tree；sig 为 null 不写 key。
+/// upstream checkUpdates: candidates = `!trashedAt && repoOwner && repoName && sourceSignature`;
+/// group by `"owner/name@branch".toLowerCase()` and fetch trees with concurrency 2; a null sig writes no key.
 pub(super) async fn check_updates(force: bool) -> SkillResult<Value> {
     let registry = read_registry();
     let managed: Vec<Value> = registry
@@ -90,7 +90,7 @@ pub(super) async fn check_updates(force: bool) -> SkillResult<Value> {
         }
     }
 
-    // 按 repo 分组（保持插入序）。
+    // Group by repo (keeping insertion order).
     let mut groups: Vec<(String, String, String, Vec<Value>)> = Vec::new();
     let mut group_index: HashMap<String, usize> = HashMap::new();
     for skill in &managed {
@@ -130,7 +130,7 @@ pub(super) async fn check_updates(force: bool) -> SkillResult<Value> {
                         if error.is_rate_limited() {
                             return Err(error);
                         }
-                        // 非 RateLimit 失败静默跳过（该 repo 的 skills 不写 key）。
+                        // Non-RateLimit failures are skipped silently (no key is written for that repo's skills).
                         return Ok(Vec::new());
                     }
                 };

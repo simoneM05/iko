@@ -1,9 +1,9 @@
-//! Skills hub 回归测试。
+//! Skills hub regression tests.
 //!
-//! 目录与环境注入策略：SSOT 经 `THOCK_SKILLS_HUB_HOME` 指向临时目录；
-//! 引擎 home 经 HOME 注入（`engine::fallback_home` 在测试下读 HOME），并持有
-//! `paths::HOME_ENV_LOCK`（全 crate 共享的 HOME 串行锁）。全部写入发生在
-//! 临时目录，绝不触碰真实 HOME。
+//! Directory and environment injection strategy: the SSOT points to a temp directory via `THOCK_SKILLS_HUB_HOME`;
+//! engine homes are injected via HOME (`engine::fallback_home` reads HOME under test), holding
+//! `paths::HOME_ENV_LOCK` (the crate-wide HOME serialization lock). All writes happen in
+//! temp directories and never touch the real HOME.
 
 use super::*;
 use serde_json::{json, Value};
@@ -12,8 +12,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// env 修改是进程级共享状态，所有改 env 的测试必须串行；复用 paths 的
-/// 全 crate HOME 锁，避免与其它模块的 HOME 测试互相踩。
+/// Env changes are process-wide shared state, so every test that changes env must run serially; reuse paths'
+/// crate-wide HOME lock to avoid stepping on other modules' HOME tests.
 struct EnvGuard {
     saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
     _lock: parking_lot::MutexGuard<'static, ()>,
@@ -25,9 +25,9 @@ impl EnvGuard {
     fn new(vars: &[(&'static str, &Path)]) -> Self {
         let lock = crate::paths::HOME_ENV_LOCK.lock();
         let mut saved = Vec::new();
-        // SSOT 根默认指到本应用的 app_home（~/.thock）；测试里显式
-        // 覆盖，未覆盖的测试（如只改 HOME 的引擎目录测试）也不会碰到
-        // 真实用户数据。
+        // The SSOT root defaults to this app's app_home (~/.thock); tests override it
+        // explicitly, so tests that do not (e.g. engine directory tests that only change HOME) never touch
+        // real user data.
         for (key, value) in vars {
             saved.push((*key, std::env::var_os(key)));
             std::env::set_var(key, value);
@@ -47,7 +47,7 @@ impl Drop for EnvGuard {
     }
 }
 
-/// 临时目录，Drop 时清理。
+/// Temp directory, cleaned up on Drop.
 struct TestDir(PathBuf);
 
 impl TestDir {
@@ -73,7 +73,7 @@ impl Drop for TestDir {
     }
 }
 
-/// 同时隔离 SSOT 和 HOME 的测试环境。
+/// Test environment isolating both the SSOT and HOME.
 struct Sandbox {
     home: TestDir,
     _store: TestDir,
@@ -87,8 +87,8 @@ impl Sandbox {
         let env = EnvGuard::new(&[
             ("HOME", home.path()),
             ("THOCK_SKILLS_HUB_HOME", store.path()),
-            // 引擎 home / skills 根的 env 全部清空：开发机上真实设置的
-            // CLAUDE_CONFIG_DIR、GROK_HOME 等不能把测试写入引到 sandbox 之外。
+            // Clear all engine home / skills root env vars: CLAUDE_CONFIG_DIR, GROK_HOME etc. really set on a dev
+            // machine must not lead test writes outside the sandbox.
             ("CLAUDE_CONFIG_DIR", &PathBuf::new()),
             ("CODEX_HOME", &PathBuf::new()),
             ("KIMI_CODE_HOME", &PathBuf::new()),
@@ -109,7 +109,7 @@ impl Sandbox {
     }
 }
 
-/// 在 sandbox 的某个引擎 skills 根下写一个 skill。
+/// Write a skill under one engine's skills root in the sandbox.
 fn write_skill(root: &Path, directory: &str, name: &str) -> PathBuf {
     let dir = root.join(directory);
     fs::create_dir_all(&dir).unwrap();
@@ -249,9 +249,9 @@ fn hash_directory_stable_and_sensitive() {
     }
 }
 
-/// 移除同步到引擎的副本时，目录符号链接必须连链接本身一起删掉。
-/// Windows 的 `remove_file` 对目录 symlink 报 Access denied，只会留下
-/// “copy still present” 并让下一次 copy 顺着链接写进 SSOT。
+/// When removing a copy synced to an engine, a directory symlink must be deleted together with the link itself.
+/// On Windows `remove_file` reports Access denied for a directory symlink, which would only leave
+/// "copy still present" and make the next copy write through the link into the SSOT.
 #[test]
 fn remove_path_deletes_directory_and_dangling_symlinks() {
     let temp = TestDir::new("remove-link");
@@ -433,7 +433,7 @@ fn purge_expired_trash_ttl() {
     assert!(!old_trash.exists());
 }
 
-// ===== 只读来源与删除保护（本仓库新增语义） =====
+// ===== Read-only sources and delete protection (semantics added in this repo) =====
 
 #[test]
 fn bundled_creator_skill_is_readonly_everywhere() {
@@ -455,7 +455,7 @@ fn bundled_creator_skill_is_readonly_everywhere() {
         readonly_kind_for_dir(crate::creator_skill::SKILL_ID),
         Some(ReadonlyKind::Builtin)
     );
-    // 删除被拒绝，磁盘文件原样保留。
+    // Deletion is refused, and the files on disk stay as they were.
     let error = delete_local_skill(crate::creator_skill::SKILL_ID, &[]).expect_err("must refuse");
     assert!(
         matches!(error, SkillError::Coded("readonly", _)),
@@ -463,7 +463,7 @@ fn bundled_creator_skill_is_readonly_everywhere() {
     );
     assert!(claude_skills.join(crate::creator_skill::SKILL_ID).is_dir());
     assert!(codex_skills.join(crate::creator_skill::SKILL_ID).is_dir());
-    // 导入同样拒绝（复制到 SSOT 会按同名覆盖引擎目录的原物）。
+    // Import is refused too (copying into the SSOT would overwrite the original with the same name in the engine directory).
     let error = import_local_skill(crate::creator_skill::SKILL_ID, &[]).expect_err("must refuse");
     assert!(
         matches!(error, SkillError::Coded("readonly", _)),
@@ -546,7 +546,7 @@ fn local_skills_are_deletable_and_managed_ones_need_uninstall() {
         "claude copy untouched"
     );
 
-    // 受管条目走卸载，不走 delete_local。
+    // Managed entries go through uninstall, not delete_local.
     let store_managed = managed_skill_path("plain").unwrap();
     fs::create_dir_all(&store_managed).unwrap();
     fs::write(store_managed.join("SKILL.md"), "---\nname: plain\n---\n").unwrap();
@@ -586,7 +586,7 @@ fn unknown_targets_are_rejected_not_silently_filtered() {
         matches!(error, SkillError::Coded("invalid_input", _)),
         "got {error:?}"
     );
-    // 全量目标的每个 id 都是合法输入（逐个写盘不是重点，这里验证门禁）。
+    // Every id of the full target set is valid input (writing each to disk is not the point; this checks the gate).
     for target in TARGETS.iter().filter(|t| t.visible) {
         validate_targets(&[target.id.to_string()]).expect(target.id);
     }
@@ -620,13 +620,13 @@ fn target_list_covers_every_cli_and_reports_availability() {
             "hermes",
         ]
     );
-    // 隐藏的 agents 目标不进 UI 列表。
+    // The hidden agents target is not in the UI list.
     assert!(!ids.contains(&"agents"));
-    // 空 sandbox：一个引擎都没装。
+    // Empty sandbox: no engine installed.
     assert!(list
         .iter()
         .all(|t| t.get("available") == Some(&json!(false))));
-    // 建好 home 的目标才可用；Antigravity 的任一 home 都算已装。
+    // Only targets whose home exists are available; any Antigravity home counts as installed.
     for dir in [".claude", ".grok", ".gemini/antigravity", ".qoder-cn"] {
         fs::create_dir_all(home.join(dir)).unwrap();
     }
@@ -646,13 +646,13 @@ fn target_list_covers_every_cli_and_reports_availability() {
     assert!(!available("hermes"), "no hermes home");
 }
 
-/// 每装一个引擎就把受管副本写进它自己的 skills 根，移除时也逐目标清干净：
-/// “支持全部 CLI”不是列表多几行，而是同步/移除真的落到各自目录。
+/// Every installed engine gets the managed copy written into its own skills root, and removal cleans each target too:
+/// "supporting every CLI" is not a few more rows in a list, but sync/remove actually landing in each directory.
 #[test]
 fn sync_and_remove_reach_every_engine_root() {
     let sandbox = Sandbox::new("all-engines");
     let home = sandbox.home.path();
-    // 全部 visible 目标的 home 都存在 → 每个都是可用目标。
+    // Every visible target's home exists -> each is an available target.
     for target in TARGETS.iter().filter(|t| t.visible) {
         for home_dir in target_home_dirs(target) {
             fs::create_dir_all(&home_dir).unwrap();
@@ -678,7 +678,7 @@ fn sync_and_remove_reach_every_engine_root() {
             assert!(dir.starts_with(home), "{} escaped the sandbox", dir.display());
         }
     }
-    // 隐藏的 agents 目标同样参与（`visible=false` 只影响列表）。
+    // The hidden agents target takes part too (`visible=false` only affects the list).
     let (agents_ok, _) = sync_targets_with_results("demo", &["agents".to_string()]);
     assert!(agents_ok);
     assert_eq!(classify_target_skill("demo", "agents"), "synced");
@@ -691,7 +691,7 @@ fn sync_and_remove_reach_every_engine_root() {
     }
 }
 
-/// 内置 skill 落到每个已安装引擎的 skills 根（不是只给 Claude / Codex）。
+/// The built-in skill lands in every installed engine's skills root (not just Claude / Codex).
 #[test]
 fn creator_skill_roots_cover_every_installed_cli() {
     let sandbox = Sandbox::new("builtin-roots");
@@ -722,7 +722,7 @@ fn creator_skill_roots_cover_every_installed_cli() {
             "{expected} missing from {roots:?}"
         );
     }
-    // 没装的引擎不写入（`.codex` 不存在）。
+    // Engines that are not installed are not written to (`.codex` does not exist).
     assert!(!roots.contains(&home.join(".codex/skills")), "{roots:?}");
 }
 
@@ -730,7 +730,7 @@ fn creator_skill_roots_cover_every_installed_cli() {
 fn sync_target_results_report_partial_failure() {
     let store = TestDir::new("syr");
     let _env = EnvGuard::new(&[("THOCK_SKILLS_HUB_HOME", store.path())]);
-    // 源不存在：两个目标都失败，但结果逐目标给出。
+    // Source missing: both targets fail, but results are reported per target.
     let (all_ok, results) =
         sync_targets_with_results("missing-skill", &["claude".into(), "codex".into()]);
     assert!(!all_ok);
@@ -741,8 +741,8 @@ fn sync_target_results_report_partial_failure() {
         .all(|r| r.get("error").and_then(Value::as_str).is_some()));
 }
 
-/// 移除时用户自己的来源副本被保留：结果必须标 `kept`，否则 UI 只能报“已移除”，
-/// 刷新后图标还在，自相矛盾。
+/// On removal the user's own source copy is kept: the result must be marked `kept`, otherwise the UI can only say "removed"
+/// and the icon is still there after a refresh, contradicting itself.
 #[test]
 fn remove_reports_a_kept_user_copy_instead_of_claiming_removal() {
     let sandbox = Sandbox::new("kept");
@@ -754,7 +754,7 @@ fn remove_reports_a_kept_user_copy_instead_of_claiming_removal() {
     let id = js_string(skill.get("skill").and_then(|s| s.get("id")));
     assert_eq!(classify_target_skill("demo", "codex"), "synced");
 
-    // 全部目标都关掉：codex 副本被删，claude 是用户自己的目录，保留。
+    // All targets turned off: the codex copy is deleted, claude is the user's own directory and is kept.
     let removed = set_skill_targets(&id, &[]).expect("remove all");
     let results = removed
         .get("targetResults")
@@ -786,7 +786,7 @@ fn read_skill_content_reads_engine_copy_and_rejects_traversal() {
     let payload = read_skill_content("plain").expect("content");
     assert!(js_string(payload.get("markdown")).contains("name: plain"));
     assert_eq!(payload.get("truncated"), Some(&json!(false)));
-    // 绝对路径 / 穿越一律拒绝。
+    // Absolute paths / traversal are always rejected.
     let error = read_skill_content("../plain").expect_err("traversal");
     assert!(
         matches!(error, SkillError::Coded("invalid_input", _)),
@@ -804,15 +804,15 @@ fn read_skill_content_reads_engine_copy_and_rejects_traversal() {
     );
 }
 
-/// 阶段 2 验收等价用例（全部临时目录）：导入 → 同步两个引擎 → 移除一个副本
-/// → 卸载 → 恢复；用户自己的本地来源目录全程不受损。
+/// Equivalent of the phase 2 acceptance case (all in temp directories): import -> sync two engines -> remove one copy
+/// -> uninstall -> restore; the user's own local source directory stays intact throughout.
 #[test]
 fn local_lifecycle_import_sync_remove_uninstall_restore() {
     let sandbox = Sandbox::new("lifecycle");
     let claude_skills = sandbox.home.path().join(".claude").join("skills");
     write_skill(&claude_skills, "demo", "demo");
 
-    // 导入并同步到两个引擎；claude 侧保留用户自己的目录（不进受管副本）。
+    // Import and sync to two engines; the claude side keeps the user's own directory (not a managed copy).
     let imported =
         import_local_skill("demo", &["claude".to_string(), "codex".to_string()]).expect("import");
     let id = js_string(imported.get("skill").and_then(|skill| skill.get("id")));
@@ -822,7 +822,7 @@ fn local_lifecycle_import_sync_remove_uninstall_restore() {
     assert!(managed_skill_path("demo").unwrap().is_dir());
     assert!(!is_symlink(&claude_skills.join("demo")));
 
-    // 移除 codex 副本：codex 摘掉，claude 的用户目录不受影响。
+    // Remove the codex copy: codex is detached, the claude user directory is unaffected.
     let updated = set_skill_targets(&id, &["claude".to_string()]).expect("set targets");
     let results = updated.get("targetResults").unwrap().as_array().unwrap();
     assert!(
@@ -834,13 +834,13 @@ fn local_lifecycle_import_sync_remove_uninstall_restore() {
     assert_eq!(classify_target_skill("demo", "codex"), "off");
     assert_eq!(classify_target_skill("demo", "claude"), "synced");
 
-    // 卸载：应用创建的副本（codex）被移除，托管原件进回收站；用户本地副本保留。
+    // Uninstall: the copy created by the app (codex) is removed, the managed original goes to the trash; the user's local copy is kept.
     let uninstalled = uninstall_skill(&id).expect("uninstall");
     assert_eq!(uninstalled.get("trashed"), Some(&json!(true)));
     assert_eq!(classify_target_skill("demo", "codex"), "off");
     assert!(!managed_skill_path("demo").unwrap().exists());
     assert!(claude_skills.join("demo").join("SKILL.md").is_file());
-    // 卸载结果逐目标上报：受保护的用户副本不算失败。
+    // Uninstall results are reported per target: the protected user copy does not count as a failure.
     let removal_results = uninstalled
         .get("targetResults")
         .unwrap()
@@ -853,7 +853,7 @@ fn local_lifecycle_import_sync_remove_uninstall_restore() {
         "got {removal_results:?}"
     );
 
-    // 恢复：按卸载前记录的目标（claude）重建；它指向用户自己的目录，保持原样。
+    // Restore: rebuild per the targets recorded before uninstall (claude); it points to the user's own directory and stays as is.
     let restored = restore_skill(&id).expect("restore");
     assert_eq!(
         js_string(restored.get("skill").and_then(|skill| skill.get("managed"))),
@@ -882,26 +882,26 @@ fn resolve_skill_dir_in_tree_matches_skills_sh_ids() {
         dir_for("web-design-guidelines"),
         "skills/web-design-guidelines"
     );
-    // 同名目录多处时取最浅的那个。
+    // When a directory name appears in several places, take the shallowest.
     assert_eq!(
         dir_for("react-best-practices"),
         "skills/react-best-practices"
     );
-    // skills.sh 的 id 带仓库前缀（vercel-labs/agent-skills 的实际情况）。
+    // skills.sh ids carry the repo prefix (as is actually the case for vercel-labs/agent-skills).
     assert_eq!(
         dir_for("vercel-react-best-practices"),
         "skills/react-best-practices"
     );
-    // `react:components` 在仓库里是 `react-components`。
+    // `react:components` is `react-components` in the repo.
     assert_eq!(
         dir_for("react:components"),
         "plugins/stitch-build/skills/react-components"
     );
     assert_eq!(dir_for("no-such-skill"), "");
-    // 根目录 SKILL.md 不是目录对齐的责任。
+    // A root SKILL.md is not the responsibility of directory matching.
     assert_eq!(dir_for("skills"), "");
 
-    // 安装路径：给定目录可用时原样返回，不可用时回落到对齐结果。
+    // Install path: return the given directory as is when usable, otherwise fall back to the matched result.
     assert_eq!(
         resolve_existing_skill_dir(&tree, "skills/react-best-practices").unwrap_or_default(),
         "skills/react-best-practices"
@@ -912,7 +912,7 @@ fn resolve_skill_dir_in_tree_matches_skills_sh_ids() {
     );
     assert_eq!(resolve_existing_skill_dir(&tree, "nope"), None);
     assert!(dir_has_skill_md(&tree, "skills/web-design-guidelines"));
-    // 目录集合按前缀取（上游同款）：目录下没有 SKILL.md 就不算可安装目录。
+    // The directory set is taken by prefix (same as upstream): a directory without SKILL.md is not an installable directory.
     assert!(!dir_has_skill_md(
         &tree,
         "skills/react-best-practices/references"

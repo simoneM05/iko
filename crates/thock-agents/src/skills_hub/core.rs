@@ -1,23 +1,23 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 同步目标覆盖本应用接入的全部 CLI（Claude / Codex / Kimi / Grok / PI /
-//!    OMP / dsh / Antigravity / Gemini / OpenCode / Qoder / Qoder CN / Hermes）
-//!    加跨 agent 的 `~/.agents`；每个 CLI 的 home 走它自己的 env 与设置页
-//!    覆盖（见 `engine::engine_home` / `engine::codex_home`）。home 不存在的
-//!    目标标 `available: false`，UI 隐去。只出现在 CLI 目录、不属于本应用
-//!    托管的目标是只读来源（Codex `.system` 与插件缓存、dsh `.system`、
-//!    随包分发的内置 skill）。
-//! 3. skill_usage 的统计范围固定为 Claude Code 会话转录
-//!    （`<claude home>/projects/**/*.jsonl`），响应带 scope 字段说明；其他
-//!    引擎没有可可靠读取的 Skill 调用记录，不可用时显示"暂无可用数据"。
-//! 4. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Sync targets cover every CLI this app integrates (Claude / Codex / Kimi / Grok / PI /
+//!    OMP / dsh / Antigravity / Gemini / OpenCode / Qoder / Qoder CN / Hermes)
+//!    plus the cross-agent `~/.agents`; each CLI's home follows its own env and the settings page
+//!    override (see `engine::engine_home` / `engine::codex_home`). Targets whose home does not exist
+//!    are marked `available: false` and hidden by the UI. Targets that only appear in CLI directories and are not
+//!    managed by this app are read-only sources (Codex `.system` and plugin caches, dsh `.system`,
+//!    bundled built-in skills).
+//! 3. skill_usage statistics are scoped to Claude Code session transcripts
+//!    (`<claude home>/projects/**/*.jsonl`), and the response carries a scope field explaining it; other
+//!    engines have no reliably readable Skill invocation records, so when unavailable it shows "no data available yet".
+//! 4. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -26,22 +26,22 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::fsutil::*;
-// ===== 常量（与上游 skills-manager.js / skill-usage.js 对齐） =====
+// ===== Constants (aligned with upstream skills-manager.js / skill-usage.js) =====
 
 pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(20); // upstream FETCH_TIMEOUT_MS
-pub(super) const UPDATE_CACHE_TTL_MS: i64 = 60 * 60 * 1000; // 1 小时
+pub(super) const UPDATE_CACHE_TTL_MS: i64 = 60 * 60 * 1000; // 1 hour
 pub(super) const UPDATE_CHECK_CONCURRENCY: usize = 2; // upstream UPDATE_CHECK_CONCURRENCY
-pub(super) const TRASH_TTL_MS: i64 = 5 * 60 * 1000; // 5 分钟
+pub(super) const TRASH_TTL_MS: i64 = 5 * 60 * 1000; // 5 minutes
 pub(super) const MAX_LOCAL_SKILL_SCAN_DEPTH: usize = 3; // upstream MAX_LOCAL_SKILL_SCAN_DEPTH
 pub(super) const HASH_IGNORE: [&str; 4] = [".git", ".DS_Store", "Thumbs.db", ".gitignore"];
 
-// ===== 错误类型：RateLimit 需要在 allSettled 语义里被单独识别并上抛 =====
+// ===== Error type: RateLimit must be recognised and propagated separately under allSettled semantics =====
 
 #[derive(Debug)]
 pub(super) enum SkillError {
-    /// GitHub / skills.sh 限流（HTTP 429|403），文案必须与 upstream 一致。
+    /// GitHub / skills.sh rate limit (HTTP 429|403); the message must match upstream.
     RateLimited(String),
-    /// 带错误码的失败：前端据此给出对应恢复路径。
+    /// Failure with an error code: the frontend uses it to offer the matching recovery path.
     Coded(&'static str, String),
     Other(String),
 }
@@ -82,7 +82,7 @@ impl From<std::io::Error> for SkillError {
 
 pub(super) type SkillResult<T> = Result<T, SkillError>;
 
-// ===== 路径解析：SSOT 根目录（可注入）与本应用托管的引擎目标 =====
+// ===== Path resolution: SSOT root (injectable) and the engine targets managed by this app =====
 
 pub(super) fn now_ms() -> i64 {
     SystemTime::now()
@@ -91,8 +91,8 @@ pub(super) fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// SSOT 根目录：env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点），
-/// 缺省 `~/.thock/skills-hub`（本应用自己的数据目录，与参考项目隔离）。
+/// SSOT root: env `THOCK_SKILLS_HUB_HOME` overrides it (test injection point),
+/// default `~/.thock/skills-hub` (this app's own data directory, kept apart from the reference project).
 pub(super) fn skills_root() -> PathBuf {
     if let Some(override_dir) = std::env::var_os("THOCK_SKILLS_HUB_HOME") {
         if !override_dir.is_empty() {
@@ -124,17 +124,17 @@ pub(super) fn is_dir(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-// ===== 目标引擎：每个 CLI 自己的用户级 skills 根 =====
+// ===== Target engines: each CLI's own user-level skills root =====
 //
-// 只登记 CLI 真正会读取的目录：写进别处的副本引擎看不到，那是假同步。目录
-// 解析与设置页/聊天页共用 `engine::engine_home` / `codex_home` 与各 CLI 自己
-// 的环境变量（Claude 的 `CLAUDE_CONFIG_DIR`、Codex 的 `CODEX_HOME` 与设置页
-// 覆盖、Grok 的 `GROK_HOME`……），并把引擎 home 不存在（没装该 CLI）的目标
-// 标记为 unavailable，由 UI 隐去，避免凭空造出一堆空目录。
+// Register only directories a CLI actually reads: copies written elsewhere are invisible to the engine, which is fake sync. Directory
+// resolution shares `engine::engine_home` / `codex_home` with the settings and chat pages, plus each CLI's own
+// environment variables (Claude's `CLAUDE_CONFIG_DIR`, Codex's `CODEX_HOME` and the settings page
+// override, Grok's `GROK_HOME`...), and targets whose engine home does not exist (CLI not installed)
+// are marked unavailable and hidden by the UI, to avoid conjuring a pile of empty directories.
 
-/// pi / omp 的用户 skills 在 agent 目录下（`$PI_CODING_AGENT_DIR` /
-/// `$OMP_CODING_AGENT_DIR`，缺省 `~/.pi/agent`、`~/.omp/agent`），不在配置根；
-/// omp 是 pi 的 fork，两个变量它都认。
+/// pi / omp user skills live in the agent directory (`$PI_CODING_AGENT_DIR` /
+/// `$OMP_CODING_AGENT_DIR`, default `~/.pi/agent`, `~/.omp/agent`), not in the config root;
+/// omp is a fork of pi and honours both variables.
 fn coding_agent_home(env_keys: &[&str], home_dir_name: &str) -> PathBuf {
     for key in env_keys {
         if let Some(dir) = std::env::var_os(key).filter(|value| !value.is_empty()) {
@@ -144,8 +144,8 @@ fn coding_agent_home(env_keys: &[&str], home_dir_name: &str) -> PathBuf {
     crate::engine::engine_home(None, home_dir_name).join("agent")
 }
 
-/// Antigravity 的一个目标覆盖三个 home：应用自带的 `agy` 引擎（CLI）、
-/// Antigravity 应用与 Antigravity IDE（参考实现的扫描范围）。
+/// One Antigravity target covers three homes: the app's bundled `agy` engine (CLI),
+/// the Antigravity app and Antigravity IDE (the reference implementation's scan scope).
 fn antigravity_homes() -> Vec<PathBuf> {
     let mut homes = vec![crate::engine::engine_home(
         Some("ANTIGRAVITY_HOME"),
@@ -157,9 +157,9 @@ fn antigravity_homes() -> Vec<PathBuf> {
     homes
 }
 
-/// 本应用托管的同步目标；`agents` 是跨 agent 的共享 skills 根（Claude /
-/// Codex / Kimi / dsh 等都读它），沿用参考实现的隐藏目标：不进 UI 引擎
-/// 列表，但参与扫描/分类/同步，保证"移除某个引擎副本"的语义完整。
+/// Sync targets managed by this app; `agents` is the cross-agent shared skills root (Claude /
+/// Codex / Kimi / dsh etc. all read it), keeping the reference implementation's hidden target: not in the UI engine
+/// list, but part of scan/classify/sync, so that "remove one engine's copy" stays complete.
 pub(super) enum TargetKind {
     Claude,
     Codex,
@@ -180,12 +180,12 @@ pub(super) enum TargetKind {
 pub(super) struct Target {
     pub(super) id: &'static str,
     pub(super) label: &'static str,
-    pub(super) visible: bool, // visible=false 不进 targetList
+    pub(super) visible: bool, // visible=false stays out of targetList
     pub(super) kind: TargetKind,
 }
 
-/// 支持全部已接入 CLI 的用户级 skills 根；顺序与设置页引擎列表一致
-/// （`config.rs` 的 ENGINE_IDS），Gemini CLI / Hermes 追加在末尾。
+/// User-level skills roots for every integrated CLI; order matches the settings page engine list
+/// (ENGINE_IDS in `config.rs`), with Gemini CLI / Hermes appended at the end.
 pub(super) static TARGETS: [Target; 14] = [
     Target {
         id: "claude",
@@ -281,7 +281,7 @@ fn skills_dirs_for_id(id: &str) -> Vec<PathBuf> {
     target_by_id(id).map(target_dirs).unwrap_or_default()
 }
 
-/// 目标的引擎 home（skills 根的父目录）；多目录 target（Antigravity）返回多个。
+/// The target's engine home (parent of the skills root); multi-directory targets (Antigravity) return several.
 pub(super) fn target_home_dirs(target: &Target) -> Vec<PathBuf> {
     match target.kind {
         TargetKind::Claude => vec![crate::engine::engine_home(Some("CLAUDE_CONFIG_DIR"), ".claude")],
@@ -305,7 +305,7 @@ pub(super) fn target_home_dirs(target: &Target) -> Vec<PathBuf> {
     }
 }
 
-/// 目标目录在调用时按 env/home 动态解析（测试可经 HOME / 各 CLI 的 env 注入）。
+/// Target directories are resolved dynamically from env/home at call time (tests can inject via HOME / each CLI's env).
 pub(super) fn target_dirs(target: &Target) -> Vec<PathBuf> {
     target_home_dirs(target)
         .into_iter()
@@ -313,20 +313,20 @@ pub(super) fn target_dirs(target: &Target) -> Vec<PathBuf> {
         .collect()
 }
 
-/// 对应 upstream targetPrimaryDir（多目录 target 取第一个用于 UI 展示）。
+/// Equivalent to upstream targetPrimaryDir (multi-directory targets use the first one for UI display).
 pub(super) fn target_primary_dir(target: &Target) -> PathBuf {
     target_dirs(target).into_iter().next().unwrap_or_default()
 }
 
-/// 该引擎是否装着（home 存在）：UI 用它把没装的 CLI 隐去。已存在的副本
-/// （含副本丢失的 orphan）不受影响——卸载 CLI 不能把清理路径一起藏掉。
+/// Whether the engine is installed (home exists): the UI uses it to hide CLIs that are not installed. Existing copies
+/// (including orphans whose copy is gone) are unaffected: uninstalling a CLI must not hide the cleanup path too.
 fn target_available(target: &Target) -> bool {
     target_dirs(target)
         .iter()
         .any(|dir| is_dir(dir) || dir.parent().is_some_and(is_dir))
 }
 
-/// 对应 upstream targetList：仅 visible target。`available` 是本地扩展。
+/// Equivalent to upstream targetList: visible targets only. `available` is a local extension.
 pub(super) fn target_list() -> Vec<Value> {
     TARGETS
         .iter()
@@ -343,9 +343,9 @@ pub(super) fn target_list() -> Vec<Value> {
         .collect()
 }
 
-/// 引擎 home 已存在、可以直接写入的 skills 根（含隐藏的 `agents`）。
-/// `creator_skill` 用它把随包分发的内置 skill 装进每个已安装的 CLI：
-/// 没装的引擎不替用户建目录（与 `creator_skill` 的既有约定一致）。
+/// Skills roots whose engine home already exists and can be written directly (including the hidden `agents`).
+/// `creator_skill` uses it to install the bundled built-in skills into every installed CLI:
+/// it does not create directories for engines that are not installed (consistent with `creator_skill`'s existing convention).
 pub fn installed_engine_skill_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     for target in TARGETS.iter() {
@@ -360,16 +360,16 @@ pub fn installed_engine_skill_roots() -> Vec<PathBuf> {
     roots
 }
 
-// ===== 只读来源：本应用不纳管、只扫描展示的 skill 目录 =====
+// ===== Read-only sources: skill directories this app does not manage, only scans and displays =====
 
-/// 只读来源的种类。UI 用它区分"内置 / 系统 / 插件提供"，并禁用所有删除入口。
+/// Kind of read-only source. The UI uses it to tell "built-in / system / plugin-provided" apart and disables every delete entry point.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum ReadonlyKind {
-    /// 随包分发的内置 skill（creator_skill.rs 安装到各引擎 skills 根）。
+    /// Bundled built-in skill (installed by creator_skill.rs into each engine's skills root).
     Builtin,
-    /// Codex 自带的 `.system` skills。
+    /// Codex's own `.system` skills.
     System,
-    /// Codex 插件缓存里随插件附带的 skills。
+    /// Skills shipped with plugins in the Codex plugin cache.
     Plugin,
 }
 
@@ -388,16 +388,16 @@ pub(super) struct ReadonlySource {
     pub(super) dir: PathBuf,
 }
 
-/// 内置 skill 的目录名（= `creator_skill::SKILL_ID`）。这些目录即使出现在
-/// 引擎的托管目标根里也按“内置”处理：只读、禁止删除/导入。
+/// Directory name of the built-in skill (= `creator_skill::SKILL_ID`). Even when these directories appear in
+/// an engine's managed target root they are treated as "built-in": read-only, no delete/import.
 pub(super) fn bundled_skill_names() -> HashSet<String> {
     [crate::creator_skill::SKILL_ID.to_string()]
         .into_iter()
         .collect()
 }
 
-/// 当前存在的只读来源目录。引擎自带的 `.system`（Codex / dsh）与插件
-/// 缓存目录在未安装时不存在，函数只返回真实存在的目录。
+/// Read-only source directories that currently exist. The engine's own `.system` (Codex / dsh) and the plugin
+/// cache directory do not exist when not installed; the function returns only directories that really exist.
 pub(super) fn readonly_sources() -> Vec<ReadonlySource> {
     let mut out: Vec<ReadonlySource> = Vec::new();
     let mut push_system = |dir: PathBuf| {
@@ -410,7 +410,7 @@ pub(super) fn readonly_sources() -> Vec<ReadonlySource> {
     };
     let codex_home = crate::engine::codex_home();
     push_system(codex_home.join("skills").join(".system"));
-    // dsh 的用户 skills 根同样带一个 `.system` 子目录（随 CLI 分发）。
+    // dsh's user skills root also has a `.system` subdirectory (shipped with the CLI).
     for dir in skills_dirs_for_id("dsh") {
         push_system(dir.join(".system"));
     }
@@ -423,12 +423,12 @@ pub(super) fn readonly_sources() -> Vec<ReadonlySource> {
     out
 }
 
-/// 一个 skill 目录的来源种类（用于 UI 徽标与写操作门禁）。
+/// Source kind of a skill directory (for UI badges and write-operation gating).
 pub(super) fn readonly_kind_for_dir(directory: &str) -> Option<ReadonlyKind> {
     let leaf = install_name_from_directory(directory)?;
     if bundled_skill_names().contains(&leaf) {
-        // 内置 skill 的名字是全局保留的：同名目录一律按内置保护，避免用户
-        // 误建同名目录后被通用删除逻辑清掉、也避免被同步覆盖。
+        // Built-in skill names are globally reserved: any directory with the same name is protected as built-in, so a user
+        // who accidentally creates one does not get it wiped by the generic delete logic, nor overwritten by sync.
         return Some(ReadonlyKind::Builtin);
     }
     for source in readonly_sources() {
@@ -439,7 +439,7 @@ pub(super) fn readonly_kind_for_dir(directory: &str) -> Option<ReadonlyKind> {
     None
 }
 
-/// 目录是否是"内置 skill 名"（不受位置影响，用于 import/delete 预检）。
+/// Whether the directory has a "built-in skill name" (regardless of location; used for import/delete prechecks).
 pub(super) fn is_bundled_skill_name(directory: &str) -> bool {
     install_name_from_directory(directory)
         .map(|leaf| bundled_skill_names().contains(&leaf))

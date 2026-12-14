@@ -1,17 +1,17 @@
-//! Skills hub 后端：从参考项目 desktop-cc-gui 的 Rust 移植 `skills_hub/` 迁移而来
-//! （MIT，Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong（朱昆鹏）），
-//! 上游可溯源到 TokenTracker 的 `skills-manager.js` / `skill-usage.js`（MIT）。
+//! Skills hub backend: migrated from the Rust port `skills_hub/` of the reference project desktop-cc-gui
+//! (MIT, Copyright (c) 2026 Thomas Ricouard / zhukunpenglinyutong (朱昆鹏)),
+//! traceable upstream to TokenTracker's `skills-manager.js` / `skill-usage.js` (MIT).
 //!
-//! 与参考实现的差异（均为适配本仓库）：
-//! 1. SSOT 根目录为本应用数据目录下的 `skills-hub/`（`paths::app_home()`），
-//!    可用 env `THOCK_SKILLS_HUB_HOME` 覆盖（测试注入点）。参考实现用
-//!    `~/.ccgui/skills`，与本应用的可写存储隔离，不共享注册表。
-//! 2. 目标引擎首期仅 Claude Code / Codex；引擎目录解析走 `engine::engine_home`
-//!    与 `engine::codex_home`，尊重 `CLAUDE_CONFIG_DIR` / `CODEX_HOME` 与设置页
-//!    的 Codex 目录覆盖。只出现在 CLI 目录、不属于本应用托管的目标是只读来源
-//!    （Codex `.system`、插件缓存、随包分发的内置 skill）。
-//! 3. 删除/卸载入口对只读来源（内置、系统、插件）一律拒绝，保护
-//!    `creator_skill.rs` 安装的随包 skill。
+//! Differences from the reference implementation (all adaptations to this repo):
+//! 1. The SSOT root is `skills-hub/` under this app's data directory (`paths::app_home()`),
+//!    overridable with env `THOCK_SKILLS_HUB_HOME` (test injection point). The reference uses
+//!    `~/.ccgui/skills`; it is kept apart from this app's writable storage and shares no registry.
+//! 2. Target engines in the first phase are only Claude Code / Codex; engine directories resolve via `engine::engine_home`
+//!    and `engine::codex_home`, honouring `CLAUDE_CONFIG_DIR` / `CODEX_HOME` and the settings page's
+//!    Codex directory override. Targets that only appear in CLI directories and are not managed by this app are read-only sources
+//!    (Codex `.system`, plugin caches, bundled built-in skills).
+//! 3. Delete/uninstall entry points always refuse read-only sources (built-in, system, plugin), protecting
+//!    the bundled skills installed by `creator_skill.rs`.
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -19,15 +19,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::core::*;
-// ===== frontmatter / marker / 本地扫描 =====
+// ===== frontmatter / marker / local scan =====
 
-/// upstream readYamlField：inline（可带一层引号）+ block scalar（`|`/`>`，可带 `+`/`-`）。
+/// upstream readYamlField: inline (optionally with one layer of quotes) + block scalar (`|`/`>`, optionally with `+`/`-`).
 pub(super) fn read_yaml_field(yaml: &str, key: &str) -> String {
     let lines: Vec<&str> = yaml.split('\n').collect();
     for (i, line) in lines.iter().enumerate() {
         let indent = line.chars().take_while(|c| c.is_whitespace()).count();
         let trimmed_start = line.trim_start();
-        // header 形如 `^(\s*)key:[ \t]*(.*)$`：key 后必须紧跟冒号。
+        // The header looks like `^(\s*)key:[ \t]*(.*)$`: the key must be immediately followed by a colon.
         let Some(after_key) = trimmed_start.strip_prefix(key) else {
             continue;
         };
@@ -36,7 +36,7 @@ pub(super) fn read_yaml_field(yaml: &str, key: &str) -> String {
         };
         let inline = after_colon.trim_start_matches([' ', '\t']).trim();
         if matches!(inline, ">" | "|" | ">+" | ">-" | "|+" | "|-") {
-            // block scalar：收集后续缩进更深的行，dedent 结束。
+            // block scalar: collect the following lines that are indented deeper, stop at dedent.
             let mut collected: Vec<String> = Vec::new();
             for next in &lines[i + 1..] {
                 if next.trim().is_empty() {
@@ -44,13 +44,13 @@ pub(super) fn read_yaml_field(yaml: &str, key: &str) -> String {
                     continue;
                 }
                 if next.chars().take_while(|c| c.is_whitespace()).count() <= indent {
-                    break; // dedent 结束
+                    break; // dedent ends it
                 }
                 collected.push(next.trim().to_string());
             }
             return collected.join(" ");
         }
-        // 剥一层首尾引号。
+        // Strip one layer of surrounding quotes.
         let mut out = inline;
         if out.starts_with('"') || out.starts_with('\'') {
             out = &out[1..];
@@ -63,10 +63,10 @@ pub(super) fn read_yaml_field(yaml: &str, key: &str) -> String {
     String::new()
 }
 
-/// 对应 upstream 的 `/^---\s*\n([\s\S]*?)\n---/` frontmatter 提取。
+/// Equivalent to upstream's `/^---\s*\n([\s\S]*?)\n---/` frontmatter extraction.
 pub(super) fn extract_frontmatter(raw: &str) -> Option<&str> {
     let rest = raw.strip_prefix("---")?;
-    // `\s*\n`：前导空白 run 内必须有 `\n`（取 run 中最后一个 `\n` 之后）。
+    // `\s*\n`: the leading whitespace run must contain a `\n` (take what follows the last `\n` in the run).
     let ws_len: usize = rest
         .char_indices()
         .take_while(|(_, c)| c.is_whitespace())
@@ -84,7 +84,7 @@ pub(super) struct SkillMetadata {
     pub(super) description: String,
 }
 
-/// upstream readSkillMetadata：frontmatter 优先，name fallback，description 折叠空白。
+/// upstream readSkillMetadata: frontmatter first, name fallback, description whitespace collapsed.
 pub(super) fn read_skill_metadata(markdown: &str, fallback_name: &str) -> SkillMetadata {
     let source = extract_frontmatter(markdown).unwrap_or(markdown);
     let name_field = read_yaml_field(source, "name");
@@ -105,7 +105,7 @@ pub(super) fn read_skill_metadata(markdown: &str, fallback_name: &str) -> SkillM
     }
 }
 
-/// upstream findSkillMarker：SKILL.md（优先大写）或 skill.md，stat 为 file 才算。
+/// upstream findSkillMarker: SKILL.md (uppercase first) or skill.md; counts only if stat says it is a file.
 pub(super) fn find_skill_marker(dir: &Path) -> Option<PathBuf> {
     for name in ["SKILL.md", "skill.md"] {
         let candidate = dir.join(name);
@@ -119,15 +119,15 @@ pub(super) fn find_skill_marker(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// upstream scanSkillDirectories：深度 ≤3 递归，不进 symlink 目录、跳过 `.` 开头项，
-/// 含 SKILL.md/skill.md 的目录记为 skill（返回相对路径）。
+/// upstream scanSkillDirectories: recursive with depth <= 3, does not enter symlinked directories, skips entries starting with `.`;
+/// directories containing SKILL.md/skill.md are recorded as skills (relative paths are returned).
 pub(super) fn scan_skill_directories(root_dir: &Path) -> Vec<String> {
     fn walk(dir: &Path, rel_dir: &str, depth: usize, found: &mut Vec<String>) {
         let Ok(read_dir) = fs::read_dir(dir) else {
             return;
         };
         let mut entries: Vec<_> = read_dir.filter_map(|entry| entry.ok()).collect();
-        // codepoint 排序（upstream localeCompare 的计划内偏差）。
+        // codepoint ordering (a planned deviation from upstream's localeCompare).
         entries.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
         for entry in entries {
             let Ok(file_type) = entry.file_type() else {
@@ -150,7 +150,7 @@ pub(super) fn scan_skill_directories(root_dir: &Path) -> Vec<String> {
                 found.push(rel);
                 continue;
             }
-            // symlink group folder 不递归（保持扫描在 target skills 树内）。
+            // Do not recurse into symlinked group folders (keep the scan inside the target skills tree).
             if file_type.is_dir() && depth + 1 < MAX_LOCAL_SKILL_SCAN_DEPTH {
                 walk(&full, &rel, depth + 1, found);
             }
@@ -178,9 +178,9 @@ pub(super) fn exec_bit_of(_meta: &fs::Metadata) -> u8 {
     0
 }
 
-/// upstream hashDirectory：按 name 排序递归，文件条目为
-/// `"<rel>\0<execBit>\0" + 文件字节 + "\0"`；目录不进 hash；stat 失败跳过、
-/// 读失败跳过内容但仍加尾部 NUL。
+/// upstream hashDirectory: recursive in name order, file entries are
+/// `"<rel>\0<execBit>\0" + file bytes + "\0"`; directories are not hashed; stat failures are skipped,
+/// read failures skip the content but still append the trailing NUL.
 pub(super) fn hash_directory(dir: &Path) -> String {
     fn walk(base: &Path, rel_dir: &str, hasher: &mut Sha256) {
         let abs_dir = if rel_dir.is_empty() {
@@ -227,8 +227,8 @@ pub(super) fn hash_directory(dir: &Path) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// upstream sourceSignatureFromTree：tree 中 sourceDir 前缀内 blob 的
-/// `"<path>:<sha>"` 排序后 `"\n".join` 的 sha256 hex；无匹配 → None。
+/// upstream sourceSignatureFromTree: sha256 hex of the sorted `"<path>:<sha>"` entries of blobs under
+/// the sourceDir prefix in the tree, joined with `"\n"`; no match -> None.
 pub(super) fn source_signature_from_tree(tree: &[Value], source_dir: &str) -> Option<String> {
     if source_dir.is_empty() {
         return None;
