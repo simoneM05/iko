@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn html_extensions_match_case_insensitively() {
-        for name in ["a.html", "a.htm", "a.xhtml", "A.HTML", "设计 稿.Htm"] {
+        for name in ["a.html", "a.htm", "a.xhtml", "A.HTML", "design draft.Htm"] {
             assert!(is_html_path(Path::new(name)), "{name}");
         }
         for name in ["a.md", "a.html.txt", "html", "a.command", "a.shtml"] {

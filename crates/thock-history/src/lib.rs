@@ -20,12 +20,14 @@ pub use extract::{
     ParsedSession, ScanSummary,
 };
 
-// `user_row_lines` 只服务于分叉切点（`engine::fork`），不该出现在对外面上，
-// 所以按 crate 可见性单独再导出，而不是并进上面的 `pub use`。
+// `user_row_lines` only serves the fork cut (`engine::fork`) and should not be
+// part of the public surface, so it is re-exported separately with crate
+// visibility instead of being merged into the `pub use` above.
 pub use extract::{codex_fork_lines, user_row_lines};
 
-// `open_line_reader` 同样只给 crate 内部用：分叉复制 dsh 转录本前缀时必须走
-// **同一条**解码路径（多帧 zstd），不能自己再包一层。
+// `open_line_reader` is likewise crate-internal: when forking copies a dsh
+// transcript prefix it must go through **the same** decoding path (multi-frame
+// zstd) rather than wrapping its own.
 pub use extract::open_line_reader;
 
 pub mod open_app;
@@ -526,29 +528,29 @@ mod tests {
     #[test]
     fn title_strips_file_envelope() {
         assert_eq!(
-            stripped("<file name=\"/Users/x/README.md\"># readme body</file>\nMD渲染有点问题"),
-            "MD渲染有点问题"
+            stripped("<file name=\"/Users/x/README.md\"># readme body</file>\nThe MD rendering is a bit off"),
+            "The MD rendering is a bit off"
         );
     }
 
     #[test]
     fn title_strips_inline_image_placeholder() {
         assert_eq!(
-            stripped("[Image #1, 1222x848] 历史记录怎么对应不上?"),
-            "历史记录怎么对应不上?"
+            stripped("[Image #1, 1222x848] Why doesn't the history line up?"),
+            "Why doesn't the history line up?"
         );
     }
     #[test]
     fn title_strips_image_path_placeholder() {
         assert_eq!(
-            stripped("[Image #1: /var/folders/qj/T/thock-images/abc-pasted-image-1787459160234.png] 这个报错"),
-            "这个报错"
+            stripped("[Image #1: /var/folders/qj/T/thock-images/abc-pasted-image-1787459160234.png] this error"),
+            "this error"
         );
     }
 
     #[test]
     fn title_keeps_typed_image_bracket_without_digits() {
-        let text = "[Image #abc: foo] 不是占位符";
+        let text = "[Image #abc: foo] not a placeholder";
         assert_eq!(stripped(text), text);
     }
 
@@ -560,8 +562,8 @@ mod tests {
     #[test]
     fn title_tolerates_unterminated_envelope() {
         assert_eq!(
-            stripped("<file name=\"/a/b.ts\">code without close\n后续正文"),
-            "code without close\n后续正文"
+            stripped("<file name=\"/a/b.ts\">code without close\nfollowing body"),
+            "code without close\nfollowing body"
         );
     }
 
@@ -576,8 +578,8 @@ mod tests {
     #[test]
     fn title_uses_user_query_after_image_files() {
         assert_eq!(
-            stripped("<image_files>\n1. /tmp/a.png\n</image_files>\n\n<user_query>这个鼠标移动上去，有小手的样式</user_query>"),
-            "这个鼠标移动上去，有小手的样式"
+            stripped("<image_files>\n1. /tmp/a.png\n</image_files>\n\n<user_query>Hovering the mouse over this should show the pointer cursor</user_query>"),
+            "Hovering the mouse over this should show the pointer cursor"
         );
     }
 
@@ -590,9 +592,9 @@ mod tests {
     #[test]
     fn unwrap_is_idempotent_after_envelope() {
         let once = unwrap_user_turn(
-            "<image_files>\n1. /tmp/a.png\n</image_files>\n\n<user_query>正文里也可以写 <user_query> 标签</user_query>",
+            "<image_files>\n1. /tmp/a.png\n</image_files>\n\n<user_query>The body can also contain a <user_query> tag</user_query>",
         );
-        assert_eq!(once, "正文里也可以写 <user_query> 标签");
+        assert_eq!(once, "The body can also contain a <user_query> tag");
         assert_eq!(unwrap_user_turn(&once), once);
     }
     #[test]
@@ -608,14 +610,14 @@ mod tests {
 
     #[test]
     fn clean_keeps_typed_tail_after_path_heading_instructions() {
-        let text = "# AGENTS.md instructions for /Users/x/ws\n\n<INSTRUCTIONS>\n…\n</INSTRUCTIONS>\n\n帮我看看这个 bug";
-        assert_eq!(clean_user_turn(text), "帮我看看这个 bug");
+        let text = "# AGENTS.md instructions for /Users/x/ws\n\n<INSTRUCTIONS>\n…\n</INSTRUCTIONS>\n\nHelp me look at this bug";
+        assert_eq!(clean_user_turn(text), "Help me look at this bug");
     }
 
     #[test]
     fn clean_keeps_typed_tail_after_agents_instructions() {
-        let text = "<agents-instructions>\n# Global Instructions\n</agents-instructions>\n\n你好啊";
-        assert_eq!(clean_user_turn(text), "你好啊");
+        let text = "<agents-instructions>\n# Global Instructions\n</agents-instructions>\n\nHi there";
+        assert_eq!(clean_user_turn(text), "Hi there");
     }
 
     #[test]
@@ -628,10 +630,10 @@ mod tests {
         let context = "<recommended_plugins>plugins</recommended_plugins># AGENTS.md instructions for /tmp/ws\n\n<INSTRUCTIONS>rules</INSTRUCTIONS><environment_context>env</environment_context>";
         assert_eq!(clean_user_turn(context), "");
         assert_eq!(
-            clean_user_turn(&format!("{context}{context}\n修复标题")),
-            "修复标题"
+            clean_user_turn(&format!("{context}{context}\nFix the title")),
+            "Fix the title"
         );
-        let typed = "# AGENTS.md instructions 是什么意思？";
+        let typed = "# AGENTS.md instructions — what does this mean?";
         assert_eq!(clean_user_turn(&format!("{context}{typed}")), typed);
     }
 
@@ -642,8 +644,8 @@ mod tests {
     }
     #[test]
     fn clean_rebuilds_typed_slash_command() {
-        let text = "<command-message>aimax:code-review</command-message>\n<command-name>/aimax:code-review</command-name>\n<command-args>审查1772</command-args>";
-        assert_eq!(clean_user_turn(text), "/aimax:code-review 审查1772");
+        let text = "<command-message>aimax:code-review</command-message>\n<command-name>/aimax:code-review</command-name>\n<command-args>review 1772</command-args>";
+        assert_eq!(clean_user_turn(text), "/aimax:code-review review 1772");
     }
 
     #[test]
@@ -654,7 +656,7 @@ mod tests {
 
     #[test]
     fn clean_keeps_typed_body_mentioning_one_command_tag() {
-        let text = "帮我看看 <command-name> 这个标签是什么意思";
+        let text = "Help me understand what this <command-name> tag means";
         assert_eq!(clean_user_turn(text), text);
     }
 
@@ -663,17 +665,17 @@ mod tests {
         let text = "<command-name>/model</command-name>\n            <command-message>model</command-message>\n            <command-args></command-args>";
         assert!(slash_command_envelope_only(text));
         assert!(!slash_command_envelope_only(
-            "帮我看看 <command-name> 这个标签是什么意思"
+            "Help me understand what this <command-name> tag means"
         ));
-        let with_tail = format!("{text}\n然后再看看这个报错");
+        let with_tail = format!("{text}\nthen look at this error too");
         assert!(!slash_command_envelope_only(&with_tail));
     }
 
     #[test]
     fn clean_keeps_typed_tail_after_recommended_plugins() {
         let text =
-            "<recommended_plugins>Here is a list of plugins…</recommended_plugins>\n继续定位一下";
-        assert_eq!(clean_user_turn(text), "继续定位一下");
+            "<recommended_plugins>Here is a list of plugins…</recommended_plugins>\nKeep tracking it down";
+        assert_eq!(clean_user_turn(text), "Keep tracking it down");
     }
 
     #[test]

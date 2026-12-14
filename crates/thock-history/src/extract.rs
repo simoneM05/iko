@@ -35,9 +35,11 @@ pub fn parse_session_file(
 }
 
 /// Everything the sidebar needs from a scan: title/preview/timestamps/count.
-/// 标题和消息摘要在同一次流式读取中提取，不加载完整消息或图片数据。
+/// Title and message summary are extracted in a single streaming read, without
+/// loading full messages or image data.
 pub struct ScanSummary {
-    /// None 表示没有原生改名记录，Some(空串) 表示显式清空名称。
+    /// None means there is no native rename record; Some(empty string) means the
+    /// name was explicitly cleared.
     pub native_title: Option<String>,
     pub native_title_error: Option<String>,
     pub title: String,
@@ -91,10 +93,12 @@ pub fn scan_summary_file(
 
 /// dsh session files are zstd-compressed NDJSON; everything else is plain.
 ///
-/// dsh 的压缩不是可选项：`Decoder` 默认**跨帧拼接到 EOF**（`single_frame()` 才是
-/// 只读第一帧），而真实转录本的第 1 帧通常只有 header 一行（实测：7.4 MB / 3 887
-/// 帧 / 首帧 216 B）。分叉也要按行读这个文件（`engine::fork_dsh`），所以按 crate
-/// 可见性暴露出去——两处各包一层 zstd 解码必然漂移。
+/// dsh compression is not optional: `Decoder` by default **concatenates frames up
+/// to EOF** (`single_frame()` is what reads only the first frame), and the 1st
+/// frame of a real transcript usually holds just the header line (measured:
+/// 7.4 MB / 3 887 frames / first frame 216 B). Forking also has to read this file
+/// line by line (`engine::fork_dsh`), so it is exposed with crate visibility —
+/// two separate zstd decoding wrappers would inevitably drift apart.
 pub fn open_line_reader(engine: &str, path: &Path) -> Result<Box<dyn BufRead>, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("open {}: {e}", path.display()))?;
     if engine == "dsh" {
@@ -280,9 +284,10 @@ fn claude_drop_local_command(value: &Value, open: &mut bool) -> bool {
 /// Line-loop skeleton shared by the full parse and the scan summary: decode
 /// one NDJSON line, extract rows, normalize, hand each to `consume`.
 ///
-/// `line` 是该行在文件里的行号（0 起），随每条 row 一起交给 `consume`：会话
-/// 分叉要按"锚点轮结束在第几行"复制前缀，行号只有在这一层拿得到（row 一旦
-/// 折进 `Message` 就与源码位置脱钩了）。
+/// `line` is the line's number in the file (0-based), handed to `consume` along
+/// with each row: session forking copies the prefix up to "the line where the
+/// anchor turn ends", and line numbers are only available at this layer (once a
+/// row is folded into a `Message` it is detached from its source position).
 fn walk_lines(
     reader: impl BufRead,
     extract: &LineExtractor<'_>,
@@ -307,20 +312,26 @@ fn walk_lines(
     }
 }
 
-/// 分叉切点用的**用户消息源行号**，按出现顺序排列；最后一个元素是 `usize::MAX`
-/// （文件末尾从不是某条消息的起点）。
+/// **Source line numbers of user messages** for the fork cut, in order of
+/// appearance; the last element is `usize::MAX` (the end of the file is never the
+/// start of a message).
 ///
-/// 存在的理由：切点只能从**解析器同一条**流水线上推导。另写一份"这条原始记录
-/// 算不算用户消息"的判据必然与提取器分家，于是"第 n 条 user 记录"整体错位，分叉
-/// 静默地少复制 N 轮、甚至只剩 CLI chrome。行号由提取器自己产出，两个口径就不可能
-/// 再分开。
+/// Why this exists: the cut can only be derived from **the same pipeline as the
+/// parser**. A separate "does this raw record count as a user message" criterion
+/// would inevitably diverge from the extractor, shifting "the n-th user record"
+/// wholesale, so the fork silently copies N fewer turns, or even only CLI chrome.
+/// With the extractor producing the line numbers itself, the two counts can never
+/// drift apart.
 ///
-/// `engine` 是三个引擎共用的同一个入口：凡是走同一份提取器 + `normalize_extracted_row`
-/// 的引擎，计数口径就与 `parse_session_file` 天然一致。**不要**再为某个引擎另写一份
-/// "原始行是否算 user 消息"的判据——Codex 曾经这么做过（直接用 `codex_line_is_visible_user`
-/// 数原始行），结果 `# AGENTS.md instructions` / `<environment_context>` / `<skill>`
-/// 这类会被规范化丢弃的注入行仍被计数，序号比锚点大，切点提前一轮，分支静默丢掉
-/// 用户点的那一轮。
+/// `engine` is the one entry point shared by the three engines: any engine going
+/// through the same extractor + `normalize_extracted_row` naturally counts the
+/// same way as `parse_session_file`. **Do not** write yet another "does a raw line
+/// count as a user message" criterion for some engine — Codex once did (counting
+/// raw lines directly with `codex_line_is_visible_user`), so injected lines like
+/// `# AGENTS.md instructions` / `<environment_context>` / `<skill>`, which
+/// normalization drops, were still counted; the ordinal exceeded the anchor, the
+/// cut landed one turn early, and the branch silently lost the turn the user
+/// clicked.
 pub fn user_row_lines(
     engine: &str,
     reader: impl BufRead,
@@ -351,9 +362,11 @@ fn fork_lines(
         &extractor_for(engine, ImageMode::Collect),
         accepted_internal_frames,
         |line, row| {
-            // 丢弃条件走 `user_row_is_visible`（与 `fold_rows` 同一个函数）：少算或多算
-            // 几条 user 行，"第 n 条 user 记录"就整体错位，分叉会静默切早或切晚一轮。
-            // 两个集合必须由构造保证相同，不能靠"实际数据里不会出现空文本行"。
+            // The drop condition goes through `user_row_is_visible` (the same
+            // function as `fold_rows`): counting a few user rows too few or too
+            // many shifts "the n-th user record" wholesale, and the fork silently
+            // cuts one turn early or late. The two sets must be identical by
+            // construction, not by relying on "real data never has empty-text rows".
             if row.role == "user" && row.has_content() {
                 lines.push(line);
             } else if include_followups && codex_import::is_notification(&row) {
@@ -363,7 +376,8 @@ fn fork_lines(
             }
         },
     );
-    // 末尾哨兵：锚点轮是最后一轮时，切点取它（= 整份文件），分支仍**包含**该轮。
+    // End sentinel: when the anchor turn is the last one, the cut takes this
+    // (= the whole file), and the branch still **includes** that turn.
     lines.push(usize::MAX);
     lines
 }
@@ -540,27 +554,34 @@ impl ScanAcc {
     }
 }
 
-/// 一条 user 行是否**可见**（会被折叠成 `Message`）：空文本且无图片的行不算。
+/// Whether a user row is **visible** (gets folded into a `Message`): a row with
+/// empty text and no images does not count.
 ///
-/// 这是"可见 user 行"的**唯一一份**定义，三个消费者共用：
-/// 1. `fold_rows`——决定产不产出 `Message`；
-/// 2. `user_row_lines`（Claude 切点）——决定哪些行进"第 n 条 user 记录"的表；
-/// 3. `fork_dsh::keep_count` / `fork_keep_count_codex`——把"锚点是第几条可见 user
-///    消息"映射回"它在哪一轮"。
+/// This is the **single** definition of "visible user row", shared by three
+/// consumers:
+/// 1. `fold_rows` — decides whether a `Message` is produced;
+/// 2. `user_row_lines` (Claude cut) — decides which lines go into the
+///    "n-th user record" table;
+/// 3. `fork_dsh::keep_count` / `fork_keep_count_codex` — maps "the anchor is the
+///    n-th visible user message" back to "which turn it is in".
 ///
-/// 前两个必须逐字一致：行表比 `parsed.messages` 多算几条，切点就整体错位。第三个则
-/// 关系到"一轮里不止一条 user 消息"时锚点落到哪一轮——分开写会静默切早或切晚。
+/// The first two must agree exactly: if the line table counts a few more than
+/// `parsed.messages`, the cut shifts wholesale. The third decides which turn the
+/// anchor lands in when "a turn has more than one user message" — separate
+/// definitions would silently cut early or late.
 pub(crate) fn user_row_is_visible(text: &str, has_images: bool) -> bool {
     !(text.trim().is_empty() && !has_images)
 }
 
-/// dsh 的 `user/message` 里**用户真正输入**的文本；注入的运行时上下文与空文本返回
-/// `None`（那一行不算可见 user 消息）。
+/// The text **the user actually typed** in a dsh `user/message`; injected runtime
+/// context and empty text return `None` (that line is not a visible user message).
 ///
-/// 这个判据**必须只有一份定义**：提取器（`extract_dsh_line`）用它决定哪一行产出可见
-/// user 消息。分叉切点**不再**单独调用它——切点走 `user_row_lines("dsh", …)`，与解析器
-/// 共用同一条流水线，这样"第几条可见 user 消息"与"第几轮"的口径天然一致（dsh 的一轮里
-/// 可以有多条可见 user 消息，两者本就**不是一回事**）。
+/// This criterion **must have a single definition**: the extractor
+/// (`extract_dsh_line`) uses it to decide which line yields a visible user
+/// message. The fork cut **no longer** calls it separately — the cut goes through
+/// `user_row_lines("dsh", …)`, sharing the parser's pipeline, so "the n-th visible
+/// user message" and "the n-th turn" are counted consistently (a dsh turn can hold
+/// several visible user messages; the two are **not the same thing**).
 pub(crate) fn dsh_user_message_text(value: &Value) -> Option<String> {
     if type_str(value) != "user/message" {
         return None;
@@ -3072,11 +3093,11 @@ mod tests {
             })
         };
         let lines = vec![
-            call("call-a", "实测 Python 版"),
-            call("call-b", "打包 exe"),
+            call("call-a", "Test the Python build"),
+            call("call-b", "Package the exe"),
             // Results arrive in completion order, not call order.
-            result("call-b", "Task #2 created successfully: 打包 exe"),
-            result("call-a", "Task #1 created successfully: 实测 Python 版"),
+            result("call-b", "Task #2 created successfully: Package the exe"),
+            result("call-a", "Task #1 created successfully: Test the Python build"),
         ];
         let input = lines
             .iter()
@@ -3090,8 +3111,8 @@ mod tests {
         assert_eq!(parsed.messages.len(), 2);
         let (first, second) = (&parsed.messages[0], &parsed.messages[1]);
         assert_eq!(first.text, "TaskCreate");
-        assert_eq!(first.result, Some(serde_json::json!("Task #1 created successfully: 实测 Python 版")));
-        assert_eq!(second.result, Some(serde_json::json!("Task #2 created successfully: 打包 exe")));
+        assert_eq!(first.result, Some(serde_json::json!("Task #1 created successfully: Test the Python build")));
+        assert_eq!(second.result, Some(serde_json::json!("Task #2 created successfully: Package the exe")));
         // The result also teaches the row the id every later TaskUpdate names.
         let first_todos = first.todos.as_ref().expect("create payload");
         assert_eq!(first_todos.items[0].id.as_deref(), Some("1"));
@@ -3151,7 +3172,7 @@ mod tests {
             "timestamp": "2026-09-08T10:00:00.000Z",
             "message": {
                 "role": "user",
-                "content": [{"type": "text", "text": "# 代码审查\n对未提交更改进行全面的安全和质量审查"}]
+                "content": [{"type": "text", "text": "# Code review\nRun a full security and quality review of uncommitted changes"}]
             }
         });
         assert!(extract_claude_line(&expansion, ImageMode::Collect).is_empty());
@@ -3210,20 +3231,20 @@ mod tests {
             claude_user(caveat, true),
             claude_user(model, false),
             claude_user(stdout, false),
-            claude_user("review下本地代码", false),
+            claude_user("review the local code", false),
             serde_json::json!({
                 "type": "assistant",
                 "timestamp": "2026-09-28T12:00:25.817Z",
-                "message": {"role": "assistant", "content": [{"type": "text", "text": "看过了"}]}
+                "message": {"role": "assistant", "content": [{"type": "text", "text": "Reviewed it"}]}
             }),
             claude_user(caveat, true),
             claude_user(login, false),
             claude_user("<local-command-stdout>Login successful</local-command-stdout>", false),
-            claude_user("你能干啥", false),
+            claude_user("What can you do", false),
         ];
         assert_eq!(
             claude_texts(&lines),
-            ["review下本地代码", "看过了", "你能干啥"]
+            ["review the local code", "Reviewed it", "What can you do"]
         );
 
         let input = lines
@@ -3238,29 +3259,32 @@ mod tests {
             &HashSet::new(),
             |_, row| acc.accept(row),
         );
-        assert_eq!(acc.finish().title, "review下本地代码");
+        assert_eq!(acc.finish().title, "review the local code");
     }
 
     #[test]
     fn claude_skill_command_without_caveat_stays_visible() {
-        let text = "<command-message>aimax:code-review</command-message>\n<command-name>/aimax:code-review</command-name>\n<command-args>审查1772</command-args>";
+        let text = "<command-message>aimax:code-review</command-message>\n<command-name>/aimax:code-review</command-name>\n<command-args>review 1772</command-args>";
         assert_eq!(
             claude_texts(&[claude_user(text, false)]),
-            ["/aimax:code-review 审查1772"]
+            ["/aimax:code-review review 1772"]
         );
     }
 
-    /// 分叉切点用的「可见 user 行号」必须与提取器同源：列出的行号就是
-    /// `parse_session_file` 里那些 user 消息所在的原始行，末尾再加一个"文件
-    /// 末尾"哨兵。会话分叉整条链路都压在这上面（切点 = 第 n+1 条可见 user 行），
-    /// 所以把每种形状钉在确切行号上：CLI chrome（caveat / 窗内信封 / stdout）、
-    /// 工具结果轮、`isMeta` 展开都不占行号；真实提问、窗外的 skill 信封、纯图片轮
-    /// 各占一行。行号一旦与解析口径分家，分叉就会静默少复制若干轮。
+    /// The "visible user line numbers" used for the fork cut must come from the
+    /// same source as the extractor: the listed lines are exactly the raw lines
+    /// holding the user messages in `parse_session_file`, plus an "end of file"
+    /// sentinel. The whole session-fork chain rests on this (cut = the (n+1)-th
+    /// visible user line), so every shape is pinned to an exact line number: CLI
+    /// chrome (caveat / in-window envelope / stdout), tool-result turns and
+    /// `isMeta` expansions take no line number; real prompts, skill envelopes
+    /// outside the window and image-only turns take one each. Once line numbers
+    /// drift from the parser's count, forking silently copies fewer turns.
     #[test]
     fn claude_user_row_lines_match_the_visible_rows() {
         let caveat = "<local-command-caveat>Caveat: local command.</local-command-caveat>";
         let model = "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args></command-args>";
-        let skill = "<command-message>aimax:code-review</command-message>\n<command-name>/aimax:code-review</command-name>\n<command-args>审查1772</command-args>";
+        let skill = "<command-message>aimax:code-review</command-message>\n<command-name>/aimax:code-review</command-name>\n<command-args>review 1772</command-args>";
         let image = serde_json::json!({
             "type": "user",
             "message": {
@@ -3272,21 +3296,21 @@ mod tests {
         });
         let tool_result = serde_json::json!({
             "type": "user",
-            "message": {"role": "user", "content": [{"type": "tool_result", "content": "输出"}]}
+            "message": {"role": "user", "content": [{"type": "tool_result", "content": "output"}]}
         });
         let lines = vec![
-            claude_user(caveat, true),  // 0 CLI chrome：开窗
-            claude_user(model, false),  // 1 CLI chrome：窗内信封
+            claude_user(caveat, true),  // 0 CLI chrome: opens the window
+            claude_user(model, false),  // 1 CLI chrome: envelope inside the window
             claude_user(
                 "<local-command-stdout>Set model to Opus</local-command-stdout>",
                 false,
-            ), // 2 CLI chrome：stdout
-            claude_user("先看一眼仓库结构", false), // 3 可见（同时关掉上面的窗口）
-            tool_result,                // 4 工具结果轮：不占行号
-            claude_user(skill, false),  // 5 可见：窗口已关，信封按 `命令 参数` 显示
-            claude_user("被展开的命令", true), // 6 isMeta 展开：不占行号
-            image,                      // 7 可见：纯图片轮（文本为空）
-            claude_user("你能干啥", false), // 8 可见
+            ), // 2 CLI chrome: stdout
+            claude_user("First take a look at the repo layout", false), // 3 visible (also closes the window above)
+            tool_result,                // 4 tool-result turn: takes no line number
+            claude_user(skill, false),  // 5 visible: window closed, envelope shown as `command args`
+            claude_user("expanded command", true), // 6 isMeta expansion: takes no line number
+            image,                      // 7 visible: image-only turn (empty text)
+            claude_user("What can you do", false), // 8 visible
         ];
         let input = lines
             .iter()
@@ -3298,9 +3322,10 @@ mod tests {
         assert_eq!(
             user_row_lines("claude", cursor(), &HashSet::new()),
             [3, 5, 7, 8, usize::MAX],
-            "可见 user 行的行号（0 起）+ 末尾哨兵"
+            "line numbers (0-based) of visible user rows + end sentinel"
         );
-        // 与解析同源：去掉哨兵后的条数必须等于解析出的 user 消息数。
+        // Same source as the parser: the count without the sentinel must equal the
+        // number of parsed user messages.
         let parsed = collect_session(
             cursor(),
             &extractor_for("claude", ImageMode::Collect),
@@ -3315,12 +3340,12 @@ mod tests {
         assert_eq!(
             texts,
             [
-                "先看一眼仓库结构",
-                "/aimax:code-review 审查1772",
+                "First take a look at the repo layout",
+                "/aimax:code-review review 1772",
                 "",
-                "你能干啥"
+                "What can you do"
             ],
-            "行号表与解析结果必须是同一批 user 轮"
+            "the line table and the parse result must be the same set of user turns"
         );
     }
 
@@ -3342,10 +3367,10 @@ mod tests {
             }),
             serde_json::json!({
                 "type": "user",
-                "message": {"role": "user", "content": "你再设计下看看"}
+                "message": {"role": "user", "content": "Try designing it again"}
             }),
         ];
-        assert_eq!(claude_texts(&lines), ["你再设计下看看"]);
+        assert_eq!(claude_texts(&lines), ["Try designing it again"]);
     }
 
     #[test]
@@ -3355,9 +3380,9 @@ mod tests {
         let lines = vec![
             claude_user(caveat, true),
             claude_user(clear, false),
-            claude_user("你好", false),
+            claude_user("Hello", false),
         ];
-        assert_eq!(claude_texts(&lines), ["你好"]);
+        assert_eq!(claude_texts(&lines), ["Hello"]);
     }
 
     #[test]
@@ -3469,13 +3494,13 @@ mod tests {
                 "role": "user",
                 "content": [
                     {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "aGk="}},
-                    {"type": "text", "text": "这是什么?"}
+                    {"type": "text", "text": "What is this?"}
                 ]
             }
         });
         let rows = extract_claude_line(&line, ImageMode::Collect);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].text, "这是什么?");
+        assert_eq!(rows[0].text, "What is this?");
         assert_eq!(rows[0].images, ["data:image/png;base64,aGk="]);
 
         // Image-only message still yields a row.
@@ -3537,14 +3562,14 @@ mod tests {
             "message": {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": "关掉客户端再打开"},
+                    {"type": "text", "text": "Close the client and reopen it"},
                     {"type": "image", "data": format!("blob:sha256:{hash}"), "mimeType": "image/png"}
                 ]
             }
         });
         let rows = extract_pi_family_line("omp", &line, ImageMode::Collect);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].text, "关掉客户端再打开");
+        assert_eq!(rows[0].text, "Close the client and reopen it");
         let url = rows[0].images.first().expect("resolved image").clone();
         let payload = url
             .strip_prefix("data:image/png;base64,")
@@ -3695,12 +3720,12 @@ mod tests {
             &file,
             concat!(
                 "{\"type\":\"file-history-snapshot\",\"messageId\":\"m0\",\"snapshot\":{}}\n",
-                "{\"type\":\"ai-title\",\"title\":\"会话标题\"}\n",
-                "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"帮我看看这个文件\"}],\"sessionId\":\"sess-1\",\"cwd\":\"/tmp/ws\",\"timestamp\":1761200000000}\n",
-                "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"好的，先读一下\"}],\"sessionId\":\"sess-1\",\"cwd\":\"/tmp/ws\",\"timestamp\":1761200001000,\"model\":\"hy4-preview\",\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}\n",
+                "{\"type\":\"ai-title\",\"title\":\"Session title\"}\n",
+                "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Take a look at this file for me\"}],\"sessionId\":\"sess-1\",\"cwd\":\"/tmp/ws\",\"timestamp\":1761200000000}\n",
+                "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Sure, reading it first\"}],\"sessionId\":\"sess-1\",\"cwd\":\"/tmp/ws\",\"timestamp\":1761200001000,\"model\":\"hy4-preview\",\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}\n",
                 "{\"type\":\"function_call\",\"name\":\"Read\",\"arguments\":\"{\\\"path\\\":\\\"/tmp/ws/a.rs\\\"}\",\"call_id\":\"call-1\",\"timestamp\":1761200001500}\n",
                 "{\"type\":\"function_call_output\",\"call_id\":\"call-1\",\"output\":\"file bytes\",\"timestamp\":1761200002000}\n",
-                "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"再看这张图\"},{\"type\":\"input_image\",\"image_url\":\"data:image/png;base64,aGk=\"}],\"sessionId\":\"sess-1\",\"cwd\":\"/tmp/ws\",\"timestamp\":1761200003000}\n",
+                "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Now look at this image\"},{\"type\":\"input_image\",\"image_url\":\"data:image/png;base64,aGk=\"}],\"sessionId\":\"sess-1\",\"cwd\":\"/tmp/ws\",\"timestamp\":1761200003000}\n",
             ),
         )
         .unwrap();
@@ -3715,11 +3740,11 @@ mod tests {
         assert_eq!(roles, ["user", "assistant", "tool", "user"]);
 
         let user = &parsed.messages[0];
-        assert_eq!(user.text, "帮我看看这个文件");
+        assert_eq!(user.text, "Take a look at this file for me");
         assert_eq!(user.ts.as_deref(), Some("1761200000000"));
 
         let assistant = &parsed.messages[1];
-        assert_eq!(assistant.text, "好的，先读一下");
+        assert_eq!(assistant.text, "Sure, reading it first");
         assert_eq!(assistant.model.as_deref(), Some("hy4-preview"));
         assert_eq!(
             assistant.usage.as_ref().unwrap()["input_tokens"],
@@ -3736,7 +3761,7 @@ mod tests {
         );
 
         let image_turn = &parsed.messages[3];
-        assert_eq!(image_turn.text, "再看这张图");
+        assert_eq!(image_turn.text, "Now look at this image");
         assert_eq!(image_turn.images, ["data:image/png;base64,aGk="]);
 
         std::fs::remove_dir_all(file.parent().unwrap()).ok();
@@ -3746,8 +3771,8 @@ mod tests {
     fn codebuddy_scan_summary_uses_first_user_text_and_ms_timestamps() {
         let file = codebuddy_fixture_file("scan");
         let summary = scan_summary_file("codebuddy", &file, &HashSet::new()).unwrap();
-        assert_eq!(summary.title, "帮我看看这个文件");
-        assert_eq!(summary.preview, "好的，先读一下");
+        assert_eq!(summary.title, "Take a look at this file for me");
+        assert_eq!(summary.preview, "Sure, reading it first");
         assert_eq!(summary.message_count, 4);
         assert_eq!(summary.first_ts, Some(1761200000000));
         assert_eq!(summary.last_ts, Some(1761200003000));
@@ -3760,9 +3785,9 @@ mod tests {
             "type": "message",
             "role": "assistant",
             "content": [
-                {"type": "output_text", "text": "先读文件"},
+                {"type": "output_text", "text": "Reading the file first"},
                 {"type": "function_call", "name": "Read", "arguments": "{\"path\":\"/a\"}", "call_id": "c1"},
-                {"type": "output_text", "text": "读完了"}
+                {"type": "output_text", "text": "Done reading"}
             ],
             "usage": {"input_tokens": 5, "output_tokens": 2},
             "model": "hy4-preview",
@@ -3771,8 +3796,8 @@ mod tests {
         let rows = extract_codebuddy_line(&line, ImageMode::Collect);
         let kinds: Vec<&str> = rows.iter().map(|row| row.role.as_str()).collect();
         assert_eq!(kinds, ["assistant", "tool", "assistant"]);
-        assert_eq!(rows[0].text, "先读文件");
-        assert_eq!(rows[2].text, "读完了");
+        assert_eq!(rows[0].text, "Reading the file first");
+        assert_eq!(rows[2].text, "Done reading");
         // usage/model ride the message's last content row, not the tool row.
         assert!(rows[0].usage.is_none());
         assert_eq!(
@@ -3864,14 +3889,14 @@ mod tests {
             "prompt_index": 0,
             "content": [{
                 "type": "text",
-                "text": "<image_files>\n1. /tmp/a.png\n</image_files>\n\n<user_query>Grok CLI 的历史记录怎么没出现？</user_query>"
+                "text": "<image_files>\n1. /tmp/a.png\n</image_files>\n\n<user_query>Why doesn't the Grok CLI history show up?</user_query>"
             }]
         });
         let rows = extract_grok_line(&query);
         assert_eq!(rows.len(), 1);
         let normalized = normalize_extracted_row(rows.into_iter().next().unwrap(), &HashSet::new()).unwrap();
         assert_eq!(normalized.role, "user");
-        assert_eq!(normalized.text, "Grok CLI 的历史记录怎么没出现？");
+        assert_eq!(normalized.text, "Why doesn't the Grok CLI history show up?");
 
         let mentioned = LineRow::new(
             "user",
@@ -3978,7 +4003,7 @@ mod tests {
     fn claude_compact_summary_row_is_tagged_not_a_user_turn() {
         let lines = vec![
             claude_compact_summary(&claude_summary_body()),
-            claude_user("继续之前的任务", false),
+            claude_user("Continue the previous task", false),
         ];
         let input = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
         let extractor = extractor_for("claude", ImageMode::Collect);
@@ -3988,7 +4013,7 @@ mod tests {
         assert_eq!(parsed.messages[0].text, claude_summary_body());
         // A user turn without the marker keeps its role and its text.
         assert_eq!(parsed.messages[1].role, "user");
-        assert_eq!(parsed.messages[1].text, "继续之前的任务");
+        assert_eq!(parsed.messages[1].text, "Continue the previous task");
     }
 
     /// The summary is no longer a user turn: the fork cut's row table and the
@@ -3998,16 +4023,16 @@ mod tests {
     #[test]
     fn claude_compact_summary_never_counts_as_a_user_turn() {
         let lines = vec![
-            claude_user("第一轮", false),
+            claude_user("First turn", false),
             claude_compact_summary(&claude_summary_body()),
-            claude_user("第二轮", false),
+            claude_user("Second turn", false),
         ];
         let input = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
 
         assert_eq!(
             user_row_lines("claude", std::io::Cursor::new(input.clone()), &HashSet::new()),
             [0, 2, usize::MAX],
-            "摘要行不占 user 行号，切点仍落在两条真实提问上"
+            "the summary row takes no user line number; the cut still lands on the two real prompts"
         );
 
         let extractor = extractor_for("claude", ImageMode::Collect);
@@ -4018,7 +4043,7 @@ mod tests {
             .filter(|m| m.role == "user")
             .map(|m| m.text.as_str())
             .collect();
-        assert_eq!(anchors, ["第一轮", "第二轮"], "分叉锚点候选集不变");
+        assert_eq!(anchors, ["First turn", "Second turn"], "the fork anchor candidate set is unchanged");
     }
 
     /// `ScanAcc::accept` counts every text-bearing row regardless of role and
@@ -4033,9 +4058,9 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("temp dir");
         let path = dir.join("session.jsonl");
         let lines = vec![
-            claude_user("第一轮", false),
+            claude_user("First turn", false),
             claude_compact_summary(&claude_summary_body()),
-            claude_user("第二轮", false),
+            claude_user("Second turn", false),
         ];
         std::fs::write(
             &path,
@@ -4044,8 +4069,8 @@ mod tests {
         .expect("write transcript");
 
         let scan = scan_summary_file("claude", &path, &HashSet::new()).expect("scan");
-        assert_eq!(scan.message_count, 3, "摘要行文本非空，计数口径不变");
-        assert_eq!(scan.title, "第一轮", "标题仍取第一条真实提问");
+        assert_eq!(scan.message_count, 3, "the summary row has non-empty text, so the count is unchanged");
+        assert_eq!(scan.title, "First turn", "the title still comes from the first real prompt");
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -4237,15 +4262,15 @@ mod tests {
             &serde_json::json!({
                 "message_id": "m1", "turn_id": "t1",
                 "message": {"role": "user", "content": [
-                    {"type": "text", "text": "看这张图"},
-                    {"type": "text", "text": "\n\n<!-- thock:minimax-image-attachments -->\n附件如下\n1. /tmp/pic.png\n<image path=\"/tmp/pic.png\"></image>\n"}
+                    {"type": "text", "text": "Look at this image"},
+                    {"type": "text", "text": "\n\n<!-- thock:minimax-image-attachments -->\nAttachments:\n1. /tmp/pic.png\n<image path=\"/tmp/pic.png\"></image>\n"}
                 ], "timestamp": 1_700_000_000_000i64}
             }),
             ImageMode::SkipDataUrls,
         );
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].role, "user");
-        assert_eq!(rows[0].text, "看这张图");
+        assert_eq!(rows[0].text, "Look at this image");
         assert_eq!(rows[0].images, vec!["/tmp/pic.png".to_string()]);
 
         let rows = extract_line_messages(
@@ -4253,8 +4278,8 @@ mod tests {
             &serde_json::json!({
                 "message_id": "m2", "turn_id": "t1",
                 "message": {"role": "assistant", "content": [
-                    {"type": "thinking", "thinking": "想一下"},
-                    {"type": "text", "text": "答案是 "},
+                    {"type": "thinking", "thinking": "Let me think"},
+                    {"type": "text", "text": "The answer is "},
                     {"type": "text", "text": "42"},
                     {"type": "toolCall", "id": "call-9", "name": "read_file", "arguments": {"path": "/tmp/a"}}
                 ], "timestamp": 1_700_000_001_000i64,
@@ -4267,7 +4292,7 @@ mod tests {
             rows.iter().map(|r| r.role.as_str()).collect::<Vec<_>>(),
             ["thinking", "assistant", "tool", "__usage__"]
         );
-        assert_eq!(rows[1].text, "答案是 42");
+        assert_eq!(rows[1].text, "The answer is 42");
         assert_eq!(rows[1].model.as_deref(), Some("minimax/MiniMax-M2.7"));
         assert_eq!(rows[2].text, "read_file");
         assert_eq!(rows[2].tool_call_id.as_deref(), Some("call-9"));
@@ -4278,7 +4303,7 @@ mod tests {
             &serde_json::json!({
                 "message_id": "m3", "turn_id": "t1",
                 "message": {"role": "toolResult", "toolCallId": "call-9",
-                    "content": [{"type": "text", "text": "文件内容"}],
+                    "content": [{"type": "text", "text": "file contents"}],
                     "timestamp": 1_700_000_002_000i64}
             }),
             ImageMode::SkipDataUrls,
@@ -4286,7 +4311,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].role, "__tool_result__");
         assert_eq!(rows[0].tool_call_id.as_deref(), Some("call-9"));
-        assert_eq!(rows[0].result.as_ref().unwrap()["text"], "文件内容");
+        assert_eq!(rows[0].result.as_ref().unwrap()["text"], "file contents");
     }
 
     /// OpenCode ≥1.18 SQLite fixture: `message.data` / `part.data` carry the

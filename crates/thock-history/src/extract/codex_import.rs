@@ -205,20 +205,20 @@ mod tests {
             .join("\n")
     }
 
-    const IMPORT_CALL: &str = "[external_agent_tool_call: Bash]\ndescription: 测试\ncommand: echo $X\n# 二行\n[/external_agent_tool_call]";
+    const IMPORT_CALL: &str = "[external_agent_tool_call: Bash]\ndescription: test\ncommand: echo $X\n# second line\n[/external_agent_tool_call]";
     const IMPORT_RESULT: &str =
-        "[external_agent_tool_result]\n# 标题\n---\n  输出🙂\n\n[/external_agent_tool_result]";
-    const IMPORT_NOTICE: &str = "<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>call1</tool-use-id>\n<output-file>/tmp/bg1</output-file>\n<status>completed</status>\n<summary>完成</summary>\n</task-notification>";
+        "[external_agent_tool_result]\n# Heading\n---\n  output🙂\n\n[/external_agent_tool_result]";
+    const IMPORT_NOTICE: &str = "<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>call1</tool-use-id>\n<output-file>/tmp/bg1</output-file>\n<status>completed</status>\n<summary>done</summary>\n</task-notification>";
 
     #[test]
     fn codex_import_restores_process_rows_and_real_user_boundaries() {
         let input = codex_log(&[
             codex_event("task_started", "external-import-turn-1"),
-            codex_message("user", "请构建"),
+            codex_message("user", "Please build"),
             codex_message("assistant", IMPORT_CALL),
             codex_event("agent_message", ""),
             codex_message("assistant", IMPORT_RESULT),
-            codex_message("assistant", "构建中"),
+            codex_message("assistant", "Building"),
             codex_event("task_complete", "external-import-turn-1"),
             codex_event("task_started", "external-import-turn-2"),
             codex_message("user", IMPORT_NOTICE),
@@ -227,10 +227,10 @@ mod tests {
                 "assistant",
                 "[external_agent_tool_result: error]\nexit 1\n[/external_agent_tool_result]",
             ),
-            codex_message("assistant", "检查完毕"),
+            codex_message("assistant", "Check complete"),
             codex_event("task_complete", "external-import-turn-2"),
             codex_event("task_started", "native"),
-            codex_message("user", "继续"),
+            codex_message("user", "Continue"),
         ]);
         let frames = HashSet::new();
         let rows = collect_session(
@@ -244,19 +244,19 @@ mod tests {
                 .map(|m| (m.role.as_str(), m.text.as_str()))
                 .collect::<Vec<_>>(),
             [
-                ("user", "请构建"),
+                ("user", "Please build"),
                 ("tool", "Bash"),
-                ("assistant", "构建中"),
+                ("assistant", "Building"),
                 ("tool", "task_notification"),
                 ("tool", "Bash"),
-                ("assistant", "检查完毕"),
-                ("user", "继续")
+                ("assistant", "Check complete"),
+                ("user", "Continue")
             ]
         );
-        assert_eq!(rows[1].args.as_ref().unwrap()["description"], "测试");
-        assert_eq!(rows[1].args.as_ref().unwrap()["command"], "echo $X\n# 二行");
-        assert_eq!(rows[1].result.as_ref().unwrap(), "# 标题\n---\n  输出🙂\n");
-        assert_eq!(rows[3].result.as_ref().unwrap()["summary"], "完成");
+        assert_eq!(rows[1].args.as_ref().unwrap()["description"], "test");
+        assert_eq!(rows[1].args.as_ref().unwrap()["command"], "echo $X\n# second line");
+        assert_eq!(rows[1].result.as_ref().unwrap(), "# Heading\n---\n  output🙂\n");
+        assert_eq!(rows[3].result.as_ref().unwrap()["summary"], "done");
         assert_eq!(rows[3].result.as_ref().unwrap()["status"], "completed");
         assert_eq!(rows[4].result.as_ref().unwrap()["is_error"], true);
         assert_eq!(rows[4].result.as_ref().unwrap()["stderr"], "exit 1");
@@ -273,8 +273,8 @@ mod tests {
         );
         let summary = acc.finish();
         assert_eq!(summary.message_count, rows.len() as i64);
-        assert_eq!(summary.title, "请构建");
-        assert_eq!(summary.preview, "检查完毕");
+        assert_eq!(summary.title, "Please build");
+        assert_eq!(summary.preview, "Check complete");
     }
 
     #[test]
@@ -285,10 +285,10 @@ mod tests {
         );
         let input = codex_log(&[
             codex_event("task_started", "external-import-turn-1"),
-            codex_message("assistant", &format!("例子\n{IMPORT_CALL}")),
-            codex_message("assistant", "[external_agent_tool_result]\n未结束"),
-            codex_message("user", &format!("{IMPORT_NOTICE}\n解释一下")),
-            codex_message("user", "<task-notification>示例</task-notification>"),
+            codex_message("assistant", &format!("Example\n{IMPORT_CALL}")),
+            codex_message("assistant", "[external_agent_tool_result]\nunterminated"),
+            codex_message("user", &format!("{IMPORT_NOTICE}\nExplain this")),
+            codex_message("user", "<task-notification>sample</task-notification>"),
             image,
             codex_event("turn_aborted", "external-import-turn-1"),
             codex_message("assistant", IMPORT_CALL),
@@ -304,9 +304,9 @@ mod tests {
         )
         .messages;
         assert_eq!(rows.len(), 8);
-        assert_eq!(rows[0].text, format!("例子\n{IMPORT_CALL}"));
-        assert_eq!(rows[1].text, "[external_agent_tool_result]\n未结束");
-        assert_eq!(rows[2].text, format!("{IMPORT_NOTICE}\n解释一下"));
+        assert_eq!(rows[0].text, format!("Example\n{IMPORT_CALL}"));
+        assert_eq!(rows[1].text, "[external_agent_tool_result]\nunterminated");
+        assert_eq!(rows[2].text, format!("{IMPORT_NOTICE}\nExplain this"));
         assert_eq!(rows[3].role, "user");
         assert_eq!(rows[4].images, ["data:image/png;base64,aGk="]);
         assert_eq!(rows[5].text, IMPORT_CALL);

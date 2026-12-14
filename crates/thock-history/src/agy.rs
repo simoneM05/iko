@@ -591,12 +591,12 @@ mod tests {
     #[test]
     fn strips_wecom_font_and_mentions() {
         assert_eq!(
-            sanitize_assistant("[<font color=\"info\">完成</font>] 九思 <@Yyming>"),
-            "[完成] 九思 @Yyming"
+            sanitize_assistant("[<font color=\"info\">Done</font>] Jiusi <@Yyming>"),
+            "[Done] Jiusi @Yyming"
         );
         assert_eq!(
-            sanitize_assistant("<font color=\"warning\">逾期</font>"),
-            "逾期"
+            sanitize_assistant("<font color=\"warning\">Overdue</font>"),
+            "Overdue"
         );
     }
 
@@ -759,7 +759,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("thock-agy-{}.db", uuid::Uuid::new_v4()));
         let recorded = r#"<THOCK_INTERNAL_accepted>{"plugin":"bridge","patch":{"goal":"done"}}</THOCK_INTERNAL_accepted>"#;
         let unrecorded = r#"<THOCK_INTERNAL_example>{"v":1}</THOCK_INTERNAL_example>"#;
-        let visible = format!("已完成桥接验证，未记录的示例仍保留。\n{unrecorded}");
+        let visible = format!("Bridge verification is done; the unrecorded example is still kept.\n{unrecorded}");
         let text = format!("{visible}\n{recorded}");
         let inner = encode_string_field(1, &text);
         let mut payload = Vec::new();
@@ -810,7 +810,7 @@ mod tests {
         std::env::set_var("ANTIGRAVITY_HOME", &scratch);
         // No history.jsonl in scratch on purpose.
         let payload = {
-            let inner = encode_string_field(2, "第一轮提问");
+            let inner = encode_string_field(2, "First question");
             let mut blob = Vec::new();
             write_varint(&mut blob, (20 << 3) | 2);
             write_varint(&mut blob, inner.len() as u64);
@@ -842,7 +842,7 @@ mod tests {
             .filter(|m| m.role == "user")
             .map(|m| m.text.as_str())
             .collect();
-        assert_eq!(users, ["第一轮提问"]);
+        assert_eq!(users, ["First question"]);
     }
 
     #[test]
@@ -851,7 +851,7 @@ mod tests {
         // nested deeper belongs to the tool payload (here: the content of a
         // file being written) and must not be shown as an assistant message.
         let tool = [
-            encode_string_field(1, "# 设计文档\n\n本文件描述登录模块的重构方案，包括会话存储与令牌刷新。"),
+            encode_string_field(1, "# Design doc\n\nThis file describes the refactor plan for the login module, including session storage and token refresh."),
             encode_string_field(2, "/repo/docs/design.md"),
         ]
         .concat();
@@ -895,15 +895,15 @@ mod tests {
             blob
         };
         let steps = vec![
-            payload(STEP_USER, vec![encode_string_field(2, "第一轮提问")]),
+            payload(STEP_USER, vec![encode_string_field(2, "First question")]),
             (
                 STEP_ASSISTANT,
-                assistant("这是第一轮的中文回复内容，字数足够通过过滤。"),
+                assistant("This is the first reply, long enough to pass the filter."),
             ),
-            payload(STEP_USER, vec![encode_string_field(2, "第二轮提问")]),
+            payload(STEP_USER, vec![encode_string_field(2, "Second question")]),
             (
                 STEP_ASSISTANT,
-                assistant("这是第二轮的中文回复内容，字数足够通过过滤。"),
+                assistant("This is the second reply, long enough to pass the filter."),
             ),
         ];
         let path = std::env::temp_dir().join(format!("thock-agy-{}.db", uuid::Uuid::new_v4()));
@@ -931,10 +931,10 @@ mod tests {
         assert_eq!(
             roles,
             [
-                ("user", "第一轮提问"),
-                ("assistant", "这是第一轮的中文回复内容，字数足够通过过滤。"),
-                ("user", "第二轮提问"),
-                ("assistant", "这是第二轮的中文回复内容，字数足够通过过滤。"),
+                ("user", "First question"),
+                ("assistant", "This is the first reply, long enough to pass the filter."),
+                ("user", "Second question"),
+                ("assistant", "This is the second reply, long enough to pass the filter."),
             ]
         );
     }
@@ -965,14 +965,14 @@ mod tests {
         // Real send order: effective_prompt appends the internal tail first,
         // then build_command appends the image block after it.
         let raw = crate::engine::images::agy_prompt_with_images(
-            "请分析这两张截图\n\n[THOCK internal system-tail]\nsystem context",
+            "Please analyze these two screenshots\n\n[THOCK internal system-tail]\nsystem context",
             &["/tmp/a.png".to_string(), "/tmp/b.jpg".to_string()],
             Path::new("/tmp/ws"),
         );
         let msg = user_message(1, &raw, Some(1700000000000));
         assert_eq!(msg.seq, 1);
         assert_eq!(msg.role, "user");
-        assert_eq!(msg.text, "请分析这两张截图");
+        assert_eq!(msg.text, "Please analyze these two screenshots");
         assert_eq!(msg.ts.as_deref(), Some("1700000000000"));
         assert_eq!(msg.images, vec!["/tmp/a.png", "/tmp/b.jpg"]);
     }

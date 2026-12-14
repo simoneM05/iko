@@ -42,7 +42,7 @@ pub(super) fn title_signature(path: &Path) -> String {
     }
 }
 
-// 转录本优先；sidecar 兼容尚未写入转录本的 CLI 标题。
+// The transcript wins; the sidecar covers CLI titles not yet written to the transcript.
 pub(super) fn title_record<'a>(value: &'a serde_json::Value, path: &Path) -> Option<&'a str> {
     (value["type"] == "custom-title"
         && value["sessionId"].as_str() == path.file_stem().and_then(|s| s.to_str()))
@@ -52,8 +52,9 @@ pub(super) fn title_record<'a>(value: &'a serde_json::Value, path: &Path) -> Opt
 
 fn read_sidecar_text(path: &Path) -> Result<Option<String>, String> {
     let sidecar = sidecar(path);
-    // 项目目录可以是用户自建的链接（迁移仓库后让 --resume 仍找到历史）；
-    // 会话目录和标题文件不跟随链接，也不把任意大文件当标题加载。
+    // The project directory may be a user-made link (so --resume still finds the
+    // history after moving a repo); the session directory and title file do not
+    // follow links, and arbitrarily large files are never loaded as a title.
     for target in [path.with_extension(""), sidecar.clone()] {
         match std::fs::symlink_metadata(&target) {
             Ok(meta) if is_link(&meta) => return Err("Claude title symlink rejected".into()),
@@ -166,11 +167,13 @@ fn rename_with(
     append: impl FnOnce(&Path, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     validate(path)?;
-    // 读取端拒收超过上限的标题文件；写入端同一上限，免得写出之后再也改不了名。
+    // The reader rejects title files over the cap; the writer uses the same cap so
+    // we never write a title that can no longer be renamed.
     if serde_json::json!({"customTitle": title}).to_string().len() as u64 > MAX_TITLE_BYTES {
         return Err("Claude title exceeds 64 KiB".into());
     }
-    // 先确认正文可追加，标题副本写失败时正文保持不变。
+    // First make sure the body is appendable; if writing the title copy fails, the
+    // body stays unchanged.
     let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.permissions().readonly() {
         return Err("Claude transcript is not a writable regular file".into());
@@ -217,7 +220,8 @@ fn cleanup_created_directory(sidecar: &Path, existed: bool) -> Result<(), String
     if existed {
         return Ok(());
     }
-    // 只清理本次创建且仍为空的目录，不删除 CLI 后来写入的内容。
+    // Only remove a directory created this time and still empty; never delete
+    // content the CLI wrote later.
     match std::fs::remove_dir(sidecar.parent().ok_or("missing Claude title directory")?) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -242,7 +246,8 @@ fn write_sidecar(path: &Path, text: Option<&str>) -> Result<(), String> {
                 let mut file = options.open(&temporary).map_err(|e| e.to_string())?;
                 file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
                 drop(file);
-                // rename 替换最后一层目录项，不使用会穿透符号链接的设置文件写入器。
+                // rename replaces the last directory entry; don't use the settings file
+                // writer, which would follow symlinks.
                 std::fs::rename(&temporary, path).map_err(|e| e.to_string())
             })();
             if result.is_err() {
@@ -262,7 +267,8 @@ fn write_sidecar(path: &Path, text: Option<&str>) -> Result<(), String> {
     }
 }
 
-// 分叉产物尚未交给 CLI，追加分支自己的标题，避免复制来的旧标题覆盖分支名。
+// The fork output has not been handed to the CLI yet: append the branch's own
+// title so the copied old title does not override the branch name.
 pub fn append_title(path: &Path, title: &str) -> Result<(), String> {
     append_title_with(path, title, |file, bytes| file.write_all(bytes))
 }
@@ -280,7 +286,8 @@ fn append_title_with(
     {
         use std::os::windows::fs::OpenOptionsExt;
         use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
-        // 同一个可写句柄用于写入和截断，定位 EOF 后排除其他写入和替换。
+        // The same writable handle is used for writing and truncating; once at EOF,
+        // other writes and replacements are excluded.
         options.write(true).share_mode(FILE_SHARE_READ.0);
     }
     let mut file = no_follow(&mut options)
@@ -300,12 +307,14 @@ fn append_title_with(
         .ok_or("invalid Claude session id")?;
     let custom_title =
         serde_json::json!({"type":"custom-title", "customTitle":title, "sessionId":id});
-    // Claude Code 使用 agent-name 恢复终端标题。
+    // Claude Code uses agent-name to restore the terminal title.
     let agent_name = serde_json::json!({"type":"agent-name", "agentName":title, "sessionId":id});
     let bytes = format!("\n{custom_title}\n{agent_name}\n");
     if let Err(error) = write(&mut file, bytes.as_bytes()) {
-        // 磁盘满等错误可能只写入半条 JSON。只在尾部确为本次写入时截回，
-        // 检测到外部追加或截断则保留现场并明确报告，不能覆盖他人的数据。
+        // Errors like a full disk may leave only half a JSON record written. Truncate
+        // back only when the tail is really what this write produced; if an external
+        // append or truncation is detected, leave things as they are and report it
+        // clearly — never overwrite someone else's data.
         let rollback = (|| -> Result<(), String> {
             let length = file.metadata().map_err(|e| e.to_string())?.len();
             let count = length
@@ -341,7 +350,8 @@ pub(super) fn delete(path: &Path) -> Result<(), String> {
     if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.permissions().readonly()) {
         return Err("remove Claude session: transcript is read-only".into());
     }
-    // 先清关联目录；失败时保留转录本和数据库记录，允许用户重试。
+    // Clear the associated directory first; on failure keep the transcript and the
+    // database record so the user can retry.
     let dir = path.with_extension("");
     let removed = if dir.join(TOOL_RESULTS).is_dir() && tool_results_referenced_elsewhere(path) {
         remove_dir_except_tool_results(&dir)
@@ -652,14 +662,14 @@ mod tests {
             .open(&path)
             .unwrap();
         for _ in 0..10000 {
-            writeln!(file, "{{\"type\":\"user\",\"sessionId\":\"sid\",\"message\":{{\"content\":\"中文😀测试消息\"}}}}").unwrap();
+            writeln!(file, "{{\"type\":\"user\",\"sessionId\":\"sid\",\"message\":{{\"content\":\"test message 😀\"}}}}").unwrap();
         }
         drop(file);
         append_title(&path, "final title").unwrap();
         let started = std::time::Instant::now();
         let summary =
             super::super::scan_summary_file("claude", &path, &Default::default()).unwrap();
-        eprintln!("10000 条本地夹具摘要耗时 {:?}", started.elapsed());
+        eprintln!("summary of 10000 local fixture lines took {:?}", started.elapsed());
         assert_eq!(summary.message_count, 10000);
         assert_eq!(summary.native_title.as_deref(), Some("final title"));
     }
