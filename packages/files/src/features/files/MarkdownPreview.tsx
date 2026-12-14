@@ -15,6 +15,7 @@ import { mermaid } from "@streamdown/mermaid";
 import { cjk } from "@streamdown/cjk";
 import "katex/dist/katex.min.css";
 import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/runtime";
+import { isRemoteImageSrc, RemoteImage } from "@thock/ui/components/base/remote-image";
 import { FindOnlyPanel } from "@thock/ui/components/base/find-panel/find-only-panel";
 import { useFilesStore } from "./store";
 import { fileUrl, openExternal } from "@thock/ipc/platform";
@@ -195,13 +196,22 @@ export function MarkdownPreview({
     () => ({
       // Local relative image paths must resolve next to the markdown file;
       // Streamdown's default <img> would pass the raw relative src through.
-      img: (props: ImgHTMLAttributes<HTMLImageElement>) => (
-        <img
-          {...props}
-          src={props.src ? resolveMarkdownImageSrc(String(props.src), path) : props.src}
-          className="max-w-full"
-        />
-      ),
+      img: (props: ImgHTMLAttributes<HTMLImageElement>) => {
+        const src = props.src ? resolveMarkdownImageSrc(String(props.src), path) : props.src;
+        // http(s) images load only on click (ticket #61): a README's badges
+        // and tracking pixels must not phone home when the preview opens.
+        if (typeof src === "string" && isRemoteImageSrc(src)) {
+          return (
+            <RemoteImage
+              src={src}
+              alt={typeof props.alt === "string" ? props.alt : ""}
+              title={typeof props.title === "string" ? props.title : undefined}
+              className="max-w-full"
+            />
+          );
+        }
+        return <img {...props} src={src} className="max-w-full" />;
+      },
       a: ({
         node: _node,
         className: _className,

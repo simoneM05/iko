@@ -50,6 +50,7 @@
     "./components/base/input/label": "./src/components/base/input/label.tsx",
     "./components/base/input/textarea": "./src/components/base/input/textarea.tsx",
     "./components/base/kbd": "./src/components/base/kbd.tsx",
+    "./components/base/remote-image": "./src/components/base/remote-image.tsx",
     "./components/base/select/select": "./src/components/base/select/select.tsx",
     "./components/base/switch/switch-sizes": "./src/components/base/switch/switch-sizes.ts",
     "./components/base/switch/switch": "./src/components/base/switch/switch.tsx",

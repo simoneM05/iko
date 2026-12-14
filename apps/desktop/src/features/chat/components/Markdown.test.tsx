@@ -8,6 +8,7 @@ import { copyText } from "@thock/ipc/clipboard";
 import Markdown from "@thock/chat/features/chat/components/Markdown";
 import { TimelineVisibleContext } from "@thock/chat/features/chat/components/timeline-visibility";
 import { resetMarkdownImageCaches } from "@thock/chat/features/chat/components/markdown-image-source";
+import { resetRemoteImageApprovalsForTests } from "@thock/ui/components/base/remote-image";
 import { loadKatex } from "@thock/chat/features/chat/components/lazy-katex";
 const imageIpc = vi.hoisted(() => ({
   listDir: vi.fn(),
@@ -710,6 +711,7 @@ describe("Markdown images", () => {
 
   beforeEach(() => {
     resetMarkdownImageCaches();
+    resetRemoteImageApprovalsForTests();
   });
 
   it("loads a workspace-relative image file through the file reader", async () => {
@@ -730,12 +732,40 @@ describe("Markdown images", () => {
     expect(imageIpc.readFile).toHaveBeenCalledWith(`/ws/${imagePath}`);
   });
 
-  it("keeps remote images on their original URL without reading local files", async () => {
-    const url = "https://example.com/candidate.png";
+  it("gates a remote image behind a load button and loads it on click", async () => {
+    const url = "https://tracker.example.com/candidate.png";
     await renderMarkdown(`![Remote candidate](${url})`);
 
-    expect(container.querySelector("img")?.getAttribute("src")).toBe(url);
+    // Nothing is fetched until the user asks: no <img>, a button naming the host.
+    expect(container.querySelector("img")).toBeNull();
+    const button = container.querySelector<HTMLButtonElement>("button[data-remote-image]");
+    expect(button?.textContent).toContain("Load image from tracker.example.com");
     expect(imageIpc.readFile).not.toHaveBeenCalled();
+
+    await act(async () => button!.click());
+    const image = container.querySelector<HTMLImageElement>("img");
+    expect(image?.getAttribute("src")).toBe(url);
+    expect(image?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(image?.alt).toBe("Remote candidate");
+    expect(imageIpc.readFile).not.toHaveBeenCalled();
+  });
+
+  it("remembers a loaded remote image across a remount", async () => {
+    const url = "https://example.org/kept.png";
+    await renderMarkdown(`![Kept](${url})`);
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>("button[data-remote-image]")!.click(),
+    );
+    await remount(`![Kept](${url})`);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(url);
+  });
+
+  it("gates plain http images too", async () => {
+    await renderMarkdown("![pixel](http://example.net/p.gif)");
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("button[data-remote-image]")?.textContent).toContain(
+      "example.net",
+    );
   });
 
   it("renders a raster data URL directly", async () => {

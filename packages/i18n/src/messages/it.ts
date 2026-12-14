@@ -37,6 +37,7 @@ export const it: Messages = {
     continue: "Continua a usare",
   },
   common: {
+    loadRemoteImage: "Carica immagine da {{host}}",
     confirm: "Conferma",
     showPassword: "Mostra password",
     hidePassword: "Nascondi password",

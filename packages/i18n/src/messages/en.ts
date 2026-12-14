@@ -35,6 +35,7 @@ export const en = {
     continue: "Keep using",
   },
   common: {
+    loadRemoteImage: "Load image from {{host}}",
     confirm: "Confirm",
     showPassword: "Show password",
     hidePassword: "Hide password",

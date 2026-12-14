@@ -42,6 +42,7 @@ import {
   markdownImageCache,
 } from "./markdown-image-source";
 import { transformMarkdownUrl } from "./markdown-url";
+import { isRemoteImageSrc, RemoteImage } from "@thock/ui/components/base/remote-image";
 import { openChatFilePath } from "../open-chat-file";
 import {
   decodeFileLink,
@@ -91,13 +92,16 @@ function MarkdownImage({
   workspacePath: string;
 }) {
   const source = src ?? "";
-  const direct = isDirectImageSource(source);
+  // http(s) images load only on click (ticket #61): no request to a host the
+  // model or a pasted reply picked until the user asks for it.
+  const remote = isRemoteImageSrc(source);
+  const direct = !remote && isDirectImageSource(source);
   const key = imageCacheKey(source, workspacePath);
   // Keyed by source so a changed src never shows the previous image.
   const [loaded, setLoaded] = useState<{ key: string; url: string | null } | null>(null);
 
   useEffect(() => {
-    if (!source || direct) return;
+    if (!source || direct || remote) return;
     let cancelled = false;
     void loadMarkdownImage(source, workspacePath).then((image) => {
       if (!cancelled) setLoaded({ key, url: image?.dataUrl ?? null });
@@ -105,8 +109,11 @@ function MarkdownImage({
     return () => {
       cancelled = true;
     };
-  }, [source, workspacePath, direct, key]);
+  }, [source, workspacePath, direct, remote, key]);
 
+  if (remote) {
+    return <RemoteImage src={source} alt={alt} title={title} className="md-image" />;
+  }
   // A remount (virtualizer scroll back) paints the cached copy at once while
   // the effect checks the file is unchanged.
   const imageUrl = direct
