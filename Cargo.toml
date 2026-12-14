@@ -77,3 +77,11 @@ codegen-units = 1
 lto = "thin"
 opt-level = "z"
 strip = true
+
+[profile.dev]
+# Meno info di debug: file compilati molto più piccoli, meno RAM e disco in build
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# Le dipendenze senza info di debug
+debug = false

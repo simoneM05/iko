@@ -1,0 +1,5 @@
+# cargo nextest: ogni test in un processo a parte, tutti i binari in un'unica coda.
+[profile.default]
+# I test che superano 60 s vengono segnalati come lenti (terminale, sonda MCP).
+slow-timeout = { period = "60s", terminate-after = 3 }
+failure-output = "immediate-final"

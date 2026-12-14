@@ -6,6 +6,7 @@
   "scripts": {
     "build": "pnpm --filter @thock/desktop run build",
     "test": "pnpm --filter @thock/desktop run test",
+    "test:rust": "cargo nextest run --workspace --lib --bins --tests --no-fail-fast",
     "test:node": "pnpm --filter @thock/desktop run test:node",
     "test:invariants": "pnpm run check:deps && pnpm --filter @thock/desktop run test:invariants",
     "check:deps": "pnpm run check:deps:ts && pnpm run check:deps:rust",
