@@ -23,6 +23,7 @@ import { sessionKey } from "../store/persistence";
 import { RunActivityTrigger } from "./run-activity-panel";
 import { MessageImages } from "./MessageImages";
 import { GrantCard } from "./GrantCard";
+import { AuthRequiredCard, isAuthRequiredText } from "./AuthRequiredCard";
 import { QuestionRecord } from "./QuestionCard";
 import { PlanReviewCard } from "./PlanReviewCard";
 import { MESSAGE_ANCHOR_RAIL_BAND_CLASS, MessageAnchorRail } from "./MessageAnchorRail";
@@ -704,6 +705,10 @@ export const MessageRow = memo(function MessageRow({
     forkTarget && forkTarget.text.trim() && requestFork(forkTarget.text, forkTarget.seq, forkTarget.tail);
   if (message.role === "user") {
     return <UserMessageRow message={message} workspacePath={workspacePath} />;
+  }
+  if (message.role === "assistant" && !messageLive && scoped?.engine && isAuthRequiredText(message.text)) {
+    // The CLI answered "not signed in" instead of replying: show what to do.
+    return <AuthRequiredCard engine={scoped.engine} text={message.text} />;
   }
   return (
     <div className="group flex flex-col text-left">

@@ -290,3 +290,55 @@ describe("ComposerEditable pasting files", () => {
     expect(props.onPastePaths).not.toHaveBeenCalled();
   });
 });
+
+describe("ComposerEditable Esc stops the running turn", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+  });
+
+  async function pressEsc(props: ComponentProps<typeof ComposerEditable>) {
+    await act(async () => root.render(<ComposerEditable {...props} />));
+    const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "Escape" });
+    await act(async () => {
+      props.editableRef.current!.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  it("calls onStop while a turn streams", async () => {
+    const onStop = vi.fn();
+    const event = await pressEsc({ ...makeProps(), onStop });
+    expect(onStop).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("leaves Esc alone when nothing is running", async () => {
+    const event = await pressEsc(makeProps());
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("an open picker takes Esc first and the turn keeps running", async () => {
+    const onStop = vi.fn();
+    const handleKey = vi.fn(() => true);
+    const props = {
+      ...makeProps(),
+      onStop,
+      slashOpen: true,
+      slashMenuRef: { current: { handleKey } as never },
+    };
+    await pressEsc(props);
+    expect(handleKey).toHaveBeenCalledWith("Escape");
+    expect(onStop).not.toHaveBeenCalled();
+  });
+});

@@ -70,7 +70,10 @@
     "./utils/modal-dialog": "./src/utils/modal-dialog.ts",
     "./utils/use-dismiss-on-outside-press": "./src/utils/use-dismiss-on-outside-press.ts",
     "./assets/*": "./src/assets/*",
-    "./styles/*": "./src/styles/*"
+    "./styles/*": "./src/styles/*",
+    "./kit/icons": "./src/kit/icons.ts",
+    "./kit/primitives": "./src/kit/primitives.tsx",
+    "./kit/tokens.css": "./src/kit/tokens.css"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

@@ -31,6 +31,7 @@ import { cx } from "@thock/ui/utils/cx";
 export function ComposerEditable({
   editableRef,
   sendShortcut,
+  onStop,
   mentionOpen,
   slashOpen,
   botOpen,
@@ -58,6 +59,8 @@ export function ComposerEditable({
 }: {
   editableRef: RefObject<HTMLDivElement>;
   sendShortcut: "enter" | "cmdEnter";
+  /** Set only while a turn streams: Esc in the field calls it. */
+  onStop?: () => void;
   /** A mention trigger is active: gates the ghost completion + key delegation. */
   mentionOpen: boolean;
   /** A `/` command trigger is active: same gating as mentionOpen. */
@@ -194,6 +197,13 @@ export function ComposerEditable({
           event.preventDefault();
           const full = acceptCompletion();
           if (full !== null) setEditableText(full);
+          return;
+        }
+        // Esc stops the running turn (pickers above already took their Esc).
+        // Scoped to the composer so dialogs and panes keep their own Esc.
+        if (event.key === "Escape" && onStop) {
+          event.preventDefault();
+          onStop();
           return;
         }
         // ArrowUp/ArrowDown recall submitted prompts from history.

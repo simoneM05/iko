@@ -72,6 +72,7 @@
     "./features/chat/auto-compact-context": "./src/features/chat/auto-compact-context.ts",
     "./features/chat/chat-column": "./src/features/chat/chat-column.ts",
     "./features/chat/claude-resume-command": "./src/features/chat/claude-resume-command.ts",
+    "./features/chat/components/AuthRequiredCard": "./src/features/chat/components/AuthRequiredCard.tsx",
     "./features/chat/components/ChatConversation": "./src/features/chat/components/ChatConversation.tsx",
     "./features/chat/components/CollapsibleMessage": "./src/features/chat/components/CollapsibleMessage.tsx",
     "./features/chat/components/ConversationFooter": "./src/features/chat/components/ConversationFooter.tsx",

@@ -20,6 +20,12 @@ import { startMcpServerRequests } from "@/features/mcp-server/desktop-requests";
 import { readStoredBool } from "@thock/ipc/storage";
 import { WEB_ACCESS_AUTO_START_KEY } from "@thock/settings/features/settings/web-access-keys";
 import { NativeTitleTooltip } from "@thock/ui/components/base/tooltip/native-title-tooltip";
+import { AppShell } from "@/shell/AppShell";
+import { readUiMode } from "@/shell/layout-state";
+
+// New three-zone shell (refactor/ui-rewrite); localStorage "thock.ui" =
+// "classic" mounts the old ChatPage while the new UI is being completed.
+const UI_MODE = readUiMode();
 
 // Settings is a rare route; load it on demand so startup ships less JS.
 // Warm the chunk shortly after startup so the first click has no fetch gap.
@@ -103,7 +109,7 @@ function MainApp() {
         {/* ChatPage stays mounted on every route; /settings only adds the
             modal overlay on top, so opening/closing settings never rebuilds
             the chat tree. */}
-        <ChatPage statusBar={<AppStatusBar />} />
+        {UI_MODE === "new" ? <AppShell /> : <ChatPage statusBar={<AppStatusBar />} />}
         {/* ⌘K command palette (plan §4.2 #9); a pure projection of
             commandRegistry, mounted once for the whole app. */}
         <CommandPalette />

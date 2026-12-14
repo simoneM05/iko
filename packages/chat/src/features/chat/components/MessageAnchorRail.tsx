@@ -86,6 +86,9 @@ const PROXIMITY_WIDTHS = ["w-8", "w-[26px]", "w-[22px]", "w-[18px]"] as const;
  * scroll, click jumps, hover/focus reveals a bounded preview card. The rail
  * never expands into a full conversation outline.
  */
+/** Fewest user messages that make the jump rail worth showing. */
+export const MIN_ANCHORS = 3;
+
 export const MessageAnchorRail = memo(function MessageAnchorRail({
   activeAnchorId,
   anchors,
@@ -96,7 +99,9 @@ export const MessageAnchorRail = memo(function MessageAnchorRail({
   const previewId = useId();
   const [previewAnchorId, setPreviewAnchorId] = useState<string | null>(null);
 
-  if (anchors.length === 0) {
+  // A rail for one or two messages has nothing to navigate: it only reads
+  // as a stray dash next to the conversation.
+  if (anchors.length < MIN_ANCHORS) {
     return null;
   }
 

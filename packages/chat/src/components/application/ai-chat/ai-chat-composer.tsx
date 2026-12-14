@@ -312,6 +312,7 @@ export function Composer({
         <ComposerEditable
           editableRef={editableRef}
           sendShortcut={sendShortcut}
+          onStop={streaming ? onStop : undefined}
           mentionOpen={mention != null}
           slashOpen={slash != null}
           botOpen={bot != null}

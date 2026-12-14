@@ -37,6 +37,16 @@ export function registerShortcutHandler(
   };
 }
 
+/** Runs an action's registered handlers as if its shortcut had been pressed
+ *  (buttons that mirror a shortcut, e.g. the sidebar's search field opening
+ *  the command palette). Returns false when nothing is registered. */
+export function runShortcutAction(actionId: string): boolean {
+  const local = handlers.get(actionId);
+  if (!local || local.size === 0) return false;
+  for (const handler of Array.from(local)) handler();
+  return true;
+}
+
 let started = false;
 
 export function startShortcutRuntime(): () => void {

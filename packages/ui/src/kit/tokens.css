@@ -1,0 +1,194 @@
+/*
+ * Thock design tokens (new UI, docs/ricerca/design/fondamenta-visive.md).
+ *
+ * Primitives are Radix Colors 3.0 scales (Sand neutrals, Indigo accent,
+ * Green/Red/Amber statuses). Semantic tokens are defined once and only the
+ * primitives flip under .dark. The accent solid follows the active theme
+ * (--color-accent from thock-mapping.css) so existing themes keep their
+ * accent; everything else is fixed until themes are converted to scales.
+ *
+ * Tailwind utilities exposed below use names the old theme.css does not
+ * define (bg-app, text-fg-2, border-line, text-ui, …) so both systems can
+ * live in the same stylesheet while the old UI is being replaced.
+ */
+:root {
+  --gray-1: #fdfdfc; --gray-2: #f9f9f8; --gray-3: #f1f0ef; --gray-4: #e9e8e6;
+  --gray-5: #e2e1de; --gray-6: #dad9d6; --gray-7: #cfceca; --gray-8: #bcbbb5;
+  --gray-9: #8d8d86; --gray-10: #82827c; --gray-11: #63635e; --gray-12: #21201c;
+  --accent-3: #edf2fe; --accent-5: #d2deff; --accent-11: #3a5bc7;
+  --green-3: #e6f6eb; --green-5: #c4e8d1; --green-9: #30a46c; --green-11: #218358;
+  --red-3: #feebec; --red-5: #ffcdce; --red-9: #e5484d; --red-11: #ce2c31;
+  --amber-3: #fff7c2; --amber-5: #fbe577; --amber-9: #ffc53d; --amber-11: #ab6400;
+  --k-overlay: rgb(0 0 0 / 0.3);
+  --k-shadow-popover: 0 4px 12px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+  --k-shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.16), 0 2px 6px rgb(0 0 0 / 0.08);
+  --k-bg-popover: var(--gray-1);
+  --k-bg-dialog: var(--gray-1);
+
+  --k-bg-app: var(--gray-1);
+  --k-bg-sidebar: var(--gray-2);
+  --k-bg-raised: var(--gray-2);
+  --k-bg-control: var(--gray-3);
+  --k-bg-hover: var(--gray-3);
+  --k-bg-selected: var(--gray-4);
+  --k-bg-pressed: var(--gray-5);
+  --k-line-subtle: var(--gray-6);
+  --k-line: var(--gray-7);
+  --k-line-strong: var(--gray-8);
+  --k-fg-1: var(--gray-12);
+  --k-fg-2: var(--gray-11);
+  --k-fg-3: var(--gray-9);
+  --k-accent: var(--color-accent, #3e63dd);
+  --k-accent-text: var(--accent-11);
+  --k-accent-soft: var(--accent-3);
+  --k-on-accent: #ffffff;
+  --k-on-amber: #21201c;
+  --k-working: var(--accent-11); --k-working-bg: var(--accent-3);
+  --k-waiting: var(--amber-11); --k-waiting-bg: var(--amber-3); --k-waiting-solid: var(--amber-9);
+  --k-done: var(--green-11); --k-done-bg: var(--green-3);
+  --k-error: var(--red-11); --k-error-bg: var(--red-3);
+  --k-warning: var(--amber-11); --k-warning-bg: var(--amber-3);
+  --k-diff-add: var(--green-3); --k-diff-add-word: var(--green-5); --k-diff-add-mark: var(--green-9);
+  --k-diff-del: var(--red-3); --k-diff-del-word: var(--red-5); --k-diff-del-mark: var(--red-9);
+
+  --k-font-ui: "Inter Variable", "Adwaita Sans", system-ui, sans-serif;
+  --k-font-code: "JetBrains Mono Variable", "Adwaita Mono", ui-monospace, monospace;
+
+  --k-dur-instant: 70ms; --k-dur-fast: 110ms; --k-dur-base: 150ms; --k-dur-slow: 240ms;
+  --k-ease: cubic-bezier(0.2, 0, 0.38, 0.9);
+}
+
+.dark {
+  --gray-1: #111110; --gray-2: #191918; --gray-3: #222221; --gray-4: #2a2a28;
+  --gray-5: #31312e; --gray-6: #3b3a37; --gray-7: #494844; --gray-8: #62605b;
+  --gray-9: #6f6d66; --gray-10: #7c7b74; --gray-11: #b5b3ad; --gray-12: #eeeeec;
+  --accent-3: #182449; --accent-5: #253974; --accent-11: #9eb1ff;
+  --green-3: #132d21; --green-5: #174933; --green-9: #30a46c; --green-11: #3dd68c;
+  --red-3: #3b1219; --red-5: #611623; --red-9: #e5484d; --red-11: #ff9592;
+  --amber-3: #302008; --amber-5: #4d3000; --amber-9: #ffc53d; --amber-11: #ffca16;
+  --k-overlay: rgb(0 0 0 / 0.6);
+  --k-shadow-popover: 0 4px 12px rgb(0 0 0 / 0.5);
+  --k-shadow-dialog: 0 16px 48px rgb(0 0 0 / 0.6);
+  --k-bg-popover: var(--gray-3);
+  --k-bg-dialog: var(--gray-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --k-dur-instant: 0ms; --k-dur-fast: 0ms; --k-dur-base: 0ms; --k-dur-slow: 0ms; }
+}
+
+@theme inline {
+  --color-app: var(--k-bg-app);
+  --color-sidebar: var(--k-bg-sidebar);
+  --color-raised: var(--k-bg-raised);
+  --color-popover: var(--k-bg-popover);
+  --color-dialog: var(--k-bg-dialog);
+  --color-control: var(--k-bg-control);
+  --color-hover: var(--k-bg-hover);
+  --color-selected: var(--k-bg-selected);
+  --color-pressed: var(--k-bg-pressed);
+  --color-line-subtle: var(--k-line-subtle);
+  --color-line: var(--k-line);
+  --color-line-strong: var(--k-line-strong);
+  --color-fg-1: var(--k-fg-1);
+  --color-fg-2: var(--k-fg-2);
+  --color-fg-3: var(--k-fg-3);
+  --color-accent-solid: var(--k-accent);
+  --color-accent-text: var(--k-accent-text);
+  --color-accent-soft: var(--k-accent-soft);
+  --color-on-amber: var(--k-on-amber);
+  --color-working: var(--k-working); --color-working-bg: var(--k-working-bg);
+  --color-waiting: var(--k-waiting); --color-waiting-bg: var(--k-waiting-bg); --color-waiting-solid: var(--k-waiting-solid);
+  --color-done: var(--k-done); --color-done-bg: var(--k-done-bg);
+  --color-error: var(--k-error); --color-error-bg: var(--k-error-bg);
+  --color-warning: var(--k-warning); --color-warning-bg: var(--k-warning-bg);
+  --color-diff-add: var(--k-diff-add); --color-diff-add-word: var(--k-diff-add-word); --color-diff-add-mark: var(--k-diff-add-mark);
+  --color-diff-del: var(--k-diff-del); --color-diff-del-word: var(--k-diff-del-word); --color-diff-del-mark: var(--k-diff-del-mark);
+  --font-code: var(--k-font-code);
+  --text-caption: 11px; --text-caption--line-height: 16px; --text-caption--font-weight: 500;
+  --text-small: 12px; --text-small--line-height: 16px;
+  --text-ui: 13px; --text-ui--line-height: 20px;
+  --text-read: 14px; --text-read--line-height: 22px;
+  --text-heading: 14px; --text-heading--line-height: 20px; --text-heading--font-weight: 600;
+  --text-headline: 16px; --text-headline--line-height: 24px; --text-headline--font-weight: 600;
+  --text-hero: 20px; --text-hero--line-height: 28px; --text-hero--font-weight: 600;
+  --text-code: 12px; --text-code--line-height: 18px;
+  --shadow-popover: var(--k-shadow-popover);
+  --shadow-dialog: var(--k-shadow-dialog);
+}
+
+/* Base for everything rendered by the new shell (scoped so the old UI keeps
+ * its own typography until it is removed). */
+.k-root {
+  /* The active theme may pick its own UI font (--font-ui, thock-mapping.css). */
+  font-family: var(--font-ui, var(--k-font-ui));
+  font-size: 13px;
+  line-height: 20px;
+  font-feature-settings: "ss02";
+  font-optical-sizing: auto;
+  color: var(--k-fg-1);
+  background: var(--k-bg-app);
+}
+.k-root :focus-visible {
+  outline: 2px solid var(--k-accent);
+  outline-offset: 1px;
+}
+.k-root .k-tnum { font-variant-numeric: tabular-nums; }
+@keyframes k-pulse { 50% { opacity: 0.45; } }
+.k-pulse { animation: k-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .k-pulse, .k-root .animate-spin { animation: none; }
+}
+
+/* Bridge: the old conversation components (timeline, composer, panels) read
+ * the semantic tokens of theme.css. Inside the new shell, and only when the
+ * user has not picked a theme (no data-thock-theme), point them at the kit
+ * palette so the center column matches the new chrome. A chosen theme keeps
+ * winning through thock-mapping.css. */
+:root:not([data-thock-theme]) .k-root {
+  --color-background-full: var(--k-bg-app);
+  --color-background-primary-default: var(--k-bg-app);
+  --color-background-primary-disabled: var(--k-bg-app);
+  --color-background-primary-hover: var(--k-bg-hover);
+  --color-background-primary-active: var(--k-bg-pressed);
+  --color-background-secondary-default: var(--k-bg-sidebar);
+  --color-background-secondary-hover: var(--k-bg-hover);
+  --color-background-inner-default: var(--k-bg-raised);
+  --color-background-tertiary-default: var(--k-bg-selected);
+  --color-background-tertiary-hover: var(--k-bg-pressed);
+  --color-background-quaternary-default: var(--k-bg-selected);
+  --color-background-quaternary-hover: var(--k-bg-pressed);
+  --color-dropdown-item-hover-background: var(--k-bg-hover);
+  --color-ai-chat-composer-add-background: var(--k-bg-control);
+  --color-ai-chat-composer-add-hover-background: var(--k-bg-selected);
+  --color-badge-neutral-background: var(--k-bg-selected);
+  /* User message: neutral raised surface, not the accent. */
+  --color-bubble-user: var(--k-bg-selected);
+  --color-bubble-user-foreground: var(--k-fg-1);
+  --color-text-primary: var(--k-fg-1);
+  --color-text-secondary: var(--k-fg-2);
+  --color-text-tertiary: var(--k-fg-3);
+  --color-text-placeholder: var(--k-fg-3);
+  --color-foreground-icon-primary: var(--k-fg-1);
+  --color-foreground-icon-hover: var(--k-fg-1);
+  --color-foreground-icon-secondary: var(--k-fg-2);
+  --color-foreground-icon-tertiary: var(--k-fg-3);
+  --color-separator-border: var(--k-line-subtle);
+  --color-separator-border-strong: var(--k-line);
+  --color-border-button-default: var(--k-line);
+  --color-border-button-hover: var(--k-line-strong);
+  --color-border-button-active: var(--k-line-strong);
+  --color-border-checkbox-default: var(--k-line);
+  --color-border-component-detail-container: var(--k-line-subtle);
+  --color-border-table: var(--k-line-subtle);
+  --color-border-button-group: var(--k-line);
+  --color-code-bg: var(--k-bg-raised);
+  --color-sel: var(--k-bg-selected);
+  --color-kbd-bg: var(--k-bg-control);
+  --color-kbd-fg: var(--k-fg-2);
+  --color-status-streaming: var(--k-working);
+  --color-status-awaiting: var(--k-waiting);
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+}

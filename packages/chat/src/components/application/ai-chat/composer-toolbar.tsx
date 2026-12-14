@@ -56,6 +56,7 @@ export function ComposerToolbar({
         <button
           type="button"
           aria-label={t("chat.stop")}
+          title={`${t("chat.stop")} · Esc`}
           onClick={() => onStop?.()}
           className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-button-primary p-2 transition-opacity duration-200 ease"
         >
