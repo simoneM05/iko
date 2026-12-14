@@ -5381,8 +5381,11 @@ dependencies = [
  "thock-engine-opencode",
  "thock-engine-pi",
  "thock-engine-qoder",
+ "thock-fork",
+ "thock-history",
  "thock-settings",
  "thock-terminal",
+ "thock-usage",
  "tokio",
  "tokio-tungstenite 0.26.2",
  "toml 0.8.2",
@@ -5593,6 +5596,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "thock-fork"
+version = "0.0.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-history",
+ "uuid",
+ "zstd",
+]
+
+[[package]]
+name = "thock-history"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "dirs 6.0.0",
+ "image",
+ "libc",
+ "parking_lot",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "uuid",
+ "windows 0.61.3",
+ "zstd",
+]
+
+[[package]]
 name = "thock-settings"
 version = "0.0.0"
 dependencies = [
@@ -5622,6 +5667,25 @@ dependencies = [
  "thock-core",
  "thock-settings",
  "tokio",
+]
+
+[[package]]
+name = "thock-usage"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "parking_lot",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-history",
+ "thock-settings",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

@@ -1,10 +1,16 @@
+//! Cronologia delle sessioni dei CLI: scoperta e scansione dei transcript,
+//! lettura a pagine, ricerca, modifica, workspace. Livello 3: usa
+//! thock-settings e thock-engine-api, mai un crate motore. I comandi Tauri
+//! sono involucri nell'app (history/), che passano i campi di `AppState`
+//! raccolti in [`HistoryState`].
+
 mod agy;
 mod codex_titles;
-pub(crate) mod claude_sessions;
-pub(crate) mod discovery;
-pub(crate) mod edit;
+pub mod claude_sessions;
+pub mod discovery;
+pub mod edit;
 mod extract;
-pub(crate) mod images;
+pub mod images;
 pub mod reader;
 pub mod scanner;
 pub mod search;
@@ -16,11 +22,54 @@ pub use extract::{
 
 // `user_row_lines` 只服务于分叉切点（`engine::fork`），不该出现在对外面上，
 // 所以按 crate 可见性单独再导出，而不是并进上面的 `pub use`。
-pub(crate) use extract::{codex_fork_lines, user_row_lines};
+pub use extract::{codex_fork_lines, user_row_lines};
 
 // `open_line_reader` 同样只给 crate 内部用：分叉复制 dsh 转录本前缀时必须走
 // **同一条**解码路径（多帧 zstd），不能自己再包一层。
-pub(crate) use extract::open_line_reader;
+pub use extract::open_line_reader;
+
+pub mod open_app;
+pub mod plan_reviews;
+pub mod wsl_transport;
+
+pub mod host;
+pub use host::{HistoryState, OmpSessions};
+
+// Alias nascosti: i file vengono da history/ dell'app e usano `crate::…`
+// come prima (`crate::history::…`, `crate::engine::…`, `crate::db::…`).
+#[doc(hidden)]
+pub(crate) use crate as history;
+#[doc(hidden)]
+pub(crate) use thock_core::{event_sink, paths};
+#[doc(hidden)]
+pub(crate) use thock_db as db;
+#[doc(hidden)]
+pub(crate) use thock_settings::{config, settings};
+#[doc(hidden)]
+pub(crate) mod files {
+    pub(crate) use thock_core::paths::canonicalize_lenient;
+}
+#[doc(hidden)]
+pub(crate) mod engine {
+    pub(crate) use thock_engine_api::prelude::*;
+    pub(crate) use thock_settings::settings::codex_home;
+    pub(crate) use crate::wsl_transport;
+    pub(crate) mod plan_review {
+        pub(crate) use crate::plan_reviews::*;
+    }
+    pub(crate) mod qoder {
+        pub(crate) use thock_engine_api::qoder::QoderDistribution;
+    }
+    pub(crate) mod agy {
+        pub(crate) use thock_core::homes::agy_home;
+    }
+    pub(crate) mod pi_family {
+        pub(crate) use thock_engine_api::pi_family::tool_label;
+    }
+    pub(crate) mod pi_family_auth {
+        pub(crate) use thock_engine_api::pi_family::agent_dir;
+    }
+}
 
 use crate::engine::TodosPayload;
 use serde::{Deserialize, Serialize};

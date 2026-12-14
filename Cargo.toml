@@ -58,6 +58,9 @@ thock-engine-codex = { path = "crates/thock-engine-codex" }
 thock-files = { path = "crates/thock-files" }
 thock-mcp = { path = "crates/thock-mcp" }
 thock-agents = { path = "crates/thock-agents" }
+thock-history = { path = "crates/thock-history" }
+thock-fork = { path = "crates/thock-fork" }
+thock-usage = { path = "crates/thock-usage" }
 portable-pty = "0.8"
 toml = "0.8"
 toml_edit = "0.22"

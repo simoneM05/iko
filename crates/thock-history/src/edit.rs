@@ -901,8 +901,7 @@ fn remote_write_script(engine: &str, session_id: &str, path: &str, content: &str
 }
 
 
-#[tauri::command]
-pub async fn read_session_file(state: tauri::State<'_, crate::AppState>, engine: String,
+pub async fn read_session_file(state: &crate::HistoryState, engine: String,
     session_id: String, workspace_path: Option<String>, remote_path: Option<String>)
     -> Result<SessionFileDocument, String> {
     if let Some(remote_path) = remote_path {
@@ -940,8 +939,7 @@ fn external_text_source(db: &crate::db::Db, engine: &str, session_id: &str) -> R
     Ok(source)
 }
 
-#[tauri::command]
-pub async fn open_session_file_in_default_editor(state: tauri::State<'_, crate::AppState>,
+pub async fn open_session_file_in_default_editor(state: &crate::HistoryState,
     engine: String, session_id: String) -> Result<(), String> {
     if engine == "omp" {
         state.omp_daemon.release_session_for_edit(&session_id).await?;
@@ -957,8 +955,7 @@ pub async fn open_session_file_in_default_editor(state: tauri::State<'_, crate::
     }).await.map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-pub async fn write_session_file(state: tauri::State<'_, crate::AppState>, engine: String,
+pub async fn write_session_file(state: &crate::HistoryState, engine: String,
     session_id: String, content: String, expected_version: String, workspace_path: Option<String>, remote_path: Option<String>)
     -> Result<SessionFileDocument, String> {
     validate_engine(&engine)?;

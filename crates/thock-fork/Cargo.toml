@@ -1,0 +1,25 @@
+[package]
+name = "thock-fork"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: fork delle sessioni (taglio al turno, prefisso del transcript, registrazione) per claude, codex e dsh. Livello 4: thock-history"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-db = { workspace = true }
+thock-history = { workspace = true }
+tauri = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+rusqlite = { workspace = true }
+sha2 = { workspace = true }
+uuid = { workspace = true }
+zstd = "0.13"
+# Ora locale nei nomi dei rollout Codex dei fork (landing.rs).
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-history = { workspace = true, features = ["test-support"] }

@@ -18,8 +18,6 @@ pub mod pi_family_env;
 
 // ---- alias per `super::…` dai moduli a radice (prima: engine/mod.rs) ----
 #[doc(hidden)]
-pub(crate) use thock_core::homes::engine_home;
-#[doc(hidden)]
 pub(crate) use thock_core::process::command_for_binary;
 #[doc(hidden)]
 pub(crate) use thock_core::process::shell_env;

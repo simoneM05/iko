@@ -32,6 +32,9 @@ thock-engine-codex = { workspace = true }
 thock-files = { workspace = true }
 thock-mcp = { workspace = true }
 thock-agents = { workspace = true }
+thock-history = { workspace = true }
+thock-fork = { workspace = true }
+thock-usage = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
 # window, src/pet_overlay.rs) is gated behind it.
@@ -131,6 +134,7 @@ objc2-foundation = { version = "0.3", features = ["NSEnumerator", "NSURL", "NSSt
 thock-core = { workspace = true, features = ["test-env"] }
 thock-settings = { workspace = true, features = ["test-env"] }
 thock-engine-api = { workspace = true, features = ["test-env"] }
+thock-history = { workspace = true, features = ["test-support"] }
 tauri = { version = "2", features = ["test"] }
 # `start_paused`/`time::advance` in the relay retry tests: their backoff is
 # real time, and a test that has to wait it out is a test nobody runs.

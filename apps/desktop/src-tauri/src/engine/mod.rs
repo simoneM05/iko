@@ -23,7 +23,6 @@ pub use thock_engine_dsh::dsh;
 use thock_engine_dsh::dsh_session;
 pub use thock_engine_api::events;
 pub mod fork;
-mod fork_dsh;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
 pub mod images;
@@ -47,17 +46,11 @@ pub(crate) use thock_acp::qoder_session;
 mod reader;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
-use thock_core::process::shell_env;
-pub mod wsl_transport;
+pub use thock_history::wsl_transport;
 
 pub(crate) use resolve::command_for_binary;
 
 // Event types and tool-call/todo payload helpers (events.rs).
-pub(crate) use events::{
-    assistant_message, parse_todo_args, parse_todo_result, parse_tool_args_value, push_session_id, safe_prompt_arg,
-    tool_call_message, tool_call_message_with_id, tool_call_patch_with_id,
-    tool_path_arg, tool_result_patch, tool_result_patch_with_id,
-};
 pub use events::{EngineEvent, TodoItem, TodosPayload};
 pub use plan_review::{PlanApproval, PlanReview, PlanReviewKind};
 // Live child-process registry (registry.rs).

@@ -133,7 +133,7 @@ fn is_safe_distro(distro: &str) -> bool {
 /// 发行版内工作区路径白名单(脚本内不加引号直排 `cd <ws>`:bash 对行首
 /// `~` 原生 tilde 展开;空格/`$`/`;` 等一律拒绝)。send 路径的
 /// build_script 与 catalog 路径的 models/wsl.rs 共用同一规则。
-pub(crate) fn is_safe_workspace(ws: &str) -> bool {
+pub fn is_safe_workspace(ws: &str) -> bool {
     !ws.is_empty()
         && ws
             .chars()

@@ -67,13 +67,13 @@ CORE_SYMS = {"engine": {"hide_console", "kill_process_group", "command_for_binar
              "settings": {"atomic_write", "atomic_replace"},
              "open_app": {"expand_user_path"}}
 RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
-    ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"), ("engine::wsl_transport", "core"),
+    ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"), ("engine::wsl_transport", "history"),
     ("engine::events", "engine-api"), ("engine::registry", "engine-api"), ("engine::activity", "engine-api"), ("engine::images", "engine-api"), ("engine::plan_review", "engine-api"),
     ("engine::qoder_session", "acp"),
     ("engine::claude", "engine-claude"), ("engine::claude_channel", "engine-claude"), ("engine::codebuddy", "engine-claude"),
     ("engine::codex", "engine-codex"), ("engine::codex_app", "engine-codex"), ("engine::codex_provider_env", "engine-codex"),
     ("engine::codex_read_only", "engine-codex"), ("engine::codex_usage", "engine-codex"),
-    ("engine::dsh", "engine-dsh"), ("engine::dsh_images", "engine-dsh"), ("engine::dsh_session", "engine-dsh"), ("engine::fork_dsh", "engine-dsh"),
+    ("engine::dsh", "engine-dsh"), ("engine::dsh_images", "engine-dsh"), ("engine::dsh_session", "engine-dsh"), ("engine::fork_dsh", "fork"),
     ("dsh_host", "engine-dsh"),
     ("engine::grok", "engine-grok"), ("engine::grok_acp", "engine-grok"),
     ("engine::kimi", "engine-kimi"), ("engine::kimi_acp", "engine-kimi"),
@@ -95,10 +95,19 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("mcp_server", "mcp"), ("mcp", "mcp"),
     ("memory", "agents"), ("bots", "agents"), ("prompts", "agents"), ("slash_commands", "agents"), ("skills_hub", "agents"),
     ("creator_skill", "agents"), ("agent_catalog", "agents"),
-    ("usage_limits", "usage"), ("metrics", "usage"),
+    ("usage_limits", "usage"),
+    ("metrics", "app"),  # metriche del processo (sysinfo, MetricsState): non è usage, resta nell'app
     ("web::dispatch", "app"), ("web", "remote"),
     ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, app_info
 ]
+
+
+# File dell'app che sono solo facciata + comandi Tauri sottili di un crate già
+# estratto (la logica sta nel crate): come sorgente contano come "app", perché
+# passano i campi di AppState; come destinazione restano del loro crate.
+THIN_WRAPPERS = {
+    "history.rs", "engine/fork.rs",
+}
 
 
 def pkg_of_mod(mod):
@@ -361,7 +370,7 @@ def violations():
     out = collections.Counter()
     where = collections.defaultdict(list)
     for fm, tm, rel, line, path in scan():
-        a = pkg_of_mod(fm)
+        a = "app" if rel in THIN_WRAPPERS else pkg_of_mod(fm)
         b = pkg_of_target(path, tm)
         if a == b or b in CLOSURE[a]:
             continue

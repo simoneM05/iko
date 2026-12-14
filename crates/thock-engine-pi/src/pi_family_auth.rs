@@ -22,7 +22,6 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
-use super::engine_home;
 
 struct ProviderDef {
     id: &'static str,
@@ -194,26 +193,7 @@ fn catalog_entry(provider_id: &str) -> Option<&'static ProviderDef> {
     PROVIDER_CATALOG.iter().find(|item| item.id == provider_id)
 }
 
-fn home_dir_name(engine: &str) -> Result<&'static str, String> {
-    match engine {
-        "pi" => Ok(".pi"),
-        "omp" => Ok(".omp"),
-        _ => Err(format!(
-            "[PI_FAMILY_AUTH_ENGINE] unsupported engine: {engine}"
-        )),
-    }
-}
-
-/// `<agent>` dir: `$PI_CODING_AGENT_DIR` when set (both CLIs honor it; omp kept
-/// it from the pi fork), else `~/.pi/agent` / `~/.omp/agent`. Also the root of
-/// the CLI's blob store, which history resolves `blob:sha256:` image refs
-/// against (see `history::extract::pi_image_part`).
-pub fn agent_dir(engine: &str) -> Result<PathBuf, String> {
-    if let Some(dir) = std::env::var_os("PI_CODING_AGENT_DIR").filter(|v| !v.is_empty()) {
-        return Ok(PathBuf::from(dir));
-    }
-    Ok(engine_home(None, home_dir_name(engine)?).join("agent"))
-}
+pub use thock_engine_api::pi_family::agent_dir;
 
 // ── shared output shapes ────────────────────────────────────────────────────
 

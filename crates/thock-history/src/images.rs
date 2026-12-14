@@ -19,7 +19,7 @@ use std::sync::LazyLock;
 
 // Riferimenti `thock-image:` e la loro risoluzione stanno in thock-engine-api
 // (i motori li rileggono per il reinvio); qui restano scrittura e miniature.
-pub(crate) use thock_engine_api::session_images::{
+pub use thock_engine_api::session_images::{
     is_ref, parse_ref, UNAVAILABLE,
 };
 use thock_engine_api::session_images::{extension_mime, store_root, MAX_IMAGE_BYTES, PREFIX};
@@ -123,7 +123,7 @@ fn externalize_bytes(mime: &str, bytes: &[u8]) -> String {
 /// Convert one data URL into a reference. Non-image strings are left alone;
 /// a malformed or oversized image becomes [`UNAVAILABLE`] rather than leaking
 /// its payload into the history page.
-pub(crate) fn externalize(raw: &str) -> Option<String> {
+pub fn externalize(raw: &str) -> Option<String> {
     externalize_decoded(raw, false)
 }
 
@@ -230,7 +230,7 @@ fn structured_image(map: &serde_json::Map<String, Value>) -> Option<String> {
 }
 
 /// Replace image data URLs anywhere in a tool result / argument tree.
-pub(crate) fn externalize_value(value: &mut Value) {
+pub fn externalize_value(value: &mut Value) {
     match value {
         Value::String(text) => {
             if let Some(reference) = externalize(text) {

@@ -1493,7 +1493,7 @@ pub(super) fn pi_family_candidates(home_dir_name: &str) -> Vec<PathBuf> {
 
 /// Canonical compressed DSH log generation. v0 is `session.jsonl.zstd`;
 /// later formats are `session.vN.jsonl.zstd` (no leading zeros).
-pub(crate) fn dsh_log_generation(name: &str) -> Option<u32> {
+pub fn dsh_log_generation(name: &str) -> Option<u32> {
     const SUFFIX: &str = ".jsonl.zstd";
     let stem = name.strip_suffix(SUFFIX)?;
     if stem == "session" {
