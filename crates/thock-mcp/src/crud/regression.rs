@@ -76,10 +76,10 @@ impl Drop for TestHome {
 fn desktop(home: &Path, workspaces: &[&Path]) -> tauri::App<MockRuntime> {
     let app = mock_builder()
         .invoke_handler(tauri::generate_handler![
-            crate::mcp::mcp_get_raw_entry,
-            crate::mcp::mcp_create_entry,
-            crate::mcp::mcp_update_entry,
-            crate::mcp::mcp_delete_entry
+            super::super::commands::mcp_get_raw_entry,
+            super::super::commands::mcp_create_entry,
+            super::super::commands::mcp_update_entry,
+            super::super::commands::mcp_delete_entry
         ])
         .build(mock_context(noop_assets()))
         .unwrap();

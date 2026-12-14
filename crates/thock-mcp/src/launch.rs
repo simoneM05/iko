@@ -7,17 +7,17 @@
 
 use super::{McpConfigEntry, McpConfigSection, McpError};
 
-pub(crate) const ON_DEMAND: &str = "onDemand";
-pub(crate) const EAGER: &str = "eager";
+pub const ON_DEMAND: &str = "onDemand";
+pub const EAGER: &str = "eager";
 
 /// 有逐次覆盖通道的引擎（claude/codebuddy `--mcp-config`、codex `-c`、
 /// omp 工作区 `.omp/mcp.json`）。
-pub(crate) fn engine_supports(engine: &str) -> bool {
+pub fn engine_supports(engine: &str) -> bool {
     matches!(engine, "claude" | "codebuddy" | "codex" | "omp")
 }
 
 /// 不能按需启动的原因码（UI 按 `mcp.launch.unsupported.<code>` 本地化）。
-pub(crate) fn unsupported_reason(entry: &McpConfigEntry) -> Option<&'static str> {
+pub fn unsupported_reason(entry: &McpConfigEntry) -> Option<&'static str> {
     if !engine_supports(&entry.engine) {
         return Some("engine");
     }
@@ -56,7 +56,7 @@ fn is_stdio(transport: Option<&str>, has_command: bool) -> bool {
 
 /// 设置键：用户作用域 = 条目 id；项目作用域另加规范化后的工作区前缀，
 /// 同名项目条目在不同工作区互不影响。
-pub(crate) fn mode_key(entry_id: &str, scope: &str, workspace: Option<&str>) -> Option<String> {
+pub fn mode_key(entry_id: &str, scope: &str, workspace: Option<&str>) -> Option<String> {
     if scope != "project" {
         return Some(entry_id.to_string());
     }
@@ -68,7 +68,7 @@ pub(crate) fn mode_key(entry_id: &str, scope: &str, workspace: Option<&str>) -> 
 }
 
 /// 清单回填：每个条目带上当前启动方式与不可用原因。
-pub(crate) fn annotate(section: &mut McpConfigSection, workspace: Option<&str>) {
+pub fn annotate(section: &mut McpConfigSection, workspace: Option<&str>) {
     let modes = crate::settings::read_settings()
         .map(|settings| settings.mcp_launch_modes)
         .unwrap_or_default();
@@ -92,7 +92,7 @@ fn blocked_reason(
 
 /// 写一条启动方式。`eager` 删除键（缺省即随会话启动）。`entries` 是同一次读取
 /// 的完整清单，用来判断是否被同名条目遮住（与清单回填同一规则）。
-pub(crate) fn write_mode(
+pub fn write_mode(
     entry: &McpConfigEntry,
     entries: &[McpConfigEntry],
     mode: &str,
@@ -158,7 +158,7 @@ use thock_engine_api::on_demand::plain_name;
 
 /// 发送时调用：本引擎在该工作区里标了按需、启用中、stdio 的生效条目。
 /// 没有任何按需设置时直接返回空，不读 CLI 配置。
-pub(crate) fn on_demand_servers(engine: &str, workspace: &std::path::Path) -> Vec<OnDemandServer> {
+pub fn on_demand_servers(engine: &str, workspace: &std::path::Path) -> Vec<OnDemandServer> {
     if !engine_supports(engine) {
         return Vec::new();
     }

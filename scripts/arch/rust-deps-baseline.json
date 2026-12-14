@@ -32,10 +32,6 @@
  "history -> files | apps/desktop/src-tauri/src/history/reader.rs | files::canonicalize_lenient": 2,
  "mcp -> app | apps/desktop/src-tauri/src/mcp_server.rs | AppState": 2,
  "mcp -> app | apps/desktop/src-tauri/src/mcp_server/tools.rs | AppState": 2,
- "mcp -> engine-host | apps/desktop/src-tauri/src/mcp/mod.rs | engine::list_engines": 1,
- "mcp -> files | apps/desktop/src-tauri/src/mcp/mod.rs | files::ensure_allowed": 1,
- "mcp -> usage | apps/desktop/src-tauri/src/mcp/crud.rs | usage_limits::consent": 1,
- "mcp -> usage | apps/desktop/src-tauri/src/mcp/crud.rs | usage_limits::consent::CredentialAccess": 1,
  "remote -> app | apps/desktop/src-tauri/src/web.rs | AppState": 5,
  "remote -> app | apps/desktop/src-tauri/src/web.rs | web::dispatch::dispatch": 1,
  "usage -> app | apps/desktop/src-tauri/src/metrics.rs | AppState": 1

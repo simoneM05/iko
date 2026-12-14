@@ -15,7 +15,7 @@ use serde_json::Value;
 use std::path::Path;
 use toml_edit::{value as toml_value, Array, DocumentMut};
 
-pub(crate) fn write_enabled(
+pub fn write_enabled(
     source_id: &str,
     name: &str,
     enabled: bool,
@@ -89,7 +89,7 @@ fn reread_entry(source: &Source, path: &Path, name: &str) -> Result<McpConfigEnt
         .ok_or_else(|| McpError::not_found(format!("写入后未找到 MCP 服务「{name}」")))
 }
 
-pub(crate) fn verify_version(raw: &str, expected_version: &str) -> Result<(), McpError> {
+pub fn verify_version(raw: &str, expected_version: &str) -> Result<(), McpError> {
     let current = file_hash(raw.as_bytes());
     if !expected_version.is_empty() && current != expected_version {
         return Err(McpError::conflict("配置文件已被外部修改，请刷新后重试"));

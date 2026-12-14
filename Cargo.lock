@@ -5372,6 +5372,7 @@ dependencies = [
  "thock-db",
  "thock-engine-api",
  "thock-engine-claude",
+ "thock-mcp",
  "thock-settings",
  "thock-terminal",
  "tokio",
@@ -5457,6 +5458,31 @@ dependencies = [
  "thock-settings",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "thock-mcp"
+version = "0.0.0"
+dependencies = [
+ "dunce",
+ "git2",
+ "libc",
+ "parking_lot",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "toml_edit 0.22.27",
+ "uuid",
+ "which",
 ]
 
 [[package]]

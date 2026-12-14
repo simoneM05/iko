@@ -19,6 +19,7 @@ pub mod git_ignore;
 pub mod git_worktree;
 pub mod history;
 pub mod mcp;
+mod mcp_host;
 pub mod mcp_server;
 pub mod memory;
 pub mod metrics;
@@ -89,6 +90,7 @@ pub fn run() {
     // Turn side effects owned by the app (image store, MCP snapshot, `/`
     // catalog): installed before any engine run can start.
     turn_observer::install();
+    mcp_host::install();
     engine::images::sweep_pasted_images();
     // Restore workspace .omp/mcp.json files left injected by a crash
     // (omp sends write them per run and restore on run exit).
@@ -381,7 +383,7 @@ pub fn run() {
             clipboard::clipboard_set_file_paths,
             // MCP inventory (设置 → 能力扩展 → MCP); desktop-only — the
             // web bridge intentionally does not dispatch these.
-            mcp::mcp_inventory,
+            mcp_host::mcp_inventory,
             mcp::mcp_set_enabled,
             mcp::mcp_set_launch_mode,
             mcp::mcp_get_raw_entry,

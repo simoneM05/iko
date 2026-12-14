@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
 
 /// argv[1] that selects proxy mode (checked before every other MCP mode).
-pub(crate) const FLAG: &str = "--mcp-lazy";
+pub const FLAG: &str = "--mcp-lazy";
 const INTERNAL_PREFIX: &str = "thock-lazy-";
 const START_TIMEOUT: Duration = Duration::from_secs(60);
 const EOF_GRACE: Duration = Duration::from_secs(2);
@@ -32,18 +32,18 @@ const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 /// What the last real run answered: the `initialize` result and one result
 /// per discovery list method.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Cache {
+pub struct Cache {
     pub initialize: Value,
     pub lists: BTreeMap<String, Value>,
 }
 
-pub(crate) trait CacheStore {
+pub trait CacheStore {
     fn load(&self, protocol_version: &str) -> Option<Cache>;
     fn save(&self, protocol_version: &str, cache: &Cache);
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Action {
+pub enum Action {
     ToClient(String),
     ToChild(String),
     /// Start the real server as generation `n`; later child events carry it.
@@ -90,7 +90,7 @@ struct ListFetch {
     complete: bool,
 }
 
-pub(crate) struct Proxy<S: CacheStore> {
+pub struct Proxy<S: CacheStore> {
     store: S,
     phase: Phase,
     gen: u64,
@@ -110,7 +110,7 @@ pub(crate) struct Proxy<S: CacheStore> {
 }
 
 impl<S: CacheStore> Proxy<S> {
-    pub(crate) fn new(store: S) -> Self {
+    pub fn new(store: S) -> Self {
         Self {
             store,
             phase: Phase::Dormant,
@@ -127,11 +127,11 @@ impl<S: CacheStore> Proxy<S> {
         }
     }
 
-    pub(crate) fn has_pending(&self) -> bool {
+    pub fn has_pending(&self) -> bool {
         !self.pending.is_empty() || !self.init_waiters.is_empty() || !self.queue.is_empty()
     }
 
-    pub(crate) fn is_starting(&self, gen: u64) -> bool {
+    pub fn is_starting(&self, gen: u64) -> bool {
         matches!(self.phase, Phase::Starting { gen: g, .. } if g == gen)
     }
 
@@ -147,7 +147,7 @@ impl<S: CacheStore> Proxy<S> {
         format!("{INTERNAL_PREFIX}{}", self.serial)
     }
 
-    pub(crate) fn on_client(&mut self, line: &str) -> Vec<Action> {
+    pub fn on_client(&mut self, line: &str) -> Vec<Action> {
         if matches!(self.phase, Phase::Raw { .. }) {
             return vec![Action::ToChild(line.to_string())];
         }
@@ -270,7 +270,7 @@ impl<S: CacheStore> Proxy<S> {
         vec![Action::Spawn(self.gen), Action::ToChild(request.to_string())]
     }
 
-    pub(crate) fn on_child(&mut self, gen: u64, line: &str) -> Vec<Action> {
+    pub fn on_child(&mut self, gen: u64, line: &str) -> Vec<Action> {
         if self.live_gen() != Some(gen) {
             return Vec::new();
         }
@@ -430,7 +430,7 @@ impl<S: CacheStore> Proxy<S> {
         out
     }
 
-    pub(crate) fn on_child_exit(&mut self, gen: u64) -> Vec<Action> {
+    pub fn on_child_exit(&mut self, gen: u64) -> Vec<Action> {
         if self.live_gen() != Some(gen) {
             return Vec::new();
         }
@@ -441,7 +441,7 @@ impl<S: CacheStore> Proxy<S> {
         self.fail_waiting("MCP server exited")
     }
 
-    pub(crate) fn on_start_timeout(&mut self, gen: u64) -> Vec<Action> {
+    pub fn on_start_timeout(&mut self, gen: u64) -> Vec<Action> {
         if !self.is_starting(gen) {
             return Vec::new();
         }
@@ -521,7 +521,7 @@ fn error_line(id: &Value, code: i64, message: &str) -> String {
 }
 
 /// Rewrites one stdio server so the engine spawns it through this proxy.
-pub(crate) fn wrap(command: &str, args: &[String]) -> Result<(String, Vec<String>), String> {
+pub fn wrap(command: &str, args: &[String]) -> Result<(String, Vec<String>), String> {
     let exe = std::env::current_exe().map_err(|e| format!("resolve own exe for MCP proxy: {e}"))?;
     let mut wrapped = vec![FLAG.to_string(), "--".to_string(), command.to_string()];
     wrapped.extend(args.iter().cloned());
@@ -575,7 +575,7 @@ impl CacheStore for FileStore {
 }
 
 /// Entry point for `--mcp-lazy -- <command> <args…>` (argv after the flag).
-pub(crate) fn serve(args: Vec<String>) -> Result<(), String> {
+pub fn serve(args: Vec<String>) -> Result<(), String> {
     let command = match args.split_first() {
         Some((separator, rest)) if separator == "--" && !rest.is_empty() => rest.to_vec(),
         _ => return Err("usage: --mcp-lazy -- <command> [args…]".into()),

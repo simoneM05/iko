@@ -12,8 +12,8 @@ use super::{parse_json, McpConfigEntry, McpConfigSection, McpSourceError, McpSou
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-pub(crate) mod read;
-pub(crate) mod write;
+pub mod read;
+pub mod write;
 
 pub(super) use read::{probe_target_from_json, probe_target_from_toml};
 pub(super) use write::write_enabled;
@@ -54,34 +54,34 @@ pub(super) const REASON_NEEDS_WORKSPACE: &str = "needs_workspace";
 pub(super) const REASON_OMP_SERVER_LIST: &str = "omp_server_list";
 
 /// 一个配置来源：条目标识前缀、引擎、作用域与写入能力。
-pub(crate) struct SourceSpec {
-    pub(crate) id: &'static str,
-    pub(crate) engine: &'static str,
-    pub(crate) scope: &'static str,
-    pub(crate) writable: bool,
+pub struct SourceSpec {
+    pub id: &'static str,
+    pub engine: &'static str,
+    pub scope: &'static str,
+    pub writable: bool,
     /// 旧来源的说明文案（保留原样，不翻译）。
-    pub(crate) readonly_reason: Option<&'static str>,
+    pub readonly_reason: Option<&'static str>,
     /// 新来源的原因码（UI 本地化）。
-    pub(crate) readonly_reason_code: Option<&'static str>,
+    pub readonly_reason_code: Option<&'static str>,
 }
 
 /// 服务器表里的字段名（不同 CLI 的写法差异都收在这里；`*_alt` 是同一含义
 /// 的第二个键名，先看 `x` 再看 `x_alt`）。
 #[derive(Clone, Copy)]
-pub(crate) struct Fields {
-    pub(crate) command: &'static str,
-    pub(crate) args: &'static str,
-    pub(crate) env: &'static str,
-    pub(crate) cwd: &'static str,
-    pub(crate) url: &'static str,
-    pub(crate) url_alt: &'static str,
-    pub(crate) headers: &'static str,
-    pub(crate) transport: &'static str,
-    pub(crate) transport_alt: &'static str,
+pub struct Fields {
+    pub command: &'static str,
+    pub args: &'static str,
+    pub env: &'static str,
+    pub cwd: &'static str,
+    pub url: &'static str,
+    pub url_alt: &'static str,
+    pub headers: &'static str,
+    pub transport: &'static str,
+    pub transport_alt: &'static str,
 }
 
 /// Claude 形状：`command` 字符串 + `args` 数组。
-pub(crate) const CLAUDE_FIELDS: Fields = Fields {
+pub const CLAUDE_FIELDS: Fields = Fields {
     command: "command",
     args: "args",
     env: "env",
@@ -95,7 +95,7 @@ pub(crate) const CLAUDE_FIELDS: Fields = Fields {
 /// Codex：服务器表没有 `type`（有 `command` 即 stdio，有 `url` 即 streamable
 /// HTTP），静态请求头叫 `http_headers`。`env_http_headers` / `bearer_token_env_var`
 /// 不在表单管理范围内，更新时原样保留。
-pub(crate) const CODEX_FIELDS: Fields = Fields {
+pub const CODEX_FIELDS: Fields = Fields {
     headers: "http_headers",
     transport: "",
     ..CLAUDE_FIELDS
@@ -127,24 +127,24 @@ pub(super) const OPENCODE_FIELDS: Fields = Fields {
 
 /// 原生启停语义：`enabled` 缺省 true；`disabled` 缺省 false。
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Toggle {
+pub enum Toggle {
     Enabled,
     Disabled,
 }
 
-pub(crate) struct Source {
-    pub(crate) id: &'static str,
-    pub(crate) engine: &'static str,
-    pub(crate) scope: &'static str,
+pub struct Source {
+    pub id: &'static str,
+    pub engine: &'static str,
+    pub scope: &'static str,
     /// json | toml | yaml
-    pub(crate) format: &'static str,
-    pub(crate) servers_key: &'static str,
-    pub(crate) fields: Fields,
+    pub format: &'static str,
+    pub servers_key: &'static str,
+    pub fields: Fields,
     /// `command` 是数组（opencode local 形式）。
-    pub(crate) command_is_array: bool,
-    pub(crate) toggle: Option<Toggle>,
-    pub(crate) writable: bool,
-    pub(crate) readonly_reason_code: &'static str,
+    pub command_is_array: bool,
+    pub toggle: Option<Toggle>,
+    pub writable: bool,
+    pub readonly_reason_code: &'static str,
 }
 
 macro_rules! json_source {
@@ -165,7 +165,7 @@ macro_rules! json_source {
 }
 
 /// 新来源表。`paths()` 负责把每个来源解析成候选文件（第一个存在的生效）。
-pub(crate) const SOURCES: &[Source] = &[
+pub const SOURCES: &[Source] = &[
     Source {
         id: "kimi_user",
         engine: "kimi",
@@ -396,7 +396,7 @@ pub(crate) const SOURCES: &[Source] = &[
 const DSH_MCP_PLUGIN: &str = "@deepseek-ai/dsh-mcp-client";
 
 /// 全部来源（Claude / Codex 的特殊来源 + 声明表）。
-pub(crate) fn source_spec(id: &str) -> Option<SourceSpec> {
+pub fn source_spec(id: &str) -> Option<SourceSpec> {
     match id {
         SOURCE_CLAUDE_USER => Some(SourceSpec {
             id: SOURCE_CLAUDE_USER,
