@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 /// Error prefix the frontend matches (src/lib/credential-consent.ts) — the IPC
 /// error channel carries plain strings, so detection is textual.
-pub(crate) const CONSENT_REQUIRED: &str = "CredentialConsentRequired: ";
+pub const CONSENT_REQUIRED: &str = "CredentialConsentRequired: ";
 const CONSENT_FILE: &str = "cli-credential-consent.json";
 
 #[derive(Serialize, Deserialize)]
@@ -76,7 +76,7 @@ fn require_at(path: &Path) -> Result<(), String> {
     }
 }
 
-pub(crate) enum CredentialAccess<'a> {
+pub enum CredentialAccess<'a> {
     CliLogins,
     McpConfig {
         path: &'a Path,
@@ -84,7 +84,7 @@ pub(crate) enum CredentialAccess<'a> {
     },
 }
 
-pub(crate) fn require(access: CredentialAccess<'_>) -> Result<(), String> {
+pub fn require(access: CredentialAccess<'_>) -> Result<(), String> {
     match access {
         CredentialAccess::CliLogins => require_at(&consent_path()),
         CredentialAccess::McpConfig {
@@ -102,7 +102,7 @@ pub(crate) fn require(access: CredentialAccess<'_>) -> Result<(), String> {
 }
 
 /// The stores the lookup reads on this machine, in read order.
-pub(crate) fn sources() -> Vec<CredentialSourceInfo> {
+pub fn sources() -> Vec<CredentialSourceInfo> {
     let mut sources = Vec::new();
     if let Some(service) = super::credentials::claude_keychain_service_default() {
         sources.push(CredentialSourceInfo {

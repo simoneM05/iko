@@ -38,7 +38,7 @@ pub mod skills_hub;
 pub mod slash_commands;
 pub mod terminal;
 mod turn_observer;
-pub mod usage_limits;
+pub use thock_usage as usage_limits;
 pub mod web;
 pub mod window_state;
 

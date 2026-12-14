@@ -9,17 +9,34 @@
 //! backoff after 429/503, and its last good result persisted (secret-free)
 //! to `<app home>/usage-limits-cache.json`.
 //!
+//! Crate thock-usage (livello 4: thock-history, thock-settings); nell'app è
+//! `usage_limits` (`pub use thock_usage as usage_limits`).
+//!
 //! Approach borrowed from TokenTracker (MIT, © 2026 xiufengsun); rules taken
 //! from it are marked "Mirrors TokenTracker (MIT)".
 
 mod claude;
 mod codex;
-pub(crate) mod consent;
+pub mod consent;
 mod credentials;
 mod store;
 #[cfg(test)]
 mod tests;
 mod transport;
+
+// Alias nascosti: i file vengono da usage_limits/ dell'app e usano `crate::…`
+// come prima.
+#[doc(hidden)]
+pub(crate) use thock_core::paths;
+#[doc(hidden)]
+pub(crate) use thock_history as history;
+#[doc(hidden)]
+pub(crate) use thock_settings::settings;
+#[doc(hidden)]
+pub(crate) mod engine {
+    pub(crate) use thock_core::homes::engine_home;
+    pub(crate) use thock_settings::settings::codex_home;
+}
 
 use std::sync::LazyLock;
 

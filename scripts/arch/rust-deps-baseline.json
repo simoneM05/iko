@@ -12,6 +12,5 @@
  "mcp -> usage | apps/desktop/src-tauri/src/mcp/crud.rs | usage_limits::consent": 1,
  "mcp -> usage | apps/desktop/src-tauri/src/mcp/crud.rs | usage_limits::consent::CredentialAccess": 1,
  "remote -> app | apps/desktop/src-tauri/src/web.rs | AppState": 5,
- "remote -> app | apps/desktop/src-tauri/src/web.rs | web::dispatch::dispatch": 1,
- "usage -> app | apps/desktop/src-tauri/src/metrics.rs | AppState": 1
+ "remote -> app | apps/desktop/src-tauri/src/web.rs | web::dispatch::dispatch": 1
 }
