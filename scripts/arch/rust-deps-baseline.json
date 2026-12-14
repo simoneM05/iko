@@ -1,16 +1,10 @@
 {
- "agents -> app | apps/desktop/src-tauri/src/agent_catalog.rs | AppState": 1,
- "agents -> engine-host | apps/desktop/src-tauri/src/memory/review.rs | engine::resolve_claude_channel_model": 1,
  "engine-api -> db | apps/desktop/src-tauri/src/engine/plan_review.rs | db::Db": 1,
  "engine-host -> app | apps/desktop/src-tauri/src/engine/mod.rs | AppState": 16,
  "engine-host -> app | apps/desktop/src-tauri/src/engine/models/mod.rs | AppState": 1,
  "git -> app | apps/desktop/src-tauri/src/git_worktree.rs | AppState": 3,
  "mcp -> app | apps/desktop/src-tauri/src/mcp_server.rs | AppState": 2,
  "mcp -> app | apps/desktop/src-tauri/src/mcp_server/tools.rs | AppState": 2,
- "mcp -> engine-host | apps/desktop/src-tauri/src/mcp/mod.rs | engine::list_engines": 1,
- "mcp -> files | apps/desktop/src-tauri/src/mcp/mod.rs | files::ensure_allowed": 1,
- "mcp -> usage | apps/desktop/src-tauri/src/mcp/crud.rs | usage_limits::consent": 1,
- "mcp -> usage | apps/desktop/src-tauri/src/mcp/crud.rs | usage_limits::consent::CredentialAccess": 1,
  "remote -> app | apps/desktop/src-tauri/src/web.rs | AppState": 5,
  "remote -> app | apps/desktop/src-tauri/src/web.rs | web::dispatch::dispatch": 1
 }
