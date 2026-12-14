@@ -721,11 +721,11 @@ mod tests {
     fn chinese_locale_resolves_for_both_chinese_variants() {
         let value = LocalizedText {
             en: "Engineering".to_string(),
-            zh_cn: "工程研发".to_string(),
+            zh_cn: "Engineering (zh-CN)".to_string(),
         };
-        assert_eq!(localized_text(&value, "zh"), "工程研发");
-        assert_eq!(localized_text(&value, "zh-CN"), "工程研发");
-        assert_eq!(localized_text(&value, "zh-TW"), "工程研发");
+        assert_eq!(localized_text(&value, "zh"), "Engineering (zh-CN)");
+        assert_eq!(localized_text(&value, "zh-CN"), "Engineering (zh-CN)");
+        assert_eq!(localized_text(&value, "zh-TW"), "Engineering (zh-CN)");
         assert_eq!(localized_text(&value, "ja"), "Engineering");
         assert_eq!(localized_text(&value, "en"), "Engineering");
     }

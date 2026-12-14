@@ -387,9 +387,9 @@ mod tests {
     async fn kimi_form_parks_all_questions_with_reply_context() {
         let (core, registry, emitter) = test_core();
         let mut state = TurnState::new(None);
-        let params = json!({"mode": "form", "toolCallId": "ask-1", "message": "选哪种？", "requestedSchema": {
+        let params = json!({"mode": "form", "toolCallId": "ask-1", "message": "Which one?", "requestedSchema": {
             "required": ["q0"], "properties": {"q0": {
-                "type": "string", "title": "选择", "oneOf": [{"const": "A"}, {"const": "B"}]
+                "type": "string", "title": "Choice", "oneOf": [{"const": "A"}, {"const": "B"}]
             }}
         }});
         assert!(
@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(parked["questions"][0]["allowOther"], false);
         let frame = answer_frame(
             &parked["kimiAcp"],
-            Some(&json!({"选哪种？": "B"})),
+            Some(&json!({"Which one?": "B"})),
         )
         .unwrap();
         assert_eq!(frame["result"]["content"], json!({"q0": "B"}));
@@ -473,11 +473,11 @@ mod tests {
     }
 
     fn request() -> Value {
-        json!({"mode": "form", "message": "任务？\n语言？\n继续？", "requestedSchema": {
+        json!({"mode": "form", "message": "Task?\nLanguage?\nContinue?", "requestedSchema": {
             "type": "object", "required": ["q0", "q1", "q2"], "properties": {
-                "q0": {"type": "string", "title": "任务", "oneOf": [{"const":"修复", "description":"修复错误"}, {"const":"功能"}]},
-                "q1": {"type": "array", "title": "语言", "items": {"anyOf": [{"const":"中文"}, {"const":"English"}]}},
-                "q2": {"type": "string", "title": "继续", "oneOf": [{"const":"是"}, {"const":"否"}]}
+                "q0": {"type": "string", "title": "Task", "oneOf": [{"const":"Fix", "description":"Fix a bug"}, {"const":"Feature"}]},
+                "q1": {"type": "array", "title": "Language", "items": {"anyOf": [{"const":"Chinese"}, {"const":"English"}]}},
+                "q2": {"type": "string", "title": "Continue", "oneOf": [{"const":"Yes"}, {"const":"No"}]}
             }
         }})
     }
@@ -486,17 +486,17 @@ mod tests {
     fn three_questions_round_trip_without_losing_multiselect_or_order() {
         let questions = fields(&request()).unwrap();
         assert_eq!(questions.len(), 3);
-        assert_eq!(questions[0]["question"], "任务？");
+        assert_eq!(questions[0]["question"], "Task?");
         assert_eq!(questions[1]["multiSelect"], true);
         assert_eq!(questions[2]["allowOther"], false);
         for id in [json!(7), json!("rpc-7")] {
             let context = json!({"rpcId": id, "fields": questions});
-            let answers = json!({"任务？": "修复", "语言？": ["中文", "English"], "继续？": "是"});
+            let answers = json!({"Task?": "Fix", "Language?": ["Chinese", "English"], "Continue?": "Yes"});
             assert_eq!(
                 answer_frame(&context, Some(&answers)).unwrap(),
                 json!({
                     "jsonrpc": "2.0", "id": id, "result": {"action": "accept", "content": {
-                        "q0": "修复", "q1": ["中文", "English"], "q2": "是"
+                        "q0": "Fix", "q1": ["Chinese", "English"], "q2": "Yes"
                     }}
                 })
             );
@@ -506,10 +506,10 @@ mod tests {
             );
             assert!(answer_frame(&context, Some(&json!({}))).is_err());
             let mut invalid = answers.clone();
-            invalid["任务？"] = json!("free text");
+            invalid["Task?"] = json!("free text");
             assert!(answer_frame(&context, Some(&invalid)).is_err());
             invalid = answers.clone();
-            invalid["语言？"] = json!([]);
+            invalid["Language?"] = json!([]);
             assert!(answer_frame(&context, Some(&invalid)).is_err());
         }
         assert!(fields(&json!({"mode": "url"})).is_err());
@@ -564,21 +564,21 @@ mod tests {
     #[test]
     fn multiline_prompts_do_not_shift_questions_and_answer_fields() {
         let mut params = request();
-        params["message"] = json!("任务？\n请选择一项\n语言？\n继续？");
-        params["requestedSchema"]["properties"]["q1"]["title"] = json!("任务");
+        params["message"] = json!("Task?\nPick one\nLanguage?\nContinue?");
+        params["requestedSchema"]["properties"]["q1"]["title"] = json!("Task");
         let questions = fields(&params).unwrap();
-        assert_eq!(questions[0]["question"], "Q1 · 任务");
-        assert_eq!(questions[1]["question"], "Q2 · 任务");
-        assert_eq!(questions[2]["question"], "Q3 · 继续");
+        assert_eq!(questions[0]["question"], "Q1 · Task");
+        assert_eq!(questions[1]["question"], "Q2 · Task");
+        assert_eq!(questions[2]["question"], "Q3 · Continue");
         let context = json!({"rpcId": 1, "fields": questions});
         let response = answer_frame(
             &context,
-            Some(&json!({"Q1 · 任务":"修复", "Q2 · 任务":["中文"], "Q3 · 继续":"否"})),
+            Some(&json!({"Q1 · Task":"Fix", "Q2 · Task":["Chinese"], "Q3 · Continue":"No"})),
         )
         .unwrap();
         assert_eq!(
             response["result"]["content"],
-            json!({"q0":"修复", "q1":["中文"], "q2":"否"})
+            json!({"q0":"Fix", "q1":["Chinese"], "q2":"No"})
         );
     }
 

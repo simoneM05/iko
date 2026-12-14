@@ -834,20 +834,20 @@ mod tool_args_tests {
     fn created_task_result_carries_the_id_task_update_addresses() {
         // Live wire shape: the structured object the CLI streams back.
         let payload = parse_todo_result("TaskCreate", &json!({
-            "task": {"id": "1", "subject": "编写 bili_app.py 网页版"}
+            "task": {"id": "1", "subject": "Write the bili_app.py web version"}
         }))
         .expect("create envelope is a todo fact");
         assert!(!payload.replace);
         assert_eq!(payload.items.len(), 1);
         assert_eq!(payload.items[0].id.as_deref(), Some("1"));
-        assert_eq!(payload.items[0].content, "编写 bili_app.py 网页版");
+        assert_eq!(payload.items[0].content, "Write the bili_app.py web version");
         assert_eq!(payload.items[0].status, "pending");
 
         // Transcript shape: the same fact as the CLI's own result line.
-        let payload = parse_todo_result("TaskCreate", &json!("Task #12 created successfully: 樱花\"整季选集\"批量下载设计"))
+        let payload = parse_todo_result("TaskCreate", &json!("Task #12 created successfully: Sakura \"full season\" batch download design"))
             .expect("result line is a todo fact");
         assert_eq!(payload.items[0].id.as_deref(), Some("12"));
-        assert_eq!(payload.items[0].content, "樱花\"整季选集\"批量下载设计");
+        assert_eq!(payload.items[0].content, "Sakura \"full season\" batch download design");
     }
 
     /// Updates and unrelated tool output must not be mistaken for creations:
@@ -891,9 +891,9 @@ mod tool_args_tests {
         assert!(parse_todo_args(&json!({"taskId": "3", "addBlockedBy": ["1"]})).is_none());
         assert!(parse_todo_args(&json!({"taskId": "3", "owner": "researcher"})).is_none());
 
-        let rename = parse_todo_args(&json!({"taskId": "12", "subject": "新标题"})).expect("rename patch");
+        let rename = parse_todo_args(&json!({"taskId": "12", "subject": "New title"})).expect("rename patch");
         assert_eq!(rename.items[0].id.as_deref(), Some("12"));
-        assert_eq!(rename.items[0].content, "新标题");
+        assert_eq!(rename.items[0].content, "New title");
         let wire = serde_json::to_value(&rename).unwrap();
         assert!(wire["items"][0].get("status").is_none(), "unchanged status stays off the wire: {wire}");
 

@@ -28,7 +28,7 @@ fn session_model_survives_reopen_per_engine_and_session_in_any_write_order() {
     // picks one explicitly, and Codex has no request-side model record.
     let writes = [
         ("omp", "old", 10),
-        ("omp", "薄荷", 30),
+        ("omp", "mint", 30),
         ("claude", "flash-code", 20),
     ];
     let orders = [
@@ -62,7 +62,7 @@ fn session_model_survives_reopen_per_engine_and_session_in_any_write_order() {
     for (i, order) in orders.iter().enumerate() {
         let id = format!("s{i}");
         for (engine, expected) in [
-            ("omp", Some(format!("relay{i}/薄荷"))),
+            ("omp", Some(format!("relay{i}/mint"))),
             ("claude", Some(format!("relay{i}/flash-code"))),
             ("codex", None),
         ] {

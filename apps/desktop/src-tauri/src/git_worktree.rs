@@ -36,7 +36,7 @@ pub struct WorktreeInfo {
     pub locked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock_reason: Option<String>,
-    /// git 判定该 worktree 目录已丢失（prunable）；侧栏据此渲染「目录已丢失」态。
+    /// git considers this worktree directory missing (prunable); the sidebar renders the "directory missing" state from it.
     pub prunable: bool,
 }
 
@@ -121,9 +121,10 @@ fn fail(kind: &'static str, message: impl Into<String>) -> CreateFailure {
     }
 }
 
-/// `open_repo` 失败 → 创建失败。只有确实没有仓库才是 `not_a_repo`；属主校验
-/// 等打不开的情况带着 `open_repo` 的分类原话（`GIT_UNSAFE_REPO:` /
-/// `GIT_OPEN_FAILED:`）给界面，不再误报「不是 Git 仓库」。
+/// `open_repo` failed → creation failed. Only a genuinely missing repo is `not_a_repo`;
+/// repos that cannot be opened (ownership check, etc.) pass `open_repo`'s classified
+/// message (`GIT_UNSAFE_REPO:` / `GIT_OPEN_FAILED:`) to the UI instead of being
+/// misreported as "not a Git repository".
 fn open_failure(repo_path: &str, error: String) -> CreateFailure {
     if error == "NOT_A_REPO" {
         fail("not_a_repo", format!("{repo_path} is not a git repository"))
@@ -1261,7 +1262,7 @@ mod tests {
         assert_eq!(err.kind, "not_a_repo");
     }
 
-    /// 仓库存在但打不开（属主校验等）不能报成「不是 Git 仓库」，原因要带给界面。
+    /// A repo that exists but cannot be opened (ownership check, etc.) must not be reported as "not a Git repository"; the cause must reach the UI.
     #[test]
     fn open_failure_keeps_the_cause_of_a_repository_that_will_not_open() {
         assert_eq!(
@@ -1507,7 +1508,7 @@ mod tests {
         let precious = scratch.join("precious");
         std::fs::create_dir_all(&precious).unwrap();
         std::fs::write(precious.join("notes.md"), "keep me\n").unwrap();
-        // .git 文件指向另一个仓库的 worktrees/：不是本仓库的孤儿 worktree。
+        // The .git file points into another repo's worktrees/: not an orphan worktree of this repo.
         let forged = format!(
             "gitdir: {}\n",
             other_dir.join(".git/worktrees/x").to_string_lossy()
@@ -1517,7 +1518,7 @@ mod tests {
         assert!(remove_path(&repo_dir, &precious).await.is_err());
         assert!(precious.join("notes.md").is_file());
 
-        // 指向本仓库 .git 目录本身（而不是 worktrees/ 下）也不算。
+        // Pointing at this repo's .git directory itself (rather than under worktrees/) does not count either.
         let at_root = format!("gitdir: {}\n", repo_dir.join(".git").to_string_lossy());
         std::fs::write(precious.join(".git"), at_root).unwrap();
         assert!(remove_path(&repo_dir, &precious).await.is_err());
@@ -1540,7 +1541,7 @@ mod tests {
         )
         .await
         .unwrap();
-        // 子模块的 gitdir 在 <common>/worktrees/<wt>/modules/<sub>：比孤儿 worktree 深一层。
+        // A submodule's gitdir lives at <common>/worktrees/<wt>/modules/<sub>: one level deeper than an orphan worktree.
         let sub = target.join("sub");
         std::fs::create_dir_all(&sub).unwrap();
         std::fs::write(sub.join("work.txt"), "unsaved\n").unwrap();
@@ -1579,7 +1580,7 @@ mod tests {
         .await
         .unwrap();
         assert!(out.status.success());
-        // 移动硬盘换了挂载点：git 仍登记旧路径，新路径不在列表里。
+        // A removable drive changed mount point: git still records the old path, the new path is not in the list.
         let moved = scratch.join("wt-usb-mounted-elsewhere");
         std::fs::rename(&target, &moved).unwrap();
         std::fs::write(moved.join("work.txt"), "unsaved\n").unwrap();
@@ -1590,7 +1591,7 @@ mod tests {
 
     #[tokio::test]
     async fn leftover_empty_directory_without_git_is_cleaned_up() {
-        // Windows：--force 已删掉 .git 与登记，但根目录被终端占用没删掉；重试时目录是空的。
+        // Windows: --force already removed .git and the registration, but the root directory was held by a terminal and not deleted; on retry the directory is empty.
         let scratch = Scratch::new();
         let repo_dir = scratch.join("repo");
         std::fs::create_dir_all(&repo_dir).unwrap();

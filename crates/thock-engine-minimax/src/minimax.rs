@@ -325,15 +325,15 @@ mod tests {
         // the completed item repeats the full content), items spell
         // agent_message/reasoning/tool_call.
         MiniMaxEngine.parse_line(
-            r#"{"schemaVersion":1,"sequence":4,"type":"item.started","item":{"id":"t:message","type":"agent_message","contentDelta":"好"}}"#,
+            r#"{"schemaVersion":1,"sequence":4,"type":"item.started","item":{"id":"t:message","type":"agent_message","contentDelta":"OK"}}"#,
             &mut out,
         );
         MiniMaxEngine.parse_line(
-            r#"{"schemaVersion":1,"sequence":5,"type":"item.completed","item":{"id":"t:reasoning","type":"reasoning","content":"想一下"}}"#,
+            r#"{"schemaVersion":1,"sequence":5,"type":"item.completed","item":{"id":"t:reasoning","type":"reasoning","content":"let me think"}}"#,
             &mut out,
         );
         MiniMaxEngine.parse_line(
-            r#"{"schemaVersion":1,"sequence":6,"type":"item.completed","item":{"id":"t:message","type":"agent_message","content":"好的"}}"#,
+            r#"{"schemaVersion":1,"sequence":6,"type":"item.completed","item":{"id":"t:message","type":"agent_message","content":"Okay"}}"#,
             &mut out,
         );
         MiniMaxEngine.parse_line(
@@ -342,8 +342,8 @@ mod tests {
         );
         MiniMaxEngine.parse_line("not json at all", &mut out);
         assert_eq!(out.len(), 3);
-        assert!(matches!(&out[0], EngineEvent::Thinking(text) if text == "想一下"));
-        assert!(matches!(&out[1], EngineEvent::Message { text, .. } if text == "好的"));
+        assert!(matches!(&out[0], EngineEvent::Thinking(text) if text == "let me think"));
+        assert!(matches!(&out[1], EngineEvent::Message { text, .. } if text == "Okay"));
         assert!(matches!(&out[2], EngineEvent::Message { .. }));
 
         out.clear();
