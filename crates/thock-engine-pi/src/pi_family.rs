@@ -2,13 +2,13 @@ use super::{
     command_for_binary, images, push_session_id, BuiltCommand, Engine, EngineEvent, SendRequest,
 };
 use serde_json::Value;
-/// OMP ACP 计划会话驱动（P3 主方案）。声明在这里而不是 mod.rs：适配器
-/// 归 pi_family 所有，mod.rs 只需 send_reserved 的 Own 分支条件与
-/// send_host_stream 的 "omp" 匹配臂两处路由改动。
+/// OMP ACP plan-session driver (P3 primary approach). Declared here rather than in mod.rs: the adapter
+/// belongs to pi_family, and mod.rs only needs two routing changes: the Own-branch condition of send_reserved and
+/// the "omp" match arm of send_host_stream.
 #[path = "omp_acp.rs"]
 pub mod omp_acp;
 
-/// 提取并规范化上下文窗口字段
+/// Extracts and normalizes the context-window fields
 fn attach_context_window(mut usage: Value) -> Value {
     if usage.get("model_context_window").is_some() {
         return usage;
@@ -42,7 +42,7 @@ fn attach_context_window(mut usage: Value) -> Value {
 pub struct PiFamilyEngine {
     pub id: &'static str,
     pub home_dir_name: &'static str, // ".pi" | ".omp"
-    /// omp rpc-ui v2 大帧的重组缓冲:chunkId → 分片。pi 的 json 模式用不到。
+    /// Reassembly buffer for omp rpc-ui v2 large frames: chunkId -> chunks. pi's json mode does not use it.
     rpc_chunks: std::sync::Mutex<std::collections::HashMap<String, RpcChunkAcc>>,
     /// This run's served-model sidecar, set before the reader starts and only
     /// when the injected extension was told to write it. `message_end`
@@ -133,22 +133,22 @@ fn served_model_from_sidecar(
     parse_served_model_sidecar(&text, response_id)
 }
 
-/// v2 `rpc_chunk` 分片序列的重组中间态。
+/// Intermediate reassembly state of a v2 `rpc_chunk` chunk sequence.
 struct RpcChunkAcc {
     parts: Vec<Option<String>>,
     received: usize,
 }
 
-/// omp `confirm` 对话框映射成两选卡片时的「确认」选项 label;应答帧的
-/// confirmed 判定与 emit 侧共用这一常量,两边不许各自拼字符串。
+/// The "confirm" option label used when an omp `confirm` dialog is mapped to a two-option card; the answer frame's
+/// confirmed check and the emit side share this constant, neither side may build the string on its own.
 pub(crate) const CONFIRM_YES_LABEL: &str = "Confirm";
 
-/// pi 没有内置提问工具(omp 的 ask 是 fork 自加的):这个桥扩展就是 pi 会话
-/// 的 ask_user 工具,逐题调 ctx.ui.select/input —— rpc 模式下它们成为
-/// extension_ui_request 帧,由本应用渲染成问题卡并应答。选项语义对齐 omp
-/// 的 ask 降级链:单选一帧 select;多选是「选到 Done 为止」的循环;Other
-/// 哨兵转 input 收自由文本。运行时只导入 node:fs 写上游模型 sidecar,
-/// 其余零依赖;parameters 直接给 JSON Schema(TypeBox schema 本就是 JSON Schema)。
+/// pi has no built-in question tool (omp's ask was added by the fork): this bridge extension is the pi session's
+/// ask_user tool, calling ctx.ui.select/input per question; in rpc mode these become
+/// extension_ui_request frames, which this app renders as question cards and answers. Option semantics follow omp's
+/// ask fallback chain: single-select is one select frame; multi-select is a "pick until Done" loop; the Other
+/// sentinel switches to input to collect free text. At runtime it only imports node:fs to write the upstream model sidecar,
+/// otherwise zero dependencies; parameters is given directly as JSON Schema (a TypeBox schema is JSON Schema anyway).
 const PI_ASK_BRIDGE: &str = r#"// Thock ask bridge — pi sessions get their ask_user tool from this
 // extension. One select/input dialog per question (pi's wire format has no
 // multi-select), mirroring omp's degraded ask chain so the host app renders
@@ -366,7 +366,7 @@ export default function thockAskBridge(pi: ExtensionAPI) {
 }
 "#;
 
-/// 把桥扩展写到 app_home(内容比对,变了才重写),返回 `-e` 要用的路径。
+/// Writes the bridge extension into app_home (content-compared, rewritten only when changed) and returns the path for `-e`.
 fn ensure_pi_ask_bridge() -> Result<String, String> {
     let dir = crate::paths::app_home().join("pi-extensions");
     std::fs::create_dir_all(&dir)
@@ -400,32 +400,32 @@ pub fn omp() -> PiFamilyEngine {
     }
 }
 
-/// omp 的显式 plan 请求由 ACP 计划传输承接：mod.rs 据此把该次发送路由进
-/// send_host_stream 的 "omp" 臂（omp_acp::run_acp_turn），而不是普通
-/// rpc-ui 子进程。
+/// omp's explicit plan requests are carried by the ACP plan transport: based on this, mod.rs routes that send into
+/// send_host_stream's "omp" arm (omp_acp::run_acp_turn) instead of the normal
+/// rpc-ui child process.
 pub fn acp_plan_requested(req: &SendRequest) -> bool {
     req.permission.as_deref() == Some("plan")
 }
 
-/// ACP 计划会话的启动命令：`omp --mode acp`（src/cli/flag-tables.ts:
-/// 123-127；`omp acp` 子命令等价，src/commands/acp.ts:30-33）。子进程由
-/// omp_acp 驱动 spawn，stdin/stdout 是 JSON-RPC 管道，所以这里没有
-/// stdin_payload，也不带 --extension ask 桥（ACP 的提问走 elicitation）。
-/// 模型/effort 经 ACP 协议（session/set_config_option model|thinking）
-/// 在握手后传入，不在 argv 上重复，保持用户选择不降级。
+/// Launch command of the ACP plan session: `omp --mode acp` (src/cli/flag-tables.ts:
+/// 123-127; the `omp acp` subcommand is equivalent, src/commands/acp.ts:30-33). The child process is
+/// spawned by the omp_acp driver and stdin/stdout are a JSON-RPC pipe, so there is no
+/// stdin_payload here and no --extension ask bridge (ACP questions go through elicitation).
+/// Model/effort are passed via the ACP protocol (session/set_config_option model|thinking)
+/// after the handshake, not repeated on argv, keeping the user's choice without downgrade.
 fn build_omp_acp_plan_command(
     req: &SendRequest,
     mut cmd: tokio::process::Command,
 ) -> Result<BuiltCommand, String> {
-    // 审批点（planModeState/proposal handler）是纯内存状态，session/load
-    // 不重注册（acp-agent.ts:670-736 vs 1844-1866）：恢复的会话没有可
-    // 核验的人工等待点，spawn 前受控拒绝。
+    // The approval point (planModeState/proposal handler) is memory-only state and session/load
+    // does not re-register it (acp-agent.ts:670-736 vs 1844-1866): a resumed session has no
+    // verifiable human wait point, so it is rejected in a controlled way before spawn.
     if req.session_id.is_some() {
         return Err(omp_acp::RESUME_REFUSAL.to_string());
     }
-    // 记忆只是读写本机数据库，没有绑定 rpc 通道的状态；同一个 omp 二进制
-    // 读同一份工作区 mcp.json，omp_acp 驱动在回合结束时按引用计数恢复（与
-    // rpc 路径同一条链）。
+    // Memory only reads/writes the local database and holds no state tied to the rpc channel; the same omp binary
+    // reads the same workspace mcp.json, and the omp_acp driver restores it by reference count at turn end (the
+    // same chain as the rpc path).
     let mcp_restore = if req.memory_bot.is_some() {
         let bot_id = req.memory_bot.as_deref().unwrap_or_default();
         cmd.env(crate::memory::mcp::BOT_ENV, bot_id);
@@ -437,8 +437,8 @@ fn build_omp_acp_plan_command(
         None
     };
     cmd.args(["--mode", "acp"]);
-    // service-tier 没有 ACP 配置等价物，保持启动 flag（与 rpc 路径同一
-    // 校验与 gating：仅显式 openai-codex 选择器才传）。
+    // service-tier has no ACP config equivalent, so keep the launch flag (same validation
+    // and gating as the rpc path: passed only for an explicit openai-codex selector).
     if req.model.as_deref().is_some_and(|m| {
         m.strip_prefix("openai-codex/")
             .is_some_and(|id| !id.is_empty())
@@ -472,13 +472,13 @@ impl Engine for PiFamilyEngine {
         true
     }
 
-    /// 只有 omp 有工作区 mcp.json 注入通道；pi 没有，不假装能挂。
+    /// Only omp has a workspace mcp.json injection channel; pi does not, so do not pretend it can attach.
     fn supports_memory(&self) -> bool {
         self.id == "omp"
     }
-    /// omp：按需条目以同名写进工作区 `.omp/mcp.json`（项目级优先于用户级，
-    /// 见 omp mcp-config「Discovery and precedence」），回合结束随计算机/
-    /// 记忆注入一起按引用计数恢复；崩溃残留由启动清扫兜底。
+    /// omp: on-demand entries are written under the same name into the workspace `.omp/mcp.json` (project level wins over user level,
+    /// see omp mcp-config "Discovery and precedence"), restored by reference count at turn end together with computer/
+    /// memory injection; crash leftovers are handled by the startup sweep.
     fn mount_on_demand(
         &self,
         built: &mut BuiltCommand,
@@ -488,7 +488,7 @@ impl Engine for PiFamilyEngine {
         if self.id != "omp" {
             return Ok(());
         }
-        // 单条不能注入就让它随会话启动，不连累其余按需条目。
+        // If one entry cannot be injected, let it start with the session; do not drag down the other on-demand entries.
         let specs = servers
             .iter()
             .filter_map(|server| {
@@ -508,9 +508,9 @@ impl Engine for PiFamilyEngine {
     }
     /// omp exposes real approval switches (`--approval-mode`,
     /// `--auto-approve`); pi 0.85 has none of them, so it keeps the trait
-    /// default. "plan" 由 OMP 原生 ACP 计划流程承接（plan_approval 的
-    /// Typed 声明 + omp_acp 驱动）；`--plan-yolo` 自动批准流程已移除，
-    /// 永远不会再作为"人工计划审批"入口回来（PRD §5-OMP.7）。
+    /// default. "plan" is handled by OMP's native ACP plan flow (plan_approval's
+    /// Typed declaration + the omp_acp driver); the `--plan-yolo` auto-approve flow was removed
+    /// and will never come back as a "manual plan approval" entry point (PRD §5-OMP.7).
     ///
     /// `always-ask`/`write` are deliberately absent: they leave write/exec
     /// tools on a `prompt` policy, and print mode has no UI to answer with —
@@ -525,11 +525,11 @@ impl Engine for PiFamilyEngine {
         }
     }
 
-    /// OMP 的人工计划审批走原生 ACP 计划流程（session/set_mode plan +
-    /// elicitation.form 握手 + 计划文件全文，omp_acp 驱动）。pi 没有任何
-    /// 计划能力，静默回退到 auto 是被禁止的降级。旧的 `--plan-yolo`
-    /// 无头流程自动批准计划，永远不能再作为"人工计划审批"入口
-    /// （PRD §5-OMP.7）。
+    /// OMP's manual plan approval uses the native ACP plan flow (session/set_mode plan +
+    /// elicitation.form handshake + full plan file text, omp_acp driver). pi has no
+    /// plan capability at all, and silently falling back to auto is a forbidden downgrade. The old `--plan-yolo`
+    /// headless flow auto-approved plans and can never again be a "manual plan approval" entry point
+    /// (PRD §5-OMP.7).
     fn plan_approval(&self) -> crate::engine::plan_review::PlanApproval {
         if self.id == "omp" {
             crate::engine::plan_review::PlanApproval::Typed {
@@ -548,9 +548,9 @@ impl Engine for PiFamilyEngine {
         self.id == "pi"
     }
 
-    /// 零工具轮次只对 pi 开放：`--no-tools` 卸掉内置与扩展工具，
-    /// `--no-mcp` 不连 MCP，`--no-extensions` 不加载任何扩展（含提问桥），
-    /// `--no-session` 不落盘会话（rpc 的 get_state 照样给 sessionId）。
+    /// Zero-tool turns are only open to pi: `--no-tools` drops built-in and extension tools,
+    /// `--no-mcp` does not connect MCP, `--no-extensions` loads no extensions (including the question bridge),
+    /// `--no-session` does not persist the session (rpc's get_state still returns sessionId).
     fn supports_no_tools(&self) -> bool {
         self.id == "pi"
     }
@@ -580,16 +580,16 @@ impl Engine for PiFamilyEngine {
             }
             cmd.args(["--no-extensions", "--tools", &tools.join(",")]);
         }
-        // OMP 原生 ACP 计划流程（PRD §5-OMP 主方案）：显式 plan 请求改走
-        // ACP 传输，omp_acp 驱动接管子进程（stdio JSON-RPC + elicitation
-        // 停车）。计划审批是用户决策——这条命令行绝不携带
-        // --plan-yolo/--plan-yolo-into/--auto-approve。
+        // OMP native ACP plan flow (PRD §5-OMP primary approach): explicit plan requests go through the
+        // ACP transport, and the omp_acp driver takes over the child process (stdio JSON-RPC + elicitation
+        // parking). Plan approval is the user's decision: this command line never carries
+        // --plan-yolo/--plan-yolo-into/--auto-approve.
         if self.id == "omp" && acp_plan_requested(req) {
             return build_omp_acp_plan_command(req, cmd);
         }
-        // pi 与 omp 都走 rpc:提问对话框以 extension_ui_request 帧到达、应答
-        // 写回 stdin。omp 用 rpc-ui(hasUI 打开 CLI 内置 ask);pi 用 rpc 加
-        // 自带的 ask 桥扩展(pi 没有内置提问工具)。
+        // Both pi and omp use rpc: question dialogs arrive as extension_ui_request frames and answers are
+        // written back to stdin. omp uses rpc-ui (hasUI enables the CLI's built-in ask); pi uses rpc plus
+        // the bundled ask bridge extension (pi has no built-in question tool).
         let rpc_ui = self.id == "omp";
         let rpc_mode = rpc_ui || self.id == "pi";
         if rpc_ui {
@@ -641,17 +641,17 @@ impl Engine for PiFamilyEngine {
             "bypass" => {
                 cmd.arg("--auto-approve");
             }
-            // "auto": leave the CLI's own tools.approvalMode alone. omp 的
-            // 显式 plan 请求已在上面改走 ACP 命令（build_omp_acp_plan_command
-            // 在 prepare_launch 的门禁之后），到不了这个 rpc 分支；pi 的
-            // plan 请求被 ensure_plan_approval 在构建命令前受控拒绝。
+            // "auto": leave the CLI's own tools.approvalMode alone. omp's
+            // explicit plan requests were already routed to the ACP command above (build_omp_acp_plan_command
+            // after prepare_launch's gate) and never reach this rpc branch; pi's
+            // plan requests are rejected in a controlled way by ensure_plan_approval before the command is built.
             _ => {}
         }
         if let Some(session_id) = req.session_id.as_deref() {
             if !session_id.starts_with('-') {
-                // rpc 模式的 resume:omp 用 `--resume`(接受 id 前缀),pi 用
-                // `--session <id>`(--session-id 在 pi 是「给新会话指派
-                // id」,不是恢复)。pi 的 json 一次性模式才走 --session-id。
+                // Resume in rpc mode: omp uses `--resume` (accepts an id prefix), pi uses
+                // `--session <id>` (in pi, --session-id means "assign an id to a new
+                // session", not resume). Only pi's one-shot json mode uses --session-id.
                 if self.id == "omp" {
                     cmd.arg("--resume");
                 } else if rpc_mode {
@@ -665,8 +665,8 @@ impl Engine for PiFamilyEngine {
         // Image attachments as `@<abs path>` file references ahead of the
         // prompt. data: URLs can't be file-referenced; the frontend's paste
         // flow already materializes blobs to files, so anything left is
-        // skipped here rather than breaking argv. rpc 模式拒绝 @file 参数,
-        // omp 的图片改走 prompt 命令的 base64 字段(见下)。
+        // skipped here rather than breaking argv. rpc mode rejects @file arguments,
+        // so omp's images go through the prompt command's base64 field (see below).
         if !rpc_mode {
             for raw in &req.images {
                 if let Some(absolute) = images::absolutize_image_path(raw, &req.workspace) {
@@ -675,15 +675,15 @@ impl Engine for PiFamilyEngine {
             }
         }
         if rpc_mode {
-            // rpc 模式的 prompt 是 stdin 上的 NDJSON 命令(位置参数不派发)。
-            // 命令按序执行:get_state 拿 sessionId(json 模式的 session 头帧
-            // 在 rpc 没有等价物)→下发任务;omp 额外先协商 v2 分片。早写无
-            // 害:输入循环在 session 就绪后才启动,管道会缓冲这些行。
+            // In rpc mode the prompt is an NDJSON command on stdin (positional args are not dispatched).
+            // Commands run in order: get_state fetches sessionId (json mode's session header frame
+            // has no rpc equivalent) -> send the task; omp first negotiates v2 chunking as well. Writing early is
+            // harmless: the input loop starts only after the session is ready, and the pipe buffers these lines.
             let is_omp_compact =
                 self.id == "omp" && req.native_compact && req.images.is_empty();
-            // OMP 将 /compact 作为本地 RPC 命令处理。用普通 prompt 会得到
-            // agentInvoked:false 和 command_output,但不会发 agent_end,宿主因此
-            // 永远等不到回合终态。原生命令的 response 在压缩完成后才返回。
+            // OMP handles /compact as a local RPC command. Sending it as a normal prompt yields
+            // agentInvoked:false and command_output but no agent_end, so the host would
+            // never see the turn's terminal state. The native command's response returns only after compaction finishes.
             let request = if is_omp_compact {
                 serde_json::json!({ "id": "thock-compact", "type": "compact" })
             } else {
@@ -706,9 +706,9 @@ impl Engine for PiFamilyEngine {
                 }
                 prompt
             };
-            // v2 分片协商是 omp 的 fork 自加;pi 只有 v1(超大帧截断降级,
-            // 不影响会话)。json 模式的 session 头帧在 rpc 没有等价物,
-            // get_state 响应带回 sessionId。
+            // v2 chunk negotiation is an addition of omp's fork; pi only has v1 (oversized frames truncated as a fallback,
+            // the session is unaffected). json mode's session header frame has no rpc equivalent;
+            // the get_state response brings back sessionId.
             let mut lines = Vec::new();
             if rpc_ui {
                 lines.push(serde_json::json!({"id": "thock-negotiate", "type": "negotiate_protocol", "protocolVersion": 2}).to_string());
@@ -724,11 +724,11 @@ impl Engine for PiFamilyEngine {
             lines.push(serde_json::json!({"id": "thock-state", "type": "get_state"}).to_string());
             lines.push(request.to_string());
             let payload = lines.join("\n");
-            // omp 没有 --mcp-config 启动参数(MCP 只从固定文件发现):
-            // 注入工作区 .omp/mcp.json,回合结束按引用计数恢复,崩溃残留
-            // 由下次启动的 sweep 兜底(见 mcp_inject::inject_workspace_mcp)。
-            // 文档里不带每次运行的 Bot id:并发的不同 Bot 会话共用这一个文件，
-            // 身份靠父进程环境变量传给各自拉起的 MCP 子进程。
+            // omp has no --mcp-config launch flag (MCP is only discovered from fixed files):
+            // inject the workspace .omp/mcp.json, restore it by reference count at turn end, and crash leftovers
+            // are handled by the next launch's sweep (see mcp_inject::inject_workspace_mcp).
+            // The document carries no per-run Bot id: concurrent sessions of different Bots share this one file,
+            // and identity is passed through the parent process env to the MCP child processes each one spawns.
             let mut specs = Vec::new();
             if let Some(bot_id) = req.memory_bot.as_deref() {
                 cmd.env(crate::memory::mcp::BOT_ENV, bot_id);
@@ -738,8 +738,8 @@ impl Engine for PiFamilyEngine {
             return Ok(BuiltCommand {
                 command: cmd,
                 stdin_payload: Some(payload),
-                // 提问应答(extension_ui_response)在同一根 stdin 上回写;
-                // Done 事件落定时 reader 会关闭它,rpc 进程随之 drain 退出。
+                // Question answers (extension_ui_response) are written back on the same stdin;
+                // the reader closes it when the Done event settles, and the rpc process drains and exits.
                 keep_stdin_open: true,
                 cleanup_files: Vec::new(),
                 mcp_restore,
@@ -777,8 +777,8 @@ impl Engine for PiFamilyEngine {
             .served_models_file
             .get()
             .map(std::path::PathBuf::as_path);
-        // v2 分片重组:完整帧递归走正常解析,分片中途不产生事件。廉价前置
-        // 判断避免给每一行付出锁的代价。
+        // v2 chunk reassembly: complete frames recurse into normal parsing; partial chunks emit no events. The cheap up-front
+        // check avoids paying for the lock on every line.
         if line.contains("\"rpc_chunk\"") {
             if let Some(frame) = self.reassemble_chunk(line) {
                 parse_pi_family_line_for_engine(self.id, sidecar, &frame, out);
@@ -833,8 +833,8 @@ fn parse_omp_compact_response(line: &str, out: &mut Vec<EngineEvent>) -> bool {
 }
 
 impl PiFamilyEngine {
-    /// 重组一条 v2 `rpc_chunk` 序列;收齐时返回完整帧文本。乱序/重复分片
-    /// 都接受;count 自相矛盾的序列整条丢弃。
+    /// Reassembles one v2 `rpc_chunk` sequence; returns the full frame text once complete. Out-of-order/duplicate chunks
+    /// are accepted; a sequence whose count contradicts itself is dropped entirely.
     fn reassemble_chunk(&self, line: &str) -> Option<String> {
         use base64::Engine as _;
         let value: Value = serde_json::from_str(line).ok()?;
@@ -878,9 +878,9 @@ impl PiFamilyEngine {
     }
 }
 
-/// 构造 omp rpc-ui 的提问应答帧。answers 是 UI 的 map(渲染题文 → 选中
-/// label 或自由文本);omp 的降级链一次一题,取唯一的值。None = 用户忽略
-/// (cancelled,CLI 侧按用户取消继续)。
+/// Builds omp rpc-ui's question answer frame. answers is the UI's map (rendered question text -> selected
+/// label or free text); omp's fallback chain asks one question at a time, so take the single value. None = user ignored
+/// (cancelled; the CLI continues as user-cancelled).
 pub fn extension_ui_answer_frame(
     method: &str,
     request_id: &str,
@@ -896,8 +896,8 @@ pub fn extension_ui_answer_frame(
             "cancelled": true,
         });
     };
-    // select/input/editor 的应答都是单个字符串;数组只可能来自 UI 的
-    // 多选卡片(omp 的 select 帧是单选),兜底拼接。
+    // select/input/editor answers are all single strings; an array can only come from the UI's
+    // multi-select card (omp's select frame is single-select), so join as a fallback.
     let text = match answer {
         Value::String(s) => s.clone(),
         Value::Array(labels) => labels
@@ -1010,10 +1010,10 @@ fn parse_pi_family_line_with_sidecar(
                 }
             }
         }
-        // omp rpc-ui 的命令响应:get_state 带回 sessionId(json 模式的
-        // session 头帧在 rpc 模式没有等价物);prompt 下发失败和 OMP compact
-        // 失败是致命的,其余命令失败仅告警。negotiate_protocol 失败 = 服务端
-        // 只讲 v1,大帧可能截断降级,但会话本身不受影响。
+        // omp rpc-ui command responses: get_state brings back sessionId (json mode's
+        // session header frame has no equivalent in rpc mode); failures to send the prompt and OMP compact
+        // failures are fatal, other command failures only warn. negotiate_protocol failure = the server
+        // only speaks v1, large frames may be truncated as a fallback, but the session itself is unaffected.
         "response" => {
             let command = value.get("command").and_then(Value::as_str).unwrap_or("");
             let success = value
@@ -1044,14 +1044,14 @@ fn parse_pi_family_line_with_sidecar(
                 }
             }
         }
-        // v1 超大帧被截断或服务端分帧失败:内容有损,但至少让用户知道。
+        // v1 oversized frame truncated or server-side chunking failed: content is lossy, but at least let the user know.
         "rpc_frame_error" => {
             out.push(EngineEvent::Warn(
                 "omp protocol frame error; some output may be truncated".to_string(),
             ));
         }
         "extension_ui_request" => parse_ui_request(&value, out),
-        // pi 的完全落定(omp 不发这个帧,真发了也被单调落定守卫丢弃)。
+        // pi's full settle (omp does not send this frame; if it did, the monotonic settle guard would drop it).
         "agent_settled" => out.push(EngineEvent::AgentSettled),
         "tool_execution_start" => {
             let name = value
@@ -1067,8 +1067,8 @@ fn parse_pi_family_line_with_sidecar(
         }
         "tool_execution_end" => {
             let name = value.get("toolName").and_then(Value::as_str).unwrap_or("");
-            // pi 只在事件顶层报告 isError（omp 在 result 里也带一份）；并进
-            // result，前端才能把失败的编辑与成功区分开（不误报 file-changed）。
+            // pi reports isError only at the event top level (omp also carries one in result); merge it into
+            // result so the frontend can tell failed edits from successful ones (no false file-changed).
             let mut result = value.get("result").cloned();
             if value.get("isError").and_then(Value::as_bool) == Some(true) {
                 if let Some(Value::Object(fields)) = result.as_mut() {
@@ -1170,7 +1170,7 @@ fn parse_pi_family_line_with_sidecar(
         "auto_retry_start" => {
             // The CLI is backing off before re-issuing the request (provider
             // 5xx / stream-envelope failures). Live progress, not an error:
-            // the run status line renders "重试中 x/y" and the next content
+            // the run status line renders "Retrying x/y" and the next content
             // event clears it.
             out.push(EngineEvent::Retry {
                 attempt: value.get("attempt").and_then(Value::as_u64).unwrap_or(0),
@@ -1298,11 +1298,11 @@ fn nested_error_text(value: &Value, prefix: &[&str]) -> Option<String> {
         .map(str::to_string)
 }
 
-/// omp rpc-ui 的提问/输入对话框桥。AskTool 在没有 askDialog 帧的 rpc-ui 下
-/// 退化为逐题 select/editor 链(多选是 CLI 侧的多轮 select 循环),所以线
-/// 上只有单选与自由文本;每个需应答的 method 映射为一张问题卡,应答帧由
-/// `extension_ui_answer_frame` 构造。cancel 是撤销通知(无需应答,关掉卡片即可);
-/// notify/setStatus/setWidget 等 fire-and-forget method 不在此出现。
+/// Bridge for omp rpc-ui question/input dialogs. Without askDialog frames in rpc-ui, AskTool
+/// degrades to a per-question select/editor chain (multi-select is a multi-round select loop on the CLI side), so on the wire
+/// there is only single-select and free text; each method that needs an answer maps to one question card, and the answer frame is
+/// built by `extension_ui_answer_frame`. cancel is a revocation notice (no answer needed, just close the card);
+/// fire-and-forget methods like notify/setStatus/setWidget do not appear here.
 fn parse_ui_request(value: &Value, out: &mut Vec<EngineEvent>) {
     let method = value.get("method").and_then(Value::as_str).unwrap_or("");
     if method == "cancel" {
@@ -1329,7 +1329,7 @@ fn parse_ui_request(value: &Value, out: &mut Vec<EngineEvent>) {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            // optionDetails 与 options 位置对齐,只携带 description。
+            // optionDetails is position-aligned with options and carries only description.
             let details = value.get("optionDetails").and_then(Value::as_array);
             let options: Vec<Value> = labels
                 .iter()
@@ -1366,7 +1366,7 @@ fn parse_ui_request(value: &Value, out: &mut Vec<EngineEvent>) {
                 ],
             )
         }
-        // input/editor 是自由文本:卡片的自由输入框承担,无选项。
+        // input/editor are free text: handled by the card's free-input box, no options.
         "input" | "editor" => (title, Vec::new()),
         _ => return,
     };
@@ -1380,7 +1380,7 @@ fn parse_ui_request(value: &Value, out: &mut Vec<EngineEvent>) {
                 "multiSelect": false,
                 "options": options,
             }],
-            // 应答侧只需要 method 来决定响应帧形状;id 就是 request_id。
+            // The answer side only needs method to decide the response frame shape; id is the request_id.
             "extui": { "method": method },
         }),
     });
@@ -1420,25 +1420,25 @@ mod tests {
     }
     #[test]
     fn omp_native_compact_uses_the_rpc_command_and_nothing_else_does() {
-        // thock 的内置 /compact：OMP 改走原生 compact 命令。
+        // thock's built-in /compact: OMP switches to the native compact command.
         let mut req = plan_req(None);
         req.prompt = "/compact".to_string();
         req.native_compact = true;
         assert_eq!(rpc_command_types(&omp(), &req), vec!["compact"]);
-        // pi 没有这条命令，保持普通 prompt。
+        // pi has no such command, so keep it a normal prompt.
         assert_eq!(rpc_command_types(&pi(), &req), vec!["prompt"]);
 
-        // 用户自定义的同名目录命令由 CLI 自己展开：文本一样，但没有标记，
-        // 绝不能被改写成压缩命令（否则该命令永远执行不到）。
+        // A user-defined directory command of the same name is expanded by the CLI itself: same text, but no marker,
+        // so it must never be rewritten into the compact command (otherwise that command could never run).
         req.native_compact = false;
         assert_eq!(rpc_command_types(&omp(), &req), vec!["prompt"]);
 
-        // 带参数的 /compact 聚焦改动 同样是 CLI 的命令，不是宿主按钮。
+        // /compact with arguments is likewise the CLI's command, not the host button.
         req.prompt = "/compact 聚焦改动".to_string();
         assert_eq!(rpc_command_types(&omp(), &req), vec!["prompt"]);
     }
 
-    /// stdin 上除协商/状态等固定前缀外，本次下发的命令类型。
+    /// The command type sent this time on stdin, besides fixed prefixes like negotiation/state.
     fn rpc_command_types(engine: &PiFamilyEngine, req: &SendRequest) -> Vec<String> {
         let built = engine.build_command(req, "fake-cli").unwrap();
         built
@@ -1470,7 +1470,7 @@ mod tests {
             review_kind,
             crate::engine::plan_review::PlanReviewKind::NativeRequest
         );
-        // 限制说明必须向用户讲清：无文本反馈载体、审批点不可恢复、仅新会话。
+        // The limitations text must tell the user clearly: no text feedback carrier, approval point not recoverable, new sessions only.
         assert!(limitations.contains("Refine"), "{limitations}");
         assert!(matches!(
             pi().plan_approval(),
@@ -1493,19 +1493,19 @@ mod tests {
         req.service_tier = Some("priority".to_string());
         let built = omp().build_command(&req, "fake-omp").unwrap();
         let args = argv_of(&built);
-        // ACP 入口 flag（flag-tables.ts:123-127），stdin 由驱动接管。
+        // ACP entry flag (flag-tables.ts:123-127); stdin is taken over by the driver.
         let mode = args.iter().position(|arg| arg == "--mode").expect("--mode");
         assert_eq!(args[mode + 1], "acp");
-        // 自动批准参数绝不出现在计划命令行（PRD §5-OMP.5）。
+        // Auto-approve flags never appear on the plan command line (PRD §5-OMP.5).
         assert!(!args.contains(&"--plan-yolo".to_string()), "{args:?}");
         assert!(!args.contains(&"--plan-yolo-into".to_string()), "{args:?}");
         assert!(!args.contains(&"--auto-approve".to_string()), "{args:?}");
-        // rpc-ui 的 ask 桥不属于 ACP 传输。
+        // The rpc-ui ask bridge is not part of the ACP transport.
         assert!(!args.contains(&"--extension".to_string()), "{args:?}");
-        // 模型/effort 走 ACP 配置协议，不在 argv 上重复（不降级 smol）。
+        // Model/effort go through the ACP config protocol, not repeated on argv (no downgrade to smol).
         assert!(!args.contains(&"--model".to_string()), "{args:?}");
         assert!(!args.contains(&"--thinking".to_string()), "{args:?}");
-        // service-tier 没有 ACP 等价物，保持启动 flag 且通过校验。
+        // service-tier has no ACP equivalent; keep the launch flag and pass validation.
         let tier = args
             .iter()
             .position(|arg| arg == "--service-tier")
@@ -1513,26 +1513,26 @@ mod tests {
         assert_eq!(args[tier + 1], "priority");
         assert!(built.stdin_payload.is_none());
         assert!(!built.keep_stdin_open);
-        // 非法 tier 与 rpc 路径同一校验。
+        // An invalid tier goes through the same validation as the rpc path.
         req.service_tier = Some("flex".to_string());
         assert!(omp().build_command(&req, "fake-omp").is_err());
     }
 
     #[test]
     fn omp_plan_refuses_resume_before_spawn() {
-        // 恢复的会话没有可核验的人工等待点（planModeState 纯内存）。
+        // A resumed session has no verifiable human wait point (planModeState is memory-only).
         let mut req = plan_req(Some("plan"));
         req.session_id = Some("01JOLD".to_string());
         let error = omp().build_command(&req, "fake-omp").err().unwrap();
         assert!(error.contains("brand-new session"), "{error}");
-        // auto/bypass 路径不受影响（回归护栏）。
+        // auto/bypass paths are unaffected (regression guard).
         assert!(omp().build_command(&plan_req(Some("auto")), "fake-omp").is_ok());
     }
 
     #[test]
     fn omp_plan_mounts_memory_and_restores_the_workspace_file() {
-        // app_home 走 HOME（paths::home_dir 的 cfg(test) 分支），与其它
-        // 改 HOME 的测试共用同一把锁。
+        // app_home follows HOME (the cfg(test) branch of paths::home_dir), sharing the same lock with other
+        // tests that change HOME.
         let _guard = crate::paths::HOME_ENV_LOCK.lock();
         let home = std::env::temp_dir().join(format!(
             "thock-omp-plan-home-{}",
@@ -1552,7 +1552,7 @@ mod tests {
         req.memory_bot = Some("bot-1".to_string());
         let built = omp().build_command(&req, "fake-omp").unwrap();
 
-        // 身份走环境变量（工作区文件被并发会话共用），文件里只有服务器条目。
+        // Identity goes through env vars (the workspace file is shared by concurrent sessions); the file holds only server entries.
         let envs: Vec<(String, Option<String>)> = built
             .command
             .as_std()
@@ -1576,7 +1576,7 @@ mod tests {
         .unwrap();
         assert!(doc["mcpServers"][crate::memory::mcp::SERVER_NAME].is_object());
 
-        // 回合结束由 omp_acp 驱动恢复；这里直接验证恢复账不残留。
+        // The omp_acp driver restores at turn end; here we directly verify the restore ledger leaves nothing behind.
         built.mcp_restore.unwrap().restore();
         assert!(!ws.join(".omp").join("mcp.json").exists());
         // Left pointing at the deleted dir, HOME broke later tests that read it.
@@ -1986,7 +1986,7 @@ mod tests {
         );
         assert!(matches!(&out[..], [EngineEvent::Warn(_)]), "got {out:?}");
 
-        // negotiate_protocol 失败 = v1 降级,不告警不致命。
+        // negotiate_protocol failure = v1 fallback, neither a warning nor fatal.
         let mut out = Vec::new();
         omp().parse_line(
             &serde_json::json!({
@@ -2117,8 +2117,8 @@ mod tests {
 
     #[test]
     fn extension_ui_answer_frame_builds_the_response_per_method() {
-        // select:input 的 value 原样回传(CLI 按 label 恒等匹配,自由文本兜底
-        // 成选中项)。
+        // select: input's value is passed back as is (the CLI matches by label identity, free text falls back
+        // to the selected item).
         let frame = extension_ui_answer_frame(
             "select",
             "r1",
@@ -2128,12 +2128,12 @@ mod tests {
         assert_eq!(frame["id"], "r1");
         assert_eq!(frame["value"], "prod");
 
-        // 自由文本同样走 value。
+        // Free text also goes through value.
         let frame =
             extension_ui_answer_frame("editor", "r2", Some(&serde_json::json!({ "q": "随便" })));
         assert_eq!(frame["value"], "随便");
 
-        // confirm 映射 confirmed 布尔。
+        // confirm maps to the confirmed boolean.
         let yes = extension_ui_answer_frame(
             "confirm",
             "r3",
@@ -2144,7 +2144,7 @@ mod tests {
             extension_ui_answer_frame("confirm", "r3", Some(&serde_json::json!({ "q": "取消" })));
         assert_eq!(no["confirmed"], false);
 
-        // 忽略 = cancelled。
+        // Ignored = cancelled.
         let cancel = extension_ui_answer_frame("select", "r4", None);
         assert_eq!(cancel["cancelled"], true);
     }

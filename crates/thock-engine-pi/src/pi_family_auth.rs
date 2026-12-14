@@ -1,4 +1,4 @@
-//! pi/omp provider auth + custom-provider config (供应商认证).
+//! pi/omp provider auth + custom-provider config.
 //!
 //! Ported from the reference desktop-cc-gui's pi_auth.rs / pi_models_config.rs,
 //! generalized over the pi family:

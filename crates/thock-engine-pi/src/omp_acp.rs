@@ -1,41 +1,41 @@
-//! OMP 18.0.11 的 ACP 计划会话驱动（PRD §5-OMP 主方案，最高优先级引擎）。
+//! ACP plan-session driver for OMP 18.0.11 (PRD §5-OMP primary approach, highest-priority engine).
 //!
-//! 协议事实全部来自本机安装源码
-//! （npm 包 `@oh-my-pi/pi-coding-agent`）与
-//! p0-evidence-plan-approval-2026-09-24.md §OMP：
-//! - 入口：`omp --mode acp`（src/cli/flag-tables.ts:123-127；`omp acp`
-//!   子命令等价，src/commands/acp.ts:30-33）。裸 `--plan <value>` 是计划
-//!   **模型角色**标志，不是模式开关（args.ts:187-217 注释）。
-//! - initialize 的 clientCapabilities **必须声明 elicitation.form**
-//!   （pi-utils/src/acp/protocol.ts:150）：OMP 在审批前检查该声明，
-//!   **未声明时静默自动批准**（acp-agent.ts:2006-2007
-//!   `if (!supportsForm) return true;`）。启动前自检，缺失即 fail-closed。
+//! All protocol facts come from the locally installed source
+//! (npm package `@oh-my-pi/pi-coding-agent`) and
+//! p0-evidence-plan-approval-2026-09-24.md §OMP:
+//! - Entry: `omp --mode acp` (src/cli/flag-tables.ts:123-127; the `omp acp`
+//!   subcommand is equivalent, src/commands/acp.ts:30-33). A bare `--plan <value>` is the plan
+//!   **model role** flag, not a mode switch (args.ts:187-217 comment).
+//! - initialize's clientCapabilities **must declare elicitation.form**
+//!   (pi-utils/src/acp/protocol.ts:150): OMP checks this declaration before approval and
+//!   **silently auto-approves when it is missing** (acp-agent.ts:2006-2007
+//!   `if (!supportsForm) return true;`). Self-check before startup; fail-closed if missing.
 //! - session/new {cwd, mcpServers} → session/set_mode {modeId:"plan"}
-//!   （acp-agent.ts:95；plan.enabled 默认 true，
-//!   settings-schema.ts:4766-4770；set_mode 失败会返回 rpc 错误）。
-//! - 模型/effort 经 ACP 配置协议传入：session/set_config_option
-//!   {configId:"model"|"thinking", value}（acp-agent.ts:763-813），
-//!   保持用户选择，不强制降级。
-//! - 模型 write xd://propose 后，proposal handler 阻塞在
-//!   `unstable_createElicitation` 的 Promise 上（线上方法
-//!   `elicitation/create`，pi-utils/src/acp/connection.ts:109-111；
-//!   阻塞点 acp-agent.ts:360-377、resolve.ts:297-311）。elicitation 只带
-//!   **前 12 行预览**（acp-agent.ts:2009-2013），绝不当正文；正文=磁盘
-//!   计划文件 local://<slug>-plan.md（approved-plan.ts:156-187）。
-//! - 批准帧：elicitation select 的应答严格相等 "Approve and execute" 才
-//!   批准（acp-agent.ts:97-98,2021）；取消/dismiss/超时一律落入 refine
-//!   语义，**永不授权**（acp-agent.ts:2018-2021）。批准后同一 prompt
-//!   turn 内返回工具结果继续执行（acp-agent.ts:1918-1941）。
-//! - 恢复：planModeState/proposal handler 是纯内存，session/load 不重注册
-//!   （acp-agent.ts:670-736 vs 1844-1866），审批点跨重启不可恢复——恢复
-//!   请求直接拒绝。
+//!   (acp-agent.ts:95; plan.enabled defaults to true,
+//!   settings-schema.ts:4766-4770; a failed set_mode returns an rpc error).
+//! - Model/effort are passed via the ACP config protocol: session/set_config_option
+//!   {configId:"model"|"thinking", value} (acp-agent.ts:763-813),
+//!   keeping the user's choice, never forcing a downgrade.
+//! - After the model writes xd://propose, the proposal handler blocks on
+//!   the Promise of `unstable_createElicitation` (wire method
+//!   `elicitation/create`, pi-utils/src/acp/connection.ts:109-111;
+//!   blocking points acp-agent.ts:360-377, resolve.ts:297-311). The elicitation carries only
+//!   **a 12-line preview** (acp-agent.ts:2009-2013), never treated as the body; the body is the on-disk
+//!   plan file local://<slug>-plan.md (approved-plan.ts:156-187).
+//! - Approval frame: only an elicitation select answer strictly equal to "Approve and execute"
+//!   approves (acp-agent.ts:97-98,2021); cancel/dismiss/timeout all fall into refine
+//!   semantics and **never authorize** (acp-agent.ts:2018-2021). After approval, the same prompt
+//!   turn returns the tool result and keeps executing (acp-agent.ts:1918-1941).
+//! - Resume: planModeState/proposal handler are memory-only, session/load does not re-register them
+//!   (acp-agent.ts:670-736 vs 1844-1866), so the approval point cannot survive a restart; resume
+//!   requests are rejected outright.
 //!
-//! 计划文件白名单读取：限定 OMP 会话 artifacts 目录
-//! （~/.omp/agent/sessions/<编码cwd>/<时间戳>_<sessionId>/local/，
+//! Whitelisted plan-file reads: restricted to the OMP session artifacts directory
+//! (~/.omp/agent/sessions/<encoded cwd>/<timestamp>_<sessionId>/local/,
 //! session-manager.ts:109-112 + session-paths.ts:62-95 + dirs.ts:567-574,
-//! 871-874），拒绝符号链接逃逸，大小上限 1 MiB，读后算 content_hash。
-//! 计划文件的最终选择以「文件前 12 行 == elicitation 预览」绑定本次提案
-//! 与正文版本，对不上就 fail-closed（PRD §5-OMP.3）。
+//! 871-874), rejecting symlink escapes, 1 MiB size cap, content_hash computed after reading.
+//! The final plan-file choice binds this proposal to the body version via "first 12 lines of the file == elicitation preview";
+//! on mismatch, fail-closed (PRD §5-OMP.3).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -56,25 +56,25 @@ use crate::engine::{
     VirtualRunGuard,
 };
 
-/// elicitation select 的批准选项标签；OMP 严格相等判定
-/// （acp-agent.ts:97 `const APPROVE_OPTION = "Approve and execute";`、
-/// :2021 `return value === APPROVE_OPTION;`）。逐字漂移 = 落入 refine。
+/// Approve option label of the elicitation select; OMP checks strict equality
+/// (acp-agent.ts:97 `const APPROVE_OPTION = "Approve and execute";`,
+/// :2021 `return value === APPROVE_OPTION;`). Any drift in the wording = falls into refine.
 const APPROVE_OPTION: &str = "Approve and execute";
-/// 修改选项标签（acp-agent.ts:98）。ACP 反馈只有这个二值信号，没有文本
-/// 载体；用户反馈文本留存于审批记录，无法写进回复帧。
+/// Refine option label (acp-agent.ts:98). ACP feedback is only this binary signal with no text
+/// carrier; the user's feedback text is kept in the review record and cannot go into the reply frame.
 const REFINE_OPTION: &str = "Refine plan";
-/// OMP 计划提案到达的线上方法（pi-utils/src/acp/connection.ts:109-111）。
+/// Wire method through which OMP plan proposals arrive (pi-utils/src/acp/connection.ts:109-111).
 const ELICITATION_METHOD: &str = "elicitation/create";
-/// ACP plan 模式 id（acp-agent.ts:95 `const ACP_PLAN_MODE_ID = "plan";`）。
+/// ACP plan mode id (acp-agent.ts:95 `const ACP_PLAN_MODE_ID = "plan";`).
 const PLAN_MODE_ID: &str = "plan";
-/// 计划文件全文读取上限（适配器自设安全边界；OMP 本身无长度限制）。
+/// Cap on full plan-file reads (a safety bound set by the adapter; OMP itself has no length limit).
 const MAX_PLAN_BYTES: usize = 1024 * 1024;
 
-/// 恢复请求的受控拒绝理由（build_command 与驱动双重把关共用）。
+/// Controlled rejection reason for resume requests (shared by the build_command and driver double check).
 pub(crate) const RESUME_REFUSAL: &str = "OMP ACP plan sessions must start from a brand-new session: the approval point (planModeState and the proposal handler) is in-memory only and session/load does not re-register it (acp-agent.ts:670-736 vs 1844-1866), so a resumed session has no verifiable human checkpoint. Start a new session to make a plan request.";
 
-/// Per-turn projection state: prompt 结果里的整轮计费 usage、`usage_update`
-/// 推送的当前上下文真实占用与窗口、以及 tool_call 名称补丁表。
+/// Per-turn projection state: whole-turn billed usage from the prompt result, the current real context usage and window
+/// pushed by `usage_update`, and the tool_call name patch table.
 #[derive(Default)]
 pub(crate) struct TurnView {
     pub(crate) last_usage: Option<Value>,
@@ -84,9 +84,9 @@ pub(crate) struct TurnView {
 }
 
 /// Drive one send as an OMP ACP plan-mode turn. Settle contract mirrors
-/// grok_acp::run_acp_turn：停住的提问卡片与计划审批先落定/过期，再发终态
-/// 事件，最后按 run/session 键清理注册表。interrupt 语义与 grok 一致：
-/// killed 时 partial output 按正常 turn end 提交。
+/// grok_acp::run_acp_turn: parked question cards and plan reviews settle/expire first, then the terminal
+/// event is sent, and finally the registry is cleaned by run/session key. Interrupt semantics match grok:
+/// when killed, partial output is committed as a normal turn end.
 pub async fn run_acp_turn(
     core: TurnCore,
     req: SendRequest,
@@ -102,20 +102,20 @@ pub async fn run_acp_turn(
     } = built;
     let mut state = TurnState::new(None);
     let mut view = TurnView::default();
-    // Abort-safe backstop（同 grok）：任务被 abort/panic 时不让注册键泄漏。
+    // Abort-safe backstop (same as grok): registry keys must not leak when the task aborts/panics.
     let _registry_guard =
         VirtualRunGuard::new(Arc::clone(&core.registry), core.run_id.clone(), virtual_pid);
     let result = if req.session_id.is_some() {
-        // 双保险：build_command 已在 spawn 前拒绝；防御层被绕过同样不许
-        // 在一个没有人工等待点的恢复会话里跑计划。
+        // Belt and braces: build_command already rejects before spawn; even if that defense is bypassed,
+        // a plan must never run in a resumed session that has no human wait point.
         Err(RESUME_REFUSAL.to_string())
     } else {
         turn_inner(&core, &mut state, &mut view, &req, &mut command, &killed).await
     };
-    // 停住的交互随运行消亡：先 settle 提问卡片、过期停住的计划审批
-    // （契约 §收尾义务：每个注册键一次），再发终态——终态之后 dispatch
-    // 会被单调 guard 丢弃。resume 已被拒绝，注册键只有 run_id 与握手后
-    // 的 native session id。
+    // Parked interactions die with the run: first settle question cards and expire parked plan reviews
+    // (contract §wrap-up duty: once per registry key), then send the terminal event; after the terminal event, dispatch
+    // is dropped by the monotonic guard. Resume is already rejected, so the only registry keys are run_id and the
+    // post-handshake native session id.
     for key in [state.native_session_id.clone(), Some(core.run_id.clone())]
         .into_iter()
         .flatten()
@@ -159,12 +159,12 @@ async fn turn_inner(
     killed: &Arc<AtomicBool>,
 ) -> Result<(), String> {
     let mut spawned = spawn_piped_acp(command, &core.engine_id, &req.workspace)?;
-    // 审批帧经注册表里的这根 stdin 回写（respond_plan_review 的
-    // route:"stdin" 路径），必须在握手前挂上。
+    // Approval frames are written back through this stdin in the registry (the route:"stdin" path of
+    // respond_plan_review), so it must be attached before the handshake.
     core.registry
         .set_stdin(&core.run_id, Arc::clone(&spawned.acp.stdin));
     let result = handshake_and_prompt(&mut spawned.acp, core, state, view, req, killed).await;
-    // ACP 是驻留会话协议：prompt 应答后 CLI 仍在，每条退出路径都拆树。
+    // ACP is a resident-session protocol: the CLI stays alive after the prompt reply, so every exit path tears down the tree.
     teardown(&mut spawned.child).await;
     match result {
         Ok(()) => Ok(()),
@@ -180,9 +180,9 @@ async fn handshake_and_prompt(
     req: &SendRequest,
     killed: &AtomicBool,
 ) -> Result<(), String> {
-    // P0 关键安全事实：OMP 只在客户端声明 elicitation.form 时才把计划审批
-    // 交给客户端，否则静默自动批准（acp-agent.ts:2006-2007）。构造后自检，
-    // 缺失即在任何会话动作之前 fail-closed。
+    // P0 critical safety fact: OMP hands plan approval to the client only when the client declares elicitation.form,
+    // otherwise it silently auto-approves (acp-agent.ts:2006-2007). Self-check after construction;
+    // if missing, fail-closed before any session action.
     let init = omp_initialize_params();
     if !elicitation_form_declared(&init) {
         return Err(
@@ -218,9 +218,9 @@ async fn handshake_and_prompt(
         );
     }
     core.dispatch_event(state, EngineEvent::SessionId(session_id.clone()));
-    // 模型/effort 走 ACP 配置协议（acp-agent.ts:763-813
-    // setSessionConfigOption 的 MODEL/THINKING_CONFIG_ID），保持用户选择
-    // 原样传入——不强制降级 smol，未知值由 CLI 报错并在 prompt 前失败。
+    // Model/effort go through the ACP config protocol (acp-agent.ts:763-813
+    // setSessionConfigOption's MODEL/THINKING_CONFIG_ID), passing the user's choice
+    // as is: no forced downgrade to smol; unknown values make the CLI error out and fail before the prompt.
     if let Some(model) = req
         .model
         .as_deref()
@@ -255,8 +255,8 @@ async fn handshake_and_prompt(
         .await
         .map_err(|error| format!("OMP could not apply the reasoning effort `{effort}`: {error}"))?;
     }
-    // set_mode 成功才 prompt（P0：plan.enabled 默认 true；被关闭时这里返回
-    // "Unsupported ACP mode" 错误，直接失败而不是退回普通会话）。
+    // Prompt only after set_mode succeeds (P0: plan.enabled defaults to true; when disabled this returns an
+    // "Unsupported ACP mode" error and we fail outright instead of falling back to a normal session).
     acp.routed(
         "session/set_mode",
         json!({ "sessionId": session_id, "modeId": PLAN_MODE_ID }),
@@ -276,18 +276,18 @@ async fn handshake_and_prompt(
                 handle_session_update(core, state, view, params);
                 None
             }
-            // 计划提案的 elicitation 是审批主干的事：停住，等
-            // respond_plan_review 经注册表 stdin 写回帧。这里绝不代答——
-            // 取消/超时/dismiss 都不是批准（acp-agent.ts:2018-2021）。
+            // The plan-proposal elicitation belongs to the approval core: park it and wait for
+            // respond_plan_review to write the frame back via the registry stdin. Never answer on the user's behalf here:
+            // cancel/timeout/dismiss are not approval (acp-agent.ts:2018-2021).
             AcpLine::AgentRequest { id, method, params }
                 if method == ELICITATION_METHOD && is_plan_approval_elicitation(params) =>
             {
                 park_plan_review(core, state, &workspace, &session_id, id, params)
             }
-            // 计划会话内的其他 elicitation（ask 工具的 select/confirm/
-            // input）没有审批语义；ACP 计划传输暂未接普通提问通道，用取消
-            // 语义关闭对话框，CLI 按「用户忽略」继续（同 dismiss，永不构成
-            // 批准）。
+            // Other elicitations inside the plan session (the ask tool's select/confirm/
+            // input) have no approval semantics; the ACP plan transport is not wired to the normal question channel yet, so
+            // close the dialog with cancel semantics and the CLI continues as "user ignored" (same as dismiss, never counts as
+            // approval).
             AcpLine::AgentRequest { id, method, .. } if method == ELICITATION_METHOD => {
                 Some(jsonrpc_result_response(id, json!({ "action": "cancel" })))
             }
@@ -310,17 +310,17 @@ async fn handshake_and_prompt(
     Ok(())
 }
 
-// ==================== 握手与能力自检 ====================
+// ==================== Handshake and capability self-check ====================
 
-/// OMP 的 initialize 参数：共享管线参数 + elicitation.form 声明
-/// （protocol.ts:150 的 ClientCapabilities.elicitation.form）。
+/// OMP initialize params: shared pipeline params + elicitation.form declaration
+/// (ClientCapabilities.elicitation.form in protocol.ts:150).
 pub(crate) fn omp_initialize_params() -> Value {
     let mut params = initialize_params();
     params["clientCapabilities"]["elicitation"] = json!({ "form": {} });
     params
 }
 
-/// 启动前自检：OMP 未收到 form 声明会静默自动批准，声明缺失必须 fail。
+/// Pre-start self-check: OMP silently auto-approves without the form declaration, so a missing declaration must fail.
 pub(crate) fn elicitation_form_declared(params: &Value) -> bool {
     params
         .get("clientCapabilities")
@@ -329,9 +329,9 @@ pub(crate) fn elicitation_form_declared(params: &Value) -> bool {
         .is_some_and(|form| !form.is_null())
 }
 
-/// session/new 响应的 modes.availableModes 是否含 plan（acp-agent.ts:
-/// 1827-1837：plan.enabled 时才提供）。modes 缺失时交给 set_mode 的真实
-/// 结果裁决（不编造字段）。
+/// Whether session/new's modes.availableModes includes plan (acp-agent.ts:
+/// 1827-1837: only offered when plan.enabled). When modes is missing, defer to the real result of
+/// set_mode (no fabricated fields).
 fn plan_mode_advertised(session_result: &Value) -> bool {
     session_result
         .get("modes")
@@ -355,8 +355,8 @@ pub(crate) fn extract_session_id(value: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
-/// ACP prompt content blocks: text plus base64 image blocks（OMP 声明
-/// promptCapabilities.image=true，acp-agent.ts:668-673）。
+/// ACP prompt content blocks: text plus base64 image blocks (OMP declares
+/// promptCapabilities.image=true, acp-agent.ts:668-673).
 pub(crate) fn prompt_blocks(text: &str, images: &[String], workspace: &Path) -> Result<Vec<Value>, String> {
     let mut blocks = vec![json!({ "type": "text", "text": text })];
     for raw in images {
@@ -370,12 +370,12 @@ pub(crate) fn prompt_blocks(text: &str, images: &[String], workspace: &Path) -> 
     Ok(blocks)
 }
 
-// ==================== elicitation 识别与审批帧 ====================
+// ==================== Elicitation detection and approval frames ====================
 
-/// 严格识别计划审批 elicitation：mode=form 且 value 属性的 enum 恰好是
-/// 两个计划选项（acp-agent.ts:354-365 的表单封装 + :2015 的
-/// enum:[APPROVE_OPTION, REFINE_OPTION]）。ask 工具的 elicitation（别的
-/// schema）不落入此分支。
+/// Strictly detect a plan-approval elicitation: mode=form and the enum of the value property is exactly
+/// the two plan options (form wrapper at acp-agent.ts:354-365 + :2015's
+/// enum:[APPROVE_OPTION, REFINE_OPTION]). The ask tool's elicitation (a different
+/// schema) does not fall into this branch.
 fn is_plan_approval_elicitation(params: &Value) -> bool {
     if params.get("mode").and_then(Value::as_str) != Some("form") {
         return false;
@@ -398,12 +398,12 @@ fn is_plan_approval_elicitation(params: &Value) -> bool {
             .any(|value| value.as_str() == Some(REFINE_OPTION))
 }
 
-/// 审批/修改两个回复帧，从 acp-agent.ts 的 elicitation 处理代码精确还原：
-/// elicitFormFromAcpClient 把表单结果读作 `content.value`（:375-379），
-/// 批准判定是 `value === "Approve and execute"` 严格相等（:2021）。帧的
-/// result 形状是 CreateElicitationResponse
-/// （pi-utils/src/acp/protocol.ts:440-443：
-/// `{action:"accept", content:{...}}`）。
+/// The approve/refine reply frames, reconstructed exactly from acp-agent.ts's elicitation handling code:
+/// elicitFormFromAcpClient reads the form result as `content.value` (:375-379),
+/// and approval is the strict equality `value === "Approve and execute"` (:2021). The frame's
+/// result shape is CreateElicitationResponse
+/// (pi-utils/src/acp/protocol.ts:440-443:
+/// `{action:"accept", content:{...}}`).
 fn approval_frames(rpc_id: &Value) -> Value {
     json!({
         "approve": jsonrpc_result_response(rpc_id, json!({
@@ -417,9 +417,9 @@ fn approval_frames(rpc_id: &Value) -> Value {
     })
 }
 
-/// 解析 elicitation message：
-/// `Approve plan "<title>" and start implementation?\n\n<前12行预览><\n…?>`
-/// （acp-agent.ts:2009-2013）。返回 (标题, 预览文本)。
+/// Parses the elicitation message:
+/// `Approve plan "<title>" and start implementation?\n\n<first-12-line preview><\n…?>`
+/// (acp-agent.ts:2009-2013). Returns (title, preview text).
 fn parse_approval_message(message: &str) -> Option<(String, String)> {
     let rest = message.strip_prefix("Approve plan \"")?;
     let (title, after) = rest.split_once("\" and start implementation?")?;
@@ -431,9 +431,9 @@ fn parse_approval_message(message: &str) -> Option<(String, String)> {
     Some((title.to_string(), preview.to_string()))
 }
 
-/// 把文件正文与 elicitation 预览逐字绑定：预览 = 前 12 行 join("\n")，
-/// 超过 12 行时末尾追加 "\n…"（acp-agent.ts:2010-2012）。两个方向的
-/// 省略号语义都校验，对不上就不是本次提案的正文。
+/// Binds the file body to the elicitation preview verbatim: preview = first 12 lines join("\n"),
+/// with "\n…" appended when there are more than 12 lines (acp-agent.ts:2010-2012). The ellipsis semantics
+/// are checked in both directions; on mismatch it is not this proposal's body.
 fn preview_matches(content: &str, preview: &str) -> bool {
     let (preview_body, had_ellipsis) = match preview.strip_suffix("\n…") {
         Some(body) => (body, true),
@@ -449,13 +449,13 @@ fn preview_matches(content: &str, preview: &str) -> bool {
     head == preview_body && (lines.len() > 12) == had_ellipsis
 }
 
-// ==================== 计划文件白名单定位与读取 ====================
+// ==================== Plan-file whitelist location and reading ====================
 
-/// OMP 会话根目录候选（pi-utils/dirs.ts:567-574 getAgentDir、:871-874
-/// getSessionsDir）：PI_CODING_AGENT_DIR 直接覆盖 agent 目录；默认布局下
-/// XDG_DATA_HOME/omp 已存在时拍平 agent/ 前缀（dirs.ts:336-372）；
-/// 否则 ~/.<PI_CONFIG_DIR=.omp>/agent/sessions。profile 布局
-/// （profiles/<name>/agent）未覆盖——找不到即 fail-closed。
+/// Candidate OMP session root directories (pi-utils/dirs.ts:567-574 getAgentDir, :871-874
+/// getSessionsDir): PI_CODING_AGENT_DIR overrides the agent directory directly; in the default layout,
+/// when XDG_DATA_HOME/omp exists the agent/ prefix is flattened (dirs.ts:336-372);
+/// otherwise ~/.<PI_CONFIG_DIR=.omp>/agent/sessions. The profile layout
+/// (profiles/<name>/agent) is not covered: not found means fail-closed.
 fn omp_sessions_roots() -> Vec<PathBuf> {
     if let Some(agent_dir) = std::env::var("PI_CODING_AGENT_DIR")
         .ok()
@@ -485,7 +485,7 @@ fn omp_sessions_roots() -> Vec<PathBuf> {
     roots
 }
 
-/// path.resolve 的无 fs 部分：绝对化 + 规范化 `.`/`..`。
+/// The fs-free part of path.resolve: make absolute + normalize `.`/`..`.
 fn normalize_absolute(path: &Path) -> PathBuf {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -507,13 +507,13 @@ fn normalize_absolute(path: &Path) -> PathBuf {
     normalized
 }
 
-/// resolveEquivalentPath（pi-utils/dirs.ts:153-157）：realpath，失败回退
-/// resolved 原样。
+/// resolveEquivalentPath (pi-utils/dirs.ts:153-157): realpath, falling back to
+/// the resolved path as is on failure.
 fn realpath_or(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
-/// encodeRelativeSessionDirName（session-paths.ts:41-44）。
+/// encodeRelativeSessionDirName (session-paths.ts:41-44).
 fn encode_relative(prefix: &str, rel: &Path) -> String {
     let encoded = rel.to_string_lossy().replace(['/', '\\', ':'], "-");
     if encoded.is_empty() {
@@ -525,16 +525,16 @@ fn encode_relative(prefix: &str, rel: &Path) -> String {
     }
 }
 
-/// encodeLegacyAbsoluteSessionDirName（session-paths.ts:36-39）。
+/// encodeLegacyAbsoluteSessionDirName (session-paths.ts:36-39).
 fn encode_legacy(resolved: &Path) -> String {
     let text = resolved.to_string_lossy();
     let without_root = text.trim_start_matches(['/', '\\']);
     format!("--{}--", without_root.replace(['/', '\\', ':'], "-"))
 }
 
-/// getDefaultSessionDirName（session-paths.ts:62-95）：home 相对 → `-…`，
-/// tmp 相对 → `-tmp-…`，否则 legacy 绝对路径编码。前缀比较用 canonical
-/// （realpath），legacy 名用 resolved（非 realpath，与上游一致）。
+/// getDefaultSessionDirName (session-paths.ts:62-95): home-relative -> `-…`,
+/// tmp-relative -> `-tmp-…`, otherwise the legacy absolute-path encoding. Prefix comparison uses canonical
+/// (realpath), the legacy name uses resolved (not realpath, matching upstream).
 fn encode_session_dir_name(
     canonical: &Path,
     home: Option<&Path>,
@@ -563,10 +563,10 @@ pub(crate) fn session_dir_name(workspace: &Path) -> String {
     encode_session_dir_name(&canonical, home.as_deref(), &tmp, &resolved)
 }
 
-/// 会话的 local:// 根目录候选：`<root>/<编码cwd>/<时间戳>_<sessionId>/local`。
-/// artifacts 目录 = 会话文件去掉 .jsonl（session-manager.ts:109-112
-/// artifactsDirectoryFor），local 根 = artifactsDir/local
-/// （internal-urls/local-protocol.ts:243-251）。
+/// Candidate local:// root directories of a session: `<root>/<encoded cwd>/<timestamp>_<sessionId>/local`.
+/// artifacts dir = session file minus .jsonl (session-manager.ts:109-112
+/// artifactsDirectoryFor), local root = artifactsDir/local
+/// (internal-urls/local-protocol.ts:243-251).
 fn session_local_roots(roots: &[PathBuf], workspace: &Path, session_id: &str) -> Vec<PathBuf> {
     let mut locals = Vec::new();
     let dir_name = session_dir_name(workspace);
@@ -593,8 +593,8 @@ fn session_local_roots(roots: &[PathBuf], workspace: &Path, session_id: &str) ->
     locals
 }
 
-/// approved-plan.ts normalizePlanTitle 的净化规则（:21-46）。elicitation
-/// 标题本身已是净化产物，这里防御性复算，保证拼出的文件名白名单合法。
+/// Sanitization rules of approved-plan.ts normalizePlanTitle (:21-46). The elicitation
+/// title is already sanitized output; recomputing it defensively keeps the built file name whitelist-valid.
 fn sanitize_title(title: &str) -> String {
     let trimmed = title.trim();
     let without_ext = if trimmed.len() >= 3 && trimmed.to_ascii_lowercase().ends_with(".md") {
@@ -618,8 +618,8 @@ fn sanitize_title(title: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// planSlugFromSupplied（approved-plan.ts:117-126）：标题净化后去掉尾部
-/// `-plan`（大小写不敏感），空结果回退净化标题本身。
+/// planSlugFromSupplied (approved-plan.ts:117-126): sanitize the title, then strip a trailing
+/// `-plan` (case-insensitive); an empty result falls back to the sanitized title itself.
 fn slug_from_title(title: &str) -> Option<String> {
     let sanitized = sanitize_title(title);
     if sanitized.is_empty() {
@@ -633,10 +633,10 @@ fn slug_from_title(title: &str) -> Option<String> {
     Some(slug.unwrap_or(sanitized))
 }
 
-/// 计划文件候选名，顺序对齐 resolveApprovedPlan
-/// （approved-plan.ts:156-187）：slug 推导 → 扫描外的状态路径 PLAN.md →
-/// 扫描到的 *plan.md 新到旧（#listAcpLocalPlanFiles 的 /plan\.md$/i，
-/// acp-agent.ts:1969-1988）→ PLAN.md 兜底。去重保序。
+/// Candidate plan-file names, ordered like resolveApprovedPlan
+/// (approved-plan.ts:156-187): slug-derived -> the non-scanned state path PLAN.md ->
+/// scanned *plan.md newest to oldest (/plan\.md$/i of #listAcpLocalPlanFiles,
+/// acp-agent.ts:1969-1988) -> PLAN.md fallback. Deduplicated, order preserved.
 fn plan_candidate_names(local_root: &Path, slug: Option<&str>) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     if let Some(slug) = slug {
@@ -675,9 +675,9 @@ fn plan_candidate_names(local_root: &Path, slug: Option<&str>) -> Vec<String> {
     names
 }
 
-/// 白名单读取单个计划文件候选：文件名必须是单层 *plan.md；符号链接逃逸
-/// 出 local 根即拒绝；大小上限 1 MiB；文件不存在返回 Ok(None) 让下一个
-/// 候选上场。读到的正文由调用方算 content_hash。
+/// Whitelisted read of one plan-file candidate: the file name must be a single-level *plan.md; a symlink escaping
+/// the local root is rejected; size cap 1 MiB; a missing file returns Ok(None) so the next
+/// candidate gets its turn. The caller computes content_hash of the body read.
 fn read_plan_candidate(local_root: &Path, name: &str) -> Result<Option<String>, String> {
     if name.is_empty()
         || name.contains(['/', '\\'])
@@ -691,7 +691,7 @@ fn read_plan_candidate(local_root: &Path, name: &str) -> Result<Option<String>, 
         .map_err(|error| format!("Plan directory {} is not readable: {error}", local_root.display()))?;
     let file_canonical = match std::fs::canonicalize(&candidate) {
         Ok(path) => path,
-        // 不存在（含悬空符号链接）= 该候选落空，尝试下一个。
+        // Missing (including a dangling symlink) = this candidate misses, try the next one.
         Err(_) => return Ok(None),
     };
     if !file_canonical.starts_with(&root_canonical) {
@@ -715,9 +715,9 @@ fn read_plan_candidate(local_root: &Path, name: &str) -> Result<Option<String>, 
         .map_err(|_| format!("Plan file `{name}` is not valid UTF-8; refusing to use it as the plan body"))
 }
 
-/// 定位并核验本次提案的计划文件：elicitation 只带前 12 行预览，全文必须
-/// 从计划文件读；「前 12 行 == 预览」把提案与正文版本绑在一起，对不上
-/// 绝不批准（PRD §5-OMP.3）。返回 (全文, elicitation 标题)。
+/// Locate and verify this proposal's plan file: the elicitation carries only a 12-line preview, so the full text must
+/// be read from the plan file; "first 12 lines == preview" binds the proposal to the body version, and on mismatch
+/// never approve (PRD §5-OMP.3). Returns (full text, elicitation title).
 fn load_verified_plan(local_roots: &[PathBuf], params: &Value) -> Result<(String, String), String> {
     let message = params
         .get("message")
@@ -752,8 +752,8 @@ fn load_verified_plan(local_roots: &[PathBuf], params: &Value) -> Result<(String
     })
 }
 
-/// 正文第一个 markdown 一级标题（approved-plan.ts firstLevelOneHeading:
-/// `/^[ \t]*#[ \t]+(.+?)[ \t]*$/m`）。
+/// First markdown level-one heading of the body (approved-plan.ts firstLevelOneHeading:
+/// `/^[ \t]*#[ \t]+(.+?)[ \t]*$/m`).
 fn first_heading(content: &str) -> Option<String> {
     for line in content.lines() {
         let line = line.trim_start_matches([' ', '\t']);
@@ -771,14 +771,14 @@ fn first_heading(content: &str) -> Option<String> {
     None
 }
 
-// ==================== 停车与事件投影 ====================
+// ==================== Parking and event projection ====================
 
-/// 停住一次计划提案：完整正文核验通过后 dispatch PlanReviewReady（上下文
-/// 形状 = 契约的 stdin 停车约定：{route, contentHash, frames} 顶层平铺，
-/// revision 由后端注入）。核验失败 = fail-closed：dispatch Error 落定，
-/// 绝不让等待点在正文不可核验时被批准；Error 落定会杀掉进程树，CLI 侧的
-/// elicitation 随连接断开落入 refine 语义（acp-agent.ts:2018-2021）。
-/// 两种结局都不写回复帧——返回 None，读循环据此等待/退出。
+/// Park one plan proposal: once the full body is verified, dispatch PlanReviewReady (context
+/// shape = the contract's stdin parking convention: {route, contentHash, frames} flat at top level,
+/// revision injected by the backend). Verification failure = fail-closed: dispatch Error to settle,
+/// never letting the wait point be approved when the body cannot be verified; settling with Error kills the process tree, and the CLI-side
+/// elicitation falls into refine semantics when the connection drops (acp-agent.ts:2018-2021).
+/// Neither outcome writes a reply frame: returns None, and the read loop waits/exits accordingly.
 fn park_plan_review(
     core: &TurnCore,
     state: &mut TurnState,
@@ -818,8 +818,8 @@ fn build_review(
     let hash = plan_review::content_hash(&content);
     let now = plan_review::now_ms();
     let record = PlanReview {
-        // 同一会话的每次再提案递增同一 plan_id 的 revision（record_review
-        // 自动 supersede 旧版本）；elicitation 的 rpc id 存 native_plan_id。
+        // Each re-proposal in the same session bumps the revision of the same plan_id (record_review
+        // auto-supersedes the old version); the elicitation's rpc id is stored as native_plan_id.
         plan_id: format!("omp-acp-plan/{session_id}"),
         engine: core.engine_id.clone(),
         session_id: session_id.to_string(),
@@ -832,8 +832,8 @@ fn build_review(
         complete: true,
         review_kind: PlanReviewKind::NativeRequest,
         native_plan_id: Some(jsonrpc_id_key(rpc_id).unwrap_or_else(|| rpc_id.to_string())),
-        // 批准后同一 turn 继续执行，沿用本次启动的非 bypass 工具策略
-        // （命令行没有 --auto-approve；PRD §1 不变量 4：批准不改变权限）。
+        // After approval the same turn keeps executing with this launch's non-bypass tool policy
+        // (no --auto-approve on the command line; PRD §1 invariant 4: approval does not change permissions).
         exec_permission: "auto".to_string(),
         status: PlanStatus::AwaitingReview,
         execution: PlanExecution::NotStarted,
@@ -852,10 +852,10 @@ fn build_review(
     Ok((record, context))
 }
 
-/// One `session/update` notification projected to engine events. OMP 的
-/// 增量词汇与 qoder/grok 相同，复用共享映射；`usage_update` 同时记录上下文
-/// 窗口（`size`）与真实占用（`used`），在回合收尾时与 `session/prompt`
-/// 的整轮计费总和分开下发（acp-agent.ts `#emitEndOfTurnUpdates`）。
+/// One `session/update` notification projected to engine events. OMP's
+/// delta vocabulary is the same as qoder/grok, so the shared mapping is reused; `usage_update` records both the context
+/// window (`size`) and the real usage (`used`), emitted at turn end separately from `session/prompt`'s
+/// whole-turn billed total (acp-agent.ts `#emitEndOfTurnUpdates`).
 pub(crate) fn handle_session_update(
     core: &TurnCore,
     state: &mut TurnState,
@@ -936,8 +936,8 @@ pub(crate) fn handle_session_update(
     }
 }
 
-/// prompt 应答的 usage（acp-agent.ts:2187-2206 buildTurnUsage：
-/// 顶层 `usage.{input,output,total}Tokens(+cached*)`）。
+/// Usage from the prompt reply (acp-agent.ts:2187-2206 buildTurnUsage:
+/// top-level `usage.{input,output,total}Tokens(+cached*)`).
 pub(crate) fn prompt_usage(result: &Value, context_window: Option<i64>) -> Option<Value> {
     let usage = result.get("usage").filter(|usage| usage.is_object())?;
     let total = usage.get("totalTokens").and_then(Value::as_u64)?;
@@ -964,11 +964,11 @@ pub(crate) fn prompt_usage(result: &Value, context_window: Option<i64>) -> Optio
     Some(Value::Object(out))
 }
 
-/// 回合收尾用量合并与派发（`omp_acp` 与 `omp_daemon` 共用）：
-/// - 顶层保留 `session/prompt` 返回的整轮计费总和（供助手消息行与插件 `usage://updated` / `usage://done` 读取真实 `outputTokens` 与 `genMs`）；
-/// - 若本轮收到过 `usage_update { used, size }`，将当前上下文真实占用挂在 `context_usage`，
-///   防止多步工具调用的累加总和覆盖底部上下文用量条或误触发自动压缩；
-/// - 若 `result.usage` 缺失/为 0 但收到过 `usage_update`，回退到真实占用本身。
+/// Turn-end usage merge and dispatch (shared by `omp_acp` and `omp_daemon`):
+/// - The top level keeps the whole-turn billed total returned by `session/prompt` (so the assistant message row and the plugins' `usage://updated` / `usage://done` read the real `outputTokens` and `genMs`);
+/// - if a `usage_update { used, size }` arrived this turn, the current real context usage is attached as `context_usage`,
+///   so the cumulative total of multi-step tool calls does not overwrite the bottom context usage bar or wrongly trigger auto-compaction;
+/// - if `result.usage` is missing/0 but a `usage_update` arrived, fall back to the real usage itself.
 pub(crate) fn finalize_turn_usage(
     core: &TurnCore,
     state: &mut TurnState,
@@ -997,8 +997,8 @@ pub(crate) fn finalize_turn_usage(
     }
 }
 
-/// Terminal message precedence（同 grok）：rpc error 的 message 部分 →
-/// CLI 的 stderr 尾巴 → 原始错误。
+/// Terminal message precedence (same as grok): message part of the rpc error ->
+/// the CLI's stderr tail -> the raw error.
 pub(crate) fn terminal_message(raw: String, stderr_buf: &Arc<Mutex<String>>) -> String {
     let bare = raw
         .strip_prefix("rpc:")
@@ -1084,8 +1084,8 @@ mod tests {
     }
 
     fn elicitation_params(message: &str) -> Value {
-        // Live shape: elicitFromAcpClient 把 select 包成单属性 value 的表单
-        // （acp-agent.ts:354-365 + :2009-2017）。
+        // Live shape: elicitFromAcpClient wraps select into a form with a single value property
+        // (acp-agent.ts:354-365 + :2009-2017).
         json!({
             "mode": "form",
             "sessionId": "s-1",
@@ -1116,7 +1116,7 @@ mod tests {
             params["clientCapabilities"]["elicitation"],
             json!({ "form": {} })
         );
-        // 共享管线的裸参数没有声明——OMP 会因此静默自动批准，自检必须拦下。
+        // The shared pipeline's bare params carry no declaration: OMP would silently auto-approve, so the self-check must stop it.
         assert!(!elicitation_form_declared(&initialize_params()));
         assert!(!elicitation_form_declared(&json!({
             "clientCapabilities": { "elicitation": { "form": null } }
@@ -1128,12 +1128,12 @@ mod tests {
         assert!(is_plan_approval_elicitation(&elicitation_params(
             "Approve plan \"auth\" and start implementation?\n\n# Auth\n"
         )));
-        // 选项顺序无关，但集合必须恰好是这两个标签。
+        // Option order does not matter, but the set must be exactly these two labels.
         let mut swapped = elicitation_params("Approve plan \"a\" and start implementation?\n\nx");
         swapped["requestedSchema"]["properties"]["value"]["enum"] =
             json!(["Refine plan", "Approve and execute"]);
         assert!(is_plan_approval_elicitation(&swapped));
-        // ask 工具的 elicitation（别的 schema/标签）绝不落入审批分支。
+        // The ask tool's elicitation (different schema/labels) never falls into the approval branch.
         for params in [
             json!({ "mode": "form", "requestedSchema": { "properties": { "value": { "type": "string" } } } }),
             json!({ "mode": "form", "requestedSchema": { "properties": { "value": { "enum": ["Approve and execute"] } } } }),
@@ -1150,9 +1150,9 @@ mod tests {
 
     #[test]
     fn approval_frames_match_the_cli_labels_exactly() {
-        // 标签逐字：任何漂移都会落入 refine 语义（acp-agent.ts:2021 严格
-        // 相等），回复形状是 CreateElicitationResponse
-        // {action:"accept", content:{value}}（protocol.ts:440-443）。
+        // Labels are verbatim: any drift falls into refine semantics (acp-agent.ts:2021 strict
+        // equality); the reply shape is CreateElicitationResponse
+        // {action:"accept", content:{value}} (protocol.ts:440-443).
         let frames = approval_frames(&json!(9));
         assert_eq!(
             frames["approve"],
@@ -1170,7 +1170,7 @@ mod tests {
                 "result": { "action": "accept", "content": { "value": "Refine plan" } },
             })
         );
-        // 字符串 rpc id 保型往返。
+        // String rpc ids round-trip with their type preserved.
         let frames = approval_frames(&json!("req-3"));
         assert_eq!(frames["approve"]["id"], json!("req-3"));
         assert_eq!(frames["changes"]["id"], json!("req-3"));
@@ -1183,12 +1183,12 @@ mod tests {
                 .expect("approval message");
         assert_eq!(title, "auth-refactor");
         assert_eq!(preview, "# 认证重构\n步骤一\n");
-        // 非审批格式一律 None（ask 的消息、截断的消息）。
+        // Non-approval formats are always None (ask messages, truncated messages).
         assert!(parse_approval_message("选哪种？").is_none());
         assert!(parse_approval_message("Approve plan \"\" and start implementation?").is_none());
         assert!(parse_approval_message("Approve plan \"x\" and run?").is_none());
 
-        // 预览 = 前 12 行 + 省略号语义，两个方向都校验。
+        // Preview = first 12 lines + ellipsis semantics, checked in both directions.
         let short = "a\nb\nc";
         assert!(preview_matches(short, "a\nb\nc"));
         assert!(!preview_matches(short, "a\nb\nc\n…"));
@@ -1197,20 +1197,20 @@ mod tests {
         let head12 = (1..=12).map(|n| format!("l{n}")).collect::<Vec<_>>().join("\n");
         assert!(preview_matches(long, &format!("{head12}\n…")));
         assert!(!preview_matches(long, &head12));
-        // 提案后正文被改动 → 拒绝。
+        // Body changed after the proposal -> rejected.
         assert!(!preview_matches(long, "l1\nl2\nCHANGED\n…"));
     }
 
     #[test]
     fn slug_and_heading_follow_the_cli_rules() {
         assert_eq!(slug_from_title("auth-refactor"), Some("auth-refactor".into()));
-        // 尾部 -plan 剥掉（大小写不敏感），空 slug 回退净化标题。
+        // Trailing -plan is stripped (case-insensitive); an empty slug falls back to the sanitized title.
         assert_eq!(slug_from_title("auth-plan"), Some("auth".into()));
         assert_eq!(slug_from_title("auth-PLAN"), Some("auth".into()));
         assert_eq!(slug_from_title("plan"), Some("plan".into()));
         assert_eq!(slug_from_title("My feature plan.md"), Some("My-feature".into()));
         assert_eq!(slug_from_title("!!!"), None);
-        // 第一个一级标题；## 与无空格 # 不算。
+        // First level-one heading; ## and # without a space do not count.
         assert_eq!(first_heading("# 认证重构\n正文"), Some("认证重构".into()));
         assert_eq!(first_heading("## 二级\n# 一级"), Some("一级".into()));
         assert_eq!(first_heading("#noSpace\n正文"), None);
@@ -1221,7 +1221,7 @@ mod tests {
     fn session_dir_name_encoding_matches_the_cli() {
         let home = Path::new("/Users/alice");
         let tmp = Path::new("/private/var/folders/xx");
-        // home 相对（含 home 本身）→ 前缀 `-`。
+        // Home-relative (including home itself) -> prefix `-`.
         assert_eq!(
             encode_session_dir_name(Path::new("/Users/alice/proj"), Some(home), tmp, Path::new("/Users/alice/proj")),
             "-proj"
@@ -1230,12 +1230,12 @@ mod tests {
             encode_session_dir_name(home, Some(home), tmp, home),
             "-"
         );
-        // tmp 相对 → `-tmp-…`。
+        // Tmp-relative -> `-tmp-…`.
         assert_eq!(
             encode_session_dir_name(Path::new("/private/var/folders/xx/ws"), Some(home), tmp, Path::new("/private/var/folders/xx/ws")),
             "-tmp-ws"
         );
-        // 其他绝对路径 → legacy `--…--`，分隔符与冒号转 `-`。
+        // Other absolute paths -> legacy `--…--`, separators and colons become `-`.
         assert_eq!(
             encode_session_dir_name(Path::new("/Volumes/data/proj"), Some(home), tmp, Path::new("/Volumes/data/proj")),
             "--Volumes-data-proj--"
@@ -1249,22 +1249,22 @@ mod tests {
         std::fs::create_dir_all(&local).unwrap();
         std::fs::write(local.join("auth-plan.md"), "# Auth\n").unwrap();
 
-        // 正常读取；缺失候选 Ok(None)。
+        // Normal read; a missing candidate is Ok(None).
         assert_eq!(
             read_plan_candidate(&local, "auth-plan.md").unwrap(),
             Some("# Auth\n".to_string())
         );
         assert_eq!(read_plan_candidate(&local, "ghost-plan.md").unwrap(), None);
-        // 非 *plan.md / 带分隔符 / 带 .. 的名字直接拒绝。
+        // Names that are not *plan.md / contain separators / contain .. are rejected outright.
         assert!(read_plan_candidate(&local, "notes.md").is_err());
         assert!(read_plan_candidate(&local, "a/b-plan.md").is_err());
         assert!(read_plan_candidate(&local, "..\\x-plan.md").is_err());
-        // 超限拒绝。
+        // Over the cap -> rejected.
         std::fs::write(local.join("huge-plan.md"), vec![b'x'; MAX_PLAN_BYTES + 1]).unwrap();
         let error = read_plan_candidate(&local, "huge-plan.md").unwrap_err();
         assert!(error.contains("1 MiB"), "{error}");
 
-        // 符号链接逃逸出 local 根 → 拒绝。
+        // Symlink escaping the local root -> rejected.
         #[cfg(unix)]
         {
             let outside = root.join("outside-plan.md");
@@ -1289,18 +1289,18 @@ mod tests {
         let (loaded, title) = load_verified_plan(&[local.clone()], &params).unwrap();
         assert_eq!(loaded, content);
         assert_eq!(title, "auth");
-        // elicitation 只是预览：读到的必须是全文而不是 12 行摘要。
+        // The elicitation is only a preview: what is read must be the full text, not the 12-line summary.
         assert!(loaded.contains("第一步"));
 
-        // 预览对不上 → 拒绝（提案后改动）。
+        // Preview mismatch -> rejected (changed after the proposal).
         let stale = elicitation_params(
             "Approve plan \"auth\" and start implementation?\n\n# 别的计划\n",
         );
         let error = load_verified_plan(&[local.clone()], &stale).unwrap_err();
         assert!(error.contains("does not match"), "{error}");
-        // 没有 artifacts 根 → 拒绝。
+        // No artifacts root -> rejected.
         assert!(load_verified_plan(&[], &params).is_err());
-        // 没有计划文件 → 拒绝。
+        // No plan file -> rejected.
         let empty = temp_dir("verified-empty");
         assert!(load_verified_plan(&[empty.clone()], &params).is_err());
         let _ = std::fs::remove_dir_all(&root);
@@ -1311,7 +1311,7 @@ mod tests {
     fn session_local_roots_scans_the_session_artifacts_dir() {
         let base = temp_dir("roots");
         let sessions_root = base.join("sessions");
-        // 工作区放临时目录里，编码名由同一函数算出（扫描逻辑与编码解耦测）。
+        // The workspace lives in a temp dir and the encoded name comes from the same function (scan logic tested decoupled from encoding).
         let workspace = base.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
         let encoded = session_dir_name(&workspace);
@@ -1319,7 +1319,7 @@ mod tests {
             .join(&encoded)
             .join("2026-09-24T10-00-00.000_01JTESTSESSION/local");
         std::fs::create_dir_all(&local).unwrap();
-        // transcript 文件（.jsonl 后缀）与其它会话目录不入选。
+        // Transcript files (.jsonl suffix) and other session directories are not selected.
         std::fs::write(
             sessions_root
                 .join(&encoded)
@@ -1344,8 +1344,8 @@ mod tests {
         let mut req = test_request();
         req.session_id = Some("01JOLD".to_string());
         let built = BuiltCommand {
-            // 拒绝必须先于 spawn：填一个必然失败的命令，若真的 spawn 了测试会
-            // 以别的错误炸掉，而不是断言消息。
+            // Rejection must come before spawn: we fill in a command that is bound to fail, so if it really spawned the test would
+            // blow up with a different error rather than the asserted message.
             command: tokio::process::Command::new("thock-definitely-not-a-real-binary"),
             stdin_payload: None,
             keep_stdin_open: false,

@@ -40,9 +40,9 @@ impl Engine for DshEngine {
         true
     }
 
-    /// DSH 的人工计划审批经 commands/execute "/plan" 进入、plan-review
-    /// presentation intent 等待（0.1.5-rc.1 源码已证实完整协议，适配器见
-    /// dsh_session::park_plan_review / enter_plan_mode）。
+    /// DSH's manual plan approval enters via commands/execute "/plan" and waits on the plan-review
+    /// presentation intent (the 0.1.5-rc.1 source confirms the full protocol; adapter in
+    /// dsh_session::park_plan_review / enter_plan_mode).
     fn plan_approval(&self) -> super::plan_review::PlanApproval {
         super::plan_review::PlanApproval::Typed {
             review_kind: super::plan_review::PlanReviewKind::NativeRequest,

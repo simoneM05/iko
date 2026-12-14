@@ -1,5 +1,5 @@
-//! 手动运行的真实 CLI 烟测：隔离 HOME、临时 .zshrc、仅回环假服务和虚构密钥。
-//! 验证生产缓存注入 → 真实 CLI 配置解析 → 实际 HTTP Authorization，不调用真实模型。
+//! Manually run real-CLI smoke test: isolated HOME, temporary .zshrc, loopback-only fake server and made-up keys.
+//! Verifies production cache injection -> real CLI config parsing -> actual HTTP Authorization, without calling a real model.
 
 use super::*;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -50,7 +50,7 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
                 "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}]
         }}})
         .to_string();
-        // JSON 也是合法 YAML；两份文件仍分别走生产 PI/OMP 解析器。
+        // JSON is also valid YAML; the two files still go through the production PI/OMP parsers separately.
         std::fs::write(
             agent.join(if engine == "pi" {
                 "models.json"
@@ -75,7 +75,7 @@ async fn real_clis_send_shell_credential_to_loopback_server() {
                     let (name, value) = line.split_once(':')?;
                     name.eq_ignore_ascii_case("authorization").then(|| value.trim().to_owned())
                 });
-                // 认证头足以判定；立即结束请求，不执行模型或工具。
+                // The auth header is enough to decide; end the request immediately, without running the model or tools.
                 stream.write_all(b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
                 authorization
             }).await.expect("CLI did not reach the loopback server")
