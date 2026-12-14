@@ -82,7 +82,7 @@ fn string_array_param(payload: &Value, key: &str) -> Option<Vec<String>> {
 }
 
 /// Skills Hub query endpoint.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn skills_hub_query(mode: String, params: Value) -> Result<Value, HubError> {
     let mode = if mode.is_empty() {
         "installed"
@@ -121,7 +121,7 @@ pub async fn skills_hub_query(mode: String, params: Value) -> Result<Value, HubE
 }
 
 /// Skills Hub mutation endpoint.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn skills_hub_mutate(action: String, payload: Value) -> Result<Value, HubError> {
     match action.as_str() {
         "install" => {

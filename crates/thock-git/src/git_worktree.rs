@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::Emitter;
+use thock_core::event_sink::Emit;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 use tokio::sync::Notify;
@@ -111,9 +111,9 @@ pub struct PrPreview {
 }
 
 #[derive(Debug)]
-struct CreateFailure {
-    kind: &'static str,
-    message: String,
+pub struct CreateFailure {
+    pub kind: &'static str,
+    pub message: String,
 }
 
 fn fail(kind: &'static str, message: impl Into<String>) -> CreateFailure {
@@ -365,7 +365,7 @@ async fn run_git(
 // ---------------------------------------------------------------------------
 
 fn emit_progress(
-    app: Option<&tauri::AppHandle>,
+    app: Option<&dyn Emit>,
     creation_id: &str,
     stage: &'static str,
     message: Option<String>,
@@ -373,16 +373,16 @@ fn emit_progress(
     error: Option<String>,
 ) {
     let Some(app) = app else { return };
-    let _ = app.emit(
-        CREATE_PROGRESS_EVENT,
-        CreateProgress {
-            creation_id: creation_id.to_string(),
-            stage,
-            message,
-            error_kind,
-            error,
-        },
-    );
+    let progress = CreateProgress {
+        creation_id: creation_id.to_string(),
+        stage,
+        message,
+        error_kind,
+        error,
+    };
+    if let Ok(json) = serde_json::to_string(&progress) {
+        app.emit_json(CREATE_PROGRESS_EVENT, &json);
+    }
 }
 
 async fn list_worktrees_cli(repo: &Path) -> Result<Vec<WorktreeInfo>, String> {
@@ -450,8 +450,9 @@ fn worktree_is_empty_checkout(path: &Path) -> bool {
 
 /// The whole create pipeline, split from the command for tests (no AppHandle
 /// / GitState needed: pass None to skip event emission and registration).
-async fn run_create(
-    app: Option<&tauri::AppHandle>,
+/// Core of `git_worktree_create`; `app` receives the progress events.
+pub async fn run_create(
+    app: Option<&dyn Emit>,
     state: Option<&GitState>,
     creation_id: &str,
     args: &WorktreeCreateArgs,
@@ -683,12 +684,13 @@ async fn run_create(
 // Commands
 // ---------------------------------------------------------------------------
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_worktree_list(repo_path: String) -> Result<Vec<WorktreeInfo>, String> {
     crate::git::open_repo(&repo_path)?;
     list_worktrees_cli(&PathBuf::from(repo_path)).await
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn git_worktree_create(
     app: tauri::AppHandle,
@@ -701,16 +703,16 @@ pub async fn git_worktree_create(
         return Err("empty creation_id".to_string());
     }
     let cancel = state.worktree_creations.register(&id);
-    let result = run_create(Some(&app), Some(&*state), &id, &args, &cancel).await;
+    let result = run_create(Some(&app as &dyn Emit), Some(&*state), &id, &args, &cancel).await;
     state.worktree_creations.finish(&id);
     match result {
         Ok(()) => Ok(()),
         Err(f) if f.kind == "canceled" => {
-            emit_progress(Some(&app), &id, "canceled", None, None, None);
+            emit_progress(Some(&app as &dyn Emit), &id, "canceled", None, None, None);
             Ok(())
         }
         Err(f) => {
-            emit_progress(Some(&app), &id, "failed", None, Some(f.kind), Some(f.message.clone()));
+            emit_progress(Some(&app as &dyn Emit), &id, "failed", None, Some(f.kind), Some(f.message.clone()));
             Err(f.message)
         }
     }
@@ -718,6 +720,7 @@ pub async fn git_worktree_create(
 
 /// Signals a running creation to stop at the next stage boundary; a git
 /// subprocess in flight is killed. false = no such live creation.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub fn git_worktree_create_cancel(
     state: tauri::State<'_, GitState>,
@@ -726,7 +729,7 @@ pub fn git_worktree_create_cancel(
     state.worktree_creations.cancel(&creation_id)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_worktree_remove(
     repo_path: String,
     worktree_path: String,
@@ -926,13 +929,13 @@ async fn is_orphan_worktree_dir(repo: &Path, common_dir: &Path, dir: &Path) -> b
 
 /// Whether `branch`'s tip is an ancestor of `base` (i.e. fully merged).
 /// Squash merges report false — the UI wording says so.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_branch_merged(
     repo_path: String,
     branch: String,
     base: String,
 ) -> Result<bool, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let repo = crate::git::open_repo(&repo_path)?;
         let branch_tip = repo
             .revparse_single(&format!("refs/heads/{branch}"))
@@ -1000,7 +1003,7 @@ async fn gh_pr_view(number: u64, repo_slug: &str) -> Option<GhPrView> {
 /// GitHub remote, enrich via gh when available, flag branch/dir conflicts.
 /// Errors are stable machine strings the UI maps to i18n: invalid_pr_input |
 /// not_a_repo | no_origin | not_github.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_resolve_pr(
     repo_path: String,
     input: String,

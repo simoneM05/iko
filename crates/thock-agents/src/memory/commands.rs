@@ -18,12 +18,13 @@ where
     F: FnOnce() -> Result<T, MemoryError> + Send + 'static,
 {
     async move {
-        tauri::async_runtime::spawn_blocking(f)
+        thock_core::process::runtime_handle().spawn_blocking(f)
             .await
             .map_err(|e| MemoryError::new("db", e.to_string()))?
     }
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_list(
     db: State<'_, Arc<Db>>,
@@ -36,6 +37,7 @@ pub async fn memory_list(
 /// Manual add from the panel. `source` is always `user`: it separates
 /// "written by a human" from "written by the model" so the panel can label the
 /// origin; review and tool writes use `agent`.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_add(
     db: State<'_, Arc<Db>>,
@@ -52,6 +54,7 @@ pub async fn memory_add(
     .await
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_update(
     db: State<'_, Arc<Db>>,
@@ -62,12 +65,14 @@ pub async fn memory_update(
     spawn_memory(move || update(&db, &id, &content)).await
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_remove(db: State<'_, Arc<Db>>, id: String) -> Result<(), MemoryError> {
     let db = Arc::clone(db.inner());
     spawn_memory(move || remove_by_id(&db, &id)).await
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_clear(
     db: State<'_, Arc<Db>>,
@@ -87,6 +92,7 @@ pub async fn memory_clear(
 /// and the error is shown in place by the panel - approval is an explicit
 /// action taken after the user has read the content, so it must not be
 /// silently dropped.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_pending_approve(
     db: State<'_, Arc<Db>>,
@@ -97,6 +103,7 @@ pub async fn memory_pending_approve(
 }
 
 /// Reject a pending write; its content is never persisted.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_pending_reject(
     db: State<'_, Arc<Db>>,
@@ -111,6 +118,7 @@ pub async fn memory_pending_reject(
 /// are returned inside `ReviewOutcome` (not as a command error) so the UI can
 /// explain why it was "skipped / failed"; Err is reserved for real
 /// system-level errors.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn memory_review(
     db: State<'_, Arc<Db>>,

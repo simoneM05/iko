@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "tauri")]
 use std::sync::Arc;
 
 /// Custom prompts for the composer `!` picker (ported from
@@ -230,7 +231,7 @@ fn discover_prompts_in(dir: &Path, scope: &str) -> Vec<CustomPromptEntry> {
     out
 }
 
-fn prompts_list_blocking(db: &crate::db::Db, path: &str) -> Result<Vec<CustomPromptEntry>, String> {
+pub fn prompts_list_blocking(db: &crate::db::Db, path: &str) -> Result<Vec<CustomPromptEntry>, String> {
     let roots = prompt_roots(path, db)?;
     let mut out = Vec::new();
     for (dir, scope) in &roots {
@@ -241,7 +242,7 @@ fn prompts_list_blocking(db: &crate::db::Db, path: &str) -> Result<Vec<CustomPro
     Ok(out)
 }
 
-fn prompts_dirs_blocking(db: &crate::db::Db, path: &str) -> Result<PromptsDirs, String> {
+pub fn prompts_dirs_blocking(db: &crate::db::Db, path: &str) -> Result<PromptsDirs, String> {
     let roots = prompt_roots(path, db)?;
     for (dir, _) in &roots {
         fs::create_dir_all(dir).map_err(|err| err.to_string())?;
@@ -253,7 +254,7 @@ fn prompts_dirs_blocking(db: &crate::db::Db, path: &str) -> Result<PromptsDirs, 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn prompts_create_blocking(
+pub fn prompts_create_blocking(
     db: &crate::db::Db,
     path: &str,
     scope: &str,
@@ -288,7 +289,7 @@ fn prompts_create_blocking(
     })
 }
 
-fn prompts_update_blocking(
+pub fn prompts_update_blocking(
     db: &crate::db::Db,
     path: &str,
     prompt_path: &str,
@@ -355,7 +356,7 @@ fn prompts_update_blocking(
     })
 }
 
-fn prompts_delete_blocking(
+pub fn prompts_delete_blocking(
     db: &crate::db::Db,
     path: &str,
     prompt_path: &str,
@@ -370,7 +371,7 @@ fn prompts_delete_blocking(
     Ok(true)
 }
 
-fn prompts_move_blocking(
+pub fn prompts_move_blocking(
     db: &crate::db::Db,
     path: &str,
     prompt_path: &str,
@@ -401,28 +402,31 @@ fn prompts_move_blocking(
     read_prompt_entry(&next_path, dest_scope).ok_or("Moved prompt could not be read.".to_string())
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn prompts_list(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<Vec<CustomPromptEntry>, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || prompts_list_blocking(&db, &path))
+    thock_core::process::runtime_handle().spawn_blocking(move || prompts_list_blocking(&db, &path))
         .await
         .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn prompts_dirs(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<PromptsDirs, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || prompts_dirs_blocking(&db, &path))
+    thock_core::process::runtime_handle().spawn_blocking(move || prompts_dirs_blocking(&db, &path))
         .await
         .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn prompts_create(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -434,7 +438,7 @@ pub async fn prompts_create(
     content: String,
 ) -> Result<CustomPromptEntry, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         prompts_create_blocking(
             &db,
             &path,
@@ -449,6 +453,7 @@ pub async fn prompts_create(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn prompts_update(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -457,13 +462,14 @@ pub async fn prompts_update(
     updates: PromptUpdates,
 ) -> Result<CustomPromptEntry, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         prompts_update_blocking(&db, &path, &prompt_path, updates)
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn prompts_delete(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -471,11 +477,12 @@ pub async fn prompts_delete(
     prompt_path: String,
 ) -> Result<bool, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || prompts_delete_blocking(&db, &path, &prompt_path))
+    thock_core::process::runtime_handle().spawn_blocking(move || prompts_delete_blocking(&db, &path, &prompt_path))
         .await
         .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn prompts_move(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -484,7 +491,7 @@ pub async fn prompts_move(
     scope: String,
 ) -> Result<CustomPromptEntry, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         prompts_move_blocking(&db, &path, &prompt_path, &scope)
     })
     .await

@@ -95,7 +95,7 @@ pub async fn list_sessions(
     state: &crate::HistoryState,
 ) -> Result<Vec<SessionMeta>, String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || list_sessions_from(&db))
+    thock_core::process::runtime_handle().spawn_blocking(move || list_sessions_from(&db))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -170,7 +170,7 @@ pub async fn list_archived_sessions(
     state: &crate::HistoryState,
 ) -> Result<Vec<SessionMeta>, String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || list_archived_sessions_from(&db))
+    thock_core::process::runtime_handle().spawn_blocking(move || list_archived_sessions_from(&db))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -213,7 +213,7 @@ pub async fn archive_session(
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || archive_session_in(&db, &session))
+    thock_core::process::runtime_handle().spawn_blocking(move || archive_session_in(&db, &session))
         .await
         .map_err(|e| e.to_string())??;
     sink.emit_sessions_changed();
@@ -237,7 +237,7 @@ pub async fn restore_session(
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || restore_session_in(&db, &engine, &session_id))
+    thock_core::process::runtime_handle().spawn_blocking(move || restore_session_in(&db, &engine, &session_id))
         .await
         .map_err(|e| e.to_string())??;
     sink.emit_sessions_changed();
@@ -260,7 +260,7 @@ pub async fn remember_session_model(
     let now = crate::db::next_write_stamp();
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         db.remember_session_model(&engine, &session_id, &model, now)
     })
     .await
@@ -283,7 +283,7 @@ pub async fn remember_session_effort(
     let now = crate::db::next_write_stamp();
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         db.remember_session_effort(&engine, &session_id, &effort, now)
     })
     .await
@@ -323,7 +323,7 @@ pub async fn remember_session_provider(
     let now = crate::db::next_write_stamp();
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         db.remember_session_provider(&engine, &session_id, &provider_id, now)
     })
     .await
@@ -814,7 +814,7 @@ pub async fn load_session_page(
     force_reload: Option<bool>,
 ) -> Result<SessionPage, String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         load_session_page_blocking(&db, &engine, &session_id, limit, before_seq, force_reload.unwrap_or(false))
     })
     .await
@@ -830,7 +830,7 @@ pub async fn load_session_image(
     full: Option<bool>,
 ) -> Result<String, String> {
     let full = full.unwrap_or(false);
-    tauri::async_runtime::spawn_blocking(move || super::images::load(&reference, full))
+    thock_core::process::runtime_handle().spawn_blocking(move || super::images::load(&reference, full))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1158,7 +1158,7 @@ pub async fn delete_session(
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
     let processes = Arc::clone(&state.processes);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         with_native_session_mutation(&processes, &engine, &session_id, || delete_session_blocking(&db, &engine, &session_id))
     })
     .await
@@ -1175,7 +1175,7 @@ pub async fn pin_session(
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         mutate_sessions(
             &db,
             "UPDATE sessions SET pinned=?3 WHERE engine=?1 AND session_id=?2",
@@ -1197,7 +1197,7 @@ pub async fn rename_session(
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
     let processes = Arc::clone(&state.processes);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         with_native_session_mutation(&processes, &engine, &session_id, || rename_session_in(&db, &engine, &session_id, &title))
     })
     .await
@@ -1355,7 +1355,7 @@ pub async fn record_accepted_internal_frames(
         .collect::<Result<Vec<_>, _>>()?;
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    let stale_summary = tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
+    let stale_summary = thock_core::process::runtime_handle().spawn_blocking(move || -> Result<bool, String> {
         let mut conn = db.0.lock();
         let tx = conn
             .transaction()
@@ -1485,7 +1485,7 @@ pub async fn list_workspaces(
     state: &crate::HistoryState,
 ) -> Result<Vec<Workspace>, String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || list_workspaces_from(&db))
+    thock_core::process::runtime_handle().spawn_blocking(move || list_workspaces_from(&db))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1528,7 +1528,7 @@ pub async fn add_workspace(
     }
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         add_workspace_inner(&db, &sink, &path, meta, kind, parent_id)
     })
     .await
@@ -1623,7 +1623,7 @@ pub async fn set_workspace_group(
         }
     }
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let conn = db.0.lock();
         conn.execute(
             "UPDATE workspaces SET group_id=?2 WHERE id=?1",
@@ -1654,7 +1654,7 @@ pub async fn reorder_workspaces(
     ids: Vec<String>,
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || reorder_workspaces_blocking(&db, &ids))
+    thock_core::process::runtime_handle().spawn_blocking(move || reorder_workspaces_blocking(&db, &ids))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1684,7 +1684,7 @@ pub async fn set_workspace_pinned(
     pinned: bool,
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || set_workspace_pinned_blocking(&db, &id, pinned))
+    thock_core::process::runtime_handle().spawn_blocking(move || set_workspace_pinned_blocking(&db, &id, pinned))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1743,7 +1743,7 @@ pub async fn remove_workspace(
 ) -> Result<(), String> {
     let db = Arc::clone(&state.db);
     let sink = Arc::clone(&state.sink);
-    tauri::async_runtime::spawn_blocking(move || remove_workspace_blocking(&db, &id))
+    thock_core::process::runtime_handle().spawn_blocking(move || remove_workspace_blocking(&db, &id))
         .await
         .map_err(|e| e.to_string())??;
     sink.emit_sessions_changed();

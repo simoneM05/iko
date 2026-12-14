@@ -24,22 +24,22 @@ thock-engine-kimi = { workspace = true }
 thock-engine-grok = { workspace = true }
 thock-engine-api = { workspace = true }
 thock-engine-claude = { workspace = true }
-thock-settings = { workspace = true }
-thock-terminal = { workspace = true }
+thock-settings = { workspace = true, features = ["tauri"] }
+thock-terminal = { workspace = true, features = ["tauri"] }
 thock-engine-pi = { workspace = true }
 thock-engine-dsh = { workspace = true }
 thock-engine-agy = { workspace = true }
 thock-engine-opencode = { workspace = true }
 thock-engine-codex = { workspace = true }
-thock-files = { workspace = true }
-thock-mcp = { workspace = true }
-thock-agents = { workspace = true }
-thock-history = { workspace = true }
-thock-fork = { workspace = true }
-thock-usage = { workspace = true }
+thock-files = { workspace = true, features = ["tauri"] }
+thock-mcp = { workspace = true, features = ["tauri"] }
+thock-agents = { workspace = true, features = ["tauri"] }
+thock-history = { workspace = true, features = ["tauri"] }
+thock-fork = { workspace = true, features = ["tauri"] }
+thock-usage = { workspace = true, features = ["tauri"] }
 thock-remote = { workspace = true }
 thock-engine-host = { workspace = true }
-thock-git = { workspace = true }
+thock-git = { workspace = true, features = ["tauri"] }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
 # window, src/pet_overlay.rs) is gated behind it.
@@ -141,6 +141,8 @@ thock-core = { workspace = true, features = ["test-env"] }
 thock-settings = { workspace = true, features = ["test-env"] }
 thock-engine-api = { workspace = true, features = ["test-env"] }
 thock-history = { workspace = true, features = ["test-support"] }
+# I test IPC di thock-mcp (tauri::test) girano col workspace.
+thock-mcp = { workspace = true, features = ["test-ipc"] }
 tauri = { version = "2", features = ["test"] }
 # `start_paused`/`time::advance` in the relay retry tests: their backoff is
 # real time, and a test that has to wait it out is a test nobody runs.

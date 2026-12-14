@@ -145,9 +145,9 @@ fn repository_summaries_blocking(paths: Vec<String>) -> Vec<RepositorySummary> {
         .collect()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_repository_summaries(paths: Vec<String>) -> Vec<RepositorySummary> {
-    tauri::async_runtime::spawn_blocking(move || repository_summaries_blocking(paths))
+    thock_core::process::runtime_handle().spawn_blocking(move || repository_summaries_blocking(paths))
         .await
         .unwrap_or_default()
 }
@@ -178,9 +178,9 @@ fn workspace_owners_blocking(paths: Vec<String>) -> Vec<WorkspaceOwner> {
         .collect()
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_workspace_owners(paths: Vec<String>) -> Vec<WorkspaceOwner> {
-    tauri::async_runtime::spawn_blocking(move || workspace_owners_blocking(paths))
+    thock_core::process::runtime_handle().spawn_blocking(move || workspace_owners_blocking(paths))
         .await
         .unwrap_or_default()
 }
@@ -287,12 +287,12 @@ fn file_tree_colors_cached(
     out
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_file_colors(
     path: String,
     files: Vec<String>,
 ) -> Result<HashMap<String, String>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         file_tree_colors(&path, &files)
             .into_iter()
             .map(|(file, color)| (file, color.to_string()))
@@ -395,9 +395,9 @@ fn tree_status_blocking(levels: Vec<GitTreeLevel>, snapshots: &mut TreeSnapshots
     result
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_tree_status(levels: Vec<GitTreeLevel>) -> Result<GitTreeStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         tree_status_blocking(levels, &mut TreeSnapshots::new(true))
     })
     .await
@@ -710,9 +710,9 @@ fn git_status_blocking(path: &str) -> Result<GitStatus, String> {
     })
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_status(path: String) -> Result<GitStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || git_status_blocking(&path))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_status_blocking(&path))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -777,9 +777,9 @@ fn git_diff_blocking(path: &str, file: &str, staged: bool) -> Result<String, Str
     Ok(text)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_diff(path: String, file: String, staged: bool) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || git_diff_blocking(&path, &file, staged))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_diff_blocking(&path, &file, staged))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -885,13 +885,13 @@ fn git_diff_images_blocking(
     })
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_diff_images(
     path: String,
     file: String,
     staged: bool,
 ) -> Result<GitImageDiff, String> {
-    tauri::async_runtime::spawn_blocking(move || git_diff_images_blocking(&path, &file, staged))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_diff_images_blocking(&path, &file, staged))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -931,9 +931,9 @@ fn git_stage_blocking(path: &str, files: &[String]) -> Result<(), String> {
     index.write().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_stage(path: String, files: Vec<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_stage_blocking(&path, &files))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_stage_blocking(&path, &files))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -985,9 +985,9 @@ fn git_unstage_blocking(path: &str, files: &[String]) -> Result<(), String> {
     index.write().map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_unstage(path: String, files: Vec<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_unstage_blocking(&path, &files))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_unstage_blocking(&path, &files))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1024,9 +1024,9 @@ pub(crate) fn git_discard_blocking(path: &str, files: &[String]) -> Result<(), S
     Ok(())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_discard(path: String, files: Vec<String>) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_discard_blocking(&path, &files))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_discard_blocking(&path, &files))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1053,9 +1053,9 @@ fn git_commit_blocking(path: &str, message: &str) -> Result<String, String> {
     Ok(oid.to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_commit(path: String, message: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || git_commit_blocking(&path, &message))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_commit_blocking(&path, &message))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1220,9 +1220,9 @@ fn fetch_options(config: git2::Config) -> git2::FetchOptions<'static> {
     opts
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_push(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let repo = open_repo(&path)?;
         let branch = current_branch_name(&repo)?;
         // Rewrite a `.git`-less http remote to its canonical form before the
@@ -1344,9 +1344,9 @@ fn git_pull_blocking(path: &str) -> Result<(), String> {
     Err("pull requires a merge; not supported in v1".to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_pull(path: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_pull_blocking(&path))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_pull_blocking(&path))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1399,9 +1399,9 @@ pub(crate) fn git_branches_blocking(path: &str) -> Result<Vec<BranchInfo>, Strin
     Ok(out)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_branches(path: String) -> Result<Vec<BranchInfo>, String> {
-    tauri::async_runtime::spawn_blocking(move || git_branches_blocking(&path))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_branches_blocking(&path))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1505,7 +1505,8 @@ pub(crate) fn git_checkout_blocking(path: &str, branch: &str) -> Result<(), Stri
 /// Unlike the other git commands this creates a repository where none
 /// exists, so it keeps to the registered workspaces like the file tree's
 /// create commands — the remote bridge routes here too.
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn git_init(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     path: String,
@@ -1514,7 +1515,7 @@ pub fn git_init(
     init_repository(&path)
 }
 
-fn init_repository(path: &str) -> Result<(), String> {
+pub fn init_repository(path: &str) -> Result<(), String> {
     let dir = Path::new(path);
     if !dir.is_dir() {
         return Err(format!("not a directory: {path}"));
@@ -1535,9 +1536,9 @@ fn init_repository(path: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_checkout(path: String, branch: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_checkout_blocking(&path, &branch))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_checkout_blocking(&path, &branch))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1567,9 +1568,9 @@ fn git_create_branch_blocking(path: &str, name: &str) -> Result<(), String> {
     repo.set_head(&refname).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_create_branch(path: String, name: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || git_create_branch_blocking(&path, &name))
+    thock_core::process::runtime_handle().spawn_blocking(move || git_create_branch_blocking(&path, &name))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1901,7 +1902,7 @@ mod tests {
         let scratch = Scratch::new();
         let nested = scratch.0.join("nested");
         Repository::init(&nested).unwrap();
-        let colors = tauri::async_runtime::block_on(git_file_colors(
+        let colors = thock_core::process::runtime_handle().block_on(git_file_colors(
             scratch.0.to_string_lossy().into_owned(),
             vec!["nested".to_string(), "plain.txt".to_string()],
         ))

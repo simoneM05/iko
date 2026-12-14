@@ -184,7 +184,7 @@ pub async fn fetch_provider_models_inner(
     ))
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn fetch_provider_models(
     base_url: String,
     api_key: String,

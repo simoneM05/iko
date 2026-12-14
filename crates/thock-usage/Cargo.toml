@@ -6,11 +6,16 @@ rust-version = "1.90"
 publish = false
 description = "Thock: limiti d'uso degli abbonamenti Claude/Codex e consenso alla lettura delle credenziali dei CLI. Livello 4: thock-history"
 
+[features]
+# Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
+# Senza, il crate (e i suoi test) non compila Tauri/WebKit.
+tauri = ["dep:tauri", "thock-core/tauri", "thock-settings/tauri", "thock-history/tauri"]
+
 [dependencies]
 thock-core = { workspace = true }
 thock-settings = { workspace = true }
 thock-history = { workspace = true }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

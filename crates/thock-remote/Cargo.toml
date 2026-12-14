@@ -7,8 +7,8 @@ publish = false
 description = "Thock: accesso remoto in LAN (server HTTP + WebSocket verso l'interfaccia). Livello 6: thock-engine-host, thock-git, thock-agents, thock-terminal"
 
 [dependencies]
-thock-core = { workspace = true }
-thock-settings = { workspace = true }
+thock-core = { workspace = true, features = ["tauri"] }
+thock-settings = { workspace = true, features = ["tauri"] }
 tauri = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

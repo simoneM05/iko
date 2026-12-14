@@ -35,7 +35,7 @@ const FONT_MAGICS: [&[u8; 4]; 7] = [
 /// Read one uploaded font file, base64-encoded (read_font_file →
 /// `ipc.readFontFile`). Errors are stable codes localized by the settings
 /// page (`FONT_ERROR_KEYS` in src/features/settings/font.ts).
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn read_font_file(path: String) -> Result<String, String> {
     let file = Path::new(&path);
     let meta = std::fs::metadata(file).map_err(|_| "font.err.read_failed".to_string())?;

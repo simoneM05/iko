@@ -6,6 +6,14 @@ rust-version = "1.90"
 publish = false
 description = "Thock: configurazione MCP delle CLI (lettura/scrittura, avvio su richiesta, sonda). Livello mcp: thock-settings, thock-engine-api"
 
+[features]
+# Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
+# Senza, il crate (e i suoi test) non compila Tauri/WebKit.
+tauri = ["dep:tauri", "thock-core/tauri", "thock-settings/tauri"]
+# Test IPC con tauri::test (crud/regression.rs): li accende l'app nei suoi
+# dev-dependencies, quindi girano col workspace; da soli: --features test-ipc.
+test-ipc = ["tauri", "tauri/test"]
+
 [dependencies]
 thock-core = { workspace = true }
 thock-db = { workspace = true }
@@ -15,7 +23,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 tokio = { workspace = true, features = ["io-std"] }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 toml_edit = { workspace = true }
 reqwest = { workspace = true }
 parking_lot = { workspace = true }
@@ -30,7 +38,6 @@ libc = { workspace = true }
 thock-core = { workspace = true, features = ["test-env"] }
 thock-settings = { workspace = true, features = ["test-env"] }
 thock-engine-api = { workspace = true, features = ["test-env"] }
-tauri = { workspace = true, features = ["test"] }
 tokio = { workspace = true, features = ["test-util"] }
 rusqlite = { workspace = true }
 uuid = { workspace = true }

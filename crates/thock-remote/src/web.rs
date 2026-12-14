@@ -248,7 +248,7 @@ pub fn web_access_available_ips() -> Vec<LanIpEntry> {
     available_lan_ips()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn web_access_rotate_token(app: tauri::AppHandle) -> Result<String, String> {
     let (settings, _) = web_access_settings(true)?;
     crate::settings::announce_settings(&app);

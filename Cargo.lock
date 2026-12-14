@@ -5179,6 +5179,7 @@ dependencies = [
  "dunce",
  "encoding_rs",
  "git2",
+ "http",
  "ignore",
  "image",
  "libc",

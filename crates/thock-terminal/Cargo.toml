@@ -6,11 +6,16 @@ rust-version = "1.90"
 publish = false
 description = "Thock: terminale integrato (PTY per scheda). Livello 3: thock-settings"
 
+[features]
+# Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
+# Senza, il crate (e i suoi test) non compila Tauri/WebKit.
+tauri = ["dep:tauri", "thock-core/tauri", "thock-settings/tauri"]
+
 [dependencies]
 thock-core = { workspace = true }
 thock-settings = { workspace = true }
 portable-pty = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 tokio = { workspace = true }

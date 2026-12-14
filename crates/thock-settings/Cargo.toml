@@ -7,13 +7,16 @@ publish = false
 description = "Thock: impostazioni, canali/provider dei CLI, elenco modelli, proxy (livello 2: thock-db, thock-core)"
 
 [features]
+# Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
+# Senza, il crate (e i suoi test) non compila Tauri/WebKit.
+tauri = ["dep:tauri", "thock-core/tauri"]
 # codex_home() non legge settings.json nei test degli altri crate (come #[cfg(test)] prima).
 test-env = ["thock-core/test-env"]
 
 [dependencies]
 thock-core = { workspace = true }
 thock-db = { workspace = true }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 parking_lot = { workspace = true }
@@ -27,4 +30,3 @@ reqwest = { workspace = true }
 
 [dev-dependencies]
 thock-core = { workspace = true, features = ["test-env"] }
-tauri = { workspace = true, features = ["test"] }

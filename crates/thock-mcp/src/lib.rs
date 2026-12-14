@@ -15,7 +15,6 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::Arc;
 
 mod config;
 mod crud;
@@ -521,19 +520,12 @@ pub fn inventory(
     })
 }
 
-// I comandi Tauri stanno in un sottomodulo: alla radice del crate le macro
-// `__cmd__*` che genera `#[tauri::command]` si scontrano con le loro stesse
-// riesportazioni.
-mod commands {
-use super::*;
-
 /// Toggle a config entry's enabled state: version compare → atomic replace → read back the actual state.
-#[tauri::command]
-pub async fn mcp_set_enabled(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
+pub fn set_enabled(
+    db: &crate::db::Db,
     request: McpSetEnabledRequest,
 ) -> Result<McpConfigEntry, McpError> {
-    let workspace = validate_workspace(request.workspace.as_deref(), &db)?;
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
     write_enabled(
         &request.entry_id,
         request.enabled,
@@ -543,13 +535,13 @@ pub async fn mcp_set_enabled(
 }
 
 /// Switch an entry's launch mode (writes only thock's own settings, never the CLI config).
-#[tauri::command]
-pub async fn mcp_set_launch_mode(
-    app: tauri::AppHandle,
-    db: tauri::State<'_, Arc<crate::db::Db>>,
+/// `written` runs right after the write (the app announces the settings change there).
+pub fn set_launch_mode(
+    db: &crate::db::Db,
     request: McpSetLaunchModeRequest,
+    written: impl FnOnce(),
 ) -> Result<McpConfigEntry, McpError> {
-    let workspace = validate_workspace(request.workspace.as_deref(), &db)?;
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
     let mut section = read_config_entries(workspace.as_deref());
     sources::append_entries(&mut section, workspace.as_deref());
     let entry = section
@@ -559,7 +551,7 @@ pub async fn mcp_set_launch_mode(
         .cloned()
         .ok_or_else(|| McpError::not_found("MCP entry not found"))?;
     launch::write_mode(&entry, &section.entries, &request.mode, workspace.as_deref())?;
-    crate::settings::announce_settings(&app);
+    written();
     launch::annotate(&mut section, workspace.as_deref());
     section
         .entries
@@ -569,12 +561,11 @@ pub async fn mcp_set_launch_mode(
 }
 
 /// Read an entry's raw config (echo for the edit form, including unredacted env / headers values).
-#[tauri::command]
-pub async fn mcp_get_raw_entry(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
+pub fn get_raw_entry(
+    db: &crate::db::Db,
     request: McpGetRawEntryRequest,
 ) -> Result<McpServerInput, McpError> {
-    let workspace = validate_workspace(request.workspace.as_deref(), &db)?;
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
     crud::read_raw(
         &request.entry_id,
         &request.version,
@@ -584,36 +575,87 @@ pub async fn mcp_get_raw_entry(
 }
 
 /// Add an MCP server config.
-#[tauri::command]
-pub async fn mcp_create_entry(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
+pub fn create_entry(
+    db: &crate::db::Db,
     request: McpCreateEntryRequest,
 ) -> Result<McpConfigEntry, McpError> {
-    let workspace = validate_workspace(request.workspace.as_deref(), &db)?;
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
     crud::create(&request.source, &request.entry, workspace.as_deref())
 }
 
 /// Edit an MCP server config: version compare → atomic replace → read back the actual state.
-#[tauri::command]
-pub async fn mcp_update_entry(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
+pub fn update_entry(
+    db: &crate::db::Db,
     request: McpUpdateEntryRequest,
 ) -> Result<McpConfigEntry, McpError> {
-    let workspace = validate_workspace(request.workspace.as_deref(), &db)?;
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
     crud::update(&request.entry_id, &request.entry, &request.version, workspace.as_deref())
 }
 
 /// Delete an MCP server config: version compare → atomic replace.
-#[tauri::command]
-pub async fn mcp_delete_entry(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
-    request: McpDeleteEntryRequest,
-) -> Result<(), McpError> {
-    let workspace = validate_workspace(request.workspace.as_deref(), &db)?;
+pub fn delete_entry(db: &crate::db::Db, request: McpDeleteEntryRequest) -> Result<(), McpError> {
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
     crud::delete(&request.entry_id, &request.version, workspace.as_deref())
 }
 
+// I comandi Tauri stanno in un sottomodulo: alla radice del crate le macro
+// `__cmd__*` che genera `#[tauri::command]` si scontrano con le loro stesse
+// riesportazioni. Sono solo involucri delle funzioni qui sopra.
+#[cfg(feature = "tauri")]
+mod commands {
+    use super::*;
+    use std::sync::Arc;
+
+    #[tauri::command]
+    pub async fn mcp_set_enabled(
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpSetEnabledRequest,
+    ) -> Result<McpConfigEntry, McpError> {
+        set_enabled(&db, request)
+    }
+
+    #[tauri::command]
+    pub async fn mcp_set_launch_mode(
+        app: tauri::AppHandle,
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpSetLaunchModeRequest,
+    ) -> Result<McpConfigEntry, McpError> {
+        set_launch_mode(&db, request, || crate::settings::announce_settings(&app))
+    }
+
+    #[tauri::command]
+    pub async fn mcp_get_raw_entry(
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpGetRawEntryRequest,
+    ) -> Result<McpServerInput, McpError> {
+        get_raw_entry(&db, request)
+    }
+
+    #[tauri::command]
+    pub async fn mcp_create_entry(
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpCreateEntryRequest,
+    ) -> Result<McpConfigEntry, McpError> {
+        create_entry(&db, request)
+    }
+
+    #[tauri::command]
+    pub async fn mcp_update_entry(
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpUpdateEntryRequest,
+    ) -> Result<McpConfigEntry, McpError> {
+        update_entry(&db, request)
+    }
+
+    #[tauri::command]
+    pub async fn mcp_delete_entry(
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpDeleteEntryRequest,
+    ) -> Result<(), McpError> {
+        delete_entry(&db, request)
+    }
 }
+#[cfg(feature = "tauri")]
 pub use commands::*;
 
 pub fn now_ms() -> i64 {

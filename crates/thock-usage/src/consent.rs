@@ -129,7 +129,7 @@ pub fn sources() -> Vec<CredentialSourceInfo> {
     sources
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn cli_credential_consent_get() -> bool {
     granted_at(&consent_path())
 }
@@ -145,12 +145,12 @@ pub fn cli_credential_consent_get() -> bool {
 /// docs/security-incidents/2026-11-security-audit.zh-CN.md. A native OS
 /// confirm here was rejected: it would focus "Allow" by default, re-opening
 /// the stray-Enter grant the in-app dialog avoids.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn cli_credential_consent_set(granted: bool) -> Result<(), String> {
     set_at(&consent_path(), granted, super::system_now_ms())
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn cli_credential_sources() -> Vec<CredentialSourceInfo> {
     sources()
 }

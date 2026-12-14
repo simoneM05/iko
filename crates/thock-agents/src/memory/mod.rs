@@ -20,6 +20,7 @@
 //! main process, and tracing back to the source session later is all more
 //! natural with a table than with files.
 
+#[cfg(feature = "tauri")]
 pub mod commands;
 pub mod mcp;
 pub mod pending;
