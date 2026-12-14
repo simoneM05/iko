@@ -1,38 +1,11 @@
-use super::{
-    command_for_binary, images, push_session_id, safe_prompt_arg, BuiltCommand, Engine,
-    EngineEvent, SendRequest,
-};
-use serde_json::Value;
+use super::{command_for_binary, BuiltCommand, Engine, EngineEvent, SendRequest};
 use std::collections::HashMap;
 
 pub struct KimiEngine;
 
-/// Extracts and normalizes the context window field
-fn attach_context_window(mut usage: Value) -> Value {
-    if usage.get("model_context_window").is_some() {
-        return usage;
-    }
-
-    let window = usage
-        .get("context_window")
-        .or_else(|| usage.get("contextWindow"))
-        .or_else(|| usage.get("model_context_window"))
-        .and_then(|v| match v {
-            Value::Number(n) => n.as_i64(),
-            Value::String(s) => s.parse().ok(),
-            _ => None,
-        })
-        .filter(|&w| w > 0);
-
-    if let Some(w) = window {
-        if let Some(obj) = usage.as_object_mut() {
-            obj.insert("model_context_window".to_string(), Value::Number(w.into()));
-        }
-    }
-
-    usage
-}
-
+/// A Kimi channel: the KIMI_MODEL_* variables create an ephemeral default
+/// model on the `kimi acp` process, so no native alias (and its endpoint or
+/// key) is ever selected.
 pub fn apply_channel(
     command: &mut tokio::process::Command,
     env: &HashMap<String, String>,
@@ -77,52 +50,6 @@ pub fn apply_channel(
     Ok(())
 }
 
-/// Kimi's KIMI_MODEL_* variables create an ephemeral default model. Passing
-/// --model would select a native alias again and restore its endpoint/key.
-pub fn build_channel_command(req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
-    build_command(req, bin, false)
-}
-
-fn build_command(req: &SendRequest, bin: &str, native_model: bool) -> Result<BuiltCommand, String> {
-    let mut cmd = command_for_binary(bin);
-    cmd.arg("--output-format");
-    cmd.arg("stream-json");
-    if KimiEngine.resolve_permission(req.permission.as_deref()) == "plan" {
-        return Err(
-            "Kimi plan mode requires the local ACP transport; prompt mode cannot enforce it".into(),
-        );
-    }
-    if native_model {
-        if let Some(model) = req.model.as_deref() {
-            cmd.arg("--model");
-            cmd.arg(model);
-        }
-    }
-    if let Some(session_id) = req.session_id.as_deref() {
-        cmd.arg("--session");
-        cmd.arg(session_id);
-    }
-    let prompt_text = images::kimi_prompt_with_images(&req.prompt, &req.images, &req.workspace);
-    cmd.arg("--prompt");
-    cmd.arg(safe_prompt_arg(&prompt_text));
-    if let Some(effort) = req
-        .effort
-        .as_deref()
-        .map(str::trim)
-        .filter(|e| !e.is_empty())
-    {
-        cmd.env("KIMI_MODEL_THINKING_EFFORT", effort);
-    }
-    Ok(BuiltCommand {
-        command: cmd,
-        stdin_payload: None,
-        keep_stdin_open: false,
-        cleanup_files: Vec::new(),
-        mcp_restore: None,
-        preassigned_session_id: None,
-    })
-}
-
 impl Engine for KimiEngine {
     fn id(&self) -> &'static str {
         "kimi"
@@ -146,8 +73,7 @@ impl Engine for KimiEngine {
     }
 
     fn supports_images(&self) -> bool {
-        // build_command injects absolute image paths + a ReadMediaFile
-        // instruction into the prompt; that IS the kimi image transport.
+        // ACP prompt image blocks (kimi_acp).
         true
     }
     fn supports_effort(&self) -> bool {
@@ -157,60 +83,15 @@ impl Engine for KimiEngine {
         &["auto", "plan", "bypass"]
     }
 
-    fn build_command(&self, req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
-        build_command(req, bin, true)
+    /// Never invoked: kimi drives its own transport (the grok ACP driver
+    /// with kimi's dialect), so `send_host_stream` branches before any child
+    /// command is built.
+    fn build_command(&self, _req: &SendRequest, _bin: &str) -> Result<BuiltCommand, String> {
+        Err("kimi runs on its ACP transport; no child process to build".to_string())
     }
 
-    fn parse_line(&self, line: &str, out: &mut Vec<EngineEvent>) {
-        let Ok(value) = serde_json::from_str::<Value>(line) else {
-            return;
-        };
-        let role = value.get("role").and_then(Value::as_str).unwrap_or("");
-        match role {
-            "assistant" => {
-                if let Some(content) = value.get("content") {
-                    let text = thock_engine_api::events::content_text(Some(content));
-                    if !text.is_empty() {
-                        out.push(super::assistant_message(text));
-                    }
-                }
-                if let Some(tool_calls) = value.get("tool_calls").and_then(Value::as_array) {
-                    for call in tool_calls {
-                        let function = call.get("function");
-                        let name = function
-                            .and_then(|f| f.get("name"))
-                            .or_else(|| call.get("name"))
-                            .and_then(Value::as_str)
-                            .unwrap_or("tool");
-                        let args = function
-                            .and_then(|f| f.get("arguments"))
-                            .or_else(|| call.get("arguments"))
-                            .or_else(|| call.get("input"));
-                        out.push(super::tool_call_message(name, args));
-                    }
-                }
-                if let Some(usage) = value.get("usage") {
-                    out.push(EngineEvent::Usage(attach_context_window(usage.clone())));
-                }
-            }
-            "tool" => {
-                if let Some(content) = value.get("content").and_then(Value::as_str) {
-                    if !content.trim().is_empty() {
-                        out.push(super::tool_call_message(
-                            content.trim().chars().take(200).collect::<String>(),
-                            None,
-                        ));
-                    }
-                }
-            }
-            "meta" => {
-                if value.get("type").and_then(Value::as_str) == Some("session.resume_hint") {
-                    push_session_id(&value, "session_id", out);
-                }
-            }
-            _ => {}
-        }
-    }
+    /// Never invoked: ACP frames are projected by the ACP driver.
+    fn parse_line(&self, _line: &str, _out: &mut Vec<EngineEvent>) {}
 }
 
 #[cfg(test)]
@@ -266,7 +147,7 @@ mod channel_tests {
             ("KIMI_API_KEY".into(), "test-selected".into()),
             ("KIMI_MODEL_NAME".into(), "channel-default".into()),
         ]);
-        let mut built = build_channel_command(&req, "kimi").unwrap();
+        let mut built = KimiEngine.host_command(&req, "kimi").unwrap();
         built.command.envs(&env);
         apply_channel(&mut built.command, &env, &req).unwrap();
         let args: Vec<_> = built
@@ -275,13 +156,8 @@ mod channel_tests {
             .get_args()
             .map(|s| s.to_string_lossy().into_owned())
             .collect();
-        assert!(!args.iter().any(|s| s == "--model" || s == "test-selected"));
-        assert!(args
-            .windows(2)
-            .any(|pair| pair == ["--session", "existing-session"]));
-        assert!(!args
-            .iter()
-            .any(|s| matches!(s.as_str(), "--plan" | "--yolo" | "--auto")));
+        // The model and the key travel in env, never as a native alias or argv.
+        assert_eq!(args, ["acp"]);
         let injected: HashMap<_, _> = built
             .command
             .as_std()
@@ -295,8 +171,7 @@ mod channel_tests {
             Some("https://selected.invalid/v1")
         );
         assert_eq!(injected["KIMI_MODEL_PROVIDER_TYPE"], Some("openai"));
-        let native = KimiEngine.build_command(&req, "kimi").unwrap();
-        assert!(native.command.as_std().get_args().any(|s| s == "--model"));
+        let native = KimiEngine.host_command(&req, "kimi").unwrap();
         assert!(!native
             .command
             .as_std()

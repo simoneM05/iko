@@ -671,6 +671,9 @@ export interface AppSettings {
   webAccessPort?: number | null;
   /** LAN web access fixed auth token (null = auto generate & persist). */
   webAccessToken?: string | null;
+  /** LAN web access listen address: null = the main interface's private
+   *  address (automatic), "0.0.0.0" = every interface, else one IPv4. */
+  webAccessBindAddress?: string | null;
 }
 
 export interface DirEntry {
@@ -1150,6 +1153,16 @@ export interface WebAccessInfo {
   token: string;
   lanIp: string;
   availableIps?: LanIpEntry[];
+  /** Address the listener is bound to ("0.0.0.0" = every interface). */
+  bindAddress?: string;
+  /** Listen-address setting the running bridge was started with (null = automatic). */
+  bindChoice?: string | null;
+}
+
+export interface WebAccessBindOptions {
+  /** What the automatic choice resolves to right now. */
+  defaultAddress: string;
+  addresses: LanIpEntry[];
 }
 
 /** An app that connected to the MCP server (its MCP clientInfo). */
@@ -1871,7 +1884,7 @@ export const ipc = {
   webAccessStart: () => invoke<WebAccessInfo>("web_access_start"),
   webAccessStop: () => invoke<void>("web_access_stop"),
   webAccessStatus: () => invoke<WebAccessInfo | null>("web_access_status"),
-  webAccessAvailableIps: () => invoke<LanIpEntry[]>("web_access_available_ips"),
+  webAccessBindOptions: () => invoke<WebAccessBindOptions>("web_access_bind_options"),
   webAccessRotateToken: () => invoke<string>("web_access_rotate_token"),
   mcpServerStatus: () => invoke<McpServerInfo>("mcp_server_status"),
   mcpServerSetEnabled: (enabled: boolean) =>

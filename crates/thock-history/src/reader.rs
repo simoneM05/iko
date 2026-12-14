@@ -1548,14 +1548,11 @@ pub fn add_workspace_inner(
     if trimmed.is_empty() {
         return Err("empty path".to_string());
     }
-    // Callers that pass meta may register paths that do not exist on this
-    // machine — meta presence
-    // is the opt-in that skips the local is_dir check.
-    if meta.is_none() {
-        let dir = std::path::PathBuf::from(trimmed);
-        if !dir.is_dir() {
-            return Err(format!("not a directory: {trimmed}"));
-        }
+    // Every workspace is a local folder: meta only annotates it (a worktree's
+    // branch and PR). It used to skip this check for plugins' remote paths,
+    // which went away with the WSL/remote transport.
+    if !std::path::Path::new(trimmed).is_dir() {
+        return Err(format!("not a directory: {trimmed}"));
     }
     if let Some(m) = &meta {
         if m.as_object().is_none_or(|o| o.is_empty()) {
@@ -1781,6 +1778,42 @@ mod tests {
         assert!(db.accepted_internal_frame_index().unwrap().0.is_empty());
         drop(db);
         std::fs::remove_dir_all(home).unwrap();
+    }
+
+    struct NoEmit;
+    impl crate::event_sink::Emit for NoEmit {
+        fn emit_json(&self, _name: &str, _raw_json: &str) {}
+    }
+
+    #[test]
+    fn add_workspace_rejects_a_missing_folder_even_with_meta() {
+        let home = scratch_dir("add-workspace-meta");
+        let db = Arc::new(crate::db::Db::open_at(&home.join("app.db")).unwrap());
+        let sink = crate::event_sink::EventSink::new(Arc::new(NoEmit));
+        let missing = home.join("missing");
+        let missing = missing.to_string_lossy();
+        let file = home.join("file.txt");
+        std::fs::write(&file, "x").unwrap();
+        let meta = || Some(serde_json::json!({ "worktree": { "branch": "b" } }));
+
+        for path in [missing.as_ref(), file.to_string_lossy().as_ref()] {
+            let Err(without_meta) = add_workspace_inner(&db, &sink, path, None, None, None) else {
+                panic!("{path} is not a folder");
+            };
+            let Err(with_meta) = add_workspace_inner(&db, &sink, path, meta(), None, None) else {
+                panic!("meta must not let {path} through");
+            };
+            assert!(with_meta.starts_with("not a directory"), "{with_meta}");
+            assert_eq!(with_meta, without_meta, "meta must not change the folder check");
+        }
+        let rows: i64 = db
+            .0
+            .lock()
+            .query_row("SELECT COUNT(*) FROM workspaces", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0, "nothing registered");
+        drop(db);
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

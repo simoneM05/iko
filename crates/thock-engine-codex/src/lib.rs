@@ -1,7 +1,7 @@
-//! Motore codex: comando `codex exec` e canali (`codex`), client app-server
-//! con revisione dei piani (`codex_app`), sandbox in sola lettura per i turni
-//! dei plugin (`codex_read_only`), variabili d'ambiente del provider
-//! (`codex_provider_env`) e coda dell'uso dai rollout (`codex_usage`).
+//! Motore codex: comando `codex app-server` e canali (`codex`), client
+//! app-server con revisione dei piani (`codex_app`), sandbox in sola lettura
+//! per i turni dei plugin (`codex_read_only`) e variabili d'ambiente del
+//! provider (`codex_provider_env`).
 //! Livello motore: thock-acp, thock-settings, thock-engine-api, thock-db e
 //! thock-core; mai un altro motore né l'app (ciò che serve dell'host arriva
 //! con `codex_app::PlanDecisionHost`).
@@ -14,7 +14,6 @@ pub mod codex;
 pub mod codex_app;
 pub mod codex_provider_env;
 pub mod codex_read_only;
-pub mod codex_usage;
 
 #[doc(hidden)]
 pub(crate) use thock_acp::qoder_session;
@@ -33,7 +32,7 @@ pub(crate) use thock_core::process::{hide_console, job};
 pub(crate) use thock_engine_api::engine::Engine;
 #[doc(hidden)]
 pub(crate) use thock_engine_api::events::{
-    assistant_message, push_session_id, tool_call_message, tool_call_message_with_id, tool_result_patch,
+    assistant_message, tool_call_message, tool_call_message_with_id, tool_result_patch,
     tool_result_patch_with_id, EngineEvent,
 };
 #[doc(hidden)]
@@ -62,7 +61,7 @@ pub(crate) mod engine {
     #[cfg(all(test, target_os = "macos"))]
     pub(crate) use crate::codex;
     #[cfg(test)]
-    pub(crate) use crate::{plan_review, registry, Engine, EngineEvent};
+    pub(crate) use crate::{plan_review, registry, Engine};
     #[cfg(test)]
     pub(crate) use thock_engine_api::registry::ProcessRegistry;
 }

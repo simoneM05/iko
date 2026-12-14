@@ -518,6 +518,7 @@ fn keep_desktop_owned_settings(
     incoming.web_access_auto_start = current.web_access_auto_start;
     incoming.web_access_port = current.web_access_port;
     incoming.web_access_token = current.web_access_token.clone();
+    incoming.web_access_bind_address = current.web_access_bind_address.clone();
     incoming
 }
 
@@ -1255,17 +1256,20 @@ mod tests {
         current.web_access_auto_start = Some(false);
         current.web_access_port = Some(8765);
         current.web_access_token = Some("lan-token".into());
+        current.web_access_bind_address = Some("192.168.1.20".into());
 
         let mut incoming = crate::settings::AppSettings::default();
         incoming.language = "en".into();
         incoming.web_access_auto_start = Some(true);
         incoming.web_access_port = Some(1);
         incoming.web_access_token = Some("attacker".into());
+        incoming.web_access_bind_address = Some("0.0.0.0".into());
 
         let merged = keep_desktop_owned_settings(incoming, &current);
         assert_eq!(merged.language, "en", "ordinary fields still follow the client");
         assert_eq!(merged.web_access_auto_start, Some(false));
         assert_eq!(merged.web_access_port, Some(8765));
         assert_eq!(merged.web_access_token.as_deref(), Some("lan-token"));
+        assert_eq!(merged.web_access_bind_address.as_deref(), Some("192.168.1.20"));
     }
 }

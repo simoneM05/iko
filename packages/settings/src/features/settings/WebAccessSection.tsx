@@ -13,12 +13,14 @@ import {
   SettingsCard,
   SettingsRow,
 } from "@thock/ui/components/application/settings/settings-rows";
-import { ipc, type WebAccessInfo } from "@thock/ipc";
+import { ipc, type WebAccessBindOptions, type WebAccessInfo } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
 import { cx } from "@thock/ui/utils/cx";
 import { readStoredBool, writeStored } from "@thock/ipc/storage";
 import {
+  WEB_ACCESS_ALL_INTERFACES,
   WEB_ACCESS_AUTO_START_KEY,
+  WEB_ACCESS_BIND_AUTO,
   WEB_ACCESS_SELECTED_IP_KEY,
 } from "./web-access-keys";
 
@@ -88,6 +90,21 @@ function useWebAccess() {
   const [configuredToken, setConfiguredToken] = useState<string | null>(null);
   const [tokenDraft, setTokenDraft] = useState<string>("");
   const [rotatingToken, setRotatingToken] = useState(false);
+  // Listen address: null = automatic; undefined until settings are read.
+  const [configuredBind, setConfiguredBind] = useState<string | null | undefined>(undefined);
+  const [bindOptions, setBindOptions] = useState<WebAccessBindOptions | null>(null);
+
+  const refreshBindOptions = useCallback(() => {
+    if (isWeb) return;
+    ipc
+      .webAccessBindOptions()
+      .then(setBindOptions)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshBindOptions();
+  }, [refreshBindOptions]);
 
   useEffect(() => {
     if (!isWeb) {
@@ -112,6 +129,7 @@ function useWebAccess() {
             setConfiguredToken(s.webAccessToken);
             setTokenDraft(s.webAccessToken);
           }
+          setConfiguredBind(s.webAccessBindAddress || null);
         })
         .catch(() => {});
     }
@@ -180,6 +198,16 @@ function useWebAccess() {
       .catch((e) => setError(String(e)));
   }, [tokenDraft, configuredToken, info, t]);
 
+  const handleBindChange = useCallback((key: unknown) => {
+    if (isWeb || key === null || key === undefined) return;
+    const next = String(key) === WEB_ACCESS_BIND_AUTO ? null : String(key);
+    setConfiguredBind(next);
+    void ipc
+      .getAppSettings()
+      .then((s) => ipc.updateAppSettings({ ...s, webAccessBindAddress: next }))
+      .catch((e) => setError(String(e)));
+  }, []);
+
   const rotateToken = useCallback(async () => {
     if (isWeb) return;
     setRotatingToken(true);
@@ -203,8 +231,9 @@ function useWebAccess() {
       setError(String(e));
     } finally {
       setBusy(false);
+      refreshBindOptions();
     }
-  }, []);
+  }, [refreshBindOptions]);
 
   const stop = useCallback(async () => {
     setBusy(true);
@@ -229,15 +258,63 @@ function useWebAccess() {
       setError(String(e));
     } finally {
       setBusy(false);
+      refreshBindOptions();
     }
-  }, []);
+  }, [refreshBindOptions]);
 
   const needsRestart = useMemo(() => {
     if (!info) return false;
     if (configuredPort !== null && configuredPort !== info.port) return true;
     if (configuredToken !== null && configuredToken !== info.token) return true;
+    if (
+      configuredBind !== undefined &&
+      info.bindChoice !== undefined &&
+      (info.bindChoice ?? null) !== configuredBind
+    ) {
+      return true;
+    }
     return false;
-  }, [info, configuredPort, configuredToken]);
+  }, [info, configuredPort, configuredToken, configuredBind]);
+
+  /** Select entries for the listen address: automatic first, every local
+   *  IPv4, then all interfaces. A saved address no longer on this computer
+   *  stays listed so the choice is visible instead of silently replaced. */
+  const bindChoices = useMemo(() => {
+    const auto = {
+      id: WEB_ACCESS_BIND_AUTO,
+      label: t("settings.webAccessBindAuto", {
+        address: bindOptions?.defaultAddress ?? "…",
+      }),
+    };
+    const addresses = (bindOptions?.addresses ?? [])
+      .filter((entry) => entry.ip !== WEB_ACCESS_ALL_INTERFACES)
+      .map((entry) => ({ id: entry.ip, label: entry.label }));
+    if (
+      configuredBind &&
+      configuredBind !== WEB_ACCESS_ALL_INTERFACES &&
+      !addresses.some((entry) => entry.id === configuredBind)
+    ) {
+      addresses.push({
+        id: configuredBind,
+        label: t("settings.webAccessBindUnavailable", { address: configuredBind }),
+      });
+    }
+    return [
+      auto,
+      ...addresses,
+      { id: WEB_ACCESS_ALL_INTERFACES, label: t("settings.webAccessBindAll") },
+    ];
+  }, [bindOptions, configuredBind, t]);
+
+  const bindKey = configuredBind ?? WEB_ACCESS_BIND_AUTO;
+  /** Every interface, configured or still running that way: warn. */
+  const listensEverywhere =
+    configuredBind === WEB_ACCESS_ALL_INTERFACES ||
+    info?.bindAddress === WEB_ACCESS_ALL_INTERFACES;
+  /** The URL host is only a free choice when the bridge listens everywhere;
+   *  bound to one address, that address is the only one that answers. */
+  const hostIpSelectable =
+    !!info && (info.bindAddress === undefined || info.bindAddress === WEB_ACCESS_ALL_INTERFACES);
 
   const availableIps = useMemo(() => {
     if (!info) return [];
@@ -253,11 +330,12 @@ function useWebAccess() {
 
   const activeIp = useMemo(() => {
     if (!info) return "";
+    if (!hostIpSelectable) return info.lanIp;
     if (selectedIp && availableIps.some((item) => item.ip === selectedIp)) {
       return selectedIp;
     }
     return info.lanIp;
-  }, [info, selectedIp, availableIps]);
+  }, [info, selectedIp, availableIps, hostIpSelectable]);
 
   const displayUrl = useMemo(() => {
     if (!info) return "";
@@ -299,6 +377,11 @@ function useWebAccess() {
     availableIps,
     activeIp,
     handleIpChange,
+    hostIpSelectable,
+    bindChoices,
+    bindKey,
+    handleBindChange,
+    listensEverywhere,
     displayUrl,
     copyUrl,
   };
@@ -399,6 +482,33 @@ function LanBridgeRows({ model }: { model: ReturnType<typeof useWebAccess> }) {
           </div>
         </SettingsRow>
       )}
+      {!isWeb && (
+        <SettingsRow
+          label={t("settings.webAccessBindAddress")}
+          description={t("settings.webAccessBindAddressDesc")}
+        >
+          <Select
+            aria-label={t("settings.webAccessBindAddress")}
+            selectedKey={model.bindKey}
+            onSelectionChange={model.handleBindChange}
+            triggerClassName={SELECT_TRIGGER}
+          >
+            {model.bindChoices.map((entry) => (
+              <SelectItem key={entry.id} id={entry.id} textValue={entry.label}>
+                {entry.label}
+              </SelectItem>
+            ))}
+          </Select>
+        </SettingsRow>
+      )}
+      {model.listensEverywhere && (
+        <div
+          role="alert"
+          className="mx-3 my-1 rounded-lg bg-background-tertiary-warning p-2.5 text-body-2-medium text-text-warning-primary"
+        >
+          {t("settings.webAccessBindAllWarning")}
+        </div>
+      )}
       {model.needsRestart && (
         <div className="mx-3 my-1 flex items-center justify-between gap-3 rounded-lg bg-background-tertiary-warning p-2.5">
           <span className="text-body-2-medium text-text-warning-primary">
@@ -425,7 +535,7 @@ function LanAccessPane({ model }: { model: ReturnType<typeof useWebAccess> }) {
     <>
       <SettingsCard>
         <LanBridgeRows model={model} />
-        {model.info && (
+        {model.hostIpSelectable && (
           <SettingsRow
             label={t("settings.webAccessHostIp")}
             description={t("settings.webAccessHostIpDesc")}

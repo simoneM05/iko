@@ -556,7 +556,7 @@ pub fn run() {
             web::web_access_start,
             web::web_access_stop,
             web::web_access_status,
-            web::web_access_available_ips,
+            web::web_access_bind_options,
             web::web_access_rotate_token,
             // MCP server: desktop only, never in web/dispatch.rs.
             mcp_server::mcp_server_status,

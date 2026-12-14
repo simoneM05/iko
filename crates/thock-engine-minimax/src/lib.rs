@@ -1,5 +1,5 @@
-//! Motore MiniMax: `minimax` costruisce il comando `exec` (stream-json, per i
-//! workspace remoti) e mappa le righe; `minimax_acp` è il driver ACP locale
+//! Motore MiniMax: `minimax` costruisce il comando `mcode acp`; `minimax_acp`
+//! è il driver ACP
 //! (turno, risposta alle richieste di permesso parcheggiate, sonda dei modelli
 //! per il catalogo dell'host). Livello: motore (thock-acp, thock-engine-api,
 //! thock-core).
@@ -17,7 +17,7 @@ pub(crate) use thock_core::process::command_for_binary;
 pub(crate) use thock_engine_api::engine::Engine;
 #[doc(hidden)]
 pub(crate) use thock_engine_api::events::{
-    assistant_message, push_session_id, safe_prompt_arg, tool_call_message, tool_result_patch, EngineEvent,
+    tool_call_message, tool_result_patch, EngineEvent,
 };
 #[doc(hidden)]
 pub(crate) use thock_engine_api::images;
