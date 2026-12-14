@@ -55,13 +55,26 @@ pub struct AppState {
     pub emitters: Arc<event_sink::BroadcastEmit>,
     pub terminals: terminal::TerminalRegistry,
     pub processes: Arc<engine::ProcessRegistry>,
-    pub web: web::WebAccessState,
     pub dsh_host: std::sync::Arc<dsh_host::DshHostState>,
     pub opencode_server: std::sync::Arc<engine::opencode_server::OpencodeServerState>,
     pub omp_daemon: std::sync::Arc<engine::omp_daemon::OmpDaemonState>,
     /// In-flight worktree creations (git_worktree_create) by creationId —
     /// the cancel command signals through this registry.
     pub worktree_creations: git_worktree::CreationRegistry,
+}
+
+impl AppState {
+    /// Lo stato dei comandi dei motori (thock-engine-host), sugli stessi Arc.
+    pub fn engine_host(&self) -> engine::EngineHostState {
+        engine::EngineHostState {
+            db: Arc::clone(&self.db),
+            sink: Arc::clone(&self.sink),
+            processes: Arc::clone(&self.processes),
+            dsh_host: Arc::clone(&self.dsh_host),
+            opencode_server: Arc::clone(&self.opencode_server),
+            omp_daemon: Arc::clone(&self.omp_daemon),
+        }
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -93,6 +106,12 @@ pub fn run() {
     turn_observer::install();
     mcp_host::install();
     agents_host::install();
+    engine::install_host(engine::Host {
+        note_interrupted: mcp_server::note_interrupted,
+    });
+    web::install_dispatch(|app, cmd, raw| {
+        Box::pin(async move { web::dispatch::dispatch(&app, &cmd, raw).await })
+    });
     engine::images::sweep_pasted_images();
     // Restore workspace .omp/mcp.json files left injected by a crash
     // (omp sends write them per run and restore on run exit).
@@ -141,7 +160,6 @@ pub fn run() {
                 emitters,
                 terminals: terminal::TerminalRegistry::default(),
                 processes: Arc::new(engine::ProcessRegistry::default()),
-                web: web::WebAccessState::default(),
                 dsh_host: std::sync::Arc::new(dsh_host::DshHostState::default()),
                 opencode_server: std::sync::Arc::new(
                     engine::opencode_server::OpencodeServerState::default(),
@@ -154,6 +172,9 @@ pub fn run() {
             // Clone what the initial scan needs before state moves into manage.
             let scan_db = Arc::clone(&state.db);
             let scan_sink = Arc::clone(&state.sink);
+            app.manage(state.engine_host());
+            // Accesso in LAN (thock-remote): stato a sé.
+            app.manage(web::WebAccessState::default());
             app.manage(state);
             // Cambio della home di Codex nelle impostazioni: rilancia la scansione.
             let scan_handle = app.handle().clone();

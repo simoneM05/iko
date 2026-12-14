@@ -23,7 +23,7 @@
 use thock_lib::db::Db;
 use thock_lib::engine::{self, ProcessRegistry};
 use thock_lib::event_sink::{BroadcastEmit, Emit, EventSink, ENGINE_EVENT_NAME};
-use thock_lib::AppState;
+use thock_lib::engine::EngineHostState;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 
@@ -122,22 +122,15 @@ process.stdin.on("end", () => {
     .unwrap();
 }
 
-fn build_state(home: &std::path::Path) -> (AppState, Arc<Capture>) {
+fn build_state(home: &std::path::Path) -> (EngineHostState, Arc<Capture>) {
     thock_lib::paths::ensure_dirs().unwrap();
     let capture = Arc::new(Capture(Mutex::new(Vec::new())));
     let emitter = Arc::clone(&capture) as Arc<dyn Emit>;
     let sink = EventSink::new(Arc::clone(&emitter));
-    let state = AppState {
+    let state = EngineHostState {
         db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
         sink,
-        terminal_sink: EventSink::with_name(
-            Arc::clone(&emitter),
-            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
-        ),
-        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: BroadcastEmit::new(emitter),
-        web: thock_lib::web::WebAccessState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),
@@ -145,13 +138,12 @@ fn build_state(home: &std::path::Path) -> (AppState, Arc<Capture>) {
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     (state, capture)
 }
 
 async fn send_codex_and_wait(
-    state: &AppState,
+    state: &EngineHostState,
     events: &Arc<Capture>,
     deadline_ms: u64,
 ) -> Vec<Value> {

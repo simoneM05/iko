@@ -61,6 +61,8 @@ thock-agents = { path = "crates/thock-agents" }
 thock-history = { path = "crates/thock-history" }
 thock-fork = { path = "crates/thock-fork" }
 thock-usage = { path = "crates/thock-usage" }
+thock-remote = { path = "crates/thock-remote" }
+thock-engine-host = { path = "crates/thock-engine-host" }
 thock-git = { path = "crates/thock-git" }
 portable-pty = "0.8"
 toml = "0.8"

@@ -35,6 +35,8 @@ thock-agents = { workspace = true }
 thock-history = { workspace = true }
 thock-fork = { workspace = true }
 thock-usage = { workspace = true }
+thock-remote = { workspace = true }
+thock-engine-host = { workspace = true }
 thock-git = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay

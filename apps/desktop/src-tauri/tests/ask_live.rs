@@ -15,7 +15,7 @@ use thock_lib::config::ConfigStore;
 use thock_lib::db::Db;
 use thock_lib::engine::{self, ProcessRegistry};
 use thock_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
-use thock_lib::AppState;
+use thock_lib::engine::EngineHostState;
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -54,17 +54,10 @@ fn build_app(
     let app = tauri::test::mock_builder()
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .unwrap();
-    let state = AppState {
+    let state = EngineHostState {
         db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
         sink: EventSink::new(Arc::new(app.handle().clone())),
-        terminal_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
-        ),
-        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        web: thock_lib::web::WebAccessState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),
@@ -72,7 +65,6 @@ fn build_app(
         omp_daemon: Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());
@@ -158,7 +150,7 @@ async fn send(
     prompt: &str,
 ) {
     engine::send_message(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         engine_id.to_string(),
         workspace.to_string_lossy().to_string(),
         session_id,
@@ -203,7 +195,7 @@ async fn wait_done(
 
 fn assert_drained(engine_id: &str, app: &tauri::App<tauri::test::MockRuntime>, stage: &str) {
     assert!(
-        app.state::<AppState>()
+        app.state::<EngineHostState>()
             .processes
             .0
             .lock()
@@ -285,7 +277,7 @@ async fn live_ask(engine_id: &str) {
     );
 
     engine::answer_question(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         run_id.clone(),
         question["data"]["requestId"]
             .as_str()
@@ -387,7 +379,7 @@ async fn live_interrupt(engine_id: &str) {
     )
     .await;
 
-    let killed = engine::interrupt_run(app.state::<AppState>(), run_id.clone())
+    let killed = engine::interrupt_run(app.state::<EngineHostState>(), run_id.clone())
         .await
         .unwrap_or_else(|error| panic!("{engine_id}: interrupt_run failed: {error}"));
     assert!(killed, "{engine_id}: the run was already gone before Stop");
@@ -414,7 +406,7 @@ async fn send_with_images(
     images: Vec<String>,
 ) {
     engine::send_message(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         engine_id.to_string(),
         workspace.to_string_lossy().to_string(),
         None,
@@ -496,7 +488,7 @@ async fn kimi_explicit_k3_256k_medium_official_channel() {
     std::fs::create_dir_all(&workspace).unwrap();
     let (app, events) = build_app(&home);
     engine::send_message(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         "kimi".into(),
         workspace.to_string_lossy().into(),
         None,
@@ -539,7 +531,7 @@ async fn kimi_explicit_k3_256k_medium_official_channel() {
         })
         .collect();
     engine::answer_question(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         "run-kimi-explicit-model".into(),
         question["data"]["requestId"].as_str().unwrap().into(),
         Some(json!(answers)),
@@ -574,7 +566,7 @@ async fn kimi_stale_granted_roots_do_not_block_new_session() {
         .map(|path| path.to_string_lossy().into_owned())
         .collect();
     for root in &roots {
-        app.state::<AppState>().db.add_granted_root(root).unwrap();
+        app.state::<EngineHostState>().db.add_granted_root(root).unwrap();
     }
     send(
         &app,
@@ -587,7 +579,7 @@ async fn kimi_stale_granted_roots_do_not_block_new_session() {
     .await;
     let seen = wait_done("kimi", &events, 1, "new session with stale grants").await;
     assert!(!text_of(&seen).trim().is_empty());
-    let persisted = app.state::<AppState>().db.granted_roots().unwrap();
+    let persisted = app.state::<EngineHostState>().db.granted_roots().unwrap();
     assert_eq!(persisted.len(), roots.len());
     assert!(roots.iter().all(|root| persisted.contains(root)));
     assert_drained("kimi", &app, "stale grants");
@@ -601,7 +593,7 @@ async fn kimi_invalid_model_exposes_the_setup_error() {
     std::fs::create_dir_all(&workspace).unwrap();
     let (app, events) = build_app(&home);
     engine::send_message(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         "kimi".into(),
         workspace.to_string_lossy().into(),
         None,
@@ -665,7 +657,7 @@ async fn kimi_stop_settles_a_pending_question() {
     assert_no_error(engine_id, "before Stop on a pending question", &seen);
     assert_eq!(count_kind(&seen, "done"), 0);
 
-    let killed = engine::interrupt_run(app.state::<AppState>(), run_id.to_string())
+    let killed = engine::interrupt_run(app.state::<EngineHostState>(), run_id.to_string())
         .await
         .unwrap_or_else(|error| panic!("{engine_id}: interrupt_run failed: {error}"));
     assert!(killed, "{engine_id}: pending question run was already gone");
@@ -705,7 +697,7 @@ async fn kimi_dismisses_a_pending_question() {
     let question = first_kind(&seen, "question").expect("question event");
 
     engine::answer_question(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         run_id.to_string(),
         question["data"]["requestId"]
             .as_str()

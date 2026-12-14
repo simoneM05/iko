@@ -5374,6 +5374,7 @@ dependencies = [
  "thock-engine-codex",
  "thock-engine-dsh",
  "thock-engine-grok",
+ "thock-engine-host",
  "thock-engine-kimi",
  "thock-engine-minimax",
  "thock-engine-opencode",
@@ -5384,6 +5385,7 @@ dependencies = [
  "thock-git",
  "thock-history",
  "thock-mcp",
+ "thock-remote",
  "thock-settings",
  "thock-terminal",
  "thock-usage",
@@ -5548,6 +5550,39 @@ dependencies = [
  "thock-acp",
  "thock-core",
  "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "toml 0.8.2",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-host"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "parking_lot",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "thock-acp",
+ "thock-core",
+ "thock-db",
+ "thock-engine-agy",
+ "thock-engine-api",
+ "thock-engine-claude",
+ "thock-engine-codex",
+ "thock-engine-dsh",
+ "thock-engine-grok",
+ "thock-engine-kimi",
+ "thock-engine-minimax",
+ "thock-engine-opencode",
+ "thock-engine-pi",
+ "thock-engine-qoder",
+ "thock-files",
+ "thock-history",
+ "thock-mcp",
  "thock-settings",
  "tokio",
  "toml 0.8.2",
@@ -5732,6 +5767,27 @@ dependencies = [
  "toml_edit 0.22.27",
  "uuid",
  "which",
+]
+
+[[package]]
+name = "thock-remote"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "dirs 6.0.0",
+ "dunce",
+ "futures-util",
+ "libc",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "tauri",
+ "thock-core",
+ "thock-settings",
+ "tokio",
+ "uuid",
+ "windows 0.61.3",
 ]
 
 [[package]]

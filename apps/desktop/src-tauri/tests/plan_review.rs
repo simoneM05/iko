@@ -14,7 +14,7 @@ use thock_lib::db::Db;
 use thock_lib::engine::plan_review::PlanDecision;
 use thock_lib::engine::{self, ProcessRegistry};
 use thock_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
-use thock_lib::AppState;
+use thock_lib::engine::EngineHostState;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tauri::{Listener, Manager};
@@ -35,17 +35,10 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
     let app = tauri::test::mock_builder()
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .unwrap();
-    let state = AppState {
+    let state = EngineHostState {
         db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
         sink: EventSink::new(Arc::new(app.handle().clone())),
-        terminal_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
-        ),
-        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        web: thock_lib::web::WebAccessState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),
@@ -53,7 +46,6 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());
@@ -120,7 +112,7 @@ async fn plan_requests_fail_closed_for_unproven_engines() {
     // 之前受控拒绝,错误说明真实原因,绝不降级 auto/bypass。
     for engine_id in ["pi", "grok", "qoder", "qoder-cn"] {
         let result = engine::send_message(
-            app.state::<AppState>(),
+            app.state::<EngineHostState>(),
             engine_id.to_string(),
             workspace.to_string_lossy().to_string(),
             None,
@@ -173,10 +165,10 @@ async fn unknown_or_stale_plan_ids_are_errors_not_silent_success() {
     let _env_guard = ENV_LOCK.lock().unwrap();
     let home = temp_home("stale");
     let app = build_app(&home);
-    let db = Arc::clone(&app.state::<AppState>().db);
+    let db = Arc::clone(&app.state::<EngineHostState>().db);
 
     let missing = engine::respond_plan_review(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         "no-such-plan".to_string(),
         1,
         PlanDecision::Approve,
@@ -187,7 +179,7 @@ async fn unknown_or_stale_plan_ids_are_errors_not_silent_success() {
 
     seed_review(&db, "plan-e", "codex", "sess-e", None);
     let stale = engine::respond_plan_review(
-        app.state::<AppState>(),
+        app.state::<EngineHostState>(),
         "plan-e".to_string(),
         99,
         PlanDecision::Approve,
@@ -205,7 +197,7 @@ async fn a_missing_parked_request_reverts_without_reporting_success() {
     let _env_guard = ENV_LOCK.lock().unwrap();
     let home = temp_home("revert");
     let app = build_app(&home);
-    let state = app.state::<AppState>();
+    let state = app.state::<EngineHostState>();
     let db = Arc::clone(&state.db);
 
     // 记录存在但会话已不在运行(进程崩溃/重启):批准绝不显示成功,
@@ -239,7 +231,7 @@ async fn defer_applies_without_any_native_write() {
     let _env_guard = ENV_LOCK.lock().unwrap();
     let home = temp_home("defer");
     let app = build_app(&home);
-    let state = app.state::<AppState>();
+    let state = app.state::<EngineHostState>();
     let db = Arc::clone(&state.db);
 
     // 没有任何注册表条目:defer 是纯本地状态变化,原生等待点保持停着。
@@ -267,7 +259,7 @@ async fn list_plan_reviews_round_trips_camel_case_records() {
     let _env_guard = ENV_LOCK.lock().unwrap();
     let home = temp_home("list");
     let app = build_app(&home);
-    let state = app.state::<AppState>();
+    let state = app.state::<EngineHostState>();
     let db = Arc::clone(&state.db);
     seed_review(&db, "plan-f", "grok", "sess-f", None);
 

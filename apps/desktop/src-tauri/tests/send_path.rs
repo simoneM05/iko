@@ -6,7 +6,7 @@ use thock_lib::config::ConfigStore;
 use thock_lib::db::Db;
 use thock_lib::engine::{self, ProcessRegistry};
 use thock_lib::event_sink::{EventSink, ENGINE_EVENT_NAME};
-use thock_lib::AppState;
+use thock_lib::engine::EngineHostState;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
 use tauri::{Listener, Manager};
@@ -45,17 +45,10 @@ fn build_app(
     let app = tauri::test::mock_builder()
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .unwrap();
-    let state = AppState {
+    let state = EngineHostState {
         db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
         sink: EventSink::new(Arc::new(app.handle().clone())),
-        terminal_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
-        ),
-        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        web: thock_lib::web::WebAccessState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),
@@ -63,7 +56,6 @@ fn build_app(
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());
@@ -93,7 +85,7 @@ async fn send_message_streams_events_end_to_end() {
     std::fs::create_dir_all(&workspace).unwrap();
 
     let (app, events) = build_app(&home);
-    let state = app.state::<AppState>();
+    let state = app.state::<EngineHostState>();
 
     let result = engine::send_message(
         state,
@@ -171,7 +163,7 @@ async fn send_message_streams_events_end_to_end() {
 
     // Process registry drained after exit.
     assert!(app
-        .state::<AppState>()
+        .state::<EngineHostState>()
         .processes
         .0
         .lock()
@@ -237,7 +229,7 @@ done
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
             }).await.expect("turn did not complete");
-            assert!(app.state::<AppState>().processes.0.lock().unwrap().is_empty());
+            assert!(app.state::<EngineHostState>().processes.0.lock().unwrap().is_empty());
         }
     };
     let launch_count = || std::fs::read_to_string(&launches).unwrap().lines().count();
@@ -366,7 +358,7 @@ sleep 60
     std::fs::create_dir_all(&workspace).unwrap();
 
     let (app, events) = build_app(&home);
-    let state = app.state::<AppState>();
+    let state = app.state::<EngineHostState>();
     engine::send_message(
         state,
         "claude".to_string(),
@@ -404,7 +396,7 @@ sleep 60
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
 
-    let killed = engine::interrupt_run(app.state::<AppState>(), "fake-hang-1".to_string())
+    let killed = engine::interrupt_run(app.state::<EngineHostState>(), "fake-hang-1".to_string())
         .await
         .unwrap();
     assert!(killed, "interrupt must find and kill the child");
@@ -413,7 +405,7 @@ sleep 60
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         if app
-            .state::<AppState>()
+            .state::<EngineHostState>()
             .processes
             .0
             .lock()
@@ -449,17 +441,10 @@ fn ipc_send_message_accepts_camel_case_args() {
         .invoke_handler(tauri::generate_handler![engine::send_message])
         .build(tauri::test::mock_context(tauri::test::noop_assets()))
         .unwrap();
-    app.manage(AppState {
+    app.manage(EngineHostState {
         db: Arc::new(Db::open_at(&home.join("app.db")).unwrap()),
         sink: EventSink::new(Arc::new(app.handle().clone())),
-        terminal_sink: EventSink::with_name(
-            Arc::new(app.handle().clone()),
-            thock_lib::terminal::TERMINAL_OUTPUT_EVENT,
-        ),
-        terminals: thock_lib::terminal::TerminalRegistry::default(),
         processes: Arc::new(ProcessRegistry::default()),
-        emitters: thock_lib::event_sink::BroadcastEmit::new(Arc::new(app.handle().clone())),
-        web: thock_lib::web::WebAccessState::default(),
         dsh_host: Arc::new(thock_lib::dsh_host::DshHostState::default()),
         opencode_server: std::sync::Arc::new(
             thock_lib::engine::opencode_server::OpencodeServerState::default(),
@@ -467,7 +452,6 @@ fn ipc_send_message_accepts_camel_case_args() {
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
-        worktree_creations: thock_lib::git_worktree::CreationRegistry::default(),
     });
     app.manage(ConfigStore::default());
     let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
@@ -634,7 +618,7 @@ done
             .iter()
             .any(|e| e["kind"] == "delta" && e["data"] == "ok"));
     }
-    app.state::<AppState>().omp_daemon.kill_spawned();
+    app.state::<EngineHostState>().omp_daemon.kill_spawned();
     assert!(!home.join(".omp/agent/config.yml").exists());
 }
 
@@ -1291,7 +1275,7 @@ async fn approval_failed_parked_deny_settles_and_ends_the_run() {
     drop(captured);
     eventually(|| {
         (!app
-            .state::<AppState>()
+            .state::<EngineHostState>()
             .processes
             .0
             .lock()

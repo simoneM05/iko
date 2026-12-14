@@ -551,7 +551,7 @@ fn keep_desktop_owned_settings(
 /// milliseconds-scale, and the per-invoke tokio task keeps the read loop
 /// unblocked. Commands that genuinely need a thread pool already
 /// spawn_blocking internally (git_status, read_file, search_text…).
-pub(super) async fn dispatch(
+pub(crate) async fn dispatch(
     app: &tauri::AppHandle,
     cmd: &str,
     raw: Value,

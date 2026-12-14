@@ -354,7 +354,7 @@ fn write_cached_local_catalog_with_meta(
 /// Expire an engine's cached catalog without dropping it as the last good
 /// result (credential edits change which models pi/omp list, but leave the
 /// models-file fingerprint alone).
-pub(crate) fn invalidate_local_catalog(engine: &str) {
+pub fn invalidate_local_catalog(engine: &str) {
     if let Ok(mut guard) = LOCAL_CATALOG_CACHE.lock() {
         if let Some(entry) = guard.get_mut(engine) {
             entry.ttl = std::time::Duration::ZERO;
@@ -468,7 +468,7 @@ where
 }
 #[tauri::command]
 pub async fn list_engine_models(
-    state: tauri::State<'_, crate::AppState>,
+    state: tauri::State<'_, crate::EngineHostState>,
     engine: String,
     workspace: Option<String>,
     force: Option<bool>,

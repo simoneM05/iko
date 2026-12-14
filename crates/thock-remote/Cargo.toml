@@ -1,0 +1,32 @@
+[package]
+name = "thock-remote"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: accesso remoto in LAN (server HTTP + WebSocket verso l'interfaccia). Livello 6: thock-engine-host, thock-git, thock-agents, thock-terminal"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-settings = { workspace = true }
+tauri = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+parking_lot = { workspace = true }
+dirs = { workspace = true }
+dunce = { workspace = true }
+futures-util = { workspace = true }
+axum = { version = "0.8", features = ["ws"] }
+sysinfo = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-settings = { workspace = true, features = ["test-env"] }

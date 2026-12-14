@@ -1076,8 +1076,15 @@ mod terminal_event_tests {
 
     #[tokio::test]
     async fn live_tool_result_images_leave_as_store_references() {
-        // The image store is the app's side of the turn (TurnObserver).
-        crate::turn_observer::install();
+        // The image store is the app's side of the turn (TurnObserver, see
+        // the app's turn_observer.rs): the same externalization here.
+        struct ImageObserver;
+        impl thock_engine_api::turn::TurnObserver for ImageObserver {
+            fn externalize_images(&self, value: &mut Value) {
+                crate::history::images::externalize_value(value);
+            }
+        }
+        thock_engine_api::turn::install_observer(Box::new(ImageObserver));
         let collector = Arc::new(Collector::default());
         let core = TurnCore {
             sink: event_sink::EventSink::new(collector.clone()),

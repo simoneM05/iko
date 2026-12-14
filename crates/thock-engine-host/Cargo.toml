@@ -1,0 +1,44 @@
+[package]
+name = "thock-engine-host"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: host dei motori (registro, rilevamento, invio e instradamento dei turni, interruzioni, revisione dei piani, cataloghi dei modelli, immagini). Livello 5: i crate motore, thock-mcp, thock-fork, thock-files"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-db = { workspace = true }
+thock-settings = { workspace = true }
+thock-engine-api = { workspace = true }
+thock-acp = { workspace = true }
+thock-history = { workspace = true }
+thock-files = { workspace = true }
+thock-mcp = { workspace = true }
+thock-engine-agy = { workspace = true }
+thock-engine-claude = { workspace = true }
+thock-engine-codex = { workspace = true }
+thock-engine-dsh = { workspace = true }
+thock-engine-grok = { workspace = true }
+thock-engine-kimi = { workspace = true }
+thock-engine-minimax = { workspace = true }
+thock-engine-opencode = { workspace = true }
+thock-engine-pi = { workspace = true }
+thock-engine-qoder = { workspace = true }
+tauri = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+base64 = { workspace = true }
+parking_lot = { workspace = true }
+rusqlite = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env", "tauri"] }
+thock-settings = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }
+thock-history = { workspace = true, features = ["test-support"] }
+tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true, features = ["test-util"] }
