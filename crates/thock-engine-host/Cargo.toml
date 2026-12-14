@@ -7,14 +7,14 @@ publish = false
 description = "Thock: host dei motori (registro, rilevamento, invio e instradamento dei turni, interruzioni, revisione dei piani, cataloghi dei modelli, immagini). Livello 5: i crate motore, thock-mcp, thock-fork, thock-files"
 
 [dependencies]
-thock-core = { workspace = true }
+thock-core = { workspace = true, features = ["tauri"] }
 thock-db = { workspace = true }
-thock-settings = { workspace = true }
+thock-settings = { workspace = true, features = ["tauri"] }
 thock-engine-api = { workspace = true }
 thock-acp = { workspace = true }
-thock-history = { workspace = true }
-thock-files = { workspace = true }
-thock-mcp = { workspace = true }
+thock-history = { workspace = true, features = ["tauri"] }
+thock-files = { workspace = true, features = ["tauri"] }
+thock-mcp = { workspace = true, features = ["tauri"] }
 thock-engine-agy = { workspace = true }
 thock-engine-claude = { workspace = true }
 thock-engine-codex = { workspace = true }

@@ -30,11 +30,12 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+#[cfg(feature = "tauri")]
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::http::{header, Method, Request, Response, StatusCode};
-use tauri::Runtime;
+use http::{header, Method, Request, Response, StatusCode};
+
 
 /// Scheme name; Windows maps custom protocols to `http://<name>.localhost`.
 pub const PROTOCOL: &str = "thock-preview";
@@ -133,18 +134,28 @@ fn open_root(file: &Path, roots: &mut Roots) -> Result<PreviewTarget, String> {
 /// Issue a preview root for `path`. Same boundary as `read_file`: workspace
 /// roots, granted directories and the pasted-images sandbox only. Desktop
 /// only — the web bridge has no route for it.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn preview_open(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<PreviewTarget, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        let file = crate::files::ensure_allowed(&path, &db)?;
-        open_root(&file, &mut ROOTS.lock())
-    })
-    .await
-    .map_err(|error| error.to_string())?
+    thock_core::process::runtime_handle()
+        .spawn_blocking(move || open_preview(&db, &path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Blocking core of `preview_open`.
+pub fn open_preview(db: &crate::db::Db, path: &str) -> Result<PreviewTarget, String> {
+    let file = crate::files::ensure_allowed(path, db)?;
+    open_root(&file, &mut ROOTS.lock())
+}
+
+/// Answer one `thock-preview://` request against the issued roots.
+pub fn serve(request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    handle(request, |token| ROOTS.lock().lookup(token))
 }
 
 fn hex_digit(byte: u8) -> Option<u8> {
@@ -289,7 +300,7 @@ fn parse_single_range(value: &str, len: u64) -> Option<(u64, u64)> {
 }
 
 /// Headers every preview response carries, error pages included.
-fn secured(builder: tauri::http::response::Builder) -> tauri::http::response::Builder {
+fn secured(builder: http::response::Builder) -> http::response::Builder {
     builder
         .header(header::CONTENT_SECURITY_POLICY, PREVIEW_CSP)
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
@@ -383,12 +394,13 @@ fn handle<F: Fn(&str) -> Option<PathBuf>>(
         .expect("static preview response")
 }
 
-pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+#[cfg(feature = "tauri")]
+pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.register_asynchronous_uri_scheme_protocol(PROTOCOL, |_context, request, responder| {
         // Off the webview thread: file reads are blocking, and drafts can pull
         // in media along with their stylesheets.
         tauri::async_runtime::spawn(async move {
-            let response = handle(&request, |token| ROOTS.lock().lookup(token));
+            let response = serve(&request);
             responder.respond(response);
         });
     })

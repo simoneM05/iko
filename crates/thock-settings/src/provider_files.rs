@@ -229,7 +229,7 @@ fn migrate_targets(
 }
 /// Native config files of `engine` (the official config editor's pane list). Empty for
 /// engines whose official state lives in auth stores (pi/omp/dsh).
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn provider_file_paths(engine: String) -> Vec<String> {
     targets(&engine)
         .iter()
@@ -270,7 +270,7 @@ fn file_format(path: &Path) -> &'static str {
 /// Files of the engine's official config, in pane order. Empty for engines without
 /// a native config file (pi/omp/dsh — their official state lives in auth
 /// stores edited by their own sections).
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn official_config_read(engine: String) -> Result<Vec<OfficialConfigFile>, String> {
     let config = crate::config::read_config()?;
     let section = config
@@ -298,9 +298,19 @@ pub fn official_config_read(engine: String) -> Result<Vec<OfficialConfigFile>, S
 /// Overwrite official config files. Native files stay the official configuration
 /// (channels inject env at spawn and never rewrite them), so editing is
 /// always allowed. Everything is validated before any write.
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn official_config_write(
     store: tauri::State<'_, crate::config::ConfigStore>,
+    engine: String,
+    files: Vec<OfficialConfigDraft>,
+) -> Result<(), String> {
+    write_official_config(&store, engine, files)
+}
+
+/// Core of `official_config_write`, without Tauri state.
+pub fn write_official_config(
+    store: &crate::config::ConfigStore,
     engine: String,
     files: Vec<OfficialConfigDraft>,
 ) -> Result<(), String> {
@@ -1358,7 +1368,6 @@ mod tests {
 
     #[test]
     fn codebuddy_native_settings_are_editable_at_the_configured_home() {
-        use tauri::Manager;
         let home = ScratchHome::new();
         let path = home.dir.join("codebuddy-home").join("settings.json");
         assert_eq!(
@@ -1373,13 +1382,9 @@ mod tests {
         assert!(!missing[0].exists);
         assert_eq!(missing[0].content, "");
 
-        let app = tauri::test::mock_builder()
-            .manage(crate::config::ConfigStore::default())
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
         let content = r#"{"model":"native-model","env":{"CUSTOM":"kept"}}"#;
-        official_config_write(
-            app.state(),
+        write_official_config(
+            &crate::config::ConfigStore::default(),
             "codebuddy".into(),
             vec![OfficialConfigDraft {
                 path: path.to_string_lossy().into_owned(),

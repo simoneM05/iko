@@ -134,12 +134,18 @@ fn require_confirmed(target: &ProbeTarget, confirmed: Option<&str>) -> Result<()
 }
 
 /// Confirmation info before a check (executes nothing).
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn mcp_probe_plan(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     request: McpProbeRequest,
 ) -> Result<McpProbePlan, McpError> {
-    let workspace = super::validate_workspace(request.workspace.as_deref(), &db)?;
+    probe_plan(&db, &request)
+}
+
+/// Core of `mcp_probe_plan`.
+pub fn probe_plan(db: &crate::db::Db, request: &McpProbeRequest) -> Result<McpProbePlan, McpError> {
+    let workspace = super::validate_workspace(request.workspace.as_deref(), db)?;
     let target = super::probe_target_for_probe(&request.entry_id, workspace.as_deref())?;
     Ok(plan_for(&target))
 }
@@ -204,12 +210,18 @@ impl Default for McpProbeResult {
 }
 
 /// Check one MCP server: explicit action, result not cached (the UI keeps its own display state).
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn mcp_probe(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     request: McpProbeRequest,
 ) -> Result<McpProbeResult, McpError> {
-    let workspace = super::validate_workspace(request.workspace.as_deref(), &db)?;
+    probe(&db, &request).await
+}
+
+/// Core of `mcp_probe`.
+pub async fn probe(db: &crate::db::Db, request: &McpProbeRequest) -> Result<McpProbeResult, McpError> {
+    let workspace = super::validate_workspace(request.workspace.as_deref(), db)?;
     let target = super::probe_target_for_probe(&request.entry_id, workspace.as_deref())?;
     require_confirmed(&target, request.plan_fingerprint.as_deref())?;
     Ok(run_probe(&target).await)

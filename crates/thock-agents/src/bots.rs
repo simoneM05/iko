@@ -722,7 +722,7 @@ pub fn memory_review_enabled(id: &str) -> bool {
         .is_some_and(|bot| bot.memory.enabled && bot.memory.review_enabled)
 }
 
-fn bot_delete_blocking(id: String) -> Result<bool, String> {
+pub fn bot_delete_blocking(id: String) -> Result<bool, String> {
     let root = bots_dir();
     let dir = bot_dir(&root, &id);
     if !dir.is_dir() {
@@ -942,33 +942,34 @@ pub fn migrate_agents_once(db: &crate::db::Db) -> Result<usize, String> {
 
 // -------------------------------------------------------------- commands ---
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn bot_list() -> Result<Vec<Bot>, String> {
-    tauri::async_runtime::spawn_blocking(bot_list_blocking)
+    thock_core::process::runtime_handle().spawn_blocking(bot_list_blocking)
         .await
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn bot_create(input: BotCreate) -> Result<Bot, String> {
-    tauri::async_runtime::spawn_blocking(move || bot_create_blocking(input))
+    thock_core::process::runtime_handle().spawn_blocking(move || bot_create_blocking(input))
         .await
         .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn bot_update(id: String, patch: BotPatch) -> Result<Option<Bot>, String> {
-    tauri::async_runtime::spawn_blocking(move || bot_update_blocking(id, patch))
+    thock_core::process::runtime_handle().spawn_blocking(move || bot_update_blocking(id, patch))
         .await
         .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn bot_delete(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     id: String,
 ) -> Result<bool, String> {
-    let deleted = tauri::async_runtime::spawn_blocking({
+    let deleted = thock_core::process::runtime_handle().spawn_blocking({
         let id = id.clone();
         move || bot_delete_blocking(id)
     })
@@ -985,9 +986,9 @@ pub async fn bot_delete(
     Ok(deleted)
 }
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn bot_duplicate(id: String) -> Result<Option<Bot>, String> {
-    tauri::async_runtime::spawn_blocking(move || bot_duplicate_blocking(id))
+    thock_core::process::runtime_handle().spawn_blocking(move || bot_duplicate_blocking(id))
         .await
         .map_err(|e| e.to_string())?
 }

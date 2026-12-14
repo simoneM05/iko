@@ -796,7 +796,7 @@ pub async fn read_session_file(state: &crate::HistoryState, engine: String,
         let _ = state.omp_daemon.release_session_for_edit(&session_id).await;
     }
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || read_local(&db, &engine, &session_id))
+    thock_core::process::runtime_handle().spawn_blocking(move || read_local(&db, &engine, &session_id))
         .await.map_err(|e| e.to_string())?
 }
 
@@ -818,7 +818,7 @@ pub async fn open_session_file_in_default_editor(state: &crate::HistoryState,
     }
     let db = Arc::clone(&state.db);
     let processes = Arc::clone(&state.processes);
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let _edit = processes.begin_session_edit(&session_id)?;
         // Resolve the current registered source again. Never launch a stale UI
         // path or read the oversized transcript into memory just to open it.
@@ -845,7 +845,7 @@ pub async fn write_session_file(state: &crate::HistoryState, engine: String,
     let processes = Arc::clone(&state.processes);
     let engine_for_write = engine.clone();
     let session_for_write = session_id.clone();
-    let document = tauri::async_runtime::spawn_blocking(move || {
+    let document = thock_core::process::runtime_handle().spawn_blocking(move || {
         let _edit = processes.begin_session_edit(&session_for_write)?;
         // The per-session lease excludes starts without holding the global
         // process registry mutex during file I/O or database transactions.

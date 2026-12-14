@@ -29,7 +29,10 @@ pub(crate) use thock_db as db;
 #[doc(hidden)]
 pub(crate) use thock_mcp as mcp;
 #[doc(hidden)]
-pub(crate) use thock_settings::{config, provider_files, settings};
+pub(crate) use thock_settings::{config, provider_files};
+#[doc(hidden)]
+#[allow(unused_imports)]
+pub(crate) use thock_settings::settings;
 
 #[doc(hidden)]
 pub(crate) mod engine {
@@ -72,6 +75,7 @@ pub struct Host {
     pub resolve_claude_channel_model:
         fn(Option<&str>, &serde_json::Value, &HashMap<String, String>) -> Option<String>,
     /// `settings://changed` alla webview e a ogni browser collegato (il BroadcastEmit gestito dall'app).
+    #[cfg(feature = "tauri")]
     pub announce_settings_changed: fn(&tauri::AppHandle),
 }
 
@@ -118,11 +122,13 @@ fn install_test_host() {
     ) -> Option<String> {
         thock_engine_claude::claude_channel::resolve_model(selected, Some(provider), env)
     }
+    #[cfg(feature = "tauri")]
     fn announce_settings_changed(_: &tauri::AppHandle) {}
     install_host(Host {
         ensure_allowed,
         move_to_trash,
         resolve_claude_channel_model,
+        #[cfg(feature = "tauri")]
         announce_settings_changed,
     });
 }

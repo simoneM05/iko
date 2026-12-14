@@ -15,12 +15,17 @@
 //! schema version, provider identity, license, counts, id prefixes, prompt
 //! paths, and per-prompt SHA256 are all verified before anything is served.
 
+// The catalog lives in the app resources (AppHandle): without the `tauri`
+// feature only the loader and its tests remain.
+#![cfg_attr(not(feature = "tauri"), allow(dead_code))]
+
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+#[cfg(feature = "tauri")]
 use tauri::Manager;
 
 const PROVIDER_ID: &str = "agency-agents";
@@ -194,6 +199,7 @@ fn validate_safe_relative_path(value: &str, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(feature = "tauri")]
 fn app_resource_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.path().resource_dir().ok()
 }
@@ -428,6 +434,7 @@ fn apply_division_enabled(
 /// `web::web_access_settings`. A committed-with-warning outcome (an
 /// unrelated field was rejected) is logged, not surfaced: the toggle itself
 /// is already on disk.
+#[cfg(feature = "tauri")]
 fn persist_enabled_ids(
     app: &tauri::AppHandle,
     mutate: impl FnOnce(&[String]) -> Vec<String>,
@@ -447,12 +454,13 @@ fn persist_enabled_ids(
     Ok(())
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn list_built_in_agents(
     locale: String,
     app: tauri::AppHandle,
 ) -> Result<BuiltInAgentCatalogView, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let catalog = load_catalog(app_resource_dir(&app).as_deref())?;
         let settings = crate::settings::read_settings()?;
         let enabled = normalized_enabled_builtin_agent_ids(&settings.enabled_builtin_agent_ids);
@@ -462,13 +470,14 @@ pub async fn list_built_in_agents(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn set_built_in_agent_enabled(
     agent_id: String,
     enabled: bool,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let agent_id = agent_id.trim().to_string();
         let catalog = load_catalog(app_resource_dir(&app).as_deref())?;
         if !catalog.agents.iter().any(|agent| agent.id == agent_id) {
@@ -480,13 +489,14 @@ pub async fn set_built_in_agent_enabled(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn set_built_in_agent_division_enabled(
     division_id: String,
     enabled: bool,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let division_id = division_id.trim().to_string();
         let catalog = load_catalog(app_resource_dir(&app).as_deref())?;
         if !catalog
@@ -511,12 +521,13 @@ pub async fn set_built_in_agent_division_enabled(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn get_built_in_agent_prompt(
     agent_id: String,
     app: tauri::AppHandle,
 ) -> Result<BuiltInAgentPrompt, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let catalog = load_catalog(app_resource_dir(&app).as_deref())?;
         let (agent, prompt) = resolve_prompt(&catalog, agent_id.trim())?;
         Ok(BuiltInAgentPrompt {
@@ -531,12 +542,13 @@ pub async fn get_built_in_agent_prompt(
 
 /// Send-time resolution for the composer `#` picker: only an *enabled*
 /// built-in agent resolves, and name/icon follow the app's display language.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn resolve_enabled_built_in_agent(
     agent_id: String,
     app: tauri::AppHandle,
 ) -> Result<ResolvedBuiltInAgent, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let agent_id = agent_id.trim().to_string();
         let settings = crate::settings::read_settings()?;
         let enabled = normalized_enabled_builtin_agent_ids(&settings.enabled_builtin_agent_ids);

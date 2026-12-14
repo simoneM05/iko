@@ -4,6 +4,10 @@
 //! for `.html`: on developer machines that type is often claimed by an editor
 //! (VS Code, Xcode), and "open in browser" opening an editor would be a lie.
 
+// The command needs tauri-plugin-opener on Linux and Windows: without the
+// `tauri` feature only its helpers (and their tests) remain.
+#![cfg_attr(not(feature = "tauri"), allow(dead_code))]
+
 use std::path::{Path, PathBuf};
 
 use super::expand_user_path;
@@ -57,6 +61,7 @@ fn default_browser_app() -> Option<PathBuf> {
 /// back to the file's default handler when no browser is registered. Windows
 /// and Linux use the default handler for `.html`, which there is the browser
 /// unless the user rebound it.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn open_in_browser(path: String) -> Result<(), String> {
     let file = resolve_html_file(&path)?;

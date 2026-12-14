@@ -654,14 +654,16 @@ fn write_staged(tmp: &std::path::Path, target: &std::path::Path, content: &str) 
         .map_err(|e| format!("write {}: {e}", tmp.display()))
 }
 
+#[cfg(feature = "tauri")]
 use tauri::Emitter;
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn get_app_settings() -> Result<AppSettings, String> {
     read_settings()
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn update_app_settings<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     settings: AppSettings,
@@ -669,7 +671,8 @@ pub fn update_app_settings<R: tauri::Runtime>(
     update_app_settings_merged(app, settings, None)
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn set_workspace_default_engine<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     workspace_id: String,
@@ -697,6 +700,7 @@ pub fn set_workspace_default_engine<R: tauri::Runtime>(
 /// (the web-access toggles) be overwritten by the
 /// stale copy. `remote_merge` (web bridge) keeps desktop-owned fields and
 /// fails closed when the stored copy cannot be read.
+#[cfg(feature = "tauri")]
 pub fn update_app_settings_merged<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     mut settings: AppSettings,
@@ -863,6 +867,7 @@ pub fn settings_write_lock() -> parking_lot::MutexGuard<'static, ()> {
 
 /// Through the sink: the webview *and* every browser attached over the bridge
 /// must see the change (a rotated access token, say).
+#[cfg(feature = "tauri")]
 pub fn announce_settings(app: &tauri::AppHandle) {
     use crate::event_sink::Emit;
     use tauri::Manager;
@@ -1268,6 +1273,7 @@ mod tests {
         assert!(validate_home_override("relative/codex").is_err());
     }
 
+    #[cfg(feature = "tauri")]
     #[test]
     fn system_theme_never_pins_the_native_window() {
         // "system" must reach tao as None so the window keeps following the OS;
@@ -1288,6 +1294,7 @@ mod tests {
 /// WebView2's `prefers-color-scheme` media query.
 ///
 /// Unrecognized values follow the OS instead of pinning anything.
+#[cfg(feature = "tauri")]
 pub fn preferred_window_theme(theme: &str) -> Option<tauri::Theme> {
     match theme {
         "dark" => Some(tauri::Theme::Dark),
@@ -1296,6 +1303,7 @@ pub fn preferred_window_theme(theme: &str) -> Option<tauri::Theme> {
     }
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub fn set_window_theme(app: tauri::AppHandle, theme: String) -> Result<(), String> {
     // Only Windows consumes these; reference unconditionally so macOS/Linux
@@ -1312,6 +1320,7 @@ pub fn set_window_theme(app: tauri::AppHandle, theme: String) -> Result<(), Stri
 }
 
 /// Restart the app immediately. Used for options like "Title bar style" that build the window from settings at startup and only take effect after a restart.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub fn restart_app(app: tauri::AppHandle) {
     app.restart();

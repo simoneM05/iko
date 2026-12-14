@@ -261,7 +261,7 @@ async fn start_idea(mut cmd: tokio::process::Command) -> Result<(), String> {
 }
 
 /// Open a folder (or file) in an external application by name.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn open_workspace_in(
     path: String,
     app: Option<String>,
@@ -308,7 +308,7 @@ pub async fn open_workspace_in(
 /// header menu's "add program" flow and spawns it directly — no whitelist.
 /// That is still not arbitrary command execution: the path must exist on
 /// disk, and nothing shell-like is ever parsed (no `sh -c`, no splitting).
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn open_custom_program(
     executable_path: String,
     path: String,
@@ -375,7 +375,7 @@ pub async fn open_custom_program(
 /// Windows: the shell's associated icon for the executable.
 /// macOS: the icon inside the `.app` bundle when the path points at one.
 /// Linux: not implemented — returns None, and the UI falls back to a letter.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn get_program_icon(executable_path: String) -> Result<Option<String>, String> {
     let trimmed = executable_path.trim().to_string();
     if trimmed.is_empty() {
@@ -552,6 +552,7 @@ fn explorer_select_arg(path: &str) -> String {
 /// Windows uses `explorer /select,…` rather than the opener plugin: the
 /// plugin's SHOpenFolderAndSelectItems can fail with non-FILE_NOT_FOUND
 /// HRESULTs that it silently swallows, which presents as "click does nothing".
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn reveal_in_file_manager(path: String) -> Result<(), String> {
     let expanded = expand_user_path(&path)?;

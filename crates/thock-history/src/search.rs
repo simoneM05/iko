@@ -380,7 +380,7 @@ pub fn spawn_index(db: Arc<crate::db::Db>) {
         INDEX_RERUN.store(true, Ordering::SeqCst);
         return;
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         struct ResetOnDrop;
         impl Drop for ResetOnDrop {
             fn drop(&mut self) {
@@ -770,7 +770,7 @@ pub async fn search_messages(
     offset: Option<u32>,
 ) -> Result<MessageSearchPage, String> {
     let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || search(&db, &query, limit, offset))
+    thock_core::process::runtime_handle().spawn_blocking(move || search(&db, &query, limit, offset))
         .await
         .map_err(|e| e.to_string())?
 }

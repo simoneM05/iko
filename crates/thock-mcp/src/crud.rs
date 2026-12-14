@@ -394,5 +394,5 @@ pub(super) fn delete(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "test-ipc"))]
 mod regression;

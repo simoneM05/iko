@@ -7,6 +7,9 @@ publish = false
 description = "Thock: cronologia delle sessioni dei CLI (scoperta, scansione, lettura, ricerca, modifica dei transcript). Livello 3: thock-settings, thock-engine-api"
 
 [features]
+# Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
+# Senza, il crate (e i suoi test) non compila Tauri/WebKit.
+tauri = ["dep:tauri", "thock-core/tauri", "thock-settings/tauri"]
 # Aiuti dei test (HOME_LOCK, HomeGuard, …) per i test degli altri crate.
 test-support = ["thock-core/test-env", "thock-settings/test-env", "thock-engine-api/test-env"]
 
@@ -15,7 +18,7 @@ thock-core = { workspace = true }
 thock-db = { workspace = true }
 thock-settings = { workspace = true }
 thock-engine-api = { workspace = true }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

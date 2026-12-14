@@ -2,6 +2,7 @@ use base64::Engine as _;
 use encoding_rs::GBK;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "tauri")]
 use std::sync::Arc;
 
 const MAX_READ_BYTES: usize = 1024 * 1024;
@@ -121,7 +122,7 @@ fn detect_line_ending(text: &str) -> &'static str {
     }
 }
 
-fn encode_text(
+pub fn encode_text(
     text: &str,
     encoding: &str,
     bom: bool,
@@ -263,7 +264,7 @@ fn grant_dir_for(path: &str) -> Result<PathBuf, String> {
 /// Resolve the directory a `grant_root` call would cover — the confirm
 /// dialog shows this so the user sees the real scope before approving.
 /// Pure: no mutation.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn grant_scope(path: String) -> Result<String, String> {
     Ok(grant_dir_for(&path)?.to_string_lossy().to_string())
 }
@@ -272,18 +273,19 @@ pub fn grant_scope(path: String) -> Result<String, String> {
 /// command. Desktop-only by design: the web-access bridge must not widen
 /// the filesystem boundary from a remote client, so web.rs has no route
 /// for this command.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn grant_root(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<(), String> {
     let db = Arc::clone(&db);
-    tauri::async_runtime::spawn_blocking(move || grant_root_in(&db, &path))
+    thock_core::process::runtime_handle().spawn_blocking(move || grant_root_in(&db, &path))
         .await
         .map_err(|e| e.to_string())?
 }
 
-fn grant_root_in(db: &crate::db::Db, path: &str) -> Result<(), String> {
+pub fn grant_root_in(db: &crate::db::Db, path: &str) -> Result<(), String> {
     let dir = grant_dir_for(path)?;
     // A grant for a file the agent has yet to write can name a directory
     // that does not exist. Engines skip missing extra roots and the agent
@@ -293,18 +295,20 @@ fn grant_root_in(db: &crate::db::Db, path: &str) -> Result<(), String> {
     db.add_granted_root(&dir.to_string_lossy())
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn list_granted_roots(db: tauri::State<'_, Arc<crate::db::Db>>) -> Result<Vec<String>, String> {
     db.granted_roots()
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn revoke_granted_root(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<(), String> {
     let db = Arc::clone(&db);
-    tauri::async_runtime::spawn_blocking(move || db.remove_granted_root(path.trim()))
+    thock_core::process::runtime_handle().spawn_blocking(move || db.remove_granted_root(path.trim()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -315,7 +319,7 @@ pub async fn revoke_granted_root(
 /// `git_ignore_root` opts into the per-entry `ignored` flag: the file tree
 /// passes its root, which bounds how far ignore state is inherited (see
 /// `git_ignore.rs`). Other callers only need names and skip the Git work.
-fn list_dir_blocking(
+pub fn list_dir_blocking(
     db: &crate::db::Db,
     path: &str,
     git_ignore_root: Option<&str>,
@@ -357,6 +361,7 @@ fn list_dir_blocking(
     Ok(out)
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn list_dir(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -364,7 +369,7 @@ pub async fn list_dir(
     git_ignore_root: Option<String>,
 ) -> Result<Vec<DirEntry>, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         list_dir_blocking(&db, &path, git_ignore_root.as_deref())
     })
     .await
@@ -402,7 +407,7 @@ pub fn image_mime(path: &Path) -> &'static str {
 
 /// Sync body of `read_file`; the command wrapper runs it off the main
 /// thread via spawn_blocking (a 1MB read must not stall IPC).
-fn read_file_blocking(
+pub fn read_file_blocking(
     db: &crate::db::Db,
     path: &str,
     encoding_override: Option<&str>,
@@ -477,6 +482,7 @@ fn read_file_blocking(
     })
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn read_file(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -484,13 +490,14 @@ pub async fn read_file(
     encoding: Option<String>,
 ) -> Result<FileContent, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         read_file_blocking(&db, &path, encoding.as_deref())
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn write_file(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -501,7 +508,7 @@ pub async fn write_file(
     line_ending: Option<String>,
 ) -> Result<(), String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let file = ensure_allowed(&path, &db)?;
         let bytes = encode_text(
             &content,
@@ -515,13 +522,14 @@ pub async fn write_file(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn create_dir(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<(), String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let dir = ensure_allowed(&path, &db)?;
         std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))
     })
@@ -530,13 +538,14 @@ pub async fn create_dir(
 }
 /// "New file" from the tree context menu: `create_new` fails instead of
 /// clobbering when the name is taken (write_file overwrites by design).
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn create_file(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<(), String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let file = ensure_allowed(&path, &db)?;
         std::fs::OpenOptions::new()
             .write(true)
@@ -549,6 +558,7 @@ pub async fn create_file(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn rename_item(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -556,7 +566,7 @@ pub async fn rename_item(
     to: String,
 ) -> Result<(), String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let src = ensure_allowed(&from, &db)?;
         let dst = ensure_allowed(&to, &db)?;
         std::fs::rename(&src, &dst)
@@ -583,13 +593,14 @@ pub fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     context.delete(path)
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn trash_item(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<(), String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let target = ensure_allowed(&path, &db)?;
         move_to_trash(&target).map_err(|e| format!("trash {}: {e}", target.display()))
     })
@@ -937,7 +948,7 @@ fn remove_partial_copy(path: &Path, is_dir: bool, error: String) -> String {
     }
 }
 
-fn copy_item_into_dir(
+pub fn copy_item_into_dir(
     source: &Path,
     is_dir: bool,
     target_dir: &Path,
@@ -960,13 +971,14 @@ fn copy_item_into_dir(
     )
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn duplicate_item(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<FileOpResult, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let source = ensure_allowed(&path, &db)?;
         let meta = std::fs::symlink_metadata(&source)
             .map_err(|e| format!("stat {}: {e}", source.display()))?;
@@ -986,6 +998,7 @@ pub async fn duplicate_item(
     .map_err(|e| e.to_string())?
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn paste_item(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -993,7 +1006,7 @@ pub async fn paste_item(
     target_dir: String,
 ) -> Result<FileOpResult, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         let source = ensure_allowed(&source, &db)?;
         let dir = ensure_allowed(&target_dir, &db)?;
         if !dir.is_dir() {
@@ -1030,7 +1043,7 @@ pub struct PasteClipboardResult {
 /// be an arbitrary-filesystem read once the copy lands inside a workspace
 /// (where `read_file` is allowed). The destination is still confined to the
 /// registered roots.
-fn copy_clipboard_items_into(sources: &[String], target_dir: &Path) -> PasteClipboardResult {
+pub fn copy_clipboard_items_into(sources: &[String], target_dir: &Path) -> PasteClipboardResult {
     let mut created = Vec::new();
     let mut failed = Vec::new();
     for raw in sources {
@@ -1078,6 +1091,7 @@ fn copy_clipboard_items_into(sources: &[String], target_dir: &Path) -> PasteClip
 /// Only the clipboard read runs on the main thread. The copy, which can be a
 /// whole folder from another volume, runs on a blocking worker like
 /// `paste_item`, so the window keeps responding while it lasts.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn paste_clipboard_items(
     app: tauri::AppHandle,
@@ -1085,7 +1099,7 @@ pub async fn paste_clipboard_items(
     target_dir: String,
 ) -> Result<PasteClipboardResult, String> {
     let db = Arc::clone(db.inner());
-    let dir = tauri::async_runtime::spawn_blocking(move || {
+    let dir = thock_core::process::runtime_handle().spawn_blocking(move || {
         let dir = ensure_allowed(&target_dir, &db)?;
         if !dir.is_dir() {
             return Err(format!("{} is not a directory", dir.display()));
@@ -1095,7 +1109,7 @@ pub async fn paste_clipboard_items(
     .await
     .map_err(|e| e.to_string())??;
     let snapshot = crate::clipboard::os_file_snapshot_on_main_thread(&app).await?;
-    tauri::async_runtime::spawn_blocking(move || copy_clipboard_items_into(&snapshot.paths, &dir))
+    thock_core::process::runtime_handle().spawn_blocking(move || copy_clipboard_items_into(&snapshot.paths, &dir))
         .await
         .map_err(|e| e.to_string())
 }
@@ -1115,7 +1129,7 @@ fn contains_case_insensitive(line: &str, needle_lower: &str) -> bool {
 
 /// Sync body of `search_text` (recursive grep is far too heavy for the main
 /// thread on large trees).
-fn search_text_blocking(
+pub fn search_text_blocking(
     db: &crate::db::Db,
     path: &str,
     query: &str,
@@ -1178,6 +1192,7 @@ fn search_text_blocking(
     Ok(hits)
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn search_text(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -1185,7 +1200,7 @@ pub async fn search_text(
     query: String,
 ) -> Result<Vec<SearchHit>, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || search_text_blocking(&db, &path, &query))
+    thock_core::process::runtime_handle().spawn_blocking(move || search_text_blocking(&db, &path, &query))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -1199,7 +1214,7 @@ pub async fn search_text(
 /// (`release/`, `dist/`) are gitignored in most repos, so the normal index
 /// can never see them. The flag turns the ignore filters off — the same
 /// node_modules/target prunes (plus __pycache__) and the entry cap apply.
-fn list_file_index_blocking(
+pub fn list_file_index_blocking(
     db: &crate::db::Db,
     path: &str,
     include_ignored: bool,
@@ -1246,6 +1261,7 @@ fn list_file_index_blocking(
     Ok(out)
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn list_file_index(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -1253,7 +1269,7 @@ pub async fn list_file_index(
     include_ignored: Option<bool>,
 ) -> Result<Vec<FileIndexEntry>, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         list_file_index_blocking(&db, &path, include_ignored.unwrap_or(false))
     })
     .await

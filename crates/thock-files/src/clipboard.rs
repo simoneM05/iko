@@ -27,7 +27,7 @@ pub struct ClipboardFileSnapshot {
 ///
 /// Runs on the command's thread; Tauri executes synchronous commands on the
 /// main thread, which is what the AppKit pasteboard wants.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub fn clipboard_file_snapshot() -> Result<ClipboardFileSnapshot, String> {
     os_file_snapshot()
 }
@@ -37,7 +37,7 @@ pub fn clipboard_file_snapshot() -> Result<ClipboardFileSnapshot, String> {
 /// still answers while another program holds it open — exactly when the
 /// tree's Copy fails to write and must record whether anything changed.
 /// `None` where the platform keeps no generation.
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command)]
 pub fn clipboard_change_count() -> Option<u64> {
     platform::change_count()
 }
@@ -50,11 +50,17 @@ pub fn clipboard_change_count() -> Option<u64> {
 /// become a write-then-paste bridge that smuggles arbitrary host files into
 /// a workspace. Disallowed and missing paths are dropped alike — the outcome
 /// must not reveal whether an outside path exists.
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub fn clipboard_set_file_paths(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     paths: Vec<String>,
 ) -> Result<(), String> {
+    set_allowed_file_paths(&db, paths)
+}
+
+/// Core of `clipboard_set_file_paths`, without Tauri state.
+pub fn set_allowed_file_paths(db: &crate::db::Db, paths: Vec<String>) -> Result<(), String> {
     let paths: Vec<String> = paths
         .into_iter()
         .filter(|path| crate::files::ensure_allowed(path, &db).is_ok())
@@ -86,6 +92,7 @@ pub fn os_file_snapshot() -> Result<ClipboardFileSnapshot, String> {
 /// [`os_file_snapshot`] for async commands: the read itself runs on the main
 /// thread (what the AppKit pasteboard wants), so the caller's file work can
 /// stay off it.
+#[cfg(feature = "tauri")]
 pub async fn os_file_snapshot_on_main_thread(
     app: &tauri::AppHandle,
 ) -> Result<ClipboardFileSnapshot, String> {

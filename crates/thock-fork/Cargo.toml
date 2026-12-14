@@ -6,11 +6,16 @@ rust-version = "1.90"
 publish = false
 description = "Thock: fork delle sessioni (taglio al turno, prefisso del transcript, registrazione) per claude, codex e dsh. Livello 4: thock-history"
 
+[features]
+# Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
+# Senza, il crate (e i suoi test) non compila Tauri/WebKit.
+tauri = ["dep:tauri", "thock-core/tauri", "thock-history/tauri"]
+
 [dependencies]
 thock-core = { workspace = true }
 thock-db = { workspace = true }
 thock-history = { workspace = true }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 rusqlite = { workspace = true }

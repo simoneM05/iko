@@ -206,7 +206,7 @@ pub fn resolve_provider(
 
 // ==================== Commands ====================
 
-#[tauri::command]
+#[cfg_attr(feature = "tauri", tauri::command(async))]
 pub fn get_cli_config() -> Result<CliConfig, String> {
     read_config()
 }
@@ -237,7 +237,8 @@ fn mutate_section(
     mutate_section_unlocked(engine, mutate)
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn upsert_provider(
     store: tauri::State<'_, ConfigStore>,
     engine: String,
@@ -247,7 +248,7 @@ pub fn upsert_provider(
     upsert_provider_inner(&store, engine, id, json)
 }
 
-fn upsert_provider_inner(
+pub fn upsert_provider_inner(
     store: &ConfigStore,
     engine: String,
     id: String,
@@ -259,7 +260,8 @@ fn upsert_provider_inner(
     })
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn delete_provider(
     store: tauri::State<'_, ConfigStore>,
     engine: String,
@@ -268,7 +270,7 @@ pub fn delete_provider(
     delete_provider_inner(&store, engine, id)
 }
 
-fn delete_provider_inner(store: &ConfigStore, engine: String, id: String) -> Result<(), String> {
+pub fn delete_provider_inner(store: &ConfigStore, engine: String, id: String) -> Result<(), String> {
     mutate_section(&store, &engine, |section| {
         section.providers.remove(&id);
         if section.current.as_deref() == Some(id.as_str()) {
@@ -283,7 +285,8 @@ fn delete_provider_inner(store: &ConfigStore, engine: String, id: String) -> Res
 /// `disabled_from` and parks `current` on `__disabled__`; enabling restores
 /// it (falling back to the official config when nothing was remembered or the remembered
 /// provider was deleted in between).
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn set_engine_enabled(
     store: tauri::State<'_, ConfigStore>,
     engine: String,
@@ -292,7 +295,7 @@ pub fn set_engine_enabled(
     set_engine_enabled_inner(&store, engine, enabled)
 }
 
-fn set_engine_enabled_inner(
+pub fn set_engine_enabled_inner(
     store: &ConfigStore,
     engine: String,
     enabled: bool,
@@ -315,7 +318,8 @@ fn set_engine_enabled_inner(
     })
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn set_current_provider(
     store: tauri::State<'_, ConfigStore>,
     engine: String,
@@ -324,7 +328,7 @@ pub fn set_current_provider(
     set_current_provider_inner(&store, engine, id)
 }
 
-fn set_current_provider_inner(
+pub fn set_current_provider_inner(
     store: &ConfigStore,
     engine: String,
     id: String,
@@ -348,13 +352,22 @@ fn set_current_provider_inner(
     })
 }
 
-#[tauri::command]
+#[cfg(feature = "tauri")]
+#[tauri::command(async)]
 pub fn reorder_providers(
     store: tauri::State<'_, ConfigStore>,
     engine: String,
     ids: Vec<String>,
 ) -> Result<(), String> {
-    mutate_section(&store, &engine, |section| {
+    reorder_providers_inner(&store, engine, ids)
+}
+
+pub fn reorder_providers_inner(
+    store: &ConfigStore,
+    engine: String,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    mutate_section(store, &engine, |section| {
         // Rebuild map in requested order; keep unknown ids at the end.
         let mut ordered = serde_json::Map::new();
         let mut remaining: Vec<(String, Value)> =

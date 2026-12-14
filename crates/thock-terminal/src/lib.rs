@@ -115,14 +115,8 @@ fn spawn_reader(
         // no runtime of its own, so enter the app runtime for the thread's
         // lifetime (plain Handle::enter, no block_on: reads must not block
         // the runtime).
-        let runtime = tauri::async_runtime::handle();
-        let _runtime_guard = match &runtime {
-            tauri::async_runtime::RuntimeHandle::Tokio(handle) => Some(handle.enter()),
-            // tauri's RuntimeHandle is effectively Tokio-only today; keep a
-            // catch-all so a future second variant compiles unchanged.
-            #[allow(unreachable_patterns)]
-            _ => None,
-        };
+        let runtime = thock_core::process::runtime_handle();
+        let _runtime_guard = runtime.enter();
         let emit = |data: String| {
             if data.is_empty() {
                 return;
@@ -179,7 +173,7 @@ fn spawn_reader(
         // fails with "not found" and the frontend respawns on demand. A read
         // FAILURE with the shell still alive is different from a clean EOF:
         // kill the shell too, or it leaks as an ownerless process.
-        tauri::async_runtime::block_on(async move {
+        runtime.block_on(async move {
             if read_failed {
                 kill_session(Arc::clone(&session)).await;
             }
@@ -316,8 +310,8 @@ pub async fn terminal_write(
     };
     // A large paste can exceed the PTY buffer and block mid-write; keep that
     // off the async worker threads.
-    tauri::async_runtime::spawn_blocking(move || {
-        tauri::async_runtime::block_on(async move {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
+        thock_core::process::runtime_handle().block_on(async move {
             let mut writer = session.writer.lock().await;
             writer
                 .write_all(data.as_bytes())

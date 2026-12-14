@@ -1008,7 +1008,7 @@ pub fn spawn_scan(db: Arc<crate::db::Db>, sink: Arc<crate::event_sink::EventSink
     {
         return;
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    thock_core::process::runtime_handle().spawn_blocking(move || {
         // RAII so a panicking scan still frees the slot for the next one.
         struct ResetOnDrop;
         impl Drop for ResetOnDrop {

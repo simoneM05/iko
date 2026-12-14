@@ -1,7 +1,9 @@
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
+#[cfg(feature = "tauri")]
+use std::sync::Arc;
 
 /// Catalog discovery for the composer's `/` picker (ported from
 /// desktop-cc-gui's claude_commands.rs, extended past the two Claude
@@ -598,7 +600,7 @@ fn discover_skills_in_internal(
     }
 }
 
-fn list_slash_commands_blocking(
+pub fn list_slash_commands_blocking(
     db: &crate::db::Db,
     path: &str,
 ) -> Result<Vec<SlashCommandEntry>, String> {
@@ -618,13 +620,14 @@ fn list_slash_commands_blocking(
     Ok(merge_catalog(command_sources, skill_sources, advertised))
 }
 
+#[cfg(feature = "tauri")]
 #[tauri::command]
 pub async fn list_slash_commands(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<Vec<SlashCommandEntry>, String> {
     let db = Arc::clone(db.inner());
-    tauri::async_runtime::spawn_blocking(move || list_slash_commands_blocking(&db, &path))
+    thock_core::process::runtime_handle().spawn_blocking(move || list_slash_commands_blocking(&db, &path))
         .await
         .map_err(|e| e.to_string())?
 }

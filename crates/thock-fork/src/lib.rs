@@ -388,7 +388,7 @@ pub async fn fork_session(
     // is wrapped in `spawn_blocking`). A fork happens once, but that once can take from a few
     // hundred milliseconds to several seconds.
     let db = std::sync::Arc::clone(&state.db);
-    let plan = tauri::async_runtime::spawn_blocking(move || {
+    let plan = thock_core::process::runtime_handle().spawn_blocking(move || {
         fork_session_blocking(&db, &engine, &session_id, at.as_ref())
     })
     .await
