@@ -2,7 +2,7 @@
 """Testa solo i crate Rust toccati e quelli che dipendono da loro.
 
 Uso:
-    python3 scripts/test-changed.py            # rispetto a develop
+    python3 scripts/test-changed.py            # rispetto a dev
     python3 scripts/test-changed.py main       # rispetto a un altro ramo
     python3 scripts/test-changed.py --dry-run  # stampa solo i crate
 
@@ -29,7 +29,7 @@ def run(cmd):
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     dry = "--dry-run" in sys.argv
-    base = args[0] if args else "develop"
+    base = args[0] if args else "dev"
 
     root = run(["git", "rev-parse", "--show-toplevel"]).strip()
     os.chdir(root)
