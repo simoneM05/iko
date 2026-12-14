@@ -1,5 +1,5 @@
 //! Built-in agent catalog: the bundled, read-only
-//! agency-agents pack (238 agents / 17 divisions, MIT) that backs the
+//! agency-agents pack (232 agents / 17 divisions, MIT) that backs the
 //! settings-page catalog tab and the composer `#` picker alongside the
 //! user-defined agents in agents.rs.
 //!
@@ -661,8 +661,8 @@ mod tests {
         let catalog = load_catalog(None).expect("catalog");
         assert_eq!(catalog.root, default_catalog_root());
         assert_eq!(catalog.manifest.divisions.len(), 17);
-        assert_eq!(catalog.agents.len(), 238);
-        assert_eq!(catalog.manifest.agent_count, 238);
+        assert_eq!(catalog.agents.len(), 232);
+        assert_eq!(catalog.manifest.agent_count, 232);
         assert!(catalog.agents.iter().all(|agent| {
             !agent.name.en.trim().is_empty() && !agent.description.en.trim().is_empty()
         }));
@@ -766,7 +766,7 @@ mod tests {
         assert_eq!(view.provider.id, PROVIDER_ID);
         assert_eq!(view.provider.license, "MIT");
         assert_eq!(view.divisions.len(), 17);
-        assert_eq!(view.agents.len(), 238);
+        assert_eq!(view.agents.len(), 232);
         let enabled_view = view
             .agents
             .iter()

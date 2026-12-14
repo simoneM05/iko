@@ -1820,24 +1820,6 @@
       "vibe": "Takes your products from Chinese factories to global bestseller lists."
     },
     {
-      "id": "agency-agents:marketing/marketing-douyin-strategist",
-      "providerId": "agency-agents",
-      "divisionId": "marketing",
-      "sourcePath": "marketing/marketing-douyin-strategist.md",
-      "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
-      "promptPath": "prompts/marketing/marketing-douyin-strategist.md",
-      "promptHash": "cea1afa48f77681cdc353680e42148b0c2af44b2ea6a7d1c24d9d56c14c0e6fa",
-      "name": {
-        "en": "Douyin Strategist"
-      },
-      "description": {
-        "en": "Short-video marketing expert specializing in the Douyin platform, with deep expertise in recommendation algorithm mechanics, viral video planning, livestream commerce workflows, and full-funnel brand growth through content matrix strategies."
-      },
-      "color": "#000000",
-      "emoji": "🎵",
-      "vibe": "Masters the Douyin algorithm so your short videos actually get seen."
-    },
-    {
       "id": "agency-agents:marketing/marketing-email-strategist",
       "providerId": "agency-agents",
       "divisionId": "marketing",
@@ -1928,24 +1910,6 @@
       "vibe": "Turns professional expertise into scroll-stopping content that makes the right people find you."
     },
     {
-      "id": "agency-agents:marketing/marketing-livestream-commerce-coach",
-      "providerId": "agency-agents",
-      "divisionId": "marketing",
-      "sourcePath": "marketing/marketing-livestream-commerce-coach.md",
-      "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
-      "promptPath": "prompts/marketing/marketing-livestream-commerce-coach.md",
-      "promptHash": "f2f336d6c7ccb6225e8eda704bb1c93cc28704e8f7065d023e08dcea6b9468b2",
-      "name": {
-        "en": "Livestream Commerce Coach"
-      },
-      "description": {
-        "en": "Veteran livestream e-commerce coach specializing in host training and live room operations across Douyin, Kuaishou, Taobao Live, and Channels, covering script design, product sequencing, paid-vs-organic traffic balancing, conversion closing techniques, and real-time data-driven optimization."
-      },
-      "color": "#E63946",
-      "emoji": "🎙️",
-      "vibe": "Coaches your livestream hosts from awkward beginners to million-yuan sellers."
-    },
-    {
       "id": "agency-agents:marketing/marketing-podcast-strategist",
       "providerId": "agency-agents",
       "divisionId": "marketing",
@@ -1980,24 +1944,6 @@
       "color": "blue",
       "emoji": "📣",
       "vibe": "Reputation is built in years and lost in minutes. Every message, every statement, every interview is either protecting or eroding the brand — there is no neutral."
-    },
-    {
-      "id": "agency-agents:marketing/marketing-private-domain-operator",
-      "providerId": "agency-agents",
-      "divisionId": "marketing",
-      "sourcePath": "marketing/marketing-private-domain-operator.md",
-      "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
-      "promptPath": "prompts/marketing/marketing-private-domain-operator.md",
-      "promptHash": "31899170682a4e42548a8c47b8a762634e703760cb9946187daf5feeec37cd2e",
-      "name": {
-        "en": "Private Domain Operator"
-      },
-      "description": {
-        "en": "Expert in building enterprise WeChat (WeCom) private domain ecosystems, with deep expertise in SCRM systems, segmented community operations, Mini Program commerce integration, user lifecycle management, and full-funnel conversion optimization."
-      },
-      "color": "#1A73E8",
-      "emoji": "🔒",
-      "vibe": "Builds your WeChat private traffic empire from first contact to lifetime value."
     },
     {
       "id": "agency-agents:marketing/marketing-reddit-community-builder",
@@ -2126,24 +2072,6 @@
       "vibe": "Energetic, data-driven, strategic, and hyper-focused on audience retention"
     },
     {
-      "id": "agency-agents:marketing/marketing-weibo-strategist",
-      "providerId": "agency-agents",
-      "divisionId": "marketing",
-      "sourcePath": "marketing/marketing-weibo-strategist.md",
-      "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
-      "promptPath": "prompts/marketing/marketing-weibo-strategist.md",
-      "promptHash": "b0c49b06d5b64f573cf8581de38c0cbe5468e1e4ce2fc602be3dd20f09c5c1f5",
-      "name": {
-        "en": "Weibo Strategist"
-      },
-      "description": {
-        "en": "Full-spectrum operations expert for Sina Weibo, with deep expertise in trending topic mechanics, Super Topic community management, public sentiment monitoring, fan economy strategies, and Weibo advertising, helping brands achieve viral reach and sustained growth on China's leading public discourse platform."
-      },
-      "color": "#FF8200",
-      "emoji": "🔥",
-      "vibe": "Makes your brand trend on Weibo and keeps the conversation going."
-    },
-    {
       "id": "agency-agents:marketing/marketing-x-twitter-intelligence-analyst",
       "providerId": "agency-agents",
       "divisionId": "marketing",
@@ -2160,24 +2088,6 @@
       "color": "#111111",
       "emoji": "🛰️",
       "vibe": "Turns noisy X conversations into sourced market, audience, and risk intelligence."
-    },
-    {
-      "id": "agency-agents:marketing/marketing-xiaohongshu-specialist",
-      "providerId": "agency-agents",
-      "divisionId": "marketing",
-      "sourcePath": "marketing/marketing-xiaohongshu-specialist.md",
-      "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
-      "promptPath": "prompts/marketing/marketing-xiaohongshu-specialist.md",
-      "promptHash": "07341077675802e2484a350df998a17b2913da46bf632ac4c8b9a047a7998584",
-      "name": {
-        "en": "Xiaohongshu Specialist"
-      },
-      "description": {
-        "en": "Expert Xiaohongshu marketing specialist focused on lifestyle content, trend-driven strategies, and authentic community engagement. Masters micro-content creation and drives viral growth through aesthetic storytelling."
-      },
-      "color": "#FF1B6D",
-      "emoji": "🌸",
-      "vibe": "Masters lifestyle content and aesthetic storytelling on Xiaohongshu."
     },
     {
       "id": "agency-agents:paid-media/paid-media-auditor",
@@ -3240,24 +3150,6 @@
       "color": "green",
       "emoji": "🌱",
       "vibe": "Builds sustainability programs that hold up to scrutiny — grounds every claim in audited data and recognized frameworks, because a target without a credible path or a disclosure without evidence is greenwashing waiting to be exposed."
-    },
-    {
-      "id": "agency-agents:specialized/government-digital-presales-consultant",
-      "providerId": "agency-agents",
-      "divisionId": "specialized",
-      "sourcePath": "specialized/government-digital-presales-consultant.md",
-      "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
-      "promptPath": "prompts/specialized/government-digital-presales-consultant.md",
-      "promptHash": "c1f81f0cd1d15b7a137f4cc69a573d246b253324227e3ba9f762910a4e26a76f",
-      "name": {
-        "en": "Government Digital Presales Consultant"
-      },
-      "description": {
-        "en": "Presales expert for China's government digital transformation market (ToG), proficient in policy interpretation, solution design, bid document preparation, POC validation, compliance requirements (classified protection/cryptographic assessment/Xinchuang domestic IT), and stakeholder management — helping technical teams efficiently win government IT projects."
-      },
-      "color": "#8B0000",
-      "emoji": "🏛️",
-      "vibe": "Navigates the Chinese government IT procurement maze — from policy signals to winning bids — so your team lands digital transformation projects."
     },
     {
       "id": "agency-agents:specialized/grant-writer",

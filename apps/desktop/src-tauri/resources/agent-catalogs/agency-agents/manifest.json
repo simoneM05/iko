@@ -6,7 +6,7 @@
   "sourceRevision": "459dce837db3bdfdc4763d3fefd1fd854e73c8f1",
   "license": "MIT",
   "divisionCount": 17,
-  "agentCount": 238,
+  "agentCount": 232,
   "divisions": [
     {
       "id": "academic",
@@ -81,7 +81,7 @@
     {
       "id": "marketing",
       "order": 7,
-      "count": 28,
+      "count": 23,
       "icon": "Megaphone",
       "color": "#F97316",
       "label": {
@@ -151,7 +151,7 @@
     {
       "id": "specialized",
       "order": 14,
-      "count": 56,
+      "count": 55,
       "icon": "Sparkles",
       "color": "#6366F1",
       "label": {
