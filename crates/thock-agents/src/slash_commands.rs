@@ -50,7 +50,7 @@ pub struct SlashCommandEntry {
     pub kind: SlashEntryKind,
 }
 
-pub(crate) fn sanitize_meta_value(value: &str) -> Option<String> {
+pub fn sanitize_meta_value(value: &str) -> Option<String> {
     let mut val = value.trim().to_string();
     if val.len() >= 2 {
         let bytes = val.as_bytes();
@@ -68,7 +68,7 @@ pub(crate) fn sanitize_meta_value(value: &str) -> Option<String> {
     }
 }
 
-pub(crate) fn parse_meta_line(
+pub fn parse_meta_line(
     line: &str,
     description: &mut Option<String>,
     argument_hint: &mut Option<String>,
@@ -276,7 +276,7 @@ fn workspace_key(workspace: &str) -> String {
 /// Record the command names a run's `system/init` advertised. The latest init
 /// wins; a late process overwrites the snapshot instead of rolling it back,
 /// matching what the next launch of the same CLI would show.
-pub(crate) fn record_advertised(run_id: &str, commands: Vec<String>) {
+pub fn record_advertised(run_id: &str, commands: Vec<String>) {
     let Some(workspace) = crate::mcp::workspace_for_run(run_id) else {
         return;
     };
@@ -493,7 +493,7 @@ fn skills_dirs(workspace_root: &Path) -> Vec<(PathBuf, &'static str)> {
 /// the version dir isn't fixed — walk the tree (bounded) and collect every
 /// `skills` directory found. Shared with the Skills hub page so the two
 /// surfaces never disagree about which plugin skills exist.
-pub(crate) fn codex_plugin_skills_dirs(codex_home: &Path) -> Vec<(PathBuf, &'static str)> {
+pub fn codex_plugin_skills_dirs(codex_home: &Path) -> Vec<(PathBuf, &'static str)> {
     let cache = codex_home.join("plugins").join("cache");
     let mut out: Vec<(PathBuf, &'static str)> = Vec::new();
     let mut stack = vec![(cache, 0usize)];

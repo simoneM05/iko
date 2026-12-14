@@ -47,6 +47,7 @@ thock-engine-claude = { path = "crates/thock-engine-claude" }
 thock-settings = { path = "crates/thock-settings" }
 thock-terminal = { path = "crates/thock-terminal" }
 thock-mcp = { path = "crates/thock-mcp" }
+thock-agents = { path = "crates/thock-agents" }
 portable-pty = "0.8"
 toml = "0.8"
 toml_edit = "0.22"

@@ -695,7 +695,7 @@ fn bot_update_blocking(id: String, patch: BotPatch) -> Result<Option<Bot>, Strin
 /// 一个 Bot 的 MEMORY 字数上限（memory.rs 的写入闸与注入用量共用）。Bot 已删
 /// 或配置损坏时返回 None，调用方退回默认值——在跑的会话不该因为用户删了
 /// Bot 而让记忆工具突然失效。
-pub(crate) fn memory_char_limit(id: &str) -> Option<usize> {
+pub fn memory_char_limit(id: &str) -> Option<usize> {
     let bot = load_bot(&bot_dir(&bots_dir(), id)).ok().flatten()?;
     Some(bot.memory.memory_char_limit as usize).filter(|limit| *limit > 0)
 }
@@ -703,7 +703,7 @@ pub(crate) fn memory_char_limit(id: &str) -> Option<usize> {
 /// 这个 Bot 是否要求记忆写入先审批（memory/pending.rs 的写入闸）。Bot 已删
 /// 或配置读不到时按默认（不审批）处理：会话还在跑，工具不该因为主人删了 Bot
 /// 变得不可用；面板手动写入本来就不走审批。
-pub(crate) fn memory_write_approval(id: &str) -> bool {
+pub fn memory_write_approval(id: &str) -> bool {
     load_bot(&bot_dir(&bots_dir(), id))
         .ok()
         .flatten()
@@ -713,7 +713,7 @@ pub(crate) fn memory_write_approval(id: &str) -> bool {
 /// 这个 Bot 是否参与后台复盘（记忆开着、复盘也开着）。前端按它决定要不要
 /// 发起 `memory_review`，命令层再查一次（界面可能拿着过期配置）。Bot 已删时
 /// false。
-pub(crate) fn memory_review_enabled(id: &str) -> bool {
+pub fn memory_review_enabled(id: &str) -> bool {
     load_bot(&bot_dir(&bots_dir(), id))
         .ok()
         .flatten()

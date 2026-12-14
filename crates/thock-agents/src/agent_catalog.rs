@@ -91,7 +91,7 @@ struct LoadedCatalog {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BuiltInAgentProviderView {
+pub struct BuiltInAgentProviderView {
     id: String,
     display_name: String,
     source_url: String,
@@ -101,7 +101,7 @@ pub(crate) struct BuiltInAgentProviderView {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BuiltInAgentDivisionView {
+pub struct BuiltInAgentDivisionView {
     id: String,
     order: usize,
     icon: Option<String>,
@@ -113,7 +113,7 @@ pub(crate) struct BuiltInAgentDivisionView {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BuiltInAgentView {
+pub struct BuiltInAgentView {
     id: String,
     division_id: String,
     name: String,
@@ -126,7 +126,7 @@ pub(crate) struct BuiltInAgentView {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BuiltInAgentCatalogView {
+pub struct BuiltInAgentCatalogView {
     provider: BuiltInAgentProviderView,
     divisions: Vec<BuiltInAgentDivisionView>,
     agents: Vec<BuiltInAgentView>,
@@ -134,7 +134,7 @@ pub(crate) struct BuiltInAgentCatalogView {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct BuiltInAgentPrompt {
+pub struct BuiltInAgentPrompt {
     id: String,
     prompt: String,
     prompt_hash: String,
@@ -142,7 +142,7 @@ pub(crate) struct BuiltInAgentPrompt {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ResolvedBuiltInAgent {
+pub struct ResolvedBuiltInAgent {
     id: String,
     name: String,
     icon: Option<String>,
@@ -151,7 +151,7 @@ pub(crate) struct ResolvedBuiltInAgent {
 }
 
 /// Sorted, deduped, format-checked id list — the only shape ever persisted.
-pub(crate) fn normalized_enabled_builtin_agent_ids(ids: &[String]) -> Vec<String> {
+pub fn normalized_enabled_builtin_agent_ids(ids: &[String]) -> Vec<String> {
     let mut normalized: Vec<String> = ids
         .iter()
         .filter_map(|id| {
@@ -199,7 +199,15 @@ fn app_resource_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 fn default_catalog_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    // Le risorse stanno nel crate dell'app (apps/desktop/src-tauri/resources).
+    let workspace_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("crates/thock-agents sits two levels under the workspace root");
+    workspace_root
+        .join("apps")
+        .join("desktop")
+        .join("src-tauri")
         .join("resources")
         .join(CATALOG_DIR)
         .join(PROVIDER_ID)
@@ -435,15 +443,12 @@ fn persist_enabled_ids(
     }
     // Same announcement the settings command makes, plus every browser
     // attached over the bridge — the `#` picker everywhere re-reads.
-    use crate::event_sink::Emit;
-    if let Some(state) = app.try_state::<crate::AppState>() {
-        state.emitters.emit_json("settings://changed", "null");
-    }
+    (crate::host().announce_settings_changed)(app);
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) async fn list_built_in_agents(
+pub async fn list_built_in_agents(
     locale: String,
     app: tauri::AppHandle,
 ) -> Result<BuiltInAgentCatalogView, String> {
@@ -458,7 +463,7 @@ pub(crate) async fn list_built_in_agents(
 }
 
 #[tauri::command]
-pub(crate) async fn set_built_in_agent_enabled(
+pub async fn set_built_in_agent_enabled(
     agent_id: String,
     enabled: bool,
     app: tauri::AppHandle,
@@ -476,7 +481,7 @@ pub(crate) async fn set_built_in_agent_enabled(
 }
 
 #[tauri::command]
-pub(crate) async fn set_built_in_agent_division_enabled(
+pub async fn set_built_in_agent_division_enabled(
     division_id: String,
     enabled: bool,
     app: tauri::AppHandle,
@@ -507,7 +512,7 @@ pub(crate) async fn set_built_in_agent_division_enabled(
 }
 
 #[tauri::command]
-pub(crate) async fn get_built_in_agent_prompt(
+pub async fn get_built_in_agent_prompt(
     agent_id: String,
     app: tauri::AppHandle,
 ) -> Result<BuiltInAgentPrompt, String> {
@@ -527,7 +532,7 @@ pub(crate) async fn get_built_in_agent_prompt(
 /// Send-time resolution for the composer `#` picker: only an *enabled*
 /// built-in agent resolves, and name/icon follow the app's display language.
 #[tauri::command]
-pub(crate) async fn resolve_enabled_built_in_agent(
+pub async fn resolve_enabled_built_in_agent(
     agent_id: String,
     app: tauri::AppHandle,
 ) -> Result<ResolvedBuiltInAgent, String> {

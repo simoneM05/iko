@@ -5355,7 +5355,6 @@ dependencies = [
  "portable-pty",
  "regex",
  "reqwest 0.12.28",
- "rmcp",
  "rusqlite",
  "serde",
  "serde_json",
@@ -5368,6 +5367,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "thock-acp",
+ "thock-agents",
  "thock-core",
  "thock-db",
  "thock-engine-api",
@@ -5395,6 +5395,31 @@ dependencies = [
  "serde_json",
  "thock-core",
  "thock-engine-api",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-agents"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "libc",
+ "parking_lot",
+ "regex",
+ "reqwest 0.12.28",
+ "rmcp",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-engine-api",
+ "thock-engine-claude",
+ "thock-mcp",
+ "thock-settings",
  "tokio",
  "uuid",
 ]
