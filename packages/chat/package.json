@@ -102,6 +102,7 @@
     "./features/chat/components/engine-options": "./src/features/chat/components/engine-options.ts",
     "./features/chat/components/format-duration": "./src/features/chat/components/format-duration.ts",
     "./features/chat/components/github-alerts": "./src/features/chat/components/github-alerts.tsx",
+    "./features/chat/components/lazy-katex": "./src/features/chat/components/lazy-katex.ts",
     "./features/chat/components/live-markdown": "./src/features/chat/components/live-markdown.ts",
     "./features/chat/components/long-fence": "./src/features/chat/components/long-fence.ts",
     "./features/chat/components/markdown-chunks": "./src/features/chat/components/markdown-chunks.ts",

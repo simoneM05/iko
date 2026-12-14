@@ -13,8 +13,7 @@ import {
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import rehypeKatex from "rehype-katex";
-import "katex/dist/katex.min.css";
+import { useKatexPlugin } from "./lazy-katex";
 import { remarkDisplayMath } from "./remark-display-math";
 import { isAlertClassName, remarkGithubAlerts } from "./remark-github-alerts";
 import { AlertTitle } from "./github-alerts";
@@ -559,14 +558,18 @@ export default memo(function Markdown({
   );
   const remarkPlugins = REMARK_PLUGINS as PluginListProp;
   const directTokensFrom = large ? PROGRESSIVE_MARKDOWN_FROM : undefined;
+  // KaTeX is loaded on demand (lazy-katex.ts): remark-math only produces math
+  // nodes where the prepared text has a `$`, so text without one needs no
+  // typesetter and keeps a stable plugin list.
+  const rehypeKatex = useKatexPlugin(mathText.includes("$"));
   const chunkRehypePlugins = useMemo(
     () =>
       [
         restoreMathDollars,
-        rehypeKatex,
+        ...(rehypeKatex ? [rehypeKatex] : []),
         [cachedHighlight, { streaming: false, directTokensFrom }],
       ] as PluginListProp,
-    [cachedHighlight, directTokensFrom],
+    [cachedHighlight, directTokensFrom, rehypeKatex],
   );
   const rehypePlugins = useMemo(
     () =>
@@ -576,10 +579,10 @@ export default memo(function Markdown({
         // syntax-highlight the TeX as if it were source code. The dollar
         // restore runs before KaTeX so nested `$...$` reaches the renderer.
         restoreMathDollars,
-        rehypeKatex,
+        ...(rehypeKatex ? [rehypeKatex] : []),
         [cachedHighlight, { streaming, directTokensFrom }],
       ] as PluginListProp,
-    [cachedHighlight, streaming, directTokensFrom],
+    [cachedHighlight, streaming, directTokensFrom, rehypeKatex],
   );
   const components = hostComponents;
 

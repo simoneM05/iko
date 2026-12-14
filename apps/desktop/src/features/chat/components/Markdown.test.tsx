@@ -2,12 +2,13 @@ import { act } from "react";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import ReactMarkdown from "react-markdown";
 import { copyText } from "@thock/ipc/clipboard";
 import Markdown from "@thock/chat/features/chat/components/Markdown";
 import { TimelineVisibleContext } from "@thock/chat/features/chat/components/timeline-visibility";
 import { resetMarkdownImageCaches } from "@thock/chat/features/chat/components/markdown-image-source";
+import { loadKatex } from "@thock/chat/features/chat/components/lazy-katex";
 const imageIpc = vi.hoisted(() => ({
   listDir: vi.fn(),
   listFileIndex: vi.fn(),
@@ -30,6 +31,13 @@ const FENCE = "```ts\nconst a = 1;\nconst b = 2;\n```";
 
 let container: HTMLDivElement;
 let root: Root;
+
+// KaTeX is a lazy chunk the app warms right after startup (bootstrap.tsx).
+// Load it up front, as the app has by the time replies render, so parse
+// counts and reveal assertions are not disturbed by its late arrival.
+beforeAll(async () => {
+  await loadKatex();
+});
 
 beforeEach(() => {
   imageIpc.listDir.mockReset();
