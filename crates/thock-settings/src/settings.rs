@@ -316,8 +316,18 @@ fn default_reset_ui_scale_shortcut() -> Option<String> {
     Some("cmd+0".to_string())
 }
 
+/// Interface language preference: "it", "en" or "system" (follow the OS
+/// locale, resolved by the frontend).
 fn default_language() -> String {
-    "zh".to_string()
+    "system".to_string()
+}
+
+/// Chinese and Korean are no longer shipped: a saved "zh" / "ko" (or any other
+/// unknown value) migrates to following the system language.
+fn normalize_language(settings: &mut AppSettings) {
+    if !matches!(settings.language.as_str(), "it" | "en" | "system") {
+        settings.language = default_language();
+    }
 }
 
 fn default_pet_id() -> String {
@@ -562,6 +572,7 @@ pub fn read_settings() -> Result<AppSettings, String> {
     let mut settings: AppSettings =
         serde_json::from_str(&content).map_err(|e| format!("parse {}: {e}", path.display()))?;
     normalize_pet_settings(&mut settings);
+    normalize_language(&mut settings);
     Ok(settings)
 }
 
@@ -944,6 +955,7 @@ fn persist_settings_to(
     path: &std::path::Path,
 ) -> Result<Option<String>, String> {
     normalize_pet_settings(settings);
+    normalize_language(settings);
     if settings
         .omp_openai_service_tier
         .as_deref()
@@ -1110,6 +1122,27 @@ mod tests {
     fn mode_of(path: &std::path::Path) -> u32 {
         use std::os::unix::fs::PermissionsExt;
         std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn retired_languages_migrate_to_the_system_language() {
+        assert_eq!(AppSettings::default().language, "system");
+        for (saved, expected) in [
+            ("zh", "system"),
+            ("ko", "system"),
+            ("", "system"),
+            ("fr", "system"),
+            ("system", "system"),
+            ("it", "it"),
+            ("en", "en"),
+        ] {
+            let mut settings = AppSettings {
+                language: saved.to_string(),
+                ..AppSettings::default()
+            };
+            normalize_language(&mut settings);
+            assert_eq!(settings.language, expected, "saved {saved:?}");
+        }
     }
 
     #[test]

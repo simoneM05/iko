@@ -132,7 +132,7 @@ async fn ensure_web_access_locked(app: tauri::AppHandle) -> Result<WebAccessInfo
         .await
         .map_err(|e| {
             if bind_port > 0 {
-                format!("端口 {bind_port} 绑定失败（可能已被占用或权限不足）: {e}")
+                format!("Could not bind port {bind_port} (already in use or not permitted): {e}")
             } else {
                 format!("bind: {e}")
             }
