@@ -71,6 +71,15 @@ pub fn run() {
         }
         return;
     }
+    // A .app launched from Finder/Launchpad gets the launchd PATH
+    // (/usr/bin:/bin:…), so `which::which` can't see CLIs installed via
+    // homebrew/npm/nvm and every engine greys out. The login shell's PATH is
+    // adopted before any detection/spawn runs. The probe (`$SHELL -l -i`,
+    // 0.1–0.4 s, capped at 3 s) starts here and is joined only right before
+    // the Tauri runtime starts: the startup work below overlaps with it, and
+    // set_var still runs while no other thread can read the environment
+    // through libc (the threads started until then only use std's env lock).
+    let login_shell_path = LoginShellPath::spawn();
     // Turn side effects owned by the app (image store, MCP snapshot, `/`
     // catalog): installed before any engine run can start.
     turn_observer::install();
@@ -82,15 +91,27 @@ pub fn run() {
     web::install_dispatch(|app, cmd, raw| {
         Box::pin(async move { web::dispatch::dispatch(&app, &cmd, raw).await })
     });
+    // Leftovers from the previous run. Both detach their directory with a
+    // rename and delete it in the background, so a paste or a send made while
+    // the delete runs lands in a fresh directory (paths::remove_dir_detached).
     engine::images::sweep_pasted_images();
+    // Per-send credential staging left behind by a crash.
+    engine::sweep_staging_dirs();
     // Restore workspace .omp/mcp.json files left injected by a crash
-    // (omp sends write them per run and restore on run exit).
+    // (omp sends write them per run and restore on run exit). Synchronous on
+    // purpose: it must finish before any run can inject, and with no crash it
+    // is one small journal read.
     mcp_inject::sweep_mcp_injections();
-    // A .app launched from Finder/Launchpad gets the launchd PATH
-    // (/usr/bin:/bin:…), so `which::which` can't see CLIs installed via
-    // homebrew/npm/nvm and every engine greys out. Adopt the login shell's
-    // PATH before any detection/spawn runs.
-    adopt_login_shell_path();
+    // Opened here rather than in setup so that opening and migrating the
+    // database overlaps with the shell probe.
+    let db = Arc::new(db::Db::open().expect("failed to open app db"));
+    // v1 agents.json → bots/<id>/ (idempotent, keeps a .bak).
+    match bots::migrate_agents_once(&db) {
+        Ok(0) => {}
+        Ok(count) => eprintln!("[bots] migrated {count} agent(s) to bots"),
+        Err(error) => eprintln!("[bots] agent→bot migration failed: {error}"),
+    }
+    login_shell_path.adopt();
     // Apply the persisted network proxy to this process's env before any
     // engine/terminal spawn, so children inherit HTTP(S)_PROXY/ALL_PROXY.
     if let Ok(settings) = settings::read_settings() {
@@ -104,16 +125,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .setup(|app| {
-            let db = Arc::new(db::Db::open().expect("failed to open app db"));
-            // Sweep per-send credential staging left behind by a crash.
-            engine::sweep_staging_dirs();
-            // v1 agents.json → bots/<id>/ (idempotent, keeps a .bak).
-            match bots::migrate_agents_once(&db) {
-                Ok(0) => {}
-                Ok(count) => eprintln!("[bots] migrated {count} agent(s) to bots"),
-                Err(error) => eprintln!("[bots] agent→bot migration failed: {error}"),
-            }
+        .setup(move |app| {
             // files.rs commands inject State<'_, Arc<db::Db>> for workspace
             // confinement, so the Arc itself must be managed alongside.
             app.manage(Arc::clone(&db));
@@ -259,14 +271,55 @@ pub fn run() {
                     window_builder = window_builder.shadow(true);
                 }
             }
+            // Shown once the page has loaded (window_state::RevealGate): showing the
+            // hidden window before that paints an empty white webview, and on X11 the
+            // first paint of a still loading page stalls WebKit's main thread.
+            let reveal = Arc::new(window_state::RevealGate::<RevealPlan>::new());
+            window_builder = window_builder.on_page_load({
+                let reveal = Arc::clone(&reveal);
+                move |window, payload| {
+                    if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                        if let Some(plan) = reveal.loaded() {
+                            reveal_main_window(&window, plan);
+                        }
+                    }
+                }
+            });
             let main_window = window_builder
                 .build()
                 .expect("failed to create main window");
-            if let Err(error) =
-                window_state::apply_and_track(&main_window, &window_restore, saved_window)
+            match window_state::apply(&main_window, &window_restore) {
+                Ok(()) => {
+                    if let Some(plan) = reveal.prepared((window_restore, saved_window)) {
+                        reveal_main_window(&main_window, plan);
+                    }
+                }
+                Err(error) => {
+                    eprintln!("[window] restore failed, showing default window: {error}");
+                    if reveal.fallback().is_some() {
+                        let _ = main_window.show();
+                    }
+                }
+            }
+            // Fallback: a frontend that never finishes loading still gets a visible
+            // window, where the boot watchdog reports what went wrong.
             {
-                eprintln!("[window] restore failed, showing default window: {error}");
-                let _ = main_window.show();
+                let reveal = Arc::clone(&reveal);
+                let window = main_window.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(REVEAL_FALLBACK).await;
+                    let Some(plan) = reveal.fallback() else {
+                        return;
+                    };
+                    eprintln!("[window] page still loading after {REVEAL_FALLBACK:?}, showing the window");
+                    let target = window.clone();
+                    let _ = window.run_on_main_thread(move || match plan {
+                        Some(plan) => reveal_main_window(&target, plan),
+                        None => {
+                            let _ = target.show();
+                        }
+                    });
+                });
             }
             // Replace the automatic macOS menu with the same one minus its
             // Close Window (⌘W) item; the frontend shortcut runtime owns that
@@ -532,63 +585,116 @@ pub fn run() {
             }
         });
 }
+/// Restore decision for the main window, applied when it is shown.
+type RevealPlan = (window_state::Resolution, Option<window_state::SavedState>);
+
+/// How long the main window may stay hidden waiting for the page to load.
+const REVEAL_FALLBACK: std::time::Duration = std::time::Duration::from_secs(3);
+
+fn reveal_main_window(window: &tauri::WebviewWindow, (resolution, saved): RevealPlan) {
+    if let Err(error) = window_state::show_and_track(window, &resolution, saved) {
+        eprintln!("[window] restore failed, showing default window: {error}");
+        let _ = window.show();
+    }
+}
+
 /// Probe the user's login+interactive shell for its PATH and install it into
 /// this process. `-l` sources .zprofile (homebrew), `-i` sources .zshrc
 /// (nvm/volta/npm-global). No-op on failure: detection simply falls back to
 /// the inherited PATH.
 ///
 /// Interactive rc files can block on network fetches or keychain prompts, so
-/// the probe is capped at 3s — a hung login shell must never stall startup.
+/// the probe is capped at 3s from its spawn — a hung login shell must never
+/// stall startup.
+///
+/// Split in two so the shell runs while the rest of startup does: `spawn`
+/// starts it, `adopt` waits for what is left of the cap and sets PATH. `adopt`
+/// must run before any thread that may read the environment through libc
+/// (the Tauri runtime, GTK, tokio workers) exists.
 #[cfg(unix)]
-fn adopt_login_shell_path() {
-    const MARKER: &str = "__OMP_GUI_PATH__";
+struct LoginShellPath {
+    probe: Option<(
+        std::process::Child,
+        std::sync::mpsc::Receiver<String>,
+        std::time::Instant,
+    )>,
+}
+
+#[cfg(unix)]
+impl LoginShellPath {
+    const MARKER: &'static str = "__OMP_GUI_PATH__";
     const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
-    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    let script = format!("echo '{MARKER}'\"$PATH\"");
-    let Ok(mut child) = std::process::Command::new(&shell)
-        .args(["-l", "-i", "-c", &script])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-    else {
-        return;
-    };
-    let Some(mut stdout) = child.stdout.take() else {
-        let _ = child.kill();
-        return;
-    };
-    // read_to_string ends at pipe EOF, i.e. exactly when the shell exits
-    // (rc files backgrounding nothing sane). A helper thread keeps the read
-    // off this startup path so the timeout below stays in charge.
-    let (tx, rx) = std::sync::mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        use std::io::Read;
-        let mut out = String::new();
-        let _ = stdout.read_to_string(&mut out);
-        let _ = tx.send(out);
-    });
-    let Ok(stdout) = rx.recv_timeout(TIMEOUT) else {
-        let _ = child.kill();
-        let _ = child.wait();
-        return;
-    };
-    if !child.wait().map(|s| s.success()).unwrap_or(false) {
-        return;
+
+    fn spawn() -> Self {
+        let deadline = std::time::Instant::now() + Self::TIMEOUT;
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+        let script = format!("echo '{}'\"$PATH\"", Self::MARKER);
+        let Ok(mut child) = std::process::Command::new(&shell)
+            .args(["-l", "-i", "-c", &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+        else {
+            return Self { probe: None };
+        };
+        let Some(mut stdout) = child.stdout.take() else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Self { probe: None };
+        };
+        // read_to_string ends at pipe EOF, i.e. exactly when the shell exits
+        // (rc files backgrounding nothing sane). A helper thread keeps the
+        // read off this startup path so the deadline stays in charge. It
+        // touches no environment variable.
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut out = String::new();
+            let _ = stdout.read_to_string(&mut out);
+            let _ = tx.send(out);
+        });
+        Self {
+            probe: Some((child, rx, deadline)),
+        }
     }
-    // Shell rc files may print noise; only the marked line is authoritative.
-    for line in stdout.lines().rev() {
-        if let Some(path) = line.trim().strip_prefix(MARKER) {
-            if !path.is_empty() {
-                std::env::set_var("PATH", path);
-            }
+
+    fn adopt(self) {
+        let Some((mut child, rx, deadline)) = self.probe else {
             return;
+        };
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        let Ok(stdout) = rx.recv_timeout(remaining) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return;
+        };
+        if !child.wait().map(|s| s.success()).unwrap_or(false) {
+            return;
+        }
+        // Shell rc files may print noise; only the marked line is authoritative.
+        for line in stdout.lines().rev() {
+            if let Some(path) = line.trim().strip_prefix(Self::MARKER) {
+                if !path.is_empty() {
+                    std::env::set_var("PATH", path);
+                }
+                return;
+            }
         }
     }
 }
 
 #[cfg(not(unix))]
-fn adopt_login_shell_path() {}
+struct LoginShellPath;
+
+#[cfg(not(unix))]
+impl LoginShellPath {
+    fn spawn() -> Self {
+        Self
+    }
+
+    fn adopt(self) {}
+}
 
 // ==================== Comandi dei crate motore: PI / OMP ====================
 // thock-engine-pi non dipende da tauri né dall'host: qui i comandi delle

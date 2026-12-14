@@ -138,6 +138,122 @@ pub fn pasted_images_dir() -> PathBuf {
     app_home().join("pasted-images")
 }
 
+/// Startup cleanup that must not delay the first window: move `dir` aside with
+/// one rename, then delete the detached copy on a background thread.
+///
+/// The rename is what keeps this race-free. Once it returns the original path
+/// is gone, so anything a send or a paste writes afterwards goes into a freshly
+/// created directory that the background delete never touches. Copies that an
+/// earlier run detached but did not finish deleting (same parent, same prefix)
+/// are deleted too. If the rename fails for a reason other than the directory
+/// being absent, the directory is removed in place, as before.
+///
+/// Returns the background thread so tests can wait for it; callers at startup
+/// drop it.
+pub fn remove_dir_detached(dir: &Path) -> Option<std::thread::JoinHandle<()>> {
+    let (Some(parent), Some(name)) = (dir.parent(), dir.file_name()) else {
+        return None;
+    };
+    let prefix = format!(".{}.sweep-", name.to_string_lossy());
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or_default();
+    let detached = parent.join(format!("{prefix}{}-{stamp}", std::process::id()));
+    match std::fs::rename(dir, &detached) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            eprintln!("[paths] could not detach {} ({error}); removing in place", dir.display());
+            if let Err(error) = std::fs::remove_dir_all(dir) {
+                eprintln!("[paths] failed to remove {}: {error}", dir.display());
+            }
+        }
+    }
+    let parent = parent.to_path_buf();
+    let sweep = move || {
+        let Ok(entries) = std::fs::read_dir(&parent) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                if let Err(error) = std::fs::remove_dir_all(entry.path()) {
+                    eprintln!("[paths] failed to remove {}: {error}", entry.path().display());
+                }
+            }
+        }
+    };
+    match std::thread::Builder::new()
+        .name("thock-dir-sweep".into())
+        .spawn(sweep)
+    {
+        Ok(handle) => Some(handle),
+        // No thread: the detached copy stays until the next start sweeps it.
+        Err(error) => {
+            eprintln!("[paths] could not start the cleanup thread: {error}");
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod remove_dir_detached_tests {
+    use super::remove_dir_detached;
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("thock-detach-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    fn leftovers(root: &std::path::Path, name: &str) -> Vec<String> {
+        std::fs::read_dir(root)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|entry| entry.starts_with(&format!(".{name}.sweep-")))
+            .collect()
+    }
+
+    #[test]
+    fn path_is_free_at_return_and_new_files_survive_the_background_delete() {
+        let root = scratch("race");
+        let dir = root.join("staging");
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(dir.join("nested").join("secret.json"), b"{}").unwrap();
+
+        let handle = remove_dir_detached(&dir).expect("cleanup thread");
+        // Gone from its path before the background delete has to finish.
+        assert!(!dir.exists());
+        // A send right after startup recreates the directory and writes into it.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("fresh.json"), b"{}").unwrap();
+        handle.join().unwrap();
+
+        assert!(dir.join("fresh.json").exists(), "a file written after the sweep must survive");
+        assert!(leftovers(&root, "staging").is_empty());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn sweeps_copies_left_by_an_interrupted_run_and_tolerates_a_missing_dir() {
+        let root = scratch("leftover");
+        let stale = root.join(".pasted.sweep-1-2");
+        std::fs::create_dir_all(&stale).unwrap();
+        std::fs::write(stale.join("paste.png"), b"x").unwrap();
+        // Another directory's detached copy is not ours to delete.
+        let other = root.join(".other.sweep-1-2");
+        std::fs::create_dir_all(&other).unwrap();
+
+        remove_dir_detached(&root.join("pasted")).expect("cleanup thread").join().unwrap();
+
+        assert!(leftovers(&root, "pasted").is_empty());
+        assert!(other.exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
 /// Canonicalize a path that may not exist yet: resolve its nearest existing
 /// ancestor and re-append the missing names (an agent's write target, and so
 /// its grant request, can sit under directories nobody has created yet).

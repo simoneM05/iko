@@ -86,14 +86,11 @@ pub fn import_attachments(paths: Vec<String>) -> Result<Vec<String>, String> {
 
 /// Queued messages hold pasted-image paths, but the queue lives in memory
 /// only, so nothing references these files after a restart: sweep the dir at
-/// startup to keep app home from growing without bound.
+/// startup to keep app home from growing without bound. The delete runs in
+/// the background; a paste made meanwhile recreates the dir and is kept
+/// (`paths::remove_dir_detached`).
 pub fn sweep_pasted_images() {
-    let dir = pasted_images_dir();
-    if let Ok(entries) = std::fs::read_dir(&dir) {
-        for entry in entries.flatten() {
-            let _ = std::fs::remove_file(entry.path());
-        }
-    }
+    crate::paths::remove_dir_detached(&pasted_images_dir());
 }
 #[cfg(test)]
 mod tests {

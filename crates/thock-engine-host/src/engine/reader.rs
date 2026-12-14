@@ -133,7 +133,9 @@ impl RunContext {
 /// `codex-plan-staging`/`codebuddy-staging` under app_home) from a crashed
 /// run: they hold per-send credentials and must not linger on disk. Live runs
 /// recreate them per send, so sweeping at startup is safe. Only these known
-/// names are touched.
+/// names are touched. Each dir is detached with a rename and deleted in the
+/// background, so a send started meanwhile gets a fresh dir that the sweep
+/// never touches (`paths::remove_dir_detached`).
 pub fn sweep_staging_dirs() {
     let home = crate::paths::app_home();
     for name in [
@@ -142,15 +144,7 @@ pub fn sweep_staging_dirs() {
         "codex-plan-staging",
         "codebuddy-staging",
     ] {
-        let dir = home.join(name);
-        if dir.exists() {
-            if let Err(error) = std::fs::remove_dir_all(&dir) {
-                eprintln!(
-                    "[engine] failed to sweep staging dir {}: {error}",
-                    dir.display()
-                );
-            }
-        }
+        crate::paths::remove_dir_detached(&home.join(name));
     }
 }
 use thock_engine_api::request::cleanup_staged_files;
