@@ -38,16 +38,16 @@ export interface AgentThinkingProps {
    * counting instead of restarting from 0. */
   startedAt?: number;
   className?: string;
-  /** Optional custom formatter for the elapsed timer string (e.g. "耗时 2m2s"). */
+  /** Optional custom formatter for the elapsed timer string (e.g. "Took 2m2s"). */
   durationFormatter?: (elapsed: string) => string;
-  /** Pre-localized model label (e.g. "模型 gemini-3.8-flash"). */
+  /** Pre-localized model label (e.g. "Model gemini-3.8-flash"). */
   model?: string | null;
-  /** Pre-localized reasoning effort label (e.g. "推理档位 high"). */
+  /** Pre-localized reasoning effort label (e.g. "Reasoning effort high"). */
   effort?: string | null;
   /** Engine-reported token usage for the running turn ("↑12.3k ↓412"),
    *  refreshed as the CLI reports it. */
   usage?: string | null;
-  /** Live provider-retry progress, pre-localized (e.g. "重试中 2/5"). Shown
+  /** Live provider-retry progress, pre-localized (e.g. "Retrying 2/5"). Shown
    *  at the end of the meta row: the CLI is backing off and will re-issue the
    *  request, so this is progress rather than a failure. */
   retry?: string | null;

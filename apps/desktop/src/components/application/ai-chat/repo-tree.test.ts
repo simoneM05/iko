@@ -11,7 +11,7 @@ function threads(count: number): AiChatThread[] {
 }
 
 describe("paginateThreads", () => {
-  it("page 0 只露出 threadLimit 条,不因选中较旧会话而拉长", () => {
+  it("page 0 shows only threadLimit threads and does not grow when an older thread is selected", () => {
     const result = paginateThreads(threads(12), 5, 0);
     expect(result.visibleThreads.map((thread) => thread.id)).toEqual([
       "codex/0",
@@ -23,7 +23,7 @@ describe("paginateThreads", () => {
     expect(result.hiddenCount).toBe(7);
   });
 
-  it("page 1 追加一页,page 2 展示全部", () => {
+  it("page 1 appends one page, page 2 shows everything", () => {
     expect(paginateThreads(threads(12), 5, 1).visibleThreads).toHaveLength(12);
     expect(paginateThreads(threads(80), 5, 1).visibleThreads).toHaveLength(55);
     expect(paginateThreads(threads(80), 5, 2).hiddenCount).toBe(0);

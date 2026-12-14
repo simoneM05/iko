@@ -36,9 +36,9 @@ fn scratch_db() -> (Scratch, Db) {
 fn parse_ops_reads_a_plain_object() {
     let parsed = parse_ops(
         r#"{"memory_ops":[
-            {"action":"add","target":"user","content":"用户喜欢先给结论","reason":"偏好"},
-            {"action":"replace","target":"memory","content":"项目用 pnpm","old_text":"npm"},
-            {"action":"remove","target":"memory","old_text":"过时"}
+            {"action":"add","target":"user","content":"User wants the conclusion first","reason":"preference"},
+            {"action":"replace","target":"memory","content":"Project uses pnpm","old_text":"npm"},
+            {"action":"remove","target":"memory","old_text":"Outdated"}
         ]}"#,
     )
     .unwrap();
@@ -48,16 +48,16 @@ fn parse_ops_reads_a_plain_object() {
         vec![
             MemoryOp::Add {
                 target: Target::User,
-                content: "用户喜欢先给结论".into()
+                content: "User wants the conclusion first".into()
             },
             MemoryOp::Replace {
                 target: Target::Memory,
-                content: "项目用 pnpm".into(),
+                content: "Project uses pnpm".into(),
                 old_text: "npm".into()
             },
             MemoryOp::Remove {
                 target: Target::Memory,
-                old_text: "过时".into()
+                old_text: "Outdated".into()
             },
         ]
     );
@@ -65,7 +65,7 @@ fn parse_ops_reads_a_plain_object() {
 
 #[test]
 fn parse_ops_tolerates_fences_and_prose_around_the_json() {
-    let reply = "好的，整理结果如下：\n```json\n{\"memory_ops\":[{\"action\":\"add\",\"target\":\"memory\",\"content\":\"macOS 上要用 pnpm\"}]}\n```\n以上。";
+    let reply = "Sure, here is the result:\n```json\n{\"memory_ops\":[{\"action\":\"add\",\"target\":\"memory\",\"content\":\"Use pnpm on macOS\"}]}\n```\nThat's all.";
     let parsed = parse_ops(reply).unwrap();
     assert_eq!(parsed.ops.len(), 1);
     // Nothing worth remembering: an empty array is not an error.
@@ -77,7 +77,7 @@ fn parse_ops_tolerates_fences_and_prose_around_the_json() {
 
 #[test]
 fn parse_ops_fails_only_when_there_is_no_json_at_all() {
-    assert!(parse_ops("这次没有输出 JSON").is_err());
+    assert!(parse_ops("No JSON this time").is_err());
     assert!(parse_ops("{not json}").is_err());
     assert!(parse_ops("{\"memory_ops\":\"nope\"}").is_err());
 }
@@ -86,17 +86,17 @@ fn parse_ops_fails_only_when_there_is_no_json_at_all() {
 fn parse_ops_skips_broken_entries_instead_of_dropping_the_whole_review() {
     let parsed = parse_ops(
         r#"{"memory_ops":[
-            {"action":"add","target":"memory","content":"留下这条"},
+            {"action":"add","target":"memory","content":"Keep this one"},
             {"action":"add","target":"memory"},
-            {"action":"replace","target":"memory","content":"缺 old_text"},
-            {"action":"add","target":"nowhere","content":"未知 target"},
-            {"action":"nonsense","target":"memory","content":"未知 action"},
+            {"action":"replace","target":"memory","content":"Missing old_text"},
+            {"action":"add","target":"nowhere","content":"Unknown target"},
+            {"action":"nonsense","target":"memory","content":"Unknown action"},
             {"action":"add","target":"user","content":"   "}
         ]}"#,
     )
     .unwrap();
     assert_eq!(parsed.ops.len(), 1);
-    assert_eq!(parsed.invalid, 5, "坏条目计数，不中断整次复盘");
+    assert_eq!(parsed.invalid, 5, "bad entries are counted without aborting the whole review");
 }
 
 #[test]
@@ -106,7 +106,7 @@ fn parse_ops_caps_the_number_of_actions() {
         ops.push(json!({
             "action": "add",
             "target": "memory",
-            "content": format!("条目 {index}")
+            "content": format!("Entry {index}")
         }));
     }
     let parsed = parse_ops(&json!({ "memory_ops": ops }).to_string()).unwrap();
@@ -116,7 +116,7 @@ fn parse_ops_caps_the_number_of_actions() {
 
 #[test]
 fn clip_transcript_keeps_the_most_recent_tail() {
-    let short = "短对话";
+    let short = "short chat";
     assert_eq!(clip_transcript(short), short);
     let long: String = std::iter::repeat('长').take(MAX_TRANSCRIPT_CHARS + 100).collect();
     let clipped = clip_transcript(&long);
@@ -216,9 +216,9 @@ fn request_urls_and_bodies_follow_the_wire() {
             "https://relay.example/anthropic/messages",
         ]
     );
-    let body = request_body(&anthropic, "整理对话");
+    let body = request_body(&anthropic, "Tidy up the conversation");
     assert_eq!(body["model"], "claude-sonnet-4-6");
-    assert_eq!(body["messages"][0]["content"], "整理对话");
+    assert_eq!(body["messages"][0]["content"], "Tidy up the conversation");
 
     let openai = Wire {
         kind: "openai",
@@ -289,23 +289,23 @@ fn apply_ops_runs_every_valid_action_and_counts_the_failures() {
         &db,
         Target::Memory,
         Some("bot-review-test"),
-        "项目用 npm",
+        "Project uses npm",
         "user",
     )
     .unwrap();
     let ops = vec![
         MemoryOp::Add {
             target: Target::Memory,
-            content: "项目跑在 macOS".into(),
+            content: "Project runs on macOS".into(),
         },
         MemoryOp::Replace {
             target: Target::Memory,
-            content: "项目用 pnpm".into(),
+            content: "Project uses pnpm".into(),
             old_text: "npm".into(),
         },
         MemoryOp::Remove {
             target: Target::Memory,
-            old_text: "并不存在的条目".into(),
+            old_text: "Nonexistent entry".into(),
         },
     ];
     // The test env cannot read bot.json, so the write gate treats it as "no
@@ -322,21 +322,21 @@ fn apply_ops_runs_every_valid_action_and_counts_the_failures() {
     // Two ops from the same review may land in the same millisecond; sorting only
     // removes the storage layer's id-based tiebreak.
     contents.sort();
-    assert_eq!(contents, vec!["项目用 pnpm", "项目跑在 macOS"]);
+    assert_eq!(contents, vec!["Project runs on macOS", "Project uses pnpm"]);
 }
 
 #[test]
 fn review_prompt_carries_both_ledgers_and_the_transcript() {
     let prompt = review_prompt(
-        "- 项目用 pnpm",
-        "（空）",
+        "- Project uses pnpm",
+        "(empty)",
         (12, 2200),
         (0, 1375),
-        "用户：不对，应该用 pnpm",
+        "User: no, it should be pnpm",
     );
     assert!(prompt.contains("MEMORY, 12/2200 chars"));
-    assert!(prompt.contains("- 项目用 pnpm"));
+    assert!(prompt.contains("- Project uses pnpm"));
     assert!(prompt.contains("USER, 0/1375 chars"));
-    assert!(prompt.contains("用户：不对，应该用 pnpm"));
+    assert!(prompt.contains("User: no, it should be pnpm"));
     assert!(prompt.contains("\"memory_ops\""));
 }

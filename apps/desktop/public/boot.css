@@ -13,10 +13,10 @@
  * (script-src has no 'unsafe-inline'). Keep both external; see the guard in
  * tests/platform-build.test.ts. */
 #boot-splash {
-  /* 固定在视口上，不依赖祖先高度：html/body/#root 的 height:100% 来自
-   * src/index.css。打包版里它在 <head> 中阻塞首帧，但开发模式（Vite 由 JS
-   * 注入样式）和 bundle 样式加载失败时没有它，#root 是 auto 高，100% 会塌成
-   * 内容高，启动占位就贴在窗口顶部，开发模式下样式到位后再跳到中间。 */
+  /* Pinned to the viewport, independent of ancestor heights: the height:100% on
+   * html/body/#root comes from src/index.css. In the packaged build it blocks the
+   * first frame in <head>, but in dev mode (Vite injects styles from JS) and when bundle styles fail to
+   * load it is missing: #root is auto height, 100% collapses to the content height, the splash sticks to the top and in dev jumps to the middle once styles land. */
   position: fixed;
   inset: 0;
   display: flex;
@@ -41,14 +41,14 @@
   }
 }
 .boot-failure {
-  /* 与启动占位同理：固定在视口，避免应用样式未生效时贴顶。 */
+  /* Same as the splash: pinned to the viewport so it doesn't stick to the top before app styles apply. */
   position: fixed;
   inset: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  /* safe center：内容超出视口时回退到顶对齐并可滚动，而不是把标题挤出屏幕。 */
+  /* safe center: when content overflows the viewport, fall back to top alignment and scroll instead of pushing the title off screen. */
   justify-content: safe center;
   gap: 16px;
   padding: 32px;

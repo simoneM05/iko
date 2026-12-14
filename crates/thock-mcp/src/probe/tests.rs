@@ -164,7 +164,7 @@ async fn line_reader_keeps_a_response_larger_than_one_megabyte() {
         "{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{\"tools\":[{}]}}}}",
         "\"x\",".repeat(400_000)
     );
-    assert!(body.len() > (1 << 20), "夹具必须大于旧的 1 MiB 上限");
+    assert!(body.len() > (1 << 20), "the fixture must exceed the old 1 MiB limit");
     let mut wire = body.clone();
     wire.push('\n');
     let mut reader = LineReader::new(wire.as_bytes());

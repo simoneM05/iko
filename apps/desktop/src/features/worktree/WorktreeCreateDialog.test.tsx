@@ -52,8 +52,9 @@ function deferred<T>() {
 let container: HTMLDivElement;
 let root: Root;
 
-// ModalShell 走 portal 渲染到 body，查询必须在 document.body 上做。
-// base 下拉的触发器是「新分支」页签里唯一带 git-branch 图标的按钮。
+// ModalShell renders through a portal into body, so queries must run on document.body.
+// The base dropdown trigger is the only button with a git-branch icon in the
+// "New branch" tab.
 function baseTrigger(): HTMLButtonElement {
   const trigger = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
     (b) => b.querySelector(".lucide-git-branch") != null,
@@ -70,8 +71,9 @@ function row(text: string): HTMLButtonElement | null {
   );
 }
 
-/** 键盘开下拉：jsdom 没有 PointerEvent，react-aria 走"仅测试用"的 mouse 兜底
- *  分支，合成 mouse 事件序列时好时坏；keydown/keyup 这条路稳定。 */
+/** Open the dropdown with the keyboard: jsdom has no PointerEvent, so
+ *  react-aria takes its test-only mouse fallback path, where synthesized mouse
+ *  event sequences are flaky; the keydown/keyup path is stable. */
 async function openBaseDropdown() {
   const trigger = baseTrigger();
   await act(async () => {
@@ -90,7 +92,7 @@ function render() {
   });
 }
 
-describe("WorktreeCreateDialog 默认 base", () => {
+describe("WorktreeCreateDialog default base", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useGitStore.setState({
@@ -114,32 +116,32 @@ describe("WorktreeCreateDialog 默认 base", () => {
     container.remove();
   });
 
-  it("默认取当前分支，而不是远程 main", async () => {
+  it("defaults to the current branch, not the remote main", async () => {
     render();
     await act(async () => {});
     expect(gitStatusMock).toHaveBeenCalledWith(PARENT.path);
     expect(baseTrigger().textContent).toBe("v1.0.9");
   });
 
-  it("当前分支是 main 时默认 origin/main（本地 main 可能落后）", async () => {
+  it("defaults to origin/main when the current branch is main (local main may be behind)", async () => {
     gitStatusMock.mockResolvedValue(status("main"));
     render();
     await act(async () => {});
     expect(baseTrigger().textContent).toBe("origin/main");
   });
 
-  it("status 晚于分支列表到达时，默认值跟着当前分支走", async () => {
+  it("follows the current branch when status arrives after the branch list", async () => {
     const pending = deferred<GitStatus>();
     gitStatusMock.mockReturnValue(pending.promise);
     render();
-    // 分支列表先到：还没有当前分支可用，先落回兜底顺序。
+    // The branch list arrives first: no current branch yet, so fall back to the default order.
     await act(async () => {});
     expect(baseTrigger().textContent).toBe("origin/main");
     await act(async () => pending.resolve(status("v1.0.9")));
     expect(baseTrigger().textContent).toBe("v1.0.9");
   });
 
-  it("手选过 base 后，晚到的 status 不覆盖选择", async () => {
+  it("a late status does not override a base picked by hand", async () => {
     const pending = deferred<GitStatus>();
     gitStatusMock.mockReturnValue(pending.promise);
     render();
@@ -151,7 +153,7 @@ describe("WorktreeCreateDialog 默认 base", () => {
     expect(baseTrigger().textContent).toBe("main");
     await act(async () => pending.resolve(status("v1.0.9")));
     expect(baseTrigger().textContent).toBe("main");
-    // 键盘/焦点引发的 react-aria 状态更新收尾，别漏到 act 之外。
+    // Let react-aria's keyboard/focus state updates settle so they don't leak outside act.
     await act(async () => {});
   });
 });

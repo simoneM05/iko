@@ -162,7 +162,7 @@ async function render(engines: EngineInfo[], page = "stub") {
 
 
 describe("SettingsPage misc rail", () => {
-  it("lists 社区与反馈 and 性能诊断 in that order, without 内测功能", async () => {
+  it("lists About and Performance diagnostics in that order, without Beta features", async () => {
     await render([]);
 
     const labels = navLabels();
@@ -175,7 +175,7 @@ describe("SettingsPage misc rail", () => {
 });
 
 describe("SettingsPage system rail", () => {
-  it("keeps 智能体, 提示词 and 网络代理 under 系统, after 快捷键", async () => {
+  it("keeps Agents, Prompts and Network Proxy under System, after Shortcuts", async () => {
     await render([]);
 
     expect(itemsUnder("settings.groupSystem")).toEqual([
@@ -187,8 +187,8 @@ describe("SettingsPage system rail", () => {
       i18n.t("settings.proxy"),
     ]);
 
-    // 其他 holds the release/feedback pages, the 性能诊断 entry and the
-    // extracted 桌面宠物 page — engine sections used to lead that group.
+    // Other holds the release/feedback pages, the Performance diagnostics entry
+    // and the extracted Desktop pet page — engine sections used to lead that group.
     expect(itemsUnder("settings.groupMisc")).toEqual([
       i18n.t("settings.about"),
       i18n.t("diagnostics.title"),
@@ -198,7 +198,7 @@ describe("SettingsPage system rail", () => {
 });
 
 describe("SettingsPage CLI rail", () => {
-  it("buckets uninstalled CLIs under 未安装, disabled ones under 未启用", async () => {
+  it("buckets uninstalled CLIs under Not installed, disabled ones under Disabled", async () => {
     await render([
       engine("claude", true, true),
       engine("codex", true, false),
@@ -216,8 +216,8 @@ describe("SettingsPage CLI rail", () => {
     // Main rail holds only the installed+enabled CLI.
     expect(itemsUnder("settings.cliManage")).toEqual(["Claude Code"]);
 
-    // 未安装 holds every uninstalled CLI (the probe lists 4 engines, the rail
-    // registers all of them); 未启用 only the installed disabled one — an
+    // Not installed holds every uninstalled CLI (the probe lists 4 engines, the
+    // rail registers all of them); Disabled only the installed disabled one — an
     // uninstalled CLI never lands in the disabled bucket.
     const missingItems = itemsUnder("settings.cliNotInstalledGroup");
     expect(missingItems).toEqual(
@@ -227,14 +227,14 @@ describe("SettingsPage CLI rail", () => {
     expect(missingItems).not.toContain("Codex CLI");
     expect(itemsUnder("settings.cliDisabledGroup")).toEqual(["Codex CLI"]);
 
-    // 未安装 sorts before 未启用 in the rail.
+    // Not installed sorts before Disabled in the rail.
     const missingAt = labels.indexOf(i18n.t("settings.cliNotInstalledGroup"));
     const disabledAt = labels.indexOf(i18n.t("settings.cliDisabledGroup"));
     expect(missingAt).toBeGreaterThan(-1);
     expect(disabledAt).toBeGreaterThan(missingAt);
   });
 
-  it("tucks the two buckets under the CLI 管理 rail (tighter gap than a section)", async () => {
+  it("tucks the two buckets under the CLI Management rail (tighter gap than a section)", async () => {
     await render([
       engine("claude", true, true),
       engine("codex", true, false),
@@ -243,7 +243,7 @@ describe("SettingsPage CLI rail", () => {
 
     // Both buckets carry the negative top margin that shrinks the 24px
     // section gap to 12px; full rail sections never do — PI CLI
-    // (≡ the last main-rail row) must stay 24px above 未安装.
+    // (≡ the last main-rail row) must stay 24px above Not installed.
     for (const key of [
       "settings.cliNotInstalledGroup",
       "settings.cliDisabledGroup",
@@ -274,7 +274,7 @@ describe("SettingsPage CLI rail", () => {
       engine("qoder", false, true),
     ]);
 
-    // CLI 管理 starts open; 未安装 and 未启用 start folded (their lists carry
+    // CLI Management starts open; Not installed and Disabled start folded (their lists carry
     // the md+ hide class so the mobile rail keeps every item).
     expect(groupToggle("settings.cliManage").getAttribute("aria-expanded")).toBe(
       "true",
@@ -325,7 +325,7 @@ describe("SettingsPage CLI rail", () => {
     ]);
 
     // The chevron is the heading row's trailing element, so the label keeps
-    // the rail's left text inset (same column as a static heading like 系统)
+    // the rail's left text inset (same column as a static heading like System)
     // instead of sitting in the item-icon column.
     for (const key of [
       "settings.cliManage",
@@ -340,7 +340,7 @@ describe("SettingsPage CLI rail", () => {
 
 
 describe("SettingsPage capabilities rail", () => {
-  it("puts 能力扩展 between CLI 管理 and 工作区与数据", async () => {
+  it("puts Capabilities between CLI Management and Workspace & Data", async () => {
     await render([]);
 
     const labels = navLabels();
@@ -357,7 +357,7 @@ describe("SettingsPage capabilities rail", () => {
       i18n.t("settings.mcp"),
       i18n.t("settings.mcpServer"),
     ]);
-    // The new group is static (no fold toggle) like 系统/工作区.
+    // The new group is static (no fold toggle) like System/Workspace.
     const capabilityHeading = [...document.querySelectorAll("nav span")].find(
       (el) => el.textContent?.trim() === i18n.t("settings.groupCapabilities"),
     );
@@ -370,7 +370,7 @@ describe("SettingsPage capabilities rail", () => {
     // Only the landing stub is mounted; the capability sections stay behind
     // React.lazy and their data hooks never run.
     expect(document.body.textContent).toContain("stub page");
-    expect(document.body.textContent).not.toContain("我的 Skills");
+    expect(document.body.textContent).not.toContain(i18n.t("skills.tabs.installed"));
   });
 
   it(
@@ -407,7 +407,7 @@ describe("SettingsPage capabilities rail", () => {
 });
 
   it("unfolds the bucket that holds a deep-linked page", async () => {
-    // A CLI-keyed stub section (unknown engine id) lands in 未安装 once the
+    // A CLI-keyed stub section (unknown engine id) lands in Not installed once the
     // probe is in, and renders a stub body instead of a real config page.
     const dispose = settingsRegistry.register({
       id: "cli:stubcli",

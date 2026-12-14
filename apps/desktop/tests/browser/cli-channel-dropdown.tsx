@@ -7,26 +7,26 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CliMenu, type EffortLevel } from "../../src/components/application/ai-chat/cli-menu";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import i18n from "../../src/lib/i18n";
 
 /** The reported machine: a dozen relays plus the official entry. */
 const CHANNELS = [
-  { id: "local", label: "官方配置" },
+  { id: "local", label: "Official config" },
   { id: "motomoto", label: "motomoto" },
   { id: "ly", label: "LY gpt" },
   { id: "g2a", label: "g2a" },
   { id: "cpa", label: "cpa" },
   { id: "agentrouter", label: "agentrouter" },
   { id: "gorouter", label: "gorouter" },
-  { id: "mint", label: "薄荷" },
+  { id: "mint", label: "Mint" },
   { id: "tabletoken", label: "tabletoken" },
   { id: "zen2api", label: "zen2api" },
   { id: "tg", label: "TG" },
-  { id: "anyrouter", label: "anyrouter 共享" },
+  { id: "anyrouter", label: "anyrouter shared" },
 ];
 
 /** Channel names that must NOT be visible while the dropdown is collapsed. */
-const COLLAPSED_HIDDEN = ["agentrouter", "anyrouter 共享", "tabletoken"];
+const COLLAPSED_HIDDEN = ["agentrouter", "anyrouter shared", "tabletoken"];
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -79,7 +79,7 @@ function Test() {
 
       const text = () => flyout.textContent ?? "";
       const channelRows = () =>
-        flyout.querySelectorAll<HTMLElement>('[aria-label="渠道"] [role="radio"]');
+        flyout.querySelectorAll<HTMLElement>(`[aria-label="${i18n.t("chat.channelPicker")}"] [role="radio"]`);
 
       const collapsed = {
         triggerText: channelTrigger.textContent ?? "",
@@ -90,7 +90,7 @@ function Test() {
 
       channelTrigger.click();
       const list = await waitFor(
-        () => flyout.querySelector<HTMLElement>('[aria-label="渠道"]'),
+        () => flyout.querySelector<HTMLElement>(`[aria-label="${i18n.t("chat.channelPicker")}"]`),
         "the opened channel list",
       );
       await frame();

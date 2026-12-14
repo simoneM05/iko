@@ -1,6 +1,8 @@
 /**
- * 后台复盘的前端规则：对话裁剪（去掉注入的 Bot 块、只留正文、超长保留尾部）
- * 与触发节奏（每 N 轮 / 会话结束、失败不丢轮次、同会话不叠请求）。
+ * Frontend rules for the background review: transcript clipping (strip the
+ * injected bot block, keep only prose, keep the tail when too long) and trigger
+ * rhythm (every N turns / session end, failures don't lose turns, no stacked
+ * requests for the same session).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/lib/ipc";
@@ -37,7 +39,7 @@ function context(overrides: Partial<ReviewContext> = {}): ReviewContext {
     providerId: "relay-1",
     model: "claude-sonnet-4-6",
     everyNTurns: 5,
-    transcript: "用户：记住项目用 pnpm",
+    transcript: "User: remember the project uses pnpm",
     ...overrides,
   };
 }
@@ -69,29 +71,29 @@ describe("reviewTranscript", () => {
     const transcript = reviewTranscript([
       message(
         "user",
-        "记住项目用 pnpm\n\n## Agent Role and Instructions\n\nAgent Name: 太奶\n\n你是「太奶」。",
+        "remember the project uses pnpm\n\n## Agent Role and Instructions\n\nAgent Name: Granny\n\nYou are \"Granny\".",
       ),
       message("tool", "Read file"),
-      message("assistant", "好的，我记住了。"),
-      message("thinking", "先检查一下"),
+      message("assistant", "OK, I'll remember that."),
+      message("thinking", "Let me check first"),
     ]);
-    expect(transcript).toBe("User: 记住项目用 pnpm\n\nAssistant: 好的，我记住了。");
+    expect(transcript).toBe("User: remember the project uses pnpm\n\nAssistant: OK, I'll remember that.");
   });
 
   it("clips one huge message and keeps the tail of the whole transcript", () => {
-    const huge = "长".repeat(5_000);
+    const huge = "a".repeat(5_000);
     expect(reviewTranscript([message("user", huge)])).toBe(
-      `User: ${"长".repeat(4_000)}…`,
+      `User: ${"a".repeat(4_000)}…`,
     );
 
     const many = Array.from({ length: 200 }, (_, i) =>
-      message("user", `第 ${i} 轮：${"字".repeat(200)}`),
+      message("user", `Turn ${i}: ${"w".repeat(200)}`),
     );
     const clipped = reviewTranscript(many);
     expect(clipped.startsWith("…(earlier messages omitted)")).toBe(true);
-    // 保留的是最近的一段：最后一轮一定在。
-    expect(clipped).toContain("第 199 轮");
-    expect(clipped).not.toContain("第 0 轮");
+    // What's kept is the most recent stretch: the last turn is always there.
+    expect(clipped).toContain("Turn 199:");
+    expect(clipped).not.toContain("Turn 0:");
   });
 });
 
@@ -125,7 +127,7 @@ describe("noteTurnCompleted", () => {
       engine: "claude",
       providerId: "relay-1",
       model: "claude-sonnet-4-6",
-      transcript: "用户：记住项目用 pnpm",
+      transcript: "User: remember the project uses pnpm",
     });
   });
 
@@ -136,7 +138,7 @@ describe("noteTurnCompleted", () => {
       expect(useMemoryStore.getState().lastReview?.outcome.status).toBe("applied");
     });
     expect(useMemoryStore.getState().lastReview?.botId).toBe("bot-1");
-    // 复盘刚跑完，会话结束时没有未复盘的轮次，不再触发。
+    // The review just ran: at session end there are no unreviewed turns, so it doesn't fire again.
     noteSessionEnded(ctx);
     await Promise.resolve();
     expect(ipcMock.memoryReview).toHaveBeenCalledTimes(1);
@@ -149,7 +151,7 @@ describe("noteTurnCompleted", () => {
     await vi.waitFor(() => {
       expect(useMemoryStore.getState().lastReview?.outcome.status).toBe("failed");
     });
-    // 失败没有吞掉轮次：下一次落定会再试。
+    // The failure didn't swallow the turns: the next settled turn retries.
     noteTurnCompleted(ctx);
     await vi.waitFor(() => {
       expect(ipcMock.memoryReview).toHaveBeenCalledTimes(2);
@@ -166,7 +168,7 @@ describe("noteSessionEnded", () => {
     await vi.waitFor(() => {
       expect(ipcMock.memoryReview).toHaveBeenCalledTimes(1);
     });
-    // 关标签和切走可能都触发 sessionEnded：第二次不该再付一次调用。
+    // Closing the tab and switching away may both fire sessionEnded: the second must not pay for another call.
     noteSessionEnded(ctx);
     await Promise.resolve();
     expect(ipcMock.memoryReview).toHaveBeenCalledTimes(1);

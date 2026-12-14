@@ -67,12 +67,12 @@ afterEach(() => {
 describe("ordered tool batches", () => {
   it("does not publish a replayed card when there are no pending deltas", () => {
     const { store, deps, changed } = setup([{
-      role: "question", seq: 1, text: "继续吗？", ts: null,
+      role: "question", seq: 1, text: "Continue?", ts: null,
       question: { runId: "run-first", requestId: "q", questions: [], status: "pending" },
     }]);
     const before = store.getState();
     handleEngineEvents([event("question", {
-      requestId: "q", input: { questions: [{ question: "继续吗？", options: [] }] },
+      requestId: "q", input: { questions: [{ question: "Continue?", options: [] }] },
     })], deps);
     expect(store.getState()).toBe(before);
     expect(changed).not.toHaveBeenCalled();

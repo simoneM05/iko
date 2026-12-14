@@ -21,7 +21,7 @@ import { Reorder, useDragControls, type DragControls } from "motion/react";
  * Cross-section moves: while dragging, the row is pointer-events-none and
  * the element under the pointer is resolved against the sidebar's
  * `[data-workspace-drop-target]` containers (group sections, the ungrouped
- * block, the 已归档 section). Releasing over one fires onDropToSection
+ * block, the Archived section). Releasing over one fires onDropToSection
  * instead of committing an in-list reorder; dropping on the row's own
  * section stays a plain reorder.
  */
@@ -99,7 +99,7 @@ function SortableRow<T extends { id?: string }>({
       draggingRef.current = false;
       setDragging(false);
       clearDropHover();
-      // 确保清理 window 事件监听器
+      // Make sure the window event listeners are cleaned up
       gestureCleanupRef.current?.();
       gestureCleanupRef.current = null;
       // A click without movement never counts as a section drop: motion
@@ -132,7 +132,7 @@ function SortableRow<T extends { id?: string }>({
   });
   useEffect(
     () => () => {
-      // 列表重建或行卸载后，丢弃旧手势及晚到的 Motion 回调。
+      // After the list is rebuilt or the row unmounts, drop the old gesture and any late Motion callbacks.
       const wasDragging = draggingRef.current;
       draggingRef.current = false;
       dragEndedRef.current = true;
@@ -187,7 +187,7 @@ function SortableRow<T extends { id?: string }>({
         if (onPointerMove) window.addEventListener("pointermove", onPointerMove);
         const onPointerCancel = (cancelEvent: PointerEvent) => {
           if (cancelEvent.pointerId !== pointerId) return;
-          // 取消先回滚；Motion 延后到达的 onDragEnd 不能再次提交。
+          // Cancel rolls back first; an onDragEnd that Motion delivers late must not commit again.
           dragEndedRef.current = true;
           endDragRef.current(false);
         };

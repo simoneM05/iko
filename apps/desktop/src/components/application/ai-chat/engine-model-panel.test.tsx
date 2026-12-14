@@ -269,7 +269,7 @@ describe("EngineModelPanel model sections", () => {
   });
 
   it("finds the enterprise rows by the title on screen", () => {
-    // The first two characters of the header (企业 in the default zh UI).
+    // The first two characters of the header as shown in the active UI language.
     render("codebuddy", CODEBUDDY, "", i18n.t("chat.modelGroupEnterprise").slice(0, 2));
     expect(headers()).toEqual([i18n.t("chat.modelGroupEnterprise")]);
   });
@@ -288,7 +288,7 @@ describe("EngineModelPanel model sections", () => {
   });
 });
 
-describe("长模型名称", () => {
+describe("long model names", () => {
   const flyoutProps = {
     option: { id: "pi", label: "PI" },
     models: [],
@@ -304,13 +304,13 @@ describe("长模型名称", () => {
     onCodexServiceTierChange: async () => {},
   };
 
-  it("保留完整名称和描述，并按完整 ID 选择同前缀模型", () => {
+  it("keeps the full name and description, and picks same-prefix models by full ID", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
     const onPickModel = vi.fn();
     const models = [
-      { id: "relay/deepseek-v4-pro", label: "deepseek-v4-pro", description: "自定义渠道上的完整模型说明" },
+      { id: "relay/deepseek-v4-pro", label: "deepseek-v4-pro", description: "Full model description on a custom channel" },
       { id: "relay/deepseek-v4.1-flash", label: "deepseek-v4.1-flash" },
     ];
     try {
@@ -334,7 +334,7 @@ describe("长模型名称", () => {
       expect(rows[0].textContent).toContain(models[0].label);
       expect(rows[0].textContent).toContain(models[0].description);
       expect(rows[1].textContent).toContain(models[1].label);
-      // 省略号只改显示、不改文字，只读 textContent 查不出截断。
+      // An ellipsis only changes the display, not the text: reading textContent alone cannot detect truncation.
       expect(container.querySelector('button[role="radio"] .truncate')).toBeNull();
       act(() => rows[1].click());
       expect(onPickModel).toHaveBeenCalledWith("pi", models[1].id);
@@ -344,7 +344,7 @@ describe("长模型名称", () => {
     }
   });
 
-  it("窗口缩放及外层弹层平移后重新计算可用方向和宽度", async () => {
+  it("recomputes the available side and width after a window resize or an outer popover move", async () => {
     const container = document.createElement("div");
     const popover = document.createElement("div");
     const dialog = document.createElement("div");
@@ -374,7 +374,7 @@ describe("长模型名称", () => {
       act(() => window.dispatchEvent(new Event("resize")));
       expect(panel.classList.contains("left-full")).toBe(true);
       expect(panel.style.getPropertyValue("--flyout-max-width")).toBe("472px");
-      // 外层只改变位置，没有 resize；模拟入口从短模型切到长模型。
+      // The outer popover only moves, with no resize; simulates the trigger switching from a short to a long model name.
       bounds.mockReturnValue({ left: 120, right: 376 } as DOMRect);
       await act(async () => { popover.style.left = "120px"; });
       expect(panel.style.getPropertyValue("--flyout-max-width")).toBe("368px");
@@ -386,11 +386,11 @@ describe("长模型名称", () => {
     }
   });
 
-  it("搜索期间锁住浮层宽度，可用空间不足时让位，清空后解除", () => {
+  it("locks the flyout width while searching, yields when space runs short, and releases once cleared", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
-    // 筛选词提交到 DOM 后内容才变窄：快照必须读到提交之前的宽度。
+    // Content only narrows after the filter is committed to the DOM: the snapshot must read the width from before the commit.
     const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
       return this.querySelector<HTMLInputElement>('input:not([type="range"])')?.value ? 320 : 420;
     });
@@ -419,7 +419,7 @@ describe("长模型名称", () => {
     }
   });
 
-  it("带着搜索词挂载（切换引擎后重建）也锁住宽度", () => {
+  it("also locks the width when mounted with a query (rebuilt after switching engine)", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -439,7 +439,7 @@ describe("长模型名称", () => {
     }
   });
 
-  it("外层弹层入场动画结束后按真实边界重新计算", () => {
+  it("recomputes from the real bounds once the outer popover entry animation ends", () => {
     const container = document.createElement("div");
     const popover = document.createElement("div");
     const dialog = document.createElement("div");
@@ -448,7 +448,7 @@ describe("长模型名称", () => {
     popover.appendChild(dialog);
     document.body.appendChild(popover);
     const root = createRoot(container);
-    // 入场时弹层是 95% 大小，读到的右边界比真实位置偏左。
+    // During entry the popover is at 95% scale, so the right edge read is left of the real position.
     const bounds = vi.spyOn(container, "getBoundingClientRect").mockReturnValue({ left: 120, right: 356 } as DOMRect);
     const originalWidth = window.innerWidth;
     window.innerWidth = 800;
@@ -457,7 +457,7 @@ describe("长模型名称", () => {
       const panel = container.querySelector<HTMLElement>("[data-engine-flyout]")!;
       expect(panel.style.getPropertyValue("--flyout-max-width")).toBe("420px");
       bounds.mockReturnValue({ left: 120, right: 368 } as DOMRect);
-      // 行悬停等子元素的过渡冒泡上来，不算弹层动画结束。
+      // Transitions bubbling up from children (e.g. row hover) do not count as the popover animation ending.
       act(() => panel.dispatchEvent(new Event("transitionend", { bubbles: true })));
       expect(panel.style.getPropertyValue("--flyout-max-width")).toBe("420px");
       act(() => popover.dispatchEvent(new Event("transitionend")));

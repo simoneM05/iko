@@ -63,7 +63,7 @@ export function copiedTargets(
   );
 }
 
-/** Engines the detail panel's "同步到" list offers: installed CLIs plus any
+/** Engines the detail panel's "Sync to" list offers: installed CLIs plus any
  *  engine that already holds a copy (or a missing copy) — an uninstalled CLI
  *  must not hide the cleanup path for its stale copy. */
 export function relevantTargets(
@@ -109,7 +109,7 @@ export interface TargetResultSummary {
   failed: { target: string; error: string | null }[];
 }
 
-/** "全部同步完成" only when every target succeeded; a partial failure keeps
+/** "All synced" only when every target succeeded; a partial failure keeps
  *  the failed target visible instead of collapsing into a generic error. */
 export function summarizeTargetResults(
   results: SkillTargetResult[] | undefined,

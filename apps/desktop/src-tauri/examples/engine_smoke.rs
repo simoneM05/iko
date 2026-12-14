@@ -33,7 +33,7 @@ async fn run_one(engine_id: &str, workspace: &PathBuf) -> Result<(), String> {
         session_id: None,
         workspace: workspace.clone(),
         prompt: "Reply with exactly: ok".to_string(),
-        // 冒烟示例不经插件回合,没有可注入的贡献。
+        // The smoke example skips the plugin turn, so there are no contributions to inject.
         prompt_contributions: Vec::new(),
         native_compact: false,
         images: Vec::new(),

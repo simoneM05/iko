@@ -7,10 +7,10 @@ const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const watchdog = fs.readFileSync(new URL("../public/boot-watchdog.js", import.meta.url), "utf8");
 
 for (const [locale, lang, splash, failure, reload] of [
-  ["ko", "ko", "Thock 시작 중…", "Thock를 시작하지 못했습니다", "다시 불러오기"],
+  ["it", "it", "Avvio di Thock…", "Impossibile avviare Thock", "Ricarica"],
   ["en", "en", "Starting Thock…", "Failed to start Thock", "Reload"],
-  ["zh", "zh-CN", "正在启动 Thock…", "Thock 启动失败", "重新加载"],
-  ["unknown", "zh-CN", "正在启动 Thock…", "Thock 启动失败", "重新加载"],
+  ["zh", "en", "Starting Thock…", "Failed to start Thock", "Reload"],
+  ["unknown", "en", "Starting Thock…", "Failed to start Thock", "Reload"],
 ]) {
   test(`boot and recovery use saved ${locale} before the module loads`, () => {
     const dom = new JSDOM(html, { url: "https://thock.test", runScripts: "outside-only" });
@@ -33,8 +33,8 @@ test("blocked startup storage still renders a safe default", () => {
   const dom = new JSDOM(html, { runScripts: "outside-only" });
   try {
     assert.doesNotThrow(() => dom.window.eval(watchdog));
-    assert.equal(dom.window.document.documentElement.lang, "zh-CN");
-    assert.equal(dom.window.document.querySelector("#boot-splash span")?.textContent, "正在启动 Thock…");
+    assert.equal(dom.window.document.documentElement.lang, "en");
+    assert.equal(dom.window.document.querySelector("#boot-splash span")?.textContent, "Starting Thock…");
   } finally {
     dom.window.close();
   }

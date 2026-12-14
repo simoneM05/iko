@@ -52,7 +52,7 @@ export function useChangesFileMenu(repoPath: string, visible: boolean) {
 
 /**
  * Right-click menu for a changes-panel file row: the read-only file actions
- * of the file tree menu, plus "在浏览器中打开" for HTML on desktop. Native
+ * of the file tree menu, plus "Open in browser" for HTML on desktop. Native
  * failures go through `run`, the panel's header error surface.
  */
 export function ChangesFileContextMenu({

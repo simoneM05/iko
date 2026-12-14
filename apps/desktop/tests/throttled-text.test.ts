@@ -33,10 +33,10 @@ test("completion, longer replacement and truncation cancel obsolete tails", () =
   assert.equal(t.bypass("a different and longer replacement", 128), true);
   t.update("a different and longer replacement", 128);
   assert.equal(t.read(), "a different and longer replacement");
-  t.update("短", 128);
-  t.update("短🙂", 0);
+  t.update("short", 128);
+  t.update("short🙂", 0);
   c.advance(200);
-  assert.equal(t.read(), "短🙂");
+  assert.equal(t.read(), "short🙂");
   assert.equal(c.pending(), 0);
 });
 test("parse interval backs off with the measured commit cost, bounded", () => {

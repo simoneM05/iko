@@ -20,20 +20,20 @@ const RESUME = i18n.t("chat.autoCompactResume");
 /** One settled turn, then the two host rows the auto-compaction writes:
  *  the command it runs and the nudge it sends to pick the task back up. */
 const MESSAGES: Message[] = [
-  { seq: 1, role: "user", text: "把那个文件读一下", ts: null },
-  { seq: 2, role: "assistant", text: "读完了：文件里是一份配置说明。", ts: null },
+  { seq: 1, role: "user", text: "Read that file, please", ts: null },
+  { seq: 2, role: "assistant", text: "Done reading: the file is a configuration guide.", ts: null },
   { seq: 3, role: "user", text: "/compact", ts: null },
   { seq: 4, role: "user", text: RESUME, ts: null },
-  { seq: 5, role: "assistant", text: "继续之前没做完的部分。", ts: null },
+  { seq: 5, role: "assistant", text: "Picking up where we left off.", ts: null },
 ];
 
 type Mode = "idle" | "host" | "engine" | "resume";
 
 const MODES: { mode: Mode; label: string }[] = [
-  { mode: "idle", label: "空闲（无压缩）" },
-  { mode: "host", label: "宿主压缩中" },
-  { mode: "engine", label: "引擎压缩中" },
-  { mode: "resume", label: "续接轮" },
+  { mode: "idle", label: "Idle (no compaction)" },
+  { mode: "host", label: "Host compacting" },
+  { mode: "engine", label: "Engine compacting" },
+  { mode: "resume", label: "Resume turn" },
 ];
 
 function stateFor(mode: Mode): SessionState {
@@ -107,7 +107,7 @@ function Harness() {
     <div className="flex h-[900px] flex-col bg-background-primary-default text-text-primary">
       <div className="flex items-center gap-2 border-b border-border-button-default px-3 py-2">
         <span className="text-caption-1-medium text-text-secondary">
-          组件夹具（只渲染消息幕布，不是完整 GUI）
+          Component fixture (renders only the message curtain, not the full GUI)
         </span>
         {MODES.map(({ mode: value, label }) => (
           <button

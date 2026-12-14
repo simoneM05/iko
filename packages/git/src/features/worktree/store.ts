@@ -14,33 +14,33 @@ import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-sur
 import { reportActionError, workbenchSession } from "@thock/workbench/session";
 import { closeWorkspaceTerminals } from "@thock/workbench/workspace-terminals";
 
-/** 进行中的创建阶段（后端 validate/fetch/add/register）之外，前端只关心
- *  「还在跑」；failed/canceled 是终态，行保留到用户关闭。 */
+/** Beyond the in-progress creation stages (backend validate/fetch/add/register) the frontend only cares about
+ *  "still running"; failed/canceled are terminal and the row stays until the user closes it. */
 export interface PendingCreation {
   creationId: string;
   parentWorkspaceId: string;
-  /** 父工作区路径（重试与「创建后开会话」用）。 */
+  /** Parent workspace path (for retry and "open a session after creating"). */
   parentPath: string;
   branch: string;
   stage: WorktreeCreateStage;
-  /** 后端阶段细节（如 pull/1842/head），进度文案的参数。 */
+  /** Backend stage detail (e.g. pull/1842/head), a parameter of the progress text. */
   detail?: string;
   errorKind?: WorktreeErrorKind;
   error?: string;
-  /** 重试快照：参数原样重放，仅换新的 creationId。 */
+  /** Retry snapshot: the arguments replayed verbatim, only with a new creationId. */
   args: WorktreeCreateArgs;
   openSessionAfter: boolean;
 }
 
 interface WorktreePrefs {
-  /** 上次自定义的位置（null = 用默认 <repo>-worktrees 布局）。 */
+  /** Last custom location (null = use the default <repo>-worktrees layout). */
   location: string | null;
   openSessionAfter: boolean;
 }
 
-/** 撞名失败的重试：把末尾三位随机后缀换一个新值（目录还指向旧名字时同步换），
- *  否则「重试」会拿同一个名字再撞一次，永远出不来。只针对 branch_exists /
- *  dir_exists——其它失败原因的参数原样重放。 */
+/** Retry after a name clash: swap the trailing three-digit random suffix for a new value (and the directory too if it still points at the old name),
+ *  otherwise "Retry" would hit the same name again and never get out. Only for branch_exists /
+ *  dir_exists — for other failure reasons the arguments are replayed verbatim. */
 function renameOnConflict(entry: PendingCreation): PendingCreation {
   const kind = entry.errorKind;
   if (kind !== "branch_exists" && kind !== "dir_exists") return entry;
@@ -53,7 +53,7 @@ function renameOnConflict(entry: PendingCreation): PendingCreation {
       ? entry.args.worktreePath.slice(0, entry.args.worktreePath.length - oldDir.length) +
         sanitizeDirName(branch)
       : entry.args.worktreePath;
-  // 顶层 branch 是侧栏行显示的名字，必须跟着 args 一起换。
+  // The top-level branch is the name shown in the sidebar row, so it must change together with args.
   return { ...entry, branch, args: { ...entry.args, branch, worktreePath: nextPath } };
 }
 
@@ -88,20 +88,20 @@ function loadPrefs(): WorktreePrefs {
 interface WorktreeStore {
   pending: PendingCreation[];
   prefs: WorktreePrefs;
-  /** 侧栏「WORKTREES · n」分组的折叠集（key = 父工作区 id），持久化。 */
+  /** Collapsed set of the sidebar "WORKTREES · n" groups (key = parent workspace id), persisted. */
   collapsedGroups: Record<string, true>;
   toggleGroupCollapsed: (parentWorkspaceId: string) => void;
-  /** git 层面 locked 的 worktree（路径 → 锁定原因，可为空串）；右键菜单
-   *  据它禁用「删除 Worktree…」。 */
+  /** Worktrees locked at the git level (path → lock reason, may be empty); the context menu
+   *  uses it to disable "Delete worktree…". */
   lockedPaths: Record<string, string>;
-  /** git 判定目录已丢失的 worktree（prunable）；子行渲染「目录已丢失」态。 */
+  /** Worktrees git considers to have a missing directory (prunable); child rows render a "Directory missing" state. */
   missingPaths: Record<string, true>;
-  /** 一次 worktree list 刷新同时更新锁定/丢失两集（同源数据，一次 set）。 */
+  /** One worktree list refresh updates both the locked and missing sets (same source data, one set). */
   setGitStates: (locked: Record<string, string>, missing: Record<string, true>) => void;
-  /** 后台直接删除：确认框即关，git worktree remove 在后台跑，成功后从
-   *  侧栏移除登记；失败走 chat store 的 actionError 横幅。
-   *  插件调用时传 silent + onResult：错误与非致命尾巴由调用方自己呈现
-   *  （不要同时弹宿主的横幅），并拿到 resolve 结果。 */
+  /** Delete directly in the background: the confirm dialog closes at once, git worktree remove runs in the background, and on success
+   *  the registration is removed from the sidebar; failures go to the chat store's actionError banner.
+   *  Plugin calls pass silent + onResult: errors and non-fatal leftovers are presented by the caller itself
+   *  (don't also show the host's banner), and it gets the resolved result. */
   remove: (args: {
     workspaceId: string;
     worktreePath: string;
@@ -113,9 +113,9 @@ interface WorktreeStore {
       outcome: { ok: true; value: WorktreeRemoveResult } | { ok: false; error: unknown },
     ) => void;
   }) => void;
-  /** 创建完成后的后续动作（刷新工作区列表/开新会话）。对话框提交即返回，
-   *  后续的 git 进度全靠事件驱动。返回本次创建的 creationId：进度事件、
-   *  取消与终态都以它为准（插件 bridge 据此等待注册完成）。 */
+  /** Follow-up actions after creation (refresh the workspace list / open a new session). Submitting the dialog returns immediately;
+   *  the subsequent git progress is entirely event driven. Returns this creation's creationId: progress events,
+   *  cancellation and the terminal state all key on it (the plugin bridge uses it to wait for registration). */
   start: (args: WorktreeCreateArgs, opts: { parentPath: string; openSessionAfter: boolean }) => string;
   cancel: (creationId: string) => void;
   retry: (creationId: string) => void;
@@ -126,8 +126,8 @@ interface WorktreeStore {
 
 let eventsReady: Promise<unknown> | null = null;
 
-/** 进度事件订阅只挂一次（模块级单例）；ChatPage 挂载与 store 首次使用
- *  都会触发，重复调用复用同一个 Promise。 */
+/** The progress-event subscription is attached only once (module-level singleton); both the ChatPage mount and the first store use
+ *  trigger it, and repeated calls reuse the same Promise. */
 export function ensureWorktreeEvents(): void {
   eventsReady ??= listen<WorktreeCreateProgress>("worktree://create-progress", (e) => {
     useWorktreeStore.getState().applyProgress(e.payload);
@@ -143,8 +143,8 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
     ensureWorktreeEvents();
     set((s) => ({ pending: [...s.pending, pending] }));
     void ipc.gitWorktreeCreate(pending.creationId, pending.args).catch(() => {
-      // invoke 本身的失败（非 git 失败）也会以 failed 事件到达；什么都没
-      // 到时兜底成行内失败，不留永远转圈的行。
+      // A failure of invoke itself (not a git failure) also arrives as a failed event; if nothing
+      // arrives, fall back to an inline failure so no row spins forever.
       const current = get().pending.find((p) => p.creationId === pending.creationId);
       if (current && current.stage !== "failed" && current.stage !== "canceled" && current.stage !== "done") {
         set((s) => ({
@@ -171,7 +171,7 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
       try {
         localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
       } catch {
-        // 写不进去只是折叠状态不持久。
+        // If it can't be written, the collapsed state just isn't persisted.
       }
     },
 
@@ -197,7 +197,7 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
           const result = await ipc.gitWorktreeRemove(repoPath, worktreePath, branch, deleteBranch);
           closeWorkspaceTerminals(worktreePath);
           await workbenchSession().removeWorkspace(workspaceId);
-          // 非致命尾巴（目录没能删/分支保留原因）告知但不打断。
+          // Non-fatal leftovers (directory not removed / reason the branch was kept) are reported without interrupting.
           const notes: string[] = [];
           if (result.orphanDirectory) notes.push(i18n.default.t("worktree.deleteOrphanNote"));
           if (result.branchKeptReason === "checked_out_elsewhere" && branch) {
@@ -250,7 +250,7 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
       try {
         localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
       } catch {
-        // 隐私模式等写不进去时偏好只是不持久，不影响本次使用。
+        // When it can't be written (private mode etc.) the preference just isn't persisted; this session is unaffected.
       }
     },
 
@@ -259,13 +259,13 @@ export const useWorktreeStore = create<WorktreeStore>((set, get) => {
       if (!target) return;
       if (progress.stage === "done") {
         set((s) => ({ pending: s.pending.filter((p) => p.creationId !== progress.creationId) }));
-        // 注册已在后端落库：重读工作区让侧栏出现子行；按需在该 worktree
-        // 里开新会话（先清场再激活，对齐 center-surfaces 契约）。动态引入
-        // 避免与 chat store 的模块环。
+        // The registration is already stored by the backend: reload workspaces so the child row appears in the sidebar; if requested, open a
+        // new session in that worktree (clear the stage first, then activate, per the center-surfaces contract). Dynamic import
+        // avoids a module cycle with the chat store.
         {
           const store = workbenchSession();
-          // 父工作区已归档时侧栏会把子行降级成顶层行（插件自动建的也会）；
-          // 在它下面建出新 worktree 视为恢复使用，取消父的归档让子行挂回原处。
+          // When the parent workspace is archived the sidebar demotes child rows to top-level rows (auto-created plugin ones too);
+          // creating a new worktree under it counts as using it again, so unarchive the parent and the child row goes back under it.
           if (store.archivedWorkspaces.includes(target.parentWorkspaceId)) {
             void store.setWorkspaceArchived(target.parentWorkspaceId, false);
           }

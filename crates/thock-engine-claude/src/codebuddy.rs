@@ -802,7 +802,7 @@ mod tests {
         let frame = question_response(
             request_id,
             &context,
-            Some(json!({"单选": "甲", "多选": ["乙", "丙"]})),
+            Some(json!({"Single": "alpha", "Multi": ["beta", "gamma"]})),
         )
         .unwrap();
         assert_eq!(frame["type"], "control_response");
@@ -815,7 +815,7 @@ mod tests {
                 "updatedInput": {
                     "questions": [],
                     "metadata": {"source": "test"},
-                    "answers": {"单选": "甲", "多选": "乙, 丙"},
+                    "answers": {"Single": "alpha", "Multi": "beta, gamma"},
                 },
             }),
         );
@@ -856,10 +856,10 @@ mod tests {
     fn malformed_question_answers_are_rejected() {
         let context = json!({"input": {"questions": []}, "toolUseId": "tool"});
         for answers in [
-            json!("甲"),
-            json!(["甲"]),
+            json!("alpha"),
+            json!(["alpha"]),
             json!({"Q?": 1}),
-            json!({"Q?": ["甲", 2]}),
+            json!({"Q?": ["alpha", 2]}),
             json!({"Q?": null}),
         ] {
             assert!(

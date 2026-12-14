@@ -24,7 +24,7 @@ const runPlan = (plan: ReturnType<typeof createRevealPlan>, tree: unknown) =>
 describe("reveal plan and typeset math", () => {
   it("wraps plain text runs with stream offsets", () => {
     const plan = createRevealPlan();
-    const tree = root([el("p", [text("前"), text("后")])]);
+    const tree = root([el("p", [text("a"), text("b")])]);
     runPlan(plan, tree);
 
     const paragraph = (tree as { children: { children: unknown[] }[] }).children[0];
@@ -35,7 +35,7 @@ describe("reveal plan and typeset math", () => {
     expect(first.tagName).toBe("span");
     expect(first.properties.dataStreamStart).toBe(0);
     expect(second.properties.dataStreamStart).toBe(1);
-    expect(plan.text).toBe("前后");
+    expect(plan.text).toBe("ab");
   });
 
   it("leaves a typeset formula untouched", () => {
@@ -44,7 +44,7 @@ describe("reveal plan and typeset math", () => {
     // also render the formula as a moving prefix instead of a whole formula.
     const plan = createRevealPlan();
     const katex = el("span", [text("x^2")], ["katex"]);
-    const tree = root([el("p", [text("前"), katex, text("后")])]);
+    const tree = root([el("p", [text("a"), katex, text("b")])]);
     runPlan(plan, tree);
 
     const paragraph = (tree as { children: { children: unknown[] }[] }).children[0];
@@ -54,6 +54,6 @@ describe("reveal plan and typeset math", () => {
     expect(middle.properties.dataStreamStart).toBeUndefined();
     expect((middle as unknown as { children: { type: string }[] }).children[0].type).toBe("text");
     // The formula's characters stay out of the reveal pacing.
-    expect(plan.text).toBe("前后");
+    expect(plan.text).toBe("ab");
   });
 });

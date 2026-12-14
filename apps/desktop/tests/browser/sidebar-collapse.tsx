@@ -1,5 +1,5 @@
 // Open /tests/browser/sidebar-collapse.html with the Vite dev server running.
-// Drives the real AiChatSidebar and samples the「WORKTREES」group region frame
+// Drives the real AiChatSidebar and samples the "WORKTREES" group region frame
 // by frame: collapsing the group, re-expanding it, and expanding one worktree
 // child row must each move through intermediate heights (the grid-rows
 // transition), not jump between two values in a single frame. Content must
@@ -58,7 +58,7 @@ function buttonWithText(text: string): HTMLButtonElement {
   return button;
 }
 
-/** The「WORKTREES · n」group root: group header row's parent. Its height owns
+/** The "WORKTREES · n" group root: group header row's parent. Its height owns
  *  both the header and the animated children region below it. */
 function groupRoot(): HTMLElement {
   const header = buttonWithText("Worktrees");
@@ -217,7 +217,7 @@ function Harness() {
         <AiChatSidebar repos={repos} />
       </div>
       <div className="max-w-xl">
-        <h1 className="mb-3 text-body-1-semibold">Worktree 展开/收起动效验证</h1>
+        <h1 className="mb-3 text-body-1-semibold">Worktree expand/collapse animation check</h1>
         <p data-status={status} className={passed ? "text-status-green-text" : "text-text-error-primary"}>
           {status}
         </p>
@@ -227,7 +227,7 @@ function Harness() {
           ))}
         </ul>
         <p className="mt-3 text-text-tertiary">
-          PASS 要求每次展开/收起都经过 ≥3 个中间帧高度，且收起过程中内容仍在 DOM 里。
+          PASS requires every expand/collapse to pass through ≥3 intermediate frame heights, with the content still in the DOM while collapsing.
         </p>
       </div>
     </main>

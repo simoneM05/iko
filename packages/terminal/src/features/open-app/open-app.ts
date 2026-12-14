@@ -61,7 +61,7 @@ export async function openCustomProgram(path: string, app: CustomApp): Promise<v
   await ipc.openCustomProgram(app.path, path);
 }
 
-// ---------- user-added custom programs (header menu "添加程序") ----------
+// ---------- user-added custom programs (header menu "Add program") ----------
 
 export type CustomApp = {
   id: string;

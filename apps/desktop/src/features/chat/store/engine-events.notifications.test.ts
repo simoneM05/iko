@@ -171,10 +171,10 @@ describe("engine-events notifications", () => {
   it("triggers notifyInterrupted onError when API/stream is disconnected and user did not interrupt", () => {
     const { deps } = createDeps(false);
     handleEngineEvents(
-      [{ runId: "r-1", sessionId: "s-1", engine: "claude", seq: 3, kind: "error", data: "dsh 会话流中断：连接超时" }],
+      [{ runId: "r-1", sessionId: "s-1", engine: "claude", seq: 3, kind: "error", data: "dsh session stream interrupted: connection timed out" }],
       deps,
     );
-    expect(notifications.notifyInterrupted).toHaveBeenCalledWith(KEY, "dsh 会话流中断：连接超时");
+    expect(notifications.notifyInterrupted).toHaveBeenCalledWith(KEY, "dsh session stream interrupted: connection timed out");
     expect(notifications.notifyTurnError).not.toHaveBeenCalled();
   });
 
@@ -235,7 +235,7 @@ describe("engine-events notifications", () => {
             requestId: "q-1",
             input: {
               questions: [
-                { question: "是否删除该文件？", header: "确认", options: [{ label: "Yes" }, { label: "No" }] },
+                { question: "Delete this file?", header: "Confirm", options: [{ label: "Yes" }, { label: "No" }] },
               ],
             },
           },
@@ -243,7 +243,7 @@ describe("engine-events notifications", () => {
       ],
       deps,
     );
-    expect(notifications.notifyQuestion).toHaveBeenCalledWith(KEY, "是否删除该文件？");
+    expect(notifications.notifyQuestion).toHaveBeenCalledWith(KEY, "Delete this file?");
   });
 
   it("does NOT trigger notifyQuestion for a replayed (duplicate) question frame", () => {
@@ -258,7 +258,7 @@ describe("engine-events notifications", () => {
         requestId: "q-1",
         input: {
           questions: [
-            { question: "是否删除该文件？", header: "确认", options: [{ label: "Yes" }, { label: "No" }] },
+            { question: "Delete this file?", header: "Confirm", options: [{ label: "Yes" }, { label: "No" }] },
           ],
         },
       },
@@ -271,7 +271,7 @@ describe("engine-events notifications", () => {
   it.each([
     {
       kind: "question" as const, role: "question",
-      data: { requestId: "q-1", input: { questions: [{ question: "继续吗？", header: "确认", options: [] }] } },
+      data: { requestId: "q-1", input: { questions: [{ question: "Continue?", header: "Confirm", options: [] }] } },
     },
     {
       kind: "question" as const, role: "question",
@@ -288,19 +288,19 @@ describe("engine-events notifications", () => {
     handleEngineEvents([
       { ...event, seq: 3, kind: "delta", data: "before" }, card(4),
       { ...event, seq: 5, kind: "delta", data: "still streaming" },
-      { ...event, seq: 6, kind: "thinking", data: "思" }, card(7),
+      { ...event, seq: 6, kind: "thinking", data: "Thin" }, card(7),
     ], deps);
     const first = state.bySession[KEY].messages;
     expect(first.slice(2)).toMatchObject([
       { seq: 3, role: "assistant", text: "before", live: false },
       { seq: 4, role },
       { seq: 5, role: "assistant", text: "still streaming", live: true },
-      { seq: 6, role: "thinking", text: "思", live: true },
+      { seq: 6, role: "thinking", text: "Thin", live: true },
     ]);
     handleEngineEvents([card(8)], deps);
     expect(state.bySession[KEY].messages).toBe(first);
     handleEngineEvents([
-      { ...event, seq: 9, kind: "thinking", data: "考" },
+      { ...event, seq: 9, kind: "thinking", data: "king" },
       { ...event, seq: 10, kind: "delta", data: " 🙂" }, card(11),
     ], deps);
     const next = state.bySession[KEY].messages;
@@ -308,7 +308,7 @@ describe("engine-events notifications", () => {
     expect(next[3]).toBe(first[3]);
     expect(next.slice(4)).toMatchObject([
       { seq: 5, role: "assistant", text: "still streaming 🙂", live: true },
-      { seq: 6, role: "thinking", text: "思考", live: true },
+      { seq: 6, role: "thinking", text: "Thinking", live: true },
     ]);
     expect(ipc.grantScope).toHaveBeenCalledTimes(role === "grant" ? 1 : 0);
     expect(notifications.notifyQuestion).toHaveBeenCalledTimes(role === "question" ? 1 : 0);
@@ -394,8 +394,8 @@ describe("engine-events notifications", () => {
       workspacePath: "/ws",
       runId: "r-1",
       revision: 1,
-      title: "实施方案A",
-      content: "# 方案",
+      title: "Implementation plan A",
+      content: "# Plan",
       contentHash: "h1",
       complete: true,
       reviewKind: "plan" as const,
@@ -413,7 +413,7 @@ describe("engine-events notifications", () => {
       [{ runId: "r-1", sessionId: "s-1", engine: "claude", seq: 3, kind: "plan_review", data: record }],
       deps,
     );
-    expect(notifications.notifyPlanReview).toHaveBeenCalledWith(KEY, "实施方案A");
+    expect(notifications.notifyPlanReview).toHaveBeenCalledWith(KEY, "Implementation plan A");
   });
 
   it("does NOT trigger notifyPlanReview for non-awaiting statuses", () => {
@@ -425,8 +425,8 @@ describe("engine-events notifications", () => {
       workspacePath: "/ws",
       runId: "r-1",
       revision: 1,
-      title: "实施方案A",
-      content: "# 方案",
+      title: "Implementation plan A",
+      content: "# Plan",
       contentHash: "h1",
       complete: true,
       reviewKind: "plan" as const,
@@ -455,8 +455,8 @@ describe("engine-events notifications", () => {
       workspacePath: "/ws",
       runId: "r-1",
       revision,
-      title: "实施方案A",
-      content: "# 方案",
+      title: "Implementation plan A",
+      content: "# Plan",
       contentHash: `h${revision}`,
       complete: true,
       reviewKind: "plan" as const,
@@ -585,7 +585,7 @@ describe("engine-events notifications", () => {
         { role: "user", text: "hi", ts: "1", seq: 1 },
         {
           role: "question",
-          text: "继续吗？",
+          text: "Continue?",
           ts: "2",
           seq: 2,
           question: { requestId: "q-1", runId: "r-1", questions: [], status: "answered" },

@@ -52,10 +52,10 @@ function usePrPreview({
   const [resolveError, setResolveError] = useState<"notGitHub" | "invalidPrInput" | null>(null);
   const resolveSeq = useRef(0);
   const lastResolveKey = useRef("");
-  // 建议分支带三位随机后缀（本地同名分支残留会让创建反复失败）。后缀按 PR
-  // 号换一次：同一 PR 内保持稳定，否则 resolve key 每次渲染都变、解析打转。
-  // 随机值不可派生，所以在渲染期重置（React 文档的 sanctioned 模式）：本次
-  // 渲染会被立即丢弃并用新后缀重跑，不会带着旧值提交。
+  // The suggested branch carries a three-digit random suffix (a leftover local branch with the same name would make creation fail over and over). The suffix changes
+  // per PR number: stable within one PR, otherwise the resolve key would change on every render and resolution would spin.
+  // A random value can't be derived, so it is reset during render (the pattern the React docs sanction): this
+  // render is discarded immediately and rerun with the new suffix, never committing the old value.
   const [suffix, setSuffix] = useState(() => ({ pr: prNumber, value: randomBranchSuffix() }));
   if (suffix.pr !== prNumber) {
     setSuffix({ pr: prNumber, value: randomBranchSuffix() });
@@ -74,7 +74,7 @@ function usePrPreview({
     setResolving(true);
     setResolveError(null);
     const timer = setTimeout(() => {
-      // preview?.title 参与派生分支名，必须跟踪；title 晚到时再跑一轮。
+      // preview?.title feeds the derived branch name and must be tracked; rerun when the title arrives late.
       const suggested = suggestPrBranch(prNumber, preview?.title, branchSuffix);
       const dir = locationTouched
         ? location.trim()
@@ -100,7 +100,7 @@ function usePrPreview({
         });
     }, 400);
     return () => clearTimeout(timer);
-    // 依赖 preview?.title：标题晚到时重跑并复查冲突；key guard 防死循环。
+    // Depends on preview?.title: rerun and recheck conflicts when the title arrives late; the key guard prevents an infinite loop.
   }, [prInput, prNumber, preview?.title, location, locationTouched, parentPath, tab, branchSuffix]);
 
   const suggestedBranch = prNumber
@@ -186,7 +186,7 @@ function buildCreateArgs({
 function useWorktreeCreateForm(parent: Workspace, onClose: () => void) {
   const prefs = useWorktreeStore((s) => s.prefs);
   const branches = useGitStore((s) => s.branchesByWorkspace[parent.path]);
-  /** 当前检出分支，跟实时 status（同 useBranchSwitcher）；detached HEAD 是 "HEAD"。 */
+  /** The currently checked-out branch, following live status (like useBranchSwitcher); a detached HEAD is "HEAD". */
   const currentBranch = useGitStore((s) => s.statusByWorkspace[parent.path]?.branch);
 
   const [tab, setTab] = useState<SourceTab>("new");
@@ -197,7 +197,7 @@ function useWorktreeCreateForm(parent: Workspace, onClose: () => void) {
 
   // New-branch tab
   const [branchName, setBranchName] = useState("");
-  // null = 用户没手选过，base 用下面派生的默认值。
+  // null = the user hasn't picked one, so base uses the default derived below.
   const [pickedBase, setPickedBase] = useState<string | null>(null);
 
   // Existing-branch tab
@@ -223,7 +223,7 @@ function useWorktreeCreateForm(parent: Workspace, onClose: () => void) {
   useEffect(() => {
     const git = useGitStore.getState();
     void git.loadBranches(parent.path);
-    // 默认 base 取自当前分支，status 也要拉（30s TTL / 在途去重在 git store）。
+    // The default base comes from the current branch, so status must be fetched too (30s TTL / in-flight dedup live in the git store).
     void git.refresh(parent.path).catch(() => undefined);
     void ipc
       .gitWorktreeList(parent.path)
@@ -235,8 +235,8 @@ function useWorktreeCreateForm(parent: Workspace, onClose: () => void) {
       .catch(() => undefined);
   }, [parent.path]);
 
-  // Default base: 当前分支（main/master 除外，规则与理由见 defaultBaseRef）。
-  // 派生而非写进 state：status 比分支列表晚到时默认值能自己跟上，用户手选过则不再改。
+  // Default base: the current branch (except main/master; rule and rationale in defaultBaseRef).
+  // Derived rather than stored in state: if status arrives after the branch list the default catches up by itself; once the user picks, it stops changing.
   const defaultBase = useMemo(
     () => defaultBaseRef(branches ?? [], currentBranch),
     [branches, currentBranch],

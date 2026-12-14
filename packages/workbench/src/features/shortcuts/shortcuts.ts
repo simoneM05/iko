@@ -1,11 +1,11 @@
 /**
- * 快捷键字符串协议层（自旧版 desktop-cc-gui 移植，去掉原生菜单桥接）。
+ * Shortcut string protocol layer (ported from the old desktop-cc-gui, without the native menu bridge).
  *
- * 字符串格式统一小写 `cmd+ctrl+alt+shift+key`：
- * - cmd/meta、ctrl/control、alt/option 同义；
- * - mac 精确比对四个修饰键；非 mac 把 cmd 映射到 ctrlKey，
- *   双写 cmd+ctrl 表示需同时按 Meta+Ctrl；
- * - shift 对 "+"/"_" 等 shifted 字符宽容（OPTIONAL_SHIFT_ALIASES）。
+ * Strings are uniformly lowercase `cmd+ctrl+alt+shift+key`:
+ * - cmd/meta, ctrl/control, alt/option are synonyms;
+ * - on mac all four modifiers match exactly; off mac cmd maps to ctrlKey,
+ *   and writing both cmd+ctrl means Meta+Ctrl must be held together;
+ * - shift is lenient for shifted characters such as "+"/"_" (OPTIONAL_SHIFT_ALIASES).
  */
 
 export type ShortcutDefinition = {
@@ -216,8 +216,8 @@ export function formatShortcutForPlatform(
 }
 
 /**
- * Tooltip 展示用：未设置时返回 null（调用方据此省略快捷键段），
- * 区别于 formatShortcutForPlatform 的 "Not set" 占位（设置页表单用语义）。
+ * For tooltips: returns null when unset (the caller then omits the shortcut part),
+ * unlike formatShortcutForPlatform's "Not set" placeholder (the settings form's semantics).
  */
 export function formatShortcutLabelOrNull(
   value: string | null | undefined,
@@ -271,8 +271,8 @@ export function splitShortcutForPlatform(
 }
 
 /**
- * 录制用：把 keydown 事件转成快捷键字符串。要求主修饰键（cmd/ctrl/alt），
- * 唯一例外是 shift+tab（允许录入）。无法构成快捷键时返回 null。
+ * For recording: turn a keydown event into a shortcut string. A primary modifier (cmd/ctrl/alt) is required,
+ * the only exception being shift+tab (allowed). Returns null when no shortcut can be formed.
  */
 export function buildShortcutValue(event: KeyboardEvent): string | null {
   const key = normalizeKey(event.key);

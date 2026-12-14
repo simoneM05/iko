@@ -116,8 +116,9 @@ async fn plan_requests_fail_closed_for_unproven_engines() {
     std::fs::create_dir_all(&workspace).unwrap();
     let app = build_app(&home);
 
-    // 未接通适配器的引擎(pi/grok/qoder 两发行版):显式 plan 请求在 spawn
-    // 之前受控拒绝,错误说明真实原因,绝不降级 auto/bypass。
+    // Engines without a wired adapter (pi/grok/both qoder distributions): an explicit
+    // plan request is refused in a controlled way before spawn, with an error stating
+    // the real cause, never downgraded to auto/bypass.
     for engine_id in ["pi", "grok", "qoder", "qoder-cn"] {
         let result = engine::send_message(
             app.state::<AppState>(),
@@ -125,7 +126,7 @@ async fn plan_requests_fail_closed_for_unproven_engines() {
             workspace.to_string_lossy().to_string(),
             None,
             "make a plan".to_string(),
-            // 集成测试不经插件回合,没有可注入的贡献。
+            // The integration test skips the plugin turn, so there are no contributions to inject.
             Vec::new(),
             None,
             None,
@@ -146,9 +147,9 @@ async fn plan_requests_fail_closed_for_unproven_engines() {
         );
     }
 
-    // 已接通的引擎(omp=ACP native_request、codex=next_turn、dsh=host
-    // plan-review)在 EngineInfo.plan 上声明 Typed 与对应生命周期;
-    // 实际启动路径由各自适配器测试覆盖(这里不 spawn 真实 CLI)。
+    // Wired engines (omp=ACP native_request, codex=next_turn, dsh=host
+    // plan-review) declare Typed with the matching lifecycle on EngineInfo.plan;
+    // the actual launch paths are covered by each adapter's tests (no real CLI is spawned here).
     let engines = engine::list_engines().await.expect("list_engines");
     for (id, kind) in [("omp", "native_request"), ("codex", "next_turn"), ("dsh", "native_request")] {
         let info = engines.iter().find(|e| e.id == id).expect(id);
@@ -208,8 +209,9 @@ async fn a_missing_parked_request_reverts_without_reporting_success() {
     let state = app.state::<AppState>();
     let db = Arc::clone(&state.db);
 
-    // 记录存在但会话已不在运行(进程崩溃/重启):批准绝不显示成功,
-    // 状态退回待审,决策意图留存待恢复。
+    // The record exists but the session is no longer running (process crash/restart):
+    // approval never shows success, the status falls back to pending, and the decision
+    // intent is kept for recovery.
     seed_review(&db, "plan-c", "dsh", "sess-c", None);
     let result = engine::respond_plan_review(
         state,
@@ -242,7 +244,7 @@ async fn defer_applies_without_any_native_write() {
     let state = app.state::<AppState>();
     let db = Arc::clone(&state.db);
 
-    // 没有任何注册表条目:defer 是纯本地状态变化,原生等待点保持停着。
+    // No registry entry at all: defer is a purely local state change, the native wait point stays parked.
     seed_review(&db, "plan-d", "omp", "sess-d", Some("run-d"));
     let outcome = engine::respond_plan_review(
         state,
@@ -284,7 +286,7 @@ async fn list_plan_reviews_round_trips_camel_case_records() {
     assert_eq!(review.exec_permission, "auto");
     assert!(review.complete);
 
-    // IPC 边界形状:camelCase 字段名与前端 PlanReview 接口一一对应。
+    // IPC boundary shape: camelCase field names map one-to-one to the frontend PlanReview interface.
     let json: Value = serde_json::to_value(review).unwrap();
     for key in [
         "planId",

@@ -671,13 +671,13 @@ mod tests {
         let root = scratch_dir("frontmatter");
         fs::write(
             root.join("x.md"),
-            "---\nname: custom:run\ndescription: \"运行流程\"\nargument-hint: [target]\n---\nbody\n",
+            "---\nname: custom:run\ndescription: \"Run the workflow\"\nargument-hint: [target]\n---\nbody\n",
         )
         .unwrap();
         let entries = discover_commands_in(&root, &root, "global");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "custom:run");
-        assert_eq!(entries[0].description.as_deref(), Some("运行流程"));
+        assert_eq!(entries[0].description.as_deref(), Some("Run the workflow"));
         assert_eq!(entries[0].argument_hint.as_deref(), Some("[target]"));
     }
 
@@ -786,7 +786,7 @@ mod tests {
         fs::create_dir_all(&review).unwrap();
         fs::write(
             review.join("SKILL.md"),
-            "---\ndescription: \"审查代码\"\n---\nbody\n",
+            "---\ndescription: \"Review code\"\n---\nbody\n",
         )
         .unwrap();
         let named = root.join("renamed");
@@ -800,7 +800,7 @@ mod tests {
         let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(names, vec!["code-review", "custom-skill"]);
         assert!(entries.iter().all(|e| e.kind == SlashEntryKind::Skill));
-        assert_eq!(entries[0].description.as_deref(), Some("审查代码"));
+        assert_eq!(entries[0].description.as_deref(), Some("Review code"));
         assert!(entries.iter().all(|e| e.argument_hint.is_none()));
     }
 

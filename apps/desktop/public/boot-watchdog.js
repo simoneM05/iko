@@ -16,20 +16,26 @@
 
   // This classic script must work even if the React/i18next bundle fails.
   // Use the same startup cache as src/lib/i18n.ts without loading that bundle.
-  var language = "zh";
+  // Same rule as @thock/i18n: a saved "it" / "en" wins; anything else follows
+  // the system locale (Italian for it-*, English otherwise).
+  var language = null;
   try {
     var stored = localStorage.getItem("thock.language");
-    if (stored === "en" || stored === "ko") language = stored;
+    if (stored === "it" || stored === "en") language = stored;
   } catch (error) {
-    // Storage can be unavailable in restricted webviews; keep the default.
+    // Storage can be unavailable in restricted webviews; fall back to the system locale.
+  }
+  if (!language) {
+    var locales = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+    var first = String(locales[0] || "").toLowerCase();
+    language = first === "it" || first.indexOf("it-") === 0 || first.indexOf("it_") === 0 ? "it" : "en";
   }
   var bootMessages = {
-    zh: ["正在启动 Thock…", "Thock 启动失败", "可以重新加载应用再试一次。", "重新加载"],
+    it: ["Avvio di Thock…", "Impossibile avviare Thock", "Ricarica l'app per riprovare.", "Ricarica"],
     en: ["Starting Thock…", "Failed to start Thock", "Reload the app to try again.", "Reload"],
-    ko: ["Thock 시작 중…", "Thock를 시작하지 못했습니다", "앱을 다시 불러와 재시도하세요.", "다시 불러오기"],
   };
   var messages = bootMessages[language];
-  document.documentElement.lang = language === "zh" ? "zh-CN" : language;
+  document.documentElement.lang = language;
   var splashLabel = document.querySelector("#boot-splash span");
   if (splashLabel) splashLabel.textContent = messages[0];
 

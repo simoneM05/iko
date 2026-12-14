@@ -162,8 +162,8 @@ pub(super) fn inject_codebuddy_head_io_error(path: &Path) {
 /// Enumerate every CodeBuddy transcript once per scan.
 ///
 /// The CLI names project dirs with its own encoding (drops the leading
-/// separator, keeps spaces/underscores/case: /Users/a/THOCK 项目/b →
-/// Users-a-THOCK 项目-b), which differs from claude_encode_project_path and is
+/// separator, keeps spaces/underscores/case: /Users/a/THOCK project/b →
+/// Users-a-THOCK project-b), which differs from claude_encode_project_path and is
 /// not publicly specified. Attribution therefore uses the cwd recorded on each
 /// transcript. A bounded (path, size, mtime) cache keeps unchanged heads out
 /// of no-op scans; a changed or new file is identified once, not once per
@@ -514,7 +514,7 @@ fn qoder_encode_project_slug(path: &str) -> String {
         return String::new();
     }
     // Windows rejects a drive colon in a directory name (mkdir fails with
-    // `目录名称无效`, ERROR_DIRECTORY), so `C:\ws\proj` has to encode to
+    // `The directory name is invalid`, ERROR_DIRECTORY), so `C:\ws\proj` has to encode to
     // `C--ws-proj`. The old `C:-ws-proj` could never exist on disk — and
     // `Path::join` reads it as a *drive-relative* path, which replaced the
     // whole base, sending both distributions to the process's working
@@ -1109,10 +1109,12 @@ pub(super) fn discover_grok(workspace: &Path) -> Vec<SessionFile> {
     out
 }
 
-/// 目录型引擎(kimi/grok/dsh)会话目录的锚定根。kimi 的会话目录直接落在
-/// 各 home 下(session_index 记录绝对路径);grok/dsh 落在 <home>/sessions/
-/// 的 cwd 子目录下。发现(本模块)与删除(reader)共用这一份,保证
-/// 「扫得到的会话必然删得掉」——v0.9 时代的 CLI home 也在其列。
+/// Anchor roots for the session directories of directory-based engines
+/// (kimi/grok/dsh). kimi session directories sit directly under each home
+/// (session_index records absolute paths); grok/dsh ones sit under the cwd
+/// subdirectories of <home>/sessions/. Discovery (this module) and deletion
+/// (reader) share this single list, guaranteeing that "any session a scan can
+/// find can also be deleted" — the v0.9-era CLI homes are included too.
 pub(crate) fn dir_session_anchor_roots(engine: &str) -> Vec<PathBuf> {
     match engine {
         "kimi" => {
@@ -1125,8 +1127,9 @@ pub(crate) fn dir_session_anchor_roots(engine: &str) -> Vec<PathBuf> {
         }
         "grok" => vec![crate::engine::engine_home(None, ".grok").join("sessions")],
         "dsh" => vec![crate::engine::engine_home(Some("DSH_HOME"), ".dsh").join("sessions")],
-        // minimax: 会话目录落在 <data>/v2/sessions/<日期>/…-session_<id>/ 下,
-        // db 行的 history_relative_dir 记录相对路径;锚定根与发现同源。
+        // minimax: session directories sit under <data>/v2/sessions/<date>/…-session_<id>/,
+        // and the db row's history_relative_dir records the relative path; the
+        // anchor roots share their source with discovery.
         "minimax" => {
             vec![crate::engine::engine_home(Some("MINIMAX_DATA_DIR"), ".minimax")
                 .join("v2")
@@ -1756,7 +1759,7 @@ mod tests {
             &path,
             &[
                 r#"{"type":"session","version":3,"id":"child","cwd":"/ws","createdAt":1,"isSeeded":false,"origin":"subagent","parentSession":"parent","delegationDepth":1}"#,
-                r#"{"type":"user/message","time":1,"data":{"content":[{"type":"text","text":"你是一名只读代码评审员"}]}}"#,
+                r#"{"type":"user/message","time":1,"data":{"content":[{"type":"text","text":"You are a read-only code reviewer"}]}}"#,
             ],
         );
         assert_eq!(identify_head("dsh", &path), None);
@@ -2456,8 +2459,9 @@ mod tests {
         std::fs::remove_dir_all(&home).unwrap();
     }
 
-    /// 期望值来自 qodercli 1.1.83 的编码函数：按 UTF-16 码元替换非字母数字，
-    /// 超过 200 个字符时截断并追加对原路径计算的哈希。
+    /// Expected values come from qodercli 1.1.83's encoding function: non-
+    /// alphanumerics are replaced per UTF-16 code unit, and past 200 characters
+    /// the slug is truncated and a hash of the original path is appended.
     #[test]
     fn qoder_project_dirs_match_cli_for_astral_and_long_paths() {
         let base = Path::new("projects");

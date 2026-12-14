@@ -521,11 +521,11 @@ mod tests {
     #[test]
     fn frontmatter_parsing() {
         let (description, hint, body) = parse_frontmatter(
-            "---\ndescription: \"计划流程\"\nargument-hint: [target]\n---\n正文\n",
+            "---\ndescription: \"Planning workflow\"\nargument-hint: [target]\n---\nBody\n",
         );
-        assert_eq!(description.as_deref(), Some("计划流程"));
+        assert_eq!(description.as_deref(), Some("Planning workflow"));
         assert_eq!(hint.as_deref(), Some("[target]"));
-        assert_eq!(body, "正文\n");
+        assert_eq!(body, "Body\n");
 
         // No fence → whole file is body.
         let (description, hint, body) = parse_frontmatter("plain body\n");
@@ -557,25 +557,25 @@ mod tests {
         // create (through the same helpers the command uses)
         let name = sanitize_prompt_name("plan").unwrap();
         let target = workspace_dir.join(format!("{name}.md"));
-        let body = build_prompt_contents(Some("计划"), Some("[t]"), "正文\n");
+        let body = build_prompt_contents(Some("Plan"), Some("[t]"), "Body\n");
         fs::write(&target, body).unwrap();
 
         let entries = discover_prompts_in(&workspace_dir, "workspace");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "plan");
-        assert_eq!(entries[0].description.as_deref(), Some("计划"));
+        assert_eq!(entries[0].description.as_deref(), Some("Plan"));
         assert_eq!(entries[0].argument_hint.as_deref(), Some("[t]"));
-        assert_eq!(entries[0].content, "正文\n");
+        assert_eq!(entries[0].content, "Body\n");
 
         // update = rewrite with merged meta + rename
         let renamed = workspace_dir.join("plan-v2.md");
-        let body = build_prompt_contents(None, None, "新正文\n");
+        let body = build_prompt_contents(None, None, "New body\n");
         fs::write(&renamed, body).unwrap();
         fs::remove_file(&target).unwrap();
         let entry = read_prompt_entry(&renamed, "workspace").unwrap();
         assert_eq!(entry.name, "plan-v2");
         assert_eq!(entry.description, None);
-        assert_eq!(entry.content, "新正文\n");
+        assert_eq!(entry.content, "New body\n");
 
         // move to global
         let dest = global_dir.join("plan-v2.md");
@@ -583,7 +583,7 @@ mod tests {
         assert!(!renamed.exists());
         let entry = read_prompt_entry(&dest, "global").unwrap();
         assert_eq!(entry.scope, "global");
-        assert_eq!(entry.content, "新正文\n");
+        assert_eq!(entry.content, "New body\n");
 
         // delete
         fs::remove_file(&dest).unwrap();

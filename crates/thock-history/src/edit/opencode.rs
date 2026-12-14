@@ -793,7 +793,7 @@ mod tests {
         let scratch = Scratch::new();
         let tree = tree_fixture(&scratch);
         let database = db_fixture(&scratch);
-        let text = "完整 transcript 🌟\n".repeat(80_000);
+        let text = "full transcript 🌟\n".repeat(80_000);
         assert!(text.len() > 1024 * 1024);
         for (path, pointer) in [(&tree, "/messages/0/parts/0/text"), (&database, "/messages/0/parts/0/data/text")] {
             let (document, version) = read(path, "ses_one").unwrap();

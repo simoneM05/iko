@@ -96,7 +96,7 @@ export function DetailProperties({ skill }: { skill: SkillRow }) {
   );
 }
 
-/** Per-engine sync switches ("同步到"). */
+/** Per-engine sync switches ("Sync to"). */
 export function SkillTargetsSection({
   skill,
   engineTargets,
@@ -126,7 +126,7 @@ export function SkillTargetsSection({
         {engineTargets.map((target) => {
           const state = skill.targetStates?.[target.id] ?? "off";
           const busy = busyTarget === target.id;
-          // 未纳管的本地技能：已存在的副本是用户自己的目录，不能在这里取消。
+          // Unadopted local skill: the existing copy is the user's own directory and can't be removed here.
           const locked = !skill.managed && state === "synced";
           return (
             <label

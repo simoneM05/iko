@@ -2,7 +2,7 @@ import { readStoredBool, writeStored } from "./storage";
 
 /**
  * Runtime controller for the react-scan render-profiling overlay
- * (设置 → 其他 → 性能诊断 → 渲染性能面板).
+ * (Settings → Other → Performance diagnostics → Render performance panel).
  *
  * react-scan ships inside production bundles on purpose so the packaged app
  * can toggle the overlay, but the module itself is loaded through a dynamic

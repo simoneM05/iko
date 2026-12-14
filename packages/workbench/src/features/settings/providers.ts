@@ -18,7 +18,7 @@ export const ENGINE_IDS = [
   "codebuddy",
 ] as const;
 export type EngineId = (typeof ENGINE_IDS)[number];
-/** Official docs per engine — the CLI 管理 header "官方文档" link. */
+/** Official docs per engine — the CLI Management header "Official docs" link. */
 export const ENGINE_DOCS_URLS: Record<EngineId, string> = {
   claude: "https://code.claude.com/docs/en/cli-reference",
   kimi: "https://www.kimi.com/code/docs/en/",
@@ -123,7 +123,7 @@ const ENV_CONVENTION_KEYS: Partial<Record<EngineId, string[]>> = {
   grok: ["GROK_BASE_URL", "GROK_API_KEY", "GROK_MODEL"],
   codex: ["OPENAI_BASE_URL", "OPENAI_API_KEY"],
   // CODEBUDDY_INTERNET_ENVIRONMENT is deliberately NOT here: the channel form
-  // has no 网络环境 field, so stripping it would permanently delete the key
+  // has no Network environment field, so stripping it would permanently delete the key
   // from cc-switch-imported cloudhosted/selfhosted channels on any edit.
   codebuddy: ["CODEBUDDY_BASE_URL", "CODEBUDDY_API_KEY", "CODEBUDDY_MODEL"],
 };
@@ -237,7 +237,7 @@ export function notifyCliConfigChanged() {
   window.dispatchEvent(new Event(CLI_CONFIG_CHANGED_EVENT));
 }
 
-/** Per-engine default channel (`section.current`). Unset / empty → 官方配置. */
+/** Per-engine default channel (`section.current`). Unset / empty → Official config. */
 export function engineCurrents(
   config: Pick<Record<EngineId, ProviderSection | undefined>, EngineId>,
 ): Record<string, string> {

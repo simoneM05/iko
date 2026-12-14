@@ -1,31 +1,37 @@
 //! (Crate thock-fork, livello 4: usa solo thock-history e i crate sotto di lui.
 //! Il comando Tauri `fork_session` è un involucro in engine/fork.rs dell'app.)
 //!
-//! 会话分叉（Fork Conversation）。
+//! Session forking (Fork Conversation).
 //!
-//! 设计稿：`docs/design/session-fork-conversation.zh-CN.md`。
+//! Design doc: `docs/design/session-fork-conversation.zh-CN.md`.
 //!
-//! 两条落地路径：
+//! Two landing paths:
 //!
-//! - **tip 分叉**（分叉点就是源会话末尾）—— 复制整份源转录本（`keep_records`
-//!   为 `usize::MAX`），与中间分叉共用同一套「写前缀 + 登记」机制。
-//! - **中间分叉**（分叉点更早）—— 复制源转录本的记录前缀写成目标会话文件，
-//!   之后按普通 `--resume <新id>` 续接。
+//! - **Tip fork** (the fork point is the end of the source session) — copies the whole source
+//!   transcript (`keep_records` is `usize::MAX`), sharing the same "write prefix + register"
+//!   mechanism as mid-conversation forks.
+//! - **Mid-conversation fork** (the fork point is earlier) — copies a record prefix of the
+//!   source transcript into the target session file, which is then continued with a plain
+//!   `--resume <new id>`.
 //!
-//! **点击即落盘**：`fork_session` 命令内完成切点解析、前缀文件写入与 `sessions`
-//! 行登记，返回时分叉会话已经存在，不经过发送路径。
+//! **Lands on disk on click**: the `fork_session` command resolves the cut, writes the prefix
+//! file and registers the `sessions` row; when it returns the forked session already exists,
+//! without going through the send path.
 //!
-//! **引擎差异只有一处**：全部收口在 `ForkSupport` 能力表。主流程（解析切点 → 写
-//! 前缀 → 登记 → 回滚）里没有一个引擎特判，接入新引擎只需要给表加一行。
+//! **Engine differences live in one place only**: all funneled into the `ForkSupport`
+//! capability table. The main flow (resolve cut → write prefix → register → roll back) has no
+//! engine special cases; adding a new engine only takes one more row in the table.
 //!
-//! 分叉点一律落在**完整轮次**（提问 + 回答）边界上：只有提问没有回答的半截
-//! 轮次不值得保留，分叉时丢掉它是正确行为。
+//! Fork points always land on a **complete turn** (question + answer) boundary: a half turn
+//! with a question but no answer is not worth keeping, and dropping it on fork is the correct
+//! behavior.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-// 帧身份的上限与 IPC 那条路径（`reader::record_accepted_internal_frame`）共用一组
-// 常量：分叉复制的是同一张表里的同一批身份，两处各写一个数字必然漂移。
+// The frame identity caps share one set of constants with the IPC path
+// (`reader::record_accepted_internal_frame`): forking copies the same batch of identities from
+// the same table, and two separately written numbers would inevitably drift.
 use crate::history::reader::{MAX_RECORDED_FRAMES_PER_SESSION, MAX_RECORDED_FRAMES_TOTAL};
 
 mod anchor;
@@ -48,59 +54,70 @@ use anchor::*;
 use landing::*;
 use title::*;
 
-// anchor_turn 要给同层的 fork_dsh 用，按 crate 可见性单独再导出。
+// anchor_turn is used by the sibling fork_dsh, so it is re-exported separately with crate
+// visibility.
 pub(crate) use anchor::anchor_turn;
 
-// 这两个名字对外是 pub（web::dispatch 与 fork_dsh 都要用）。
+// These two names are pub externally (both web::dispatch and fork_dsh use them).
 pub use anchor::{text_sha256_hex, ForkAnchor};
 
-/// `fork_session` 的返回：**已经落地**的分支（命令内已完成前缀文件写入与
-/// `sessions` 行登记，前端拿 `target_session_id` 建 tab 即可直接读历史）。
+/// Return value of `fork_session`: a branch that **has already landed** (the command has
+/// written the prefix file and registered the `sessions` row; the frontend can build a tab
+/// from `target_session_id` and read the history right away).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ForkPlan {
-    /// 分叉来源会话 id。
+    /// Id of the session forked from.
     pub source_session_id: String,
-    /// 来源会话的引擎。
+    /// Engine of the source session.
     pub source_engine: String,
-    /// 来源会话的工作区（`sessions.workspace_path`）——**不是**调用方当前所在的
-    /// 工作区。分支行按它登记，Claude 的 `--resume <新id>` 又只在 cwd 所属工程
-    /// 目录里找转录本：前端必须按它建 tab，否则分支的第一条消息会在另一个 cwd
-    /// 里 spawn，转录本也可能定位不到。
+    /// Workspace of the source session (`sessions.workspace_path`) — **not** the caller's
+    /// current workspace. The branch row is registered under it, and Claude's
+    /// `--resume <new id>` only looks for transcripts in the project directory of the cwd: the
+    /// frontend must build the tab with it, otherwise the branch's first message would be
+    /// spawned in another cwd and the transcript might not be found.
     pub workspace_path: String,
-    /// 为分支分配的新会话 id（UUIDv4）。Claude 侧它必须同时是文件名 stem
-    /// 与每行的 `sessionId`（`--resume` 按 stem 定位且校验 UUID 合法性）。
+    /// New session id assigned to the branch (UUIDv4). On the Claude side it must be both the
+    /// file name stem and every line's `sessionId` (`--resume` locates by stem and validates it
+    /// as a UUID).
     pub target_session_id: String,
-    /// 分叉点是否落在来源末尾：等价于**整份转录本都被搬了过去**
-    /// （`keep_records == usize::MAX`）——锚点正好是最后一轮时同样成立。
+    /// Whether the fork point is the end of the source: equivalent to **the whole transcript
+    /// being carried over** (`keep_records == usize::MAX`) — also true when the anchor happens
+    /// to be the last turn.
     pub at_tip: bool,
-    /// 分支保留的源记录条数（`usize::MAX` = 保留整个文件）。
+    /// Number of source records kept in the branch (`usize::MAX` = keep the whole file).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keep_records: Option<usize>,
-    /// 来源会话**当前名**（`custom_title` 非空则用它，否则用转录本推导的 `title`），
-    /// 供前端立即显示分支标题。命名规则 `<源会话当前名> (fork #N)` 就建在它上面：
-    /// 分支标题从这里**追加**，不从中剥离任何东西（见 `next_fork_title`）。
+    /// The source session's **current name** (`custom_title` if non-empty, otherwise the
+    /// `title` derived from the transcript), so the frontend can show the branch title right
+    /// away. The naming rule `<source session's current name> (fork #N)` builds on it: the
+    /// branch title **appends** to it and never strips anything (see `next_fork_title`).
     pub source_title: String,
-    /// 已降级、但仍算成功的项（目前是链路最后一步的会话记忆：`model` / `effort` /
-    /// `provider`）。分支**已经成立**，只是这几项没继承上——首轮会用引擎默认值，
-    /// 前端要据此提示用户，而不是让他以为"和原会话一样"。
+    /// Items that were degraded but still count as success (currently the last step of the
+    /// chain, session memory: `model` / `effort` / `provider`). The branch **is already
+    /// established**, these items just were not inherited — the first turn will use the
+    /// engine defaults, and the frontend must tell the user so, instead of letting them think
+    /// "it's the same as the original session".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub degraded: Vec<String>,
 }
 
-/// 分叉会话 id 的形状校验：必须是合法 UUID。
+/// Shape check for forked session ids: must be a valid UUID.
 ///
-/// Claude 的 `--resume` 会拒绝非 UUID 且非标题的值
-/// （`is not a UUID and does not match any session title`），因此新 id 只能是
-/// UUIDv4。来源 id 同样要求是 UUID，避免把标题一类自由文本拼进 argv。
+/// Claude's `--resume` rejects values that are neither a UUID nor a title
+/// (`is not a UUID and does not match any session title`), so the new id can only be a
+/// UUIDv4. The source id must also be a UUID, to avoid splicing free text such as a title into
+/// argv.
 ///
-/// 它只是能力表里两行的 `source_id_ok`（这两个引擎的来源 id 都是 UUID），
-/// **不是**所有引擎的通用判据：id 形状不同的引擎在表里换掉这一项即可。
+/// It is just the `source_id_ok` of two rows in the capability table (both engines' source ids
+/// are UUIDs), **not** a universal criterion for every engine: an engine with a different id
+/// shape just swaps this entry in its row.
 pub fn is_uuid(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok()
 }
 
-/// 与 parse_session_file 一样的单行解析：坏行跳过，不使整个文件失败。
+/// Single-line parsing, same as parse_session_file: bad lines are skipped instead of failing
+/// the whole file.
 pub(crate) fn parse_json_line(line: &str) -> Option<serde_json::Value> {
     let trimmed = line.trim();
     if trimmed.is_empty() || !trimmed.contains('"') {
@@ -109,109 +126,134 @@ pub(crate) fn parse_json_line(line: &str) -> Option<serde_json::Value> {
     serde_json::from_str::<serde_json::Value>(trimmed).ok()
 }
 
-/// 一个引擎的分叉能力：`fork_session` 全流程里**所有**引擎差异都收口在这里。
+/// One engine's fork capabilities: **every** engine difference in the whole `fork_session`
+/// flow is funneled here.
 ///
-/// 为什么是一张表，而不是 `Engine` trait 上的方法：`Engine` 的方法都在**发送/启动**
-/// 路径上被查询（`drives_own_transport` 每次 `send_reserved` 都要问一遍），而分叉
-/// 能力只在 `fork_session` 这条命令里查一次。挂到 trait 上，另外十个永远不可能分叉
-/// 的引擎都得跟着实现一遍或吃一个空默认实现——AGENTS.md 明确不为猜测中的未来需求
-/// 引入抽象。
+/// Why a table rather than methods on the `Engine` trait: `Engine`'s methods are all queried
+/// on the **send/start** path (`drives_own_transport` is asked on every `send_reserved`),
+/// whereas fork capabilities are queried once, only in the `fork_session` command. Putting it
+/// on the trait would force the ten other engines that can never fork to implement it too or
+/// take an empty default — AGENTS.md explicitly says not to introduce abstractions for
+/// speculative future needs.
 ///
-/// **下一个引擎怎么接**：
-/// - 切点规则与落盘形状都能复用现成的（又一类明文 JSONL）→ 表里加一行，能力项
-///   直接指向现成函数；
-/// - 需要新的切点语义或新的落盘形状（近在眼前的例子是 dsh：转录本是**多帧
-///   zstd**、切点也得走它自己的提取器）→ 把实现放进**新文件**，表里加一行指向它；
-/// - 这件事不必动：`fork_session` 的编排（体积护栏 → 解析 → 标题 → 落盘 → 登记
-///   → 回滚）、命令注册、标题编号、内部帧复制的那条事务。
+/// **How to add the next engine**:
+/// - Both the cut rule and the on-disk shape can reuse existing ones (yet another plain-text
+///   JSONL) → add a row to the table, pointing the capabilities at existing functions;
+/// - It needs new cut semantics or a new on-disk shape (the immediate example is dsh: the
+///   transcript is **multi-frame zstd**, and the cut has to go through its own extractor) →
+///   put the implementation in a **new file** and add a row pointing at it;
+/// - These don't need touching: the orchestration in `fork_session` (size guard → resolve →
+///   title → write → register → roll back), command registration, title numbering, and the
+///   transaction that copies internal frames.
 ///
-/// 反过来，下面这些**故意没有**统一，别在后续重构里"顺手"合并（AGENTS.md：
-/// 有明确语义差异的实现不强行统一）：
-/// - `keep_count`：Claude 切在下一条可见 user 记录（它的记录链线性、没有轮次
-///   标记），Codex 必须切在锚点轮的结束标记（`task_complete` 或 `turn_aborted`）之后。锚点没命中时的不对称
-///   也是故意的：Claude 的末轮返回整份文件，Codex 的未完成轮返回 `None`（明确
-///   报错），不是"失败就取尾巴"。
-/// - 身份改写：Claude 逐行改 `sessionId`，Codex 只改第一条 `session_meta`（`id` /
-///   `session_id` 换新、补 `forked_from_id`，与 Codex 原生分叉同形）且刻意不碰 `cwd`。
-///   做成"可配置的字段列表"，就把"少改一个字段就少一个出错面"这个结论换成了猜谜。
-/// - 落盘位置与命名：Claude 与源文件同目录 `<新id>.jsonl`；Codex 落在同一个 Codex
-///   home 的 `sessions/<本地日期>/rollout-<本地时间>-<新id>.jsonl`（`discovery.rs` 的
-///   `codex_candidates()` 只收 `rollout-` 前缀；归档目录里的会话 Codex 拒绝续接）。
-///   不是路径模板。
+/// Conversely, the following are **deliberately not** unified; do not "conveniently" merge
+/// them in a later refactor (AGENTS.md: implementations with clear semantic differences are
+/// not forcibly unified):
+/// - `keep_count`: Claude cuts at the next visible user record (its record chain is linear,
+///   with no turn markers); Codex must cut after the anchor turn's end marker (`task_complete`
+///   or `turn_aborted`). The asymmetry when the anchor misses is also deliberate: Claude's
+///   last turn returns the whole file, Codex's unfinished turn returns `None` (an explicit
+///   error), not "take the tail on failure".
+/// - Identity rewriting: Claude rewrites `sessionId` on every line, Codex only rewrites the
+///   first `session_meta` (new `id` / `session_id`, adds `forked_from_id`, same shape as
+///   Codex's native fork) and deliberately leaves `cwd` alone. Turning this into a
+///   "configurable field list" would replace the conclusion "one less field rewritten is one
+///   less failure surface" with guesswork.
+/// - Landing location and naming: Claude writes `<new id>.jsonl` next to the source file;
+///   Codex lands in the same Codex home at
+///   `sessions/<local date>/rollout-<local time>-<new id>.jsonl` (`codex_candidates()` in
+///   `discovery.rs` only picks up the `rollout-` prefix; Codex refuses to resume sessions in
+///   the archive directory). Not a path template.
 pub(crate) struct ForkSupport {
-    /// 引擎 id：与 `sessions.engine`、`Engine::id()` 同值，表按它查。
+    /// Engine id: same value as `sessions.engine` and `Engine::id()`; the table is looked up by
+    /// it.
     pub engine: &'static str,
-    /// 该引擎能当**分叉来源**的会话 id 形状。
+    /// Shape of session ids this engine accepts as a **fork source**.
     ///
-    /// 不能统一成 UUID 判据：`--resume` 只收 UUID、也拒绝标题一类的自由文本进
-    /// argv，那是 Claude 自己的文件名约束；dsh 的真实 id 是 `session-<uuid>`，
-    /// 按 UUID 判会把它们全挡在门外。分支新 id 的形态见 `target_id`，与本项无关。
+    /// Cannot be unified into a UUID check: `--resume` only accepts UUIDs and also keeps free
+    /// text such as titles out of argv — that is Claude's own file name constraint; dsh's real
+    /// ids are `session-<uuid>`, and a UUID check would shut them all out. The shape of the
+    /// branch's new id is `target_id`, unrelated to this entry.
     pub source_id_ok: fn(&str) -> bool,
-    /// 分支新 id 的形态。
+    /// Shape of the branch's new id.
     ///
-    /// Claude / Codex 是**裸 UUIDv4**（Claude 的 `--resume` 按文件名 stem 定位并校验它
-    /// 是合法 UUID，多一截前缀会被拒）；dsh 的规范 id **带 `session-` 前缀**——目录名、
-    /// header 的 `id`、host 自建的投影缓存键都是这个形态。
+    /// Claude / Codex use a **bare UUIDv4** (Claude's `--resume` locates by file name stem and
+    /// validates it as a UUID; an extra prefix is rejected); dsh's canonical id **carries the
+    /// `session-` prefix** — the directory name, the header's `id` and the host's own
+    /// projection cache key all use that shape.
     ///
-    /// 这个形态必须**处处一致**。host 按**传入的 id** 建投影缓存：磁盘用 `session-<uuid>`
-    /// 而 IPC 传裸 UUID 时，投影会与转录本错开，模型读不到继承的对话（界面上有历史，
-    /// agent 却说没有上下文）。
+    /// This shape must be **consistent everywhere**. The host builds its projection cache from
+    /// the **id passed in**: if the disk uses `session-<uuid>` while IPC passes a bare UUID,
+    /// the projection drifts apart from the transcript and the model cannot read the inherited
+    /// conversation (the UI shows history, yet the agent says it has no context).
     pub target_id: fn() -> String,
-    /// 记录级切点：分支保留源转录本的前几条记录。
+    /// Record-level cut: the branch keeps the first few records of the source transcript.
     ///
-    /// 这里要的是"这个引擎怎么**定位**切点"，而不是第二个"哪条原始记录算用户
-    /// 消息"的判据——锚点是哪一轮由 `anchor_turn` 统一判（理由见那里的注释）。
-    /// 最后一个参数是已接受的内部帧身份，`user_row_lines` 需要它才与提取器同源。
+    /// What is wanted here is "how this engine **locates** the cut", not a second criterion
+    /// for "which raw record counts as a user message" — which turn the anchor is, is decided
+    /// solely by `anchor_turn` (reasoning in the comment there). The last parameter is the set
+    /// of accepted internal frame identities, which `user_row_lines` needs to stay in sync with
+    /// the extractor.
     pub keep_count: fn(
         &Path,
         &ForkAnchor,
         &[crate::history::Message],
         &std::collections::HashSet<String>,
     ) -> Option<usize>,
-    /// 写出分支转录本（命名 + 编码 + 身份改写 + 失败清理），返回真正落盘的路径。
+    /// Writes out the branch transcript (naming + encoding + identity rewrite + cleanup on
+    /// failure), returning the path actually written.
     ///
-    /// 参数是 `(源转录本路径, 分支新 id, 保留记录数)`。命名与编码都留在里面，因为
-    /// "复制前缀"这件事本身就依赖它们：明文 JSONL 可以按行搬，dsh 的多帧 zstd
-    /// 不行。别把它拆成"命名" + "通用复制"两半。
+    /// Parameters are `(source transcript path, branch new id, records to keep)`. Naming and
+    /// encoding stay inside because "copy the prefix" itself depends on them: plain-text JSONL
+    /// can be moved line by line, dsh's multi-frame zstd cannot. Do not split it into
+    /// "naming" + "generic copy" halves.
     pub copy_prefix: fn(&Path, &str, usize) -> Result<PathBuf, String>,
-    /// 没被点名落盘路径时的推导（`register_fork_landing_with_path` 用）。
+    /// Derivation of the landing path when none is given (used by
+    /// `register_fork_landing_with_path`).
     ///
-    /// `None` = 这个引擎推不出来：宁可让 `file_path` 留空交给扫描器补，也不猜一个
-    /// 可能不对的路径——Codex 的 rollout 名里带着落盘时刻的时间戳，事后造不出同名
-    /// 文件。
+    /// `None` = this engine cannot derive it: better to leave `file_path` empty for the
+    /// scanner to fill in than to guess a possibly wrong path — Codex's rollout names carry the
+    /// timestamp of when they were written, so a file with the same name cannot be produced
+    /// after the fact.
     pub derive_landing: Option<fn(&Path, &str) -> Result<PathBuf, String>>,
-    /// 回滚时删掉刚写出的分支产物（参数是 `copy_prefix` 返回的落盘路径）。
+    /// On rollback, removes the branch artifacts just written (the parameter is the landing
+    /// path returned by `copy_prefix`).
     ///
-    /// 为什么需要按引擎区分：dsh 的分支是**目录 + 目录里的转录本**
-    /// （`session-<uuid>/session.v<N>.jsonl.zstd`）。只删文件会留下一个空目录，
-    /// 那个 id 仍然被占着，同 id 复用时会撞上 `copy_prefix` 的"目录已被占用"判定。
-    /// 其余两个引擎的分支就是单个文件。
+    /// Why it differs per engine: a dsh branch is **a directory + the transcript inside it**
+    /// (`session-<uuid>/session.v<N>.jsonl.zstd`). Deleting only the file would leave an empty
+    /// directory, keeping that id occupied, and reusing the id would hit `copy_prefix`'s
+    /// "directory already taken" check. The other two engines' branches are a single file.
     pub cleanup: fn(&Path),
 }
 
-/// 回滚：删掉写出的分支文件。Claude / Codex 的分支产物就是这一个文件。
+/// Rollback: deletes the written branch file. For Claude / Codex this one file is the whole
+/// branch artifact.
 fn remove_written_file(written: &Path) {
     let _ = std::fs::remove_file(written);
 }
 
-/// 能力表：**唯一**的分叉白名单（查不到 = 该引擎暂不支持会话分叉）。
+/// Capability table: the **only** fork whitelist (not found = this engine does not support
+/// session forking yet).
 ///
-/// 前端 `src/features/chat/fork.ts` 的 `FORK_ENGINES` 是这张表的镜像，加引擎时
-/// 两处一起改（前端没有别的办法知道后端收了哪些引擎）。
+/// `FORK_ENGINES` in the frontend's `src/features/chat/fork.ts` mirrors this table; change
+/// both together when adding an engine (the frontend has no other way of knowing which
+/// engines the backend accepts).
 const FORK_SUPPORT: &[ForkSupport] = &[CLAUDE_FORK, CODEX_FORK, fork_dsh::DSH_FORK];
 
-/// 按引擎 id 查能力表。两行数据线性查，不为此引入 map。
+/// Looks up the capability table by engine id. A linear scan over a couple of rows; no map
+/// needed for that.
 pub(crate) fn fork_support(engine: &str) -> Option<&'static ForkSupport> {
     FORK_SUPPORT.iter().find(|support| support.engine == engine)
 }
 
-/// 未登记能力的引擎一律拒绝；解析与落盘两条入口共用同一句话，免得同一种拒绝
-/// 出现两种说法。
+/// Engines without registered capabilities are always rejected; the resolve and landing entry
+/// points share the same message, so the same rejection is never worded two ways.
 fn ensure_fork_supported(engine: &str) -> Result<&'static ForkSupport, String> {
     fork_support(engine).ok_or_else(|| format!("This engine does not support session forking yet: {engine}"))
 }
 
-/// Claude：明文 JSONL 转录本，`--resume <新id>` 按文件名 stem 定位转录本。
+/// Claude: plain-text JSONL transcript; `--resume <new id>` locates the transcript by file name
+/// stem.
 const CLAUDE_FORK: ForkSupport = ForkSupport {
     engine: "claude",
     source_id_ok: is_uuid,
@@ -222,16 +264,16 @@ const CLAUDE_FORK: ForkSupport = ForkSupport {
     cleanup: remove_written_file,
 };
 
-/// 分支新 id（Claude / Codex）：**裸 UUIDv4**。
+/// Branch new id (Claude / Codex): a **bare UUIDv4**.
 ///
-/// Claude 的 `--resume` 会把文件名 stem 当 id 校验，多一截前缀直接拒绝；Codex 的文件名
-/// 不参与定位，裸 UUID 同样够用。
+/// Claude's `--resume` validates the file name stem as the id and rejects an extra prefix
+/// outright; Codex's file name plays no part in locating, so a bare UUID works there too.
 fn new_bare_uuid() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// Codex：明文 JSONL rollout，`thread/resume <新id>` 按内容里的线程 id 定位
-/// （文件名不参与，见 `codex_rewrite_identity`）。
+/// Codex: plain-text JSONL rollout; `thread/resume <new id>` locates by the thread id in the
+/// content (the file name plays no part, see `codex_rewrite_identity`).
 const CODEX_FORK: ForkSupport = ForkSupport {
     engine: "codex",
     source_id_ok: is_uuid,
@@ -242,32 +284,41 @@ const CODEX_FORK: ForkSupport = ForkSupport {
     cleanup: remove_written_file,
 };
 
-/// dsh：多帧 zstd 转录本，落在 `<源目录>/session-<新id>/session.v<N>.jsonl.zstd`
-/// （目录名与 header 的 `id` 必须逐字相等）。切点、编码、身份改写都在
-/// `fork_dsh.rs` 里——dsh 的差异不是"路径拼法"而是整条落盘形状，所以按能力表的
-/// 规矩单独一个文件。来源 id 是 `session-<uuid>`（也收裸 uuid），**分支新 id 也带
-/// `session-` 前缀**（与它的目录名/header/host 投影缓存键同形，见 `target_id`）。
+/// dsh: multi-frame zstd transcript, landing at
+/// `<source dir>/session-<new id>/session.v<N>.jsonl.zstd` (the directory name and the header's
+/// `id` must match character for character). Cut, encoding and identity rewrite all live in
+/// `fork_dsh.rs` — dsh's difference is not "how the path is built" but the whole on-disk shape,
+/// so per the capability table's rules it gets its own file. Source ids are `session-<uuid>`
+/// (bare uuids also accepted), and **the branch's new id also carries the `session-` prefix**
+/// (same shape as its directory name / header / host projection cache key, see `target_id`).
 ///
-/// 这里不另放一个 `const DSH_FORK` 别名：表里直接写 `super::fork_dsh::DSH_FORK`，
-/// 别名只会多一处没人读的常量（会触发 `dead_code` 警告）。
+/// No separate `const DSH_FORK` alias here: the table refers to `super::fork_dsh::DSH_FORK`
+/// directly; an alias would just be one more constant nobody reads (and trigger a `dead_code`
+/// warning).
 
-/// 解析一次分叉请求：定位源会话、校验形状、算出记录级切点、分配新 id。
+/// Resolves a fork request: locate the source session, check shapes, compute the record-level
+/// cut, allocate a new id.
 ///
-/// 只做解析与分配；写前缀文件与登记 `sessions` 行由 `fork_session` 接着完成。
+/// Only resolves and allocates; writing the prefix file and registering the `sessions` row are
+/// done afterwards by `fork_session`.
 ///
-/// 分叉可搬动的源转录本体积上限（与 `reader.rs` 的 `MAX_REMOTE_SESSION_BYTES`
-/// 同口径，设计稿 §5）。超过就明确报错，不做同步大复制。
+/// Size cap for source transcripts a fork may move (same yardstick as
+/// `MAX_REMOTE_SESSION_BYTES` in `reader.rs`, design doc §5). Exceeding it is an explicit
+/// error; no large synchronous copy.
 const MAX_FORK_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// 超限就拒绝，且**在读任何内容之前**执行（见 `fork_session` 的调用位置）。
+/// Rejects over-limit sources, and runs **before reading any content** (see where
+/// `fork_session` calls it).
 ///
-/// 明文转录本（Claude / Codex）直接看 `metadata().len()`——基本不碰文件内容，是最
-/// 廉价的入口检查；拿不到元信息时不放行也不误拒，报错让人看到问题。
+/// Plain-text transcripts (Claude / Codex) just look at `metadata().len()` — barely touching
+/// the file content, the cheapest entry check; when the metadata cannot be read it neither
+/// lets it through nor wrongly rejects it, it reports an error so the problem is visible.
 ///
-/// **压缩转录本（dsh 的 zstd）必须看解码后的字节数**：`metadata()` 给的是压缩后
-/// 大小（实测压缩比约 2.7×），拿它比 64 MiB 等于把真实上限放宽到 ~170 MiB，而这条
-/// 路径上会把源文件解码好几遍（解析、数锚点、找 `turn/end`、复制前缀）。
-/// 这里流式解码到上限即停，代价是一次**有界**读取，不是整份解码。
+/// **Compressed transcripts (dsh's zstd) must use the decoded byte count**: `metadata()` gives
+/// the compressed size (measured compression ratio about 2.7×), and comparing that to 64 MiB
+/// would effectively loosen the real cap to ~170 MiB, while this path decodes the source file
+/// several times (parse, count anchors, find `turn/end`, copy prefix). Here decoding streams
+/// and stops at the cap, costing one **bounded** read rather than a full decode.
 fn ensure_fork_source_within_limit(
     db: &crate::db::Db,
     engine: &str,
@@ -294,10 +345,12 @@ fn ensure_fork_source_within_limit(
     Ok(())
 }
 
-/// 流式解码到上限就停的字节计数（只给压缩转录本用，见调用处）。
+/// Byte count from streaming decode that stops at the cap (only for compressed transcripts,
+/// see the call site).
 ///
-/// 返回 `None` 表示解码不出来（文件损坏 / 编码器不认识）——调用方退回按压缩后
-/// 大小判断，并让真正的解析去报具体错误，而不是在这里武断拒绝。
+/// Returning `None` means it could not be decoded (corrupt file / unknown encoding) — the
+/// caller falls back to the compressed size and lets the real parse report the specific
+/// error, rather than rejecting arbitrarily here.
 fn decompressed_len_bounded(path: &std::path::Path) -> Option<u64> {
     let mut reader = crate::history::open_line_reader("dsh", path).ok()?;
     let mut buf = vec![0u8; 64 * 1024];
@@ -316,64 +369,77 @@ fn decompressed_len_bounded(path: &std::path::Path) -> Option<u64> {
     }
 }
 
-/// `at` 为 `None` 表示 tip 分叉（分叉点是来源会话末尾的完整轮次边界）。
+/// `at` being `None` means a tip fork (the fork point is the complete turn boundary at the end
+/// of the source session).
 ///
-/// **点击即落盘**：命令返回时分叉会话已经存在（文件写好 + 登记完成），分支页签
-/// 立刻能读到继承的上下文。不需要先发一条消息——前缀文件是我们自己写的，
-/// 既不花 token 也不多出轮次。不能改成惰性落地（等第一条消息才创建）：分支窗口
-/// 在用户点击后会是空的。
+/// **Lands on disk on click**: when the command returns the forked session already exists
+/// (file written + registered), and the branch tab can read the inherited context
+/// immediately. No message needs to be sent first — we write the prefix file ourselves, so it
+/// costs no tokens and adds no turns. It must not become lazy (created only on the first
+/// message): the branch window would be empty after the user clicks.
 pub async fn fork_session(
     state: &crate::HistoryState,
     engine: String,
     session_id: String,
     at: Option<ForkAnchor>,
 ) -> Result<ForkPlan, String> {
-    // 整条链路都是**阻塞 IO**：最多 64 MiB 的转录本读取、整份解析、写分支文件、
-    // SQLite 事务。直接跑在 async 命令里会占住运行时的工作线程（同 crate 的
-    // `load_session_page` 也是这个理由包在 `spawn_blocking` 里）。分叉本身只有一次，
-    // 但一次就能顶住几百毫秒到数秒。
+    // The whole chain is **blocking IO**: reading a transcript of up to 64 MiB, a full parse,
+    // writing the branch file, an SQLite transaction. Running it directly in the async command
+    // would hog a runtime worker thread (the same reason `load_session_page` in the same crate
+    // is wrapped in `spawn_blocking`). A fork happens once, but that once can take from a few
+    // hundred milliseconds to several seconds.
     let db = std::sync::Arc::clone(&state.db);
     let plan = tauri::async_runtime::spawn_blocking(move || {
         fork_session_blocking(&db, &engine, &session_id, at.as_ref())
     })
     .await
     .map_err(|e| format!("Session fork task ended abnormally: {e}"))??;
-    // 广播留在 async 侧：它只是一次事件通知，不需要占用阻塞线程池。
+    // The broadcast stays on the async side: it is just an event notification and does not need
+    // to occupy the blocking thread pool.
     state.sink.emit_sessions_changed();
     Ok(plan)
 }
 
-/// 同一进程里的分叉**逐个执行**。
+/// Forks within one process run **one at a time**.
 ///
-/// 分支编号是「读现有标题 → 写文件 → 登记」三步，中间没有原子性：两次分叉同时跑，
-/// 会读到同一份标题快照、拿到同一个 `#N`。桌面窗口与局域网网页端驱动的是**同一个
-/// 进程**，前端的 `forkingByKey` 只挡同一个窗口里的连点，挡不住这种并发。分叉很少、
-/// 单次有界（体积护栏 64 MiB），串行化的代价可以忽略。两个应用进程共用一个数据目录
-/// 时仍可能撞号，那需要跨进程锁，不在这里处理。
+/// Branch numbering is three steps, "read existing titles → write file → register", with no
+/// atomicity in between: two concurrent forks would read the same title snapshot and get the
+/// same `#N`. The desktop window and the LAN web client drive **the same process**; the
+/// frontend's `forkingByKey` only blocks repeated clicks in the same window, not this kind of
+/// concurrency. Forks are rare and each is bounded (64 MiB size guard), so serializing costs
+/// next to nothing. Two app processes sharing one data directory can still collide on a
+/// number; that would need a cross-process lock and is not handled here.
 static FORK_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-/// `fork_session` 的阻塞主体（接收 db 而不是 Tauri state，便于测试直接驱动）。
+/// Blocking body of `fork_session` (takes the db rather than Tauri state, so tests can drive it
+/// directly).
 pub(crate) fn fork_session_blocking(
     db: &crate::db::Db,
     engine: &str,
     session_id: &str,
     at: Option<&ForkAnchor>,
 ) -> Result<ForkPlan, String> {
-    // 某次分叉 panic 只会让锁"中毒"，锁保护的是空元组、没有可损坏的状态，照常取用。
+    // A panic in some fork only "poisons" the lock; the lock guards an empty tuple with no
+    // state to corrupt, so keep using it.
     let _serial = FORK_SERIAL
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // 白名单**最先**查：能力表不认的引擎，连"会话是否存在"都不该答（否则用户拿到
-    // `session not found`，而会话明明就在侧栏里），更不该先去做体积检查。
+    // The whitelist is checked **first**: for an engine the capability table does not know, we
+    // should not even answer "does the session exist" (otherwise the user gets
+    // `session not found` while the session is right there in the sidebar), let alone run the
+    // size check first.
     ensure_fork_supported(engine)?;
-    // 体积护栏必须**先于任何解析**：`resolve_fork_plan` 会为了定位分叉点把源
-    // 转录本整份解析一遍，`materialize_trimmed_fork` 里再查就晚了——几百 MB 的
-    // 文件已经被读进来解析过了。放在最前面，超限直接拒绝，一个字节都不读。
+    // The size guard must come **before any parsing**: `resolve_fork_plan` parses the whole
+    // source transcript to locate the fork point, so checking in `materialize_trimmed_fork`
+    // would be too late — a file of hundreds of MB would already have been read and parsed.
+    // Putting it first rejects over-limit sources outright without reading a single byte.
     ensure_fork_source_within_limit(db, engine, session_id)?;
     let mut plan = resolve_fork_plan(db, engine, session_id, at)?;
-    // 标题先算（它不需要分支文件）：算不出来就别写文件，避免留下孤儿文件。
-    // 标题由后端按 `<源会话当前名> (fork #N)` 生成：编号要查现有的同级分支名，
-    // 只有后端知道它们；而后缀是语言中立的，不需要翻译。
+    // Compute the title first (it does not need the branch file): if it cannot be computed,
+    // don't write the file, to avoid leaving an orphan file behind.
+    // The backend generates the title as `<source session's current name> (fork #N)`: the
+    // number requires looking up existing sibling branch names, which only the backend knows;
+    // and the suffix is language-neutral, so it needs no translation.
     let branch_title = next_fork_title(db, engine, &plan.source_title)?;
     let keep = plan.keep_records.unwrap_or(usize::MAX);
     let written = materialize_trimmed_fork(
@@ -383,24 +449,28 @@ pub(crate) fn fork_session_blocking(
         &plan.target_session_id,
         keep,
     )?;
-    // panic 守卫：文件已经写出来了，之后（解析刚写出的分支文件、stat、事务里
-    // 的意外）如果 **panic**，`register_fork_or_rollback` 的回滚分支根本走不到——
-    // 那会留下"有文件、没行"的孤儿：重试会再生成一个新 uuid，随后一次扫描给它
-    // 补一行没有分支标题的记录。正常返回与 `Err` 仍由登记函数自己回滚，
-    // 这个守卫**只在 unwinding 时**兜底，所以不会与它重复删除。
+    // Panic guard: the file has been written; if anything after that (parsing the freshly
+    // written branch file, stat, surprises in the transaction) **panics**, the rollback branch
+    // of `register_fork_or_rollback` is never reached — leaving a "file but no row" orphan: a
+    // retry generates a new uuid, and a later scan backfills a row for it with no branch
+    // title. Normal returns and `Err` are still rolled back by the register function itself;
+    // this guard only kicks in **while unwinding**, so it never deletes twice.
     let _written_guard = WrittenGuard::new(engine, &written);
-    // 登记进应用自己的表：侧栏要能看到这条分支，`load_session_page` 也要求
-    // 先有 `sessions` 行，否则分支页签打开时会报 "session not found"。
+    // Register in the app's own table: the sidebar must be able to see this branch, and
+    // `load_session_page` also requires a `sessions` row first, otherwise opening the branch
+    // tab reports "session not found".
     //
-    // ⚠️ 登记失败**必须把刚写的文件删掉**（设计稿 §4.1 的失败语义：不留半成品）。
-    // 否则会留下一个最糟的中间态：磁盘上有一个能用的分支文件，但表里没有对应行
-    // ——随后的扫描会**补一行没有标题的记录**，于是分支看起来"能用"、却没有
-    // 分支标题，用户与开发者都看不出这里曾经失败过。
+    // ⚠️ If registration fails **the file just written must be deleted** (failure semantics of
+    // design doc §4.1: no half-finished artifacts). Otherwise we are left in the worst
+    // intermediate state: a usable branch file on disk with no matching row in the table — a
+    // later scan **backfills a row without a title**, so the branch looks "usable" but has no
+    // branch title, and neither users nor developers can tell anything ever failed here.
     //
-    // 点名真实路径：`written` 就在手上，没有理由让登记去"猜"。
-    // 传 `None` 时推不出落盘路径的引擎（`ForkSupport::derive_landing` 为 `None`，
-    // 如 Codex）行里会留下空的 `file_path` —— 分支页签随后 `open("")` 失败，且
-    // 自定义 `codex_home` 下还会被扫描判为"在家目录之外"而**删掉整行**。
+    // Name the real path: `written` is right at hand, there is no reason to make registration
+    // "guess" it. Passing `None`, engines that cannot derive the landing path
+    // (`ForkSupport::derive_landing` is `None`, e.g. Codex) would leave an empty `file_path` in
+    // the row — the branch tab's subsequent `open("")` fails, and under a custom `codex_home`
+    // the scan would even judge it "outside the home directory" and **delete the whole row**.
     register_fork_or_rollback(
         db,
         engine,
@@ -413,28 +483,31 @@ pub(crate) fn fork_session_blocking(
     Ok(plan)
 }
 
-/// `fork_session` 的主体，接收 db 而不是 Tauri state：与 `send_message_inner`
-/// 同样的理由，便于集成测试直接驱动。
+/// Body of `fork_session`, taking the db rather than Tauri state: same reason as
+/// `send_message_inner`, so integration tests can drive it directly.
 pub(crate) fn resolve_fork_plan(
     db: &crate::db::Db,
     engine: &str,
     session_id: &str,
     at: Option<&ForkAnchor>,
 ) -> Result<ForkPlan, String> {
-    // 白名单就是能力表：前缀转录本 + 普通续接这套机制的依据只在表里的引擎身上
-    // 成立（Claude `--resume <新id>`、Codex `thread/resume <新id>`，设计稿 §5.3）。
-    // 原生 fork 设施（`--fork-session` / `thread/fork`）**不参与**落地。
+    // The whitelist is the capability table: the "prefix transcript + plain resume" mechanism
+    // only holds for the engines in the table (Claude `--resume <new id>`, Codex
+    // `thread/resume <new id>`, design doc §5.3). Native fork facilities (`--fork-session` /
+    // `thread/fork`) play **no part** in landing.
     let support = ensure_fork_supported(engine)?;
-    // 来源 id 的形状由引擎自己定（`ForkSupport::source_id_ok`）：Claude 的
-    // `--resume` 只收 UUID，dsh 的规范 id 是 `session-<uuid>`，混用一条判据会挡掉一半。
+    // The source id shape is up to the engine (`ForkSupport::source_id_ok`): Claude's
+    // `--resume` only accepts UUIDs, dsh's canonical id is `session-<uuid>`; sharing one
+    // criterion would shut out half of them.
     if !(support.source_id_ok)(session_id) {
         return Err(format!("Session id is not a valid UUID: {session_id}"));
     }
     if let Some(anchor) = at {
-        // 锚点必须是 64 位十六进制 SHA-256；形状不对就是调用方构造有误，
-        // 直接拒绝而不是留到落地时才发现。这里**不分大小写**（十六进制两种写法
-        // 都合法），真正比对时统一折成小写——`text_sha256_hex` 只产小写，
-        // 不折就只会得到"定位不到该轮"这种指错方向的报错。
+        // The anchor must be a 64-digit hex SHA-256; a wrong shape means the caller built it
+        // incorrectly, so reject it right away instead of finding out at landing time. This is
+        // **case-insensitive** (both hex spellings are valid); the actual comparison folds to
+        // lowercase — `text_sha256_hex` only produces lowercase, and without folding all you
+        // would get is a misleading "could not locate the turn" error.
         if anchor.user_text_sha256.len() != 64
             || !anchor
                 .user_text_sha256
@@ -444,38 +517,46 @@ pub(crate) fn resolve_fork_plan(
             return Err("Fork point anchor is not a valid SHA-256".into());
         }
     }
-    // 源会话必须真实登记过：它的 file_path 决定分叉落地的位置（Claude 写在源文件
-    // 所在目录、dsh 写在它的兄弟目录、Codex 写回同一个 Codex home 的 `sessions/`，
-    // 都从源文件推导，从根上绕开路径编码假设）。
+    // The source session must really be registered: its file_path determines where the fork
+    // lands (Claude writes in the source file's directory, dsh in a sibling directory, Codex
+    // back into the same Codex home's `sessions/`, all derived from the source file, which
+    // sidesteps path-encoding assumptions at the root).
     let source = crate::history::reader::session_meta_by_id(db, engine, session_id)?
         .ok_or_else(|| format!("session not found: {engine}/{session_id}"))?;
-    // 这里**没有** remote 护栏，是刻意的：`session_meta_by_id` 给 `remote` 恒填
-    // `None`（`sessions` 表里没有这一列），远程会话又从不落 `sessions` 行——
-    // 它们在上一条查询就已经是 session not found，再加一道护栏永远不触发。
-    // 远程会话的入口由前端独立置灰并说明（设计稿 §5），后端不靠这个字段把关。
-    // 切点在这里就算出来（以磁盘文件为准重解析 + 定位该轮用户记录）。
-    // 定位失败必须明确报错——绝不退化成"从末尾分叉"，那会派生出一个内容不是
-    // 用户所点的分支，比报错更糟。
+    // There is **no** remote guard here, on purpose: `session_meta_by_id` always fills
+    // `remote` with `None` (the `sessions` table has no such column), and remote sessions
+    // never get a `sessions` row — they are already "session not found" at the previous query,
+    // so another guard would never fire. The frontend greys out and explains the entry point
+    // for remote sessions on its own (design doc §5); the backend does not rely on this field.
+    // The cut is computed right here (re-parse from the file on disk + locate that turn's user
+    // record). A location failure must be an explicit error — never degrade to "fork from the
+    // end", which would derive a branch whose content is not what the user clicked, worse than
+    // an error.
     //
-    // 语义：分支要**包含**分叉点那一轮（用户点「请教一个数学题」这一轮，分支里
-    // 就该有这一轮 + 之前所有内容）。所以切点取"该轮结束、下一轮开始"处。
+    // Semantics: the branch must **include** the fork point's turn (the user clicks the "Ask a
+    // math question" turn, so the branch should have this turn + everything before it). So the
+    // cut is where "this turn ends and the next begins".
     let keep_records = match at {
-        // 没有锚点 = 从末尾分叉：整份转录本都搬过去。
+        // No anchor = fork from the end: the whole transcript is carried over.
         None => usize::MAX,
         Some(anchor) => {
             let path = std::path::Path::new(&source.file_path);
             let (accepted, _) = db.accepted_internal_frames(engine, session_id)?;
             let parsed = crate::history::parse_session_file(engine, path, &accepted)?;
-            // 切点**怎么算**是引擎差异，由能力表各自实现（Claude 按会话链的 user
-            // 记录切、Codex 切在轮次结束标记之后，见各自函数注释）。
-            // 已接受的内部帧与上面这次解析同一份（`accepted`），Claude 侧的切点
-            // 行号才与 `parsed` 一一对齐。
+            // **How** the cut is computed is an engine difference, implemented per row of the
+            // capability table (Claude cuts by the session chain's user records, Codex after
+            // the end-of-turn marker; see each function's comment).
+            // The accepted internal frames are the same set as in the parse above
+            // (`accepted`), so the Claude-side cut line numbers line up one-to-one with
+            // `parsed`.
             match (support.keep_count)(path, anchor, &parsed.messages, &accepted) {
                 Some(count) => count,
-                // 两种原因都可能：锚点轮的文本在转录本里找不到，或者该轮**没有落
-                // 结束标记**（Codex/dsh 的切点要求轮次完整）。后者更常见，且通常是
-                // 进程在轮中被杀（关窗 / 崩溃 / kill）而不是文件被改过——把这两种
-                // 情况分开说，否则用户会被引向"数据损坏"这个错误结论。
+                // Either of two causes: the anchor turn's text cannot be found in the
+                // transcript, or the turn **never got an end marker** (Codex/dsh cuts require a
+                // complete turn). The latter is more common and usually means the process was
+                // killed mid-turn (window closed / crash / kill) rather than the file being
+                // modified — tell the two apart, otherwise users get steered toward the wrong
+                // conclusion of "data corruption".
                 None => {
                     return Err(
                         "Could not locate the fork point for this turn in the transcript: the turn may not have finished (an interrupted process leaves no end marker), or the source file was modified externally"
@@ -488,34 +569,41 @@ pub(crate) fn resolve_fork_plan(
     Ok(ForkPlan {
         source_session_id: session_id.to_string(),
         source_engine: engine.to_string(),
-        // 分支必然落在源会话自己的工作区：Claude 按"源文件所在目录"找转录本，
-        // 前端建 tab 也必须用同一个工作区，否则两条事实会分叉。
+        // The branch necessarily lands in the source session's own workspace: Claude finds
+        // transcripts by "the directory of the source file", and the frontend must build the
+        // tab with the same workspace, otherwise the two facts would diverge.
         workspace_path: source.workspace_path.clone(),
-        // 分支 id 的**形态**是引擎差异（Claude/Codex 裸 UUIDv4；dsh 带
-        // `session-` 前缀，与它的目录名/header/host 缓存键一致）。形态不一致会让
-        // host 用另一种写法另建一份投影，模型就读不到继承的对话。
+        // The **shape** of the branch id is an engine difference (Claude/Codex bare UUIDv4;
+        // dsh with the `session-` prefix, matching its directory name / header / host cache
+        // key). A mismatched shape makes the host build a separate projection under the other
+        // spelling, and the model cannot read the inherited conversation.
         target_session_id: (support.target_id)(),
-        // 是否落在末尾看**实际切点**：`at` 为 `None` 和"锚点正好是最后一轮"都会
-        // 得到 `usize::MAX`（整份文件都搬了），两者语义相同——分支保留了全部内容。
+        // Whether it lands at the end depends on the **actual cut**: `at` being `None` and
+        // "the anchor is exactly the last turn" both yield `usize::MAX` (the whole file was
+        // carried over), with the same meaning — the branch kept everything.
         at_tip: keep_records == usize::MAX,
-        // 保留整份时**不发这个数**：`usize::MAX` 过 JSON 会被 JS 读成
-        // 18446744073709552000（精度已丢），既不等于 `Number.MAX_SAFE_INTEGER`，
-        // 也不能拿去做算术——一个字段同时表示"多少条"和"全部"就是陷阱。
-        // 这个状态 `at_tip` 已经表达清楚，所以哨兵值不上线。
+        // When keeping everything, **don't send the number**: `usize::MAX` through JSON is
+        // read by JS as 18446744073709552000 (precision already lost), which neither equals
+        // `Number.MAX_SAFE_INTEGER` nor can be used in arithmetic — one field meaning both
+        // "how many" and "all" is a trap. `at_tip` already expresses this state, so the
+        // sentinel never goes over the wire.
         keep_records: (keep_records != usize::MAX).then_some(keep_records),
         source_title: source
             .custom_title
             .filter(|t| !t.trim().is_empty())
             .unwrap_or(source.title),
-        // 由 `fork_session` 在登记阶段填（降级只在链路最后一步产生）。
+        // Filled in by `fork_session` during registration (degradation only happens at the
+        // last step of the chain).
         degraded: Vec::new(),
     })
 }
 
-/// 「分支文件已经写出来」这件事的 panic 兜底（见 `fork_session` 里的说明）。
+/// Panic fallback for "the branch file has already been written" (see the explanation in
+/// `fork_session`).
 ///
-/// 只在 **unwinding** 时清理：正常返回与 `Err` 都由 `register_fork_or_rollback`
-/// 自己回滚，这里再删一次会变成两条回滚路径抢同一个文件。
+/// Cleans up only while **unwinding**: normal returns and `Err` are rolled back by
+/// `register_fork_or_rollback` itself; deleting again here would make two rollback paths fight
+/// over the same file.
 struct WrittenGuard<'a> {
     engine: &'a str,
     written: &'a std::path::Path,

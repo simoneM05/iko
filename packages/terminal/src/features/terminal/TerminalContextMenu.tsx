@@ -17,7 +17,7 @@ export interface TerminalMenuState {
 
 /**
  * Right-click menu for terminal selections. Always offers copy; when the
- * selection is a path, adds the same 在访达中显示 entry as chat file links.
+ * selection is a path, adds the same Reveal in Finder entry as chat file links.
  *
  * The reveal entry renders immediately but stays disabled until the async
  * existence probe confirms the path (mirrors FileLinkContextMenu's

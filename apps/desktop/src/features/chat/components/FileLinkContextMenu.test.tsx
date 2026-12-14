@@ -54,7 +54,7 @@ describe("FileLinkContextMenu open in browser", () => {
     container.remove();
   });
 
-  it("offers it for an HTML link, right after 打开文件", () => {
+  it("offers it for an HTML link, right after Open file", () => {
     render({
       path: "/repo/docs/pr-flow-design.html",
       resolvedPath: "/repo/docs/pr-flow-design.html",

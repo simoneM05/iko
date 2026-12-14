@@ -5,15 +5,15 @@ import {
 } from "@thock/ipc/dom-text-search";
 
 /**
- * 文件 Markdown 预览内查找（⌘F）：命中范围用 CSS Custom Highlight API
- * 上色，不改 Streamdown 渲染出的 DOM。与对话搜索共用底层文本匹配
- * （`@/lib/dom-text-search`），高亮名独立，两边可同时开启互不覆盖。
+ * Find inside the file Markdown preview (⌘F): matches are colored with the CSS Custom Highlight API,
+ * without touching the DOM Streamdown renders. Shares the underlying text matching with chat search
+ * (`@/lib/dom-text-search`) under its own highlight name, so both can be on at once without overriding each other.
  */
 
 const HIGHLIGHT_ALL = "thock-md-search";
 const HIGHLIGHT_CURRENT = "thock-md-search-current";
 
-/** 命中滚入视口时上下各留的白（px），避免命中贴边看不清。 */
+/** Margin (px) kept above and below a match scrolled into view, so it doesn't sit hard against the edge. */
 const SCROLL_MARGIN = 24;
 
 export function clearMarkdownSearchHighlights(): void {
@@ -22,8 +22,8 @@ export function clearMarkdownSearchHighlights(): void {
   CSS.highlights.delete(HIGHLIGHT_CURRENT);
 }
 
-/** 预览容器内的全部命中，按文档顺序返回 Range（无高亮支持时也返回，
- *  调用方仍可计数与滚动）。 */
+/** All matches inside the preview container as Ranges in document order (returned even without highlight support,
+ *  so the caller can still count and scroll). */
 export function findMarkdownMatches(
   root: HTMLElement,
   query: string,
@@ -38,7 +38,7 @@ export function findMarkdownMatches(
   });
 }
 
-/** 全量命中画普通底色，`currentIndex` 那处进 CURRENT 组（更高优先级）。 */
+/** All matches get the normal background; the one at `currentIndex` goes into the CURRENT group (higher priority). */
 export function paintMarkdownSearchHighlights(
   ranges: Range[],
   currentIndex: number,
@@ -58,8 +58,8 @@ export function paintMarkdownSearchHighlights(
   }
 }
 
-/** 只滚动到命中可见为止（已在视口内不动）：与浏览器查找一致的最小跳转，
- *  不用 scrollIntoView 以免连带滚动祖先容器。 */
+/** Scroll only until the match is visible (no-op if already in view): the minimal jump, like browser find,
+ *  without scrollIntoView so ancestor containers don't scroll along. */
 export function scrollRangeIntoView(
   scrollEl: HTMLElement | null,
   range: Range | undefined,

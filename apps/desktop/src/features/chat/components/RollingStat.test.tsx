@@ -10,7 +10,7 @@ actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 
 let container: HTMLDivElement;
 let root: Root;
-/** RAF 被接管后挂起的回调队列，按轮次手动 flush（jsdom 的 RAF 是定时器，不能让断言等它）。 */
+/** Callbacks queued once RAF is taken over, flushed manually round by round (jsdom's RAF is a timer; assertions must not wait on it). */
 let rafQueue: FrameRequestCallback[];
 
 beforeEach(() => {
@@ -33,7 +33,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** 跑若干轮 RAF：挂载 → apply → 各位数字列。 */
+/** Run a few RAF rounds: mount → apply → each digit column. */
 async function flushRaf(rounds = 3) {
   for (let round = 0; round < rounds; round++) {
     await act(async () => {
@@ -57,7 +57,7 @@ function digitColumns(): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>("[data-rolling-digit]")];
 }
 
-/** 当前实际停在滚动条上的数字（从各列 translateY 反推）。 */
+/** The digits the reels actually rest on (derived from each column's translateY). */
 function shownDigits(): string {
   return digitColumns()
     .map((column) => {
@@ -71,10 +71,10 @@ describe("RollingStat", () => {
   it("renders the target immediately and rolls from 0 after mount", async () => {
     await renderStat(12);
 
-    // 语义值立刻就是目标值，滚动只是视觉过程
+    // The semantic value is the target right away; the roll is purely visual
     expect(stat().getAttribute("data-value")).toBe("12");
     expect(stat().getAttribute("aria-label")).toBe("+12");
-    // 首帧仍停在 0：先 paint 0，再滚到目标
+    // The first frame still rests on 0: paint 0 first, then roll to the target
     expect(stat().getAttribute("data-display-value")).toBe("0");
     expect(shownDigits()).toBe("0");
 
@@ -89,7 +89,7 @@ describe("RollingStat", () => {
     await flushRaf();
 
     await renderStat(87);
-    // 目标先更新，滚动随后
+    // The target updates first, the roll follows
     expect(stat().getAttribute("data-value")).toBe("87");
     expect(stat().getAttribute("data-display-value")).toBe("12");
 
@@ -108,7 +108,7 @@ describe("RollingStat", () => {
     await flushRaf();
     const after = digitColumns();
     expect(after).toHaveLength(3);
-    // key 用从右往左的位序：已有列被复用（不重建、不重滚），新列挂在最左
+    // Keys use right-to-left digit position: existing columns are reused (not rebuilt or re-rolled), new columns mount on the left
     expect(after[1]).toBe(before[0]);
     expect(after[2]).toBe(before[1]);
     expect(shownDigits()).toBe("128");

@@ -48,7 +48,7 @@ export async function startMcpChatRun(
   }
   const sessionId = normalizeSessionId(def.sessionId);
 
-  // 动态引入：chat store 依赖链重。
+  // Dynamic import: the chat store has a heavy dependency chain.
   const chat = await import("@/features/chat/store");
   const store = chat.useChatStore.getState();
   const resumeKey = sessionId ? `${engine}/${sessionId}` : null;
@@ -83,12 +83,12 @@ export async function startMcpChatRun(
       }
       const loaded = current.bySession[resumeKey!];
       if (loaded?.error && !loaded.messages.length) throw new Error("session_load_failed: unable to restore session history");
-      // 会话内切换的模型只记在标签页上，续接须沿用它，与输入框显示一致。
+      // A model switched mid-session is only recorded on the tab; resuming must keep it, matching what the composer shows.
       target = current.openTabs.find((tab) =>
         tab.engine === engine && tab.sessionId === sessionId && tab.workspacePath === workspacePath,
       ) ?? target;
     }
-    // send 走宿主聊天发送路径：会话进侧栏、流式进 bySession、可停。
+    // send goes through the host chat send path: the session enters the sidebar, streams into bySession and can be stopped.
     await store.send(prompt, [], {
       onStarted: (info) => {
         handle = { ...info, sessionId: info.sessionId ?? sessionId };
@@ -98,7 +98,7 @@ export async function startMcpChatRun(
     if (resumeKey) resuming.delete(resumeKey);
   }
   if (!handle) {
-    // 理论上不可达：send 成功返回时 onStarted 已经跑过。
+    // Unreachable in theory: when send returns successfully, onStarted has already run.
     throw new Error(`${ownerId}: host did not report the run identity`);
   }
   return handle;

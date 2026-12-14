@@ -69,9 +69,9 @@ function Fixture() {
   return (
     <div className="flex h-screen flex-col bg-background-primary-default text-text-primary">
       <div className="flex shrink-0 gap-2 border-b border-border-button-default p-2">
-        <button type="button" onClick={() => setWorkspacePath(A)}>工作区 A</button>
-        <button type="button" onClick={() => setWorkspacePath(B)}>工作区 B</button>
-        <button type="button" onClick={() => useFileTreePreferencesStore.setState({ hideIgnored: !hideIgnored })}>Git 忽略隐藏：{hideIgnored ? "开" : "关"}</button>
+        <button type="button" onClick={() => setWorkspacePath(A)}>Workspace A</button>
+        <button type="button" onClick={() => setWorkspacePath(B)}>Workspace B</button>
+        <button type="button" onClick={() => useFileTreePreferencesStore.setState({ hideIgnored: !hideIgnored })}>Hide git-ignored: {hideIgnored ? "on" : "off"}</button>
       </div>
       <pre id="readout" className="fixed bottom-2 right-2 z-10 max-h-36 max-w-[60vw] overflow-auto rounded bg-background-primary-default p-2 text-xs shadow-dropdown">{JSON.stringify({ workspacePath, readCount, reads, expanded, hideIgnored })}</pre>
       <div className="min-h-0 w-[360px] flex-1 border-r border-border-button-default">

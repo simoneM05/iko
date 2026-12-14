@@ -6,15 +6,15 @@ import { IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 export type TitlebarStyle = "native" | "mac";
 
 /**
- * 当前标题栏样式（Windows）："native" = 系统原生标题栏，"mac" = 仿 mac 自绘
- * 标题栏（无装饰窗口 + 三色按钮）。macOS 恒为系统原生红绿灯，这里只会是
- * "native"（语义上：macOS 不需要自绘按钮）。设置改动需重启生效，本 hook 只
- * 负责把已落盘的样式读出来，首次渲染会先以 native 出现、随后一次修正。
+ * Current titlebar style (Windows): "native" = the system titlebar, "mac" = a custom mac-style
+ * titlebar (undecorated window + three-colour buttons). macOS always uses the native traffic lights, so this is only ever
+ * "native" there (semantically: macOS needs no custom buttons). Changing the setting needs a restart; this hook only
+ * reads the persisted style, so the first render shows native and is corrected once afterwards.
  */
 export function useTitlebarStyle(): TitlebarStyle {
   const [style, setStyle] = useState<TitlebarStyle>("native");
   useEffect(() => {
-    // 网页访问模式（Windows 浏览器）没有窗口 API，也不该出现自绘按钮。
+    // Web access mode (a Windows browser) has no window API and must not show custom buttons either.
     if (!IS_WINDOWS || isWeb) return;
     let alive = true;
     ipc
@@ -31,8 +31,8 @@ export function useTitlebarStyle(): TitlebarStyle {
 }
 
 /**
- * 是否要渲染自绘的三色窗口按钮（仅 Windows 桌面 + 仿 mac 标题栏）。
- * 页签条、侧栏条、发丝线判定三处共用，保持同一套判定。
+ * Whether to render the custom three-colour window buttons (Windows desktop + mac-style titlebar only).
+ * Shared by the tab strip, the sidebar strip and the hairline check, so all three use the same rule.
  */
 export function needsWindowControls(style: TitlebarStyle): boolean {
   return IS_WINDOWS && !isWeb && style === "mac";

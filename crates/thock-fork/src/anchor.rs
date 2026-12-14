@@ -1,49 +1,58 @@
-//! 分叉锚点：定位「用户点的是哪一轮」，以及那一条消息的源行号。
+//! Fork anchor: locates "which turn the user clicked", plus that message's source line number.
 //!
-//! 锚点身份是**用户消息**的文本摘要——助手行会被 `claude_flush_text` 拆段，
-//! 前端存的文本与后端那一行的文本不保证全等。
+//! The anchor's identity is the text digest of the **user message** — assistant rows get split
+//! by `claude_flush_text`, so the text stored by the frontend is not guaranteed to equal the
+//! text of the backend row.
 
 use super::*;
-/// 中间分叉的分叉点：以「该轮的用户消息」定位。
+/// Fork point for a mid-conversation fork: located via "that turn's user message".
 ///
-/// 为什么不用被点击消息自身的文本：一条 assistant 记录在 `fold_rows` 里会被
-/// `claude_flush_text` 拆成多行（遇 thinking / tool_use 先把累积文本单独
-/// flush），前端存的那一段文本与后端那一行的文本**不保证全等**。而用户轮
-/// 没有这些块，一条 `user` 记录严格对应一行、文本全等。
+/// Why not use the text of the clicked message itself: one assistant record is split by
+/// `claude_flush_text` into several rows in `fold_rows` (on thinking / tool_use the
+/// accumulated text is flushed separately first), so the text segment stored by the frontend
+/// is **not guaranteed to equal** the text of the backend row. User turns have none of these
+/// blocks: one `user` record maps to exactly one row with identical text.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ForkAnchor {
-    /// 该轮用户消息**原始存储文本**的 SHA-256 十六进制（store 里的
-    /// `message.text`，不是显示层 strip 过的文本）。
+    /// Lowercase hex SHA-256 of the turn's user message **raw stored text** (the store's
+    /// `message.text`, not the text stripped by the display layer).
     pub user_text_sha256: String,
-    /// 该轮用户消息的 seq；仅在文本命中多处时作就近消歧，不参与权威判定。
+    /// The turn's user message seq; only used to disambiguate by proximity when the text
+    /// matches in several places, never part of the authoritative decision.
     ///
-    /// ⚠️ 它是**前端本地累加**的编号，与后端解析顺序重新编号的 seq 不同源：前端把
-    /// 计划审批 / 问答卡片当成本地消息插进 `messages` 并占一个 seq，而解析器对这类
-    /// 记录不产出消息。连发多个相同文本时，一两个单位的漂移就足以把「中间那条」
-    /// 判成后一条。所以消歧**优先**用下面的 `tail_occurrence`，这里只作退化兜底。
+    /// ⚠️ It is a number **accumulated locally by the frontend**, not from the same source as
+    /// the seq the backend renumbers in parse order: the frontend inserts plan-approval /
+    /// Q&A cards into `messages` as local messages that take up a seq, while the parser
+    /// produces no message for such records. When several identical texts are sent in a row,
+    /// a drift of one or two units is enough to resolve "the middle one" to the next one. So
+    /// disambiguation **prefers** `tail_occurrence` below; this is only a degraded fallback.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seq_hint: Option<i64>,
-    /// 这条用户消息之后还有几条**文本完全相同**的用户消息（从尾部数的序号，0 =
-    /// 就是最后一条）。
+    /// How many user messages with **exactly the same text** come after this one (index
+    /// counted from the tail, 0 = the very last one).
     ///
-    /// 为什么它比 `seq_hint` 可靠：它只依赖「同文本出现的先后顺序」，与任何编号
-    /// 无关，因此不受两边 seq 数值漂移影响。而且前端的消息窗口**总是转录本的尾部**
-    /// （历史分页是往前插页，`load-earlier` 只会 prepend），所以「之后还有几条」
-    /// 在两侧一致——即使只加载了最近若干页也成立。
+    /// Why it is more reliable than `seq_hint`: it only depends on "the order in which the
+    /// same text occurs", not on any numbering, so it is immune to seq value drift between the
+    /// two sides. And the frontend's message window is **always the tail of the transcript**
+    /// (history pagination inserts pages before, `load-earlier` only prepends), so "how many
+    /// come after" agrees on both sides — even when only the last few pages are loaded.
     ///
-    /// 前提是界面已经反映了磁盘上的最新内容：同一会话若在界面刷新之前被别的客户端
-    /// （终端里的 CLI、另一个窗口）追加了**同文本**的消息，后端会多数出几条，选到
-    /// 更新的那一条，分支随之多带几轮。这是已知限制，不在这里猜测性地兜底。
+    /// This assumes the UI already reflects the latest content on disk: if another client (the
+    /// CLI in a terminal, another window) appends a message with the **same text** to the
+    /// session before the UI refreshes, the backend counts a few more, picks the newer one,
+    /// and the branch carries a few extra turns. This is a known limitation; no speculative
+    /// fallback for it here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tail_occurrence: Option<u32>,
 }
 
 
-/// 文本的 SHA-256 十六进制小写。必须与前端 `src/lib/sha256.ts` 逐字节一致：
-/// 前端算的是 store 里那条用户消息的**原始文本**，后端要拿同一个摘要去
-/// 转录本里定位它。两侧各有一份实现（前端不能依赖 `crypto.subtle`——局域网
-/// HTTP 是非安全上下文），所以有一条测试把中文文本的期望值钉死。
+/// Lowercase hex SHA-256 of the text. Must match the frontend's `src/lib/sha256.ts` byte for
+/// byte: the frontend hashes the **raw text** of that user message in the store, and the
+/// backend uses the same digest to locate it in the transcript. Each side has its own
+/// implementation (the frontend cannot rely on `crypto.subtle` — LAN HTTP is an insecure
+/// context), so a test pins the expected value for a CJK text.
 pub fn text_sha256_hex(text: &str) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(text.as_bytes());
@@ -51,20 +60,24 @@ pub fn text_sha256_hex(text: &str) -> String {
 }
 
 
-/// 锚点命中在 `parsed` 里的下标：role 为 user 且文本摘要相同；多处命中时用
-/// `seq_hint` 就近取，没有提示则取最后一条（最近的一轮）。
+/// Index of the anchor hit in `parsed`: role is user and the text digest matches; with
+/// several hits, pick the closest to `seq_hint`, or without a hint the last one (the most
+/// recent turn).
 ///
-/// 两个引擎共用：切点算法**故意不同**（Claude 切下一条 user 行、Codex 切轮边界），
-/// 但"锚点是哪一条消息"这件事必须只有一套判据；轮号由 `anchor_turn` 从这里派生，
-/// 两个切点函数都只消费那个轮号。
+/// Shared by both engines: the cut algorithms are **deliberately different** (Claude cuts at
+/// the next user row, Codex at the turn boundary), but "which message is the anchor" must have
+/// exactly one criterion; the turn number is derived from here by `anchor_turn`, and both cut
+/// functions only consume that turn number.
 ///
-/// 距离用 `abs_diff` 而不是 `(a - b).abs()`：`seq_hint` 来自前端、且 Web bridge
-/// 也能送到，取值不受约束——`i64::MIN` 这种极端值做 `i64 - i64` 会溢出，dev/test
-/// 直接 panic，release 回绕后选到错误的重复轮次。
+/// Distance uses `abs_diff` rather than `(a - b).abs()`: `seq_hint` comes from the frontend
+/// and can also be sent by the Web bridge, so its value is unconstrained — an extreme value
+/// like `i64::MIN` would overflow `i64 - i64`, panicking in dev/test and wrapping in release to
+/// pick the wrong duplicate turn.
 ///
-/// 摘要一律折成小写比对：形状检查允许大写十六进制，而 `text_sha256_hex` 只产
-/// 小写，不折就会以"未能在转录本中定位该轮消息"收场——把调用方的写法问题报成
-/// 转录本问题。
+/// Digests are always lowercased before comparing: the shape check allows uppercase hex while
+/// `text_sha256_hex` only produces lowercase; without folding it would end with "could not
+/// locate that turn's message in the transcript" — reporting a caller formatting problem as a
+/// transcript problem.
 pub(super) fn anchor_hit_index(parsed: &[crate::history::Message], anchor: &ForkAnchor) -> Option<usize> {
     let wanted = anchor.user_text_sha256.to_ascii_lowercase();
     let matches: Vec<usize> = parsed
@@ -77,19 +90,24 @@ pub(super) fn anchor_hit_index(parsed: &[crate::history::Message], anchor: &Fork
         [] => None,
         [only] => Some(*only),
         many => {
-            // **首选**：从尾部数的同文本序号（0 = 最后一条）。只依赖"同文本出现顺序"，
-            // 与两侧的 seq 编号无关，因此不受前端 seq 漂移影响——连发多个「继续」
-            // 时，点中间那条不会再被判成最后一条。前端窗口总是转录本尾部（历史分页
-            // 是往前插页），所以这个序号两边一致（前提与限制见字段注释）。
+            // **Preferred**: same-text index counted from the tail (0 = the last one). It only
+            // depends on "the order the same text occurs in", not on either side's seq
+            // numbering, so it is immune to frontend seq drift — when several "continue"
+            // messages are sent in a row, clicking the middle one no longer resolves to the
+            // last. The frontend window is always the tail of the transcript (history
+            // pagination inserts pages before), so this index agrees on both sides
+            // (assumptions and limits in the field comment).
             let by_tail = anchor
                 .tail_occurrence
                 .map(|tail| tail as usize)
                 .filter(|tail| *tail < many.len())
                 .map(|tail| many[many.len() - 1 - tail]);
-            // 退化：老前端没有 tail_occurrence 时按 seq 就近（等距取更早那条）。
+            // Degraded: old frontends without tail_occurrence go by seq proximity (on a tie,
+            // the earlier one).
             by_tail.or_else(|| match anchor.seq_hint {
-                // `min_by_key` 取**第一个**最小值：等距时留下更早的那条（解析顺序），
-                // 与"就近消歧"一致，也让同一份输入的切点稳定可复现。
+                // `min_by_key` returns the **first** minimum: on a tie the earlier one (parse
+                // order) wins, consistent with "disambiguate by proximity", and it keeps the
+                // cut for the same input stable and reproducible.
                 Some(hint) => Some(
                     many.iter()
                         .copied()
@@ -104,42 +122,49 @@ pub(super) fn anchor_hit_index(parsed: &[crate::history::Message], anchor: &Fork
     hit
 }
 
-/// 「就近消歧」的可观测性探针：**每次分叉**打一行，用来实测前端 seq 与后端解析 seq
-/// 之间的漂移。
+/// Observability probe for "disambiguate by proximity": logs one line **on every fork**, to
+/// measure the drift between the frontend seq and the backend parsed seq.
 ///
-/// 为什么需要它：`seq_hint` 是前端**本地累加**出来的（`session-utils.ts` 的
-/// `seq: lastSeq + 1 + i`），而后端这里是按解析顺序**重新编号**的。两者只在加载历史
-/// 那一刻对齐（历史走 `reader.rs` 带回后端的 seq），之后就各自演进：前端会把计划审批 /
-/// 问答卡片当成本地消息插进 `messages` 并占一个 seq，而解析器对这类记录不产出消息。
+/// Why it is needed: `seq_hint` is **accumulated locally** by the frontend
+/// (`seq: lastSeq + 1 + i` in `session-utils.ts`), while the backend here **renumbers** in
+/// parse order. The two only line up at the moment history is loaded (history comes through
+/// `reader.rs` with the backend's seq), and evolve independently afterwards: the frontend
+/// inserts plan-approval / Q&A cards into `messages` as local messages that take up a seq,
+/// while the parser produces no message for such records.
 ///
-/// **怎么读这行日志**（重要：`drift` 是相对**被选中**那条算的，不是真实漂移）：
+/// **How to read this log line** (important: `drift` is computed against the **picked** one,
+/// not the real drift):
 ///
-/// 设两条同文本在后端的 seq 是 `P1 < P2`，间隔 `G = P2-P1`，真实漂移 `d = hint - P_intended`
-/// （`P_intended` 是用户**点的那条**）。选择规则是「距离最小、等距取更早」，于是：
+/// Let two same-text messages have backend seqs `P1 < P2`, gap `G = P2-P1`, real drift
+/// `d = hint - P_intended` (`P_intended` is the one the user **clicked**). The selection rule
+/// is "smallest distance, earlier on a tie", so:
 ///
-/// | 用户点的是 | 会误选另一条的条件 | 日志显示 |
+/// | User clicked | Condition for picking the other one | Log shows |
 /// |---|---|---|
-/// | `P1`（较早） | `d > G/2`（前端偏大把它推过了中点） | `drift = d - G`（**负**，`\\|drift\\| < G/2`） |
-/// | `P2`（较晚） | `d < -G/2`（前端偏小把它拉过了中点） | `drift = d + G`（**正**，`< G/2`） |
+/// | `P1` (earlier) | `d > G/2` (frontend too high pushes it past the midpoint) | `drift = d - G` (**negative**, `\\|drift\\| < G/2`) |
+/// | `P2` (later) | `d < -G/2` (frontend too low pulls it past the midpoint) | `drift = d + G` (**positive**, `< G/2`) |
 ///
-/// 也就是说：**两个方向都能切错**，而且切错时 `|drift|` 一定小于 `G/2`——所以
-/// 「drift 很小」**不代表安全**，恰好是可能切错时的样子。可靠判据是看 `hint` 落在
-/// `seqs=[...]` 的哪个位置：
-///   - `hint` 紧挨着某个候选（`|drift| ≪ G`）→ 基本选对；
-///   - `|drift|` 接近 `G/2`（尤其 `hint` 正好落在两个候选中间）→ **可能是硬币翻面**，
-///     这一条样本要人工复核（把 `hint` 与 `seqs` 一起看，并对照用户在界面上点的是哪一轮）。
-///   - `hits=1` 时没有歧义参与，`drift` 就是**真实漂移**的干净样本（最该收集的数据）：
-///     它直接等于「前端比后端多算了几个 seq」。
+/// In other words: **it can cut wrong in both directions**, and when it does `|drift|` is
+/// always below `G/2` — so "small drift" **does not mean safe**; it is exactly what a possible
+/// wrong cut looks like. The reliable signal is where `hint` falls within `seqs=[...]`:
+///   - `hint` right next to one candidate (`|drift| ≪ G`) → almost certainly picked right;
+///   - `|drift|` close to `G/2` (especially `hint` right between two candidates) → **possibly
+///     a coin flip**; review that sample by hand (look at `hint` together with `seqs`, and
+///     compare with which turn the user clicked in the UI).
+///   - With `hits=1` no ambiguity is involved, and `drift` is a clean sample of the **real
+///     drift** (the most valuable data to collect): it equals exactly "how many more seqs the
+///     frontend counted than the backend".
 ///
-/// 只打数字与候选 seq，**不含任何用户文本**。
+/// Logs only numbers and candidate seqs, **never any user text**.
 fn log_anchor_drift(
     parsed: &[crate::history::Message],
     anchor: &ForkAnchor,
     hit: Option<usize>,
     matches: &[usize],
 ) {
-    // 候选 seq 取**命中项附近**的窗口：重复短提示在长会话里可能命中六次以上，只打
-    // 最早的几个会让 `parsed_seq` 落在打印出来的 `seqs` 之外，判读所需的间隔就丢了。
+    // Candidate seqs are taken from a window **around the hit**: a repeated short prompt can
+    // match six or more times in a long session, and printing only the earliest few would put
+    // `parsed_seq` outside the printed `seqs`, losing the gap needed to interpret it.
     let seqs = {
         const WINDOW: usize = 6;
         let window: &[usize] = if matches.len() <= WINDOW {
@@ -186,94 +211,109 @@ fn log_anchor_drift(
 }
 
 
-/// 锚点轮**从 0 起的序号**：命中消息之前有几条 user 消息。
+/// **0-based index** of the anchor turn: how many user messages precede the hit message.
 ///
-/// 三个引擎的切点函数都从这里起步（命中判据见 `anchor_hit_index`），差别只在
-/// "拿到这个序号之后怎么求切点"——Claude 取第 `n+1` 条 user 记录的**源行号**，
-/// Codex 从锚点行往后找第一个轮次结束标记（`task_complete` / `turn_aborted`），
-/// dsh 往后找第一个 `turn/end`。这段"锚点是哪一轮"的推理只写一遍：抄成两份
-/// 时，任何一处改动都会让引擎之间对"同一轮"的理解分家。
-/// 可见性：`pub(crate)` 是为了让同层的 `fork_dsh` 能复用（重导出走 `mod.rs`）；
-/// 范围仍应保持在 `engine` 内——**不要**在别处另起第二套"锚点是哪一轮"的判据。
+/// All three engines' cut functions start from here (hit criterion in `anchor_hit_index`);
+/// they differ only in "how to get the cut from this index" — Claude takes the **source line**
+/// of the `n+1`-th user record, Codex looks forward from the anchor row for the first
+/// end-of-turn marker (`task_complete` / `turn_aborted`), dsh looks forward for the first
+/// `turn/end`. This "which turn is the anchor" reasoning is written only once: with two copies,
+/// any change to one would make the engines disagree on "the same turn".
+/// Visibility: `pub(crate)` lets the sibling `fork_dsh` reuse it (re-exported via `mod.rs`);
+/// the scope should still stay within `engine` — **do not** start a second "which turn is
+/// the anchor" criterion elsewhere.
 pub(crate) fn anchor_turn(parsed: &[crate::history::Message], anchor: &ForkAnchor) -> Option<usize> {
     let hit = anchor_hit_index(parsed, anchor)?;
     Some(parsed.iter().take(hit).filter(|m| m.role == "user").count())
 }
 
 
-/// 中间分叉的**记录级切点**：保留源文件的前 N 条记录。
+/// **Record-level cut** for a mid-conversation fork: keep the first N records of the source
+/// file.
 ///
-/// 语义（设计稿 §3.3 / §3.4）：切点 = **锚点轮之后**第一条 user
-/// 记录的起始行，也就是"该轮结束、下一轮开始"处——分支**包含**用户点的那一轮
-/// （点「请教一个数学题」→ 分支里有这一轮 + 之前全部内容），且不含它之后的任何
-/// 东西。切在"下一条 user 行"上，所以它必然落在完整轮次边界：锚点轮之后的
-/// 第一条 user 记录就是下一轮的起点。
+/// Semantics (design doc §3.3 / §3.4): cut = the starting line of the first user record
+/// **after the anchor turn**, i.e. where "this turn ends and the next begins" — the branch
+/// **includes** the turn the user clicked (clicking "Ask a math question" → the branch has this
+/// turn + everything before it) and nothing after it. Since it cuts at "the next user row", it
+/// necessarily lands on a complete turn boundary: the first user record after the anchor turn
+/// is the start of the next turn.
 ///
-/// 返回 `None` 表示锚点没命中（文件被外部改过、或文本对不上）——调用方必须
-/// 明确报错，绝不退化成"取最后一条"。
+/// Returning `None` means the anchor did not match (the file was modified externally, or the
+/// text does not match) — callers must report an explicit error, never degrade to "take the
+/// last one".
 ///
-/// 切点**只能**从提取器那条流水线上取（`history::user_row_lines`：行号与
-/// user 消息同源、同一次遍历）。另起一个"第几条 user 记录"的判据必然与提取器
-/// 分家：它在本地命令窗口的 stdout、skill 命令信封、纯图片轮三处都与提取器的
-/// 可见口径不一致，于是切点整体错位 N 轮——极端情况下落进 CLI chrome，分支里
-/// 一轮对话都没有。不要再挂回第二份判据。
+/// The cut may **only** come from the extractor pipeline (`history::user_row_lines`: line
+/// numbers and user messages come from the same source, in the same pass). Any separate
+/// "which user record is it" criterion would inevitably diverge from the extractor: it
+/// disagrees with the extractor's visibility rules in three places — local command stdout,
+/// skill command envelopes, image-only turns — shifting the whole cut by N turns; in the
+/// extreme it lands inside CLI chrome and the branch contains not a single turn of
+/// conversation. Do not reattach a second criterion.
 pub(super) fn fork_keep_count(
     path: &Path,
     anchor: &ForkAnchor,
     parsed: &[crate::history::Message],
     accepted_frames: &std::collections::HashSet<String>,
 ) -> Option<usize> {
-    // 锚点轮是第几条 user 消息（判据见 `anchor_turn`）。
+    // Which user message the anchor turn is (criterion in `anchor_turn`).
     let user_ordinal = anchor_turn(parsed, anchor)?;
 
     let file = std::fs::File::open(path).ok()?;
     let lines =
         crate::history::user_row_lines("claude", std::io::BufReader::new(file), accepted_frames);
-    // 切在**锚点轮之后**那条用户记录的行上：分支**包含**用户点的那一轮
-    // （"请教一个数学题"这一轮 + 之前所有内容），而不是把它排除在外。
-    // `user_row_lines` 自带末尾哨兵，锚点轮是最后一轮时这里拿到的是整份文件。
+    // Cut at the line of the user record **after the anchor turn**: the branch **includes**
+    // the turn the user clicked (the "Ask a math question" turn + everything before it)
+    // instead of excluding it.
+    // `user_row_lines` carries a trailing sentinel, so when the anchor turn is the last one
+    // this yields the whole file.
     lines.get(user_ordinal + 1).copied()
 }
 
 
-/// Codex 的记录级切点。与 Claude 不同，Codex 必须切在**完整轮次**边界上：
-/// 它的轮次是 `event_msg` 的 `task_started` … `task_complete` 包起来的，而
-/// 非会话记录（`turn_context` / `token_count`）散落在轮内。直接用"第 n 条
-/// user 记录的行号"会切进某一轮中间，留下没有结束标记的残轮。
+/// Record-level cut for Codex. Unlike Claude, Codex must cut on a **complete turn**
+/// boundary: its turns are wrapped by `event_msg` `task_started` … `task_complete`, and
+/// non-conversation records (`turn_context` / `token_count`) are scattered inside a turn.
+/// Using "the line of the n-th user record" directly would cut into the middle of a turn,
+/// leaving a partial turn with no end marker.
 ///
-/// 做法分两步，两步都只认**一份**判据：
-/// 1. 锚点那条 user 消息或它最后一条导入的后台通知落在**第几行**——来自 `codex_fork_lines`，与
-///    `parse_session_file` 走同一条提取器 + `normalize_extracted_row` 流水线。
-///    ⚠️ 不能改用 `codex_line_is_visible_user` 直接数原始行：它只判"有没有文本或
-///    图片"，不经过规范化，于是 `# AGENTS.md instructions` / `<environment_context>` /
-///    `<skill>` 这类会被提取器丢弃的注入行仍被计数，`users_seen` 比锚点序号大，
-///    切点提前一轮——分支静默丢掉用户点的那一轮（已有回归用例
-///    `hidden_context_rows_must_not_shift_the_cut`）。
-/// 2. 从锚点那一行往后，找**本轮结束标记**：`task_complete`，或用户中断写入的
-///    `turn_aborted`。只看 `task_complete` 会让被中断的轮一直往后找到下一轮的
-///    标记，分支多带一轮（回归用例
-///    `an_aborted_anchor_turn_must_not_pull_in_the_next_turn`）。
+/// Two steps, each relying on **a single** criterion:
+/// 1. **Which line** the anchor user message, or its last imported background notification,
+///    sits on — from `codex_fork_lines`, which goes through the same extractor +
+///    `normalize_extracted_row` pipeline as `parse_session_file`.
+///    ⚠️ Do not count raw lines with `codex_line_is_visible_user` instead: it only checks "is
+///    there text or an image", without normalization, so injected rows the extractor drops,
+///    like `# AGENTS.md instructions` / `<environment_context>` / `<skill>`, are still
+///    counted, `users_seen` exceeds the anchor index, and the cut moves one turn earlier —
+///    the branch silently loses the turn the user clicked (regression test
+///    `hidden_context_rows_must_not_shift_the_cut`).
+/// 2. From the anchor line forward, find **this turn's end marker**: `task_complete`, or
+///    `turn_aborted` written on user interruption. Looking only at `task_complete` would make
+///    an interrupted turn search on to the next turn's marker, and the branch would carry one
+///    extra turn (regression test `an_aborted_anchor_turn_must_not_pull_in_the_next_turn`).
 pub(super) fn fork_keep_count_codex(
     path: &Path,
     anchor: &ForkAnchor,
     parsed: &[crate::history::Message],
     accepted_frames: &std::collections::HashSet<String>,
 ) -> Option<usize> {
-    // 锚点是"第几条**可见 user 消息**"（0 起）——命中判据只有 `anchor_turn` 这一份，
-    // 它的可见口径就是解析器口径，与下面第 1 步的行号同源。
+    // The anchor is "which **visible user message**" (0-based) — the only hit criterion is
+    // `anchor_turn`, whose visibility rules are the parser's, the same source as the line
+    // numbers in step 1 below.
     let anchor_user_ordinal = anchor_turn(parsed, anchor)?;
 
     let file = std::fs::File::open(path).ok()?;
     let user_lines =
         crate::history::codex_fork_lines(std::io::BufReader::new(file), accepted_frames);
-    // 锚点那条消息的源行号。哨兵 `usize::MAX` 只有在锚点序号超出可见 user 条数时才
-    // 会被取到，而 `anchor_turn` 的序号一定落在范围内，所以这里不会拿到它。
+    // Source line of the anchor message. The `usize::MAX` sentinel is only reached when the
+    // anchor index exceeds the number of visible user messages, and `anchor_turn`'s index is
+    // always in range, so it is never returned here.
     let anchor_line = *user_lines.get(anchor_user_ordinal)?;
     if anchor_line == usize::MAX {
         return None;
     }
 
-    // 第二轮只找轮次结束标记：从锚点那行开始扫（锚点之前的标记属于更早的轮）。
+    // Second pass only looks for the end-of-turn marker: scan from the anchor line (markers
+    // before the anchor belong to earlier turns).
     let file = std::fs::File::open(path).ok()?;
     use std::io::BufRead;
     for (index, line) in std::io::BufReader::new(file).lines().enumerate() {
@@ -286,29 +326,32 @@ pub(super) fn fork_keep_count_codex(
         };
         if codex_line_ends_turn(&value) {
             let cut = index + 1;
-            // 锚点就是最后一轮时整份文件都会被搬过去——与 Claude 那侧对齐成
-            // `usize::MAX`（即 `at_tip`）。否则同一个"从最后一轮分叉"在不同引擎上
-            // 返回不同的 plan：文件一字不差，`at_tip` 却是 false、还多带一个
-            // `keepRecords`，任何后续消费者都会得出互相矛盾的结论。
+            // When the anchor is the last turn the whole file is carried over — aligned with
+            // the Claude side as `usize::MAX` (i.e. `at_tip`). Otherwise the same "fork from
+            // the last turn" would return different plans on different engines: the file is
+            // identical, yet `at_tip` is false and there is an extra `keepRecords`, so any
+            // later consumer would reach contradictory conclusions.
             let has_later_user = user_lines
                 .iter()
                 .any(|line| *line != usize::MAX && *line > index);
             return Some(if has_later_user { cut } else { usize::MAX });
         }
     }
-    // 锚点轮还没有结束标记（仍在跑），或转录本被截过：不猜，报定位失败。
-    // 界面只在已定稿的行上给分叉入口，所以正常情况下不会走到这里。
+    // The anchor turn has no end marker yet (still running), or the transcript was truncated:
+    // don't guess, report a location failure. The UI only offers forking on finalized rows, so
+    // normally this is never reached.
     None
 }
 
 
-/// Codex 的一行是否标记**一轮结束**。
+/// Whether a Codex line marks **the end of a turn**.
 ///
-/// 两个来源，缺一不可：
-/// - `event_msg/task_complete`：正常完成。
-/// - `event_msg/turn_aborted`：用户中断（Esc）。被中断的轮**同样是完整轮次**——
-///   它已经落盘、界面上可见、用户可能就想从这一轮分叉。只认 `task_complete`
-///   时，锚点在中断轮上会一路找到下一轮的标记，分支多带一轮内容。
+/// Two sources, both required:
+/// - `event_msg/task_complete`: normal completion.
+/// - `event_msg/turn_aborted`: user interruption (Esc). An interrupted turn **is still a
+///   complete turn** — it is on disk, visible in the UI, and the user may well want to fork
+///   from it. Recognizing only `task_complete` would make an anchor on an interrupted turn
+///   search on to the next turn's marker, and the branch would carry one extra turn.
 pub(super) fn codex_line_ends_turn(value: &serde_json::Value) -> bool {
     if value.get("type").and_then(serde_json::Value::as_str) != Some("event_msg") {
         return false;
@@ -323,17 +366,20 @@ pub(super) fn codex_line_ends_turn(value: &serde_json::Value) -> bool {
 }
 
 
-/// Codex 切点的回归用例。
+/// Regression tests for the Codex cut.
 ///
-/// 两条都对应真实缺陷（代码评审时用临时测试复现过）：
-/// - 注入行（`# AGENTS.md instructions` / `<environment_context>` / `<skill>`）会被
-///   提取器的规范化丢弃，但它们**确实**是 `role=user` 的 `response_item`。按"原始行
-///   是不是 user"计数时它们被算进轮次，`users_seen` 比锚点序号大，切点提前一轮，
-///   用户点的那一轮本身消失。
-/// - `turn_aborted`（用户按 Esc 中断）同样是轮次终点。只认 `task_complete` 时，
-///   锚点落在中断轮上会一路找到**下一轮**的结束标记，分支多带一整轮。
+/// Both correspond to real defects (reproduced with temporary tests during code review):
+/// - Injected rows (`# AGENTS.md instructions` / `<environment_context>` / `<skill>`) are
+///   dropped by the extractor's normalization, but they **are** `response_item`s with
+///   `role=user`. Counting by "is the raw line a user line" includes them in the turn count,
+///   `users_seen` exceeds the anchor index, the cut moves one turn earlier, and the turn the
+///   user clicked disappears.
+/// - `turn_aborted` (user pressed Esc) is also a turn end. Recognizing only `task_complete`,
+///   an anchor on an interrupted turn searches on to the **next** turn's end marker, and the
+///   branch carries one whole extra turn.
 ///
-/// 断言写的是"分支重新解析后有哪些消息"，不是中间量：用户能看到的才作数。
+/// Assertions are on "which messages the branch has once re-parsed", not on intermediate
+/// values: only what the user can see counts.
 #[cfg(test)]
 mod codex_cut_tests {
     use super::*;
@@ -352,7 +398,8 @@ mod codex_cut_tests {
         )
     }
 
-    /// 按 `fork_keep_count_codex` 的切点截出前缀，再用**普通解析**读回来。
+    /// Cuts the prefix at `fork_keep_count_codex`'s cut, then reads it back with **ordinary
+    /// parsing**.
     fn branch_messages(lines: &[&str], anchor_text: &str) -> Vec<String> {
         let dir = std::env::temp_dir().join(format!("thock-codex-cut-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -366,7 +413,7 @@ mod codex_cut_tests {
             tail_occurrence: None,
         };
         let keep = fork_keep_count_codex(&source, &anchor, &parsed, &HashSet::new())
-            .expect("应能定位到锚点轮");
+            .expect("should be able to locate the anchor turn");
         let branch = dir.join("rollout-branch.jsonl");
         let body: String = lines.iter().take(keep).map(|line| format!("{line}\n")).collect();
         std::fs::write(&branch, body).unwrap();
@@ -380,7 +427,7 @@ mod codex_cut_tests {
         out
     }
 
-    /// 注入行不能改变"锚点是第几条可见 user 消息"的计数。
+    /// Injected rows must not change the count of "which visible user message the anchor is".
     #[test]
     fn hidden_context_rows_do_not_shift_the_cut() {
         let (q1, a1) = (msg("user", "input_text", "Q1"), msg("assistant", "output_text", "A1"));
@@ -389,7 +436,8 @@ mod codex_cut_tests {
         let lines = [
             META, AGENTS, ENV, START, &q1, &a1, DONE, START, &q2, &a2, DONE, START, &q3, &a3, DONE,
         ];
-        // 缺陷表现：分支只有 ["user:Q1","assistant:A1"]，用户点的 Q2 那一轮整个丢失。
+        // Defect symptom: the branch only has ["user:Q1","assistant:A1"]; the Q2 turn the user
+        // clicked is lost entirely.
         assert_eq!(
             branch_messages(&lines, "Q2"),
             ["user:Q1", "assistant:A1", "user:Q2", "assistant:A2"]
@@ -412,7 +460,8 @@ mod codex_cut_tests {
         );
     }
 
-    /// 被中断的轮是完整轮次：切点必须停在它的 `turn_aborted` 上，不能越过它。
+    /// An interrupted turn is a complete turn: the cut must stop at its `turn_aborted`, not go
+    /// past it.
     #[test]
     fn an_aborted_anchor_turn_does_not_pull_in_the_next_turn() {
         let q1 = msg("user", "input_text", "Q1");
@@ -422,8 +471,9 @@ mod codex_cut_tests {
         assert_eq!(branch, ["user:Q1"]);
     }
 
-    /// 锚点就是最后一轮、且该轮被中断：这是合法的切点（= 整份文件），
-    /// 不能因为"找不到 `task_complete`"就报定位失败。
+    /// The anchor is the last turn and that turn was interrupted: this is a valid cut (= the
+    /// whole file); it must not report a location failure just because "no `task_complete`
+    /// was found".
     #[test]
     fn an_aborted_last_turn_is_a_valid_cut() {
         let q1 = msg("user", "input_text", "Q1");

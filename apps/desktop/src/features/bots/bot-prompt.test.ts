@@ -15,7 +15,7 @@ function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
   return {
     id: "bot-1",
     slug: "tainai",
-    name: "太奶",
+    name: "Granny",
     title: null,
     description: null,
     avatar: { type: "generated", foldShape: "flower", hue: 181, saturation: 49, eyes: "happy" },
@@ -51,14 +51,14 @@ describe("assembleBotPrompt", () => {
   it("keeps the documented block order", () => {
     const assembled = assembleBotPrompt({
       bot: makeBot({
-        soul: "先讲结论。",
-        instructions: "# 流程\n1. 判断问题层次",
-        title: "耐心的讲解员",
+        soul: "Lead with the conclusion.",
+        instructions: "# Process\n1. Assess the level of the question",
+        title: "Patient explainer",
       }),
-      user: "- 用户是独立开发者",
-      memory: "- 项目用 Tauri v2",
-      skills: [{ name: "sql-explain", description: "解释执行计划" }],
-      collaborators: [{ slug: "reviewer", description: "代码评审" }],
+      user: "- User is an indie developer",
+      memory: "- Project uses Tauri v2",
+      skills: [{ name: "sql-explain", description: "Explain query plans" }],
+      collaborators: [{ slug: "reviewer", description: "Code review" }],
     });
     expect(assembled.blocks.map((block) => block.id)).toEqual([
       "app",
@@ -81,7 +81,7 @@ describe("assembleBotPrompt", () => {
   });
 
   it("omits empty blocks whole — no empty headings", () => {
-    const assembled = assembleBotPrompt({ bot: makeBot({ soul: "只有人格。" }) });
+    const assembled = assembleBotPrompt({ bot: makeBot({ soul: "Personality only." }) });
     const headings = assembled.blocks
       .filter((block) => !block.omitted && !block.external)
       .map((block) => block.title);
@@ -99,12 +99,12 @@ describe("assembleBotPrompt", () => {
     // like before — the prompt still explains who it is, and no new machinery
     // sneaks in.
     const legacy = makeBot({
-      soul: "你是代码审查员，只看会不会坏。",
+      soul: "You are a code reviewer; you only check whether it will break.",
       memory: { ...makeBot().memory, enabled: false },
     });
     const assembled = assembleBotPrompt({ bot: legacy });
     expect(assembled.text).toBe(
-      "# Your identity\nYou are \"太奶\".\n\n# Your personality\n你是代码审查员，只看会不会坏。",
+      "# Your identity\nYou are \"Granny\".\n\n# Your personality\nYou are a code reviewer; you only check whether it will break.",
     );
     expect(assembled.totalChars).toBe([...assembled.text].length);
   });
@@ -114,7 +114,7 @@ describe("assembleBotPrompt", () => {
     // telling the model to use one it cannot call is worse than saying
     // nothing, so the guide is listed as a later phase instead.
     const pending = assembleBotPrompt({ bot: makeBot() });
-    expect(pending.text).not.toContain("记忆工具");
+    expect(pending.text).not.toContain("`memory` tool");
     expect(pending.blocks.find((b) => b.id === "memoryGuide")).toMatchObject({
       omitted: true,
       planned: 2,
@@ -124,7 +124,7 @@ describe("assembleBotPrompt", () => {
     const live = assembleBotPrompt({
       bot: makeBot(),
       memoryAvailable: true,
-      memory: "- 用户喜欢先看结论",
+      memory: "- User likes to see the conclusion first",
     });
     expect(live.text).toContain("# How to use memory");
     expect(live.text).toContain("memory");
@@ -142,14 +142,14 @@ describe("assembleBotPrompt", () => {
   it("reports the memory block's limit so the editor can show a usage bar", () => {
     const assembled = assembleBotPrompt({
       bot: makeBot({ memory: { ...makeBot().memory, memoryCharLimit: 2200 } }),
-      memory: "- 一条笔记",
+      memory: "- a note",
       memoryAvailable: true,
     });
     expect(assembled.blocks.find((b) => b.id === "memory")).toMatchObject({
       limit: 2200,
       omitted: false,
-      chars: 6,
-      preview: "- 一条笔记",
+      chars: 8,
+      preview: "- a note",
     });
   });
 
@@ -162,9 +162,9 @@ describe("assembleBotPrompt", () => {
 describe("skillsIndexText", () => {
   it("lists name and description only", () => {
     const index = skillsIndexText([
-      { name: "pdf-translate", description: "翻译长文档并保留中英对照" },
+      { name: "pdf-translate", description: "Translate long documents keeping the bilingual side-by-side" },
     ]);
-    expect(index.text).toBe("- pdf-translate: 翻译长文档并保留中英对照");
+    expect(index.text).toBe("- pdf-translate: Translate long documents keeping the bilingual side-by-side");
     expect(index.truncated).toBe(0);
   });
 
@@ -197,45 +197,45 @@ describe("prose budget", () => {
 
   it("finds lines that live on both pages", () => {
     const bot = makeBot({
-      soul: "先给结论，再讲道理。\n- 说话像唠家常\n不确定就直说。",
-      instructions: "# 流程\n1. 先给结论，再讲道理。\n2. 给例子",
+      soul: "Conclusion first, then reasoning.\n- Talk like a casual chat\nIf unsure, say so.",
+      instructions: "# Process\n1. Conclusion first, then reasoning.\n2. Give examples",
     });
-    expect(duplicateProseLines(bot)).toEqual(["先给结论，再讲道理。"]);
+    expect(duplicateProseLines(bot)).toEqual(["Conclusion first, then reasoning."]);
   });
 
   it("ignores short lines and list markers when comparing", () => {
     const bot = makeBot({
-      soul: "- 说人话。\n- 先给出结论再讲道理",
-      instructions: "1. 先给出结论再讲道理\n2. 给例子",
+      soul: "- Be plain.\n- State the conclusion before reasoning",
+      instructions: "1. State the conclusion before reasoning\n2. Give examples",
     });
     // The bullet/number prefixes are stripped before comparing.
-    expect(duplicateProseLines(bot)).toEqual(["先给出结论再讲道理"]);
+    expect(duplicateProseLines(bot)).toEqual(["State the conclusion before reasoning"]);
   });
 });
 
 describe("identityText", () => {
   it("lists only the parts that exist", () => {
-    expect(identityText({ name: "太奶", title: null, description: null })).toBe(
-      "You are \"太奶\".",
+    expect(identityText({ name: "Granny", title: null, description: null })).toBe(
+      "You are \"Granny\".",
     );
     expect(
-      identityText({ name: "太奶", title: "讲解员", description: "先讲结论" }),
-    ).toBe("You are \"太奶\".\nTitle: 讲解员\nAbout: 先讲结论");
+      identityText({ name: "Granny", title: "Explainer", description: "Lead with the conclusion" }),
+    ).toBe("You are \"Granny\".\nTitle: Explainer\nAbout: Lead with the conclusion");
     // Whitespace-only parts count as absent.
-    expect(identityText({ name: "太奶", title: "  ", description: "" })).toBe(
-      "You are \"太奶\".",
+    expect(identityText({ name: "Granny", title: "  ", description: "" })).toBe(
+      "You are \"Granny\".",
     );
   });
 });
 
 describe("builtInBotShell", () => {
   it("wraps a catalog prompt as a soul-only bot with no capabilities", () => {
-    const shell = builtInBotShell("UI 设计师", "你是 UI 设计师。");
-    expect(shell.name).toBe("UI 设计师");
-    expect(shell.soul).toBe("你是 UI 设计师。");
+    const shell = builtInBotShell("UI designer", "You are a UI designer.");
+    expect(shell.name).toBe("UI designer");
+    expect(shell.soul).toBe("You are a UI designer.");
     expect(shell.instructions).toBe("");
     expect(shell.capabilities.skills).toEqual([]);
     expect(shell.memory.enabled).toBe(false);
-    expect(assembleBotPrompt({ bot: shell }).text).toContain("你是 UI 设计师。");
+    expect(assembleBotPrompt({ bot: shell }).text).toContain("You are a UI designer.");
   });
 });

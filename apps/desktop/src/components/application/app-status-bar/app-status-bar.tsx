@@ -38,7 +38,7 @@ export function AppStatusBar() {
   useEffect(() => applyZoom(readZoomPct()), []);
 
   // Follow zoom changes from every entry point (shortcuts below, Settings →
-  // 通用 → 外观 → 界面缩放) so the percent label never goes stale.
+  // General → Appearance → Interface zoom) so the percent label never goes stale.
   useEffect(() => onZoomChange(setZoomPct), []);
   // Zoom keys live in the shortcut runtime (defaults ⌘= / ⌘- / ⌘0,
   // configurable in Settings → Shortcuts). Web mode skips registration:
@@ -200,8 +200,8 @@ export function AppStatusBar() {
               aria-label={t("changelog.title")}
               title={t("commands.openReleaseNotes")}
               className="shrink-0 cursor-pointer rounded px-1 transition-colors hover:bg-background-tertiary-hover hover:text-text-secondary"
-              // 版本号打开版本更新页签：先清掉其他中心面，再打开/
-              // 聚焦更新说明页签（版本历史翻页入口已随弹窗下线，见
+              // The version number opens the release-notes tab: first clear the other center surfaces, then open/
+              // focus the release-notes tab (the version-history paging entry was retired with the dialog, see
               // ReleaseNotesPane）。
               onClick={() => {
                 dismissCenterSurfaces();

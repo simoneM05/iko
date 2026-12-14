@@ -50,7 +50,7 @@ afterEach(async () => {
 });
 
 const ITEMS: ProcessItem[] = [
-  { type: "thinking", text: "先读文件" },
+  { type: "thinking", text: "Read the file first" },
   {
     type: "tool",
     text: "Read",
@@ -95,9 +95,9 @@ function headerExpanded(): boolean {
 function tools(count: number): ProcessItem[] {
   return Array.from({ length: count }, (_, index) => ({
     type: "tool",
-    text: `工具 ${index} 中文 👨‍👩‍👧‍👦`,
-    args: { command: `读取 ${index} 🙂` },
-    result: `结果 ${index} ✅`,
+    text: `Tool ${index} 中文 👨‍👩‍👧‍👦`,
+    args: { command: `run ${index} 🙂` },
+    result: `Result ${index} ✅`,
   }));
 }
 
@@ -126,11 +126,11 @@ describe("ProcessDisclosure bounded history", () => {
     }
     expect(visited.size).toBe(count);
     await clickButton("Expand tool arguments");
-    expect(container.textContent).toContain("读取 0 🙂");
-    expect(container.textContent).toContain("结果 0 ✅");
+    expect(container.textContent).toContain("run 0 🙂");
+    expect(container.textContent).toContain("Result 0 ✅");
     await clickButton(i18n.t("chat.processNextPage"));
     expect(container.textContent).toContain(items[40].text);
-    expect(container.textContent).not.toContain("读取 0 🙂");
+    expect(container.textContent).not.toContain("run 0 🙂");
     await clickButton(i18n.t("chat.processLatestPage"));
     expect(container.textContent).toContain(items[count - 1].text);
     expect(vi.mocked(StepRow).mock.calls.every(([props]) => props.reduce)).toBe(true);
@@ -138,12 +138,12 @@ describe("ProcessDisclosure bounded history", () => {
 
   it("bounds mixed thinking/tool sections across the whole disclosure", async () => {
     const items = tools(120).flatMap((tool, index): ProcessItem[] => [
-      { type: "thinking", text: `完整思考 ${index} 中文🙂` }, tool,
+      { type: "thinking", text: `Full thought ${index} 🙂` }, tool,
     ]);
     await render(items);
     expect(container.querySelectorAll("li").length).toBe(20);
     expect(container.querySelectorAll(".whitespace-pre-wrap").length).toBe(20);
-    expect(container.textContent).toContain("完整思考 119 中文🙂");
+    expect(container.textContent).toContain("Full thought 119 🙂");
   });
 
   it("keeps whole-group search matches while only the selected page has DOM text", async () => {
@@ -166,11 +166,11 @@ describe("ProcessDisclosure bounded history", () => {
     await clickButton("Expand tool arguments");
     await render(tools(500));
     expect(container.querySelector("li")).toBe(row);
-    expect(container.textContent).toContain("读取 40 🙂");
-    expect(container.textContent).not.toContain("工具 499 中文");
+    expect(container.textContent).toContain("run 40 🙂");
+    expect(container.textContent).not.toContain("Tool 499 中文");
     await clickButton(i18n.t("chat.processLatestPage"));
     await render(tools(501));
-    expect(container.textContent).toContain("工具 500 中文 👨‍👩‍👧‍👦");
+    expect(container.textContent).toContain("Tool 500 中文 👨‍👩‍👧‍👦");
     expect(container.querySelectorAll("li").length).toBeLessThanOrEqual(40);
   });
 
@@ -218,7 +218,7 @@ describe("ProcessDisclosure bounded history", () => {
 
   it("preserves large-group thinking auto-collapse and a manual override", async () => {
     const items = tools(120);
-    const text = "中文与 emoji 👨‍👩‍👧‍👦\n".repeat(300);
+    const text = "中文 and emoji 👨‍👩‍👧‍👦\n".repeat(300);
     await render([...items, { type: "thinking", text, live: true }], { turnLive: true });
     expect(container.querySelector(".whitespace-pre-wrap")!.textContent).toBe(text);
     await render([...items, { type: "thinking", text }], { turnLive: true, answered: true });
@@ -362,13 +362,13 @@ describe("ProcessDisclosure tool args", () => {
   });
 
   it("copies the full edit and retains leading empty context when expanding", async () => {
-    const old_string = "\n" + "行\r\n".repeat(400) + "最后一行";
+    const old_string = "\n" + "line\r\n".repeat(400) + "last line";
     const new_string = "🙂\n" + old_string;
     await render([{ type: "tool", text: "Edit", args: { old_string, new_string } }]);
     await clickButton("Expand tool arguments");
     expect(container.textContent).toContain("+1");
     expect(container.textContent).not.toContain("-1");
-    expect(container.textContent).not.toContain("最后一行");
+    expect(container.textContent).not.toContain("last line");
     const copy = vi.spyOn(clipboard, "copyText").mockResolvedValue(true);
     try {
       await clickButton(i18n.t("chat.copy"));
@@ -377,7 +377,7 @@ describe("ProcessDisclosure tool args", () => {
       copy.mockRestore();
     }
     await clickButton(i18n.t("chat.toolPayloadShowAll"));
-    expect(container.textContent).toContain("最后一行");
+    expect(container.textContent).toContain("last line");
     expect(container.textContent).not.toContain("-1");
   });
 
@@ -468,7 +468,7 @@ describe("ProcessDisclosure remount", () => {
   it("comes back folded once its answer started or its turn settled", async () => {
     // Virtualized scroll, keep-alive eviction, or a reveal after the turn
     // finished in the background all mount the row fresh.
-    for (const items of [tools(3), [{ type: "thinking", text: "先分析需求" } as ProcessItem]]) {
+    for (const items of [tools(3), [{ type: "thinking", text: "Analyze the requirements first" } as ProcessItem]]) {
       await remount(items, { turnLive: true, answered: true });
       expect(headerExpanded()).toBe(false);
       await remount(items, { turnLive: false });
@@ -486,46 +486,46 @@ describe("ProcessDisclosure remount", () => {
 
 describe("ProcessDisclosure thinking expansion", () => {
   it("keeps a running thinking process expanded until the answer starts", async () => {
-    await render([{ type: "thinking", text: "先分析需求", live: true }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], { turnLive: true });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("先分析需求");
+    expect(container.textContent).toContain("Analyze the requirements first");
 
     // Thinking settles as a tool starts, but the run is still going: stay open.
-    await render([{ type: "thinking", text: "先分析需求" }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], { turnLive: true });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("先分析需求");
+    expect(container.textContent).toContain("Analyze the requirements first");
 
     // Assistant text starts after the run: now it may fold.
-    await render([{ type: "thinking", text: "先分析需求" }], { turnLive: true, answered: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], { turnLive: true, answered: true });
     expect(headerExpanded()).toBe(false);
   });
 
   it("folds a settled thinking run when the turn ends with no answer text", async () => {
-    await render([{ type: "thinking", text: "先分析需求", live: true }], { turnLive: true });
-    await render([{ type: "thinking", text: "先分析需求" }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], { turnLive: true });
     expect(headerExpanded()).toBe(true);
 
-    await render([{ type: "thinking", text: "先分析需求" }], { turnLive: false });
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], { turnLive: false });
     expect(headerExpanded()).toBe(false);
   });
 
   it("stays open through thinking resume and folds once, when text follows the run", async () => {
-    await render([{ type: "thinking", text: "先分析需求", live: true }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], { turnLive: true });
     expect(headerExpanded()).toBe(true);
 
     // A thinking block ended at the tool boundary; keep the run visible.
-    await render([{ type: "thinking", text: "先分析需求" }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], { turnLive: true });
     expect(headerExpanded()).toBe(true);
 
     // Reasoning resumes after the tool call: still open.
     const withResumed: ProcessItem[] = [
-      { type: "thinking", text: "先分析需求" },
+      { type: "thinking", text: "Analyze the requirements first" },
       { type: "tool", text: "Read" },
-      { type: "thinking", text: "再检查一下", live: true },
+      { type: "thinking", text: "Check once more", live: true },
     ];
     await render(withResumed, { turnLive: true });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("再检查一下");
+    expect(container.textContent).toContain("Check once more");
 
     // Answer text begins after the run: fold once.
     await render(
@@ -543,15 +543,15 @@ describe("ProcessDisclosure thinking expansion", () => {
       container.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click();
     });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("先分析需求");
-    expect(container.textContent).toContain("再检查一下");
+    expect(container.textContent).toContain("Analyze the requirements first");
+    expect(container.textContent).toContain("Check once more");
   });
 
   it("folds a run when a newer process run takes over", async () => {
-    await render([{ type: "thinking", text: "先分析需求", live: true }], { turnLive: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], { turnLive: true });
     expect(headerExpanded()).toBe(true);
 
-    await render([{ type: "thinking", text: "先分析需求", live: true }], {
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], {
       turnLive: true,
       autoExpand: false,
     });
@@ -559,31 +559,31 @@ describe("ProcessDisclosure thinking expansion", () => {
   });
 
   it("keeps thinking expanded after the stream settles when auto-collapse is off", async () => {
-    await render([{ type: "thinking", text: "先分析需求", live: true }], {
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], {
       turnLive: true,
       thinkingAutoCollapse: false,
     });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("先分析需求");
+    expect(container.textContent).toContain("Analyze the requirements first");
 
-    await render([{ type: "thinking", text: "先分析需求" }], {
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], {
       turnLive: true,
       thinkingAutoCollapse: false,
     });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("先分析需求");
+    expect(container.textContent).toContain("Analyze the requirements first");
 
-    await render([{ type: "thinking", text: "先分析需求" }], {
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], {
       turnLive: false,
       answered: true,
       thinkingAutoCollapse: false,
     });
     expect(headerExpanded()).toBe(true);
-    expect(container.textContent).toContain("先分析需求");
+    expect(container.textContent).toContain("Analyze the requirements first");
   });
 
   it("paces a live thinking burst instead of landing it whole", async () => {
-    const opening = "先读文件";
+    const opening = "Read the file first";
     await render([{ type: "thinking", text: opening, live: true }], { autoExpand: true, turnLive: true });
     const body = () => container.querySelector(".whitespace-pre-wrap")?.textContent ?? "";
     // Mount shows what had already arrived — history must never animate in.
@@ -592,7 +592,7 @@ describe("ProcessDisclosure thinking expansion", () => {
     // One provider burst (OMP writes ~100 characters every ~144ms at
     // 200 tok/s) must not appear in a single commit. The reveal is a layout
     // effect, so this is deterministic: no frame has run yet.
-    const burst = "汉".repeat(100);
+    const burst = "x".repeat(100);
     await render([{ type: "thinking", text: opening + burst, live: true }], { autoExpand: true, turnLive: true });
     expect(body()).toBe(opening);
 
@@ -601,13 +601,13 @@ describe("ProcessDisclosure thinking expansion", () => {
   });
 
   it("retains the complete revealed thinking prefix beyond 2000 characters", async () => {
-    const long = "开头必须保留 🙂\n" + "句子与代码 `value`。\n".repeat(300);
+    const long = "The opening must stay 🙂\n" + "Sentence and code `value`.\n".repeat(300);
     await render([{ type: "thinking", text: long, live: true }], { autoExpand: true, turnLive: true });
     const panel = () => container.querySelector<HTMLElement>(".whitespace-pre-wrap")!;
     expect(panel().textContent).toBe(long);
     expect(panel().className).not.toContain("mask-image");
 
-    const next = long + "新到达的思考内容 👨‍👩‍👧‍👦\n";
+    const next = long + "newly arrived thinking 👨‍👩‍👧‍👦\n";
     await render([{ type: "thinking", text: next, live: true }], { autoExpand: true, turnLive: true });
     expect(panel().textContent).toBe(long);
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
@@ -619,7 +619,7 @@ describe("ProcessDisclosure thinking expansion", () => {
   });
 
   it("clips height when folding instead of fading a scaled ghost", async () => {
-    await render([{ type: "thinking", text: "先分析需求" }], { autoExpand: true });
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], { autoExpand: true });
     expect(headerExpanded()).toBe(true);
 
     const header = container.querySelector("button[aria-expanded]");
@@ -634,15 +634,15 @@ describe("ProcessDisclosure thinking expansion", () => {
     expect(panel!.className).toContain("grid-rows-[0fr]");
     expect(panel!.className).not.toMatch(/opacity-0/);
     expect(panel!.style.transform).toBe("");
-    expect(container.textContent).toContain("先分析需求");
+    expect(container.textContent).toContain("Analyze the requirements first");
   });
 
   it("still lets the user collapse thinking after it settles", async () => {
-    await render([{ type: "thinking", text: "先分析需求", live: true }], {
+    await render([{ type: "thinking", text: "Analyze the requirements first", live: true }], {
       turnLive: true,
       thinkingAutoCollapse: false,
     });
-    await render([{ type: "thinking", text: "先分析需求" }], {
+    await render([{ type: "thinking", text: "Analyze the requirements first" }], {
       turnLive: true,
       thinkingAutoCollapse: false,
     });
@@ -792,10 +792,10 @@ describe("ProcessDisclosure file chips", () => {
       path: `/ws/src/f${i}.ts`,
     }));
     const props = { workspacePath: "/ws", turnLive: true };
-    await render([...settled, { type: "thinking", text: "思考", live: true }], props);
+    await render([...settled, { type: "thinking", text: "Thinking", live: true }], props);
     const before = vi.mocked(StepRow).mock.calls.length;
     // The next stream flush: same tool item references, a new thinking item.
-    await render([...settled, { type: "thinking", text: "思考中，继续", live: true }], props);
+    await render([...settled, { type: "thinking", text: "Thinking, continuing", live: true }], props);
     expect(vi.mocked(StepRow).mock.calls.length - before).toBe(0);
   });
 });

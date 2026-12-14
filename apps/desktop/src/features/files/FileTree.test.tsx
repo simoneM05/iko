@@ -11,7 +11,7 @@ vi.mock("@thock/files/features/files/useFileTreeVirtualList", () => ({
 vi.mock("@thock/files/features/files/useFileTreeOperations", () => ({
   useFileTreeOperations: () => ({ openContextMenu: vi.fn() }),
 }));
-vi.mock("@thock/files/features/files/FileTreeBody", () => ({ FileTreeBody: () => <button>树节点</button> }));
+vi.mock("@thock/files/features/files/FileTreeBody", () => ({ FileTreeBody: () => <button>Tree node</button> }));
 vi.mock("@thock/files/features/files/FileTreeOverlays", () => ({ FileTreeOverlays: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,7 +36,7 @@ afterEach(() => {
   container.remove();
 });
 
-it("文件树内快捷键执行批量展开与收起", () => {
+it("shortcuts inside the file tree run bulk expand and collapse", () => {
   const tree = container.firstElementChild as HTMLElement;
   act(() => {
     tree.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", altKey: true, shiftKey: true, bubbles: true }));
@@ -46,7 +46,7 @@ it("文件树内快捷键执行批量展开与收起", () => {
   expect(collapseAllDirs).toHaveBeenCalledTimes(1);
 });
 
-it("容器保留 tabindex=-1，鼠标点击后快捷键仍能被接住", () => {
+it("the container keeps tabindex=-1 so shortcuts are still caught after a mouse click", () => {
   const tree = container.firstElementChild as HTMLElement;
   // jsdom reports tabIndex -1 for any div; the attribute is what counts.
   expect(tree.getAttribute("tabindex")).toBe("-1");

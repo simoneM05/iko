@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { focusComposerWhenVisible } from "./focus-composer";
 
 /**
- * 切回聊天中心面后聚焦输入框的助手。中心面用 visibility:hidden 切换，隐藏
- * 元素上的 focus() 会被浏览器静默忽略；jsdom 不模拟这一点，所以用一个受控的
- * focus() 模拟「前若干帧还在隐藏面里」，锁住「时间窗内重试 + 拿到焦点即停」。
+ * Helper that focuses the composer after switching back to the chat center
+ * surface. Center surfaces toggle via visibility:hidden, and browsers silently
+ * ignore focus() on hidden elements; jsdom does not simulate that, so a
+ * controlled focus() simulates "still inside a hidden surface for the first few
+ * frames", pinning down "retry within the time window + stop once focused".
  */
 const frames: FrameRequestCallback[] = [];
 
@@ -26,8 +28,9 @@ beforeEach(() => {
     return frames.length;
   });
   editable = document.createElement("div");
-  // jsdom 不实现 contentEditable（连属性都不反射），而真实浏览器里 React 会
-  // 渲染 `contenteditable="true"`，所以测试自己把属性写上去。
+  // jsdom does not implement contentEditable (it does not even reflect the
+  // attribute), while in a real browser React renders `contenteditable="true"`,
+  // so the test sets the attribute itself.
   editable.setAttribute("contenteditable", "true");
   editable.tabIndex = 0;
   document.body.appendChild(editable);
@@ -46,12 +49,12 @@ describe("focusComposerWhenVisible", () => {
     flushFrame();
     expect(document.activeElement).not.toBe(editable);
 
-    // 中心面切回来了（实测 ~250ms，这里第 2 帧）：下一次尝试就该拿到焦点。
+    // The center surface is back (~250ms measured, frame 2 here): the next attempt should get focus.
     visible = true;
     flushFrame();
     expect(document.activeElement).toBe(editable);
 
-    // 已聚焦 → 不再排新的帧（不持续抢焦点）。
+    // Focused → no new frame is scheduled (no ongoing focus stealing).
     expect(frames.length).toBe(0);
   });
 
@@ -71,8 +74,8 @@ describe("focusComposerWhenVisible", () => {
   });
 
   it("still focuses when the only focused field is inside a hidden surface", () => {
-    // 被盖住的文件编辑器可能还占着 activeElement：那不是用户意图，也不该
-    // 阻止 composer 拿到光标。
+    // A covered file editor may still hold activeElement: that is not the
+    // user's intent and must not stop the composer from getting the caret.
     const hiddenSurface = document.createElement("div");
     hiddenSurface.className = "invisible";
     const editor = document.createElement("div");
@@ -94,7 +97,7 @@ describe("focusComposerWhenVisible", () => {
     now.mockReturnValue(0);
     focusComposerWhenVisible(makeRef(() => {}) as never, 50);
     flushFrame();
-    // 时间窗耗尽：下一帧不再排。
+    // Time window exhausted: no further frame is scheduled.
     now.mockReturnValue(1000);
     flushFrame();
     expect(frames.length).toBe(0);

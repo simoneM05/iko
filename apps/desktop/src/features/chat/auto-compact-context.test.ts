@@ -163,7 +163,7 @@ describe("shouldResumeAfterAutoCompact", () => {
     expect(
       shouldResumeAfterAutoCompact({
         ...base,
-        errorAfter: "omp 压缩失败:Nothing to compact (session too small)",
+        errorAfter: "omp compaction failed: Nothing to compact (session too small)",
       }),
     ).toBe(false);
   });

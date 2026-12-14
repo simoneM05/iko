@@ -83,10 +83,10 @@ describe("timeline search within bounded process history", () => {
     const messages: Message[] = Array.from({ length: 500 }, (_, index) => ({
       seq: index + 1,
       role: "tool",
-      text: `工具 ${index} ${[0, 80, 499].includes(index) ? "目标🙂" : "普通"}${extraMatches && index === 0 ? " 目标🙂" : ""}`,
+      text: `Tool ${index} ${[0, 80, 499].includes(index) ? "target🙂" : "plain"}${extraMatches && index === 0 ? " target🙂" : ""}`,
       ts: null,
     }));
-    if (extraMatches) messages.unshift({ seq: 0, role: "user", text: "目标🙂", ts: null });
+    if (extraMatches) messages.unshift({ seq: 0, role: "user", text: "target🙂", ts: null });
     await act(async () => {
       root.render(<MessageTimeline session={{ ...EMPTY_SESSION, messages }} streaming={false} onLoadEarlier={() => {}} workspacePath="/ws" />);
     });
@@ -108,61 +108,61 @@ describe("timeline search within bounded process history", () => {
   }
 
   it("reuses virtual measurements while search and rendering see the current reply", async () => {
-    const prompt: Message = { seq: 1, role: "user", text: "继续", ts: null };
+    const prompt: Message = { seq: 1, role: "user", text: "continue", ts: null };
     async function render(text: string, live: boolean) {
       const messages = [prompt, { seq: 2, role: "assistant", text, ts: null, live }];
       await act(async () => {
         root.render(<MessageTimeline session={{ ...EMPTY_SESSION, messages }} streaming={live} onLoadEarlier={() => {}} workspacePath="/ws" />);
       });
     }
-    await render("开头", true);
+    await render("Start", true);
     const itemKey = searchHarness.itemKey!;
     expect(itemKey(1)).toBe(2);
-    await search("新内容");
-    await render("开头新内容🙂", true);
+    await search("new text");
+    await render("Start new text🙂", true);
     expect(container.textContent).toContain("1/1");
     expect(searchHarness.itemKey).toBe(itemKey);
-    await render("开头新内容🙂新内容", false);
+    await render("Start new text🙂new text", false);
     expect(container.textContent).toContain("1/2");
-    expect(container.querySelector(".prose-chat")?.textContent).toContain("开头新内容🙂新内容");
+    expect(container.querySelector(".prose-chat")?.textContent).toContain("Start new text🙂new text");
   });
 
   it("opens a manually collapsed group and navigates matches across its pages", async () => {
     await renderTimeline();
     await click("500 tool calls");
-    await search("目标🙂");
+    await search("target🙂");
     expect(container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain("工具 0 目标🙂");
+    expect(container.textContent).toContain("Tool 0 target🙂");
     expect(container.textContent).toContain("1/3");
     expect(container.querySelectorAll("li").length).toBeLessThanOrEqual(40);
     await click(i18n.t("files.editorSearch.nextMatch"));
-    expect(container.textContent).toContain("工具 80 目标🙂");
+    expect(container.textContent).toContain("Tool 80 target🙂");
     expect(container.textContent).toContain("2/3");
     await click(i18n.t("files.editorSearch.nextMatch"));
-    expect(container.textContent).toContain("工具 499 目标🙂");
+    expect(container.textContent).toContain("Tool 499 target🙂");
     await click(i18n.t("files.editorSearch.previousMatch"));
-    expect(container.textContent).toContain("工具 80 目标🙂");
+    expect(container.textContent).toContain("Tool 80 target🙂");
     expect(container.querySelectorAll("li").length).toBeLessThanOrEqual(40);
   });
 
   it("reopens the same single hit after a manual collapse and handles a changed query", async () => {
     await renderTimeline();
-    await search("工具 80 目标🙂");
-    expect(container.textContent).toContain("工具 80 目标🙂");
+    await search("Tool 80 target🙂");
+    expect(container.textContent).toContain("Tool 80 target🙂");
     await click("500 tool calls");
     await click(i18n.t("files.editorSearch.nextMatch"));
     expect(container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain("工具 80 目标🙂");
-    await search("工具 0 目标🙂");
-    expect(container.textContent).toContain("工具 0 目标🙂");
+    expect(container.textContent).toContain("Tool 80 target🙂");
+    await search("Tool 0 target🙂");
+    expect(container.textContent).toContain("Tool 0 target🙂");
     await click(i18n.t("files.editorSearch.close"));
-    await search("工具 499 目标🙂");
-    expect(container.textContent).toContain("工具 499 目标🙂");
+    await search("Tool 499 target🙂");
+    expect(container.textContent).toContain("Tool 499 target🙂");
   });
 
   it("closes the find panel on Escape even when focus is outside it", async () => {
     await renderTimeline();
-    await search("目标🙂");
+    await search("target🙂");
     expect(container.querySelector('[role="search"]')).not.toBeNull();
     await act(async () => {
       window.dispatchEvent(
@@ -174,17 +174,17 @@ describe("timeline search within bounded process history", () => {
 
   it("maps occurrences rather than item counts after matches in an earlier row", async () => {
     await renderTimeline(true);
-    await search("目标🙂");
+    await search("target🙂");
     expect(container.textContent).toContain("1/5");
     await click(i18n.t("files.editorSearch.nextMatch"));
     expect(container.textContent).toContain("2/5");
-    expect(container.textContent).toContain("工具 0 目标🙂 目标🙂");
+    expect(container.textContent).toContain("Tool 0 target🙂 target🙂");
     await click(i18n.t("files.editorSearch.nextMatch"));
     expect(container.textContent).toContain("3/5");
-    expect(container.textContent).toContain("工具 0 目标🙂 目标🙂");
+    expect(container.textContent).toContain("Tool 0 target🙂 target🙂");
     await click(i18n.t("files.editorSearch.nextMatch"));
     expect(container.textContent).toContain("4/5");
-    expect(container.textContent).toContain("工具 80 目标🙂");
+    expect(container.textContent).toContain("Tool 80 target🙂");
     expect(container.querySelectorAll("li").length).toBeLessThanOrEqual(40);
   });
 });
@@ -310,13 +310,13 @@ describe("user bubble copy affordance", () => {
     const openFile = vi.spyOn(useFilesStore.getState(), "openFile").mockResolvedValue(undefined);
     try {
       await act(async () => {
-        root.render(<MessageRow message={userMessage("./src/有 空格.ts#L2-L4\n> selected code")} workspacePath="/ws" turnFinal />);
+        root.render(<MessageRow message={userMessage("./src/has space.ts#L2-L4\n> selected code")} workspacePath="/ws" turnFinal />);
       });
       const link = Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === "./src/有 空格.ts#L2-L4");
+        .find((button) => button.textContent === "./src/has space.ts#L2-L4");
       expect(link).toBeDefined();
       await act(async () => link!.click());
-      expect(openFile).toHaveBeenCalledWith("/ws/src/有 空格.ts", { from: 2, to: 4 });
+      expect(openFile).toHaveBeenCalledWith("/ws/src/has space.ts", { from: 2, to: 4 });
       expect(container.textContent).toContain("> selected code");
     } finally {
       openFile.mockRestore();
@@ -350,12 +350,13 @@ describe("user bubble copy affordance", () => {
       );
     });
     const button = container.querySelector<HTMLButtonElement>("button")!;
-    // 用户气泡刻意**不常驻**操作行：hover 才显形，`focus-visible` 一并点亮，
-    // 键盘 Tab 到时看得见。分叉入口不在这一侧（只出现在助手回复下方）。
+    // The user bubble deliberately does **not** keep its action row visible: it
+    // shows on hover, and `focus-visible` lights it up too so keyboard Tab can see
+    // it. The fork entry is not on this side (it only appears under assistant replies).
     expect(button.className).toContain("opacity-0");
     expect(button.className).toContain("group-hover:opacity-100");
     expect(button.className).toContain("focus-visible:opacity-100");
-    // 焦点环只走 focus-visible（ui-ux-spec §3）。
+    // The focus ring only uses focus-visible (ui-ux-spec §3).
     expect(button.className).toContain("focus-visible:ring-2");
   });
 
@@ -404,9 +405,10 @@ describe("user bubble copy affordance", () => {
   });
 });
 
-/** design §4.3.1：**助手回复**的操作区里复制常驻、分叉悬停 / 获焦才显形，
- *  元信息也走 hover；分支图标用 GitFork 而不是 GitBranch（状态栏 git 切换器
- *  已占用后者）。用户气泡不常驻、也没有分叉入口（见 user bubble copy affordance）。 */
+/** design §4.3.1: in the **assistant reply** action area, copy is always visible while
+ *  fork appears only on hover / focus, and so does the meta info; the branch icon is
+ *  GitFork, not GitBranch (the status bar git switcher already uses the latter). The
+ *  user bubble is not always visible and has no fork entry (see user bubble copy affordance). */
 describe("assistant message actions", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -422,7 +424,7 @@ describe("assistant message actions", () => {
     container.remove();
   });
 
-  const reply: Message = { seq: 2, role: "assistant", text: "答案", ts: null };
+  const reply: Message = { seq: 2, role: "assistant", text: "The answer", ts: null };
 
   it("keeps copy visible and offers a fork entry that is not GitBranch", async () => {
     await act(async () => {
@@ -431,29 +433,31 @@ describe("assistant message actions", () => {
           message={reply}
           workspacePath="/ws"
           turnFinal
-          forkAnchor={resolveForkAnchors([{ seq: 1, role: "user", text: "问题", ts: null }, reply]).get(reply) ?? null}
+          forkAnchor={resolveForkAnchors([{ seq: 1, role: "user", text: "Question", ts: null }, reply]).get(reply) ?? null}
         />,
       );
     });
-    // 按稳定的 class 钩子选，不按 i18n 之后的 aria-label 文案（切语言就变）。
+    // Select by the stable class hook, not the translated aria-label (it changes with the language).
     const copy = container.querySelector<HTMLButtonElement>(".message-copy-btn");
     expect(copy).not.toBeNull();
     expect(copy!.className).not.toContain("opacity-0");
     const fork = container.querySelector<HTMLButtonElement>(".message-fork-btn");
     expect(fork).not.toBeNull();
-    // 分叉不常驻：悬停消息或键盘 Tab 到按钮才显形（复制仍然常驻）。
+    // Fork is not always visible: it shows on message hover or when Tab reaches the button (copy stays visible).
     expect(fork!.className).toContain("opacity-0");
     expect(fork!.className).toContain("group-hover:opacity-100");
     expect(fork!.className).toContain("focus-visible:opacity-100");
-    // GitFork 是「两上节点 + 汇合线 + 一下节点」；GitBranch 是一条竖线 + 弧线。
-    // 断言靠在场的那条 GitFork 专属路径上，避免两个图标被换用而测试察觉不到。
+    // GitFork is "two top nodes + a joining line + one bottom node"; GitBranch is a
+    // vertical line + an arc. The assertion relies on the GitFork-only path being
+    // present, so swapping the two icons cannot slip past the test.
     expect(fork!.querySelector('path[d="M12 12v3"]')).not.toBeNull();
     expect(fork!.querySelector("line")).toBeNull();
   });
 
   it("keeps history actions usable while only the current turn streams", async () => {
-    // 真机反馈：回复途中，**历史轮**的复制/分叉也被一起禁用了（`turnLive` 是会话级
-    // 标志）。正确语义是只有「当前正在输出的这一轮」不可操作。
+    // Real-device feedback: mid-reply, copy/fork on **past turns** got disabled too
+    // (`turnLive` is a session-level flag). The correct meaning is that only "the turn
+    // currently being written" is not actionable.
     const renderRow = async (seq: number) => {
       await act(async () => {
         root.render(
@@ -463,30 +467,31 @@ describe("assistant message actions", () => {
             turnFinal={false}
             turnLive
             turnStartSeq={5}
-            forkAnchor={{ text: "问题", seq: 1, tail: 0 }}
+            forkAnchor={{ text: "Question", seq: 1, tail: 0 }}
           />,
         );
       });
       return container.querySelector<HTMLButtonElement>(".message-copy-btn")!;
     };
 
-    // 历史轮（seq < 当前轮起点）：可用。
+    // Past turn (seq < start of the current turn): enabled.
     expect((await renderRow(2)).disabled).toBe(false);
-    // 当前轮（seq ≥ 起点）：禁用。
+    // Current turn (seq ≥ start): disabled.
     expect((await renderRow(7)).disabled).toBe(true);
   });
 
   it("disables copy and fork together while the turn streams", async () => {
-    // 规范（ui-ux-spec §3）：流式期间「复制 + 分叉」一起禁用。复制单独漏掉的话，
-    // 回复还在增长时点复制只能拿到半句话，而且会立刻显示「已复制」——
-    // 一个明确的成功反馈配上不完整的内容。
+    // Spec (ui-ux-spec §3): while streaming, "copy + fork" are disabled together. If
+    // copy were missed, clicking it while the reply still grows would only grab half
+    // a sentence and immediately show "Copied" — clear success feedback paired with
+    // incomplete content.
     await act(async () => {
       root.render(
         <MessageRow
           message={{ ...reply, live: true }}
           workspacePath="/ws"
           turnFinal={false}
-          forkAnchor={{ text: "问题", seq: 1, tail: 0 }}
+          forkAnchor={{ text: "Question", seq: 1, tail: 0 }}
         />,
       );
     });
@@ -494,13 +499,14 @@ describe("assistant message actions", () => {
     expect(copy).not.toBeNull();
     expect(copy!.disabled).toBe(true);
     expect(copy!.className).toContain("disabled:cursor-not-allowed");
-    // 分叉按钮的流式禁用由 `fork entry through the real row build` 里的
-    // 「keeps the entry present but disabled while the turn streams」覆盖；
-    // 这里不重复断言，避免受本用例未激活会话（engine 原因优先于 live）影响。
+    // Disabling the fork button while streaming is covered by "keeps the entry
+    // present but disabled while the turn streams" in `fork entry through the real
+    // row build`; not asserted again here, since this test has no active session
+    // (the engine reason takes precedence over live).
   });
 
   it("hides the fork entry when the turn's user message is not loaded", async () => {
-    // 只有助手行、没有本轮提问：宁可不给入口，也不猜分叉位置。
+    // Only an assistant row and no prompt for this turn: better no entry than a guessed fork position.
     await act(async () => {
       root.render(
         <MessageRow message={reply} workspacePath="/ws" turnFinal forkAnchor={resolveForkAnchors([reply]).get(reply) ?? null} />,
@@ -517,31 +523,32 @@ describe("assistant message actions", () => {
           message={{ ...reply, ts: "2026-10-21T12:00:00.000Z" }}
           workspacePath="/ws"
           turnFinal={false}
-          forkAnchor={{ text: "问题", seq: 1, tail: 0 }}
+          forkAnchor={{ text: "Question", seq: 1, tail: 0 }}
         />,
       );
     });
-    // 未定稿的行仍给操作入口（按钮常驻），但不给元信息（时间/用量/模型）。
+    // A row that is not final still gets the action entry (buttons visible), but no meta info (time/usage/model).
     expect(container.querySelector(".message-copy-btn")).not.toBeNull();
     expect(container.textContent ?? "").not.toContain("·");
   });
 });
 
-/** 分叉入口走**真实的 buildRows 路径**（不是手传 turnFinal）：可见性只看
- *  「这条消息能否当分叉锚点」。
+/** The fork entry goes through the **real buildRows path** (not a hand-passed turnFinal):
+ *  visibility depends only on "can this message be a fork anchor".
  *
- *  入口**只出现在助手回复下方**（用户气泡没有分叉按钮）。`turnFinal` 只由
- *  buildRows 的收尾扫描打给助手行（timeline-rows.ts），所以它不能当闸门：
- *  想分叉的那条回复未必是本轮最后一段。可见性与可用性也分开：不可用只置灰并
- *  说明，不隐藏（design §4.3.1）。 */
+ *  The entry **only appears under assistant replies** (the user bubble has no fork
+ *  button). `turnFinal` is set on assistant rows only by buildRows' closing scan
+ *  (timeline-rows.ts), so it cannot be the gate: the reply you want to fork from is
+ *  not necessarily the turn's last segment. Visibility and availability are separate
+ *  too: unavailable means greyed out with an explanation, not hidden (design §4.3.1). */
 describe("fork entry through the real row build", () => {
   let container: HTMLDivElement;
   let root: Root;
   const TAB = { engine: "claude", sessionId: "s-1", workspacePath: "/ws" };
   const realForkSession = useChatStore.getState().forkSession;
   const conversation: Message[] = [
-    { seq: 1, role: "user", text: "你好，你是谁", ts: null },
-    { seq: 2, role: "assistant", text: "你好，我是 Claude。", ts: null },
+    { seq: 1, role: "user", text: "Hi, who are you?", ts: null },
+    { seq: 2, role: "assistant", text: "Hi, I'm Claude.", ts: null },
   ];
 
   beforeEach(async () => {
@@ -551,7 +558,7 @@ describe("fork entry through the real row build", () => {
     root = createRoot(container);
     useChatStore.setState({
       active: TAB,
-      sessions: [{ ...TAB, title: "甲会话" } as never],
+      sessions: [{ ...TAB, title: "Session A" } as never],
       forkingByKey: {},
     });
   });
@@ -593,8 +600,9 @@ describe("fork entry through the real row build", () => {
     });
   }
 
-  /** 分叉入口**只出现在助手回复下方**（用户气泡没有入口），且**一轮只有一颗**
-   *  （该轮最后一个助手分段）：整条时间线里 `.message-fork-btn` 应恰好一个。 */
+  /** The fork entry **only appears under assistant replies** (the user bubble has
+   *  none), and there is **one per turn** (on the turn's last assistant segment):
+   *  the whole timeline should hold exactly one `.message-fork-btn`. */
   function replyForkButton(): HTMLButtonElement {
     const buttons = container.querySelectorAll<HTMLButtonElement>(".message-fork-btn");
     expect(buttons.length).toBe(1);
@@ -610,13 +618,14 @@ describe("fork entry through the real row build", () => {
     expect(fork.getAttribute("aria-disabled")).toBeNull();
 
     await act(async () => fork.click());
-    // 点用户提问这一轮 = 从「这一轮结束」分叉，锚点就是这条用户消息的原文
-    // （resolveForkAnchors 的契约：用户行包含它自己）。
+    // Clicking this turn's user prompt = fork from "the end of this turn"; the anchor
+    // is this user message's original text (resolveForkAnchors contract: a user
+    // row includes itself).
     expect(forkSession).toHaveBeenCalledTimes(1);
     expect(forkSession).toHaveBeenCalledWith("claude", "s-1", "/ws", {
-      userTextSha256: sha256Hex("你好，你是谁"),
+      userTextSha256: sha256Hex("Hi, who are you?"),
       seqHint: 1,
-      // 从尾部数的同文本序号：这条之后没有同样的文本 ⇒ 0。
+      // Same-text index counted from the end: no identical text after this one ⇒ 0.
       tailOccurrence: 0,
     });
   });
@@ -626,8 +635,8 @@ describe("fork entry through the real row build", () => {
     const prefix = [...conversation, { ...conversation[0], seq: 3 }];
     const tail = { ...conversation[1], seq: 4, live: true };
     await renderTimeline(true, [...prefix, tail]);
-    await renderTimeline(true, [...prefix, { ...tail, text: "继续作答" }]);
-    await renderTimeline(false, [...prefix, { ...tail, text: "继续作答🙂", live: false }]);
+    await renderTimeline(true, [...prefix, { ...tail, text: "Keep answering" }]);
+    await renderTimeline(false, [...prefix, { ...tail, text: "Keep answering🙂", live: false }]);
     const buttons = container.querySelectorAll<HTMLButtonElement>(".message-fork-btn");
     expect(buttons).toHaveLength(2);
     for (const button of buttons) await act(async () => button.click());
@@ -638,23 +647,24 @@ describe("fork entry through the real row build", () => {
   });
 
   it("offers exactly one fork entry per turn, on its final assistant segment", async () => {
-    // 真机反馈：一句话被工具调用拆成几段时，每段下方都挂一颗分叉图标，密集到
-    // 无法阅读；而各段解析出来的是**同一个**锚点，重复的只是同一个操作。
+    // Real-device feedback: when tool calls split one reply into several segments,
+    // each segment got its own fork icon, too dense to read; yet every segment
+    // resolves to the **same** anchor, so they only repeated one action.
     const split: Message[] = [
-      { seq: 1, role: "user", text: "排一下这个问题", ts: null },
-      { seq: 2, role: "assistant", text: "先看一下日志", ts: null },
+      { seq: 1, role: "user", text: "Track down this issue", ts: null },
+      { seq: 2, role: "assistant", text: "Checking the logs first", ts: null },
       { seq: 3, role: "tool", text: "Read", ts: null },
-      { seq: 4, role: "assistant", text: "定位到了", ts: null },
+      { seq: 4, role: "assistant", text: "Found it", ts: null },
     ];
     await renderTimeline(false, split);
 
     const buttons = container.querySelectorAll<HTMLButtonElement>(".message-fork-btn");
     expect(buttons).toHaveLength(1);
-    // 入口跟着回合末尾走，而不是每个被工具调用拆开的分段各一颗。
+    // The entry follows the end of the turn, not one per segment split by tool calls.
     const row = buttons[0].closest<HTMLElement>(".group");
-    expect(row?.textContent ?? "").toContain("定位到了");
-    expect(row?.textContent ?? "").not.toContain("先看一下日志");
-    // 复制不受影响：两个助手分段 + 用户气泡（各一颗）都仍在。
+    expect(row?.textContent ?? "").toContain("Found it");
+    expect(row?.textContent ?? "").not.toContain("Checking the logs first");
+    // Copy is unaffected: both assistant segments and the user bubble (one each) are still there.
     expect(container.querySelectorAll(".message-copy-btn")).toHaveLength(3);
   });
 
@@ -663,13 +673,14 @@ describe("fork entry through the real row build", () => {
     await renderTimeline(true);
 
     const fork = replyForkButton();
-    // 流式期间**保留占位 + 禁用**而非隐藏（ui-ux-spec §3）：隐藏会在回复结束
-    // 时凭空多出一行。这类禁用原因自明，用原生 disabled 即可。
+    // While streaming, **keep the slot + disable** instead of hiding (ui-ux-spec §3):
+    // hiding would make a row pop up out of nowhere when the reply ends. The reason
+    // for this kind of disable is self-evident, so native disabled is enough.
     expect(fork.disabled).toBe(true);
     expect(fork.className).toContain("disabled:cursor-not-allowed");
     await act(async () => fork.click());
     expect(forkSession).not.toHaveBeenCalled();
-    // 时间线里只有回复那一颗入口；用户气泡没有分叉按钮。
+    // The timeline has only the reply's entry; the user bubble has no fork button.
     expect(container.querySelectorAll(".message-fork-btn")).toHaveLength(1);
   });
 
@@ -679,8 +690,8 @@ describe("fork entry through the real row build", () => {
     await renderTimeline();
 
     const fork = replyForkButton();
-    // 解释性禁用走 aria-disabled + 点击守卫：原生 disabled 收不到 hover /
-    // focus，挂在 title 上的原因就读不到（ui-ux-spec §3）。
+    // An explained disable uses aria-disabled + a click guard: native disabled gets
+    // no hover / focus, so the reason in the title could not be read (ui-ux-spec §3).
     expect(fork.getAttribute("aria-disabled")).toBe("true");
     expect(fork.disabled).toBe(false);
     expect(fork.getAttribute("title")).toBe(i18n.t("chat.forkUnavailableRemote"));
@@ -711,8 +722,9 @@ describe("fork entry through the real row build", () => {
     await renderTimeline();
 
     const fork = replyForkButton();
-    // 「进行中」与「前提不满足」是两种禁用（ui-ux-spec §3）：等待态用
-    // cursor-wait，不能拿它表达"你还没准备好前提"。
+    // "In progress" and "precondition not met" are two different disables
+    // (ui-ux-spec §3): the waiting state uses cursor-wait, which must not be used to
+    // say "you haven't met the precondition yet".
     expect(fork.disabled).toBe(true);
     expect(fork.className).toContain("disabled:cursor-wait");
     await act(async () => fork.click());
@@ -848,7 +860,7 @@ describe("user bubble agent badge", () => {
     return {
       id: "bot-1",
       slug: "reviewer",
-      name: "THOCK PR审查工程师",
+      name: "THOCK PR Review Engineer",
       title: null,
       description: null,
       avatar: { type: "generated", foldShape: "shield", eyes: "angry", hue: 0, saturation: 78 },
@@ -881,10 +893,10 @@ describe("user bubble agent badge", () => {
       seq: 1,
       role: "user",
       text: `https://github.com/simoneM05/thock/pull/1895\n\n${buildBotBlock({
-        name: input.name ?? "THOCK PR审查工程师",
+        name: input.name ?? "THOCK PR Review Engineer",
         icon: input.icon ?? "",
         botId: input.botId ?? "bot-1",
-        body: "你是评审工程师。",
+        body: "You are a review engineer.",
       })}`,
       ts: null,
     };
@@ -900,7 +912,7 @@ describe("user bubble agent badge", () => {
   it("renders the bot's paper avatar next to the frozen name", async () => {
     useBotStore.setState({ bots: [bot()], loaded: true });
     const badge = await renderBadge(messageWithBlock({}));
-    expect(badge?.textContent).toContain("THOCK PR审查工程师");
+    expect(badge?.textContent).toContain("THOCK PR Review Engineer");
     const avatar = badge?.querySelector<HTMLElement>('[data-testid="bot-avatar"]');
     expect(avatar?.dataset.avatarType).toBe("generated");
     expect(avatar?.querySelector("canvas")).not.toBeNull();
@@ -974,16 +986,16 @@ describe("host compaction rows", () => {
 
   it("keeps the compaction as one grey line in place and drops the resume nudge", async () => {
     const messages: Message[] = [
-      { seq: 1, role: "user", text: "读一下那个文件", ts: null },
+      { seq: 1, role: "user", text: "Read that file", ts: null },
       { seq: 2, role: "user", text: "/compact", ts: null },
       { seq: 3, role: "user", text: i18n.t("chat.autoCompactResume"), ts: null },
-      { seq: 4, role: "assistant", text: "文件已经读完了。", ts: null },
+      { seq: 4, role: "assistant", text: "Finished reading the file.", ts: null },
     ];
     // Settled: no compaction running, which is exactly when the line has to
     // stay — it is the transcript's only record of the compaction.
     await renderCompacting(messages, null, false);
 
-    expect(container.textContent).toContain("读一下那个文件");
+    expect(container.textContent).toContain("Read that file");
     // The rows stay in the store (compact-turn detection reads them) and are
     // handled at render time — including on a history page reloaded from the
     // engine's transcript, where only the texts identify them.
@@ -999,7 +1011,7 @@ describe("host compaction rows", () => {
 
   it("does not double the line while a host compaction runs", async () => {
     const messages: Message[] = [
-      { seq: 1, role: "user", text: "继续", ts: null },
+      { seq: 1, role: "user", text: "continue", ts: null },
       { seq: 2, role: "user", text: "/compact", ts: null },
     ];
     await renderCompacting(messages, { automatic: false, startedAt: 1 }, true);
@@ -1010,7 +1022,7 @@ describe("host compaction rows", () => {
   });
 
   it("mounts the line at the tail for an engine compaction, then returns to the indicator", async () => {
-    const messages: Message[] = [{ seq: 1, role: "user", text: "继续", ts: null }];
+    const messages: Message[] = [{ seq: 1, role: "user", text: "continue", ts: null }];
     await renderCompacting(messages, { automatic: true, startedAt: 1 }, true);
     expect(curtains().length).toBe(1);
     expect(container.textContent).not.toContain(i18n.t("chat.thinking"));
@@ -1030,7 +1042,7 @@ describe("host compaction rows", () => {
     await renderCompacting(
       [
         { seq: 1, role: "__compact_summary__", text: SUMMARY_TEXT, ts: null },
-        { seq: 2, role: "assistant", text: "继续之前的任务。", ts: null },
+        { seq: 2, role: "assistant", text: "Continuing the previous task.", ts: null },
       ],
       null,
       false,
@@ -1056,7 +1068,7 @@ describe("host compaction rows", () => {
   });
 
   it("keeps the run-activity trigger mounted when an engine compaction starts", async () => {
-    const messages: Message[] = [{ seq: 1, role: "user", text: "继续", ts: null }];
+    const messages: Message[] = [{ seq: 1, role: "user", text: "continue", ts: null }];
     const trigger = () =>
       container.querySelector(`[role="button"][aria-label="${i18n.t("chat.runActivity.open")}"]`);
     await renderCompacting(messages, null, true);
@@ -1072,7 +1084,7 @@ describe("host compaction rows", () => {
   });
 });
 
-describe("chat column width (宽幕布)", () => {
+describe("chat column width (wide canvas)", () => {
   // The 750px cap reads the column width preset, falling back to 750px.
   const NARROW = "max-w-[var(--chat-column-max-width,750px)]";
   let container: HTMLDivElement;
@@ -1115,7 +1127,7 @@ describe("chat column width (宽幕布)", () => {
     expect(inner.className).toContain(NARROW);
   });
 
-  it("drops the cap while 宽幕布 is on, and restores it when switched off", async () => {
+  it("drops the cap while wide canvas is on, and restores it when switched off", async () => {
     const inner = await render(true);
     expect(inner.className).toContain("w-full");
     expect(inner.className).not.toContain(NARROW);
@@ -1146,8 +1158,8 @@ describe("process run fold timing", () => {
 
   it("keeps a running process open and folds it only when answer text follows", async () => {
     const messages: Message[] = [
-      { seq: 1, role: "user", text: "做一下", ts: null },
-      { seq: 2, role: "thinking", text: "先看文件", ts: null, live: true },
+      { seq: 1, role: "user", text: "Do it", ts: null },
+      { seq: 2, role: "thinking", text: "Looking at the files first", ts: null, live: true },
       { seq: 3, role: "tool", text: "Read", ts: null },
     ];
     const renderSession = async (next: Message[]) => {
@@ -1166,35 +1178,35 @@ describe("process run fold timing", () => {
 
     await renderSession(messages);
     expect(header()!.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain("先看文件");
+    expect(container.textContent).toContain("Looking at the files first");
 
     // Thinking settled at the tool boundary, but no answer text yet: keep open.
     await renderSession([...messages.slice(0, 2), { ...messages[2] }]);
     expect(header()!.getAttribute("aria-expanded")).toBe("true");
-    expect(container.textContent).toContain("先看文件");
+    expect(container.textContent).toContain("Looking at the files first");
 
     // Assistant text appears after the run: now fold.
     await renderSession([
       ...messages,
-      { seq: 4, role: "assistant", text: "答复", ts: null, live: true },
+      { seq: 4, role: "assistant", text: "Here is my reply", ts: null, live: true },
     ]);
     expect(header()!.getAttribute("aria-expanded")).toBe("false");
-    expect(container.textContent).toContain("答复");
+    expect(container.textContent).toContain("Here is my reply");
 
     // The next turn's process run opens; the previous turn's answer text must
     // not keep marking the new run as answered.
     await renderSession([
       ...messages,
-      { seq: 4, role: "assistant", text: "答复", ts: null },
-      { seq: 5, role: "user", text: "再改一下", ts: null },
-      { seq: 6, role: "thinking", text: "第二轮分析", ts: null, live: true },
+      { seq: 4, role: "assistant", text: "Here is my reply", ts: null },
+      { seq: 5, role: "user", text: "Change it again", ts: null },
+      { seq: 6, role: "thinking", text: "Second round of analysis", ts: null, live: true },
     ]);
     expect(
       [...container.querySelectorAll("button[aria-expanded]")].map((button) =>
         button.getAttribute("aria-expanded"),
       ),
     ).toEqual(["false", "true"]);
-    expect(container.textContent).toContain("第二轮分析");
+    expect(container.textContent).toContain("Second round of analysis");
   });
 });
 

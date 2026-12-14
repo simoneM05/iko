@@ -11,15 +11,15 @@ import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
 import { useWorktreeStore } from "./store";
 import { sessionKey, useWorkbenchSession, workbenchSession } from "@thock/workbench/session";
 
-/** 预检结果：null = 还在加载。 */
+/** Pre-check result: null = still loading. */
 interface Preflight {
   uncommitted: number;
-  /** 前两个有变更的文件名（行内示例）。 */
+  /** The first two changed file names (inline examples). */
   samples: string[];
   unpushed: number;
-  /** null = 无法判定（无分支信息或查询失败），不显示未合入行。 */
+  /** null = undetermined (no branch info or the query failed): the unmerged line is not shown. */
   merged: boolean | null;
-  /** git lock 原因（"" = locked 但无理由）；null = 未锁定。 */
+  /** git lock reason ("" = locked without a reason); null = not locked. */
   locked: string | null;
 }
 
@@ -63,7 +63,7 @@ function useDeletePreflight(
   return preflight;
 }
 
-/** Localized 「会丢什么」 warning lines for the confirmation body. */
+/** Localized "what will be lost" warning lines for the confirmation body. */
 function buildWarnings(
   t: TFunction,
   preflight: Preflight | null,
@@ -144,7 +144,7 @@ function DeleteStatusPanel({
   );
 }
 
-/** Optional 「同时删除分支」 checkbox; the hint line is part of its click target. */
+/** Optional "Also delete branch" checkbox; the hint line is part of its click target. */
 function DeleteBranchOption({
   branch,
   baseRef,
@@ -227,9 +227,9 @@ function DeleteDialogFooter({
   );
 }
 
-/** 删除 worktree 的分级确认：预加载 git status / 合入状态 / 锁定状态，
- *  把「会丢什么」说清楚；默认保守（不删分支）。确认后对话框即关，删除
- *  走 store.remove 后台执行。 */
+/** Tiered confirmation for deleting a worktree: preloads git status / merge state / lock state
+ *  to spell out "what will be lost"; conservative by default (branch kept). On confirm the dialog closes at once and
+ *  deletion runs in the background through store.remove. */
 export function DeleteWorktreeDialog({
   workspace,
   onClose,
@@ -244,7 +244,7 @@ export function DeleteWorktreeDialog({
   const parent = useWorkbenchSession((s) => s.workspaces.find((w) => w.id === workspace.parentId));
   const repoPath = parent?.path;
 
-  // 进行中保护：该 worktree 有流式会话或活着的终端页签时额外提示。
+  // In-progress guard: an extra warning when the worktree has a streaming session or a live terminal tab.
   const hasStreaming = useWorkbenchSession((s) =>
     s.openTabs.some(
       (tab) =>
@@ -268,7 +268,7 @@ export function DeleteWorktreeDialog({
     setSubmitting(true);
     setSubmitError(null);
     if (!repoPath) {
-      // 父行已从侧栏消失：无法定位主仓库，退化为仅移除登记（目录/分支不动）。
+      // The parent row is gone from the sidebar: the main repo can't be located, so fall back to only removing the registration (directory/branch untouched).
       void workbenchSession()
         .removeWorkspace(workspace.id)
         .then(onClose)

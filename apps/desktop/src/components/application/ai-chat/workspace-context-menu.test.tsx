@@ -34,7 +34,7 @@ describe("workspace menu", () => {
     return [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
   }
 
-  it("右键工作区切换置顶，归档行不提供置顶", () => {
+  it("right-clicking a workspace toggles pin; archived rows offer no pin", () => {
     useChatStore.setState({ workspaces: [{ id: menu.workspaceId, path: "/ws", name: "ws", lastOpenedAt: null, sortOrder: 0, groupId: null, pinned: false }] });
     const onSetPinned = vi.fn();
     act(() => root.render(<WorkspaceContextMenu menu={menu} onClose={() => {}} onSetPinned={onSetPinned} />));

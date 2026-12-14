@@ -11,7 +11,7 @@ import { useChatStore } from "./store";
 import { UNBOUND_DRAFT_KEY } from "./store/persistence";
 import { EMPTY_SESSION } from "./store/stream";
 import { sessionFileLocation, useChatSidebar } from "./use-chat-sidebar";
-// 命名空间导入：vi.mocked 必须走属性访问，命名导入会抛错。
+// Namespace import: vi.mocked needs property access; a named import would throw.
 import * as platform from "@thock/ipc/platform";
 
 vi.mock("@thock/ipc/clipboard", () => ({ copyText: vi.fn(async () => true) }));
@@ -21,7 +21,7 @@ vi.mock("@thock/ipc", async (importOriginal) => ({
   ipc: {
     getAppSettings: vi.fn(async () => ({})),
     updateAppSettings: vi.fn(async () => {}),
-    // 无工作区时 handleAddWorkspace 会走这条链路：登记目录 + 重读列表。
+    // With no workspace, handleAddWorkspace takes this path: register the directory + reload the list.
     addWorkspace: vi.fn(async () => {}),
     listWorkspaces: vi.fn(async () => []),
     setWorkspacePinned: vi.fn(async () => {}),
@@ -34,16 +34,17 @@ vi.mock("@thock/ipc/events", () => ({
   listenEngineEvents: vi.fn(async () => () => {}),
   listenSessionsChanged: vi.fn(async () => () => {}),
 }));
-// 展开真实模块再覆盖：`isWeb` 的真身在 transport、由 platform 再导出，
-// 整个 mock 掉会把它的其它导出（含 isWeb）一并抹掉——handleAddWorkspace
-// 第一行就读 isWeb，读不到会抛错并被它自己的 try/catch 吞掉，测试就会
-// 误判成「没调用 addWorkspace」。
+// Spread the real module, then override: `isWeb` really lives in transport and
+// is re-exported by platform. Mocking the whole module wipes its other exports
+// (isWeb included); handleAddWorkspace reads isWeb on its first line, so it
+// would throw, get swallowed by its own try/catch, and the test would wrongly
+// conclude "addWorkspace was not called".
 vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/platform")>()),
   isWeb: false,
   pickDirectories: vi.fn(async () => []),
 }));
-// 聚焦助手自带 rAF 重试窗口，单测里只关心语义。
+// The focus helper has its own rAF retry window; unit tests only care about semantics.
 vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: vi.fn() }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -122,13 +123,13 @@ describe("useChatSidebar repo mapping", () => {
     container.remove();
   });
 
-  it("threadLimit 透传到 repo(分页折叠依赖它,删了设置就失效)", () => {
+  it("threadLimit is passed through to the repo (pagination collapse relies on it; dropping it breaks the setting)", () => {
     expect(captured).toHaveLength(1);
     expect(captured[0]?.threadLimit).toBe(7);
     expect(captured[0]?.threads.map((t) => t.id)).toEqual(["codex/s-1"]);
   });
 
-  it("隐藏只有初始化记录的会话，收到首条消息后按完整 ID 恢复，不改动索引", async () => {
+  it("hides sessions with only an init record, restores them by full ID after the first message, without touching the index", async () => {
     const empty = { ...SESSION, sessionId: "01a2682f-f99d", title: "", messageCount: 0 };
     const other = { ...empty, sessionId: "01a2682f-ce41", title: "  " };
     const sessions = [empty, other, SESSION];
@@ -141,30 +142,30 @@ describe("useChatSidebar repo mapping", () => {
     }));
     expect(captured[0].threads).toMatchObject([{ id: "codex/01a2682f-ce41", label: "Untitled session" }]);
     await act(async () => useChatStore.setState({
-      sessions: [{ ...empty, messageCount: 1, title: "第一条消息" }, { ...other, messageCount: 1, customTitle: "手动命名" }],
+      sessions: [{ ...empty, messageCount: 1, title: "First message" }, { ...other, messageCount: 1, customTitle: "Named by hand" }],
     }));
-    expect(captured[0].threads.map((thread) => thread.label)).toEqual(["第一条消息", "手动命名"]);
+    expect(captured[0].threads.map((thread) => thread.label)).toEqual(["First message", "Named by hand"]);
   });
 
-  it("索引计数为零时保留远程会话、置顶项、命名分支和有预览的会话", async () => {
+  it("with an index count of zero, keeps remote sessions, pinned items, named branches and sessions with a preview", async () => {
     const empty = { ...SESSION, messageCount: 0, title: "" };
     await act(async () => useChatStore.setState({
       sessions: [
         { ...empty, sessionId: "r", remote: true },
         { ...empty, sessionId: "pin", pinned: true },
-        { ...empty, sessionId: "branch", customTitle: "开发 (fork #1)" },
-        { ...empty, sessionId: "reply", preview: "已有回复" },
+        { ...empty, sessionId: "branch", customTitle: "Dev (fork #1)" },
+        { ...empty, sessionId: "reply", preview: "Already replied" },
       ],
     }));
     expect(captured[0].threads).toMatchObject([
       { id: "codex/pin", label: "Untitled session" },
       { id: "codex/r", label: "Untitled session" },
-      { id: "codex/branch", label: "开发 (fork #1)" },
+      { id: "codex/branch", label: "Dev (fork #1)" },
       { id: "codex/reply", label: "Untitled session" },
     ]);
   });
 
-  it("首轮发送、结束和重扫交错时，内存里已有消息的会话不消失", async () => {
+  it("a session with messages in memory does not disappear when the first send, its end and a rescan interleave", async () => {
     const empty = { ...SESSION, messageCount: 0, title: "" };
     const key = "codex/s-1";
     await act(async () => useChatStore.setState({
@@ -173,7 +174,7 @@ describe("useChatSidebar repo mapping", () => {
     expect(captured[0].threads).toMatchObject([{ id: key, streaming: true }]);
     await act(async () => useChatStore.setState({
       streamingByKey: {},
-      bySession: { [key]: { ...EMPTY_SESSION, messages: [{ seq: 1, role: "user", text: "你好", ts: null }] } },
+      bySession: { [key]: { ...EMPTY_SESSION, messages: [{ seq: 1, role: "user", text: "hello", ts: null }] } },
     }));
     expect(captured[0].threads).toMatchObject([{ id: key, streaming: false }]);
     await act(async () => useChatStore.setState({
@@ -182,7 +183,7 @@ describe("useChatSidebar repo mapping", () => {
     expect(captured[0].threads).toMatchObject([{ id: key, label: SESSION.title }]);
   });
 
-  it("无标题会话随语言切换，真实标题即使恰好与 ID 前缀相同也保留", async () => {
+  it("untitled sessions follow the language; a real title is kept even when it matches the ID prefix", async () => {
     const original = i18n.language;
     const named = { ...SESSION, sessionId: "01a2682f-f99d", title: "01a2682f" };
     await act(async () => useChatStore.setState({ sessions: [named, { ...SESSION, title: " " }] }));
@@ -196,7 +197,7 @@ describe("useChatSidebar repo mapping", () => {
     }
   });
 
-  it("只在所属分组内把置顶工作区排在普通工作区 ago", async () => {
+  it("sorts pinned workspaces before regular ones only within their own group", async () => {
     await act(async () => {
       useChatStore.setState({
         workspaces: [
@@ -216,7 +217,7 @@ describe("useChatSidebar repo mapping", () => {
     expect(sidebar.sections?.[1]?.repos[0]?.defaultOpen).toBe(false);
   });
 
-  it("没有自定义分组时置顶项在工作区列表顶部", async () => {
+  it("without custom groups, pinned items sit at the top of the workspace list", async () => {
     await act(async () => {
       useChatStore.setState({
         workspaces: [{ ...WS, id: "a", pinned: false }, { ...WS, id: "b", pinned: true }],
@@ -226,19 +227,19 @@ describe("useChatSidebar repo mapping", () => {
     expect(captured.map((repo) => repo.id)).toEqual(["b", "a"]);
   });
 
-  it("置顶写入失败且刷新失败时恢复原状态并显示错误", async () => {
-    vi.mocked(ipc.setWorkspacePinned).mockRejectedValueOnce(new Error("写入失败"));
-    vi.mocked(ipc.listWorkspaces).mockRejectedValueOnce(new Error("刷新失败"));
+  it("restores the previous state and shows an error when the pin write and the refresh both fail", async () => {
+    vi.mocked(ipc.setWorkspacePinned).mockRejectedValueOnce(new Error("write failed"));
+    vi.mocked(ipc.listWorkspaces).mockRejectedValueOnce(new Error("refresh failed"));
     await act(async () => {
       await useChatStore.getState().setWorkspacePinned(WS.id, true);
     });
     expect(useChatStore.getState().workspaces[0]?.pinned).toBe(false);
     expect(useChatStore.getState().actionError).toBe(
-      i18n.t("chat.pinWorkspaceFailed", { message: "写入失败" }),
+      i18n.t("chat.pinWorkspaceFailed", { message: "write failed" }),
     );
   });
 
-  it("pending 新对话出现在对应工作区线程列表顶部", async () => {
+  it("a pending new chat appears at the top of its workspace thread list", async () => {
     await act(async () => {
       useChatStore.setState({
         openTabs: [{ engine: "codex", sessionId: null, workspacePath: "/ws/a" }],
@@ -256,7 +257,7 @@ describe("useChatSidebar repo mapping", () => {
     });
   });
 
-  it("worktree 子工作区挂到父行下，标签用分支名并带 PR 元数据", async () => {
+  it("worktree child workspaces nest under the parent row, labelled by branch name with PR metadata", async () => {
     const WT = {
       id: "wt1",
       path: "/ws/a-worktrees/pr-1842",
@@ -278,7 +279,7 @@ describe("useChatSidebar repo mapping", () => {
         ],
       });
     });
-    // 顶层只剩父行；子行连同自己的会话挂进 worktrees。
+    // Only the parent row stays top level; the child row and its sessions go into worktrees.
     expect(captured.map((r) => r.id)).toEqual(["w1"]);
     const child = captured[0]?.worktrees?.[0];
     expect(child).toMatchObject({
@@ -291,7 +292,7 @@ describe("useChatSidebar repo mapping", () => {
     expect(child?.threads.map((t) => t.id)).toEqual(["codex/s-wt"]);
   });
 
-  it("父行不可见（已归档/被移除）时 worktree 降级为普通顶层行", async () => {
+  it("a worktree falls back to a regular top-level row when its parent row is not visible (archived/removed)", async () => {
     const WT = {
       id: "wt1",
       path: "/ws/a-worktrees/pr-1842",
@@ -330,10 +331,12 @@ describe("useChatSidebar repo mapping", () => {
 });
 
 /**
- * 中心面互斥：会话入口必须把中心区从其他面（插件中心页、插件页签、
- * 文件、差异）切回对话，否则会话新建/选中了，画面却停在原处。
+ * Center surfaces are mutually exclusive: session entry points must switch the
+ * center area back to the conversation from other surfaces (plugin hub, plugin
+ * tabs, files, diffs); otherwise the session is created/selected while the
+ * screen stays where it was.
  */
-describe("会话入口切回对话中心面", () => {
+describe("session entry points switch back to the conversation center surface", () => {
   beforeEach(async () => {
     useChatStore.setState({
       activeEngine: "codex",
@@ -369,7 +372,7 @@ describe("会话入口切回对话中心面", () => {
     expect(useGitStore.getState().diffView).toBeNull();
   }
 
-  it("新建会话（侧栏/+、快捷键走同一入口）切回对话", async () => {
+  it("new session (sidebar/+ and the shortcut share one entry point) switches back to the conversation", async () => {
     await act(async () => {
       sidebar.handleNewSession();
     });
@@ -381,7 +384,7 @@ describe("会话入口切回对话中心面", () => {
     });
   });
 
-  it("工作区行的 + 也切回对话", async () => {
+  it("the workspace row's + also switches back to the conversation", async () => {
     await act(async () => {
       sidebar.handleNewSessionInWorkspace("w1");
     });
@@ -389,7 +392,7 @@ describe("会话入口切回对话中心面", () => {
     expect(useChatStore.getState().active).toMatchObject({ sessionId: null, workspacePath: "/ws/a" });
   });
 
-  it("点击会话线程切回对话（草稿态走 focusTab）", async () => {
+  it("clicking a session thread switches back to the conversation (drafts go through focusTab)", async () => {
     await act(async () => {
       sidebar.handleThreadSelect("new:codex:/ws/a");
     });
@@ -398,12 +401,14 @@ describe("会话入口切回对话中心面", () => {
 });
 
 /**
- * 首启（零工作区）的「新建会话」：用户点的是「新会话」，所以选完目录必须
- * 接着把会话开出来——只登记目录会让输入框继续不可用，还看不出缺哪一步。
- * 对齐 worktree 创建完成的既有范式（worktree/store.ts 的
- * refreshWorkspaces().then(startNewChat)）。
+ * "New session" on first launch (zero workspaces): the user clicked "new
+ * session", so after picking a directory the session must open too. Only
+ * registering the directory would leave the composer unusable with no hint of
+ * the missing step. Matches the existing pattern after a worktree is created
+ * (worktree/store.ts's
+ * refreshWorkspaces().then(startNewChat)).
  */
-describe("首启无工作区时的新建会话", () => {
+describe("new session on first launch without workspaces", () => {
   beforeEach(async () => {
     useChatStore.setState({
       activeEngine: "codex",
@@ -431,17 +436,19 @@ describe("首启无工作区时的新建会话", () => {
     vi.restoreAllMocks();
   });
 
-  it("选完目录后直接开出待发会话，而不是停在「已登记工作区」", async () => {
+  it("opens a pending session right after picking a directory instead of stopping at 'workspace registered'", async () => {
     const picked = "/ws/picked";
     vi.mocked(platform.pickDirectories).mockResolvedValue([picked]);
-    // 断言落在 IPC 边界，而不是 spy store 的 addWorkspaces：钩子在渲染时就把
-    // store 上的动作引用读进了闭包，事后再 vi.spyOn 替换属性，钩子用的仍是
-    // 旧引用（spy 永远 0 次）——测「真的登记了目录」要看它最终调用的 IPC。
+    // Assert at the IPC boundary instead of spying on the store's addWorkspaces:
+    // the hook captures the store action reference in a closure at render time,
+    // so a later vi.spyOn replacing the property leaves the hook on the old
+    // reference (spy always at 0 calls). To test "the directory really got
+    // registered", check the IPC it ends up calling.
     vi.mocked(ipc.addWorkspace).mockClear();
 
     await act(async () => {
       sidebar.handleNewSession();
-      // 目录选择器是异步链路：等 addWorkspaces 与随后的开会话落地。
+      // The directory picker is an async chain: wait for addWorkspaces and the session opening after it.
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -459,9 +466,10 @@ describe("首启无工作区时的新建会话", () => {
     ]);
   });
 
-  it("一次多选多个文件夹时全部登记，会话开在首个目录", async () => {
-    // 「添加工作区」支持一次选多个目录：对话框一次返回 N 个路径，逐个登记，
-    // 首个登记成功的目录承接「新建会话」的待发会话。
+  it("registers every folder of a multi-select and opens the session in the first one", async () => {
+    // "Add workspace" supports picking several directories at once: the dialog
+    // returns N paths, each is registered, and the first one registered
+    // successfully hosts the pending session from "New session".
     vi.mocked(platform.pickDirectories).mockResolvedValue(["/ws/one", "/ws/two"]);
     vi.mocked(ipc.addWorkspace).mockClear();
 
@@ -482,9 +490,9 @@ describe("首启无工作区时的新建会话", () => {
     });
   });
 
-  it("某个目录登记失败不影响其余目录，会话落在首个成功的目录", async () => {
+  it("one directory failing to register does not affect the rest; the session lands in the first successful one", async () => {
     vi.mocked(platform.pickDirectories).mockResolvedValue(["/ws/denied", "/ws/ok"]);
-    vi.mocked(ipc.addWorkspace).mockRejectedValueOnce(new Error("拒绝访问"));
+    vi.mocked(ipc.addWorkspace).mockRejectedValueOnce(new Error("access denied"));
 
     await act(async () => {
       sidebar.handleNewSession();
@@ -500,11 +508,11 @@ describe("首启无工作区时的新建会话", () => {
       sessionId: null,
       workspacePath: "/ws/ok",
     });
-    // 失败的目录仍要留一句给用户看。
+    // The failed directory still leaves a message for the user.
     expect(useChatStore.getState().actionError).toBeTruthy();
   });
 
-  it("取消目录选择时不建会话（不留空标签页）", async () => {
+  it("cancelling the directory picker creates no session (no empty tab left behind)", async () => {
     vi.mocked(platform.pickDirectories).mockResolvedValue([]);
 
     await act(async () => {
@@ -517,12 +525,13 @@ describe("首启无工作区时的新建会话", () => {
     expect(useChatStore.getState().openTabs).toEqual([]);
   });
 
-  it("登记失败时不建会话（不留下指向未登记目录的标签页）", async () => {
-    // store.addWorkspaces 会吞掉异常只留 actionError；若「新建会话」据此仍往
-    // 下走，就会开出一个指向未登记目录的待发会话——正是要消灭的「输入框灰着」
-    // 形态，所以它必须把成功与否（成功路径列表）报回来。
+  it("a failed registration creates no session (no tab pointing at an unregistered directory)", async () => {
+    // store.addWorkspaces swallows the exception and only leaves actionError; if
+    // "New session" carried on regardless, it would open a pending session
+    // pointing at an unregistered directory, exactly the "greyed-out composer"
+    // state to eliminate, so it must report success (the list of successful paths).
     vi.mocked(platform.pickDirectories).mockResolvedValue(["/ws/denied"]);
-    vi.mocked(ipc.addWorkspace).mockRejectedValueOnce(new Error("拒绝访问"));
+    vi.mocked(ipc.addWorkspace).mockRejectedValueOnce(new Error("access denied"));
 
     await act(async () => {
       sidebar.handleNewSession();
@@ -534,18 +543,20 @@ describe("首启无工作区时的新建会话", () => {
     expect(ipc.addWorkspace).toHaveBeenCalledWith("/ws/denied");
     expect(useChatStore.getState().active).toBeNull();
     expect(useChatStore.getState().openTabs).toEqual([]);
-    // 失败原因仍要留给用户看（错误条由 store 负责）。
+    // The failure reason is still shown to the user (the store owns the error bar).
     expect(useChatStore.getState().actionError).toBeTruthy();
   });
 });
 
 /**
- * 还没有任何标签页时输入框仍可输入，字落在 drafts[""]（sessionKey 在
- * active === null 时返回空串）。这份草稿属于用户接下来的第一个会话，不能
- * 随着会话建立而变成永远读不回来的孤儿——其他键变化本来就会迁移草稿
- * （engine-events 的待发→真实 id、setActiveEngine 的引擎切换）。
+ * With no tab open yet the composer still accepts input, and the text lands in
+ * drafts[""] (sessionKey returns an empty string when active === null). That
+ * draft belongs to the user's upcoming first session and must not become an
+ * orphan that can never be read back once the session is created; other key
+ * changes already migrate drafts (engine-events' pending → real id,
+ * setActiveEngine's engine switch).
  */
-describe("首启草稿迁移", () => {
+describe("first-launch draft migration", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -575,59 +586,60 @@ describe("首启草稿迁移", () => {
     useChatStore.setState({ drafts: {} });
   });
 
-  it("开会话时把无归属草稿搬过去，并清掉空键", () => {
-    act(() => useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "刚装好时敲的问题"));
+  it("moves the unbound draft over when a session opens and clears the empty key", () => {
+    act(() => useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "question typed right after install"));
 
     act(() => useChatStore.getState().startNewChat("/ws/a"));
 
     const drafts = useChatStore.getState().drafts;
-    expect(drafts["new:codex:/ws/a"]).toBe("刚装好时敲的问题");
+    expect(drafts["new:codex:/ws/a"]).toBe("question typed right after install");
     expect(UNBOUND_DRAFT_KEY in drafts).toBe(false);
   });
 
-  it("只搬一次: 第二个工作区不会拿到同一份草稿", () => {
-    act(() => useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "只属于第一个会话"));
+  it("moves only once: a second workspace does not get the same draft", () => {
+    act(() => useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "belongs only to the first session"));
 
     act(() => useChatStore.getState().startNewChat("/ws/a"));
     act(() => useChatStore.getState().startNewChat("/ws/b"));
 
     const drafts = useChatStore.getState().drafts;
-    expect(drafts["new:codex:/ws/a"]).toBe("只属于第一个会话");
+    expect(drafts["new:codex:/ws/a"]).toBe("belongs only to the first session");
     expect(drafts["new:codex:/ws/b"]).toBeUndefined();
   });
 
-  it("目标键已有草稿时不覆盖它，无归属草稿仍留在空键上", () => {
+  it("does not overwrite a draft already on the target key; the unbound draft stays on the empty key", () => {
     act(() => {
-      useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "无归属");
-      useChatStore.getState().setDraft("new:codex:/ws/a", "这个会话自己的草稿");
+      useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "unbound");
+      useChatStore.getState().setDraft("new:codex:/ws/a", "this session's own draft");
     });
 
     act(() => useChatStore.getState().startNewChat("/ws/a"));
 
     const drafts = useChatStore.getState().drafts;
-    expect(drafts["new:codex:/ws/a"]).toBe("这个会话自己的草稿");
-    // 取舍 A：宁可不搬，也不静默丢弃用户已经敲下的字——草稿留在无归属键上，
-    // 等下一个「还没有草稿的会话」接手（下一条用例钉住这个去向）。
-    expect(drafts[UNBOUND_DRAFT_KEY]).toBe("无归属");
+    expect(drafts["new:codex:/ws/a"]).toBe("this session's own draft");
+    // Trade-off A: better not to move it than to silently drop what the user
+    // typed; the draft stays on the unbound key until the next "session without
+    // a draft" takes it over (the next case pins down where it goes).
+    expect(drafts[UNBOUND_DRAFT_KEY]).toBe("unbound");
   });
 
-  it("无归属草稿会被下一个还没有草稿的会话接手", () => {
+  it("the unbound draft is taken over by the next session that has no draft yet", () => {
     act(() => {
-      useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "无归属");
-      useChatStore.getState().setDraft("new:codex:/ws/a", "这个会话自己的草稿");
+      useChatStore.getState().setDraft(UNBOUND_DRAFT_KEY, "unbound");
+      useChatStore.getState().setDraft("new:codex:/ws/a", "this session's own draft");
     });
 
-    act(() => useChatStore.getState().startNewChat("/ws/a")); // 已有草稿 → 不接手
-    act(() => useChatStore.getState().startNewChat("/ws/b")); // 没有草稿 → 接手
+    act(() => useChatStore.getState().startNewChat("/ws/a")); // already has a draft → does not take over
+    act(() => useChatStore.getState().startNewChat("/ws/b")); // no draft → takes over
 
     const drafts = useChatStore.getState().drafts;
-    expect(drafts["new:codex:/ws/a"]).toBe("这个会话自己的草稿");
-    expect(drafts["new:codex:/ws/b"]).toBe("无归属");
+    expect(drafts["new:codex:/ws/a"]).toBe("this session's own draft");
+    expect(drafts["new:codex:/ws/b"]).toBe("unbound");
     expect(UNBOUND_DRAFT_KEY in drafts).toBe(false);
   });
 });
 
-describe("会话右键: 终端续接与文件定位", () => {
+describe("session context menu: terminal resume and file location", () => {
   const CLAUDE: SessionMeta = { ...SESSION, engine: "claude", sessionId: "12345678-abcd-4000-9000-123456789abc" };
   const UNSAFE: SessionMeta = { ...CLAUDE, sessionId: CLAUDE.sessionId + "\n" };
   const CODEX_UUID: SessionMeta = { ...SESSION, sessionId: "019a0000-0000-7000-8000-000000000001" };
@@ -662,7 +674,7 @@ describe("会话右键: 终端续接与文件定位", () => {
     container.remove();
   });
 
-  it("复制原生 UUID 的续接命令并反馈失败，拒绝其他引擎和非法 ID", async () => {
+  it("copies the resume command for a native UUID and reports failure, refusing other engines and invalid IDs", async () => {
     vi.mocked(copyText).mockClear().mockResolvedValueOnce(false);
     await act(async () => handle.handleThreadAction(`codex/${CODEX_UUID.sessionId}`, "copyClaudeResume"));
     await act(async () => handle.handleThreadAction(`claude/${UNSAFE.sessionId}`, "copyClaudeResume"));
@@ -678,13 +690,13 @@ describe("会话右键: 终端续接与文件定位", () => {
     expect(useChatStore.getState().actionError).toBeNull();
   });
 
-  it("本地给原文件路径，OpenCode 数据库会话给真实 db 文件，远端给环境内路径", () => {
+  it("local gives the original file path, OpenCode database sessions the real db file, remote the in-environment path", () => {
     expect(sessionFileLocation(SESSION)).toBe("/local/s-1.jsonl");
     expect(sessionFileLocation(OPENCODE)).toBe("/data/opencode.db");
     expect(sessionFileLocation(REMOTE)).toBe("/home/u/.codex/r-1.jsonl");
   });
 
-  it("打开文件路径在文件管理器中定位真实文件，失败时提示而不是静默", async () => {
+  it("revealing the file path locates the real file in the file manager and reports failure instead of staying silent", async () => {
     await act(async () => handle.handleThreadAction("opencode/ses_1", "reveal"));
     expect(ipc.revealInFileManager).toHaveBeenCalledWith("/data/opencode.db");
 
@@ -693,7 +705,7 @@ describe("会话右键: 终端续接与文件定位", () => {
     expect(useChatStore.getState().actionError).toContain("gone");
   });
 
-  it("远端会话不调用本机文件管理器，直接说明原因", async () => {
+  it("a remote session does not call the local file manager and explains why", async () => {
     await act(async () => handle.handleThreadAction("codex/r-1", "reveal"));
     expect(ipc.revealInFileManager).not.toHaveBeenCalled();
     expect(useChatStore.getState().actionError).toBeTruthy();

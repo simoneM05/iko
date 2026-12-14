@@ -67,7 +67,7 @@ export function startApp() {
   // Apply the locally cached theme synchronously, before first paint, so the
   // window never flashes the wrong color scheme while settings load. Paint
   // only: the cache holds a resolved dark/light, and pinning the native
-  // window from it is what used to freeze "跟随系统" to dark on Windows.
+  // window from it is what used to freeze "Follow system" to dark on Windows.
   // The cache also holds the Thock theme choices, so the themed tokens are
   // in place before first paint too.
   const cachedAppearance = readCachedAppearance();
@@ -109,7 +109,7 @@ export function startApp() {
     })
     .catch(() => {});
 
-  // 文件树是否隐藏 Git 忽略项（设置 → 通用 → 行为），同一个缓存的 settings promise。
+  // Whether the file tree hides Git-ignored entries (Settings → General → Behavior), from the same cached settings promise.
   void hydrateFileTreePreferences();
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

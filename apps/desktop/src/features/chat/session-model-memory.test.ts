@@ -36,7 +36,7 @@ function meta(model?: string, effort?: string): SessionMeta {
     filePath: "s.jsonl",
     fileSize: 1,
     fileMtimeMs: 1,
-    title: "继续任务",
+    title: "Continue task",
     preview: "",
     createdAt: 1,
     updatedAt: 2,
@@ -68,7 +68,7 @@ describe("a session's provider and model memory", () => {
       active: null,
       unseen: {},
       sessions: [],
-      models: { omp: "千刀哥-cc/claude-opus-5" },
+      models: { omp: "relay-cc/claude-opus-5" },
       bySession: {},
       streamingByKey: {},
     });
@@ -102,7 +102,7 @@ describe("a session's provider and model memory", () => {
       bySession: { [KEY]: { ...EMPTY_SESSION, activeModel: SENT, requestedModel: SENT } },
     });
 
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
 
     expect(vi.mocked(ipc.rememberSessionModel)).toHaveBeenCalledWith("omp", SID, SENT);
     expect(resolveSessionModel(tab, useChatStore.getState().bySession[KEY], "default/x")).toBe(SENT);
@@ -112,7 +112,7 @@ describe("a session's provider and model memory", () => {
     const tab = { engine: "omp", sessionId: null, workspacePath: WS };
     useChatStore.setState({ active: tab, openTabs: [tab] });
 
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
     // No id yet: nothing to file the model under.
     expect(vi.mocked(ipc.rememberSessionModel)).not.toHaveBeenCalled();
 
@@ -193,7 +193,7 @@ describe("a session's provider and model memory", () => {
       efforts: { omp: "medium" },
     });
 
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
 
     expect(vi.mocked(ipc.sendMessage)).toHaveBeenCalledWith(
       expect.objectContaining({ effort: "xhigh" }),
@@ -217,7 +217,7 @@ describe("a session's provider and model memory", () => {
     vi.mocked(ipc.listSessions).mockResolvedValueOnce([meta(SENT, "low")]);
 
     await useChatStore.getState().refreshSessions();
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
 
     expect(vi.mocked(ipc.sendMessage)).toHaveBeenCalledWith(
       expect.objectContaining({ effort: "low" }),
@@ -251,7 +251,7 @@ describe("a session's provider and model memory", () => {
       efforts: { omp: "medium" },
     });
 
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
 
     expect(vi.mocked(ipc.sendMessage)).toHaveBeenCalledWith(
       expect.objectContaining({ effort: "medium" }),
@@ -262,7 +262,7 @@ describe("a session's provider and model memory", () => {
     const tab = { engine: "omp", sessionId: null, workspacePath: WS, effort: "high" as const };
     useChatStore.setState({ active: tab, openTabs: [tab], efforts: {} });
 
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
     // No id yet: nothing to file the level under.
     expect(vi.mocked(ipc.rememberSessionEffort)).not.toHaveBeenCalled();
 

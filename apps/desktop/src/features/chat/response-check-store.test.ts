@@ -60,7 +60,7 @@ describe("the response check's engine wiring", () => {
     handleEngineEvents(
       [
         ev("launch", 1, {
-          model: "百倍baibei/claude-opus-5-5",
+          model: "relay/claude-opus-5-5",
           effort: "xhigh",
         }),
       ],
@@ -68,10 +68,10 @@ describe("the response check's engine wiring", () => {
     );
 
     expect(session().responseCheck).toEqual({
-      requested: { model: "百倍baibei/claude-opus-5-5", effort: "xhigh" },
+      requested: { model: "relay/claude-opus-5-5", effort: "xhigh" },
       served: { model: null, effort: null },
     });
-    expect(session().activeModel).toBe("百倍baibei/claude-opus-5-5");
+    expect(session().activeModel).toBe("relay/claude-opus-5-5");
     expect(session().activeEffort).toBe("xhigh");
   });
 

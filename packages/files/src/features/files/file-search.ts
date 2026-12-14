@@ -1,7 +1,7 @@
 /**
- * FileSearchOverlay 的纯检索逻辑(与组件分离,便于单测):作用域前缀、
- * 目录作用域过滤、名称优先的分级匹配排序。原实现自 FileSearchOverlay.tsx
- * 原样迁出,行为零变化。
+ * Pure search logic of FileSearchOverlay (separate from the component for unit testing): scope prefixes,
+ * directory-scope filtering, name-first tiered match ranking. Moved out of FileSearchOverlay.tsx
+ * verbatim, with zero behavior change.
  */
 import {
   MENTION_MENU_LIMIT,

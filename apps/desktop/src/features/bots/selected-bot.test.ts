@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Per-thread bot picks: the frozen prompt block is the important contract —
- * a session keeps the prompt it started with, and only 刷新上下文 (or picking
+ * a session keeps the prompt it started with, and only Refresh context (or picking
  * another bot) reassembles it.
  */
 
@@ -32,10 +32,10 @@ describe("selected-bot store", () => {
       JSON.stringify({
         "/ws::draft": {
           id: "a1",
-          name: "太奶",
+          name: "Granny",
           icon: "🤖",
           source: "custom",
-          prompt: "旧的提示词（现在由 Bot 自己持有）",
+          prompt: "Old prompt (now owned by the bot itself)",
         },
       }),
     );
@@ -43,14 +43,14 @@ describe("selected-bot store", () => {
     const bot = store.getSelectedBot("/ws", null);
     expect(bot).toMatchObject({
       id: "a1",
-      name: "太奶",
+      name: "Granny",
       avatar: { type: "emoji", value: "🤖" },
       source: "custom",
     });
     // The inline v1 prompt is not carried along: the migrated bot owns it.
     expect(bot).not.toHaveProperty("prompt");
     const persisted = JSON.parse(localStorage.getItem(NEW_KEY) ?? "{}");
-    expect(persisted["/ws::draft"].name).toBe("太奶");
+    expect(persisted["/ws::draft"].name).toBe("Granny");
     // The v1 key is left alone so a downgrade still finds its own data.
     expect(localStorage.getItem(LEGACY_KEY)).not.toBeNull();
   });
@@ -59,7 +59,7 @@ describe("selected-bot store", () => {
     localStorage.setItem(
       LEGACY_KEY,
       JSON.stringify({
-        "/ws::draft": { id: "a2", name: "旧图标", icon: "agent-robot-06" },
+        "/ws::draft": { id: "a2", name: "Old icon", icon: "agent-robot-06" },
       }),
     );
     const store = await freshStore();
@@ -73,22 +73,22 @@ describe("selected-bot store", () => {
     const store = await freshStore();
     store.selectSelectedBot("/ws", null, {
       id: "bot-1",
-      name: "太奶",
+      name: "Granny",
       avatar: { type: "emoji", value: "🦊" },
     });
     expect(store.getSelectedBot("/ws", null)?.block).toBeUndefined();
 
-    store.freezeSelectedBotBlock("/ws", null, "## Agent Role and Instructions\n\n冻结的");
+    store.freezeSelectedBotBlock("/ws", null, "## Agent Role and Instructions\n\nfrozen");
     const frozen = store.getSelectedBot("/ws", null);
-    expect(frozen?.block).toContain("冻结的");
+    expect(frozen?.block).toContain("frozen");
     expect(frozen?.assembledAt).toBeGreaterThan(0);
 
     // The native session id arrives: the pick (block included) moves with it.
     store.migrateSelectedBot("/ws", "sess-1");
     expect(store.getSelectedBot("/ws", null)).toBeNull();
-    expect(store.getSelectedBot("/ws", "sess-1")?.block).toContain("冻结的");
+    expect(store.getSelectedBot("/ws", "sess-1")?.block).toContain("frozen");
 
-    // 刷新上下文 drops only the block; the pick itself survives.
+    // Refresh context drops only the block; the pick itself survives.
     expect(store.refreshBotBlocks("bot-1")).toBe(1);
     const refreshed = store.getSelectedBot("/ws", "sess-1");
     expect(refreshed?.block).toBeUndefined();
@@ -102,13 +102,13 @@ describe("selected-bot store", () => {
     const store = await freshStore();
     store.selectSelectedBot("/ws", null, {
       id: "bot-1",
-      name: "甲",
+      name: "Alpha",
       avatar: { type: "emoji", value: "🦊" },
     });
     store.freezeSelectedBotBlock("/ws", null, "block-1");
     store.selectSelectedBot("/ws", null, {
       id: "bot-2",
-      name: "乙",
+      name: "Beta",
       avatar: { type: "emoji", value: "🧭" },
     });
     expect(store.getSelectedBot("/ws", null)?.block).toBeUndefined();
@@ -123,7 +123,7 @@ describe("selected-bot store", () => {
     ] as Array<[string, string | null]>) {
       store.selectSelectedBot(root, session, {
         id: root === "/b" ? "bot-2" : "bot-1",
-        name: "甲",
+        name: "Alpha",
         avatar: { type: "emoji", value: "🦊" },
       });
     }

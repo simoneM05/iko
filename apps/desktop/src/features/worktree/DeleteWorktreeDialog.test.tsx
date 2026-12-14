@@ -58,7 +58,7 @@ function render(workspace: Workspace = WT) {
   });
 }
 
-// ModalShell 走 portal 渲染到 body，查询必须在 document.body 上做。
+// ModalShell renders through a portal into body, so queries must run on document.body.
 function button(text: string): HTMLButtonElement | null {
   return [...document.body.querySelectorAll("button")].find((b) => b.textContent?.includes(text)) ?? null;
 }
@@ -67,8 +67,9 @@ function bodyText(): string {
   return document.body.textContent ?? "";
 }
 
-/** 真实鼠标按压：react-aria 的复选框 label 只在鼠标按压时切换，裸 click()
- *  或 detail=0 的事件会被当成 virtual 点击放行，所以带上 detail=1。 */
+/** A real mouse press: react-aria's checkbox label only toggles on a mouse
+ *  press; a bare click() or a detail=0 event is treated as a virtual click and
+ *  let through, so pass detail=1. */
 async function press(el: Element) {
   await act(async () => {
     for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
@@ -108,7 +109,7 @@ describe("DeleteWorktreeDialog", () => {
     removeWorkspaceMock.mockClear();
   });
 
-  it("预检展示未提交/未推送/未合入三类警告", async () => {
+  it("preflight shows the uncommitted / unpushed / unmerged warnings", async () => {
     render();
     await act(async () => {});
     const text = bodyText();
@@ -119,20 +120,21 @@ describe("DeleteWorktreeDialog", () => {
     expect(gitBranchMergedMock).toHaveBeenCalledWith(PARENT.path, "pr-1842-fix", "main");
   });
 
-  it("全干净时只显示安全提示", async () => {
+  it("shows only the safe notice when everything is clean", async () => {
     gitStatusMock.mockResolvedValue({ branch: "b", staged: [], unstaged: [], untracked: [] });
     gitBranchMergedMock.mockResolvedValue(true);
     render();
     await act(async () => {});
     const text = bodyText();
     expect(text).toContain("No uncommitted or unpushed changes");
-    // 不出现三类警告行（分支勾选提示里本来就含「未合入」字样，不能粗暴断言）。
+    // None of the three warning rows appear (the branch checkbox hint itself says
+    // "not merged", so don't assert on that word bluntly).
     expect(text).not.toContain("have uncommitted changes");
     expect(text).not.toContain("have not been pushed");
     expect(text).not.toContain("Branch pr-1842-fix is not merged");
   });
 
-  it("locked 的 worktree 禁提交并说明原因", async () => {
+  it("a locked worktree disables submit and explains why", async () => {
     gitWorktreeListMock.mockResolvedValue([
       { path: WT.path, branch: "b", head: "aaa", isMain: false, locked: true, lockReason: "out on loan", prunable: false },
     ]);
@@ -143,7 +145,7 @@ describe("DeleteWorktreeDialog", () => {
     expect(submit.disabled).toBe(true);
   });
 
-  it("勾选删除分支后按钮文案升级，提交走后台删除并立即关闭", async () => {
+  it("checking delete-branch upgrades the button label; submit deletes in the background and closes at once", async () => {
     useChatStore.setState({ removeWorkspace: removeWorkspaceMock } as never);
     render();
     await act(async () => {});
@@ -161,7 +163,7 @@ describe("DeleteWorktreeDialog", () => {
     await act(async () => {
       submit.click();
     });
-    // 即关：后台 remove 异步完成，但对话框已关闭。
+    // Closes immediately: the background remove finishes asynchronously, but the dialog is already closed.
     expect(closed).toBe(true);
     await vi.waitFor(() => expect(gitWorktreeRemoveMock).toHaveBeenCalledWith(
       PARENT.path,
@@ -171,7 +173,7 @@ describe("DeleteWorktreeDialog", () => {
     ));
   });
 
-  it("点击「删除分支」下方的说明文字也能切换勾选，说明作为描述而非名称", async () => {
+  it("clicking the hint under the delete-branch option also toggles it; the hint is the description, not the name", async () => {
     render();
     await act(async () => {});
     const hint = [...document.body.querySelectorAll("span")].find(
@@ -192,10 +194,10 @@ describe("DeleteWorktreeDialog", () => {
     expect(button("Delete Worktree and branch")).toBeNull();
   });
 
-  it("父工作区缺失时退化为仅移除登记（不碰 git）", async () => {
+  it("falls back to removing the registration only (no git) when the parent workspace is missing", async () => {
     useChatStore.setState({ workspaces: [WT] });
-    // removeWorkspace 走 chat store 的真实 action → ipc.removeWorkspace；这里
-    // 换成 spy 验证「仅登记移除、无 git 调用」的语义。
+    // removeWorkspace goes through the chat store's real action → ipc.removeWorkspace;
+    // swap in a spy here to verify "registration removed only, no git calls".
     useChatStore.setState({ removeWorkspace: removeWorkspaceMock } as never);
     render();
     await act(async () => {});

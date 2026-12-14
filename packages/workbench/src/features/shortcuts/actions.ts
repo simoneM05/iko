@@ -2,15 +2,15 @@ import type { AppSettings } from "@thock/ipc";
 import { isMacPlatform } from "./shortcuts";
 
 /**
- * 快捷键元数据单一事实源：动作 id ↔ 设置字段 ↔ 默认键位 ↔ i18n 标签 ↔ 分组。
- * 设置页（ShortcutsSection）与指引弹窗（ShortcutsGuideModal）都读这张表；
- * 新功能落地时在这里加一行即可开放键位绑定。
+ * Single source of truth for shortcut metadata: action id ↔ settings field ↔ default binding ↔ i18n label ↔ group.
+ * The settings page (ShortcutsSection) and the guide dialog (ShortcutsGuideModal) both read this table;
+ * when a new feature lands, adding one row here opens it up for key binding.
  *
- * 动作的执行有两类：
- * - 组件作用域动作（终端、侧栏搜索、保存文件等）：组件挂载时通过
- *   registerShortcutHandler(actionId, handler) 注册回调；
- * - 命令动作（commandId）：dispatcher 直接运行 commandRegistry 里同名命令，
- *   命令面板与快捷键共用一份动作定义。
+ * Actions run in one of two ways:
+ * - Component-scoped actions (terminal, sidebar search, save file, etc.): the component registers a callback on mount via
+ *   registerShortcutHandler(actionId, handler);
+ * - Command actions (commandId): the dispatcher runs the same-named command in commandRegistry directly,
+ *   so the command palette and shortcuts share one action definition.
  */
 
 export type ShortcutSettingKey = keyof Pick<
@@ -39,20 +39,20 @@ export interface ShortcutAction {
   category: ShortcutCategory;
   /** i18n key（shortcuts.actions.*） */
   labelKey: string;
-  /** macOS 默认键位；null = 默认不绑定 */
+  /** Default binding on macOS; null = unbound by default */
   defaultMac: string | null;
-  /** 非 macOS 默认键位；缺省 = 与 defaultMac 相同 */
+  /** Default binding off macOS; absent = same as defaultMac */
   defaultOther?: string | null;
-  /** 无组件 handler 时 dispatcher 运行的 commandRegistry 命令 id */
+  /** commandRegistry command id the dispatcher runs when no component handler exists */
   commandId?: string;
-  /** 焦点在编辑区时不触发（如 interrupt 默认 ctrl+c 与复制冲突） */
+  /** Do not fire while focus is in an editable area (e.g. interrupt's default ctrl+c clashes with copy) */
   editableGuard?: boolean;
-  /** 允许按住重复触发（缩放类） */
+  /** Allow repeat while held (zoom actions) */
   allowRepeat?: boolean;
 }
 
 export const shortcutActions: ShortcutAction[] = [
-  // 会话
+  // Session
   {
     id: "newSession",
     setting: "newSessionShortcut",
@@ -69,7 +69,7 @@ export const shortcutActions: ShortcutAction[] = [
     defaultOther: "ctrl+shift+c",
     editableGuard: true,
   },
-  // 应用
+  // App
   {
     id: "commandPalette",
     setting: "commandPaletteShortcut",
@@ -106,7 +106,7 @@ export const shortcutActions: ShortcutAction[] = [
     defaultMac: "cmd+,",
     commandId: "builtin:openSettings",
   },
-  // 面板
+  // Panels
   {
     id: "toggleSidebar",
     setting: "toggleSidebarShortcut",
@@ -130,7 +130,7 @@ export const shortcutActions: ShortcutAction[] = [
     labelKey: "shortcuts.actions.toggleTerminal",
     defaultMac: "cmd+j",
   },
-  // 编辑器
+  // Editor
   {
     id: "saveFile",
     setting: "saveFileShortcut",
@@ -138,7 +138,7 @@ export const shortcutActions: ShortcutAction[] = [
     labelKey: "shortcuts.actions.saveFile",
     defaultMac: "cmd+s",
   },
-  // 视图
+  // View
   {
     id: "zoomIn",
     setting: "increaseUiScaleShortcut",
@@ -171,8 +171,8 @@ export function defaultShortcutFor(action: ShortcutAction): string | null {
     : action.defaultMac;
 }
 
-/** 有效键位：设置值优先；设置为 null/undefined 时回退到默认键位。
- *  「清空」语义由设置页写成空字符串实现 —— 空字符串视为不绑定。 */
+/** Effective binding: the settings value wins; when it is null/undefined fall back to the default binding.
+ *  "Clear" is written by the settings page as an empty string — an empty string means unbound. */
 export function resolveShortcut(
   action: ShortcutAction,
   values: Partial<Record<ShortcutSettingKey, string | null>>,

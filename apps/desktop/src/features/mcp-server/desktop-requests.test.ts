@@ -115,7 +115,7 @@ describe("run", () => {
       args: {
         engine: "claude",
         workspacePath: REPO.path,
-        prompt: "/aimax:code-review 审查这个PR",
+        prompt: "/aimax:code-review review this PR",
         model: "claude-opus-5-5",
         effort: "xhigh",
         sessionId: null,
@@ -124,7 +124,7 @@ describe("run", () => {
 
     expect(startMcpChatRun).toHaveBeenCalledWith("host:mcp-server", {
       engine: "claude",
-      prompt: "/aimax:code-review 审查这个PR",
+      prompt: "/aimax:code-review review this PR",
       workspacePath: REPO.path,
       model: "claude-opus-5-5",
       effort: "xhigh",

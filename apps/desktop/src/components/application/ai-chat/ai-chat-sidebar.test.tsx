@@ -5,7 +5,7 @@ import { useChatStore } from "@/features/chat/store";
 import { AiChatSidebar } from "./ai-chat-sidebar";
 import type { AiChatRepo } from "./ai-chat-sidebar";
 
-// jsdom 没有 Tauri 宿主，真实 isWeb 为 true；默认沿用它，单个用例再切到桌面端。
+// jsdom has no Tauri host, so the real isWeb is true; keep that by default and switch single cases to desktop.
 const platform = vi.hoisted(() => ({ isWeb: true }));
 vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/platform")>()),
@@ -78,7 +78,7 @@ it("remembers which workspaces the user expanded", async () => {
   expect(rowFor("c").getAttribute("aria-expanded")).toBe("false");
 });
 
-it("active draft 新对话会展开其所在的折叠工作区", async () => {
+it("an active draft new chat expands its collapsed workspace", async () => {
   localStorage.setItem(KEY, JSON.stringify([]));
   await act(async () => {
     root.render(
@@ -92,7 +92,7 @@ it("active draft 新对话会展开其所在的折叠工作区", async () => {
             threads: [
               {
                 id: "new:codex:/ws/b",
-                label: "新对话",
+                label: "New chat",
                 time: "",
                 isDraft: true,
               },
@@ -126,14 +126,14 @@ it("remembers collapses too, and the default never overrides a stored set", asyn
 
 function namedThreadCount(): number {
   return [...node.querySelectorAll("button")].filter((el) =>
-    /^对话\d+$/.test((el.textContent ?? "").replace(/\s+/g, "")),
+    /^Chat\d+$/.test((el.textContent ?? "").replace(/\s+/g, "")),
   ).length;
 }
 
-it("展开只显示 threadLimit 条,收起再展开不会保留加载更多", async () => {
+it("expanding shows only threadLimit threads; collapsing and re-expanding drops the loaded extra pages", async () => {
   const threads = Array.from({ length: 12 }, (_, index) => ({
     id: `codex/s-${index}`,
-    label: `对话${index}`,
+    label: `Chat${index}`,
     time: "1m",
   }));
   await act(async () => {
@@ -158,10 +158,10 @@ it("展开只显示 threadLimit 条,收起再展开不会保留加载更多", as
   expect(namedThreadCount()).toBe(5);
 });
 
-it("收起会话列表时裁切高度而不做透明度淡出", async () => {
+it("collapsing the session list clips its height instead of fading opacity", async () => {
   const threads = Array.from({ length: 3 }, (_, index) => ({
     id: `codex/s-${index}`,
-    label: `对话${index}`,
+    label: `Chat${index}`,
     time: "1m",
   }));
   await act(async () => {
@@ -270,15 +270,15 @@ it("limits the thread hover and selected fill to the selectable button", async (
     id: "a",
     label: "a",
     defaultOpen: true,
-    threads: [{ id: "codex/target", label: "目标会话", time: "刚刚" }],
+    threads: [{ id: "codex/target", label: "Target session", time: "just now" }],
   }];
 
   await act(async () => root.render(
     <AiChatSidebar repos={repos} onThreadSelect={onSelect} onThreadAction={onThreadAction} />,
   ));
-  let row = threadRow("目标会话");
+  let row = threadRow("Target session");
   let sessionButton = [...row.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("目标会话"),
+    button.textContent?.includes("Target session"),
   );
   expect(sessionButton).toBeDefined();
   expect(row.className).toContain("group");
@@ -304,9 +304,9 @@ it("limits the thread hover and selected fill to the selectable button", async (
       onThreadAction={onThreadAction}
     />,
   ));
-  row = threadRow("目标会话");
+  row = threadRow("Target session");
   sessionButton = [...row.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes("目标会话"),
+    button.textContent?.includes("Target session"),
   );
   expect(sessionButton?.getAttribute("aria-current")).toBe("page");
   expect(sessionButton?.className).toContain("bg-background-secondary-hover");
@@ -323,8 +323,8 @@ it("renders a retrying streaming thread with a static status dot", async () => {
           defaultOpen: true,
           threads: [{
             id: "omp/retry-1",
-            label: "重试会话",
-            time: "刚刚",
+            label: "Retrying session",
+            time: "just now",
             streaming: true,
             retrying: true,
           }],
@@ -333,7 +333,7 @@ it("renders a retrying streaming thread with a static status dot", async () => {
     );
   });
 
-  const dot = threadRow("重试会话").querySelector(".sidebar-thread-status");
+  const dot = threadRow("Retrying session").querySelector(".sidebar-thread-status");
   expect(dot?.classList.contains("sidebar-thread-status-retrying")).toBe(true);
 });
 
@@ -347,7 +347,7 @@ it("keeps hover actions to pin / rename / delete (archive is context-menu only)"
             id: "a",
             label: "a",
             defaultOpen: true,
-            threads: [{ id: "claude/hover-1", label: "悬浮操作", time: "刚刚" }],
+            threads: [{ id: "claude/hover-1", label: "Hover actions", time: "just now" }],
           },
         ]}
         onThreadAction={onThreadAction}
@@ -355,12 +355,12 @@ it("keeps hover actions to pin / rename / delete (archive is context-menu only)"
     );
   });
 
-  const actionLabels = [...threadRow("悬浮操作").querySelectorAll("button[aria-label]")].map(
+  const actionLabels = [...threadRow("Hover actions").querySelectorAll("button[aria-label]")].map(
     (button) => button.getAttribute("aria-label"),
   );
   expect(actionLabels).toEqual(["chat.pin", "chat.renameSession", "chat.deleteSession"]);
 
-  await rightClick(threadRow("悬浮操作"));
+  await rightClick(threadRow("Hover actions"));
   const menu = openMenu();
   await act(async () => menuItem(menu, "chat.archiveSession").click());
   expect(onThreadAction).toHaveBeenCalledWith("claude/hover-1", "archive");
@@ -384,7 +384,7 @@ it("hides agy editing but keeps Refresh rendering actionable", async () => {
 it("opens the thread context menu on right-click and dispatches its entries", async () => {
   const onThreadAction = vi.fn();
   const onCopyThreadId = vi.fn();
-  const thread = { id: "claude/12345678-abcd-4000-9000-123456789abc", label: "整理发布脚本", time: "1分钟" };
+  const thread = { id: "claude/12345678-abcd-4000-9000-123456789abc", label: "Tidy up the release script", time: "1 min" };
   await act(async () => {
     root.render(
       <AiChatSidebar
@@ -395,46 +395,46 @@ it("opens the thread context menu on right-click and dispatches its entries", as
     );
   });
 
-  await rightClick(threadRow("整理发布脚本"));
+  await rightClick(threadRow("Tidy up the release script"));
   let menu = openMenu();
   await act(async () => menuItem(menu, "chat.renameSession").click());
   expect(onThreadAction).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc", "rename");
   expect(document.body.querySelector("[role='menu']")).toBeNull();
 
-  await rightClick(threadRow("整理发布脚本"));
+  await rightClick(threadRow("Tidy up the release script"));
   menu = openMenu();
   await act(async () => menuItem(menu, "chat.copySessionId").click());
   expect(onCopyThreadId).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc");
 
-  await rightClick(threadRow("整理发布脚本"));
+  await rightClick(threadRow("Tidy up the release script"));
   menu = openMenu();
   expect(menuItem(menu, "chat.copyClaudeResume").title).toBe("chat.copyClaudeResumeHint");
   await act(async () => menuItem(menu, "chat.copyClaudeResume").click());
   expect(onThreadAction).toHaveBeenCalledWith(thread.id, "copyClaudeResume");
 
-  await rightClick(threadRow("整理发布脚本"));
+  await rightClick(threadRow("Tidy up the release script"));
   menu = openMenu();
   await act(async () => menuItem(menu, "chat.copySessionPath").click());
   expect(onThreadAction).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc", "copyPath");
 
-  await rightClick(threadRow("整理发布脚本"));
+  await rightClick(threadRow("Tidy up the release script"));
   menu = openMenu();
   await act(async () => menuItem(menu, "chat.archiveSession").click());
   expect(onThreadAction).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc", "archive");
 
-  await rightClick(threadRow("整理发布脚本"));
+  await rightClick(threadRow("Tidy up the release script"));
   menu = openMenu();
   await act(async () => menuItem(menu, "chat.deleteSession").click());
   expect(onThreadAction).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc", "delete");
 });
 
-it("「打开文件路径」只在桌面端出现：web 访问会在宿主机上开文件管理器", async () => {
+it("\"Reveal session file\" only appears on desktop: from web access it would open a file manager on the host", async () => {
   const onThreadAction = vi.fn();
   // Codex IDs are UUIDs too, so only the engine check can hide the Claude command.
   const codexId = "codex/019a0000-0000-7000-8000-000000000001";
-  const repos = [{ id: "a", label: "a", defaultOpen: true, threads: [{ id: codexId, label: "定位会话", time: "1m" }] }];
+  const repos = [{ id: "a", label: "a", defaultOpen: true, threads: [{ id: codexId, label: "Locate session", time: "1m" }] }];
   await act(async () => root.render(<AiChatSidebar repos={repos} onThreadAction={onThreadAction} />));
-  await rightClick(threadRow("定位会话"));
+  await rightClick(threadRow("Locate session"));
   expect(openMenu().textContent).not.toContain("chat.copyClaudeResume");
   expect(openMenu().textContent).not.toContain("chat.revealSessionFile");
   expect(openMenu().textContent).toContain("chat.copySessionPath");
@@ -442,7 +442,7 @@ it("「打开文件路径」只在桌面端出现：web 访问会在宿主机上
 
   platform.isWeb = false;
   try {
-    await rightClick(threadRow("定位会话"));
+    await rightClick(threadRow("Locate session"));
     await act(async () => menuItem(openMenu(), "chat.revealSessionFile").click());
     expect(onThreadAction).toHaveBeenCalledWith(codexId, "reveal");
   } finally {
@@ -450,7 +450,7 @@ it("「打开文件路径」只在桌面端出现：web 访问会在宿主机上
   }
 });
 
-it("只有置顶回调时仍可打开工作区右键菜单", async () => {
+it("the workspace context menu still opens when only the pin callback is wired", async () => {
   useChatStore.setState({ workspaces: [{ id: "a", path: "/ws/a", name: "a", lastOpenedAt: null, sortOrder: 0, groupId: null, pinned: false }] });
   const onSetWorkspacePinned = vi.fn();
   await act(async () => root.render(<AiChatSidebar repos={[repo("a")]} onSetWorkspacePinned={onSetWorkspacePinned} />));
@@ -459,11 +459,11 @@ it("只有置顶回调时仍可打开工作区右键菜单", async () => {
   expect(onSetWorkspacePinned).toHaveBeenCalledWith("a", true);
 });
 
-it("分组内置顶与普通工作区分段排序且仅置顶行显示图钉", async () => {
+it("within a group, pinned and regular workspaces sort in separate segments and only pinned rows show the pin", async () => {
   await act(async () => root.render(
     <AiChatSidebar
       repos={[]}
-      sections={[{ id: "g", name: "分组", repos: [
+      sections={[{ id: "g", name: "Group", repos: [
         { ...repo("p1"), pinned: true },
         { ...repo("p2"), pinned: true },
         repo("r1"),
@@ -484,7 +484,7 @@ it("分组内置顶与普通工作区分段排序且仅置顶行显示图钉", a
   expect(rowFor("r1").querySelector(".sr-only")).toBeNull();
 });
 
-it("draft 新对话右键只提供删除,不暴露重命名/复制 ID", async () => {
+it("right-clicking a draft new chat offers only delete, without rename/copy ID", async () => {
   const onThreadAction = vi.fn();
   const onCopyThreadId = vi.fn();
   await act(async () => {
@@ -498,7 +498,7 @@ it("draft 新对话右键只提供删除,不暴露重命名/复制 ID", async ()
             threads: [
               {
                 id: "new:codex:/ws/a",
-                label: "新对话",
+                label: "New chat",
                 time: "",
                 isDraft: true,
               },
@@ -511,9 +511,9 @@ it("draft 新对话右键只提供删除,不暴露重命名/复制 ID", async ()
     );
   });
 
-  await rightClick(threadRow("新对话"));
+  await rightClick(threadRow("New chat"));
   const menu = openMenu();
-  // 草稿只能删除与分屏打开：重命名/复制 ID 都不适用。
+  // A draft can only be deleted or opened in a split: rename/copy ID do not apply.
   expect([...menu.querySelectorAll("[role='menuitem']")].map((el) => el.textContent)).toEqual([
     "chat.splitRight",
     "chat.splitDown",
@@ -526,9 +526,9 @@ it("draft 新对话右键只提供删除,不暴露重命名/复制 ID", async ()
 
 it("keeps right-click inert when no thread handler is wired", async () => {
   await render([
-    { id: "a", label: "a", defaultOpen: true, threads: [{ id: "t1", label: "孤独会话", time: "1分钟" }] },
+    { id: "a", label: "a", defaultOpen: true, threads: [{ id: "t1", label: "Lonely session", time: "1 min" }] },
   ]);
-  await rightClick(threadRow("孤独会话"));
+  await rightClick(threadRow("Lonely session"));
   expect(document.body.querySelector("[role='menu']")).toBeNull();
 });
 
@@ -540,14 +540,14 @@ it("collapsed workspace groups keep their rows mounted for instant re-expand", a
         sections={[
           {
             id: "g1",
-            name: "开源项目",
+            name: "Open source projects",
             repos: [repo("a"), repo("b")],
           },
         ]}
       />,
     );
   });
-  const groupHeader = rowFor("开源项目");
+  const groupHeader = rowFor("Open source projects");
   const repoRow = rowFor("a");
 
   await act(async () => groupHeader.click());
@@ -578,20 +578,20 @@ it("a group collapsed from a previous session mounts its rows on first expand", 
     root.render(
       <AiChatSidebar
         repos={[]}
-        sections={[{ id: "g1", name: "开源项目", repos: [repo("a")] }]}
+        sections={[{ id: "g1", name: "Open source projects", repos: [repo("a")] }]}
       />,
     );
   });
   // keepMounted never force-mounts a group the user has not expanded in this
   // session: a persisted-collapsed group costs no row/avatar work at startup.
-  expect(rowFor("开源项目").getAttribute("aria-expanded")).toBe("false");
+  expect(rowFor("Open source projects").getAttribute("aria-expanded")).toBe("false");
   expect(
     [...node.querySelectorAll<HTMLElement>("button[aria-expanded]")].some((el) =>
       el.textContent?.includes("a"),
     ),
   ).toBe(false);
 
-  await act(async () => rowFor("开源项目").click());
+  await act(async () => rowFor("Open source projects").click());
   expect(rowFor("a")).toBeTruthy();
 });
 
@@ -600,13 +600,13 @@ it("renders empty groups instead of hiding them", async () => {
     root.render(
       <AiChatSidebar
         repos={[]}
-        sections={[{ id: "g1", name: "开源项目", repos: [] }]}
+        sections={[{ id: "g1", name: "Open source projects", repos: [] }]}
       />,
     );
   });
   // A group with no members still renders its collapsible header — the
   // sidebar is where groups are created, so a fresh group must be visible.
-  expect(rowFor("开源项目").getAttribute("aria-expanded")).toBe("true");
+  expect(rowFor("Open source projects").getAttribute("aria-expanded")).toBe("true");
 });
 
 /** The scroll container carries the blank-area context-menu handler. */
@@ -653,11 +653,11 @@ it("creates a group from the blank-area right-click menu", async () => {
   expect(onCreateGroup).toHaveBeenCalledWith("");
   expect(composerInput()).toBeTruthy();
 
-  await typeInto(composerInput(), "中转站项目");
+  await typeInto(composerInput(), "Relay projects");
   await act(async () => {
     composerInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
-  expect(onCreateGroup).toHaveBeenLastCalledWith("中转站项目");
+  expect(onCreateGroup).toHaveBeenLastCalledWith("Relay projects");
   // Accepted (null) → the composer closes.
   expect(node.querySelector("input[placeholder='settings.newGroupPlaceholder']")).toBeNull();
 });
@@ -686,7 +686,7 @@ it("keeps the blank-area menu off rows that own a context menu", async () => {
   ).toBe(false);
 });
 
-it("worktree 子行 hover ＋ 在该 worktree 下新建会话", async () => {
+it("worktree child row hover + creates a session in that worktree", async () => {
   const onNewSessionInWorkspace = vi.fn();
   await act(async () => {
     root.render(
@@ -723,7 +723,7 @@ it("worktree 子行 hover ＋ 在该 worktree 下新建会话", async () => {
   expect(onNewSessionInWorkspace).toHaveBeenCalledWith("a::pr-1865");
 });
 
-it("WORKTREES 分组折叠走高度动画：内容随收起动画卸载后才离开 DOM", async () => {
+it("collapsing the WORKTREES group animates height: content leaves the DOM only after the collapse animation unmounts it", async () => {
   // The bug: the group unmounted its rows the moment the header was clicked,
   // so the list popped away with no height animation.
   await act(async () => {
@@ -739,7 +739,7 @@ it("WORKTREES 分组折叠走高度动画：内容随收起动画卸载后才离
               {
                 id: "a::pr-1865",
                 label: "pr-1865-fix",
-                threads: [{ id: "t-1", label: "线程一", time: "1m" }],
+                threads: [{ id: "t-1", label: "Thread one", time: "1m" }],
                 worktree: { branch: "pr-1865-fix", prNumber: 1865 },
               },
             ],
@@ -777,9 +777,11 @@ it("WORKTREES 分组折叠走高度动画：内容随收起动画卸载后才离
   }
 });
 
-it("收起的 worktree 子行聚合显示运行中状态点，展开后让位给各线程行", async () => {
-  // 子行折叠时看不到线程行自己的呼吸点，不知道里面有没有会话在跑——
-  // 聚合点把这层信息提到子行上；展开后各线程行已有自己的点，聚合点退出。
+it("a collapsed worktree child row shows an aggregate running dot, handing it to the thread rows once expanded", async () => {
+  // While a child row is collapsed its thread rows' pulsing dots are hidden,
+  // so there is no telling whether a session inside is running: the aggregate
+  // dot lifts that up to the child row; once expanded each thread row has its
+  // own dot and the aggregate one steps aside.
   await act(async () => {
     root.render(
       <AiChatSidebar
@@ -794,8 +796,8 @@ it("收起的 worktree 子行聚合显示运行中状态点，展开后让位给
                 id: "a::wt-run",
                 label: "wt-run",
                 threads: [
-                  { id: "t-run", label: "运行中会话", time: "", streaming: true },
-                  { id: "t-done", label: "已完成会话", time: "" },
+                  { id: "t-run", label: "Running session", time: "", streaming: true },
+                  { id: "t-done", label: "Finished session", time: "" },
                 ],
                 worktree: { branch: "wt-run" },
               },
@@ -803,7 +805,7 @@ it("收起的 worktree 子行聚合显示运行中状态点，展开后让位给
                 id: "a::wt-retry",
                 label: "wt-retry",
                 threads: [
-                  { id: "t-retry", label: "退避会话", time: "", streaming: true, retrying: true },
+                  { id: "t-retry", label: "Backing-off session", time: "", streaming: true, retrying: true },
                 ],
                 worktree: { branch: "wt-retry" },
               },
@@ -829,21 +831,22 @@ it("收起的 worktree 子行聚合显示运行中状态点，展开后让位给
   // Expanding hands the indicator back to the thread rows.
   await act(async () => runRow.click());
   expect(runRow.querySelector(".sidebar-thread-status")).toBeNull();
-  const threadDot = threadRow("运行中会话").querySelector(".sidebar-thread-status");
+  const threadDot = threadRow("Running session").querySelector(".sidebar-thread-status");
   expect(threadDot?.classList.contains("sidebar-thread-status-processing")).toBe(true);
 });
 
-it("工作区头行透传名下所有会话的运行状态（worktree 子级也计入）", async () => {
-  // 会话行自己的点只在展开/可见时看得到；工作区行的聚合点让收起与展开
-  // 两种形态都能一眼看出这个项目还有东西在跑。
+it("the workspace header row reflects the running state of all its sessions (worktree children included)", async () => {
+  // A session row's own dot is only visible when expanded/visible; the
+  // workspace row's aggregate dot shows at a glance, collapsed or expanded,
+  // that something in this project is still running.
   await render([
     {
       id: "ws-run",
       label: "ws-run",
       defaultOpen: true,
       threads: [
-        { id: "t-run", label: "运行中会话", time: "", streaming: true },
-        { id: "t-done", label: "已完成会话", time: "" },
+        { id: "t-run", label: "Running session", time: "", streaming: true },
+        { id: "t-done", label: "Finished session", time: "" },
       ],
     },
     {
@@ -855,7 +858,7 @@ it("工作区头行透传名下所有会话的运行状态（worktree 子级也�
           id: "ws-wt::child",
           label: "child",
           threads: [
-            { id: "t-child-retry", label: "退避会话", time: "", streaming: true, retrying: true },
+            { id: "t-child-retry", label: "Backing-off session", time: "", streaming: true, retrying: true },
           ],
           worktree: { branch: "child" },
         },
@@ -864,21 +867,21 @@ it("工作区头行透传名下所有会话的运行状态（worktree 子级也�
     {
       id: "ws-idle",
       label: "ws-idle",
-      threads: [{ id: "t-idle", label: "空闲会话", time: "" }],
+      threads: [{ id: "t-idle", label: "Idle session", time: "" }],
     },
   ]);
 
-  // 展开的工作区照样带聚合点，与会话行自己的点并存。
+  // An expanded workspace still carries the aggregate dot, alongside the session rows' own dots.
   const runDot = rowFor("ws-run").querySelector(".sidebar-thread-status");
   expect(runDot?.classList.contains("sidebar-thread-status-processing")).toBe(true);
   expect(runDot?.classList.contains("sidebar-thread-status-retrying")).toBe(false);
 
-  // worktree 子工作区里的会话也算：全部退避重试时降为静态点。
+  // Sessions in worktree child workspaces count too: when all are backing off and retrying, it degrades to the static dot.
   const wtDot = rowFor("ws-wt").querySelector(".sidebar-thread-status");
   expect(wtDot?.classList.contains("sidebar-thread-status-processing")).toBe(true);
   expect(wtDot?.classList.contains("sidebar-thread-status-retrying")).toBe(true);
 
-  // 名下没有运行中会话的工作区不渲染点。
+  // A workspace with no running sessions renders no dot.
   expect(rowFor("ws-idle").querySelector(".sidebar-thread-status")).toBeNull();
 });
 

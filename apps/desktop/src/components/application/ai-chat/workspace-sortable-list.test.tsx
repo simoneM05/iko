@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceSortableList } from "./workspace-sortable-list";
 
-// 手动推进真实列表的预览与 Motion 延后到达的结束回调。
+// Manually drive the real list's preview and Motion's late-arriving end callbacks.
 const motion = vi.hoisted(() => ({
   reorder: null as null | ((ids: string[]) => void),
   ends: new Map<string, () => void>(),
@@ -41,14 +41,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("移动产生预览后取消，晚到的结束回调不得提交或触发行点击", () => {
+it("cancelling after a move produced a preview: a late end callback must not commit or trigger a row click", () => {
   const commit = vi.fn();
   const open = vi.fn();
   act(() => root.render(
     <WorkspaceSortableList
       items={[{ id: "a" }, { id: "b" }]} onReorder={commit}
       renderItem={(item, drag) => <div>
-        <button data-handle={item.id} {...drag?.dragHandleProps}>拖动</button>
+        <button data-handle={item.id} {...drag?.dragHandleProps}>Drag</button>
         <button data-open={item.id} onClick={open}>{item.id}</button>
       </div>}
     />,
@@ -72,7 +72,7 @@ it("移动产生预览后取消，晚到的结束回调不得提交或触发行�
 });
 
 
-it("拖动预览后列表卸载，旧结束回调不得提交过期顺序", () => {
+it("list unmounted after a drag preview: a stale end callback must not commit an outdated order", () => {
   const commit = vi.fn();
   act(() => root.render(
     <WorkspaceSortableList items={[{ id: "a" }, { id: "b" }]} onReorder={commit}
@@ -86,7 +86,7 @@ it("拖动预览后列表卸载，旧结束回调不得提交过期顺序", () =
   expect(commit).not.toHaveBeenCalled();
 });
 
-it("正常松开并收到结束回调时仅提交一次新顺序", () => {
+it("a normal release followed by the end callback commits the new order exactly once", () => {
   const commit = vi.fn();
   act(() => root.render(
     <WorkspaceSortableList items={[{ id: "a" }, { id: "b" }]} onReorder={commit}
@@ -104,7 +104,7 @@ it("正常松开并收到结束回调时仅提交一次新顺序", () => {
 });
 
 
-it("拖动中的行被移除后释放拖拽态，并采用当前入口集合", () => {
+it("removing the dragged row releases the drag state and adopts the current item set", () => {
   const commit = vi.fn();
   const active = vi.fn();
   const render = (ids: string[]) => act(() => root.render(
@@ -123,7 +123,7 @@ it("拖动中的行被移除后释放拖拽态，并采用当前入口集合", (
 });
 
 
-it("连续两次拖动时，上一次松开的延后检查不得取消新手势", () => {
+it("with two drags in a row, the previous release's deferred check must not cancel the new gesture", () => {
   const commit = vi.fn();
   act(() => root.render(
     <WorkspaceSortableList items={[{ id: "a" }, { id: "b" }]} onReorder={commit}
@@ -146,11 +146,11 @@ it("连续两次拖动时，上一次松开的延后检查不得取消新手势"
 });
 
 
-it.each(["移动到其他分组", "取消跨组移动", "在原分组内排序"])("既有工作区链路：%s", (scenario) => {
+it.each(["move to another section", "cancel a cross-section move", "reorder within the same section"])("existing workspace flow: %s", (scenario) => {
   const commit = vi.fn();
   const move = vi.fn();
   const target = document.createElement("div");
-  target.setAttribute("data-workspace-drop-target", scenario === "在原分组内排序" ? "source" : "target");
+  target.setAttribute("data-workspace-drop-target", scenario === "reorder within the same section" ? "source" : "target");
   document.body.append(target);
   const original = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
   Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => target });
@@ -167,17 +167,17 @@ it.each(["移动到其他分组", "取消跨组移动", "在原分组内排序"]
     act(() => container.querySelector("button")!.dispatchEvent(event("pointerdown")));
     act(() => motion.reorder!(["b", "a"]));
     act(() => window.dispatchEvent(event("pointermove")));
-    if (scenario !== "在原分组内排序") expect(target.getAttribute("data-drop-hover")).toBe("true");
+    if (scenario !== "reorder within the same section") expect(target.getAttribute("data-drop-hover")).toBe("true");
     act(() => {
-      window.dispatchEvent(event(scenario === "取消跨组移动" ? "pointercancel" : "pointerup"));
+      window.dispatchEvent(event(scenario === "cancel a cross-section move" ? "pointercancel" : "pointerup"));
       motion.ends.get("a")!();
       vi.advanceTimersByTime(150);
     });
     expect(target.hasAttribute("data-drop-hover")).toBe(false);
-    if (scenario === "移动到其他分组") {
+    if (scenario === "move to another section") {
       expect(move).toHaveBeenCalledExactlyOnceWith("a", "target");
       expect(commit).not.toHaveBeenCalled();
-    } else if (scenario === "取消跨组移动") {
+    } else if (scenario === "cancel a cross-section move") {
       expect(move).not.toHaveBeenCalled();
       expect(commit).not.toHaveBeenCalled();
     } else {

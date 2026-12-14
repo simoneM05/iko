@@ -1336,11 +1336,11 @@ mod tests {
             "id": "que_1",
             "sessionID": "ses_1",
             "questions": [
-                { "question": "部署到哪?", "header": "目标",
-                  "options": [{ "label": "staging", "description": "预发" }, { "label": "prod" }] },
-                { "question": "附带哪些组件?", "header": "组件", "multiple": true,
+                { "question": "Deploy where?", "header": "Target",
+                  "options": [{ "label": "staging", "description": "Staging" }, { "label": "prod" }] },
+                { "question": "Which components to include?", "header": "Components", "multiple": true,
                   "options": [{ "label": "api" }, { "label": "web" }, { "label": "worker" }] },
-                { "question": "备注?", "header": "自由", "options": [] },
+                { "question": "Notes?", "header": "Free", "options": [] },
             ],
         })
     }
@@ -1349,9 +1349,9 @@ mod tests {
     fn render_questions_maps_multiple_to_multiselect() {
         let rendered = render_questions(&asked());
         assert_eq!(rendered.len(), 3);
-        assert_eq!(rendered[0]["header"], "目标");
+        assert_eq!(rendered[0]["header"], "Target");
         assert_eq!(rendered[0]["multiSelect"], false);
-        assert_eq!(rendered[0]["options"][0]["description"], "预发");
+        assert_eq!(rendered[0]["options"][0]["description"], "Staging");
         assert_eq!(rendered[1]["multiSelect"], true);
         assert_eq!(rendered[2]["options"], json!([]));
         // Fallback when the header is missing.
@@ -1365,9 +1365,9 @@ mod tests {
     #[test]
     fn reply_answers_orders_labels_and_free_text_per_question() {
         let answers = json!({
-            "部署到哪?": "prod",
-            "附带哪些组件?": ["api", "worker"],
-            "备注?": "周三灰度",
+            "Deploy where?": "prod",
+            "Which components to include?": ["api", "worker"],
+            "Notes?": "Wednesday canary",
         });
         let reply = reply_answers(&asked(), &answers).expect("reply");
         assert_eq!(
@@ -1375,7 +1375,7 @@ mod tests {
             vec![
                 vec!["prod".to_string()],
                 vec!["api".to_string(), "worker".to_string()],
-                vec!["周三灰度".to_string()],
+                vec!["Wednesday canary".to_string()],
             ]
         );
         // Unanswered questions get an empty array, positions unchanged.
@@ -1476,8 +1476,8 @@ mod tests {
                     if let Some(sse) = sse_socket.as_mut() {
                         let frames = [
                             json!({"type":"message.part.updated","properties":{"sessionID":"ses_mock1","part":{"id":"p1","messageID":"m1","type":"text"}}}),
-                            json!({"type":"message.part.delta","properties":{"sessionID":"ses_mock1","messageID":"m1","partID":"p1","field":"text","delta":"先问一个问题"}}),
-                            json!({"type":"question.asked","properties":{"id":"que_mock","sessionID":"ses_mock1","questions":[{"question":"部署到哪?","header":"目标","options":[{"label":"staging"},{"label":"prod"}]}]}}),
+                            json!({"type":"message.part.delta","properties":{"sessionID":"ses_mock1","messageID":"m1","partID":"p1","field":"text","delta":"First, a question"}}),
+                            json!({"type":"question.asked","properties":{"id":"que_mock","sessionID":"ses_mock1","questions":[{"question":"Deploy where?","header":"Target","options":[{"label":"staging"},{"label":"prod"}]}]}}),
                         ];
                         for frame in frames {
                             let data = format!("data: {frame}\n\n");
@@ -1492,7 +1492,7 @@ mod tests {
                     respond_json(&mut socket, "true").await;
                     if let Some(sse) = sse_socket.as_mut() {
                         let frames = [
-                            json!({"type":"message.part.delta","properties":{"sessionID":"ses_mock1","messageID":"m1","partID":"p1","field":"text","delta":",已收到 prod"}}),
+                            json!({"type":"message.part.delta","properties":{"sessionID":"ses_mock1","messageID":"m1","partID":"p1","field":"text","delta":", got prod"}}),
                             json!({"type":"session.status","properties":{"sessionID":"ses_mock1","status":{"type":"idle"}}}),
                         ];
                         for frame in frames {
@@ -1534,7 +1534,7 @@ mod tests {
         let req = SendRequest {
             session_id: None,
             workspace: std::path::PathBuf::from("/tmp"),
-            prompt: "测试提问".to_string(),
+            prompt: "Test question".to_string(),
             prompt_contributions: Vec::new(),
             native_compact: false,
             images: Vec::new(),
@@ -1577,7 +1577,7 @@ mod tests {
         let context = parked.get("opencode").cloned().expect("answer context");
         let handle = opencode_server::ServerHandle::from_json(&context).expect("server handle");
         let directory = context["directory"].as_str().unwrap().to_string();
-        let answers = reply_answers(&context["request"], &json!({ "部署到哪?": "prod" }))
+        let answers = reply_answers(&context["request"], &json!({ "Deploy where?": "prod" }))
             .expect("reply answers");
         handle
             .post(
@@ -1617,7 +1617,7 @@ mod tests {
             .filter(|(k, _)| k == "delta")
             .filter_map(|(_, d)| d.as_str())
             .collect();
-        assert_eq!(deltas, "先问一个问题,已收到 prod", "{kinds:?}");
+        assert_eq!(deltas, "First, a question, got prod", "{kinds:?}");
         let question = kinds
             .iter()
             .find(|(k, _)| k == "question")
@@ -1698,18 +1698,18 @@ mod tests {
         json!({
             "id": "frm_1",
             "sessionID": "ses_1",
-            "title": "部署",
+            "title": "Deploy",
             "fields": [
-                { "key": "target", "type": "string", "title": "目标", "options": [
-                    { "value": "staging", "label": "预发" },
-                    { "value": "prod", "label": "生产" },
+                { "key": "target", "type": "string", "title": "Target", "options": [
+                    { "value": "staging", "label": "Staging" },
+                    { "value": "prod", "label": "Production" },
                 ]},
-                { "key": "components", "type": "multiselect", "title": "组件", "options": [
+                { "key": "components", "type": "multiselect", "title": "Components", "options": [
                     { "value": "api", "label": "API" },
                     { "value": "web", "label": "Web" },
                 ]},
-                { "key": "dry", "type": "boolean", "title": "演练" },
-                { "key": "replicas", "type": "integer", "title": "副本数" },
+                { "key": "dry", "type": "boolean", "title": "Dry run" },
+                { "key": "replicas", "type": "integer", "title": "Replicas" },
             ],
         })
     }
@@ -1718,8 +1718,8 @@ mod tests {
     fn renders_v2_form_fields_as_question_card() {
         let questions = form_questions(&v2_form());
         assert_eq!(questions.len(), 4);
-        assert_eq!(questions[0]["question"], "目标");
-        assert_eq!(questions[0]["options"][1]["label"], "生产");
+        assert_eq!(questions[0]["question"], "Target");
+        assert_eq!(questions[0]["options"][1]["label"], "Production");
         assert_eq!(questions[1]["multiSelect"], true);
         assert_eq!(questions[2]["options"][1]["label"], "false");
     }
@@ -1727,7 +1727,7 @@ mod tests {
     #[test]
     fn form_reply_maps_labels_to_values_and_converts_types() {
         let answers = json!({
-            "target": "生产",
+            "target": "Production",
             "components": ["API", "Web"],
             "dry": "false",
             "replicas": "3",
@@ -1764,7 +1764,7 @@ mod tests {
             }}))
         );
         assert!(
-            form_reply_body(&form, &json!({"start":"Paris","end":"London","ok":"是"})).is_none()
+            form_reply_body(&form, &json!({"start":"Paris","end":"London","ok":"Yes"})).is_none()
         );
     }
 

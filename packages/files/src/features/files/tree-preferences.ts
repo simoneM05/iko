@@ -4,7 +4,7 @@ import { ipc } from "@thock/ipc";
 /**
  * File tree display preferences, persisted in AppSettings. A store rather
  * than a one-off settings read: the tree has to re-filter the moment the
- * switch in 设置 → 通用 → 行为 flips.
+ * switch in Settings → General → Behavior flips.
  */
 interface FileTreePreferencesState {
   /** Hide entries Git ignores; false (default) = list them, drawn faded. */

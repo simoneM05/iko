@@ -5,8 +5,8 @@ import i18n from "@/lib/i18n";
 import { SidebarPrimaryNav } from "./sidebar-chrome";
 
 /**
- * M0 入口验收：侧栏「自动化」占位项被原生「任务工作台」取代，
- * 点击打开工作台中心页签。
+ * M0 entry acceptance: the sidebar "Automation" placeholder is replaced by
+ * the native "Task workbench", which opens the workbench center tab on click.
  */
 
 declare global {

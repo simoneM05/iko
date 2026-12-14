@@ -132,7 +132,7 @@ describe("performance diagnostic feedback", () => {
     expect(container.textContent).not.toContain("Copied");
   });
 
-  it("opens the dialog from the standalone 性能诊断 settings section", async () => {
+  it("opens the dialog from the standalone Performance diagnostics settings section", async () => {
     await act(async () => root.render(<PerformanceDiagnosticsSection />));
     const open = [...container.querySelectorAll("button")].find(
       (button) => button.textContent?.includes("View performance diagnostics"),

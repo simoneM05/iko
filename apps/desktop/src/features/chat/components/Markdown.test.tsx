@@ -71,11 +71,11 @@ describe("Markdown visibility and live reveal", () => {
           <Markdown text={text} workspacePath="/ws" streaming={streaming} />
         </TimelineVisibleContext.Provider>,
       ));
-    const tail = "开始 👩‍💻 接收到新内容";
+    const tail = "Start 👩‍💻 receiving new content";
     try {
-      await render(true, false, "开始");
+      await render(true, false, "Start");
       expect(listeners()).toBe(0);
-      await render(true, true, "开始");
+      await render(true, true, "Start");
       // Append after the parse throttle window so the only pending work
       // is the reveal frame and its watchdog.
       await act(async () => vi.advanceTimersByTime(350));
@@ -86,13 +86,13 @@ describe("Markdown visibility and live reveal", () => {
       expect(listeners()).toBe(0);
       expect(vi.getTimerCount()).toBe(0);
       expect(container.textContent).toContain(tail);
-      const restored = tail + " 后台增量";
+      const restored = tail + " background delta";
       await render(true, true, restored);
       expect(listeners()).toBe(1);
       expect(container.textContent).toContain(restored);
       expect(vi.getTimerCount()).toBe(0);
       await act(async () => vi.advanceTimersByTime(350));
-      const next = restored + " 实时增量";
+      const next = restored + " live delta";
       await render(true, true, next);
       expect(container.textContent).toContain(restored);
       expect(container.textContent).not.toContain(next);
@@ -118,25 +118,25 @@ describe("Markdown visibility and live reveal", () => {
     const stream = (text: string) =>
       act(async () => root.render(<Markdown text={text} workspacePath="/ws" streaming />));
     try {
-      await renderStream("初始");
-      await stream("初始 👋");
+      await renderStream("Initial");
+      await stream("Initial 👋");
       act(() => { window.dispatchEvent(new Event("blur")); });
       expect(vi.getTimerCount()).toBe(2);
       hidden = true;
       act(() => { document.dispatchEvent(new Event("visibilitychange")); });
-      expect(container.textContent).toBe("初始 👋");
+      expect(container.textContent).toBe("Initial 👋");
       expect(vi.getTimerCount()).toBe(0);
       await act(async () => vi.advanceTimersByTime(350));
-      await stream("初始 👋 后台");
-      expect(container.textContent).toBe("初始 👋 后台");
+      await stream("Initial 👋 background");
+      expect(container.textContent).toBe("Initial 👋 background");
       expect(vi.getTimerCount()).toBe(0);
       hidden = false;
       act(() => { document.dispatchEvent(new Event("visibilitychange")); });
       await act(async () => vi.advanceTimersByTime(350));
-      await stream("初始 👋 后台 继续");
+      await stream("Initial 👋 background more");
       expect(vi.getTimerCount()).toBe(2);
       await act(async () => vi.advanceTimersByTime(350));
-      expect(container.textContent).toBe("初始 👋 后台 继续");
+      expect(container.textContent).toBe("Initial 👋 background more");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       Reflect.deleteProperty(document, "hidden");
@@ -148,8 +148,8 @@ describe("Markdown visibility and live reveal", () => {
 describe("Markdown live rendering", () => {
   it("reuses completed Markdown without disturbing selection, code copy or the reveal cursor", async () => {
     vi.useFakeTimers();
-    const prefix = "中文 👩‍💻 e\u0301 **粗体** ".repeat(35) + "$a^2$" +
-      "\n\n|表头|值|\n|---|---|\n|示例|一|\n\n" + FENCE;
+    const prefix = "中文 👩‍💻 e\u0301 **bold** ".repeat(35) + "$a^2$" +
+      "\n\n|Header|Value|\n|---|---|\n|Sample|one|\n\n" + FENCE;
     try {
       await renderStream(prefix);
       const paragraph = container.querySelector("p")!;
@@ -159,18 +159,18 @@ describe("Markdown live rendering", () => {
       range.selectNodeContents(table.querySelector("td")!);
       window.getSelection()!.addRange(range);
       vi.mocked(ReactMarkdown).mockClear();
-      const next = prefix + "\n\n尾段 🙂";
+      const next = prefix + "\n\nTail 🙂";
       await renderStream(next);
-      await renderStream(next + " **完成**");
+      await renderStream(next + " **done**");
       const parsed = vi.mocked(ReactMarkdown).mock.calls.map(([options]) => options.children);
       expect(parsed).toHaveLength(2);
-      expect(parsed.every(text => !text?.includes("表头"))).toBe(true);
-      expect(container.querySelector(".prose-chat > p:last-child")?.textContent).toBe("尾段 🙂 完成");
-      await renderStream(next + " **完成**", false);
+      expect(parsed.every(text => !text?.includes("Header"))).toBe(true);
+      expect(container.querySelector(".prose-chat > p:last-child")?.textContent).toBe("Tail 🙂 done");
+      await renderStream(next + " **done**", false);
       expect(container.querySelector("p")).toBe(paragraph);
       expect(container.querySelector("table")).toBe(table);
       expect(container.querySelector("pre")).toBe(code);
-      expect(window.getSelection()!.toString()).toBe("示例");
+      expect(window.getSelection()!.toString()).toBe("Sample");
       await act(async () => container.querySelector<HTMLButtonElement>(".md-codeblock-copy")!.click());
       expect(copyText).toHaveBeenCalledWith("const a = 1;\nconst b = 2;");
     } finally {
@@ -182,15 +182,15 @@ describe("Markdown live rendering", () => {
   it("keeps the tail selected when a TypeScript index signature arrives after plain prose", async () => {
     vi.useFakeTimers();
     try {
-      const first = "正文".repeat(300);
-      const second = first + "\n\n第二段";
+      const first = "text".repeat(150);
+      const second = first + "\n\nSecond part";
       await renderStream(first);
       await renderStream(second);
       const range = document.createRange();
       range.selectNodeContents(container.querySelector("p:last-child")!);
       window.getSelection()!.addRange(range);
       await renderStream(second + "\n\n```ts\ninterface Map { [key: string]: number }");
-      expect(window.getSelection()!.toString()).toBe("第二段");
+      expect(window.getSelection()!.toString()).toBe("Second part");
     } finally {
       window.getSelection()!.removeAllRanges();
       vi.useRealTimers();
@@ -200,22 +200,22 @@ describe("Markdown live rendering", () => {
   it("retains the selection across trailing space and the paragraph across formatting and settlement", async () => {
     vi.useFakeTimers();
     try {
-      await renderStream("你好 world");
+      await renderStream("Hi world");
       const paragraph = container.querySelector("p")!;
       const range = document.createRange();
       const node = paragraph.querySelector("span")!.firstChild!;
       range.setStart(node, 0);
       range.setEnd(node, 2);
       window.getSelection()!.addRange(range);
-      await renderStream("你好 world ");
+      await renderStream("Hi world ");
       expect(container.querySelector("p")).toBe(paragraph);
-      expect(window.getSelection()!.toString()).toBe("你好");
-      await renderStream("你好 world **bold**");
+      expect(window.getSelection()!.toString()).toBe("Hi");
+      await renderStream("Hi world **bold**");
       expect(container.querySelector("p")).toBe(paragraph);
       expect(container.querySelector("strong")?.textContent).toBe("bold");
-      await renderStream("你好 world **bold**", false);
+      await renderStream("Hi world **bold**", false);
       expect(container.querySelector("p")).toBe(paragraph);
-      expect(container.textContent).toBe("你好 world bold");
+      expect(container.textContent).toBe("Hi world bold");
     } finally {
       window.getSelection()!.removeAllRanges();
       vi.useRealTimers();
@@ -225,16 +225,16 @@ describe("Markdown live rendering", () => {
   it("publishes parsed live text and preserves the full body when settling", async () => {
     vi.useFakeTimers();
     try {
-      const text = "稳定文字 🙂 **bold** 与 `code`";
+      const text = "Stable text 🙂 **bold** and `code`";
       await act(async () => root.render(<Markdown text={text} workspacePath="/ws" streaming />));
       await act(async () => vi.advanceTimersByTime(300));
-      expect(container.textContent).toBe("稳定文字 🙂 bold 与 code");
-      await act(async () => root.render(<Markdown text={`${text} 下一批 🙂`} workspacePath="/ws" streaming />));
-      expect(container.textContent).toContain("稳定文字 🙂 bold 与 code");
+      expect(container.textContent).toBe("Stable text 🙂 bold and code");
+      await act(async () => root.render(<Markdown text={`${text} next batch 🙂`} workspacePath="/ws" streaming />));
+      expect(container.textContent).toContain("Stable text 🙂 bold and code");
       await act(async () => vi.advanceTimersByTime(300));
-      expect(container.textContent).toBe("稳定文字 🙂 bold 与 code 下一批 🙂");
+      expect(container.textContent).toBe("Stable text 🙂 bold and code next batch 🙂");
       await act(async () => root.render(<Markdown text={`${text} finished`} workspacePath="/ws" />));
-      expect(container.textContent).toBe("稳定文字 🙂 bold 与 code finished");
+      expect(container.textContent).toBe("Stable text 🙂 bold and code finished");
     } finally {
       vi.useRealTimers();
     }
@@ -260,7 +260,7 @@ describe("large document rendering", () => {
 
   it("pauses fence highlights and releases pending selection listeners while hidden", async () => {
     vi.useFakeTimers();
-    const body = "const value = '原文';\n".repeat(1600);
+    const body = "const value = 'ok';\n".repeat(1600);
     const source = "```ts\n" + body + "```";
     try {
       await renderOnTimeline(source, true, true);
@@ -304,23 +304,23 @@ describe("large document rendering", () => {
 
   it("skips full parses while a standalone long fence grows and rechecks a tentative closing line", async () => {
     vi.useFakeTimers();
-    const prefix = "```ts\nconst name = '👩‍💻';\n// " + "长".repeat(18_000);
+    const prefix = "```ts\nconst name = '👩‍💻';\n// " + "x".repeat(18_000);
     try {
       await renderStream(prefix);
       vi.mocked(ReactMarkdown).mockClear();
       const code = container.querySelector("pre code")!;
-      await renderStream(prefix + "补全\n");
+      await renderStream(prefix + "more\n");
       expect(container.querySelector("pre code")).toBe(code);
-      expect(code.textContent).toBe(prefix.slice(6) + "补全\n");
-      const marker = prefix + "补全\n```";
+      expect(code.textContent).toBe(prefix.slice(6) + "more\n");
+      const marker = prefix + "more\n```";
       await renderStream(marker);
       expect(code.querySelector(".hljs-keyword")?.textContent).toBe("const");
       await renderStream(marker + "x");
       expect(code.textContent).toBe(marker.slice(6) + "x\n");
       expect(code.querySelector(".hljs-keyword")).toBeNull();
       expect(vi.mocked(ReactMarkdown)).not.toHaveBeenCalled();
-      await renderStream(marker + "x\n```\n**后文**", false);
-      expect(container.querySelector("strong")?.textContent).toBe("后文");
+      await renderStream(marker + "x\n```\n**after**", false);
+      expect(container.querySelector("strong")?.textContent).toBe("after");
       expect(container.querySelector("pre code")?.textContent).toBe(marker.slice(6) + "x\n");
     } finally {
       vi.useRealTimers();
@@ -330,7 +330,7 @@ describe("large document rendering", () => {
   it("keeps all code available while applying multiline highlights and cancels replaced work", async () => {
     vi.useFakeTimers();
     const body = Array.from({ length: 1600 }, (_, i) =>
-      i === 85 ? "/* 多行\n\n注释 */" : `const value${i} = "原文👩‍💻";`).join("\n");
+      i === 85 ? "/* multi\n\nline */" : `const value${i} = "text👩‍💻";`).join("\n");
     const source = "```ts\n" + body + "\n```";
     try {
       await act(async () => root.render(<Markdown text={source} workspacePath="/ws" streaming />));
@@ -355,8 +355,8 @@ describe("large document rendering", () => {
       expect(code.querySelectorAll(".hljs-keyword").length).toBeGreaterThan(before);
       await act(async () => container.querySelector<HTMLButtonElement>(".md-codeblock-copy")!.click());
       expect(copyText).toHaveBeenCalledWith(body);
-      await renderStream("替换", false);
-      expect(container.textContent).toBe("替换");
+      await renderStream("replaced", false);
+      expect(container.textContent).toBe("replaced");
       await act(async () => root.render(<Markdown text={source} workspacePath="/ws" streaming />));
       for (let frame = 0; frame < 20 && container.querySelector('[aria-busy="true"]'); frame++) {
         await act(async () => vi.advanceTimersByTime(20));
@@ -364,9 +364,9 @@ describe("large document rendering", () => {
       }
       expect(container.querySelector('[aria-busy="true"]')).toBeNull();
       expect(container.querySelectorAll(".hljs-keyword")).toHaveLength(1599);
-      expect(container.querySelector(".hljs-comment")?.textContent).toBe("/* 多行\n\n注释 */");
+      expect(container.querySelector(".hljs-comment")?.textContent).toBe("/* multi\n\nline */");
       const token = container.querySelector(".hljs-string");
-      await renderStream(source + "\n\n收尾", false);
+      await renderStream(source + "\n\nend", false);
       expect(container.querySelector(".hljs-string")).toBe(token);
     } finally {
       window.getSelection()!.removeAllRanges();
@@ -377,7 +377,7 @@ describe("large document rendering", () => {
   it("preserves a large fence's tokens, escaped text, selection and copy value across appends", async () => {
     vi.useFakeTimers();
     const value = 'const label = "</code><img src=x>中文 👩‍💻 e\u0301";\n' +
-      "// " + "大".repeat(18_000) + "\nconsole.log(label);";
+      "// " + "x".repeat(18_000) + "\nconsole.log(label);";
     const source = "```ts\n" + value + "\n```";
     try {
       await renderStream(source);
@@ -389,13 +389,13 @@ describe("large document rendering", () => {
       const selection = document.createRange();
       selection.selectNodeContents(token);
       window.getSelection()!.addRange(selection);
-      await renderStream(source + "\n**后文**");
-      expect(container.querySelector("strong")?.textContent).toBe("后文");
+      await renderStream(source + "\n**after**");
+      expect(container.querySelector("strong")?.textContent).toBe("after");
       expect(container.querySelector(".md-codeblock")?.nextSibling?.textContent).toBe("\n");
       expect(container.querySelector(".hljs-string")).toBe(token);
       expect(window.getSelection()!.toString()).toBe(token.textContent);
-      await renderStream(source + "\n\n后文");
-      await renderStream(source + "\n\n后文完成", false);
+      await renderStream(source + "\n\nafter");
+      await renderStream(source + "\n\nafter done", false);
       expect(container.querySelector(".hljs-string")).toBe(token);
       expect(window.getSelection()!.toString()).toBe(token.textContent);
       expect(container.querySelectorAll(".md-codeblock-copy")).toHaveLength(1);
@@ -410,7 +410,7 @@ describe("large document rendering", () => {
 
   it.each(["", "unknown-thock"])("keeps the selected plain code node on cache hits for '%s'", async language => {
     vi.useFakeTimers();
-    const source = "```" + language + "\n原文\n" + "字".repeat(18_000) + "\n```";
+    const source = "```" + language + "\nab\n" + "x".repeat(18_000) + "\n```";
     try {
       await renderStream(source);
       const text = container.querySelector("pre code")!.firstChild!;
@@ -418,9 +418,9 @@ describe("large document rendering", () => {
       range.setStart(text, 0);
       range.setEnd(text, 2);
       window.getSelection()!.addRange(range);
-      await renderStream(source + "\n\n后文");
+      await renderStream(source + "\n\nafter");
       expect(container.querySelector("pre code")!.firstChild).toBe(text);
-      expect(window.getSelection()!.toString()).toBe("原文");
+      expect(window.getSelection()!.toString()).toBe("ab");
     } finally {
       window.getSelection()!.removeAllRanges();
       vi.useRealTimers();
@@ -429,16 +429,16 @@ describe("large document rendering", () => {
 
   it.each([true, false])("keeps growing code plain until closure or settlement (closed=%s)", async close => {
     vi.useFakeTimers();
-    const code = "const name = 1;\n// " + "长".repeat(18_000);
+    const code = "const name = 1;\n// " + "x".repeat(18_000);
     const open = "```ts\n" + code;
     try {
       await renderStream(open);
-      await renderStream(open + "新🙂");
-      expect(container.querySelector("pre code")?.textContent).toBe(code + "新🙂\n");
+      await renderStream(open + "new🙂");
+      expect(container.querySelector("pre code")?.textContent).toBe(code + "new🙂\n");
       expect(container.querySelector(".hljs-keyword")).toBeNull();
-      await renderStream(open + "新🙂" + (close ? "\n```" : ""), close);
+      await renderStream(open + "new🙂" + (close ? "\n```" : ""), close);
       expect(container.querySelector(".hljs-keyword")?.textContent).toBe("const");
-      expect(container.querySelector("pre code")?.textContent).toBe(code + "新🙂\n");
+      expect(container.querySelector("pre code")?.textContent).toBe(code + "new🙂\n");
     } finally {
       vi.useRealTimers();
     }
@@ -446,7 +446,7 @@ describe("large document rendering", () => {
 
   const largeText = Array.from(
     { length: 320 },
-    (_, i) => `## 段${i}\n\n内容 ${"字".repeat(40)} **粗体${i}**`,
+    (_, i) => `## S${i}\n\nBody ${"x".repeat(40)} **bold${i}**`,
   ).join("\n\n");
 
   it("pauses historical parsing before and between batches and retains completed chunks", async () => {
@@ -473,7 +473,7 @@ describe("large document rendering", () => {
       await renderOnTimeline(largeText, true);
       for (let i = 0; i < 4; i++) await act(async () => vi.advanceTimersByTime(32));
       const last = container.querySelectorAll("strong")[319];
-      expect(last.textContent).toBe("粗体319");
+      expect(last.textContent).toBe("bold319");
       vi.mocked(ReactMarkdown).mockClear();
       await renderOnTimeline(largeText, false);
       await renderOnTimeline(largeText, true);
@@ -508,8 +508,8 @@ describe("large document rendering", () => {
     await settleLargeRender();
     expect(container.querySelectorAll(".md-chunk").length).toBeGreaterThan(1);
     expect(container.querySelectorAll("strong").length).toBe(320);
-    expect(container.textContent).toContain("粗体319");
-    expect(container.textContent).not.toContain("**粗体319**");
+    expect(container.textContent).toContain("bold319");
+    expect(container.textContent).not.toContain("**bold319**");
   });
 
   it("keeps a large live reply formatted as memoized Markdown chunks during streaming and on settle", async () => {
@@ -518,8 +518,8 @@ describe("large document rendering", () => {
     });
     expect(container.querySelectorAll(".md-chunk").length).toBeGreaterThan(1);
     expect(container.querySelectorAll("strong").length).toBe(320);
-    expect(container.textContent).toContain("粗体319");
-    expect(container.textContent).not.toContain("**粗体319**");
+    expect(container.textContent).toContain("bold319");
+    expect(container.textContent).not.toContain("**bold319**");
 
     // Settling a live stream must keep all formatted chunks mounted immediately
     // without flashing back to plain text on the settle commit.
@@ -528,20 +528,20 @@ describe("large document rendering", () => {
     });
     expect(container.querySelectorAll(".md-chunk").length).toBeGreaterThan(1);
     expect(container.querySelectorAll("strong").length).toBe(320);
-    expect(container.textContent).not.toContain("**粗体319**");
+    expect(container.textContent).not.toContain("**bold319**");
   });
 });
 
 describe("math rendering", () => {
   it("typesets inline math instead of leaving the source literal", async () => {
-    await renderMarkdown("能量守恒 $E = mc^2$ 收尾");
+    await renderMarkdown("Energy conservation $E = mc^2$ the end");
     expect(container.querySelector(".katex")).not.toBeNull();
     // The raw TeX must not survive as visible text next to the typeset math.
     expect(container.textContent).not.toContain("$E = mc^2$");
   });
 
   it("typesets display math as a centered block", async () => {
-    await renderMarkdown("推导：\n\n$$\n\\int_0^1 x^2 \\, dx = \\frac{1}{3}\n$$\n\n结束");
+    await renderMarkdown("Derivation:\n\n$$\n\\int_0^1 x^2 \\, dx = \\frac{1}{3}\n$$\n\nDone");
     expect(container.querySelector(".katex-display")).not.toBeNull();
     // The raw markup is gone: what remains is typeset, not source. (KaTeX
     // keeps the TeX inside its MathML annotation for assistive tech, which
@@ -552,7 +552,7 @@ describe("math rendering", () => {
   it("promotes a formula that owns its line to a display block", async () => {
     // Models write this single-line form constantly; the parser alone would
     // render it inline and wedge the formula into the paragraph flow.
-    await renderMarkdown("推导：\n\n$$\\int_0^1 x^2 \\, dx = \\frac{1}{3}$$\n\n结束");
+    await renderMarkdown("Derivation:\n\n$$\\int_0^1 x^2 \\, dx = \\frac{1}{3}$$\n\nDone");
     expect(container.querySelector(".katex-display")).not.toBeNull();
   });
 
@@ -560,7 +560,7 @@ describe("math rendering", () => {
     // gpt/codex write display math with LaTeX delimiters; remark-math does
     // not know them, so before the fix the whole formula leaked as raw TeX.
     await renderMarkdown(
-      "这个公式表示总的瞬时波动率：\n\n\\[\n\\sigma_{\\mathrm{总}}(t,S_t,X_t)\n\\]\n\n其中每一项……",
+      "This formula is the total instantaneous volatility:\n\n\\[\n\\sigma_{\\mathrm{tot}}(t,S_t,X_t)\n\\]\n\nwhere each term…",
     );
     expect(container.querySelector(".katex-display")).not.toBeNull();
     expect(container.textContent).not.toContain("\\[");
@@ -568,20 +568,20 @@ describe("math rendering", () => {
   });
 
   it("typesets LaTeX `\\( ... \\)` inline math", async () => {
-    await renderMarkdown("当 \\(x > 0\\) 时收敛");
+    await renderMarkdown("Converges when \\(x > 0\\) holds");
     expect(container.querySelector(".katex")).not.toBeNull();
     expect(container.textContent).not.toContain("\\(");
   });
 
   it("keeps math inline when it sits inside a sentence", async () => {
-    await renderMarkdown("由 $a^2 + b^2 = c^2$ 可得结论");
+    await renderMarkdown("From $a^2 + b^2 = c^2$ we conclude");
     expect(container.querySelector(".katex")).not.toBeNull();
     expect(container.querySelector(".katex-display")).toBeNull();
   });
 
   it("renders a box command with nested math-mode dollars as one formula", async () => {
     await renderMarkdown(
-      "颜色测试：$\\nabla_\\theta \\mathcal{L} 与 \\colorbox{yellow}{$\\displaystyle \\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$}$",
+      "Color test: $\\nabla_\\theta \\mathcal{L} and \\colorbox{yellow}{$\\displaystyle \\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$}$",
     );
     // One formula — the inner `$...$` must not split it into an error span
     // plus a raw-TeX text leak.
@@ -614,7 +614,7 @@ describe("math rendering", () => {
     // (`style="top:-3.06em"`, strut heights). The host span override once
     // dropped every prop except className, collapsing the whole formula
     // onto the baseline with overlapping glyphs.
-    await renderMarkdown("平方 $a^2 + \\frac{1}{\\ln x}$ 完");
+    await renderMarkdown("Square $a^2 + \\frac{1}{\\ln x}$ done");
     const styled = container.querySelectorAll<HTMLElement>(".katex span[style]");
     expect(styled.length).toBeGreaterThan(0);
     const tops = [...styled].map((el) => el.style.top).filter(Boolean);
@@ -625,7 +625,7 @@ describe("math rendering", () => {
     // Reveal spans render text as a moving prefix; a formula must never be
     // truncated by that (the reveal-plan unit test guards the mechanism).
     await act(async () => {
-      root.render(<Markdown text={"$a+b$ 以及 $c$"} workspacePath="/ws" streaming />);
+      root.render(<Markdown text={"$a+b$ and also $c$"} workspacePath="/ws" streaming />);
     });
     const katex = container.querySelector(".katex");
     expect(katex).not.toBeNull();
@@ -636,7 +636,7 @@ describe("math rendering", () => {
 
 describe("GFM email autolinks (WKWebView lookbehind compatibility)", () => {
   it("autolinks an email at a word boundary", async () => {
-    await renderMarkdown("联系 a@b.co 谢谢");
+    await renderMarkdown("Contact a@b.co thanks");
     const link = container.querySelector("a[href='mailto:a@b.co']");
     expect(link?.textContent).toBe("a@b.co");
   });
@@ -646,7 +646,7 @@ describe("GFM email autolinks (WKWebView lookbehind compatibility)", () => {
     // preceding "/" must not become a link. The tokenizer rejects it first
     // here, and `findEmail`'s own `previous(match, true)` check keeps rejecting
     // it on any transform-only path.
-    await renderMarkdown("请发/a@b.co");
+    await renderMarkdown("Send to/a@b.co");
     expect(container.querySelector("a[href^='mailto:']")).toBeNull();
   });
 
@@ -708,7 +708,7 @@ describe("Markdown images", () => {
     imageIpc.listDir.mockResolvedValue([dirEntry("claude-candidates.jpg")]);
     imageIpc.readFile.mockResolvedValueOnce(imageFile(candidateUrl));
 
-    await renderMarkdown(`![Claude 候选](${imagePath})`);
+    await renderMarkdown(`![Claude candidate](${imagePath})`);
 
     await act(async () => {
       await vi.waitFor(() =>
@@ -718,7 +718,7 @@ describe("Markdown images", () => {
 
     const image = container.querySelector<HTMLImageElement>("img");
     expect(image?.getAttribute("src")).toBe(candidateUrl);
-    expect(image?.alt).toBe("Claude 候选");
+    expect(image?.alt).toBe("Claude candidate");
     expect(imageIpc.readFile).toHaveBeenCalledWith(`/ws/${imagePath}`);
   });
 
@@ -829,7 +829,7 @@ describe("Markdown images", () => {
   it("paints the cached image on remount and skips the read while the file is unchanged", async () => {
     imageIpc.listDir.mockResolvedValue([dirEntry("claude-candidates.jpg")]);
     imageIpc.readFile.mockResolvedValue(imageFile(candidateUrl));
-    await renderMarkdown(`![Claude 候选](${imagePath})`);
+    await renderMarkdown(`![Claude candidate](${imagePath})`);
     await act(async () => {});
     expect(imageIpc.readFile).toHaveBeenCalledTimes(1);
 
@@ -838,7 +838,7 @@ describe("Markdown images", () => {
     imageIpc.listDir.mockImplementation(
       () => new Promise((resolve) => { releaseListing = resolve; }),
     );
-    await remount(`![Claude 候选](${imagePath})`);
+    await remount(`![Claude candidate](${imagePath})`);
     expect(container.querySelector("img")?.getAttribute("src")).toBe(candidateUrl);
 
     await act(async () => {
@@ -855,12 +855,12 @@ describe("Markdown images", () => {
     imageIpc.readFile.mockImplementationOnce(
       () => new Promise((resolve) => { releaseRead = resolve; }),
     );
-    await renderMarkdown(`![Claude 候选](${imagePath})`);
+    await renderMarkdown(`![Claude candidate](${imagePath})`);
     await act(async () => root.unmount());
     await act(async () => releaseRead(imageFile(candidateUrl)));
 
     root = createRoot(container);
-    await renderMarkdown(`![Claude 候选](${imagePath})`);
+    await renderMarkdown(`![Claude candidate](${imagePath})`);
     expect(container.querySelector("img")?.getAttribute("src")).toBe(candidateUrl);
     await act(async () => {});
     expect(imageIpc.readFile).toHaveBeenCalledTimes(1);
@@ -882,9 +882,9 @@ describe("Markdown images", () => {
     imageIpc.listDir.mockRejectedValue("cannot list");
     imageIpc.listFileIndex.mockResolvedValue([]);
     imageIpc.readFile.mockResolvedValue(imageFile(candidateUrl));
-    await renderMarkdown(`![Claude 候选](${imagePath})`);
+    await renderMarkdown(`![Claude candidate](${imagePath})`);
     await act(async () => {});
-    await remount(`![Claude 候选](${imagePath})`);
+    await remount(`![Claude candidate](${imagePath})`);
     await act(async () => {});
 
     expect(imageIpc.readFile).toHaveBeenCalledTimes(2);
@@ -897,23 +897,23 @@ describe("Markdown images", () => {
       imageIpc.listDir.mockResolvedValue([]);
       imageIpc.listFileIndex.mockResolvedValue([]);
       imageIpc.readFile.mockRejectedValue("not found");
-      await renderMarkdown(`![Claude 候选](${imagePath})`);
+      await renderMarkdown(`![Claude candidate](${imagePath})`);
       await act(async () => {});
       expect(imageIpc.listFileIndex).toHaveBeenCalledTimes(1);
 
-      await remount(`![Claude 候选](${imagePath})`);
+      await remount(`![Claude candidate](${imagePath})`);
       await act(async () => {});
       expect(imageIpc.listFileIndex).toHaveBeenCalledTimes(1);
-      expect(container.textContent).toBe("Claude 候选");
+      expect(container.textContent).toBe("Claude candidate");
 
       now.mockReturnValue(1_000_000 + 16_000);
-      await remount(`![Claude 候选](${imagePath})`);
+      await remount(`![Claude candidate](${imagePath})`);
       await act(async () => {});
       expect(imageIpc.listFileIndex).toHaveBeenCalledTimes(2);
 
       imageIpc.listDir.mockResolvedValue([dirEntry("claude-candidates.jpg")]);
       imageIpc.readFile.mockResolvedValue(imageFile(candidateUrl));
-      await remount(`![Claude 候选](${imagePath})`);
+      await remount(`![Claude candidate](${imagePath})`);
       await act(async () => {});
       expect(container.querySelector("img")?.getAttribute("src")).toBe(candidateUrl);
     } finally {
@@ -924,13 +924,13 @@ describe("Markdown images", () => {
   it("reads again when the agent regenerated the image under the same name", async () => {
     imageIpc.listDir.mockResolvedValue([dirEntry("claude-candidates.jpg", 1)]);
     imageIpc.readFile.mockResolvedValueOnce(imageFile(candidateUrl));
-    await renderMarkdown(`![Claude 候选](${imagePath})`);
+    await renderMarkdown(`![Claude candidate](${imagePath})`);
     await act(async () => {});
 
     const regenerated = "data:image/jpeg;base64,bmV3";
     imageIpc.listDir.mockResolvedValue([dirEntry("claude-candidates.jpg", 2)]);
     imageIpc.readFile.mockResolvedValueOnce(imageFile(regenerated));
-    await remount(`![Claude 候选](${imagePath})`);
+    await remount(`![Claude candidate](${imagePath})`);
     await act(async () => {});
 
     expect(imageIpc.readFile).toHaveBeenCalledTimes(2);

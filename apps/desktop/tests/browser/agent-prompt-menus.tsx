@@ -1,5 +1,5 @@
 // Open /tests/browser/agent-prompt-menus.html with the Vite dev server
-// running. Renders the real `#` bot menu (grouped: 置顶 / 我的智能体 /
+// running. Renders the real `#` bot menu (grouped: Pinned / My Agents /
 // division sections, each row carrying its avatar and runtime badge) and the
 // real `!` prompt menu against seeded stores — no backend, no session. Also
 // renders a filtered `#` query to check flat mode.
@@ -46,29 +46,29 @@ useBotStore.setState({
   bots: [
     makeBot({
       id: "a1",
-      name: "太奶",
-      title: "耐心的讲解员",
-      description: "先给结论再讲道理。",
+      name: "Granny",
+      title: "Patient explainer",
+      description: "Conclusion first, then the reasoning.",
       pinned: true,
       capabilities: { skills: ["pdf-translate", "sql-explain"], tools: [], mcpServers: [] },
     }),
     makeBot({
       id: "a2",
-      name: "代码审查员",
-      title: "严格的守门员",
+      name: "Code reviewer",
+      title: "Strict gatekeeper",
       avatar: { type: "generated", foldShape: "shield", hue: 321, saturation: 74, eyes: "focused" },
       runtime: { kind: "claude-code", model: null, cwd: "/ws", extraArgs: [], permissionMode: "ask" },
       capabilities: { skills: ["*"], tools: [], mcpServers: [] },
     }),
-    makeBot({ id: "a3", name: "隐藏的写手", hidden: true }),
+    makeBot({ id: "a3", name: "Hidden writer", hidden: true }),
   ],
   builtInAgents: [
     { id: "agency-agents:eng-1", divisionId: "engineering", name: "Backend Architect", description: "Designs reliable backend systems.", icon: "🏗️", enabled: true },
     { id: "agency-agents:test-1", divisionId: "testing", name: "Test Engineer", description: "Writes exhaustive test plans.", icon: "🧪", enabled: true },
   ],
   builtInDivisions: [
-    { id: "engineering", order: 0, icon: "Code", color: "#3B82F6", label: "工程研发", count: 54, enabledCount: 1 },
-    { id: "testing", order: 1, icon: "FlaskConical", color: "#F59E0B", label: "测试与质量", count: 9, enabledCount: 1 },
+    { id: "engineering", order: 0, icon: "Code", color: "#3B82F6", label: "Engineering", count: 54, enabledCount: 1 },
+    { id: "testing", order: 1, icon: "FlaskConical", color: "#F59E0B", label: "Testing & QA", count: 9, enabledCount: 1 },
   ],
   loaded: true,
   // Keep the seeded catalog: the real refresh talks IPC, absent here.
@@ -79,8 +79,8 @@ usePromptStore.setState({
   byRoot: {
     [ROOT]: {
       entries: [
-        { name: "review", path: "/ws/.thock/prompts/review.md", description: "逐行审查当前改动", argumentHint: "<文件路径>", content: "请审查 $ARGUMENTS …", scope: "workspace" },
-        { name: "standup", path: "/home/.thock/prompts/standup.md", description: "生成站会日报", content: "总结今天的进展…", scope: "global" },
+        { name: "review", path: "/ws/.thock/prompts/review.md", description: "Review the current changes line by line", argumentHint: "<file path>", content: "Please review $ARGUMENTS …", scope: "workspace" },
+        { name: "standup", path: "/home/.thock/prompts/standup.md", description: "Write the daily standup report", content: "Summarize today's progress…", scope: "global" },
       ],
       status: "ready",
       fetchedAt: Date.now(),
@@ -95,19 +95,19 @@ function Fixture() {
     <div className="min-h-dvh bg-background-primary-default px-4 py-8">
       <div className="mx-auto flex max-w-[750px] flex-col gap-6">
         <section>
-          <p className="mb-2 text-caption-1-medium text-text-tertiary"># 菜单（空查询：置顶 / 我的智能体 / 内置分组）</p>
+          <p className="mb-2 text-caption-1-medium text-text-tertiary"># menu (empty query: Pinned / My Agents / built-in groups)</p>
           <div className="relative h-[480px] rounded-xl border border-separator-border bg-background-secondary-default p-2">
             <BotMenu query="" left={8} onSelect={() => {}} onClose={() => {}} />
           </div>
         </section>
         <section>
-          <p className="mb-2 text-caption-1-medium text-text-tertiary"># 菜单（查询 “test”，平铺过滤）</p>
+          <p className="mb-2 text-caption-1-medium text-text-tertiary"># menu (query "test", flat filtering)</p>
           <div className="relative h-[280px] rounded-xl border border-separator-border bg-background-secondary-default p-2">
             <BotMenu query="test" left={8} onSelect={() => {}} onClose={() => {}} />
           </div>
         </section>
         <section>
-          <p className="mb-2 text-caption-1-medium text-text-tertiary">! 菜单</p>
+          <p className="mb-2 text-caption-1-medium text-text-tertiary">! menu</p>
           <div className="relative h-[200px] rounded-xl border border-separator-border bg-background-secondary-default p-2">
             <PromptMenu root={ROOT} query="" left={8} onSelect={() => {}} onClose={() => {}} />
           </div>

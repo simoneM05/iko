@@ -76,8 +76,8 @@ function recordOf(over: Partial<PlanReview> = {}): PlanReview {
     workspacePath: "/tmp/ws",
     runId: "run-1",
     revision: 1,
-    title: "重构方案",
-    content: "# 计划\n\n第一步做 A，第二步做 B。",
+    title: "Refactor plan",
+    content: "# Plan\n\nStep one does A, step two does B.",
     contentHash: "hash-1",
     complete: true,
     reviewKind: "native_request",
@@ -181,7 +181,7 @@ describe("plan review events → store", () => {
       bySession: {
         [KEY]: {
           ...EMPTY_SESSION,
-          messages: [{ seq: 1, role: "user", text: "帮我做", ts: null }],
+          messages: [{ seq: 1, role: "user", text: "do it for me", ts: null }],
         },
       },
       streamingByKey: {},
@@ -189,21 +189,21 @@ describe("plan review events → store", () => {
   });
 
   it("a draft event creates a preview card; increments append, replace swaps", () => {
-    handleEngineEvents([draftEvent("# 第一段")], deps());
+    handleEngineEvents([draftEvent("# Part one")], deps());
     let rows = planRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].planReview?.status).toBe("draft");
     expect(rows[0].planReview?.complete).toBe(false);
 
-    handleEngineEvents([draftEvent("，第二段")], deps());
+    handleEngineEvents([draftEvent(", part two")], deps());
     rows = planRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0].planReview?.content).toBe("# 第一段，第二段");
+    expect(rows[0].planReview?.content).toBe("# Part one, part two");
 
-    handleEngineEvents([draftEvent("# 全新", true)], deps());
+    handleEngineEvents([draftEvent("# Brand new", true)], deps());
     rows = planRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0].planReview?.content).toBe("# 全新");
+    expect(rows[0].planReview?.content).toBe("# Brand new");
   });
 
   it("a plan_review upgrades the draft row in place into an actionable card", () => {
@@ -295,7 +295,7 @@ describe("PlanReviewDock actions", () => {
           ...EMPTY_SESSION,
           streaming,
           messages: [
-            { seq: 1, role: "user", text: "帮我做", ts: null },
+            { seq: 1, role: "user", text: "do it for me", ts: null },
             planMessage(record),
           ],
         },
@@ -382,7 +382,7 @@ describe("PlanReviewDock actions", () => {
     expect(buttonByText("Not now")).toBeFalsy();
   });
 
-  it("a deferred card's 继续审批 reopens the dock; a landed decision closes it", async () => {
+  it("a deferred card's Resume review reopens the dock; a landed decision closes it", async () => {
     const deferred = recordOf({ status: "deferred" });
     seed(deferred);
     act(() =>
@@ -435,7 +435,7 @@ describe("PlanReviewDock actions", () => {
       "value",
     )!.set!;
     await act(async () => {
-      setter.call(textarea, "第二步改成先做 C");
+      setter.call(textarea, "Change step two to do C first");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(submit.disabled).toBe(false);
@@ -450,7 +450,7 @@ describe("PlanReviewDock actions", () => {
       "p-1",
       1,
       "request_changes",
-      "第二步改成先做 C",
+      "Change step two to do C first",
     );
     expect(planRows()[0].planReview?.status).toBe("changes_requested");
   });
@@ -472,7 +472,7 @@ describe("PlanReviewDock actions", () => {
   });
 
   it("an IPC error keeps the revision open and never fakes approval", async () => {
-    vi.mocked(ipc.respondPlanReview).mockRejectedValue(new Error("管道已断开"));
+    vi.mocked(ipc.respondPlanReview).mockRejectedValue(new Error("pipe disconnected"));
     act(() => root.render(<PlanReviewDock />));
     await act(async () => {
       buttonByText("Approve & execute")!.click();
@@ -544,7 +544,7 @@ describe("PlanReviewCard timeline card & preview", () => {
     for (const [status, text] of cases) {
       act(() => root.render(<PlanReviewCard message={planMessage(recordOf({ status }))} />));
       expect(container.textContent).toContain(text);
-      expect(container.textContent).toContain("重构方案");
+      expect(container.textContent).toContain("Refactor plan");
       expect(container.textContent).toContain("claude");
       expect(container.textContent).toContain("Revision 1");
     }
@@ -579,7 +579,7 @@ describe("PlanReviewCard timeline card & preview", () => {
     // by element because jsdom does not map the implicit ARIA role.
     const dialog = document.querySelector("dialog");
     expect(dialog).toBeTruthy();
-    expect(dialog!.textContent).toContain("第一步做 A");
+    expect(dialog!.textContent).toContain("Step one does A");
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
@@ -618,14 +618,14 @@ describe("plan review history restore (first-page load)", () => {
     const event = { engine: "claude", sessionId: "s-1", runId: "markdown-run" };
     vi.mocked(ipc.listPlanReviews).mockResolvedValueOnce([recordOf({ status: "approved" })]);
     const loading = useChatStore.getState().selectSession("claude", "s-1", "/tmp/ws");
-    handleEngineEvents([{ ...event, seq: 1, kind: "delta", data: "**前" }], deps());
+    handleEngineEvents([{ ...event, seq: 1, kind: "delta", data: "**be" }], deps());
     await loading;
     handleEngineEvents([
-      { ...event, seq: 2, kind: "delta", data: "后**" },
+      { ...event, seq: 2, kind: "delta", data: "fore**" },
       { ...event, seq: 3, kind: "done", data: { usage: null } },
     ], deps());
     const rows = useChatStore.getState().bySession[KEY].messages;
-    expect(rows.map(m => m.text)).toEqual(["重构方案", "**前后**"]);
+    expect(rows.map(m => m.text)).toEqual(["Refactor plan", "**before**"]);
     expect(rows.map(m => m.seq)).toEqual([1, 2]);
   });
 
@@ -664,7 +664,7 @@ describe("plan review history restore (first-page load)", () => {
     runRouting.clear();
     vi.mocked(ipc.listPlanReviews).mockResolvedValueOnce([recordOf({ runId: "old", status: "approved" })]);
     const loading = useChatStore.getState().selectSession("claude", "s-1", "/tmp/ws");
-    handleEngineEvents([draftEvent("新计划")], deps());
+    handleEngineEvents([draftEvent("New plan")], deps());
     await loading;
     expect(planRows().map(m => m.planReview?.status)).toContain("draft");
     handleEngineEvents([reviewEvent({ revision: 2 })], deps());
@@ -674,7 +674,7 @@ describe("plan review history restore (first-page load)", () => {
 
   it("calls listPlanReviews and merges records after the page applies", async () => {
     vi.mocked(ipc.loadSessionPage).mockResolvedValue({
-      messages: [{ seq: 1, role: "user", text: "旧需求", ts: null }],
+      messages: [{ seq: 1, role: "user", text: "old request", ts: null }],
       nextBefore: null,
       subagentHistory: [],
     });
@@ -700,7 +700,7 @@ describe("plan review history restore (first-page load)", () => {
 
   it("late live events update the restored row instead of duplicating it", async () => {
     vi.mocked(ipc.loadSessionPage).mockResolvedValue({
-      messages: [{ seq: 1, role: "user", text: "旧需求", ts: null }],
+      messages: [{ seq: 1, role: "user", text: "old request", ts: null }],
       nextBefore: null,
       subagentHistory: [],
     });
@@ -709,18 +709,18 @@ describe("plan review history restore (first-page load)", () => {
       await useChatStore.getState().selectSession("claude", "s-1", "/tmp/ws");
     });
     handleEngineEvents(
-      [reviewEvent({ content: "# 计划 v1.1", contentHash: "h1b" }), settledEvent("p-1", 1, "approved")],
+      [reviewEvent({ content: "# Plan v1.1", contentHash: "h1b" }), settledEvent("p-1", 1, "approved")],
       deps(),
     );
     const rows = planRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0].planReview?.content).toBe("# 计划 v1.1");
+    expect(rows[0].planReview?.content).toBe("# Plan v1.1");
     expect(rows[0].planReview?.status).toBe("approved");
   });
 
   it("a listPlanReviews failure never blocks the session load", async () => {
     vi.mocked(ipc.loadSessionPage).mockResolvedValue({
-      messages: [{ seq: 1, role: "user", text: "旧需求", ts: null }],
+      messages: [{ seq: 1, role: "user", text: "old request", ts: null }],
       nextBefore: null,
       subagentHistory: [],
     });
@@ -771,8 +771,8 @@ describe("plan awaiting on a live run", () => {
   });
 
   it("a deferred plan on a live run still offers the interrupt (stop) button", () => {
-    // 暂不执行 keeps the native wait parked: the turn stays open, so the
-    // composer must keep offering 停止 — losing it would leave a parked run
+    // Not now keeps the native wait parked: the turn stays open, so the
+    // composer must keep offering Stop — losing it would leave a parked run
     // the user cannot end (the send button never interrupts). Two seams:
     // the conversation hands the live streaming flag to the footer, and the
     // toolbar turns that flag into the stop button.

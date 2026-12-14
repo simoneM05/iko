@@ -1,10 +1,10 @@
 /**
- * MCP 服务的新增 / 编辑表单：一次只填一种传输（stdio 用命令，远程用地址），
- * env / headers 用键值对列表。编辑态确认文件路径后读取原始值，提交时走
- * 版本比对的 update；新增走 create。
+ * Add / edit form for an MCP server: one transport at a time (stdio uses a command, remote uses a URL),
+ * env / headers as key-value lists. In edit mode the raw values are read once the file path is confirmed, and submit goes
+ * through the version-checked update; adding goes through create.
  *
- * 启停不在这张表单里：它是独立的 `mcp_set_enabled` 通道，表单不碰
- * （编辑态后端也会忽略 `enabled`，避免「改个参数」把停用状态重置）。
+ * Enable/disable is not part of this form: it is a separate `mcp_set_enabled` channel the form never touches
+ * (in edit mode the backend also ignores `enabled`, so "changing a parameter" can't reset a disabled state).
  */
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,8 +43,8 @@ const EMPTY_INPUT: McpServerInput = {
   enabled: true,
 };
 
-/** 参数 / env / headers 的多行编辑：一行一条，参数保留空格原样，键值对按
- *  第一个 `=` 拆分（值里可以再有 `=`）。 */
+/** Multi-line editor for args / env / headers: one item per line, args keep their spaces verbatim, key-value pairs
+ *  split on the first `=` (the value may contain more `=`). */
 function kvToText(kvs: McpServerKeyValue[]): string {
   return kvs.map((item) => `${item.key}=${item.value}`).join("\n");
 }
@@ -65,7 +65,7 @@ function argsToText(args: string[]): string {
   return args.join("\n");
 }
 
-/** 末尾的空行多半是多按了一次回车，不当作空参数；中间的空行保留。 */
+/** Trailing empty lines are most likely an extra Enter, not an empty arg; empty lines in the middle are kept. */
 function textToArgs(text: string): string[] {
   const trimmed = text.replace(/\n+$/, "");
   return trimmed ? trimmed.split("\n") : [];
@@ -111,7 +111,7 @@ export function McpConfigFormDialog({
   const [submitting, setSubmitting] = useState(false);
   const [conflict, setConflict] = useState(false);
 
-  // 确认路径后回显原始值；读取失败时不渲染表单。
+  // Once the path is confirmed, show the raw values; if reading fails, the form is not rendered.
   useEffect(() => {
     if (mode.kind !== "edit") return;
     let cancelled = false;
@@ -371,7 +371,7 @@ function RawEditorHint() {
   return <p className="text-caption-1-regular text-text-secondary">{t("mcp.form.rawEditorHint")}</p>;
 }
 
-/** 删除确认：列出将要移除的来源与路径，强调会立即改配置文件。 */
+/** Delete confirmation: lists the source and path to be removed, stressing that the config file changes immediately. */
 export function McpDeleteConfirmDialog({
   entry,
   onConfirm,

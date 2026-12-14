@@ -59,8 +59,8 @@ function TargetEngineButton({
   const { t } = useTranslation();
   const state = skill.targetStates?.[target.id] ?? "off";
   const label = t(`skills.targetState.${state}`, { engine: target.label });
-  // 未纳管的本地技能：已有副本是用户自己的目录，应用不会删除它。禁用“取消”
-  // 比先报成功、刷新后又看到副本更诚实（后端也不会删它）。
+  // Unadopted local skill: the existing copy is the user's own directory, the app never deletes it. Disabling "Cancel"
+  // is more honest than reporting success first and then showing the copy again after a refresh (the backend won't delete it either).
   const locked = skill.managed !== true && state === "synced";
   return (
     <button
@@ -107,8 +107,8 @@ export function TargetEngines({
   onToggleTarget?: (skill: SkillRow, targetId: SkillTargetId, enabled: boolean) => void;
 }) {
   const { t } = useTranslation();
-  // 只展示真有副本（含副本丢失）的引擎：加引擎在详情面板里做，行内不铺一地
-  // 淡图标。
+  // Only show engines that really have a copy (including a missing copy): adding engines happens in the detail panel, the row doesn't get
+  // a carpet of faded icons.
   const relevant = copiedTargets(skill, targets);
   if (relevant.length === 0) return null;
   return (

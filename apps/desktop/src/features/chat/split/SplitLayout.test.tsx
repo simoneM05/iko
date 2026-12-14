@@ -8,8 +8,9 @@ import { useSplitStore } from "./store";
 import { SplitLayout } from "./SplitLayout";
 import { listPanes, makeBranch, makePane } from "./tree";
 
-// 真实的 ChatConversation 会拉进 markdown / 引擎目录 / IPC；这里只验证布局层
-// （格子、标题栏、分隔条、落点），对话本身在浏览器 fixture 与真实应用里验。
+// The real ChatConversation pulls in markdown / the engine catalog / IPC; this
+// only checks the layout layer (cells, title bars, dividers, drop targets). The
+// conversation itself is verified in the browser fixture and the real app.
 vi.mock("@thock/chat/features/chat/components/ChatConversation", () => ({
   ChatConversation: ({ active }: { active: ActiveSession | null }) => (
     <div data-testid="conversation">{active?.sessionId ?? "none"}</div>
@@ -128,7 +129,7 @@ describe("SplitLayout", () => {
       "b",
     ]);
     expect(left.session?.sessionId).toBe("a");
-    // 新格子是空的：不渲染对话，给的是「拖入/新建」提示。
+    // The new cell is empty: no conversation is rendered, only the "drag in / new" hint.
     expect(node.textContent).toContain("chat.emptyPaneHint");
     await act(async () =>
       buttonWithLabel("chat.closePane", paneElements()[1]).click(),
@@ -165,9 +166,9 @@ describe("SplitLayout", () => {
 });
 
 describe("split drag and drop", () => {
-  /** 侧栏行的替身：真实行用的是同一个 useDragSource。 */
+  /** Stand-in for a sidebar row: the real row uses the same useDragSource. */
   function DragSourceRow({ target }: { target: ActiveSession }) {
-    const startDrag = useDragSource({ kind: "session", session: target, label: "拖我" });
+    const startDrag = useDragSource({ kind: "session", session: target, label: "Drag me" });
     return (
       <button type="button" data-testid="row" onPointerDown={startDrag}>
         row
@@ -191,7 +192,7 @@ describe("split drag and drop", () => {
   }
 
   it("splits the solo view by dragging a session onto its edge", async () => {
-    // 拖拽源必须与布局在同一个 provider 里（真实应用里侧栏与中心区同层）。
+    // The drag source must sit in the same provider as the layout (in the real app the sidebar and center pane share one level).
     const rowCommit = vi.fn();
     await render(
       <Profiler id="sidebar-row" onRender={rowCommit}>
@@ -209,7 +210,7 @@ describe("split drag and drop", () => {
       );
     });
     await act(async () => pointer("pointermove", 400, 300));
-    expect(node.querySelector("[data-split-drop-hint]")?.textContent).toBe("拖我");
+    expect(node.querySelector("[data-split-drop-hint]")?.textContent).toBe("Drag me");
     await act(async () => pointer("pointermove", 796, 300));
     expect(node.querySelector("[data-split-drop-hint]")?.textContent).toBe("");
     await act(async () => pointer("pointerup", 796, 300));

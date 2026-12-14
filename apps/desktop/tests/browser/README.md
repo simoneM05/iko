@@ -209,15 +209,15 @@ items per page. Previous/next/latest preserve access to every item; append while
 reading an earlier page must not switch it. Arguments and results remain lazy.
 This is a DOM-bound check, not a native CPU benchmark.
 
-Open `/tests/browser/bot-editor.html` for the real 智能体 pane and bot editor
+Open `/tests/browser/bot-editor.html` for the real Agents pane and bot editor
 against in-memory bots: the list shows identity, runtime and skill counts,
 filters and pin toggles work, a row opens the full-bleed editor, the avatar
 studio repaints the generated avatar (canvas, not SVG — the 36px list rows
 paint new frames too, sample one canvas twice to check it is animating, not
-frozen), and 拼装预览 lists the blocks the model
-would receive (empty ones marked 已省略, blocks waiting on a tool this build
-lacks marked 即将支持). The
-`?open=1&tab=能力&preview=1&theme=dark` query opens the editor, a section tab,
+frozen), and the prompt preview lists the blocks the model
+would receive (empty ones marked "Omitted · empty", blocks waiting on a tool this build
+lacks marked "Coming soon"). The
+`?open=1&tab=Capabilities&preview=1&theme=dark` query opens the editor, a section tab,
 the preview drawer and the dark theme directly. A short window is the check
 for the identity column: it scrolls on its own (the identity card, hints and
 footer keep their own heights instead of being squeezed) while the section
@@ -245,9 +245,9 @@ or frame-rate benchmark.
 
 Open `/tests/browser/run-status-strip.html` with the Vite dev server running to
 check the actual chat status strip against seeded chat/git stores. The fixture
-shows one settled and one active delegated task; `后台任务完成` appends a hidden
+shows one settled and one active delegated task; `✓ Background task done` appends a hidden
 transcript status row, so the pill must move from 1/2 to 2/2 and the detail row
-must read 已完成 while streaming remains active. The page asserts that sequence
+must read "Done" while streaming remains active. The page asserts that sequence
 itself and reports `PASS` or `FAIL` with the failed check; the buttons stay for
 manual replay. No model, IPC or saved conversation.
 
@@ -283,17 +283,17 @@ uses local React state and never changes app settings or sends a model request.
 Open `/tests/browser/usage-pane.html` to check the usage page against a seeded
 ledger: the same model recorded once as a relay-qualified slug
 ("agentrouter qunyou/deepseek-v4-flash") and once as the engine's plain id must
-fold into a single row — in 详细数据 and in the chart's hover breakdown — with
+fold into a single row — in the details table and in the chart's hover breakdown — with
 the totals summed. A cache-bearing turn is seeded too, so the summary row must
-read 累计 = 输入 + 输出 (输入 being the whole prompt side: fresh + cache). It
+read Total = Input + Output (Input being the whole prompt side: fresh + cache). It
 also replays a live report (`usage://changed`) to show the page growing
 mid-turn. No app, no database, no saved state.
 Open `/tests/browser/plan-review.html` for the plan preview & approval UI:
 timeline cards in every lifecycle state (draft / awaiting / superseded /
 approved / expired) with accessible status text, the approval dock over the
 composer (three actions, exec-permission readout, no approve focus by
-default), and a long Markdown plan (Chinese, emoji, GFM table, code fences,
-超长文) both inline and in the full-preview side panel (Esc/backdrop close
+default), and a long Markdown plan (CJK, emoji, GFM table, code fences,
+very long text) both inline and in the full-preview side panel (Esc/backdrop close
 sends nothing). The store is seeded statically; no model, no backend, no
 saved conversation.
 
@@ -302,7 +302,7 @@ Open `/tests/browser/split-layout.html` to check the conversation split view
 `SplitDragProvider` and `ChatConversation` render one column first; dragging a
 sidebar session onto the right edge must create a second pane at the half-width
 divider (with its header and one divider, layout persisted in localStorage),
-「向下分屏」 must add an empty pane with the drag/new-chat hint, closing it must
+"Split down" must add an empty pane with the drag/new-chat hint, closing it must
 return to two panes, dragging a pane header onto another pane's center must swap
 their sessions, dragging a session tab from the real tab strip down into the
 conversation area must split there too (a horizontal drag inside the strip still
@@ -317,18 +317,18 @@ fade into the bubble fill with a centered chevron, the chevron toggles
 expand/collapse, and a short message is never clamped. No model or session.
 
 Open `/tests/browser/changelog-dialog.html` to check the version-history
-dialog layout (Settings → About → 版本记录): the release-notes body must
+dialog layout (Settings → About → Version history): the release-notes body must
 scroll (ModalShell's inner Dialog passes the flex height through), the footer
 pager stays inside the modal, the header carries the Star button instead of
 the old banner strip, and paging reaches the oldest entry. No app or backend.
 
 Open `/tests/browser/file-search-overlay.html` to check the file panel's
-workspace search (tree right-click → 搜索文件) inside the panel's own 280px
+workspace search (tree right-click → Search Files) inside the panel's own 280px
 column: the scope buttons stand in for the right-clicked folder, and the store
 readout below the panel shows what the overlay asked the store to do. Typing
 `store` under scope **src** must list `src/features/files/store.ts`; typing
-`sibling` under scope **src** must show 无匹配文件 while the same query under
-**工作区根** finds `src-extra/sibling.ts` — a folder scope may not sweep in a
+`sibling` under scope **src** must show "No matching files" while the same query under
+**Workspace root** finds `src-extra/sibling.ts` — a folder scope may not sweep in a
 sibling whose name shares its prefix. Arrow keys move the highlighted row,
 Enter opens the file (the readout then shows it under `openFiles` and
 `read_file` in `invoked`), Escape closes the overlay. The index and the file
@@ -337,22 +337,22 @@ read come from a stubbed `list_file_index` / `read_file`; no app, no database.
 Open `/tests/browser/retry-progress.html` to check the tail indicator's
 provider-retry chip. The buttons cycle no-retry, claude `api_retry 3/10`,
 codex `Reconnecting 1/5` and an omp retry with no reported ceiling: the chip
-must read `重试中 x/y` (or `重试中 x` when the CLI reports no max) in the
+must read `Retrying x/y` (or `Retrying x` when the CLI reports no max) in the
 warning tone at the end of the meta row, carry the provider's own reason as
 its tooltip, and be absent entirely when nothing is being retried. No model,
 no IPC, no saved conversation.
 
 Open `/tests/browser/response-check.html` to check the tail indicator's
 response check. Synthetic `launch`/`served` engine events run through the real
-store: 一致 must show the default-colored circled check, 模型不一致 (both
-sides differ) and 档位降级 (same model, downgraded level) the amber circled
-caution, 版本差异 a dated snapshot of the requested family (a match, not a
-substitution), and 未上报 no badge at all — an unreported side is unknown,
-never a pass. 已结算 drives a `done` event through the store and renders the
+store: "Match" must show the default-colored circled check, "Model mismatch" (both
+sides differ) and "Effort downgraded" (same model, downgraded level) the amber circled
+caution, "Dated snapshot" a dated snapshot of the requested family (a match, not a
+substitution), and "Not reported" no badge at all — an unreported side is unknown,
+never a pass. "Settled" drives a `done` event through the store and renders the
 real settled row (`MessageRow`): the recorded check must survive the turn's
 end and stay reachable (hover the row, then the badge). Hovering the badge
-must open the card (请求模型 / 响应模型 / 请求档位 / 响应档位, with 不一致 on
-a differing response value, 未上报 on a missing one). No model, no IPC, no
+must open the card (Requested model / Responded model / Requested effort / Responded effort, with "Mismatch" on
+a differing response value, "Not reported" on a missing one). No model, no IPC, no
 saved conversation.
 
 Open `/tests/browser/touch-scroll-follow.html` in a **touch-emulated** viewport
@@ -369,7 +369,7 @@ the `window.__live()` probe, not the rendered readout.
 Open `/tests/browser/workspace-drag.html` to check the sidebar workspace
 drag with synthetic pointer gestures against the real AiChatSidebar:
 dropping a row onto another group's container reports
-`onDropWorkspaceToSection` with the group id, dropping onto 已归档 reports
+`onDropWorkspaceToSection` with the group id, dropping onto Archived reports
 the archived sentinel, dropping onto the ungrouped block reports null, a
 single-member section still has a working grip, empty groups mount only
 mid-drag and accept a drop there, and a plain in-section drag still commits
@@ -377,7 +377,7 @@ mid-drag and accept a drop there, and a plain in-section drag still commits
 app, no backend.
 
 Open `/tests/browser/sidebar-collapse.html` to check the sidebar's worktree
-disclosures frame by frame: collapsing the「WORKTREES · n」group, re-expanding
+disclosures frame by frame: collapsing the "WORKTREES · n" group, re-expanding
 it and expanding one worktree child row must each pass through intermediate
 region heights (a real grid-template-rows transition) instead of jumping
 between two values, and the rows must still be in the DOM while the region
@@ -387,16 +387,16 @@ reads `0 intermediate frames`. Static props, no app, no backend.
 
 Open `/tests/browser/agent-prompt-menus.html` to check the composer's `#`
 agent picker and `!` prompt picker against seeded stores: the agent menu
-groups 我的智能体 then one section per enabled built-in division (flat when
-filtering), and the prompt menu rows carry 工作区/全局 scope badges; both
+groups My Agents then one section per enabled built-in division (flat when
+filtering), and the prompt menu rows carry Workspace/Global scope badges; both
 end in a fixed "new" row that jumps to Settings. Generated avatars animate in
 the 16px rows (the popover mounts above the viewport in this fixture, so pin
 it into view before sampling a canvas twice). No app, no backend.
 
 Open `/tests/browser/delete-confirm-popover.html` to check the session-delete
-confirmation: right-clicking the thread row and picking 删除 must open a
+confirmation: right-clicking the thread row and picking Delete must open a
 pointer-anchored popover (not the centered modal) next to the click point
-with 确认 focused; Escape and outside press cancel without deleting, 确认
+with Confirm focused; Escape and outside press cancel without deleting, Confirm
 fires the store's deleteSession once. Real AiChatSidebar, ThreadContextMenu
 and ChatPageDialogs; only deleteSession is stubbed. No app, no backend.
 
@@ -440,7 +440,7 @@ are unaffected by removing the live 2,000-character window.
 Open `/tests/browser/tail-pin.html` for high-rate streaming scroll regression.
 Click `Replay 100 chars / 144ms`: the production Markdown renderer, virtualizer,
 and follow hooks receive 100-character bursts every 144ms (a synthetic burst
-profile, not a measured model token rate), including Chinese, emoji, bold,
+profile, not a measured model token rate), including CJK, emoji, bold,
 inline code and a late tool-sized row. The output must report PASS, zero tail
 gaps at resize delivery, and `complete: true` after settling. Scroll upward
 during replay to pause follow; `Resume follow` must return to the tail.
@@ -469,7 +469,7 @@ draws the flow SVG. Links (both the external and relative `plan.md` targets)
 must read as links: green with a dotted underline (`.md-preview-link`), not
 body text. The `toggle search` button opens the real find bar top-right (the
 preview has no header in this fixture, so use the button instead of ⌘F):
-typing `退款` shows a live `n/total` count, every match gets the yellow
+typing `refund` shows a live `n/total` count, every match gets the yellow
 highlight and the current one the stronger orange, Enter / Shift+Enter walk
 the matches scrolling each into view, Esc closes and clears the highlights.
 No app, no backend, no saved state.
@@ -479,14 +479,14 @@ the host's own scheduling rows — the `/compact` command and the resume nudge
 the auto-compaction sends to pick a task back up — must never appear as
 bubbles, no matter how the engine's transcript is replayed, and while a
 compaction runs the timeline tail must be exactly one grey right-aligned
-`< 正在压缩上下文 >` line (host-sent and engine-reported compactions alike)
+`< Compacting context >` line (host-sent and engine-reported compactions alike)
 instead of the wave indicator. The four buttons switch idle / host / engine /
 resume states; the readout reports the rendered bubbles against the five
 stored rows, the hint's computed colour and alignment, and PASS/FAIL. No model,
 no IPC, no saved conversation.
 
-Open `/tests/browser/omp-custom-provider-edit.html` for the 设置 → CLI 管理 →
-OMP CLI → 自定义供应商 rows. The real `PiFamilyAuthSection` renders against a
+Open `/tests/browser/omp-custom-provider-edit.html` for the Settings → CLI Management →
+OMP CLI → Custom Providers rows. The real `PiFamilyAuthSection` renders against a
 mocked `models.yml` (three providers with real field order), so the per-row
 name / URL pencils can be exercised: each opens a one-line editor whose commit
 writes the *whole* file back. The name pencil renames the provider **key**
@@ -501,18 +501,18 @@ both glyph and padding are in `em`, so the name pencil must track the 14px name
 line and the URL pencil the 11px code line (and the interface font / zoom with
 them), not a fixed pixel box. No app, no backend, no real config file.
 
-## CLI 模型长名称
+## CLI long model names
 
-打开 `/tests/browser/cli-model-names.html`，使用真实 `CliMenu` 与合成模型目录验证 #1477。
-页面加载后自动打开菜单自检，并在 `#result` 输出 PASS/FAIL 与实测数值：模型行和展开的渠道行没有被裁切、
-浮层距窗口左右边缘不少于 16px、搜索筛掉最长名称后浮层宽度和输入框横向位置不变
-（浮层底部对齐，结果变少时输入框会下移，这是预期行为）、展开渠道列表或选中超长渠道不改变浮层宽度，
-选中后折叠行用 `title` 提供全名。边距要在右侧空间不足时才有检验力：
-用约 800px 宽的窗口打开 `?side=left`，否则浮层离窗口边缘很远，这一项必然通过。
-窄于 768px 时没有浮层，自检输出 SKIP。自检结束后菜单收起，下面几项手动检查：
-默认选择超长中文、emoji 和连续英文名称，名称和说明应换行，模型列表可滚动；
-选择 `deepseek-v4-pro` / `deepseek-v4.1-flash` 后，页面输出应为对应的完整 ID。
-切换入口位置检查浮层向左右展开，桌面宽度上限 480px，窗口缩放后不越界。
-底部入口悬停或键盘聚焦应显示完整名称与 ID，打开菜单后提示消失。
-390px 窄屏点击引擎行进入模型对话框，长名称不得横向溢出，发送按钮仍可见。
-此页面不读取真实配置，不调用 CLI，不代表原生 WebView 验证。
+Open `/tests/browser/cli-model-names.html` to verify #1477 with the real `CliMenu` and a synthetic model catalog.
+On load the page opens the menu for a self-check and writes PASS/FAIL plus the measured values to `#result`: model rows and the expanded channel rows are not clipped,
+the flyout stays at least 16px from the window's left and right edges, filtering out the longest name keeps the flyout width and the search field's horizontal position unchanged
+(the flyout is bottom-aligned, so the field moves down when fewer results remain; this is expected), expanding the channel list or picking the overlong channel does not change the flyout width,
+and after a pick the collapsed row provides the full name via `title`. The edge margin only has testing power when the space on the right is short:
+open `?side=left` in a window about 800px wide, otherwise the flyout sits far from the window edge and this check always passes.
+Below 768px there is no flyout and the self-check reports SKIP. After the self-check the menu closes; check the following by hand:
+the default selection is an overlong name mixing CJK, emoji and continuous Latin text; names and descriptions must wrap and the model list must scroll;
+after choosing `deepseek-v4-pro` / `deepseek-v4.1-flash` the page output must be the matching full ID.
+Toggle the trigger side to check the flyout opens to the left and right, the desktop width cap is 480px, and it stays in bounds when the window is resized.
+Hovering or keyboard-focusing the bottom trigger must show the full name and ID, and the tooltip disappears once the menu opens.
+On a 390px narrow screen, clicking an engine row opens the model dialog; long names must not overflow horizontally and the Send button must stay visible.
+This page reads no real configuration, never calls a CLI, and is not a native WebView verification.

@@ -104,9 +104,10 @@ pub async fn list_sessions(
         .map_err(|e| e.to_string())?
 }
 
-/// 单个会话的元信息（与 `list_sessions` 同一套 JOIN 与行映射，只是按
-/// `(engine, session_id)` 收口）。会话分叉需要它来拿源会话的 `file_path`
-/// 与标题，而不必把整个目录列出来。
+/// Metadata for a single session (same JOIN and row mapping as
+/// `list_sessions`, just narrowed to `(engine, session_id)`). Session forking
+/// needs it to get the source session's `file_path` and title without listing
+/// the whole directory.
 pub fn session_meta_by_id(
     db: &crate::db::Db,
     engine: &str,
@@ -389,8 +390,10 @@ static PARSED_CACHE_BYTES: LazyLock<Mutex<usize>> = LazyLock::new(|| Mutex::new(
 /// that began before a save may have read the old source under a stat key the
 /// save did not move, so it is served but never published once this changed.
 static PARSED_CACHE_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// 测试专用：全进程共用缓存，别的测试的保存会作废正在发布的解析。依赖"解析已发布"
-/// 的测试持写锁独占，`forget_parsed_session` 持读锁，二者不再交错。
+/// Test-only: the cache is shared process-wide, so another test's save would
+/// invalidate a parse being published. Tests relying on "the parse was published"
+/// hold the write lock exclusively and `forget_parsed_session` holds the read
+/// lock, so the two no longer interleave.
 #[cfg(test)]
 static PARSED_CACHE_TEST_GATE: parking_lot::RwLock<()> = parking_lot::RwLock::new(());
 
@@ -859,39 +862,44 @@ pub async fn load_session_image(
         .map_err(|e| e.to_string())?
 }
 
-/// 远程会话路径形状白名单。本地等价物 session_file_path 只认 db 登记的
-/// 引擎 home 内文件;远程会话没有 db 行(remotePath 由插件会话源上报),
-/// 用「绝对 .jsonl + 落在该引擎已知会话目录形态」收口,挡住借 IPC 读
-/// 发行版内任意 .jsonl 文件。
+/// Allowlist of remote session path shapes. The local equivalent,
+/// session_file_path, only accepts files inside the engine home registered in
+/// the db; remote sessions have no db row (remotePath is reported by the plugin
+/// session source), so they are narrowed to "absolute .jsonl + inside a known
+/// session directory shape for that engine", blocking IPC reads of arbitrary
+/// .jsonl files inside the distro.
 pub(crate) fn is_plausible_remote_session_path(engine: &str, path: &str) -> bool {
-    // dsh 转录本是 zstd 压缩的 session*.jsonl.zstd;其余引擎均为 .jsonl。
+    // dsh transcripts are zstd-compressed session*.jsonl.zstd; all other engines use .jsonl.
     let suffix_ok = path.ends_with(".jsonl") || (engine == "dsh" && path.ends_with(".jsonl.zstd"));
     if !suffix_ok || !path.starts_with('/') {
         return false;
     }
-    // 拒绝 `..` 段与 NUL:防止借拼路径逃出会话树。
+    // Reject `..` segments and NUL: prevents escaping the session tree via path joining.
     if path.contains('\0') || path.split('/').any(|seg| seg == "..") {
         return false;
     }
     let markers: &[&str] = match engine {
-        // ~/.claude/projects/<encoded>/<sid>.jsonl;qoder 同构(.qoder*/projects)
+        // ~/.claude/projects/<encoded>/<sid>.jsonl; qoder has the same layout (.qoder*/projects)
         "claude" | "qoder" => &["/projects/"],
-        // codex ~/.codex/sessions/…;kimi/grok/dsh 同样以 sessions 目录为根
+        // codex ~/.codex/sessions/…; kimi/grok/dsh are likewise rooted at a sessions directory
         "codex" | "kimi" | "grok" | "dsh" | "agy" => &["/sessions/", "/session/"],
-        // pi 家族:~/.{pi,omp}/agent/sessions/…
+        // pi family: ~/.{pi,omp}/agent/sessions/…
         "pi" | "omp" => &["/agent/sessions/"],
         _ => &["/sessions/", "/session/", "/projects/"],
     };
     markers.iter().any(|m| path.contains(m))
 }
 
-/// 远程转录本拉取上限(base64 前)。
+/// Size cap for fetching a remote transcript (before base64).
 const MAX_REMOTE_SESSION_BYTES: u64 = 64 * 1024 * 1024;
 
-/// 远程工作区会话的历史回放:插件会话源把远端 jsonl 绝对路径随 `remotePath`
-/// 上报;这里经引擎 spawn 同一套远程通道 `base64` 拉回转录本,落到本机缓存
-/// 文件后复用既有解析/分页/子代理折叠。缓存文件仅在内容有变化时重写(stat
-/// 签名不变 → 翻页命中解析缓存;显式强制刷新不依赖缓存文件的 stat)。
+/// History replay for remote workspace sessions: the plugin session source
+/// reports the remote jsonl absolute path as `remotePath`; here the transcript is
+/// pulled back with `base64` over the same remote channel the engine spawns
+/// through, written to a local cache file, and then the existing parsing /
+/// paging / subagent folding is reused. The cache file is rewritten only when its
+/// content changes (unchanged stat signature → paging hits the parse cache; an
+/// explicit forced refresh does not depend on the cache file's stat).
 pub async fn load_remote_session_page(
     state: &crate::HistoryState,
     workspace_path: String,
@@ -909,15 +917,16 @@ pub async fn load_remote_session_page(
     let transport =
         crate::engine::wsl_transport::transport_for_workspace(&state.db, &workspace_path)
             .ok_or_else(|| format!("No remote transport registered for workspace {workspace_path}"))?;
-    // 先远端 stat 卡住字节上限再 base64,超限/不可读直接非零退出,
-    // 避免超大转录本经 1.33× 膨胀后全量进内存。
+    // Stat on the remote first to enforce the byte cap before base64; over the
+    // cap or unreadable exits non-zero right away, so a huge transcript never
+    // lands fully in memory after the 1.33× base64 inflation.
     let quoted = crate::engine::wsl_transport::sh_quote(&remote_path);
     let script = format!(
         "sz=$(stat -c %s -- {quoted} 2>/dev/null) || {{ echo 'Remote session file is not readable' >&2; exit 3; }}; \
          [ \"$sz\" -le {MAX_REMOTE_SESSION_BYTES} ] || {{ echo \"Remote session file is too large (${{sz}} B, limit {MAX_REMOTE_SESSION_BYTES} B)\" >&2; exit 4; }}; \
          base64 -w0 -- {quoted}"
     );
-    // run_script_output 已剥传输层噪声;载荷是单行 base64。
+    // run_script_output already strips transport noise; the payload is a single line of base64.
     let raw = crate::engine::wsl_transport::run_script_output(&transport, &script).await?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(raw.trim())
@@ -983,8 +992,10 @@ fn delete_session_disk(engine: &str, path: &Path) -> Result<(), String> {
         // `storage/part/<msg>/` dir per message — all under the same storage root.
         "opencode" => delete_opencode_session_disk(path),
         "kimi" | "grok" | "dsh" | "minimax" => delete_dir_session_disk(engine, path),
-        // 未知引擎硬失败:宁可删除报错,也不能静默跳过磁盘删除让会话在下次
-        // 扫描"复活"(dsh 曾落进 kimi/grok 兜底 arm,锚定校验必失败而删不掉)。
+        // Unknown engines fail hard: better for the delete to error than to
+        // silently skip the disk deletion and have the session "come back" on the
+        // next scan (dsh once fell into the kimi/grok fallback arm, where the
+        // anchor check always failed so it could never be deleted).
         _ => Err(format!("delete_session: unknown engine {engine}")),
     }
 }
@@ -1023,11 +1034,12 @@ fn delete_codebuddy_session_disk(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// kimi/grok/dsh:db 行指向会话目录内的主转录本,删除整个会话目录
-/// (subagent 日志等随目录一起清)。锚定根与扫描器
-/// dir_session_anchor_roots 同源——扫得到的会话必然删得掉(含 v0.9
-/// legacy/provider home),stale/损坏的 db 行也无法把 remove_dir_all
-/// 指向任意目录树。
+/// kimi/grok/dsh: the db row points to the main transcript inside the session
+/// directory, and the whole session directory is deleted (subagent logs etc. go
+/// with it). The anchor roots share their source with the scanner's
+/// dir_session_anchor_roots — any session a scan can find can be deleted
+/// (including v0.9 legacy/provider homes), and a stale/corrupt db row cannot
+/// point remove_dir_all at an arbitrary directory tree.
 fn delete_dir_session_disk(engine: &str, path: &Path) -> Result<(), String> {
     delete_dir_session_disk_anchored(
         engine,
@@ -1036,7 +1048,8 @@ fn delete_dir_session_disk(engine: &str, path: &Path) -> Result<(), String> {
     )
 }
 
-/// 根列表可注入:单测不依赖 HOME/DSH_HOME 等进程级环境变量。
+/// The root list is injectable: unit tests don't depend on process-wide env vars
+/// like HOME/DSH_HOME.
 fn delete_dir_session_disk_anchored(
     engine: &str,
     path: &Path,
@@ -1071,11 +1084,12 @@ fn delete_dir_session_disk_anchored(
             .join("wire.jsonl")
             .is_file(),
         "grok" => session_dir.join("chat_history.jsonl").is_file(),
-        // minimax 会话目录 = manifest.json + messages.jsonl 的 dated dir。
+        // A minimax session directory = a dated dir with manifest.json + messages.jsonl.
         "minimax" => {
             path.is_file() && session_dir.join("manifest.json").is_file()
         }
-        // dsh 主转录本的世代文件名即结构标记(db 路径本就来自同名规则的扫描)。
+        // The generation file name of the dsh main transcript is itself the structure
+        // marker (the db path already comes from a scan using the same naming rule).
         _ => {
             path.is_file()
                 && path
@@ -1293,8 +1307,10 @@ fn remote_session_delete_script(engine: &str, remote_path: &str) -> Result<Strin
     // The editor's previous-version backup (`<source>.thock-backup`) goes with it.
     let mut script = format!("rm -f -- {quoted} || exit $?\nrm -f -- {quoted}.thock-backup || exit $?");
     if engine == "dsh" {
-        // 世代日志同目录共存(session.jsonl.zstd / session.vN.jsonl.zstd),
-        // 只删当前代会留下旧代被插件源重新列出;目录删空才移除。
+        // Generation logs coexist in the same directory (session.jsonl.zstd /
+        // session.vN.jsonl.zstd); deleting only the current generation would leave
+        // older ones to be listed again by the plugin source. The directory is
+        // removed only once empty.
         script.push_str(&format!(
             "\ndir=$(dirname -- {quoted}) || exit $?\nrm -f -- \"$dir\"/session.jsonl.zstd \"$dir\"/session.v*.jsonl.zstd \"$dir\"/session.jsonl.zstd.thock-backup \"$dir\"/session.v*.jsonl.zstd.thock-backup || exit $?\nrmdir -- \"$dir\" 2>/dev/null || true"
         ));
@@ -1324,11 +1340,14 @@ async fn delete_remote_session_and_frames(
     .map_err(|e| e.to_string())?
 }
 
-/// 远程(WSL 发行版内)会话删除:插件会话源上报的 remotePath 经与
-/// load_remote_session_page 相同的形状白名单校验后,走同一套远程通道
-/// rm。dsh 的同目录旧世代日志一并清掉,目录仅在删空时移除(有其它文件
-/// 则保留)。成功后回收本地 accepted_internal_frames;远程会话没有本地
-/// sessions 行,无需 emit_sessions_changed——前端删除后自行刷新。
+/// Remote (inside a WSL distro) session deletion: the remotePath reported by the
+/// plugin session source goes through the same shape allowlist as
+/// load_remote_session_page, then is rm'd over the same remote channel. Older dsh
+/// generation logs in the same directory are cleared too, and the directory is
+/// removed only once empty (kept if other files remain). On success the local
+/// accepted_internal_frames are reclaimed; remote sessions have no local sessions
+/// row, so no emit_sessions_changed is needed — the frontend refreshes itself
+/// after deleting.
 pub async fn delete_remote_session(
     state: &crate::HistoryState,
     workspace_path: String,
@@ -1387,7 +1406,8 @@ pub async fn rename_session(
     Ok(())
 }
 
-// 原生文件变更与本应用的启动、运行、编辑互斥；不探测外部 CLI 进程。
+// Native file changes are mutually exclusive with this app's launch, run and
+// edit; external CLI processes are not probed.
 fn with_native_session_mutation<T>(processes: &crate::engine::ProcessRegistry, engine: &str, session_id: &str, action: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let _edit = if engine == "claude" {
         Some(processes.begin_session_edit(session_id).map_err(|error| format!("THOCK_SESSION_NATIVE_BUSY: {error}"))?)
@@ -1622,7 +1642,7 @@ pub struct Workspace {
     pub last_opened_at: Option<i64>,
     pub sort_order: Option<i64>,
     pub pinned: bool,
-    /// Sidebar group (工作区分组) this workspace belongs to; None = ungrouped.
+    /// Sidebar group (workspace group) this workspace belongs to; None = ungrouped.
     pub group_id: Option<String>,
     /// "worktree" = git worktree child hanging under its parent workspace
     /// row in the sidebar; None = ordinary workspace.
@@ -1677,8 +1697,8 @@ pub async fn add_workspace(
     kind: Option<String>,
     parent_id: Option<String>,
 ) -> Result<Workspace, String> {
-    // `wsl` meta steers engine traffic over ssh to a remote host (出站 +
-    // 远程执行导向). Only the removed plugin system could set it; this general
+    // `wsl` meta steers engine traffic over ssh to a remote host (outbound +
+    // remote execution). Only the removed plugin system could set it; this general
     // command keeps refusing it so no caller can enable it via direct IPC.
     if let Some(m) = &meta {
         if m.as_object().is_some_and(|o| o.contains_key("wsl")) {
@@ -1756,8 +1776,9 @@ pub fn add_workspace_inner(
         .file_name()
         .and_then(|n| n.to_str())
         .map(str::to_string)
-        // "/" 这类纯分隔符路径:file_name 为 None 且 trim 后为空 → 原串兜底,
-        // 空名字进 db 只会换来一个无法辨认的侧栏条目。
+        // Separator-only paths like "/": file_name is None and empty after trim →
+        // fall back to the original string; an empty name in the db would only
+        // produce an unrecognizable sidebar entry.
         .unwrap_or_else(|| match trimmed.trim_end_matches(['/', '\\']) {
             "" => trimmed.to_string(),
             rest => rest.to_string(),
@@ -1919,7 +1940,8 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
             rusqlite::params![path],
         )
         .map_err(|e| e.to_string())?;
-        // 审批记录不声明 FK(sessions 行可能晚于计划到达),由清理路径级联。
+        // Review records declare no FK (the sessions row may arrive after the plan);
+        // the cleanup path cascades them.
         crate::engine::plan_review::delete_reviews_for_workspace(&tx, &path)?;
     }
     tx.commit().map_err(|e| e.to_string())
@@ -1984,18 +2006,18 @@ mod tests {
                      VALUES('qoder', 'sid', '/ws', '/ws/sid.jsonl', 1, 1)", [],
                 ).unwrap();
             assert!(rename_session_in(&db, "claude", "sid", "wrong engine").is_err());
-            rename_session_in(&db, "qoder", "sid", "  新标题  ").unwrap();
-            rename_session_in(&db, "qoder", "sid", "新标题").unwrap();
+            rename_session_in(&db, "qoder", "sid", "  New title  ").unwrap();
+            rename_session_in(&db, "qoder", "sid", "New title").unwrap();
             assert_eq!(
                 list_sessions_from(&db).unwrap()[0].custom_title.as_deref(),
-                Some("新标题")
+                Some("New title")
             );
         }
         {
             let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
             assert_eq!(
                 list_sessions_from(&db).unwrap()[0].custom_title.as_deref(),
-                Some("新标题")
+                Some("New title")
             );
             rename_session_in(&db, "qoder", "sid", "   ").unwrap();
             assert_eq!(list_sessions_from(&db).unwrap()[0].custom_title, None);
@@ -2045,14 +2067,15 @@ mod tests {
             list_sessions_from(&db).unwrap()[0].custom_title.as_deref(),
             Some("sidecar changed longer")
         );
-        rename_session_in(&db, "claude", "sid", "GUI标题😀").unwrap();
+        rename_session_in(&db, "claude", "sid", "GUI title 😀").unwrap();
         assert_eq!(
             super::super::claude_sessions::read_title(&path)
                 .unwrap()
                 .as_deref(),
-            Some("GUI标题😀")
+            Some("GUI title 😀")
         );
-        // CLI 追加新标题后，扫描必须覆盖先前的 GUI 自定义标题。
+        // After the CLI appends a new title, the scan must override the earlier GUI
+        // custom title.
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
             .append(true)
@@ -2060,14 +2083,14 @@ mod tests {
             .unwrap();
         writeln!(
             file,
-            "{{\"type\":\"custom-title\",\"customTitle\":\"CLI新标题\",\"sessionId\":\"sid\"}}"
+            "{{\"type\":\"custom-title\",\"customTitle\":\"New CLI title\",\"sessionId\":\"sid\"}}"
         )
         .unwrap();
         drop(file);
         super::super::scanner::scan_with(&db, || {}).unwrap();
         assert_eq!(
             list_sessions_from(&db).unwrap()[0].custom_title.as_deref(),
-            Some("CLI新标题")
+            Some("New CLI title")
         );
         assert_eq!(
             super::super::scanner::scan_with(&db, || {})
@@ -2174,7 +2197,7 @@ mod tests {
         .unwrap();
         let permissions = std::fs::metadata(&bad).unwrap().permissions();
         std::fs::set_permissions(&bad, std::fs::Permissions::from_mode(0o000)).unwrap();
-        assert!(std::fs::File::open(&bad).is_err(), "夹具必须确实不可读");
+        assert!(std::fs::File::open(&bad).is_err(), "the fixture must really be unreadable");
 
         let reparsed: Vec<_> = (0..3)
             .map(|_| {
@@ -2206,12 +2229,13 @@ mod tests {
         assert_eq!(
             reparsed,
             vec![1, 0, 0],
-            "未入库文件失败不能让健康会话反复重解析"
+            "a failing unindexed file must not make healthy sessions reparse repeatedly"
         );
         assert_eq!(version.as_deref(), Some(super::super::scanner::TITLE_VERSION));
         assert!(signature.is_some_and(|value| !value.is_empty()));
         assert_eq!(list_sessions_from(&db).unwrap().len(), 1);
-        // 文件可读且内容变化后仍能入库，不把跳过状态永久固化。
+        // Once the file is readable and its content changed it can still be
+        // indexed; the skipped state is not made permanent.
         std::fs::OpenOptions::new()
             .append(true)
             .open(&bad)
@@ -2241,14 +2265,14 @@ mod tests {
         let (_scratch, _guard, db, path) = claude_index_fixture("unreadable-stale");
         super::super::scanner::scan_with(&db, || {}).unwrap();
         db.0.lock()
-            .execute("UPDATE sessions SET custom_title='保留名称'", [])
+            .execute("UPDATE sessions SET custom_title='kept name'", [])
             .unwrap();
         db.0.lock()
             .execute("UPDATE meta SET value='11' WHERE key='title_version'", [])
             .unwrap();
         let permissions = std::fs::metadata(&path).unwrap().permissions();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
-        assert!(std::fs::File::open(&path).is_err(), "夹具必须确实不可读");
+        assert!(std::fs::File::open(&path).is_err(), "the fixture must really be unreadable");
 
         let first = super::super::scanner::scan_with(&db, || {}).unwrap();
         let second = super::super::scanner::scan_with(&db, || {}).unwrap();
@@ -2263,10 +2287,10 @@ mod tests {
         std::fs::set_permissions(&path, permissions).unwrap();
 
         assert_eq!((first.reparsed, second.reparsed), (0, 0));
-        assert_eq!(pending, "11", "已入库的过期会话读取失败时仍需阻止迁移完成");
+        assert_eq!(pending, "11", "a stale indexed session that fails to read must still block the migration from completing");
         assert_eq!(
             list_sessions_from(&db).unwrap()[0].custom_title.as_deref(),
-            Some("保留名称")
+            Some("kept name")
         );
         assert_eq!(
             super::super::scanner::scan_with(&db, || {})
@@ -2285,7 +2309,7 @@ mod tests {
         assert_eq!(completed, super::super::scanner::TITLE_VERSION);
         assert_eq!(
             list_sessions_from(&db).unwrap()[0].custom_title.as_deref(),
-            Some("保留名称")
+            Some("kept name")
         );
         assert_eq!(
             super::super::scanner::scan_with(&db, || {})
@@ -2302,7 +2326,8 @@ mod tests {
         db.0.lock()
             .execute("UPDATE sessions SET custom_title='legacy GUI title'", [])
             .unwrap();
-        // 模拟旧数据库，保留已有会话与本地名称；重开必须幂等补列。
+        // Simulate an old database, keeping the existing session and local name;
+        // reopening must add the columns back idempotently.
         db.0.lock().execute_batch("ALTER TABLE sessions DROP COLUMN native_title; ALTER TABLE sessions DROP COLUMN native_title_signature;").unwrap();
         drop(db);
         super::super::claude_sessions::append_title(&path, "old native title").unwrap();
@@ -2324,7 +2349,7 @@ mod tests {
                     r.get(0)
                 })
                 .unwrap();
-        assert_eq!(signature, "", "原生标题不得污染消息帧身份签名");
+        assert_eq!(signature, "", "the native title must not pollute the message-frame identity signature");
     }
 
     #[test]
@@ -2335,7 +2360,8 @@ mod tests {
         db.0.lock().execute_batch("ALTER TABLE sessions DROP COLUMN native_title; ALTER TABLE sessions DROP COLUMN native_title_signature;").unwrap();
         drop(db);
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
-        // 首次迁移观测到没有原生标题，也应记录为已观测状态。
+        // When the first migration observes no native title, that should still be
+        // recorded as observed.
         super::super::scanner::scan_with(&db, || {}).unwrap();
         assert_eq!(list_sessions_from(&db).unwrap()[0].custom_title.as_deref(), Some("legacy GUI title"));
         super::super::claude_sessions::append_title(&path, "first CLI title").unwrap();
@@ -2374,7 +2400,7 @@ mod tests {
         assert_eq!(
             super::super::search::index_pending(&db).unwrap(),
             0,
-            "标题副本变化不重建正文搜索索引"
+            "a change to the title copy does not rebuild the body search index"
         );
         let hits = super::super::search::search(&db, "first", None, None)
             .unwrap()
@@ -2405,7 +2431,7 @@ mod tests {
         assert_eq!(
             list_sessions_from(&db).unwrap()[0].message_count,
             1,
-            "可选标题损坏不能阻断正文索引"
+            "a corrupt optional title must not block body indexing"
         );
         std::fs::remove_dir(&title_path).unwrap();
         let mut title = r#"{"customTitle":"retry"}"#.to_string();
@@ -2451,7 +2477,8 @@ mod tests {
             "{{\"type\":\"assistant\",\"message\":{{\"content\":\"new reply\"}}}}"
         )
         .unwrap();
-        // 同时模拟升级：可选标题失败不应让其他会话每轮全量重扫。
+        // Also simulate an upgrade: an optional title failure must not make other
+        // sessions do a full rescan every round.
         db.0.lock()
             .execute("DELETE FROM meta WHERE key='title_version'", [])
             .unwrap();
@@ -2866,7 +2893,8 @@ mod tests {
     #[test]
     fn force_reload_agy_prompt_change_replaces_conversation_stat_cache() {
         let scratch = Scratch::new();
-        // 先 HOME 锁再缓存闸门，与持 HOME 锁调用保存的测试同序，避免互锁。
+        // HOME lock first, then the cache gate: same order as tests that save while
+        // holding the HOME lock, avoiding deadlock.
         let _home_lock = crate::paths::HOME_ENV_LOCK.lock();
         let _gate = PARSED_CACHE_TEST_GATE.write();
         struct RestoreAgyHome(Option<std::ffi::OsString>);
@@ -3433,7 +3461,7 @@ mod tests {
 
     #[test]
     fn remote_session_path_shape_is_per_engine() {
-        // 合法形态:绝对 .jsonl 且落在该引擎已知会话目录下
+        // Valid shape: absolute .jsonl inside a known session directory for the engine
         assert!(is_plausible_remote_session_path(
             "claude",
             "/home/dev/.claude/projects/-home-dev-proj/s-1.jsonl"
@@ -3446,7 +3474,7 @@ mod tests {
             "omp",
             "/home/dev/.omp/agent/sessions/s-1.jsonl"
         ));
-        // 形状不符:相对路径、非 jsonl、`..` 段、目录形态不匹配
+        // Wrong shape: relative path, not jsonl, `..` segment, mismatched directory shape
         assert!(!is_plausible_remote_session_path(
             "claude",
             "home/dev/x.jsonl"
@@ -3459,7 +3487,8 @@ mod tests {
             "claude",
             "/home/dev/.claude/projects/../settings.jsonl"
         ));
-        // 任意 .jsonl(不在会话目录形态下)一律拒绝 —— 防借 IPC 读发行版文件
+        // Any .jsonl outside a session directory shape is rejected — prevents
+        // reading distro files via IPC
         assert!(!is_plausible_remote_session_path(
             "claude",
             "/etc/cron.d/job.jsonl"
@@ -3723,7 +3752,7 @@ mod tests {
                 "type": "user",
                 "timestamp": "2026-11-20T10:00:00.000Z",
                 "message": {"role": "user", "content": [
-                    {"type": "text", "text": "看这张图"}, image_block.clone()
+                    {"type": "text", "text": "Look at this image"}, image_block.clone()
                 ]}
             }),
             json!({
@@ -3753,7 +3782,7 @@ mod tests {
         assert!(!wire.contains("data:image"), "data URL leaked into the page");
         assert!(wire.len() < 32 * 1024, "page payload stayed bounded: {}", wire.len());
 
-        let user = parsed.messages.iter().find(|m| m.text == "看这张图").unwrap();
+        let user = parsed.messages.iter().find(|m| m.text == "Look at this image").unwrap();
         assert!(crate::history::images::is_ref(&user.images[0]));
         assert_eq!(
             crate::history::images::load(&user.images[0], true).unwrap(),
@@ -3845,7 +3874,7 @@ mod tests {
                 "type": "user",
                 "timestamp": ts,
                 "message": {"role": "user", "content": [
-                    {"type": "text", "text": format!("继续修改第 {turn} 轮")},
+                    {"type": "text", "text": format!("Keep editing, round {turn}")},
                     {"type": "image", "source": {
                         "type": "base64", "media_type": "image/png", "data": images[0]
                     }}
@@ -3855,7 +3884,7 @@ mod tests {
                 "type": "assistant",
                 "timestamp": ts,
                 "message": {"role": "assistant", "content": [
-                    {"type": "text", "text": format!("应用第 {turn} 轮修改")},
+                    {"type": "text", "text": format!("Applying round {turn} edits")},
                     {"type": "tool_use", "id": tool_id, "name": "edit_image", "input": {}},
                     {"type": "image", "source": {
                         "type": "base64", "media_type": "image/png", "data": images[1]
@@ -3867,7 +3896,7 @@ mod tests {
                 "timestamp": ts,
                 "message": {"role": "user", "content": [
                     {"type": "tool_result", "tool_use_id": tool_id, "content": [
-                        {"type": "text", "text": format!("第 {turn} 轮图片已更新")},
+                        {"type": "text", "text": format!("Round {turn} image updated")},
                         {"type": "image", "source": {
                             "type": "base64", "media_type": "image/png", "data": images[2]
                         }}
@@ -4286,10 +4315,11 @@ mod tests {
         std::fs::create_dir_all(wire.parent().unwrap()).unwrap();
         std::fs::write(&wire, b"{}").unwrap();
 
-        // 只锚定主 home(旧行为):legacy home 的会话被拒删。
+        // Anchored only at the main home (old behavior): the legacy home session is
+        // refused deletion.
         delete_dir_session_disk_anchored("kimi", &wire, &[primary.clone()]).unwrap();
         assert!(wire.exists());
-        // 锚定根与发现同源:删除成功。
+        // Anchor roots share their source with discovery: deletion succeeds.
         delete_dir_session_disk_anchored("kimi", &wire, &[primary, legacy]).unwrap();
         assert!(!dir.exists());
     }
@@ -4431,14 +4461,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(sibling_transcript).unwrap(), "other session");
     }
 
-    /// dsh 远程转录本是 zstd 压缩:同 /sessions/ 形态下放行 .jsonl.zstd。
+    /// dsh remote transcripts are zstd-compressed: .jsonl.zstd is allowed under the
+    /// same /sessions/ shape.
     #[test]
     fn remote_dsh_zstd_path_shape() {
         assert!(is_plausible_remote_session_path(
             "dsh",
             "/home/dev/.dsh/sessions/-home-dev-ws/sess-1/session.v2.jsonl.zstd"
         ));
-        // 其它引擎不认 zstd 后缀;dsh 的 zstd 也得落在会话目录形态内。
+        // Other engines don't accept the zstd suffix; dsh's zstd must also sit inside
+        // the session directory shape.
         assert!(!is_plausible_remote_session_path(
             "claude",
             "/home/dev/.claude/projects/p/session.jsonl.zstd"

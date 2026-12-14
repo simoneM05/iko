@@ -3969,7 +3969,7 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
 
     #[test]
     fn plan_title_takes_the_first_atx_heading() {
-        assert_eq!(plan_title("# 实施方案\n- a"), "实施方案");
+        assert_eq!(plan_title("# Implementation plan\n- a"), "Implementation plan");
         assert_eq!(plan_title("intro\n## Steps\n- a"), "Steps");
         // `#` not followed by whitespace is not a heading.
         assert_eq!(plan_title("#tag\nbody"), DEFAULT_PLAN_TITLE);
@@ -3987,9 +3987,9 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
         assert_eq!(spec.native_plan_id, "item-9");
 
         let spec =
-            decision_spec(&review, PlanDecision::RequestChanges, Some("  收紧范围 ")).unwrap();
+            decision_spec(&review, PlanDecision::RequestChanges, Some("  Narrow the scope ")).unwrap();
         assert_eq!(spec.mode, "plan");
-        assert_eq!(spec.prompt, "收紧范围");
+        assert_eq!(spec.prompt, "Narrow the scope");
         assert_eq!(spec.permission, "plan");
     }
 

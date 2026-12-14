@@ -54,7 +54,7 @@ describe("providerFamilyModels", () => {
 describe("stripConventionEnv", () => {
   it("keeps CODEBUDDY_INTERNET_ENVIRONMENT when editing an env-configured channel", () => {
     // A hand-edited channel (or a future cc-switch import) carries this key;
-    // the channel form has no 网络环境 field, so stripping it would lose the
+    // the channel form has no network environment field, so stripping it would lose the
     // enterprise environment on any edit (the backend cannot derive it for
     // custom domains, and the wrong environment 401s per official docs).
     const stripped = stripConventionEnv("codebuddy", {

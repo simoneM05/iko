@@ -61,7 +61,7 @@ export function LaunchScriptActions({ workspacePath }: { workspacePath: string }
 
   const openEditor = useCallback(
     (index: number | null) => {
-      // Read from storage (not render state) so the 更多 menu's editor request
+      // Read from storage (not render state) so the More menu's editor request
       // can call this without depending on a possibly stale closure.
       const stored = readLaunchScripts(workspacePath);
       const entry = index === null ? null : stored[index];
@@ -76,12 +76,12 @@ export function LaunchScriptActions({ workspacePath }: { workspacePath: string }
     [workspacePath],
   );
 
-  // Pin state lives in the open-app cluster's storage so the 更多 menu's
+  // Pin state lives in the open-app cluster's storage so the More menu's
   // checkbox controls this cluster's visibility across components.
   const pinnedIds = useSyncExternalStore(subscribePinnedIds, readPinnedIds);
   const pinned = pinnedIds.includes(LAUNCH_SCRIPT_ACTION_ID);
 
-  // The 更多 menu's 启动脚本 row asks this cluster to open its editor; the
+  // The More menu's Launch script row asks this cluster to open its editor; the
   // dialog stays reachable even while the header buttons are unpinned.
   useEffect(() => {
     return onLaunchScriptEditorRequest(() => {

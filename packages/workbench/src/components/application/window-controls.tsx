@@ -6,9 +6,9 @@ import { isWeb } from "@thock/ipc/platform";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
- * 仿 mac 的三色窗口按钮（Windows 自绘标题栏用；macOS 用系统原生红绿灯）。
- * 圆点悬停显示操作符号；绿色圆点随最大化状态切换 + / 还原。
- * 按钮本身会被各标题栏条的拖拽判定排除（button 不在拖拽区）。
+ * Mac-style three-colour window buttons (for the custom Windows titlebar; macOS uses the native traffic lights).
+ * Hovering a dot shows its action symbol; the green dot switches between + and restore with the maximized state.
+ * The buttons themselves are excluded from each titlebar strip's drag detection (buttons are not in the drag region).
  */
 export function WindowControls({ className }: { className?: string }) {
   const { t } = useTranslation();

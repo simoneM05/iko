@@ -93,7 +93,7 @@ mod tests {
             &index,
             concat!(
                 "{\"id\":\"a\",\"thread_name\":\"Old name\"}\n",
-                "{\"id\":\"a\",\"thread_name\":\"查看飞书 Bug 7070571790\"}\n",
+                "{\"id\":\"a\",\"thread_name\":\"Check Lark bug 7070571790\"}\n",
                 "{\"id\":\"b\",\"thread_name\":\" \"}\n",
                 "{invalid trailing record\n"
             ),
@@ -109,7 +109,7 @@ mod tests {
             ).unwrap();
             assert_eq!(
                 row,
-                ("查看飞书 Bug 7070571790".into(), "local name".into(), 30)
+                ("Check Lark bug 7070571790".into(), "local name".into(), 30)
             );
             let fallback: i64 = conn
                 .query_row(

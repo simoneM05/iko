@@ -59,8 +59,8 @@ describe("matchAppCommand", () => {
     expect(matchAppCommand("/clear", WS)).toBe("new");
     expect(matchAppCommand("  /compact  ", WS)).toBe("compact");
     expect(matchAppCommand("/mcp", WS)).toBe("mcp");
-    expect(matchAppCommand("/mcp 参数", WS)).toBeNull();
-    expect(matchAppCommand("/compact 聚焦改动", WS)).toBeNull();
+    expect(matchAppCommand("/mcp args", WS)).toBeNull();
+    expect(matchAppCommand("/compact focus on the changes", WS)).toBeNull();
     expect(matchAppCommand("/news", WS)).toBeNull();
     expect(matchAppCommand("hello /new", WS)).toBeNull();
     expect(matchAppCommand("/new", null)).toBe("new");
@@ -92,7 +92,7 @@ describe("matchAppCommand without an argument form", () => {
 
   it("no longer intercepts the removed /thock-cua command", () => {
     expect(matchAppCommand("/thock-cua", WS)).toBeNull();
-    expect(matchAppCommand("/thock-cua 打开计算器", WS)).toBeNull();
+    expect(matchAppCommand("/thock-cua open the calculator", WS)).toBeNull();
   });
 });
 

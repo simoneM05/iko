@@ -45,7 +45,7 @@ describe("chat column width", () => {
     expect(centerColumnClass(false)).toContain("max-w-[var(--chat-column-max-width,48rem)]");
   });
 
-  // 「宽幕布」 wins by dropping the classes that read the property, so a stored
+  // "Wide canvas" wins by dropping the classes that read the property, so a stored
   // preset cannot cap the wide column, and no generic utility class reads it.
   it("keeps the property off the wide column and off generic utilities", () => {
     for (const wide of [timelineColumnClass(true), centerColumnClass(true)]) {

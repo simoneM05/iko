@@ -139,7 +139,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
       });
     };
 
-    // Follow 设置 → 通用 → 外观 → 代码字体 changes live. Declared outside
+    // Follow Settings → General → Appearance → Code font changes live. Declared outside
     // the try so the cleanup below removes the very same listener references.
     const onFontChange = () => {
       const term = termRef;
@@ -230,7 +230,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
 
       safeFit();
       void openSession();
-      // The default 代码 face is a bundled webfont; xterm measured at open,
+      // The default code face is a bundled webfont; xterm measured at open,
       // possibly against a fallback. Re-measure once the face is ready.
       refitAfterFontLoad(initialFontFamily, initialFontSize);
 
@@ -274,7 +274,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
         attributes: true,
         attributeFilter: ["class"],
       });
-      // Follow 设置 → 通用 → 外观 → 代码字体 / 代码字号 changes live.
+      // Follow Settings → General → Appearance → Code font / Code font size changes live.
       window.addEventListener(FONT_CHANGE_EVENT, onFontChange);
       window.addEventListener(TYPOGRAPHY_CHANGE_EVENT, onTypographyChange);
     } catch (e: unknown) {

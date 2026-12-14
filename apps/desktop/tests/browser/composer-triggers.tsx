@@ -48,14 +48,14 @@ useBotStore.setState({
   bots: [
     makeBot({
       id: "a1",
-      name: "代码审查员",
-      title: "严格的守门员",
-      description: "只挑会影响运行的毛病。",
+      name: "Code reviewer",
+      title: "Strict gatekeeper",
+      description: "Flags only problems that affect runtime.",
     }),
     makeBot({
       id: "a2",
-      name: "文档写手",
-      description: "把代码改动能讲清楚。",
+      name: "Docs writer",
+      description: "Explains code changes clearly.",
       avatar: { type: "emoji", value: "📝" },
     }),
   ],
@@ -63,7 +63,7 @@ useBotStore.setState({
     { id: "agency-agents:test-1", divisionId: "testing", name: "Test Engineer", description: "Writes exhaustive test plans.", icon: "🧪", enabled: true },
   ],
   builtInDivisions: [
-    { id: "testing", order: 0, icon: "FlaskConical", color: "#F59E0B", label: "测试与质量", count: 9, enabledCount: 1 },
+    { id: "testing", order: 0, icon: "FlaskConical", color: "#F59E0B", label: "Testing & QA", count: 9, enabledCount: 1 },
   ],
   loaded: true,
   refresh: async () => {},
@@ -73,7 +73,7 @@ usePromptStore.setState({
   byRoot: {
     [ROOT]: {
       entries: [
-        { name: "review", path: "/fixture-ws/.thock/prompts/review.md", description: "逐行审查当前改动", content: "请审查…", scope: "workspace" },
+        { name: "review", path: "/fixture-ws/.thock/prompts/review.md", description: "Review the current changes line by line", content: "Please review…", scope: "workspace" },
       ],
       status: "ready",
       fetchedAt: Date.now(),

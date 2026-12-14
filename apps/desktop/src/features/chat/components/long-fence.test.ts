@@ -36,7 +36,7 @@ it("matches ReactMarkdown for growing code, final newlines and trailing blank li
     fc.array(piece, { maxLength: 10 }),
     fc.integer({ min: 0, max: 3 }),
     (marker, lang, pieces, blankLines) => {
-      const open = marker + lang + "\n代码" + pieces.join("") + "\n".repeat(blankLines);
+      const open = marker + lang + "\ncode" + pieces.join("") + "\n".repeat(blankLines);
       compare(open);
       compare(open + "\n" + marker + "\n".repeat(blankLines));
     },
@@ -56,7 +56,7 @@ it.each([
   expect(readLongFence(prepareMathText(source))).toBeUndefined();
 });
 
-it.each(["```ts\nx\n```\n后文", "~~~ts\nx\n   ~~~~\t\n\n后文", "```ts\nx\n```\n[link][r]\n\n[r]: https://example.com"])(
+it.each(["```ts\nx\n```\nafter", "~~~ts\nx\n   ~~~~\t\n\nafter", "```ts\nx\n```\n[link][r]\n\n[r]: https://example.com"])(
   "preserves the following block and reference resolution (%j)", source => {
     const fence = readLongFence(source)!;
     expect(fence.closed).toBe(true);

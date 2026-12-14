@@ -45,4 +45,4 @@ function Fixture() {
   </main>;
 }
 
-void i18n.changeLanguage("zh").then(() => createRoot(document.getElementById("fixture")!).render(<Fixture />));
+void i18n.changeLanguage("en").then(() => createRoot(document.getElementById("fixture")!).render(<Fixture />));

@@ -3505,7 +3505,7 @@ mod plan_respond_tests {
     //! Delivery-path tests for respond_plan_review: approve/revise frames really written to the child's
     //! stdin, write failure reverts to pending, duplicate submission conflicts. Parking a context needs the pub(crate)
     //! registry insert, hence inside the crate; IPC shape and fail-closed see
-    //! tests/plan_review.rs。
+    //! tests/plan_review.rs.
     use super::*;
     use crate::engine::plan_review::{self, PlanDecision, PlanReview};
     use serde_json::json;

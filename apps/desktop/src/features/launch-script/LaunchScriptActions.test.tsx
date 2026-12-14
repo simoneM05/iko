@@ -97,7 +97,7 @@ describe("LaunchScriptActions", () => {
       trigger!.click();
     });
 
-    // Dialog titled 启动脚本 with the placeholder textarea.
+    // Dialog titled "Startup Script" with the placeholder textarea.
     expect(document.body.textContent).toContain("Startup Script");
     expect(theTextarea().placeholder).toBe("e.g. npm run dev");
     // The optional label field is available at initial creation too.
@@ -155,7 +155,7 @@ describe("LaunchScriptActions", () => {
     const labelInput = document.querySelector<HTMLInputElement>("input");
     expect(labelInput).toBeTruthy();
     await act(async () => {
-      typeInto(labelInput!, "开发");
+      typeInto(labelInput!, "Dev");
       typeInto(theTextarea(), "npm run dev");
     });
     await act(async () => {
@@ -164,9 +164,9 @@ describe("LaunchScriptActions", () => {
 
     const entries = readLaunchScripts(WORKSPACE);
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ label: "开发", script: "npm run dev" });
+    expect(entries[0]).toMatchObject({ label: "Dev", script: "npm run dev" });
     // The labelled primary renders its label pill in the header, like extras.
-    expect(buttonByText("开发")).toBeTruthy();
+    expect(buttonByText("Dev")).toBeTruthy();
   });
 
   it("hides the header buttons when unpinned; the menu request still opens the editor", async () => {
@@ -178,7 +178,7 @@ describe("LaunchScriptActions", () => {
 
     expect(buttonByLabel("Set startup script")).toBeNull();
 
-    // The 更多 menu row still reaches the editor while unpinned.
+    // The "More" menu row still reaches the editor while unpinned.
     await act(async () => {
       requestLaunchScriptEditor();
     });
@@ -191,7 +191,7 @@ describe("LaunchScriptActions", () => {
     expect(buttonByLabel("Set startup script")).toBeTruthy();
   });
 
-  it("creates an extra labelled script via the 新建 section", async () => {
+  it("creates an extra labelled script via the New section", async () => {
     writeLaunchScripts(WORKSPACE, [{ id: "e1", label: "", script: "npm run dev" }]);
     await render();
 
@@ -211,7 +211,7 @@ describe("LaunchScriptActions", () => {
     expect(labelInputs).toHaveLength(2);
 
     await act(async () => {
-      typeInto(labelInputs[1], "测试");
+      typeInto(labelInputs[1], "Tests");
       typeInto(textareas[1], "npm test");
     });
     await act(async () => {
@@ -220,9 +220,9 @@ describe("LaunchScriptActions", () => {
 
     const entries = readLaunchScripts(WORKSPACE);
     expect(entries).toHaveLength(2);
-    expect(entries[1]).toMatchObject({ label: "测试", script: "npm test" });
+    expect(entries[1]).toMatchObject({ label: "Tests", script: "npm test" });
     // The extra entry renders as a labelled pill in the header.
-    expect(buttonByText("测试")).toBeTruthy();
+    expect(buttonByText("Tests")).toBeTruthy();
   });
 
   it("deletes the entry when saved with an empty script", async () => {

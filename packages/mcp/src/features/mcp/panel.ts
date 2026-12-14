@@ -1,6 +1,6 @@
 /**
- * `/mcp` 面板的开关状态。放在独立 store 里，让输入框（slash picker / 提交
- * 拦截）能直接打开面板，而面板挂在会话树上，不经过 composer props 链。
+ * Open state of the `/mcp` panel. Kept in its own store so the composer (slash picker / submit
+ * interception) can open the panel directly, while the panel is mounted on the session tree without going through the composer props chain.
  */
 import { create } from "zustand";
 

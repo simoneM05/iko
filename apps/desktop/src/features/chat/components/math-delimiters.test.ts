@@ -14,33 +14,33 @@ describe("prepareMathText", () => {
 
   it("turns LaTeX display delimiters into the `$$` remark-math knows", () => {
     // The shape gpt/codex actually emits for a display formula.
-    const src = "原式：\n\\[\n\\sigma_{\\mathrm{总}}(t,S_t,X_t)\n\\]\n解释在后。";
+    const src = "Formula:\n\\[\n\\sigma_{\\mathrm{tot}}(t,S_t,X_t)\n\\]\nExplanation follows.";
     const out = prepareMathText(src);
-    expect(out).toContain("$$\n\\sigma_{\\mathrm{总}}(t,S_t,X_t)\n$$");
+    expect(out).toContain("$$\n\\sigma_{\\mathrm{tot}}(t,S_t,X_t)\n$$");
     expect(out).not.toContain("\\[");
     expect(out).not.toContain("\\]");
   });
 
   it("turns LaTeX inline delimiters into `$`", () => {
-    const src = "当 \\(x > 0\\) 时收敛";
-    expect(prepareMathText(src)).toBe("当 $x > 0$ 时收敛");
+    const src = "Converges when \\(x > 0\\) holds";
+    expect(prepareMathText(src)).toBe("Converges when $x > 0$ holds");
   });
 
   it("leaves an escaped backslash before a bracket alone", () => {
-    const src = "字面量 \\\\[1\\\\] 表示方括号";
+    const src = "The literal \\\\[1\\\\] means square brackets";
     expect(prepareMathText(src)).toBe(src);
   });
 
   it("leaves LaTeX delimiters in code alone", () => {
     const fenced = "```tex\n\\[x^2\\]\n```";
     expect(prepareMathText(fenced)).toBe(fenced);
-    const span = "用 `\\[x\\]` 匹配";
+    const span = "Match with `\\[x\\]`";
     expect(prepareMathText(span)).toBe(span);
   });
 
   it("hides boxed math-mode dollars from remark-math and restores them", () => {
     const src =
-      "颜色测试：$\\nabla_\\theta \\mathcal{L} 与 \\colorbox{yellow}{$\\displaystyle \\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$}$";
+      "Color test: $\\nabla_\\theta \\mathcal{L} and \\colorbox{yellow}{$\\displaystyle \\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$}$";
     const out = prepareMathText(src);
     // Only the outer delimiter pair survives as `$`; the inner pair is hidden.
     expect(out.split("$").length).toBe(3);
@@ -57,7 +57,7 @@ describe("prepareMathText", () => {
   });
 
   it("leaves plain math without nesting untouched", () => {
-    const src = "能量守恒 $E = mc^2$ 收尾";
+    const src = "Energy conservation $E = mc^2$ the end";
     expect(prepareMathText(src)).toBe(src);
   });
 
@@ -77,11 +77,11 @@ describe("prepareMathText", () => {
   });
 
   it("pairs unboxed dollars simply like remark-math", () => {
-    const src = "价格 $5 和 $10 元";
+    const src = "Price $5 and $10 total";
     expect(prepareMathText(src)).toBe(src);
   });
 
   it("returns fast for text without dollars or backslashes", () => {
-    expect(prepareMathText("没有美元符号")).toBe("没有美元符号");
+    expect(prepareMathText("no dollar signs here")).toBe("no dollar signs here");
   });
 });

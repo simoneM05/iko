@@ -15,8 +15,8 @@ function documentFor(units: number, rich: boolean) {
   let source = "";
   if (rich) {
     for (let i = 1; i <= units / 400; i++) {
-      const end = `\n\n| 批次 | 状态 |\n| --- | --- |\n| ${i} | 完成 |\n\n` + fence(line(i) + `// 第 ${i} 批\n`);
-      const intro = `第 ${i} 段 👩‍💻 e\u0301 `.padEnd(400 - end.length - (i === 1 ? 0 : 2), "字");
+      const end = `\n\n| Batch | Status |\n| --- | --- |\n| ${i} | Done |\n\n` + fence(line(i) + `// batch ${i}\n`);
+      const intro = `Part ${i} 👩‍💻 e\u0301 `.padEnd(400 - end.length - (i === 1 ? 0 : 2), "字");
       paragraphs.push(intro);
       source += (i === 1 ? "" : "\n\n") + intro + end;
     }
@@ -106,8 +106,8 @@ export async function runLongMarkdown(mode: string) {
       tables.length === paragraphs.length && paragraphs.every((text, i) => {
         const cells = tables[i].querySelectorAll("th, td");
         return ps[i].textContent === text && cells.length === 4 &&
-          cells[0].textContent === "批次" && cells[1].textContent === "状态" &&
-          cells[2].textContent === String(i + 1) && cells[3].textContent === "完成";
+          cells[0].textContent === "Batch" && cells[1].textContent === "Status" &&
+          cells[2].textContent === String(i + 1) && cells[3].textContent === "Done";
       });
   }
 
@@ -127,7 +127,7 @@ export async function runLongMarkdown(mode: string) {
       await frame();
       if (read() !== original) throw new Error("Open code changed before the first packet");
       const { expected, ...live } = await appendPackets(
-        i => `// 追加${i} 👩‍💻 e\u0301\n`,
+        i => `// append ${i} 👩‍💻 e\u0301\n`,
         suffix => render(suffix, true),
         () => {
           const code = read();
@@ -183,7 +183,7 @@ export async function runLongMarkdown(mode: string) {
       return tail?.tagName === "P" ? tail.textContent ?? "" : "";
     }
     const { expected, ...live } = await appendPackets(
-      i => `追加${i}🙂。`,
+      i => `append ${i}🙂.`,
       (suffix, final) => render("\n\n" + suffix, !final),
       readSuffix, ready,
     );

@@ -3,7 +3,7 @@
 // a mocked IPC surface, so one model that the ledger recorded twice (relay
 // slug + plain id) can be checked for a single merged row, live refresh, the
 // per-day chart tooltip, and the axis tooltip that totals the selected range
-// (轴区悬停 → 今日/本周/本月 的区间合计). No app, no database, no saved state.
+// (hover on the axis → range total for Today/This week/This month). No app, no database, no saved state.
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import "../../src/lib/i18n";

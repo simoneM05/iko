@@ -6,7 +6,7 @@ import "@/lib/i18n";
 import Markdown from "@/features/chat/components/Markdown";
 import { useScrollFollow, useTailPin } from "@/features/chat/components/use-scroll-follow";
 
-const unit = "稳定文字与 emoji 🙂 不应丢失。Already displayed text stays intact. **粗体** 与 `inline code`。\n\n";
+const unit = "Stable CJK 中文 and emoji 🙂 must not be lost. Already displayed text stays intact. **bold** and `inline code`.\n\n";
 const source = unit.repeat(45);
 
 function Harness() {
@@ -61,7 +61,7 @@ function Harness() {
     <div ref={scrollRef} style={{ height: 440, overflowY: "auto", border: "1px solid gray" }}>
       <div data-virtual-inner style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {virtualizer.getVirtualItems().map(row => <div key={row.key} data-index={row.index} ref={virtualizer.measureElement} style={{ position: "absolute", width: "100%", padding: 12, transform: `translateY(${row.start}px)` }}>
-          {row.index < 20 ? <p>历史消息 {row.index}：保持已完成内容不变。</p> : row.index === 20 ? <Markdown text={source.slice(0, length)} workspacePath="" streaming={live} /> : tool && row.index === 21 ? <div style={{ height: 110 }}>read SessionTabStrip.tsx — 工具结果</div> : <p>响应中</p>}
+          {row.index < 20 ? <p>History message {row.index}: completed content stays unchanged.</p> : row.index === 20 ? <Markdown text={source.slice(0, length)} workspacePath="" streaming={live} /> : tool && row.index === 21 ? <div style={{ height: 110 }}>read SessionTabStrip.tsx — tool result</div> : <p>Responding</p>}
         </div>)}
       </div>
     </div>

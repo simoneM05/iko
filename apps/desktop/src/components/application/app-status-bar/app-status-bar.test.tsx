@@ -60,7 +60,7 @@ describe("AppStatusBar version chip", () => {
       await act(async () => {
         chip!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-      // 版本号不再是弹窗：它打开（并聚焦）更新说明页签。
+      // The version is no longer a popup: it opens (and focuses) the release notes tab.
       expect(useReleaseNotesTabStore.getState()).toMatchObject({ open: true, active: true });
       expect(chip!.getAttribute("aria-label")).toBe(i18n.t("changelog.title"));
       expect(chip!.getAttribute("title")).toBe(i18n.t("commands.openReleaseNotes"));
