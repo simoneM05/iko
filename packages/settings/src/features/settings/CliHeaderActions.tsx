@@ -15,7 +15,7 @@ import { useCliUpdateFlow } from "./useCliUpdateFlow";
 import { useCliVersionStatus } from "./useCliVersionStatus";
 
 /**
- * CLI 管理 page-header cluster: icon-only docs and refresh buttons flanking
+ * CLI management page-header cluster: icon-only docs and refresh buttons flanking
  * a single segmented pill — the left segment carries the version status
  * (checking / not installed / local version + ✓ or ↑), the right segment is
  * the install/update CTA naming the target version. One piece of information

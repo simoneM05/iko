@@ -1,15 +1,15 @@
 /**
- * pi/omp「供应商认证」区块 — ported from the reference desktop-cc-gui's
+ * pi/omp "Provider auth" block — ported from the reference desktop-cc-gui's
  * PiProviderAuthSection.tsx, generalized over the pi family (pi + omp) and
  * restyled onto this repo's settings rows (no custom CSS).
  *
- * - 订阅授权 group (PiFamilyOauthSection): OAuth status + CLI-owned login/logout
+ * - Subscription auth group (PiFamilyOauthSection): OAuth status + CLI-owned login/logout
  *   flows in the built-in terminal.
  * - API Key group (PiFamilyApiKeySection): search / featured-vs-all /
  *   three-state rows / inline key editor / delete with confirmation. Keys
  *   never round-trip to the frontend — list carries only a masked display
  *   string.
- * - 自定义供应商 group (PiFamilyCustomSection): raw-text editor over
+ * - Custom providers group (PiFamilyCustomSection): raw-text editor over
  *   models.json (pi) / models.yml (omp) with loose backend validation.
  *
  * State is component-local: refresh on mount and after writes. No focus
@@ -413,7 +413,7 @@ function usePiFamilyAuthState(
     }
   }, [closeCustomFieldEditor, closeCustomProviderEditor, customDeleteTarget, customEditingField, customEditingId, engine, modelsConfig, refresh, t]);
 
-  // The 官方配置 row's 编辑 entry bumps this signal to open the models
+  // The Official config row's Edit entry bumps this signal to open the models
   // editor. Adjusting state during render (React's recommended pattern,
   // comparing against the previous signal) fires exactly once per bump —
   // modelsConfig refreshes can't re-fire it while the signal stays set.
@@ -546,7 +546,7 @@ export function PiFamilyAuthSection({
   openCustomEditorSignal,
 }: {
   engine: "pi" | "omp";
-  /** Bump to open the 自定义供应商 editor from the 官方配置 row's 编辑
+  /** Bump to open the Custom providers editor from the Official config row's Edit
    *  entry (pi/omp official files are never thock-managed, so no gate). */
   openCustomEditorSignal?: number;
 }) {
@@ -619,7 +619,7 @@ export function PiFamilyAuthSection({
         </p>
       )}
 
-      {/* ── 订阅授权 (read-only + terminal hand-off) ── */}
+      {/* ── Subscription auth (read-only + terminal hand-off) ── */}
       <PiFamilyOauthSection
         engine={engine}
         providers={oauthProviders}
@@ -652,7 +652,7 @@ export function PiFamilyAuthSection({
         onCloseEditor={closeEditor}
       />
 
-      {/* ── 自定义供应商 (models.json / models.yml) ── */}
+      {/* ── Custom providers (models.json / models.yml) ── */}
       <PiFamilyCustomSection
         modelsConfig={modelsConfig}
         editorOpen={modelsEditorOpen}

@@ -2,9 +2,10 @@
  * Page-internal settings search: the index of the rows *inside* every
  * settings page, plus the pure matcher the shell runs per keystroke.
  *
- * The rail's own search only matches nav labels (page titles: 通用 / 网络代理
- * …), so a row such as 主题 inside 通用 was unfindable — typing 主题 answered
- * 没有匹配的设置 while the row sat right there. This module is the declarative
+ * The rail's own search only matches nav labels (page titles: General / Network proxy
+ * …), so a row such as Theme inside General was unfindable — typing Theme
+ * answered
+ * "No matching settings" while the row sat right there. This module is the declarative
  * half of the fix (the shell renders the hits).
  *
  * The index is *declared*, never scraped: pre-rendering every page to read its
@@ -33,17 +34,17 @@ export interface SettingsSearchCoordinates {
    *  shown. */
   activatorAnchor?: string;
   /** i18n key of the card heading the row sits under; shown as the result's
-   *  breadcrumb line (`通用 › 桌面宠物 › 显示桌面宠物`). Omitted on a page
-   *  whose card has no heading (内测功能) or when it would just repeat the
+   *  breadcrumb line (`General › Desktop pet › Show desktop pet`). Omitted on a page
+   *  whose card has no heading (Beta features) or when it would just repeat the
    *  page title or the row label — the page name heading above is enough. */
   sectionKey?: string;
-  /** Extra query aliases that are not rendered anywhere (「pet」 for the pet
+  /** Extra query aliases that are not rendered anywhere ("pet" for the pet
    *  rows, so an English habit still finds them). */
   keywords?: readonly string[];
 }
 
 /** Row label: an i18n key (the common case), or literal text for a row that
- *  is genuinely not translated — brand names like 「Thock」. */
+ *  is genuinely not translated — brand names like "Thock". */
 type SettingsSearchLabel =
   | { labelKey: string; labelText?: never }
   | { labelKey?: never; labelText: string };
@@ -83,8 +84,8 @@ export function settingsSearchEntries(): readonly SettingsSearchEntry[] {
   return entries;
 }
 
-/** i18next placeholders drop out with their parentheses — 「管理历史记录
- *  ({{count}})」 becomes 「管理历史记录」: a result row names the setting, not
+/** i18next placeholders drop out with their parentheses — "Manage history
+ *  ({{count}})" becomes "Manage history": a result row names the setting, not
  *  a runtime counter. */
 function resultLabel(text: string): string {
   return text.replace(/[\s(（]*\{\{[^{}]*\}\}[)）]?/g, "").trim();
@@ -92,9 +93,9 @@ function resultLabel(text: string): string {
 
 /**
  * Case-insensitive substring match over the row label, the card heading and
- * the aliases. Matching the card heading is deliberate: 「外观」/「行为」 are
+ * the aliases. Matching the card heading is deliberate: "Appearance"/"Behavior" are
  * the names users remember, and every hit of that section then reads as a
- * path (`通用 › 外观 › 主题`) explaining why it matched. Hits keep declaration
+ * path (`General › Appearance › Theme`) explaining why it matched. Hits keep declaration
  * order, so a page's results are in that page's own row order.
  */
 export function matchSettingsSearch(

@@ -99,7 +99,7 @@ function slotsFromJson(settingsJson: string): Record<ClaudeModelSlot, string> {
 /**
  * Form state + mutations for ProviderDialog: the flat ProviderFormValue, the
  * claude model slots mirrored into the JSON editor both ways, preset
- * selection, 拉取模型, and the per-engine validity/submit mapping. The dialog
+ * selection, Fetch models, and the per-engine validity/submit mapping. The dialog
  * component itself only wires these into the section components.
  */
 export function useProviderForm({

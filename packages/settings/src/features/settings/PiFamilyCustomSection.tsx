@@ -1,4 +1,4 @@
-/** 自定义供应商 group — raw-text editor over models.json (pi) / models.yml
+/** Custom providers group — raw-text editor over models.json (pi) / models.yml
  *  (omp) with loose backend validation (extracted from PiFamilyAuthSection).
  *  All state stays with the parent; this file is presentational. */
 import { useCallback } from "react";

@@ -14,7 +14,7 @@ import Smartphone from "lucide-react/dist/esm/icons/smartphone";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
 import Plug from "lucide-react/dist/esm/icons/plug";
 import Cable from "lucide-react/dist/esm/icons/cable";
-// 电脑操控入口：暂时隐藏，恢复时取消注释。
+// Computer-control entry: hidden for now, uncomment to restore.
 import i18n from "@thock/i18n";
 import type { SettingsNavItem } from "../../components/application/settings/settings-shell";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
@@ -69,8 +69,9 @@ settingsRegistry.register({
   order: 0,
   component: GeneralSection,
 });
-// 页面内部的搜索行索引（settings-search.ts）：跟页面一起注册。覆盖了哪些页
-// 在 builtin-search.ts 里一眼能看全（每页一段）。
+// Page-internal search row index (settings-search.ts): registered with the
+// pages. Which pages are covered
+// is visible at a glance in builtin-search.ts (one block per page).
 registerSettingsSearchEntries(builtinSearchEntries);
 settingsRegistry.register({
   id: "proxy",

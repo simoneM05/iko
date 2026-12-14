@@ -14,19 +14,23 @@ import type { BotAvatar } from "@thock/ipc";
 import { type PlannedTabId } from "./bot-concept-model";
 
 /**
- * 「即将支持」四个分区里的概念图：抽象流程图（方框 + 箭头），节点用与
- * 任务画布节点同一套外观（圆角、边框、字号层级、状态色 token），所以读起来
- * 像我们的界面，而不是一张贴进来的通用流程图。
+ * Concept diagrams for the four "Coming soon" sections: abstract flowcharts
+ * (boxes + arrows) whose nodes share the task canvas nodes' look (radius,
+ * border, type scale, status color tokens), so they read
+ * like our own UI rather than a generic pasted-in flowchart.
  *
- * 全部只读：没有按钮、没有输入框、没有 hover 与点击态。功能没实现之前不画
- * 能点的东西——一个看起来能按的开关比一句「即将支持」更容易被当成 bug。
- * 因此这里也不放 `Switch` 这类真控件，只用 `Chip`（无 `onClick` 时它自己就是
- * 纯展示的 `<span>`）展示限制与状态。
+ * All read-only: no buttons, no inputs, no hover or click states. Until a
+ * feature exists we draw
+ * nothing clickable — a switch that looks pressable is more likely to be
+ * taken for a bug than a "Coming soon" line.
+ * So no real controls like `Switch` here either; only `Chip` (without
+ * `onClick` it is
+ * a display-only `<span>`) to show limits and states.
  *
- * 页签清单与文案在 `bot-concept-model.ts`；这里只画图。
+ * The tab list and copy live in `bot-concept-model.ts`; this file only draws.
  */
 
-/** 流程图里一个环节：图标 + 标题 + 一行说明。 */
+/** One step in the flowchart: icon + title + a one-line description. */
 function Step({
   icon,
   title,
@@ -60,8 +64,10 @@ function Step({
   );
 }
 
-/** 环节之间的向下箭头。`pl-[19px]` 让它对齐上方卡片的图标列（卡片内边距
- *  12px + 图标 28px 的一半 − 箭头 14px 的一半），看着像一条竖线穿下来。 */
+/** Downward arrow between steps. `pl-[19px]` aligns it with the icon column
+ *  of the card above (card padding
+ *  12px + half the 28px icon − half the 14px arrow), so it reads as one
+ *  vertical line running down. */
 function Down({ label }: { label?: string }) {
   return (
     <div className="flex items-center gap-1.5 py-1 pl-[19px]">
@@ -73,8 +79,9 @@ function Down({ label }: { label?: string }) {
   );
 }
 
-/** 枚举卡片：一个环节里并列的几种情况（三个后端 / 两个账本 / 几个子 Bot）。
- *  行首圆点表示就绪状态：实心=已具备，空心=还没有。 */
+/** Enumeration card: the parallel cases within one step (three backends /
+ *  two ledgers / several sub-bots).
+ *  The leading dot shows readiness: filled = available, hollow = not yet. */
 function Options({
   title,
   rows,
@@ -117,12 +124,13 @@ function Options({
   );
 }
 
-/** 并排两个环节（两条写入路径 / 两个账本 / 几个子 Bot）。 */
+/** Two steps side by side (two write paths / two ledgers / several
+ *  sub-bots). */
 function Pair({ children }: { children: ReactNode }) {
   return <div className="flex items-stretch gap-2">{children}</div>;
 }
 
-/** 一个窄节点：并排出现时用，标题居中、没有图标列。 */
+/** A narrow node for side-by-side use: centered title, no icon column. */
 function Mini({ icon, label, note }: { icon: ReactNode; label: string; note?: string }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-lg border border-border-button-default bg-background-secondary-default px-2 py-2.5 text-center">
@@ -137,7 +145,8 @@ function Mini({ icon, label, note }: { icon: ReactNode; label: string; note?: st
 
 const ICON = "size-4";
 
-/** 运行后端：一份人格，三种后端，结果回到同一个会话。 */
+/** Runtime backends: one persona, three backends, results return to the
+ *  same session. */
 function RuntimeConcept({ avatar, name }: ConceptBot) {
   const { t } = useTranslation();
   return (
@@ -179,7 +188,8 @@ function RuntimeConcept({ avatar, name }: ConceptBot) {
   );
 }
 
-/** 定时任务：到点、客户端在不在、跑一次、结果回聊天。 */
+/** Scheduled tasks: the time comes, the client is online or not, one run,
+ *  the result goes back to the chat. */
 function RoutinesConcept() {
   const { t } = useTranslation();
   return (
@@ -211,7 +221,8 @@ function RoutinesConcept() {
   );
 }
 
-/** 协作：委派出去、子 Bot 自己干活、结果回主 Bot；另有群聊。 */
+/** Collaboration: delegate out, the sub-bot works on its own, results return
+ *  to the main bot; plus group chat. */
 function CollabConcept() {
   const { t } = useTranslation();
   return (
@@ -254,7 +265,8 @@ interface ConceptBot {
   name: string;
 }
 
-/** 四个分区的概念图。`runtime` 用当前编辑的智能体形象当流程起点。 */
+/** Concept diagrams for the four sections. `runtime` starts the flow from the
+ *  avatar of the agent being edited. */
 export function BotConceptDiagram({
   tab,
   avatar,

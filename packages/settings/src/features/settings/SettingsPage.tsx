@@ -48,7 +48,7 @@ const renderPage = (key: string) => {
   const Component = def.component;
   return <Component />;
 };
-/** CLI 管理 pages get the docs/version/update cluster next to the title. */
+/** CLI management pages get the docs/version/update cluster next to the title. */
 const renderHeaderActions = (key: string) => {
   if (!key.startsWith("cli:")) return null;
   const engine = key.slice("cli:".length);
@@ -75,7 +75,7 @@ export default function SettingsPage() {
    *  empty list (probe still running or failed) means "don't split" — never
    *  collapse the whole rail away. */
   const engines = useChatStore((s) => s.engines);
-  /** CLI 管理 rail keys in display order (user order wins over registry order). */
+  /** CLI management rail keys in display order (user order wins over registry order). */
   const orderedCliKeys = useMemo(() => {
     const keys = sections
       .filter((def) => def.group === "cli")
@@ -86,10 +86,10 @@ export default function SettingsPage() {
       cliNavOrder,
     ).map((entry) => entry.key);
   }, [sections, cliNavOrder]);
-  // Legacy links land on a CLI 管理 page: ?page=cliConfig → first CLI,
+  // Legacy links land on a CLI management page: ?page=cliConfig → first CLI,
   // ?page=dsh → the DSH engine page (its host section merged there).
-  // ?page=agentsPrompts was the old combined 智能体与提示词 page; it opens the
-  // 智能体 half, which was that page's default tab.
+  // ?page=agentsPrompts was the old combined Agents & prompts page; it opens the
+  // Agents half, which was that page's default tab.
   const rawPage = searchParams.get("page") ?? "general";
   const pageParam =
     rawPage === "cliConfig"
@@ -131,7 +131,7 @@ export default function SettingsPage() {
         const meta = GROUP_META[group];
         const order = meta?.order ?? KNOWN_GROUP_COUNT + index;
         if (group !== "cli") {
-          // 其余非 CLI 分组保持静态标题和始终可见的条目。
+          // The other non-CLI groups keep a static heading and always-visible items.
           return [
             {
               id: group,
@@ -142,8 +142,8 @@ export default function SettingsPage() {
           ];
         }
         const ordered = orderByStoredKeys(items, orderedCliKeys);
-        // CLIs whose binary isn't installed drop into a 未安装 bucket with
-        // grayed icons, CLIs the user turned off into the 未启用 bucket.
+        // CLIs whose binary isn't installed drop into a Not installed bucket with
+        // grayed icons, CLIs the user turned off into the Disabled bucket.
         // Both buckets only exist once the engine
         // probe has landed and at least one CLI qualifies.
         // Sections in this rail without a `cli:` key have no engine state:
@@ -184,12 +184,12 @@ export default function SettingsPage() {
             label: meta ? t(meta.labelKey) : group,
             order,
             items: enabledItems,
-            // The rail, the 未安装 bucket and the 未启用 bucket fold; the two
+            // The rail, the Not installed bucket and the Disabled bucket fold; the two
             // buckets start folded so the installed-and-enabled CLIs stay in
             // view, while the main rail starts open.
             collapsible: true,
             defaultExpanded: true,
-            // The CLI 管理 rail is drag-sortable; the order persists across
+            // The CLI management rail is drag-sortable; the order persists across
             // sessions (localStorage) and new engines append at the end. A
             // reorder only covers the enabled rows — the stored list keeps
             // the bucketed keys trailing in their current relative order.
@@ -204,10 +204,10 @@ export default function SettingsPage() {
             dragHandleLabel: t("settings.cliDrag"),
           },
         ];
-        // Bucket order: 未安装 sorts before 未启用; both are folded buckets
+        // Bucket order: Not installed sorts before Disabled; both are folded buckets
         // that unfold on click (and stay visible on the mobile rail, which
         // has no headings to toggle). `nested` tucks each bucket under the
-        // CLI 管理 rail with a tighter gap than a full section gets.
+        // CLI management rail with a tighter gap than a full section gets.
         if (uninstalledItems.length > 0) {
           rail.push({
             id: "cli-missing",

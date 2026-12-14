@@ -232,7 +232,7 @@ export function useDshHost(): DshHostSectionState {
   const probe = useDshHostProbe();
   const { settings, saveError, save } = useDshSettings();
   // Install CTA for the "CLI missing" host state; the version display lives
-  // in the CLI 管理 page header, both backed by the same session store. The
+  // in the CLI management page header, both backed by the same session store. The
   // CTA opens the confirm-plan dialog and streams the install log there.
   const { updating } = useCliVersionStatus("dsh");
   const [cliError, setCliError] = useState<string | null>(null);

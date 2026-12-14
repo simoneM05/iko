@@ -1,7 +1,8 @@
 import { cx } from "@thock/ui/utils/cx";
 
 /**
- * 用量条：与「人格 + 工作规则」同一种读法，超过 80% 变黄、超限变红。
+ * Usage bar: read the same way as "Persona + Work rules"; turns yellow
+ * above 80% and red over the limit.
  * Shared by the prose budget (bot-editor-sections) and the memory ledgers
  * (memory-section) so the two readouts cannot drift apart.
  */

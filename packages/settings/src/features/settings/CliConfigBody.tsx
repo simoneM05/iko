@@ -18,14 +18,14 @@ import type { CliConfigState } from "./useCliConfig";
 
 /**
  * The loaded CLI config UI:
- *   引擎设置 card (enable switch)
+ *   Engine settings card (enable switch)
  *   → everything below the switch lives in one overlay wrapper so a disabled
  *     engine masks all of it (auth sections are not mounted at all while
  *     disabled — they read credential stores):
- *       官方配置 fallback row
+ *       Official config fallback row
  *       → Pi-family auth section (pi/omp only)
  *       → DSH local host section (dsh only)
- *       → 供应商渠道 card (avatar/switch/⋯-menu rows + drag sorting)
+ *       → Provider channels card (avatar/switch/⋯-menu rows + drag sorting)
  *       → empty state.
  */
 export function CliConfigBody({ cli }: { cli: CliConfigState }) {
@@ -41,7 +41,7 @@ export function CliConfigBody({ cli }: { cli: CliConfigState }) {
     setDialog,
     setPendingDelete,
   } = cli;
-  // pi/omp official files are never thock-managed: their 编辑 entry opens
+  // pi/omp official files are never thock-managed: their Edit entry opens
   // the models.json/models.yml editor already living in the auth section.
   const [customEditorSignal, setCustomEditorSignal] = useState(0);
 

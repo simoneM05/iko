@@ -25,7 +25,7 @@ import {
   splitShortcutForPlatform,
 } from "@thock/workbench/features/shortcuts/shortcuts";
 
-/** 分组展示顺序。 */
+/** Group display order. */
 const CATEGORY_ORDER: ShortcutCategory[] = [
   "sessions",
   "app",
@@ -34,7 +34,8 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
   "view",
 ];
 
-/** 键位 chips：可解析拆成修饰键+主键，否则整体展示格式化文本。 */
+/** Key chips: split into modifiers + main key when parsable, otherwise show
+ *  the formatted text as a whole. */
 function ShortcutChips({ value }: { value: string }) {
   const keys = splitShortcutForPlatform(value);
   if (!keys) {
@@ -54,10 +55,13 @@ function ShortcutChips({ value }: { value: string }) {
 }
 
 /**
- * 设置 → 快捷键：shortcutActions 元数据表的编辑面。录制式编辑——聚焦按键
- * 框后按下新组合保存，Backspace/Delete 清除（不绑定），Esc 取消；录制时
- * 做冲突检测（旧版 desktop-cc-gui 没有，重复键会让后注册的 handler 静默
- * 失效）。「重置」写回默认键位。
+ * Settings → Shortcuts: the editor for the shortcutActions metadata table.
+ * Record-style editing — focus the key
+ * field and press a new combo to save, Backspace/Delete clears (unbound),
+ * Esc cancels; recording
+ * checks for conflicts (the old desktop-cc-gui did not, and a duplicate key
+ * silently disabled the later-registered handler).
+ * "Reset" writes back the default keys.
  */
 export function ShortcutsSection() {
   const { t } = useTranslation();
@@ -120,7 +124,8 @@ export function ShortcutsSection() {
     event: ReactKeyboardEvent<HTMLButtonElement>,
     action: ShortcutAction,
   ) => {
-    // Tab 放行（保留表单导航）；shift+tab 可被 buildShortcutValue 录入。
+    // Let Tab through (keeps form navigation); shift+tab can be recorded by
+    // buildShortcutValue.
     if (event.key === "Tab" && !event.shiftKey) return;
     event.preventDefault();
     if (event.key === "Escape") {
@@ -128,7 +133,8 @@ export function ShortcutsSection() {
       return;
     }
     if (event.key === "Backspace" || event.key === "Delete") {
-      // 空字符串 = 显式不绑定（区别于 null/未设置的回退默认）。
+      // Empty string = explicitly unbound (unlike null/unset, which falls back
+      // to the default).
       setShortcut(action.setting, "");
       setConflictById((prev) => ({ ...prev, [action.id]: "" }));
       event.currentTarget.blur();

@@ -107,7 +107,7 @@ export function ChannelRow({
   current: boolean;
   busy: boolean;
   drag: RepoDragChrome | null;
-  /** on=true → make current; on=false (only possible when current) → fall back to 官方配置. */
+  /** on=true → make current; on=false (only possible when current) → fall back to Official config. */
   onToggle: (on: boolean) => void;
   onEdit: () => void;
   onDelete: () => void;

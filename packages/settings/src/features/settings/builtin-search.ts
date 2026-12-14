@@ -14,21 +14,22 @@ import type { SettingsSearchEntry } from "./settings-search";
  * drift (a declared row that never renders, a rendered row nobody indexed).
  *
  * Rows generated from a catalog are mapped from that catalog instead of being
- * spelled out (shortcuts, 内测功能) — the page renders `anchor={action.id}`
+ * spelled out (shortcuts, Beta features) — the page renders `anchor={action.id}`
  * from the same list, so the two cannot drift.
  *
- * Pages whose content is entirely the user's data (归档管理's session list,
- * 用量's charts, 关于's community block) index nothing: their page name is
+ * Pages whose content is entirely the user's data (Archive's session list,
+ * Usage's charts, About's community block) index nothing: their page name is
  * the entry, and searching *their* content is a data search, not a settings
  * search. Pages whose lists hang off a fixed control index that control
- * instead: 工作区 的 分组/项目/已授权目录 sections, the Skills and
- * 智能体与提示词 pane tabs.
+ * instead: the Workspaces Groups/Projects/Authorized folders sections, the
+ * Skills and
+ * Agents & prompts pane tabs.
  */
 
-/** 通用 (`GeneralSection.tsx` + `PromptHistorySettings.tsx`): every row of the
+/** General (`GeneralSection.tsx` + `PromptHistorySettings.tsx`): every row of the
  *  page, in the order the page renders them, so results read in page order. */
 const generalEntries: SettingsSearchEntry[] = [
-  // 外观
+  // Appearance
   {
     page: "general",
     anchor: "theme",
@@ -53,8 +54,9 @@ const generalEntries: SettingsSearchEntry[] = [
     labelKey: "settings.replyFont",
     sectionKey: "settings.appearance",
   },
-  // 标题栏样式只在 Windows 渲染（`IS_WINDOWS`）；其他平台不索引，避免搜索结果
-  // 命中一个当前平台根本没渲染的行。
+  // The titlebar style row only renders on Windows (`IS_WINDOWS`); other
+  // platforms do not index it, so search never
+  // hits a row this platform does not render at all.
   ...(IS_WINDOWS
     ? [
         {
@@ -116,7 +118,7 @@ const generalEntries: SettingsSearchEntry[] = [
     anchor: "chatWideLayout",
     labelKey: "settings.chatWideLayout",
     sectionKey: "settings.appearance",
-    // 「宽幕布」是自有叫法，搜索习惯里的宽度说法另外补。
+    // "Wide canvas" is our own name; add the usual ways people search for width.
     keywords: ["wide", "width", "layout", "full width", "larghezza", "colonna larga", "margini"],
   },
   {
@@ -144,7 +146,7 @@ const generalEntries: SettingsSearchEntry[] = [
     labelKey: "settings.sidebarThreadLimit",
     sectionKey: "settings.appearance",
   },
-  // 行为
+  // Behavior
   {
     page: "general",
     anchor: "sendShortcut",
@@ -170,7 +172,8 @@ const generalEntries: SettingsSearchEntry[] = [
     sectionKey: "settings.behavior",
     keywords: ["gitignore", ".gitignore", "ignored", "hidden", "file tree", "ignorati", "nascosti", "albero dei file"],
   },
-  // 输入历史：行标题带条数（管理历史记录 ({{count}})），搜索结果里去掉计数。
+  // Input history: the row title carries a count (Manage history
+  // ({{count}})); search results drop the count.
   {
     page: "general",
     anchor: "promptHistoryManage",
@@ -232,8 +235,9 @@ const generalEntries: SettingsSearchEntry[] = [
   },
 ];
 
-/** 桌面宠物 (`PetSection.tsx`): row labels are 显示桌面宠物 / 角色 / 宠物大小;
- *  the page title is itself 桌面宠物, so the page-title lane finds the name a
+/** Desktop pet (`PetSection.tsx`): row labels are Show desktop pet /
+ *  Character / Pet size;
+ *  the page title is itself Desktop pet, so the page-title lane finds the name a
  *  user remembers, and the `pet` aliases cover English searches. */
 const petEntries: SettingsSearchEntry[] = [
   {
@@ -256,8 +260,8 @@ const petEntries: SettingsSearchEntry[] = [
   },
 ];
 
-/** 快捷键 (`ShortcutsSection.tsx`): one row per action in the metadata table,
- *  breadcrumbed by its group (会话 / 应用 / 面板 …). The page's own filter box
+/** Shortcuts (`ShortcutsSection.tsx`): one row per action in the metadata table,
+ *  breadcrumbed by its group (Session / App / Panel …). The page's own filter box
  *  is unrelated — it narrows the page, not the searched index. */
 const shortcutEntries: SettingsSearchEntry[] = shortcutActions.map((action) => ({
   page: "shortcuts",
@@ -267,14 +271,15 @@ const shortcutEntries: SettingsSearchEntry[] = shortcutActions.map((action) => (
 }));
 
 /**
- * CLI 管理 pages: the same handful of rows on all 11 engine pages (引擎名 is
- * the group heading, so a hit reads 「Claude › 官方配置」 and the user picks
+ * CLI management pages: the same handful of rows on all 11 engine pages (the
+ * engine name is
+ * the group heading, so a hit reads "Claude › Official config" and the user picks
  * their engine — the rail already lists enabled engines first). The row set
  * follows each page's own composition:
- *   - dsh has no 官方配置 row (no native config file) and keeps its bin picker
- *     inside 本地主机, behind the collapsed 连接设置 card;
- *   - codex has one path row (配置目录) instead of a bin override;
- *   - pi/omp add 订阅授权 / API Key / 自定义供应商, whose rows are user data
+ *   - dsh has no Official config row (no native config file) and keeps its bin picker
+ *     inside Local host, behind the collapsed Connection settings card;
+ *   - codex has one path row (Config directory) instead of a bin override;
+ *   - pi/omp add Subscription auth / API Key / Custom providers, whose rows are user data
  *     and whose headings are the searchable setting.
  */
 function cliPageEntries(engine: EngineId): SettingsSearchEntry[] {
@@ -318,9 +323,9 @@ function cliPageEntries(engine: EngineId): SettingsSearchEntry[] {
   return rows.map((row) => ({ page: `cli:${engine}`, ...row }));
 }
 
-/** 智能体 (`BotsPane.tsx`): its two pane tabs (自定义 / 内置目录); the tab
+/** Agents (`BotsPane.tsx`): its two pane tabs (Custom / Built-in catalog); the tab
  *  itself is the searchable target (the pane content is the user's bots), so a
- *  hit selects that tab. 提示词 (`PromptsPane.tsx`) indexes nothing — its list
+ *  hit selects that tab. Prompts (`PromptsPane.tsx`) indexes nothing — its list
  *  is the user's own prompts, so the page is reachable by title alone. */
 const agentsEntries: SettingsSearchEntry[] = [
   {
@@ -337,10 +342,12 @@ const agentsEntries: SettingsSearchEntry[] = [
   },
 ];
 
-/** 工作区与数据 → 工作区 (`WorkspacesSection.tsx`): its three sections (分组 /
- *  项目 / 已授权目录); their rows are the user's own workspaces. 项目 and
- *  已授权目录 only render once there is something to show — a hit then still
- *  opens the page, it just has nothing to flash. 已授权目录 is native-only:
+/** Workspaces & data → Workspaces (`WorkspacesSection.tsx`): its three
+ *  sections (Groups /
+ *  Projects / Authorized folders); their rows are the user's own workspaces.
+ *  Projects and
+ *  Authorized folders only render once there is something to show — a hit then still
+ *  opens the page, it just has nothing to flash. Authorized folders is native-only:
  *  the web bridge never routes `grant_root` (`GrantedRootsCard` skips the
  *  section), so indexing it there would point at a row that cannot exist. */
 const workspaceEntries: SettingsSearchEntry[] = [
@@ -364,10 +371,10 @@ const workspaceEntries: SettingsSearchEntry[] = [
 export const builtinSearchEntries: SettingsSearchEntry[] = [
   ...generalEntries,
 
-  // 桌面宠物（其他）
+  // Desktop pet (Other)
   ...petEntries,
 
-  // 网络代理
+  // Network proxy
   {
     page: "proxy",
     anchor: "proxyEnabled",
@@ -392,7 +399,8 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
 
   ...workspaceEntries,
 
-  // 性能诊断：这个开关是页面上唯一的设置行（打开诊断弹窗那一块是动作入口）。
+  // Performance diagnostics: this switch is the page's only settings row (the
+  // block that opens the diagnostics dialog is an action entry).
   {
     page: "diagnostics",
     anchor: "renderScan",

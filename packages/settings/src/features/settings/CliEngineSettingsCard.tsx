@@ -1,17 +1,17 @@
 /**
- * 引擎设置 rows under the enable switch, one SettingsCard with
+ * Engine settings rows under the enable switch, one SettingsCard with
  * hairline-separated rows:
- *   官方配置 — the CLI's own config files: 使用 (radio-style switch) + 编辑
+ *   Official config — the CLI's own config files: Use (radio-style switch) + Edit
  *     (claude/codex/kimi/grok/agy open the multi-file editor; pi/omp hand
  *     off to their models.json/models.yml editor;
  *     dsh has no native config file and hides the row).
- *   自定义 CLI 路径 — AppSettings.<engine>Bin override (dsh keeps its own
+ *   Custom CLI path — AppSettings.<engine>Bin override (dsh keeps its own
  *     picker inside DshHostSection and hides the row here). Codex hides
  *     this row: its one path control is the config-home row below, which
  *     also seeds `$home/bin/codex`.
- *   自定义配置目录 — AppSettings.codexHome (Codex only; other engines keep
+ *   Custom config directory — AppSettings.codexHome (Codex only; other engines keep
  *     their implicit ~/.<engine> homes).
- *   自定义模型 — AppSettings.customModels[engine] list, merged into the chat
+ *   Custom models — AppSettings.customModels[engine] list, merged into the chat
  *     model picker by use-engine-models.
  *
  * The official row's state lives in useCliConfig; the bin/models rows use
@@ -131,7 +131,7 @@ function RowChevron({ label }: { label: string }) {
   );
 }
 
-// ── 官方配置 ────────────────────────────────────────────────────────────────
+// ── Official config ────────────────────────────────────────────────────────────
 
 function OfficialRow({
   cli,
@@ -143,7 +143,7 @@ function OfficialRow({
 }) {
   const { t, engine, officialActive, busy, activate } = cli;
   // Official files stay live regardless of which in-app channel is the
-  // engine default, so the editor is never gated on 官方配置 being current.
+  // engine default, so the editor is never gated on Official config being current.
   const editButton = (
     <Button
       variant="secondary"
@@ -183,7 +183,7 @@ function OfficialRow({
   );
 }
 
-// ── 自定义 CLI 路径 ─────────────────────────────────────────────────────────
+// ── Custom CLI path ─────────────────────────────────────────────────────
 
 function BinPathRow({ engine }: { engine: BinEngine }) {
   const { t } = useTranslation();
@@ -301,7 +301,7 @@ function BinPathDialog({
   );
 }
 
-// ── 自定义 Codex 配置目录 ───────────────────────────────────────────────────
+// ── Custom Codex config directory ──────────────────────────────────────────────
 
 function CodexHomeRow() {
   const { t } = useTranslation();
@@ -351,7 +351,8 @@ function CodexHomeDialog({
       if (failed) setError(failed);
       else {
         notifyCliConfigChanged();
-        // 后端 update_app_settings 在 codexHome 变化时已 spawn_scan，无需重复触发。
+        // The backend update_app_settings already runs spawn_scan when codexHome
+        // changes; no need to trigger it again.
         onClose();
       }
     } finally {
@@ -413,7 +414,7 @@ function CodexHomeDialog({
   );
 }
 
-// ── 自定义模型 ──────────────────────────────────────────────────────────────
+// ── Custom models ──────────────────────────────────────────────────────────
 
 function CustomModelsRow({ engine }: { engine: EngineId }) {
   const { t } = useTranslation();

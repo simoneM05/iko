@@ -6,7 +6,7 @@ import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine
 import type { EngineId } from "@thock/workbench/features/settings/providers";
 import { Badge, ROW } from "./CliChannelRow";
 
-/** 引擎设置 card: the per-CLI enable switch. Everything below this switch
+/** Engine settings card: the per-CLI enable switch. Everything below this switch
  *  (official fallback, auth, channels) lives in CliConfigBody's overlay
  *  wrapper so disabling the engine masks all of it. */
 export function CliEngineCard({

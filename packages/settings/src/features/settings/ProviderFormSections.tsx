@@ -83,7 +83,7 @@ function OfficialPresetSection({
   );
 }
 
-/** Third-party relay preset grid, plus the 自定义配置 escape hatch that
+/** Third-party relay preset grid, plus the Custom config escape hatch that
  *  unlocks the URL without prefilling anything. */
 function ProxyPresetSection({
   engine,
@@ -107,7 +107,7 @@ function ProxyPresetSection({
         {t("settings.cliProxySection")}
       </p>
       <div className="grid grid-cols-3 gap-2">
-        {/* 自定义配置: pure escape hatch — unlocks the URL without
+        {/* Custom config: pure escape hatch — unlocks the URL without
             prefilling anything. */}
         <button
           type="button"
@@ -152,7 +152,7 @@ function ProxyPresetSection({
   );
 }
 
-/** 拉取模型 button plus its result/error readout; the fetched ids feed the
+/** Fetch models button plus its result/error readout; the fetched ids feed the
  *  shared datalist behind the model inputs. */
 function FetchModelsControl({
   fetching,
@@ -302,8 +302,8 @@ export function ProviderBasicFields({
   );
 }
 
-/** Claude-only blocks: relay warning, 模型映射 slot inputs, and the
- *  collapsible JSON 配置 editor. */
+/** Claude-only blocks: relay warning, Model mapping slot inputs, and the
+ *  collapsible JSON config editor. */
 export function ClaudeFormSections({
   engine,
   form,
@@ -408,7 +408,7 @@ export function ClaudeFormSections({
   );
 }
 
-/** Flat engines (kimi/grok/pi/omp/dsh): 拉取模型 plus the model input fed by
+/** Flat engines (kimi/grok/pi/omp/dsh): Fetch models plus the model input fed by
  *  the shared datalist. */
 export function FlatModelSection({
   engine,

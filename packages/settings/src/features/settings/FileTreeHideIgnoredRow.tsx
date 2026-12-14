@@ -8,7 +8,7 @@ import {
   useFileTreePreferencesStore,
 } from "@thock/files/features/files/tree-preferences";
 
-/** 设置 → 通用 → 行为: hide Git-ignored entries from the file tree. Off by
+/** Settings → General → Behavior: hide Git-ignored entries from the file tree. Off by
  *  default — they stay listed, drawn faded. The tree re-filters at once. */
 export function FileTreeHideIgnoredRow() {
   const { t } = useTranslation();

@@ -5,10 +5,10 @@ import { CliOfficialEditDialog } from "./CliOfficialEditDialog";
 import { useCliConfig } from "./useCliConfig";
 
 /**
- * One CLI's page under the CLI 管理 nav group — the BoardUI ai-chat "Tools"
+ * One CLI's page under the CLI management nav group — the BoardUI ai-chat "Tools"
  * template language:
- *   引擎设置 card (enable switch)
- *   → 官方配置 / auth / 供应商渠道 under one disabled-overlay wrapper
+ *   Engine settings card (enable switch)
+ *   → Official config / auth / Provider channels under one disabled-overlay wrapper
  *   → empty state.
  *
  * State and mutations live in useCliConfig; the loaded UI is CliConfigBody

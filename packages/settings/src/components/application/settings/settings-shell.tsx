@@ -66,19 +66,19 @@ import {
  *
  * Rail groups are Codex-style sections: a muted heading over an item list,
  * spaced 24px apart on the md+ rail (list gap 20px + the group's 4px top
- * padding). A group opts into folding with `collapsible` (the CLI 管理 rail
+ * padding). A group opts into folding with `collapsible` (the CLI management rail
  * and its two buckets) — its heading becomes a toggle whose chevron trails
  * the label, so heading text keeps the rail's left inset (the same column as
  * a static heading) instead of sitting in the item-icon column. The buckets
  * also set `nested`: their gap to the group above drops to 12px so they read
- * as part of CLI 管理 instead of as a new section. Every other group stays
+ * as part of CLI management instead of as a new section. Every other group stays
  * static, matching the reference rail. The fold is session-local (no
  * localStorage) and only applies to the md+ vertical rail, which owns the
  * headings; the mobile rail keeps every item. Search renders two lanes and
- * suspends drag-sort — a filtered list has no stable reorder axis. The 命中行
+ * suspends drag-sort — a filtered list has no stable reorder axis. The hit-row
  * lane (`searchEntries`, see `settings-search.ts`) lists the rows *inside* the
  * pages, grouped under the page title with the row's card heading as its
- * second line — 通用 › 桌面宠物 › 显示桌面宠物; choosing one opens that page,
+ * second line — General › Desktop pet › Show desktop pet; choosing one opens that page,
  * scrolls the row into view and flashes it. The page-title lane is the plain
  * label filter it always was. Escape
  * closes the page (the search box consumes it first to clear the query).
@@ -100,7 +100,7 @@ const RAIL_ROW = "flex items-center gap-1.5 rounded-lg p-1.5 text-left";
 const CONTENT_COLUMN = "mx-auto w-full max-w-[720px]";
 
 /** Search-hit reveal: how long the target row keeps its ring once it is on
- *  screen, and how long the shell waits for a page to paint it — 通用 only
+ *  screen, and how long the shell waits for a page to paint it — General only
  *  renders its rows after its settings read lands, so a click usually reveals
  *  a row that does not exist yet. */
 const ANCHOR_FLASH_MS = 1200;
@@ -135,7 +135,7 @@ export interface SettingsNavGroup {
   /** Foldable rail section: the heading becomes a chevron toggle and the
    *  item list folds away on the md+ vertical rail. */
   collapsible?: boolean;
-  /** Sub-section of the group above (the CLI 管理 buckets): the md+ rail
+  /** Sub-section of the group above (the CLI management buckets): the md+ rail
    *  tightens the gap above it (12px instead of the 24px section gap) so it
    *  reads as part of that group. A nested group can never be the rail's
    *  first row. */
@@ -143,8 +143,9 @@ export interface SettingsNavGroup {
   /** Initial state of a collapsible group the user hasn't toggled yet
    *  (default: folded). */
   defaultExpanded?: boolean;
-  /** 可选的受控折叠状态，由调用方负责持久化；当前页在本组时仍会展开，
-   *  直到用户在本次打开期间手动折叠。 */
+  /** Optional controlled fold state, persisted by the caller; the group still
+   *  expands while the current page is in it, until the user folds it by hand
+   *  during this visit. */
   expanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
   /** When set, the group's items render as a drag-sortable list (the item
@@ -169,7 +170,7 @@ export interface SettingsShellProps {
   titles: Record<string, string>;
   renderPage: (key: string) => ReactNode;
   /** Optional per-page action cluster rendered next to the title (e.g. the
-   *  CLI 管理 docs/version/update controls). */
+   *  CLI management docs/version/update controls). */
   renderHeaderActions?: (key: string) => ReactNode;
   /** Declarative index of the rows inside the pages (`settings-search.ts`).
    *  The shell owns the matching and the rendering so the index stays plain
@@ -179,7 +180,7 @@ export interface SettingsShellProps {
 
 /** One page's search hits, rendered as a rail group: the page title is the
  *  heading and every hit a two-line row (label over its card heading), so the
- *  result reads as the path 通用 › 桌面宠物 › 显示桌面宠物. */
+ *  result reads as the path General › Desktop pet › Show desktop pet. */
 interface SearchResultGroup {
   page: string;
   title: string;
@@ -618,8 +619,9 @@ function SettingsRail({
             </span>
           ) : (
             <>
-              {/* 命中行（页面内部的行）：组标题是页面名，行内两行是「行标签 +
-                  所在卡片」，连起来读就是路径 通用 › 桌面宠物 › 显示桌面宠物。 */}
+              {/* Hit rows (rows inside the pages): the group heading is the page name,
+                  each row's two lines are "row label + its card", which read
+                  together as the path General › Desktop pet › Show desktop pet. */}
               {resultGroups.map((group) => (
                 <div
                   key={group.page}
@@ -640,7 +642,8 @@ function SettingsRail({
                   </div>
                 </div>
               ))}
-              {/* 页面标题 lane：消息查询命中页名时仍按原来的分组列出行。 */}
+              {/* Page-title lane: when the query matches a page name, rows are still
+                  listed under their original groups. */}
               {visibleGroups.map((group, groupIndex) => (
                 <RailGroupSection
                   key={group.id ?? group.label ?? groupIndex}
@@ -748,7 +751,7 @@ function SettingsContent({
       return true;
     };
     if (!reveal()) {
-      // The page is still loading its data (通用 paints its rows once the
+      // The page is still loading its data (General paints its rows once the
       // settings read lands): wait for the row to mount, reveal it once, and
       // give up on a page that never renders the anchor.
       observer = new MutationObserver(() => {
@@ -840,7 +843,7 @@ export function SettingsShell({
   searchEntries = NO_SEARCH_ENTRIES,
 }: SettingsShellProps) {
   // macOS Overlay titlebar: the system traffic lights float over the
-  // rail's top-left; Windows 仿 mac mode draws its own controls instead.
+  // rail's top-left; Windows mac-style mode draws its own controls instead.
   // Both need the rail's first content row pushed below them.
   const titlebarStyle = useTitlebarStyle();
   const customControls = needsWindowControls(titlebarStyle);

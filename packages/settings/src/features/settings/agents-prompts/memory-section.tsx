@@ -34,9 +34,11 @@ function EntryRow({
   onDelete,
 }: {
   entry: MemoryEntry;
-  /** true = 已落盘；false = 被闸退回（错误已由上层展示），保持编辑态。 */
+  /** true = persisted; false = rejected by the gate (the parent already shows
+   *  the error), stay in edit mode. */
   onSave: (content: string) => Promise<boolean>;
-  /** 只是请求删除（打开确认对话框），真正落盘由上层确认后触发。 */
+  /** Only requests deletion (opens the confirm dialog); the parent persists it
+   *  after confirmation. */
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
@@ -65,7 +67,8 @@ function EntryRow({
             onClick={() => {
               setBusy(true);
               void onSave(draft)
-                // 保存失败时不关编辑态：草稿还在输入框里，用户改一下就能重试。
+                // On save failure stay in edit mode: the draft is still in the input, so
+                // the user can tweak it and retry.
                 .then((saved) => {
                   if (saved) setEditing(false);
                 })
@@ -152,7 +155,8 @@ function LedgerCard({
     if (!draft.trim()) return;
     setBusy(true);
     void onAdd(draft)
-      // 失败（超限 / 扫描 / 空）时不清空输入框，用户改改就能重试。
+      // On failure (over limit / scan / empty) keep the input, so the user can
+      // tweak it and retry.
       .then((added) => {
         if (added) setDraft("");
       })
@@ -276,7 +280,8 @@ const OP_LABEL: Record<PendingMemoryWrite["op"], string> = {
   remove: "settings.memoryPendingOpRemove",
 };
 
-/** 复盘结果的置地说明：跳过/失败一定写清原因，不让它看起来像「没写就是没内容」。 */
+/** In-place note for the review result: a skip/failure always states the
+ *  reason, so it never looks like "nothing written means nothing to write". */
 function reviewSummary(outcome: MemoryReviewOutcome, t: TFunction): string {
   const failure = () =>
     outcome.failed > 0
@@ -316,9 +321,11 @@ function reviewSummary(outcome: MemoryReviewOutcome, t: TFunction): string {
   }
 }
 
-/** 待审批队列：模型想写但还没落盘的条目。replace/remove 展示暂存时的原文，
- *  用户能看清「改什么 / 删什么」再决定。批准失败（超限 / 原文已变）由上层
- *  就地报错，条目留在队列里。 */
+/** Approval queue: entries the model wants to write that are not persisted
+ *  yet. replace/remove show the original text as staged,
+ *  so the user sees "what changes / what goes" before deciding. Approval
+ *  failures (over limit / original changed) are reported in place by the
+ *  parent, and the entry stays in the queue. */
 function PendingCard({
   pending,
   onApprove,
@@ -398,10 +405,14 @@ function PendingCard({
 }
 
 /**
- * 记忆页签：两个账本（这个 Bot 的 MEMORY、全局 USER）的查看与手动增删改，
- * 加上三个开关（启用记忆 / 写入需要审批 / 会话结束后台复盘）。写入路径与
- * 审批闸在后端（memory/mcp.rs、memory/pending.rs），面板只展示与批准；
- * 复盘由 features/bots/memory-review.ts 触发，结果在这里就地说明。
+ * Memory tab: view and manually add/edit/delete the two ledgers (this bot's
+ * MEMORY, the global USER),
+ * plus three switches (enable memory / writes need approval / background
+ * review when a session ends). The write path and
+ * approval gate live in the backend (memory/mcp.rs, memory/pending.rs); the
+ * panel only shows and approves;
+ * reviews are triggered by features/bots/memory-review.ts and their result
+ * is explained here in place.
  */
 export function MemorySection({
   bot,
@@ -409,7 +420,8 @@ export function MemorySection({
   onChange,
 }: {
   bot: BotConfig;
-  /** 引擎能力来自 `list_engines`：只有支持 MCP 的引擎能挂 memory 工具。 */
+  /** Engine capabilities come from `list_engines`: only engines that support
+   *  MCP can mount the memory tools. */
   engines: { id: string; supportsMemory?: boolean }[];
   onChange: (patch: { memory?: BotConfig["memory"] }) => void;
 }) {
@@ -424,7 +436,8 @@ export function MemorySection({
     void refresh(bot.id);
   }, [bot.id, refresh]);
 
-  /** 运行一次写入并刷新账本；true = 成功，false = 被闸退回（错误已就地展示）。 */
+  /** Run one write and refresh the ledgers; true = success, false = rejected
+   *  by the gate (the error is already shown in place). */
   const run = (action: () => Promise<unknown>): Promise<boolean> => {
     setActionError(null);
     return action()
@@ -438,8 +451,10 @@ export function MemorySection({
 
   const lastReview = useMemoryReview(bot.id);
 
-  /** 一次批准/驳回多个：逐条执行，全部完成只刷新一次；第一条失败照常报错，
-   *  其余继续（一条过期不该把后面能批准的条目一起卡住）。 */
+  /** Approve/reject several at once: run them one by one and refresh once at
+   *  the end; a failure is reported as usual
+   *  and the rest continue (one stale entry should not block the approvable
+   *  ones after it). */
   const runAll = (action: (id: string) => Promise<unknown>) => {
     const ids = view?.pending.map((item) => item.id) ?? [];
     setActionError(null);
@@ -462,8 +477,9 @@ export function MemorySection({
   };
 
   const memoryLimit = bot.memory.memoryCharLimit;
-  // `engines` 在 list_engines 回来前是空的：那几秒不给「没有引擎支持」的
-  // 结论（会把还在加载说成不支持），等列表到了再判。
+  // `engines` is empty until list_engines returns: for those few seconds do
+  // not conclude "no engine supports it"
+  // (that would call still-loading unsupported); decide once the list arrives.
   const enginesLoaded = engines.length > 0;
   const anyToolEngine = engines.some((engine) => engine.supportsMemory);
 
@@ -483,7 +499,8 @@ export function MemorySection({
             label: t("settings.memoryEnable"),
             hint: t("settings.memoryEnableHint"),
             selected: bot.memory.enabled,
-            // 审批与复盘都以记忆为前提：关掉记忆时它们没有对象可作用。
+            // Approval and review both depend on memory: with memory off they have
+            // nothing to act on.
             disabled: false,
             onChange: (enabled: boolean) =>
               onChange({ memory: { ...bot.memory, enabled } }),

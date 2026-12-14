@@ -27,9 +27,11 @@ import { isPlannedTab } from "./bot-concept-model";
  *  file is not rewritten per keystroke). */
 const AUTOSAVE_MS = 600;
 
-/** 运行后端 / 定时任务 / 协作 暂时不进页签栏：分区实现和概念图都还在，等它们
- *  真能用时把这里改回 true 即可。记忆已在「核心闭环」范围内，页签常驻
- *  （见 `visibleTabs`）。 */
+/** Runtime backends / Scheduled tasks / Collaboration stay out of the tab bar
+ *  for now: their sections and concept diagrams still exist; once they
+ *  actually work, just flip this back to true. Memory is inside the "core
+ *  loop" scope, so its tab is always shown
+ *  (see `visibleTabs`). */
 const SHOW_PLANNED_TABS = false;
 
 type TabId =
@@ -220,13 +222,20 @@ function SaveIndicator({ save }: { save: SaveState }) {
  */
 /** Identity column: avatar studio plus the four stored identity fields.
  *
- *  常驻左栏，切到任何分区都不会丢。字段行沿用 BoardUI agent editor 的 96px
- *  标签列 + 52px 行高，和真组件同一种节奏；400px 的栏宽留给输入框约 250px。
- *  这一栏自己是滚动容器，子块一律 `shrink-0`：不写的话弹性收缩会把 239px 的
- *  身份卡片压到 63px（它带 `overflow-hidden`，于是被剪掉而不是顶开滚动条），
- *  整栏 scrollHeight 等于 clientHeight，滚也滚不动。滚动条不画
- *  （`scrollbar-none`）：11px 的轨道贴在手边的分隔线上，看起来像第二条竖线，
- *  而设置页本身的内容列（settings-shell）和页签条也都是这个做法。 */
+ *  Pinned in the left column, so switching sections never loses it. Field
+ *  rows reuse the BoardUI agent editor's 96px
+ *  label column + 52px row height, the same rhythm as the real component; the
+ *  400px column leaves about 250px for the inputs.
+ *  The column is its own scroll container and every child is `shrink-0`:
+ *  without it flex shrinking squeezes the 239px
+ *  identity card down to 63px (it has `overflow-hidden`, so it gets clipped
+ *  instead of pushing out a scrollbar),
+ *  the column's scrollHeight equals clientHeight and it cannot scroll. No
+ *  scrollbar is drawn
+ *  (`scrollbar-none`): an 11px track against the nearby divider looks like a
+ *  second vertical line,
+ *  and the settings page's own content column (settings-shell) and tab strip
+ *  do the same. */
 function BotIdentityPanel({
   bot,
   onChange,
@@ -333,7 +342,8 @@ export function BotEditor({
       { id: "soul", label: t("settings.botTabSoul") },
       { id: "rules", label: t("settings.botTabRules") },
       { id: "capabilities", label: t("settings.botTabCapabilities") },
-      // 记忆已上线，不再带 planned 标记；其余三个仍是概念图。
+      // Memory has shipped and no longer carries the planned flag; the other
+      // three are still concept diagrams.
       { id: "memory", label: t("settings.botTabMemory") },
       { id: "runtime", label: t("settings.botTabRuntime"), planned: true },
       { id: "routines", label: t("settings.botTabRoutines"), planned: true },
@@ -385,7 +395,7 @@ export function BotEditor({
       <div className="relative flex min-h-0 flex-1">
         <BotIdentityPanel bot={draft} onChange={applyLocal} />
 
-        {/* 分区内容 */}
+        {/* Section content */}
         <div className="flex min-w-0 flex-1 flex-col">
           <div
             role="tablist"

@@ -250,7 +250,7 @@ export function PerformanceDiagnosticsDialog({ onClose }: { onClose: () => void 
   );
 }
 
-/** 性能诊断 page (设置 → 其他): the settings entry to the diagnostics dialog.
+/** Performance diagnostics page (Settings → Other): the settings entry to the diagnostics dialog.
  *  The page title row already names the section, so the body carries the
  *  description and the open button without a second section label. */
 export function PerformanceDiagnosticsSection() {
