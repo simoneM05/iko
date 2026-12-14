@@ -26,7 +26,7 @@ const newest = CHANGELOG_DATA[0];
 
 /** First bolded title of the newest entry; asserting on this instead of a
  *  hard-coded phrase keeps the test valid across releases. */
-const newestMarker = newest.content.zh.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
+const newestMarker = newest.content.en.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
 
 describe("ReleaseNotesPane", () => {
   let container: HTMLDivElement;

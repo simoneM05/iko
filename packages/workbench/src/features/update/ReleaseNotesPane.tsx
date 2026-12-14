@@ -7,18 +7,16 @@ import { CHANGELOG_DATA, changelogEntryFor, type ChangelogEntry } from "@thock/i
 import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 
 /**
- * Resolve content to display. Shows both EN and ZH when both exist,
- * ordered by the active UI language (zh / zh-TW get Chinese first).
+ * Resolve content to display: the entry in the active UI language
+ * (Italian or English), falling back to English.
  */
 function resolveChangelogContent(
   entry: ChangelogEntry,
   language?: string,
-): { lang: "zh" | "en"; text: string }[] {
-  const parts = [
-    { lang: "zh" as const, text: entry.content.zh },
-    { lang: "en" as const, text: entry.content.en },
-  ].filter((part) => part.text);
-  return (language ?? "").toLowerCase().startsWith("zh") ? parts : parts.reverse();
+): { lang: "it" | "en"; text: string }[] {
+  const wantsItalian = (language ?? "").toLowerCase().startsWith("it");
+  const text = wantsItalian && entry.content.it ? entry.content.it : entry.content.en;
+  return [{ lang: wantsItalian && entry.content.it ? "it" : "en", text }];
 }
 
 /** One release-notes markdown body (a local bilingual entry) in the app's
@@ -103,7 +101,7 @@ function ReleaseHeader({
 }
 
 /** Release-notes body: bilingual local entry, or the empty copy. */
-function ReleaseBody({ parts }: { parts: { lang: "zh" | "en"; text: string }[] }) {
+function ReleaseBody({ parts }: { parts: { lang: "it" | "en"; text: string }[] }) {
   const { t } = useTranslation();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
