@@ -5370,12 +5370,15 @@ dependencies = [
  "thock-acp",
  "thock-core",
  "thock-db",
+ "thock-engine-agy",
  "thock-engine-api",
  "thock-engine-claude",
+ "thock-engine-codex",
  "thock-engine-dsh",
  "thock-engine-grok",
  "thock-engine-kimi",
  "thock-engine-minimax",
+ "thock-engine-opencode",
  "thock-engine-pi",
  "thock-engine-qoder",
  "thock-settings",
@@ -5436,6 +5439,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thock-engine-agy"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
+]
+
+[[package]]
 name = "thock-engine-api"
 version = "0.0.0"
 dependencies = [
@@ -5462,6 +5474,23 @@ dependencies = [
  "thock-engine-api",
  "thock-settings",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-codex"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "rusqlite",
+ "serde_json",
+ "thock-acp",
+ "thock-core",
+ "thock-db",
+ "thock-engine-api",
+ "thock-settings",
+ "tokio",
+ "toml 0.8.2",
  "uuid",
 ]
 
@@ -5519,6 +5548,19 @@ dependencies = [
  "thock-core",
  "thock-engine-api",
  "tokio",
+]
+
+[[package]]
+name = "thock-engine-opencode"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "reqwest 0.12.28",
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

@@ -81,7 +81,7 @@ const RESUME_TIMEOUT: Duration = Duration::from_secs(30);
 /// Grace for the CLI to react to `turn/interrupt` with its own terminal
 /// notification before the process tree is killed anyway.
 const INTERRUPT_SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
-pub(super) const ASYNC_QUESTION_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
+pub const ASYNC_QUESTION_REPLY_TIMEOUT: Duration = Duration::from_secs(10);
 static NEXT_ASYNC_QUESTION_RPC_ID: AtomicU64 = AtomicU64::new(1);
 
 /// What a pump call is waiting for.
@@ -1065,7 +1065,7 @@ fn park_async_question(
 /// 为异步提问构造 `turn/steer` 请求。
 /// app-server 将这类问题附在 AgentMessage 上，而不是作为挂起的 JSON-RPC
 /// 服务端请求，因此回答作为用户输入发到当前回合，并在文本中保留原始 call id。
-pub(super) fn async_answer_request(
+pub fn async_answer_request(
     parked: &Value,
     rpc_id: &str,
     answers: Option<&Value>,
@@ -1132,7 +1132,7 @@ pub(super) fn async_answer_request(
     }))
 }
 
-pub(super) fn next_async_question_rpc_id() -> String {
+pub fn next_async_question_rpc_id() -> String {
     format!(
         "thock-async-question-{}",
         NEXT_ASYNC_QUESTION_RPC_ID.fetch_add(1, Ordering::Relaxed)
@@ -1148,7 +1148,7 @@ pub(super) fn next_async_question_rpc_id() -> String {
 /// error. A mismatch between what the frontend answered and what the server
 /// asked is an error instead: it means the card and the request drifted, and
 /// silently dropping the answer would park the turn forever.
-pub(super) fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
+pub fn answer_frame(parked: &Value, answers: Option<&Value>) -> Result<Value, String> {
     let id = parked
         .get("rpcId")
         .ok_or_else(|| "parked question lost its rpc id".to_string())?;
@@ -1508,7 +1508,7 @@ fn check_plan_item(page: &Value, native_plan_id: &str, expected_hash: &str) -> R
 /// The channel the planning session ran on (recorded per session by the
 /// frontend's session memory): the decision turn must re-attach with the same
 /// credentials, or thread/resume would land on the default backend.
-fn session_provider_id(db: &crate::db::Db, session_id: &str) -> Option<String> {
+fn session_provider_id(db: &thock_db::Db, session_id: &str) -> Option<String> {
     let conn = db.0.lock();
     conn.query_row(
         "SELECT provider_id FROM session_providers WHERE engine='codex' AND session_id=?1",
@@ -1573,7 +1573,7 @@ fn spawn_app_server(command: &mut Command, workspace: &Path) -> Result<SpawnedCo
 /// Run one app-server turn and settle it exactly like the sibling drivers: a
 /// question left parked by an interrupted run is resolved first, then the turn
 /// reports either the engine's error or its own Done.
-pub(super) async fn run_app_server_turn(
+pub async fn run_app_server_turn(
     core: TurnCore,
     req: SendRequest,
     built: BuiltCommand,
@@ -2129,6 +2129,21 @@ async fn verify_plan_item(
     check_plan_item(&page, &check.native_plan_id, &check.content_hash)
 }
 
+/// What the app's backbone lends the decision executor: this crate sees
+/// neither `AppState` nor engine/mod.rs, so the host hands over its database,
+/// run registry, event sink, plan store and binary resolution.
+pub struct PlanDecisionHost {
+    pub db: Arc<thock_db::Db>,
+    pub sink: Arc<crate::event_sink::EventSink>,
+    pub processes: Arc<thock_engine_api::registry::ProcessRegistry>,
+    pub plans: Arc<dyn thock_engine_api::turn::PlanStore>,
+    /// The host's `engine_bin(settings, engine_id)` (bin override, codex
+    /// home, PATH).
+    pub engine_bin: fn(&crate::settings::AppSettings, &str) -> String,
+    /// The host's ceiling on concurrent runs.
+    pub max_concurrent_runs: usize,
+}
+
 /// Codex next_turn plan approval executor — the backbone's respond_plan_review
 /// NextTurn branch calls this AFTER the CAS claimed the submission.
 ///
@@ -2142,8 +2157,8 @@ async fn verify_plan_item(
 /// `Err` means no turn was created: a stale plan expires the claimed revision
 /// here (it may not keep waiting with a stale body); every other failure is
 /// the backbone's revert_submission case, decision intent preserved.
-pub(crate) async fn run_plan_decision(
-    state: &crate::AppState,
+pub async fn run_plan_decision(
+    host: &PlanDecisionHost,
     review: &PlanReview,
     decision: PlanDecision,
     feedback: Option<&str>,
@@ -2162,8 +2177,8 @@ pub(crate) async fn run_plan_decision(
     // credentials), same service tier.
     crate::config::ensure_engine_enabled("codex")?;
     let settings = crate::settings::read_settings().unwrap_or_default();
-    let bin = super::engine_bin(&settings, "codex");
-    let provider_id = session_provider_id(&state.db, &thread_id);
+    let bin = (host.engine_bin)(&settings, "codex");
+    let provider_id = session_provider_id(&host.db, &thread_id);
     let provider = crate::config::resolve_provider("codex", provider_id.as_deref())?;
     let channel_env = provider
         .as_ref()
@@ -2183,7 +2198,7 @@ pub(crate) async fn run_plan_decision(
         effort: None,
         service_tier: settings.codex_service_tier.clone(),
         permission: Some(spec.permission),
-        additional_dirs: state.db.granted_roots().unwrap_or_default(),
+        additional_dirs: host.db.granted_roots().unwrap_or_default(),
         provider_id,
         memory_bot: None,
         allowed_tools: None,
@@ -2218,12 +2233,12 @@ pub(crate) async fn run_plan_decision(
         plans: Arc::new(Mutex::new(HashMap::new())),
     };
     {
-        let mut map = state.processes.0.lock().map_err(|e| e.to_string())?;
-        state.processes.ensure_session_not_editing(Some(&thread_id))?;
-        if super::registry::active_run_count(&map) >= super::MAX_CONCURRENT_RUNS {
+        let mut map = host.processes.0.lock().map_err(|e| e.to_string())?;
+        host.processes.ensure_session_not_editing(Some(&thread_id))?;
+        if super::registry::active_run_count(&map) >= host.max_concurrent_runs {
             return Err(format!(
                 "too many concurrent runs ({}); wait for one to finish",
-                super::MAX_CONCURRENT_RUNS
+                host.max_concurrent_runs
             ));
         }
         map.insert(run_id.clone(), entry.clone());
@@ -2231,11 +2246,11 @@ pub(crate) async fn run_plan_decision(
     }
 
     let core = TurnCore {
-        sink: Arc::clone(&state.sink),
-        registry: Arc::clone(&state.processes),
+        sink: Arc::clone(&host.sink),
+        registry: Arc::clone(&host.processes),
         engine_id: "codex".to_string(),
         run_id: run_id.clone(),
-        plans: Some(crate::engine::plan_review::plan_store(&state.db)),
+        plans: Some(Arc::clone(&host.plans)),
         followup: None,
     };
     let mut turn_state = TurnState::new(Some(thread_id.clone()));
@@ -2265,10 +2280,9 @@ pub(crate) async fn run_plan_decision(
                 // The reviewed body is gone or changed: the claimed revision
                 // may not survive this. Expire it here — the backbone's
                 // revert_submission then no-ops on the non-submitting status.
-                let _ = plan_review::expire_reviews(
-                    &state.db,
-                    &[(review.plan_id.clone(), review.revision)],
-                );
+                let _ = host
+                    .plans
+                    .expire_reviews(&[(review.plan_id.clone(), review.revision)]);
             }
             return Err(error);
         }

@@ -1,0 +1,29 @@
+[package]
+name = "thock-engine-codex"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motore codex (comando `codex exec`, client app-server, sola lettura per i plugin, variabili del provider, coda dell'uso). Livello motore: thock-acp, thock-settings, thock-engine-api, thock-db, thock-core; mai un altro motore"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-db = { workspace = true }
+thock-acp = { workspace = true }
+thock-engine-api = { workspace = true }
+thock-settings = { workspace = true }
+rusqlite = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+toml = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-settings = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }
+# `start_paused` nei test dei tempi del client app-server.
+tokio = { workspace = true, features = ["test-util"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = { workspace = true }

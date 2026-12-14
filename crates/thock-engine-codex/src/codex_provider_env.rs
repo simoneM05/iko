@@ -13,7 +13,7 @@ use super::shell_env::{
     env_has_non_empty_value, is_valid_env_name, login_probe, resolve_from_shell,
 };
 
-pub(crate) async fn apply(command: &mut Command) {
+pub async fn apply(command: &mut Command) {
     let config_path = crate::engine::codex_home().join("config.toml");
     let contents = tokio::fs::read_to_string(config_path)
         .await

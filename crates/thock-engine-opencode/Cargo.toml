@@ -1,0 +1,20 @@
+[package]
+name = "thock-engine-opencode"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: motore opencode (server `opencode serve` condiviso, turni via HTTP/SSE). Livello motore: usa thock-engine-api e thock-core, mai un altro motore"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-engine-api = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+reqwest = { workspace = true }
+futures-util = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }

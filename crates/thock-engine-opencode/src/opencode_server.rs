@@ -21,7 +21,7 @@ use tokio::time::{sleep, Duration, Instant};
 
 use crate::engine::{command_for_binary, resolve};
 
-pub(crate) const DEFAULT_PORT: u16 = 4096;
+pub const DEFAULT_PORT: u16 = 4096;
 const SPAWN_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SPAWN_READY_TIMEOUT: Duration = Duration::from_secs(20);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
@@ -31,7 +31,7 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
 /// OpenCode 2.x serves the v2 API under `/api/*` and, since 2.4, requires a
 /// Basic-auth password supplied through `OPENCODE_PASSWORD`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ApiFlavor {
+pub enum ApiFlavor {
     V1,
     V2,
 }
@@ -45,7 +45,7 @@ fn local_client() -> reqwest::ClientBuilder {
 }
 
 impl ApiFlavor {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::V1 => "v1",
             Self::V2 => "v2",
@@ -64,7 +64,7 @@ impl ApiFlavor {
 /// A resolved server endpoint plus the credentials and API generation needed
 /// to talk to it. Cloned into turn drivers and parked question contexts.
 #[derive(Clone, Debug)]
-pub(crate) struct ServerHandle {
+pub struct ServerHandle {
     pub origin: String,
     pub api: ApiFlavor,
     /// Basic-auth password. v2 always sets one; v1 uses it when the server
@@ -73,7 +73,7 @@ pub(crate) struct ServerHandle {
 }
 
 impl ServerHandle {
-    pub(crate) fn to_json(&self) -> Value {
+    pub fn to_json(&self) -> Value {
         json!({
             "origin": self.origin,
             "api": self.api.as_str(),
@@ -81,7 +81,7 @@ impl ServerHandle {
         })
     }
 
-    pub(crate) fn from_json(value: &Value) -> Option<Self> {
+    pub fn from_json(value: &Value) -> Option<Self> {
         let origin = value.get("origin")?.as_str()?.to_string();
         let api = ApiFlavor::parse(value.get("api")?.as_str()?)?;
         let auth = value
@@ -91,7 +91,7 @@ impl ServerHandle {
         Some(Self { origin, api, auth })
     }
 
-    pub(crate) fn request(
+    pub fn request(
         &self,
         method: reqwest::Method,
         path: &str,
@@ -112,7 +112,7 @@ impl ServerHandle {
 
     /// Request builder for a long-lived stream: no overall timeout, because
     /// an SSE turn legitimately idles between events.
-    pub(crate) fn stream_request(&self, path: &str) -> Result<reqwest::RequestBuilder, String> {
+    pub fn stream_request(&self, path: &str) -> Result<reqwest::RequestBuilder, String> {
         let client = local_client().build().map_err(|e| e.to_string())?;
         let mut request = client.get(format!("{}{path}", self.origin));
         if let Some(auth) = self.auth.as_deref() {
@@ -143,7 +143,7 @@ impl ServerHandle {
         request.send().await.map_err(|e| format!("{e}"))
     }
 
-    pub(crate) async fn get_json(
+    pub async fn get_json(
         &self,
         path: &str,
         query: &[(&str, &str)],
@@ -168,7 +168,7 @@ impl ServerHandle {
 
     /// One POST against the server; errors carry the server's message.
     /// `directory` is only routed by v1.
-    pub(crate) async fn post(
+    pub async fn post(
         &self,
         path: &str,
         directory: &str,
@@ -192,7 +192,7 @@ impl ServerHandle {
         Err(format!("opencode {path} 失败（{status}）: {detail}"))
     }
 
-    pub(crate) async fn post_json(
+    pub async fn post_json(
         &self,
         path: &str,
         directory: &str,
@@ -212,7 +212,7 @@ impl ServerHandle {
             .map_err(|e| format!("opencode {path} 响应无法解析:{e}"))
     }
 
-    pub(crate) async fn delete(&self, path: &str, directory: &str) -> Result<(), String> {
+    pub async fn delete(&self, path: &str, directory: &str) -> Result<(), String> {
         let response = self
             .send(reqwest::Method::DELETE, path, Some(directory), None)
             .await?;
@@ -342,7 +342,7 @@ fn free_port() -> Result<u16, String> {
 /// server on `probe_port` (the user's own, never killed by us); otherwise
 /// spawn `opencode serve` on a free port and wait for health. The port is a
 /// parameter so tests can adopt a mock server without fighting a real one.
-pub(crate) async fn ensure_server(
+pub async fn ensure_server(
     state: &OpencodeServerState,
     bin: &str,
     probe_port: u16,

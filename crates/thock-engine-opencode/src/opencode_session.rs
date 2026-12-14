@@ -58,7 +58,7 @@ struct TurnView {
 /// Drive one send as a server turn. Mirrors `run_host_turn`'s settle
 /// contract: dispatch events until a terminal done/error, settle parked
 /// questions first, then drain this run's registry entries.
-pub(crate) async fn run_server_turn(
+pub async fn run_server_turn(
     core: TurnCore,
     req: SendRequest,
     bin: String,
@@ -1171,7 +1171,7 @@ fn form_questions(form: &Value) -> Vec<Value> {
 
 /// Build the v2 `Form.Reply` body from the UI's answer map (protocol
 /// field key → label(s) or free-form text), converting to the field's declared type.
-pub(crate) fn form_reply_body(form: &Value, answers: &Value) -> Option<Value> {
+pub fn form_reply_body(form: &Value, answers: &Value) -> Option<Value> {
     let fields = form.get("fields").and_then(Value::as_array)?;
     let map = answers.as_object()?;
     let mut answer = serde_json::Map::new();
@@ -1280,7 +1280,7 @@ fn render_questions(properties: &Value) -> Vec<Value> {
 /// per question, in the original order; free text travels as its own entry
 /// (opencode treats unknown labels as custom text).
 /// `request` is the parked `question.asked` properties object.
-pub(crate) fn reply_answers(request: &Value, answers: &Value) -> Option<Vec<Vec<String>>> {
+pub fn reply_answers(request: &Value, answers: &Value) -> Option<Vec<Vec<String>>> {
     let rendered = render_questions(request);
     let questions = request.get("questions").and_then(Value::as_array)?;
     let map = answers.as_object()?;

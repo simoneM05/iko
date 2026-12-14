@@ -26,6 +26,9 @@ thock-settings = { workspace = true }
 thock-terminal = { workspace = true }
 thock-engine-pi = { workspace = true }
 thock-engine-dsh = { workspace = true }
+thock-engine-agy = { workspace = true }
+thock-engine-opencode = { workspace = true }
+thock-engine-codex = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
 # window, src/pet_overlay.rs) is gated behind it.

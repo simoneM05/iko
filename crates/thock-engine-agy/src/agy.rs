@@ -4,7 +4,7 @@ use super::{
 };
 use serde_json::Value;
 
-pub(crate) use thock_core::homes::agy_home;
+pub use thock_core::homes::agy_home;
 
 pub struct AgyEngine;
 

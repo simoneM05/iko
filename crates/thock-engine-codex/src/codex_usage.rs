@@ -116,7 +116,7 @@ impl UsageTail {
 
     /// Stamp the newest reported window onto a report: records carry none,
     /// and the context meter needs the denominator.
-    pub(super) fn with_window(&self, usage: &Value) -> Value {
+    pub fn with_window(&self, usage: &Value) -> Value {
         let mut usage = usage.clone();
         if let (Some(window), Some(object)) = (self.context_window, usage.as_object_mut()) {
             object

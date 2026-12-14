@@ -70,7 +70,7 @@ fn apply_memory(cmd: &mut tokio::process::Command, req: &SendRequest) -> Result<
 
 /// Process-scoped equivalents of the provider keys formerly written into
 /// config.toml/auth.json. Explicit model/effort picks still win.
-pub(super) fn apply_channel(
+pub fn apply_channel(
     command: &mut tokio::process::Command,
     provider: &Value,
     env: &std::collections::HashMap<String, String>,
@@ -566,7 +566,7 @@ static PREFLIGHT_CACHE: std::sync::LazyLock<
 /// "codex exited with status exit code: 1" banner. Probe flakes (spawn
 /// failure, timeout, non-zero help exit) never block the send — the real
 /// spawn surfaces its own error then.
-pub(crate) async fn check_exec_support(bin: &str, resuming: bool) -> Result<(), String> {
+pub async fn check_exec_support(bin: &str, resuming: bool) -> Result<(), String> {
     let key = format!("{bin}\u{0}{resuming}");
     if let Ok(cache) = PREFLIGHT_CACHE.lock() {
         if cache.contains_key(&key) {
