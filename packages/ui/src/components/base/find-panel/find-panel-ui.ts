@@ -3,7 +3,7 @@ import { cx } from "../../../utils/cx";
 
 /**
  * Shared visual pieces for the editor find card and the read-only preview find
- * card. Colors/sizes follow `docs/ui-ux-spec.zh-CN.md`; keep both surfaces on
+ * card. Colors/sizes follow `docs/ui-ux-spec.md`; keep both surfaces on
  * the same tokens so switching between edit and preview does not restyle the
  * search UI.
  */

@@ -137,12 +137,10 @@ pub fn cli_credential_consent_get() -> bool {
 /// Desktop-only on purpose: the web bridge has no route for it, so a remote
 /// client cannot widen what the host reads (same rule as `grant_root`).
 ///
-/// Not an isolation boundary: the plugin IPC guard (plugins/runtime/
-/// hardening.ts) cannot wrap Tauri >= 2.11's non-writable `invoke`, so any
-/// same-origin plugin code can call this — or `official_config_read`, which
-/// returns raw CLI auth files — directly. Consent is the disclosure step for
-/// the host's own lookup path; real plugin isolation is tracked in
-/// docs/security-incidents/2026-11-security-audit.zh-CN.md. A native OS
+/// Not an isolation boundary: any code running in the app's webview can call
+/// this — or `official_config_read`, which returns raw CLI auth files —
+/// directly. Consent is the disclosure step for the host's own lookup path
+/// (see SECURITY.md and the security rules in AGENTS.md). A native OS
 /// confirm here was rejected: it would focus "Allow" by default, re-opening
 /// the stray-Enter grant the in-app dialog avoids.
 #[cfg_attr(feature = "tauri", tauri::command(async))]

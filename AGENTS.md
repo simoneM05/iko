@@ -1,84 +1,83 @@
-# 项目开发与 Agent 协作约定
+# Project conventions for coding agents
 
-交付正确、可验证、易维护的行为变化。用户明确要求优先；先理解目标和约束，再在根因所在的位置解决问题，不以少改文件或测试变绿代替完整修复。
+Deliver behavior changes that are correct, verifiable and easy to maintain. Explicit user requests come first. Understand the goal and the constraints before changing anything, then fix the problem where its root cause lives. Touching fewer files or turning tests green is not a substitute for a complete fix.
 
-## 建立上下文
+## Building context
 
-- 开始前检查分支、工作区 diff 和相关入口，区分已有改动与本次变更。保护用户文件与未提交内容，不擅自覆盖、清理或回退。
-- 沿调用链阅读受影响的实现、调用方和测试；只扩展到与目标行为有关的范围，不机械遍历全仓或顺手重构无关模块。
-- 代码、测试和文档不一致时查明依据，不把现有实现自动当作正确设计。不确定性先通过源码和可逆实验消解，必须由用户决定的取舍再具体询问。
-- 长任务保留目标、关键证据、已排除方案、当前状态和下一步；恢复时先核对现有改动，避免重复已证伪的尝试。
-- **排查"改了却没生效"时，先确认应用在用哪个数据 home**：开发模式可能走**便携模式**——`target/debug/portable-data.json`（Cargo workspace 在仓库根目录）（release 构建对应 `target/release/`）的 `appHome` 会把会话库、设置、插件整体重定向到别处（本机曾被指到一个非默认目录，形如 `D:\<便携数据目录>`），此时 `~/.thock/app.db` 是**另一个旧库**；看错库会得出完全相反的结论（本项目真实发生过：据此误判"分叉标题从未写入"，浪费一轮）。另外 `app.db` 走 WAL，写入先进 `app.db-wal`、checkpoint 时才回写主库，**主库文件 mtime 不随每次写入更新**，不能用它判断库是否活跃（要看 `app.db-wal`）。该文件在 `target/` 下，`cargo clean` 会删掉它并切回默认 home。
+- Before starting, check the branch, the working-tree diff and the relevant entry points, and tell existing changes apart from yours. Protect the user's files and uncommitted work: never overwrite, clean up or revert them on your own.
+- Follow the call chain through the affected implementation, its callers and its tests. Widen the scope only as far as the target behavior requires; do not sweep the whole repo or refactor unrelated modules on the way.
+- When code, tests and docs disagree, find out which one is right; do not assume the current implementation is the intended design. Resolve uncertainty through the source and reversible experiments first; ask the user only about trade-offs that are theirs to make.
+- On long tasks, keep track of the goal, key evidence, ruled-out approaches, current state and next step. When resuming, check the existing changes first so you don't repeat attempts that already failed.
+- **When a change "has no effect", first check which data home the app is using.** In development the app may run in **portable mode**: `target/debug/portable-data.json` (the Cargo workspace is at the repo root; release builds use `target/release/`) has an `appHome` that redirects the session database, settings and everything else elsewhere. In that case `~/.thock/app.db` is a **different, stale database**, and reading the wrong one leads to the opposite conclusion. `app.db` also runs in WAL mode: writes land in `app.db-wal` and reach the main file only at checkpoint, so **the main file's mtime does not change on every write** and cannot tell you whether the database is live (look at `app.db-wal`). The file lives under `target/`, so `cargo clean` deletes it and switches back to the default home.
 
-## 项目边界
+## Project boundaries
 
-- 本项目是 Tauri 桌面客户端（monorepo：`apps/desktop` 是应用，`packages/*` 是 npm 包 `@thock/*`，`crates/*` 是 Rust crate `thock-*`，矩阵见 `.dependency-cruiser.cjs` 与 `scripts/arch/check-rust-deps.py`）：前端功能在 `apps/desktop/src/features`，通用 UI 在 `apps/desktop/src/components`，原生能力在 `apps/desktop/src-tauri/src`。
-- 行为放在实际负责它的模块，优先复用既有入口。引擎协议差异在适配层处理，不在 UI 中散布引擎特判。
-- 修改 IPC 或事件格式时，同时核查生产方、消费方、兼容行为和失败路径。不用空实现、吞异常或假成功隐藏缺口。
-- 用户可见文本沿用 `apps/desktop/src/i18n` 的国际化方式。日志保留必要错误上下文，不输出凭据、完整用户对话或其他敏感数据；清理临时调试输出。
-- 工具版本和命令以当前 `package.json`、锁文件与实际配置为准。当前使用 pnpm workspace，`pnpm dev` 启动 Tauri，`pnpm build` 执行类型检查与前端构建；不要照搬过时 README 中的启动命令。
+- Thock is a Tauri desktop client (monorepo: `apps/desktop` is the app, `packages/*` are the npm packages `@thock/*`, `crates/*` are the Rust crates `thock-*`; the allowed dependency matrix is in `.dependency-cruiser.cjs` and `scripts/arch/check-rust-deps.py`). Frontend features live in `packages/*/src/features` and `apps/desktop/src/features`, shared UI in `packages/ui` and `apps/desktop/src/components`, native code in `crates/*` and `apps/desktop/src-tauri/src`.
+- Put behavior in the module that actually owns it, and reuse existing entry points. Engine protocol differences belong in the adapter layer, not as engine special cases scattered through the UI.
+- When you change an IPC command or event format, check the producer, every consumer, compatibility and the failure path. Do not hide gaps with empty stubs, swallowed errors or fake success.
+- User-visible text goes through `packages/i18n` (English and Italian bundles). Logs keep the error context needed for debugging but never credentials, full user conversations or other sensitive data; remove temporary debug output.
+- Tool versions and commands follow the current `package.json` files, lockfiles and configs. The repo is a pnpm workspace: `pnpm dev` starts Tauri, `pnpm build` runs the type check and frontend build.
 
-## 安全敏感行为（终端安全 / EDR）
+## Security-sensitive behavior (endpoint security / EDR)
 
-v1.2.0 曾被企业安全审查提示有问题，起因是隐藏窗口反复执行 `cmdkey /list`。根因与修复见 `docs/security-incidents/2026-11-v1.2.0-edr-alert.zh-CN.md`，全仓自查清单与处理进度见 `docs/security-incidents/2026-11-security-audit.zh-CN.md`。实现功能时，除了确认功能正确，还要判断这个行为在安全软件看来像什么：
+The upstream project was once flagged by a corporate security review because a hidden window kept running `cmdkey /list`. When you implement a feature, besides checking that it works, ask what the behavior looks like to security software. The pre-release self-check commands are in [SECURITY.md](SECURITY.md#pre-release-self-check).
 
-- **不枚举、不探测系统凭据库**来显示登录状态，包括 `cmdkey`、`CredEnumerateW` / `CredReadW`、`security find-generic-password`、`secret-tool`，以及钥匙串 / 凭据管理器 API。第三方 CLI 的登录状态以 CLI 自己为准，宁可显示中性说明。
-- **读取其他程序的凭据或令牌**（如 `~/.claude/.credentials.json`、`~/.codex/auth.json`、钥匙串条目）之前，必须先通过后端同意检查 `usage_limits::consent::require`，并弹出列明实际读取位置的桌面确认框。Web 访问端不提供授权入口。新增读取点复用这一检查，不另开旁路。唯一例外是专门管理某个 CLI 自身登录的设置区（如 Pi / OMP 认证区）：只在用户打开该页面、且引擎已启用时读取，不在窗口获得焦点或轮询时读，不向前端返回密钥原文。
-- **原生 API 能完成的事，不用隐藏窗口的脚本或系统工具去做。**不新增带 `CREATE_NO_WINDOW` 的 PowerShell / cmd / 系统工具调用来处理图标、文件、注册表这类进程内就能完成的工作。确实需要外部进程时写明理由，并且不得与凭据读取、网络上传或编码输出组合。
-- **不做截屏、输入注入、全局钩子。**电脑操控功能已整体移除（含独立驱动程序 `thock-computer-use`），主程序不得引入截屏或键鼠注入库（如 `xcap` / `enigo`），也不注册全局快捷键；若将来确需此类能力，必须放进独立程序、只在用户主动发起的回合中运行，并重新评估安全影响。跨进程访问（`OpenProcess`、用 `EnumWindows` 定位其他应用等）只能由用户操作触发，并写明理由。
-- **敏感操作不得在组件挂载、窗口获得焦点或定时轮询时自动执行。**功能被禁用时，不挂载会产生副作用的组件：遮罩只是视觉效果，禁用必须同时阻断副作用。
-- **工作区里的内容一律视为不可信。**仓库自带的 MCP 配置、CLI 设置（hooks、`permissions`）、HTML/SVG 文件，在用户明确确认前不得执行、自动检测或带脚本渲染。预览类内容不得与能调用 IPC 或读取家目录的源同源。
-- **能调用 IPC 的上下文里不加载、不执行远程代码**，包括统计脚本和 CDN 资源，后端也不得 `eval` 下载下来的内容。插件 IPC 守卫在 Tauri 2.11+ 上不生效，在实现真正的插件隔离之前，不能把它当作安全边界。
-- **只管自己的进程。**不结束非本应用启动的进程；不对系统全部进程做枚举或打开句柄，采样只限本应用的后代进程。
-- **审查和合并时**（包括外部 PR 和 AI 的「按审查建议修复」），对新增的子进程、凭据读取、隐藏窗口、跨进程访问和系统级输入输出能力单独检查一遍。发版前运行一次事故文档第 8 节的自查命令。
-- **Windows 发布必须带 Authenticode 签名。**`release.yml` 已接入 `apps/desktop/scripts/windows-sign.ps1`，构建后会校验签名。未配置证书时构建只告警、照常放行；不要把未签名当成常态。
+- **Never enumerate or probe the system credential store** to show login state: no `cmdkey`, `CredEnumerateW` / `CredReadW`, `security find-generic-password`, `secret-tool`, or keychain / credential manager APIs. A third-party CLI's login state is whatever the CLI itself reports; a neutral message is better than probing.
+- **Reading another program's credentials or tokens** (e.g. `~/.claude/.credentials.json`, `~/.codex/auth.json`, keychain entries) requires the backend consent check `thock_usage::consent::require` first, plus a native confirmation dialog listing the exact locations read. The web client offers no way to grant it. New read points reuse this check; no side doors. The only exception is a settings section that manages a CLI's own login (such as the Pi / OMP auth section): it may read only while the user has that page open and the engine is enabled, never on window focus or by polling, and it never returns secrets to the frontend.
+- **Do not use hidden-window scripts or system tools for what a native API can do.** Do not add PowerShell / cmd / system tool invocations with `CREATE_NO_WINDOW` for icons, files, the registry or other in-process work. When an external process is truly needed, document why, and never combine it with credential reads, network uploads or encoded output.
+- **No screenshots, input injection or global hooks.** Computer use has been removed entirely; the app must not pull in screenshot or keyboard/mouse injection libraries (such as `xcap` / `enigo`) and must not register global shortcuts. If such a capability is ever needed, it goes into a separate program that runs only in turns the user starts, after a fresh security review. Cross-process access (`OpenProcess`, locating other apps with `EnumWindows`, …) must be triggered by a user action and documented.
+- **Sensitive operations must never run on component mount, window focus or a polling timer.** When a feature is disabled, do not mount components with side effects: an overlay is only visual, and disabling must also stop the side effects.
+- **Treat everything in a workspace as untrusted.** Repo-provided MCP configs, CLI settings (hooks, `permissions`) and HTML/SVG files must not be executed, auto-probed or rendered with scripts until the user explicitly confirms. Preview content must never share an origin with anything that can call IPC or read the home directory.
+- **Never load or execute remote code in a context that can call IPC**, including analytics scripts and CDN resources; the backend must not `eval` downloaded content either.
+- **Only manage your own processes.** Never kill processes the app did not start; never enumerate or open handles to every process on the system. Sampling is limited to the app's own descendants.
+- **When reviewing and merging** (including external PRs and AI "apply review suggestions" passes), check separately every new child process, credential read, hidden window, cross-process access and system-level I/O capability. Run the self-check in SECURITY.md before every release.
+- **Windows releases must carry an Authenticode signature.** `release.yml` calls `apps/desktop/scripts/windows-sign.ps1` and verifies the signature after the build. Without a configured certificate the build only warns and still passes; do not treat unsigned builds as normal.
 
-## 设计与修复
+## Design and fixes
 
-- 先明确成功、失败和取消时的预期行为。缺陷优先构造能够揭示旧行为错误的复现或回归用例，再证明修复有效。
-- 同一根因影响多个入口时一并处理；有明确语义差异的实现不强行统一。不为猜测中的未来需求引入抽象。
-- 权限、插件隔离、进程生命周期、异步事件、数据迁移等改动，额外核查边界条件、兼容性与恢复方式。风险提高意味着加强分析和验证，不自动要求停工或重复确认。
-- 不通过放宽断言、跳过测试或修改验收标准制造通过结果。
-- 用户可见的交互反馈、基础组件视觉与动效时长以 `docs/ui-ux-spec.zh-CN.md` 为准；新增或修改这类行为时同一个提交内更新该文档，新增刷新/重载入口按规范登记到其清单。
+- Define the expected behavior on success, failure and cancellation first. For a bug, start with a reproduction or regression test that exposes the old behavior, then show the fix works.
+- When one root cause affects several entry points, fix them together; implementations with a real semantic difference stay separate. Do not add abstractions for imagined future needs.
+- Changes to permissions, process lifecycle, async events, data migrations and similar areas need extra checks of edge cases, compatibility and recovery. Higher risk means more analysis and verification, not automatically stopping or asking again.
+- Never manufacture a pass by loosening assertions, skipping tests or changing the acceptance criteria.
+- User-visible interaction feedback, base component visuals and animation durations follow [docs/ui-ux-spec.md](docs/ui-ux-spec.md). When you add or change such behavior, update that document in the same commit; register new refresh/reload entry points in its list as the spec describes.
 
-## 挑战现有实现
+## Challenging the existing implementation
 
-- 修复缺陷时，提炼被破坏的通用性质。能生成输入或事件序列时，优先用属性测试找反例，保留可复现的最小用例。
-- 修改状态机、并发、缓存或持久化逻辑时，说明哪些条件必须始终成立，主动尝试用乱序、重复、取消和恢复打破它们。区分已验证的范围与尚未证明的推断。
-- 性能专项先固定基准，检查能否整段省掉重复工作，按相同输入比较改动前后。精简代码前核对调用方、外部契约和迁移状态，用等价性测试保护行为，不以删行数验收。
-- 已落地的性质、历史缺陷回放与专项步骤见 [工程验证指南](docs/invariants.zh-CN.md)。按改动范围选用。
+- When fixing a bug, extract the general property that was broken. If you can generate inputs or event sequences, prefer property-based tests to find counterexamples, and keep a minimal reproducible case.
+- When changing state machines, concurrency, caches or persistence, state which conditions must always hold and actively try to break them with reordering, duplication, cancellation and recovery. Separate what you verified from what you only infer.
+- For performance work, fix a baseline first, check whether repeated work can be removed entirely, and compare before and after on the same input. Before simplifying code, check callers, external contracts and migration state; protect behavior with equivalence tests, and do not measure success in deleted lines.
+- The established invariants, historical bug replays and specific procedures are in the [engineering verification guide](docs/invariants.md). Pick what fits the scope of the change.
 
-## 对话性能与完整性
+## Conversation performance and integrity
 
-- 存储内容与展示动画分离：平滑输出不得丢字、重复、乱序、回退或修改原文；完成、中断、错误和恢复必须正确收敛。
-- 优化时同时检查中文与 emoji 边界、Markdown 结构、代码块、复制内容、历史加载和会话切换。不要为了增量渲染破坏引用链接、表格或插件扩展。
-- 保持未变消息引用稳定，避免历史列表、已完成工具行和代码块随每个增量重复计算。缓存必须有边界，并考虑外部插件修改节点时的隔离。
-- 定时器、帧回调、订阅和子进程必须有清理路径；检查卸载、后台、取消以及旧任务晚到的更新。
-- 性能结论必须说明测量对象与条件。区分上游到达间隔、IPC 等待、解析成本和页面显示延迟；局部基准、回放与真实原生应用结果不能混称。未测量不宣称提升，不用不断增加展示延迟掩盖根因。
+- Keep stored content separate from display animation: smooth output must never drop, duplicate, reorder, roll back or alter the original text; completion, interruption, errors and recovery must all converge correctly.
+- When optimizing, also check CJK and emoji boundaries, Markdown structure, code blocks, copied content, history loading and session switching. Do not break reference links or tables for the sake of incremental rendering.
+- Keep references to unchanged messages stable, so the history list, finished tool rows and code blocks are not recomputed on every delta. Caches must be bounded.
+- Timers, frame callbacks, subscriptions and child processes need a cleanup path; check unmount, background, cancellation and late updates from stale tasks.
+- Performance claims must state what was measured and under which conditions. Distinguish upstream arrival intervals, IPC wait, parse cost and on-screen latency; local benchmarks, replays and the real native app are not interchangeable. Do not claim an improvement you did not measure, and do not mask a root cause by adding display delay.
 
-## 按影响验证
+## Verify according to impact
 
-- 纯文档、注释等低影响改动做内容与差异检查即可，不强制跑全量构建。
-- 功能、Bug 和重构按受影响链路验证；高风险改动增加失败、取消、并发及恢复场景。检查通过后，除非出现新改动或新疑点，不机械重复无关测试。
-- 常用验证入口按需选用：
-  - `pnpm build`：前端类型检查和构建。
-  - `pnpm exec vitest run <相关测试路径>`：Vitest 测试；核对实际发现及执行的用例。
-  - `pnpm test:node`（`pnpm test` 会先跑它）：`apps/desktop/tests/*.test.ts` 下的流式调度、Markdown 与缓存回归，需 Node 22.13+。
-  - 在仓库根目录（Cargo workspace）执行 `cargo test <相关过滤条件>`；发送与中断链路可用 `cargo test --test send_path`。
-  - 真实 React 提交与定时器交错验证见 `apps/desktop/tests/browser/README.md`。
-  - `pnpm check:deps`: guardie dell'architettura a pacchetti (biglietto #53). TS con dependency-cruiser (`.dependency-cruiser.cjs`, baseline `.dependency-cruiser-known-violations.json`), Rust con `scripts/arch/check-rust-deps.py` (baseline `scripts/arch/rust-deps-baseline.json`). Falliscono solo sulle violazioni nuove; le baseline si aggiornano (`pnpm check:deps:ts:baseline`, `pnpm check:deps:rust:baseline`) solo quando le violazioni scendono, mai per aggiungerne.
-- 报告实际通过、失败、跳过和未覆盖项；不能仅凭退出码为零或构建通过，就声称用户问题已经解决。
+- Docs-only and comment-only changes need a content and diff check; no full build is required.
+- Features, bugs and refactors are verified along the affected chain; high-risk changes add failure, cancellation, concurrency and recovery scenarios. Once checks pass, do not mechanically rerun unrelated tests unless something new changed.
+- Common verification entry points:
+  - `pnpm build`: frontend type check and build.
+  - `pnpm exec vitest run <test paths>` (from `apps/desktop`): Vitest; check which tests were actually discovered and run.
+  - `pnpm test:node` (`pnpm test` runs it first): streaming scheduling, Markdown and cache regressions under `apps/desktop/tests/*.test.ts`; needs Node 22.13+.
+  - `cargo test -p <crate> [filter]` or `pnpm test:rust` (cargo nextest) from the repo root (Cargo workspace); the send and interrupt path has `cargo test -p thock --test send_path`.
+  - Real React commit and timer interleaving checks: see `apps/desktop/tests/browser/README.md`.
+  - `pnpm check:deps`: package-architecture guards (ticket #53). TS via dependency-cruiser (`.dependency-cruiser.cjs`, baseline `.dependency-cruiser-known-violations.json`), Rust via `scripts/arch/check-rust-deps.py` (baseline `scripts/arch/rust-deps-baseline.json`). They fail only on new violations; baselines are updated (`pnpm check:deps:ts:baseline`, `pnpm check:deps:rust:baseline`) only when violations go down, never to add new ones.
+- Report what actually passed, failed, was skipped or is not covered. A zero exit code or a passing build alone does not prove the user's problem is solved.
 
-## 运行与交付
+## Running and delivering
 
-- 用户要求「生成版本记录 / release notes / changelog」时，**必须同步更新 `apps/desktop/src/version/changelog.ts` 的 `CHANGELOG_DATA`**（应用内「版本更新」弹窗的唯一数据源：双语条目、最新在前、需人工追加）；只生成外部 Markdown 文件不算完成。若同时产出独立版本记录文件，两处内容应一致。
-- 启动或重启前检查当前项目的应用进程和开发端口，确保只运行一份；只停止已确认属于本项目的进程，不误杀其他项目。完成后核实应用和服务均已启动。
-- 区分前端热更新、后端自动重新编译与完整重启，不把热更新说成已重启。未安装的可选引擎应如实说明，不因此擅自安装或修改用户配置。
-- **严禁主动提交**：任何 `git commit`、`git push` 都必须由人类明确决策，AI 不得自行执行。完成改动后先报告结果并等待用户指示；只有用户在当前对话中明确要求提交或推送时才执行，历史授权或惯性不得作为依据。提交只包含本次相关文件，使用描述性标题，说明行为变化与验证结果。推送不等于获准合并 PR、部署或操作共享环境。
-  - 例外：用户在当前对话中明确发起发版流程时，AI 可按发版 SOP 主动提交并推送到开发分支、创建或编辑 release PR，无需逐次确认。合并到 `main`、触发 `release.yml`、修复发版失败、合并 bump PR、修改社区 PR 的目标分支，须等 SOP 中人类同意发版后才执行；任何时候都不合并社区 PR、不删除开发分支、不 squash 合并。
-- 创建 PR 前检查是否已有对应 PR，确认目标分支与最终差异；描述面向未参与对话的评审者，写清问题、改动、验证和实际限制。
-- 交付说明以结果为先：改了什么、为何修改、如何验证、还有哪些限制。不要把阶段性结果说成全部完成。
+- When asked to write release notes or a changelog, **also update `CHANGELOG_DATA` in `packages/ipc/src/version/changelog.ts`** (the only data source of the in-app release-notes tab: Italian and English entries, newest first, added by hand). An external Markdown file alone does not count; if you write one too, keep both in sync.
+- Before starting or restarting the app, check for existing app processes and dev ports so only one instance runs; stop only processes confirmed to belong to this project. Afterwards, confirm the app and its services are actually up.
+- Distinguish frontend hot reload, backend recompilation and a full restart; do not call a hot reload a restart. Report optional engines that are not installed instead of installing them or changing the user's config.
+- **Never commit or push on your own initiative.** Every `git commit` and `git push` needs an explicit human decision in the current conversation; past authorizations or habit do not count. Commits contain only the files of the change, with a descriptive conventional title (English) covering the behavior change and how it was verified. Permission to push is not permission to merge a PR, deploy or touch shared environments.
+- Before opening a PR, check whether one already exists and confirm the base branch (`dev`) and the final diff. Write the description for a reviewer who was not in the conversation: problem, change, verification and real limitations.
+- Lead delivery notes with the outcome: what changed, why, how it was verified and what limits remain. Do not present partial results as complete.
 
-## 维护规则
+## Maintaining this file
 
-根文件只保留适用于本项目的高价值约定。新增规则应来自真实问题，合并重复项、删除失效内容；不要照搬其他技术栈、组织流程或不存在的文档链接。
+Keep only high-value conventions that apply to this project. New rules should come from real problems; merge duplicates and delete stale content. Do not copy rules from other stacks or link to documents that do not exist.

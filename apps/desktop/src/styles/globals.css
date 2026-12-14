@@ -489,7 +489,7 @@ input[type="password"]::-ms-clear {
  * host's — a plugin's `ctx.theme.injectCss` is unlayered by design and
  * outranks every layer — wins a normal declaration here. The important flags
  * keep the field flat; nothing else on these inputs paints an outline or a
- * shadow. See docs/ui-ux-spec.zh-CN.md. */
+ * shadow. See docs/ui-ux-spec.md. */
 .palette-search-field:focus,
 .palette-search-field:focus-visible,
 .editor-search-input:focus,

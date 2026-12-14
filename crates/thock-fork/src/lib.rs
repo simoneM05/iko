@@ -3,7 +3,7 @@
 //!
 //! Session forking (Fork Conversation).
 //!
-//! Design doc: `docs/design/session-fork-conversation.zh-CN.md`.
+//! Design doc: `docs/design/session-fork-conversation.md`.
 //!
 //! Two landing paths:
 //!
