@@ -84,7 +84,10 @@ def main():
     print(f"Cambiati: {', '.join(sorted(touched))}")
     print(f"Da testare ({len(selected)} su {len(members)}): {', '.join(sorted(selected))}")
     if not dry:
-        cmd = nextest + [a for n in sorted(selected) for a in ("-p", n)]
+        # --workspace + filtro, non -p: con -p cambiano le feature unificate
+        # (tauri/test, tokio/test-util, ...) e Tauri si ricompila da capo.
+        filt = " | ".join(f"package(={n})" for n in sorted(selected))
+        cmd = nextest + ["--workspace", "-E", filt]
         sys.exit(subprocess.call(cmd))
 
 
