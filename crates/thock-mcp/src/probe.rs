@@ -324,14 +324,18 @@ async fn write_message(
     let mut text = serde_json::to_string(message).map_err(|error| error.to_string())?;
     text.push('\n');
     use tokio::io::AsyncWriteExt;
-    stdin
-        .write_all(text.as_bytes())
-        .await
-        .map_err(|error| format!("Could not write to the service: {error}"))?;
-    stdin
-        .flush()
-        .await
-        .map_err(|error| format!("Could not write to the service: {error}"))
+    stdin.write_all(text.as_bytes()).await.map_err(write_error)?;
+    stdin.flush().await.map_err(write_error)
+}
+
+/// A broken pipe means the service already exited: report that, not the raw
+/// OS error (which one the caller sees depended on who won the race).
+fn write_error(error: std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::BrokenPipe {
+        "The service exited before completing the handshake".to_string()
+    } else {
+        format!("Could not write to the service: {error}")
+    }
 }
 
 /// Read the child's stdout line by line. One read may return several lines (logs + response in the same
