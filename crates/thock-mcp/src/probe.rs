@@ -35,7 +35,7 @@ const PROTOCOL_VERSION: &str = "2025-06-18";
 
 /// 从配置解析出的连接目标（未脱敏，只在后端使用）。
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ProbeTarget {
+pub struct ProbeTarget {
     pub command: Option<String>,
     pub args: Vec<String>,
     pub env: Vec<(String, String)>,
@@ -51,7 +51,7 @@ pub(crate) struct ProbeTarget {
 
 impl ProbeTarget {
     /// 归一化成探测方式：stdio / http / unknown。
-    pub(crate) fn kind(&self) -> &'static str {
+    pub fn kind(&self) -> &'static str {
         match self.transport.as_deref().map(str::trim) {
             Some("stdio") | Some("local") => "stdio",
             Some("http") | Some("streamable-http") | Some("sse") | Some("remote") => "http",
@@ -77,7 +77,7 @@ impl ProbeTarget {
 /// 只给键名（值可能是密钥）。URL 已脱敏，且不展开 `${ENV}`。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpProbePlan {
+pub struct McpProbePlan {
     /// stdio | http | unknown
     pub kind: String,
     pub command: Option<String>,
@@ -135,7 +135,7 @@ fn require_confirmed(target: &ProbeTarget, confirmed: Option<&str>) -> Result<()
 
 /// 检测前的确认信息（不执行任何东西）。
 #[tauri::command]
-pub(crate) async fn mcp_probe_plan(
+pub async fn mcp_probe_plan(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     request: McpProbeRequest,
 ) -> Result<McpProbePlan, McpError> {
@@ -147,7 +147,7 @@ pub(crate) async fn mcp_probe_plan(
 /// 前端提交的检测请求；条目标识由后端解析成配置里的真实命令。
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpProbeRequest {
+pub struct McpProbeRequest {
     pub entry_id: String,
     #[serde(default)]
     pub workspace: Option<String>,
@@ -159,7 +159,7 @@ pub(crate) struct McpProbeRequest {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpProbeResult {
+pub struct McpProbeResult {
     /// connected | needs_auth | failed | unsupported
     pub status: String,
     pub message: Option<String>,
@@ -205,7 +205,7 @@ impl Default for McpProbeResult {
 
 /// 检测一台 MCP 服务：显式动作，不缓存结果（UI 自己保存展示状态）。
 #[tauri::command]
-pub(crate) async fn mcp_probe(
+pub async fn mcp_probe(
     db: tauri::State<'_, std::sync::Arc<crate::db::Db>>,
     request: McpProbeRequest,
 ) -> Result<McpProbeResult, McpError> {
@@ -655,7 +655,7 @@ fn error_message(error: &reqwest::Error) -> String {
 
 /// 配置里的 `${VAR}` / `${VAR:-default}` 展开（与 CLI 一致）；未定义的变量
 /// 展开成空串，不把字面量发出去。
-pub(crate) fn expand_env(value: &str) -> String {
+pub fn expand_env(value: &str) -> String {
     if !value.contains("${") {
         return value.to_string();
     }

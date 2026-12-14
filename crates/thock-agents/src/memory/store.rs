@@ -9,7 +9,7 @@ use super::{
 };
 use crate::db::Db;
 
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -46,7 +46,7 @@ const SELECT_COLUMNS: &str = "id, target, bot_id, content, source, created_at, u
 
 /// 解析 (target, botId) 成落库的 scope：USER 永远属于全局，不接受 bot id；
 /// MEMORY 必须指名一个 Bot。
-pub(crate) fn scope(target: Target, bot_id: Option<&str>) -> Result<(String, String), MemoryError> {
+pub fn scope(target: Target, bot_id: Option<&str>) -> Result<(String, String), MemoryError> {
     match target {
         Target::User => Ok(("user".into(), GLOBAL_BOT_ID.into())),
         Target::Memory => {
@@ -157,7 +157,7 @@ fn ensure_limit(entries: &[MemoryEntry], limit: usize) -> Result<(), MemoryError
 
 /// 写前扫描 + trim。空内容直接拒绝。
 /// 待审批的暂存也会调用它：队列里不放注定会被扫描拒绝的内容。
-pub(crate) fn clean(content: &str) -> Result<String, MemoryError> {
+pub fn clean(content: &str) -> Result<String, MemoryError> {
     let trimmed = content.trim();
     if trimmed.is_empty() {
         return Err(MemoryError::new(
@@ -217,7 +217,7 @@ pub fn add(
 
 /// 按子串唯一匹配一条。0 条 → `no_match`，多条 → `ambiguous`（要求更具体的
 /// 子串，而不是猜测写哪条）。待审批的暂存也用它锁定目标条目。
-pub(crate) fn match_one(
+pub fn match_one(
     db: &Db,
     target: Target,
     bot_id: Option<&str>,

@@ -1,11 +1,12 @@
-pub mod agent_catalog;
+pub use thock_agents::agent_catalog;
+mod agents_host;
 pub mod app_info;
 pub mod app_menu;
-pub mod bots;
+pub use thock_agents::bots;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
 pub use thock_settings::config;
-pub mod creator_skill;
+pub use thock_agents::creator_skill;
 pub use thock_db as db;
 #[cfg(test)]
 mod db_cross_tests;
@@ -19,8 +20,9 @@ pub use thock_files::git_ignore;
 pub mod git_worktree;
 pub mod history;
 pub mod mcp;
+mod mcp_host;
 pub mod mcp_server;
-pub mod memory;
+pub use thock_agents::memory;
 pub mod metrics;
 pub use thock_files::open_app;
 pub use thock_core::mcp_inject;
@@ -28,14 +30,14 @@ pub use thock_core::paths;
 pub mod pet_overlay;
 pub mod pets;
 pub use thock_files::preview_protocol;
-pub mod prompts;
+pub use thock_agents::prompts;
 pub use thock_settings::provider_files;
 pub use thock_settings::provider_models;
 pub use thock_settings::proxy;
 pub mod quit_guard;
 pub use thock_settings::settings;
-pub mod skills_hub;
-pub mod slash_commands;
+pub use thock_agents::skills_hub;
+pub use thock_agents::slash_commands;
 pub mod terminal;
 mod turn_observer;
 pub mod usage_limits;
@@ -80,7 +82,7 @@ pub fn run() {
     // protocol channel, so no Tauri runtime — and nothing that prints to
     // stdout — may start here.
     if std::env::args().any(|arg| arg == "--memory-mcp") {
-        if let Err(error) = memory::mcp::serve_stdio() {
+        if let Err(error) = memory::mcp::serve_stdio(env!("CARGO_PKG_VERSION")) {
             eprintln!("[memory] MCP server exited: {error}");
             std::process::exit(1);
         }
@@ -89,6 +91,8 @@ pub fn run() {
     // Turn side effects owned by the app (image store, MCP snapshot, `/`
     // catalog): installed before any engine run can start.
     turn_observer::install();
+    mcp_host::install();
+    agents_host::install();
     engine::images::sweep_pasted_images();
     // Restore workspace .omp/mcp.json files left injected by a crash
     // (omp sends write them per run and restore on run exit).
@@ -359,7 +363,7 @@ pub fn run() {
             clipboard::clipboard_set_file_paths,
             // MCP inventory (设置 → 能力扩展 → MCP); desktop-only — the
             // web bridge intentionally does not dispatch these.
-            mcp::mcp_inventory,
+            mcp_host::mcp_inventory,
             mcp::mcp_set_enabled,
             mcp::mcp_set_launch_mode,
             mcp::mcp_get_raw_entry,

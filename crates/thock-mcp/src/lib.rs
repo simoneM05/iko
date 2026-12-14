@@ -20,14 +20,87 @@ use std::sync::Arc;
 mod config;
 mod crud;
 pub mod launch;
-pub(crate) mod lazy;
-pub(crate) mod probe;
+pub mod lazy;
+pub mod probe;
 mod runtime;
 mod sources;
 mod write_target;
 
 use config::*;
 use sources::{engine_of_source, engine_support};
+
+// Alias nascosti: i file vengono da src/mcp/ dell'app e usano `crate::mcp::…`,
+// `crate::paths`, `crate::engine::…` come prima.
+#[doc(hidden)]
+pub(crate) use crate as mcp;
+#[doc(hidden)]
+pub(crate) use thock_core::paths;
+#[doc(hidden)]
+pub(crate) use thock_db as db;
+#[doc(hidden)]
+pub(crate) use thock_settings::settings;
+#[doc(hidden)]
+pub(crate) mod engine {
+    pub(crate) use thock_engine_api::prelude::*;
+    pub(crate) use thock_settings::settings::codex_home;
+}
+
+/// I due controlli che restano nell'host (finché files e usage non sono crate
+/// raggiungibili da qui). L'app li installa all'avvio con [`install_host`];
+/// finché mancano, ogni workspace e ogni lettura di configurazione vengono
+/// rifiutati (mai il contrario).
+#[derive(Clone, Copy)]
+pub struct Host {
+    /// `files::ensure_allowed`: il workspace deve stare dentro i workspace
+    /// registrati o le cartelle concesse; restituisce il percorso canonico.
+    pub ensure_allowed: fn(&str, &db::Db) -> Result<std::path::PathBuf, String>,
+    /// `usage_limits::consent::require(CredentialAccess::McpConfig { .. })`:
+    /// Err(percorso) finché l'utente non ha confermato quel file.
+    pub require_config_consent: fn(&std::path::Path, Option<&str>) -> Result<(), String>,
+}
+
+static HOST: std::sync::OnceLock<Host> = std::sync::OnceLock::new();
+
+/// Installa i controlli dell'host (una volta; le chiamate successive non cambiano nulla).
+pub fn install_host(host: Host) {
+    let _ = HOST.set(host);
+}
+
+pub(crate) fn host() -> Result<&'static Host, McpError> {
+    #[cfg(test)]
+    install_test_host();
+    HOST.get()
+        .ok_or_else(|| McpError::internal("MCP host checks not installed"))
+}
+
+/// Controlli dell'host per i test del crate: stessa regola di
+/// `files::ensure_allowed` sui workspace registrati nel db, stesso confronto
+/// di percorso confermato del consenso.
+#[cfg(test)]
+pub(crate) fn install_test_host() {
+    fn ensure_allowed(path: &str, db: &db::Db) -> Result<std::path::PathBuf, String> {
+        let resolved = dunce::canonicalize(path).map_err(|error| error.to_string())?;
+        let roots = db.workspace_paths().unwrap_or_default();
+        roots
+            .iter()
+            .filter_map(|root| dunce::canonicalize(root).ok())
+            .any(|root| resolved.starts_with(root))
+            .then_some(resolved)
+            .ok_or_else(|| format!("path is outside the registered workspaces: {path}"))
+    }
+    fn require_config_consent(path: &std::path::Path, confirmed: Option<&str>) -> Result<(), String> {
+        let path = path.to_string_lossy();
+        if confirmed == Some(path.as_ref()) {
+            Ok(())
+        } else {
+            Err(path.into_owned())
+        }
+    }
+    install_host(Host {
+        ensure_allowed,
+        require_config_consent,
+    });
+}
 
 
 /// 配置文件放在工作区目录里的来源：`.mcp.json`、`.codex/config.toml`、
@@ -37,7 +110,7 @@ use sources::{engine_of_source, engine_support};
 /// 检测把环境变量里的密钥发到任意地址）。
 /// `claude_local` 虽是项目作用域，但写在用户自己的 `~/.claude.json` 里，不
 /// 属于仓库内容。未知来源按工作区来源处理：判断不了就收紧。
-pub(crate) fn source_in_workspace(source: &str) -> bool {
+pub fn source_in_workspace(source: &str) -> bool {
     if source == sources::SOURCE_CLAUDE_LOCAL {
         return false;
     }
@@ -45,7 +118,7 @@ pub(crate) fn source_in_workspace(source: &str) -> bool {
 }
 
 /// 条目 id → 配置里的真实命令或地址（未脱敏），供按需启动使用。
-pub(crate) fn probe_target(
+pub fn probe_target(
     entry_id: &str,
     workspace: Option<&str>,
 ) -> Result<probe::ProbeTarget, McpError> {
@@ -54,7 +127,7 @@ pub(crate) fn probe_target(
 
 /// 连接检测用：在静态定义之上补 Codex 经环境变量取值的请求头
 /// （`env_http_headers`、`bearer_token_env_var`）。
-pub(crate) fn probe_target_for_probe(
+pub fn probe_target_for_probe(
     entry_id: &str,
     workspace: Option<&str>,
 ) -> Result<probe::ProbeTarget, McpError> {
@@ -80,41 +153,41 @@ fn resolve_target(
 
 /// 写入同一路径的串行化锁：写入前回读 + 原子替换，配合这把锁避免本应用
 /// 内部并发写互相覆盖。Claude/Codex（config）与新引擎（sources）共用一把。
-pub(super) static WRITE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+pub(crate) static WRITE_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 // `runtime` is called from the engine event pipeline (register/record/end),
 // so its (pub(crate)) items must stay re-exported at crate scope.
-pub(crate) use runtime::*;
+pub use runtime::*;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpError {
+pub struct McpError {
     code: &'static str,
     message: String,
 }
 
 impl McpError {
-    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
             message: message.into(),
         }
     }
-    pub(crate) fn internal(message: impl Into<String>) -> Self {
+    pub fn internal(message: impl Into<String>) -> Self {
         Self::new("internal", message)
     }
-    pub(crate) fn invalid(message: impl Into<String>) -> Self {
+    pub fn invalid(message: impl Into<String>) -> Self {
         Self::new("invalid_input", message)
     }
-    pub(crate) fn not_found(message: impl Into<String>) -> Self {
+    pub fn not_found(message: impl Into<String>) -> Self {
         Self::new("not_found", message)
     }
-    pub(crate) fn format(message: impl Into<String>) -> Self {
+    pub fn format(message: impl Into<String>) -> Self {
         Self::new("format", message)
     }
-    pub(crate) fn conflict(message: impl Into<String>) -> Self {
+    pub fn conflict(message: impl Into<String>) -> Self {
         Self::new("conflict", message)
     }
-    pub(crate) fn from_io(error: std::io::Error, path: &std::path::Path) -> Self {
+    pub fn from_io(error: std::io::Error, path: &std::path::Path) -> Self {
         let code = match error.kind() {
             std::io::ErrorKind::NotFound => "not_found",
             std::io::ErrorKind::PermissionDenied => "permission",
@@ -127,153 +200,153 @@ impl McpError {
 /// 一个配置来源里的服务条目（URL / env / header 已脱敏）。
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpConfigEntry {
+pub struct McpConfigEntry {
     /// 后端生成的条目标识：`"{source}:{name}"`，前端只回传，不解析。
-    pub(crate) id: String,
-    pub(crate) engine: String,
-    pub(crate) name: String,
+    pub id: String,
+    pub engine: String,
+    pub name: String,
     /// claude_user | claude_project | codex_user | codex_project
-    pub(crate) source: String,
+    pub source: String,
     /// user | project
-    pub(crate) scope: String,
+    pub scope: String,
     /// 配置文件在工作区目录里（`source_in_workspace`）：内容来自仓库，不自动
     /// 检测、检测前须确认。前端以此为准，不按 `scope` 猜。
-    pub(crate) workspace_file: bool,
+    pub workspace_file: bool,
     /// 展示用文件路径（项目级显示 workspace 相对路径）。
-    pub(crate) path: String,
-    pub(crate) format: String,
-    pub(crate) enabled: bool,
-    pub(crate) transport: Option<String>,
-    pub(crate) command: Option<String>,
-    pub(crate) args_count: usize,
-    pub(crate) url: Option<String>,
-    pub(crate) env_keys: Vec<String>,
-    pub(crate) header_keys: Vec<String>,
-    pub(crate) writable: bool,
-    pub(crate) readonly_reason: Option<String>,
+    pub path: String,
+    pub format: String,
+    pub enabled: bool,
+    pub transport: Option<String>,
+    pub command: Option<String>,
+    pub args_count: usize,
+    pub url: Option<String>,
+    pub env_keys: Vec<String>,
+    pub header_keys: Vec<String>,
+    pub writable: bool,
+    pub readonly_reason: Option<String>,
     /// 只读原因码（UI 按 `mcp.readonlyReason.<code>` 本地化）；旧来源为 None。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) readonly_reason_code: Option<String>,
+    pub readonly_reason_code: Option<String>,
     /// 读取时的文件内容哈希；写入时回读比对，不一致即冲突。
-    pub(crate) version: String,
+    pub version: String,
     /// 这一条服务定义本身的哈希：编辑、删除时文件别处变了（如 Claude Code 改写
     /// `~/.claude.json`）只要这一条没变就不算冲突。
-    pub(crate) entry_version: String,
+    pub entry_version: String,
     /// 启动方式（launch.rs）：`eager` 随会话启动 / `onDemand` 首次调用时启动。
-    pub(crate) launch_mode: String,
+    pub launch_mode: String,
     /// 不能按需启动的原因码（engine | transport | workspace_file | workspace_env |
     /// project_trust | name | shadowed）；None = 可选。
-    pub(crate) launch_mode_unsupported: Option<String>,
+    pub launch_mode_unsupported: Option<String>,
     /// 该条目能否通过本应用编辑（update）：写语义已验证且来源可安全更新。
-    pub(crate) updatable: bool,
+    pub updatable: bool,
     /// 该条目能否通过本应用删除（delete）。
-    pub(crate) deletable: bool,
+    pub deletable: bool,
     /// 不能编辑/删除的原因码（UI 按 `mcp.crudReason.<code>` 本地化）。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) crud_reason_code: Option<String>,
+    pub crud_reason_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpSourceInfo {
-    pub(crate) source: String,
-    pub(crate) path: String,
-    pub(crate) exists: bool,
+pub struct McpSourceInfo {
+    pub source: String,
+    pub path: String,
+    pub exists: bool,
     /// 该来源能否通过本应用新增服务（create）。
-    pub(crate) creatable: bool,
-    pub(crate) updatable: bool,
-    pub(crate) deletable: bool,
+    pub creatable: bool,
+    pub updatable: bool,
+    pub deletable: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) crud_form: Option<McpCrudForm>,
+    pub crud_form: Option<McpCrudForm>,
     /// 不能新增的原因码（UI 按 `mcp.crudReason.<code>` 本地化）。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) crud_reason_code: Option<String>,
+    pub crud_reason_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpCrudForm {
-    pub(crate) transports: &'static [&'static str],
-    pub(crate) enabled_on_create: bool,
-    pub(crate) working_directory: bool,
+pub struct McpCrudForm {
+    pub transports: &'static [&'static str],
+    pub enabled_on_create: bool,
+    pub working_directory: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpSourceError {
-    pub(crate) source: String,
-    pub(crate) path: String,
-    pub(crate) message: String,
+pub struct McpSourceError {
+    pub source: String,
+    pub path: String,
+    pub message: String,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpConfigSection {
-    pub(crate) entries: Vec<McpConfigEntry>,
-    pub(crate) errors: Vec<McpSourceError>,
+pub struct McpConfigSection {
+    pub entries: Vec<McpConfigEntry>,
+    pub errors: Vec<McpSourceError>,
 }
 
 /// 运行时条目：来自实际会话（Claude init 事件），带采集时间与所属会话。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpRuntimeEntry {
-    pub(crate) name: String,
-    pub(crate) status: Option<String>,
-    pub(crate) tool_names: Vec<String>,
-    pub(crate) resources_count: usize,
-    pub(crate) templates_count: usize,
+pub struct McpRuntimeEntry {
+    pub name: String,
+    pub status: Option<String>,
+    pub tool_names: Vec<String>,
+    pub resources_count: usize,
+    pub templates_count: usize,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpRuntimeSection {
+pub struct McpRuntimeSection {
     /// ready | no_session | session_ended | unsupported | unavailable
-    pub(crate) status: String,
-    pub(crate) reason: Option<String>,
-    pub(crate) workspace: Option<String>,
-    pub(crate) session_id: Option<String>,
-    pub(crate) collected_at: Option<i64>,
-    pub(crate) entries: Vec<McpRuntimeEntry>,
+    pub status: String,
+    pub reason: Option<String>,
+    pub workspace: Option<String>,
+    pub session_id: Option<String>,
+    pub collected_at: Option<i64>,
+    pub entries: Vec<McpRuntimeEntry>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpEngineInventory {
-    pub(crate) id: String,
-    pub(crate) available: bool,
+pub struct McpEngineInventory {
+    pub id: String,
+    pub available: bool,
     /// native（原生支持）/ plugin（由插件提供）/ none（不内置 MCP）。
-    pub(crate) support: String,
+    pub support: String,
     /// 该引擎会被读取的来源文件（未创建的也列出）。
-    pub(crate) sources: Vec<McpSourceInfo>,
-    pub(crate) config: McpConfigSection,
-    pub(crate) runtime: McpRuntimeSection,
+    pub sources: Vec<McpSourceInfo>,
+    pub config: McpConfigSection,
+    pub runtime: McpRuntimeSection,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpInventory {
-    pub(crate) engines: Vec<McpEngineInventory>,
-    pub(crate) collected_at: i64,
+pub struct McpInventory {
+    pub engines: Vec<McpEngineInventory>,
+    pub collected_at: i64,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpSetEnabledRequest {
-    pub(crate) entry_id: String,
-    pub(crate) enabled: bool,
-    pub(crate) version: String,
+pub struct McpSetEnabledRequest {
+    pub entry_id: String,
+    pub enabled: bool,
+    pub version: String,
     #[serde(default)]
-    pub(crate) workspace: Option<String>,
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpSetLaunchModeRequest {
-    pub(crate) entry_id: String,
+pub struct McpSetLaunchModeRequest {
+    pub entry_id: String,
     /// `eager` | `onDemand`
-    pub(crate) mode: String,
+    pub mode: String,
     #[serde(default)]
-    pub(crate) workspace: Option<String>,
+    pub workspace: Option<String>,
 }
 
 /// 新增 / 编辑 MCP 服务的表单输入。命令行与参数用字符串数组表示，
@@ -282,25 +355,25 @@ pub(crate) struct McpSetLaunchModeRequest {
 /// 只在探针/编辑回显里使用，列表/详情仍只带键名。
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpServerInput {
-    pub(crate) name: String,
+pub struct McpServerInput {
+    pub name: String,
     /// stdio | http | sse
-    pub(crate) transport: String,
+    pub transport: String,
     #[serde(default)]
-    pub(crate) command: String,
+    pub command: String,
     #[serde(default)]
-    pub(crate) args: Vec<String>,
+    pub args: Vec<String>,
     #[serde(default)]
-    pub(crate) cwd: String,
+    pub cwd: String,
     #[serde(default)]
-    pub(crate) env: Vec<McpServerKeyValue>,
+    pub env: Vec<McpServerKeyValue>,
     #[serde(default)]
-    pub(crate) url: String,
+    pub url: String,
     #[serde(default)]
-    pub(crate) headers: Vec<McpServerKeyValue>,
+    pub headers: Vec<McpServerKeyValue>,
     /// 仅 create 时生效；update 时忽略（启停走 `mcp_set_enabled`）。
     #[serde(default = "default_true")]
-    pub(crate) enabled: bool,
+    pub enabled: bool,
 }
 
 fn default_true() -> bool {
@@ -309,66 +382,59 @@ fn default_true() -> bool {
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpServerKeyValue {
-    pub(crate) key: String,
-    pub(crate) value: String,
+pub struct McpServerKeyValue {
+    pub key: String,
+    pub value: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpCreateEntryRequest {
-    pub(crate) source: String,
-    pub(crate) entry: McpServerInput,
-    pub(crate) workspace: Option<String>,
+pub struct McpCreateEntryRequest {
+    pub source: String,
+    pub entry: McpServerInput,
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpUpdateEntryRequest {
-    pub(crate) entry_id: String,
+pub struct McpUpdateEntryRequest {
+    pub entry_id: String,
     /// 条目的 `entryVersion`（也接受整个文件的 `version`）。
-    pub(crate) version: String,
-    pub(crate) entry: McpServerInput,
-    pub(crate) workspace: Option<String>,
+    pub version: String,
+    pub entry: McpServerInput,
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpDeleteEntryRequest {
-    pub(crate) entry_id: String,
+pub struct McpDeleteEntryRequest {
+    pub entry_id: String,
     /// 条目的 `entryVersion`（也接受整个文件的 `version`）。
-    pub(crate) version: String,
-    pub(crate) workspace: Option<String>,
+    pub version: String,
+    pub workspace: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct McpGetRawEntryRequest {
-    pub(crate) entry_id: String,
+pub struct McpGetRawEntryRequest {
+    pub entry_id: String,
     /// 条目的 `entryVersion`（也接受整个文件的 `version`）。
-    pub(crate) version: String,
-    pub(crate) workspace: Option<String>,
-    pub(crate) confirmed_path: Option<String>,
+    pub version: String,
+    pub workspace: Option<String>,
+    pub confirmed_path: Option<String>,
 }
 
 /// 配置清单：每个引擎都有独立分区；运行时可查询的引擎给快照，其余显式
 /// 标注「当前构建无法查询」，不假装没有服务。
-#[tauri::command]
-pub(crate) async fn mcp_inventory(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
+///
+/// Il comando Tauri `mcp_inventory` sta nell'app: è lì che si sa quali
+/// motori sono installati (`engine::list_engines`), e arriva qui come `available`.
+pub fn inventory(
+    db: &crate::db::Db,
     workspace: Option<String>,
+    available: impl Fn(&str) -> bool,
 ) -> Result<McpInventory, McpError> {
-    let workspace = validate_workspace(workspace.as_deref(), &db)?;
-    let engines = crate::engine::list_engines()
-        .await
-        .map_err(McpError::internal)?;
-    let available = |id: &str| {
-        engines
-            .iter()
-            .find(|engine| engine.id == id)
-            .map(|engine| engine.available)
-            .unwrap_or(false)
-    };
+    let workspace = validate_workspace(workspace.as_deref(), db)?;
     let mut config = read_config_entries(workspace.as_deref());
     // 其余引擎的声明式来源（Kimi / Grok / OMP / OpenCode / Antigravity /
     // Qoder / dsh）追加到同一份清单，按 engine 过滤后分给各自的 tab。
@@ -425,7 +491,7 @@ pub(crate) async fn mcp_inventory(
         }
     };
 
-    let engines = crate::config::ENGINES
+    let engines = thock_settings::config::ENGINES
         .iter()
         .map(|engine| {
             // 目前只有 Claude 的会话会广播 MCP 快照；其余引擎保留
@@ -455,9 +521,15 @@ pub(crate) async fn mcp_inventory(
     })
 }
 
+// I comandi Tauri stanno in un sottomodulo: alla radice del crate le macro
+// `__cmd__*` che genera `#[tauri::command]` si scontrano con le loro stesse
+// riesportazioni.
+mod commands {
+use super::*;
+
 /// 切换一个配置条目的启用状态：版本比对 → 原子替换 → 回读实际状态。
 #[tauri::command]
-pub(crate) async fn mcp_set_enabled(
+pub async fn mcp_set_enabled(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     request: McpSetEnabledRequest,
 ) -> Result<McpConfigEntry, McpError> {
@@ -472,7 +544,7 @@ pub(crate) async fn mcp_set_enabled(
 
 /// 切换一个条目的启动方式（只写 thock 自己的设置，不碰 CLI 配置）。
 #[tauri::command]
-pub(crate) async fn mcp_set_launch_mode(
+pub async fn mcp_set_launch_mode(
     app: tauri::AppHandle,
     db: tauri::State<'_, Arc<crate::db::Db>>,
     request: McpSetLaunchModeRequest,
@@ -498,7 +570,7 @@ pub(crate) async fn mcp_set_launch_mode(
 
 /// 读取一个条目的原始配置（编辑表单的回显，含未脱敏的 env / headers 值）。
 #[tauri::command]
-pub(crate) async fn mcp_get_raw_entry(
+pub async fn mcp_get_raw_entry(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     request: McpGetRawEntryRequest,
 ) -> Result<McpServerInput, McpError> {
@@ -513,7 +585,7 @@ pub(crate) async fn mcp_get_raw_entry(
 
 /// 新增一个 MCP 服务配置。
 #[tauri::command]
-pub(crate) async fn mcp_create_entry(
+pub async fn mcp_create_entry(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     request: McpCreateEntryRequest,
 ) -> Result<McpConfigEntry, McpError> {
@@ -523,7 +595,7 @@ pub(crate) async fn mcp_create_entry(
 
 /// 编辑一个 MCP 服务配置：版本比对 → 原子替换 → 回读实际状态。
 #[tauri::command]
-pub(crate) async fn mcp_update_entry(
+pub async fn mcp_update_entry(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     request: McpUpdateEntryRequest,
 ) -> Result<McpConfigEntry, McpError> {
@@ -533,7 +605,7 @@ pub(crate) async fn mcp_update_entry(
 
 /// 删除一个 MCP 服务配置：版本比对 → 原子替换。
 #[tauri::command]
-pub(crate) async fn mcp_delete_entry(
+pub async fn mcp_delete_entry(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     request: McpDeleteEntryRequest,
 ) -> Result<(), McpError> {
@@ -541,7 +613,10 @@ pub(crate) async fn mcp_delete_entry(
     crud::delete(&request.entry_id, &request.version, workspace.as_deref())
 }
 
-pub(crate) fn now_ms() -> i64 {
+}
+pub use commands::*;
+
+pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -556,12 +631,12 @@ fn validate_workspace(
     let Some(raw) = workspace.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
-    let resolved = crate::files::ensure_allowed(raw, db).map_err(McpError::invalid)?;
+    let resolved = (host()?.ensure_allowed)(raw, db).map_err(McpError::invalid)?;
     Ok(Some(resolved.to_string_lossy().into_owned()))
 }
 
 /// 解析 JSON 文本（保留键序由 serde_json 的 preserve_order 特性提供）。
-pub(crate) fn parse_json(text: &str, path: &str) -> Result<Value, McpError> {
+pub fn parse_json(text: &str, path: &str) -> Result<Value, McpError> {
     serde_json::from_str::<Value>(text)
         .map_err(|error| McpError::format(format!("{path}: invalid JSON: {error}")))
 }

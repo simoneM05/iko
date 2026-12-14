@@ -5,7 +5,6 @@ use super::sources::{
 };
 use super::write_target::{opencode_file, workspace_config_file};
 use super::{McpConfigEntry, McpCrudForm, McpError, McpServerInput, McpSourceInfo, WRITE_LOCK};
-use crate::usage_limits::consent::{self, CredentialAccess};
 use std::path::{Path, PathBuf};
 
 mod json_config;
@@ -309,11 +308,8 @@ pub(super) fn read_raw(
         .path
         .canonicalize()
         .map_err(|error| McpError::from_io(error, &target.path))?;
-    consent::require(CredentialAccess::McpConfig {
-        path: &target.path,
-        confirmed_path,
-    })
-    .map_err(|path| McpError::new("consent_required", path))?;
+    (crate::host()?.require_config_consent)(&target.path, confirmed_path)
+        .map_err(|path| McpError::new("consent_required", path))?;
     let raw = read_text(&target.path)?;
     check_version(&target, &raw, name, version)?;
     match target.adapter {

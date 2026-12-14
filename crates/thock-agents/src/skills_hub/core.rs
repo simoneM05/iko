@@ -346,7 +346,7 @@ pub(super) fn target_list() -> Vec<Value> {
 /// 引擎 home 已存在、可以直接写入的 skills 根（含隐藏的 `agents`）。
 /// `creator_skill` 用它把随包分发的内置 skill 装进每个已安装的 CLI：
 /// 没装的引擎不替用户建目录（与 `creator_skill` 的既有约定一致）。
-pub(crate) fn installed_engine_skill_roots() -> Vec<PathBuf> {
+pub fn installed_engine_skill_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
     for target in TARGETS.iter() {
         let homes = target_home_dirs(target);

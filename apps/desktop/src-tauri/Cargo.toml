@@ -30,6 +30,8 @@ thock-engine-agy = { workspace = true }
 thock-engine-opencode = { workspace = true }
 thock-engine-codex = { workspace = true }
 thock-files = { workspace = true }
+thock-mcp = { workspace = true }
+thock-agents = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
 # window, src/pet_overlay.rs) is gated behind it.
@@ -71,8 +73,6 @@ which = "7"
 portable-pty = { workspace = true }
 # Image decode/re-encode for history thumbnails (history/images.rs).
 image = "0.25"
-# MCP server: the per-bot memory tool.
-rmcp = { version = "3.4", features = ["server", "macros", "transport-io"] }
 sysinfo = "0.36.1"
 libc = "0.2"
 # LAN web access: serves the built frontend and bridges the command/event

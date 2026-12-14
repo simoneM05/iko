@@ -366,7 +366,7 @@ pub fn forget_bot(db: &Db, bot_id: &str) -> Result<usize, MemoryError> {
 }
 
 /// 模型 / 复盘的一次写入动作（面板手动写入不走闸，没有这个枚举的入口）。
-pub(crate) enum WriteOp<'a> {
+pub enum WriteOp<'a> {
     Add { content: &'a str },
     Replace { old_text: &'a str, content: &'a str },
     Remove { old_text: &'a str },
@@ -375,7 +375,7 @@ pub(crate) enum WriteOp<'a> {
 /// 写入闸的统一实现：`approval` 由调用方从 Bot 配置读一次传进来（工具进程
 /// 每次发送都会重启，设置改了下一轮就生效；复盘一次运行内保持同一开关）。
 /// 面板手动写入（source=user）不经过这里。
-pub(crate) fn gated(
+pub fn gated(
     db: &Db,
     target: Target,
     bot_id: Option<&str>,

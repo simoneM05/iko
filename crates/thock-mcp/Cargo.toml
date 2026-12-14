@@ -1,0 +1,37 @@
+[package]
+name = "thock-mcp"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+description = "Thock: configurazione MCP delle CLI (lettura/scrittura, avvio su richiesta, sonda). Livello mcp: thock-settings, thock-engine-api"
+
+[dependencies]
+thock-core = { workspace = true }
+thock-db = { workspace = true }
+thock-settings = { workspace = true }
+thock-engine-api = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+tokio = { workspace = true, features = ["io-std"] }
+tauri = { workspace = true }
+toml_edit = { workspace = true }
+reqwest = { workspace = true }
+parking_lot = { workspace = true }
+sha2 = { workspace = true }
+dunce = { workspace = true }
+which = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+thock-core = { workspace = true, features = ["test-env"] }
+thock-settings = { workspace = true, features = ["test-env"] }
+thock-engine-api = { workspace = true, features = ["test-env"] }
+tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true, features = ["test-util"] }
+rusqlite = { workspace = true }
+uuid = { workspace = true }
+git2 = { version = "0.20", features = ["vendored-libgit2"] }

@@ -74,7 +74,7 @@ fn now_ms() -> i64 {
 
 /// 一条模型交回的整理动作（已通过结构校验）。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum MemoryOp {
+pub enum MemoryOp {
     Add {
         target: Target,
         content: String,
@@ -93,7 +93,7 @@ pub(crate) enum MemoryOp {
 /// 解析结果：能执行的动作 + 被跳过的坏条目数（模型返回非法 JSON 整次失败；
 /// 单条结构不完整只跳过该条，不让一条坏数据带崩整次复盘）。
 #[derive(Debug, Default)]
-pub(crate) struct ParsedOps {
+pub struct ParsedOps {
     pub ops: Vec<MemoryOp>,
     pub invalid: usize,
 }
@@ -124,7 +124,7 @@ fn json_slice(reply: &str) -> Option<&str> {
 
 /// 校验 `memory_ops`：action/target 未知、add/replace 缺 content、replace/remove
 /// 缺 old_text 的条目计为 invalid 跳过；超出 [`MAX_OPS`] 的也计入。
-pub(crate) fn parse_ops(reply: &str) -> Result<ParsedOps, String> {
+pub fn parse_ops(reply: &str) -> Result<ParsedOps, String> {
     let slice = json_slice(reply).ok_or_else(|| "reply contained no JSON object".to_string())?;
     let value: Value = serde_json::from_str(slice).map_err(|e| format!("invalid JSON: {e}"))?;
     let raw_ops = match value.get("memory_ops") {
@@ -162,7 +162,7 @@ pub(crate) fn parse_ops(reply: &str) -> Result<ParsedOps, String> {
 }
 
 /// 复盘提示词（计划 §8.5 的收敛版：学习建议留给后续阶段，这里只要记忆动作）。
-pub(crate) fn review_prompt(
+pub fn review_prompt(
     memory: &str,
     user: &str,
     memory_usage: (usize, usize),
@@ -202,7 +202,7 @@ pub(crate) fn review_prompt(
 }
 
 /// 对话片段只保留最近的一段：复盘看的是刚结束的会话，越靠后越相关。
-pub(crate) fn clip_transcript(transcript: &str) -> String {
+pub fn clip_transcript(transcript: &str) -> String {
     let count = transcript.chars().count();
     if count <= MAX_TRANSCRIPT_CHARS {
         return transcript.to_string();
@@ -217,7 +217,7 @@ pub(crate) fn clip_transcript(transcript: &str) -> String {
 
 /// 逐条执行整理动作，走与记忆工具相同的写入闸。单条失败不中断其余条目：
 /// 计数后继续，并把第一条失败原因带回去。返回 (applied, staged, failed, first error)。
-pub(crate) fn apply_ops(
+pub fn apply_ops(
     db: &Db,
     bot_id: &str,
     ops: &[MemoryOp],
@@ -296,7 +296,7 @@ impl Drop for InFlight {
 
 /// 一次渠道调用需要的全部字段（已从 provider JSON / env 映射解析出来）。
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Wire {
+pub struct Wire {
     /// `anthropic` | `openai` | `openai-responses`
     pub kind: &'static str,
     pub base_url: String,
@@ -313,7 +313,7 @@ fn non_empty(value: Option<&str>) -> Option<String> {
 
 /// 从渠道配置解析调用参数。`model` 是当前会话的模型（优先），渠道里配置的
 /// 模型兜底；两者都拿不到就无法调用，报错误原因给界面。
-pub(crate) fn resolve_wire(
+pub fn resolve_wire(
     engine: &str,
     provider: &Value,
     session_model: Option<&str>,

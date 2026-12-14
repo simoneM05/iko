@@ -13,6 +13,6 @@ pub const SKILL_ID: &str = "thock-plugin-creator";
 
 /// Radici skills delle CLI installate (stessa tabella di `skills_hub`).
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn engine_skill_roots() -> Vec<PathBuf> {
+pub fn engine_skill_roots() -> Vec<PathBuf> {
     crate::skills_hub::installed_engine_skill_roots()
 }

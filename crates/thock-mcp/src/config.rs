@@ -26,19 +26,19 @@ use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use toml_edit::{value as toml_value, DocumentMut};
 
-pub(crate) fn file_hash(bytes: &[u8]) -> String {
+pub fn file_hash(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     format!("{:x}", hasher.finalize())
 }
 
 /// 单个 JSON 服务定义的版本（与 `McpConfigEntry::entry_version` 同一算法）。
-pub(crate) fn json_entry_version(spec: &Map<String, Value>) -> String {
+pub fn json_entry_version(spec: &Map<String, Value>) -> String {
     file_hash(serde_json::to_string(spec).unwrap_or_default().as_bytes())
 }
 
 /// 单个 TOML 服务表的版本（与 `McpConfigEntry::entry_version` 同一算法）。
-pub(crate) fn toml_entry_version(item: &toml_edit::Item) -> String {
+pub fn toml_entry_version(item: &toml_edit::Item) -> String {
     file_hash(item.to_string().as_bytes())
 }
 
@@ -46,31 +46,31 @@ fn read_bytes(path: &Path) -> Result<Vec<u8>, McpError> {
     std::fs::read(path).map_err(|error| McpError::from_io(error, path))
 }
 
-pub(crate) fn read_text(path: &Path) -> Result<String, McpError> {
+pub fn read_text(path: &Path) -> Result<String, McpError> {
     let bytes = read_bytes(path)?;
     String::from_utf8(bytes)
         .map_err(|error| McpError::format(format!("{}: invalid UTF-8: {error}", path.display())))
 }
 
 /// 用户级 Claude 配置：`CLAUDE_CONFIG_DIR` 覆盖默认目录，包括首次创建。
-pub(crate) fn claude_user_config_path() -> PathBuf {
+pub fn claude_user_config_path() -> PathBuf {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR").filter(|value| !value.is_empty()) {
         return PathBuf::from(dir).join(".claude.json");
     }
     crate::paths::home_dir().join(".claude.json")
 }
 
-pub(crate) fn codex_user_config_path() -> PathBuf {
+pub fn codex_user_config_path() -> PathBuf {
     crate::engine::codex_home().join("config.toml")
 }
 
-pub(crate) fn claude_project_config_path(workspace: &Path) -> PathBuf {
+pub fn claude_project_config_path(workspace: &Path) -> PathBuf {
     workspace.join(".mcp.json")
 }
 pub(super) fn claude_project_settings_path(workspace: &Path) -> PathBuf {
     workspace.join(".claude").join("settings.local.json")
 }
-pub(crate) fn codex_project_config_path(workspace: &Path) -> PathBuf {
+pub fn codex_project_config_path(workspace: &Path) -> PathBuf {
     workspace.join(".codex").join("config.toml")
 }
 
@@ -183,7 +183,7 @@ pub(super) fn probe_target(
     }
 }
 
-pub(crate) fn read_config_entries(workspace: Option<&str>) -> McpConfigSection {
+pub fn read_config_entries(workspace: Option<&str>) -> McpConfigSection {
     let mut section = McpConfigSection {
         entries: Vec::new(),
         errors: Vec::new(),
@@ -248,7 +248,7 @@ pub(crate) fn read_config_entries(workspace: Option<&str>) -> McpConfigSection {
 /// `~/.claude.json`：顶层 user 服务 + 当前工作区 local 服务。停用状态来自
 /// `projects[<workspace>].disabledMcpServers`（Claude Code TUI 的「停用（本项目）」
 /// 就是写这个键，已用 `claude mcp list` 对拍：列表里显示 ⊘ Disabled）。
-pub(crate) fn read_claude_json(
+pub fn read_claude_json(
     path: &Path,
     workspace: Option<&str>,
 ) -> Result<Vec<McpConfigEntry>, McpError> {
@@ -307,7 +307,7 @@ fn disabled_names(value: Option<&Value>) -> Vec<String> {
 
 /// 工作区 `.mcp.json`：project 服务，启用状态来自 `.claude/settings.local.json`
 /// 的审批列表与 `.claude.json` 的项目停用列表。
-pub(crate) fn read_claude_project(workspace: &Path) -> Result<Vec<McpConfigEntry>, McpError> {
+pub fn read_claude_project(workspace: &Path) -> Result<Vec<McpConfigEntry>, McpError> {
     let path = claude_project_config_path(workspace);
     let raw = read_text(&path)?;
     let version = file_hash(raw.as_bytes());
@@ -498,7 +498,7 @@ pub(super) fn codex_http_headers(table: &dyn toml_edit::TableLike) -> Vec<(Strin
     headers
 }
 
-pub(crate) fn read_codex_toml(path: &Path, source: &str) -> Result<Vec<McpConfigEntry>, McpError> {
+pub fn read_codex_toml(path: &Path, source: &str) -> Result<Vec<McpConfigEntry>, McpError> {
     let spec = source_spec(source).ok_or_else(|| McpError::internal("unknown MCP source"))?;
     let raw = read_text(path)?;
     let version = file_hash(raw.as_bytes());

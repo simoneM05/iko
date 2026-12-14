@@ -33,12 +33,12 @@ fn snapshots() -> &'static parking_lot::Mutex<HashMap<String, Snapshot>> {
 /// The workspace registered for a run. Init-time snapshots other than MCP
 /// (e.g. the `/` picker's `slash_commands`) need the same run → workspace
 /// mapping, and this registry is already established at spawn.
-pub(crate) fn workspace_for_run(run_id: &str) -> Option<String> {
+pub fn workspace_for_run(run_id: &str) -> Option<String> {
     run_workspace().lock().get(run_id).cloned()
 }
 
 /// 记录 run → workspace：`dispatch_event` 只有 run_id，工作区在 spawn 时已知。
-pub(crate) fn register_run(run_id: &str, workspace: &str) {
+pub fn register_run(run_id: &str, workspace: &str) {
     if run_id.is_empty() || workspace.is_empty() {
         return;
     }
@@ -48,7 +48,7 @@ pub(crate) fn register_run(run_id: &str, workspace: &str) {
 }
 
 /// 记录一次会话的 MCP 快照（claude `system/init`）。
-pub(crate) fn record_from_run(
+pub fn record_from_run(
     run_id: &str,
     session_id: Option<&str>,
     servers: Vec<(String, Option<String>)>,
@@ -104,7 +104,7 @@ pub(crate) fn record_from_run(
 }
 
 /// 会话落定（done/error）：快照保留但标记为已结束；run 映射清理。
-pub(crate) fn mark_run_ended(run_id: &str) {
+pub fn mark_run_ended(run_id: &str) {
     let workspace = run_workspace().lock().remove(run_id);
     let Some(workspace) = workspace else {
         return;
@@ -117,7 +117,7 @@ pub(crate) fn mark_run_ended(run_id: &str) {
 }
 
 /// Claude 的运行时分区。没有工作区 / 没有会话 / 没有快照都给出具体原因。
-pub(crate) fn claude_section(workspace: Option<&str>) -> McpRuntimeSection {
+pub fn claude_section(workspace: Option<&str>) -> McpRuntimeSection {
     let Some(workspace) = workspace else {
         return McpRuntimeSection {
             status: "no_session".to_string(),

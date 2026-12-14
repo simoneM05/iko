@@ -288,7 +288,11 @@ impl ServerHandler for MemoryServer {
         info.capabilities = ServerCapabilities::builder().enable_tools().build();
         let mut implementation = Implementation::from_build_env();
         implementation.name = SERVER_NAME.into();
-        implementation.version = env!("CARGO_PKG_VERSION").into();
+        implementation.version = APP_VERSION
+            .get()
+            .copied()
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .into();
         info.server_info = implementation;
         info.instructions = Some(
             "Persistent memory for this bot. Write with the memory tool as soon as something durable \
@@ -318,8 +322,13 @@ fn bound_bot_id(args: impl IntoIterator<Item = String>) -> String {
         .unwrap_or_default()
 }
 
+/// Versione dell'app annunciata dal server (quella del crate è 0.0.0).
+static APP_VERSION: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
 /// stdio 上服务直到父 CLI 关闭通道。stdout 只走协议帧，诊断一律 stderr。
-pub fn serve_stdio() -> Result<(), String> {
+/// `app_version`: la versione dell'app (`CARGO_PKG_VERSION` del crate thock).
+pub fn serve_stdio(app_version: &'static str) -> Result<(), String> {
+    let _ = APP_VERSION.set(app_version);
     let bot_id = bound_bot_id(std::env::args());
     if bot_id.is_empty() {
         eprintln!("[memory] no bot bound (--bot-id / {BOT_ENV}); target=memory will be refused");
