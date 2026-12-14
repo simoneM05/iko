@@ -1070,20 +1070,20 @@ mod tests {
     fn create_writes_three_files_and_round_trips() {
         let _home = ScratchHome::new("roundtrip");
         let bot = bot_create_blocking(BotCreate {
-            name: "  太奶  ".to_string(),
-            title: Some("耐心的讲解员".to_string()),
-            description: Some("先讲结论".to_string()),
+            name: "  Granny  ".to_string(),
+            title: Some("Patient explainer".to_string()),
+            description: Some("Conclusion first".to_string()),
             avatar: Some(BotAvatar {
                 kind: "emoji".to_string(),
                 value: Some("🦊".to_string()),
                 ..Default::default()
             }),
-            soul: Some("你是太奶。".to_string()),
+            soul: Some("You are Granny.".to_string()),
             ..Default::default()
         })
         .unwrap();
-        assert_eq!(bot.name, "太奶");
-        assert_eq!(bot.soul, "你是太奶。");
+        assert_eq!(bot.name, "Granny");
+        assert_eq!(bot.soul, "You are Granny.");
         assert_eq!(bot.instructions, "");
         assert_eq!(bot.schema_version, 1);
         assert_eq!(bot.source, "custom");
@@ -1092,12 +1092,12 @@ mod tests {
         assert!(dir.join("bot.json").is_file());
         assert!(dir.join("SOUL.md").is_file());
         assert!(dir.join("AGENTS.md").is_file());
-        assert_eq!(fs::read_to_string(dir.join("SOUL.md")).unwrap(), "你是太奶。");
+        assert_eq!(fs::read_to_string(dir.join("SOUL.md")).unwrap(), "You are Granny.");
 
         let list = bot_list_blocking().unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].id, bot.id);
-        assert_eq!(list[0].title.as_deref(), Some("耐心的讲解员"));
+        assert_eq!(list[0].title.as_deref(), Some("Patient explainer"));
         assert_eq!(list[0].avatar.kind, "emoji");
         assert_eq!(list[0].avatar.value.as_deref(), Some("🦊"));
     }
@@ -1105,21 +1105,21 @@ mod tests {
     #[test]
     fn update_is_partial_and_timestamped() {
         let _home = ScratchHome::new("update");
-        let bot = create("太奶");
+        let bot = create("Granny");
         let updated = bot_update_blocking(
             bot.id.clone(),
             BotPatch {
-                title: Some("讲解员".to_string()),
-                soul: Some("新的人格".to_string()),
+                title: Some("Explainer".to_string()),
+                soul: Some("A new persona".to_string()),
                 pinned: Some(true),
                 ..Default::default()
             },
         )
         .unwrap()
         .unwrap();
-        assert_eq!(updated.title.as_deref(), Some("讲解员"));
-        assert_eq!(updated.soul, "新的人格");
-        assert_eq!(updated.name, "太奶", "absent fields stay untouched");
+        assert_eq!(updated.title.as_deref(), Some("Explainer"));
+        assert_eq!(updated.soul, "A new persona");
+        assert_eq!(updated.name, "Granny", "absent fields stay untouched");
         assert!(updated.pinned);
         assert!(updated.updated_at >= bot.updated_at);
 
@@ -1144,7 +1144,7 @@ mod tests {
     #[test]
     fn delete_removes_the_row() {
         let _home = ScratchHome::new("delete");
-        let bot = create("临时");
+        let bot = create("Temporary");
         assert!(bot_delete_blocking(bot.id.clone()).unwrap());
         assert!(bot_list_blocking().unwrap().is_empty());
         assert!(!bot_delete_blocking(bot.id.clone()).unwrap());
@@ -1154,8 +1154,8 @@ mod tests {
     fn duplicate_copies_content_but_not_provenance() {
         let _home = ScratchHome::new("duplicate");
         let bot = bot_create_blocking(BotCreate {
-            name: "内置架构师".to_string(),
-            soul: Some("从边界条件开始".to_string()),
+            name: "Built-in architect".to_string(),
+            soul: Some("Start from the edge cases".to_string()),
             source: Some("builtin".to_string()),
             builtin_id: Some("architect".to_string()),
             ..Default::default()
@@ -1163,8 +1163,8 @@ mod tests {
         .unwrap();
         let copy = bot_duplicate_blocking(bot.id.clone()).unwrap().unwrap();
         assert_ne!(copy.id, bot.id);
-        assert_eq!(copy.name, "内置架构师 copy");
-        assert_eq!(copy.soul, "从边界条件开始");
+        assert_eq!(copy.name, "Built-in architect copy");
+        assert_eq!(copy.soul, "Start from the edge cases");
         assert_eq!(copy.source, "custom");
         assert_eq!(copy.builtin_id, None);
         assert_eq!(bot_list_blocking().unwrap().len(), 2);
@@ -1186,14 +1186,14 @@ mod tests {
 
         // An explicit slug wins, and stays unique.
         let fourth = bot_create_blocking(BotCreate {
-            name: "数据侦探".to_string(),
+            name: "Data Detective".to_string(),
             slug: Some("Tan-Tai".to_string()),
             ..Default::default()
         })
         .unwrap();
         assert_eq!(fourth.slug, "tan-tai");
         let fifth = bot_create_blocking(BotCreate {
-            name: "数据侦探".to_string(),
+            name: "Data Detective".to_string(),
             slug: Some("tan-tai".to_string()),
             ..Default::default()
         })
@@ -1241,7 +1241,7 @@ mod tests {
         // An emoji avatar with no glyph degrades to generated instead of
         // producing a row the UI cannot render.
         let bot = bot_create_blocking(BotCreate {
-            name: "无图".to_string(),
+            name: "No image".to_string(),
             avatar: Some(BotAvatar {
                 kind: "emoji".to_string(),
                 value: Some("   ".to_string()),
@@ -1254,7 +1254,7 @@ mod tests {
 
         // Unknown enum values are rejected loudly.
         assert!(bot_create_blocking(BotCreate {
-            name: "坏运行时".to_string(),
+            name: "Bad runtime".to_string(),
             ..Default::default()
         })
         .is_ok());
@@ -1303,7 +1303,7 @@ mod tests {
     fn generated_avatar_keeps_the_paper_fields_and_drops_junk() {
         let _home = ScratchHome::new("avatar-fields");
         let bot = bot_create_blocking(BotCreate {
-            name: "纸片".to_string(),
+            name: "Paper".to_string(),
             avatar: Some(BotAvatar {
                 kind: "generated".to_string(),
                 fold_shape: Some("star".to_string()),
@@ -1352,7 +1352,7 @@ mod tests {
         std::fs::create_dir_all(bot_dir(&root, "old")).unwrap();
         std::fs::write(
             bot_dir(&root, "old").join("bot.json"),
-            r##"{"id":"old","slug":"old","name":"旧的","avatar":{"type":"generated","shape":"heart","color":"#ff0000","face":"smile"},"source":"custom","schemaVersion":1,"createdAt":1,"updatedAt":1}"##,
+            r##"{"id":"old","slug":"old","name":"Old one","avatar":{"type":"generated","shape":"heart","color":"#ff0000","face":"smile"},"source":"custom","schemaVersion":1,"createdAt":1,"updatedAt":1}"##,
         )
         .unwrap();
         let bot = load_bot(&bot_dir(&root, "old")).unwrap().unwrap();
@@ -1386,7 +1386,7 @@ mod tests {
     #[test]
     fn corrupt_meta_is_skipped_not_fatal() {
         let _home = ScratchHome::new("corrupt");
-        let bot = create("好的");
+        let bot = create("Fine");
         let broken = bot_dir(&bots_dir(), "broken");
         fs::create_dir_all(&broken).unwrap();
         fs::write(broken.join("bot.json"), "{not json").unwrap();
@@ -1398,8 +1398,8 @@ mod tests {
     #[test]
     fn pinned_sorts_first() {
         let _home = ScratchHome::new("order");
-        let first = create("甲");
-        let second = create("乙");
+        let first = create("Alpha");
+        let second = create("Beta");
         // Same-millisecond timestamps would make the fallback order (name)
         // decide; pinning is what we are asserting.
         bot_update_blocking(
@@ -1425,9 +1425,9 @@ mod tests {
         fs::write(
             &source,
             r#"{"agents":[
-                {"id":"a1","name":"代码审查","prompt":"审查 diff","icon":"🤖","createdAt":1789652018569},
-                {"id":"a2","name":"旧图标","icon":"agent-robot-06","createdAt":2},
-                {"id":"","name":"无名 id","prompt":null},
+                {"id":"a1","name":"Code review","prompt":"Review the diff","icon":"🤖","createdAt":1789652018569},
+                {"id":"a2","name":"Old icon","icon":"agent-robot-06","createdAt":2},
+                {"id":"","name":"Nameless id","prompt":null},
                 {"id":"a4","name":"   "}
             ]}"#,
         )
@@ -1440,8 +1440,8 @@ mod tests {
         assert_eq!(bots.len(), 3);
 
         let a1 = bots.iter().find(|b| b.id == "a1").unwrap();
-        assert_eq!(a1.name, "代码审查");
-        assert_eq!(a1.soul, "审查 diff", "the v1 prompt becomes SOUL");
+        assert_eq!(a1.name, "Code review");
+        assert_eq!(a1.soul, "Review the diff", "the v1 prompt becomes SOUL");
         assert_eq!(a1.instructions, "");
         assert_eq!(a1.created_at, 1789652018569);
         assert_eq!(a1.avatar.kind, "emoji");
@@ -1460,9 +1460,9 @@ mod tests {
         assert_eq!(
             fs::read_to_string(scratch.path("agents.json.migrated.bak")).unwrap(),
             r#"{"agents":[
-                {"id":"a1","name":"代码审查","prompt":"审查 diff","icon":"🤖","createdAt":1789652018569},
-                {"id":"a2","name":"旧图标","icon":"agent-robot-06","createdAt":2},
-                {"id":"","name":"无名 id","prompt":null},
+                {"id":"a1","name":"Code review","prompt":"Review the diff","icon":"🤖","createdAt":1789652018569},
+                {"id":"a2","name":"Old icon","icon":"agent-robot-06","createdAt":2},
+                {"id":"","name":"Nameless id","prompt":null},
                 {"id":"a4","name":"   "}
             ]}"#
         );
@@ -1475,7 +1475,7 @@ mod tests {
         let source = scratch.path("agents.json");
         fs::write(
             &source,
-            r#"{"agents":[{"id":"a1","name":"一","prompt":"p1"}]}"#,
+            r#"{"agents":[{"id":"a1","name":"One","prompt":"p1"}]}"#,
         )
         .unwrap();
         let root = scratch.path("bots");
@@ -1487,7 +1487,7 @@ mod tests {
 
         // Even if the v1 file comes back, a bot the user deleted stays gone.
         fs::remove_dir_all(bot_dir(&root, "a1")).unwrap();
-        fs::write(&source, r#"{"agents":[{"id":"a1","name":"一"}]}"#).unwrap();
+        fs::write(&source, r#"{"agents":[{"id":"a1","name":"One"}]}"#).unwrap();
         let db2 = crate::db::Db::open_at(&scratch.path("app.db")).unwrap();
         assert_eq!(migrate_agents_from(&db2, &source, &root).unwrap(), 0);
         assert!(list_bots_in(&root).unwrap().is_empty());

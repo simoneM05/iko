@@ -1,5 +1,5 @@
 /**
- * Presentation pieces for 我的 Skills (InstalledPane): toolbar, engine filter
+ * Presentation pieces for My Skills (InstalledPane): toolbar, engine filter
  * chips, count line, skill row, list area and the destructive-confirm dialog.
  * Kept in a separate file so both this and the pane stay readable.
  */

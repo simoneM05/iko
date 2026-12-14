@@ -34,7 +34,7 @@ vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: dismissCenterSurfacesMock,
 }));
 
-// vi.mock 提升后静态导入拿到的是 mock 版。
+// vi.mock is hoisted, so the static import below gets the mocked version.
 import { useWorktreeStore } from "./store";
 
 const ARGS: WorktreeCreateArgs = {
@@ -182,7 +182,7 @@ describe("worktree store", () => {
     const row = useWorktreeStore.getState().pending[0];
     expect(row.branch).toMatch(/^pr-1842-x-\d{3}$/);
     expect(row.branch).not.toBe(ARGS.branch);
-    // 目录跟着分支名走，否则重试还会撞 dir_exists
+    // The directory follows the branch name, otherwise the retry would hit dir_exists again
     expect(createMock).toHaveBeenLastCalledWith(
       row.creationId,
       expect.objectContaining({

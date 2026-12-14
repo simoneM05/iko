@@ -282,7 +282,7 @@ describe("RunStatusStrip", () => {
     expect(container.querySelector("[aria-label='Expand run status']")).not.toBeNull();
   });
 
-  it("freezes counts and shows 已完成 once the turn settles", async () => {
+  it("freezes counts and shows Done once the turn settles", async () => {
     seed(TURN, true);
     await renderStrip();
     await act(async () => {
@@ -363,20 +363,20 @@ describe("RunStatusStrip", () => {
       "old.ts",
     );
   });
-  it("folds todo snapshots and patches into the 任务 pill", async () => {
+  it("folds todo snapshots and patches into the Tasks pill", async () => {
     seed(
       [
         msg(1, "user", "do work"),
         todoMsg(2, {
           replace: true,
           items: [
-            { content: "定位根因", status: "pending" },
-            { content: "修复", status: "pending" },
-            { content: "回归验证", status: "pending" },
+            { content: "Find the root cause", status: "pending" },
+            { content: "Fix it", status: "pending" },
+            { content: "Regression check", status: "pending" },
           ],
         }),
-        todoMsg(3, { replace: false, items: [{ content: "定位根因", status: "complete" }] }),
-        todoMsg(4, { replace: false, items: [{ content: "修复", status: "active" }] }),
+        todoMsg(3, { replace: false, items: [{ content: "Find the root cause", status: "complete" }] }),
+        todoMsg(4, { replace: false, items: [{ content: "Fix it", status: "active" }] }),
       ],
       true,
     );
@@ -384,7 +384,7 @@ describe("RunStatusStrip", () => {
     expect(pill("Tasks").textContent).toContain("1/3");
     await click(pill("Tasks"));
     const panel = container.querySelector("[data-testid='run-status-todos']")?.textContent;
-    expect(panel).toContain("定位根因");
+    expect(panel).toContain("Find the root cause");
     expect(panel).toContain("Done");
     expect(panel).toContain("Running");
     expect(panel).toContain("Pending");
@@ -415,7 +415,7 @@ describe("RunStatusStrip", () => {
         ts: null,
         args: {
           subagent_type: "architect",
-          description: "分析系统设计与模块划分",
+          description: "Analyze the system design and module split",
         },
       },
     ];
@@ -430,7 +430,7 @@ describe("RunStatusStrip", () => {
     await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
     expect(panel).toContain("architect");
-    expect(panel).toContain("分析系统设计与模块划分");
+    expect(panel).toContain("Analyze the system design and module split");
     expect(panel).toContain("Running");
   });
 
@@ -467,7 +467,7 @@ describe("RunStatusStrip", () => {
         ts: null,
         args: {
           subagent_type: "code-reviewer",
-          description: "检查代码安全漏洞",
+          description: "Check the code for security holes",
         },
       },
       msg(3, "assistant", "turn 1 finished"),
@@ -485,7 +485,7 @@ describe("RunStatusStrip", () => {
     await click(pill("Subagents"));
     const panel = container.querySelector("[data-testid='run-status-subagents']")?.textContent;
     expect(panel).toContain("code-reviewer");
-    expect(panel).toContain("检查代码安全漏洞");
+    expect(panel).toContain("Check the code for security holes");
     expect(panel).toContain("Done");
   });
 
@@ -498,7 +498,7 @@ describe("RunStatusStrip", () => {
         text: "TaskCreate",
         ts: null,
         args: {
-          subject: "在输入框上方模块增加子代理任务信息与呼吸灯",
+          subject: "Add subagent task info and a breathing light above the composer",
         },
         result: "Task #13 created successfully",
         todos: {
@@ -506,7 +506,7 @@ describe("RunStatusStrip", () => {
           items: [
             {
               id: "13",
-              content: "在输入框上方模块增加子代理任务信息与呼吸灯",
+              content: "Add subagent task info and a breathing light above the composer",
               status: "pending",
             },
           ],
@@ -540,12 +540,12 @@ describe("RunStatusStrip", () => {
     expect(pill("Tasks").textContent).toContain("1/1");
     await click(pill("Tasks"));
     const panel = container.querySelector("[data-testid='run-status-todos']")?.textContent;
-    expect(panel).toContain("在输入框上方模块增加子代理任务信息与呼吸灯");
+    expect(panel).toContain("Add subagent task info and a breathing light above the composer");
     expect(panel).toContain("Done");
     expect(panel).not.toContain("Pending");
   });
 
-  it("turns off breathing dots on both 任务 and 子代理 pills when streaming is false", async () => {
+  it("turns off breathing dots on both Tasks and Subagents pills when streaming is false", async () => {
     const messages: Message[] = [
       msg(1, "user", "run tasks"),
       {
@@ -581,7 +581,7 @@ describe("RunStatusStrip", () => {
       },
       todoMsg(4, {
         replace: true,
-        items: [{ content: "单一任务", status: "active" }],
+        items: [{ content: "Single task", status: "active" }],
       }),
       msg(5, "assistant", "Turn finished."),
     ];
@@ -605,7 +605,7 @@ describe("RunStatusStrip", () => {
     expect(pill("Subagents").textContent).toContain("3/4");
     expect(container.querySelector(".animate-ping")).toBeNull();
 
-    // Inside panel: when not live, active item displays 待处理 instead of 运行中
+    // Inside panel: when not live, active item displays Pending instead of Running
     await click(pill("Tasks"));
     const todoPanel = container.querySelector("[data-testid='run-status-todos']")?.textContent;
     expect(todoPanel).toContain("Pending");
@@ -626,7 +626,7 @@ describe("RunStatusStrip", () => {
             phases: [
               {
                 name: "phase1",
-                tasks: [{ content: "修复状态问题", status: "completed" }],
+                tasks: [{ content: "Fix the status issue", status: "completed" }],
               },
             ],
           },
@@ -657,9 +657,9 @@ describe("RunStatusStrip", () => {
                 name: "Diagnose",
                 tasks: [
                   {
-                    content: "定位页面查询零条数原因",
+                    content: "Find why the page query returns zero rows",
                     status: "completed",
-                    detail: "排查数据库连接池与实体映射",
+                    detail: "Check the database connection pool and entity mapping",
                   },
                 ],
               },
@@ -677,16 +677,16 @@ describe("RunStatusStrip", () => {
     // Find the task row button and click it to drill down
     const row = container.querySelector<HTMLButtonElement>("[data-todo-item-key]")!;
     expect(row).not.toBeNull();
-    expect(row.textContent).toContain("定位页面查询零条数原因");
+    expect(row.textContent).toContain("Find why the page query returns zero rows");
     await click(row);
 
     // Overlay is open
     const overlay = container.querySelector("[data-testid='todo-detail-overlay']");
     expect(overlay).not.toBeNull();
-    expect(overlay?.textContent).toContain("定位页面查询零条数原因");
+    expect(overlay?.textContent).toContain("Find why the page query returns zero rows");
     expect(overlay?.textContent).toContain("Diagnose");
     expect(overlay?.textContent).toContain("Done");
-    expect(overlay?.textContent).toContain("排查数据库连接池与实体映射");
+    expect(overlay?.textContent).toContain("Check the database connection pool and entity mapping");
 
     // Focus moved to back button
     const back = container.querySelector<HTMLButtonElement>("[aria-label='Back to tasks']");
@@ -696,7 +696,7 @@ describe("RunStatusStrip", () => {
     await click(back!);
     expect(container.querySelector("[data-testid='todo-detail-overlay']")).toBeNull();
     expect(container.querySelectorAll("[data-todo-item-key]")).toHaveLength(1);
-    expect(document.activeElement?.getAttribute("data-todo-item-key")).toBe("定位页面查询零条数原因");
+    expect(document.activeElement?.getAttribute("data-todo-item-key")).toBe("Find why the page query returns zero rows");
   });
 });
 

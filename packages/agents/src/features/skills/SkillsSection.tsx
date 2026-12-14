@@ -1,5 +1,5 @@
 /**
- * 设置 → 能力扩展 → Skills: installed/local skill management (我的 Skills).
+ * Settings → Extensions → Skills: installed/local skill management (My Skills).
  * The pane loads its own data; the web bridge never dispatches the skills hub
  * commands, so a remote browser gets an explanation instead.
  */

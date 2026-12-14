@@ -16,9 +16,9 @@ function tool(seq: number, text: string, args?: unknown, result?: unknown): Mess
 const DISPATCH = tool(2, "task · Dispatching parallel agents", {
   context: "# Goal ...",
   tasks: [
-    { agent: "task", name: "CoreInvokeFilterParse", task: "# Target\n只改一个文件…" },
-    { agent: "task", name: "IdolLiveDemosaic", task: "# Target\nIdolLive 复验…" },
-    { agent: "task", name: "IdolLiveTranslate", task: "# Target\n翻译复验…" },
+    { agent: "task", name: "CoreInvokeFilterParse", task: "# Target\nTouch only one file…" },
+    { agent: "task", name: "IdolLiveDemosaic", task: "# Target\nRe-verify IdolLive…" },
+    { agent: "task", name: "IdolLiveTranslate", task: "# Target\nRe-verify the translation…" },
   ],
 });
 const WAIT = tool(3, "hub · Waiting for the four concurrent subagents", { i: "…", op: "wait", timeoutMs: 600000 });
@@ -73,8 +73,9 @@ describe("subagent counting", () => {
     const steps = deriveAgentTaskSteps([DISPATCH, WAIT_BY_ID], true, "omp");
     expect(steps).toHaveLength(3);
 
-    // 父 assistant 暂停流式（streaming=false）不该把刚派出去的 subagent
-    // 标 complete；只有显式 hub roster / jobs snapshot 才会推动状态。
+    // The parent assistant pausing its stream (streaming=false) must not mark
+    // a just-dispatched subagent complete; only an explicit hub roster / jobs
+    // snapshot advances the state.
     const settled = deriveAgentTaskSteps([DISPATCH, WAIT_BY_ID], false, "omp");
     expect(settled.every((s) => s.state === "active")).toBe(true);
   });
@@ -587,9 +588,10 @@ describe("subagent counting", () => {
   });
 
   it("does not mark dispatched subagents complete just because the parent stops streaming", () => {
-    // 回归用例：父 assistant 派完 subagent 后停一拍等工具结果（streaming
-    // 变 false），不该让刚派出去的 agent 瞬间变 complete。RunStatusStrip
-    // 之前会因此把所有子代理渲染成"已完成"，但 hub roster 此时还没回来。
+    // Regression: after dispatching subagents the parent assistant pauses for
+    // the tool result (streaming turns false); the just-dispatched agents must
+    // not flip to complete. RunStatusStrip used to render every subagent as
+    // "Done" here, before the hub roster had even come back.
     const dispatch = tool(2, "task · Dispatching workers", {
       tasks: [
         { agent: "task", name: "WorkerA", task: "# Target\nOwn relay.rs." },
@@ -599,7 +601,7 @@ describe("subagent counting", () => {
     const stoppedStreaming = deriveAgentTaskSteps([dispatch], false, "omp");
     expect(stoppedStreaming.every((s) => s.state === "active")).toBe(true);
 
-    // 后续 hub jobs snapshot 显式推进到 running → 仍 active
+    // A later hub jobs snapshot explicitly says running → still active
     const runningSnapshot = tool(3, "hub · Waiting for workers", { op: "wait" }, {
       details: {
         op: "wait",
@@ -612,7 +614,7 @@ describe("subagent counting", () => {
     const withSnapshot = deriveAgentTaskSteps([dispatch, runningSnapshot], false, "omp");
     expect(withSnapshot.every((s) => s.state === "active")).toBe(true);
 
-    // hub jobs snapshot 显式报 complete → 才标 complete
+    // Only a hub jobs snapshot explicitly reporting complete → marks it complete
     const doneSnapshot = tool(3, "hub · Waiting for workers", { op: "wait" }, {
       details: {
         op: "wait",
@@ -760,7 +762,7 @@ describe("subagent counting", () => {
             {
               name: "impl",
               tasks: [
-                { content: "实现功能", status: "completed" },
+                { content: "Implement the feature", status: "completed" },
               ],
             },
           ],
@@ -768,7 +770,7 @@ describe("subagent counting", () => {
       }),
     ];
     const items = deriveTodoList(messages);
-    expect(items).toEqual([{ content: "实现功能", status: "complete", phase: "impl", reason: undefined, detail: undefined }]);
+    expect(items).toEqual([{ content: "Implement the feature", status: "complete", phase: "impl", reason: undefined, detail: undefined }]);
   });
 });
 
@@ -779,25 +781,25 @@ describe("deriveTodoList id-keyed patches", () => {
 
   it("keeps the status when a patch does not carry one (a rename)", () => {
     const items = deriveTodoList([
-      todoRow(1, "TaskCreate", patch([{ id: "12", content: "旧标题", status: "pending" }])),
+      todoRow(1, "TaskCreate", patch([{ id: "12", content: "Old title", status: "pending" }])),
       todoRow(2, "TaskUpdate", patch([{ id: "12", content: "", status: "complete" }])),
       // The backend leaves `status` off when the update did not set one.
-      todoRow(3, "TaskUpdate", patch([{ id: "12", content: "新标题" }])),
+      todoRow(3, "TaskUpdate", patch([{ id: "12", content: "New title" }])),
     ]);
     expect(items.map(({ id, content, status }) => ({ id, content, status }))).toEqual([
-      { id: "12", content: "新标题", status: "complete" },
+      { id: "12", content: "New title", status: "complete" },
     ]);
   });
 
   it("reads a status-less new item as pending", () => {
-    const items = deriveTodoList([todoRow(1, "TaskUpdate", patch([{ id: "7", content: "外部任务" }]))]);
+    const items = deriveTodoList([todoRow(1, "TaskUpdate", patch([{ id: "7", content: "External task" }]))]);
     expect(items.map(({ id, status }) => ({ id, status }))).toEqual([{ id: "7", status: "pending" }]);
   });
 
   it("keeps two tasks that share a subject apart by id", () => {
     const items = deriveTodoList([
-      todoRow(1, "TaskCreate", patch([{ id: "1", content: "跑测试", status: "pending" }])),
-      todoRow(2, "TaskCreate", patch([{ id: "2", content: "跑测试", status: "pending" }])),
+      todoRow(1, "TaskCreate", patch([{ id: "1", content: "Run the tests", status: "pending" }])),
+      todoRow(2, "TaskCreate", patch([{ id: "2", content: "Run the tests", status: "pending" }])),
       todoRow(3, "TaskUpdate", patch([{ id: "1", content: "", status: "complete" }])),
     ]);
     expect(items.map(({ id, status }) => ({ id, status }))).toEqual([
@@ -820,11 +822,11 @@ describe("sameSummaryHistory", () => {
   it("ignores text growth on answer and thinking rows", () => {
     const rows: Message[] = [
       tool(1, "edit_file", { file_path: "/ws/a.ts" }),
-      { seq: 2, role: "thinking", text: "分析", ts: null },
-      { seq: 3, role: "assistant", text: "正在写", ts: null },
+      { seq: 2, role: "thinking", text: "Analyzing", ts: null },
+      { seq: 3, role: "assistant", text: "Writing", ts: null },
     ];
     const grown = rows.map((row, i) =>
-      i === 0 ? row : { ...row, text: `${row.text}更多` },
+      i === 0 ? row : { ...row, text: `${row.text} more` },
     );
     expect(sameSummaryHistory(rows, grown)).toBe(true);
   });
@@ -832,12 +834,12 @@ describe("sameSummaryHistory", () => {
   it("detects tool payload changes, row changes and appends", () => {
     const toolRow = tool(1, "edit_file", { file_path: "/ws/a.ts" });
     const base: Message[] = [
-      { seq: 1, role: "user", text: "改一下", ts: null },
+      { seq: 1, role: "user", text: "Change this", ts: null },
       toolRow,
     ];
     const settled = [base[0], { ...toolRow, result: "ok" }];
     expect(sameSummaryHistory(base, settled)).toBe(false);
-    expect(sameSummaryHistory(base, [...base, { seq: 2, role: "assistant", text: "好", ts: null }])).toBe(false);
+    expect(sameSummaryHistory(base, [...base, { seq: 2, role: "assistant", text: "OK", ts: null }])).toBe(false);
     expect(
       sameSummaryHistory(base, [
         base[0],

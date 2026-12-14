@@ -25,13 +25,13 @@ export interface McpInventoryStore {
   /** Toggle one entry; reloads config after the write so the UI reflects the
    *  file, not the optimistic click. */
   setEnabled: (entry: McpConfigEntry, enabled: boolean) => Promise<void>;
-  /** 切换启动方式；同样写完回读，与启用开关共用 pendingId。 */
+  /** Switch the launch mode; likewise re-read after writing, sharing pendingId with the enable toggle. */
   setLaunchMode: (entry: McpConfigEntry, mode: McpLaunchMode) => Promise<void>;
-  /** 新增服务：成功后回读清单。 */
+  /** Add a server: re-read the inventory on success. */
   createEntry: (source: McpConfigSource, input: McpServerInput, workspace: string | null) => Promise<void>;
-  /** 编辑服务：版本比对写，成功后回读清单。 */
+  /** Edit a server: version-checked write, re-read the inventory on success. */
   updateEntry: (entry: McpConfigEntry, input: McpServerInput, workspace: string | null) => Promise<void>;
-  /** 删除服务：版本比对写，成功后回读清单。 */
+  /** Delete a server: version-checked write, re-read the inventory on success. */
   deleteEntry: (entry: McpConfigEntry, workspace: string | null) => Promise<void>;
   /** Entry id currently being written (only that row is disabled). */
   pendingId: string | null;
@@ -68,7 +68,7 @@ export function useMcpInventory(workspacePath: string | null): McpInventoryStore
       if (!canCommit()) return;
       setError(loadError instanceof McpHubError ? loadError : String(loadError));
     } finally {
-      // 只清自己这一次的加载态；功能函数可看到最新序号，避免旧请求提前收尾。
+      // Only clear this request's own loading state; the function sees the latest sequence number so an old request can't finish early.
       setLoading((value) => (canCommit() ? false : value));
     }
   }, [workspacePath]);

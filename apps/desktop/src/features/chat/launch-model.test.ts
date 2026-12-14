@@ -47,7 +47,7 @@ function meta(model?: string): SessionMeta {
     filePath: "s.jsonl",
     fileSize: 1,
     fileMtimeMs: 1,
-    title: "继续任务",
+    title: "Continue task",
     preview: "",
     createdAt: 1,
     updatedAt: 2,
@@ -174,7 +174,7 @@ describe("launch model comes from the request side, never from what the engine r
       messages: [row("opus")], nextBefore: null, subagentHistory: [],
     });
     await useChatStore.getState().selectSession("claude", SID, WS);
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
     expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ model: "sonnet" }));
     expect(ipc.rememberSessionModel).toHaveBeenCalledWith("claude", SID, "sonnet");
     expect(useChatStore.getState().bySession[KEY].messages[0].model).toBe("opus");
@@ -189,7 +189,7 @@ describe("launch model comes from the request side, never from what the engine r
       bySession: { [KEY]: renamedSession() },
     });
 
-    await useChatStore.getState().send("继续", []);
+    await useChatStore.getState().send("continue", []);
 
     expect(vi.mocked(ipc.sendMessage)).toHaveBeenCalledWith(
       expect.objectContaining({ model: PICKED }),

@@ -152,7 +152,6 @@ const TimelineRowView = memo(function TimelineRowView({
   seenTools,
   searchTarget,
   forkAnchor,
-  sessionRemote,
   forkPending,
 }: {
   row: TimelineRow;
@@ -177,9 +176,7 @@ const TimelineRowView = memo(function TimelineRowView({
    *  not** go back to passing the whole message list: it is a new array on
    *  every streaming flush and would invalidate every row-level `memo`. */
   forkAnchor: ForkAnchorTarget | null;
-  /** Remote session flag (no forking) and the source session's fork-in-flight
-   *  flag, passed through to the message row. */
-  sessionRemote: boolean;
+  /** In-flight fork marker for this source session, passed down to the message rows. */
   forkPending: boolean;
 }) {
   // The compaction command renders in place, not as a bubble: one grey line
@@ -211,7 +208,6 @@ const TimelineRowView = memo(function TimelineRowView({
       turnFinal={row.turnFinal && !turnLive}
       turnLive={turnLive}
       turnStartSeq={turnStartSeq}
-      sessionRemote={sessionRemote}
       forkPending={forkPending}
       // Every assistant segment of a turn resolves to the **same** anchor
       // (`resolveForkAnchors` distributes by user message), so spreading the
@@ -426,13 +422,11 @@ function ForkButton({
 }) {
   const { t } = useTranslation();
   const blockedReason =
-    unavailable === "remote"
-      ? t("chat.forkUnavailableRemote")
-      : unavailable === "engine"
-        ? t("chat.forkUnavailableEngine")
-        : unavailable === "image-only"
-          ? t("chat.forkUnavailableImageOnly")
-          : null;
+    unavailable === "engine"
+      ? t("chat.forkUnavailableEngine")
+      : unavailable === "image-only"
+        ? t("chat.forkUnavailableImageOnly")
+        : null;
   return (
     <button
       type="button"
@@ -621,7 +615,6 @@ export const MessageRow = memo(function MessageRow({
   forkAnchor,
   turnLive = false,
   turnStartSeq = null,
-  sessionRemote = false,
   forkPending = false,
 }: {
   message: Message;
@@ -637,12 +630,9 @@ export const MessageRow = memo(function MessageRow({
   /** Seq of the user message that starts the current turn; `null` = no
    *  per-turn distinction (only `message.live` counts). */
   turnStartSeq?: number | null;
-  /** Remote flag from the session catalog (remote sessions do not fork); read
-   *  once by the timeline and passed down, so rows do not each subscribe to
-   *  the catalog and rescan it on every streaming flush. */
-  sessionRemote?: boolean;
-  /** A fork of this source session is in flight (reentrancy guard); also read
-   *  once by the timeline. */
+  /** Read once by the timeline and passed down, so each row does not subscribe
+   *  to the session catalog and rescan it on every streaming flush. */
+  /** A fork of this source session is in flight (re-entry guard); also read once by the timeline. */
   forkPending?: boolean;
 }) {
   // Hooks must run before any early return below, or the hook count changes
@@ -705,7 +695,6 @@ export const MessageRow = memo(function MessageRow({
   const forkUnavailable = showFork
     ? forkUnavailableReason({
         engine: scoped?.engine ?? "",
-        remote: sessionRemote,
         imageOnly: !forkTarget.text.trim(),
         live: messageLive,
         pending: forkPending,
@@ -1020,15 +1009,6 @@ export const MessageTimeline = memo(function MessageTimeline({
   // one subscription per row): the session catalog is a long list, and
   // per-row subscriptions would rescan it on every streaming flush.
   const scoped = useScopedSession();
-  const sessionRemote = useChatStore((s) => {
-    const engine = scoped?.engine;
-    const sessionId = scoped?.sessionId;
-    if (!engine || !sessionId) return false;
-    return s.sessions.some(
-      (meta) =>
-        meta.engine === engine && meta.sessionId === sessionId && meta.remote === true,
-    );
-  });
   const activeSessionKey = scoped
     ? sessionKey(scoped.engine, scoped.sessionId, scoped.workspacePath)
     : null;
@@ -1395,7 +1375,6 @@ export const MessageTimeline = memo(function MessageTimeline({
                       seenTools={seenTools}
                       searchTarget={item.index === currentSearchRow ? processSearchTarget : undefined}
                       forkAnchor={forkAnchorFor(rows[item.index], forkAnchors)}
-                      sessionRemote={sessionRemote}
                       forkPending={forkPending}
                     />
                   )}

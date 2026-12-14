@@ -109,7 +109,7 @@ describe("skills utils", () => {
   it("offers installed engines plus any engine holding a copy in the detail list", () => {
     const targets = [target("claude", true), target("grok", true), target("hermes", false)];
     const row = skill({ targetStates: { claude: "synced", hermes: "orphan" } });
-    // 未安装但已存副本（或副本丢失）的引擎仍要出现：清理路径不能消失。
+    // Engines that are not installed but hold a copy (or a missing copy) must still appear: the cleanup path must not disappear.
     expect(relevantTargets(row, targets).map((item) => item.id)).toEqual([
       "claude",
       "grok",
@@ -138,7 +138,7 @@ describe("skills utils", () => {
     const row = skill({ targets: ["claude"], targetStates: { claude: "synced", grok: "off" } });
     expect(nextTargets(row, "grok", true)).toEqual(["claude", "grok"]);
     expect(nextTargets(row, "claude", false)).toEqual([]);
-    // orphan：后端只在 targets 里列 synced，启用时补回该 id。
+    // orphan: the backend lists only synced ones in targets, so enabling adds the id back.
     const orphan = skill({
       targets: ["claude"],
       targetStates: { claude: "synced", codex: "orphan" },

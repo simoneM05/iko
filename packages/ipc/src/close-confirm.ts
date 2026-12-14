@@ -2,7 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isWeb, listen } from "./transport";
 
 /**
- * App-close confirmation ("二次确认"). The window close button used to kill
+ * App-close confirmation ("confirm twice"). The window close button used to kill
  * the app instantly — one misclick on the X ended every running session and
  * terminal. Here the CloseRequested event is intercepted, a ConfirmDialog
  * (CloseConfirmDialogHost in components/dialogs.tsx) is raised, and only an

@@ -1,15 +1,15 @@
 /**
- * 条目的两个开关：
+ * The two toggles of an entry:
  *
- * - 启用：写 CLI 自己的配置，影响所有客户端；只读来源也常驻开关、显示真实
- *   状态，只是置灰不可点，原因在悬停提示里。
- * - 启动方式：只写 thock 设置，只影响本应用拉起的引擎进程。按需启动时工具
- *   清单照常给模型（来自缓存），真实 server 到第一次调用才启动。
+ * - Enabled: writes the CLI's own config and affects every client; read-only sources also keep the toggle, showing the real
+ *   state but greyed out and not clickable, with the reason in the hover tooltip.
+ * - Launch mode: only writes thock settings and only affects engine processes this app starts. With on-demand launch the tool
+ *   list still reaches the model (from cache) and the real server starts on the first call.
  *
- * 列表行里两者都是纯图标按钮，状态在 aria-pressed 与悬停提示里；详情弹窗
- * 保留带说明的开关。停用的条目、非 stdio 条目不能选按需启动：图标置灰但仍
- * 可悬停 / 聚焦以读出原因；整个引擎都不支持时不占位。已是按需的条目总能改回
- * 随会话启动（与详情开关、后端 `write_mode` 同一规则）。
+ * In list rows both are icon-only buttons, with state in aria-pressed and the hover tooltip; the detail dialog
+ * keeps the toggles with explanations. Disabled entries and non-stdio entries can't pick on-demand launch: the icon is greyed out but still
+ * hoverable / focusable to read the reason; when the whole engine lacks support it takes no space. An entry already on demand can always go back to
+ * launching with the session (same rule as the detail toggle and the backend `write_mode`).
  */
 import { useTranslation } from "react-i18next";
 import Hourglass from "lucide-react/dist/esm/icons/hourglass";
@@ -26,7 +26,7 @@ export function isOnDemand(entry: McpConfigEntry): boolean {
   return entry.launchMode === "onDemand";
 }
 
-/** null = 可以切换；否则是不可用的说明文字。 */
+/** null = can be toggled; otherwise the text explaining why it is unavailable. */
 export function launchModeBlockedReason(t: Translate, entry: McpConfigEntry): string | null {
   if (entry.launchModeUnsupported) {
     return t(`mcp.launch.unsupported.${entry.launchModeUnsupported}`, {
@@ -37,7 +37,7 @@ export function launchModeBlockedReason(t: Translate, entry: McpConfigEntry): st
   return null;
 }
 
-/** 行内启用开关：常驻显示真实启停状态；只读来源置灰不可点，悬停给原因。 */
+/** Inline enable toggle: always shows the real enabled state; read-only sources are greyed out and not clickable, with the reason on hover. */
 export function EnableToggle({
   entry,
   pending,
@@ -55,7 +55,7 @@ export function EnableToggle({
       type="button"
       aria-label={t("mcp.toggle", { name: entry.name })}
       aria-pressed={entry.enabled}
-      // aria-disabled 而不是 disabled：被禁用的按钮收不到悬停，原因提示就出不来。
+      // aria-disabled rather than disabled: a disabled button gets no hover, so the reason tooltip would never show.
       aria-disabled={readonlyReason !== null || undefined}
       title={
         readonlyReason ??
@@ -74,7 +74,7 @@ export function EnableToggle({
   );
 }
 
-/** 行内启动方式开关：闪电 = 随会话启动，沙漏 = 按需启动。 */
+/** Inline launch-mode toggle: lightning = launch with the session, hourglass = launch on demand. */
 export function LaunchModeToggle({
   entry,
   pending,
@@ -86,10 +86,10 @@ export function LaunchModeToggle({
 }) {
   const { t } = useTranslation();
   const onDemand = isOnDemand(entry);
-  // 整个引擎都不支持时每行都一样：不占位，原因在详情里。
+  // When the whole engine lacks support every row is the same: take no space, the reason is in the details.
   if (entry.launchModeUnsupported === "engine" && !onDemand) return null;
   const blocked = launchModeBlockedReason(t, entry);
-  // 只拦「改成按需」；改回随会话永远可以。
+  // Only block "switch to on demand"; switching back to with-the-session is always allowed.
   const locked = blocked !== null && !onDemand;
   const Icon = onDemand ? Hourglass : Zap;
   return (
@@ -97,7 +97,7 @@ export function LaunchModeToggle({
       type="button"
       aria-label={t("mcp.launch.toggle", { name: entry.name })}
       aria-pressed={onDemand}
-      // aria-disabled 而不是 disabled：被禁用的按钮收不到悬停，原因提示就出不来。
+      // aria-disabled rather than disabled: a disabled button gets no hover, so the reason tooltip would never show.
       aria-disabled={locked || undefined}
       title={
         locked
@@ -117,7 +117,7 @@ export function LaunchModeToggle({
   );
 }
 
-/** 详情弹窗里的完整一行：开关 + 说明。 */
+/** Full row in the detail dialog: toggle + explanation. */
 export function LaunchModeRow({
   entry,
   pending,

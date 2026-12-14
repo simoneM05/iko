@@ -129,16 +129,16 @@ describe("probe store", () => {
 
     await useMcpProbeStore.getState().probeAll(entries, null, { force: true });
     expect(api.probe).toHaveBeenCalledTimes(6);
-    // 并行但有上限：既不串行，也不会一次拉起全部（6 条）。
+    // Parallel but capped: neither serial nor all (6 entries) started at once.
     expect(maxActive).toBeGreaterThan(1);
     expect(maxActive).toBeLessThanOrEqual(PROBE_CONCURRENCY);
 
-    // 新鲜结果直接复用：再打开（非 force）不再启动任何服务。
+    // Fresh results are reused: reopening (non-force) starts no server.
     api.probe.mockClear();
     await useMcpProbeStore.getState().probeAll(entries, null);
     expect(api.probe).not.toHaveBeenCalled();
 
-    // 超过 TTL 后重新检测。
+    // Re-checks once the TTL has passed.
     const stale = Date.now() - PROBE_TTL_MS - 1;
     useMcpProbeStore.setState((state) => ({
       results: Object.fromEntries(
@@ -151,7 +151,7 @@ describe("probe store", () => {
     await useMcpProbeStore.getState().probeAll(entries, null);
     expect(api.probe).toHaveBeenCalledTimes(6);
 
-    // 停用条目无论强制与否都不启动。
+    // Disabled entries never start, forced or not.
     api.probe.mockClear();
     await useMcpProbeStore.getState().probeAll(
       [...entries, entry({ id: "off:x", name: "off", enabled: false })],
@@ -246,7 +246,7 @@ describe("probe store", () => {
     ).toBe(true);
     expect(needsProbe(entry({ enabled: false }), {})).toBe(false);
     expect(needsProbe(entry({ command: null, url: null }), {})).toBe(false);
-    // 配置版本变了：旧结果不算数。
+    // The config version changed: old results no longer count.
     expect(needsProbe(entry({ version: "v2" }), { [entry().id]: fresh })).toBe(true);
   });
 });

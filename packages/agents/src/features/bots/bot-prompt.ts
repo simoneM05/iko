@@ -2,7 +2,7 @@ import type { BotConfig } from "@thock/ipc";
 
 /**
  * Bot → system prompt. One pure function is the single source of truth for
- * both the outgoing prompt (send path) and the editor's 拼装预览 drawer, so
+ * both the outgoing prompt (send path) and the editor's Prompt preview drawer, so
  * what the user reads is what the model gets.
  *
  * Block order is fixed (plan §6.1); empty blocks are dropped whole, never
@@ -67,7 +67,7 @@ export type PromptBlockId =
 
 export interface PromptBlock {
   id: PromptBlockId;
-  /** Heading as it appears in the prompt ("你的身份"), empty for `app`. */
+  /** Heading as it appears in the prompt ("Your identity"), empty for `app`. */
   title: string;
   text: string;
   chars: number;
@@ -75,8 +75,8 @@ export interface PromptBlock {
   limit?: number;
   /** True when the block contributes nothing and is left out entirely. */
   omitted: boolean;
-  /** Set when the block is waiting on a later phase (协作者 / 定时任务 …):
-   *  the preview shows 即将支持 instead of pretending the user left it
+  /** Set when the block is waiting on a later phase (Collaborators / scheduled tasks …):
+   *  the preview shows "Coming soon" instead of pretending the user left it
    *  empty. Memory no longer uses this — its guide is gated by
    *  `memoryAvailable` instead. */
   planned?: number;
@@ -130,9 +130,9 @@ export interface AssembleInput {
   collaborators?: CollaboratorEntry[];
 }
 
-/** The fixed 记忆使用说明 body injected when memory is on (plan §8.4). The
+/** The fixed "How to use memory" body injected when memory is on (plan §8.4). The
  *  heading comes from the block title, so the constant must not carry one of
- *  its own — a duplicated `# 记忆使用说明` is a real tell that the model is
+ *  its own — a duplicated `# How to use memory` is a real tell that the model is
  *  being handed two competing instructions. */
 export const MEMORY_GUIDE = `You have persistent memory that you will see again in later conversations. Manage it with the \`memory\` tool.
 Note: saying "I'll remember that" saves nothing; you must actually call the tool.
@@ -305,7 +305,7 @@ export function proseOverLimit(bot: Pick<BotConfig, "soul" | "instructions">): b
  * the editor nudges the user to keep each statement in one place. Cheap
  * heuristic on purpose — it only produces a hint, never a block.
  *
- * Lines shorter than six code points are ignored: bullets like "说人话" or
+ * Lines shorter than six code points are ignored: bullets like "Terse" or
  * "1." would otherwise fire on ordinary prose, and a hint that cries wolf is
  * worse than no hint.
  */

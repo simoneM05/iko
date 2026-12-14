@@ -1,5 +1,5 @@
 // Open /tests/browser/changelog-dialog.html with the Vite dev server running.
-// Layout smoke for the version-history dialog (Settings → About → 版本记录):
+// Layout smoke for the version-history dialog (Settings → About → Version history):
 // the body must actually scroll (ModalShell's inner Dialog passes the flex
 // height constraint through), the footer pager must stay inside the modal,
 // and paging must reach the oldest entry. The entries are synthetic (the real
@@ -8,7 +8,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -24,11 +24,11 @@ async function main() {
     import("../../src/features/settings/ChangelogDialog"),
     import("../../src/version/changelog"),
   ]);
-  const notes = Array.from({ length: 40 }, (_, i) => `- **条目 ${i + 1}** 用来撑出滚动的说明行`).join("\n");
+  const notes = Array.from({ length: 40 }, (_, i) => `- **Entry ${i + 1}** a filler line that makes the body scroll`).join("\n");
   const CHANGELOG_DATA = Array.from({ length: 6 }, (_, i) => ({
     version: `0.${6 - i}.0`,
     date: "2026-12-13",
-    content: { zh: notes, en: notes },
+    content: { it: notes, en: notes },
   }));
 
   createRoot(document.getElementById("fixture")!).render(
@@ -43,13 +43,13 @@ async function main() {
     b.getAttribute("aria-label")?.includes("Star"),
   );
   if (starButtons.length !== 1) fail(`expected 1 Star button in header, got ${starButtons.length}`);
-  if (document.body.textContent?.includes("谨防盗版")) fail("open-source banner still rendered");
+  if (document.body.textContent?.includes("Beware of piracy")) fail("open-source banner still rendered");
 
   const { scrollHeight, clientHeight } = body as HTMLElement;
   if (scrollHeight <= clientHeight)
     fail(`body not scrollable: scrollHeight=${scrollHeight} clientHeight=${clientHeight}`);
 
-  const next = document.querySelector(`button[aria-label="下一个版本"]`) ?? fail("pager missing");
+  const next = document.querySelector(`button[aria-label="Next version"]`) ?? fail("pager missing");
   const pagerRect = next.getBoundingClientRect();
   const modalRect = modal.getBoundingClientRect();
   if (pagerRect.bottom > modalRect.bottom || modalRect.bottom > window.innerHeight)

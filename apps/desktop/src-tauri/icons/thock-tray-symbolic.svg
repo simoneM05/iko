@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 64 64">
+  <!-- Thock, vassoio: versione monocromatica di G3. Colore #2e3436 (convenzione GNOME -symbolic, viene ricolorato dal tema). -->
+  <circle cx="32" cy="32" r="20.5" fill="none" stroke="#2e3436" stroke-width="4"/>
+  <rect x="19" y="22" width="26" height="9" rx="2.7" fill="#2e3436"/>
+  <rect x="27.5" y="22" width="9" height="22" rx="2.7" fill="#2e3436"/>
+</svg>

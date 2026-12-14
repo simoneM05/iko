@@ -7,7 +7,7 @@ import {
 
 describe("compareModel", () => {
   it("reads a provider-qualified id as the same model", () => {
-    expect(compareModel("百倍baibei/claude-opus-5-5", "claude-opus-5-5")).toBe(
+    expect(compareModel("relay/claude-opus-5-5", "claude-opus-5-5")).toBe(
       "match",
     );
     expect(compareModel("claude-opus-5-5[1m]", "claude-opus-5-5")).toBe(

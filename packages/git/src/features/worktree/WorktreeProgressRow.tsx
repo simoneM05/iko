@@ -7,7 +7,7 @@ import { errorText } from "@thock/ipc/errors";
 import { cx } from "@thock/ui/utils/cx";
 import { useWorktreeStore, type PendingCreation } from "./store";
 
-/** errorKind（后端稳定字符串）→ i18n key 的静态映射。 */
+/** Static map from errorKind (stable backend string) → i18n key. */
 const ERROR_KEY_BY_KIND: Record<string, string> = {
   pr_not_found: "worktree.errorPrNotFound",
   fetch_failed: "worktree.errorFetchFailed",
@@ -23,8 +23,8 @@ const ERROR_KEY_BY_KIND: Record<string, string> = {
   unknown: "worktree.errorUnknown",
 };
 
-/** 失败原因：仓库存在却打不开（属主校验等）时带着后端分类原话，交给
- *  errorText 本地化；其余按 errorKind 分类。 */
+/** Failure reason: when the repo exists but can't be opened (ownership check etc.) pass the backend's categorized text
+ *  to errorText for localization; everything else is categorized by errorKind. */
 function failureReason(t: TFunction, pending: PendingCreation): string {
   if (pending.stage === "canceled") return t("common.cancel");
   if (pending.errorKind === "repo_open_failed" && pending.error) return errorText(pending.error);
@@ -39,8 +39,8 @@ const STAGE_KEY: Record<string, string> = {
   register: "worktree.progressRegister",
 };
 
-/** 侧栏里的创建进度行：转圈 + 阶段文案 + 取消；失败/取消后切成 role=alert
- *  的重试行。布局高度三态一致（单行），状态切换不推动其他行。 */
+/** Creation progress row in the sidebar: spinner + stage text + cancel; after failure/cancel it turns into a role=alert
+ *  retry row. The layout height is the same in all three states (one line), so state changes don't push other rows. */
 export function WorktreeProgressRow({ pending }: { pending: PendingCreation }) {
   const { t } = useTranslation();
   const cancel = useWorktreeStore((s) => s.cancel);
@@ -55,7 +55,7 @@ export function WorktreeProgressRow({ pending }: { pending: PendingCreation }) {
         role="alert"
         className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-caption-1-regular"
       >
-        {/* 单行截断；原因可能很长（含路径与处理建议），悬停读全文。 */}
+        {/* Truncated to one line; the reason can be long (paths and remediation hints), hover to read it all. */}
         <span className="min-w-0 flex-1 truncate text-text-error-primary" title={line}>
           {line}
         </span>

@@ -6,6 +6,9 @@ import path from "node:path";
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
+  // Tauri serves the files from disk: gzip sizes in the build log are only
+  // extra work.
+  build: { reportCompressedSize: false },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

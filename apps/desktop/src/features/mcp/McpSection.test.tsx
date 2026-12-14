@@ -70,7 +70,7 @@ function claudeUser(): McpConfigEntry {
     writable: false,
     updatable: true,
     deletable: true,
-    readonlyReason: "Claude Code 未在该来源提供可验证的原生停用开关，这里只读展示",
+    readonlyReason: "Claude Code exposes no verifiable native disable switch for this source, so it is shown read-only",
     version: "v1",
   };
 }
@@ -375,7 +375,7 @@ describe("McpSection", () => {
     const toggle = alphaRow?.querySelector<HTMLButtonElement>('button[aria-label="Enable alpha"]');
     expect(toggle?.getAttribute("aria-pressed")).toBe("true");
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
-    expect(toggle?.getAttribute("title")).toContain("只读展示");
+    expect(toggle?.getAttribute("title")).toContain("shown read-only");
     expect(alphaRow?.querySelector("svg.lucide-lock")).toBeNull();
     await act(async () => {
       toggle?.click();
@@ -396,7 +396,7 @@ describe("McpSection", () => {
   });
 
   it("tells why a Claude entry's switch is inert when no workspace is open", async () => {
-    // Claude 的启停按工作区记录：没有工作区时后端只给原因码、不给字面文案。
+    // Claude records enable state per workspace: with no workspace the backend sends only a reason code, no literal text.
     api.inventory.mockResolvedValue(
       payload({
         engines: [
@@ -414,7 +414,7 @@ describe("McpSection", () => {
     await renderSection();
     const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Enable alpha"]');
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
-    // A bare "只读" leaves the user guessing why the switch does nothing.
+    // A bare "Read-only" leaves the user guessing why the switch does nothing.
     expect(toggle?.getAttribute("title")).not.toBe("Read-only");
     expect(toggle?.getAttribute("title")).toContain("workspace");
   });
@@ -515,7 +515,7 @@ describe("McpSection", () => {
     }));
     await renderSection();
     const labels = all.map((id) => engineLabel(id));
-    // 每个引擎都有页签与品牌名（后端 ENGINES → CLI_DISPLAY_NAMES 无缺口）。
+    // Every engine has a tab and a brand name (backend ENGINES → CLI_DISPLAY_NAMES has no gaps).
     expect(labels).toHaveLength(11);
     expect(new Set(labels).size).toBe(11);
     for (const label of labels) {
@@ -647,7 +647,7 @@ describe("McpSection", () => {
       if (entry.name === "alpha") return connectedProbe(["a", "b"]);
       return {
         status: "needs_auth",
-        message: "服务要求认证（HTTP 401）",
+        message: "Server requires authentication (HTTP 401)",
         tools: [],
         toolCount: 0,
         serverName: null,
@@ -656,13 +656,13 @@ describe("McpSection", () => {
       };
     });
     await renderSection();
-    // 打开即检测：只跑当前引擎里启用且可检测的条目（fixture 里 beta 已停用）。
+    // Check on open: only enabled, checkable entries of the current engine run (beta is disabled in the fixture).
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain("Connected · 2 tools");
     });
     expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["alpha"]);
 
-    // 再挂载一次（≈ 快速再次打开）：新鲜结果直接复用，不再启动服务。
+    // Mount again (≈ quickly reopening): fresh results are reused without starting the server again.
     act(() => root.unmount());
     root = createRoot(container);
     api.probe.mockClear();
@@ -673,7 +673,7 @@ describe("McpSection", () => {
     expect(api.probe).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Connected · 2 tools");
 
-    // 手动「检测全部」是强制重跑（同样只针对启用中的条目）。
+    // A manual "Check all" forces a re-run (again only for enabled entries).
     await act(async () => {
       buttonExact("Check all").click();
     });
@@ -759,7 +759,7 @@ describe("McpSection", () => {
   });
 
   it("shows the declared tool count even when the name list is truncated", async () => {
-    // 详情列表封顶 40 个名字，但数量必须是服务声明的实际总数。
+    // The detail list caps at 40 names, but the count must be the real total the server declared.
     const names = Array.from({ length: 40 }, (_, index) => `tool-${index}`);
     api.probe.mockResolvedValue(connectedProbe(names, 139));
     await renderSection();
@@ -789,7 +789,7 @@ describe("McpSection", () => {
       entry.name === "beta"
         ? {
             status: "needs_auth" as const,
-            message: "服务要求认证（HTTP 401）",
+            message: "Server requires authentication (HTTP 401)",
             tools: [],
             toolCount: 0,
             serverName: null,
@@ -802,7 +802,7 @@ describe("McpSection", () => {
     await vi.waitFor(() => {
       expect(document.body.textContent).toContain("Needs sign-in");
     });
-    // 停用的 alpha 不启动，只检测启用的 beta。
+    // The disabled alpha is not started; only the enabled beta is checked.
     expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["beta"]);
   });
 
@@ -833,7 +833,7 @@ describe("McpSection", () => {
   it("surfaces a probe transport failure next to the row", async () => {
     api.probe.mockResolvedValue({
       status: "failed",
-      message: "启动失败: No such file or directory",
+      message: "Failed to start: No such file or directory",
       tools: [],
       toolCount: 0,
       serverName: null,
@@ -847,9 +847,9 @@ describe("McpSection", () => {
     await vi.waitFor(() => {
       expect(alphaRow?.textContent).toContain("Failed");
     });
-    // 失败原因在 title 上，不把错误正文塞满行内。
+    // The failure reason goes in the title instead of filling the row with the error text.
     expect(
-      alphaRow?.querySelector('[title*="启动失败"]'),
+      alphaRow?.querySelector('[title*="Failed to start"]'),
     ).toBeTruthy();
   });
 

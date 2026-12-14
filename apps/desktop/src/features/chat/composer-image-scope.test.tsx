@@ -22,11 +22,6 @@ vi.mock("@thock/ipc", () => ({
       nextBefore: null,
       subagentHistory: [],
     })),
-    loadRemoteSessionPage: vi.fn(async () => ({
-      messages: [],
-      nextBefore: null,
-      subagentHistory: [],
-    })),
     getAppSettings: vi.fn(async () => ({})),
     updateAppSettings: vi.fn(async () => {}),
     listPlanReviews: vi.fn(async () => []),
@@ -37,7 +32,6 @@ vi.mock("@thock/ipc", () => ({
     archiveSession: vi.fn(async () => {}),
     restoreSession: vi.fn(async () => {}),
     deleteSession: vi.fn(async () => {}),
-    deleteRemoteSession: vi.fn(async () => {}),
   },
 }));
 vi.mock("@thock/ipc/events", () => ({
@@ -208,12 +202,12 @@ describe("composer attachments are scoped to their session", () => {
 
   it("keeps the text draft isolated the same way (baseline)", async () => {
     render(A);
-    act(() => useChatStore.getState().setDraft(KEY_A, "A 的草稿"));
+    act(() => useChatStore.getState().setDraft(KEY_A, "draft of A"));
 
     render(B);
     expect(footerState.draft).toBe("");
 
     render(A);
-    expect(footerState.draft).toBe("A 的草稿");
+    expect(footerState.draft).toBe("draft of A");
   });
 });

@@ -1,5 +1,5 @@
 // Open /tests/browser/discard-changes.html with the Vite dev server running.
-// Smoke test for the changes panel's discard (撤销更改) action: worktree-side
+// Smoke test for the changes panel's discard ("Discard changes") action: worktree-side
 // rows (unstaged/untracked) get a discard button, staged rows do not; the
 // button opens a danger confirmation and only confirming calls the store's
 // discard with the row's path. Mounts the real ChangesPanel; store mutations
@@ -12,7 +12,7 @@ import { useGitStore } from "../../src/features/git/store";
 import { useFilesStore } from "../../src/features/files/store";
 import type { GitStatus } from "../../src/lib/ipc";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 function sleep(ms: number) {
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -76,13 +76,13 @@ async function main() {
 
   // Row discard buttons: exactly the unstaged + untracked rows, not staged.
   const discardButtons = () =>
-    Array.from(document.querySelectorAll('button[aria-label="撤销更改"]'));
+    Array.from(document.querySelectorAll('button[aria-label="Discard changes"]'));
   if (discardButtons().length !== 3) {
     fail(`expected 3 discard buttons, got ${discardButtons().length}`);
   }
-  // Group discard: one red 全部撤销 per worktree-side group header.
+  // Group discard: one red "Discard all" per worktree-side group header.
   const groupDiscard = Array.from(document.querySelectorAll("button")).filter(
-    (b) => b.textContent === "全部撤销",
+    (b) => b.textContent === "Discard all",
   );
   if (groupDiscard.length !== 2) {
     fail(`expected 2 group discard buttons, got ${groupDiscard.length}`);
@@ -97,12 +97,12 @@ async function main() {
     li.textContent?.includes(".zcodeignore"),
   );
   if (!untrackedRow) fail("untracked row not rendered");
-  press(untrackedRow.querySelector('button[aria-label="撤销更改"]')!);
+  press(untrackedRow.querySelector('button[aria-label="Discard changes"]')!);
   await sleep(100);
   const dialogText = document.body.textContent ?? "";
   if (!dialogText.includes(".zcodeignore")) fail("dialog does not name the file");
   const cancel = Array.from(document.querySelectorAll("button")).find(
-    (b) => b.textContent === "取消",
+    (b) => b.textContent === "Cancel",
   );
   if (!cancel) fail("cancel button missing");
   press(cancel);
@@ -110,10 +110,10 @@ async function main() {
   if (discarded.length !== 0) fail("cancel still discarded");
 
   // Confirming discards exactly that path.
-  press(untrackedRow.querySelector('button[aria-label="撤销更改"]')!);
+  press(untrackedRow.querySelector('button[aria-label="Discard changes"]')!);
   await sleep(100);
   const confirm = Array.from(document.querySelectorAll("button")).find(
-    (b) => b.textContent === "确认",
+    (b) => b.textContent === "Confirm",
   );
   if (!confirm) fail("confirm button missing");
   press(confirm);
@@ -121,27 +121,27 @@ async function main() {
   if (discarded.length !== 1 || discarded[0]!.join() !== ".zcodeignore") {
     fail(`discard called with ${JSON.stringify(discarded)}`);
   }
-  if (document.body.textContent?.includes("确定要撤销")) {
+  if (document.body.textContent?.includes("Discard changes to")) {
     fail("dialog did not close after confirm");
   }
 
-  // Group discard on 未暂存: the dialog cites the file count, confirm sends
+  // Group discard on Unstaged: the dialog cites the file count, confirm sends
   // both group paths in one call.
   const unstagedHeader = Array.from(document.querySelectorAll("section")).find((s) =>
-    s.textContent?.includes("未暂存"),
+    s.textContent?.includes("Unstaged"),
   );
   if (!unstagedHeader) fail("unstaged section not rendered");
   press(
     Array.from(unstagedHeader.querySelectorAll("button")).find(
-      (b) => b.textContent === "全部撤销",
+      (b) => b.textContent === "Discard all",
     )!,
   );
   await sleep(100);
-  if (!document.body.textContent?.includes("2 个文件")) {
+  if (!document.body.textContent?.includes("2 files")) {
     fail("group dialog does not cite the file count");
   }
   press(
-    Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "确认")!,
+    Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Confirm")!,
   );
   await sleep(100);
   if (discarded.length !== 2 || discarded[1]!.join() !== "dirty.txt,src/also-dirty.ts") {

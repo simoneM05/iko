@@ -1,7 +1,7 @@
 // Open /tests/browser/plan-review.html with the Vite dev server running.
 // Static visual acceptance for the plan preview & approval UI: timeline
 // cards in every lifecycle state, the approval dock over the composer, and
-// a long Markdown plan (Chinese / emoji / table / code /超长文) both inline
+// a long Markdown plan (CJK / emoji / table / code / very long text) both inline
 // and in the full-preview overlay. No model, no IPC, no saved conversation.
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -20,24 +20,24 @@ import {
 import { PlanPreviewOverlay } from "../../src/features/chat/components/PlanReviewCard";
 import Markdown from "../../src/features/chat/components/Markdown";
 
-const LONG_PLAN = `# 桌面端计划审批改造方案 🚀
+const LONG_PLAN = `# Desktop plan approval rework 🚀
 
-> 目标:五引擎统一的计划预览与人工审批,批准只适用于用户看到的完整版本。
+> Goal: one plan preview and manual approval for all five engines; an approval only applies to the complete version the user saw.
 
-## 背景
+## Background
 
 当前 OMP 会自动批准计划,需要改为原生等待 + 用户显式决策。涉及事件、持久化、UI 三层。
 
-## 分阶段实施 ✅
+## Phased rollout ✅
 
-| 阶段 | 内容 | 退出条件 |
+| Phase | Scope | Exit criteria |
 | --- | --- | --- |
-| P1 | 审批主干(plan_review 表 + CAS) | 并发仲裁测试通过 |
-| P2 | 统一 UI(卡片 + Dock) | 模拟全生命周期可操作 |
-| P3 | OMP ACP 接入 | 实机闭环 |
-| P4 | Codex / DSH | 两种生命周期均通过 |
+| P1 | Approval core (plan_review table + CAS) | Concurrency arbitration tests pass |
+| P2 | Unified UI (card + dock) | Full simulated lifecycle is operable |
+| P3 | OMP ACP integration | End to end on a real machine |
+| P4 | Codex / DSH | Both lifecycles pass |
 
-## 关键代码
+## Key code
 
 \`\`\`rust
 pub(crate) fn submit_decision(
@@ -47,25 +47,25 @@ pub(crate) fn submit_decision(
     decision: PlanDecision,
     feedback: Option<&str>,
 ) -> Result<PlanReview, SubmitError> {
-    // 原子抢占:重复点击返回相同结果或明确冲突
+    // Atomic claim: a repeated click returns the same result or an explicit conflict
     db.cas_submit(plan_id, expected_revision, decision, feedback)
 }
 \`\`\`
 
-## 风险与防线
+## Risks and safeguards
 
-1. **等待期不得实施** —— 文件哨兵证明批准前工程无改动。
-2. **双击 / 多窗口** —— expectedRevision CAS,只有一个提交者。
-3. **恢复误批准** —— 活跃请求核对原生状态,失效即 expired。
+1. **No implementation while waiting** — a file sentinel proves the project is untouched before approval.
+2. **Double click / multiple windows** — expectedRevision CAS, only one submitter wins.
+3. **Wrong approval on resume** — active requests are checked against the native state; stale ones become expired.
 
-详见 [PRD](../.omx/plans/prd-plan-approval-2026-09-22.md)。
+See the [PRD](../.omx/plans/prd-plan-approval-2026-09-22.md).
 `;
 
-// 超长文:重复章节让预览面板真正需要滚动。
+// Very long text: repeated sections make the preview panel actually scroll.
 const VERY_LONG_PLAN = Array.from(
   { length: 12 },
   (_, i) =>
-    `\n## 第 ${i + 1} 阶段:模块 ${String.fromCharCode(65 + i)} 改造\n\n- 子任务 ${i + 1}.1:梳理现状与调用方\n- 子任务 ${i + 1}.2:实现并补测试\n- 子任务 ${i + 1}.3:回归验证 🔍\n\n\`\`\`sh\ncargo test --lib module_${String.fromCharCode(97 + i)}\n\`\`\`\n`,
+    `\n## Phase ${i + 1}: rework module ${String.fromCharCode(65 + i)}\n\n- Subtask ${i + 1}.1: map the current state and callers\n- Subtask ${i + 1}.2: implement and add tests\n- Subtask ${i + 1}.3: regression check 🔍\n\n\`\`\`sh\ncargo test --lib module_${String.fromCharCode(97 + i)}\n\`\`\`\n`,
 ).join("");
 
 const FULL_CONTENT = LONG_PLAN + VERY_LONG_PLAN;
@@ -78,7 +78,7 @@ function recordOf(over: Partial<PlanReview>): PlanReview {
     workspacePath: "/tmp/fixture",
     runId: "fixture-run",
     revision: 1,
-    title: "桌面端计划审批改造",
+    title: "Desktop plan approval rework",
     content: FULL_CONTENT,
     contentHash: "fixture",
     complete: true,
@@ -104,12 +104,12 @@ const CARDS: PlanReview[] = [
     status: "draft",
     complete: false,
     title: "",
-    content: "# 桌面端计划审批改造方案 🚀\n\n> 目标:五引擎统一的计划预览……(规划中,正文持续更新)",
+    content: "# Desktop plan approval rework 🚀\n\n> Goal: one plan preview for all five engines… (planning, body still updating)",
   }),
   AWAITING,
   recordOf({ revision: 1, status: "superseded", supersededBy: 2 }),
   recordOf({ revision: 3, status: "approved", execution: "running" }),
-  recordOf({ revision: 4, status: "expired", title: "已失效的旧计划" }),
+  recordOf({ revision: 4, status: "expired", title: "Expired old plan" }),
 ];
 
 const KEY = sessionKey("claude", "fixture-session", "/tmp/fixture");
@@ -123,7 +123,7 @@ useChatStore.setState({
       ...EMPTY_SESSION,
       streaming: true,
       messages: [
-        { seq: 1, role: "user", text: "帮我做计划审批改造", ts: null },
+        { seq: 1, role: "user", text: "Help me rework plan approval", ts: null },
         { seq: 2, role: "plan_review", text: AWAITING.title, ts: null, planReview: AWAITING },
       ],
     },
@@ -155,7 +155,7 @@ function Fixture() {
   return (
     <div className="min-h-dvh bg-background-primary-default px-4 py-8">
       <div className="mx-auto flex max-w-[750px] flex-col gap-8">
-        <Section title="时间线卡片(draft / awaiting / superseded / approved / expired)">
+        <Section title="Timeline cards (draft / awaiting / superseded / approved / expired)">
           {CARDS.map((record) => (
             <PlanReviewCard
               key={`${record.planId}-${record.revision}-${record.status}`}
@@ -164,11 +164,11 @@ function Fixture() {
             />
           ))}
         </Section>
-        <Section title="审批 Dock(覆盖输入区)">
+        <Section title="Approval dock (covers the composer)">
           <PlanReviewDock />
           <DockProbe />
         </Section>
-        <Section title="长 Markdown 预览(中文 / emoji / 表格 / 代码块 / 超长文)">
+        <Section title="Long Markdown preview (CJK / emoji / table / code block / very long text)">
           <div className="max-h-[480px] overflow-y-auto rounded-xl border border-border-secondary px-4 py-3">
             <Markdown text={FULL_CONTENT} workspacePath="/tmp/fixture" />
           </div>
@@ -178,7 +178,7 @@ function Fixture() {
               onClick={() => setOverlayOpen(true)}
               className="cursor-pointer rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary hover:bg-background-tertiary-hover"
             >
-              打开完整预览(侧面板)
+              Open full preview (side panel)
             </button>
           </div>
         </Section>

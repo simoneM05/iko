@@ -225,7 +225,6 @@ export const it: Messages = {
     sessionEditRunning: "Interrompi la sessione in esecuzione prima di modificarne il file.",
     sessionRefreshRunning: "Interrompi la sessione in esecuzione prima di aggiornarne la visualizzazione.",
     sessionRefreshFailed: "Aggiornamento della visualizzazione della conversazione non riuscito: {{error}}",
-    sessionRevealRemote: "Questo file di sessione è remoto, quindi la sua cartella non può essere aperta qui. Usa «Copia percorso del file» per trovarlo nel suo ambiente.",
     sessionRevealFailed: "Impossibile aprire la posizione del file di sessione: {{error}}",
     loadEarlier: "Carica messaggi precedenti",
     /** Fork conversation: derive a new session that inherits the context up to
@@ -240,7 +239,6 @@ export const it: Messages = {
     },
     /** Why the entry is greyed out when it cannot be used (the disabled state
      *  carries this as a `title` plus aria-disabled, so it stays reachable). */
-    forkUnavailableRemote: "Non è ancora possibile biforcare sessioni remote (WSL)",
     forkUnavailableEngine: "Questo motore non può ancora biforcare le conversazioni",
     forkUnavailableImageOnly: "Questo turno contiene immagini ma nessun testo, quindi non è ancora possibile biforcarlo",
     copied: "Copiato",
@@ -1558,7 +1556,6 @@ export const it: Messages = {
     externalEditorOpened: "È stata richiesta l'apertura del file nell'editor esterno. Dopo aver salvato, scegli Aggiorna rendering nel menu contestuale della sessione. Tieni la sessione ferma durante la modifica.",
     externalEditorFailed: "Impossibile aprire l'editor di testo predefinito: {{error}}",
     externalEditorDesktopOnly: "Apri il file locale della sessione sul computer su cui gira Thock. Il browser non può avviare il tuo editor di testo locale.",
-    externalEditorRemote: "Questo file di sessione è remoto. Aprilo con un editor nel suo ambiente remoto.",
     externalEditorStructured: "Questa sessione usa un archivio compresso o un database. Usa un software esterno che supporti il suo formato; aprirla direttamente in un editor di testo potrebbe danneggiare il file originale.",
     unsavedChanges: "Non salvato",
     emptyTree: "Cartella vuota",

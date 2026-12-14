@@ -109,10 +109,10 @@ describe("replaceProviderBlock", () => {
 });
 describe("setProviderField", () => {
   it("renames a YAML provider key and touches nothing else", () => {
-    const next = setProviderField(yamlConfig, "yaml", "target", "id", "中转站");
+    const next = setProviderField(yamlConfig, "yaml", "target", "id", "relay");
 
     expect(next).not.toBeNull();
-    expect(next).toContain("  中转站:\n    baseUrl: https://target.example");
+    expect(next).toContain("  relay:\n    baseUrl: https://target.example");
     expect(next).not.toContain("  target:");
     expect(next).toContain('X-Test: "{}"');
     expect(next).toContain('name: "target // model"');

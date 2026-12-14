@@ -40,7 +40,7 @@ fn approval_off_writes_directly_and_keeps_the_queue_empty() {
         Some("bot-1"),
         false,
         WriteOp::Add {
-            content: "项目用 pnpm",
+            content: "Project uses pnpm",
         },
         "agent",
     )
@@ -68,7 +68,7 @@ fn approval_on_queues_instead_of_writing_and_approve_applies() {
         Some("bot-1"),
         true,
         WriteOp::Add {
-            content: "用户纠正：启动命令是 pnpm dev",
+            content: "User correction: the start command is pnpm dev",
         },
         "review",
     )
@@ -95,7 +95,7 @@ fn approval_on_queues_instead_of_writing_and_approve_applies() {
             .first()
             .unwrap()
             .content,
-        "用户纠正：启动命令是 pnpm dev"
+        "User correction: the start command is pnpm dev"
     );
     assert!(list(&db, Some("bot-1")).unwrap().is_empty());
 }
@@ -108,7 +108,7 @@ fn staged_writes_are_deduplicated() {
         Target::Memory,
         Some("bot-1"),
         OP_ADD,
-        Some("同一条"),
+        Some("Same entry"),
         None,
         "agent",
     )
@@ -118,12 +118,12 @@ fn staged_writes_are_deduplicated() {
         Target::Memory,
         Some("bot-1"),
         OP_ADD,
-        Some("同一条"),
+        Some("Same entry"),
         None,
         "agent",
     )
     .unwrap();
-    assert_eq!(first.id, again.id, "重试同一次写入不该堆出两条待审批");
+    assert_eq!(first.id, again.id, "retrying the same write must not pile up two pending entries");
     assert_eq!(list(&db, Some("bot-1")).unwrap().len(), 1);
 }
 
@@ -158,7 +158,7 @@ fn stage_rejects_unsafe_or_empty_content_before_it_reaches_the_queue() {
         Some("bot-1"),
         OP_REMOVE,
         None,
-        Some("并不存在"),
+        Some("Does not exist"),
         "agent",
     )
     .unwrap_err();
@@ -173,7 +173,7 @@ fn replace_is_refused_when_the_target_changed_after_staging() {
         &db,
         Target::Memory,
         Some("bot-1"),
-        "项目用 pnpm",
+        "Project uses pnpm",
         "user",
     )
     .unwrap()
@@ -183,17 +183,17 @@ fn replace_is_refused_when_the_target_changed_after_staging() {
         Target::Memory,
         Some("bot-1"),
         OP_REPLACE,
-        Some("项目用 pnpm workspace"),
+        Some("Project uses pnpm workspace"),
         Some("pnpm"),
         "agent",
     )
     .unwrap();
     assert_eq!(pending.target_entry_id.as_deref(), Some(original.id.as_str()));
-    assert_eq!(pending.target_snapshot.as_deref(), Some("项目用 pnpm"));
+    assert_eq!(pending.target_snapshot.as_deref(), Some("Project uses pnpm"));
 
     // The user edited this entry by hand before approving: the model's old plan
     // is outdated.
-    store::update(&db, &original.id, "项目用 pnpm 和 turbo").unwrap();
+    store::update(&db, &original.id, "Project uses pnpm and turbo").unwrap();
     let stale = approve(&db, &pending.id).unwrap_err();
     assert_eq!(stale.code, "stale");
     // The item stays in the queue; the user can still reject it, nothing is
@@ -205,7 +205,7 @@ fn replace_is_refused_when_the_target_changed_after_staging() {
             .first()
             .unwrap()
             .content,
-        "项目用 pnpm 和 turbo"
+        "Project uses pnpm and turbo"
     );
 
     let rejected = reject(&db, &pending.id).unwrap();
@@ -222,7 +222,7 @@ fn capacity_is_rechecked_at_approval_time_and_the_queue_survives() {
         Target::User,
         None,
         OP_ADD,
-        Some("这条批准时会超限"),
+        Some("This one will exceed the limit on approval"),
         None,
         "agent",
     )
@@ -249,7 +249,7 @@ fn user_pending_is_visible_from_every_bot_and_applies_globally() {
         Target::User,
         Some("bot-1"),
         OP_ADD,
-        Some("用户喜欢先给结论"),
+        Some("User wants the conclusion first"),
         None,
         "agent",
     )
@@ -266,18 +266,18 @@ fn user_pending_is_visible_from_every_bot_and_applies_globally() {
             .first()
             .unwrap()
             .content,
-        "用户喜欢先给结论"
+        "User wants the conclusion first"
     );
 }
 
 #[test]
 fn list_scopes_memory_to_the_bot_but_never_hides_user_writes() {
     let (_scratch, db) = scratch_db();
-    stage(&db, Target::Memory, Some("bot-1"), OP_ADD, Some("一号的笔记"), None, "agent")
+    stage(&db, Target::Memory, Some("bot-1"), OP_ADD, Some("Bot one's note"), None, "agent")
         .unwrap();
-    stage(&db, Target::Memory, Some("bot-2"), OP_ADD, Some("二号的笔记"), None, "agent")
+    stage(&db, Target::Memory, Some("bot-2"), OP_ADD, Some("Bot two's note"), None, "agent")
         .unwrap();
-    stage(&db, Target::User, Some("bot-2"), OP_ADD, Some("全局画像"), None, "agent")
+    stage(&db, Target::User, Some("bot-2"), OP_ADD, Some("Global profile"), None, "agent")
         .unwrap();
 
     let from_one = list(&db, Some("bot-1")).unwrap();
@@ -285,11 +285,11 @@ fn list_scopes_memory_to_the_bot_but_never_hides_user_writes() {
         .iter()
         .filter_map(|pending| pending.content.as_deref())
         .collect();
-    assert_eq!(contents, vec!["一号的笔记", "全局画像"]);
+    assert_eq!(contents, vec!["Bot one's note", "Global profile"]);
     // With no Bot selected (empty bot_id) only the global queue remains.
     let global = list(&db, None).unwrap();
     assert_eq!(global.len(), 1);
-    assert_eq!(global[0].content.as_deref(), Some("全局画像"));
+    assert_eq!(global[0].content.as_deref(), Some("Global profile"));
 }
 
 #[test]
@@ -304,9 +304,9 @@ fn approve_and_reject_missing_entries_are_not_found() {
 #[test]
 fn forget_bot_clears_its_memory_queue_but_not_user_writes() {
     let (_scratch, db) = scratch_db();
-    stage(&db, Target::Memory, Some("bot-1"), OP_ADD, Some("笔记"), None, "agent")
+    stage(&db, Target::Memory, Some("bot-1"), OP_ADD, Some("Note"), None, "agent")
         .unwrap();
-    stage(&db, Target::User, Some("bot-1"), OP_ADD, Some("画像"), None, "agent")
+    stage(&db, Target::User, Some("bot-1"), OP_ADD, Some("Profile"), None, "agent")
         .unwrap();
     assert_eq!(forget_bot(&db, "bot-1").unwrap(), 1);
     let remaining = list(&db, Some("bot-1")).unwrap();
@@ -317,18 +317,18 @@ fn forget_bot_clears_its_memory_queue_but_not_user_writes() {
 #[test]
 fn remove_staged_through_the_queue_deletes_the_entry_on_approval() {
     let (_scratch, db) = scratch_db();
-    store::add(&db, Target::Memory, Some("bot-1"), "过时的条目", "user").unwrap();
+    store::add(&db, Target::Memory, Some("bot-1"), "Outdated entry", "user").unwrap();
     let pending = stage(
         &db,
         Target::Memory,
         Some("bot-1"),
         OP_REMOVE,
         None,
-        Some("过时"),
+        Some("Outdated"),
         "agent",
     )
     .unwrap();
-    assert_eq!(pending.target_snapshot.as_deref(), Some("过时的条目"));
+    assert_eq!(pending.target_snapshot.as_deref(), Some("Outdated entry"));
     let outcome = approve(&db, &pending.id).unwrap();
     assert!(matches!(outcome, WriteOutcome::Applied { entry: None, .. }));
     assert!(store::list(&db, Target::Memory, "bot-1").unwrap().is_empty());

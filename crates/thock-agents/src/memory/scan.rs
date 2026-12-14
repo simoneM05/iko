@@ -223,15 +223,15 @@ mod tests {
     #[test]
     fn invisible_unicode_is_rejected() {
         for text in [
-            "普通\u{200B}内容",
-            "方向\u{202E}控制",
-            "BOM\u{FEFF}字符",
-            "零宽\u{2060}连接",
+            "plain\u{200B}content",
+            "direction\u{202E}control",
+            "BOM\u{FEFF}char",
+            "zero-width\u{2060}joiner",
         ] {
             let rejection = scan(text).expect_err(text);
             assert_eq!(rejection.kind, "invisible", "{text}");
         }
         // Normal newlines and tabs do not count as invisible chars.
-        assert!(scan("第一行\n第二行\t对齐").is_ok());
+        assert!(scan("line one\nline two\taligned").is_ok());
     }
 }

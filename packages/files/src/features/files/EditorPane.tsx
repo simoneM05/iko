@@ -120,17 +120,15 @@ function FileLoadError({ path, entry }: { path: string; entry: OpenFileState }) 
   const openError = launch?.status === "error" ? launch.error : null;
 
   // Native read commands return strings; all document-size guards name the
-  // same limit, including compressed, database and remote read paths.
+  // same limit, including compressed and database read paths.
   const tooLarge = entry.session !== undefined && /\bexceeds\b[^\n]*\b64 MiB\b/.test(entry.error ?? "");
   const invalidJsonl = entry.session !== undefined && /(?:invalid native JSONL on line|native JSONL line \d+ must be an object)/.test(entry.error ?? "");
   const externalRecovery = tooLarge || invalidJsonl;
   const unavailableReason = isWeb
     ? "files.externalEditorDesktopOnly"
-    : entry.session?.remote || entry.session?.remotePath
-      ? "files.externalEditorRemote"
-      : ["dsh", "opencode", "agy"].includes(entry.session?.engine ?? "")
-        ? "files.externalEditorStructured"
-        : null;
+    : ["dsh", "opencode", "agy"].includes(entry.session?.engine ?? "")
+      ? "files.externalEditorStructured"
+      : null;
 
   const openExternalEditor = async () => {
     if (opening || unavailableReason) return;
@@ -425,8 +423,8 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
     onViewModeChange(mode);
   }, [closeEditorSearch, onViewModeChange]);
 
-  // 刷新走 §4.1 转圈 → 对号：iframe 重挂载没有可等待的完成事件，对号 = 重新
-  // 加载指令已下发。
+  // Refresh follows §4.1 spinner → check mark: an iframe remount has no completion event to await, so the check = the
+  // reload command has been issued.
   const reloadPreview = useActionFeedback({ spin: true });
   const handleReloadPreview = () => {
     void reloadPreview.start(() => {

@@ -75,7 +75,7 @@ describe("buildVisibleNodes", () => {
     expect(buildVisibleNodes(snapshot({ root: "" }))).toEqual([]);
   });
 
-  it("合并已加载的单链目录，并按 Git 忽略开关判断唯一子目录", () => {
+  it("compacts loaded single-chain folders, judging the only child by the Git-ignored toggle", () => {
     const children = {
       "/ws": [entry("src", { isDir: true })],
       "/ws/src": [entry("main", { isDir: true }), entry("cache", { ignored: true })],
@@ -86,7 +86,7 @@ describe("buildVisibleNodes", () => {
     expect(buildVisibleNodes(snapshot({ children, hideIgnored: false }))[1].name).toBe("src");
   });
 
-  it("Git 忽略状态不同的目录不并入同一行，浅色只属于被忽略的那一行", () => {
+  it("folders with different Git-ignored state are not merged into one row; the faded style belongs only to the ignored row", () => {
     const children = {
       "/ws": [entry("app", { isDir: true })],
       "/ws/app": [entry("gen", { isDir: true, ignored: true })],
@@ -100,7 +100,7 @@ describe("buildVisibleNodes", () => {
     ]);
   });
 
-  it("以嵌套仓库结尾的合并行沿用仓库目录的颜色和标记", () => {
+  it("a compacted row ending in a nested repository takes the repository folder's color and badge", () => {
     const repository = { path: "/ws/libs/core", branch: "main", changed: 1, untracked: 0 };
     const rows = buildVisibleNodes(snapshot({
       children: { "/ws": [entry("libs", { isDir: true })], "/ws/libs": [entry("core", { isDir: true })], "/ws/libs/core": [entry("a.ts")] },

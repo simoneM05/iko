@@ -20,7 +20,7 @@ describe("mcpApi versions", () => {
     transport.invoke.mockResolvedValue({});
   });
 
-  it("编辑、删除和回显用条目版本：同一文件别处的改动不算冲突", async () => {
+  it("edit, delete and echo use the entry version: changes elsewhere in the same file are not a conflict", async () => {
     await mcpApi.getRawEntry(entry, null, null);
     expect(sentVersion()).toBe("entry-version");
     await mcpApi.updateEntry(entry, input, null);
@@ -29,7 +29,7 @@ describe("mcpApi versions", () => {
     expect(sentVersion()).toBe("entry-version");
   });
 
-  it("没有条目版本时退回文件版本；启停仍按文件版本", async () => {
+  it("falls back to the file version without an entry version; enable/disable still uses the file version", async () => {
     await mcpApi.deleteEntry({ ...entry, entryVersion: undefined }, null);
     expect(sentVersion()).toBe("file-version");
     await mcpApi.setEnabled(entry, false, null);

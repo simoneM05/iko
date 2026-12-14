@@ -283,7 +283,7 @@ done
 }
 
 /// The queue drains on `done`. On a turn that does not park its CLI (memory
-/// tool, WSL, plugin sinks, unreadable config), the old process
+/// tool, plugin sinks, unreadable config), the old process
 /// is still exiting then: the next send must start, not be refused.
 #[cfg(unix)]
 #[tokio::test]

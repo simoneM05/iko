@@ -2,7 +2,7 @@
 // page uses) with an active session seeded into the real chat store, plus
 // seeded agent/prompt catalogs. Type `#` / `!` in the field to exercise the
 // pickers exactly as the app does. Probe: after typing, document body text
-// must contain 我的智能体 / 新建智能体 (agent menu) or 新建提示词.
+// must contain My Agents / New agent (agent menu) or New prompt.
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
@@ -48,9 +48,9 @@ useBotStore.setState({
   bots: [
     makeBot({
       id: "a1",
-      name: "代码审查员",
-      title: "严格的守门员",
-      description: "只挑会影响运行的毛病。",
+      name: "Code reviewer",
+      title: "Strict gatekeeper",
+      description: "Flags only problems that affect runtime.",
     }),
   ],
   builtInAgents: [],
@@ -62,7 +62,7 @@ usePromptStore.setState({
   byRoot: {
     [ROOT]: {
       entries: [
-        { name: "review", path: "/fixture-ws/.thock/prompts/review.md", description: "逐行审查", content: "请审查…", scope: "workspace" },
+        { name: "review", path: "/fixture-ws/.thock/prompts/review.md", description: "Line-by-line review", content: "Please review…", scope: "workspace" },
       ],
       status: "ready",
       fetchedAt: Date.now(),

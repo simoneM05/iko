@@ -58,7 +58,7 @@ function windowsAgyWorkspace(tab: ActiveSession, sessions: SessionMeta[]) {
     return tab.workspacePath;
   }
   const indexed = sessions.find(
-    (row) => !row.remote && row.engine === "agy" && row.sessionId === tab.sessionId,
+    (row) => row.engine === "agy" && row.sessionId === tab.sessionId,
   );
   return indexed?.filePath && /^[a-z]:[\\/]/i.test(indexed.workspacePath)
     ? indexed.workspacePath
@@ -112,7 +112,7 @@ const SUBAGENT_STATUS_PAGE_SIZE = 100;
 const SUBAGENT_STATUS_MAX_RETRIES = 20;
 /** Only the pi-family extractor turns async completions into status rows. */
 const SUBAGENT_STATUS_ENGINES: Record<string, true> = { pi: true, omp: true };
-/** A hung read (remote / WSL page fetch) would otherwise hold `task.promise`
+/** A hung page read would otherwise hold `task.promise`
  *  forever and freeze every later refresh for this session. */
 const SUBAGENT_STATUS_READ_TIMEOUT_MS = 60_000;
 const SUBAGENT_STATUS_BUCKETS = ["jobs", "peers", "progress"] as const;
@@ -148,7 +148,7 @@ type StatusRowSource = {
 const statusRowSources = new WeakMap<Message, StatusRowSource>();
 // Rows parsed from a transcript carry the engine host's clock; rows appended
 // from the live event stream carry this machine's. The two clocks are not
-// comparable (a WSL / remote host can run minutes behind after a suspend), so
+// comparable (the engine host can run minutes behind after a suspend), so
 // supersede checks only trust timestamps from transcript rows.
 const transcriptRows = new WeakSet<Message>();
 
@@ -607,7 +607,6 @@ export function createSessionActions(
           loadHistoryPage(
             tab.engine,
             sessionId,
-            tab.workspacePath,
             SUBAGENT_STATUS_PAGE_SIZE,
             beforeSeq,
           ),
@@ -1191,7 +1190,7 @@ export function createSessionActions(
         .listPlanReviews(engine, sessionId)
         .catch(() => null);
       try {
-        const page = await loadHistoryPage(engine, sessionId, workspacePath, 100);
+        const page = await loadHistoryPage(engine, sessionId, 100);
         if (!ownsRead(key, readId)) return;
         markTranscriptRows(page.messages);
         markTranscriptRows(page.subagentHistory);
@@ -1272,7 +1271,7 @@ export function createSessionActions(
         let latestUsage: unknown = null;
         const pages = [];
         do {
-          const page = await loadHistoryPage(engine, sessionId, workspacePath, Math.min(500, remaining), before, session, pages.length === 0);
+          const page = await loadHistoryPage(engine, sessionId, Math.min(500, remaining), before, pages.length === 0);
           if (!unchanged()) return;
           markTranscriptRows(page.messages);
           markTranscriptRows(page.subagentHistory);
@@ -1426,7 +1425,6 @@ export function createSessionActions(
         const page = await loadHistoryPage(
           tab.engine,
           tab.sessionId,
-          tab.workspacePath,
           100,
           state.nextBefore,
         );
@@ -1486,17 +1484,8 @@ export function createSessionActions(
     },
 
     deleteSession: async (engine, sessionId) => {
-      // Remote sessions (plugin session sources, e.g. a CLI inside a WSL distro) have no local db row, so the local
-      // delete_session would only say "session not found"; delete remotePath through the remote channel.
-      const meta = get().sessions.find(
-        (x) => x.engine === engine && x.sessionId === sessionId,
-      );
       try {
-        if (meta?.remote && meta.remotePath) {
-          await ipc.deleteRemoteSession(meta.workspacePath, engine, sessionId, meta.remotePath);
-        } else {
-          await ipc.deleteSession(engine, sessionId);
-        }
+        await ipc.deleteSession(engine, sessionId);
       } catch (error) {
         set({ actionError: errorText(error) });
         return;

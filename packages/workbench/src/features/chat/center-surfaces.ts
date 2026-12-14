@@ -1,12 +1,12 @@
 /**
- * 清掉中心区的非对话面（差异、文件编辑器、版本更新说明）。
+ * Clear the non-chat surfaces of the center area (diff, file editor, release notes).
  *
- * 中心区同一时刻只允许一个面在视，但「在视」是各 store 自己的一组布尔量，
- * 互斥全靠调用方维护（页签条的选择器 use-chat-tabs 会完整清场）。侧栏入口、
- * 快捷键、文件树这类入口若只清掉其中一部分，就会出现「会话/页签
- * 已经切过去了，画面还停在上一个面」（见 ChatCenterPane.centerSurfaces 的
- * 可见性判定）。对话是兜底面、没有自己的激活标志：清完场后由调用方激活自己
- * 的面（startNewChat / selectSession / openFile / openTab…）。
+ * Only one surface may be visible in the center at a time, but "visible" is a set of booleans owned by each store,
+ * and mutual exclusion is entirely up to callers (the tab strip's selector use-chat-tabs clears everything). Entry points such as the sidebar,
+ * shortcuts and the file tree that clear only some of them end up with "the session/tab
+ * already switched, but the screen still shows the previous surface" (see the visibility check in
+ * ChatCenterPane.centerSurfaces). Chat is the fallback surface with no activation flag of its own: after clearing, the caller activates its own
+ * surface (startNewChat / selectSession / openFile / openTab…).
  *
  * Registro delle superfici (biglietto #53): ogni dominio che possiede una
  * superficie del centro (git: diff, files: editor, update: note di rilascio)

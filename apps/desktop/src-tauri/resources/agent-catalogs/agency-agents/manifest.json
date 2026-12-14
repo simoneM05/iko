@@ -16,7 +16,7 @@
       "color": "#8B5CF6",
       "label": {
         "en": "Academic",
-        "zh-CN": "学术研究"
+        "zh-CN": "Academic"
       }
     },
     {
@@ -27,7 +27,7 @@
       "color": "#EC4899",
       "label": {
         "en": "Design",
-        "zh-CN": "设计"
+        "zh-CN": "Design"
       }
     },
     {
@@ -38,7 +38,7 @@
       "color": "#3B82F6",
       "label": {
         "en": "Engineering",
-        "zh-CN": "工程研发"
+        "zh-CN": "Engineering"
       }
     },
     {
@@ -49,7 +49,7 @@
       "color": "#22C55E",
       "label": {
         "en": "Finance",
-        "zh-CN": "财务"
+        "zh-CN": "Finance"
       }
     },
     {
@@ -60,7 +60,7 @@
       "color": "#A855F7",
       "label": {
         "en": "Game Development",
-        "zh-CN": "游戏开发"
+        "zh-CN": "Game Development"
       }
     },
     {
@@ -71,7 +71,7 @@
       "color": "#14B8A6",
       "label": {
         "en": "GIS",
-        "zh-CN": "GIS / 地理信息"
+        "zh-CN": "GIS"
       }
     },
     {
@@ -82,7 +82,7 @@
       "color": "#0D9488",
       "label": {
         "en": "Healthcare",
-        "zh-CN": "医疗健康"
+        "zh-CN": "Healthcare"
       }
     },
     {
@@ -93,7 +93,7 @@
       "color": "#F97316",
       "label": {
         "en": "Marketing",
-        "zh-CN": "市场营销"
+        "zh-CN": "Marketing"
       }
     },
     {
@@ -104,7 +104,7 @@
       "color": "#EAB308",
       "label": {
         "en": "Paid Media",
-        "zh-CN": "付费媒体"
+        "zh-CN": "Paid Media"
       }
     },
     {
@@ -115,7 +115,7 @@
       "color": "#D946EF",
       "label": {
         "en": "Product",
-        "zh-CN": "产品"
+        "zh-CN": "Product"
       }
     },
     {
@@ -126,7 +126,7 @@
       "color": "#0EA5E9",
       "label": {
         "en": "Project Management",
-        "zh-CN": "项目管理"
+        "zh-CN": "Project Management"
       }
     },
     {
@@ -137,7 +137,7 @@
       "color": "#10B981",
       "label": {
         "en": "Sales",
-        "zh-CN": "销售"
+        "zh-CN": "Sales"
       }
     },
     {
@@ -148,7 +148,7 @@
       "color": "#EF4444",
       "label": {
         "en": "Security",
-        "zh-CN": "安全"
+        "zh-CN": "Security"
       }
     },
     {
@@ -159,7 +159,7 @@
       "color": "#06B6D4",
       "label": {
         "en": "Spatial Computing",
-        "zh-CN": "空间计算"
+        "zh-CN": "Spatial Computing"
       }
     },
     {
@@ -170,7 +170,7 @@
       "color": "#6366F1",
       "label": {
         "en": "Specialized",
-        "zh-CN": "专业领域"
+        "zh-CN": "Specialized"
       }
     },
     {
@@ -181,7 +181,7 @@
       "color": "#84CC16",
       "label": {
         "en": "Support",
-        "zh-CN": "客户支持"
+        "zh-CN": "Support"
       }
     },
     {
@@ -192,7 +192,7 @@
       "color": "#F59E0B",
       "label": {
         "en": "Testing",
-        "zh-CN": "测试与质量"
+        "zh-CN": "Testing"
       }
     }
   ]

@@ -47,7 +47,7 @@ export type McpConfigSource =
   | "codebuddy_project"
   | "dsh_profile";
 
-/** native（原生支持）/ plugin（由插件提供）/ none（不内置 MCP）。 */
+/** native (built-in support) / plugin (provided by a plugin) / none (no built-in MCP). */
 export type McpEngineSupport = "native" | "plugin" | "none";
 
 /** A file this page reads for the engine, whether or not it exists yet. */
@@ -97,22 +97,22 @@ export interface McpConfigEntry {
   readonlyReasonCode?: string | null;
   /** Content hash at read time; a mismatch on write means an external edit. */
   version: string;
-  /** 启动方式：随会话启动（默认）/ 首次调用时才启动（`--mcp-lazy` 代理）。
-   *  只存 thock 自己的设置，不写 CLI 配置。 */
+  /** Launch mode: with the session (default) / only on first call (`--mcp-lazy` proxy).
+   *  Stored only in thock's own settings, never written to the CLI config. */
   launchMode?: McpLaunchMode;
-  /** 不能按需启动的原因码（`mcp.launch.unsupported.<code>`）；null = 可选。 */
+  /** Reason code for why on-demand launch is unavailable (`mcp.launch.unsupported.<code>`); null = selectable. */
   launchModeUnsupported?: string | null;
-  /** 能否通过本应用编辑（update）。 */
+  /** Whether this app can edit it (update). */
   updatable?: boolean;
-  /** 能否通过本应用删除（delete）。 */
+  /** Whether this app can delete it (delete). */
   deletable?: boolean;
-  /** 不能编辑/删除的原因码（`mcp.crudReason.<code>`）。 */
+  /** Reason code for why it can't be edited/deleted (`mcp.crudReason.<code>`). */
   crudReasonCode?: string | null;
-  /** 这一条服务定义本身的版本；增删改用它比对，文件别处的改动不算冲突。 */
+  /** Version of this server definition itself; add/edit/delete compare against it, edits elsewhere in the file are not conflicts. */
   entryVersion?: string;
 }
 
-/** 编辑表单的输入：与后端 `McpServerInput` 同形（camelCase）。 */
+/** Edit form input: same shape as the backend `McpServerInput` (camelCase). */
 export interface McpServerKeyValue {
   key: string;
   value: string;
@@ -127,7 +127,7 @@ export interface McpServerInput {
   env: McpServerKeyValue[];
   url: string;
   headers: McpServerKeyValue[];
-  /** 仅 create 生效；update 忽略（启停走 setEnabled）。 */
+  /** Only honoured by create; update ignores it (enable/disable goes through setEnabled). */
   enabled: boolean;
 }
 
@@ -194,7 +194,7 @@ export type McpErrorCode =
   | "unsupported"
   | "internal";
 
-/** 「本应用检测」的连接结果：与 CLI 会话上报的运行时状态分开表达。 */
+/** Connection result of a "check run by this app": expressed separately from the runtime state reported by CLI sessions. */
 export type McpProbeStatus = "connected" | "needs_auth" | "failed" | "unsupported";
 
 /** What a probe would run (`mcp_probe_plan`), shown before probing a
@@ -216,19 +216,19 @@ export interface McpProbePlan {
 export interface McpProbeResult {
   status: McpProbeStatus;
   message: string | null;
-  /** 工具名（最多 40 个，详情列表用）。 */
+  /** Tool names (at most 40, for the detail list). */
   tools: string[];
-  /** `tools/list` 声明的工具总数：数量展示用它，不受列表截断影响。 */
+  /** Total tools declared by `tools/list`: counts use this, unaffected by list truncation. */
   toolCount: number;
   serverName: string | null;
   protocolVersion: string | null;
   elapsedMs: number;
 }
 
-/** 一次检测的展示状态：结果 + 采集时间 + 对应的配置版本。 */
+/** Display state of one check: result + capture time + the config version it belongs to. */
 export interface McpProbeState {
   result: McpProbeResult;
   checkedAt: number;
-  /** 配置内容的哈希；外部改了配置就把旧结果当过期丢掉。 */
+  /** Hash of the config contents; if the config is changed externally the old result is dropped as stale. */
   version: string;
 }

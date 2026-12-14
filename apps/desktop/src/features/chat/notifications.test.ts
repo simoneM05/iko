@@ -84,12 +84,12 @@ function resetStore() {
   h.store = {
     active: { engine: "codex", sessionId: "ses-1", workspacePath: "/workspace" },
     sessions: [
-      { engine: "codex", sessionId: "ses-1", workspacePath: "/workspace", title: "测试会话" },
+      { engine: "codex", sessionId: "ses-1", workspacePath: "/workspace", title: "Test session" },
     ],
     openTabs: [],
     bySession: {
       [KEY]: {
-        messages: [{ role: "assistant", text: "你好，任务已经完成！" }],
+        messages: [{ role: "assistant", text: "Hi, the task is done!" }],
       },
     },
     selectSession: vi.fn(async () => {}),
@@ -144,13 +144,13 @@ describe("notifications", () => {
     });
 
     it("falls back when stripping leaves nothing (code-block-only body)", () => {
-      const result = formatNotificationBody("```js\nconsole.log(1);\n```", 100, "默认正文");
-      expect(result).toBe("默认正文");
+      const result = formatNotificationBody("```js\nconsole.log(1);\n```", 100, "Default body");
+      expect(result).toBe("Default body");
     });
 
     it("keeps the cleaned body when it is non-empty", () => {
-      const result = formatNotificationBody("**完成**", 100, "默认正文");
-      expect(result).toBe("完成");
+      const result = formatNotificationBody("**Done**", 100, "Default body");
+      expect(result).toBe("Done");
     });
 
     it("never cuts an emoji in half at the length limit", () => {
@@ -342,7 +342,7 @@ describe("notifications", () => {
 
     it("uses the indexed title for an open tab", () => {
       h.store.openTabs = [{ engine: "codex", sessionId: "ses-1", workspacePath: "/workspace" }];
-      expect(getSessionDisplayTitle(KEY)).toBe("测试会话");
+      expect(getSessionDisplayTitle(KEY)).toBe("Test session");
     });
 
     it("titles a pending tab (no session id yet) as a new chat", () => {
@@ -352,24 +352,24 @@ describe("notifications", () => {
 
     it("prefers the custom title", () => {
       h.store.sessions = [
-        { engine: "codex", sessionId: "ses-1", workspacePath: "/workspace", title: "测试会话", customTitle: "我的会话" },
+        { engine: "codex", sessionId: "ses-1", workspacePath: "/workspace", title: "Test session", customTitle: "My session" },
       ];
-      expect(getSessionDisplayTitle(KEY)).toBe("我的会话");
+      expect(getSessionDisplayTitle(KEY)).toBe("My session");
     });
   });
 
   describe("notifyTurnComplete", () => {
     it("sends turn complete notification when onCompletion is true", async () => {
-      await notifyTurnComplete(KEY, "任务顺利完成！");
+      await notifyTurnComplete(KEY, "Task completed successfully!");
       const [notice] = postedNotices();
-      expect(notice.title).toContain("测试会话");
+      expect(notice.title).toContain("Test session");
     });
 
     it("suppresses notification when notifyOnCompletion is false", async () => {
       updateCachedNotificationPreferences({
         notifyOnCompletion: false,
       });
-      await notifyTurnComplete(KEY, "任务顺利完成！");
+      await notifyTurnComplete(KEY, "Task completed successfully!");
       expect(postedNotices()).toHaveLength(0);
     });
 
@@ -381,28 +381,28 @@ describe("notifications", () => {
 
     it("skips the completed notice when the pending card's own notice went out", async () => {
       // Same batch: the card's notice is still in flight when done settles.
-      const card = notifyPlanReview(KEY, "实施方案A");
-      const done = notifyTurnComplete(KEY, "计划如下", true);
+      const card = notifyPlanReview(KEY, "Plan A");
+      const done = notifyTurnComplete(KEY, "Here is the plan", true);
       await Promise.all([card, done]);
-      expect(postedNotices().map((n) => n.body)).toEqual(["实施方案A"]);
+      expect(postedNotices().map((n) => n.body)).toEqual(["Plan A"]);
     });
 
     it("still sends the completed notice when the card's notice was switched off", async () => {
       updateCachedNotificationPreferences({ notifyOnQuestion: false });
-      const card = notifyQuestion(KEY, "继续吗？");
-      const done = notifyTurnComplete(KEY, "做完了", true);
+      const card = notifyQuestion(KEY, "Continue?");
+      const done = notifyTurnComplete(KEY, "All done", true);
       await Promise.all([card, done]);
-      expect(postedNotices().map((n) => n.body)).toEqual(["做完了"]);
+      expect(postedNotices().map((n) => n.body)).toEqual(["All done"]);
     });
 
     it("a grant notice raised mid-turn does not silence the completed notice", async () => {
       // A denial does not stop the turn: the CLI works around it and keeps
       // going, often for minutes, so the caller passes awaitsUser = false.
       await notifyPermissionRequest(KEY, "/etc/hosts");
-      await notifyTurnComplete(KEY, "做完了", false);
+      await notifyTurnComplete(KEY, "All done", false);
       expect(postedNotices().map((n) => n.body)).toEqual([
         i18n.t("chat.notifyPermissionBody", { path: "/etc/hosts" }),
-        "做完了",
+        "All done",
       ]);
     });
 
@@ -410,16 +410,16 @@ describe("notifications", () => {
       // Claude reports stdio denials only on its result line, right before
       // done: two notices at once for the same moment would be noise.
       const grant = notifyPermissionRequest(KEY, "", "Bash");
-      const done = notifyTurnComplete(KEY, "做完了", true);
+      const done = notifyTurnComplete(KEY, "All done", true);
       await Promise.all([grant, done]);
       expect(postedNotices().map((n) => n.body)).toEqual(["Bash"]);
     });
 
     it("an earlier turn's card notice does not silence a later turn", async () => {
-      await notifyQuestion(KEY, "继续吗？");
-      await notifyTurnComplete(KEY, "第一轮", false);
-      await notifyTurnComplete(KEY, "第二轮", true);
-      expect(postedNotices().map((n) => n.body)).toEqual(["继续吗？", "第一轮", "第二轮"]);
+      await notifyQuestion(KEY, "Continue?");
+      await notifyTurnComplete(KEY, "First turn", false);
+      await notifyTurnComplete(KEY, "Second turn", true);
+      expect(postedNotices().map((n) => n.body)).toEqual(["Continue?", "First turn", "Second turn"]);
     });
 
     it("never rejects, even when composing the notice throws", async () => {
@@ -436,10 +436,10 @@ describe("notifications", () => {
 
   describe("notifyInterrupted", () => {
     it("sends interrupted notification when notifyOnInterrupted is true", async () => {
-      await notifyInterrupted(KEY, "连接意外中断");
+      await notifyInterrupted(KEY, "Connection dropped unexpectedly");
       const [notice] = postedNotices();
-      expect(notice.title).toContain("测试会话");
-      expect(notice.body).toContain("连接意外中断");
+      expect(notice.title).toContain("Test session");
+      expect(notice.body).toContain("Connection dropped unexpectedly");
     });
 
     it("suppresses notification when both notifyOnInterrupted and notifyOnError are false", async () => {
@@ -465,7 +465,7 @@ describe("notifications", () => {
     it("sends error notification when notifyOnError is true", async () => {
       await notifyTurnError(KEY, "Rate limit exceeded");
       const [notice] = postedNotices();
-      expect(notice.title).toContain("测试会话");
+      expect(notice.title).toContain("Test session");
       expect(notice.body).toContain("Rate limit exceeded");
     });
 
@@ -480,26 +480,26 @@ describe("notifications", () => {
 
   describe("notifyQuestion", () => {
     it("sends question notification when notifyOnQuestion is true", async () => {
-      await notifyQuestion(KEY, "是否确认删除该文件？");
+      await notifyQuestion(KEY, "Delete this file?");
       const [notice] = postedNotices();
-      expect(notice.title).toContain("测试会话");
-      expect(notice.body).toContain("是否确认删除该文件？");
+      expect(notice.title).toContain("Test session");
+      expect(notice.body).toContain("Delete this file?");
     });
 
     it("suppresses question notification when notifyOnQuestion is false", async () => {
       updateCachedNotificationPreferences({
         notifyOnQuestion: false,
       });
-      await notifyQuestion(KEY, "是否确认删除？");
+      await notifyQuestion(KEY, "Confirm delete?");
       expect(postedNotices()).toHaveLength(0);
     });
   });
 
   describe("notifyPlanReview", () => {
     it("sends plan review notification", async () => {
-      await notifyPlanReview(KEY, "实施计划方案A");
+      await notifyPlanReview(KEY, "Implementation plan A");
       const [notice] = postedNotices();
-      expect(notice.body).toContain("实施计划方案A");
+      expect(notice.body).toContain("Implementation plan A");
     });
   });
 

@@ -5,7 +5,7 @@ import {
   readCachedFontPreferences,
 } from "@thock/workbench/features/settings/font";
 
-/** 代码字体 fallback size; mirrors TYPOGRAPHY_DEFAULTS.codeFontSize. */
+/** Code font fallback size; mirrors TYPOGRAPHY_DEFAULTS.codeFontSize. */
 export const TERMINAL_DEFAULT_FONT_SIZE = 13;
 
 /**
@@ -24,7 +24,7 @@ export function computedMonoFontStack(): string {
 }
 
 /**
- * Terminal font family: mirrors 设置 → 通用 → 外观 → 代码字体.
+ * Terminal font family: mirrors Settings → General → Appearance → Code font.
  *
  * Prefers the computed `--font-mono` so the canvas always matches code blocks;
  * falls back to the localStorage mirror (the terminal has no settings prop
@@ -34,14 +34,14 @@ export function computedMonoFontStack(): string {
 export function terminalFontFamily(): string {
   return (
     computedMonoFontStack()
-    // An empty computed/mirror value means "系统默认"; the mirror returns null
+    // An empty computed/mirror value means "System default"; the mirror returns null
     // for it, so `||` (not `??`) also catches a bare empty string.
     || codeFontStack(readCachedFontPreferences().codeFontFamily)
     || DEFAULT_CODE_FONT_STACK
   );
 }
 
-/** Terminal font size, mirroring the 代码 font size preference (default 13). */
+/** Terminal font size, mirroring the code font size preference (default 13). */
 export function terminalFontSize(): number {
   return readCachedFontPreferences().codeFontSize ?? TERMINAL_DEFAULT_FONT_SIZE;
 }

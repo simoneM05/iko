@@ -1,17 +1,17 @@
 /**
- * 检测工作区里的 MCP 配置前先让用户确认（`McpConfigEntry.workspaceFile`）。
+ * Ask the user to confirm before checking MCP configs that live in the workspace (`McpConfigEntry.workspaceFile`).
  *
- * 这些配置文件放在工作区目录里（`.mcp.json`、`.codex/config.toml`、
- * `.omp/mcp.json` …），可以随仓库一起下载；检测会真的启动其中的命令或连接
- * 其中的地址。所以它们从不自动检测（probe-store 的 `autoProbeEligible`），
- * 手动检测时先用 `mcp_probe_plan` 拿到完整命令 / 地址给用户看，确认后才执行。
- * 确认绑定的是计划的指纹（`McpProbePlan.fingerprint`，完整目标的哈希）：
- * 每次检测前都重读计划，指纹没变就不再询问，变了（`git pull`、agent 改了
- * 文件，哪怕列表还没刷新）就重新询问；检测请求带上已确认的指纹，后端不一致
- * 时拒绝执行（`conflict`），调用方据此 `forgetProbeConfirm`。
+ * These config files sit in the workspace directory (`.mcp.json`, `.codex/config.toml`,
+ * `.omp/mcp.json` …) and can arrive with a cloned repo; a check really runs their commands or connects
+ * to their URLs. So they are never auto-checked (probe-store's `autoProbeEligible`);
+ * a manual check first fetches the full command / URL via `mcp_probe_plan` to show the user, and only runs after confirmation.
+ * The confirmation is bound to the plan's fingerprint (`McpProbePlan.fingerprint`, a hash of the full target):
+ * the plan is re-read before every check; an unchanged fingerprint is not asked again, a changed one (`git pull`, an agent edited
+ * the file, even if the list has not refreshed yet) asks again; the check request carries the confirmed fingerprint and the backend
+ * refuses to run on a mismatch (`conflict`), after which the caller calls `forgetProbeConfirm`.
  *
- * 形状同 lib/grant.ts：`McpProbeConfirmHost` 渲染这个请求，答复后 resolve；
- * 并发的请求串行排队，不会互相覆盖。
+ * Same shape as lib/grant.ts: `McpProbeConfirmHost` renders the request and resolves on answer;
+ * concurrent requests queue up serially and never overwrite each other.
  */
 import { mcpApi } from "./api";
 import type { McpConfigEntry, McpProbePlan } from "./types";

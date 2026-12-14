@@ -132,7 +132,6 @@ struct AnswerQuestionArgs {
 #[serde(rename_all = "camelCase")]
 struct EngineArgs {
     engine: String,
-    workspace: Option<String>,
     #[serde(default)]
     force: Option<bool>,
 }
@@ -170,40 +169,11 @@ struct LoadSessionImageArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LoadRemoteSessionPageArgs {
-    workspace_path: String,
-    engine: String,
-    session_id: String,
-    remote_path: String,
-    limit: Option<usize>,
-    before_seq: Option<i64>,
-    force_reload: Option<bool>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SessionFileArgs {
-    engine: String,
-    session_id: String,
-    workspace_path: Option<String>,
-    remote_path: Option<String>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct WriteSessionFileArgs {
     engine: String,
     session_id: String,
     content: String,
     expected_version: String,
-    workspace_path: Option<String>,
-    remote_path: Option<String>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct DeleteRemoteSessionArgs {
-    workspace_path: String,
-    engine: String,
-    session_id: String,
-    remote_path: String,
 }
 /// Session fork: omitting `at` forks at the tip (end of the last complete turn).
 #[derive(Deserialize)]
@@ -711,7 +681,7 @@ pub(crate) async fn dispatch(
         "list_engine_models" => {
             let a: EngineArgs = parse_args(&raw)?;
             ser(
-                crate::engine::models::list_engine_models(app.state(), a.engine, a.workspace, a.force)
+                crate::engine::models::list_engine_models(a.engine, a.force)
                     .await,
             )
         }
@@ -781,27 +751,13 @@ pub(crate) async fn dispatch(
             let a: LoadSessionImageArgs = parse_args(&raw)?;
             ser(crate::history::reader::load_session_image(a.reference, a.full).await)
         }
-        "load_remote_session_page" => {
-            let a: LoadRemoteSessionPageArgs = parse_args(&raw)?;
-            ser(crate::history::reader::load_remote_session_page(
-                app.state(),
-                a.workspace_path,
-                a.engine,
-                a.session_id,
-                a.remote_path,
-                a.limit,
-                a.before_seq,
-                a.force_reload,
-            )
-            .await)
-        }
         "read_session_file" => {
-            let a: SessionFileArgs = parse_args(&raw)?;
-            ser(crate::history::edit::read_session_file(app.state(), a.engine, a.session_id, a.workspace_path, a.remote_path).await)
+            let a: EngineSessionArgs = parse_args(&raw)?;
+            ser(crate::history::edit::read_session_file(app.state(), a.engine, a.session_id).await)
         }
         "write_session_file" => {
             let a: WriteSessionFileArgs = parse_args(&raw)?;
-            ser(crate::history::edit::write_session_file(app.state(), a.engine, a.session_id, a.content, a.expected_version, a.workspace_path, a.remote_path).await)
+            ser(crate::history::edit::write_session_file(app.state(), a.engine, a.session_id, a.content, a.expected_version).await)
         }
         "open_session_file_in_default_editor" => {
             let a: EngineSessionArgs = parse_args(&raw)?;
@@ -810,17 +766,6 @@ pub(crate) async fn dispatch(
         "delete_session" => {
             let a: EngineSessionArgs = parse_args(&raw)?;
             ser(crate::history::reader::delete_session(app.state(), a.engine, a.session_id).await)
-        }
-        "delete_remote_session" => {
-            let a: DeleteRemoteSessionArgs = parse_args(&raw)?;
-            ser(crate::history::reader::delete_remote_session(
-                app.state(),
-                a.workspace_path,
-                a.engine,
-                a.session_id,
-                a.remote_path,
-            )
-            .await)
         }
         "pin_session" => {
             let a: PinSessionArgs = parse_args(&raw)?;

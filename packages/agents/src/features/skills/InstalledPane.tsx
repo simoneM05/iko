@@ -1,14 +1,14 @@
 /**
- * 我的 Skills: the installed list, local import, engine sync from the row or
+ * My Skills: the installed list, local import, engine sync from the row or
  * the detail panel, updates and destructive confirmations.
  *
  * A row is a button that opens the detail panel; the engine icons next to it
  * are separate buttons, so opening the panel can never toggle a target by
- * accident and toggling one engine never opens the panel. 纳管 (adopt a local
+ * accident and toggling one engine never opens the panel. Adopting (taking over a local
  * skill) is deliberately not a row action: it lives in the detail panel and in
  * the target checkboxes, so the list keeps one action per row at most.
  *
- * 表现件在 `InstalledPane.parts.tsx`；本文件只保留状态、动作和组合。
+ * Presentation pieces live in `InstalledPane.parts.tsx`; this file keeps only state, actions and composition.
  */
 import { useMemo, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
@@ -190,8 +190,8 @@ function createInstalledPaneActions(deps: PaneActionDeps) {
         return;
       }
       const vars = { name: skill.name, engine: targetLabel(targetId) };
-      // 用户自己的来源副本不会被删除：后端保留它并标 kept，UI 就不能说成
-      // “已移除”，否则刷新后图标还在，自相矛盾。
+      // The user's own source copy is never deleted: the backend keeps it and marks it kept, so the UI must not say
+      // "removed", or the icon would still be there after a refresh, contradicting itself.
       if (!enabled && entry?.kept) {
         flash({ tone: "success", text: t("skills.feedback.keptLocal", vars) });
         return;
@@ -205,7 +205,7 @@ function createInstalledPaneActions(deps: PaneActionDeps) {
     } catch (error) {
       flash({ tone: "error", text: error instanceof Error ? error.message : String(error) }, 0);
     } finally {
-      // 只清自己这一次的繁忙态：另一个引擎的切换可能同时在飞。
+      // Only clear this call's own busy state: a toggle for another engine may be in flight at the same time.
       setBusyTarget((current) =>
         current && current.skillId === skill.id && current.targetId === targetId
           ? null

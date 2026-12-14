@@ -7,9 +7,9 @@ import type { ProcessItem } from "@/features/chat/components/timeline-rows";
 
 const tools: ProcessItem[] = Array.from({ length: 540 }, (_, index) => ({
   type: "tool",
-  text: `工具 ${index} 中文 👨‍👩‍👧‍👦`,
-  args: { command: `读取 ${index} 🙂` },
-  result: `结果 ${index} ✅`,
+  text: `Tool ${index} 中文 👨‍👩‍👧‍👦`,
+  args: { command: `Read ${index} 🙂` },
+  result: `Result ${index} ✅`,
 }));
 
 function Harness() {
@@ -26,7 +26,7 @@ function Harness() {
   const find = (itemIndex: number) => setSearchTarget((previous) => ({ itemIndex, requestKey: String(Number(previous?.requestKey ?? 0) + 1) }));
   return (
     <main className="mx-auto max-w-3xl p-6">
-      <h1>有界过程历史验证</h1>
+      <h1>Bounded process history check</h1>
       <div className="my-4 flex gap-4">
         <button onClick={() => reset(120)}>120 tools</button>
         <button onClick={() => reset(500)}>500 tools</button>
@@ -41,6 +41,6 @@ function Harness() {
   );
 }
 
-void i18n.changeLanguage("zh").then(() => {
+void i18n.changeLanguage("en").then(() => {
   createRoot(document.getElementById("fixture")!).render(<Harness />);
 });

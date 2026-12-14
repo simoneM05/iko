@@ -33,7 +33,7 @@ afterEach(async () => {
 
 describe("ErrorBanner", () => {
   it("keeps the full upstream status and JSON available for copying", async () => {
-    const raw = '400: {"error":{"message":"请求失败","code":"bad_input"},"id":"example"}';
+    const raw = '400: {"error":{"message":"Request failed","code":"bad_input"},"id":"example"}';
     await render(raw);
     expect(container.querySelector('[role="alert"] span')?.textContent).toBe(raw);
   });

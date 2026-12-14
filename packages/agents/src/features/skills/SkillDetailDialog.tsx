@@ -1,5 +1,5 @@
 /**
- * Skill detail: metadata, per-engine sync ("同步到") and the destructive
+ * Skill detail: metadata, per-engine sync ("Sync to") and the destructive
  * actions. SKILL.md is fetched on open (never with the list), so browsing
  * hundreds of skills stays cheap.
  *

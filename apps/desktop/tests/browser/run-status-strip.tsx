@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import i18n from "../../src/lib/i18n";
 import { useChatStore } from "../../src/features/chat/store";
 import { useGitStore } from "../../src/features/git/store";
 import { RunStatusStrip } from "../../src/features/chat/components/RunStatusStrip";
@@ -23,15 +23,15 @@ function todoMsg(seq: number, todos: TodosPayload): Message {
 /** One settled spawn (a later assistant row exists), one still running, two
  * edited files — the mid-turn shape. */
 const TURN: Message[] = [
-  msg(1, "user", "帮我修复这些 failing tests"),
+  msg(1, "user", "Help me fix these failing tests"),
   todoMsg(7, {
     replace: true,
     items: [
-      { content: "复现失败用例", status: "complete" },
-      { content: "定位根因", status: "complete" },
-      { content: "派发并行修复", status: "active" },
-      { content: "回归验证", status: "pending" },
-      { content: "更新快照", status: "blocked" },
+      { content: "Reproduce the failing cases", status: "complete" },
+      { content: "Find the root cause", status: "complete" },
+      { content: "Dispatch parallel fixes", status: "active" },
+      { content: "Regression check", status: "pending" },
+      { content: "Update snapshots", status: "blocked" },
     ],
   }),
   {
@@ -41,7 +41,7 @@ const TURN: Message[] = [
     },
   },
   msg(3, "tool", "edit_file", "/ws/src/features/auth/auth.ts"),
-  msg(4, "assistant", "第一个子代理已回传，继续等待其余结果。"),
+  msg(4, "assistant", "The first subagent has reported back; waiting for the rest."),
   {
     ...msg(5, "tool", "task · Dispatching 10 parallel fix agents"),
     args: {
@@ -102,20 +102,20 @@ function Fixture() {
   return (
     <div style={{ maxWidth: 768, margin: "40px auto", padding: "0 16px", fontFamily: "sans-serif" }}>
       <div style={{ marginBottom: 16, display: "flex", gap: 8 }}>
-        <button data-fixture="turn" onClick={() => { seed(true); setStreaming(true); }}>▶ 进行中</button>
-        <button data-fixture="done" onClick={() => { seed(false); setStreaming(false); }}>✓ 回合结束</button>
-        <button data-fixture="complete" onClick={() => { seed(true, true); setStreaming(true); }}>✓ 后台任务完成</button>
+        <button data-fixture="turn" onClick={() => { seed(true); setStreaming(true); }}>▶ In progress</button>
+        <button data-fixture="done" onClick={() => { seed(false); setStreaming(false); }}>✓ Turn ended</button>
+        <button data-fixture="complete" onClick={() => { seed(true, true); setStreaming(true); }}>✓ Background task done</button>
         <span style={{ color: "#a1a1aa", fontSize: 12, alignSelf: "center" }}>
-          点击 pill 展开面板；Esc 收起；右侧方块收起整条（localStorage 持久化）
+          Click a pill to open its panel; Esc closes it; the square on the right collapses the whole strip (persisted in localStorage)
         </span>
       </div>
       <div style={{ background: "#fff", border: "1px solid #e4e4e7", borderRadius: 12, padding: 16 }}>
         <div style={{ height: 240, color: "#a1a1aa", fontSize: 13 }}>
-          消息区（面板浮在其上方，不会把它顶下去）…
+          Message area (the panel floats above it instead of pushing it down)…
         </div>
         <RunStatusStrip sessionKey={KEY} engine="pi" workspacePath={WS} />
         <div style={{ border: "1px solid #d4d4d8", borderRadius: 12, padding: "10px 12px", color: "#a1a1aa", fontSize: 13 }}>
-          发消息给 Agent…
+          Message the agent…
         </div>
       </div>
       <pre id="result" style={{ marginTop: 16, fontSize: 12 }} />
@@ -136,7 +136,7 @@ function check(ok: boolean, description: string) {
   checks.push(description);
 }
 const subagentPill = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-  .find((element) => element.textContent?.includes("子代理"));
+  .find((element) => element.textContent?.includes(i18n.t("chat.subagentPill")));
 async function run() {
   await sleep(50);
   check(subagentPill()?.textContent?.includes("1/2") ?? false,
@@ -148,7 +148,7 @@ async function run() {
   subagentPill()!.click();
   await sleep(50);
   const panel = document.querySelector('[data-testid="run-status-subagents"]')?.textContent ?? "";
-  check(panel.includes("已完成") && !panel.includes("运行中"),
+  check(panel.includes(i18n.t("chat.agentStatusDone")) && !panel.includes(i18n.t("chat.agentStatusRunning")),
     "the detail panel reports both subagents as completed");
   document.getElementById("result")!.textContent =
     JSON.stringify({ status: "PASS", checks }, null, 2);

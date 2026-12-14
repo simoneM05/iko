@@ -15,7 +15,7 @@ const models = [
 const claudeModels = [{ id: "sonnet", label: "sonnet" }, { id: "opus", label: "opus" }];
 const channels = [
   { id: "short", label: "short-relay" },
-  { id: "long", label: "超长渠道-" + "very-long-channel-name-".repeat(6) },
+  { id: "long", label: "overlong-channel-" + "very-long-channel-name-".repeat(6) },
 ];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -74,11 +74,11 @@ async function checkChannels() {
   const openedDelta = Math.abs(flyoutWidth() - collapsed);
   const openedCut = cutNames();
   [...flyoutEl().querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-    .find((row) => row.textContent?.includes("超长渠道"))!
+    .find((row) => row.textContent?.includes("overlong-channel"))!
     .click();
   await frames();
   const pickedDelta = Math.abs(flyoutWidth() - collapsed);
-  const pickedTitle = trigger().querySelector<HTMLElement>("[title]")?.title.includes("超长渠道") ?? false;
+  const pickedTitle = trigger().querySelector<HTMLElement>("[title]")?.title.includes("overlong-channel") ?? false;
   return {
     pass: collapsed <= 321 && openedDelta <= 1 && pickedDelta <= 1 && openedCut.length === 0 && pickedTitle,
     collapsed, openedDelta, pickedDelta, openedCut, pickedTitle,
@@ -121,8 +121,8 @@ function Fixture() {
   }, []);
   return (
     <main className="p-4">
-      <button onClick={() => setRight(!right)}>切换入口位置</button>
-      <p>合成模型数据；点击入口检查完整名称、换行、选择及窗口边界。</p>
+      <button onClick={() => setRight(!right)}>Toggle trigger side</button>
+      <p>Synthetic model data; click the trigger to check full names, wrapping, selection and window edges.</p>
       <output>{model}</output>
       <pre id="result" className="whitespace-pre-wrap [overflow-wrap:anywhere]">Running…</pre>
       <div data-trigger className={`fixed bottom-8 flex max-w-[calc(100vw-32px)] items-center gap-2 ${right ? "right-4" : "left-4"}`}>
@@ -142,7 +142,7 @@ function Fixture() {
           ompServiceTier={null} onOmpServiceTierChange={async () => {}}
           codexServiceTier={null} onCodexServiceTierChange={async () => {}}
         />
-        <button className="shrink-0">发送</button>
+        <button className="shrink-0">Send</button>
       </div>
     </main>
   );

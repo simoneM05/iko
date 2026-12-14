@@ -17,8 +17,8 @@ export interface SettingsSectionDef {
   /** Resolved at render time so language flips re-label the rail. */
   label: () => string;
   icon?: ComponentType<{ className?: string }>;
-  /** Nav group id: 系统 system / CLI 管理 cli / 工作区与数据 workspace /
-   *  其他 misc. Unknown groups are appended after the known ones. */
+  /** Nav group id: System system / CLI Management cli / Workspaces & data
+   *  workspace / Other misc. Unknown groups are appended after the known ones. */
   group: string;
   /** Rail order within the group. */
   order: number;

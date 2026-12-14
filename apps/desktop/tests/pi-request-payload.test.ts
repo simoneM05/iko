@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 
 // Execute the extension shipped by the Rust adapter, not a second implementation.
-const adapter = readFileSync(new URL("../src-tauri/src/engine/pi_family.rs", import.meta.url), "utf8");
+const adapter = readFileSync(new URL("../../../crates/thock-engine-pi/src/pi_family.rs", import.meta.url), "utf8");
 const source = adapter.match(/const PI_ASK_BRIDGE: &str = r#"([\s\S]*?)"#;/)?.[1];
 if (!source) throw new Error("Pi bridge extension not found");
 const javascript = stripTypeScriptTypes(source);

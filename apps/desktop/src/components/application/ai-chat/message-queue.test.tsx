@@ -10,8 +10,8 @@ const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 
 const QUEUE = [
-  { id: "q-1", text: "第一条", images: [], queuedAt: 0 },
-  { id: "q-2", text: "第二条", images: [], queuedAt: 1 },
+  { id: "q-1", text: "first", images: [], queuedAt: 0 },
+  { id: "q-2", text: "second", images: [], queuedAt: 1 },
 ];
 
 let container: HTMLDivElement;

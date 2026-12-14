@@ -1,5 +1,5 @@
 // Open /tests/browser/retry-progress.html with the Vite dev server running.
-// Visual fixture for the tail indicator's provider-retry chip ("重试中 x/y"):
+// Visual fixture for the tail indicator's provider-retry chip ("Retrying x/y"):
 // local state only — no IPC, no model, no saved conversation. The chip must
 // read as progress (warning tone, at the end of the meta row) and must go
 // away on the "content resumed" button, never as an error banner.
@@ -12,15 +12,15 @@ import { AgentThinking } from "../../src/components/application/agent-thinking/a
 type Retry = { attempt: number; max: number; message: string } | null;
 
 const CASES: Array<[string, Retry]> = [
-  ["正常响应（无重试）", null],
+  ["Normal response (no retry)", null],
   ["claude api_retry 3/10", { attempt: 3, max: 10, message: "API error (HTTP 529); retrying (3/10) in 9.6s" }],
   ["codex Reconnecting 1/5", { attempt: 1, max: 5, message: "stream disconnected before completion" }],
-  ["omp auto_retry（无上限）", { attempt: 2, max: 0, message: "HTTP 502" }],
+  ["omp auto_retry (no limit)", { attempt: 2, max: 0, message: "HTTP 502" }],
 ];
 
 function label(retry: Retry) {
   if (!retry) return null;
-  return retry.max > 0 ? `重试中 ${retry.attempt}/${retry.max}` : `重试中 ${retry.attempt}`;
+  return retry.max > 0 ? `Retrying ${retry.attempt}/${retry.max}` : `Retrying ${retry.attempt}`;
 }
 
 function Fixture() {
@@ -38,17 +38,17 @@ function Fixture() {
       </div>
       <div style={{ background: "#fff", border: "1px solid #e4e4e7", borderRadius: 12, padding: 16 }}>
         <div style={{ color: "#71717a", fontSize: 13, marginBottom: 8 }}>
-          …流式正文停在这里，下面是回合尾部的运行指示器：
+          …the streamed body stops here; below is the run indicator at the end of the turn:
         </div>
         <div data-testid="tail">
           <AgentThinking
             variant="wave"
-            label="响应中"
+            label="Responding"
             className="py-2"
             startedAt={startedAt}
-            durationFormatter={(d) => `已用 ${d}`}
+            durationFormatter={(d) => `Elapsed ${d}`}
             model="claude-opus-5"
-            effort="推理档位 high"
+            effort="Effort high"
             usage="↑12.3k ↓412"
             retry={label(retry)}
             retryDetail={retry?.message ?? null}

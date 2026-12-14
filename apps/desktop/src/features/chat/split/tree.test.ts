@@ -24,7 +24,7 @@ function session(id: string): ActiveSession {
   return { engine: "claude", sessionId: id, workspacePath: "/repo" };
 }
 
-/** 两个格子的树：A | B（左右切分）。 */
+/** A two-cell tree: A | B (left/right split). */
 function twoPanes(): { root: LayoutNode; a: string; b: string } {
   const a = makePane(session("a"));
   const b = makePane(session("b"));
@@ -47,7 +47,7 @@ describe("splitPaneWith", () => {
     const right = makePane(session("d"));
     const after = splitPaneWith(root, b, "after", "col", right) as LayoutNode;
     expect(sessionsOf(after)).toEqual(["a", "b", "d"]);
-    // 切分方向落在新分支上：向下切分是 col。
+    // The split direction lands on the new branch: splitting down is col.
     const branch = (after as { second: { direction: string } }).second;
     expect(branch.direction).toBe("col");
   });
@@ -56,7 +56,7 @@ describe("splitPaneWith", () => {
     const { root, a } = twoPanes();
     const next = splitPaneWith(root, a, "after", "row", makePane(session("c")));
     expect(listPanes(next)[2].session?.sessionId).toBe("b");
-    // b 的节点对象保持同一引用。
+    // b's node object keeps the same reference.
     expect(findPane(next, listPanes(root)[1].id)).toBe(listPanes(root)[1]);
   });
 });
@@ -177,7 +177,7 @@ describe("parsePersistedLayout", () => {
   it("falls back to the first pane when the focused id is unknown", () => {
     const { root } = twoPanes();
     const parsed = parsePersistedLayout({ root, focusedPaneId: "gone" });
-    // 解析会重新生成格子 id，所以基准取自解析后的树。
+    // Parsing regenerates cell ids, so the baseline comes from the parsed tree.
     expect(parsed!.focusedPaneId).toBe(listPanes(parsed!.root)[0].id);
   });
 });

@@ -1067,7 +1067,7 @@ mod tests {
         SendRequest {
             session_id: None,
             workspace: PathBuf::from("/tmp/thock-omp-acp-test"),
-            prompt: "规划一下".to_string(),
+            prompt: "Make a plan".to_string(),
             prompt_contributions: Vec::new(),
             native_compact: false,
             images: Vec::new(),
@@ -1179,12 +1179,12 @@ mod tests {
     #[test]
     fn parses_the_approval_message_and_binds_the_preview() {
         let (title, preview) =
-            parse_approval_message("Approve plan \"auth-refactor\" and start implementation?\n\n# 认证重构\n步骤一\n")
+            parse_approval_message("Approve plan \"auth-refactor\" and start implementation?\n\n# Auth refactor\nStep one\n")
                 .expect("approval message");
         assert_eq!(title, "auth-refactor");
-        assert_eq!(preview, "# 认证重构\n步骤一\n");
+        assert_eq!(preview, "# Auth refactor\nStep one\n");
         // Non-approval formats are always None (ask messages, truncated messages).
-        assert!(parse_approval_message("选哪种？").is_none());
+        assert!(parse_approval_message("Which one?").is_none());
         assert!(parse_approval_message("Approve plan \"\" and start implementation?").is_none());
         assert!(parse_approval_message("Approve plan \"x\" and run?").is_none());
 
@@ -1211,10 +1211,10 @@ mod tests {
         assert_eq!(slug_from_title("My feature plan.md"), Some("My-feature".into()));
         assert_eq!(slug_from_title("!!!"), None);
         // First level-one heading; ## and # without a space do not count.
-        assert_eq!(first_heading("# 认证重构\n正文"), Some("认证重构".into()));
-        assert_eq!(first_heading("## 二级\n# 一级"), Some("一级".into()));
-        assert_eq!(first_heading("#noSpace\n正文"), None);
-        assert_eq!(first_heading("没有标题"), None);
+        assert_eq!(first_heading("# Auth refactor\nBody"), Some("Auth refactor".into()));
+        assert_eq!(first_heading("## Level two\n# Level one"), Some("Level one".into()));
+        assert_eq!(first_heading("#noSpace\nBody"), None);
+        assert_eq!(first_heading("No heading"), None);
     }
 
     #[test]
@@ -1281,20 +1281,20 @@ mod tests {
         let root = temp_dir("verified");
         let local = root.join("local");
         std::fs::create_dir_all(&local).unwrap();
-        let content = "# Auth 计划\n第一步\n第二步\n";
+        let content = "# Auth plan\nFirst step\nSecond step\n";
         std::fs::write(local.join("auth-plan.md"), content).unwrap();
         let params = elicitation_params(
-            "Approve plan \"auth\" and start implementation?\n\n# Auth 计划\n第一步\n第二步\n",
+            "Approve plan \"auth\" and start implementation?\n\n# Auth plan\nFirst step\nSecond step\n",
         );
         let (loaded, title) = load_verified_plan(&[local.clone()], &params).unwrap();
         assert_eq!(loaded, content);
         assert_eq!(title, "auth");
         // The elicitation is only a preview: what is read must be the full text, not the 12-line summary.
-        assert!(loaded.contains("第一步"));
+        assert!(loaded.contains("First step"));
 
         // Preview mismatch -> rejected (changed after the proposal).
         let stale = elicitation_params(
-            "Approve plan \"auth\" and start implementation?\n\n# 别的计划\n",
+            "Approve plan \"auth\" and start implementation?\n\n# Another plan\n",
         );
         let error = load_verified_plan(&[local.clone()], &stale).unwrap_err();
         assert!(error.contains("does not match"), "{error}");

@@ -1,8 +1,8 @@
 /**
- * 连接检测的展示件：状态徽标、检测按钮与详情区。
+ * Connection check display pieces: status badge, check button and detail section.
  *
- * 状态分两处表达：徽标在条目行（一眼看全），详情区给出错误原因、服务自报
- * 名称、工具清单与耗时。设置页与 `/mcp` 面板共用同一份结果（`useMcpProbeStore`）。
+ * State shows in two places: the badge on the entry row (overview at a glance), and the detail section with the error reason, the server's
+ * self-reported name, the tool list and timing. The settings page and the `/mcp` panel share the same results (`useMcpProbeStore`).
  */
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,11 +28,11 @@ const TONE = {
     "bg-background-tertiary-default text-text-tertiary ring-separator-border",
 };
 
-/** 行内纯图标按钮（检测 / 启用 / 启动方式）共用的尺寸与交互态。 */
+/** Shared size and interaction states for inline icon-only buttons (check / enable / launch mode). */
 export const ROW_ICON_BUTTON =
   "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-background-tertiary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed disabled:hover:bg-transparent";
 
-/** 一行里的连接状态；没有结果时不占位。 */
+/** Connection status in a row; takes no space without a result. */
 export function ProbeStatusChip({ entry }: { entry: McpConfigEntry }) {
   const { t } = useTranslation();
   const results = useMcpProbeStore((state) => state.results);
@@ -74,7 +74,7 @@ export function ProbeStatusChip({ entry }: { entry: McpConfigEntry }) {
   );
 }
 
-/** 单条检测按钮（行内右侧）。 */
+/** Per-entry check button (right side of the row). */
 export function ProbeActionButton({
   entry,
   workspacePath,
@@ -103,7 +103,7 @@ export function ProbeActionButton({
   );
 }
 
-/** 详情弹窗里的检测区：按钮 + 最近一次结果。 */
+/** Check section in the detail dialog: button + latest result. */
 export function ProbeDetail({
   entry,
   workspacePath,
@@ -165,8 +165,8 @@ export function ProbeDetail({
             </p>
           ) : null}
           {state.result.tools.length > 0 ? (
-            // 工具名可能上百个：清单自己限高滚动，不把弹窗撑出视口；按逗号后的
-            // 空格换行，不在工具名中间断开。
+            // There can be hundreds of tool names: the list caps its own height and scrolls instead of pushing the dialog past the viewport;
+            // it wraps at the space after commas, never in the middle of a tool name.
             <p className="max-h-40 overflow-y-auto break-words pr-1 font-mono text-caption-1-regular text-text-tertiary">
               {state.result.toolCount > state.result.tools.length
                 ? t("mcp.probe.toolListTruncated", {

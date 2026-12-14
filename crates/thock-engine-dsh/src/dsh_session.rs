@@ -404,7 +404,7 @@ async fn turn_inner(
     // subscription: the follow snapshot proves the follow subscription landed,
     // and the $events ready frame carries the clientId every question answer
     // needs. Waiting for both kills the race where a waterfall frame arrived
-    // before the ready frame and the question was skipped as "未就绪".
+    // before the ready frame and the question was skipped as "not ready".
     let opened = ws_open_and_wait(&mut ws, &session_id).await;
     view.events_client_id = opened.events_client_id;
     view.turn_started = !opened.follow_ready;
@@ -1613,8 +1613,8 @@ mod tests {
 
         let stale_end = json!({ "turn": 3, "reason": { "kind": "cancelled" } });
         let stale = [
-            text_delta("旧一轮的流式片段"),
-            follow_event("assistant/message", text_message("旧一轮的回复")),
+            text_delta("old turn streaming fragment"),
+            follow_event("assistant/message", text_message("old turn reply")),
             follow_event("turn/end", stale_end),
         ];
         feed(&core, &mut state, &mut view, &stale);
@@ -1627,7 +1627,7 @@ mod tests {
         let own_end = json!({ "turn": 4, "reason": { "kind": "completed" } });
         let own = [
             follow_event("turn/start", json!({ "turn": 4 })),
-            text_delta("本轮回复"),
+            text_delta("current turn reply"),
             follow_event("turn/end", own_end),
         ];
         feed(&core, &mut state, &mut view, &own);
@@ -1635,8 +1635,8 @@ mod tests {
 
         core.sink.flush();
         let events = emitter.0.lock().unwrap().join("\n");
-        assert!(events.contains("本轮回复"), "{events}");
-        assert!(!events.contains("旧一轮"), "{events}");
+        assert!(events.contains("current turn reply"), "{events}");
+        assert!(!events.contains("old turn"), "{events}");
         assert!(!events.contains("cancelled"), "{events}");
     }
 
@@ -1738,7 +1738,7 @@ mod tests {
         let req = SendRequest {
             session_id: None,
             workspace: std::env::temp_dir(),
-            prompt: "用一句话回答：1+1等于几？".to_string(),
+            prompt: "Answer in one sentence: what is 1+1?".to_string(),
             prompt_contributions: Vec::new(),
             native_compact: false,
             images: Vec::new(),
@@ -1856,7 +1856,7 @@ mod tests {
             }
         };
 
-        let (kinds1, session_id) = run(None, "用一句话回答：天空为什么是蓝色的？").await;
+        let (kinds1, session_id) = run(None, "Answer in one sentence: why is the sky blue?").await;
         assert!(
             !session_id.is_empty(),
             "turn 1 announced no session: {kinds1:?}"
@@ -1870,7 +1870,7 @@ mod tests {
         // event on (TurnState preseeded), and the tool row must stream.
         let (kinds2, session_id2) = run(
             Some(session_id.clone()),
-            "请用 bash 工具执行命令 echo thock-stream-check，然后告诉我输出内容。",
+            "Use the bash tool to run the command echo thock-stream-check, then tell me the output.",
         )
         .await;
         assert_eq!(
@@ -1930,30 +1930,30 @@ mod tests {
             "questions": [
                 {
                     "id": "q1",
-                    "question": "选哪个？",
-                    "header": "方案",
+                    "question": "Which one?",
+                    "header": "Option",
                     "multiSelect": true,
                     "options": [{ "label": "A", "description": "a" }, { "label": "B" }],
                 },
                 {
                     "id": "q2",
-                    "question": "为什么选这个方案？",
-                    "detail": "背景：上一轮评审要求收紧范围",
+                    "question": "Why this option?",
+                    "detail": "Background: the last review asked to narrow the scope",
                     // no header / options: defaults kick in
                 },
             ]
         });
         let rendered = render_questions(&request);
         assert_eq!(rendered.len(), 2);
-        assert_eq!(rendered[0]["question"], "选哪个？");
-        assert_eq!(rendered[0]["header"], "方案");
+        assert_eq!(rendered[0]["question"], "Which one?");
+        assert_eq!(rendered[0]["header"], "Option");
         assert_eq!(rendered[0]["multiSelect"], true);
         assert_eq!(rendered[0]["options"][0]["label"], "A");
         // A normal question's detail is still folded into the question text; plan-review intent requests do not
         // go through this mapping (intercepted at the park_question entry, see the approval core tests).
         assert_eq!(
             rendered[1]["question"],
-            "为什么选这个方案？\n\n背景：上一轮评审要求收紧范围"
+            "Why this option?\n\nBackground: the last review asked to narrow the scope"
         );
         assert_eq!(rendered[1]["header"], "Question");
         assert_eq!(rendered[1]["multiSelect"], false);
@@ -1966,7 +1966,7 @@ mod tests {
             "questions": [{
                 "id": "plan-review",
                 "question": "Approve this plan and leave plan mode?",
-                "detail": "# 计划\nstep 1",
+                "detail": "# Plan\nstep 1",
                 "intent": { "kind": "plan-review", "approve": "Approve" },
             }]
         });
@@ -1981,13 +1981,13 @@ mod tests {
     fn question_outcome_maps_labels_custom_and_dismiss() {
         let request = json!({
             "questions": [
-                { "id": "q1", "question": "单选", "options": [{ "label": "A" }, { "label": "B" }] },
-                { "id": "q2", "question": "多选", "multiSelect": true,
+                { "id": "q1", "question": "Single", "options": [{ "label": "A" }, { "label": "B" }] },
+                { "id": "q2", "question": "Multi", "multiSelect": true,
                   "options": [{ "label": "x" }, { "label": "y" }] },
-                { "id": "q3", "question": "自由", "options": [{ "label": "A" }] },
+                { "id": "q3", "question": "Free", "options": [{ "label": "A" }] },
             ]
         });
-        let answers = json!({ "单选": "A", "多选": ["x", "y"], "自由": "随便写写" });
+        let answers = json!({ "Single": "A", "Multi": ["x", "y"], "Free": "anything goes" });
         let outcome = question_outcome(&request, Some(&answers));
         assert_eq!(outcome["kind"], "result");
         assert_eq!(
@@ -2001,7 +2001,7 @@ mod tests {
         // Free-form text matching no option label travels as custom.
         assert_eq!(
             outcome["value"]["answers"][2],
-            json!({ "id": "q3", "selected": [], "custom": "随便写写" })
+            json!({ "id": "q3", "selected": [], "custom": "anything goes" })
         );
         // Dismissed card → cancelled rejection.
         let dismissed = question_outcome(&request, None);
@@ -2030,7 +2030,7 @@ mod tests {
             "agentId": "agent-1",
             "request": {
                 "questions": [
-                    { "id": "q1", "question": "选哪个？", "options": [{ "label": "A" }, { "label": "B" }] }
+                    { "id": "q1", "question": "Which one?", "options": [{ "label": "A" }, { "label": "B" }] }
                 ]
             },
         });
@@ -2052,7 +2052,7 @@ mod tests {
             .map(|(_, data)| data.clone())
             .expect("no question event pushed");
         assert_eq!(question["requestId"], "evt-1");
-        assert_eq!(question["input"]["questions"][0]["question"], "选哪个？");
+        assert_eq!(question["input"]["questions"][0]["question"], "Which one?");
         // …and the answer context parked under the same request id.
         let parked = registry
             .get("test-run")
@@ -2154,7 +2154,7 @@ mod tests {
             workspace: "/tmp/ws".to_string(),
             ..TurnView::default()
         };
-        let content = "# 上线计划\n\n1. 迁移数据库\n2. 灰度发布";
+        let content = "# Rollout plan\n\n1. Migrate the database\n2. Canary release";
         let frame = json!({
             "type": "waterfall",
             "event": "user-questions/request",
@@ -2167,10 +2167,10 @@ mod tests {
                     "question": "Approve this plan and leave plan mode?",
                     "detail": content,
                     "options": [
-                        { "label": "批准执行", "description": "Leave plan mode" },
-                        { "label": "继续规划", "description": "Stay in plan mode" },
+                        { "label": "Approve and run", "description": "Leave plan mode" },
+                        { "label": "Keep planning", "description": "Stay in plan mode" },
                     ],
-                    "intent": { "kind": "plan-review", "approve": "批准执行" },
+                    "intent": { "kind": "plan-review", "approve": "Approve and run" },
                 }]
             },
         });
@@ -2199,7 +2199,7 @@ mod tests {
         assert_eq!(record["engine"], "dsh");
         assert_eq!(record["sessionId"], "session-1");
         assert_eq!(record["workspacePath"], "/tmp/ws");
-        assert_eq!(record["title"], "上线计划");
+        assert_eq!(record["title"], "Rollout plan");
         assert_eq!(record["content"], content);
         assert_eq!(
             record["contentHash"],
@@ -2242,7 +2242,7 @@ mod tests {
             approve["outcome"],
             json!({
                 "kind": "result",
-                "value": { "answers": [{ "id": "plan-review", "selected": ["批准执行"] }] },
+                "value": { "answers": [{ "id": "plan-review", "selected": ["Approve and run"] }] },
             })
         );
         assert!(
@@ -2282,7 +2282,7 @@ mod tests {
                 "questions": [{
                     "id": "plan-review",
                     "question": "Approve?",
-                    "detail": "# 计划\nstep 1",
+                    "detail": "# Plan\nstep 1",
                     "intent": { "kind": "plan-review" },
                 }]
             },
@@ -2341,10 +2341,10 @@ mod tests {
     /// without a heading the record title falls back to the default plan-review title.
     #[test]
     fn first_heading_matches_the_native_rule() {
-        assert_eq!(first_heading("# 标题\nbody"), Some("标题".to_string()));
-        assert_eq!(first_heading("前言\n## 二节"), Some("二节".to_string()));
-        assert_eq!(first_heading("###### 六级"), Some("六级".to_string()));
-        assert_eq!(first_heading("####### 七级"), None);
+        assert_eq!(first_heading("# Title\nbody"), Some("Title".to_string()));
+        assert_eq!(first_heading("Preface\n## Section two"), Some("Section two".to_string()));
+        assert_eq!(first_heading("###### Level six"), Some("Level six".to_string()));
+        assert_eq!(first_heading("####### Level seven"), None);
         assert_eq!(first_heading("#no-space"), None);
         assert_eq!(first_heading("# "), None);
         assert_eq!(first_heading("no heading at all"), None);

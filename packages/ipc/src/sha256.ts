@@ -1,14 +1,17 @@
 /**
- * 文本的 SHA-256 十六进制摘要。
+ * Hex SHA-256 digest of a text.
  *
- * 为什么不用 `crypto.subtle.digest`：局域网 HTTP（非安全上下文）拿不到
- * `crypto.subtle`，而应用明确支持这种访问方式（见 `src/lib/clipboard.ts`
- * 记录的同类降级）。会话分叉用这个摘要作为「那一轮用户消息」的定位键，
- * 后端拿同一串十六进制去比对转录本里的用户文本——纯 JS 实现避免分叉在
- * web 端静默失效。
+ * Why not `crypto.subtle.digest`: over LAN HTTP (not a secure context)
+ * `crypto.subtle` is unavailable, and the app explicitly supports that kind of
+ * access (see the similar fallback documented in `src/lib/clipboard.ts`).
+ * Session forking uses this digest as the locator key for "that turn's user
+ * message", and the backend compares the same hex string against the user text
+ * in the transcript, so a pure-JS implementation keeps forking from silently
+ * failing on the web.
  *
- * 这是标准 FIPS 180-4 SHA-256，不是「够用的短哈希」：后端按 64 位十六进制
- * 校验形状，且同文本必须得到同摘要。
+ * This is standard FIPS 180-4 SHA-256, not a "good enough short hash": the
+ * backend checks the shape as 64 hex characters, and the same text must yield
+ * the same digest.
  */
 
 const K = new Uint32Array([
@@ -25,7 +28,7 @@ const K = new Uint32Array([
   0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-/** UTF-8 字节。`TextEncoder` 在旧 WebView 上缺失时按码点手工编码。 */
+/** UTF-8 bytes. When `TextEncoder` is missing on old WebViews, encode code points by hand. */
 function toUtf8Bytes(text: string): Uint8Array {
   if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(text);
   const out: number[] = [];
@@ -46,17 +49,17 @@ function toUtf8Bytes(text: string): Uint8Array {
   return new Uint8Array(out);
 }
 
-/** 64 位小写十六进制 SHA-256。 */
+/** SHA-256 as 64 lowercase hex characters. */
 export function sha256Hex(text: string): string {
   const bytes = toUtf8Bytes(text);
-  // 填充：0x80，补 0 到 56 mod 64，再附 64 位大端比特长度。
+  // Padding: 0x80, zeros up to 56 mod 64, then the 64-bit big-endian bit length.
   const bitLen = bytes.length * 8;
   const total = ((bytes.length + 8) >> 6 << 6) + 64;
   const buf = new Uint8Array(total);
   buf.set(bytes);
   buf[bytes.length] = 0x80;
   const view = new DataView(buf.buffer);
-  // 比特长度超过 2^32 的输入不现实（消息文本），高位直接写 0。
+  // Inputs whose bit length exceeds 2^32 are unrealistic (message text), so the high word is just 0.
   view.setUint32(total - 4, bitLen >>> 0, false);
   view.setUint32(total - 8, Math.floor(bitLen / 0x100000000), false);
 

@@ -70,7 +70,7 @@ describe("permission denial grant flow", () => {
         [KEY]: {
           ...EMPTY_SESSION,
           messages: [
-            { seq: 1, role: "user", text: "读一下那个文件", ts: null },
+            { seq: 1, role: "user", text: "read that file", ts: null },
           ],
         },
       },
@@ -130,7 +130,7 @@ describe("permission denial grant flow", () => {
     });
     await useChatStore.getState().resendLastUser(KEY);
     expect(vi.mocked(ipc.sendMessage)).toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: "读一下那个文件" }),
+      expect.objectContaining({ prompt: "read that file" }),
     );
   });
 });

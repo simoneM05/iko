@@ -131,18 +131,18 @@
     to { transform: rotate(360deg); }
   }
 
-  /* 编辑精选轮播的进度条：跑满一圈就是“换下一张”，所以**它就是计时器**
-   * （animationend 触发翻页，悬停暂停时条与翻页同时冻结）。
-   * 用 scaleX 而不是 width：不每帧触发布局。见 docs/ui-ux-spec.zh-CN.md §3
-   * 的「编辑精选轮播」规则。 */
+  /* Progress bar of the editor's-picks carousel: one full run means "next slide", so **it is the timer**
+   * (animationend flips the page; pausing on hover freezes bar and paging together).
+   * Uses scaleX rather than width: no layout every frame. See the "editor's-picks carousel" rule
+   * in docs/ui-ux-spec.zh-CN.md §3. */
   --animate-spotlight-progress: spotlight-progress 6s linear forwards;
   @keyframes spotlight-progress {
     from { transform: scaleX(0); }
     to { transform: scaleX(1); }
   }
 
-  /* 编辑器查找/替换浮层入场：淡入 + 轻微下滑。规则见
-   * docs/ui-ux-spec.zh-CN.md §3 的「代码编辑器查找/替换」条目。 */
+  /* Editor find/replace overlay entrance: fade in + slight slide down. Rule in
+   * the "code editor find/replace" entry of docs/ui-ux-spec.zh-CN.md §3. */
   --animate-editor-search-in: editor-search-in 150ms ease-out;
   @keyframes editor-search-in {
     from { opacity: 0; transform: translateY(-4px); }
@@ -190,7 +190,7 @@
    * sans-host), …; --default-font-family: … } }` — combined with its
    * `--font-sans-host: var(--font-sans, …)` that is a custom-property cycle:
    * both compute to the guaranteed-invalid value, preflight falls back to
-   * `-apple-system, …` and the 界面字体/代码字体 settings silently stop
+   * `-apple-system, …` and the interface font / code font settings silently stop
    * working. Unlayered host declarations outrank every layer, so the app's
    * font stack (and the settings override of --font-inter / --font-mono-
    * source) always wins. */

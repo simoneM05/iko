@@ -2,7 +2,7 @@
 //! `answer_question` chain of the app against the locally installed `grok` /
 //! `codex` CLIs (both must be signed in), plus the image, resume and
 //! interrupt paths their new native transports changed. The ask case uses the
-//! prompt — 「调用 ask 工具向我提问，必须恰好三个问题，全部放在同一次 ask 调用里」
+//! prompt — "Use the ask tool to ask me exactly three questions, all in a single ask call"
 //! — answers every card with the first option, and asserts the turn settles
 //! with `done` (not `error`) and the model reports the answers it received.
 //!
@@ -21,9 +21,9 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use tauri::{Listener, Manager};
 
-/// 用户复现用提示词:同一次 ask 调用里恰好三个问题。
-const PROMPT: &str = "调用 ask 工具向我提问，必须恰好三个问题，全部放在同一次 ask 调用里。\
-我回答完之后，只回一行字：告诉我我都选择了哪些答案";
+/// The user's repro prompt: exactly three questions in a single ask call.
+const PROMPT: &str = "Use the ask tool to ask me questions: exactly three questions, all in a single ask call. \
+After I answer, reply with a single line: tell me which answers I chose";
 
 /// Ask must arrive within this window; a real model turn takes seconds, but a
 /// cold CLI start plus network stalls deserve room.
@@ -319,7 +319,7 @@ async fn live_resume(engine_id: &str) {
         &workspace,
         None,
         &format!("run-resume1-{engine_id}"),
-        "记住这个数字：7531。只回一个字：好",
+        "Remember this number: 7531. Reply with a single word: OK",
     )
     .await;
     let seen = wait_done(engine_id, &events, 1, "done of the first turn").await;
@@ -341,7 +341,7 @@ async fn live_resume(engine_id: &str) {
         &workspace,
         Some(session_id),
         &format!("run-resume2-{engine_id}"),
-        "我刚才让你记住的数字是多少？只回那个数字，不要解释。",
+        "What number did I just ask you to remember? Reply with only that number, no explanation.",
     )
     .await;
     let seen = wait_done(engine_id, &events, 2, "done of the resumed turn").await;
@@ -368,7 +368,7 @@ async fn live_interrupt(engine_id: &str) {
         &workspace,
         None,
         &run_id,
-        "请从 1 数到 300，每个数字单独一行，不要省略，不要合并。",
+        "Count from 1 to 300, one number per line, without skipping or merging any.",
     )
     .await;
     wait_for(
@@ -447,7 +447,7 @@ async fn live_image(engine_id: &str) {
         engine_id,
         &workspace,
         &format!("run-image-{engine_id}"),
-        "这张图是什么颜色？只回答颜色名称，不要解释。",
+        "What color is this image? Reply with only the color name, no explanation.",
         vec![png.to_string_lossy().to_string()],
     )
     .await;
@@ -456,7 +456,7 @@ async fn live_image(engine_id: &str) {
     let reply = text_of(&seen);
     println!("[{engine_id}] image reply: {reply}");
     assert!(
-        reply.contains("蓝") || reply.to_lowercase().contains("blue"),
+        reply.to_lowercase().contains("blue"),
         "{engine_id}: the model never saw the blue image: {reply}"
     );
     assert_drained(engine_id, &app, "the image turn");
@@ -554,7 +554,7 @@ async fn kimi_explicit_k3_256k_medium_official_channel() {
 async fn kimi_stale_granted_roots_do_not_block_new_session() {
     let home = temp_dir("kimi-stale-grants");
     let workspace = home.join("ws");
-    let valid = home.join("有效授权目录");
+    let valid = home.join("valid-grant");
     let missing = home.join("deleted-grant");
     let file = home.join("not-a-directory");
     std::fs::create_dir_all(&workspace).unwrap();
@@ -574,7 +574,7 @@ async fn kimi_stale_granted_roots_do_not_block_new_session() {
         &workspace,
         None,
         "run-kimi-stale-grants",
-        "只回复你好，不调用工具",
+        "Reply only with hello, without calling any tools",
     )
     .await;
     let seen = wait_done("kimi", &events, 1, "new session with stale grants").await;

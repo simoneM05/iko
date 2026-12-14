@@ -330,11 +330,11 @@ fn jsonc_sources_parse_comments_and_stay_readonly() {
     std::fs::write(
         &path,
         r#"{
-  // 全局配置
+  // global config
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "local": {
-      /* 本地服务 */
+      /* local service */
       "type": "local",
       "command": ["npx", "-y", "pkg"],
     },
@@ -357,7 +357,7 @@ fn jsonc_sources_parse_comments_and_stay_readonly() {
     let error = set_json_enabled(source("opencode_user"), &path, "local", false, "").unwrap_err();
     assert_eq!(error.code, "readonly");
     // Original file not rewritten (comments still there).
-    assert!(std::fs::read_to_string(&path).unwrap().contains("全局配置"));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("global config"));
 }
 
 #[test]

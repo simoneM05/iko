@@ -408,20 +408,22 @@ pub(crate) fn open_repo(path: &str) -> Result<Repository, String> {
     Repository::discover(path).map_err(map_open_repo_error)
 }
 
-/// libgit2 打开仓库失败的分类。
+/// Classifies libgit2 failures to open a repository.
 ///
-/// 旧实现把**所有**错误都报成 `NOT_A_REPO`：Windows 上常见的「所有权不受
-/// 信任」（仓库由其它用户/管理员创建）、路径过长、仓库损坏、无权限等，
-/// 在界面上全部被误报成「不是 Git 仓库」，用户无法判断真正原因。
-/// 这里按错误类型分流：确实不是仓库才给 `NOT_A_REPO`（前端据此显示空态），
-/// 其余错误保留可操作的具体信息。
+/// The old implementation reported **every** error as `NOT_A_REPO`: the
+/// "untrusted ownership" case common on Windows (repo created by another
+/// user/admin), paths too long, corrupt repos, missing permissions, etc. were
+/// all misreported in the UI as "not a Git repository", so users could not
+/// tell the real cause. Here errors are split by type: only a genuine
+/// non-repo yields `NOT_A_REPO` (the frontend shows the empty state for it);
+/// every other error keeps its specific, actionable message.
 fn map_open_repo_error(error: git2::Error) -> String {
     if error.code() == git2::ErrorCode::NotFound {
         return "NOT_A_REPO".to_string();
     }
     let message = error.message().trim().to_string();
-    // libgit2 的属主校验以 GIT_EOWNER 失败（git2 的 `ErrorCode::Owner`）；
-    // 提示语只作兜底，措辞变了也不会退回成通用失败。
+    // libgit2's ownership check fails with GIT_EOWNER (git2's `ErrorCode::Owner`);
+    // the message is only a fallback, so a wording change won't regress to a generic failure.
     if error.code() == git2::ErrorCode::Owner
         || message.to_lowercase().contains("not owned by current user")
     {
@@ -990,7 +992,7 @@ pub async fn git_unstage(path: String, files: Vec<String>) -> Result<(), String>
         .map_err(|e| e.to_string())?
 }
 
-/// Discard worktree changes (the panel's 撤销更改), matching
+/// Discard worktree changes (the panel's "Discard changes"), matching
 /// `git restore --worktree` + `git clean -f`: a path present in the index
 /// restores from the index — so hunks already staged survive — while an
 /// untracked path is deleted from disk. Staged deletions (in HEAD, removed
@@ -1703,8 +1705,8 @@ mod tests {
         for (content, expected) in [
             ("", 0),
             ("中文🙂", 1),
-            ("第一行\n第二行", 2),
-            ("第一行\n第二行\n", 2),
+            ("line one\nline two", 2),
+            ("line one\nline two\n", 2),
             ("\n", 1),
             ("\n\n", 2),
             ("one\r\ntwo\r\n", 2),
@@ -2793,8 +2795,8 @@ mod tests {
             )),
             "NOT_A_REPO"
         );
-        // libgit2 的属主校验失败：GIT_EOWNER + GIT_ERROR_CONFIG（repository.c
-        // validate_ownership）。按错误码判定，不依赖提示语措辞。
+        // libgit2 ownership check failure: GIT_EOWNER + GIT_ERROR_CONFIG (repository.c
+        // validate_ownership). Decided by error code, not by the message wording.
         assert_eq!(
             map_open_repo_error(git2::Error::new(
                 git2::ErrorCode::Owner,
@@ -2803,7 +2805,7 @@ mod tests {
             )),
             "GIT_UNSAFE_REPO:repository path 'C:/x' is owned by someone else"
         );
-        // 错误码丢失时（例如经过别的包装）仍按 libgit2 的提示语兜底。
+        // When the error code is lost (e.g. through another wrapper), fall back to libgit2's message.
         assert!(
             map_open_repo_error(git2::Error::new(
                 git2::ErrorCode::GenericError,
@@ -2831,7 +2833,7 @@ mod tests {
         }
     }
 
-    /// 中文/空格路径不应被误判为「不是仓库」。
+    /// CJK / space-containing paths must not be misclassified as "not a repo".
     #[test]
     fn open_repo_supports_unicode_paths() {
         let scratch = Scratch::new();

@@ -382,7 +382,7 @@ describe("ChangesPanel outside a Git repository", () => {
 });
 
 describe("ChangesPanel when Git status cannot be read", () => {
-  const reason = "Git 仓库所有权不受信任：repository path '/locked' is not owned by current user";
+  const reason = "Git repository ownership is not trusted: repository path '/locked' is not owned by current user";
   let container: HTMLDivElement;
   let root: Root;
 

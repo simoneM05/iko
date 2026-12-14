@@ -88,7 +88,7 @@ describe("ComposerEditable IME Enter", () => {
     return event;
   }
 
-  it.each([0, 20, 99, 100])("选字结束 %dms 后的独立回车立即发送", async (delay) => {
+  it.each([0, 20, 99, 100])("a standalone Enter %dms after composition ends sends immediately", async (delay) => {
     await compose("compositionstart");
     await compose("compositionend");
     vi.mocked(Date.now).mockReturnValue(1000 + delay);
@@ -96,7 +96,7 @@ describe("ComposerEditable IME Enter", () => {
     expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("中文😀");
   });
 
-  it("WebKit 候选确认回车保留输入法默认行为、不发送，紧接的独立回车发送", async () => {
+  it("a WebKit candidate-confirm Enter keeps the IME default and does not send; the next standalone Enter sends", async () => {
     await compose("compositionstart");
     await compose("compositionend");
     expect((await enter({ keyCode: 229 })).defaultPrevented).toBe(false);
@@ -105,7 +105,7 @@ describe("ComposerEditable IME Enter", () => {
     expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("中文😀");
   });
 
-  it("组合输入期间的确认键由输入法处理", async () => {
+  it("the confirm key during composition is handled by the IME", async () => {
     await compose("compositionstart");
     expect((await enter({ isComposing: true, keyCode: 229 })).defaultPrevented).toBe(false);
     expect((await enter()).defaultPrevented).toBe(false);
@@ -113,7 +113,7 @@ describe("ComposerEditable IME Enter", () => {
     expect(props.handleHistoryKeyDown).not.toHaveBeenCalled();
   });
 
-  it("原生组合输入标记也阻止发送与历史召回", async () => {
+  it("the native isComposing flag also blocks sending and history recall", async () => {
     expect((await enter({ isComposing: true })).defaultPrevented).toBe(false);
     expect(props.onSubmit).not.toHaveBeenCalled();
     expect(props.handleHistoryKeyDown).not.toHaveBeenCalled();
@@ -124,7 +124,7 @@ describe("ComposerEditable IME Enter", () => {
     ["slashOpen", "slashMenuRef"],
     ["botOpen", "botMenuRef"],
     ["promptOpen", "promptMenuRef"],
-  ] as const)("%s 菜单不接管候选确认，独立回车仍由菜单接管", async (openKey, refKey) => {
+  ] as const)("%s menu does not take over candidate confirmation; a standalone Enter is still handled by the menu", async (openKey, refKey) => {
     const handleKey = vi.fn(() => true);
     props[openKey] = true;
     props[refKey].current = { handleKey };
@@ -138,19 +138,19 @@ describe("ComposerEditable IME Enter", () => {
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
-  it("普通英文回车仍发送", async () => {
+  it("a plain English Enter still sends", async () => {
     editable.textContent = "hello";
     expect((await enter()).defaultPrevented).toBe(true);
     expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("hello");
   });
 
-  it("选字后 Shift+Enter 仍换行", async () => {
+  it("Shift+Enter after composition still inserts a newline", async () => {
     await compose("compositionend");
     expect((await enter({ shiftKey: true })).defaultPrevented).toBe(false);
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
-  it.each(["metaKey", "ctrlKey"])("cmdEnter 模式选字后 %s+Enter 立即发送", async (modifier) => {
+  it.each(["metaKey", "ctrlKey"])("in cmdEnter mode, %s+Enter after composition sends immediately", async (modifier) => {
     props.sendShortcut = "cmdEnter";
     await render();
     await compose("compositionend");
@@ -160,7 +160,7 @@ describe("ComposerEditable IME Enter", () => {
     expect(props.onSubmit).toHaveBeenCalledExactlyOnceWith("中文😀");
   });
 
-  it("禁用时不发送且不意外换行", async () => {
+  it("when disabled, does not send nor insert a stray newline", async () => {
     props.disabled = true;
     await render();
     await compose("compositionend");
@@ -169,7 +169,7 @@ describe("ComposerEditable IME Enter", () => {
   });
 });
 
-describe("ComposerEditable 粘贴文件", () => {
+describe("ComposerEditable pasting files", () => {
   let container: HTMLDivElement;
   let root: Root;
   let editable: HTMLDivElement;
@@ -185,7 +185,7 @@ describe("ComposerEditable 粘贴文件", () => {
     props = makeProps();
     await act(async () => root.render(<ComposerEditable {...props} />));
     editable = props.editableRef.current!;
-    editable.textContent = "中文😀";
+    editable.textContent = "draft😀";
   });
 
   afterEach(async () => {
@@ -224,21 +224,21 @@ describe("ComposerEditable 粘贴文件", () => {
     await act(async () => {});
   }
 
-  it("Finder 复制的文件：路径交给宿主，正文不插入文件名", async () => {
+  it("files copied in Finder: paths go to the host, no file names inserted into the text", async () => {
     clipboardFileSnapshot.mockResolvedValue({ paths: ["/tmp/notes.md", "/tmp/pic.png"], changeCount: 7 });
     await paste({});
     expect(clipboardFileSnapshot).toHaveBeenCalledTimes(1);
     expect(props.onPastePaths).toHaveBeenCalledWith(["/tmp/notes.md", "/tmp/pic.png"]);
     expect(props.onPasteImages).not.toHaveBeenCalled();
-    expect(editable.textContent).toBe("中文😀");
+    expect(editable.textContent).toBe("draft😀");
   });
 
-  it("粘贴板暴露 uri-list 时用它兜底", async () => {
+  it("falls back to uri-list when the clipboard exposes it", async () => {
     await paste({ uriList: "file:///tmp/a%20b.md\nhttps://example.com/x" });
     expect(props.onPastePaths).toHaveBeenCalledWith(["/tmp/a b.md"]);
   });
 
-  it("原生剪贴板读取失败时不引用 uri-list 里的旧路径", async () => {
+  it("does not reference stale uri-list paths when the native clipboard read fails", async () => {
     clipboardFileSnapshot.mockRejectedValue(new Error("clipboard is occupied"));
     const stale = new File(["old"], "old.md", { type: "text/plain" });
 
@@ -248,10 +248,10 @@ describe("ComposerEditable 粘贴文件", () => {
     });
 
     expect(props.onPastePaths).not.toHaveBeenCalled();
-    expect(editable.textContent).toBe("中文😀");
+    expect(editable.textContent).toBe("draft😀");
   });
 
-  it("原生读取失败但事件带截图和其他文件时仍保留截图", async () => {
+  it("keeps the screenshot when the native read fails but the event carries a screenshot and other files", async () => {
     clipboardFileSnapshot.mockRejectedValue(new Error("clipboard is occupied"));
     const png = new File(["x"], "shot.png", { type: "image/png" });
     const file = new File(["x"], "old.md", { type: "text/plain" });
@@ -267,15 +267,15 @@ describe("ComposerEditable 粘贴文件", () => {
     expect(props.onPasteImages).toHaveBeenCalledWith([png]);
     expect(props.onPastePaths).not.toHaveBeenCalled();
   });
-  it("非图片文件丢进输入框时走剪贴板探测而不是塞文件名", async () => {
+  it("a non-image file pasted into the input goes through the clipboard probe instead of inserting its name", async () => {
     const md = new File(["x"], "notes.md");
     clipboardFileSnapshot.mockResolvedValue({ paths: ["/tmp/notes.md"], changeCount: 7 });
     await paste({ items: [{ kind: "file", type: "", file: md }], text: "notes.md" });
     expect(props.onPastePaths).toHaveBeenCalledWith(["/tmp/notes.md"]);
-    expect(editable.textContent).toBe("中文😀");
+    expect(editable.textContent).toBe("draft😀");
   });
 
-  it("截图字节仍走图片附件管线，不读系统剪贴板", async () => {
+  it("screenshot bytes still go through the image attachment pipeline without reading the system clipboard", async () => {
     const png = new File(["x"], "shot.png", { type: "image/png" });
     await paste({ items: [{ kind: "file", type: "image/png", file: png }] });
     expect(props.onPasteImages).toHaveBeenCalledWith([png]);
@@ -283,9 +283,9 @@ describe("ComposerEditable 粘贴文件", () => {
     expect(clipboardFileSnapshot).not.toHaveBeenCalled();
   });
 
-  it("普通文本仍作为纯文本插入", async () => {
+  it("plain text is still inserted as plain text", async () => {
     await paste({ text: "hello" });
-    expect(editable.textContent).toBe("中文😀hello");
+    expect(editable.textContent).toBe("draft😀hello");
     expect(clipboardFileSnapshot).not.toHaveBeenCalled();
     expect(props.onPastePaths).not.toHaveBeenCalled();
   });

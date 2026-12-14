@@ -662,7 +662,7 @@ fn occupied_message(port: u16, detail: &str) -> String {
 }
 
 /// Autostart only when the user can actually be running DSH from Thock:
-/// the switch is on, the engine is enabled in CLI 管理 and a `dsh` binary
+/// the switch is on, the engine is enabled in CLI management and a `dsh` binary
 /// resolves. Otherwise the port is not touched at all — no probe, no spawn.
 pub fn autostart_allowed(settings: &AppSettings) -> bool {
     should_autostart(
@@ -1171,7 +1171,7 @@ where
     let ours = host_state.spawned_origin().as_deref() == Some(cfg.origin.as_str());
     let (describe, error) = match probe {
         ProbeOutcome::Live(value) => (Some(normalize_describe(&value)), None),
-        // Our own child lost its credentials: 立即启动 restarts it.
+        // Our own child lost its credentials: "Start now" restarts it.
         ProbeOutcome::Unauthorized if ours => (
             None,
             Some(
@@ -1330,7 +1330,7 @@ mod tests {
         assert!(should_autostart(None, true, true));
         assert!(should_autostart(Some(true), true, true));
         assert!(!should_autostart(Some(false), true, true), "switch off");
-        assert!(!should_autostart(None, false, true), "engine disabled in CLI 管理");
+        assert!(!should_autostart(None, false, true), "engine disabled in CLI management");
         assert!(!should_autostart(None, true, false), "dsh not installed");
     }
 

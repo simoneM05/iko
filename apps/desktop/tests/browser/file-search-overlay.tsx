@@ -16,7 +16,7 @@ import { useFilesStore } from "../../src/features/files/store";
 const WORKSPACE = "S:/AIWorker/proj";
 
 const SCOPES: Array<{ label: string; dir: string }> = [
-  { label: "工作区根", dir: WORKSPACE },
+  { label: "Workspace root", dir: WORKSPACE },
   { label: "src", dir: `${WORKSPACE}/src` },
   { label: "src-extra", dir: `${WORKSPACE}/src-extra` },
   { label: "src/features/files/deep", dir: `${WORKSPACE}/src/features/files/deep` },
@@ -61,7 +61,7 @@ function Fixture() {
   const searchRoot = useFilesStore((s) => s.searchRoot);
 
   // The panel normally roots the store at the active workspace on mount; a
-  // scope button stands in for the tree's right-click → 搜索文件.
+  // scope button stands in for the tree's right-click → Search Files.
   useEffect(() => {
     useFilesStore.setState({ root: WORKSPACE, searchRoot: scope });
   }, [scope]);

@@ -47,7 +47,7 @@ export function FileEditorHeader({
   dirty: boolean;
   readOnly: boolean;
   /** File kinds with a rendered preview (Markdown anywhere, HTML on desktop)
-   *  get the 编辑 / 预览 toggle. */
+   *  get the Edit / Preview toggle. */
   canPreview: boolean;
   /** Markdown preview additionally owns the find-bar toggle (⌘F). */
   isMarkdown: boolean;

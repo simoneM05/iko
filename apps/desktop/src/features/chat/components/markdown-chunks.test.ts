@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { splitMarkdown, type MarkdownChunk } from "./markdown-chunks";
 
-const para = (label: string, width = 120) => `${label} ${"字".repeat(width)}`;
+const para = (label: string, width = 120) => `${label} ${"w".repeat(width)}`;
 const renderMarkdown = (text: string) =>
   renderToStaticMarkup(
     createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, text),
@@ -17,7 +17,7 @@ const countElements = (html: string, tag: string) =>
 
 describe("splitMarkdown", () => {
   it("splits top-level blocks and reproduces the source exactly", () => {
-    const blocks = Array.from({ length: 12 }, (_, i) => para(`第${i}段`));
+    const blocks = Array.from({ length: 12 }, (_, i) => para(`Para${i}`));
     const text = blocks.join("\n\n");
     const chunks = splitMarkdown(text, 300);
 
@@ -31,55 +31,55 @@ describe("splitMarkdown", () => {
 
   it("keeps fenced code, display math, lists and quotes in one chunk", () => {
     const body = [
-      para("开头"),
+      para("Start"),
       "```ts",
-      para("代码块里的空行不应该切段"),
+      para("A blank line inside a code block must not split it"),
       "",
-      para("仍在代码块里"),
+      para("Still inside the code block"),
       "```",
       "$$",
       "a + b",
       "",
       "c + d",
       "$$",
-      "- 项目一",
+      "- Item one",
       "",
-      "  项目一的续行",
-      "- 项目二",
+      "  Item one continued",
+      "- Item two",
       "",
-      "> 引用第一段",
+      "> Quote, first paragraph",
       "",
-      "> 引用第二段",
-      para("结尾"),
+      "> Quote, second paragraph",
+      para("End"),
     ].join("\n");
-    const chunks = splitMarkdown(`${para("前言", 20)}\n\n${body}`, 120);
+    const chunks = splitMarkdown(`${para("Preface", 20)}\n\n${body}`, 120);
 
     expect(chunks.map((chunk) => chunk.text).join("")).toBe(
-      `${para("前言", 20)}\n\n${body}`,
+      `${para("Preface", 20)}\n\n${body}`,
     );
     const code = chunks.find((chunk) => chunk.text.includes("```ts"));
-    expect(code?.text).toContain("仍在代码块里");
+    expect(code?.text).toContain("Still inside the code block");
     const math = chunks.find((chunk) => chunk.text.includes("$$"));
     expect(math?.text).toContain("c + d");
-    const quote = chunks.find((chunk) => chunk.text.includes("> 引用第一段"));
-    expect(quote?.text).toContain("> 引用第二段");
+    const quote = chunks.find((chunk) => chunk.text.includes("> Quote, first paragraph"));
+    expect(quote?.text).toContain("> Quote, second paragraph");
   });
 
   it("keeps documents with reference or footnote definitions in one tree", () => {
-    const references = `${para("正文", 500)}\n\n[文档]: https://example.com\n\n${para("结尾", 500)}`;
+    const references = `${para("Body", 500)}\n\n[docs]: https://example.com\n\n${para("End", 500)}`;
     expect(splitMarkdown(references, 200)).toHaveLength(1);
 
-    const footnotes = `${para("正文", 500)}\n\n[^1]: 脚注内容\n\n${para("结尾", 500)}`;
+    const footnotes = `${para("Body", 500)}\n\n[^1]: Footnote text\n\n${para("End", 500)}`;
     expect(splitMarkdown(footnotes, 200)).toHaveLength(1);
   });
 
   it("keeps paired top-level HTML blocks intact without collapsing the whole document into one chunk", () => {
     const text = [
-      para("前言", 300),
-      "<details>\n<summary>展开</summary>\n\n段落一\n\n段落二\n</details>",
-      para("中段", 300),
-      "<out>\n第一段输出\n\n第二段输出\n</out>",
-      para("结尾", 300),
+      para("Preface", 300),
+      "<details>\n<summary>Expand</summary>\n\nParagraph one\n\nParagraph two\n</details>",
+      para("Middle", 300),
+      "<out>\nFirst output block\n\nSecond output block\n</out>",
+      para("End", 300),
     ].join("\n\n");
     const chunks = splitMarkdown(text, 250);
 
@@ -93,9 +93,9 @@ describe("splitMarkdown", () => {
 
   it("enforces a hard chunk cap on pathological unclosed lists or indented runs", () => {
     const blocks = [
-      para("开头", 200),
-      `1. 列表起点\n\n${Array.from({ length: 12 }, (_, i) => `    indentedLine${i}("${"x".repeat(80)}");`).join("\n\n")}`,
-      para("结尾", 200),
+      para("Start", 200),
+      `1. List start\n\n${Array.from({ length: 12 }, (_, i) => `    indentedLine${i}("${"x".repeat(80)}");`).join("\n\n")}`,
+      para("End", 200),
     ].join("\n\n");
     const chunks = splitMarkdown(blocks, 200);
 
@@ -108,9 +108,9 @@ describe("splitMarkdown", () => {
 
   it("cuts an over-long list only before a top-level item so nested content keeps its nesting", () => {
     const items = Array.from({ length: 40 }, (_, i) =>
-      [`${i + 1}. 第${i + 1}项 ${"字".repeat(60)}`, `    - 子要点 ${"字".repeat(30)}`].join("\n\n"),
+      [`${i + 1}. Item ${i + 1} ${"w".repeat(60)}`, `    - Sub-point ${"w".repeat(30)}`].join("\n\n"),
     );
-    const text = [para("前言", 20), ...items, para("结尾", 20)].join("\n\n");
+    const text = [para("Preface", 20), ...items, para("End", 20)].join("\n\n");
     const chunks = splitMarkdown(text, 600);
 
     expect(chunks.length).toBeGreaterThan(2);
@@ -129,11 +129,11 @@ describe("splitMarkdown", () => {
 
   it("does not take a backtick line whose info string has a backtick for a fence", () => {
     const text = [
-      para("前言", 300),
+      para("Preface", 300),
       "",
-      "```js` 只是行内提到的围栏写法",
+      "```js` is just an inline mention of fence syntax",
       "",
-      para("说明", 300),
+      para("Note", 300),
       "",
       "```",
       `const a = "${"x".repeat(300)}";`,
@@ -141,7 +141,7 @@ describe("splitMarkdown", () => {
       `const b = "${"y".repeat(300)}";`,
       "```",
       "",
-      para("结尾", 300),
+      para("End", 300),
     ].join("\n");
     const chunks = splitMarkdown(text, 250);
 
@@ -153,8 +153,8 @@ describe("splitMarkdown", () => {
 
   it("ignores display-math dollars quoted inside inline code", () => {
     const blocks = [
-      "公式块用 `$$` 包起来",
-      ...Array.from({ length: 12 }, (_, i) => para(`第${i}段`)),
+      "Wrap math blocks in `$$`",
+      ...Array.from({ length: 12 }, (_, i) => para(`Para${i}`)),
     ];
     const text = blocks.join("\n\n");
     const chunks = splitMarkdown(text, 300);
@@ -165,11 +165,11 @@ describe("splitMarkdown", () => {
 
   it("keeps a list together across a nested fenced code block", () => {
     const text = [
-      para("前言", 300),
-      `1. ${"甲".repeat(260)}`,
+      para("Preface", 300),
+      `1. ${"a".repeat(260)}`,
       "   ```js\n   x\n   ```",
       "1. second",
-      para("结尾", 300),
+      para("End", 300),
     ].join("\n\n");
     const chunks = splitMarkdown(text, 250);
 
@@ -181,9 +181,9 @@ describe("splitMarkdown", () => {
   it("keeps escaped reference labels and their links in one Markdown tree", () => {
     const text = [
       String.raw`[a\]]: https://example.com`,
-      para("说明", 300),
+      para("Note", 300),
       String.raw`[a\]]`,
-      para("结尾", 300),
+      para("End", 300),
     ].join("\n\n");
     const chunks = splitMarkdown(text, 250);
 
@@ -194,15 +194,15 @@ describe("splitMarkdown", () => {
 
   it("ignores HTML and definition examples inside fenced code", () => {
     const text = [
-      para("普通代码", 300),
+      para("Plain code", 300),
       "```md",
       "<details>",
       "[example]: https://example.com",
       "[^note]: footnote",
       "</details>",
       "```",
-      para("后续内容", 300),
-      para("结尾", 300),
+      para("What follows", 300),
+      para("End", 300),
     ].join("\n\n");
     const chunks = splitMarkdown(text, 250);
 
@@ -212,7 +212,7 @@ describe("splitMarkdown", () => {
   });
 
   it("leaves short documents as a single chunk", () => {
-    expect(splitMarkdown("短消息")).toEqual([{ text: "短消息", start: 0 }]);
+    expect(splitMarkdown("Short message")).toEqual([{ text: "Short message", start: 0 }]);
     expect(splitMarkdown("")).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 // Open /tests/browser/workspace-drag.html with the Vite dev server running.
 // Exercises the real sidebar drag with synthetic pointer gestures: dropping
 // a workspace row onto another group's container calls
-// onDropWorkspaceToSection (group id / 已归档 sentinel / null = ungrouped),
+// onDropWorkspaceToSection (group id / Archived sentinel / null = ungrouped),
 // single-member sections stay draggable, empty groups appear mid-drag as
 // targets, and a plain in-section drag still commits a reorder. No app, no
 // backend, no saved state.
@@ -84,7 +84,7 @@ async function dragRowTo(
   await sleep(300);
 }
 
-/** Center of a section's drop container (group / ungrouped / 已归档). */
+/** Center of a section's drop container (group / ungrouped / Archived). */
 function sectionCenter(attrValue: string): [number, number] {
   const el = document.querySelector(`[data-workspace-drop-target="${attrValue}"]`);
   if (!el) throw new Error(`drop target missing: "${attrValue}"`);
@@ -114,12 +114,12 @@ function Test() {
           failures.push(`group drop also committed a reorder: ${JSON.stringify(reorders.current)}`);
         }
 
-        // 2. Single-member group g1 → 已归档: archived sentinel, and the
+        // 2. Single-member group g1 → Archived: archived sentinel, and the
         //    one-row list still had a working grip. The target shifts when
         //    the empty group mounts mid-drag — aim after it does.
         await dragRowTo("ws-2", () => sectionCenter("__archived__"));
         if (!drops.current.some((d) => d.id === "ws-2" && d.target === "__archived__")) {
-          failures.push(`drop onto 已归档 not reported: ${JSON.stringify(drops.current)}`);
+          failures.push(`drop onto Archived not reported: ${JSON.stringify(drops.current)}`);
         }
 
         // 3. Group g2 row → ungrouped container: target null.

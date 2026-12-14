@@ -103,15 +103,14 @@ type FileStamp = [u8; 32];
 type SessionFileStamp = (u64, Option<SystemTime>);
 
 /// Eligibility gate: normal local OMP sends run on the shared ACP daemon.
-/// Plan approval (`omp_acp`), WSL, memory-bot, and tool-constrained
+/// Plan approval (`omp_acp`), memory-bot, and tool-constrained
 /// runs keep their isolated single-run transports.
 ///
 /// Note: on-demand MCP (`mcp_launch_modes`) is handled directly inside the ACP
 /// daemon by wrapping stdio `mcpServers` with `--mcp-lazy --`, so it does NOT
 /// inject workspace `.omp/mcp.json` or disqualify the daemon.
-pub fn should_use_daemon(engine: &str, req: &SendRequest, wsl: bool) -> bool {
+pub fn should_use_daemon(engine: &str, req: &SendRequest) -> bool {
     engine == "omp"
-        && !wsl
         && !super::pi_family::acp_plan_requested(req)
         && req.memory_bot.is_none()
         && req.allowed_tools.is_none()
@@ -2638,26 +2637,25 @@ mod tests {
     }
 
     #[test]
-    fn should_use_daemon_gates_only_eligible_local_omp_sends() {
-        assert!(should_use_daemon("omp", &sample_req(), false));
+    fn should_use_daemon_gates_only_eligible_omp_sends() {
+        assert!(should_use_daemon("omp", &sample_req()));
 
         // Bypass and compact both run on the daemon.
         let mut bypass = sample_req();
         bypass.permission = Some("bypass".into());
         bypass.native_compact = true;
-        assert!(should_use_daemon("omp", &bypass, false));
+        assert!(should_use_daemon("omp", &bypass));
 
-        // Plan, WSL, memory_bot, non-omp all stay off the daemon.
-        assert!(!should_use_daemon("pi", &sample_req(), false));
-        assert!(!should_use_daemon("omp", &sample_req(), true));
+        // Plan, memory_bot, non-omp all stay off the daemon.
+        assert!(!should_use_daemon("pi", &sample_req()));
 
         let mut plan = sample_req();
         plan.permission = Some("plan".into());
-        assert!(!should_use_daemon("omp", &plan, false));
+        assert!(!should_use_daemon("omp", &plan));
 
         let mut mem = sample_req();
         mem.memory_bot = Some("bot-1".into());
-        assert!(!should_use_daemon("omp", &mem, false));
+        assert!(!should_use_daemon("omp", &mem));
     }
     #[test]
     fn resolve_model_value_handles_exact_and_bare_ids() {
@@ -2709,17 +2707,17 @@ mod tests {
                 "properties": {
                     "q0": {
                         "type": "string",
-                        "title": "选择数据库",
-                        "description": "存储",
+                        "title": "Choose a database",
+                        "description": "Storage",
                         "oneOf": [
-                            { "const": "SQLite", "title": "SQLite", "description": "单文件" },
+                            { "const": "SQLite", "title": "SQLite", "description": "Single file" },
                             { "const": "Postgres", "title": "Postgres" }
                         ]
                     },
                     "q0__other": { "type": "string", "title": "Other (type your own)" },
                     "q1": {
                         "type": "array",
-                        "title": "启用的特性",
+                        "title": "Enabled features",
                         "items": {
                             "anyOf": [
                                 { "const": "Cache", "title": "Cache" },
@@ -2734,7 +2732,7 @@ mod tests {
         let (req_id, input) = elicitation_to_question(&json!(42), &params).expect("question");
         assert_eq!(req_id, "omp-acp-elicit-42");
         assert_eq!(input["questions"].as_array().unwrap().len(), 2);
-        assert_eq!(input["questions"][0]["question"], "选择数据库");
+        assert_eq!(input["questions"][0]["question"], "Choose a database");
         assert_eq!(input["questions"][0]["multiSelect"], false);
         assert_eq!(input["questions"][1]["multiSelect"], true);
 
@@ -2743,8 +2741,8 @@ mod tests {
         let frame = answer_frame(
             parked,
             Some(&json!({
-                "选择数据库": "DuckDB",
-                "启用的特性": ["Cache", "Tracing"]
+                "Choose a database": "DuckDB",
+                "Enabled features": ["Cache", "Tracing"]
             })),
         )
         .unwrap();
@@ -2764,7 +2762,7 @@ mod tests {
     fn confirm_select_and_input_elicitations_map_to_value_field() {
         let confirm = json!({
             "mode": "form",
-            "message": "继续执行吗？",
+            "message": "Continue?",
             "requestedSchema": {
                 "type": "object",
                 "properties": { "value": { "type": "boolean" } },
@@ -2774,20 +2772,20 @@ mod tests {
         let (_, input) = elicitation_to_question(&json!("c1"), &confirm).unwrap();
         let yes = answer_frame(
             &input["ompAcpElicitation"],
-            Some(&json!({ "继续执行吗？": CONFIRM_YES_LABEL })),
+            Some(&json!({ "Continue?": CONFIRM_YES_LABEL })),
         )
         .unwrap();
         assert_eq!(yes["result"]["content"]["value"], json!(true));
         let no = answer_frame(
             &input["ompAcpElicitation"],
-            Some(&json!({ "继续执行吗？": "取消" })),
+            Some(&json!({ "Continue?": "Cancel" })),
         )
         .unwrap();
         assert_eq!(no["result"]["content"]["value"], json!(false));
 
         let select = json!({
             "mode": "form",
-            "message": "选一个",
+            "message": "Pick one",
             "requestedSchema": {
                 "type": "object",
                 "properties": { "value": { "type": "string", "enum": ["A", "B"] } },
@@ -2795,7 +2793,7 @@ mod tests {
             }
         });
         let (_, input) = elicitation_to_question(&json!(7), &select).unwrap();
-        let picked = answer_frame(&input["ompAcpElicitation"], Some(&json!({ "选一个": "B" }))).unwrap();
+        let picked = answer_frame(&input["ompAcpElicitation"], Some(&json!({ "Pick one": "B" }))).unwrap();
         assert_eq!(picked["result"]["content"]["value"], json!("B"));
     }
 

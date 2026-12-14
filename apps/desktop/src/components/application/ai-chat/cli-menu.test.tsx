@@ -133,7 +133,7 @@ describe("CliMenu flyout switching", () => {
     });
   };
 
-  it("底部入口提示保留完整模型名称和不同的模型 ID", async () => {
+  it("the bottom trigger hint keeps the full model name and the distinct model ID", async () => {
     act(() => root.render(
       <CliMenu
         options={OPTIONS} value="claude" onChange={() => {}}
@@ -155,7 +155,7 @@ describe("CliMenu flyout switching", () => {
     expect(tooltip?.textContent).toContain("relay/deepseek-v4.1-flash");
   });
 
-  it("点击菜单外关闭后清空模型搜索", async () => {
+  it("clears the model search after closing by clicking outside the menu", async () => {
     render();
     await openMenu();
     const search = () =>
@@ -165,7 +165,7 @@ describe("CliMenu flyout switching", () => {
       search().dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(search().value).toBe("gpt");
-    // 外部点击走 close()，不经过 onOpenChange。
+    // An outside click goes through close(), not onOpenChange.
     await act(async () => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
@@ -174,7 +174,7 @@ describe("CliMenu flyout switching", () => {
     expect(search().value).toBe("");
   });
 
-  it("切换 Codex 渠道后保留面板并将焦点交回渠道按钮", async () => {
+  it("switching the Codex channel keeps the panel and returns focus to the channel button", async () => {
     render("codex");
     await openMenu();
     await click(engineRow("Codex")!);
@@ -201,7 +201,7 @@ describe("CliMenu flyout switching", () => {
     expect(engineRow("Codex")?.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("指针掠过引擎行不触发切换", async () => {
+  it("a pointer sweeping across an engine row does not switch", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
@@ -215,7 +215,7 @@ describe("CliMenu flyout switching", () => {
     expect(flyoutTitle()).toBe("Codex CLI Engine");
   });
 
-  it("悬停停留后打开对应引擎面板", async () => {
+  it("hovering and dwelling opens that engine's panel", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
@@ -227,7 +227,7 @@ describe("CliMenu flyout switching", () => {
     expect(flyoutTitle()).toBe("Claude Code Engine");
   });
 
-  it("面板搜索框输入期间悬停不换面板", async () => {
+  it("hovering does not switch panels while typing in the panel search box", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);
@@ -246,7 +246,7 @@ describe("CliMenu flyout switching", () => {
     expect(flyoutTitle()).toBe("Codex CLI Engine");
   });
 
-  it("点击引擎行切换面板", async () => {
+  it("clicking an engine row switches the panel", async () => {
     render();
     await openMenu();
     await click(engineRow("Codex")!);

@@ -13,7 +13,7 @@ import { cx } from "../../utils/cx";
  * spins while the work runs, cross-fades to a green check on success, then
  * fades back. Failures skip the check and snap straight back to idle.
  *
- * Reference implementation: the 变更 panel's refresh button.
+ * Reference implementation: the Changes panel's refresh button.
  */
 
 export type ActionFeedback = "idle" | "running" | "success";

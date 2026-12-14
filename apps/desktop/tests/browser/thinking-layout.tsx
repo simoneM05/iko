@@ -6,7 +6,7 @@ import "@/lib/i18n";
 import { ThinkingSurface } from "@/features/chat/components/ProcessDisclosure";
 import { useScrollFollow, useTailPin } from "@/features/chat/components/use-scroll-follow";
 
-const source = Array.from({ length: 100 }, (_, index) => `[row-${index.toString().padStart(3, "0")}] ${index % 10 < 5 ? "A long paragraph with 中文和 emoji 🙂 and code references. ".repeat(5) : "<Button disabled={pending}>"}\n`).join("");
+const source = Array.from({ length: 100 }, (_, index) => `[row-${index.toString().padStart(3, "0")}] ${index % 10 < 5 ? "A long paragraph with CJK 中文 and emoji 🙂 and code references. ".repeat(5) : "<Button disabled={pending}>"}\n`).join("");
 
 function Harness() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -81,7 +81,7 @@ function Harness() {
     <div ref={scrollRef} style={{ height: 650, overflowY: "auto", border: "1px solid gray" }}>
       <div data-virtual-inner style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {virtualizer.getVirtualItems().map(row => <div key={row.key} data-index={row.index} ref={virtualizer.measureElement} style={{ position: "absolute", width: "100%", padding: 12, transform: `translateY(${row.start}px)` }}>
-          {row.index === 0 ? <div style={{ height: 250 }}>bash — 已完成工具</div> : row.index === 1 ? <ThinkingSurface text={source.slice(0, length)} live /> : <p>响应中</p>}
+          {row.index === 0 ? <div style={{ height: 250 }}>bash — completed tool</div> : row.index === 1 ? <ThinkingSurface text={source.slice(0, length)} live /> : <p>Responding</p>}
         </div>)}
       </div>
     </div>

@@ -1,7 +1,8 @@
 /**
- * 智能体列表与编辑器的回归：行里能认出「是谁 / 干什么」，搜索能命中头衔与
- * @标识，点开编辑器后改名字会落盘（防抖后的 bot_update），拼装预览把空区块
- * 标成「已省略」而不是假装有内容。
+ * Agent list and editor regressions: a row shows "who / what it does", search
+ * hits the title and the @handle, renaming in the opened editor is persisted
+ * (the debounced bot_update), and the assembled preview marks empty blocks as
+ * "Omitted" instead of pretending they have content.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -13,7 +14,7 @@ const bots = vi.hoisted(() => ({
 }));
 
 const memory = vi.hoisted(() => ({
-  // 默认两个空账本；测试可以换成带条目的视图。
+  // Two empty ledgers by default; a test can swap in a view with entries.
   view: null as unknown,
   added: [] as Array<{ botId: string | null; target: string; content: string }>,
 }));
@@ -80,7 +81,7 @@ vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
           id: "s1",
           key: "pdf-translate",
           name: "pdf-translate",
-          description: "翻译 PDF 并保留中英对照",
+          description: "Translate PDFs keeping the bilingual side-by-side text",
           directory: "pdf-translate",
           readmeUrl: null,
           repoOwner: null,
@@ -159,11 +160,11 @@ function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
   return {
     id: "bot-1",
     slug: "tainai",
-    name: "太奶",
-    title: "耐心的讲解员",
-    description: "把复杂的东西讲成家常话",
+    name: "Granny",
+    title: "Patient explainer",
+    description: "Explains complex things in plain words",
     avatar: { type: "generated", foldShape: "flower", hue: 181, saturation: 49, eyes: "happy" },
-    soul: "先给结论。",
+    soul: "Lead with the conclusion.",
     instructions: "",
     capabilities: { skills: ["pdf-translate"], tools: [], mcpServers: [] },
     runtime: {
@@ -217,7 +218,7 @@ beforeEach(() => {
   useMemoryStore.setState({ botId: null, view: null, loading: false, error: null });
   bots.list = [
     makeBot(),
-    makeBot({ id: "bot-2", slug: "reviewer", name: "代码评审员", title: "严格的守门员" }),
+    makeBot({ id: "bot-2", slug: "reviewer", name: "Code Reviewer", title: "Strict gatekeeper" }),
   ];
   useBotStore.setState({ bots: [], builtInAgents: [], builtInDivisions: [], loaded: false });
   container = document.createElement("div");
@@ -273,7 +274,7 @@ async function typeIntoTextarea(input: HTMLTextAreaElement, value: string) {
   });
 }
 
-/** Click the section tab by its exact label (记忆 / 能力 / …). */
+/** Click the section tab by its exact label (Memory / Capabilities / …). */
 async function openTab(label: string) {
   const tab = findButton((el) => el.textContent?.trim() === label);
   expect(tab).toBeTruthy();
@@ -297,20 +298,20 @@ async function openEditor() {
 describe("BotsPane", () => {
   it("lists each bot with its identity and filters by search", async () => {
     await render();
-    expect(text()).toContain("太奶");
-    expect(text()).toContain("耐心的讲解员");
-    expect(text()).toContain("代码评审员");
+    expect(text()).toContain("Granny");
+    expect(text()).toContain("Patient explainer");
+    expect(text()).toContain("Code Reviewer");
 
-    await typeInto(document.querySelector("input") as HTMLInputElement, "评审");
-    expect(text()).toContain("代码评审员");
-    expect(text()).not.toContain("太奶");
+    await typeInto(document.querySelector("input") as HTMLInputElement, "Review");
+    expect(text()).toContain("Code Reviewer");
+    expect(text()).not.toContain("Granny");
   });
 
   it("filters by @handle as well as by name", async () => {
     await render();
     await typeInto(document.querySelector("input") as HTMLInputElement, "tainai");
-    expect(text()).toContain("太奶");
-    expect(text()).not.toContain("代码评审员");
+    expect(text()).toContain("Granny");
+    expect(text()).not.toContain("Code Reviewer");
   });
 
   it("opens the editor on a row and autosaves an edit", async () => {
@@ -324,10 +325,10 @@ describe("BotsPane", () => {
     // The identity column starts with the avatar studio (which has a colour
     // input), so pick the field by its current value rather than by order.
     const nameInput = [...document.querySelectorAll("input")].find(
-      (input) => input.value === "太奶",
+      (input) => input.value === "Granny",
     ) as HTMLInputElement;
     expect(nameInput).toBeTruthy();
-    await typeInto(nameInput, "太奶（改）");
+    await typeInto(nameInput, "Granny (edited)");
     await vi.waitFor(() => {
       expect(ipcMock.updateBot).toHaveBeenCalled();
     });
@@ -336,7 +337,7 @@ describe("BotsPane", () => {
       { name: string },
     ];
     expect(id).toBe("bot-1");
-    expect(patch.name).toBe("太奶（改）");
+    expect(patch.name).toBe("Granny (edited)");
   });
 
   it("shuffles the avatar, silhouette and expression in one click", async () => {
@@ -370,18 +371,18 @@ describe("BotsPane", () => {
     await act(async () => {});
     expect(text()).toContain("# Your personality");
     expect(text()).toContain("Working rules");
-    // 工作规则 is blank for this bot: it must say so, not fake a block.
+    // Working rules is blank for this bot: it must say so, not fake a block.
     expect(text()).toContain("Omitted · empty");
     expect(text()).toContain("# Available skills");
-    // 记忆开着，且记忆工具已上线：使用说明就是会注入的正文，不是「即将支持」。
+    // Memory is on and the memory tools have shipped: the usage notes are the real injected text, not "Coming soon".
     expect(text()).toContain("# How to use memory");
-    expect(text()).not.toContain("阶段");
+    expect(text()).not.toContain("Phase");
   });
 
-  it("keeps 记忆 in the tab bar and hides the other unshipped sections", async () => {
+  it("keeps Memory in the tab bar and hides the other unshipped sections", async () => {
     await render();
     await openEditor();
-    // 记忆已上线，页签常驻；运行后端 / 定时任务 / 协作 仍隐藏。
+    // Memory has shipped, so its tab stays; Runtime / Routines / Collaboration are still hidden.
     expect(findButton((el) => el.textContent?.startsWith("Memory"))).toBeTruthy();
     for (const label of ["Runtime", "Routines", "Collaboration"] as const) {
       expect(findButton((el) => el.textContent?.startsWith(label))).toBeUndefined();
@@ -396,7 +397,7 @@ describe("BotsPane", () => {
       id: "m-1",
       target: "memory" as const,
       botId: "bot-1",
-      content: "项目用 pnpm workspace",
+      content: "The project uses pnpm workspace",
       source: "agent" as const,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -412,10 +413,10 @@ describe("BotsPane", () => {
     await openEditor();
     await openTab("Memory");
 
-    expect(text()).toContain("项目用 pnpm workspace");
-    // 用量条读的是注入时的字符数（每条带 `- ` 前缀），不是裸内容长度。
+    expect(text()).toContain("The project uses pnpm workspace");
+    // The usage bar reads the injected character count (each entry carries a `- ` prefix), not the bare content length.
     expect(text()).toContain(`${entry.content.length + 2} / 2,200`);
-    // 两个开关已接上：不存在「即将支持」，切开关会走 bot_update。
+    // Both switches are wired: no "Coming soon", and toggling goes through bot_update.
     expect(text()).toContain("Writes need approval");
     expect(text()).toContain("Review after the session ends");
     expect(text()).not.toContain("Coming soon");
@@ -435,12 +436,12 @@ describe("BotsPane", () => {
       );
     });
 
-    // 左栏的身份描述也是一个 textarea；只认记忆账本那一行（它的 placeholder）。
+    // The left column's identity description is a textarea too; match only the memory ledger's one (by its placeholder).
     const addBox = document.querySelector(
       'textarea[placeholder^="Add one by hand"]',
     ) as HTMLTextAreaElement;
     expect(addBox).toBeTruthy();
-    await typeIntoTextarea(addBox, "用户喜欢先给结论");
+    await typeIntoTextarea(addBox, "The user likes the conclusion first");
     const add = findButton((el) => el.textContent === "Add");
     expect(add).toBeTruthy();
     await act(async () => {
@@ -450,18 +451,18 @@ describe("BotsPane", () => {
       expect(ipcMock.memoryAdd).toHaveBeenCalledWith({
         botId: "bot-1",
         target: "memory",
-        content: "用户喜欢先给结论",
+        content: "The user likes the conclusion first",
       });
     });
 
-    // 后端退回（超限）时：错误就地可见，输入框里的草稿不能被清掉。
+    // When the backend rejects it (over the limit): the error shows in place and the draft in the box must not be cleared.
     ipcMock.memoryAdd.mockRejectedValueOnce({
       code: "limit",
       message: "memory is full",
       used: 2410,
       limit: 2200,
     });
-    await typeIntoTextarea(addBox, "再来一条就超了");
+    await typeIntoTextarea(addBox, "One more and it overflows");
     await act(async () => {
       add!.click();
     });
@@ -471,7 +472,7 @@ describe("BotsPane", () => {
     const refreshedBox = document.querySelector(
       'textarea[placeholder^="Add one by hand"]',
     ) as HTMLTextAreaElement;
-    expect(refreshedBox.value).toBe("再来一条就超了");
+    expect(refreshedBox.value).toBe("One more and it overflows");
   });
 
   it("lists pending writes and approves one through the queue", async () => {
@@ -480,10 +481,10 @@ describe("BotsPane", () => {
       op: "replace" as const,
       target: "memory" as const,
       botId: "bot-1",
-      content: "项目用 pnpm workspace",
+      content: "The project uses pnpm workspace",
       oldText: "npm",
       targetEntryId: "m-1",
-      targetSnapshot: "项目用 npm",
+      targetSnapshot: "The project uses npm",
       origin: "review" as const,
       createdAt: Date.now(),
     };
@@ -494,9 +495,9 @@ describe("BotsPane", () => {
     await openTab("Memory");
 
     expect(text()).toContain("Pending approval (1)");
-    // replace 类待审批展示修改前后的对比。
-    expect(text()).toContain("项目用 npm");
-    expect(text()).toContain("项目用 pnpm workspace");
+    // A pending replace shows the before/after comparison.
+    expect(text()).toContain("The project uses npm");
+    expect(text()).toContain("The project uses pnpm workspace");
     expect(text()).toContain("Background review");
 
     const approve = findButton((el) => el.textContent === "Approve");
@@ -509,17 +510,18 @@ describe("BotsPane", () => {
     });
   });
 
-  it("keeps the planned sections as read-only 即将支持 concept flows", async () => {
+  it("keeps the planned sections as read-only Coming soon concept flows", async () => {
     // Rendered directly: the tab is hidden for now, not deleted, so the
     // section behind it has to stay presentable for when it comes back. Its
-    // copy says 即将支持 rather than a roadmap phase number — 「阶段 3」 read
-    // like a version the user could wait for. The phases stay in 计划.md.
-    // 记忆已经换成真面板（见上一个测试），这里用仍属概念图的运行后端。
+    // copy says Coming soon rather than a roadmap phase number — "Phase 3" read
+    // like a version the user could wait for. The phases stay in the plan doc.
+    // Memory is now a real panel (see the previous test), so this uses Runtime,
+    // which is still a concept diagram.
     await act(async () => {
-      root.render(<PlannedSection tab="runtime" avatar={null} name="太奶" />);
+      root.render(<PlannedSection tab="runtime" avatar={null} name="Granny" />);
     });
     expect(text()).toContain("Coming soon");
-    expect(text()).not.toContain("阶段");
+    expect(text()).not.toContain("Phase");
     // The diagram is an illustration, not a disabled form.
     const diagram = document.querySelector('[data-testid="bot-concept"]');
     expect(diagram).toBeTruthy();

@@ -1,6 +1,6 @@
 use super::{
     command_for_binary, images, push_session_id, safe_prompt_arg, BuiltCommand, Engine,
-    EngineEvent, SendRequest, Transport,
+    EngineEvent, SendRequest,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -132,14 +132,6 @@ impl Engine for KimiEngine {
         true
     }
 
-    fn transport_for(&self, wsl: bool) -> Transport {
-        if wsl {
-            Transport::Child
-        } else {
-            Transport::Own
-        }
-    }
-
     fn host_command(&self, _req: &SendRequest, bin: &str) -> Result<BuiltCommand, String> {
         let mut command = command_for_binary(bin);
         command.arg("acp");
@@ -226,9 +218,7 @@ mod channel_tests {
     use super::*;
 
     #[test]
-    fn kimi_uses_interactive_transport_locally_and_preserves_remote_fallback() {
-        assert!(KimiEngine.transport_for(false) == super::super::Transport::Own);
-        assert!(KimiEngine.transport_for(true) == super::super::Transport::Child);
+    fn kimi_channel_command_carries_the_request() {
         let req = SendRequest {
             session_id: None,
             workspace: std::env::temp_dir(),

@@ -66,7 +66,7 @@ describe("TreeRow root-row actions", () => {
           onSelectDir={onSelectDir}
           onContextMenu={() => {}}
           onMention={onMention}
-          mentionLabel="添加到聊d"
+          mentionLabel="Add to chat"
         />,
       );
     });
@@ -98,7 +98,7 @@ describe("TreeRow root-row actions", () => {
     expect(onToggleDir).not.toHaveBeenCalled();
   });
 
-  it("根行同样带展开/收起，随悬停露出，其他行没有", () => {
+  it("the root row also carries expand/collapse, revealed on hover; other rows don't", () => {
     render(childNode, false);
     expect(container.querySelector('button[aria-label="Expand loaded folders"]')).toBeNull();
     render(rootNode, true);
@@ -106,7 +106,7 @@ describe("TreeRow root-row actions", () => {
     const collapse = container.querySelector<HTMLButtonElement>('button[aria-label="Collapse all folders"]');
     for (const button of [expand, collapse]) {
       expect(button).not.toBeNull();
-      // 与刷新同一槽位：行悬停或键盘聚焦才出现，不额外占一行。
+      // Same slot as refresh: shown only on row hover or keyboard focus, no extra row.
       expect(button!.className).toContain("group-hover:flex");
       expect(button!.className).toContain("focus-visible:flex");
     }
@@ -116,7 +116,7 @@ describe("TreeRow root-row actions", () => {
     expect(collapse!.getAttribute("aria-keyshortcuts")).toBe("Alt+Shift+ArrowLeft");
   });
 
-  it("点击展开/收起只做批量操作，不切换目录", () => {
+  it("clicking expand/collapse only runs the bulk action, without toggling the folder", () => {
     render(rootNode, true);
     act(() => {
       container.querySelector<HTMLButtonElement>('button[aria-label="Expand loaded folders"]')!.click();
@@ -127,7 +127,7 @@ describe("TreeRow root-row actions", () => {
     expect(onToggleDir).not.toHaveBeenCalled();
   });
 
-  it("合并目录行展开整条路径，选择与路径操作指向末级目录", () => {
+  it("a compacted folder row expands the whole path; selection and path actions target the last folder", () => {
     render({
       ...childNode,
       name: "src/features/files",
@@ -175,7 +175,7 @@ describe("TreeRow git-ignored entries", () => {
           onSelectDir={() => {}}
           onContextMenu={() => {}}
           onMention={() => {}}
-          mentionLabel="添加到聊d"
+          mentionLabel="Add to chat"
         />,
       );
     });

@@ -19,12 +19,14 @@ const BRANCHES: BranchMenuItem[] = [
 ];
 
 /**
- * 真机验收发现：`title` 只挂在被截断的文字 span 上时，鼠标停在行内其他位置
- * （图标、文字右侧空白）没有气泡。这里把 `NativeTitleTooltip` 与真实组件一起挂上，
- * 断言「整行任意位置」都能弹出全名——`branch-menu.test.tsx` 里没有拦截器，那条
- * `title` 属性用例测的是 §2.3 契约，这条补的是端到端可见行为。
+ * Found during on-device acceptance: with `title` only on the truncated text
+ * span, hovering elsewhere in the row (icon, blank space right of the text)
+ * showed no tooltip. Here `NativeTitleTooltip` is mounted alongside the real
+ * component to assert that hovering "anywhere in the row" shows the full name.
+ * `branch-menu.test.tsx` has no interceptor: its `title` attribute case tests
+ * the §2.3 contract, this one covers the end-to-end visible behavior.
  */
-describe("分支行整行全名气泡", () => {
+describe("full-name tooltip over the whole branch row", () => {
   let container: HTMLDivElement;
   let root: Root | null;
 
@@ -75,7 +77,7 @@ describe("分支行整行全名气泡", () => {
     });
   };
 
-  it("整行带 title，并被拦截器搬进 data-native-tooltip", async () => {
+  it("the whole row carries title, moved into data-native-tooltip by the interceptor", async () => {
     const row = rows(await openWithInterceptor())[2];
     expect(row.getAttribute("data-native-tooltip")).toBe(
       "origin/fix/dsh-host-log-hygiene-and-retention",
@@ -83,7 +85,7 @@ describe("分支行整行全名气泡", () => {
     expect(row.getAttribute("title")).toBe("");
   });
 
-  it("停在行的图标上（非文字子节点）也弹全名", async () => {
+  it("hovering the row icon (not a text child) also shows the full name", async () => {
     const row = rows(await openWithInterceptor())[2];
     await hover(row.querySelector("svg")!);
     expect(document.querySelector('[role="tooltip"]')?.textContent ?? "").toContain(
@@ -91,7 +93,7 @@ describe("分支行整行全名气泡", () => {
     );
   });
 
-  it("停在被截断的文字上也弹全名", async () => {
+  it("hovering the truncated text also shows the full name", async () => {
     const row = rows(await openWithInterceptor())[2];
     await hover(row.querySelector("span.truncate")!);
     expect(document.querySelector('[role="tooltip"]')?.textContent ?? "").toContain(

@@ -15,7 +15,7 @@ function Probe() {
   return null;
 }
 
-it("恢复展开状态时只按已存在的可见路径逐层读取", () => {
+it("restoring expansion reads level by level only along visible paths that exist", () => {
   useFileTreePreferencesStore.setState({ hideIgnored: true });
   const ensureDir = vi.fn(async () => {});
   useFilesStore.setState({

@@ -232,7 +232,7 @@ describe("McpCommandPanel", () => {
       expect(api.probe).toHaveBeenCalledTimes(1);
     });
 
-    // 关闭再打开：3 分钟内的结果直接复用，不再启动服务。
+    // Close and reopen: results younger than 3 minutes are reused without starting the server again.
     useMcpPanel.getState().closePanel();
     await act(async () => {
       root.render(<McpCommandPanel />);

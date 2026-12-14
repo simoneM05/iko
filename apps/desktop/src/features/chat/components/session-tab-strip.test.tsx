@@ -6,8 +6,8 @@ import { TabStripContextMenu } from "./TabStripContextMenu";
 
 vi.mock("react-i18next", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-i18next")>();
-  // 部分 mock：页签条的新菜单会（经分屏 store）间接引入 lib/i18n，
-  // 它需要真实的 initReactI18next 才能初始化。
+  // Partial mock: the tab strip's new menu pulls in lib/i18n indirectly (via
+  // the split store), which needs the real initReactI18next to initialize.
   return { ...actual, useTranslation: () => ({ t: (key: string) => key }) };
 });
 // jsdom gaps exercised by use-tab-strip-chrome's scroll-into-view effect.
@@ -95,15 +95,15 @@ it("marks a tab with a pending notice as unread, with its own accessible name", 
   await render({
     tabs: [
       ...TABS,
-      { key: "notes", label: "Release Notes", streaming: false, unread: "新版本" },
+      { key: "notes", label: "Release Notes", streaming: false, unread: "New version" },
     ],
   });
 
-  // 未读提醒不借用会话活动的绿点（语义与颜色都是另一套）。
+  // The unread notice does not borrow the session-activity green dot (different meaning and color).
   expect(node.querySelector('[data-tab-key="b"] [role="status"]')).toBeNull();
   const dot = node.querySelector('[data-tab-key="notes"] [role="status"]');
-  expect(dot?.getAttribute("aria-label")).toBe("新版本");
-  expect(dot?.getAttribute("title")).toBe("新版本");
+  expect(dot?.getAttribute("aria-label")).toBe("New version");
+  expect(dot?.getAttribute("title")).toBe("New version");
   expect(dot?.className).toContain("bg-accent-500");
 });
 it("renders batch close and split options on session tab right-click", async () => {
@@ -179,8 +179,9 @@ it("renders file actions when right clicking a file tab", async () => {
 });
 
 it("drops the tab menu when its target tab leaves the strip while the menu is open", async () => {
-  // ⌘W 不在右键菜单的关闭条件里：菜单开着时目标页签被关掉，旧菜单还挂着，
-  // 「关闭其他 / 分屏」会作用到已不存在的页签。
+  // ⌘W is not among the context menu's close triggers: if the target tab is
+  // closed while the menu is open, the stale menu stays mounted and
+  // "Close others / Split" would act on a tab that no longer exists.
   const SESSION_TABS: SessionTabItem[] = [
     { key: "s1", label: "Session 1", streaming: false, session: { engine: "claude", sessionId: "1", workspacePath: "/w" } },
     { key: "s2", label: "Session 2", streaming: false, session: { engine: "claude", sessionId: "2", workspacePath: "/w" } },
@@ -200,7 +201,7 @@ it("drops the tab menu when its target tab leaves the strip while the menu is op
   await render({ tabs: [SESSION_TABS[0], SESSION_TABS[2]], ...handlers });
   expect(menuItems()).toEqual([]);
 
-  // 状态已清空而不只是隐藏：同一页签重新打开时，旧菜单不会复活。
+  // The state is cleared, not just hidden: reopening the same tab does not revive the old menu.
   await render({ tabs: SESSION_TABS, ...handlers });
   expect(menuItems()).toEqual([]);
   expect(onCloseInactive).not.toHaveBeenCalled();

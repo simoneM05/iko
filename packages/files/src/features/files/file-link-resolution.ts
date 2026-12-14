@@ -86,7 +86,7 @@ async function findByIndex(root: string, rel: string): Promise<string | null> {
  * and passes absolute links through. That misses the very common layout where
  * the workspace root is the *outer* folder and the project sits nested inside
  * it: a message's `release/app.exe` then resolves to `…/release/app.exe`,
- * which does not exist — both “打开文件” and “打开所在位置” fail with a
+ * which does not exist — both "Open file" and "Open containing folder" fail with a
  * not-found error even though the file is right there below the root.
  *
  * Two fallbacks, both scoped to candidates inside the workspace (paths

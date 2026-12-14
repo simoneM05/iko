@@ -54,7 +54,7 @@ pub(crate) fn load_prompt_images(
             "Could not read DSH images: {} attachment(s), {} unreadable ({})",
             images.len(),
             errors.len(),
-            errors.join("；")
+            errors.join("; ")
         ));
     }
     Ok(loaded)
@@ -562,11 +562,11 @@ mod tests {
                 name: None,
             },
         ];
-        let content = build_prompt_content("看这张图", &images);
+        let content = build_prompt_content("Look at this image", &images);
         assert_eq!(
             content,
             vec![
-                json!({ "type": "text", "text": "看这张图" }),
+                json!({ "type": "text", "text": "Look at this image" }),
                 json!({ "type": "image", "mediaType": "image/png", "data": "AQ==", "name": "shot.png" }),
                 // `name: null` is an invalid payload on the host: omit the key.
                 json!({ "type": "image", "mediaType": "image/jpeg", "data": "Ag==" }),

@@ -1,5 +1,5 @@
 /**
- * 设置 → 能力扩展 → MCP.
+ * Settings → Extensions → MCP.
  *
  * Every engine the app can drive gets a tab, whether or not it ships MCP
  * support: the config inventory (what the CLI files declare, enable switches
@@ -128,11 +128,11 @@ function ConfigRow({
             {meta}
           </span>
         </span>
-        {/* 徽标与两行文字整体垂直居中，和右侧图标在同一水平线；仍在按钮里，点它照样打开详情。 */}
+        {/* Badge and the two text lines are vertically centered as a whole, level with the icons on the right; still inside the button, so clicking it opens the details. */}
         <ProbeStatusChip entry={entry} />
       </button>
-      {/* 检测 · 启动方式 · 启用：都直接放在行里，与状态区共用行的 gap-2，间距一致；
-          启用开关常驻最右（只读来源置灰），与原来的开关同列。 */}
+      {/* Check · Launch mode · Enabled: all sit directly in the row, sharing the row's gap-2 with the status area for even spacing;
+          the enable toggle always sits rightmost (greyed out for read-only sources), in the same column as the old toggle. */}
       {probeable(entry) ? (
         <ProbeActionButton entry={entry} workspacePath={workspacePath} />
       ) : null}
@@ -369,7 +369,7 @@ function EngineTabs({
   );
 }
 
-/** Search, 「检测全部」 and refresh; the parent owns the refresh feedback cycle. */
+/** Search, "Check all" and refresh; the parent owns the refresh feedback cycle. */
 function McpToolbar({
   query,
   onQueryChange,
@@ -633,7 +633,7 @@ function ConfigSection({
   );
 }
 
-/** 「新增服务」：单一来源是按钮，多个来源是菜单，一个来源一项（标签见 i18n）。 */
+/** "Add server": a button for a single source, a menu with one item per source for several (labels in i18n). */
 function CreateMenu({
   sources,
   onSelect,
@@ -702,12 +702,12 @@ export function McpSection() {
     () => engines.find((item) => item.id === engineId) ?? engines[0] ?? null,
     [engines, engineId],
   );
-  // 弹窗跟随回读后的清单，切换开关后显示的是文件里的真实状态。
+  // The dialog follows the re-read inventory, so after a toggle it shows the real state in the file.
   const selected = useMemo(
     () => engine?.config.entries.find((entry) => entry.id === selectedId) ?? null,
     [engine, selectedId],
   );
-  // 打开页面即检测（复用新鲜缓存；配置一变指纹就变，只补没结果的）。
+  // Opening the page triggers a check (fresh cache reused; any config change changes the fingerprint, and only entries without a result are filled in).
   useAutoProbe(engine?.config.entries, activeWorkspace, !isWeb);
 
   const filteredEntries = useMemo(() => {

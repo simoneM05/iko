@@ -1,18 +1,18 @@
 /**
- * MCP 连接检测结果（内存态，不落盘，模块级单例：设置页与 `/mcp` 面板共用）。
+ * MCP connection check results (in memory, not persisted, module-level singleton shared by the settings page and the `/mcp` panel).
  *
- * 与 `useMcpInventory` 的运行时分区是两回事：运行时是某个 CLI 会话自己上报
- * 的连接状态，这里是**本应用发起**的一次检测。三条策略：
+ * Not the same as `useMcpInventory`'s runtime section: runtime is the connection state a CLI session reports
+ * itself, while this is a check **started by this app**. Three policies:
  *
- * - **打开即检测**：面板/页签出现时自动跑一次，但只针对用户自己配置里「启用 +
- *   可检测 + 没有新鲜结果」的条目（`useAutoProbe` / `autoProbeEligible`），所以
- *   重复打开只是复用缓存；
- * - **工作区配置先确认**：配置文件在工作区里的条目（`workspaceFile`，可能随仓库
- *   下载）从不自动检测；手动检测前经 `probe-confirm.ts` 把完整命令给用户确认；
- * - **缓存**：结果按「条目 id + 配置哈希」存放，配置一变旧结果立即失效；新鲜度
- *   窗口 `PROBE_TTL_MS` 内的结果自动检测直接复用，手动点「检测全部」才强制重跑；
- * - **有限并行**：同时最多 `PROBE_CONCURRENCY` 个检测在飞（stdio 启动是 I/O 等待，
- *   串行太慢，全并行又会同时拉起一堆 npx），失败只影响自己那一条。
+ * - **Check on open**: runs once automatically when the panel/tab appears, but only for entries in the user's own config that are "enabled +
+ *   checkable + without a fresh result" (`useAutoProbe` / `autoProbeEligible`), so
+ *   reopening just reuses the cache;
+ * - **Workspace configs confirm first**: entries whose config file is in the workspace (`workspaceFile`, possibly arriving with
+ *   a repo) are never auto-checked; before a manual check `probe-confirm.ts` shows the user the full command to confirm;
+ * - **Cache**: results are keyed by "entry id + config hash", so a config change invalidates old results immediately; within the freshness
+ *   window `PROBE_TTL_MS` auto-checks reuse results, and only a manual "Check all" forces a rerun;
+ * - **Bounded parallelism**: at most `PROBE_CONCURRENCY` checks in flight (stdio startup is I/O wait,
+ *   serial is too slow, fully parallel would spawn a pile of npx at once); a failure only affects its own entry.
  */
 import { useEffect, useMemo, useRef } from "react";
 import { create } from "zustand";
@@ -25,16 +25,16 @@ import {
 } from "./probe-confirm";
 import type { McpConfigEntry, McpProbeState } from "./types";
 
-/** 自动检测复用结果的窗口：超过则视为需要重新检测。 */
+/** Window in which auto-checks reuse a result: past it, a recheck is needed. */
 export const PROBE_TTL_MS = 3 * 60_000;
-/** 同时进行的检测数上限。 */
+/** Maximum number of concurrent checks. */
 export const PROBE_CONCURRENCY = 4;
 
 interface McpProbeStore {
-  /** 条目 id → 检测结果；`pending` 里的条目正在检测。 */
+  /** Entry id → check result; entries in `pending` are being checked. */
   results: Record<string, McpProbeState>;
   pending: Record<string, true>;
-  /** 「检测全部」是否在跑（含队列）。 */
+  /** Whether "Check all" is running (queue included). */
   runningAll: boolean;
   error: string | null;
   probe: (entry: McpConfigEntry, workspace: string | null) => Promise<void>;
@@ -46,7 +46,7 @@ interface McpProbeStore {
   clear: () => void;
 }
 
-/** 配置版本一致的旧结果才有效。 */
+/** Only old results with a matching config version are valid. */
 export function probeStateFor(
   results: Record<string, McpProbeState>,
   entry: McpConfigEntry,
@@ -56,12 +56,12 @@ export function probeStateFor(
   return state;
 }
 
-/** 可以检测的条件：配置里真有命令或地址。 */
+/** Checkable when the config actually has a command or URL. */
 export function probeable(entry: McpConfigEntry): boolean {
   return Boolean(entry.command || entry.url);
 }
 
-/** 需要（重新）检测吗：停用的、没命令/地址的、还有新鲜结果的都跳过。 */
+/** Does it need a (re)check: skip disabled ones, ones without a command/URL, and ones with a fresh result. */
 export function needsProbe(
   entry: McpConfigEntry,
   results: Record<string, McpProbeState>,
@@ -84,8 +84,8 @@ export const useMcpProbeStore = create<McpProbeStore>((set, get) => {
       const result = entry.workspaceFile
         ? await mcpApi.probe(entry, workspace, confirmedFingerprint(entry, workspace))
         : await mcpApi.probe(entry, workspace);
-      // 边界校验：缺字段的响应不能当成「已连接」写进状态，否则一条坏响应
-      // 就会把整个列表画崩（数量展示依赖 `toolCount`，缺了会显示成 NaN）。
+      // Boundary validation: a response with missing fields must not be stored as "connected", or one bad response
+      // would break the whole list (counts depend on `toolCount`; missing, it would show NaN).
       if (!result || typeof result.status !== "string" || typeof result.toolCount !== "number") {
         throw new Error(i18n.t("mcp.probe.invalidResult"));
       }
@@ -139,7 +139,7 @@ export const useMcpProbeStore = create<McpProbeStore>((set, get) => {
         if (fromWorkspace.length > 0 && !(await confirmWorkspaceProbe(fromWorkspace, workspace))) {
           targets = targets.filter((entry) => !entry.workspaceFile);
         }
-        // 有限并行：逐个 shift 取任务，谁先空谁退出。
+        // Bounded parallelism: each worker shifts tasks one by one and exits when the queue is empty.
         const queue = [...targets];
         const worker = async (): Promise<void> => {
           const next = queue.shift();
@@ -160,7 +160,7 @@ export const useMcpProbeStore = create<McpProbeStore>((set, get) => {
 });
 
 /**
- * 自动检测限于有可用写入操作、已启用、可检测且随会话启动的用户级配置。
+ * Auto-checks are limited to user-level configs that have write operations available, are enabled, checkable and launched with the session.
  */
 export function autoProbeEligible(entries: McpConfigEntry[]): McpConfigEntry[] {
   return entries.filter(
@@ -174,9 +174,9 @@ export function autoProbeEligible(entries: McpConfigEntry[]): McpConfigEntry[] {
 }
 
 /**
- * 打开（或切到某个引擎）时自动检测 `autoProbeEligible` 的条目：指纹由这些
- * 条目的「id + 配置哈希」组成，指纹没变就不再跑（重复打开只吃缓存），变了的
- * 条目里只补那些没有新鲜结果的。
+ * On open (or when switching to an engine) auto-check the `autoProbeEligible` entries: the fingerprint is built from
+ * those entries' "id + config hash"; an unchanged fingerprint skips the run (reopening only uses the cache), and among
+ * changed entries only those without a fresh result are filled in.
  */
 export function useAutoProbe(
   entries: McpConfigEntry[] | undefined,
@@ -199,7 +199,7 @@ export function useAutoProbe(
   }, [enabled, fingerprint, runningAll, eligible, probeAll, workspacePath]);
 }
 
-/** 当前可见条目里最新一次检测的时间（用于「状态更新于 …」）。 */
+/** Time of the latest check among the visible entries (for "Status updated …"). */
 export function latestCheckedAt(
   entries: McpConfigEntry[],
   results: Record<string, McpProbeState>,

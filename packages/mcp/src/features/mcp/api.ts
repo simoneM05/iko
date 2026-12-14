@@ -36,7 +36,7 @@ function normalize(error: unknown): McpHubError {
   return new McpHubError("internal", String(error));
 }
 
-/** 增删改按条目版本比对：文件别处被改（如 Claude Code 改写 ~/.claude.json）不算冲突。 */
+/** Add/edit/delete compare per-entry versions: edits elsewhere in the file (e.g. Claude Code rewriting ~/.claude.json) are not conflicts. */
 const crudVersion = (entry: McpConfigEntry) => entry.entryVersion || entry.version;
 
 export const mcpApi = {
@@ -65,7 +65,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 启动方式只写 thock 设置（settings.json），不碰 CLI 配置文件。 */
+  /** The launch mode only writes thock settings (settings.json), never the CLI config file. */
   setLaunchMode: async (
     entry: McpConfigEntry,
     mode: McpLaunchMode,
@@ -79,7 +79,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 检测前的确认信息：完整命令 / 地址，env 与请求头只给键名；不执行任何东西。 */
+  /** Confirmation info before a check: the full command / URL, only key names for env and headers; nothing is executed. */
   probePlan: async (
     entry: McpConfigEntry,
     workspace: string | null,
@@ -92,7 +92,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 显式连接检测：后端按配置里的真实命令/地址启动或连接一次并握手。 */
+  /** Explicit connection check: the backend starts or connects once with the real command/URL from the config and handshakes. */
   probe: async (
     entry: McpConfigEntry,
     workspace: string | null,
@@ -106,7 +106,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 编辑表单回显：读文件里的原始值（env / headers 不脱敏，只在表单里）。 */
+  /** Raw values for the edit form, read from the file (env / headers are not redacted, they only go to the form). */
   getRawEntry: async (
     entry: McpConfigEntry,
     workspace: string | null,
@@ -120,7 +120,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 新增一个服务配置。 */
+  /** Add a server config. */
   createEntry: async (
     source: McpConfigSource,
     input: McpServerInput,
@@ -134,7 +134,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 编辑一个服务配置：版本比对 → 原子替换。 */
+  /** Edit a server config: version check → atomic replace. */
   updateEntry: async (
     entry: McpConfigEntry,
     input: McpServerInput,
@@ -148,7 +148,7 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
-  /** 删除一个服务配置：版本比对 → 原子替换。 */
+  /** Delete a server config: version check → atomic replace. */
   deleteEntry: async (
     entry: McpConfigEntry,
     workspace: string | null,

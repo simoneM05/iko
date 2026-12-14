@@ -264,7 +264,7 @@ describe("TerminalView wiring", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens with the resolved default stack and cached 代码字号", async () => {
+  it("opens with the resolved default stack and cached code font size", async () => {
     applyInterfaceTypography({ codeFontSize: 16 });
     await mount();
 

@@ -767,7 +767,7 @@ impl Engine for PiFamilyEngine {
     }
 
     /// Only a run whose extension writes the sidecar can report what served
-    /// it; WSL, read-only and ACP plan runs have no observer.
+    /// it; read-only and ACP plan runs have no observer.
     fn reports_served(&self) -> bool {
         self.served_models_file.get().is_some()
     }
@@ -1381,7 +1381,7 @@ mod tests {
         SendRequest {
             session_id: None,
             workspace: std::path::PathBuf::from("/tmp/thock-pi-family-test"),
-            prompt: "规划一下".to_string(),
+            prompt: "Make a plan".to_string(),
             prompt_contributions: Vec::new(),
             native_compact: false,
             images: Vec::new(),
@@ -1421,7 +1421,7 @@ mod tests {
         assert_eq!(rpc_command_types(&omp(), &req), vec!["prompt"]);
 
         // /compact with arguments is likewise the CLI's command, not the host button.
-        req.prompt = "/compact 聚焦改动".to_string();
+        req.prompt = "/compact focus on the changes".to_string();
         assert_eq!(rpc_command_types(&omp(), &req), vec!["prompt"]);
     }
 
@@ -1871,9 +1871,9 @@ mod tests {
     #[test]
     fn stream_updates_skip_snapshots_and_preserve_delta_order() {
         let mut out = Vec::new();
-        for (kind, text) in [("thinking_delta", "思考\n"), ("text_delta", "答案\"你好\"")] {
+        for (kind, text) in [("thinking_delta", "thinking\n"), ("text_delta", "answer \"hello\"")] {
             let snapshot =
-                serde_json::json!({"content": [{"type": "text", "text": "长文本".repeat(20000)}]});
+                serde_json::json!({"content": [{"type": "text", "text": "long text".repeat(20000)}]});
             let line = serde_json::json!({
                 "type": "message_update", "message": snapshot,
                 "assistantMessageEvent": {"type": kind, "delta": text, "partial": snapshot}
@@ -1882,8 +1882,8 @@ mod tests {
             parse_pi_family_line(&line, &mut out);
         }
         assert_eq!(out.len(), 2);
-        assert!(matches!(&out[0], EngineEvent::Thinking(t) if t == "思考\n"));
-        assert!(matches!(&out[1], EngineEvent::Delta(t) if t == "答案\"你好\""));
+        assert!(matches!(&out[0], EngineEvent::Thinking(t) if t == "thinking\n"));
+        assert!(matches!(&out[1], EngineEvent::Delta(t) if t == "answer \"hello\""));
         for line in [
             r#"{"type":"message_update"}"#,
             r#"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":""}}"#,
@@ -2018,9 +2018,9 @@ mod tests {
             "type": "extension_ui_request",
             "id": "0192ab3cd4ef0123",
             "method": "select",
-            "title": "部署到哪?",
+            "title": "Deploy where?",
             "options": ["staging (Recommended)", "prod", "Other (type your own)"],
-            "optionDetails": [{ "description": "预发" }, {}, {}],
+            "optionDetails": [{ "description": "Staging" }, {}, {}],
         })
         .to_string();
         let mut out = Vec::new();
@@ -2030,12 +2030,12 @@ mod tests {
                 request_id, input, ..
             }] => {
                 assert_eq!(request_id, "0192ab3cd4ef0123");
-                assert_eq!(input["questions"][0]["question"], "部署到哪?");
+                assert_eq!(input["questions"][0]["question"], "Deploy where?");
                 assert_eq!(
                     input["questions"][0]["options"][0]["label"],
                     "staging (Recommended)"
                 );
-                assert_eq!(input["questions"][0]["options"][0]["description"], "预发");
+                assert_eq!(input["questions"][0]["options"][0]["description"], "Staging");
                 assert_eq!(input["extui"]["method"], "select");
             }
             other => panic!("expected question event, got {other:?}"),
@@ -2049,7 +2049,7 @@ mod tests {
                 "type": "extension_ui_request",
                 "id": "req-free",
                 "method": method,
-                "title": "随便说点啥",
+                "title": "Say anything",
             })
             .to_string();
             let mut out = Vec::new();
@@ -2070,15 +2070,15 @@ mod tests {
             "type": "extension_ui_request",
             "id": "req-confirm",
             "method": "confirm",
-            "title": "继续吗",
-            "message": "这会删除文件",
+            "title": "Continue",
+            "message": "This will delete files",
         })
         .to_string();
         let mut out = Vec::new();
         parse_pi_family_line(&line, &mut out);
         match &out[..] {
             [EngineEvent::Question { input, .. }] => {
-                assert_eq!(input["questions"][0]["question"], "继续吗\n\n这会删除文件");
+                assert_eq!(input["questions"][0]["question"], "Continue\n\nThis will delete files");
                 assert_eq!(
                     input["questions"][0]["options"][0]["label"],
                     CONFIRM_YES_LABEL
@@ -2109,7 +2109,7 @@ mod tests {
         let frame = extension_ui_answer_frame(
             "select",
             "r1",
-            Some(&serde_json::json!({ "部署到哪?": "prod" })),
+            Some(&serde_json::json!({ "Deploy where?": "prod" })),
         );
         assert_eq!(frame["type"], "extension_ui_response");
         assert_eq!(frame["id"], "r1");
@@ -2117,8 +2117,8 @@ mod tests {
 
         // Free text also goes through value.
         let frame =
-            extension_ui_answer_frame("editor", "r2", Some(&serde_json::json!({ "q": "随便" })));
-        assert_eq!(frame["value"], "随便");
+            extension_ui_answer_frame("editor", "r2", Some(&serde_json::json!({ "q": "anything" })));
+        assert_eq!(frame["value"], "anything");
 
         // confirm maps to the confirmed boolean.
         let yes = extension_ui_answer_frame(
@@ -2128,7 +2128,7 @@ mod tests {
         );
         assert_eq!(yes["confirmed"], true);
         let no =
-            extension_ui_answer_frame("confirm", "r3", Some(&serde_json::json!({ "q": "取消" })));
+            extension_ui_answer_frame("confirm", "r3", Some(&serde_json::json!({ "q": "Cancel" })));
         assert_eq!(no["confirmed"], false);
 
         // Ignored = cancelled.
@@ -2144,7 +2144,7 @@ mod tests {
             "type": "extension_ui_request",
             "id": "chunked-1",
             "method": "input",
-            "title": "大帧标题",
+            "title": "Large frame title",
         })
         .to_string();
         let bytes = frame.as_bytes();

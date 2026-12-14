@@ -1137,7 +1137,7 @@ mod terminal_event_tests {
                 followup: None,
             };
             let mut state = TurnState::new(Some("session".into()));
-            core.dispatch_event(&mut state, EngineEvent::Delta("完成中文与 emoji 🐎".into()));
+            core.dispatch_event(&mut state, EngineEvent::Delta("done with unicode and emoji 🐎".into()));
             core.dispatch_event(
                 &mut state,
                 EngineEvent::Usage(
@@ -1177,7 +1177,7 @@ mod terminal_event_tests {
                 kinds,
                 ["delta", "usage", if fail { "error" } else { "done" }]
             );
-            assert_eq!(events[0]["data"], "完成中文与 emoji 🐎");
+            assert_eq!(events[0]["data"], "done with unicode and emoji 🐎");
         }
     }
 

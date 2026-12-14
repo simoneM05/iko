@@ -5,10 +5,10 @@ import { isWeb, serverVersion, webToken } from "./transport";
 
 export { isWeb } from "./transport";
 
-/** Windows desktop: 唯一有「原生标题栏 / 仿 mac」切换的平台。 */
+/** Windows desktop: the only platform with the "native titlebar / mac-style" switch. */
 export const IS_WINDOWS =
   typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
-/** macOS desktop: overlay titlebar 下系统红绿灯悬浮在内容左上。 */
+/** macOS desktop: with the overlay titlebar the system traffic lights float over the top-left of the content. */
 export const IS_MAC =
   typeof navigator !== "undefined" && /macintosh|mac os x/i.test(navigator.userAgent);
 
@@ -78,7 +78,7 @@ export async function pickDirectory(title: string): Promise<string | null> {
 }
 
 /**
- * Multi-directory picker (「添加工作区」一次选多个目录): native dialog on
+ * Multi-directory picker ("Add workspace" picks several directories at once): native dialog on
  * desktop; on web there is no filesystem dialog, so fall back to typing one
  * absolute path (same as pickDirectory). A cancelled dialog resolves to an
  * empty list.

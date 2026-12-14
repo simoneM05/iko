@@ -2,14 +2,16 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FORK_ENGINES, engineSupportsFork, forkUnavailableReason } from "./fork";
 
-/** 分叉入口的可用性判定：引擎白名单必须与后端 `fork_session` 的允许集合一致，
- *  原因按"用户最该先知道的那一件事"取。 */
+/** Availability of the fork entry point: the engine allow-list must match the
+ *  set `fork_session` allows on the backend, and the reason picked is "the one
+ *  thing the user most needs to know first". */
 describe("fork availability", () => {
-  const base = { engine: "claude", remote: false, live: false, pending: false };
+  const base = { engine: "claude", live: false, pending: false };
 
   it("is available for every engine the backend can fork, at rest", () => {
-    // 逐引擎列出来而不是只挑两个：漏掉任何一个，那个引擎的分叉入口会永远置灰，
-    // 而其余测试**照样全绿**（行为测试只覆盖被列出的引擎）。
+    // List every engine instead of picking two: miss any one and that engine's
+    // fork entry stays greyed out forever, while the other tests **stay green**
+    // (behaviour tests only cover the engines listed).
     for (const engine of ["claude", "codex", "dsh"]) {
       expect(engineSupportsFork(engine), engine).toBe(true);
       expect(forkUnavailableReason({ ...base, engine }), engine).toBeNull();
@@ -17,12 +19,16 @@ describe("fork availability", () => {
   });
 
   it("keeps FORK_ENGINES in step with the backend capability table", () => {
-    // 权威在后端：能力表每行都有一个 `engine: "<id>",`。前端这份是**镜像**，漏一个
-    // 就会静默少一个引擎的入口——所以这里直接读后端源码比对。不这样做的话，这份
-    // 清单只能靠人记得改，而它恰恰是最容易漏的一处。
-    // 权威在后端 `engine/fork/mod.rs` 的能力表（`FORK_SUPPORT` 的三行），以及
-    // `fork_dsh.rs` 里的 `DSH_FORK`。**只读这两个文件**：`fork/` 下还有测试与
-    // 其它子模块，夹具里也写着 `engine: "..."`，整目录扫会把它们算成后端引擎。
+    // The backend is the authority: every row of its capability table has an
+    // `engine: "<id>",`. The frontend list is a **mirror**; missing one silently
+    // drops an engine's entry point, so this reads the backend source directly
+    // and compares. Otherwise the list relies on someone remembering to update
+    // it, and it is exactly the easiest place to miss.
+    // The authority is the capability table in the backend's `engine/fork/mod.rs`
+    // (the three `FORK_SUPPORT` rows) plus `DSH_FORK` in `fork_dsh.rs`. **Read
+    // only these two files**: `fork/` also holds tests and other submodules whose
+    // fixtures also contain `engine: "..."`; scanning the whole directory would
+    // count them as backend engines.
     const sources = [
       "../../../../../crates/thock-fork/src/lib.rs",
       "../../../../../crates/thock-fork/src/fork_dsh.rs",
@@ -36,28 +42,16 @@ describe("fork availability", () => {
     expect([...new Set(declared)].sort()).toEqual([...FORK_ENGINES].sort());
   });
 
-  it("reports remote ahead of everything else", () => {
-    // 远程会话即使引擎在白名单里也只能说远程：没有本地转录本可写，说"引擎
-    // 不支持"会把用户引到错的方向。
-    expect(forkUnavailableReason({ ...base, remote: true })).toBe("remote");
-    expect(
-      forkUnavailableReason({
-        engine: "kimi",
-        remote: true,
-        live: true,
-        pending: true,
-      }),
-    ).toBe("remote");
-  });
-
   it("reports an engine outside the backend allow-list", () => {
     expect(forkUnavailableReason({ ...base, engine: "kimi" })).toBe("engine");
     expect(forkUnavailableReason({ ...base, engine: "" })).toBe("engine");
   });
 
   it("reports an image-only turn, after the session-level blockers", () => {
-    // 纯图片轮：定位得到但没有文本摘要可当锚点。它比"这一轮还在跑"更持久、也更
-    // 贴近用户刚点的那条消息，所以排在会话级阻塞之后、进行态之前。
+    // Image-only turn: it can be located but has no text excerpt to anchor on.
+    // It is more lasting than "this turn is still running" and closer to the
+    // message the user just clicked, so it ranks after session-level blockers
+    // and before the in-progress states.
     expect(forkUnavailableReason({ ...base, imageOnly: true })).toBe("image-only");
     expect(forkUnavailableReason({ ...base, imageOnly: true, live: true })).toBe(
       "image-only",
@@ -65,14 +59,12 @@ describe("fork availability", () => {
     expect(forkUnavailableReason({ ...base, imageOnly: true, pending: true })).toBe(
       "image-only",
     );
-    // 会话级阻塞仍然优先：远程 / 引擎不支持时，说"这一轮只有图片"会把方向引错。
-    expect(forkUnavailableReason({ ...base, imageOnly: true, remote: true })).toBe(
-      "remote",
-    );
+    // Session-level blockers still win: when the engine is unsupported, saying
+    // "this turn only has images" would point the wrong way.
     expect(
       forkUnavailableReason({ ...base, imageOnly: true, engine: "kimi" }),
     ).toBe("engine");
-    // 有文本就不该落到这个原因上。
+    // A turn with text must not land on this reason.
     expect(forkUnavailableReason({ ...base, imageOnly: false })).toBeNull();
   });
 

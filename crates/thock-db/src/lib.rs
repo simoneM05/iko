@@ -721,8 +721,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     }
 
     // Additive migration: opaque per-workspace metadata from host-capability
-    // callers (plugin `workspaces.add`, e.g. { wsl: { hostId, distro } } for
-    // remote distro paths that do not exist on this machine).
+    // callers (originally plugin `workspaces.add`).
     let has_meta = conn
         .prepare("PRAGMA table_info(workspaces)")?
         .query_map([], |row| row.get::<_, String>(1))?
@@ -954,15 +953,15 @@ mod tests {
             "the provider-qualified id is what survives"
         );
 
-        db.remember_session_model("omp", "s1", "薄荷/claude-opus-5", 20)
+        db.remember_session_model("omp", "s1", "mint/claude-opus-5", 20)
             .unwrap();
-        assert_eq!(read().as_deref(), Some("薄荷/claude-opus-5"), "newest wins");
+        assert_eq!(read().as_deref(), Some("mint/claude-opus-5"), "newest wins");
 
         db.remember_session_model("omp", "s1", "stale/model", 15)
             .unwrap();
         assert_eq!(
             read().as_deref(),
-            Some("薄荷/claude-opus-5"),
+            Some("mint/claude-opus-5"),
             "stale stamp is ignored"
         );
     }

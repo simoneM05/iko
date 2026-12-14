@@ -31,7 +31,7 @@ vi.mock("@thock/ipc/events", () => ({
 }));
 
 const KEY = sessionKey("claude", "s-1", "/tmp/ws");
-const QUESTION_TEXT = "选哪个方案？";
+const QUESTION_TEXT = "Which plan?";
 
 function deps(): EngineEventDeps {
   return {
@@ -57,10 +57,10 @@ function questionEvent(requestId = "req-1") {
         questions: [
           {
             question: QUESTION_TEXT,
-            header: "方案",
+            header: "Plan",
             options: [
-              { label: "A", description: "方案 A" },
-              { label: "B", description: "方案 B" },
+              { label: "A", description: "Plan A" },
+              { label: "B", description: "Plan B" },
             ],
           },
         ],
@@ -96,7 +96,7 @@ describe("ask-user-question flow", () => {
       bySession: {
         [KEY]: {
           ...EMPTY_SESSION,
-          messages: [{ seq: 1, role: "user", text: "帮我做", ts: null }],
+          messages: [{ seq: 1, role: "user", text: "do it for me", ts: null }],
         },
       },
       streamingByKey: {},
@@ -151,25 +151,25 @@ describe("ask-user-question flow", () => {
   });
 });
 
-const MULTI_TEXT = "你更关注哪个方向？（可多选）";
+const MULTI_TEXT = "Which direction matters more to you? (multiple choice)";
 const MULTI_TITLE = `${MULTI_TEXT} (3/3)`;
 const MULTI_OPTIONS = [
-  { label: "代码重构", description: "重构" },
-  { label: "前端体验", description: "体验" },
-  { label: "性能优化", description: "Performance" },
+  { label: "Code refactor", description: "Refactor" },
+  { label: "Frontend UX", description: "UX" },
+  { label: "Performance tuning", description: "Performance" },
 ];
 
 /** The persisted ask tool row: the only place multi-select is declared. */
 const askToolRow = () => ({
   seq: 2,
   role: "tool",
-  text: "提问",
+  text: "Ask",
   ts: null,
   args: {
     questions: [
-      { question: "先做哪一步？", header: "步", options: [{ label: "A" }], multi: false },
-      { question: "再做什么？", header: "步", options: [{ label: "B" }], multi: false },
-      { question: MULTI_TEXT, header: "方向", options: MULTI_OPTIONS, multi: true },
+      { question: "Which step first?", header: "Step", options: [{ label: "A" }], multi: false },
+      { question: "What next?", header: "Step", options: [{ label: "B" }], multi: false },
+      { question: MULTI_TEXT, header: "Direction", options: MULTI_OPTIONS, multi: true },
     ],
   },
 });
@@ -185,7 +185,7 @@ const selectFrame = (requestId: string, title: string) => ({
     toolUseId: "call_ask",
     input: {
       questions: [
-        { question: title, header: "提问", options: [...MULTI_OPTIONS, { label: ASK_OTHER_OPTION }] },
+        { question: title, header: "Ask", options: [...MULTI_OPTIONS, { label: ASK_OTHER_OPTION }] },
       ],
       extui: { method: "select" },
     },
@@ -203,8 +203,8 @@ const editorFrame = (requestId: string) => ({
     input: {
       questions: [
         {
-          question: `${MULTI_TEXT}\n\n☐ 代码重构\n☐ 性能优化`,
-          header: "提问",
+          question: `${MULTI_TEXT}\n\n☐ Code refactor\n☐ Performance tuning`,
+          header: "Ask",
           options: [],
         },
       ],
@@ -225,7 +225,7 @@ describe("multi-select ask rounds over the extension bridge", () => {
       bySession: {
         [KEY]: {
           ...EMPTY_SESSION,
-          messages: [{ seq: 1, role: "user", text: "帮我做", ts: null }, askToolRow() as never],
+          messages: [{ seq: 1, role: "user", text: "do it for me", ts: null }, askToolRow() as never],
         },
       },
       streamingByKey: {},
@@ -245,9 +245,9 @@ describe("multi-select ask rounds over the extension bridge", () => {
     expect(specs).toHaveLength(1);
     expect(specs[0].multiSelect).toBe(true);
     expect(specs[0].options.map((option) => option.label)).toEqual([
-      "代码重构",
-      "前端体验",
-      "性能优化",
+      "Code refactor",
+      "Frontend UX",
+      "Performance tuning",
     ]);
   });
 
@@ -255,7 +255,7 @@ describe("multi-select ask rounds over the extension bridge", () => {
     handleEngineEvents([selectFrame("q1", MULTI_TITLE)], deps());
     const seq = cardRows()[0].seq;
     await useChatStore.getState().respondToQuestion(KEY, seq, {
-      [MULTI_TITLE]: ["代码重构", "性能优化"],
+      [MULTI_TITLE]: ["Code refactor", "Performance tuning"],
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenLastCalledWith("run-1", "q1", {
       [MULTI_TEXT]: ASK_OTHER_OPTION,
@@ -264,13 +264,13 @@ describe("multi-select ask rounds over the extension bridge", () => {
 
     handleEngineEvents([editorFrame("q2")], deps());
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenLastCalledWith("run-1", "q2", {
-      [MULTI_TEXT]: "代码重构, 性能优化",
+      [MULTI_TEXT]: "Code refactor, Performance tuning",
     });
     const rows = cardRows();
     expect(rows).toHaveLength(1);
     expect(rows[0].question?.status).toBe("answered");
     expect(rows[0].question?.answers).toEqual({
-      [MULTI_TITLE]: ["代码重构", "性能优化"],
+      [MULTI_TITLE]: ["Code refactor", "Performance tuning"],
     });
   });
 
@@ -284,16 +284,16 @@ describe("multi-select ask rounds over the extension bridge", () => {
     const specs = rows[0].question?.questions ?? [];
     expect(specs[0].multiSelect).toBe(true);
     expect(specs[0].options.map((option) => option.label)).toEqual([
-      "代码重构",
-      "前端体验",
-      "性能优化",
+      "Code refactor",
+      "Frontend UX",
+      "Performance tuning",
     ]);
   });
 
   it("re-sends the terminator when the CLI re-asks after a submit", async () => {
     handleEngineEvents([selectFrame("q1", MULTI_TITLE)], deps());
     await useChatStore.getState().respondToQuestion(KEY, cardRows()[0].seq, {
-      [MULTI_TITLE]: ["代码重构"],
+      [MULTI_TITLE]: ["Code refactor"],
     });
     vi.mocked(ipc.answerQuestion).mockClear();
     handleEngineEvents([selectFrame("q2", `(1 selected) ${MULTI_TITLE}`)], deps());
@@ -325,11 +325,11 @@ describe("QuestionCard free-form Other", () => {
         questions: [
           {
             question: QUESTION_TEXT,
-            header: "方案",
+            header: "Plan",
             multiSelect,
             options: [
-              { label: "A", description: "方案 A" },
-              { label: "B", description: "方案 B" },
+              { label: "A", description: "Plan A" },
+              { label: "B", description: "Plan B" },
             ],
           },
         ],
@@ -500,7 +500,7 @@ describe("QuestionCard free-form Other", () => {
     act(() => root.render(dock(owner)));
     const input = container.querySelector("input")!;
     act(() => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "自定义答案🙂");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "custom answer🙂");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     const moved = { ...cardMessage(), seq: 42, actionSeq: 7 };
@@ -511,7 +511,7 @@ describe("QuestionCard free-form Other", () => {
         "claude/s-2": { ...EMPTY_SESSION, messages: [cardMessage()] },
       },
     }));
-    expect(container.querySelector("input")!.value).toBe("自定义答案🙂");
+    expect(container.querySelector("input")!.value).toBe("custom answer🙂");
     act(() => root.render(dock(other)));
     expect(container.querySelector("input")!.value).toBe("");
     expect(ipc.answerQuestion).not.toHaveBeenCalled();
@@ -528,10 +528,10 @@ describe("QuestionCard free-form Other", () => {
       useChatStore.setState({ active, bySession: { [key]: { ...EMPTY_SESSION, messages: [askToolRow()] } } });
       handleEngineEvents([frame("first")], deps());
       act(() => root.render(<QuestionDock />));
-      act(() => buttonByText("前端体验")!.click());
+      act(() => buttonByText("Frontend UX")!.click());
       act(() => handleEngineEvents([frame("refreshed")], deps()));
       expect(useChatStore.getState().bySession[key].messages.at(-1)?.question?.requestId).toBe("refreshed");
-      expect(buttonByText("前端体验")!.getAttribute("aria-checked")).toBe("true");
+      expect(buttonByText("Frontend UX")!.getAttribute("aria-checked")).toBe("true");
       expect(buttonByText("Submit")!.disabled).toBe(false);
     } finally {
       askLoops.delete(key);
@@ -583,8 +583,8 @@ describe("QuestionCard free-form Other", () => {
   it("hides Submit on a multi-select question that is not the last question", async () => {
     const message = cardMessage(true);
     message.question.questions.push({
-      question: "第二题",
-      header: "后续",
+      question: "Second question",
+      header: "Follow-up",
       options: [{ label: "C" }],
     });
     act(() => root.render(<QuestionCard message={message as never} />));
@@ -619,14 +619,14 @@ describe("QuestionCard free-form Other", () => {
       "value",
     )!.set!;
     await act(async () => {
-      setter.call(input, "用 C 方案");
+      setter.call(input, "Use plan C");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
       buttonByText("Submit")!.click();
     });
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenCalledWith("run-9", "req-9", {
-      [QUESTION_TEXT]: "用 C 方案",
+      [QUESTION_TEXT]: "Use plan C",
     });
   });
 
@@ -642,13 +642,13 @@ describe("QuestionCard free-form Other", () => {
     const message = cardMessage();
     const city = { ...message.question.questions[0], required: true };
     message.question.questions = [
-      { ...city, answerKey: "start", header: "出发地" },
-      { ...city, answerKey: "end", header: "目的地" },
+      { ...city, answerKey: "start", header: "Origin" },
+      { ...city, answerKey: "end", header: "Destination" },
       { ...city, answerKey: "note", header: "Remark", required: false },
     ];
     act(() => root.render(<QuestionCard message={message} />));
     await act(async () => buttonByText("A")!.click());
-    expect(container.textContent).toContain("目的地");
+    expect(container.textContent).toContain("Destination");
     expect(buttonByText("Submit")!.disabled).toBe(true);
     await act(async () => buttonByText("B")!.click());
     expect(buttonByText("Submit")!.disabled).toBe(false);
@@ -704,10 +704,10 @@ describe("QuestionCard free-form Other", () => {
     handleEngineEvents([selectFrame("card-q1", MULTI_TITLE)], deps());
     act(() => root.render(<QuestionCard message={cardRows()[0]} />));
     await act(async () => {
-      buttonByText("代码重构")!.click();
+      buttonByText("Code refactor")!.click();
     });
     await act(async () => {
-      buttonByText("性能优化")!.click();
+      buttonByText("Performance tuning")!.click();
     });
     await act(async () => {
       buttonByText("Submit")!.click();
@@ -717,7 +717,7 @@ describe("QuestionCard free-form Other", () => {
     });
     handleEngineEvents([editorFrame("card-q2")], deps());
     expect(vi.mocked(ipc.answerQuestion)).toHaveBeenLastCalledWith("run-1", "card-q2", {
-      [MULTI_TEXT]: "代码重构, 性能优化",
+      [MULTI_TEXT]: "Code refactor, Performance tuning",
     });
     expect(cardRows()).toHaveLength(1);
   });
@@ -734,9 +734,9 @@ describe("QuestionCard free-form Other", () => {
         runId: "run-3p",
         toolUseId: null,
         questions: [
-          { question: "Q1", header: "一", multiSelect: false, options: [option("A", "甲"), option("B", "乙")] },
-          { question: "Q2", header: "二", multiSelect: false, options: [option("A", "甲"), option("B", "乙")] },
-          { question: "Q3", header: "三", multiSelect: false, options: [option("A", "甲"), option("B", "乙")] },
+          { question: "Q1", header: "One", multiSelect: false, options: [option("A", "first"), option("B", "second")] },
+          { question: "Q2", header: "Two", multiSelect: false, options: [option("A", "first"), option("B", "second")] },
+          { question: "Q3", header: "Three", multiSelect: false, options: [option("A", "first"), option("B", "second")] },
         ],
         status: "pending" as const,
       },
@@ -787,13 +787,13 @@ describe("QuestionCard free-form Other", () => {
         questions: [
           {
             question: "Q1",
-            header: "一",
+            header: "One",
             multiSelect: true,
             options: [{ label: "A" }, { label: "B" }],
           },
           {
             question: "Q2",
-            header: "二",
+            header: "Two",
             multiSelect: false,
             options: [{ label: "A" }, { label: "B" }],
           },

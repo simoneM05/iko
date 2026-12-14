@@ -9,7 +9,7 @@ import { isMacPlatform } from "@thock/workbench/features/shortcuts/shortcuts";
  * anchors relative paths at the workspace index — a shell prints arbitrary
  * prose, so only absolute POSIX / Windows-drive paths are considered.
  *
- * Spaces are allowed inside a candidate ("Thock app 项目/…"), so the regex
+ * Spaces are allowed inside a candidate ("Thock app project/…"), so the regex
  * deliberately over-captures trailing prose; the existence probe then trims
  * segment-by-segment from the right until what remains is real. Probes are
  * confined to paths under the terminal's cwd: listDir rejects paths outside
@@ -118,7 +118,7 @@ function logicalLineAt(term: Terminal, y: number): LogicalLine | null {
 }
 
 // xterm positions links in cells; translateToString returns JS string
-// indices. Wide chars (CJK in "Thock app 项目") occupy two cells, so a naive
+// indices. Wide chars (e.g. CJK in a folder name) occupy two cells, so a naive
 // string index shifts the hover/click span left of the real text. This is
 // wcwidth-lite: the wide ranges xterm itself uses, minus zero-width marks
 // (combining chars / ZWJ are vanishingly rare in printed paths).

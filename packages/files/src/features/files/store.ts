@@ -137,7 +137,7 @@ export interface OpenFileState {
   /** Bumped on every successful (re)load so the editor resets its draft. */
   loadNonce: number;
   /** Native session tabs are keyed by identity, not a shared database path. */
-  session?: Pick<SessionMeta, "engine" | "sessionId" | "workspacePath" | "remote" | "remotePath">;
+  session?: Pick<SessionMeta, "engine" | "sessionId" | "workspacePath">;
   sourcePath?: string;
   /** Version of the native document currently backing this editor draft. */
   version?: string;
@@ -255,10 +255,10 @@ interface FilesStore {
   closeSearch: () => void;
 }
 
-/** 文件抢到中心前，非文件面（差异/版本更新说明）
- *  让位。页签条的选择器（use-chat-tabs）会完整清场，但文件树、
- *  搜索直接调 openFile 时同样得切过去——否则编辑器页签亮了，画面还
- *  停在上一个面。 */
+/** Before a file takes the center, non-file surfaces (diff / release notes)
+ *  make way. The tab bar's selector (use-chat-tabs) clears the stage fully, but the file tree and
+ *  search calling openFile directly must switch over too — otherwise the editor tab lights up while the view
+ *  stays on the previous surface. */
 const FILES_EDITOR_SURFACE = "files-editor";
 
 function dismissNonFileSurfaces() {
@@ -578,13 +578,11 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       if (!get().dirtyPaths[key] && !existing.saving) await get().reloadFile(key);
       return;
     }
-    const sourcePath = (session.remote ? session.remotePath : session.filePath) ?? "";
+    const sourcePath = session.filePath ?? "";
     const target = {
       engine: session.engine,
       sessionId: session.sessionId,
       workspacePath: session.workspacePath,
-      remote: session.remote,
-      remotePath: session.remotePath,
     };
     set((s) => ({
       openFiles: [...s.openFiles, key],
@@ -615,7 +613,6 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     // Publish the promise before any host call or validation can settle it.
     const promise = Promise.resolve().then(async () => {
       try {
-        if (target.remote || target.remotePath) throw new Error(i18n.t("files.externalEditorRemote"));
         if (["dsh", "opencode", "agy"].includes(target.engine)) {
           throw new Error(i18n.t("files.externalEditorStructured"));
         }
@@ -654,7 +651,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       const pending = { ...entry, saving: true };
       set((s) => ({ fileStates: { ...s.fileStates, [path]: pending } }));
       try {
-        const savedDocument: SessionFileDocument = await ipc.writeSessionFile(target.engine, target.sessionId, content, entry.version, target.remote ? target.workspacePath : undefined, target.remote ? target.remotePath : undefined);
+        const savedDocument: SessionFileDocument = await ipc.writeSessionFile(target.engine, target.sessionId, content, entry.version);
         refreshLoadedConversation(target);
         if (get().fileStates[path] !== pending) throw new Error("The session editor changed while saving; reopen it to read the current file");
         savedText = savedDocument.text;
@@ -710,7 +707,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     const pending = get().fileStates[path];
     try {
       const document = target
-        ? await ipc.readSessionFile(target.engine, target.sessionId, target.remote ? target.workspacePath : undefined, target.remote ? target.remotePath : undefined)
+        ? await ipc.readSessionFile(target.engine, target.sessionId)
         : null;
       const content: FileContent = document
         ? { kind: "text", text: document.text, dataUrl: null, truncated: false }

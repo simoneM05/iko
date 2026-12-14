@@ -9,7 +9,7 @@
 //!
 //! The machinery is generic: the per-bot memory tool and the on-demand MCP
 //! entries both ride it, and a run may inject several (one file, several
-//! entries, one journal ref each). omp's local driver cannot run on a WSL remote; callers must refuse it.
+//! entries, one journal ref each).
 
 use std::path::{Path, PathBuf};
 

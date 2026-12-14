@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * Models WebView2 on Windows: `prefers-color-scheme` follows the window theme
  * while the window is pinned, and the OS setting only while it is not.
  * `set_window_theme` is the only thing that pins it (see
- * src-tauri/src/settings.rs): tao then ignores later OS flips entirely.
+ * crates/thock-settings/src/settings.rs): tao then ignores later OS flips entirely.
  */
 const webview = vi.hoisted(() => ({
   osDark: false,
@@ -75,7 +75,7 @@ afterEach(() => {
 });
 
 describe("resolveTheme", () => {
-  it("resolves 跟随系统 from the OS and explicit modes from the setting", () => {
+  it("resolves Follow system from the OS and explicit modes from the setting", () => {
     expect(resolveTheme("system", true)).toBe("dark");
     expect(resolveTheme("system", false)).toBe("light");
     expect(resolveTheme("dark", false)).toBe("dark");
@@ -86,19 +86,19 @@ describe("resolveTheme", () => {
 });
 
 describe("applyTheme on Windows", () => {
-  it("stays light for 跟随系统 when the OS is light and the cached paint was dark", () => {
+  it("stays light for Follow system when the OS is light and the cached paint was dark", () => {
     // Restart: bootstrap paints the cached theme before settings load.
     window.localStorage.setItem("boardui:theme", "dark");
     applyAppearance({ theme: "dark" }, { syncNative: false });
     expect(painted()).toBe(true);
 
-    // Settings say 跟随系统 and the OS is light.
+    // Settings say Follow system and the OS is light.
     webview.osDark = false;
     applyAppearance({ theme: "system" });
     expect(painted()).toBe(false);
   });
 
-  it("asks the native window to follow the OS for 跟随系统", () => {
+  it("asks the native window to follow the OS for Follow system", () => {
     applyAppearance({ theme: "system" });
     expect(webview.setWindowTheme).toHaveBeenLastCalledWith("system");
   });
@@ -122,7 +122,7 @@ describe("applyTheme on Windows", () => {
 });
 
 describe("bindSystemThemeSync", () => {
-  it("repaints on an OS flip when the setting is 跟随系统", async () => {
+  it("repaints on an OS flip when the setting is Follow system", async () => {
     webview.getAppSettings.mockResolvedValue({ theme: "system" });
     const stop = bindSystemThemeSync();
 

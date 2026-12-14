@@ -47,7 +47,7 @@ function Fixture() {
     <div className="min-h-dvh bg-background-primary-default px-4 py-8">
       <div className="mx-auto flex max-w-[750px] flex-col gap-8">
         <UserBubble text={LONG_PASTE} />
-        <UserBubble text="短消息不需要收起。" />
+        <UserBubble text="A short message needs no collapsing." />
       </div>
     </div>
   );

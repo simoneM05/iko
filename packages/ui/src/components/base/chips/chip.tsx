@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { cx } from "../../../utils/cx";
 
 /**
- * Rounded neutral chip used for filters and metadata (Skills 引擎筛选、MCP
- * 引擎/范围筛选共用）。`onClick` 存在时是按钮（带 `aria-pressed`），否则是
- * 纯展示的 `<span>`——不把不可点的状态画成可点。
+ * Rounded neutral chip used for filters and metadata (shared by the Skills engine filter and the MCP
+ * engine/scope filters). With `onClick` it is a button (with `aria-pressed`), otherwise a
+ * display-only `<span>` — a non-clickable state is never drawn as clickable.
  */
 export function Chip({
   selected,

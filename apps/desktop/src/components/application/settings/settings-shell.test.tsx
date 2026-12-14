@@ -22,10 +22,10 @@ const GROUPS: SettingsNavGroup[] = [
   {
     id: "system",
     label: "System",
-    items: [{ key: "demo", label: "演示页", icon: Settings }],
+    items: [{ key: "demo", label: "Demo page", icon: Settings }],
   },
 ];
-const TITLES = { demo: "演示页" };
+const TITLES = { demo: "Demo page" };
 const ENTRIES: SettingsSearchEntry[] = [
   {
     page: "demo",
@@ -35,7 +35,7 @@ const ENTRIES: SettingsSearchEntry[] = [
   },
 ];
 
-/** Paints the stub page's row on demand: 通用 renders its rows only once its
+/** Paints the stub page's row on demand: General renders its rows only once its
  *  settings read lands, which is why a search hit cannot just querySelector on
  *  click. Driving the paint from the test (instead of a timer) keeps both the
  *  "nothing to scroll to yet" and the "reveal it once it appears" halves of
@@ -56,7 +56,7 @@ function LatePage() {
       label={i18n.t("settings.petCharacter")}
     />
   ) : (
-    <p>加载中…</p>
+    <p>Loading…</p>
   );
 }
 
@@ -113,7 +113,7 @@ async function paintLatePage() {
 }
 
 /** Rail button whose text contains every fragment — a hit row reads
- *  「角色」 over its card heading 「桌面宠物」. */
+ *  "Character" over its card heading "Desktop pet". */
 function railButton(...fragments: string[]): HTMLButtonElement | null {
   return (
     [...document.querySelectorAll<HTMLButtonElement>("nav button")].find(
@@ -146,18 +146,18 @@ describe("SettingsShell search", () => {
     ).not.toBeNull();
     // The page-title lane stays empty for a query no page name contains; the
     // page name still heads the hit lane.
-    expect(railButton("演示页")).toBeNull();
+    expect(railButton("Demo page")).toBeNull();
     expect(
       [...document.querySelectorAll("nav span")].some(
-        (el) => el.textContent?.trim() === "演示页",
+        (el) => el.textContent?.trim() === "Demo page",
       ),
     ).toBe(true);
   });
 
   it("keeps filtering page titles (the lane that existed before)", async () => {
     await render();
-    await typeQuery("演示");
-    expect(railButton("演示页")).not.toBeNull();
+    await typeQuery("Demo");
+    expect(railButton("Demo page")).not.toBeNull();
     expect(railButton(i18n.t("settings.petCharacter"))).toBeNull();
   });
 
@@ -170,7 +170,7 @@ describe("SettingsShell search", () => {
     );
     expect(hit).not.toBeNull();
     await click(hit!);
-    // 通用's rows arrive with its settings read: nothing to scroll to yet.
+    // General's rows arrive with its settings read: nothing to scroll to yet.
     expect(anchoredRow("petCharacter")).toBeNull();
     await paintLatePage();
     const row = anchoredRow("petCharacter");
@@ -224,7 +224,7 @@ describe("SettingsShell search behind a pane tab", () => {
     {
       id: "system",
       label: "System",
-      items: [{ key: "pane", label: "分页页", icon: Settings }],
+      items: [{ key: "pane", label: "Pane page", icon: Settings }],
     },
   ];
   const PANE_ENTRIES: SettingsSearchEntry[] = [
@@ -237,7 +237,7 @@ describe("SettingsShell search behind a pane tab", () => {
     },
   ];
 
-  /** Page whose row only exists while 公网-style pane tab is selected. */
+  /** Page whose row only exists while a public-network-style pane tab is selected. */
   function PanePage() {
     const [open, setOpen] = useState(false);
     return (
@@ -248,7 +248,7 @@ describe("SettingsShell search behind a pane tab", () => {
           aria-pressed={open}
           onClick={() => setOpen(true)}
         >
-          远程
+          Remote
         </button>
         {open && (
           <SettingsRow anchor="paneRow" label={i18n.t("settings.petScale")} />
@@ -265,7 +265,7 @@ describe("SettingsShell search behind a pane tab", () => {
           defaultPage="pane"
           ariaLabel="Settings"
           groups={PANE_GROUPS}
-          titles={{ pane: "分页页" }}
+          titles={{ pane: "Pane page" }}
           renderPage={() => <PanePage />}
           searchEntries={PANE_ENTRIES}
         />,

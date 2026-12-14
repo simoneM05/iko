@@ -1,4 +1,4 @@
-//! Richiesta di invio del motore: SendRequest, BuiltCommand, Transport, contributi al prompt.
+//! Richiesta di invio del motore: SendRequest, BuiltCommand, contributi al prompt.
 //! Il trait `Engine` resta per ora in engine/mod.rs dell'app: la sua firma usa
 //! `mcp::launch::OnDemandServer` (vedi taglio R3 dell'analisi).
 use serde::Deserialize;
@@ -108,17 +108,6 @@ pub struct BuiltCommand {
     /// Session id assigned before spawn (grok `-s <uuid>`).
     pub preassigned_session_id: Option<String>,
 }
-/// Which transport one send uses. On `Own` the app spawns no engine child:
-/// the host driver task owns the process (or the connection) and settles the
-/// turn itself.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Transport {
-    /// The app spawns the CLI and reads its stdout.
-    Child,
-    /// The engine drives its own transport (host session, ACP, app-server).
-    Own,
-}
-
 /// Remove the per-launch staging files/dirs a `BuiltCommand` listed in
 /// `cleanup_files` (missing ones are fine).
 pub fn cleanup_staged_files(paths: &[std::path::PathBuf]) {

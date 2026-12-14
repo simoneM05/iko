@@ -39,7 +39,7 @@ pub(crate) use thock_engine_api::events::{
 #[doc(hidden)]
 pub(crate) use thock_engine_api::registry::{self, next_virtual_pid, ChildEntry};
 #[doc(hidden)]
-pub(crate) use thock_engine_api::request::{cleanup_staged_files, BuiltCommand, SendRequest, Transport};
+pub(crate) use thock_engine_api::request::{cleanup_staged_files, BuiltCommand, SendRequest};
 #[doc(hidden)]
 pub(crate) use thock_engine_api::turn::{TurnCore, TurnState, VirtualRunGuard};
 #[doc(hidden)]

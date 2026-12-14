@@ -1149,7 +1149,7 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(
             parsed.titlebar, "native",
-            "旧设置文件没有 titlebar 字段 → 视为 native，不能崩"
+            "old settings file has no titlebar field → treated as native, must not crash"
         );
         let mac: AppSettings = serde_json::from_str(r#"{"titlebar":"mac"}"#).unwrap();
         assert_eq!(mac.titlebar, "mac");
@@ -1166,7 +1166,7 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(
             parsed.chat_wide_layout, None,
-            "旧设置文件没有 chatWideLayout → 保持默认列宽，不能崩"
+            "old settings file has no chatWideLayout → keeps the default column width, must not crash"
         );
         let wide: AppSettings = serde_json::from_str(r#"{"chatWideLayout":true}"#).unwrap();
         assert_eq!(wide.chat_wide_layout, Some(true));
@@ -1184,7 +1184,7 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(
             parsed.file_tree_hide_ignored, None,
-            "旧设置文件没有 fileTreeHideIgnored → 照常显示忽略项，不能崩"
+            "old settings file has no fileTreeHideIgnored → ignored entries shown as usual, must not crash"
         );
         let hide: AppSettings =
             serde_json::from_str(r#"{"fileTreeHideIgnored":true}"#).unwrap();
@@ -1199,7 +1199,7 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str("{}").unwrap();
         assert_eq!(
             parsed.font_family, "",
-            "旧设置文件没有 fontFamily 字段 → 视为内置字体，不能崩"
+            "old settings file has no fontFamily field → treated as the bundled font, must not crash"
         );
         assert_eq!(parsed.font_file, "");
         assert_eq!(parsed.ui_font_size, 16);

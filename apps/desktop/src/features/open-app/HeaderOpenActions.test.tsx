@@ -157,13 +157,11 @@ describe("HeaderOpenActions add-program", () => {
   });
 
   it.each([
-    { engine: "omp", remote: true, sourcePath: "/remote/session.jsonl" },
-    { engine: "omp", remotePath: "/remote/session.jsonl", sourcePath: "/remote/session.jsonl" },
     { engine: "dsh", sourcePath: "/data/session.jsonl.zstd" },
     { engine: "opencode", sourcePath: "/data/opencode.db" },
     { engine: "agy", sourcePath: "/data/session.db" },
     { engine: "omp", sourcePath: undefined },
-  ])("opens the workspace instead of the $engine remote/structured/unknown native source", async ({ sourcePath, ...target }) => {
+  ])("opens the workspace instead of the $engine structured/unknown native source", async ({ sourcePath, ...target }) => {
     const previous = useFilesStore.getState();
     try {
       const key = `session:${target.engine}/edited`;
@@ -192,7 +190,7 @@ describe("HeaderOpenActions add-program", () => {
       addButton!.click();
     });
 
-    // The dialog renders two fields: 名称 and 可执行文件.
+    // The dialog renders two fields: Name and Executable.
     const nameInput = inputByLabel("Name");
     const pathInput = inputByLabel("Executable");
     expect(nameInput).toBeTruthy();

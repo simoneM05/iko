@@ -15,12 +15,14 @@ import { clearPromptHistory, recordPrompt } from "@/features/chat/prompt-history
 const PREFILL = "/thock-plugin-creator ";
 
 /**
- * 草稿恢复（外部 value 变化）会重建 editable 的 DOM；重建时浏览器手里的插入
- * 点一并消失，随后 focus()（creator flow 的 focusComposerWhenVisible）把光标
- * 放回内容开头。这里钉住修复后的落点：文本末尾，用户可以直接接着敲需求；
- * 文本本身按原文渲染（斜杠指令不再有特殊展示逻辑）。
+ * Restoring a draft (external value change) rebuilds the editable's DOM; the
+ * browser's insertion point is lost with it, and the following focus() (the
+ * creator flow's focusComposerWhenVisible) put the caret back at the start of
+ * the content. This pins the fixed landing spot: the end of the text, so the
+ * user can keep typing the request right away; the text itself renders
+ * verbatim (slash commands no longer have special display logic).
  */
-describe("Composer 草稿恢复", () => {
+describe("Composer draft restore", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -37,7 +39,7 @@ describe("Composer 草稿恢复", () => {
     container.remove();
   });
 
-  /** 用受控 value 渲染（等价于 store 的 draft），返回 editable。 */
+  /** Render with a controlled value (equivalent to the store draft) and return the editable. */
   async function render(value: string): Promise<HTMLElement> {
     await act(async () => {
       root.render(
@@ -51,13 +53,13 @@ describe("Composer 草稿恢复", () => {
     return el!;
   }
 
-  it("挂载即带草稿时光标落在文本末尾", async () => {
+  it("with a draft at mount, the caret lands at the end of the text", async () => {
     const el = await render(PREFILL);
     expect(extractText(el)).toBe(PREFILL);
     expect(getCaretOffset(el)).toBe(PREFILL.length);
   });
 
-  it("挂载后才收到草稿（插件中心「创建插件」）同样落在末尾", async () => {
+  it("a draft received after mount (plugin center \"Create plugin\") also lands at the end", async () => {
     await render("");
     const el = await render(PREFILL);
     expect(extractText(el)).toBe(PREFILL);
@@ -65,7 +67,7 @@ describe("Composer 草稿恢复", () => {
   });
 });
 
-describe("Composer 中文编辑与历史召回", () => {
+describe("Composer Chinese IME editing and history recall", () => {
   let container: HTMLDivElement;
   let root: Root;
   let editable: HTMLElement;
@@ -112,7 +114,7 @@ describe("Composer 中文编辑与历史召回", () => {
     return event;
   }
 
-  it("历史召回后中文编辑结束，方向键不覆盖新草稿", async () => {
+  it("after history recall and a finished Chinese IME edit, arrow keys do not overwrite the new draft", async () => {
     expect((await key("ArrowUp")).defaultPrevented).toBe(true);
     expect(extractText(editable)).toBe("历史提问");
     await act(async () => {
@@ -139,7 +141,7 @@ describe("Composer 中文编辑与历史召回", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it("选字确认和立即发送在同一次 React 批处理中保留完整正文", async () => {
+  it("candidate confirmation and an immediate send in the same React batch keep the full text", async () => {
     await act(async () => {
       editable.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
       editable.textContent = "完整中文😀";
@@ -171,20 +173,20 @@ describe("Composer 中文编辑与历史召回", () => {
     expect(extractText(editable)).toBe("完整中文😀");
   });
 
-  it("普通历史导航仍能回到原草稿", async () => {
-    await act(async () => recordPrompt("最近提问"));
+  it("plain history navigation still returns to the original draft", async () => {
+    await act(async () => recordPrompt("recent prompt"));
     await key("ArrowUp");
-    expect(extractText(editable)).toBe("最近提问");
+    expect(extractText(editable)).toBe("recent prompt");
     await key("ArrowUp");
     expect(extractText(editable)).toBe("历史提问");
     await key("ArrowDown");
-    expect(extractText(editable)).toBe("最近提问");
+    expect(extractText(editable)).toBe("recent prompt");
     await key("ArrowDown");
     expect(extractText(editable)).toBe("");
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("取消中文组合输入不发送，下一次选字后的回车仍能发送", async () => {
+  it("cancelling a Chinese IME composition does not send; Enter after the next composition still sends", async () => {
     await act(async () => {
       editable.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
       editable.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
@@ -203,23 +205,23 @@ describe("Composer 中文编辑与历史召回", () => {
   });
 });
 
-describe("代理快捷开关", () => {
-  it("无配置时保留图标并打开代理设置", () => {
+describe("proxy quick toggle", () => {
+  it("without configuration keeps the icon and opens proxy settings", () => {
     expect(getProxyQuickToggleAction({ enabled: false, url: null })).toBe("settings");
     expect(getProxyQuickToggleAction({ enabled: false, url: "" })).toBe("settings");
   });
 
-  it("有有效地址时切换代理，而不是打开设置", () => {
+  it("with a valid address toggles the proxy instead of opening settings", () => {
     expect(getProxyQuickToggleAction({ enabled: false, url: "http://127.0.0.1:7890" })).toBe(
       "toggle",
     );
   });
 
-  it("已启用时即使地址失效也允许关闭", () => {
+  it("when enabled, allows turning off even with an invalid address", () => {
     expect(getProxyQuickToggleAction({ enabled: true, url: "not-a-url" })).toBe("toggle");
   });
 });
-describe("代理快捷开关文案", () => {
+describe("proxy quick toggle copy", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -236,10 +238,12 @@ describe("代理快捷开关文案", () => {
     container.remove();
     vi.restoreAllMocks();
   });
-  // 回归：已配置地址但代理关闭时，按钮的 aria-label 必须落到真实文案上。
-  // proxyOff/proxyTipOff 曾被误删而组件仍引用它们，纯函数测试发现不了——
-  // 只有真的渲染这个状态才能钉住。代理开关挂在 StatusBar 上。
-  it("已配置但关闭时显示中文开关文案，而不是词条编号", async () => {
+  // Regression: with an address configured but the proxy off, the button's
+  // aria-label must resolve to real copy. proxyOff/proxyTipOff were once
+  // deleted by mistake while the component still referenced them, which pure
+  // function tests cannot catch: only rendering this state pins it. The proxy
+  // toggle lives in the StatusBar.
+  it("when configured but off, shows the translated toggle copy rather than the message key", async () => {
     vi.spyOn(ipc, "getAppSettings").mockResolvedValue({
       systemProxyEnabled: false,
       systemProxyUrl: "http://127.0.0.1:7890",
@@ -261,7 +265,7 @@ describe("代理快捷开关文案", () => {
 // Regression: a blocked send control must say WHY it is blocked. The tooltip
 // only exists when `disabledReason` reaches ComposerToolbar, so a natively
 // disabled button (no hover, no focus) would keep the reason unreadable.
-describe("发送键的前置条件解释", () => {
+describe("send button precondition explanation", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -278,7 +282,7 @@ describe("发送键的前置条件解释", () => {
     container.remove();
   });
 
-  it("有禁用原因时保持可 hover（aria-disabled + 守卫），而不是原生 disabled", async () => {
+  it("with a disabled reason stays hoverable (aria-disabled + guard) instead of natively disabled", async () => {
     const onSubmit = vi.fn();
     const reason = "Start a session in the sidebar before sending";
     await act(async () => {
@@ -289,7 +293,7 @@ describe("发送键的前置条件解释", () => {
       );
     });
 
-    // aria-label 走 i18n：查到的是真文案（「发送」），不是词条编号。
+    // aria-label goes through i18n: the query finds the real copy ("Send"), not the message key.
     const send = container.querySelector<HTMLButtonElement>(
       `button[aria-label="${i18n.t("chat.send")}"]`,
     );
@@ -303,7 +307,7 @@ describe("发送键的前置条件解释", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("没有原因时保持原来的原生 disabled 语义（不额外加 tooltip 包装）", async () => {
+  it("without a reason keeps the original native disabled semantics (no extra tooltip wrapper)", async () => {
     await act(async () => {
       root.render(
         <HashRouter>
@@ -312,7 +316,7 @@ describe("发送键的前置条件解释", () => {
       );
     });
 
-    // aria-label 走 i18n：查到的是真文案（「发送」），不是词条编号。
+    // aria-label goes through i18n: the query finds the real copy ("Send"), not the message key.
     const send = container.querySelector<HTMLButtonElement>(
       `button[aria-label="${i18n.t("chat.send")}"]`,
     );
@@ -321,7 +325,7 @@ describe("发送键的前置条件解释", () => {
     expect(send!.hasAttribute("aria-disabled")).toBe(false);
   });
 
-  it("有原因时原因能被读到（tooltip 真的挂在按钮上，而不是只传了个 prop）", async () => {
+  it("with a reason the reason is readable (the tooltip is really attached to the button, not just passed as a prop)", async () => {
     const reason = "Start a session in the sidebar before sending";
     await act(async () => {
       root.render(
@@ -334,8 +338,9 @@ describe("发送键的前置条件解释", () => {
     const send = container.querySelector<HTMLButtonElement>(
       `button[aria-label="${i18n.t("chat.send")}"]`,
     );
-    // 键盘可达正是这条分支的意义：聚焦就该把原因显示出来。
-    // （原生 disabled 收不到 focus，这条断言在旧实现下必然失败。）
+    // Keyboard reachability is the whole point of this branch: focusing should
+    // show the reason. (A natively disabled button cannot receive focus, so
+    // this assertion necessarily failed under the old implementation.)
     await act(async () => {
       send!.focus();
     });
@@ -344,11 +349,12 @@ describe("发送键的前置条件解释", () => {
 });
 
 /**
- * 发送被前置条件挡住时，输入框不能再宣传「Enter 发送」——那种状态下 Enter 被
- * onKeyDown 守卫直接丢弃。这里钉住「占位提示真的落到了 DOM 上」，否则把
- * placeholder 传丢/传错 prop 都不会被任何用例发现。
+ * When sending is blocked by a precondition, the input must no longer advertise
+ * "Enter to send": in that state Enter is simply dropped by the onKeyDown
+ * guard. This pins that "the placeholder really reaches the DOM"; otherwise
+ * losing the placeholder or passing it to the wrong prop would go unnoticed.
  */
-describe("输入框占位提示的前提改口", () => {
+describe("input placeholder adapts to the precondition", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -365,7 +371,7 @@ describe("输入框占位提示的前提改口", () => {
     container.remove();
   });
 
-  it("给了 placeholder 就顶掉默认文案", async () => {
+  it("a given placeholder replaces the default copy", async () => {
     const blocked = "Start a session in the sidebar, then type here";
     await act(async () => {
       root.render(
@@ -379,7 +385,7 @@ describe("输入框占位提示的前提改口", () => {
     expect(box?.getAttribute("data-placeholder")).toBe(blocked);
   });
 
-  it("没给 placeholder 时保持默认文案", async () => {
+  it("without a placeholder keeps the default copy", async () => {
     await act(async () => {
       root.render(
         <HashRouter>

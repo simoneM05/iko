@@ -23,9 +23,12 @@ pub(super) static SCAN_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(()
 /// slash-prefixed titles). v10: internal frames are hidden only when a live
 /// capture validator recorded their identity, so summaries derived by the
 /// older "any JSON-valid frame" guess are stale.
-/// v12：原生标题状态独立存储；迁移时保留已有 GUI 自定义名。
-/// v13：纯图片消息也能使会话可见，升级自 v12 时只需复核原先计数为零的记录。
-/// v14：Codex 导入轮次中的工具和通知不再参与标题、预览和正文搜索。
+/// v12: native title state is stored separately; migration keeps existing GUI
+/// custom names.
+/// v13: image-only messages can also make a session visible; upgrading from v12
+/// only needs to recheck records whose count was previously zero.
+/// v14: tools and notifications in Codex import turns no longer feed the title,
+/// preview and body search.
 pub(super) const TITLE_VERSION: &str = "14";
 
 // ==================== Scan ====================
@@ -481,7 +484,7 @@ fn prune_engine_subagent_sessions(
 }
 
 /// Drop Codex rows indexed from a previous CODEX_HOME after the user points
-/// CLI 管理 at another directory. Returns true when any row was removed.
+/// CLI management at another directory. Returns true when any row was removed.
 ///
 /// No custom home → no-op. Default `~/.codex` users must not lose history
 /// because of a path-prefix mismatch (symlink, case, missing file).
@@ -1034,13 +1037,15 @@ pub(super) mod tests {
     /// Serialized: two tests mutating HOME in parallel would clobber each other.
     pub(crate) use crate::paths::HOME_ENV_LOCK as HOME_LOCK;
 
-    /// 引擎自己的 home 变量：`engine_home()` / `codex_home()` **优先**读它们，
-    /// 读不到才回落到 HOME / USERPROFILE。
+    /// The engines' own home variables: `engine_home()` / `codex_home()` read them
+    /// **first**, and only fall back to HOME / USERPROFILE when they are unset.
     ///
-    /// 测试要的是"整个引擎都指向临时 home"，只改 HOME 做不到：机器上设过
-    /// `DSH_HOME` / `CODEX_HOME` 这类变量时，扫描会落到 scratch 之外的目录，看不到
-    /// 测试布置的会话文件，于是同一套测试随环境变红、且只红在设过变量的机器上。
-    /// 所以这些变量在 `set` 时一并摘掉、`drop` 时按原样恢复。
+    /// Tests need "the whole engine points at the temp home", which changing HOME
+    /// alone can't achieve: on a machine with variables like `DSH_HOME` /
+    /// `CODEX_HOME` set, the scan lands in directories outside scratch and can't see
+    /// the session files the test laid out, so the same tests go red depending on
+    /// the environment — and only on machines with those variables set. So these
+    /// variables are removed on `set` and restored as they were on `drop`.
     const ENGINE_HOME_KEYS: [&str; 6] = [
         "CLAUDE_CONFIG_DIR",
         "CODEX_HOME",
@@ -1066,7 +1071,7 @@ pub(super) mod tests {
             // typical Windows case).
             let prev_profile = std::env::var_os("USERPROFILE");
             std::env::set_var("USERPROFILE", home);
-            // 摘掉引擎级变量：它们排在 HOME / USERPROFILE 之前生效。
+            // Remove engine-level variables: they take precedence over HOME / USERPROFILE.
             let engine_homes = ENGINE_HOME_KEYS
                 .into_iter()
                 .map(|key| {
@@ -1096,7 +1101,7 @@ pub(super) mod tests {
                 Some(value) => std::env::set_var("USERPROFILE", value),
                 None => std::env::remove_var("USERPROFILE"),
             }
-            // 引擎级变量按原样恢复：原本没设的保持"没设"。
+            // Restore engine-level variables as they were: ones that were unset stay unset.
             for (key, value) in &self.engine_homes {
                 match value {
                     Some(value) => std::env::set_var(key, value),
@@ -1515,7 +1520,7 @@ pub(super) mod tests {
             concat!(
                 "{\"type\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<user_info>\\nOS Version: macos\\n</user_info>\"}]}\n",
                 "{\"type\":\"user\",\"synthetic_reason\":\"system_reminder\",\"content\":[{\"type\":\"text\",\"text\":\"<system-reminder>x</system-reminder>\"}]}\n",
-                "{\"type\":\"user\",\"prompt_index\":0,\"content\":[{\"type\":\"text\",\"text\":\"<user_query>这个鼠标移动上去</user_query>\"}]}\n",
+                "{\"type\":\"user\",\"prompt_index\":0,\"content\":[{\"type\":\"text\",\"text\":\"<user_query>Hover the mouse over this</user_query>\"}]}\n",
                 "{\"type\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}\n",
             ),
         )
@@ -1542,7 +1547,7 @@ pub(super) mod tests {
             )
             .map_err(|e| e.to_string())?
         };
-        assert_eq!(title, "这个鼠标移动上去");
+        assert_eq!(title, "Hover the mouse over this");
         assert!(
             updated_at.is_some() && updated_at.unwrap() > 0,
             "expected mtime fallback, got {updated_at:?}"
@@ -1704,7 +1709,7 @@ pub(super) mod tests {
         std::fs::write(
             rollout_dir.join("rollout-2026-09-06T21-52-11-sid-codex.jsonl"),
             format!(
-                "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"sid-codex\",\"cwd\":\"{cwd_json}\",\"base_instructions\":{{\"text\":\"{big_instructions}\"}}}}}}\n{{\"type\":\"response_item\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"你好啊\"}}]}}}}\n",
+                "{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"sid-codex\",\"cwd\":\"{cwd_json}\",\"base_instructions\":{{\"text\":\"{big_instructions}\"}}}}}}\n{{\"type\":\"response_item\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"Hi there\"}}]}}}}\n",
             ),
         )
         .map_err(|e| e.to_string())?;
@@ -1730,7 +1735,7 @@ pub(super) mod tests {
             )
             .map_err(|e| e.to_string())?
         };
-        assert_eq!(title, "你好啊");
+        assert_eq!(title, "Hi there");
         drop(db);
         std::fs::remove_dir_all(&home).ok();
         Ok(())
@@ -1806,7 +1811,7 @@ pub(super) mod tests {
             "payload": {
                 "type": "message",
                 "role": "user",
-                "content": [{"type": "input_text", "text": "改一下"}]
+                "content": [{"type": "input_text", "text": "Tweak it"}]
             }
         });
         std::fs::write(
@@ -1846,7 +1851,7 @@ pub(super) mod tests {
             )
             .map_err(|e| e.to_string())?;
             conn.execute(
-                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', 'child', ?1, ?2, 1, 1, '改一下')",
+                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', 'child', ?1, ?2, 1, 1, 'Tweak it')",
                 rusqlite::params![workspace.to_string_lossy().to_string(), child_path.to_string_lossy().to_string()],
             )
             .map_err(|e| e.to_string())?;
@@ -1899,7 +1904,7 @@ pub(super) mod tests {
                 &format!(
                     r#"{{"type":"session","version":3,"id":"child","cwd":"{escaped}","createdAt":1,"isSeeded":false,"origin":"subagent","parentSession":"parent","delegationDepth":1}}"#
                 ),
-                r#"{"type":"user/message","time":1,"data":{"content":[{"type":"text","text":"你是一名只读代码评审员"}]}}"#,
+                r#"{"type":"user/message","time":1,"data":{"content":[{"type":"text","text":"You are a read-only code reviewer"}]}}"#,
             ],
         );
         let _guard = HomeGuard::set(&home);
@@ -1912,7 +1917,7 @@ pub(super) mod tests {
             )
             .map_err(|e| e.to_string())?;
             conn.execute(
-                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('dsh', 'child', ?1, ?2, 1, 1, '你是一名只读代码评审员')",
+                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('dsh', 'child', ?1, ?2, 1, 1, 'You are a read-only code reviewer')",
                 rusqlite::params![workspace.to_string_lossy().to_string(), child_path.to_string_lossy().to_string()],
             )
             .map_err(|e| e.to_string())?;
@@ -2126,7 +2131,7 @@ pub(super) mod tests {
             )
             .map_err(|e| e.to_string())?;
             conn.execute(
-                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', 'keep', ?1, ?2, 1, 1, '默认目录')",
+                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', 'keep', ?1, ?2, 1, 1, 'default dir')",
                 rusqlite::params![
                     workspace.to_string_lossy().to_string(),
                     rollout.to_string_lossy().to_string()
@@ -2165,7 +2170,7 @@ pub(super) mod tests {
             )
             .map_err(|e| e.to_string())?;
             conn.execute(
-                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', 'old', ?1, '/Users/demo/.codex/sessions/old.jsonl', 1, 1, '旧目录')",
+                "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', 'old', ?1, '/Users/demo/.codex/sessions/old.jsonl', 1, 1, 'old dir')",
                 [workspace.to_string_lossy().to_string()],
             )
             .map_err(|e| e.to_string())?;
@@ -2549,7 +2554,7 @@ pub(super) mod tests {
         std::fs::create_dir_all(bucket).unwrap();
         std::fs::write(
             bucket.join(format!("{session_id}.jsonl")),
-            format!("{}\n", qoder_user_line(session_id, cwd, "第一轮")),
+            format!("{}\n", qoder_user_line(session_id, cwd, "First turn")),
         )
         .unwrap();
     }
@@ -2610,7 +2615,8 @@ pub(super) mod tests {
             .unwrap();
     }
 
-    /// 「前端」「后端」编码后是同一个目录，会话必须按转录本里的 cwd 归属。
+    /// The CJK directory names for "frontend" and "backend" encode to the same
+    /// directory; sessions must be attributed by the cwd in the transcript.
     #[test]
     fn qoder_colliding_workspaces_keep_their_own_sessions() {
         let home = scratch_dir("qoder-collision-both");
@@ -2644,7 +2650,8 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 没有加入 Thock 的「后端」只在终端里用过，它的会话不能出现在「前端」名下。
+    /// The "backend" directory, never added to Thock and only used from the terminal,
+    /// must not have its sessions show up under "frontend".
     #[test]
     fn qoder_unregistered_neighbor_stays_out_of_workspace() {
         let home = scratch_dir("qoder-collision-neighbor");
@@ -2664,7 +2671,8 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 回归：`my-app` 的会话在基线上一直归属正确，加入 `my app` 后再聊一轮也不能跳走。
+    /// Regression: `my-app` sessions were always attributed correctly at baseline;
+    /// after adding `my app`, another chat turn must not make them jump.
     #[test]
     fn qoder_new_turn_stays_in_its_workspace_after_colliding_add() {
         let home = scratch_dir("qoder-collision-turn");
@@ -2685,7 +2693,7 @@ pub(super) mod tests {
         let mut text = std::fs::read_to_string(&transcript).unwrap();
         text.push_str(&format!(
             "{}\n",
-            qoder_user_line("dashed-session", &dashed, "第二轮")
+            qoder_user_line("dashed-session", &dashed, "Second turn")
         ));
         std::fs::write(&transcript, text).unwrap();
         scan_with(&db, || {}).unwrap();
@@ -2697,7 +2705,8 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 有损 CLI 目录里的无 cwd 文件不能靠目录名猜归某一个碰撞工作区。
+    /// A file without a cwd in a lossy CLI directory must not be guessed into one of
+    /// the colliding workspaces from the directory name.
     #[test]
     fn qoder_unknown_cwd_is_not_guessed_from_cli_bucket() {
         let home = scratch_dir("qoder-collision-unknown-cwd");
@@ -2720,7 +2729,8 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 旧构建已经写错工作区时，即使文件签名不变也必须重写归属并保留标题。
+    /// When an old build already wrote the wrong workspace, the attribution must be
+    /// rewritten and the title kept, even if the file signature is unchanged.
     #[test]
     fn qoder_unchanged_file_repairs_previous_workspace_attribution() {
         let home = scratch_dir("qoder-repair-unchanged");
@@ -2736,7 +2746,7 @@ pub(super) mod tests {
         let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
         register_workspace(&db, "w1", &frontend);
         register_workspace(&db, "w2", &backend);
-        seed_qoder_row(&db, "frontend-session", &backend, &transcript, "保留标题");
+        seed_qoder_row(&db, "frontend-session", &backend, &transcript, "kept title");
 
         scan_with(&db, || {}).unwrap();
 
@@ -2753,11 +2763,12 @@ pub(super) mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(title, "保留标题");
+        assert_eq!(title, "kept title");
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 实际工作区未注册时，已确认归属别处的旧行也不能继续挂在错误工作区。
+    /// When the actual workspace is not registered, an old row confirmed to belong
+    /// elsewhere must not stay attached to the wrong workspace.
     #[test]
     fn qoder_confirmed_old_misattribution_is_pruned() {
         let home = scratch_dir("qoder-prune-misattributed");
@@ -2771,7 +2782,7 @@ pub(super) mod tests {
         let transcript = bucket.join("backend-session.jsonl");
         let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
         register_workspace(&db, "w1", &frontend);
-        seed_qoder_row(&db, "backend-session", &frontend, &transcript, "旧标题");
+        seed_qoder_row(&db, "backend-session", &frontend, &transcript, "old title");
 
         scan_with(&db, || {}).unwrap();
 
@@ -2779,7 +2790,8 @@ pub(super) mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// 工作区符号链接的目标暂时脱盘时，路径别名差异不能触发破坏性清理。
+    /// When a workspace symlink's target is temporarily offline, the path alias
+    /// mismatch must not trigger a destructive cleanup.
     #[cfg(unix)]
     #[test]
     fn qoder_detached_workspace_alias_keeps_indexed_metadata() {
@@ -2795,7 +2807,7 @@ pub(super) mod tests {
         let transcript = bucket.join("detached-session.jsonl");
         let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
         register_workspace(&db, "w1", &workspace);
-        seed_qoder_row(&db, "detached-session", &workspace, &transcript, "保留标题");
+        seed_qoder_row(&db, "detached-session", &workspace, &transcript, "kept title");
         std::fs::remove_dir_all(&target).unwrap();
 
         scan_with(&db, || {}).unwrap();

@@ -7,20 +7,20 @@ const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 
 const baseText: AgentLimitsCardProps["text"] = {
-  contextWindow: "上下文窗口",
-  freeSpace: "空闲",
-  planUsageLimits: "套餐用量上限",
-  managePlan: "管理套餐",
-  compactContext: "压缩",
-  compactContextTooltip: "向会话发送 /compact 以压缩精简历史上下文",
-  compacting: "压缩中…",
-  refreshUsage: "刷新",
-  autoCompactThreshold: "自动压缩阈值",
-  autoCompactEnable: "开启自动压缩",
-  autoCompactDisable: "关闭自动压缩",
-  autoCompactNoSession: "新建或打开一个会话后可设置；阈值按会话保存",
-  refreshUsageTooltip: "重新获取当前会话最新上下文占用",
-  refreshing: "刷新中…",
+  contextWindow: "Context window",
+  freeSpace: "Free",
+  planUsageLimits: "Plan usage limits",
+  managePlan: "Manage plan",
+  compactContext: "Compact",
+  compactContextTooltip: "Send /compact to the session to condense the history context",
+  compacting: "Compacting…",
+  refreshUsage: "Refresh",
+  autoCompactThreshold: "Auto-compact threshold",
+  autoCompactEnable: "Enable auto-compact",
+  autoCompactDisable: "Disable auto-compact",
+  autoCompactNoSession: "Available after creating or opening a session; the threshold is saved per session",
+  refreshUsageTooltip: "Fetch the current session's latest context usage again",
+  refreshing: "Refreshing…",
 };
 
 describe("AgentLimitsCard", () => {
@@ -45,8 +45,8 @@ describe("AgentLimitsCard", () => {
           context={{
             max: 200_000,
             segments: [
-              { label: "输入", tokens: 50_000 },
-              { label: "输出", tokens: 10_000 },
+              { label: "Input", tokens: 50_000 },
+              { label: "Output", tokens: 10_000 },
             ],
           }}
           text={baseText}
@@ -67,8 +67,8 @@ describe("AgentLimitsCard", () => {
 
     expect(compactBtn).not.toBeNull();
     expect(refreshBtn).not.toBeNull();
-    expect(compactBtn?.textContent).toContain("压缩");
-    expect(refreshBtn?.textContent).toContain("刷新");
+    expect(compactBtn?.textContent).toContain("Compact");
+    expect(refreshBtn?.textContent).toContain("Refresh");
 
     await act(async () => {
       compactBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -95,7 +95,7 @@ describe("AgentLimitsCard", () => {
     const input = container.querySelector<HTMLInputElement>("[data-testid='auto-compact-threshold']");
     const toggle = container.querySelector<HTMLButtonElement>("[data-testid='auto-compact-toggle']");
     expect(input?.value).toBe("80");
-    expect(input?.getAttribute("aria-label")).toBe("自动压缩阈值");
+    expect(input?.getAttribute("aria-label")).toBe("Auto-compact threshold");
     expect(container.textContent).toContain("%");
     expect(toggle?.textContent).toBe("");
     expect(toggle?.getAttribute("aria-pressed")).toBe("false");
@@ -152,7 +152,7 @@ describe("AgentLimitsCard", () => {
     // The hint rides the app tooltip (react-aria), never a native title: inside
     // the context popover a native title is painted under the overlay layer.
     expect(toggle?.getAttribute("title")).toBeNull();
-    expect(toggle?.getAttribute("aria-label")).toBe("开启自动压缩");
+    expect(toggle?.getAttribute("aria-label")).toBe("Enable auto-compact");
 
     // Keyboard focus opens the themed tooltip with the no-session hint.
     await act(async () => {
@@ -162,13 +162,13 @@ describe("AgentLimitsCard", () => {
       await promise;
     });
     const tip = document.querySelector("[role='tooltip']");
-    expect(tip?.textContent ?? "").toContain("新建或打开一个会话");
+    expect(tip?.textContent ?? "").toContain("creating or opening a session");
   });
 
   it("renders a one-million-token window as 1M", async () => {
-    await renderCard({ context: { max: 1_000_000, segments: [{ label: "输入", tokens: 90_000 }] } });
+    await renderCard({ context: { max: 1_000_000, segments: [{ label: "Input", tokens: 90_000 }] } });
     expect(container.textContent).toContain("90k / 1M (9%)");
-    expect(container.textContent).toContain("空闲910k91.0%");
+    expect(container.textContent).toContain("Free910k91.0%");
   });
 
   it("disables compact button when compacting is true or canCompact is false", async () => {
@@ -185,7 +185,7 @@ describe("AgentLimitsCard", () => {
     await renderCard({ onCompact, canCompact: true, compacting: true });
     compactBtn = container.querySelector<HTMLButtonElement>("[data-testid='compact-context-btn']");
     expect(compactBtn?.getAttribute("aria-disabled")).toBe("true");
-    expect(compactBtn?.textContent).toContain("压缩中…");
+    expect(compactBtn?.textContent).toContain("Compacting…");
   });
 
   it("shows spinning state on refresh button when refreshing is true", async () => {
@@ -194,7 +194,7 @@ describe("AgentLimitsCard", () => {
     await renderCard({ onRefresh, refreshing: true });
     const refreshBtn = container.querySelector<HTMLButtonElement>("[data-testid='refresh-usage-btn']");
     expect(refreshBtn?.getAttribute("aria-disabled")).toBe("true");
-    expect(refreshBtn?.textContent).toContain("刷新中…");
+    expect(refreshBtn?.textContent).toContain("Refreshing…");
     expect(refreshBtn?.querySelector(".animate-refresh-spin")).not.toBeNull();
   });
 });

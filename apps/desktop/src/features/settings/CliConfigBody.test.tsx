@@ -138,12 +138,12 @@ describe("CliEngineSettingsCard official edit entry", () => {
     return button as HTMLButtonElement;
   }
 
-  it("file-managed engine: 编辑 stays available while a custom channel is current", async () => {
+  it("file-managed engine: Edit stays available while a custom channel is current", async () => {
     await render(makeCli({ engine: "claude", officialActive: false, currentId: "chan-a" }));
     expect(editButton().disabled).toBe(false);
   });
 
-  it("file-managed engine: 编辑 opens the generic editor when 官方配置 is active", async () => {
+  it("file-managed engine: Edit opens the generic editor when the official config is active", async () => {
     const setOfficialEditing = vi.fn();
     await render(makeCli({ engine: "claude", officialActive: true, setOfficialEditing }));
     expect(editButton().disabled).toBe(false);
@@ -151,7 +151,7 @@ describe("CliEngineSettingsCard official edit entry", () => {
     expect(setOfficialEditing).toHaveBeenCalledWith(true);
   });
 
-  it("pi/omp: 编辑 is never gated (files are not thock-managed)", async () => {
+  it("pi/omp: Edit is never gated (files are not thock-managed)", async () => {
     await render(makeCli({ engine: "pi", officialActive: false, currentId: "chan-a" }));
     expect(editButton().disabled).toBe(false);
   });

@@ -91,12 +91,12 @@ describe("composer draft survives session-key changes", () => {
       active: tab,
       bySession: { [NATIVE]: { ...EMPTY_SESSION, streaming: true } },
       streamingByKey: { [NATIVE]: true },
-      drafts: { [NATIVE]: "下一条消息还没发" },
+      drafts: { [NATIVE]: "next message, not sent yet" },
     });
 
     handleEngineEvents([ev(1)], deps());
 
-    expect(useChatStore.getState().drafts[NATIVE]).toBe("下一条消息还没发");
+    expect(useChatStore.getState().drafts[NATIVE]).toBe("next message, not sent yet");
   });
 
   it("does not merge an unrelated stale pending chat into the running session", () => {
@@ -153,13 +153,13 @@ describe("composer draft survives session-key changes", () => {
       active: tab,
       bySession: { [PENDING]: { ...EMPTY_SESSION, streaming: true } },
       streamingByKey: { [PENDING]: true },
-      drafts: { [PENDING]: "草稿" },
+      drafts: { [PENDING]: "draft" },
     });
 
     handleEngineEvents([ev(1)], deps());
 
     const state = useChatStore.getState();
-    expect(state.drafts[NATIVE]).toBe("草稿");
+    expect(state.drafts[NATIVE]).toBe("draft");
     expect(state.drafts[PENDING]).toBeUndefined();
   });
 
@@ -171,7 +171,7 @@ describe("composer draft survives session-key changes", () => {
     useChatStore.setState({
       openTabs: [tab],
       active: tab,
-      drafts: { [PENDING]: "还没发出的草稿" },
+      drafts: { [PENDING]: "draft not sent yet" },
     });
 
     useChatStore.getState().setActiveEngine("codex");
@@ -179,7 +179,7 @@ describe("composer draft survives session-key changes", () => {
     const target = sessionKey("codex", null, WS);
     const state = useChatStore.getState();
     expect(state.active).toMatchObject({ engine: "codex", sessionId: null });
-    expect(state.drafts[target]).toBe("还没发出的草稿");
+    expect(state.drafts[target]).toBe("draft not sent yet");
     expect(state.drafts[PENDING]).toBeUndefined();
   });
 
@@ -191,14 +191,14 @@ describe("composer draft survives session-key changes", () => {
       openTabs: [tab, destination],
       active: tab,
       // An empty string is “nothing typed”, not a draft worth keeping.
-      drafts: { [PENDING]: "正在写的草稿", [target]: "" },
+      drafts: { [PENDING]: "draft in progress", [target]: "" },
     });
 
     useChatStore.getState().setActiveEngine("codex");
 
     const state = useChatStore.getState();
     expect(state.active).toBe(destination);
-    expect(state.drafts[target]).toBe("正在写的草稿");
+    expect(state.drafts[target]).toBe("draft in progress");
   });
 
   it("keeps the draft when a native session's picker changes engine", () => {
@@ -206,11 +206,11 @@ describe("composer draft survives session-key changes", () => {
     useChatStore.setState({
       openTabs: [tab],
       active: tab,
-      drafts: { [NATIVE]: "下一条消息" },
+      drafts: { [NATIVE]: "next message" },
     });
 
     useChatStore.getState().setActiveEngine("codex");
 
-    expect(useChatStore.getState().drafts[NATIVE]).toBe("下一条消息");
+    expect(useChatStore.getState().drafts[NATIVE]).toBe("next message");
   });
 });

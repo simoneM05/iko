@@ -20,8 +20,8 @@ const history = Array.from({ length: 99_998 }, (_, i): Message => {
   const seq = i + 1;
   if (i % 10 === 1) return { seq, role: "tool", text: "Read", ts: null, result: "ok" };
   return i % 10 === 0 || i % 10 === 4
-    ? { seq, role: "user", text: i % 20 === 0 ? "继续" : `问题 ${seq}`, ts: null }
-    : { seq, role: "assistant", text: `回答 ${seq} 🙂`, ts: null };
+    ? { seq, role: "user", text: i % 20 === 0 ? "Continue" : `Question ${seq}`, ts: null }
+    : { seq, role: "assistant", text: `Answer ${seq} 🙂`, ts: null };
 });
 const streams = Array.from({ length: 10 }, (_, i) => ({
   engine: "codex", sessionId: String(i), runId: `run-${i}`,
@@ -33,7 +33,7 @@ let sample: ReturnType<typeof startNativeSample> | undefined;
 const rich = params.has("rich");
 // The formatted control preserves the default visible text.
 const formatted = !rich && params.has("formatted");
-const initial = (i: number) => formatted ? `**会话 ${i}** 🙂` : `会话 ${i} 🙂`;
+const initial = (i: number) => formatted ? `**Session ${i}** 🙂` : `Session ${i} 🙂`;
 const interval = 20;
 const packetCount = 150;
 const packetsPerBlock = 5;
@@ -42,12 +42,12 @@ const packetsPerBlock = 5;
 // final packet can produce the unique, fully revealed bold checkpoint.
 function richBlock(session: number, block: number) {
   const id = `${session}-${block + 1}`;
-  const intro = `正在核对第 ${id} 批数据，中文、组合字符 e\u0301 和 emoji 👩‍💻 都应完整保留。以下为处理结果和对应的示例代码。`;
+  const intro = `Checking batch ${id}: CJK 中文, the combining e\u0301 and emoji 👩‍💻 must all survive intact. Results and sample code follow.`;
   const code = `const batch = "${id}";\nconsole.log(batch);\n`;
-  const marker = `第 ${id} 批校验完成 ✅`;
+  const marker = `Batch ${id} verified ✅`;
   const fragments = [
-    `\n\n${intro}\n\n| 批次 | 状态 |\n`,
-    `| --- | --- |\n| ${id} | 已完成 |\n\n`,
+    `\n\n${intro}\n\n| Batch | Status |\n`,
+    `| --- | --- |\n| ${id} | Done |\n\n`,
     `\`\`\`ts\nconst batch = "${id}";\n`,
     "console.log(batch);\n```\n\n",
     `**${marker}**`,
@@ -64,7 +64,7 @@ const packets = Array.from({ length: packetCount }, (_, n) => streams.map((strea
     : Array.from({ length: 10 }, (_, j) => ` ${i}字${10 * n + j}`).join(""),
 })));
 const expected = streams.map((_, i) => initial(i) + packets.map(batch => batch[i].data).join(""));
-const expectedDom = formatted ? expected[0].replace("**会话 0**", "会话 0") : expected[0];
+const expectedDom = formatted ? expected[0].replace("**Session 0**", "Session 0") : expected[0];
 const markupLength = expected[0].length - expectedDom.length;
 let offset = initial(0).length;
 const ends = packets.map(batch => (offset += batch[0].data.length));
@@ -81,8 +81,8 @@ function matchesRichDocument(root: Element, expectedBlocks: ReturnType<typeof ri
     const cells = table.querySelectorAll("th, td");
     const end = children[offset + 3];
     return children[offset].textContent === intro && table.matches("table") &&
-      cells.length === 4 && cells[0].textContent === "批次" && cells[1].textContent === "状态" &&
-      cells[2].textContent === id && cells[3].textContent === "已完成" &&
+      cells.length === 4 && cells[0].textContent === "Batch" && cells[1].textContent === "Status" &&
+      cells[2].textContent === id && cells[3].textContent === "Done" &&
       children[offset + 2].querySelector("pre code.language-ts")?.textContent === code &&
       end.textContent === marker && end.querySelector("strong")?.textContent === marker;
   });
@@ -94,7 +94,7 @@ useChatStore.setState({
     runRouting.set(runId, key(i));
     const messages = history.slice();
     messages.push(
-      { seq: 99_999, role: "user", text: "继续", ts: null },
+      { seq: 99_999, role: "user", text: "Continue", ts: null },
       { seq: 100_000, role: "assistant", text: initial(i), ts: null, live: true },
     );
     return [key(i), { ...EMPTY_SESSION, messages, streaming: true, turnStartedAt: Date.now() }];
@@ -199,7 +199,7 @@ async function run() {
   const root = rendered();
   const visible = root !== null && domDelays.length === domSampleCount && gap <= 1 && (blocks
     ? matchesRichDocument(root, blocks[0])
-    : root.textContent === expectedDom && (!formatted || root.querySelector("strong")?.textContent === "会话 0"));
+    : root.textContent === expectedDom && (!formatted || root.querySelector("strong")?.textContent === "Session 0"));
   const metrics = sample?.read();
   const sampled = !metrics || (!metrics.hidden && metrics.resizeSamples > 1 &&
     metrics.maxResizeGap <= 1 && metrics.liveRenderCommits > 0);
