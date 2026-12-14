@@ -131,8 +131,8 @@ fn discover_npm_global_bin_dir(seed_paths: &[PathBuf]) -> Option<PathBuf> {
         command.stdout(output_file.try_clone().ok()?);
         let deadline = Instant::now() + NPM_PROBE_TIMEOUT;
         let mut child = {
-            let runtime = tauri::async_runtime::handle();
-            let _entered = runtime.inner().enter();
+            let runtime = crate::process::runtime_handle();
+            let _entered = runtime.enter();
             command.spawn().ok()?
         };
         let pid = child.id()?;
@@ -832,8 +832,8 @@ mod tests {
     #[test]
     fn npm_probe_reap_is_bounded_for_running_child() {
         let mut child = {
-            let runtime = tauri::async_runtime::handle();
-            let _entered = runtime.inner().enter();
+            let runtime = crate::process::runtime_handle();
+            let _entered = runtime.enter();
             Command::new("/bin/sleep")
                 .arg("4")
                 .kill_on_drop(true)

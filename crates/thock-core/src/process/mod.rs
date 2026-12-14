@@ -71,3 +71,35 @@ pub fn kill_process_group(pid: u32) {
         }
     }
 }
+
+/// Runtime tokio in cui avviare i processi figli dal codice sincrono.
+/// Nell'app (feature `tauri`) è quello globale di Tauri, come prima; senza
+/// Tauri (test dei singoli crate) è quello corrente o, se manca, uno interno
+/// a un thread, tenuto vivo per tutta la durata del processo.
+pub fn runtime_handle() -> tokio::runtime::Handle {
+    #[cfg(feature = "tauri")]
+    {
+        tauri::async_runtime::handle().inner().clone()
+    }
+    #[cfg(not(feature = "tauri"))]
+    {
+        use std::sync::OnceLock;
+        static FALLBACK: OnceLock<tokio::runtime::Handle> = OnceLock::new();
+        tokio::runtime::Handle::try_current().unwrap_or_else(|_| {
+            FALLBACK
+                .get_or_init(|| {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("tokio runtime for child processes");
+                    let handle = rt.handle().clone();
+                    std::thread::Builder::new()
+                        .name("thock-core-rt".into())
+                        .spawn(move || rt.block_on(std::future::pending::<()>()))
+                        .expect("spawn runtime thread");
+                    handle
+                })
+                .clone()
+        })
+    }
+}

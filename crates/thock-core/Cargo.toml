@@ -7,7 +7,7 @@ publish = false
 description = "Thock: percorsi dell'app, sink degli eventi, iniezione MCP nei file di workspace e utilità di base (livello 0, nessun crate thock-*)"
 
 [features]
-default = ["tauri"]
+default = []
 # impl Emit per tauri::AppHandle
 tauri = ["dep:tauri"]
 # home_dir() segue HOME/USERPROFILE e HOME_ENV_LOCK è pubblico: lo attivano i

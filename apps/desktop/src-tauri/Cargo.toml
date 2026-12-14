@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-thock-core = { workspace = true }
+thock-core = { workspace = true, features = ["tauri"] }
 thock-db = { workspace = true }
 thock-acp = { workspace = true }
 thock-engine-qoder = { workspace = true }
