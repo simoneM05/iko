@@ -439,22 +439,6 @@ fn claude_project_dirs(base: &Path, workspace: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// v0.9 managed provider homes (`~/.ccgui/<engine>-provider-homes/<id>/`):
-/// sessions launched under a managed provider profile wrote into these
-/// CLI-home-shaped dirs. Scanned so users upgrading from v0.9 keep that
-/// history instead of watching it vanish from the sidebar.
-fn legacy_provider_homes(dir_name: &str) -> Vec<PathBuf> {
-    let root = crate::paths::legacy_home().join(dir_name);
-    let Ok(entries) = std::fs::read_dir(&root) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
-        .collect()
-}
-
 pub(super) fn discover_kimi(workspace: &Path) -> Vec<SessionFile> {
     let homes = dir_session_anchor_roots("kimi");
     let mut out = Vec::new();
@@ -792,8 +776,8 @@ fn opencode_data_roots(workspace: &Path) -> Vec<PathBuf> {
     }
     // `dirs::home_dir()` reads the Windows Known Folder API, which ignores
     // HOME/USERPROFILE, so a scratch home never reached this root. Same split
-    // `paths::home_dir` already applies for the v0.9 legacy homes; production
-    // resolves identically either way.
+    // `paths::home_dir` already applies; production resolves identically
+    // either way.
     roots.push(
         crate::paths::home_dir()
             .join(".local")
@@ -1128,26 +1112,18 @@ pub(super) fn discover_grok(workspace: &Path) -> Vec<SessionFile> {
 /// 目录型引擎(kimi/grok/dsh)会话目录的锚定根。kimi 的会话目录直接落在
 /// 各 home 下(session_index 记录绝对路径);grok/dsh 落在 <home>/sessions/
 /// 的 cwd 子目录下。发现(本模块)与删除(reader)共用这一份,保证
-/// 「扫得到的会话必然删得掉」——v0.9 的 legacy/provider home 也在其列。
+/// 「扫得到的会话必然删得掉」——v0.9 时代的 CLI home 也在其列。
 pub(crate) fn dir_session_anchor_roots(engine: &str) -> Vec<PathBuf> {
     match engine {
         "kimi" => {
-            // Current CLI home, the v0.9-era CLI home (`~/.kimi`, KIMI_HOME
-            // override), and every v0.9 managed provider home.
-            let mut homes = vec![crate::engine::engine_home(None, ".kimi-code")];
-            homes.push(crate::engine::engine_home(Some("KIMI_HOME"), ".kimi"));
-            homes.extend(legacy_provider_homes("kimi-provider-homes"));
-            homes
+            // Current CLI home and the v0.9-era CLI home (`~/.kimi`, KIMI_HOME
+            // override).
+            vec![
+                crate::engine::engine_home(None, ".kimi-code"),
+                crate::engine::engine_home(Some("KIMI_HOME"), ".kimi"),
+            ]
         }
-        "grok" => {
-            let mut roots = vec![crate::engine::engine_home(None, ".grok").join("sessions")];
-            roots.extend(
-                legacy_provider_homes("grok-provider-homes")
-                    .into_iter()
-                    .map(|home| home.join("sessions")),
-            );
-            roots
-        }
+        "grok" => vec![crate::engine::engine_home(None, ".grok").join("sessions")],
         "dsh" => vec![crate::engine::engine_home(Some("DSH_HOME"), ".dsh").join("sessions")],
         // minimax: 会话目录落在 <data>/v2/sessions/<日期>/…-session_<id>/ 下,
         // db 行的 history_relative_dir 记录相对路径;锚定根与发现同源。
@@ -1465,10 +1441,7 @@ pub(super) fn identify_head(engine: &str, path: &Path) -> Option<(String, String
 
 /// Codex rollout files (readdir only, no content reads).
 pub(super) fn codex_candidates() -> Vec<PathBuf> {
-    // Beyond the active home, every v0.9 managed provider home keeps its
-    // own sessions tree.
-    let mut homes = vec![crate::engine::codex_home()];
-    homes.extend(legacy_provider_homes("codex-provider-homes"));
+    let homes = vec![crate::engine::codex_home()];
     let mut out = Vec::new();
     for home in homes {
         for root in [home.join("sessions"), home.join("archived_sessions")] {
@@ -2068,11 +2041,10 @@ mod tests {
         std::fs::write(index_dir.join("session_index.jsonl"), format!("{line}\n")).unwrap();
     }
 
-    /// v0.9 upgrade path: sessions under the old CLI home (~/.kimi) and under
-    /// managed provider homes (~/.ccgui/kimi-provider-homes/<id>/) must both
-    /// stay discoverable next to the current ~/.kimi-code home.
+    /// v0.9 upgrade path: sessions under the old CLI home (~/.kimi) stay
+    /// discoverable next to the current ~/.kimi-code home.
     #[test]
-    fn discover_kimi_reads_legacy_and_provider_homes() {
+    fn discover_kimi_reads_legacy_cli_home() {
         let home = scratch_dir("discover-kimi-legacy");
         let workspace = home.join("ws");
         std::fs::create_dir_all(&workspace).unwrap();
@@ -2082,49 +2054,12 @@ mod tests {
             &workspace,
             "old-cli",
         );
-        let provider_home = home.join(".ccgui").join("kimi-provider-homes").join("p1");
-        write_kimi_wire_session(
-            &provider_home,
-            &home.join("managed-session"),
-            &workspace,
-            "managed",
-        );
 
         let _guard = HomeGuard::set(&home);
         let found = discover_kimi(&workspace);
         let mut ids: Vec<&str> = found.iter().map(|f| f.session_id.as_str()).collect();
         ids.sort();
-        assert_eq!(ids, ["managed", "old-cli"]);
-
-        std::fs::remove_dir_all(&home).ok();
-    }
-
-    /// v0.9 upgrade path: grok sessions written under a managed provider home
-    /// keep their <encoded-cwd>/<session>/chat_history.jsonl shape.
-    #[test]
-    fn discover_grok_reads_provider_homes() {
-        let home = scratch_dir("discover-grok-legacy");
-        let workspace = home.join("ws");
-        std::fs::create_dir_all(&workspace).unwrap();
-        let encoded: String = workspace
-            .to_string_lossy()
-            .bytes()
-            .map(|b| format!("%{b:02X}"))
-            .collect();
-        let session_dir = home
-            .join(".ccgui")
-            .join("grok-provider-homes")
-            .join("p1")
-            .join("sessions")
-            .join(encoded)
-            .join("g1");
-        std::fs::create_dir_all(&session_dir).unwrap();
-        std::fs::write(session_dir.join("chat_history.jsonl"), "{}\n").unwrap();
-
-        let _guard = HomeGuard::set(&home);
-        let found = discover_grok(&workspace);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].session_id, "g1");
+        assert_eq!(ids, ["old-cli"]);
 
         std::fs::remove_dir_all(&home).ok();
     }
@@ -2429,42 +2364,6 @@ mod tests {
             let tree = found.iter().find(|f| f.session_id == id).unwrap();
             assert_eq!(tree.file_path, project.join(format!("{id}.json")));
         }
-
-        std::fs::remove_dir_all(&home).ok();
-    }
-
-    /// v0.9 upgrade path: codex rollouts under managed provider homes are
-    /// enumerated alongside the active home's sessions.
-    #[test]
-    fn codex_candidates_include_provider_homes() {
-        let home = scratch_dir("codex-candidates-legacy");
-        let active = home
-            .join(".codex")
-            .join("sessions")
-            .join("2026")
-            .join("09")
-            .join("01");
-        let managed = home
-            .join(".ccgui")
-            .join("codex-provider-homes")
-            .join("p1")
-            .join("sessions")
-            .join("2026")
-            .join("08")
-            .join("19");
-        std::fs::create_dir_all(&active).unwrap();
-        std::fs::create_dir_all(&managed).unwrap();
-        std::fs::write(active.join("rollout-2026-09-01T00-00-00-new.jsonl"), "").unwrap();
-        std::fs::write(managed.join("rollout-2026-08-19T00-00-00-old.jsonl"), "").unwrap();
-
-        let _guard = HomeGuard::set(&home);
-        let found = codex_candidates();
-        let names: Vec<String> = found
-            .iter()
-            .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
-            .collect();
-        assert!(names.iter().any(|n| n.contains("new")));
-        assert!(names.iter().any(|n| n.contains("old")));
 
         std::fs::remove_dir_all(&home).ok();
     }

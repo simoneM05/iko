@@ -498,9 +498,6 @@ fn prune_codex_sessions_outside_home(db: &crate::db::Db) -> Result<bool, String>
         }
     }
     let home = crate::engine::codex_home();
-    // v0.9 provider-home sessions live outside any codex home but stay
-    // valid history; pruning them would re-hide upgraded users' sessions.
-    let legacy_root = crate::paths::legacy_home().join("codex-provider-homes");
     let paths: Vec<(String, String)> = {
         let conn = db.0.lock();
         let mut stmt = conn
@@ -520,7 +517,7 @@ fn prune_codex_sessions_outside_home(db: &crate::db::Db) -> Result<bool, String>
     };
     let dead: Vec<String> = paths
         .into_iter()
-        .filter(|(_, path)| !path_is_under(path, &home) && !path_is_under(path, &legacy_root))
+        .filter(|(_, path)| !path_is_under(path, &home))
         .map(|(id, _)| id)
         .collect();
     if dead.is_empty() {
@@ -1150,57 +1147,6 @@ pub(super) mod tests {
             encoder.write_all(b"\n").unwrap();
         }
         encoder.finish().unwrap();
-    }
-
-    /// A custom codex home must not prune sessions indexed from a v0.9
-    /// managed provider home — they live outside every codex home by design.
-    #[test]
-    fn prune_codex_outside_home_keeps_provider_home_sessions() -> Result<(), String> {
-        let home = scratch_dir("prune-codex-legacy");
-        let _guard = HomeGuard::set(&home);
-        let legacy_dir = home
-            .join(".ccgui")
-            .join("codex-provider-homes")
-            .join("p1")
-            .join("sessions");
-        let other_dir = home.join("elsewhere");
-        std::fs::create_dir_all(&legacy_dir).map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&other_dir).map_err(|e| e.to_string())?;
-        let legacy_file = legacy_dir.join("rollout-old.jsonl");
-        let other_file = other_dir.join("rollout-stray.jsonl");
-        std::fs::write(&legacy_file, "").map_err(|e| e.to_string())?;
-        std::fs::write(&other_file, "").map_err(|e| e.to_string())?;
-
-        let db = crate::db::Db::open_at(&home.join("app.db")).map_err(|e| e.to_string())?;
-        {
-            let conn = db.0.lock();
-            for (id, path) in [("keep", &legacy_file), ("drop", &other_file)] {
-                conn.execute(
-                    "INSERT INTO sessions(engine, session_id, workspace_path, file_path, file_size, file_mtime_ms, title) VALUES('codex', ?1, '/ws', ?2, 0, 0, 't')",
-                    rusqlite::params![id, path.to_string_lossy().to_string()],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-        }
-        let removed = prune_codex_sessions_outside_home(&db)?;
-        assert!(removed);
-        let remaining: Vec<String> = {
-            let conn = db.0.lock();
-            let mut stmt = conn
-                .prepare("SELECT session_id FROM sessions ORDER BY session_id")
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map([], |r| r.get(0))
-                .map_err(|e| e.to_string())?
-                .collect::<rusqlite::Result<Vec<String>>>()
-                .map_err(|e| e.to_string())?;
-            rows
-        };
-        assert_eq!(remaining, ["keep"]);
-
-        drop(db);
-        std::fs::remove_dir_all(&home).ok();
-        Ok(())
     }
 
     /// End-to-end: an omp file with a prepended title line is attributed to

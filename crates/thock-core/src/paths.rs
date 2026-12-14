@@ -39,9 +39,7 @@ static PORTABLE_HOME: std::sync::LazyLock<Option<PathBuf>> =
 /// Production resolves through `dirs` (Known Folder API on Windows). Tests
 /// steer it through HOME / USERPROFILE instead, because `dirs` ignores the
 /// environment on Windows and would read the real profile — the same split
-/// `engine::fallback_home` uses. The scanner's provider-home tests set a
-/// scratch HOME and expect `~/.ccgui` under it; without this the v0.9
-/// legacy scan kept looking at the real profile and found nothing.
+/// `engine::fallback_home` uses.
 pub fn home_dir() -> PathBuf {
     #[cfg(any(test, feature = "test-env"))]
     {
@@ -69,51 +67,6 @@ pub fn app_home() -> PathBuf {
         return path.clone();
     }
     home_dir().join(".thock")
-}
-
-pub fn legacy_home() -> PathBuf {
-    home_dir().join(".ccgui")
-}
-
-/// Legacy desktop-cc-gui's workspace list: its Tauri app-data dir (bundle id
-/// `com.zhukunpenglinyutong.ccgui`) holds workspaces.json — the sidebar the
-/// upgrade imports on first launch so old users keep their workspaces.
-pub fn legacy_workspaces_path() -> PathBuf {
-    let base = dirs::config_dir().unwrap_or_else(home_dir);
-    base.join("com.zhukunpenglinyutong.ccgui")
-        .join("workspaces.json")
-}
-
-/// Legacy app's settings next to its workspace list: holds `workspaceGroups`
-/// (sidebar 分组定义), imported on upgrade so groups survive the switch.
-pub fn legacy_settings_path() -> PathBuf {
-    let base = dirs::config_dir().unwrap_or_else(home_dir);
-    base.join("com.zhukunpenglinyutong.ccgui")
-        .join("settings.json")
-}
-
-/// Legacy desktop-cc-gui's agent catalog: `~/.ccgui/agent.json` (singular —
-/// the new app's catalog is `agents.json`). Imported on upgrade.
-pub fn legacy_agents_path() -> PathBuf {
-    legacy_home().join("agent.json")
-}
-
-/// Legacy desktop-cc-gui's Tauri app-data dir: per-workspace custom prompts
-/// lived under `workspaces/<id>/prompts` here.
-pub fn legacy_app_data_dir() -> PathBuf {
-    let base = dirs::config_dir().unwrap_or_else(home_dir);
-    base.join("com.zhukunpenglinyutong.ccgui")
-}
-
-/// Legacy global prompts: the default Codex home's `prompts` dir, shared
-/// with the Codex CLI itself (CODEX_HOME wins, matching the legacy
-/// resolver). Migration copies out of it — never moves — because the CLI
-/// still reads this directory.
-pub fn legacy_global_prompts_dir() -> PathBuf {
-    if let Some(value) = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()) {
-        return PathBuf::from(value).join("prompts");
-    }
-    home_dir().join(".codex").join("prompts")
 }
 
 pub fn config_path() -> PathBuf {

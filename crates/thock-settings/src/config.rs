@@ -106,50 +106,6 @@ fn write_config(config: &CliConfig) -> Result<(), String> {
     crate::settings::atomic_write(&path, &content)
 }
 
-/// One-time import of the legacy ~/.ccgui/config.json claude/kimi/grok
-/// sections. Runs only when the new config does not exist yet.
-pub fn import_legacy_config_once() {
-    let new_path = crate::paths::config_path();
-    if new_path.exists() {
-        return;
-    }
-    let legacy_path = crate::paths::legacy_home().join("config.json");
-    if !legacy_path.exists() {
-        return;
-    }
-    let Ok(content) = std::fs::read_to_string(&legacy_path) else {
-        return;
-    };
-    let Ok(legacy) = serde_json::from_str::<Value>(&content) else {
-        return;
-    };
-    let mut config = CliConfig::default();
-    for engine in ENGINES {
-        // Legacy codex providers carry configToml/authJson materialization
-        // state from the pre-channel config model; skipped on import.
-        if engine == "codex" {
-            continue;
-        }
-        let Some(section) = legacy.get(engine) else {
-            continue;
-        };
-        let providers = section
-            .get("providers")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        let current = section
-            .get("current")
-            .and_then(Value::as_str)
-            .map(str::to_string);
-        if let Some(target) = config.section_mut(engine) {
-            target.providers = providers;
-            target.current = current;
-        }
-    }
-    let _ = write_config(&config);
-}
-
 /// Launch gate: the 停用 pseudo-provider refuses sends. Channel env is
 /// resolved at spawn (`resolve_provider_env`) and injected onto the child.
 pub fn ensure_engine_enabled(engine: &str) -> Result<(), String> {

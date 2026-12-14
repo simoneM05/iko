@@ -93,7 +93,6 @@ pub fn run() {
     // Restore workspace .omp/mcp.json files left injected by a crash
     // (omp sends write them per run and restore on run exit).
     mcp_inject::sweep_mcp_injections();
-    config::import_legacy_config_once();
     // A .app launched from Finder/Launchpad gets the launchd PATH
     // (/usr/bin:/bin:…), so `which::which` can't see CLIs installed via
     // homebrew/npm/nvm and every engine greys out. Adopt the login shell's
@@ -116,32 +115,11 @@ pub fn run() {
             let db = Arc::new(db::Db::open().expect("failed to open app db"));
             // Sweep per-send credential staging left behind by a crash.
             engine::sweep_staging_dirs();
-            if let Err(error) = db::import_legacy_workspaces_once(&db) {
-                // Import failure must never block startup; the sidebar simply
-                // starts empty and the user adds workspaces by hand.
-                eprintln!("[db] legacy workspace import failed: {error}");
-            }
-
-            if let Err(error) = settings::import_legacy_groups_once(&db) {
-                // Same non-fatal rule: groups stay unassigned and the user can
-                // redo them in Settings → 工作区.
-                eprintln!("[settings] legacy group import failed: {error}");
-            }
-
-            if let Err(error) = bots::import_legacy_app_agents_once(&db) {
-                // Same non-fatal rule: the `#` picker simply starts empty.
-                eprintln!("[bots] legacy agent import failed: {error}");
-            }
-            // v1 agents.json → bots/<id>/ (idempotent, keeps a .bak). Runs
-            // after the legacy-app import so both sources land in one pass.
+            // v1 agents.json → bots/<id>/ (idempotent, keeps a .bak).
             match bots::migrate_agents_once(&db) {
                 Ok(0) => {}
                 Ok(count) => eprintln!("[bots] migrated {count} agent(s) to bots"),
                 Err(error) => eprintln!("[bots] agent→bot migration failed: {error}"),
-            }
-            if let Err(error) = prompts::import_legacy_prompts_once(&db) {
-                // Same non-fatal rule: the `!` picker simply starts empty.
-                eprintln!("[prompts] legacy prompt import failed: {error}");
             }
             // files.rs commands inject State<'_, Arc<db::Db>> for workspace
             // confinement, so the Arc itself must be managed alongside.

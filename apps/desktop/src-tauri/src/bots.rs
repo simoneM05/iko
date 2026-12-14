@@ -12,11 +12,9 @@ use std::path::{Path, PathBuf};
 /// Files, not one blob, so a user can read and edit a bot with an editor of
 /// their choice — the product promise is "Bot 只是一组配置，没有魔法".
 ///
-/// Migration is two-step and idempotent: the v1 app's `~/.ccgui/agent.json`
-/// is imported into the v1 store (`agents.json`) by `import_legacy_agents_once`
-/// exactly as before, then `migrate_agents_once` turns every entry of that
-/// store into a bot directory, keeps a `.bak` of the original, and records a
-/// flag in the app db so a bot deleted in v2 is never resurrected.
+/// Migration is idempotent: `migrate_agents_once` turns every entry of the
+/// v1 store (`agents.json`) into a bot directory, keeps a `.bak` of the
+/// original, and records a flag in the app db so a bot deleted in v2 is never resurrected.
 
 // ---------------------------------------------------------------- model ---
 
@@ -938,111 +936,6 @@ pub fn migrate_agents_once(db: &crate::db::Db) -> Result<usize, String> {
     migrate_agents_from(db, &agents_file(), &bots_dir())
 }
 
-// -------------------------------------------------- legacy app import ---
-
-/// Legacy desktop-cc-gui agent file (`~/.ccgui/agent.json`): a HashMap keyed
-/// by id plus a `selectedAgentId` this app keeps frontend-side.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacyAppAgent {
-    #[serde(default)]
-    id: String,
-    name: String,
-    #[serde(default)]
-    prompt: Option<String>,
-    #[serde(default)]
-    icon: Option<String>,
-    #[serde(default)]
-    created_at: Option<i64>,
-}
-
-#[derive(Deserialize)]
-struct LegacyAppAgentFile {
-    #[serde(default)]
-    agents: std::collections::HashMap<String, LegacyAppAgent>,
-}
-
-/// One-time import of the *old app's* catalog straight into bots (merge
-/// semantics: an id already present is never overwritten, a deleted bot is
-/// never resurrected because the flag is set on the first run).
-pub fn import_legacy_app_agents_once(db: &crate::db::Db) -> Result<(), String> {
-    import_legacy_app_agents_from(db, &crate::paths::legacy_agents_path(), &bots_dir())
-}
-
-fn import_legacy_app_agents_from(
-    db: &crate::db::Db,
-    legacy_path: &Path,
-    root: &Path,
-) -> Result<(), String> {
-    const FLAG: &str = "legacy_agents_import_v1";
-    {
-        let conn = db.0.lock();
-        let done = conn
-            .query_row("SELECT value FROM meta WHERE key=?1", [FLAG], |r| {
-                r.get::<_, String>(0)
-            })
-            .ok();
-        if done.is_some() {
-            return Ok(());
-        }
-    }
-
-    if legacy_path.is_file() {
-        let content = std::fs::read_to_string(legacy_path)
-            .map_err(|e| format!("read {}: {e}", legacy_path.display()))?;
-        let legacy: LegacyAppAgentFile = serde_json::from_str(&content)
-            .map_err(|e| format!("parse {}: {e}", legacy_path.display()))?;
-        for (key, agent) in legacy.agents {
-            let id = if agent.id.trim().is_empty() {
-                key
-            } else {
-                agent.id.trim().to_string()
-            };
-            let Ok(name) = validate_name(&agent.name) else {
-                eprintln!("[bots] skipping invalid legacy agent {id}");
-                continue;
-            };
-            if bot_dir(root, &id).is_dir() {
-                continue;
-            }
-            let slug = unique_slug(root, &slug_base(&name, &id), None)?;
-            let created_at = agent
-                .created_at
-                .and_then(|v| u64::try_from(v).ok())
-                .unwrap_or_else(now_millis);
-            let bot = Bot {
-                id,
-                slug,
-                name,
-                title: None,
-                description: None,
-                avatar: avatar_from_icon(agent.icon, "legacy"),
-                soul: agent.prompt.unwrap_or_default().trim().to_string(),
-                instructions: String::new(),
-                capabilities: BotCapabilities::default(),
-                runtime: BotRuntime::default(),
-                memory: BotMemoryConfig::default(),
-                source: "custom".to_string(),
-                builtin_id: None,
-                pinned: false,
-                hidden: false,
-                schema_version: SCHEMA_VERSION,
-                created_at,
-                updated_at: created_at,
-            };
-            write_bot(root, &bot)?;
-        }
-    }
-
-    let conn = db.0.lock();
-    conn.execute(
-        "INSERT OR REPLACE INTO meta(key, value) VALUES(?1, '1')",
-        [FLAG],
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 // -------------------------------------------------------------- commands ---
 
 #[tauri::command]
@@ -1615,72 +1508,5 @@ mod tests {
             )
             .unwrap();
         assert_eq!(flag, "1");
-    }
-
-    #[test]
-    fn legacy_app_import_merges_and_never_overwrites() {
-        let scratch = ScratchDir::new("legacy");
-        let db = crate::db::Db::open_at(&scratch.path("app.db")).unwrap();
-        let legacy = scratch.path("agent.json");
-        fs::write(
-            &legacy,
-            r#"{
-                "selectedAgentId": "a1",
-                "agents": {
-                    "a0": {"id": "a0", "name": "旧名字"},
-                    "a1": {"id": "a1", "name": "审查", "prompt": "看 diff", "createdAt": 1789652018569, "icon": "agent-robot-06"},
-                    "a2": {"id": "", "name": "emoji", "icon": "🤖", "createdAt": 2},
-                    "a3": {"id": "a3", "name": "   "}
-                }
-            }"#,
-        )
-        .unwrap();
-        let root = scratch.path("bots");
-        // A bot already created in the new app keeps its own data.
-        let existing = Bot {
-            id: "a0".to_string(),
-            slug: "existing".to_string(),
-            name: "已有".to_string(),
-            title: None,
-            description: None,
-            avatar: BotAvatar::default(),
-            soul: "保留".to_string(),
-            instructions: String::new(),
-            capabilities: BotCapabilities::default(),
-            runtime: BotRuntime::default(),
-            memory: BotMemoryConfig::default(),
-            source: "custom".to_string(),
-            builtin_id: None,
-            pinned: false,
-            hidden: false,
-            schema_version: 1,
-            created_at: 9,
-            updated_at: 9,
-        };
-        write_bot(&root, &existing).unwrap();
-
-        import_legacy_app_agents_from(&db, &legacy, &root).unwrap();
-        let bots = list_bots_in(&root).unwrap();
-        assert_eq!(bots.len(), 3, "a0 kept, a1/a2 imported, blank-name a3 skipped");
-
-        let a0 = bots.iter().find(|b| b.id == "a0").unwrap();
-        assert_eq!(a0.name, "已有", "an existing id is never overwritten");
-        assert_eq!(a0.soul, "保留");
-
-        let a1 = bots.iter().find(|b| b.id == "a1").unwrap();
-        assert_eq!(a1.soul, "看 diff");
-        assert_eq!(a1.created_at, 1789652018569);
-
-        let a2 = bots.iter().find(|b| b.id == "a2").unwrap();
-        assert_eq!(a2.avatar.kind, "emoji");
-        assert_eq!(a2.avatar.value.as_deref(), Some("🤖"));
-
-        // Flag set: a later deletion is not resurrected. (The delete goes
-        // through the filesystem directly: the test drives explicit paths,
-        // while bot_delete_blocking resolves the process-global bots dir.)
-        fs::remove_dir_all(bot_dir(&root, &a2.id)).unwrap();
-        fs::write(&legacy, r#"{"agents": {"a9": {"id": "a9", "name": "九"}}}"#).unwrap();
-        import_legacy_app_agents_from(&db, &legacy, &root).unwrap();
-        assert_eq!(list_bots_in(&root).unwrap().len(), 2);
     }
 }
