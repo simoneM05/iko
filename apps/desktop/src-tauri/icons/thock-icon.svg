@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <!-- Thock, variante G3: stelo MX a T in anello sottile. Griglia 64. -->
+  <rect x="4" y="6" width="56" height="54" rx="12" fill="#111214"/>
+  <rect x="4" y="4" width="56" height="54" rx="12" fill="#26282c"/>
+  <rect x="4.75" y="4.75" width="54.5" height="52.5" rx="11.25" fill="none" stroke="#4a4d54" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#4a4d54" stroke-width="3.5"/>
+  <rect x="18.5" y="22" width="27" height="9" rx="2.7" fill="#ff6b2c"/>
+  <rect x="27.5" y="22" width="9" height="22" rx="2.7" fill="#ff6b2c"/>
+</svg>
