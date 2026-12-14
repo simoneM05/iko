@@ -30,7 +30,6 @@ const include = [
   "src/features/chat/composer-image-scope.test.tsx",
   "src/features/chat/internal-rows.test.ts",
   "src/features/chat/launch-model.test.ts",
-  "src/features/chat/normalized-runtime-events.test.ts",
   "src/features/chat/observer-streaming.test.ts",
   "src/features/chat/question.test.tsx",
   "src/features/chat/session-model-memory.test.ts",
