@@ -1,4 +1,4 @@
-//! OpenCode server-session turn driver: one codemoss send = one turn on the
+//! OpenCode server-session turn driver: one Thock send = one turn on the
 //! managed `opencode serve`.
 //!
 //! Wire (verified live against opencode 1.18.30/1.18.31):

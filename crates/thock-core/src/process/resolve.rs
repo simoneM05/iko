@@ -221,24 +221,6 @@ fn build_windows_extra_search_paths(
         paths.push(user_profile.join(".omp\\bin"));
         paths.push(user_profile.join(".cargo\\bin"));
         paths.push(user_profile.join(".bun\\bin"));
-        // Legacy codemoss builds bundled the Claude Agent SDK under the app
-        // home; users whose only claude is that copy have nothing on PATH.
-        // Scan for the arch-specific package dir instead of hardcoding x64.
-        let codemoss_sdk_root =
-            user_profile.join(".codemoss\\dependencies\\claude-sdk\\node_modules\\@anthropic-ai");
-        if let Ok(entries) = std::fs::read_dir(&codemoss_sdk_root) {
-            for entry in entries.flatten() {
-                let candidate = entry.path();
-                if candidate.is_dir()
-                    && entry
-                        .file_name()
-                        .to_string_lossy()
-                        .starts_with("claude-agent-sdk-win32-")
-                {
-                    paths.push(candidate);
-                }
-            }
-        }
         // Scoop shims + the active Node prefix (npm -g often lands here).
         paths.push(user_profile.join("scoop\\shims"));
         paths.push(user_profile.join("scoop\\apps\\nodejs\\current"));
@@ -1055,30 +1037,6 @@ mod tests {
             paths.iter().any(|p| p == &expected),
             "missing {} in {paths:?}",
             expected.display()
-        );
-
-        let _ = std::fs::remove_dir_all(temp);
-    }
-
-    #[test]
-    fn windows_extra_search_paths_cover_codemoss_bundled_claude() {
-        let temp = std::env::temp_dir().join(format!("thock-codemoss-sdk-{}", std::process::id()));
-        // Build the expectation the same way the resolver does: the
-        // read_dir entry joins with a platform separator, so the final
-        // segment is its own component even though the parents carry
-        // Windows-style literals.
-        let scope_dir =
-            temp.join(".codemoss\\dependencies\\claude-sdk\\node_modules\\@anthropic-ai");
-        let sdk_dir = scope_dir.join("claude-agent-sdk-win32-x64");
-        std::fs::create_dir_all(&sdk_dir).expect("create sdk dir");
-        // An unrelated package under the same scope must not be picked up.
-        std::fs::create_dir_all(scope_dir.join("sdk")).expect("create unrelated dir");
-
-        let paths = build_windows_extra_search_paths(None, Some(&temp), None, None, None);
-        assert!(
-            paths.iter().any(|p| p == &sdk_dir),
-            "missing {} in {paths:?}",
-            sdk_dir.display()
         );
 
         let _ = std::fs::remove_dir_all(temp);

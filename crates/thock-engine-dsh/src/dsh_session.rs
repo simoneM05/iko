@@ -1,4 +1,4 @@
-//! DSH host-session turn driver: one codemoss send = one host turn, streamed
+//! DSH host-session turn driver: one Thock send = one host turn, streamed
 //! over the gateway mux.
 //!
 //! Wire (verified live against dsh 0.1.2):
@@ -82,7 +82,7 @@ fn context_window_of(data: &Value) -> Option<i64> {
 
 const STREAM_EVENTS: &str = "events";
 const STREAM_FOLLOW: &str = "follow";
-/// Follow history replay is useless here (codemoss renders its own stored
+/// Follow history replay is useless here (Thock renders its own stored
 /// conversation); the smallest window keeps the opening snapshot light.
 const FOLLOW_MAX_MESSAGES: u32 = 1;
 /// The killed-flag poll cadence inside the WS select loop.
@@ -312,7 +312,7 @@ async fn turn_inner(
     .map(str::to_string)
     .ok_or("workspace/create did not return a workspaceId")?;
 
-    // Session continuity: codemoss passes back the native id it received via
+    // Session continuity: Thock passes back the native id it received via
     // the "session" event. DSH's `session/create` is a new-conversation API:
     // it reuses a named Session only while it is still blank, then mints a
     // replacement once a turn has started. `session/prompt` already resolves
@@ -432,7 +432,7 @@ async fn turn_inner(
     }
 
     let mut prompt_request = json!({
-        "requestId": format!("codemoss-{}", uuid::Uuid::new_v4()),
+        "requestId": format!("thock-{}", uuid::Uuid::new_v4()),
         "sessionId": session_id,
         "mode": "queue",
         "content": dsh_images::build_prompt_content(&req.prompt, &prompt_images),
@@ -695,7 +695,7 @@ async fn await_plan_mode_active(ws: &mut Ws) -> Result<(), String> {
 /// `assistant-stream` live frames.
 fn handle_follow(core: &TurnCore, state: &mut TurnState, view: &mut TurnView, value: &Value) {
     match value.get("type").and_then(Value::as_str) {
-        // History replay is codemoss's own log. A snapshot landing here came
+        // History replay is Thock's own log. A snapshot landing here came
         // after the prompt, so this turn may have started inside it.
         Some("snapshot") => view.turn_started = true,
         Some("event") => {
@@ -899,7 +899,7 @@ async fn handle_events_frame(
             }
             // v1 policy: approvals auto-allow — API-created sessions already
             // run tools without a permission flow (the headless engine had
-            // the same implicit behavior), and codemoss has no approval UI
+            // the same implicit behavior), and Thock has no approval UI
             // for host sessions yet.
             let (outcome, notice) = if kind == "approval/request" {
                 (json!({ "kind": "result", "value": "allowed-once" }), None)
@@ -1807,7 +1807,7 @@ mod tests {
         );
     }
 
-    /// Resume + tools: turn 2 reuses turn 1's session id (codemoss passes it
+    /// Resume + tools: turn 2 reuses turn 1's session id (Thock passes it
     /// back as `session_id`), runs a tool, and projects a tool row plus its
     /// result patch. Same live-host gate as `streams_a_live_host_turn`.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1870,7 +1870,7 @@ mod tests {
         // event on (TurnState preseeded), and the tool row must stream.
         let (kinds2, session_id2) = run(
             Some(session_id.clone()),
-            "请用 bash 工具执行命令 echo codemoss-stream-check，然后告诉我输出内容。",
+            "请用 bash 工具执行命令 echo thock-stream-check，然后告诉我输出内容。",
         )
         .await;
         assert_eq!(
