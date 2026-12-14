@@ -5381,6 +5381,7 @@ dependencies = [
  "thock-engine-qoder",
  "thock-files",
  "thock-fork",
+ "thock-git",
  "thock-history",
  "thock-mcp",
  "thock-settings",
@@ -5662,6 +5663,25 @@ dependencies = [
  "thock-history",
  "uuid",
  "zstd",
+]
+
+[[package]]
+name = "thock-git"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "git2",
+ "libc",
+ "parking_lot",
+ "serde",
+ "serde_json",
+ "tauri",
+ "thock-core",
+ "thock-db",
+ "thock-files",
+ "thock-history",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

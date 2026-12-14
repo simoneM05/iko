@@ -106,7 +106,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
 # estratto (la logica sta nel crate): come sorgente contano come "app", perché
 # passano i campi di AppState; come destinazione restano del loro crate.
 THIN_WRAPPERS = {
-    "history.rs", "engine/fork.rs",
+    "history.rs", "engine/fork.rs", "git_worktree.rs",
 }
 
 

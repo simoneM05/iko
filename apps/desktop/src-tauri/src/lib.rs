@@ -15,7 +15,7 @@ pub mod engine;
 pub use thock_core::event_sink;
 pub use thock_files::files;
 pub use thock_files::fonts;
-pub mod git;
+pub use thock_git::git;
 pub use thock_files::git_ignore;
 pub mod git_worktree;
 pub mod history;

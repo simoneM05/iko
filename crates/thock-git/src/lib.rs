@@ -1,0 +1,30 @@
+//! Pannello git del workspace (git: stato, diff, stage, commit, push/pull,
+//! rami, `git init`) e worktree (git_worktree: elenco, creazione annullabile,
+//! rimozione, PR). Livello 4 della matrice: usa thock-files (confini dei
+//! workspace, immagini) e thock-history (registrazione del worktree nella
+//! barra laterale). I comandi che prima prendevano `AppState` ricevono un
+//! [`GitState`].
+
+pub mod git;
+pub mod git_worktree;
+
+use std::sync::Arc;
+
+use thock_core::event_sink::EventSink;
+use thock_db::Db;
+
+/// Ciò che i comandi dei worktree usano dello stato dell'app.
+pub struct GitState {
+    pub db: Arc<Db>,
+    pub sink: Arc<EventSink>,
+    /// Creazioni di worktree in corso per creationId: il comando di
+    /// annullamento segnala attraverso questo registro.
+    pub worktree_creations: git_worktree::CreationRegistry,
+}
+
+// Alias nascosti: i file vengono dall'app e usano `crate::db::…`,
+// `crate::files::…` come prima.
+#[doc(hidden)]
+pub(crate) use thock_db as db;
+#[doc(hidden)]
+pub(crate) use thock_files::files;
