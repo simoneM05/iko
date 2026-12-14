@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * Models WebView2 on Windows: `prefers-color-scheme` follows the window theme
  * while the window is pinned, and the OS setting only while it is not.
  * `set_window_theme` is the only thing that pins it (see
- * src-tauri/src/settings.rs): tao then ignores later OS flips entirely.
+ * crates/thock-settings/src/settings.rs): tao then ignores later OS flips entirely.
  */
 const webview = vi.hoisted(() => ({
   osDark: false,
