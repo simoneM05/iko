@@ -1,105 +1,124 @@
-//! 分支标题：`<来源会话当前名> (fork #N)` 的编号、堆叠与长度上限。
+//! Branch titles: numbering, stacking and length cap for `<source session's current name> (fork #N)`.
 
-/// 分支编号后缀。**语言中立**（用户定的规则）：`(fork #1)` 不翻译，所以它不需要
-/// 走 `src/i18n`，后端可以直接拼——这也顺带解决了"英文界面出现中文后缀"的问题。
+/// Branch number suffix. **Language-neutral** (a rule set by the user): `(fork #1)` is not
+/// translated, so it does not need to go through `src/i18n` and the backend can build it
+/// directly — which also fixes the "localized suffix showing up in the other UI language" problem.
 ///
-/// 这里的拼接与 `fork_sibling_number` 的解析必须严格互逆，两处共用这一组常量。
+/// The building here and the parsing in `fork_sibling_number` must be exact inverses; both
+/// share this set of constants.
 pub(super) const FORK_MARK: &str = " (fork #";
 
 pub(super) const FORK_MARK_END: char = ')';
 
 
-/// 后缀段之间的分隔符，也就是根名与后缀链之间的那个空格。
+/// Separator between suffix segments, i.e. the space between the root name and the suffix chain.
 pub(super) const FORK_SUFFIX_SEP: char = ' ';
 
 
-/// 省略标记：夹在**根名与后缀链之间**（`A … (fork #4) (fork #5)`），表示"更早的
-/// 分支段已经不在名字里了"。没有它，被省略过的名字看起来就像本来就那么短。
+/// Elision marker: placed **between the root name and the suffix chain**
+/// (`A … (fork #4) (fork #5)`), meaning "earlier branch segments are no longer in the name".
+/// Without it, an elided name looks as if it had always been that short.
 pub(super) const FORK_ELISION_MARK: char = '…';
 
 
-/// 一条分支标题的字符上限（产品定）。
+/// Character cap for a branch title (product decision).
 ///
-/// 按**字符**而不是字节：标题基本是中文，按字节截会把一个字切成两半
-/// （`history::truncate_chars` 里是同一条理由）。
+/// Counted in **characters**, not bytes: titles are often CJK, and cutting by bytes would
+/// split a character in half (same reasoning as in `history::truncate_chars`).
 pub(super) const MAX_FORK_TITLE_CHARS: usize = 80;
 
 
-/// 后缀链最多保留的段数（产品定）：更深的分叉只留**最新**的几段，更早的丢掉。
-/// 段数有上限，`MAX_FORK_TITLE_CHARS` 才有一个固定的下限留给根名。
+/// Maximum number of segments kept in the suffix chain (product decision): deeper forks keep
+/// only the **newest** few segments and drop the older ones. Capping the segment count is what
+/// guarantees `MAX_FORK_TITLE_CHARS` a fixed minimum left for the root name.
 pub(super) const MAX_FORK_SUFFIX_SEGMENTS: usize = 5;
 
 
-/// 分支标题：`<源会话当前名> (fork #N)`，N = 1 + 当前**同级分支**里最大的编号。
+/// Branch title: `<source session's current name> (fork #N)`, N = 1 + the highest number among
+/// the current **sibling branches**.
 ///
-/// 四条规则都是产品定的，别在后续重构里"顺手"改回最小空闲编号或去掉上限：
-/// - **从源会话的当前名追加，不从中剥离任何东西**：分叉一个分支得到的名字是
-///   `A (fork #1) (fork #1)`——世系由此在名字里可见。名字不会因此无限增长：
-///   段数上限、80 字符预算与省略标记的插法全在 `capped_fork_title` 里。
-/// - **`max+1` 而不是最小空闲**：同级是 {#1, #3} 时下一个是 **#4**，缺掉的 #2
-///   故意不复用——用户记住的编号不能被悄悄回收。
-/// - 同级集合**跟着当前名字走**（改名只动 `custom_title`）：某个编号被改掉之后，
-///   它就不再是同级，编号空间会随之收缩，这是"取当前集合最大值"的自然结果。
-/// - 同级判据拿**存下来的完整父名**去比（含上限留下的 `…`），不做任何"清洗"：
-///   编号必须与侧栏里显示的那个名字一一对应。
+/// All four rules are product decisions; do not "conveniently" revert to the lowest free number
+/// or drop the cap in a later refactor:
+/// - **Append to the source session's current name, never strip anything from it**: forking a
+///   branch yields `A (fork #1) (fork #1)` — so the lineage is visible in the name. The name
+///   does not grow without bound: the segment cap, the 80-character budget and where the
+///   elision marker goes all live in `capped_fork_title`.
+/// - **`max+1`, not the lowest free number**: with siblings {#1, #3} the next one is **#4**; the
+///   missing #2 is deliberately not reused — numbers the user remembers must not be silently
+///   recycled.
+/// - The sibling set **follows the current names** (renaming only touches `custom_title`): once
+///   a numbered branch is renamed it is no longer a sibling and the number space shrinks
+///   accordingly; that is the natural consequence of "take the max of the current set".
+/// - Siblings are matched against the **full stored parent name** (including any `…` left by
+///   the cap), without any "cleanup": numbers must map one-to-one to the name shown in the
+///   sidebar.
 ///
-/// 每次分叉都重算而不缓存：编号的正确性只取决于此刻表里的名字，缓存等于引入
-/// 第二个事实来源。
+/// Recomputed on every fork, never cached: correctness of the number depends only on the names
+/// in the table right now; a cache would introduce a second source of truth.
 pub(super) fn next_fork_title(
     db: &crate::db::Db,
     engine: &str,
     source_title: &str,
 ) -> Result<String, String> {
-    // 空名兜底：`title` 列允许为空字符串（扫描器补行时就是空），而 `" (fork #1)"`
-    // 这种以空格开头的名字在侧栏里看不出是什么。
+    // Fallback for empty names: the `title` column may be an empty string (that is what the
+    // scanner writes when it backfills rows), and a name starting with a space like
+    // `" (fork #1)"` is unrecognizable in the sidebar.
     let parent = match source_title.trim() {
         "" => "Session",
         name => name,
     };
     let taken = taken_titles(db, engine)?;
-    // ⚠️ 同级判据用的是**完整存下来的父名**（`parent` 原样，含可能的 `…`），不是
-    // 拆出根名后"洗干净"的版本：`fork_sibling_number` 要求整串相等，父名换成另一个
-    // 形状，同级集合就跟着换，编号与侧栏里真正显示的那个名字会分家——同一个东西
-    // 不能有两套判据。
+    // ⚠️ Siblings are matched against the **full stored parent name** (`parent` as-is,
+    // including any `…`), not a "cleaned up" version with the root split out:
+    // `fork_sibling_number` requires whole-string equality, so if the parent name took another
+    // shape the sibling set would change with it, and the numbers would drift apart from the
+    // name actually shown in the sidebar — one thing cannot have two criteria.
     let sibling_max = taken
         .iter()
         .filter_map(|name| fork_sibling_number(parent, name))
         .max()
         .unwrap_or(0);
-    // 从 `max+1` 起步：正常情况下第一次就返回。继续往后找只为两种极端情况留路，
-    // 它们都是"两个会话同名、侧栏里分不清谁是谁"：
-    //   1. 某个会话的**有效名**恰好等于我们要发的名字（典型是用户第一条消息就打
-    //      成 `A (fork #1)` 的会话，它的推导标题正是这个名字）；
-    //   2. **上限把两个不同的父名压成了同一串**（根名被截到同一个前缀，或后缀链
-    //      被省略成同样 5 段）——那时只有一个候选串，只能靠编号把它让开。
-    // 这**不是**"最小空闲编号"那条规则的回归：起点永远是同级最大值 + 1。
+    // Start at `max+1`: normally this returns on the first try. Searching further only covers
+    // two edge cases, both of the "two sessions with the same name, indistinguishable in the
+    // sidebar" kind:
+    //   1. Some session's **effective name** happens to equal the name we are about to emit
+    //      (typically a session whose first user message was literally `A (fork #1)`, so its
+    //      derived title is exactly that name);
+    //   2. **The cap collapsed two different parent names into the same string** (the roots
+    //      truncated to the same prefix, or the suffix chains elided to the same 5 segments) —
+    //      then there is only one candidate string and only the number can disambiguate it.
+    // This is **not** a regression to the "lowest free number" rule: the starting point is
+    // always the sibling max + 1.
     for n in (sibling_max + 1)..=9999u32 {
         let candidate = capped_fork_title(parent, n);
         if !taken.contains(&candidate) {
             return Ok(candidate);
         }
     }
-    // 9999 只是防御性的上界：真到那一步说明标题空间出了问题，明确报错而不是死循环。
+    // 9999 is only a defensive upper bound: reaching it means something is wrong with the title
+    // space, so fail explicitly instead of looping forever.
     Err("Branch number space exhausted".into())
 }
 
 
-/// 一个后缀段的文本（**不含**分隔空格）：`(fork #N)`。
+/// Text of one suffix segment (**without** the separating space): `(fork #N)`.
 ///
-/// 从 `FORK_MARK` 去掉前导空格拼出来：拼接与 `fork_sibling_number` 的解析共用同一
-/// 组常量，两处各写一份字面量迟早会漂移（两者必须严格互逆）。
+/// Built from `FORK_MARK` minus its leading space: building and the parsing in
+/// `fork_sibling_number` share the same constants; two separate literals would drift apart
+/// sooner or later (the two must be exact inverses).
 pub(super) fn fork_suffix_segment(number: u32) -> String {
     format!("{}{number}{FORK_MARK_END}", FORK_MARK.trim_start())
 }
 
 
-/// 父名 → `(根名, 结尾的 (fork #k) 后缀链)`，链从旧到新。
+/// Parent name → `(root name, trailing (fork #k) suffix chain)`, chain ordered oldest to newest.
 ///
-/// 判据只有 `fork_sibling_number` 一份，这里只**猜**切点（最后一个 `" (fork #"`），
-/// 认不认它由那个函数决定：`(fork #x)`、`(fork #)` 这类形状它返回 `None`，链就到
-/// 此为止——那一段留在根名里（`A (fork #x) (fork #1)` 的根名是 `A (fork #x)`），
-/// 而不是被当成一个段丢掉。第二个"什么算后缀"的判据不能有：同一个东西两套判据
-/// 必然把同一个后缀判成两种结果。
+/// The only criterion is `fork_sibling_number`; this function merely **guesses** the cut point
+/// (the last `" (fork #"`) and lets that function decide whether it counts: for shapes like
+/// `(fork #x)` or `(fork #)` it returns `None` and the chain stops there — that segment stays
+/// in the root (the root of `A (fork #x) (fork #1)` is `A (fork #x)`) instead of being dropped
+/// as a segment. There must be no second "what counts as a suffix" criterion: two criteria for
+/// the same thing will inevitably classify the same suffix two different ways.
 pub(super) fn split_fork_suffixes(parent: &str) -> (&str, Vec<&str>) {
     let mut segments = Vec::new();
     let mut rest = parent;
@@ -108,7 +127,7 @@ pub(super) fn split_fork_suffixes(parent: &str) -> (&str, Vec<&str>) {
         if fork_sibling_number(head, rest).is_none() {
             break;
         }
-        // `start` 落在 `FORK_MARK` 的前导空格上（1 字节），+1 就是 `(`。
+        // `start` points at the leading space of `FORK_MARK` (1 byte); +1 is the `(`.
         segments.push(&rest[start + 1..]);
         rest = head;
     }
@@ -117,11 +136,14 @@ pub(super) fn split_fork_suffixes(parent: &str) -> (&str, Vec<&str>) {
 }
 
 
-/// 剥掉根名**结尾**的省略标记，返回 `(根名, 本来就带标记吗)`。
+/// Strips the elision marker at the **end** of the root name, returning
+/// `(root name, did it have the marker)`.
 ///
-/// 只认结尾的 `…`：标记只会由本模块插在根名与后缀链之间。剥掉是为了幂等——分叉
-/// 一个已经被省略过的分支时不会拼出 `A … … (fork #…)`；而"本来有没有标记"必须
-/// 带回去，否则继续分叉会把"更早的段已被丢掉"这件事从名字里悄悄抹掉。
+/// Only a trailing `…` is recognized: this module only ever inserts the marker between the
+/// root and the suffix chain. Stripping it keeps things idempotent — forking an already-elided
+/// branch does not produce `A … … (fork #…)`; and "did it have the marker" must be carried
+/// back, otherwise further forks would silently erase "earlier segments were dropped" from the
+/// name.
 pub(super) fn strip_elision_marker(root: &str) -> (&str, bool) {
     let trimmed = root.trim_end();
     match trimmed.strip_suffix(FORK_ELISION_MARK) {
@@ -131,46 +153,56 @@ pub(super) fn strip_elision_marker(root: &str) -> (&str, bool) {
 }
 
 
-/// 按上限拼一个候选标题：`<根名> [ … ] <后缀链> (fork #N)`。
+/// Builds one candidate title within the caps: `<root> [ … ] <suffix chain> (fork #N)`.
 ///
-/// 两条产品规则都在这里（`next_fork_title` 只负责挑 N）：
-/// - **段数上限**：把新段接上去之后，后缀链超过 5 段就只留**最新**的 5 段，更早的
-///   丢掉，并在根名后插一个 `…` 让省略可见。段数有上限，`MAX_FORK_TITLE_CHARS`
-///   才有一个固定的下限留给根名。
-/// - **字符预算**：整个标题最多 80 个字符（含省略标记与整条后缀链），超出时由
-///   **根名**吸收。后缀链在段数上限下最多 5 段（每段约 11 字符），永远放得下，
-///   所以能截的只有根名；`…` 与后缀链属于**固定尾部**，截断只动根名——标记被截掉
-///   就白插了。
+/// Both product rules live here (`next_fork_title` only picks N):
+/// - **Segment cap**: after appending the new segment, if the suffix chain exceeds 5 segments
+///   only the **newest** 5 are kept, older ones are dropped, and a `…` is inserted after the
+///   root to make the elision visible. Capping the segment count is what guarantees
+///   `MAX_FORK_TITLE_CHARS` a fixed minimum left for the root name.
+/// - **Character budget**: the whole title is at most 80 characters (including the elision
+///   marker and the whole suffix chain); any excess is absorbed by the **root name**. Under the
+///   segment cap the suffix chain is at most 5 segments (about 11 characters each) and always
+///   fits, so only the root can be cut; the `…` and the suffix chain form the **fixed tail**,
+///   and truncation only touches the root — a marker that gets cut off would have been
+///   inserted for nothing.
 ///
-/// **根名被截断时必须留下看得见的 `…`**（与 `git.rs` 截 diff 时插显式截断标记是
-/// 同一条约定：凡是截断都要留痕）。`history::truncate_chars` 自己是静默的
-/// （`chars().take(max)`，不留任何提示），只调它会把 `数学题大全（上册）` 截成
-/// `数学题大全`——读起来就是一个完整标题，用户看不出这里被切过。
+/// **When the root is truncated a visible `…` must be left** (same convention as `git.rs`
+/// inserting an explicit truncation marker when cutting a diff: every truncation leaves a
+/// trace). `history::truncate_chars` itself is silent (`chars().take(max)`, no hint at all);
+/// calling only that would cut `Math Problems (Vol. 1)` down to `Math Problems` — which reads
+/// as a complete title, and the user cannot tell it was cut.
 ///
-/// 但尾部**已经**带 `…`（更早的段被丢过）时**不能**再补一个：一条标题里出现两个
-/// 省略号，反而说不清省掉的是哪一段。这种时候也**不预留**那 1 个字符——预留却不
-/// 插标记，整串会正好比预算短 1 个字符（80 的预算只用到 79），预算与实际长度就
-/// 对不上了。所以预留与否只看 `add_marker`：真要插才扣。
+/// But when the tail **already** carries a `…` (earlier segments were dropped) another one
+/// **must not** be added: two ellipses in one title make it unclear which part was elided. In
+/// that case the 1 character is **not reserved** either — reserving it without inserting the
+/// marker would leave the string exactly 1 character short of the budget (only 79 of 80 used),
+/// so budget and actual length would disagree. So whether to reserve depends only on
+/// `add_marker`: deduct it only when actually inserting.
 ///
-/// 按**字符**截断（复用 `history::truncate_chars`），不是字节：标题基本是中文，
-/// 按字节切会把一个字切成两半。
+/// Truncates by **characters** (reusing `history::truncate_chars`), not bytes: titles are often
+/// CJK, and cutting by bytes would split a character in half.
 pub(super) fn capped_fork_title(parent: &str, number: u32) -> String {
-    // 拆段与插段都在**完整父名**上做，与同级判据（`next_fork_title`）看的是同一个
-    // 字符串；这里只是决定"拼出来的候选长什么样"。
+    // Splitting and appending segments both operate on the **full parent name**, the same
+    // string the sibling criterion (`next_fork_title`) looks at; this only decides "what the
+    // built candidate looks like".
     let (root, mut segments) = split_fork_suffixes(parent);
     let (root, had_marker) = strip_elision_marker(root);
     let new_segment = fork_suffix_segment(number);
     segments.push(new_segment.as_str());
     let elided = segments.len() > MAX_FORK_SUFFIX_SEGMENTS;
     if elided {
-        // 丢掉的是**最老**的那几段（`drain` 从头开始），新段永远留着。
+        // The **oldest** segments are dropped (`drain` starts from the front); the new segment
+        // is always kept.
         segments.drain(..segments.len() - MAX_FORK_SUFFIX_SEGMENTS);
     }
-    // 插不插标记：本次丢过段，或上一次已经丢过（父名的根名里带着 `…`）。两者都
-    // 表示"更早的分支段不在名字里了"；没有这种情况就不插，名字里不会凭空多个点。
+    // Whether to insert the marker: segments were dropped this time, or were already dropped
+    // before (the parent's root carries a `…`). Both mean "earlier branch segments are no longer
+    // in the name"; otherwise no marker, so the name never gains a stray ellipsis.
     let marker = elided || had_marker;
-    // 尾部 = 省略标记 + 整条后缀链。先把它**拼出来**再量长度：字符预算扣掉尾部，
-    // 剩下的全给根名（`saturating_sub` 只是防御，段数上限下尾部最多约 62 字符）。
+    // Tail = elision marker + whole suffix chain. **Build** it first, then measure it: the
+    // character budget minus the tail all goes to the root (`saturating_sub` is just defensive;
+    // under the segment cap the tail is at most about 62 characters).
     let mut tail = String::new();
     if marker {
         tail.push(FORK_SUFFIX_SEP);
@@ -181,19 +213,23 @@ pub(super) fn capped_fork_title(parent: &str, number: u32) -> String {
         tail.push_str(segment);
     }
     let budget = MAX_FORK_TITLE_CHARS.saturating_sub(tail.chars().count());
-    // 根名会不会被预算切掉：`truncate_chars` 先 trim 再比长度，这里按**同一个口径**
-    // 量（它自己不给任何提示，切没切只能由调用方自己判断）。注意这一步只跟预算有关，
-    // 与"要不要插标记"是两件事——插不插还要看尾部有没有标记。
+    // Will the budget cut the root: `truncate_chars` trims first and then compares lengths, so
+    // measure with the **same yardstick** here (it gives no hint itself; only the caller can
+    // tell whether it cut). Note this step depends only on the budget and is separate from
+    // "should a marker be inserted" — that also depends on whether the tail has a marker.
     let root_cut = root.trim().chars().count() > budget;
-    // 根名自己的 `…` 只在"真的切了根名、且尾部还没有标记"时插（尾部已有标记还要再插
-    // 一个，一条标题里就有两个省略号，看不出省掉的是哪一段）。**预留的 1 个字符跟着
-    // 它走**：预留却不插，整串会正好短 1 个字符（80 的预算只用到 79）。
+    // The root's own `…` is inserted only when "the root really was cut and the tail has no
+    // marker yet" (inserting another one when the tail already has it would put two ellipses in
+    // one title, making it unclear which part was elided). **The reserved 1 character goes with
+    // it**: reserving without inserting would leave the string exactly 1 character short (only
+    // 79 of 80 used).
     let add_marker = root_cut && !marker;
     let root_budget = budget.saturating_sub(usize::from(add_marker));
     let root = crate::history::truncate_chars(root, root_budget);
     let root = root.trim_end();
-    // 根名被预算压到空（只可能出现在用户自造的超长编号上）时，上面的拼接会留下一个
-    // 前导空格——那种名字在侧栏里看不出是什么，与空名兜底是同一条理由。
+    // If the budget squeezes the root down to nothing (only possible with absurdly long
+    // user-made numbers), the concatenation above would leave a leading space — such a name is
+    // unrecognizable in the sidebar, same reasoning as the empty-name fallback.
     if root.is_empty() {
         return tail.trim_start().to_string();
     }
@@ -204,21 +240,23 @@ pub(super) fn capped_fork_title(parent: &str, number: u32) -> String {
 }
 
 
-/// 名字 `name` 相对源会话当前名 `source_name` 的分支编号：`name` 必须**整串等于**
-/// `<source_name> (fork #k)` 才算同级，否则返回 `None`。
+/// Branch number of `name` relative to the source session's current name `source_name`: `name`
+/// counts as a sibling only if it is **exactly equal** to `<source_name> (fork #k)`; otherwise
+/// returns `None`.
 ///
-/// ⚠️ **绝不能改成前缀判据**（`name.starts_with("<源名> (fork #")`）。孙分支
-/// `A (fork #1) (fork #1)` 同样以 `A (fork #` 开头，前缀判据会把孙分支数成
-/// `A` 的同级，于是 `A` 的下一个分支拿到 `(fork #3)` 而不是 `(fork #2)`。同类
-/// "同一个东西有两套判据"的偏差，所以这条由测试钉死
-/// （`fork_numbers_do_not_count_grandchildren_as_siblings`）。
+/// ⚠️ **Never turn this into a prefix check** (`name.starts_with("<source name> (fork #")`). The
+/// grandchild `A (fork #1) (fork #1)` also starts with `A (fork #`; a prefix check would count
+/// grandchildren as siblings of `A`, so `A`'s next branch would get `(fork #3)` instead of
+/// `(fork #2)`. Another instance of "two criteria for the same thing", which is why a test pins
+/// it down (`fork_numbers_do_not_count_grandchildren_as_siblings`).
 pub(super) fn fork_sibling_number(source_name: &str, name: &str) -> Option<u32> {
     let digits = name
         .strip_prefix(source_name)?
         .strip_prefix(FORK_MARK)?
         .strip_suffix(FORK_MARK_END)?;
-    // 空串、带符号、非 ASCII 数字一律不算：`from_str` 本身只收数字，但会接受
-    // 前导 `+`（`"+1".parse::<u32>()` 成功），而 `+1` 不是我们自己拼出来的形状。
+    // Empty strings, signs and non-ASCII digits never count: `from_str` itself only accepts
+    // digits but also takes a leading `+` (`"+1".parse::<u32>()` succeeds), and `+1` is not a
+    // shape we ever build ourselves.
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -226,13 +264,14 @@ pub(super) fn fork_sibling_number(source_name: &str, name: &str) -> Option<u32> 
 }
 
 
-/// 该引擎下所有会话的**有效名**（`custom_title` 非空则用它，否则用推导标题；
-/// 一个会话最多贡献一个值）。
+/// **Effective names** of all sessions for this engine (`custom_title` if non-empty, otherwise
+/// the derived title; each session contributes at most one value).
 ///
-/// 编号规则只消费这个集合：名字是会话当前的**身份**，所以两列要先按同一条判据
-/// （`resolve_fork_plan` 取来源名的那条）折成一个名字。两列各插一次会让同一个会话
-/// 在集合里占两个名字，`title` 里残留的分支编号还会替用户占号
-/// （表现为 `#1 → #3 → #4`）。
+/// The numbering rule consumes only this set: the name is the session's current **identity**,
+/// so the two columns must first be folded into one name by the same criterion (the one
+/// `resolve_fork_plan` uses to pick the source name). Inserting both columns separately would
+/// give one session two names in the set, and a branch number left over in `title` would
+/// reserve numbers on the user's behalf (showing up as `#1 → #3 → #4`).
 pub(super) fn taken_titles(
     db: &crate::db::Db,
     engine: &str,
@@ -252,8 +291,9 @@ pub(super) fn taken_titles(
     let mut out = std::collections::HashSet::new();
     for row in rows {
         let (custom, derived) = row.map_err(|e| format!("Could not read the session titles: {e}"))?;
-        // 每行只贡献**一个**有效名，判据与 `resolve_fork_plan` 取来源名时完全一致
-        // （空/纯空白的 `custom_title` 不算改名）。
+        // Each row contributes **one** effective name, by exactly the same criterion
+        // `resolve_fork_plan` uses for the source name (an empty / whitespace-only
+        // `custom_title` does not count as a rename).
         let name = custom
             .filter(|t| !t.trim().is_empty())
             .or(derived)
