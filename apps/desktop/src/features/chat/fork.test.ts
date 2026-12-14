@@ -6,7 +6,7 @@ import { FORK_ENGINES, engineSupportsFork, forkUnavailableReason } from "./fork"
  *  set `fork_session` allows on the backend, and the reason picked is "the one
  *  thing the user most needs to know first". */
 describe("fork availability", () => {
-  const base = { engine: "claude", remote: false, live: false, pending: false };
+  const base = { engine: "claude", live: false, pending: false };
 
   it("is available for every engine the backend can fork, at rest", () => {
     // List every engine instead of picking two: miss any one and that engine's
@@ -42,21 +42,6 @@ describe("fork availability", () => {
     expect([...new Set(declared)].sort()).toEqual([...FORK_ENGINES].sort());
   });
 
-  it("reports remote ahead of everything else", () => {
-    // A remote session can only report remote even when its engine is on the
-    // allow-list: there is no local transcript to write, and saying "engine not
-    // supported" would point the user the wrong way.
-    expect(forkUnavailableReason({ ...base, remote: true })).toBe("remote");
-    expect(
-      forkUnavailableReason({
-        engine: "kimi",
-        remote: true,
-        live: true,
-        pending: true,
-      }),
-    ).toBe("remote");
-  });
-
   it("reports an engine outside the backend allow-list", () => {
     expect(forkUnavailableReason({ ...base, engine: "kimi" })).toBe("engine");
     expect(forkUnavailableReason({ ...base, engine: "" })).toBe("engine");
@@ -74,11 +59,8 @@ describe("fork availability", () => {
     expect(forkUnavailableReason({ ...base, imageOnly: true, pending: true })).toBe(
       "image-only",
     );
-    // Session-level blockers still win: when remote / engine unsupported, saying
+    // Session-level blockers still win: when the engine is unsupported, saying
     // "this turn only has images" would point the wrong way.
-    expect(forkUnavailableReason({ ...base, imageOnly: true, remote: true })).toBe(
-      "remote",
-    );
     expect(
       forkUnavailableReason({ ...base, imageOnly: true, engine: "kimi" }),
     ).toBe("engine");

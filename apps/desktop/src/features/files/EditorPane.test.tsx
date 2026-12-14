@@ -133,8 +133,7 @@ describe("session editor recovery and wrapping", () => {
   it.each([
     { ...session, engine: "dsh", filePath: "/data/session.jsonl.zstd" },
     { ...session, engine: "opencode", filePath: "/data/opencode.db\u001fedited" },
-    { ...session, remote: true, remotePath: "/remote/session.jsonl" },
-  ])("does not offer local text editing for $engine structured or remote sources", async (target) => {
+  ])("does not offer local text editing for $engine structured sources", async (target) => {
     await openOversized(target);
     expect(button("files.openInDefaultEditor")).toBeNull();
     expect(container.querySelector(".cm-editor")).toBeNull();
@@ -190,7 +189,7 @@ describe("session editor recovery and wrapping", () => {
     expect(useFilesStore.getState().dirtyPaths[key]).toBe(true);
     mocks.writeSessionFile.mockResolvedValueOnce({ path: session.filePath, name: "edited.jsonl", text: "A first second", version: "v3" });
     await act(async () => save.click());
-    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "A first second", "v2", undefined, undefined);
+    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "A first second", "v2");
     expect(useFilesStore.getState().fileStates[key].version).toBe("v3");
     expect(useFilesStore.getState().dirtyPaths[key]).toBeUndefined();
   });

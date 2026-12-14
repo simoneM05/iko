@@ -46,7 +46,6 @@ pub(crate) use thock_acp::qoder_session;
 mod reader;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
-pub use thock_history::wsl_transport;
 
 pub(crate) use resolve::command_for_binary;
 
@@ -278,19 +277,12 @@ fn prepare_launch(
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
-    wsl: bool,
 ) -> Result<Launch, String> {
     let engine_impl = engine_by_id(engine).ok_or_else(|| format!("unknown engine: {engine}"))?;
     // Disabling still gates sending. Channel settings apply to this child below;
     // native CLI files remain the official configuration.
     crate::config::ensure_engine_enabled(engine)?;
     ensure_plan_approval(engine, engine_impl.as_ref(), permission.as_deref())?;
-    // Memory tool injection uses the local exe + local database; a remote (WSL) CLI cannot launch it.
-    // The prompt snapshot is already frozen at send time (it says "use the memory tool"), so we explicitly
-    // reject here rather than attach a server that cannot start and let the model discover the tool is missing.
-    if wsl && memory_bot.as_deref().is_some_and(|id| !id.trim().is_empty()) {
-        return Err("Memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
-    }
     // The tool allowlist is a hard constraint: if the engine cannot honor it, refuse to start (never degrade to unconstrained).
     let allowed_tools = match allowed_tools {
         Some(tools) if !tools.is_empty() => {
@@ -388,7 +380,7 @@ fn prepare_launch(
     // hand back the real app-server / ACP command the driver spawns verbatim
     // (channel flags and env land on it below, as for any child), while the
     // session-only engines keep the placeholder their driver never touches.
-    let mut built = if engine_impl.transport_for(wsl) == Transport::Own {
+    let mut built = if engine_impl.drives_own_transport() {
         let mut own = engine_impl.host_command(&req, &bin)?;
         // The driver spawns this command with the workspace as its cwd.
         own.command.current_dir(&req.workspace);
@@ -398,15 +390,14 @@ fn prepare_launch(
     } else {
         engine_impl.build_command(&req, &bin)?
     };
-    // On-demand MCP entries: only apply to plain sends on a local workspace without a tool allowlist
-    // (a remote CLI cannot read the local exe; read-only/plan isolation requires zero MCP).
+    // On-demand MCP entries: only apply to plain sends without a tool allowlist
+    // (read-only/plan isolation requires zero MCP).
     // When going through the resident OMP ACP daemon, on-demand MCP is wrapped directly in ACP `mcpServers`
     // with `--mcp-lazy --`, and `.omp/mcp.json` in the workspace is no longer written. On failure it keeps starting with the session.
-    if !wsl
-        && req.allowed_tools.is_none()
+    if req.allowed_tools.is_none()
         && !req.no_tools
         && !codex_read_only::requested(&req)
-        && !omp_daemon::should_use_daemon(engine, &req, wsl)
+        && !omp_daemon::should_use_daemon(engine, &req)
     {
         let servers = crate::mcp::launch::on_demand_servers(engine, &req.workspace);
         if !servers.is_empty() {
@@ -456,7 +447,6 @@ fn prepare_launch(
             &bin,
             provider.as_ref().map(|_| &channel_env),
             &req.workspace,
-            wsl,
         )
     });
     Ok(Launch {
@@ -698,19 +688,14 @@ pub async fn prewarm_omp_session(
     {
         return Ok(());
     }
-    let db = Arc::clone(&state.db);
     let ws = workspace_path.clone();
     let session_for_launch = session_id.clone();
     let model_for_launch = model.clone();
     let effort_for_launch = effort.clone();
     let permission_for_launch = permission.clone();
     let provider_for_launch = provider_id.clone();
-    let (wsl_tp, mut launch, child_search_path) =
+    let (mut launch, child_search_path) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-            let wsl_tp = wsl_transport::transport_for_workspace(&db, &ws);
-            if wsl_tp.is_some() {
-                return Ok((wsl_tp, None, None));
-            }
             let launch = prepare_launch(
                 "omp",
                 &ws,
@@ -727,20 +712,12 @@ pub async fn prewarm_omp_session(
                 None,
                 None,
                 false,
-                false,
             )?;
-            let child_search_path = resolve::cli_search_path();
-            Ok((None, Some(launch), Some(child_search_path)))
+            Ok((launch, resolve::cli_search_path()))
         })
         .await
         .map_err(|e| format!("prepare omp prewarm failed: {e}"))??;
-    if wsl_tp.is_some() {
-        return Ok(());
-    }
-    let Some(mut launch) = launch.take() else {
-        return Ok(());
-    };
-    let use_daemon = omp_daemon::should_use_daemon("omp", &launch.req, false);
+    let use_daemon = omp_daemon::should_use_daemon("omp", &launch.req);
     if let Some(restore) = &launch.built.mcp_restore {
         restore.restore();
     }
@@ -753,7 +730,7 @@ pub async fn prewarm_omp_session(
         launch.bin,
         &launch.req,
         &launch.built.command,
-        child_search_path,
+        Some(child_search_path),
     )?;
     state
         .omp_daemon
@@ -832,16 +809,14 @@ async fn send_reserved(
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
 ) -> Result<SendResult, String> {
-    // WSL remote workspace: the engine process runs inside the distro via ssh (see wsl_transport).
     // Workspace probing, path resolution, config reads and temp file writes are all synchronous I/O (on Windows
     // also npm prefix probing and binary metadata reads), so run them on the blocking pool to avoid stalling
     // Tokio async workers and slowing down other sessions' sends and events.
     let db = Arc::clone(&state.db);
     let engine_for_launch = engine.clone();
     let workspace_for_launch = workspace_path.clone();
-    let (wsl_tp, mut launch, child_search_path) =
+    let (mut launch, child_search_path) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-            let wsl_tp = wsl_transport::transport_for_workspace(&db, &workspace_for_launch);
             // Every user-granted directory rides along as a launch argument, so
             // a grant approved mid-conversation takes effect on the next send
             // (each send is a fresh process). Tool-less runs have no file tool
@@ -867,21 +842,20 @@ async fn send_reserved(
                 memory_bot,
                 allowed_tools,
                 no_tools,
-                wsl_tp.is_some(),
             )?;
-            Ok((wsl_tp, launch, resolve::cli_search_path()))
+            Ok((launch, resolve::cli_search_path()))
         })
         .await
         .map_err(|e| format!("prepare launch task failed: {e}"))??;
-    if wsl_tp.is_none() && matches!(engine.as_str(), "pi" | "omp") {
+    if matches!(engine.as_str(), "pi" | "omp") {
         // Only query the login shell for variables in the current engine config: PI uses $VAR, OMP the bare name.
-        // Injected only into this child process; WSL does not carry local env, so skip.
+        // Injected only into this child process.
         pi_family_env::apply(&mut launch.built.command, &engine).await;
     }
     // Eligible local OMP turns run on the shared long-lived `omp --mode acp`
     // daemon: single process across sessions & workspaces, zero cold start on
     // new chat / session switch / model switch, concurrent sessions supported.
-    if omp_daemon::should_use_daemon(&engine, &launch.req, wsl_tp.is_some()) {
+    if omp_daemon::should_use_daemon(&engine, &launch.req) {
         if let Some(restore) = &launch.built.mcp_restore {
             restore.restore();
         }
@@ -904,8 +878,8 @@ async fn send_reserved(
         )
         .await;
     }
-    // Non-daemon OMP send (plan / memory-bot / tool-constrained
-    // / WSL): close any idle handle the resident ACP daemon holds on this
+    // Non-daemon OMP send (plan / memory-bot / tool-constrained):
+    // close any idle handle the resident ACP daemon holds on this
     // session so `--resume` on the isolated process never collides with the
     // daemon's session lock file or cached state.
     if engine == "omp" {
@@ -915,10 +889,9 @@ async fn send_reserved(
     }
     // pi/omp: the injected extension observes the provider response's own
     // `model` field and appends it to a per-run sidecar. The reader consults
-    // that file when `message_end` has no `upstreamModel`. Remote workspaces
-    // run the CLI inside WSL, which cannot write this host-side path; runs
-    // without the extension have nothing to write it.
-    if wsl_tp.is_none() && pi_family::loads_served_model_bridge(&engine, &launch.req) {
+    // that file when `message_end` has no `upstreamModel`. Runs without the
+    // extension have nothing to write it.
+    if pi_family::loads_served_model_bridge(&engine, &launch.req) {
         if let Some(path) = pi_family::prepare_served_models_file(&run_id) {
             launch.engine_impl.set_served_models_file(&path);
             launch
@@ -928,19 +901,12 @@ async fn send_reserved(
         }
     }
     // Host-stream engines drive their own transport: no child process — the
-    // registry entry only routes interrupts to the transport task. Their
-    // drivers spawn locally, so a remote workspace either keeps the CLI
-    // transport (codex/grok) or has no path at all — reject explicitly.
+    // registry entry only routes interrupts to the transport task.
     // OMP explicit plan sessions always use the ACP transport (elicitation.form handshake + full plan file
     // text, see omp_acp.rs); other omp/pi requests keep the existing child-process path, not migrated.
-    if launch.engine_impl.transport_for(wsl_tp.is_some()) == Transport::Own
+    if launch.engine_impl.drives_own_transport()
         || (engine == "omp" && pi_family::acp_plan_requested(&launch.req))
     {
-        // Local drivers have no remote path: reject remote workspaces explicitly (consistent with old behavior) rather than
-        // silently starting a local session that cannot reach the remote workspace. codex/grok fall back to child above.
-        if wsl_tp.is_some() {
-            return Err(format!("Engine {engine} does not support remote workspaces (WSL)"));
-        }
         // The child path resolves codex's provider credentials further down;
         // the app-server driver owns its own process, so it needs them here.
         if engine == "codex" && !codex_read_only::requested(&launch.req) {
@@ -958,47 +924,9 @@ async fn send_reserved(
         )
         .await;
     }
-    let (mut command, extra_cleanup, skip_local_cwd) = match &wsl_tp {
-        Some(tp) => {
-            // What gets injected is the local .omp/mcp.json and local exe: a WSL remote omp can use neither,
-            // so restore first and then reject, leaving no modified workspace file behind.
-            if let Some(restore) = &launch.built.mcp_restore {
-                restore.restore();
-                return Err("Computer use and memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
-            }
-            // Engines relying on local staging files (grok etc., non-empty cleanup_files):
-            // a remote CLI cannot read local files, so reject outright rather than fail mysteriously;
-            // staging files already written are cleaned up too, not stranded.
-            if !launch.built.cleanup_files.is_empty() {
-                for path in &launch.built.cleanup_files {
-                    let _ = std::fs::remove_file(path);
-                }
-                return Err(format!(
-                    "Engine {engine} does not support remote workspaces (WSL): it relies on local temporary files"
-                ));
-            }
-            match wsl_transport::wrap(launch.built.command, tp).await {
-                Ok(wrapped) => (
-                    wrapped.command,
-                    wrapped.cleanup_files,
-                    wrapped.skip_local_cwd,
-                ),
-                Err(error) => {
-                    // A failed wrap (ssh upload failure etc.) must not strand staging files either.
-                    for path in &launch.built.cleanup_files {
-                        let _ = std::fs::remove_file(path);
-                    }
-                    return Err(error);
-                }
-            }
-        }
-        None => (launch.built.command, Vec::new(), false),
-    };
-    let mut cleanup_files = launch.built.cleanup_files;
-    cleanup_files.extend(extra_cleanup);
-    // Local env does not cross ssh: the WSL branch's command is a local ssh process, so apply is pointless
-    // (and would waste a login shell resolution); remote codex uses the distro's own config.
-    if engine == "codex" && wsl_tp.is_none() {
+    let mut command = launch.built.command;
+    let cleanup_files = launch.built.cleanup_files;
+    if engine == "codex" {
         // v1.0.0 switched codex to `codex exec --json`: a CLI that predates
         // the exec transport exits 1 before any event, surfacing as a bare
         // "exit code: 1" banner. Fail fast with an actionable message.
@@ -1015,12 +943,7 @@ async fn send_reserved(
         )
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    // The remote workspace path does not exist locally → cwd falls back to the local current dir (wsl.exe/ssh don't care).
-    if skip_local_cwd {
-        command.current_dir(wsl_transport::fallback_cwd());
-    } else {
-        command.current_dir(&launch.req.workspace);
-    }
+    command.current_dir(&launch.req.workspace);
     // Own process group so interrupt can kill the whole tree (grandchildren
     // inherit the stdout pipe and would otherwise block EOF forever).
     #[cfg(unix)]
@@ -1032,11 +955,9 @@ async fn send_reserved(
     // is a stale launchd snapshot and an absolute shim path alone cannot
     // find the interpreter. Same dirs find_cli_binary searched; appended
     // after the process PATH, so normal resolution order is unchanged.
-    // Harmless for the WSL/ssh-wrapped command (local env doesn't cross).
     command.env("PATH", child_search_path);
 
     let signature = (engine == "codebuddy"
-        && wsl_tp.is_none()
         && Arc::ptr_eq(&sink, &state.sink)
         && launch.req.memory_bot.is_none())
         .then(|| codebuddy::launch_signature(&command, &cleanup_files))
@@ -2042,7 +1963,6 @@ mod codebuddy_launch_tests {
             None,
             None,
             None,
-            false,
             false,
         )
         .unwrap();

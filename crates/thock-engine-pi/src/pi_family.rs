@@ -767,7 +767,7 @@ impl Engine for PiFamilyEngine {
     }
 
     /// Only a run whose extension writes the sidecar can report what served
-    /// it; WSL, read-only and ACP plan runs have no observer.
+    /// it; read-only and ACP plan runs have no observer.
     fn reports_served(&self) -> bool {
         self.served_models_file.get().is_some()
     }

@@ -192,7 +192,7 @@ mod tests {
 \u{1b}[1mprovider       model          context   max out  thinking  vision\u{1b}[0m
 \u{1b}[1m──────────────  ─────────────  ────────  ───────  ────────  ──────\u{1b}[0m
 kimi-code      k3             262.1K    32.8K    yes       no
-mossx-grok-relay grok-4-relay 131.1K    8.2K     yes       no
+relay-grok grok-4-relay 131.1K    8.2K     yes       no
 kimi-code      k3             262.1K    32.8K    yes       no
 ";
         let models = parse_list_models(stdout);
@@ -200,7 +200,7 @@ kimi-code      k3             262.1K    32.8K    yes       no
         assert_eq!(models[0].id, "kimi-code/k3");
         assert_eq!(models[0].provider, "kimi-code");
         assert_eq!(models[0].context_window, Some(262_100));
-        assert_eq!(models[1].id, "mossx-grok-relay/grok-4-relay");
+        assert_eq!(models[1].id, "relay-grok/grok-4-relay");
         assert_eq!(models[1].context_window, Some(131_100));
     }
 

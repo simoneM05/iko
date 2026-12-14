@@ -106,7 +106,7 @@ describe("refreshSubagentStatus", () => {
     loadHistoryPage.mockReturnValueOnce(pending.promise);
 
     await actions.selectSession(TAB.engine, TAB.sessionId, TAB.workspacePath);
-    expect(loadHistoryPage).toHaveBeenCalledWith("omp", "session-status", "/tmp/workspace", 100, null);
+    expect(loadHistoryPage).toHaveBeenCalledWith("omp", "session-status", 100, null);
     const refresh = actions.refreshSubagentStatus(KEY);
     pending.resolve(page([
       { seq: 90, role: "assistant", text: "Do not replace the cached reply", ts: null },
@@ -855,7 +855,7 @@ describe("refreshSubagentStatus read budget", () => {
   });
 
   // Live rows carry this machine's clock, transcript rows carry the engine
-  // host's (remote / WSL). Here the host is five minutes behind and the job
+  // host's. Here the host is five minutes behind and the job
   // really finished two minutes after the last "running" snapshot.
   it("settles a delivery when the engine host's clock runs behind", async () => {
     const user = (seq: number, ts: string): Message => ({ seq, role: "user", text: "Run", ts });

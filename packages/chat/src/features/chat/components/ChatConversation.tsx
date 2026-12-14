@@ -528,7 +528,7 @@ export const ChatConversation = memo(function ChatConversation({
     channelsByEngine,
     refresh: refreshModels,
     pendingEngines,
-  } = useEngineModels(engines, models, pinModels, displayProviders, active?.workspacePath);
+  } = useEngineModels(engines, models, pinModels, displayProviders);
   const loadingEngines = useMemo(
     () => Object.keys(pendingEngines),
     [pendingEngines],

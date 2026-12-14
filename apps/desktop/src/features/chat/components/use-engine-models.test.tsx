@@ -22,7 +22,6 @@ const ENGINE = { id: "omp", enabled: true, available: true } as EngineInfo;
 // provides. Probe records live in a ref, so array identity churn no longer
 // triggers repeated probes (see the probe effect in use-engine-models).
 const ENGINES = [ENGINE];
-const WS_REMOTE = "//wsl$/Ubuntu/home/u/proj";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -56,16 +55,14 @@ afterEach(async () => {
 function Harness({
   models,
   pinModels,
-  workspacePath,
   providers = {},
 }: {
   models: Record<string, string>;
   pinModels: (updates: Record<string, string>, persist?: boolean) => Promise<void>;
-  workspacePath?: string;
   /** Session-resolved channel per engine (what the picker refreshes on). */
   providers?: Record<string, string>;
 }) {
-  latest = useEngineModels(engines, models, pinModels, providers, workspacePath);
+  latest = useEngineModels(engines, models, pinModels, providers);
   return null;
 }
 
@@ -88,13 +85,9 @@ const settle = () =>
   });
 
 /** Render entry point for probe tests: engines can be swapped; waits for the window to settle after rendering. */
-async function show(
-  next: EngineInfo[] | null,
-  workspacePath?: string,
-  providers?: Record<string, string>,
-) {
+async function show(next: EngineInfo[] | null, providers?: Record<string, string>) {
   if (next) engines = next;
-  await render({ models: {}, pinModels: noopPin, workspacePath, providers });
+  await render({ models: {}, pinModels: noopPin, providers });
   await settle();
 }
 
@@ -144,7 +137,7 @@ describe("useEngineModels channel models", () => {
       authoritative: true,
     } as unknown as EngineCatalog);
 
-    await show([engineInfo("claude", true)], undefined, { claude: "c1" });
+    await show([engineInfo("claude", true)], { claude: "c1" });
     const opusLabel = () =>
       latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.label;
     expect(opusLabel()).toBe("one-opus");
@@ -153,7 +146,7 @@ describe("useEngineModels channel models", () => {
       latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.description,
     ).toBe(i18n.t("chat.customFamilyModel", { family: "Opus" }));
 
-    await show(null, undefined, { claude: "c2" });
+    await show(null, { claude: "c2" });
     expect(opusLabel()).toBe("two-opus");
   });
 
@@ -179,7 +172,7 @@ describe("useEngineModels channel models", () => {
       authoritative: true,
     } as unknown as EngineCatalog);
 
-    await show([engineInfo("codebuddy", true)], undefined, { codebuddy: "cb1" });
+    await show([engineInfo("codebuddy", true)], { codebuddy: "cb1" });
     const ids = latest.modelsByEngine.codebuddy?.map((m) => m.id);
     expect(ids).toEqual(["glm-5.3", "custom:kimi-k3", "hy4-preview", "deepseek-v4-pro"]);
   });
@@ -221,20 +214,6 @@ describe("useEngineModels channel models", () => {
 });
 
 describe("useEngineModels pin effect", () => {
-  it("a remote catalog is display-only: never pins, never pollutes global models / persisted defaults", async () => {
-    vi.mocked(ipc.listEngineModels).mockResolvedValue({
-      models: [{ id: "remote-m1", name: "Remote M1" }],
-      authoritative: true,
-      remote: true,
-    } as unknown as EngineCatalog);
-    const pinModels = vi.fn(async () => {});
-    // stored and the remote catalog are disjoint — before the fix this did a volatile
-    // pin, and switching back to a local workspace then let the persisted pin
-    // overwrite the user's saved default model.
-    await render({ models: { omp: "user-pick" }, pinModels, workspacePath: WS_REMOTE });
-    expect(pinModels).not.toHaveBeenCalled();
-  });
-
   it("a local authoritative catalog still resets a stale stored pick (persisted default unchanged)", async () => {
     vi.mocked(ipc.listEngineModels).mockResolvedValue({
       models: [{ id: "m1", name: "M1" }],
@@ -313,28 +292,15 @@ describe("useEngineModels probe dispatch", () => {
     expect(latest.catalogs.opencode?.models[0]?.id).toBe("opencode/big-pickle");
   });
 
-  it("probe records are isolated per workspace", async () => {
-    vi.mocked(ipc.listEngineModels).mockRejectedValue(new Error("down"));
-    await show([engineInfo("dsh", true)], "/ws-a");
-    expect(ipc.listEngineModels).toHaveBeenCalledTimes(1);
-    await show(null, "/ws-b");
-    expect(ipc.listEngineModels).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(ipc.listEngineModels).mock.calls.map((call) => call[1])).toEqual([
-      "/ws-a",
-      "/ws-b",
-    ]);
-  });
 });
 
-describe("useEngineModels refresh scope", () => {
-  it("refreshing models applies globally: local workspaces share one catalog, so after a refresh another workspace sees the new catalog too", async () => {
+describe("useEngineModels refresh", () => {
+  it("after a refresh the catalog shows the new result", async () => {
     vi.mocked(ipc.listEngineModels).mockResolvedValue({
       models: [{ id: "stale-m", provider: "pi" }],
       authoritative: true,
     } as unknown as EngineCatalog);
-    // Two local workspaces each probe once (the first reply identifies the local context), then share one catalog.
-    await show([engineInfo("omp", true)], "/ws-a");
-    await show(null, "/ws-b");
+    await show([engineInfo("omp", true)]);
     expect(latest.catalogs.omp?.models[0]?.id).toBe("stale-m");
 
     vi.mocked(ipc.listEngineModels).mockClear();
@@ -342,42 +308,10 @@ describe("useEngineModels refresh scope", () => {
       models: [{ id: "fresh-m", provider: "pi" }],
       authoritative: true,
     } as unknown as EngineCatalog);
-    // Refresh in /ws-b — before the fix only the current workspace's bucket updated and /ws-a stayed on the old catalog.
     await act(async () => {
       await latest.refresh();
     });
+    expect(ipc.listEngineModels).toHaveBeenCalledWith("omp", true);
     expect(latest.catalogs.omp?.models[0]?.id).toBe("fresh-m");
-
-    // Back in the other local workspace, the refreshed catalog is read as well.
-    await show(null, "/ws-a");
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("fresh-m");
-  });
-
-  it("a remote (distro) catalog gets its own bucket, and a refresh updates both contexts", async () => {
-    const catalogFor = (ws?: string): EngineCatalog =>
-      ws === WS_REMOTE
-        ? ({ models: [{ id: "distro-m", provider: "pi" }], authoritative: true, remote: true } as EngineCatalog)
-        : ({ models: [{ id: "local-m", provider: "pi" }], authoritative: true } as EngineCatalog);
-    vi.mocked(ipc.listEngineModels).mockImplementation(async (_engine, ws) => catalogFor(ws));
-    await show([engineInfo("omp", true)], "/ws-local");
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("local-m");
-
-    await show(null, WS_REMOTE);
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("distro-m");
-
-    // Refresh: the local context and the cached remote context are both in scope.
-    vi.mocked(ipc.listEngineModels).mockImplementation(async (_engine, ws) =>
-      ws === WS_REMOTE
-        ? ({ models: [{ id: "distro-new", provider: "pi" }], authoritative: true, remote: true } as EngineCatalog)
-        : ({ models: [{ id: "local-new", provider: "pi" }], authoritative: true } as EngineCatalog),
-    );
-    await act(async () => {
-      await latest.refresh();
-    });
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("distro-new");
-
-    // Back in the local workspace: the local catalog was refreshed too and not polluted by the distro catalog.
-    await show(null, "/ws-other");
-    expect(latest.catalogs.omp?.models[0]?.id).toBe("local-new");
   });
 });

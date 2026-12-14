@@ -4,7 +4,7 @@
 //! uses bare variable names, and OMP itself handles `!` commands and literals. Neither config nor user rc files are rewritten.
 //! Flow: collect references -> skip those already set in the process or by a command -> reuse unexpired positive values -> probe missing ones by name.
 //! Not-found, failures and timeouts are not cached; positive values are cached for at most 5 seconds, so changing a key needs no app restart.
-//! Injected only into this child process, values are never logged. Callers skip WSL; the local environment does not cross ssh.
+//! Injected only into this child process, values are never logged.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;

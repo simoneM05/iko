@@ -67,7 +67,7 @@ CORE_SYMS = {"engine": {"hide_console", "kill_process_group", "command_for_binar
              "settings": {"atomic_write", "atomic_replace"},
              "open_app": {"expand_user_path"}}
 RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
-    ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"), ("engine::wsl_transport", "history"),
+    ("engine::job", "core"), ("engine::shell_env", "core"), ("engine::resolve", "core"),
     ("engine::events", "engine-api"), ("engine::registry", "engine-api"), ("engine::activity", "engine-api"), ("engine::images", "engine-api"), ("engine::plan_review", "engine-api"),
     ("engine::qoder_session", "acp"),
     ("engine::claude", "engine-claude"), ("engine::claude_channel", "engine-claude"), ("engine::codebuddy", "engine-claude"),

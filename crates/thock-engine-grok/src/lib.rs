@@ -24,7 +24,7 @@ pub(crate) use thock_engine_api::events::{safe_prompt_arg, tool_call_message, to
 #[doc(hidden)]
 pub(crate) use thock_engine_api::{images, plan_review};
 #[doc(hidden)]
-pub(crate) use thock_engine_api::request::{cleanup_staged_files, BuiltCommand, SendRequest, Transport};
+pub(crate) use thock_engine_api::request::{cleanup_staged_files, BuiltCommand, SendRequest};
 #[doc(hidden)]
 pub(crate) use thock_engine_api::turn::{TurnCore, TurnState, VirtualRunGuard};
 #[doc(hidden)]

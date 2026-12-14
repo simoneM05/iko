@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2021"
 rust-version = "1.90"
 publish = false
-description = "Thock: cronologia delle sessioni dei CLI (scoperta, scansione, lettura, ricerca, modifica dei transcript) e trasporto WSL. Livello 3: thock-settings, thock-engine-api"
+description = "Thock: cronologia delle sessioni dei CLI (scoperta, scansione, lettura, ricerca, modifica dei transcript). Livello 3: thock-settings, thock-engine-api"
 
 [features]
 # Aiuti dei test (HOME_LOCK, HomeGuard, …) per i test degli altri crate.

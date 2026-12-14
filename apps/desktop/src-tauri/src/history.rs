@@ -50,13 +50,13 @@ pub mod edit {
     pub use thock_history::edit::*;
 
     #[tauri::command]
-    pub async fn read_session_file(state: State<'_, AppState>, engine: String, session_id: String, workspace_path: Option<String>, remote_path: Option<String>) -> Result<SessionFileDocument, String> {
-        thock_history::edit::read_session_file(&state.history(), engine, session_id, workspace_path, remote_path).await
+    pub async fn read_session_file(state: State<'_, AppState>, engine: String, session_id: String) -> Result<SessionFileDocument, String> {
+        thock_history::edit::read_session_file(&state.history(), engine, session_id).await
     }
 
     #[tauri::command]
-    pub async fn write_session_file(state: State<'_, AppState>, engine: String, session_id: String, content: String, expected_version: String, workspace_path: Option<String>, remote_path: Option<String>) -> Result<SessionFileDocument, String> {
-        thock_history::edit::write_session_file(&state.history(), engine, session_id, content, expected_version, workspace_path, remote_path).await
+    pub async fn write_session_file(state: State<'_, AppState>, engine: String, session_id: String, content: String, expected_version: String) -> Result<SessionFileDocument, String> {
+        thock_history::edit::write_session_file(&state.history(), engine, session_id, content, expected_version).await
     }
 
     #[tauri::command]
@@ -116,18 +116,8 @@ pub mod reader {
     }
 
     #[tauri::command]
-    pub async fn load_remote_session_page(state: State<'_, AppState>, workspace_path: String, engine: String, session_id: String, remote_path: String, limit: Option<usize>, before_seq: Option<i64>, force_reload: Option<bool>) -> Result<SessionPage, String> {
-        thock_history::reader::load_remote_session_page(&state.history(), workspace_path, engine, session_id, remote_path, limit, before_seq, force_reload).await
-    }
-
-    #[tauri::command]
     pub async fn delete_session(state: State<'_, AppState>, engine: String, session_id: String) -> Result<(), String> {
         thock_history::reader::delete_session(&state.history(), engine, session_id).await
-    }
-
-    #[tauri::command]
-    pub async fn delete_remote_session(state: State<'_, AppState>, workspace_path: String, engine: String, session_id: String, remote_path: String) -> Result<(), String> {
-        thock_history::reader::delete_remote_session(&state.history(), workspace_path, engine, session_id, remote_path).await
     }
 
     #[tauri::command]

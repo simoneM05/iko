@@ -544,7 +544,7 @@ describe("native session editor tabs", () => {
     await useFilesStore.getState().openSessionFile(session);
     expect(useFilesStore.getState().fileStates[key]).toMatchObject({ content: { text: "A+B" }, version: "A+B", loadNonce: 2 });
     await useFilesStore.getState().saveFile(key, "A+B edited");
-    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "A+B edited", "A+B", undefined, undefined);
+    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "A+B edited", "A+B");
   });
 
   it("retains the dirty version on conflict and advances it after each successful save", async () => {
@@ -560,7 +560,7 @@ describe("native session editor tabs", () => {
     expect(mocks.readSessionFile).toHaveBeenCalledTimes(1);
     await useFilesStore.getState().saveFile(key, "first");
     await useFilesStore.getState().saveFile(key, "second");
-    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "second", "saved", undefined, undefined);
+    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "second", "saved");
   });
 
   it("ignores an older read that resolves after the newest reopen", async () => {
@@ -602,7 +602,7 @@ describe("native session editor tabs", () => {
     pending.resolve(document("edited", "new-version"));
     await saving;
     await useFilesStore.getState().saveFile(key, "second");
-    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "second", "new-version", undefined, undefined);
+    expect(mocks.writeSessionFile).toHaveBeenLastCalledWith("omp", "edited", "second", "new-version");
   });
 
   it("re-reads a conversation the chat already shows after a save, without switching to it", async () => {

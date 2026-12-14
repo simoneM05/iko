@@ -2,7 +2,6 @@
 
 mod opencode;
 
-use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -785,135 +784,8 @@ fn recover_windows_replacement_failure(path: &Path, backup: &Path, failure: std:
     std::io::Error::new(failure.kind(), format!("Windows native replacement failed ({code:?}): {failure}{recovery}"))
 }
 
-fn validate_remote_path(engine: &str, session_id: &str, path: &str) -> Result<(), String> {
-    validate_engine(engine)?;
-    validate_session_id(session_id)?;
-    if matches!(engine, "agy" | "opencode") {
-        return Err(format!("remote native {engine} database editing is unsupported by the workspace transport"));
-    }
-    if !super::reader::is_plausible_remote_session_path(engine, path) {
-        return Err(format!("invalid remote native session path: {path}"));
-    }
-    validate_source_shape(engine, session_id, Path::new(path))?;
-    Ok(())
-}
-
-fn remote_transport(db: &crate::db::Db, workspace: Option<&str>, engine: &str, session_id: &str,
-    path: &str) -> Result<crate::engine::wsl_transport::WslTransport, String> {
-    validate_remote_path(engine, session_id, path)?;
-    let workspace = workspace.filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| "remote native session editing requires its registered workspace".to_string())?;
-    crate::engine::wsl_transport::transport_for_workspace(db, workspace)
-        .ok_or_else(|| format!("workspace {workspace} has no registered remote transport"))
-}
-
-// realpath -s normalizes dot/repeated separators without following symlinks;
-// comparing it with realpath -e excludes ancestor symlinks as well as the leaf.
-fn remote_source_guard(quoted: &str) -> String {
-    format!("src={quoted}\n[ -f \"$src\" ] && [ ! -L \"$src\" ] && [ -r \"$src\" ] || {{ echo 'native source missing or unreadable' >&2; exit 3; }}\n\
-        resolved=$(realpath -e -- \"$src\") && lexical=$(realpath -ms -- \"$src\") || exit 3\n\
-        [ \"$resolved\" = \"$lexical\" ] || {{ echo 'native source symlink boundary rejected' >&2; exit 3; }}\n\
-        sz=$(stat -c %s -- \"$src\") || exit 3\n\
-        [ \"$sz\" -le {MAX_SESSION_DOCUMENT_BYTES} ] || {{ echo 'native source exceeds 64 MiB' >&2; exit 4; }}\n")
-}
-
-// Reads and successful saves use the same bounded, metadata-checked native
-// snapshot. A CLI append before this snapshot is included; one during it fails.
-fn remote_snapshot_script(quoted: &str) -> String {
-    format!("{}\nsignature=$(stat -c '%d:%i:%s:%y:%z' -- \"$src\") || exit 3\n\
-        printf '%s\\n' \"$signature\"\ndd if=\"$src\" bs=65536 count=1025 status=none | base64 -w0\n\
-        [ \"$(stat -c '%d:%i:%s:%y:%z' -- \"$src\")\" = \"$signature\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source changed during read; reload before saving again' >&2; exit 5; }}",
-        remote_source_guard(quoted))
-}
-
-fn decode_remote_snapshot(engine: &str, session_id: &str, raw: &str) -> Result<(String, String), String> {
-    let (signature, encoded) = raw.split_once('\n')
-        .ok_or_else(|| "remote native source response is incomplete".to_string())?;
-    let signature = signature.trim_end_matches('\r').to_string();
-    check_version(&signature, &signature)?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(encoded.trim())
-        .map_err(|e| format!("decode remote native source: {e}"))?;
-    check_document_size(bytes.len() as u64)?;
-    let text = if engine == "dsh" {
-        let decoder = zstd::stream::read::Decoder::new(bytes.as_slice())
-            .map_err(|e| format!("decode remote native DSH source: {e}"))?;
-        let mut decoded = Vec::new();
-        decoder.take(MAX_SESSION_DOCUMENT_BYTES + 1).read_to_end(&mut decoded)
-            .map_err(|e| format!("decode remote native DSH source: {e}"))?;
-        bounded_utf8(decoded)?
-    } else { bounded_utf8(bytes)? };
-    validate_native_content(engine, session_id, &text)?;
-    Ok((text, signature))
-}
-
-fn parse_remote_source(engine: &str, session_id: &str, path: &str, raw: &str)
-    -> Result<SessionFileDocument, String> {
-    let (text, signature) = decode_remote_snapshot(engine, session_id, raw)?;
-    Ok(SessionFileDocument {
-        name: source_name(engine, Path::new(path), session_id)?,
-        path: path.to_owned(),
-        text,
-        version: signature,
-    })
-}
-
-async fn read_remote_source(transport: &crate::engine::wsl_transport::WslTransport, engine: &str,
-    session_id: &str, path: &str) -> Result<(String, String), String> {
-    let quoted = crate::engine::wsl_transport::sh_quote(path);
-    let script = format!("set -e\nset -o pipefail\n{}", remote_snapshot_script(&quoted));
-    let raw = crate::engine::wsl_transport::run_script_output(transport, &script).await?;
-    decode_remote_snapshot(engine, session_id, &raw)
-}
-
-fn remote_write_script(engine: &str, session_id: &str, path: &str, content: &str,
-    signature: &str) -> Result<String, String> {
-    validate_remote_path(engine, session_id, path)?;
-    validate_native_content(engine, session_id, content)?;
-    check_version(signature, signature)?;
-    let bytes;
-    let payload = if engine == "dsh" {
-        bytes = zstd::stream::encode_all(content.as_bytes(), 3)
-            .map_err(|e| format!("compress remote native DSH source: {e}"))?;
-        bytes.as_slice()
-    } else { content.as_bytes() };
-    check_document_size(payload.len() as u64)?;
-    let encoded = base64::engine::general_purpose::STANDARD.encode(payload);
-    let quoted = crate::engine::wsl_transport::sh_quote(path);
-    let signature = crate::engine::wsl_transport::sh_quote(signature);
-    Ok(format!("set -e\nset -o pipefail\numask 077\n{}\n\
-        expected={signature}\n[ \"$(stat -c '%d:%i:%s:%y:%z' -- \"$src\")\" = \"$expected\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source changed before save' >&2; exit 5; }}\n\
-        [ -w \"$src\" ] || {{ echo 'native source is read-only' >&2; exit 3; }}\n\
-        dir=$(dirname -- \"$src\")\nbackup=\"$src.thock-backup\"\n\
-        [ ! -L \"$backup\" ] && {{ [ ! -e \"$backup\" ] || {{ [ -f \"$backup\" ] && [ -w \"$backup\" ]; }}; }} || {{ echo 'unsafe native backup destination' >&2; exit 3; }}\n\
-        tmp=$(mktemp -- \"$dir/.thock-session.XXXXXXXX\")\nbak=''\n\
-        trap 'rm -f -- \"$tmp\"; [ -z \"$bak\" ] || rm -f -- \"$bak\"' EXIT\n\
-        base64 -d > \"$tmp\" <<'THOCK_SESSION_PAYLOAD'\n{encoded}\nTHOCK_SESSION_PAYLOAD\n\
-        cp --attributes-only --preserve=mode,ownership -- \"$src\" \"$tmp\"\nsync -f -- \"$tmp\"\n\
-        bak=$(mktemp -- \"$dir/.thock-backup.XXXXXXXX\")\n\
-        cp --preserve=mode,ownership -- \"$src\" \"$bak\"\nsync -f -- \"$bak\"\n\
-        [ -f \"$src\" ] && [ ! -L \"$src\" ] && [ \"$(stat -c '%d:%i:%s:%y:%z' -- \"$src\")\" = \"$expected\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source changed during save' >&2; exit 5; }}\n\
-        [ \"$(realpath -e -- \"$src\")\" = \"$lexical\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source boundary changed during save' >&2; exit 5; }}\n\
-        [ ! -L \"$backup\" ] && {{ [ ! -e \"$backup\" ] || {{ [ -f \"$backup\" ] && [ -w \"$backup\" ]; }}; }} || exit 3\n\
-        mv -fT -- \"$bak\" \"$backup\"\nsync -f -- \"$dir\"\n\
-        [ \"$(stat -c '%d:%i:%s:%y:%z' -- \"$src\")\" = \"$expected\" ] || {{ echo '{SESSION_EDIT_CONFLICT}: native source changed while backing up' >&2; exit 5; }}\n\
-        mv -fT -- \"$tmp\" \"$src\"\ntrap - EXIT\n{}",
-        remote_source_guard(&quoted), remote_snapshot_script(&quoted)))
-}
-
-
 pub async fn read_session_file(state: &crate::HistoryState, engine: String,
-    session_id: String, workspace_path: Option<String>, remote_path: Option<String>)
-    -> Result<SessionFileDocument, String> {
-    if let Some(remote_path) = remote_path {
-        let transport = remote_transport(&state.db, workspace_path.as_deref(), &engine, &session_id, &remote_path)?;
-        let (text, version) = read_remote_source(&transport, &engine, &session_id, &remote_path).await?;
-        return Ok(SessionFileDocument {
-            name: source_name(&engine, Path::new(&remote_path), &session_id)?,
-            path: remote_path,
-            text,
-            version,
-        });
-    }
+    session_id: String) -> Result<SessionFileDocument, String> {
     if engine == "omp" {
         // Release the session from the resident OMP ACP daemon BEFORE reading
         // the transcript: `session/close` appends a `custom/session_exit` line,
@@ -956,33 +828,12 @@ pub async fn open_session_file_in_default_editor(state: &crate::HistoryState,
 }
 
 pub async fn write_session_file(state: &crate::HistoryState, engine: String,
-    session_id: String, content: String, expected_version: String, workspace_path: Option<String>, remote_path: Option<String>)
+    session_id: String, content: String, expected_version: String)
     -> Result<SessionFileDocument, String> {
     validate_engine(&engine)?;
     validate_session_id(&session_id)?;
     check_document_size(content.len() as u64)?;
     check_version(&expected_version, &expected_version)?;
-    if let Some(remote_path) = remote_path {
-        let transport = remote_transport(&state.db, workspace_path.as_deref(), &engine, &session_id, &remote_path)?;
-        let _edit = state.processes.begin_session_edit(&session_id)?;
-        let (original, signature) = read_remote_source(&transport, &engine, &session_id, &remote_path).await?;
-        check_version(&expected_version, &signature)?;
-        validate_native_edit(&engine, &session_id, &original, &content)?;
-        let script = remote_write_script(&engine, &session_id, &remote_path, &content, &expected_version)?;
-        let current = remote_transport(&state.db, workspace_path.as_deref(), &engine, &session_id, &remote_path)?;
-        if current.host != transport.host || current.port != transport.port || current.user != transport.user
-            || current.distro != transport.distro || current.control_path != transport.control_path
-            || current.workspace != transport.workspace || current.engine_paths != transport.engine_paths {
-            return Err("workspace remote transport changed during native session save".into());
-        }
-        // The final expected-version check and rename still cannot exclude an
-        // external CLI write between them. This snapshot fixes the separate
-        // post-commit text/token race; it is not an external-writer lock.
-        let raw = crate::engine::wsl_transport::run_script_output(&current, &script).await?;
-        let document = parse_remote_source(&engine, &session_id, &remote_path, &raw)?;
-        drop(_edit);
-        return Ok(document);
-    }
     if engine == "omp" {
         // Ensure no daemon still holds an in-memory copy of this session before
         // writing. Never call `session/close` here: OMP appends `session_exit`
@@ -1308,176 +1159,6 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"not a zstd frame");
     }
 
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn remote_stale_and_unsafe_backup_saves_leave_native_bytes_untouched() {
-        use std::os::unix::fs::symlink;
-        let scratch = Scratch::new();
-        let dir = scratch.path(".omp/agent/sessions/fixture");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("sid-one.jsonl");
-        let before = omp_text("sid-one", "before");
-        std::fs::write(&path, &before).unwrap();
-        let stat = std::process::Command::new("stat").args(["-c", "%d:%i:%s:%y:%z", "--"]).arg(&path).output().unwrap();
-        assert!(stat.status.success());
-        let signature = String::from_utf8(stat.stdout).unwrap();
-        let script = remote_write_script("omp", "sid-one", path.to_str().unwrap(), &omp_text("sid-one", "edited"), signature.trim()).unwrap();
-        let backup = dir.join("sid-one.jsonl.thock-backup");
-        let unrelated = dir.join("unrelated");
-        std::fs::write(&unrelated, b"private backup").unwrap();
-        symlink(&unrelated, &backup).unwrap();
-        let result = std::process::Command::new("bash").args(["-c", &script]).output().unwrap();
-        assert!(!result.status.success());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
-        assert_eq!(std::fs::read(&unrelated).unwrap(), b"private backup");
-        std::fs::remove_file(&backup).unwrap();
-        std::fs::write(&backup, b"previous backup").unwrap();
-        let appended = format!("{before}{{\"type\":\"message\"}}\n");
-        std::fs::write(&path, &appended).unwrap();
-        let result = std::process::Command::new("bash").args(["-c", &script]).output().unwrap();
-        assert!(!result.status.success());
-        assert!(String::from_utf8_lossy(&result.stderr).contains(SESSION_EDIT_CONFLICT));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), appended);
-        assert_eq!(std::fs::read(&backup).unwrap(), b"previous backup");
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn remote_script_writes_raw_and_compressed_actual_native_source() {
-        use std::os::unix::fs::PermissionsExt;
-        let scratch = Scratch::new();
-        let dir = scratch.path(".omp/agent/sessions/a'b");
-        std::fs::create_dir_all(&dir).unwrap();
-        for engine in ["omp", "dsh"] {
-            let path = dir.join(if engine == "dsh" { "session.v3.jsonl.zstd" } else { "timestamp_sid-one.jsonl" });
-            let before = omp_text("sid-one", "before");
-            let after = omp_text("sid-one", "edited 汉🦀 $(touch /tmp/thock-injected) ' ");
-            let bytes = if engine == "dsh" { zstd::stream::encode_all(before.as_bytes(), 3).unwrap() } else { before.into_bytes() };
-            std::fs::write(&path, &bytes).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-            let stat = std::process::Command::new("stat").args(["-c", "%d:%i:%s:%y:%z", "--"]).arg(&path).output().unwrap();
-            assert!(stat.status.success());
-            let signature = String::from_utf8(stat.stdout).unwrap();
-            let script = remote_write_script(engine, "sid-one", path.to_str().unwrap(), &after, signature.trim()).unwrap();
-            let result = std::process::Command::new("bash").args(["-c", &script]).output().unwrap();
-            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
-            assert_eq!(std::fs::read(&backup).unwrap(), bytes);
-            let raw = String::from_utf8(result.stdout).unwrap();
-            let document = parse_remote_source(engine, "sid-one", path.to_str().unwrap(), &raw).unwrap();
-            assert_eq!(document.text, after);
-            assert_ne!(document.version, signature.trim());
-            let next = remote_write_script(engine, "sid-one", path.to_str().unwrap(), &document.text, &document.version).unwrap();
-            let result = std::process::Command::new("bash").args(["-c", &next]).output().unwrap();
-            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-            let raw = String::from_utf8(result.stdout).unwrap();
-            let document = parse_remote_source(engine, "sid-one", path.to_str().unwrap(), &raw).unwrap();
-            assert_eq!(document.text, after);
-            assert_eq!(read_native_text(engine, &path).unwrap(), after);
-            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
-            let stale = std::process::Command::new("bash").args(["-c", &script]).output().unwrap();
-            assert!(!stale.status.success(), "a stale remote source signature must reject another write");
-            assert!(String::from_utf8_lossy(&stale.stderr).contains(SESSION_EDIT_CONFLICT));
-            std::fs::remove_file(&path).unwrap();
-            let missing = std::process::Command::new("bash").args(["-c", &script]).output().unwrap();
-            assert!(!missing.status.success());
-            assert!(!path.exists());
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn remote_post_commit_append_is_returned_and_preserved_by_the_next_save() {
-        let scratch = Scratch::new();
-        let dir = scratch.path(".omp/agent/sessions/fixture");
-        std::fs::create_dir_all(&dir).unwrap();
-        let append = format!("{}\n", serde_json::json!({"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"late CLI turn 汉🦀"}]}}));
-        for engine in ["omp", "dsh"] {
-            let path = dir.join(if engine == "dsh" { "session.v3.jsonl.zstd" } else { "sid-one.jsonl" });
-            let before = omp_text("sid-one", "before");
-            let submitted = omp_text("sid-one", "first GUI edit");
-            let original_bytes = if engine == "dsh" { zstd::stream::encode_all(before.as_bytes(), 3).unwrap() } else { before.into_bytes() };
-            let append_bytes = if engine == "dsh" { zstd::stream::encode_all(append.as_bytes(), 3).unwrap() } else { append.as_bytes().to_vec() };
-            std::fs::write(&path, &original_bytes).unwrap();
-            let stat = std::process::Command::new("stat").args(["-c", "%d:%i:%s:%y:%z", "--"]).arg(&path).output().unwrap();
-            assert!(stat.status.success());
-            let signature = String::from_utf8(stat.stdout).unwrap();
-            let script = remote_write_script(engine, "sid-one", path.to_str().unwrap(), &submitted, signature.trim()).unwrap();
-            // The external CLI appends immediately after the native rename,
-            // before any post-commit stat/read. No sleeps or script rewrites.
-            let external_append = r#"mv() {
-                command mv "$@" || return
-                if [ "${!#}" = "$THOCK_APPEND_PATH" ]; then
-                    printf '%s' "$THOCK_APPEND_BYTES" | base64 -d >> "$THOCK_APPEND_PATH"
-                fi
-            }
-            "#;
-            let result = std::process::Command::new("bash")
-                .args(["-c", &format!("{external_append}{script}")])
-                .env("THOCK_APPEND_PATH", &path)
-                .env("THOCK_APPEND_BYTES", base64::engine::general_purpose::STANDARD.encode(&append_bytes))
-                .output().unwrap();
-            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-            let raw = String::from_utf8(result.stdout).unwrap();
-            let document = parse_remote_source(engine, "sid-one", path.to_str().unwrap(), &raw).unwrap();
-            assert_eq!(document.text, format!("{submitted}{append}"));
-            assert_eq!(read_native_text(engine, &path).unwrap(), document.text);
-            let stat = std::process::Command::new("stat").args(["-c", "%d:%i:%s:%y:%z", "--"]).arg(&path).output().unwrap();
-            assert!(stat.status.success());
-            assert_eq!(document.version, String::from_utf8(stat.stdout).unwrap().trim());
-            let committed_bytes = std::fs::read(&path).unwrap();
-            let next_text = document.text.replace("first GUI edit", "second GUI edit");
-            let next = remote_write_script(engine, "sid-one", path.to_str().unwrap(), &next_text, &document.version).unwrap();
-            let result = std::process::Command::new("bash").args(["-c", &next]).output().unwrap();
-            assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
-            let raw = String::from_utf8(result.stdout).unwrap();
-            let document = parse_remote_source(engine, "sid-one", path.to_str().unwrap(), &raw).unwrap();
-            assert_eq!(document.text, next_text);
-            assert!(document.text.contains("late CLI turn 汉🦀"));
-            assert_eq!(read_native_text(engine, &path).unwrap(), next_text);
-            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
-            assert_eq!(std::fs::read(&backup).unwrap(), committed_bytes);
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn remote_append_during_post_commit_snapshot_rejects_for_reload() {
-        let scratch = Scratch::new();
-        let dir = scratch.path(".omp/agent/sessions/fixture");
-        std::fs::create_dir_all(&dir).unwrap();
-        let append = format!("{}\n", serde_json::json!({"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"late CLI turn"}]}}));
-        for engine in ["omp", "dsh"] {
-            let path = dir.join(if engine == "dsh" { "session.v3.jsonl.zstd" } else { "sid-one.jsonl" });
-            let before = omp_text("sid-one", "before");
-            let submitted = omp_text("sid-one", "GUI edit");
-            let bytes = if engine == "dsh" { zstd::stream::encode_all(before.as_bytes(), 3).unwrap() } else { before.into_bytes() };
-            let append_bytes = if engine == "dsh" { zstd::stream::encode_all(append.as_bytes(), 3).unwrap() } else { append.as_bytes().to_vec() };
-            std::fs::write(&path, &bytes).unwrap();
-            let stat = std::process::Command::new("stat").args(["-c", "%d:%i:%s:%y:%z", "--"]).arg(&path).output().unwrap();
-            assert!(stat.status.success());
-            let signature = String::from_utf8(stat.stdout).unwrap();
-            let script = remote_write_script(engine, "sid-one", path.to_str().unwrap(), &submitted, signature.trim()).unwrap();
-            // Append after dd emitted its snapshot bytes, before the final
-            // metadata check. A successful status must never authorize them.
-            let external_append = r#"dd() {
-                command dd "$@" || return
-                printf '%s' "$THOCK_APPEND_BYTES" | base64 -d >> "$THOCK_APPEND_PATH"
-            }
-            "#;
-            let result = std::process::Command::new("bash")
-                .args(["-c", &format!("{external_append}{script}")])
-                .env("THOCK_APPEND_PATH", &path)
-                .env("THOCK_APPEND_BYTES", base64::engine::general_purpose::STANDARD.encode(&append_bytes))
-                .output().unwrap();
-            assert_eq!(result.status.code(), Some(5), "{}", String::from_utf8_lossy(&result.stderr));
-            assert!(String::from_utf8_lossy(&result.stderr).contains(SESSION_EDIT_CONFLICT));
-            assert_eq!(read_native_text(engine, &path).unwrap(), format!("{submitted}{append}"));
-            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
-            assert_eq!(std::fs::read(&backup).unwrap(), bytes);
-        }
-    }
-
     #[test]
     fn atomic_write_rejects_source_replaced_since_read() {
         let scratch = Scratch::new();
@@ -1516,12 +1197,10 @@ mod tests {
     }
 
     #[test]
-    fn source_filename_identity_and_remote_database_boundaries() {
+    fn source_filename_identity_boundaries() {
         assert!(validate_source_shape("claude", "one", Path::new("two.jsonl")).is_err());
         assert!(validate_source_shape("omp", "one", Path::new("2026_one.jsonl")).is_ok());
         assert!(validate_source_shape("dsh", "one", Path::new("session.v03.jsonl.zstd")).is_err());
-        assert!(validate_remote_path("opencode", "one", "/home/dev/opencode.db").unwrap_err().contains("unsupported"));
-        assert!(validate_remote_path("agy", "one", "/home/dev/conversations/one.db").unwrap_err().contains("unsupported"));
     }
 
     #[test]
@@ -1688,23 +1367,5 @@ mod tests {
         assert!(failure.to_string().contains("restoration failed"));
         assert!(failure.to_string().contains(&backup.to_string_lossy().into_owned()));
         assert_eq!(std::fs::read(&backup).unwrap(), b"preserved original");
-    }
-
-    #[test]
-    fn remote_identity_transport_and_shell_boundaries() {
-        let scratch = Scratch::new();
-        let db = scratch.db();
-        let path = "/home/dev/.omp/agent/sessions/-fixture/2026_sid-one.jsonl";
-        assert!(remote_transport(&db, Some("/unregistered"), "omp", "sid-one", path).is_err());
-        assert!(remote_transport(&db, None, "omp", "sid-one", path).is_err());
-        let meta = serde_json::json!({"wsl":{"host":"127.0.0.1","user":"fixture","distro":"Ubuntu","workspace":"/fixture"}});
-        db.0.lock().execute("INSERT INTO workspaces(id,path,name,meta) VALUES('fixture','/registered','fixture',?1)", [meta.to_string()]).unwrap();
-        let bound = remote_transport(&db, Some("/registered"), "omp", "sid-one", path).unwrap();
-        assert_eq!(bound.host, "127.0.0.1");
-        assert_eq!(bound.workspace.as_deref(), Some("/fixture"));
-        assert!(validate_remote_path("omp", "sid-one", "/etc/escape.jsonl").is_err());
-        assert!(validate_remote_path("omp", "sid-one", "/home/dev/.omp/agent/sessions/../escape.jsonl").is_err());
-        assert!(remote_write_script("omp", "sid-one", path, &omp_text("sid-other", "x"), "old").is_err());
-        assert!(remote_write_script("omp", "sid-one", path, &omp_text("sid-one", "x"), "").is_err());
     }
 }

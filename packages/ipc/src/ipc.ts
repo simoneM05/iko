@@ -53,11 +53,6 @@ export interface SessionMeta {
   /** Reasoning effort this app last sent for the session, absent when it never
    *  recorded one — see ipc.rememberSessionEffort. */
   effort?: string | null;
-  /** No local transcript (plugin session source, e.g. a WSL distro CLI):
-   *  history replay routes through load_remote_session_page instead. */
-  remote?: boolean;
-  /** Absolute path of the transcript inside the distro (remote rows only). */
-  remotePath?: string;
   /** In-app channel this session last ran. Spawn injects that channel's env;
    * native CLI files stay official. Absent until a send remembers one. */
   provider?: string | null;
@@ -202,9 +197,8 @@ export interface Workspace {
   kind?: "worktree";
   /** Parent workspace id; only set when kind="worktree". */
   parentId?: string;
-  /** Opaque per-workspace metadata written by host-capability callers
-   *  (e.g. { wsl: { hostId, distro } } from the wsl plugin); absent for
-   *  ordinary directories. */
+  /** Opaque per-workspace metadata written by host-capability callers;
+   *  absent for ordinary directories. */
   meta?: Record<string, unknown>;
 }
 
@@ -426,12 +420,6 @@ export interface EngineCatalog {
    * lists (claude), which may be partial.
    */
   authoritative: boolean;
-  /**
-   * True for a remote workspace (WSL distro) catalog: the local provider
-   * channel and custom models are NOT runnable there, so the picker must
-   * not merge them — only `models` is selectable.
-   */
-  remote?: boolean;
 }
 
 /** Retry cause as the host classified the CLI's own wording
@@ -1505,11 +1493,10 @@ export const ipc = {
    *  clipboard still carries the item (Linux has no native bridge). */
   setClipboardFilePaths: (paths: string[]) =>
     invoke<void>("clipboard_set_file_paths", { paths }),
-  listEngineModels: (engine: string, workspace?: string, force?: boolean) =>
+  listEngineModels: (engine: string, force?: boolean) =>
     withGrantRetry(() =>
       invoke<EngineCatalog>("list_engine_models", {
         engine,
-        workspace: workspace ?? null,
         ...(force ? { force: true } : {}),
       }),
     ),
@@ -1520,10 +1507,10 @@ export const ipc = {
     invoke<void>("archive_session", { session }),
   restoreSession: (engine: string, sessionId: string) =>
     invoke<void>("restore_session", { engine, sessionId }),
-  readSessionFile: (engine: string, sessionId: string, workspacePath?: string, remotePath?: string) =>
-    invoke<SessionFileDocument>("read_session_file", { engine, sessionId, workspacePath, remotePath }),
-  writeSessionFile: (engine: string, sessionId: string, content: string, expectedVersion: string, workspacePath?: string, remotePath?: string) =>
-    invoke<SessionFileDocument>("write_session_file", { engine, sessionId, content, expectedVersion, workspacePath, remotePath }),
+  readSessionFile: (engine: string, sessionId: string) =>
+    invoke<SessionFileDocument>("read_session_file", { engine, sessionId }),
+  writeSessionFile: (engine: string, sessionId: string, content: string, expectedVersion: string) =>
+    invoke<SessionFileDocument>("write_session_file", { engine, sessionId, content, expectedVersion }),
   openSessionFileInDefaultEditor: (engine: string, sessionId: string) =>
     invoke<void>("open_session_file_in_default_editor", { engine, sessionId }),
   loadSessionPage: (
@@ -1546,40 +1533,8 @@ export const ipc = {
     offset?: number,
   ) =>
     invoke<MessageSearchPage>("search_messages", { query, limit, offset }),
-  /** Remote (WSL distro) transcript: host fetches the jsonl over the ssh
-   *  channel, caches it locally, and parses with the same engine reader. */
-  loadRemoteSessionPage: (
-    workspacePath: string,
-    engine: string,
-    sessionId: string,
-    remotePath: string,
-    limit?: number,
-    beforeSeq?: number | null,
-    forceReload?: boolean,
-  ) =>
-    invoke<SessionPage>("load_remote_session_page", {
-      workspacePath,
-      engine,
-      sessionId,
-      remotePath,
-      limit,
-      beforeSeq,
-      forceReload,
-    }),
   deleteSession: (engine: string, sessionId: string) =>
     invoke<void>("delete_session", { engine, sessionId }),
-  /** Remote (plugin-fed, e.g. WSL distro) session delete: no local db row
-   *  exists, so the host rm's the validated remotePath over the same remote
-   *  channel loadRemoteSessionPage reads through. The native id travels with
-   *  it because no local row can recover it, and the accepted-frame
-   *  identities recorded for this session are reclaimed with the transcript. */
-  deleteRemoteSession: (
-    workspacePath: string,
-    engine: string,
-    sessionId: string,
-    remotePath: string,
-  ) =>
-    invoke<void>("delete_remote_session", { workspacePath, engine, sessionId, remotePath }),
   pinSession: (engine: string, sessionId: string, pinned: boolean) =>
     invoke<void>("pin_session", { engine, sessionId, pinned }),
   renameSession: (engine: string, sessionId: string, title: string) =>

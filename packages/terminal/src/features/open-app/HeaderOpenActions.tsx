@@ -167,7 +167,7 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
     const entry = s.fileStates[path];
     if (!entry?.session) return path.startsWith("session:") ? null : path;
     const target = entry.session;
-    if (target.remote || target.remotePath || ["dsh", "opencode", "agy"].includes(target.engine)) return null;
+    if (["dsh", "opencode", "agy"].includes(target.engine)) return null;
     return entry.sourcePath || null;
   });
   const terminalOpen = useTerminalStore((s) => s.open);

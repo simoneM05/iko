@@ -302,9 +302,8 @@ const CODEX_FORK: ForkSupport = ForkSupport {
 /// Only resolves and allocates; writing the prefix file and registering the `sessions` row are
 /// done afterwards by `fork_session`.
 ///
-/// Size cap for source transcripts a fork may move (same yardstick as
-/// `MAX_REMOTE_SESSION_BYTES` in `reader.rs`, design doc §5). Exceeding it is an explicit
-/// error; no large synchronous copy.
+/// Size cap for a source transcript a fork may copy (64 MiB, design doc §5). Above it, fail
+/// explicitly instead of doing a large synchronous copy.
 const MAX_FORK_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Rejects over-limit sources, and runs **before reading any content** (see where

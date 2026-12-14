@@ -1,10 +1,8 @@
 use super::{parse_session_file, Message, ParsedSession, SessionMeta};
-use base64::Engine as _;
 use parking_lot::Mutex;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -88,8 +86,6 @@ fn list_sessions_from(db: &crate::db::Db) -> Result<Vec<SessionMeta>, String> {
                 model: r.get(13)?,
                 effort: r.get(14)?,
                 provider: r.get(15)?,
-                remote: None,
-                remote_path: None,
             })
         },
     )
@@ -142,8 +138,6 @@ pub fn session_meta_by_id(
                 model: r.get(13)?,
                 effort: r.get(14)?,
                 provider: r.get(15)?,
-                remote: None,
-                remote_path: None,
             })
         },
     )
@@ -713,7 +707,7 @@ fn subagent_history_row(message: &Message, delegation: bool) -> Message {
     }
 }
 
-/// Slice a cached parse into a page (shared by local and remote loaders).
+/// Slice a cached parse into a page (shared by the page loaders).
 ///
 /// `limit` counts visible rows. Async status notifications are folded into
 /// `__agent_status__` rows the timeline hides, and they often arrive in runs
@@ -811,27 +805,6 @@ pub(super) fn load_session_page_blocking(
     Ok(page_from_cached(&cached, limit, before_seq))
 }
 
-/// Sync body of `load_remote_session_page`, once the remote transcript is
-/// cached on this machine. A remote page must consult the same accepted-frame
-/// table as a local one: `record_accepted_internal_frame` scopes an identity by
-/// `(engine, session_id)` alone and never consults the `sessions` table, and a
-/// turn run in a remote workspace goes through the same send path, so its
-/// accepted frames are recorded exactly like a local session's. Parsing with an
-/// empty set would re-reveal every frame the capture validator hid.
-fn remote_session_page_blocking(
-    db: &crate::db::Db,
-    engine: &str,
-    session_id: &str,
-    cache_path: &Path,
-    limit: Option<usize>,
-    before_seq: Option<i64>,
-    force_reload: bool,
-) -> Result<SessionPage, String> {
-    let (accepted_frames, accepted_signature) = db.accepted_internal_frames(engine, session_id)?;
-    let cached = cached_session(engine, cache_path, &accepted_frames, &accepted_signature, force_reload)?;
-    Ok(page_from_cached(&cached, limit, before_seq))
-}
-
 pub async fn load_session_page(
     state: &crate::HistoryState,
     engine: String,
@@ -860,109 +833,6 @@ pub async fn load_session_image(
     tauri::async_runtime::spawn_blocking(move || super::images::load(&reference, full))
         .await
         .map_err(|e| e.to_string())?
-}
-
-/// Allowlist of remote session path shapes. The local equivalent,
-/// session_file_path, only accepts files inside the engine home registered in
-/// the db; remote sessions have no db row (remotePath is reported by the plugin
-/// session source), so they are narrowed to "absolute .jsonl + inside a known
-/// session directory shape for that engine", blocking IPC reads of arbitrary
-/// .jsonl files inside the distro.
-pub(crate) fn is_plausible_remote_session_path(engine: &str, path: &str) -> bool {
-    // dsh transcripts are zstd-compressed session*.jsonl.zstd; all other engines use .jsonl.
-    let suffix_ok = path.ends_with(".jsonl") || (engine == "dsh" && path.ends_with(".jsonl.zstd"));
-    if !suffix_ok || !path.starts_with('/') {
-        return false;
-    }
-    // Reject `..` segments and NUL: prevents escaping the session tree via path joining.
-    if path.contains('\0') || path.split('/').any(|seg| seg == "..") {
-        return false;
-    }
-    let markers: &[&str] = match engine {
-        // ~/.claude/projects/<encoded>/<sid>.jsonl; qoder has the same layout (.qoder*/projects)
-        "claude" | "qoder" => &["/projects/"],
-        // codex ~/.codex/sessions/…; kimi/grok/dsh are likewise rooted at a sessions directory
-        "codex" | "kimi" | "grok" | "dsh" | "agy" => &["/sessions/", "/session/"],
-        // pi family: ~/.{pi,omp}/agent/sessions/…
-        "pi" | "omp" => &["/agent/sessions/"],
-        _ => &["/sessions/", "/session/", "/projects/"],
-    };
-    markers.iter().any(|m| path.contains(m))
-}
-
-/// Size cap for fetching a remote transcript (before base64).
-const MAX_REMOTE_SESSION_BYTES: u64 = 64 * 1024 * 1024;
-
-/// History replay for remote workspace sessions: the plugin session source
-/// reports the remote jsonl absolute path as `remotePath`; here the transcript is
-/// pulled back with `base64` over the same remote channel the engine spawns
-/// through, written to a local cache file, and then the existing parsing /
-/// paging / subagent folding is reused. The cache file is rewritten only when its
-/// content changes (unchanged stat signature → paging hits the parse cache; an
-/// explicit forced refresh does not depend on the cache file's stat).
-pub async fn load_remote_session_page(
-    state: &crate::HistoryState,
-    workspace_path: String,
-    engine: String,
-    session_id: String,
-    remote_path: String,
-    limit: Option<usize>,
-    before_seq: Option<i64>,
-    force_reload: Option<bool>,
-) -> Result<SessionPage, String> {
-    use sha2::Digest as _;
-    if !is_plausible_remote_session_path(&engine, &remote_path) {
-        return Err(format!("Invalid remote session path: {remote_path}"));
-    }
-    let transport =
-        crate::engine::wsl_transport::transport_for_workspace(&state.db, &workspace_path)
-            .ok_or_else(|| format!("No remote transport registered for workspace {workspace_path}"))?;
-    // Stat on the remote first to enforce the byte cap before base64; over the
-    // cap or unreadable exits non-zero right away, so a huge transcript never
-    // lands fully in memory after the 1.33× base64 inflation.
-    let quoted = crate::engine::wsl_transport::sh_quote(&remote_path);
-    let script = format!(
-        "sz=$(stat -c %s -- {quoted} 2>/dev/null) || {{ echo 'Remote session file is not readable' >&2; exit 3; }}; \
-         [ \"$sz\" -le {MAX_REMOTE_SESSION_BYTES} ] || {{ echo \"Remote session file is too large (${{sz}} B, limit {MAX_REMOTE_SESSION_BYTES} B)\" >&2; exit 4; }}; \
-         base64 -w0 -- {quoted}"
-    );
-    // run_script_output already strips transport noise; the payload is a single line of base64.
-    let raw = crate::engine::wsl_transport::run_script_output(&transport, &script).await?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(raw.trim())
-        .map_err(|e| format!("Could not decode remote transcript: {e}"))?;
-
-    let dir = crate::paths::app_home().join("remote-sessions");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create cache directory: {e}"))?;
-    let digest = sha2::Sha256::digest(format!(
-        "{workspace_path}|{engine}|{session_id}|{remote_path}"
-    ));
-    let name: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    let cache_path = dir.join(format!("{name}.jsonl"));
-    let stale = std::fs::read(&cache_path)
-        .map(|old| old != bytes)
-        .unwrap_or(true);
-    if stale {
-        let tmp = dir.join(format!("{name}.jsonl.tmp"));
-        std::fs::write(&tmp, &bytes).map_err(|e| format!("Could not write cache: {e}"))?;
-        std::fs::rename(&tmp, &cache_path).map_err(|e| format!("Could not move cache file into place: {e}"))?;
-    }
-
-    let engine_for_parse = engine.clone();
-    let db = Arc::clone(&state.db);
-    tauri::async_runtime::spawn_blocking(move || {
-        remote_session_page_blocking(
-            &db,
-            &engine_for_parse,
-            &session_id,
-            &cache_path,
-            limit,
-            before_seq,
-            force_reload.unwrap_or(false),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// Remove the session's on-disk file/dir. kimi/grok/dsh transcripts live
@@ -1297,76 +1167,6 @@ pub async fn delete_session(
     Ok(())
 }
 
-fn remote_session_delete_script(engine: &str, remote_path: &str) -> Result<String, String> {
-    if !is_plausible_remote_session_path(engine, remote_path) {
-        return Err(format!("Invalid remote session path: {remote_path}"));
-    }
-    let quoted = crate::engine::wsl_transport::sh_quote(remote_path);
-    // run_script_output checks the final status, without enabling set -e.
-    // Only empty-directory cleanup may mask a failure, never transcript rm.
-    // The editor's previous-version backup (`<source>.thock-backup`) goes with it.
-    let mut script = format!("rm -f -- {quoted} || exit $?\nrm -f -- {quoted}.thock-backup || exit $?");
-    if engine == "dsh" {
-        // Generation logs coexist in the same directory (session.jsonl.zstd /
-        // session.vN.jsonl.zstd); deleting only the current generation would leave
-        // older ones to be listed again by the plugin source. The directory is
-        // removed only once empty.
-        script.push_str(&format!(
-            "\ndir=$(dirname -- {quoted}) || exit $?\nrm -f -- \"$dir\"/session.jsonl.zstd \"$dir\"/session.v*.jsonl.zstd \"$dir\"/session.jsonl.zstd.thock-backup \"$dir\"/session.v*.jsonl.zstd.thock-backup || exit $?\nrmdir -- \"$dir\" 2>/dev/null || true"
-        ));
-    }
-    Ok(script)
-}
-
-/// Reclaim session-scoped identities only after the remote disk operation
-/// succeeds. Remote sessions need not have a local `sessions` row.
-async fn delete_remote_session_and_frames(
-    db: Arc<crate::db::Db>,
-    engine: String,
-    session_id: String,
-    delete_disk: impl Future<Output = Result<String, String>>,
-) -> Result<(), String> {
-    delete_disk.await?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let conn = db.0.lock();
-        conn.execute(
-            "DELETE FROM accepted_internal_frames WHERE engine=?1 AND session_id=?2",
-            rusqlite::params![engine, session_id],
-        )
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-/// Remote (inside a WSL distro) session deletion: the remotePath reported by the
-/// plugin session source goes through the same shape allowlist as
-/// load_remote_session_page, then is rm'd over the same remote channel. Older dsh
-/// generation logs in the same directory are cleared too, and the directory is
-/// removed only once empty (kept if other files remain). On success the local
-/// accepted_internal_frames are reclaimed; remote sessions have no local sessions
-/// row, so no emit_sessions_changed is needed — the frontend refreshes itself
-/// after deleting.
-pub async fn delete_remote_session(
-    state: &crate::HistoryState,
-    workspace_path: String,
-    engine: String,
-    session_id: String,
-    remote_path: String,
-) -> Result<(), String> {
-    let script = remote_session_delete_script(&engine, &remote_path)?;
-    let transport = crate::engine::wsl_transport::transport_for_workspace(&state.db, &workspace_path)
-        .ok_or_else(|| format!("No remote transport registered for workspace {workspace_path}"))?;
-    delete_remote_session_and_frames(
-        Arc::clone(&state.db),
-        engine,
-        session_id,
-        crate::engine::wsl_transport::run_script_output(&transport, &script),
-    )
-    .await
-}
-
 pub async fn pin_session(
     state: &crate::HistoryState,
     engine: String,
@@ -1541,7 +1341,7 @@ pub async fn record_accepted_internal_frames(
     if frames.len() > MAX_BATCH {
         return Err(format!("accepted-frame batch exceeds {MAX_BATCH} frames"));
     }
-    // The workspace the frame was accepted in. A remote session never gets a
+    // The workspace the frame was accepted in. A session may have no
     // `sessions` row, so a purge that joins through it cannot reach these
     // identities: this is the only key `remove_workspace` can reclaim them by.
     let workspace_path = workspace_path.trim().to_string();
@@ -1697,16 +1497,6 @@ pub async fn add_workspace(
     kind: Option<String>,
     parent_id: Option<String>,
 ) -> Result<Workspace, String> {
-    // `wsl` meta steers engine traffic over ssh to a remote host (outbound +
-    // remote execution). Only the removed plugin system could set it; this general
-    // command keeps refusing it so no caller can enable it via direct IPC.
-    if let Some(m) = &meta {
-        if m.as_object().is_some_and(|o| o.contains_key("wsl")) {
-            return Err(
-                "wsl meta requires plugin_add_workspace (host:workspace:remote grant)".to_string(),
-            );
-        }
-    }
     // kind/parent_id shape checks: "worktree" requires an existing parent
     // row; an ordinary workspace must not carry a parent.
     match kind.as_deref() {
@@ -1758,8 +1548,8 @@ pub fn add_workspace_inner(
     if trimmed.is_empty() {
         return Err("empty path".to_string());
     }
-    // Host-capability callers (plugin workspaces.add) may register paths that
-    // do not exist on this machine (remote host / WSL distro) — meta presence
+    // Callers that pass meta may register paths that do not exist on this
+    // machine — meta presence
     // is the opt-in that skips the local is_dir check.
     if meta.is_none() {
         let dir = std::path::PathBuf::from(trimmed);
@@ -1915,8 +1705,8 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
         .map_err(|e| e.to_string())?;
     if let Some(path) = path {
         // Same cleanup as delete_session: these identities are scoped to
-        // sessions that no longer exist. Remote sessions have no `sessions`
-        // row, so the workspace the frame was accepted in is matched directly
+        // sessions that no longer exist. Sessions without a `sessions`
+        // row are covered too: the workspace the frame was accepted in is matched directly
         // — without it their identities would never be reclaimed.
         // On Windows, AGY discovery can reassign a native session while its
         // accepted frames still carry the workspace used when recording them.
@@ -1963,6 +1753,7 @@ pub async fn remove_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::Engine as _;
 
     #[test]
     #[cfg(windows)]
@@ -2793,33 +2584,6 @@ mod tests {
     }
 
     #[test]
-    fn force_reload_remote_same_stat_keeps_recorded_frames_hidden() {
-        let _gate = PARSED_CACHE_TEST_GATE.write();
-        let scratch = Scratch::new();
-        let cache = scratch.0.join("remote.jsonl");
-        let recorded = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
-        write_session(&cache, &scratch.0, &format!("before {recorded}"));
-        let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
-        db.record_accepted_internal_frame_hash(
-            "omp", "remote", &super::super::internal_frame_hash(recorded), "/ws",
-        ).unwrap();
-        let first = remote_session_page_blocking(&db, "omp", "remote", &cache, None, None, false).unwrap();
-        assert_eq!(assistant_text(&first), "before");
-        let original_stat = super::super::stat_signature(&cache);
-        let modified = std::fs::metadata(&cache).unwrap().modified().unwrap();
-        write_session(&cache, &scratch.0, &format!("after! {recorded}"));
-        restore_modified(&cache, modified);
-        assert_eq!(super::super::stat_signature(&cache), original_stat);
-        assert_eq!(assistant_text(&remote_session_page_blocking(
-            &db, "omp", "remote", &cache, None, None, false,
-        ).unwrap()), "before");
-        assert_eq!(assistant_text(&remote_session_page_blocking(
-            &db, "omp", "remote", &cache, None, None, true,
-        ).unwrap()), "after!");
-    }
-
-
-    #[test]
     fn force_reload_opencode_part_change_replaces_metadata_stat_cache() {
         let _gate = PARSED_CACHE_TEST_GATE.write();
         let scratch = Scratch::new();
@@ -2991,49 +2755,6 @@ mod tests {
         std::fs::remove_dir_all(&home).ok();
     }
 
-    /// A remote workspace's turn records accepted frame identities exactly like
-    /// a local one — `record_accepted_internal_frame` scopes them by
-    /// `(engine, session_id)` and never consults the `sessions` table — so the
-    /// remote page must consult the same table. Parsing a remote transcript with
-    /// an empty set re-reveals the whole handoff payload the capture validator
-    /// hid from the live transcript. Note there is deliberately no `sessions`
-    /// row here: a remote session has none, which is what made the empty-set
-    /// resolution look defensible.
-    #[test]
-    fn remote_session_page_hides_recorded_internal_frames() {
-        let home = scratch_dir("remote-frames");
-        let workspace = home.join("ws");
-        std::fs::create_dir_all(&workspace).unwrap();
-        let cache = home.join("remote-cache.jsonl");
-        let recorded = "<THOCK_INTERNAL_abcdefgh>{\"pluginId\":\"bridge\"}</THOCK_INTERNAL_abcdefgh>";
-        let unrecorded = "<THOCK_INTERNAL_zzzzzzzz>{\"pluginId\":\"other\"}</THOCK_INTERNAL_zzzzzzzz>";
-        write_session(&cache, &workspace, &format!("answer {recorded} tail {unrecorded}"));
-
-        let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
-        let assistant = |page: &SessionPage| {
-            page.messages
-                .iter()
-                .find(|m| m.role == "assistant")
-                .expect("assistant row")
-                .text
-                .clone()
-        };
-
-        db.record_accepted_internal_frame_hash(
-            "omp",
-            "sid-1",
-            &super::super::internal_frame_hash(recorded),
-            &workspace.to_string_lossy(),
-        )
-        .unwrap();
-
-        let page = remote_session_page_blocking(&db, "omp", "sid-1", &cache, None, None, false).unwrap();
-        assert_eq!(assistant(&page), format!("answer  tail {unrecorded}"));
-
-        drop(db);
-        std::fs::remove_dir_all(&home).ok();
-    }
-
     /// The scope one identity is stored under is bounded: only engines this app
     /// runs, and only ids short enough to be native session ids. Without both,
     /// the table becomes arbitrary storage that taxes every later scan.
@@ -3103,79 +2824,6 @@ mod tests {
 
         drop(db);
         std::fs::remove_dir_all(&home).ok();
-    }
-
-    #[tokio::test]
-    async fn remote_delete_failure_preserves_all_frame_identities() {
-        let scratch = Scratch::new();
-        let db = Arc::new(crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap());
-        for (engine, session_id, hash) in [
-            ("dsh", "remote-1", "a"),
-            ("dsh", "kept", "b"),
-            ("omp", "remote-1", "c"),
-        ] {
-            db.record_accepted_internal_frame_hash(engine, session_id, &hash.repeat(64), "/remote/ws")
-                .unwrap();
-        }
-        let before = (
-            db.accepted_internal_frames("dsh", "remote-1").unwrap(),
-            db.accepted_internal_frames("dsh", "kept").unwrap(),
-            db.accepted_internal_frames("omp", "remote-1").unwrap(),
-        );
-
-        let result = delete_remote_session_and_frames(
-            Arc::clone(&db),
-            "dsh".to_string(),
-            "remote-1".to_string(),
-            async { Err("remote transcript removal failed".to_string()) },
-        )
-        .await;
-
-        assert_eq!(result, Err("remote transcript removal failed".to_string()));
-        assert_eq!(
-            (
-                db.accepted_internal_frames("dsh", "remote-1").unwrap(),
-                db.accepted_internal_frames("dsh", "kept").unwrap(),
-                db.accepted_internal_frames("omp", "remote-1").unwrap(),
-            ),
-            before
-        );
-    }
-
-    #[tokio::test]
-    async fn remote_delete_success_reclaims_only_its_session_frame_identities() {
-        let scratch = Scratch::new();
-        let db = Arc::new(crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap());
-        // Remote identities have no local sessions row to join against.
-        for (engine, session_id, hash) in [
-            ("dsh", "remote-1", "a"),
-            ("dsh", "remote-1", "b"),
-            ("dsh", "kept", "c"),
-            ("omp", "remote-1", "d"),
-        ] {
-            db.record_accepted_internal_frame_hash(engine, session_id, &hash.repeat(64), "/remote/ws")
-                .unwrap();
-        }
-        let before = db.accepted_internal_frames("dsh", "remote-1").unwrap();
-        let same_engine = db.accepted_internal_frames("dsh", "kept").unwrap();
-        let same_session_id = db.accepted_internal_frames("omp", "remote-1").unwrap();
-
-        delete_remote_session_and_frames(
-            Arc::clone(&db),
-            "dsh".to_string(),
-            "remote-1".to_string(),
-            async {
-                // Nothing can be reclaimed before the remote operation succeeds.
-                assert_eq!(db.accepted_internal_frames("dsh", "remote-1").unwrap(), before);
-                Ok(String::new())
-            },
-        )
-        .await
-        .unwrap();
-
-        assert!(db.accepted_internal_frames("dsh", "remote-1").unwrap().0.is_empty());
-        assert_eq!(db.accepted_internal_frames("dsh", "kept").unwrap(), same_engine);
-        assert_eq!(db.accepted_internal_frames("omp", "remote-1").unwrap(), same_session_id);
     }
 
     /// Removing a workspace reclaims every identity accepted in it. A remote
@@ -3381,8 +3029,6 @@ mod tests {
             model: Some("provider/model".into()),
             effort: Some("high".into()),
             provider: Some("provider".into()),
-            remote: None,
-            remote_path: None,
         }
     }
 
@@ -3440,63 +3086,6 @@ mod tests {
         restore_session_in(&db, "codex", "archived-1").unwrap();
         assert_eq!(visible_session_count(&db), 1);
         assert!(list_archived_sessions_from(&db).unwrap().is_empty());
-    }
-
-    #[test]
-    fn archive_snapshot_preserves_remote_delete_route() {
-        let scratch = Scratch::new();
-        let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
-        let mut session = archived_fixture();
-        session.engine = "dsh".into();
-        session.file_path.clear();
-        session.remote = Some(true);
-        session.remote_path =
-            Some("/home/dev/.dsh/sessions/-ws-demo/archived-1/session.jsonl.zstd".into());
-
-        archive_session_in(&db, &session).unwrap();
-        let archived = list_archived_sessions_from(&db).unwrap();
-        assert_eq!(archived[0].remote, Some(true));
-        assert_eq!(archived[0].remote_path, session.remote_path);
-    }
-
-    #[test]
-    fn remote_session_path_shape_is_per_engine() {
-        // Valid shape: absolute .jsonl inside a known session directory for the engine
-        assert!(is_plausible_remote_session_path(
-            "claude",
-            "/home/dev/.claude/projects/-home-dev-proj/s-1.jsonl"
-        ));
-        assert!(is_plausible_remote_session_path(
-            "codex",
-            "/home/dev/.codex/sessions/2026/09/15/rollout-abc.jsonl"
-        ));
-        assert!(is_plausible_remote_session_path(
-            "omp",
-            "/home/dev/.omp/agent/sessions/s-1.jsonl"
-        ));
-        // Wrong shape: relative path, not jsonl, `..` segment, mismatched directory shape
-        assert!(!is_plausible_remote_session_path(
-            "claude",
-            "home/dev/x.jsonl"
-        ));
-        assert!(!is_plausible_remote_session_path(
-            "claude",
-            "/home/dev/.claude/projects/p/s.txt"
-        ));
-        assert!(!is_plausible_remote_session_path(
-            "claude",
-            "/home/dev/.claude/projects/../settings.jsonl"
-        ));
-        // Any .jsonl outside a session directory shape is rejected — prevents
-        // reading distro files via IPC
-        assert!(!is_plausible_remote_session_path(
-            "claude",
-            "/etc/cron.d/job.jsonl"
-        ));
-        assert!(!is_plausible_remote_session_path(
-            "codex",
-            "/home/dev/.claude/projects/p/s.jsonl"
-        ));
     }
 
     #[test]
@@ -4382,104 +3971,6 @@ mod tests {
         assert!(path.exists());
     }
 
-    // Unix runs the actual production script. Windows CI still exercises the
-    // async deletion/identity gate above without depending on an installed sh.
-    #[cfg(unix)]
-    fn run_remote_delete_script(engine: &str, path: &Path) -> std::process::Output {
-        let script = remote_session_delete_script(engine, path.to_str().unwrap()).unwrap();
-        std::process::Command::new("/bin/sh")
-            .args(["-c", &script])
-            .output()
-            .unwrap()
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn remote_dsh_delete_propagates_primary_transcript_failure() {
-        let scratch = Scratch::new();
-        let dir = scratch.0.join("sessions").join("session-1");
-        let transcript = dir.join("session.v2.jsonl.zstd");
-        // rm -f cannot remove a directory, even when tests run as root.
-        std::fs::create_dir_all(&transcript).unwrap();
-        let old = dir.join("session.v1.jsonl.zstd");
-        std::fs::write(&old, "old transcript").unwrap();
-
-        let output = run_remote_delete_script("dsh", &transcript);
-
-        assert!(!output.status.success());
-        assert!(transcript.is_dir());
-        assert_eq!(std::fs::read_to_string(old).unwrap(), "old transcript");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn remote_dsh_delete_propagates_old_generation_failure() {
-        let scratch = Scratch::new();
-        let dir = scratch.0.join("sessions").join("session-1");
-        let old = dir.join("session.v1.jsonl.zstd");
-        std::fs::create_dir_all(&old).unwrap();
-        let transcript = dir.join("session.v2.jsonl.zstd");
-        std::fs::write(&transcript, "current transcript").unwrap();
-
-        let output = run_remote_delete_script("dsh", &transcript);
-
-        assert!(!output.status.success());
-        assert!(!transcript.exists());
-        assert!(old.is_dir());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn remote_dsh_delete_removes_generations_but_preserves_unrelated_files() {
-        let scratch = Scratch::new();
-        let dir = scratch.0.join("sessions").join("session 'one");
-        std::fs::create_dir_all(&dir).unwrap();
-        let generations = ["session.jsonl.zstd", "session.v1.jsonl.zstd", "session.v2.jsonl.zstd"];
-        for name in generations {
-            std::fs::write(dir.join(name), "transcript").unwrap();
-        }
-        let unrelated = dir.join("notes.txt");
-        std::fs::write(&unrelated, "keep").unwrap();
-        let sibling = scratch.0.join("sessions").join("session-two");
-        std::fs::create_dir_all(&sibling).unwrap();
-        let sibling_transcript = sibling.join("session.jsonl.zstd");
-        std::fs::write(&sibling_transcript, "other session").unwrap();
-
-        for name in ["session.v2.jsonl.zstd.thock-backup", "session.v1.jsonl.zstd.thock-backup"] {
-            std::fs::write(dir.join(name), "previous transcript").unwrap();
-        }
-
-        let output = run_remote_delete_script("dsh", &dir.join("session.v2.jsonl.zstd"));
-
-        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        for name in generations {
-            assert!(!dir.join(name).exists(), "generation remains: {name}");
-            assert!(!dir.join(format!("{name}.thock-backup")).exists(), "backup remains: {name}");
-        }
-        // Nonempty-directory cleanup is best effort, not a transcript failure.
-        assert_eq!(std::fs::read_to_string(unrelated).unwrap(), "keep");
-        assert_eq!(std::fs::read_to_string(sibling_transcript).unwrap(), "other session");
-    }
-
-    /// dsh remote transcripts are zstd-compressed: .jsonl.zstd is allowed under the
-    /// same /sessions/ shape.
-    #[test]
-    fn remote_dsh_zstd_path_shape() {
-        assert!(is_plausible_remote_session_path(
-            "dsh",
-            "/home/dev/.dsh/sessions/-home-dev-ws/sess-1/session.v2.jsonl.zstd"
-        ));
-        // Other engines don't accept the zstd suffix; dsh's zstd must also sit inside
-        // the session directory shape.
-        assert!(!is_plausible_remote_session_path(
-            "claude",
-            "/home/dev/.claude/projects/p/session.jsonl.zstd"
-        ));
-        assert!(!is_plausible_remote_session_path(
-            "dsh",
-            "/home/dev/notes/session.jsonl.zstd"
-        ));
-    }
     /// Tool-result-heavy sessions are the steady state (an hourly task's omp
     /// transcript measured 28MB of `result.details` against 18MB of chat
     /// text): the cache budget must see those payloads, or the 128MB cap

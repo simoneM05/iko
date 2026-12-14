@@ -46,7 +46,6 @@ mod minimax;
 mod opencode;
 mod pi;
 mod qoder;
-mod wsl;
 
 /// Claude launch-time model resolution: picker alias → the custom id its
 /// ANTHROPIC_DEFAULT_<FAMILY>_MODEL override maps to (pass-through when
@@ -61,14 +60,9 @@ pub(crate) fn claude_comparison_model(
     bin: &str,
     channel_env: Option<&std::collections::HashMap<String, String>>,
     workspace: &std::path::Path,
-    remote: bool,
 ) -> Option<String> {
-    let path = if remote {
-        None
-    } else {
-        super::resolve::find_cli_binary("claude", Some(bin))
-    };
-    claude::comparison_model(selector, path.as_deref(), channel_env, workspace, remote)
+    let path = super::resolve::find_cli_binary("claude", Some(bin));
+    claude::comparison_model(selector, path.as_deref(), channel_env, workspace)
 }
 
 use serde::Serialize;
@@ -212,11 +206,6 @@ pub struct EngineCatalog {
     /// (config/registry/binary-derived). A stored pick outside it cannot
     /// run, so the frontend resets it to the leading entry.
     pub authoritative: bool,
-    /// True when the catalog was produced for a remote workspace (WSL
-    /// distro): the frontend must NOT merge local provider/custom models
-    /// into it — only the distro CLI's own list is runnable there.
-    #[serde(default)]
-    pub remote: bool,
 }
 
 impl EngineCatalog {
@@ -224,17 +213,6 @@ impl EngineCatalog {
         Self {
             models,
             authoritative: true,
-            remote: false,
-        }
-    }
-
-    /// Catalog sourced from inside a remote workspace; even when empty it
-    /// suppresses the frontend's local-config fallback.
-    fn authoritative_remote(models: Vec<EngineModel>) -> Self {
-        Self {
-            models,
-            authoritative: true,
-            remote: true,
         }
     }
 }
@@ -468,44 +446,16 @@ where
 }
 #[tauri::command]
 pub async fn list_engine_models(
-    state: tauri::State<'_, crate::AppState>,
     engine: String,
-    workspace: Option<String>,
     force: Option<bool>,
 ) -> Result<EngineCatalog, String> {
-    // Disabling (Settings → CLI management) gates the catalog too: every branch below either
-    // runs the engine's CLI here or asks the distro to (`opencode models`,
+    // Disabling (Settings → CLI management) gates the catalog too: every branch below
+    // runs the engine's CLI here (`opencode models`,
     // `mcode acp`, …), and a user who turned the engine off must not see it
     // launched — the chat picker and the plugin agent catalog already hide
     // disabled engines, so no consumer needs this answer. Same contract as the
     // send path (config::ensure_engine_enabled).
     crate::config::ensure_engine_enabled(&engine)?;
-    // WSL workspace: the model catalog must come from the CLI inside the distro (probe bin), not the local one.
-    if let Some(ws) = workspace.as_deref() {
-        if let Some(transport) =
-            crate::engine::wsl_transport::transport_for_workspace(&state.db, ws)
-        {
-            match engine.as_str() {
-                "pi" | "omp" => {
-                    return Ok(wsl::pi_family_catalog_remote(engine.as_str(), &transport).await);
-                }
-                "codex" => {
-                    return Ok(wsl::codex_catalog_remote(&transport).await);
-                }
-                "kimi" => {
-                    return Ok(wsl::kimi_catalog_remote(&transport).await);
-                }
-                "claude" => {
-                    return Ok(wsl::claude_catalog_remote(&transport).await);
-                }
-                // The other engines have no remote catalog command yet (grok/dsh/agy
-                // etc. are derived locally): empty catalog + remote flag, the frontend
-                // does not mix in the local config — the CLI in the distro uses the
-                // default model from its own config.
-                _ => return Ok(EngineCatalog::authoritative_remote(Vec::new())),
-            }
-        }
-    }
     // Settings read + binary resolution touch the filesystem: keep them off
     // the async worker.
     let (bin_key, cache_key) = {

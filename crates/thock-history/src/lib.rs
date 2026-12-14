@@ -32,7 +32,6 @@ pub use extract::open_line_reader;
 
 pub mod open_app;
 pub mod plan_reviews;
-pub mod wsl_transport;
 
 pub mod host;
 pub use host::{HistoryState, OmpSessions};
@@ -55,7 +54,6 @@ pub(crate) mod files {
 pub(crate) mod engine {
     pub(crate) use thock_engine_api::prelude::*;
     pub(crate) use thock_settings::settings::codex_home;
-    pub(crate) use crate::wsl_transport;
     pub(crate) mod plan_review {
         pub(crate) use crate::plan_reviews::*;
     }
@@ -147,12 +145,6 @@ pub struct SessionMeta {
     /// onto the child; native CLI files stay official. Absent until a send
     /// remembers one — the engine default `current` then applies.
     pub provider: Option<String>,
-    /// Plugin-fed remote sessions have no local transcript. Archive snapshots
-    /// preserve their route so Settings can restore or delete them too.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remote_path: Option<String>,
 }
 
 /// A native session file discovered on disk, matched to a workspace.

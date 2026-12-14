@@ -1,4 +1,4 @@
-import type { SessionMeta, SessionPage } from "@thock/ipc";
+import type { SessionPage } from "@thock/ipc";
 import type { ChatStore } from "./types";
 
 /**
@@ -17,15 +17,12 @@ export type StoreSet = (
 
 export type StoreGet = () => ChatStore;
 
-/** store.ts's loadHistoryPage: it reads the live store for the session
- * catalog, so it stays next to the store and arrives here through deps. */
+/** store.ts's loadHistoryPage, which arrives here through deps. */
 export type LoadHistoryPage = (
   engine: string,
   sessionId: string,
-  workspacePath: string,
   limit?: number,
   beforeSeq?: number | null,
-  meta?: SessionMeta,
   forceReload?: boolean,
 ) => Promise<SessionPage>;
 
