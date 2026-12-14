@@ -58,7 +58,7 @@ fn default_browser_app() -> Option<PathBuf> {
 /// and Linux use the default handler for `.html`, which there is the browser
 /// unless the user rebound it.
 #[tauri::command]
-pub(crate) async fn open_in_browser(path: String) -> Result<(), String> {
+pub async fn open_in_browser(path: String) -> Result<(), String> {
     let file = resolve_html_file(&path)?;
 
     #[cfg(target_os = "macos")]

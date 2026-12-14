@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const MAX_READ_BYTES: usize = 1024 * 1024;
-pub(crate) const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_SEARCH_RESULTS: usize = 200;
 /// @-mention file index: bounds the walk on monster trees (the gitignore
 /// filter drops build output, the cap is the last line of defense).
@@ -197,7 +197,7 @@ fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-pub(crate) use thock_core::paths::canonicalize_lenient;
+pub use thock_core::paths::canonicalize_lenient;
 
 /// Workspace roots, user-granted directories and the pasted-images sandbox
 /// are the only trees the file commands may touch: `path` comes over IPC and
@@ -217,7 +217,7 @@ fn allowed_roots(db: &crate::db::Db) -> Vec<PathBuf> {
     roots
 }
 
-pub(crate) fn ensure_allowed(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
+pub fn ensure_allowed(path: &str, db: &crate::db::Db) -> Result<PathBuf, String> {
     // No trim: a trailing-space filename is a real, distinct path. Only a
     // whitespace-only input is rejected as empty.
     if path.trim().is_empty() {
@@ -371,7 +371,7 @@ pub async fn list_dir(
     .map_err(|e| e.to_string())?
 }
 
-pub(crate) fn is_image(path: &Path) -> bool {
+pub fn is_image(path: &Path) -> bool {
     matches!(
         path.extension()
             .and_then(|e| e.to_str())
@@ -382,7 +382,7 @@ pub(crate) fn is_image(path: &Path) -> bool {
     )
 }
 
-pub(crate) fn image_mime(path: &Path) -> &'static str {
+pub fn image_mime(path: &Path) -> &'static str {
     match path
         .extension()
         .and_then(|e| e.to_str())
@@ -572,7 +572,7 @@ pub async fn rename_item(
 /// with macOS stealers. NSFileManager's `trashItemAtURL` needs neither. The
 /// trade-off: Finder's "Put Back" may be missing for these items; dragging
 /// them out of the Trash still restores them.
-pub(crate) fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
+pub fn move_to_trash(path: &Path) -> Result<(), trash::Error> {
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut context = trash::TrashContext::default();
     #[cfg(target_os = "macos")]

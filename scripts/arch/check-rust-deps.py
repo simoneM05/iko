@@ -89,6 +89,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("settings", "settings"), ("config", "settings"), ("provider_files", "settings"), ("provider_models", "settings"),
     ("history", "history"),
     ("files", "files"), ("clipboard", "files"), ("preview_protocol", "files"), ("open_app", "files"), ("git_ignore", "files"),
+    ("fonts", "files"),  # facciate verso il crate thock-files
     ("git_worktree", "git"), ("git", "git"),
     ("terminal", "app"),  # comandi Tauri sottili: la logica è nel crate thock-terminal
     ("mcp_server", "mcp"), ("mcp", "mcp"),
@@ -96,7 +97,7 @@ RS_MOD_RULES = [  # (prefisso di modulo, crate) — il primo che combacia vince
     ("creator_skill", "agents"), ("agent_catalog", "agents"),
     ("usage_limits", "usage"), ("metrics", "usage"),
     ("web::dispatch", "app"), ("web", "remote"),
-    ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, fonts, app_info
+    ("", "app"),  # lib.rs (AppState, generate_handler), window_state, app_menu, quit_guard, pet_overlay, pets, cli_lifecycle, app_info
 ]
 
 

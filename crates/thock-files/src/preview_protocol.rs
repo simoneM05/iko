@@ -101,7 +101,7 @@ static ROOTS: parking_lot::Mutex<Roots> = parking_lot::Mutex::new(Roots::new());
 
 /// What the frontend needs to build the preview URL (`src/lib/preview-url.ts`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct PreviewTarget {
+pub struct PreviewTarget {
     pub token: String,
     /// The file's name inside its root (the URL's single path segment).
     pub name: String,
@@ -134,7 +134,7 @@ fn open_root(file: &Path, roots: &mut Roots) -> Result<PreviewTarget, String> {
 /// roots, granted directories and the pasted-images sandbox only. Desktop
 /// only — the web bridge has no route for it.
 #[tauri::command]
-pub(crate) async fn preview_open(
+pub async fn preview_open(
     db: tauri::State<'_, Arc<crate::db::Db>>,
     path: String,
 ) -> Result<PreviewTarget, String> {
@@ -383,7 +383,7 @@ fn handle<F: Fn(&str) -> Option<PathBuf>>(
         .expect("static preview response")
 }
 
-pub(crate) fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+pub fn register<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.register_asynchronous_uri_scheme_protocol(PROTOCOL, |_context, request, responder| {
         // Off the webview thread: file reads are blocking, and drafts can pull
         // in media along with their stylesheets.

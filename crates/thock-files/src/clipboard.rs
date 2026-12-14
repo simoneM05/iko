@@ -79,14 +79,14 @@ fn set_existing_file_paths(
 /// Host-side read used by file commands: the clipboard is the source of
 /// truth for "paste", and its paths must never travel through the renderer
 /// (that would turn a paste command into an arbitrary-filesystem read).
-pub(crate) fn os_file_snapshot() -> Result<ClipboardFileSnapshot, String> {
+pub fn os_file_snapshot() -> Result<ClipboardFileSnapshot, String> {
     platform::file_snapshot()
 }
 
 /// [`os_file_snapshot`] for async commands: the read itself runs on the main
 /// thread (what the AppKit pasteboard wants), so the caller's file work can
 /// stay off it.
-pub(crate) async fn os_file_snapshot_on_main_thread(
+pub async fn os_file_snapshot_on_main_thread(
     app: &tauri::AppHandle,
 ) -> Result<ClipboardFileSnapshot, String> {
     let (sender, receiver) = tokio::sync::oneshot::channel();

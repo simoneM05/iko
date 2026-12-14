@@ -29,6 +29,7 @@ thock-engine-dsh = { workspace = true }
 thock-engine-agy = { workspace = true }
 thock-engine-opencode = { workspace = true }
 thock-engine-codex = { workspace = true }
+thock-files = { workspace = true }
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (pet overlay
 # window, src/pet_overlay.rs) is gated behind it.
@@ -41,7 +42,6 @@ tauri-plugin-dialog = "2"
 tauri-plugin-notification = "~2.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
-encoding_rs = "0.8"
 regex = "1"
 toml = "0.8"
 toml_edit = "0.22"
@@ -59,9 +59,6 @@ git2 = { version = "0.20", features = ["vendored-libgit2"] }
 # dynamically links Homebrew's libssl/libcrypto (e.g. libssl.4.dylib), which crashes
 # the shipped .app at launch on any machine without that exact Homebrew install.
 openssl-sys = { version = "0.9", features = ["vendored"] }
-trash = "5"
-# .gitignore-aware directory walking for the @-mention file index.
-ignore = "0.4"
 uuid = { version = "1", features = ["v4"] }
 parking_lot = "0.12"
 base64 = "0.22"
