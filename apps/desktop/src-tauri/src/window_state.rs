@@ -508,18 +508,12 @@ pub(crate) fn flush() {
     }
 }
 
-/// Call after window creation: apply the restore decision, show the window, then track later changes.
+/// Call right after window creation: apply the restore decision to the still hidden window.
 ///
-/// The window is created with `visible(false)`; geometry and flags are applied before `show()`,
-/// to avoid flashing the default size before jumping to the target position. macOS native
-/// fullscreen needs a visible window to run the space animation, so there fullscreen is toggled
-/// after show.
-pub(crate) fn apply_and_track(
-    window: &WebviewWindow,
-    resolution: &Resolution,
-    saved: Option<SavedState>,
-) -> Result<(), String> {
-    let scale_factor = window.scale_factor().unwrap_or(1.0);
+/// The window is created with `visible(false)`; geometry and flags are applied before `show()`
+/// (see [`show_and_track`]), to avoid flashing the default size before jumping to the target
+/// position.
+pub(crate) fn apply(window: &WebviewWindow, resolution: &Resolution) -> Result<(), String> {
     let rect = match resolution.placement {
         Placement::Restore(rect) | Placement::Default(rect) => rect,
     };
@@ -537,6 +531,19 @@ pub(crate) fn apply_and_track(
             .maximize()
             .map_err(|e| format!("maximize window: {e}"))?;
     }
+    Ok(())
+}
+
+/// Show the window prepared by [`apply`], then track later changes.
+///
+/// macOS native fullscreen needs a visible window to run the space animation, so there
+/// fullscreen is toggled after show.
+pub(crate) fn show_and_track(
+    window: &WebviewWindow,
+    resolution: &Resolution,
+    saved: Option<SavedState>,
+) -> Result<(), String> {
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
     window.show().map_err(|e| format!("show window: {e}"))?;
     #[cfg(target_os = "macos")]
     {
@@ -637,6 +644,112 @@ pub(crate) fn restore_plan(app: &tauri::AppHandle) -> (Resolution, Option<SavedS
     }
     let resolution = resolve(saved.as_ref(), &displays);
     (resolution, saved)
+}
+
+/// When to show the main window: once its geometry is in place ([`RevealGate::prepared`]) and
+/// the page has finished loading ([`RevealGate::loaded`]), whichever comes last, or when the
+/// fallback timer fires ([`RevealGate::fallback`]). Exactly one of the calls hands back the
+/// plan to show; every other call returns `None`.
+///
+/// Showing only after the page loaded means the first frame the user sees is the boot splash
+/// (or the app), never an empty white webview. The fallback keeps a frontend that never
+/// finishes loading visible, so its boot watchdog can report the problem.
+pub(crate) struct RevealGate<T> {
+    state: parking_lot::Mutex<RevealState<T>>,
+}
+
+struct RevealState<T> {
+    prepared: Option<T>,
+    loaded: bool,
+    shown: bool,
+}
+
+impl<T> RevealGate<T> {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: parking_lot::Mutex::new(RevealState {
+                prepared: None,
+                loaded: false,
+                shown: false,
+            }),
+        }
+    }
+
+    /// The window is ready to be shown with `plan`; returns it back if the page already loaded.
+    pub(crate) fn prepared(&self, plan: T) -> Option<T> {
+        let mut state = self.state.lock();
+        if state.shown {
+            return None;
+        }
+        if state.loaded {
+            state.shown = true;
+            return Some(plan);
+        }
+        state.prepared = Some(plan);
+        None
+    }
+
+    /// The page finished loading; returns the plan if the window was already prepared.
+    pub(crate) fn loaded(&self) -> Option<T> {
+        let mut state = self.state.lock();
+        state.loaded = true;
+        if state.shown {
+            return None;
+        }
+        let plan = state.prepared.take()?;
+        state.shown = true;
+        Some(plan)
+    }
+
+    /// Show now whatever happened: `Some(plan)` if prepared, `Some(None)` to show the window
+    /// as it is, `None` if it was already shown.
+    pub(crate) fn fallback(&self) -> Option<Option<T>> {
+        let mut state = self.state.lock();
+        if state.shown {
+            return None;
+        }
+        state.shown = true;
+        Some(state.prepared.take())
+    }
+}
+
+#[cfg(test)]
+mod reveal_gate_tests {
+    use super::RevealGate;
+
+    #[test]
+    fn shows_on_whichever_of_prepared_and_loaded_comes_last() {
+        let gate = RevealGate::new();
+        assert_eq!(gate.prepared(1), None);
+        assert_eq!(gate.loaded(), Some(1));
+
+        let gate = RevealGate::new();
+        assert_eq!(gate.loaded(), None);
+        assert_eq!(gate.prepared(2), Some(2));
+    }
+
+    #[test]
+    fn shows_exactly_once_across_reloads_and_the_fallback() {
+        let gate = RevealGate::new();
+        gate.prepared(1);
+        assert_eq!(gate.loaded(), Some(1));
+        // A frontend reload fires Finished again; the fallback fires later still.
+        assert_eq!(gate.loaded(), None);
+        assert_eq!(gate.fallback(), None);
+    }
+
+    #[test]
+    fn fallback_shows_a_page_that_never_finishes_loading() {
+        let gate = RevealGate::new();
+        gate.prepared(1);
+        assert_eq!(gate.fallback(), Some(Some(1)));
+        assert_eq!(gate.loaded(), None);
+
+        // Fallback before the geometry is in place: show as is, never again.
+        let gate = RevealGate::<i32>::new();
+        assert_eq!(gate.fallback(), Some(None));
+        assert_eq!(gate.prepared(1), None);
+    }
 }
 
 #[cfg(test)]

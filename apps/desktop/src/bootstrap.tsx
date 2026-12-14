@@ -22,6 +22,7 @@ import {
   initializeNotifications,
   updateCachedNotificationPreferences,
 } from "@thock/chat/features/chat/notifications";
+import { preloadKatex } from "@thock/chat/features/chat/components/lazy-katex";
 import { AppCrashBoundary } from "./components/crash/AppCrashBoundary";
 
 /**
@@ -119,4 +120,14 @@ export function startApp() {
       </AppCrashBoundary>
     </React.StrictMode>,
   );
+
+  // KaTeX is split out of the startup bundle (lazy-katex.ts). Warm it once
+  // the first frames are done, so a reply with math rarely renders before the
+  // typesetter is there.
+  const warmKatex = () => preloadKatex();
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(warmKatex, { timeout: 5000 });
+  } else {
+    setTimeout(warmKatex, 2000);
+  }
 }
