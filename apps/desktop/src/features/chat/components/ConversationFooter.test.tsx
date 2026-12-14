@@ -143,8 +143,8 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe("ConversationFooter 自动压缩续接", () => {
-  it("压缩进行中关掉标签页后不发送续接消息，也不落到当前活动会话", async () => {
+describe("ConversationFooter auto-compact resume", () => {
+  it("closing the tab mid-compaction sends no resume message and does not land in the active session", async () => {
     // Hold the compaction turn open so the tab can be closed in between.
     const deferred = Promise.withResolvers<void>();
     const compactSpy = vi.fn(() => deferred.promise);
@@ -176,8 +176,8 @@ describe("ConversationFooter 自动压缩续接", () => {
   });
 });
 
-describe("ConversationFooter 压缩状态按会话隔离", () => {
-  it("A 压缩进行中切到 B：B 的压缩按钮可用，切回 A 仍显示压缩中", async () => {
+describe("ConversationFooter compaction state is isolated per session", () => {
+  it("switching from A mid-compaction to B: B's compact button is enabled, and A still shows compacting on return", async () => {
     const deferredA = Promise.withResolvers<void>();
     const compactSpy = vi.fn((key: string) =>
       key === KEY_A ? deferredA.promise : Promise.resolve(),
@@ -218,7 +218,7 @@ describe("ConversationFooter 压缩状态按会话隔离", () => {
     expect(statusBarProps.current?.compacting).toBe(false);
   });
 
-  it("A 压缩进行中切到 B：B 越过自己的阈值仍会自动压缩", async () => {
+  it("switching from A mid-compaction to B: B still auto-compacts once past its own threshold", async () => {
     const deferredA = Promise.withResolvers<void>();
     const compactSpy = vi.fn((key: string) =>
       key === KEY_A ? deferredA.promise : Promise.resolve(),
@@ -244,7 +244,7 @@ describe("ConversationFooter 压缩状态按会话隔离", () => {
   });
 });
 
-describe("ConversationFooter 状态栏文件夹显示", () => {
+describe("ConversationFooter status bar folder display", () => {
   const ws = (id: string, path: string) => ({
     id,
     path,
@@ -261,11 +261,11 @@ describe("ConversationFooter 状态栏文件夹显示", () => {
     useChatStore.setState({ compactContext: vi.fn(async () => {}) as never });
   });
 
-  it("文件夹列表与当前项优先显示工作区别名，未设别名回退到文件夹名", async () => {
+  it("folder list and current item prefer the workspace alias, falling back to the folder name", async () => {
     const workspaces = [ws("w1", "/tmp/alpha"), ws("w2", WS)];
     useChatStore.setState({
       workspaces,
-      workspaceAliases: { w2: "我的项目" },
+      workspaceAliases: { w2: "My Project" },
       archivedWorkspaces: [],
     });
 
@@ -275,11 +275,11 @@ describe("ConversationFooter 状态栏文件夹显示", () => {
 
     const props = statusBarProps.current!;
     // w1 has no alias → folder basename; w2 (the active workspace) → alias.
-    expect(props.folders).toEqual(["alpha", "我的项目"]);
-    expect(props.selectedFolder).toBe("我的项目");
+    expect(props.folders).toEqual(["alpha", "My Project"]);
+    expect(props.selectedFolder).toBe("My Project");
   });
 
-  it("重名工作区按下标选择目标，不会字符串匹配到第一个同名项", async () => {
+  it("same-named workspaces are selected by index, not string-matched to the first one", async () => {
     const startNewChat = vi.fn();
     const workspaces = [ws("w1", "/tmp/one/app"), ws("w2", "/tmp/two/app")];
     useChatStore.setState({ workspaces, workspaceAliases: {}, archivedWorkspaces: [] });

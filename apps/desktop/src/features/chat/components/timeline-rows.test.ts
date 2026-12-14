@@ -6,20 +6,20 @@ import { COMPACT_SUMMARY_ROLE } from "../internal-rows";
 import { buildRows, collectToolKeys, createTimelineRowsBuilder, rowKey } from "./timeline-rows";
 
 describe("incremental timeline rows", () => {
-  const prompt: Message = { seq: 1, role: "user", text: "继续", ts: null };
-  const answer: Message = { seq: 2, role: "assistant", text: "回答", ts: null };
+  const prompt: Message = { seq: 1, role: "user", text: "continue", ts: null };
+  const answer: Message = { seq: 2, role: "assistant", text: "Reply", ts: null };
   const tool: Message = { seq: 3, role: "tool", text: "Read", ts: null };
 
   it.each([true, false])("preserves the unchanged process after a thinking update (first = %s)", thinkingFirst => {
     const build = createTimelineRowsBuilder();
-    const thinking = { ...tool, seq: thinkingFirst ? 4 : 5, role: "thinking", text: "思考" };
+    const thinking = { ...tool, seq: thinkingFirst ? 4 : 5, role: "thinking", text: "Thinking" };
     const reply = { ...answer, seq: thinkingFirst ? 5 : 4 };
     const pair = (thought: Message, text: Message) =>
       thinkingFirst ? [tool, thought, text] : [tool, text, thought];
     build(pair(thinking, reply));
-    const finalThought = { ...thinking, text: "思考完毕" };
+    const finalThought = { ...thinking, text: "Done thinking" };
     const settled = build(pair(finalThought, reply));
-    const next = build(pair(finalThought, { ...reply, text: "回答中" }));
+    const next = build(pair(finalThought, { ...reply, text: "Replying" }));
     const index = thinkingFirst ? 0 : 2;
     expect(next.layout).toBe(settled.layout);
     expect(next.rows[index]).toBe(settled.rows[index]);
@@ -28,22 +28,22 @@ describe("incremental timeline rows", () => {
   it("matches a fresh fold when either live channel grows or both change in one flush", () => {
     const entry = fc.record({
       role: fc.constantFrom("user", "assistant", "tool", "thinking", "grant", AGENT_STATUS_ROLE, COMPACT_SUMMARY_ROLE),
-      text: fc.constantFrom("继续", "回答🙂", "·", "/compact", itMessages.chat.autoCompactResume, ""),
+      text: fc.constantFrom("continue", "Reply🙂", "·", "/compact", itMessages.chat.autoCompactResume, ""),
     });
     fc.assert(fc.property(
-      fc.array(entry, { maxLength: 24 }), fc.boolean(), fc.constantFrom("正文", "思考", "两者"),
+      fc.array(entry, { maxLength: 24 }), fc.boolean(), fc.constantFrom("answer", "thinking", "both"),
       (history, thinkingFirst, channel) => {
         const prefix = history.map((m, i) => ({ ...m, seq: i + 1, ts: null }));
         const roles = thinkingFirst ? ["thinking", "assistant"] : ["assistant", "thinking"];
         const live = roles.map((role, i) => ({
-          role, seq: prefix.length + i + 1, text: "开始", ts: null, live: true,
+          role, seq: prefix.length + i + 1, text: "start", ts: null, live: true,
         }));
         const build = createTimelineRowsBuilder();
         const original = [...prefix, ...live];
         const initial = build(original);
         const updated = [...prefix, ...live.map(m => {
-          if (channel === "正文" && m.role === "thinking" || channel === "思考" && m.role === "assistant") return m;
-          return { ...m, text: m.text + "中文🙂" };
+          if (channel === "answer" && m.role === "thinking" || channel === "thinking" && m.role === "assistant") return m;
+          return { ...m, text: m.text + "more🙂" };
         })];
         const next = build(updated);
         expect(next.layout).toBe(initial.layout);
@@ -60,7 +60,7 @@ describe("incremental timeline rows", () => {
     const build = createTimelineRowsBuilder();
     const hidden = { ...answer, seq: 4, text: "·" };
     const visible = { ...hidden, text: "🙂" };
-    const changed = { ...answer, text: "改过的内容" };
+    const changed = { ...answer, text: "Edited content" };
     const model = { ...visible, model: "new-model", effort: "high" };
     let previous = build([prompt, answer, tool, hidden]);
     for (const messages of [
@@ -189,14 +189,14 @@ describe("buildRows hidden agent status deliveries", () => {
 
   it("turns a reloaded compaction summary into the finished curtain line", () => {
     const messages: Message[] = [
-      { seq: 1, role: "user", text: "读一下那个文件", ts: null },
+      { seq: 1, role: "user", text: "Read that file", ts: null },
       {
         seq: 2,
         role: COMPACT_SUMMARY_ROLE,
         text: "This session is being continued from a previous conversation that ran out of context.",
         ts: null,
       },
-      { seq: 3, role: "assistant", text: "继续之前的任务。", ts: null },
+      { seq: 3, role: "assistant", text: "Continuing the previous task.", ts: null },
     ];
 
     const rows = buildRows(messages);

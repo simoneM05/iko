@@ -21,7 +21,7 @@ import { buildVisibleNodes } from "./visible-nodes";
 const entry = (name: string, isDir = false): DirEntry => ({ name, isDir, size: 0, mtimeMs: 0 });
 const emptyStatus = () => ({ repositories: [], fileColors: {} });
 
-describe("文件树单链展开与记忆", () => {
+describe("file tree single-chain expansion and memory", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.gitTreeStatus.mockResolvedValue(emptyStatus());
@@ -30,7 +30,7 @@ describe("文件树单链展开与记忆", () => {
     localStorage.removeItem(fileTreeWorkspaceKey("/chain"));
   });
 
-  it("一次点击沿唯一子目录读到含文件的链尾", async () => {
+  it("one click reads down the only-child folders to the chain end that holds files", async () => {
     mocks.listDir.mockImplementation(async (path: string) => ({
       "/chain/src": [entry("main", true)],
       "/chain/src/main": [entry("java", true)],
@@ -46,7 +46,7 @@ describe("文件树单链展开与记忆", () => {
     expect(useFilesStore.getState().children["/chain/src/main/java"]).toEqual([entry("App.java")]);
   });
 
-  it("读取途中收起目录后不继续展开晚到的子目录", async () => {
+  it("collapsing a folder mid-read does not keep expanding late-arriving subfolders", async () => {
     let finish!: (entries: DirEntry[]) => void;
     mocks.listDir.mockReturnValue(new Promise<DirEntry[]>((resolve) => { finish = resolve; }));
     const click = useFilesStore.getState().toggleCompactDir(["/chain/src"]);
@@ -57,7 +57,7 @@ describe("文件树单链展开与记忆", () => {
     expect(mocks.listDir).toHaveBeenCalledTimes(1);
   });
 
-  it("隐藏 Git 忽略项时不沿其展开，也不批量展开", async () => {
+  it("with Git-ignored entries hidden, it neither follows them nor bulk-expands them", async () => {
     useFileTreePreferencesStore.setState({ hideIgnored: true });
     useFilesStore.setState({ children: {
       "/chain": [entry("src", true), { ...entry("cache", true), ignored: true }],
@@ -71,14 +71,14 @@ describe("文件树单链展开与记忆", () => {
     expect(mocks.listDir).not.toHaveBeenCalled();
   });
 
-  it("收起父目录清理后代展开路径，持久化只保留可达路径", async () => {
+  it("collapsing a parent clears descendant expanded paths; persistence keeps only reachable paths", async () => {
     useFilesStore.setState({ expanded: { "/chain": true, "/chain/src": true, "/chain/src/main": true } });
     await useFilesStore.getState().toggleDir("/chain/src");
     expect(useFilesStore.getState().expanded).toEqual({ "/chain": true });
     expect(JSON.parse(localStorage.getItem(fileTreeWorkspaceKey("/chain"))!)).toEqual({ expanded: ["/chain"] });
   });
 
-  it("切换工作区后分别恢复展开路径，持久化内容不含过滤配置", () => {
+  it("switching workspaces restores each one's expanded paths; persisted data has no filter settings", () => {
     mocks.listDir.mockResolvedValue([]);
     useFilesStore.setState({ expanded: { "/chain": true, "/chain/src": true } });
     useFilesStore.getState().setRoot("/other");
@@ -90,7 +90,7 @@ describe("文件树单链展开与记忆", () => {
     });
   });
 
-  it("链尾是嵌套仓库时，一次点击也展开到仓库内容", async () => {
+  it("when the chain ends in a nested repository, one click still expands into its contents", async () => {
     mocks.listDir.mockImplementation(async (path: string) => ({
       "/chain/src": [entry("repo", true)],
       "/chain/src/repo": [entry("index.ts")],
@@ -107,7 +107,7 @@ describe("文件树单链展开与记忆", () => {
     expect(row).toMatchObject({ name: "src/repo", path: "/chain/src/repo", expanded: true });
   });
 
-  it("单链在 Git 忽略状态变化处断开，点击不越过分界", async () => {
+  it("the single chain breaks where Git-ignored state changes; a click does not cross the boundary", async () => {
     mocks.listDir.mockImplementation(async (path: string) => ({
       "/chain/src": [{ ...entry("gen", true), ignored: true }],
       "/chain/src/gen": [{ ...entry("out.ts"), ignored: true }],
@@ -117,7 +117,7 @@ describe("文件树单链展开与记忆", () => {
     expect(useFilesStore.getState().expanded["/chain/src/gen"]).toBeUndefined();
   });
 
-  it("点击工作区根行只展开一层，不沿单链继续", async () => {
+  it("clicking the workspace root row expands only one level, not down the single chain", async () => {
     useFilesStore.setState({ expanded: {} });
     // A finite listing: a regression then fails instead of looping forever.
     mocks.listDir.mockImplementation(async (path: string) => ({ "/chain/src": [entry("App.ts")] })[path] ?? []);
@@ -126,7 +126,7 @@ describe("文件树单链展开与记忆", () => {
     expect(mocks.listDir).not.toHaveBeenCalled();
   });
 
-  it("在收起的合并行里新建后，合并行的每一层都展开", async () => {
+  it("creating inside a collapsed compacted row expands every level of that row", async () => {
     useFilesStore.setState({ children: {
       "/chain": [entry("a", true)],
       "/chain/a": [entry("b", true)],
@@ -140,7 +140,7 @@ describe("文件树单链展开与记忆", () => {
     expect(JSON.parse(localStorage.getItem(fileTreeWorkspaceKey("/chain"))!).expanded).toContain("/chain/a/b/c");
   });
 
-  it("展开已加载的文件夹保留正在读取的已展开目录", () => {
+  it("expanding loaded folders keeps expanded folders that are still being read", () => {
     useFilesStore.setState({
       children: { "/chain": [entry("src", true), entry("slow", true)], "/chain/src": [] },
       expanded: { "/chain": true, "/chain/slow": true },
@@ -150,7 +150,7 @@ describe("文件树单链展开与记忆", () => {
     expect(useFilesStore.getState().expanded).toEqual({ "/chain": true, "/chain/src": true, "/chain/slow": true });
   });
 
-  it("刷新重读已收起的已加载目录，再展开时不是旧内容", async () => {
+  it("refresh rereads collapsed loaded folders so expanding again shows fresh content", async () => {
     useFilesStore.setState({ children: { "/chain": [entry("src", true)], "/chain/src": [entry("old.ts")] } });
     mocks.listDir.mockImplementation(async (path: string) => ({
       "/chain": [entry("src", true)],
@@ -162,7 +162,7 @@ describe("文件树单链展开与记忆", () => {
     expect(useFilesStore.getState().children["/chain/src"]).toEqual([entry("new.ts")]);
   });
 
-  it("刷新后父目录不再列出的已加载目录丢弃缓存，不再拿旧内容参与 Git 着色", async () => {
+  it("after refresh, loaded folders no longer listed by their parent drop their cache and no longer feed stale content into Git coloring", async () => {
     useFilesStore.setState({
       children: { "/chain": [entry("src", true), entry("gone", true)], "/chain/src": [], "/chain/gone": [entry("old.ts")] },
       expanded: { "/chain": true, "/chain/gone": true },
@@ -176,7 +176,7 @@ describe("文件树单链展开与记忆", () => {
     expect(mocks.gitTreeStatus.mock.calls[0][0].map((request: { path: string }) => request.path).sort()).toEqual(["/chain", "/chain/src"]);
   });
 
-  it("刷新重试读取失败的展开目录", async () => {
+  it("refresh retries expanded folders whose read failed", async () => {
     useFilesStore.setState({
       children: { "/chain": [entry("src", true)] },
       expanded: { "/chain": true, "/chain/src": true },
@@ -192,7 +192,7 @@ describe("文件树单链展开与记忆", () => {
     expect(useFilesStore.getState().children["/chain/src"]).toEqual([entry("Main.java")]);
   });
 
-  it("单击途中被刷新顶替的首次读取，链条仍一次展开到底", async () => {
+  it("when a refresh supersedes the first read mid-click, the chain still expands to the end in one go", async () => {
     const pending: Array<(entries: DirEntry[]) => void> = [];
     const listings: Record<string, DirEntry[]> = {
       "/chain": [entry("src", true)],
@@ -215,7 +215,7 @@ describe("文件树单链展开与记忆", () => {
     expect(useFilesStore.getState().children["/chain/src/main"]).toEqual([entry("App.java")]);
   });
 
-  it("文件夹名含反斜杠时（macOS/Linux）单击与显示仍按同一 Git 忽略状态判断", async () => {
+  it("with a backslash in a folder name (macOS/Linux), click and display still agree on Git-ignored state", async () => {
     useFilesStore.setState({ children: {
       "/chain": [{ ...entry("x\\y", true), ignored: true }],
       "/chain/x\\y": [{ ...entry("gen", true), ignored: true }],
@@ -226,7 +226,7 @@ describe("文件树单链展开与记忆", () => {
     expect(row).toMatchObject({ name: "x\\y/gen", expanded: true });
   });
 
-  it("磁盘根目录作为工作区时也记住展开路径", () => {
+  it("expanded paths are remembered even when a disk root is the workspace", () => {
     useFilesStore.setState({ root: "C:\\", children: {}, expanded: { "C:\\": true, "C:\\src": true, "C:\\src/app": true, "C:\\gone/x": true } });
     expect(JSON.parse(localStorage.getItem(fileTreeWorkspaceKey("C:\\"))!)).toEqual({
       expanded: ["C:\\", "C:\\src", "C:\\src/app"],
@@ -234,7 +234,7 @@ describe("文件树单链展开与记忆", () => {
     localStorage.removeItem(fileTreeWorkspaceKey("C:\\"));
   });
 
-  it("刷新不重读当前被隐藏的 Git 忽略目录", async () => {
+  it("refresh does not reread currently hidden Git-ignored folders", async () => {
     useFileTreePreferencesStore.setState({ hideIgnored: true });
     useFilesStore.setState({
       children: { "/chain": [{ ...entry("cache", true), ignored: true }], "/chain/cache": [] },
@@ -337,7 +337,8 @@ describe("file tree Git refresh", () => {
   });
 });
 
-/** list_dir 在后台线程跑，同一目录的两次列举可能乱序返回：只有最新一次能写入。 */
+/** list_dir runs on a background thread, so two listings of the same folder may
+ *  return out of order: only the latest one may write. */
 describe("file tree listings of one directory", () => {
   beforeEach(() => {
     vi.useRealTimers();
@@ -386,9 +387,10 @@ describe("file tree listings of one directory", () => {
   });
 });
 
-/** 文件抢到中心时，其余中心面（插件中心/插件页/差异/版本更新说明）要让位，
- *  否则编辑器页签亮了，画面还停在原来那一面。 */
-describe("文件打开时的中心面互斥", () => {
+/** When a file takes the center, the other center surfaces (plugin hub / plugin
+ *  page / diff / release notes) must give way; otherwise the editor tab lights
+ *  up while the view stays on the previous surface. */
+describe("center surfaces are mutually exclusive when a file opens", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useFilesStore.setState({
@@ -418,13 +420,13 @@ describe("文件打开时的中心面互斥", () => {
     expect(useGitStore.getState().diffView).toBeNull();
   }
 
-  it("openFile（文件树/搜索）让其他中心面靠边", async () => {
+  it("openFile (file tree / search) moves the other center surfaces aside", async () => {
     await useFilesStore.getState().openFile("/repo/a.ts");
     expectOnlyFileLeft();
     expect(useFilesStore.getState().activeFilePath).toBe("/repo/a.ts");
   });
 
-  it("activateFile（页签选择/已加载文件）同样清场", () => {
+  it("activateFile (tab selection / already loaded file) clears them too", () => {
     useFilesStore.setState({
       fileStates: {
         "/repo/a.ts": {
@@ -442,7 +444,7 @@ describe("文件打开时的中心面互斥", () => {
   });
 });
 
-describe("文件编码重读", () => {
+describe("rereading a file with another encoding", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.readFile.mockResolvedValue({

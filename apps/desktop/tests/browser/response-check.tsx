@@ -39,7 +39,7 @@ type Scenario = {
 
 const SCENARIOS: Record<string, Scenario> = {
   match: {
-    label: "一致",
+    label: "Match",
     events: [
       { kind: "launch", data: { model: "百倍baibei/claude-opus-5-5", effort: "xhigh" } },
       { kind: "served", data: { model: "claude-opus-5-5", effort: "xhigh" } },
@@ -47,7 +47,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "match", visible: true },
   },
   mismatch: {
-    label: "模型不一致",
+    label: "Model mismatch",
     events: [
       { kind: "launch", data: { model: "gpt-6-astra", effort: "max" } },
       { kind: "served", data: { model: "gpt-5.6-luna", effort: "low" } },
@@ -55,7 +55,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "mismatch", visible: true },
   },
   downgraded: {
-    label: "档位降级",
+    label: "Effort downgraded",
     events: [
       { kind: "launch", data: { model: "claude-opus-5-5", effort: "xhigh" } },
       { kind: "served", data: { model: "claude-opus-5-5", effort: "high" } },
@@ -63,7 +63,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "mismatch", visible: true },
   },
   variant: {
-    label: "日期版本",
+    label: "Dated snapshot",
     events: [
       { kind: "launch", data: { model: "claude-opus-4-5", effort: "high" } },
       { kind: "served", data: { model: "claude-opus-4-5-20251101", effort: "high" } },
@@ -71,7 +71,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "snapshot", visible: true },
   },
   daily: {
-    label: "日构建版本",
+    label: "Daily build",
     events: [
       { kind: "launch", data: { model: "ds4.1", effort: null } },
       { kind: "served", data: { model: "deepseek/ds4.1-1017", effort: null } },
@@ -79,7 +79,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "snapshot", visible: true },
   },
   gateway: {
-    label: "网关实际模型",
+    label: "Gateway served model",
     events: [
       { kind: "launch", data: { model: "ds/deepseek-v4.1-flash", effort: "max" } },
       { kind: "served", data: { model: "deepseek/deepseek-v4.1-flash-1017", effort: null } },
@@ -87,7 +87,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "snapshot", visible: true },
   },
   substituted: {
-    label: "网关换模型",
+    label: "Gateway swapped model",
     events: [
       { kind: "launch", data: { model: "ds/deepseek-v4.1-flash", effort: null } },
       { kind: "served", data: { model: "qwen/qwen3-coder-flash", effort: null } },
@@ -95,7 +95,7 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "mismatch", visible: true },
   },
   unreported: {
-    label: "未上报",
+    label: "Not reported",
     events: [
       {
         kind: "launch",
@@ -105,12 +105,12 @@ const SCENARIOS: Record<string, Scenario> = {
     expected: { verdict: "unknown", visible: true },
   },
   "no-report": {
-    label: "引擎不上报",
+    label: "Engine never reports",
     events: [{ kind: "launch", data: { model: "kimi-k2", effort: "high" } }],
     expected: { verdict: "unknown", visible: false },
   },
   settled: {
-    label: "已结算",
+    label: "Settled",
     events: [
       { kind: "launch", data: { model: "gpt-6-astra", effort: "max" } },
       { kind: "served", data: { model: "gpt-5.6-luna", effort: "low" } },
@@ -131,7 +131,7 @@ function applyScenario(name: string) {
         turnStartedAt: Date.now() - 7000,
         // One assistant row for the settle path to stamp the check onto.
         messages: [
-          { seq: 1, role: "user", text: "读一下 package.json", ts: null },
+          { seq: 1, role: "user", text: "Read package.json", ts: null },
           { seq: 2, role: "assistant", text: "ok", ts: null, live: true },
         ],
       },

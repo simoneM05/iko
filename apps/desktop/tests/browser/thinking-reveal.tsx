@@ -14,8 +14,8 @@ const BURST_MS = 144;
  *  large in one frame is the "chunky, flashing" artifact under test. */
 const POP_CHARS = 30;
 
-const UNIT = `先确认设置页的更新行现在装在哪一层：\`UpdateSection\` 只负责按钮和状态，
-真正的检查逻辑仍在 update store 里。
+const UNIT = `First check which layer the settings update row lives in now: \`UpdateSection\` only owns the button and state,
+the real check logic is still in the update store.
 
 \`\`\`tsx
 // inert so the row does not jump mid-install.
@@ -26,8 +26,8 @@ const UNIT = `先确认设置页的更新行现在装在哪一层：\`UpdateSect
 
 I need to be careful with exact whitespace. From the reads: \`<SettingsRow\` was wrapped at line ~180, so the description line collapses into the header row.
 
-下一步核对文案与 i18n key：\`settings.checkUpdates\` / \`settings.updateNow\` 都要有双语条目，
-然后跑 pnpm build 与相关 vitest 用例。🙂
+Next, check the copy and the i18n keys: \`settings.checkUpdates\` / \`settings.updateNow\` both need entries in both languages,
+then run pnpm build and the related vitest cases. 🙂
 `;
 const STREAM = UNIT.repeat(20);
 
@@ -95,7 +95,7 @@ function Harness() {
         </button>
       </pre>
       <div ref={hostRef} style={{ maxWidth: 720, fontFamily: "ui-sans-serif, system-ui" }}>
-        <ThinkingSurface text={text} live title="思考过程" />
+        <ThinkingSurface text={text} live title="Thinking process" />
       </div>
     </>
   );

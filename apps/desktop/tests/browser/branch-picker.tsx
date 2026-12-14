@@ -14,7 +14,7 @@ import { ChangesPanelHeader } from "../../src/features/git/ChangesPanelHeader";
 import { useGitStore } from "../../src/features/git/store";
 import type { BranchInfo } from "../../src/lib/ipc";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -96,7 +96,7 @@ async function main() {
   await sleep(300);
 
   const search = document.querySelector<HTMLInputElement>(
-    "input[placeholder='搜索分支…']",
+    "input[placeholder='Search branches…']",
   );
   if (!search) fail("search input not found — popover did not open");
 

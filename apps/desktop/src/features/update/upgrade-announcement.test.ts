@@ -41,7 +41,8 @@ describe("announceReleaseAfterUpgrade", () => {
   it("records the baseline silently on a fresh install", async () => {
     await announceReleaseAfterUpgrade();
 
-    // 首次安装没有可对比的旧版本，谈不上「更新」：只记基线，不弹说明。
+    // A fresh install has no previous version to compare, so it is not an
+    // "update": record the baseline only, show no notes.
     expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe(CURRENT);
     expect(useReleaseNotesTabStore.getState()).toMatchObject({
       open: false,
@@ -95,7 +96,8 @@ describe("announceReleaseAfterUpgrade", () => {
 
     await announceReleaseAfterUpgrade();
 
-    // 本地没有这个版本的说明：不打开空页签；基线照样前进，下次启动不再重来。
+    // No local notes for this version: don't open an empty tab; the baseline
+    // still advances so the next launch doesn't try again.
     expect(useReleaseNotesTabStore.getState().open).toBe(false);
     expect(localStorage.getItem(LAST_SEEN_VERSION_KEY)).toBe(UNKNOWN);
   });
@@ -130,7 +132,8 @@ describe("compareVersions", () => {
   });
 
   it("treats unparsable versions as equal instead of announcing them", () => {
-    // 预发布后缀之类认不出的版本号：宁可少宣布一次。
+    // Versions we can't parse (e.g. pre-release suffixes): better to skip one
+    // announcement.
     expect(compareVersions("1.1.0-beta.1", "1.0.9")).toBe(0);
     expect(compareVersions("1.0.9-beta.1", "1.0.9")).toBe(0);
   });

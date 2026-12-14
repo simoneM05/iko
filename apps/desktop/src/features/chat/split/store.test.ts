@@ -42,7 +42,7 @@ describe("reconcileLayout", () => {
       { root, focusedPaneId: b.id, lastActiveKey: "claude/a" },
       { active: session("c"), openTabs: [session("a"), session("c")] },
     );
-    // b 的页签没了 → 摘掉 b，只剩 a 一格 → 回单栏。
+    // b's tab is gone → drop b; only cell a is left → back to a single pane.
     expect(next.root).toBeNull();
     expect(next.focusedPaneId).toBeNull();
   });
@@ -52,7 +52,7 @@ describe("reconcileLayout", () => {
       { root, focusedPaneId: a.id, lastActiveKey: "claude/a" },
       chat,
     );
-    // active 没变：不动焦点。
+    // active did not change: focus stays put.
     expect(next.focusedPaneId).toBe(a.id);
     const moved = reconcileLayout(
       { root, focusedPaneId: a.id, lastActiveKey: "claude/a" },
@@ -133,7 +133,7 @@ describe("split store actions", () => {
       focusedPaneId: left.id,
     });
     useSplitStore.getState().dropSession(left.id, "center", session("b"));
-    // b 从右格搬到左格：原格子清空，不是复制两份。
+    // b moves from the right cell to the left one: the old cell is cleared, not duplicated.
     expect(ids()).toEqual(["b", null]);
     expect(useSplitStore.getState().focusedPaneId).toBe(left.id);
   });
@@ -158,7 +158,7 @@ describe("split store actions", () => {
     });
     useSplitStore.getState().closePane(left.id);
     expect(useSplitStore.getState().root).toBeNull();
-    // 会话仍留在页签里：只动了布局，没有关会话。
+    // The session stays in its tab: only the layout changed, no session was closed.
     expect(useChatStore.getState().openTabs).toHaveLength(3);
     expect(localStorage.getItem(SPLIT_LAYOUT_KEY)).toBeNull();
   });
@@ -364,7 +364,7 @@ describe("installSplitSync", () => {
       focusedPaneId: left.id,
     });
     installSplitSync();
-    // 关闭 b 的页签：b 的格子跟着消失，只剩 a → 回单栏。
+    // Closing b's tab: b's cell disappears with it, only a is left → back to a single pane.
     useChatStore.setState({
       active: session("a"),
       openTabs: [session("a")],

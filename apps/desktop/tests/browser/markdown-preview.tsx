@@ -9,58 +9,58 @@ import "../../src/index.css";
 import "../../src/lib/i18n";
 import { MarkdownPreview } from "../../src/features/files/MarkdownPreview";
 
-const DOC = `# ChatMoss 服务下线 & 极简退款门户重建计划（审查稿）
+const DOC = `# ChatMoss service shutdown & minimal refund portal rebuild plan (review draft)
 
-版本：v1.0（2026-09-28） 状态：待审查
+Version: v1.0 (2026-09-28) Status: pending review
 
-## 0.2 已确认决策
+## 0.2 Confirmed decisions
 
-| 决策点 | 结论 |
+| Decision | Outcome |
 | --- | --- |
-| 公众号 | 保留（扫码登录依赖它，年审 ¥300/年照付） |
-| 自动退款 API | 不做。钱继续在微信商户平台手动退 |
-| 门户功能 | 登录后显示 UID（附昵称确认身份），不做订单展示 |
+| Official account | Keep (QR login depends on it; the ¥300/year annual review stays paid) |
+| Automatic refund API | Not doing it. Refunds stay manual in the WeChat merchant platform |
+| Portal features | Show the UID after login (with nickname to confirm identity); no order listing |
 
-## 0.3 时间硬约束（重要）
+## 0.3 Hard time constraints (important)
 
-| 事项 | 截止时间 | 后果 |
+| Item | Deadline | Consequence |
 | --- | --- | --- |
-| Redis 实例 crs-q2d1yf16 自动续费是开启的 | 2026-10-15 13:34 | 不手动关闭将自动扣款续一年 → 今天就关 |
-| MySQL cdb-1qjqwe6f（new_bit，生产库） | 到期 2026-10-15 23:57 | 到期后数据释放。全部迁移验证必须在此之前完成 |
+| Redis instance crs-q2d1yf16 has auto-renewal on | 2026-10-15 13:34 | Unless turned off manually it renews for a year → turn it off today |
+| MySQL cdb-1qjqwe6f (new_bit, production DB) | expires 2026-10-15 23:57 | Data is released on expiry. All migration checks must finish before then |
 
-### 三级标题：倒排工期
+### Level-three heading: backward schedule
 
-1. 第 1-2 天备份
-2. 第 3-6 天开发新服务
-3. 第 7-9 天部署联调
+1. Days 1-2 backup
+2. Days 3-6 build the new service
+3. Days 7-9 deploy and integrate
 
-- 数据完整备份、可恢复、可查
-- 保留一个极简「退款门户」
-  - 用户微信扫码登录后能看到自己的 UID
+- Data fully backed up, restorable, queryable
+- Keep a minimal "refund portal"
+  - After WeChat QR login users can see their own UID
 
 > [!NOTE]
-> 查询工具不连数据库，它通过 HTTP 调线上 5 个端点。
+> The query tool does not connect to the database; it calls 5 live endpoints over HTTP.
 
-#### 四级标题：关键事实
+#### Level-four heading: key facts
 
-**加粗**、*斜体*、~~删除线~~、\`inline_code\`、[外部链接](https://github.com/vercel/streamdown) 与 [相对链接](./plan.md)。
+**Bold**, *italic*, ~~strikethrough~~, \`inline_code\`, [external link](https://github.com/vercel/streamdown) and [relative link](./plan.md).
 
-## 友链
+## Friends
 
-感谢 LINUX DO 用户的支持与反馈。
+Thanks to the LINUX DO users for their support and feedback.
 
-[AtomGit](https://atomgit.com/simoneM05/thock)：在国内托管本项目，帮助中国大陆用户更快访问项目与下载 Release。
+[AtomGit](https://atomgit.com/simoneM05/thock): hosts this project in China, helping users in mainland China access it and download releases faster.
 
 ---
 
 \`\`\`rust
 fn main() {
     let deadline = "2026-10-15 23:57";
-    println!("迁移必须在此之前完成: {deadline}");
+    println!("Migration must finish before: {deadline}");
 }
 \`\`\`
 
-行内公式 $$E = mc^2$$，块公式：
+Inline math $$E = mc^2$$, block math:
 
 $$
 x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}
@@ -68,14 +68,14 @@ $$
 
 \`\`\`mermaid
 graph LR
-    A[备份] --> B[开发新服务]
-    B --> C[部署联调]
-    C --> D[切换验证]
-    D --> E[销毁旧资源]
+    A[Backup] --> B[Build new service]
+    B --> C[Deploy and integrate]
+    C --> D[Cutover check]
+    D --> E[Destroy old resources]
 \`\`\`
 
-- [x] 确认 Redis 自动续费状态
-- [ ] 导出生产库快照
+- [x] Confirm the Redis auto-renewal state
+- [ ] Export the production DB snapshot
 `;
 
 function Fixture() {
@@ -90,7 +90,7 @@ function Fixture() {
         toggle search
       </button>
       <MarkdownPreview
-        path="/fixture/下线计划.md"
+        path="/fixture/shutdown-plan.md"
         draft={DOC}
         searchOpen={searchOpen}
         onSearchOpenChange={setSearchOpen}

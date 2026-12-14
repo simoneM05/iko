@@ -103,7 +103,7 @@ function Fixture() {
   const suppressClick = useRef(false);
   const threads = useMemo(() => Array.from({ length: count }, (_, i) => ({
     id: `session-${i + 1}`,
-    label: `合成会话 ${i + 1}`,
+    label: `Synthetic session ${i + 1}`,
     time: "now",
     engine: "codex",
     streaming: status !== "complete",
@@ -130,26 +130,26 @@ function Fixture() {
 
   return (
     <main className="min-h-dvh bg-background-primary-default p-5 text-text-primary">
-      <h1 className="mb-3 text-lg font-semibold">并发会话状态动画验证</h1>
+      <h1 className="mb-3 text-lg font-semibold">Concurrent session status animation check</h1>
       <div className="mb-4 flex flex-wrap items-center gap-4">
-        <label>会话数量 <select aria-label="会话数量" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+        <label>Session count <select aria-label="Session count" value={count} onChange={(e) => setCount(Number(e.target.value))}>
           {[1, 6, 12].map((value) => <option key={value} value={value}>{value}</option>)}
         </select></label>
-        <label>会话状态 <select aria-label="会话状态" value={status} onChange={(e) => setStatus(e.target.value as Status)}>
+        <label>Session status <select aria-label="Session status" value={status} onChange={(e) => setStatus(e.target.value as Status)}>
           <option value="processing">Processing</option><option value="retry">Retry</option><option value="complete">Complete</option>
         </select></label>
-        <label>动态效果 <select aria-label="动态效果" value={motion} onChange={(e) => setMotion(e.target.value as Motion)}>
+        <label>Motion <select aria-label="Motion" value={motion} onChange={(e) => setMotion(e.target.value as Motion)}>
           <option value="normal">Normal</option><option value="reduce">Reduced motion</option>
         </select></label>
-        <label><input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} /> 深色主题</label>
-        <button type="button" className="rounded border px-2 py-1" onClick={() => setRevision((value) => value + 1)}>重新检查</button>
+        <label><input type="checkbox" checked={dark} onChange={(e) => setDark(e.target.checked)} /> Dark theme</label>
+        <button type="button" className="rounded border px-2 py-1" onClick={() => setRevision((value) => value + 1)}>Re-check</button>
       </div>
       <div ref={surfaces} className="flex gap-5" data-testid="status-surfaces">
         <div style={{ height: 740 }} className="flex shrink-0">
           <AiChatSidebar repos={repos} activeThreadId={active} onThreadSelect={setActive} />
         </div>
         <section className="min-w-0 flex-1">
-          <div role="tablist" aria-label="合成会话页签" className="mb-5 flex flex-wrap gap-2 rounded border p-2">
+          <div role="tablist" aria-label="Synthetic session tabs" className="mb-5 flex flex-wrap gap-2 rounded border p-2">
             {threads.map((thread) => <SessionTab
               key={thread.id} tab={{ ...thread, key: thread.id }}
               isActive={thread.id === active} dragged={false} dropBefore={null}
@@ -159,7 +159,7 @@ function Fixture() {
           </div>
           <h2 data-result={report?.result ?? "RUNNING"} className="mb-2 text-lg font-semibold">{report?.result ?? "RUNNING"}</h2>
           <pre data-testid="animation-report" className="overflow-auto rounded bg-background-secondary-default p-3 text-sm">{JSON.stringify(report, null, 2)}</pre>
-          <p className="mt-3 text-sm text-text-secondary">Normal / Reduced motion 切换生产 CSS 中减少动态效果规则的媒体条件。这里只验证动画属性和运行状态，不代表原生 CPU 或 GPU 性能测量。</p>
+          <p className="mt-3 text-sm text-text-secondary">Normal / Reduced motion toggles the media condition of the reduced-motion rules in the production CSS. This only checks animation properties and running state; it is not a native CPU or GPU performance measurement.</p>
         </section>
       </div>
     </main>

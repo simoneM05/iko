@@ -26,13 +26,13 @@ describe("AgentThinking", () => {
     act(() => {
       root.render(
         <AgentThinking
-          label="响应中"
+          label="Responding"
           startedAt={Date.now() - 5000}
         />,
       );
     });
 
-    expect(container.textContent).toContain("响应中");
+    expect(container.textContent).toContain("Responding");
     expect(container.textContent).toMatch(/\d+\.\d+s/);
   });
 
@@ -40,35 +40,35 @@ describe("AgentThinking", () => {
     act(() => {
       root.render(
         <AgentThinking
-          label="响应中"
+          label="Responding"
           startedAt={Date.now() - 5000}
-          durationFormatter={(d) => `耗时 ${d}`}
+          durationFormatter={(d) => `Took ${d}`}
         />,
       );
     });
 
-    expect(container.textContent).toContain("响应中");
-    expect(container.textContent).toMatch(/耗时 \d+\.\d+s/);
+    expect(container.textContent).toContain("Responding");
+    expect(container.textContent).toMatch(/Took \d+\.\d+s/);
   });
 
   it("renders model and effort with separator", () => {
     act(() => {
       root.render(
         <AgentThinking
-          label="响应中"
+          label="Responding"
           startedAt={Date.now() - 65000}
-          durationFormatter={(d) => `耗时 ${d}`}
-          model="模型 gemini-3.8-flash"
-          effort="推理档位 high"
+          durationFormatter={(d) => `Took ${d}`}
+          model="Model gemini-3.8-flash"
+          effort="Effort high"
         />,
       );
     });
 
     const text = container.textContent ?? "";
-    expect(text).toContain("响应中");
-    expect(text).toContain("耗时 1m5s");
-    expect(text).toContain("模型 gemini-3.8-flash");
-    expect(text).toContain("推理档位 high");
+    expect(text).toContain("Responding");
+    expect(text).toContain("Took 1m5s");
+    expect(text).toContain("Model gemini-3.8-flash");
+    expect(text).toContain("Effort high");
     expect(text).toContain("·");
   });
 
@@ -78,11 +78,11 @@ describe("AgentThinking", () => {
     act(() => {
       root.render(
         <AgentThinking
-          label="响应中"
+          label="Responding"
           startedAt={Date.now() - 5000}
-          durationFormatter={(d) => `耗时 ${d}`}
+          durationFormatter={(d) => `Took ${d}`}
           usage="↑12.3k ↓412"
-          model="模型 deepseek-v4-flash"
+          model="Model deepseek-v4-flash"
         />,
       );
     });
@@ -90,19 +90,19 @@ describe("AgentThinking", () => {
     const text = container.textContent ?? "";
     expect(text).toContain("↑12.3k ↓412");
     // Order mirrors the settled rows: duration · usage · model.
-    expect(text.indexOf("耗时")).toBeLessThan(text.indexOf("↑12.3k"));
-    expect(text.indexOf("↑12.3k")).toBeLessThan(text.indexOf("模型"));
+    expect(text.indexOf("Took")).toBeLessThan(text.indexOf("↑12.3k"));
+    expect(text.indexOf("↑12.3k")).toBeLessThan(text.indexOf("Model"));
   });
 
   it("renders the meta slot right after the effort label", () => {
     act(() => {
       root.render(
         <AgentThinking
-          label="响应中"
+          label="Responding"
           startedAt={Date.now() - 5000}
-          durationFormatter={(d) => `耗时 ${d}`}
-          model="模型 gemini-3.8-flash"
-          effort="推理档位 xhigh"
+          durationFormatter={(d) => `Took ${d}`}
+          model="Model gemini-3.8-flash"
+          effort="Effort xhigh"
           metaExtra={<span data-testid="badge">badge</span>}
         />,
       );
@@ -111,14 +111,14 @@ describe("AgentThinking", () => {
     const badge = container.querySelector('[data-testid="badge"]');
     expect(badge).not.toBeNull();
     const text = container.textContent ?? "";
-    expect(text.indexOf("推理档位 xhigh")).toBeLessThan(
+    expect(text.indexOf("Effort xhigh")).toBeLessThan(
       text.indexOf("badge"),
     );
   });
 
   it("omits the usage segment when the engine has not reported yet", () => {
     act(() => {
-      root.render(<AgentThinking label="响应中" startedAt={Date.now() - 5000} usage={null} />);
+      root.render(<AgentThinking label="Responding" startedAt={Date.now() - 5000} usage={null} />);
     });
     expect(container.textContent ?? "").not.toContain("↑");
   });
@@ -127,8 +127,8 @@ describe("AgentThinking", () => {
     act(() => {
       root.render(
         <AgentThinking
-          label="响应中"
-          retry="重试中 8/50"
+          label="Responding"
+          retry="Retrying 8/50"
           startedAt={Date.now() - 5000}
         />,
       );
@@ -136,7 +136,7 @@ describe("AgentThinking", () => {
 
     expect(container.querySelector(".bui-agent-thinking-label")).toBeNull();
     expect(container.querySelector(".bui-agent-thinking-dot")).toBeNull();
-    expect(container.textContent).toContain("重试中 8/50");
+    expect(container.textContent).toContain("Retrying 8/50");
   });
 
   it("keeps the stars indicator visible while waiting for a retry", () => {
@@ -144,8 +144,8 @@ describe("AgentThinking", () => {
       root.render(
         <AgentThinking
           variant="stars"
-          label="响应中"
-          retry="重试中 3/10"
+          label="Responding"
+          retry="Retrying 3/10"
           startedAt={Date.now() - 5000}
         />,
       );
@@ -163,7 +163,7 @@ describe("AgentThinking", () => {
     const clearIntervalSpy = vi.spyOn(window, "clearInterval");
     try {
       act(() => {
-        root.render(<AgentThinking label="响应中" startedAt={Date.now() - 5000} />);
+        root.render(<AgentThinking label="Responding" startedAt={Date.now() - 5000} />);
       });
       expect(setIntervalSpy).not.toHaveBeenCalled();
       expect(container.querySelectorAll(".bui-agent-thinking-dot")).toHaveLength(9);
@@ -192,7 +192,7 @@ describe("AgentThinking", () => {
     const setIntervalSpy = vi.spyOn(window, "setInterval");
     try {
       act(() => {
-        root.render(<AgentThinking label="响应中" paused startedAt={Date.now() - 5000} />);
+        root.render(<AgentThinking label="Responding" paused startedAt={Date.now() - 5000} />);
       });
       expect(setIntervalSpy).not.toHaveBeenCalled();
       expect(container.querySelector(".bui-agent-thinking-label")).toBeNull();

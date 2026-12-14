@@ -1,6 +1,6 @@
 // Open /tests/browser/omp-custom-provider-edit.html with the Vite dev server
 // running. Renders the real PiFamilyAuthSection (omp) against a mocked
-// models.yml so the row pencils added for 自定义供应商 can be exercised: the
+// models.yml so the row pencils added for custom providers can be exercised: the
 // name / URL pencil opens a one-line editor, committing writes the whole file
 // back, and the pencil must be sized in `em` so it tracks the row's font.
 // No app, no backend, no real config file.

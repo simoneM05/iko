@@ -41,7 +41,7 @@ describe("matchSettingsSearch", () => {
     ]);
   });
 
-  it("matches the card heading, so 「桌面宠物」 finds that card's rows", () => {
+  it("matches the card heading, so \"Desktop pet\" finds that card's rows", () => {
     const other = entry({ anchor: "petScale", labelKey: "settings.petScale" });
     const hits = matchSettingsSearch([entry(), other], "Desktop pet", translate);
     expect(hits.map((hit) => hit.entry.anchor)).toEqual([
@@ -79,7 +79,7 @@ describe("matchSettingsSearch", () => {
   });
 
   it("strips i18next placeholders from the result label", () => {
-    // 「管理历史记录 ({{count}})」 — a result row names the setting, not the
+    // "Manage history ({{count}})" — a result row names the setting, not the
     // count of records behind it.
     const hits = matchSettingsSearch(
       [

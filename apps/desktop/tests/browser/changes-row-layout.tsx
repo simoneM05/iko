@@ -16,7 +16,7 @@ import { useGitStore } from "../../src/features/git/store";
 import { useFilesStore } from "../../src/features/files/store";
 import type { GitStatus } from "../../src/lib/ipc";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 function sleep(ms: number) {
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -90,7 +90,7 @@ async function main() {
 
   // 3. Row actions are an absolutely positioned overlay, hidden until the
   //    row is hovered or the button gains keyboard focus.
-  const unstageBtn = row.querySelector('button[aria-label="取消暂存"]');
+  const unstageBtn = row.querySelector('button[aria-label="Unstage"]');
   if (!unstageBtn) fail("unstage action not rendered");
   const overlay = unstageBtn.parentElement!;
   if (getComputedStyle(overlay).position !== "absolute") {
@@ -113,7 +113,7 @@ async function main() {
     fail("staged row should have exactly one overlay action");
   }
   const dirtyRow = rowOf("dirty.ts");
-  const dirtyOverlay = dirtyRow.querySelector('button[aria-label="暂存"]')!.parentElement!;
+  const dirtyOverlay = dirtyRow.querySelector('button[aria-label="Stage"]')!.parentElement!;
   if (dirtyOverlay.querySelectorAll("button").length !== 2) {
     fail("unstaged row should have discard + stage actions");
   }
@@ -121,7 +121,7 @@ async function main() {
   // 5. The untracked row's new-file dot now lives inside the stats cell
   //    instead of its own reserved column.
   const newRow = rowOf("new-file.ts");
-  const dot = newRow.querySelector('span[role="img"][aria-label="新文件"]');
+  const dot = newRow.querySelector('span[role="img"][aria-label="New"]');
   if (!dot) fail("new-file dot not rendered");
   const newAddSpan = Array.from(newRow.querySelectorAll("span")).find(
     (s) => s.textContent === "+72",

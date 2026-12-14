@@ -151,26 +151,26 @@ test("live Markdown parts preserve the full document's markup and reveal offsets
   const intro = "文".repeat(1100) + " **👩‍💻 e\u0301**";
   const table = intro + "\n\n|a|b|\n|-|-|\n|中|`1`|";
   const code = table + "\n\n" + intro + "\n\n```js\nconst x = 1;\n```";
-  const full = code + "\n\n最后 👋";
+  const full = code + "\n\nlast 👋";
   // Require real splits so the equivalence check cannot pass by always
   // replaying the whole source. Edit and truncate already published parts.
   const split = compare(table, code, full);
   assert.equal(split.parts.length, 3);
-  compare(table, code, full, full.replace("中", "改"), intro, intro + "\n\n续写");
+  compare(table, code, full, full.replace("中", "改"), intro, intro + "\n\ncontinued");
 
-  const refs = intro + " [x y] [link][r] 说明[^note]";
+  const refs = intro + " [x y] [link][r] note[^note]";
   // A provisional paragraph can disappear once it becomes a definition.
   // It must not leave a stray separator at the end of the document.
   const provisional = intro + "\n\n[late]";
-  compare(intro, provisional, provisional + ": https://example.org", provisional + ": https://example.org\n\n末段");
+  compare(intro, provisional, provisional + ": https://example.org", provisional + ": https://example.org\n\nfinal paragraph");
   compare(intro, intro + "\n\n[^a]: unreferenced");
-  const pending = refs + "\n\n下一段";
-  for (const definition of ["[x\ny]: https://example.org", "> [r]: https://example.org", "[^note]: 注释"]) {
+  const pending = refs + "\n\nnext paragraph";
+  for (const definition of ["[x\ny]: https://example.org", "> [r]: https://example.org", "[^note]: annotation"]) {
     compare(refs, pending, pending + "\n\n" + definition);
   }
   for (const [end, continuation] of [
     ["    one", "    two"], ["- item", "  continuation"], ["<script>", "text\n</script>"],
-    ["````js\none\n```", "two\n````"], ["~~~ts\nx\n~~~\u00a0", "y\n~~~"], ["段落", "\uFEFF# heading"],
+    ["````js\none\n```", "two\n````"], ["~~~ts\nx\n~~~\u00a0", "y\n~~~"], ["paragraph", "\uFEFF# heading"],
   ]) {
     const first = intro + "\n\n" + end;
     compare(first, first + "\n\n" + continuation);

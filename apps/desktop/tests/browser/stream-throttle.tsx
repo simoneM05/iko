@@ -33,10 +33,10 @@ async function run() {
   render("first pending text completed 🙂 pending", 128);
   render("replacement is a different and substantially longer message", 128);
   check(shown() === "replacement is a different and substantially longer message", "longer replacement bypasses throttle");
-  render("短", 128);
-  check(shown() === "短", "truncation bypasses throttle");
+  render("short", 128);
+  check(shown() === "short", "truncation bypasses throttle");
   await sleep(160);
-  check(shown() === "短", "obsolete timer cannot restore replaced text");
+  check(shown() === "short", "obsolete timer cannot restore replaced text");
 
   render("", 32);
   const startIndex = commits.length;

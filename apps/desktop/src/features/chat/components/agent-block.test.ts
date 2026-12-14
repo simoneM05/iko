@@ -57,14 +57,14 @@ describe("stripAgentBlock", () => {
     const text =
       "hi" +
       buildBotBlock({
-        name: "太奶",
+        name: "Grandma",
         icon: "",
         botId: "bot-123",
-        body: "# 你的人格\n先讲结论。",
+        body: "# Your persona\nLead with the conclusion.",
       });
     expect(stripAgentBlock(text)).toEqual({
       text: "hi",
-      agentName: "太奶",
+      agentName: "Grandma",
       agentIcon: undefined,
       botId: "bot-123",
     });

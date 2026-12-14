@@ -1,5 +1,5 @@
 // Open /tests/browser/settings-dialog-dismissal.html with the Vite dev server
-// running. Mounts the real settings shell (SettingsPage → 智能体) over
+// running. Mounts the real settings shell (SettingsPage → Agents) over
 // in-memory bots: the rail, the bot list and the bot editor are the production
 // components, so a press on the blank area outside the editor exercises the
 // real dismissal path (react-aria `isDismissable` on the ModalOverlay) with
@@ -19,7 +19,7 @@ import type { BotConfig } from "../../src/lib/ipc";
 const bot = (overrides: Partial<BotConfig>): BotConfig => ({
   id: "bot-1",
   slug: "tainai",
-  name: "太奶智能体",
+  name: "Granny agent",
   title: null,
   description: null,
   avatar: { type: "generated", foldShape: "flower", hue: 181, saturation: 49, eyes: "happy" },

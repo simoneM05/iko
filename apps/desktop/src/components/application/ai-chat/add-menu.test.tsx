@@ -44,7 +44,7 @@ describe("AddMenu rows", () => {
   it("fires onPickFiles when the files row is clicked", async () => {
     const onPickFiles = vi.fn();
     await openMenu(<AddMenu onPickFiles={onPickFiles} />);
-    const row = rowByText("Files and folders", "文件和文件夹");
+    const row = rowByText("Files and folders");
     expect(row).toBeTruthy();
     expect(row!.disabled).toBe(false);
     await act(async () => {
@@ -55,14 +55,14 @@ describe("AddMenu rows", () => {
 
   it("keeps the files row disabled without a handler", async () => {
     await openMenu(<AddMenu />);
-    const row = rowByText("Files and folders", "文件和文件夹");
+    const row = rowByText("Files and folders");
     expect(row).toBeTruthy();
     expect(row!.disabled).toBe(true);
   });
   it("fires onPickSkills when the skills row is clicked", async () => {
     const onPickSkills = vi.fn();
     await openMenu(<AddMenu onPickSkills={onPickSkills} />);
-    const row = rowByText("Skills", "技能");
+    const row = rowByText("Skills");
     expect(row).toBeTruthy();
     expect(row!.disabled).toBe(false);
     await act(async () => {
@@ -73,14 +73,14 @@ describe("AddMenu rows", () => {
 
   it("keeps the skills row disabled without a handler", async () => {
     await openMenu(<AddMenu />);
-    const row = rowByText("Skills", "技能");
+    const row = rowByText("Skills");
     expect(row).toBeTruthy();
     expect(row!.disabled).toBe(true);
   });
 
   it("no longer renders the goal and plan rows", async () => {
     await openMenu(<AddMenu onPickFiles={vi.fn()} onPickSkills={vi.fn()} />);
-    expect(rowByText("Goal", "目标")).toBeNull();
-    expect(rowByText("Plan mode", "计划模式")).toBeNull();
+    expect(rowByText("Goal")).toBeNull();
+    expect(rowByText("Plan mode")).toBeNull();
   });
 });

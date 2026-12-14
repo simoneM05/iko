@@ -10,12 +10,12 @@ const msg = (seq: number, role: string, text: string): Message => ({
   ts: null,
 });
 
-/** 一个已稳定的两轮会话：U1 A1 U2 A2。 */
+/** A settled two-turn conversation: U1 A1 U2 A2. */
 const convo: Message[] = [
-  msg(1, "user", "你好，你是谁"),
-  msg(2, "assistant", "你好，我是 Claude。"),
-  msg(3, "user", "帮我看看这个 bug"),
-  msg(4, "assistant", "先看这一段…"),
+  msg(1, "user", "Hi, who are you?"),
+  msg(2, "assistant", "Hi, I'm Claude."),
+  msg(3, "user", "Help me look at this bug"),
+  msg(4, "assistant", "Let's look at this part first…"),
 ];
 
 describe("resolveForkAnchors", () => {
@@ -23,25 +23,26 @@ describe("resolveForkAnchors", () => {
 
   it("resolves an assistant row to its own turn's user message", () => {
     expect(anchorFor(convo, convo[3])).toEqual({
-      text: "帮我看看这个 bug",
+      text: "Help me look at this bug",
       seq: 3, tail: 0,
     });
-    // 第一条回复 → 第一轮提问。
+    // The first reply → the first turn's prompt.
     expect(anchorFor(convo, convo[1])).toEqual({
-      text: "你好，你是谁",
+      text: "Hi, who are you?",
       seq: 1, tail: 0,
     });
   });
 
   it("resolves a user row to its OWN turn (that turn is included in the branch)", () => {
-    // 点用户提问 U2 = 从"U2/A2"这一轮的**末尾**分叉，所以分支里包含 U2 这一轮。
-    // （点同一轮的助手回复必须给出同一个分叉点，否则同一轮点哪儿结果不同。）
+    // Clicking user prompt U2 = fork from the **end** of the "U2/A2" turn, so the
+    // branch includes the U2 turn. (Clicking the assistant reply of the same turn
+    // must give the same fork point, or the result would depend on where you click.)
     expect(anchorFor(convo, convo[2])).toEqual({
-      text: "帮我看看这个 bug",
+      text: "Help me look at this bug",
       seq: 3, tail: 0,
     });
     expect(anchorFor(convo, convo[0])).toEqual({
-      text: "你好，你是谁",
+      text: "Hi, who are you?",
       seq: 1, tail: 0,
     });
     expect(anchorFor(convo, convo[2])).toEqual(
@@ -50,29 +51,30 @@ describe("resolveForkAnchors", () => {
   });
 
   it("returns null when the turn's user message is not loaded", () => {
-    // 虚拟化/分页把该轮提问裁在窗口外：宁可不给入口，也不猜位置。
-    const tailOnly = [msg(9, "assistant", "回答")];
+    // Virtualization/paging cut the turn's prompt out of the window: better no entry than a guessed position.
+    const tailOnly = [msg(9, "assistant", "Answer")];
     expect(anchorFor(tailOnly, tailOnly[0])).toBeNull();
   });
 
   it("skips card rows (grant / question / plan_review) when walking back", () => {
     const withCard: Message[] = [
-      msg(1, "user", "提问"),
-      msg(2, "grant", "授权"),
-      msg(3, "question", "问答"),
-      msg(4, "assistant", "回答"),
+      msg(1, "user", "Prompt"),
+      msg(2, "grant", "Grant"),
+      msg(3, "question", "Q&A"),
+      msg(4, "assistant", "Answer"),
     ];
     expect(anchorFor(withCard, withCard[3])).toEqual({
-      text: "提问",
+      text: "Prompt",
       seq: 1, tail: 0,
     });
   });
 
   it("locates a blank-text turn (image-only) instead of hiding the entry", () => {
-    // 纯图片轮：定位得到（seq 有效），但文本为空。返回 null 会让入口直接消失，
-    // 用户分不清"这条消息不支持"还是"功能坏了"——所以这里要求拿到一个 text 为空、
-    // seq 正确的锚点，由调用方置灰并给出原因。
-    const blank: Message[] = [msg(1, "user", "   "), msg(2, "assistant", "图")];
+    // Image-only turn: it can be located (valid seq) but its text is empty. Returning
+    // null would make the entry vanish, and the user could not tell "this message is
+    // not supported" from "the feature is broken" — so this requires an anchor with
+    // empty text and the right seq; the caller greys it out and explains why.
+    const blank: Message[] = [msg(1, "user", "   "), msg(2, "assistant", "Image")];
     expect(anchorFor(blank, blank[1])).toEqual({ text: "   ", seq: 1, tail: 0 });
     expect(anchorFor(blank, blank[1])?.text.trim()).toBe("");
   });
@@ -85,7 +87,7 @@ describe("resolveForkAnchors", () => {
     const row = fc.tuple(
       fc.integer({ min: 0, max: 4 }),
       fc.constantFrom("user", "assistant", "tool", "question", "grant", "plan_review"),
-      fc.constantFrom("继续", "", "  ", "🙂", "问题\n\n## Agent Role and Instructions"),
+      fc.constantFrom("continue", "", "  ", "🙂", "Question\n\n## Agent Role and Instructions"),
     ).map(([seq, role, text]) => msg(seq, role, text));
     fc.assert(fc.property(fc.array(row, { maxLength: 48 }), rows => {
       const anchors = resolveForkAnchors(rows);
@@ -107,38 +109,39 @@ describe("resolveForkAnchors", () => {
     expect(anchors.get({ ...convo[2] })).toBeUndefined();
   });
 
-  it("首条 user 之前的行没有锚点", () => {
-    const rows = [msg(1, "assistant", "开场白"), msg(2, "user", "问题")];
+  it("rows before the first user message have no anchor", () => {
+    const rows = [msg(1, "assistant", "Opening line"), msg(2, "user", "Question")];
     const anchors = resolveForkAnchors(rows);
     expect(anchors.get(rows[0])).toBeUndefined();
-    expect(anchors.get(rows[1])).toEqual({ text: "问题", seq: 2, tail: 0 });
+    expect(anchors.get(rows[1])).toEqual({ text: "Question", seq: 2, tail: 0 });
   });
 
-  it("卡片行（非 user）不切断已有锚点", () => {
+  it("card rows (non-user) do not break the current anchor", () => {
     const rows = [
-      msg(1, "user", "问题"),
-      msg(2, "tool", "授权卡片"),
-      msg(3, "assistant", "回答"),
+      msg(1, "user", "Question"),
+      msg(2, "tool", "Grant card"),
+      msg(3, "assistant", "Answer"),
     ];
     const anchors = resolveForkAnchors(rows);
-    // 卡片行与它后面的助手行都归到同一条 user 消息上。
-    expect(anchors.get(rows[1])).toEqual({ text: "问题", seq: 1, tail: 0 });
-    expect(anchors.get(rows[2])).toEqual({ text: "问题", seq: 1, tail: 0 });
+    // The card row and the assistant row after it both belong to the same user message.
+    expect(anchors.get(rows[1])).toEqual({ text: "Question", seq: 1, tail: 0 });
+    expect(anchors.get(rows[2])).toEqual({ text: "Question", seq: 1, tail: 0 });
   });
 });
-describe("resolveForkAnchors 的 tail（从尾部数的同文本序号）", () => {
-  it("连发同样文本时给出 2/1/0，供后端精确定位", () => {
-    // 真机 bug：连发三次「继续」，点中间那条分叉却拿到全部三轮。前端 seq 与后端
-    // 解析 seq 不同源，所以改由 tail 消歧（只依赖出现顺序，与编号无关）。
-    const rows = [msg(1, "user", "继续"), msg(2, "user", "继续"), msg(3, "user", "继续")];
+describe("resolveForkAnchors tail (index among same-text prompts, counted from the end)", () => {
+  it("gives 2/1/0 for repeated identical prompts so the backend can locate the exact one", () => {
+    // Real-device bug: sending "continue" three times in a row and forking from the
+    // middle one returned all three turns. Frontend and backend seq come from
+    // different sources, so tail disambiguates (it depends only on order, not numbering).
+    const rows = [msg(1, "user", "continue"), msg(2, "user", "continue"), msg(3, "user", "continue")];
     const anchors = resolveForkAnchors(rows);
     expect(anchors.get(rows[0])?.tail).toBe(2);
     expect(anchors.get(rows[1])?.tail).toBe(1);
     expect(anchors.get(rows[2])?.tail).toBe(0);
   });
 
-  it("不同文本各自从 0 开始数", () => {
-    const rows = [msg(1, "user", "甲"), msg(2, "user", "乙"), msg(3, "user", "甲")];
+  it("different texts each count from 0", () => {
+    const rows = [msg(1, "user", "A"), msg(2, "user", "B"), msg(3, "user", "A")];
     const anchors = resolveForkAnchors(rows);
     expect(anchors.get(rows[0])?.tail).toBe(1);
     expect(anchors.get(rows[1])?.tail).toBe(0);

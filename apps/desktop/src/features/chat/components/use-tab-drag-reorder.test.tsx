@@ -37,7 +37,7 @@ afterEach(async () => {
   node.remove();
 });
 
-/** 页签条内一个 tab（带 data-tab-key，供命中判定），底下 600px 是「对话区」。 */
+/** One tab inside the tab strip (with data-tab-key for hit testing); the 600px below it is the "conversation area". */
 function Harness({
   onReorder,
   onDragOut,
@@ -108,7 +108,7 @@ describe("useTabDragReorder", () => {
     expect(onDragOut).toHaveBeenCalledTimes(1);
     expect(onDragOut.mock.calls[0][0]).toBe(TAB_A);
     await act(async () => pointer("pointerup", 60, 120));
-    // 已交接：既不排序，也不再重复交接。
+    // Already handed off: no reordering, and no second handoff.
     expect(onReorder).not.toHaveBeenCalled();
     expect(onDragOut).toHaveBeenCalledTimes(1);
   });

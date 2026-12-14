@@ -33,7 +33,7 @@ describe("MCP session-run bridge", () => {
   });
 
   it("sends through the chat store with per-run overrides", async () => {
-    // send 成功返回前 onStarted 会先被调用（宿主实现依赖这一点）。
+    // onStarted is called before send resolves (the host implementation relies on this).
     sendMock.mockImplementation(async (_prompt, _images, options, target) => {
       expect(target).toEqual({
         engine: "pi",
@@ -43,7 +43,7 @@ describe("MCP session-run bridge", () => {
         effort: "xhigh",
         provider: "deepseek",
       });
-      // 引擎在 spawn 返回里不给 session id（很常见），稍后才 announce。
+      // The engine gives no session id in the spawn result (common); it announces it later.
       options.onStarted({ runId: "run-9", sessionId: null });
     });
 
@@ -76,7 +76,7 @@ describe("MCP session-run bridge", () => {
     ).rejects.toThrow("engine missing");
   });
 
-  it("恢复原生历史后续接会话", async () => {
+  it("resumes the session after restoring native history", async () => {
     chatState.sessions = [{ engine: "claude", sessionId: "existing", workspacePath: "/repo" }];
     chatState.bySession["claude/existing"] = { messages: [{ text: "original history" }] };
     sendMock.mockImplementation(async (_prompt, _images, options, target) => {
@@ -88,7 +88,7 @@ describe("MCP session-run bridge", () => {
     await expect(startMcpChatRun("personal-board", { engine: "claude", sessionId: "existing", workspacePath: "/repo", prompt: "fix column" })).resolves.toEqual({ runId: "resume-run", sessionId: "existing" });
   });
 
-  it("拒绝不存在、不匹配或忙碌的会话，不创建替代轮次", async () => {
+  it("rejects missing, mismatched or busy sessions without creating a replacement turn", async () => {
     chatState.sessions = [{ engine: "claude", sessionId: "existing", workspacePath: "/repo" }];
     const def = { engine: "claude", sessionId: "existing", workspacePath: "/wrong", prompt: "fix" };
     await expect(startMcpChatRun("p", def)).rejects.toThrow(/session_not_found/);
@@ -98,7 +98,7 @@ describe("MCP session-run bridge", () => {
     expect(sendMock).not.toHaveBeenCalled();
   });
 
-  it("恢复历史后再次检查忙碌状态，失败时释放续接锁以便重试", async () => {
+  it("re-checks busy state after restoring history and releases the resume lock on failure so it can retry", async () => {
     chatState.sessions = [{ engine: "claude", sessionId: "existing", workspacePath: "/repo" }];
     const def = { engine: "claude", sessionId: "existing", workspacePath: "/repo", prompt: "fix" };
     selectMock.mockImplementationOnce(async () => { chatState.streamingByKey["claude/existing"] = true; });
@@ -113,7 +113,7 @@ describe("MCP session-run bridge", () => {
     await expect(startMcpChatRun("p", def)).resolves.toEqual({ runId: "retry-resume", sessionId: "existing" });
   });
 
-  it("同一会话加载历史时阻止两个插件并发发送", async () => {
+  it("blocks two plugins from sending concurrently while the same session loads history", async () => {
     chatState.sessions = [{ engine: "claude", sessionId: "existing", workspacePath: "/repo" }];
     let release!: () => void;
     selectMock.mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));

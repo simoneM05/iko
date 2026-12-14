@@ -1,8 +1,9 @@
 /**
- * IPC 形状回归：desktop 端 `skills_hub_mutate` 的签名是两个参数
- * (`action: String`, `payload: Value`)，而查询是 (`mode`, `params`)。
- * 曾经把变更参数拍平成一个对象直接 invoke，所有变更（安装 / 纳管 / 同步 /
- * 卸载）都报「invalid args `payload` … missing required key payload」。
+ * IPC shape regression: on desktop `skills_hub_mutate` takes two arguments
+ * (`action: String`, `payload: Value`), while queries take (`mode`, `params`).
+ * Mutation args were once flattened into one object and invoked directly, so
+ * every mutation (install / adopt / sync / uninstall) failed with "invalid args
+ * `payload` … missing required key payload".
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 

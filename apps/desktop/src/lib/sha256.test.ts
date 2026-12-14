@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { sha256Hex } from "./sha256";
 
 /**
- * Known-answer tests (FIPS 180-4 / NIST examples). 会话分叉拿这个摘要当
- * 「那一轮用户消息」的定位键，摘要错了就会定位不到消息或定位到别的轮次，
- * 所以这里必须钉死标准向量，而不是只断言「长度是 64」。
+ * Known-answer tests (FIPS 180-4 / NIST examples). Session forking uses this
+ * digest as the key that locates "that turn's user message"; a wrong digest
+ * finds no message or the wrong turn, so pin the standard vectors here instead
+ * of only asserting "length is 64".
  */
 describe("sha256Hex", () => {
   it("matches the empty-string vector", () => {
@@ -36,7 +37,7 @@ describe("sha256Hex", () => {
   });
 
   it("handles multi-byte UTF-8 (Chinese) deterministically", () => {
-    // 同一文本必须得到同一摘要，且与「按字节」无关。
+    // The same text must always give the same digest, regardless of "per byte" handling.
     const a = sha256Hex("你好，你是谁");
     expect(a).toMatch(/^[0-9a-f]{64}$/);
     expect(sha256Hex("你好，你是谁")).toBe(a);

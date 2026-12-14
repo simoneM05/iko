@@ -1,22 +1,22 @@
 // Open /tests/browser/bot-editor.html with the Vite dev server running.
 //
-// The real 智能体 pane and the real bot editor, driven by in-memory fixtures:
+// The real Agents pane and the real bot editor, driven by in-memory fixtures:
 // the list shows identity + runtime + skill counts, pin/hide and the filters
 // work, a row opens the editor, the avatar studio repaints the generated
-// avatar, and 拼装预览 lists the blocks the model would receive. Every
+// avatar, and the prompt preview lists the blocks the model would receive. Every
 // `bot_*` invoke is answered from the objects below — nothing is written to
 // disk and no model is called.
 import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
-import "../../src/lib/i18n";
+import i18n from "../../src/lib/i18n";
 import { BotsPane } from "../../src/features/settings/agents-prompts/BotsPane";
 import type { BotConfig } from "../../src/lib/ipc";
 
 const bot = (overrides: Partial<BotConfig>): BotConfig => ({
   id: "bot-1",
   slug: "tainai",
-  name: "太奶",
+  name: "Granny",
   title: null,
   description: null,
   avatar: { type: "generated", foldShape: "flower", hue: 181, saturation: 49, eyes: "happy" },
@@ -44,18 +44,18 @@ const bot = (overrides: Partial<BotConfig>): BotConfig => ({
 const bots: BotConfig[] = [
   bot({
     pinned: true,
-    title: "耐心的讲解员",
-    description: "把复杂的东西讲成家常话，先讲结论再讲道理。",
-    soul: "你是「太奶」，家里最会讲道理的人。\n\n- 说话像唠家常，先给结论，再讲为什么。\n- 不确定就直说「这块我没把握」，然后给出判断依据。",
-    instructions: "# 职责\n- 解释概念、对比方案、复习知识点。\n\n# 输出格式\n- 不超过 300 字。",
+    title: "Patient explainer",
+    description: "Turns complex things into plain talk: conclusion first, then the reasoning.",
+    soul: "You are \"Granny\", the best explainer in the family.\n\n- Talk like a friendly chat: give the conclusion first, then explain why.\n- When unsure, say plainly \"I'm not sure about this part\", then give the grounds for your judgment.",
+    instructions: "# Responsibilities\n- Explain concepts, compare options, review key points.\n\n# Output format\n- At most 300 words.",
     capabilities: { skills: ["pdf-translate", "sql-explain"], tools: [], mcpServers: [] },
   }),
   bot({
     id: "bot-2",
     slug: "reviewer",
-    name: "代码评审员",
-    title: "严格的代码守门员",
-    description: "只挑真正会影响运行的毛病，按严重程度排序。",
+    name: "Code reviewer",
+    title: "Strict code gatekeeper",
+    description: "Flags only the problems that really affect runtime, sorted by severity.",
     avatar: { type: "generated", foldShape: "shield", hue: 321, saturation: 74, eyes: "focused" },
     runtime: { kind: "claude-code", model: null, cwd: "/tmp/ws", extraArgs: [], permissionMode: "ask" },
     capabilities: { skills: ["*"], tools: [], mcpServers: [] },
@@ -63,9 +63,9 @@ const bots: BotConfig[] = [
   bot({
     id: "bot-3",
     slug: "notes",
-    name: "会议纪要员",
-    title: "从录音到行动项",
-    description: "提取决议、负责人与截止时间。",
+    name: "Meeting note-taker",
+    title: "From recording to action items",
+    description: "Extracts decisions, owners and deadlines.",
     avatar: { type: "emoji", value: "📝" },
     runtime: { kind: "codex", model: null, cwd: "/tmp/ws", extraArgs: [], permissionMode: "ask" },
     hidden: true,
@@ -73,8 +73,8 @@ const bots: BotConfig[] = [
 ];
 
 const skills = [
-  { id: "s1", key: "pdf-translate", name: "pdf-translate", description: "翻译 PDF 或长文档并保留中英对照时使用", directory: "pdf-translate", readmeUrl: null, repoOwner: null, repoName: null, repoBranch: null, installedAt: null, managed: true, sourceKind: "managed" as const, readonly: false, targets: [], targetStates: {} },
-  { id: "s2", key: "sql-explain", name: "sql-explain", description: "解释一条 SQL 的执行计划与索引命中情况", directory: "sql-explain", readmeUrl: null, repoOwner: null, repoName: null, repoBranch: null, installedAt: null, managed: true, sourceKind: "builtin" as const, readonly: true, targets: [], targetStates: {} },
+  { id: "s1", key: "pdf-translate", name: "pdf-translate", description: "Use when translating a PDF or long document while keeping the original side by side", directory: "pdf-translate", readmeUrl: null, repoOwner: null, repoName: null, repoBranch: null, installedAt: null, managed: true, sourceKind: "managed" as const, readonly: false, targets: [], targetStates: {} },
+  { id: "s2", key: "sql-explain", name: "sql-explain", description: "Explains a SQL query's execution plan and index hits", directory: "sql-explain", readmeUrl: null, repoOwner: null, repoName: null, repoBranch: null, installedAt: null, managed: true, sourceKind: "builtin" as const, readonly: true, targets: [], targetStates: {} },
 ];
 
 let state = bots;
@@ -86,8 +86,8 @@ window.__TAURI_INTERNALS__.invoke = async (cmd: string, args?: Record<string, un
     case "list_built_in_agents":
       return {
         provider: { id: "p", displayName: "agency-agents", sourceUrl: "https://example.com", sourceRevision: "0123456789ab", license: "MIT" },
-        divisions: [{ id: "eng", order: 0, icon: "wrench", color: "#3b82f6", label: "工程", count: 1, enabledCount: 1 }],
-        agents: [{ id: "a1", divisionId: "eng", name: "系统架构师", description: "从边界条件开始设计", icon: "🏛", enabled: true }],
+        divisions: [{ id: "eng", order: 0, icon: "wrench", color: "#3b82f6", label: "Engineering", count: 1, enabledCount: 1 }],
+        agents: [{ id: "a1", divisionId: "eng", name: "Systems architect", description: "Designs starting from the edge cases", icon: "🏛", enabled: true }],
       };
     case "bot_update": {
       const id = args?.id as string;
@@ -117,8 +117,8 @@ window.__TAURI_INTERNALS__.invoke = async (cmd: string, args?: Record<string, un
 };
 
 /** Query-param driver for screenshots and quick manual checks:
- *  `?open=1` opens the first row, `&tab=能力` clicks a section tab,
- *  `&preview=1` opens 拼装预览, `&theme=dark` flips the theme class. */
+ *  `?open=1` opens the first row, `&tab=Capabilities` clicks a section tab,
+ *  `&preview=1` opens the prompt preview, `&theme=dark` flips the theme class. */
 function Fixture() {
   const [ready, setReady] = useState(false);
   // Stable across renders: the query string never changes at runtime, and a
@@ -142,7 +142,7 @@ function Fixture() {
     if (params.get("preview") === "1") {
       clicks.push(() =>
         [...document.querySelectorAll("button")].find((el) =>
-          el.textContent?.includes("拼装预览"),
+          el.textContent?.includes(i18n.t("settings.botPreviewToggle")),
         ),
       );
     }

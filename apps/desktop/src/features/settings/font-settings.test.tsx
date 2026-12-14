@@ -166,7 +166,7 @@ function fileButton(anchor: string): HTMLElement {
 }
 
 describe("font preference stacks", () => {
-  it("maps 系统默认/custom values to CSS family stacks", () => {
+  it("maps system-default/custom values to CSS family stacks", () => {
     expect(uiFontStack("")).toBeNull();
     expect(uiFontStack("custom")).toBe(
       `"${CUSTOM_UI_FONT_FAMILY}", ${UI_SYSTEM_STACK}`,
@@ -234,7 +234,7 @@ describe("font preference stacks", () => {
       });
       expect(notified).toBe(1);
 
-      // Back to 系统默认: the variables are removed so theme.css wins again.
+      // Back to System default: the variables are removed so theme.css wins again.
       applyFontPreferences({
         fontFamily: "",
         codeFontFamily: "",
@@ -249,7 +249,7 @@ describe("font preference stacks", () => {
     }
   });
 
-  it("normalizes the legacy system value to 系统默认 in the mirror", () => {
+  it("normalizes the legacy system value to System default in the mirror", () => {
     applyFontPreferences({
       fontFamily: "system",
       codeFontFamily: "system",
@@ -258,7 +258,7 @@ describe("font preference stacks", () => {
     });
     expect(document.documentElement.style.getPropertyValue("--font-inter")).toBe("");
     expect(document.documentElement.style.getPropertyValue("--font-mono-source")).toBe("");
-    // The remembered path survives so switching back to 自定义 re-applies it.
+    // The remembered path survives so switching back to Custom re-applies it.
     expect(readCachedFontPreferences()).toEqual({
       uiFontSize: 16,
       contentFontSize: 14,
@@ -429,7 +429,7 @@ describe("General section rows", () => {
     platform.isWeb = true;
     await mount({ fontFamily: "custom", fontFile: "/tmp/desktop-only.ttf" });
     const trigger = row("fontFamily").querySelector("button")!;
-    // Web 端读不到上传文件，但下拉框仍如实显示「自定义」（禁用态），不伪装成默认。
+    // The web client cannot read the uploaded file, but the dropdown still honestly shows "Custom" (disabled) instead of pretending to be the default.
     expect(trigger.textContent).toContain(i18n.t("settings.fontCustom"));
     await press(trigger);
     const options = [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent?.trim());
@@ -475,12 +475,12 @@ describe("General section rows", () => {
     }));
   });
 
-  it("自定义字体族 has a separate input and persists on blur without file reads", async () => {
+  it("Custom font family has a separate input and persists on blur without file reads", async () => {
     await selectOption("fontFamily", i18n.t("settings.fontCustomFamily"));
     const input = row("fontFamily").querySelector("input")!;
     expect(input.disabled).toBe(false);
     expect(fileButton("fontFamily").getAttribute("disabled")).not.toBeNull();
-    expect(row("fontFamily").textContent).not.toContain("填写本机字体");
+    expect(row("fontFamily").textContent).not.toContain("Enter a local font");
     await editSize("fontFamily", '"Microsoft YaHei", sans-serif');
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({
       fontFamily: '"Microsoft YaHei", sans-serif',
@@ -523,7 +523,7 @@ describe("General section rows", () => {
     expect(row("codeFontFamily").querySelector("input")?.disabled).toBe(true);
   });
 
-  it("自定义 shows a file picker; picking a font applies and persists it", async () => {
+  it("Custom shows a file picker; picking a font applies and persists it", async () => {
     await selectOption("fontFamily", i18n.t("settings.fontCustom"));
     expect(row("fontFamily").textContent).toContain(i18n.t("settings.fontChooseFile"));
     expect(updateAppSettings).not.toHaveBeenCalled();
@@ -574,7 +574,7 @@ describe("General section rows", () => {
     expect(row("fontFamily").textContent).toContain(i18n.t("settings.fontChooseFile"));
   });
 
-  it("returning to 自定义 re-applies the remembered file without a new pick", async () => {
+  it("returning to Custom re-applies the remembered file without a new pick", async () => {
     await act(async () => root.unmount());
     container.remove();
     await mount({ fontFile: "/Users/me/Fonts/Remembered.otf" });
@@ -598,13 +598,13 @@ describe("General section rows", () => {
     expect(row("fontFamily").textContent).toContain(i18n.t("settings.fontCustom"));
   });
 
-  it("switching back to 系统默认 clears the custom stack and persists the default", async () => {
+  it("switching back to System default clears the custom stack and persists the default", async () => {
     await act(async () => root.unmount());
     container.remove();
     await mount({ codeFontFamily: "custom", codeFontFile: "/tmp/MyCode.ttf" });
     // The row opens in custom mode with the remembered file…
     expect(row("codeFontFamily").textContent).toContain("MyCode.ttf");
-    // …and the merged 系统默认 option drops the custom stack again.
+    // …and the merged System default option drops the custom stack again.
     await selectOption("codeFontFamily", i18n.t("settings.fontDefault"));
     expect(updateAppSettings).toHaveBeenCalledWith(
       expect.objectContaining({ codeFontFamily: "" }),
@@ -617,7 +617,7 @@ describe("General section rows", () => {
     expect(readZoomPct()).toBe(120);
   });
 
-  it("宽幕布 switch drives the chat column and persists the app setting", async () => {
+  it("Wide canvas switch drives the chat column and persists the app setting", async () => {
     const toggle = row("chatWideLayout").querySelector<HTMLElement>('input[type="checkbox"]');
     expect(toggle).not.toBeNull();
     expect(useChatStore.getState().wideLayout).toBe(false);

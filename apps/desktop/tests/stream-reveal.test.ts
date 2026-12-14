@@ -334,7 +334,7 @@ test("markdown reshaping the rendered text does not dump the unrevealed backlog"
   assert.equal(reveal.read(0,head.length),head.length);
 });
 test("advancing the thinking cursor keeps every revealed line, including the first", () => {
-  const text = "第一行\n" + "1234567890\n".repeat(300);
+  const text = "first line\n" + "1234567890\n".repeat(300);
   const prefix = createVisiblePrefixReader(text);
   for (const count of [0, 600, 1999, 2000, 2001, 3000, text.length]) {
     assert.equal(prefix(count), text.slice(0, count));

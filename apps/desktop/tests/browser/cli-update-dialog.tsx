@@ -1,5 +1,5 @@
 // Open /tests/browser/cli-update-dialog.html with the Vite dev server running.
-// Visual smoke for the one-click CLI install dialog (CLI 一键安装):
+// Visual smoke for the one-click CLI install dialog (one-click CLI install):
 // plan → confirm → streaming live log → done, driven by a fixture flow —
 // no real install ever runs.
 import React, { useState } from "react";
@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import type { CliUpdateFlow, CliUpdateFlowState } from "../../src/features/settings/useCliUpdateFlow";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -59,7 +59,7 @@ async function main() {
     return (
       <div style={{ padding: 24 }}>
         <button id="open" onClick={() => void flow.begin()}>
-          打开安装弹窗
+          Open install dialog
         </button>
         <CliUpdateDialog engine="claude" flow={flow} />
       </div>

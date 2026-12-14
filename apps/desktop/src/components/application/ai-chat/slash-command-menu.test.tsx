@@ -14,9 +14,9 @@ vi.mock("react-i18next", () => ({
 Element.prototype.scrollIntoView ??= () => {};
 
 const ENTRIES: SlashCommandEntry[] = [
-  { name: "commit", description: "提交变更", source: "workspace", kind: "command" },
-  { name: "ccg:review", description: "多模型代码审查", source: "global", kind: "command" },
-  { name: "code-review", description: "审查代码", source: "workspace", kind: "skill" },
+  { name: "commit", description: "Commit changes", source: "workspace", kind: "command" },
+  { name: "ccg:review", description: "Multi-model code review", source: "global", kind: "command" },
+  { name: "code-review", description: "Review code", source: "workspace", kind: "skill" },
 ];
 
 const optionTexts = (node: HTMLElement) =>
@@ -146,7 +146,7 @@ describe("SlashCommandMenu", () => {
     useSlashCommandStore.setState({
       byRoot: {
         "/ws": {
-          entries: [...ENTRIES, { name: "new", description: "用户自定义", source: "workspace", kind: "command" }],
+          entries: [...ENTRIES, { name: "new", description: "User-defined", source: "workspace", kind: "command" }],
           status: "ready",
           fetchedAt: Date.now(),
         },

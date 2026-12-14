@@ -11,9 +11,9 @@ describe("conversationTurnSummary", () => {
       "<environment_context><cwd>/work/thock</cwd></environment_context>",
       "<skill>Tool instructions</skill>",
       "<image_files>private-image.png</image_files>",
-      "<user_query>  看看这个 🙂\r\n\t继续  检查 </user_query>",
+      "<user_query>  look at this 🙂\r\n\tcontinue  check </user_query>",
     ].join("\n") + buildBotBlock({ name: "Build bot", body: "Internal persona", botId: "builder" });
-    expect(conversationTurnSummary(text)).toBe("看看这个 🙂 继续 检查");
+    expect(conversationTurnSummary(text)).toBe("look at this 🙂 continue check");
   });
 
   it("removes runtime reminders and host prompt tails", () => {

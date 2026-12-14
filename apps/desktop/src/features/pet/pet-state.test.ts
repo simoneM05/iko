@@ -12,7 +12,7 @@ describe("pet state aggregation", () => {
       chat({
         error: null,
         streaming: true,
-        messages: [{ role: "thinking", text: "正在分析", live: true }],
+        messages: [{ role: "thinking", text: "Analyzing", live: true }],
       })
     );
 
@@ -69,14 +69,14 @@ describe("pet state aggregation", () => {
             engine: "claude",
             sessionId: "session-a",
             workspacePath: "E:/a",
-            title: "会话 A",
+            title: "Session A",
             customTitle: null,
           },
           {
             engine: "claude",
             sessionId: "session-b",
             workspacePath: "E:/b",
-            title: "会话 B",
+            title: "Session B",
             customTitle: null,
           },
         ],
@@ -84,8 +84,8 @@ describe("pet state aggregation", () => {
     );
 
     expect(states.map((state) => [state.sessionKey, state.sessionName])).toEqual([
-      ["claude/session-a", "会话 A"],
-      ["claude/session-b", "会话 B"],
+      ["claude/session-a", "Session A"],
+      ["claude/session-b", "Session B"],
     ]);
   });
 });

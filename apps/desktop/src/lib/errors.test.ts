@@ -3,8 +3,8 @@ import i18n from "./i18n";
 import { errorText } from "./errors";
 
 it("localizes provider migration conflicts from native and web errors", async () => {
-  const path = "D:\\配置\\config.toml";
-  const backup = "D:\\备份\\config.toml";
+  const path = "D:\\settings\\config.toml";
+  const backup = "D:\\backup\\config.toml";
   const message = "THOCK_PROVIDER_MIGRATION_CONFLICT:" + JSON.stringify({ path, backup });
   await i18n.changeLanguage("en");
   expect(errorText(message)).toContain("Cannot restore the legacy channel configuration");

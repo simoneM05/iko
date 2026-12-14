@@ -1,6 +1,7 @@
 /**
- * 记忆前端工具层：渲染规则必须与 Rust 的后端一致（用量条读的就是注入的字符
- * 数），结构化错误翻成本地化文案，引擎能力判断只认后端字段。
+ * Memory frontend helpers: rendering must match the Rust backend (the usage bar
+ * reads exactly the injected character count), structured errors become
+ * localized copy, and engine capability checks trust only the backend field.
  */
 import { describe, expect, it } from "vitest";
 import { engineSupportsMemory, memoryErrorMessage, renderMemory } from "./memory";
@@ -20,8 +21,8 @@ function entry(id: string, content: string): MemoryEntry {
 
 describe("renderMemory", () => {
   it("renders one bullet line per entry, in order", () => {
-    expect(renderMemory([entry("1", "项目用 pnpm"), entry("2", "启动命令是 pnpm dev")])).toBe(
-      "- 项目用 pnpm\n- 启动命令是 pnpm dev",
+    expect(renderMemory([entry("1", "Project uses pnpm"), entry("2", "Start command is pnpm dev")])).toBe(
+      "- Project uses pnpm\n- Start command is pnpm dev",
     );
     expect(renderMemory([])).toBe("");
   });

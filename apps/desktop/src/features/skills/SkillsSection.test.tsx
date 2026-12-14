@@ -170,8 +170,8 @@ function buttonByText(text: string, scope: ParentNode = document.body): HTMLButt
   return button;
 }
 
-/** Exact-text match: chips share substrings with action buttons ("本地" is
- *  inside "导入本地技能"). */
+/** Exact-text match: chips share substrings with action buttons ("Local" is
+ *  inside "Import local skill"). */
 function buttonExact(text: string, scope: ParentNode = document.body): HTMLButtonElement {
   const button = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(
     (item) => item.textContent?.trim() === text,
@@ -186,7 +186,7 @@ describe("InstalledPane", () => {
     expect(document.body.textContent).toContain("alpha");
     expect(document.body.textContent).toContain("beta");
 
-    // alpha 只同步了 Claude，beta 在 Codex 有一份副本：按 Codex 过滤只剩 beta。
+    // alpha is synced only to Claude, beta has a copy in Codex: filtering by Codex leaves only beta.
     await act(async () => {
       buttonExact("Codex").click();
     });
@@ -225,7 +225,7 @@ describe("InstalledPane", () => {
       "claude",
       "codex",
     ]);
-    // 单目标动作的反馈点名引擎，不说成整体结果。
+    // Feedback for a single-target action names the engine instead of reading as an overall result.
     expect(document.body.textContent).toContain("synced to Codex");
     expect(document.body.textContent).not.toContain("synced to every target");
   });
@@ -242,10 +242,10 @@ describe("InstalledPane", () => {
     await act(async () => {
       rowIcons()[0].click();
     });
-    // alpha 只有 claude 一份副本：点它 = 取消该引擎同步。
+    // alpha has only a claude copy: clicking it = unsync that engine.
     expect(api.setTargets).toHaveBeenCalledWith("anthropics/skills:alpha", []);
     expect(document.querySelector('[aria-label="alpha"]')).toBeNull();
-    // 未纳管的本地技能：自己的副本不能从行内取消（后端也不会删）。
+    // Unadopted local skill: its own copy cannot be removed from the row (the backend would not delete it either).
     const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
     expect(betaRow?.querySelector<HTMLButtonElement>('button[data-target="claude"]')?.disabled).toBe(
       true,
@@ -259,7 +259,7 @@ describe("InstalledPane", () => {
       row?.querySelector<HTMLButtonElement>(`button[data-target="${engine}"]`)?.dataset
         .targetState;
     expect(stateOf(alphaRow, "claude")).toBe("synced");
-    // 没有副本 / 未安装的引擎不占行内位置（加引擎在详情面板里做）。
+    // Engines with no copy / not installed take no room in the row (adding an engine happens in the detail panel).
     expect(stateOf(alphaRow, "codex")).toBeUndefined();
     expect(stateOf(alphaRow, "grok")).toBeUndefined();
     expect(alphaRow?.querySelector('button[data-target="hermes"]')).toBeNull();
@@ -269,7 +269,7 @@ describe("InstalledPane", () => {
       ),
     ).toBe(false);
 
-    // beta 的 codex 副本丢失：行内仍要出现，否则清理路径就消失了。
+    // beta's codex copy is missing: it must still show in the row, or the cleanup path disappears.
     const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
     expect(stateOf(betaRow, "codex")).toBe("orphan");
     expect(betaRow?.querySelector('button[data-target="codex"]')?.getAttribute("aria-pressed")).toBe(
@@ -287,7 +287,7 @@ describe("InstalledPane", () => {
       localSkill(),
     ]);
     api.installed.mockResolvedValueOnce(synced).mockResolvedValue(synced);
-    // 后端把“保留用户自己的来源副本”报成 kept：UI 不能说成已移除。
+    // The backend reports "kept the user's own source copy" as kept: the UI must not call it removed.
     api.setTargets.mockResolvedValue({
       ok: true,
       targetResults: [{ target: "grok", ok: true, error: null, kept: true }],
@@ -320,7 +320,7 @@ describe("InstalledPane", () => {
     expect(labels).toContain("Claude");
     expect(labels).toContain("Codex");
     expect(labels).toContain("Grok");
-    // 未安装的引擎不出现在导入目标里。
+    // Uninstalled engines do not appear among the import targets.
     expect(labels.some((label) => label?.includes("Hermes"))).toBe(false);
   });
 
@@ -375,7 +375,7 @@ describe("InstalledPane", () => {
       buttonByText("Confirm").click();
     });
     expect(api.uninstall).toHaveBeenCalledWith("anthropics/skills:alpha");
-    // 行从列表消失后详情面板自动关闭（选中项由列表派生）。
+    // The detail panel closes once the row leaves the list (the selection is derived from the list).
     expect(document.querySelector('[aria-label="alpha"]')).toBeNull();
 
     await act(async () => {
@@ -384,7 +384,7 @@ describe("InstalledPane", () => {
     expect(api.restore).toHaveBeenCalledWith("anthropics/skills:alpha");
   });
 
-  it("keeps 纳管 out of the row and disables it while it runs in the detail panel", async () => {
+  it("keeps Adopt out of the row and disables it while it runs in the detail panel", async () => {
     let release: (value: SkillMutationResult) => void = () => undefined;
     api.importLocal.mockImplementation(
       () =>
@@ -397,7 +397,7 @@ describe("InstalledPane", () => {
       [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
         (button) => button.textContent?.trim() === "Adopt",
       );
-    // 行内不再挂「纳管」：本地技能要在详情面板里纳管（或勾选「同步到」的引擎）。
+    // The row no longer carries "Adopt": local skills are adopted in the detail panel (or by ticking a "Sync to" engine).
     expect(adoptButtons()).toHaveLength(0);
 
     await act(async () => {

@@ -1,4 +1,4 @@
-// Inline name / baseUrl editing on the 自定义供应商 rows: the row pencils open
+// Inline name / baseUrl editing on the custom provider rows: the row pencils open
 // a one-line field editor, and committing writes the whole models.yml back
 // through the backend with only that field rewritten.
 import { act } from "react";
@@ -146,13 +146,13 @@ describe("PiFamilyAuthSection custom provider inline edit", () => {
     const input = fieldInput("target", "settings.piAuthCustomEditName");
     expect(input.value).toBe("target");
 
-    await typeInto(input, "胖猫pangmao");
+    await typeInto(input, "fatcat-relay");
     await press(input, "Enter");
 
     expect(write).toHaveBeenCalledTimes(1);
     const [engine, text] = write.mock.calls[0];
     expect(engine).toBe("omp");
-    expect(text).toContain("  胖猫pangmao:\n    baseUrl: https://target.example");
+    expect(text).toContain("  fatcat-relay:\n    baseUrl: https://target.example");
     expect(text).not.toContain("  target:");
     expect(text).toContain("  first:");
     expect(text).toContain("  last:");
@@ -247,9 +247,9 @@ describe("PiFamilyAuthSection custom provider inline edit", () => {
       const config = modelsConfig(MODELS_YML);
       return {
         ...config,
-        text: config.text.replace("  target:\n", "  target:\n    name: 别名\n"),
+        text: config.text.replace("  target:\n", "  target:\n    name: Alias\n"),
         providers: config.providers.map((provider) =>
-          provider.id === "target" ? { ...provider, name: "别名" } : provider,
+          provider.id === "target" ? { ...provider, name: "Alias" } : provider,
         ),
       };
     });
@@ -258,7 +258,7 @@ describe("PiFamilyAuthSection custom provider inline edit", () => {
     // omp ignores a provider-level `name`, so the row must show (and edit) the
     // key rather than a label the CLI never reads.
     const row = rowOf("target");
-    expect(row.textContent).not.toContain("别名");
+    expect(row.textContent).not.toContain("Alias");
     await act(async () => {
       pencilOf("target", "settings.piAuthCustomEditName").click();
     });
@@ -269,7 +269,7 @@ describe("PiFamilyAuthSection custom provider inline edit", () => {
     await press(input, "Enter");
 
     const text = write.mock.calls[0][1];
-    expect(text).toContain("  renamed:\n    name: 别名");
+    expect(text).toContain("  renamed:\n    name: Alias");
     expect(text).not.toContain("  target:");
   });
 });

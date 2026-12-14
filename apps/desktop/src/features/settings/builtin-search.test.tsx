@@ -10,9 +10,9 @@ const { getAppSettings, listPets, dshHostStatus, listGrantedRoots } =
   vi.hoisted(() => ({
     getAppSettings: vi.fn(),
     listPets: vi.fn(async () => []),
-    // 工作区 keeps a section (已授权目录) that only renders with data.
+    // Workspaces keeps a section (Authorized folders) that only renders with data.
     listGrantedRoots: vi.fn(async () => ["/tmp/granted-root"]),
-    // 本地主机 probes the host on mount (dsh page only).
+    // Local host probes the host on mount (dsh page only).
     dshHostStatus: vi.fn(async () => ({
       installed: false,
       version: null,
@@ -36,7 +36,7 @@ vi.mock("@thock/ipc", () => ({
 }));
 
 // The app is a desktop client; jsdom looks like the web bridge (no Tauri
-// internals), which hides native-only surfaces (Skills' tabs, 已授权目录).
+// internals), which hides native-only surfaces (Skills' tabs, Authorized folders).
 // Render as native so the guard covers what desktop users actually see.
 vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/transport")>()),
@@ -63,7 +63,7 @@ import { SkillsSection } from "@/features/skills/SkillsSection";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
-// jsdom has no ResizeObserver; PillTabList (the Skills / 智能体 tab strips)
+// jsdom has no ResizeObserver; PillTabList (the Skills / Agents tab strips)
 // measures its selection thumb with one.
 class ResizeObserverStub {
   observe() {}
@@ -132,7 +132,7 @@ const PAGES: PageSpec[] = [
   { page: "prompts", render: () => <PromptsPane /> },
   { page: "skills", render: () => <SkillsSection /> },
   { page: "workspaces", render: () => <WorkspacesSection /> },
-  // Web 访问 indexes no rows: the page is reached by its name alone.
+  // Remote access indexes no rows: the page is reached by its name alone.
   { page: "webAccess", render: () => <WebAccessSection /> },
   ...ENGINE_IDS.map((engine) => ({
     page: `cli:${engine}`,
@@ -141,7 +141,7 @@ const PAGES: PageSpec[] = [
         <CliConfigBody cli={makeCli(engine)} />
       </MemoryRouter>
     ),
-    // dsh keeps 自定义路径/her/port/自动启动 behind the collapsed 连接设置 card.
+    // dsh keeps custom path/her/port/auto-start behind the collapsed Connection settings card.
     activate:
       engine === "dsh"
         ? (container: HTMLElement) => clickAnchor(container, "dshConnection")
@@ -154,7 +154,7 @@ let root: Root;
 
 beforeEach(() => {
   getAppSettings.mockResolvedValue(SETTINGS);
-  // 工作区's 项目 section only renders with a workspace and a group.
+  // The Workspaces page's Projects section only renders with a workspace and a group.
   useChatStore.setState({
     workspaces: [
       {
@@ -166,7 +166,7 @@ beforeEach(() => {
         groupId: "g1",
       },
     ],
-    workspaceGroups: [{ id: "g1", name: "组一", sortOrder: 0 }],
+    workspaceGroups: [{ id: "g1", name: "Group one", sortOrder: 0 }],
   });
   container = document.createElement("div");
   document.body.appendChild(container);

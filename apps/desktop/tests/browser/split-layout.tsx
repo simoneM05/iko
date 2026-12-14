@@ -1,7 +1,7 @@
 // Open /tests/browser/split-layout.html with the Vite dev server running.
 // Verifies the Trellis-style conversation split against real DOM layout:
 // dragging a sidebar session onto the right edge of the single conversation
-// must create a second pane at half width, 「向下分屏」 must add an empty pane,
+// must create a second pane at half width, "Split down" must add an empty pane,
 // closing a pane must collapse back to a single column, dragging the divider
 // must honor the pointer ratio, and the layout must be persisted (and removed
 // again) in localStorage. Real SplitLayout + SplitDragProvider + drag layer and
@@ -26,19 +26,19 @@ import { SplitLayout } from "../../src/features/chat/split/SplitLayout";
 import { SPLIT_LAYOUT_KEY, useSplitStore } from "../../src/features/chat/split/store";
 import { listPanes } from "../../src/features/chat/split/tree";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// 夹具跑真实 i18n（zh），按钮按可见语义词查。
-const SPLIT_RIGHT = "向右分屏";
-const SPLIT_DOWN = "向下分屏";
-const CLOSE_PANE = "关闭这一格";
+// The fixture runs the real i18n (en); buttons are looked up by their visible labels.
+const SPLIT_RIGHT = "Split right";
+const SPLIT_DOWN = "Split down";
+const CLOSE_PANE = "Close pane";
 
 const failures: string[] = [];
 const notes: string[] = [];
 
-// 夹具自身要能看见页面里的异常：否则渲染报错只体现在「元素找不到」。
+// The fixture must see page errors itself: otherwise a render error only shows up as "element not found".
 window.addEventListener("error", (event) => {
   notes.push(`window error: ${event.message}`);
 });
@@ -133,8 +133,8 @@ function DragRow({ sessionId, session }: { sessionId: string; session: typeof SE
 }
 
 const TABS: SessionTabItem[] = [
-  { key: "claude/aaa-111", label: "会话 A", streaming: false, session: SESSION_A },
-  { key: "claude/bbb-222", label: "会话 B", streaming: false, session: SESSION_B },
+  { key: "claude/aaa-111", label: "Session A", streaming: false, session: SESSION_A },
+  { key: "claude/bbb-222", label: "Session B", streaming: false, session: SESSION_B },
 ];
 
 function Harness() {
@@ -155,7 +155,7 @@ function Harness() {
             activeKey="claude/aaa-111"
             onSelect={() => {}}
             onClose={() => {}}
-            closeLabel="关闭"
+            closeLabel="Close"
             onReorder={() => {}}
           />
           <div
@@ -218,19 +218,19 @@ async function main() {
   useChatStore.setState({
     active: SESSION_A,
     openTabs: [SESSION_A, SESSION_B],
-    sessions: [meta("aaa-111", "会话 A"), meta("bbb-222", "会话 B")],
+    sessions: [meta("aaa-111", "Session A"), meta("bbb-222", "Session B")],
     engines: [],
     workspaces: [],
     bySession: {
       "claude/aaa-111": { ...SESSION_STATE },
       "claude/bbb-222": { ...SESSION_STATE },
     },
-    // 激活会话会走原生 IPC：夹具只记录，不真的切会话。
+    // Activating a session goes through native IPC: the fixture only records it, without really switching.
     focusTab: ((engine: string, sessionId: string | null) => {
       notes.push(`focusTab ${engine}/${sessionId}`);
     }) as never,
   });
-  // git 状态刷新走 IPC：夹具里静默。
+  // Git status refresh goes through IPC: silenced in the fixture.
   useGitStore.setState({
     refresh: (async () => {}) as never,
     loadBranches: (async () => {}) as never,
@@ -241,8 +241,8 @@ async function main() {
   const container = document.getElementById("fixture");
   if (!container) throw new Error("fixture container missing");
   const root = createRoot(container);
-  // 真实 ChatConversation 的下拉菜单用 react-router 的 navigate（应用里有
-  // Router，夹具补一个内存路由）。
+  // The real ChatConversation dropdown uses react-router's navigate (the app
+  // has a Router; the fixture adds an in-memory one).
   root.render(
     <MemoryRouter>
       <Harness />
@@ -250,13 +250,13 @@ async function main() {
   );
   await sleep(150);
 
-  // 1. 单栏：一格、没有标题栏、没有分隔条。
+  // 1. Solo: one pane, no header, no divider.
   check(panes().length === 1, `solo renders one pane (got ${panes().length})`);
   check(paneIds()[0] === "solo", "solo pane carries the solo id");
   check(document.querySelectorAll("[data-split-divider]").length === 0, "solo has no divider");
   check(document.querySelectorAll(".group\\/pane").length === 0, "solo has no pane header");
 
-  // 2. 拖侧栏会话到单栏的右边缘 → 左右分屏。
+  // 2. Drag a sidebar session onto the right edge of the solo view → side-by-side split.
   const rowB = document.querySelector<HTMLElement>('[data-row="bbb-222"]');
   const center = document.querySelector<HTMLElement>("[data-fixture-center]");
   if (!rowB || !center) throw new Error("sidebar row or center missing");
@@ -311,7 +311,7 @@ async function main() {
     "pane header exposes the split-right action",
   );
 
-  // 3. 「向下分屏」切出空格子。
+  // 3. "Split down" carves out an empty pane.
   const splitDown = headerButton(panes()[1], SPLIT_DOWN);
   if (!splitDown) throw new Error("split-down button missing");
   splitDown.click();
@@ -321,11 +321,11 @@ async function main() {
     `split down adds an empty pane (got ${JSON.stringify(sessionIds())})`,
   );
   check(
-    document.body.textContent?.includes("把一个会话拖到这里") === true,
+    document.body.textContent?.includes("Drag a session here") === true,
     "empty pane shows the drag/new-chat hint",
   );
 
-  // 4. 关掉空格子 → 回到两格。
+  // 4. Close the empty pane → back to two panes.
   const closeEmpty = headerButton(panes()[2], CLOSE_PANE);
   if (!closeEmpty) throw new Error("close button missing");
   closeEmpty.click();
@@ -335,7 +335,7 @@ async function main() {
     `closing the empty pane returns to the previous two panes (got ${JSON.stringify(sessionIds())})`,
   );
 
-  // 5. 拖动格子标题栏到另一格中心 → 两格内容互换（Trellis 式窗口拖拽）。
+  // 5. Drag a pane header onto the center of the other pane → the two swap (Trellis-style window drag).
   const headerLeft = panes()[0].querySelector<HTMLElement>(".group\\/pane");
   const headerRight = panes()[1].querySelector<HTMLElement>(".group\\/pane");
   if (!headerLeft || !headerRight) throw new Error("pane headers missing");
@@ -351,7 +351,7 @@ async function main() {
     `dragging a pane header onto another pane swaps them (got ${JSON.stringify(sessionIds())})`,
   );
 
-  // 6. 拖动分隔条：先到 40%，再拖过头验证最小格子宽度。
+  // 6. Drag the divider: first to 40%, then past the limit to check the minimum pane width.
   const divider = document.querySelector<HTMLElement>("[data-split-divider]");
   if (!divider) throw new Error("divider missing");
   const box = center.getBoundingClientRect();
@@ -391,14 +391,14 @@ async function main() {
     }, min ${expectedMin.toFixed(3)})`,
   );
 
-  // 7. 关到只剩一格 → 回单栏，并清掉持久化。
+  // 7. Close down to one pane → back to solo, and the persisted layout is cleared.
   headerButton(panes()[1], CLOSE_PANE)?.click();
   await sleep(120);
   check(panes().length === 1 && paneIds()[0] === "solo", "closing down to one pane returns to solo");
   check(localStorage.getItem(SPLIT_LAYOUT_KEY) === null, "solo view clears the persisted layout");
 
-  // 8. 从页签条把页签向下拖进对话区 → 同样分屏（横向拖动仍是排序）。
-  // 拖拽处理器挂在页签的 [role="tab"] 内层（外层只有 data-tab-key 供命中判定）。
+  // 8. Drag a tab from the tab strip down into the conversation → same split (horizontal drag still reorders).
+  // The drag handler sits on the tab's inner [role="tab"] (the outer element only carries data-tab-key for hit testing).
   const tabB = document.querySelector<HTMLElement>(
     '[data-tab-key="claude/bbb-222"] [role="tab"]',
   );

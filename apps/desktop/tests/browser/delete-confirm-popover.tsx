@@ -1,9 +1,9 @@
 // Open /tests/browser/delete-confirm-popover.html with the Vite dev server
 // running. Verifies the session-delete confirmation is a pointer-anchored
 // popover instead of the centered modal: right-click the thread row, pick
-// 删除 in the real context menu, and the [role="alertdialog"] panel must
-// open next to the click point (not screen center) with 确认 focused;
-// Escape and outside press cancel without deleting, 确认 calls the store's
+// Delete in the real context menu, and the [role="alertdialog"] panel must
+// open next to the click point (not screen center) with Confirm focused;
+// Escape and outside press cancel without deleting, Confirm calls the store's
 // deleteSession. Uses the real AiChatSidebar, ThreadContextMenu,
 // ChatPageDialogs and pointer-anchor; only the store's deleteSession is
 // stubbed (it would invoke Tauri IPC). No app, no backend.
@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import type { ChatPageDialog } from "../../src/features/chat/ChatPageDialogs";
 
-localStorage.setItem("thock.language", "zh");
+localStorage.setItem("thock.language", "en");
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -27,7 +27,7 @@ const session = {
   filePath: "/ws/a/abc-123.jsonl",
   fileSize: 1,
   fileMtimeMs: 1,
-  title: "整理发布脚本",
+  title: "Tidy up the release script",
   preview: "",
   createdAt: null,
   updatedAt: Date.now(),
@@ -81,9 +81,9 @@ async function main() {
               threads: [
                 {
                   id: "claude/abc-123",
-                  label: "整理发布脚本",
+                  label: "Tidy up the release script",
                   engine: "claude",
-                  time: "1分钟",
+                  time: "1m",
                 },
               ],
             },
@@ -104,7 +104,7 @@ async function main() {
   await sleep(300);
 
   const threadRow = [...document.querySelectorAll<HTMLElement>("button")]
-    .find((el) => el.textContent?.includes("整理发布脚本")) ?? fail("thread row missing");
+    .find((el) => el.textContent?.includes("Tidy up the release script")) ?? fail("thread row missing");
   const rowRect = threadRow.getBoundingClientRect();
 
   // Right-click the row → the real thread context menu opens at the pointer.

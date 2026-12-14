@@ -131,7 +131,7 @@ describe("McpConfigFormDialog", () => {
   const options = () =>
     Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'));
 
-  it("确认后才读取并显示指定配置文件的原始值", async () => {
+  it("reads and shows the raw values of the given config file only after confirmation", async () => {
     const entry = remoteEntry();
     const path = "/isolated/actual/config.toml";
     api.getRawEntry.mockRejectedValueOnce({ code: "consent_required", message: path });
@@ -150,7 +150,7 @@ describe("McpConfigFormDialog", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("新建 stdio: 空表单不可提交；参数按行拆分，环境变量按第一个 = 拆分", async () => {
+  it("new stdio: an empty form cannot be submitted; args split by line, env vars split on the first =", async () => {
     await render({ kind: "create", source: "codex_user" });
     expect((button("Create") as HTMLButtonElement).disabled).toBe(true);
 
@@ -169,7 +169,7 @@ describe("McpConfigFormDialog", () => {
       name: "fs",
       transport: "stdio",
       command: "npx",
-      // 中间的空行是空参数；末尾多按的回车不算参数。
+      // A blank line in the middle is an empty arg; a trailing extra Enter is not an arg.
       args: ["-y", "", "  @mcp/server-fs  "],
       cwd: "",
       env: [
@@ -183,8 +183,8 @@ describe("McpConfigFormDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("编辑远程服务: 名称锁定，回显的旧 command 不会随提交带回", async () => {
-    // 历史文件里可能同时留着 command 与 url；提交必须只保留 url 一侧。
+  it("editing a remote server: the name is locked and the echoed old command is not submitted back", async () => {
+    // Older files may hold both command and url; the submit must keep only the url side.
     api.getRawEntry.mockResolvedValue({
       name: "api",
       transport: "http",
@@ -221,8 +221,8 @@ describe("McpConfigFormDialog", () => {
     );
   });
 
-  it("提交失败: 显示后端错误，弹窗保持打开以便修正", async () => {
-    onSubmit.mockRejectedValue(new Error("配置文件已被外部修改，请刷新后重试"));
+  it("submit failure: shows the backend error and keeps the dialog open for fixing", async () => {
+    onSubmit.mockRejectedValue(new Error("The config file was modified externally, refresh and try again"));
     await render({ kind: "create", source: "codex_user" });
     const [name, command] = textInputs();
     await type(name, "alpha");
@@ -230,21 +230,21 @@ describe("McpConfigFormDialog", () => {
 
     await act(async () => button("Create").click());
 
-    expect(document.body.textContent).toContain("配置文件已被外部修改，请刷新后重试");
+    expect(document.body.textContent).toContain("The config file was modified externally, refresh and try again");
     expect(onClose).not.toHaveBeenCalled();
     expect((button("Create") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("读取原始配置失败: 显示错误，不渲染可保存的空表单", async () => {
-    api.getRawEntry.mockRejectedValue(new Error("配置文件中不存在 MCP 服务「api」"));
+  it("raw config read failure: shows the error and renders no savable empty form", async () => {
+    api.getRawEntry.mockRejectedValue(new Error("MCP server \"api\" does not exist in the config file"));
     await render({ kind: "edit", entry: remoteEntry() });
 
-    expect(document.body.textContent).toContain("配置文件中不存在 MCP 服务「api」");
+    expect(document.body.textContent).toContain("MCP server \"api\" does not exist in the config file");
     expect(textInputs()).toHaveLength(0);
     expect((button("Save changes") as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("原样保存保留空参数、首尾空格及多行环境变量", async () => {
+  it("saving as-is keeps empty args, leading/trailing spaces and multi-line env vars", async () => {
     const raw = {
       name: "api", transport: "stdio", command: "npx", cwd: "", url: "",
       args: ["", " value ", ""],
@@ -259,14 +259,14 @@ describe("McpConfigFormDialog", () => {
     expect(onSubmit).toHaveBeenCalledWith(raw);
   });
 
-  it("未填写必填内容时显示原因", async () => {
+  it("shows the reason when required fields are missing", async () => {
     await render({ kind: "create", source: "codex_user" });
     await type(textInputs()[0], "api");
     expect(document.body.textContent).toContain("Command must not be empty");
     expect(button("Create").disabled).toBe(true);
   });
 
-  it("Claude 新建按原生启用规则展示，并提供 SSE 传输", async () => {
+  it("Claude create follows the native enable rules and offers the SSE transport", async () => {
     await render({ kind: "create", source: "claude_user" }, {
       transports: ["stdio", "http", "sse"], enabledOnCreate: false, workingDirectory: false,
     });
@@ -278,7 +278,7 @@ describe("McpConfigFormDialog", () => {
     expect(document.body.textContent).toContain("The CLI defaults and workspace approvals");
   });
 
-  it("用下拉切换传输方式，并可取消「创建后启用」", async () => {
+  it("switches transport from the dropdown and can untick 'enable after create'", async () => {
     await render({ kind: "create", source: "codex_user" });
     await type(textInputs()[0], "remote");
     await press(button("Command (stdio)"));
@@ -292,7 +292,7 @@ describe("McpConfigFormDialog", () => {
     }));
   });
 
-  it("后端原因码显示为本地化文案", async () => {
+  it("shows backend reason codes as localized text", async () => {
     onSubmit.mockRejectedValue(Object.assign(new Error("duplicate_name"), { code: "conflict" }));
     await render({ kind: "create", source: "codex_user" });
     await type(textInputs()[0], "alpha");
@@ -308,7 +308,7 @@ describe("McpConfigFormDialog", () => {
     expect(document.body.textContent).toContain("args in this config cannot be edited in the form. Edit the config file directly.");
   });
 
-  it("OpenCode 的远程条目回显地址并可以保存", async () => {
+  it("OpenCode remote entries echo the URL and can be saved", async () => {
     const raw = { name: "api", transport: "http", command: "", args: [], cwd: "", env: [],
       url: "https://example.test/mcp", headers: [], enabled: false } satisfies McpServerInput;
     api.getRawEntry.mockResolvedValue(raw);
@@ -320,7 +320,7 @@ describe("McpConfigFormDialog", () => {
     expect(onSubmit).toHaveBeenCalledWith(raw);
   });
 
-  it("删除版本冲突在确认窗口内显示，关闭时请求刷新", async () => {
+  it("shows a delete version conflict inside the confirm dialog and requests a refresh on close", async () => {
     const onConfirm = vi.fn().mockRejectedValue(Object.assign(new Error("stale"), { code: "conflict" }));
     await act(async () => {
       root.render(<McpDeleteConfirmDialog entry={remoteEntry()} onConfirm={onConfirm} onClose={onClose} />);

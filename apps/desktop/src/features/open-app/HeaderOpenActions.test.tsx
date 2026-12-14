@@ -192,7 +192,7 @@ describe("HeaderOpenActions add-program", () => {
       addButton!.click();
     });
 
-    // The dialog renders two fields: 名称 and 可执行文件.
+    // The dialog renders two fields: Name and Executable.
     const nameInput = inputByLabel("Name");
     const pathInput = inputByLabel("Executable");
     expect(nameInput).toBeTruthy();

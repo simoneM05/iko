@@ -8,8 +8,9 @@ vi.mock("@thock/ipc", () => ({
     gitWorktreeCreate: (...args: unknown[]) => createMock(...args),
     gitWorktreeCreateCancel: vi.fn(async () => undefined),
     gitWorktreeRemove: (...args: unknown[]) => removeMock(...args),
-    // workspace-bridge 的投影在本测试里不走（chat store 已 mock），但
-    // worktree-bridge 经 pr-input 只取纯函数，这里不需要真实 ipc 实现。
+    // The workspace-bridge projection is not exercised here (the chat store is
+    // mocked), and worktree-bridge only takes pure functions via pr-input, so no
+    // real ipc implementation is needed.
   },
   worktreeMetaOf: () => null,
 }));
@@ -54,7 +55,7 @@ vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: dismissCenterSurfacesMock,
 }));
 
-// vi.mock 提升后静态导入拿到的是 mock 版。
+// vi.mock is hoisted, so the static import gets the mocked version.
 import { useWorktreeStore } from "@/features/worktree/store";
 import { createMcpWorktree } from "./worktree-bridge";
 
@@ -99,7 +100,7 @@ describe("mcp worktree bridge", () => {
         prTitle: "Add worktree support",
         prUrl: "https://github.com/o/r/pull/1842",
       },
-      // 插件创建的 worktree 不开宿主空会话：会话由插件自己的 agent 轮次承担。
+      // A plugin-created worktree opens no empty host session: the plugin's own agent turn owns the session.
       openSessionAfter: false,
     });
     finish("done");
@@ -110,7 +111,7 @@ describe("mcp worktree bridge", () => {
     const pending = createMcpWorktree("git-tasks", DEF);
     finish("failed", { errorKind: "pr_not_found", error: "remote ref not found" });
     await expect(pending).rejects.toThrow(/^pr_not_found: remote ref not found$/);
-    // 失败行留在侧栏（宿主既有语义）：用户可重试，插件也在任务条上给同一个原因。
+    // The failed row stays in the sidebar (existing host semantics): the user can retry, and the plugin shows the same reason on its task bar.
     expect(useWorktreeStore.getState().pending).toHaveLength(1);
   });
 

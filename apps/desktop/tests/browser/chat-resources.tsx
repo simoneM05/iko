@@ -14,8 +14,8 @@ function timeline(index: number) {
   const messages: Message[] = [];
   for (let i = 0; i < 6; i++) {
     messages.push(
-      { seq: i * 2, role: "user", text: "问题 " + i + badge, ts: null },
-      { seq: i * 2 + 1, role: "assistant", text: "回答 **" + i + "** 🙂", ts: null },
+      { seq: i * 2, role: "user", text: "Question " + i + badge, ts: null },
+      { seq: i * 2 + 1, role: "assistant", text: "Answer **" + i + "** 🙂", ts: null },
     );
   }
   return { ...EMPTY_SESSION, messages };

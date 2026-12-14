@@ -24,14 +24,14 @@ function contentHit(overrides: Partial<MessageSearchHit>): MessageSearchHit {
     sessionId: "s-1",
     workspacePath: "/ws",
     workspaceName: "thock",
-    title: "内容命中",
+    title: "Content hit",
     customTitle: null,
     updatedAt: null,
     role: "assistant",
     snippet: [
-      { text: "…前缀 ", marked: false },
-      { text: "命中词", marked: true },
-      { text: " 后缀…", marked: false },
+      { text: "…prefix ", marked: false },
+      { text: "hit term", marked: true },
+      { text: " suffix…", marked: false },
     ],
     ...overrides,
   };
@@ -63,14 +63,14 @@ const repos: AiChatRepo[] = [
     id: "ws-a",
     label: "thock",
     threads: [
-      { id: "t-1", label: "修复登录闪退", time: "1h" },
-      { id: "t-2", label: "侧边栏搜索弹窗", time: "2h" },
+      { id: "t-1", label: "Fix login crash", time: "1h" },
+      { id: "t-2", label: "Sidebar search popup", time: "2h" },
     ],
   },
   {
     id: "ws-b",
     label: "vscode-thock",
-    threads: [{ id: "t-3", label: "发布流水线", time: "3h" }],
+    threads: [{ id: "t-3", label: "Release pipeline", time: "3h" }],
   },
 ];
 
@@ -95,7 +95,7 @@ function options(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>("dialog [role='option']")];
 }
 
-/** The 标题 / 内容 lane-filter chip (addressed by its i18n key). */
+/** The Title / Content lane-filter chip (addressed by its i18n key). */
 function chip(key: string): HTMLButtonElement {
   const el = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(
     (b) => b.textContent === key,
@@ -130,9 +130,9 @@ async function type(value: string) {
 it("lists sessions newest-first on open and jumps on click", async () => {
   const { onThreadSelect, onClose } = await render(true);
   expect(options().map((el) => el.textContent)).toEqual([
-    "修复登录闪退1hthock",
-    "侧边栏搜索弹窗2hthock",
-    "发布流水线3hvscode-thock",
+    "Fix login crash1hthock",
+    "Sidebar search popup2hthock",
+    "Release pipeline3hvscode-thock",
   ]);
 
   await act(async () => options()[1].click());
@@ -142,22 +142,22 @@ it("lists sessions newest-first on open and jumps on click", async () => {
 
 it("filters by session title, not by unrelated content", async () => {
   await render(true);
-  await type("流水线");
-  expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-thock"]);
+  await type("pipeline");
+  expect(options().map((el) => el.textContent)).toEqual(["Release pipeline3hvscode-thock"]);
 
-  await type("不存在的会话");
+  await type("no such session");
   expect(options()).toEqual([]);
 });
 
 it("matches a workspace name by surfacing its sessions", async () => {
   await render(true);
   await type("vscode");
-  expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-thock"]);
+  expect(options().map((el) => el.textContent)).toEqual(["Release pipeline3hvscode-thock"]);
 });
 
 it("Enter selects the active row and Escape closes", async () => {
   const { onThreadSelect, onClose } = await render(true);
-  await type("闪退");
+  await type("crash");
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
   });
@@ -168,7 +168,7 @@ it("Enter selects the active row and Escape closes", async () => {
   });
   expect(onClose).toHaveBeenCalled();
 });
-it("无标题的内容命中显示本地化名称，点击仍使用完整会话 ID", async () => {
+it("an untitled content hit shows the localized name and clicking still uses the full session ID", async () => {
   vi.useFakeTimers();
   try {
     const sessionId = "01a2682f-ce41";
@@ -176,7 +176,7 @@ it("无标题的内容命中显示本地化名称，点击仍使用完整会话 
       page({ hits: [contentHit({ sessionId, title: " ", customTitle: " " })] }),
     );
     const { onThreadSelect } = await render(true);
-    await type("命中词");
+    await type("hit term");
     await act(async () => { vi.advanceTimersByTime(350); });
     const [row] = options();
     expect(row.textContent).toContain("chat.untitledSession");
@@ -191,21 +191,21 @@ it("shows debounced message-content hits with highlighted snippets", async () =>
   vi.useFakeTimers();
   try {
     vi.mocked(ipc.searchMessages).mockResolvedValue(
-      page({ hits: [contentHit({ sessionId: "s-9", title: "版本记录" })] }),
+      page({ hits: [contentHit({ sessionId: "s-9", title: "Release notes" })] }),
     );
     const { onThreadSelect } = await render(true);
-    await type("已生成");
+    await type("generated");
     // Debounce: nothing fires before the 300ms pause.
     expect(ipc.searchMessages).not.toHaveBeenCalled();
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
-    expect(ipc.searchMessages).toHaveBeenCalledWith("已生成", 20, 0);
+    expect(ipc.searchMessages).toHaveBeenCalledWith("generated", 20, 0);
 
     const rows = options();
     expect(rows).toHaveLength(1);
-    expect(rows[0].textContent).toContain("版本记录");
-    expect(rows[0].querySelector("mark")?.textContent).toBe("命中词");
+    expect(rows[0].textContent).toContain("Release notes");
+    expect(rows[0].querySelector("mark")?.textContent).toBe("hit term");
 
     await act(async () => rows[0].click());
     expect(onThreadSelect).toHaveBeenCalledWith("claude/s-9");
@@ -218,7 +218,7 @@ it("shows the remaining-index count while the indexer has pending sessions", asy
   try {
     vi.mocked(ipc.searchMessages).mockResolvedValue(page({ pending: 3 }));
     await render(true);
-    await type("关键词检索");
+    await type("keyword search");
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
@@ -236,7 +236,7 @@ it("shows the content query's speed and corpus in a stats strip", async () => {
       page({ elapsedUs: 4280, totalMessages: 123_456 }),
     );
     await render(true);
-    await type("关键词检索");
+    await type("keyword search");
     // Debounce window: the strip reports a running search, not a stale
     // number from the previous query.
     expect(searchStats()?.textContent).toBe("chat.searchStatsLoading");
@@ -260,7 +260,7 @@ it("reports a failed content query instead of quoting stale stats", async () => 
   try {
     vi.mocked(ipc.searchMessages).mockRejectedValue(new Error("boom"));
     await render(true);
-    await type("关键词检索");
+    await type("keyword search");
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
@@ -282,22 +282,22 @@ it("filter chips narrow the title and content lanes inclusively", async () => {
   vi.useFakeTimers();
   try {
     vi.mocked(ipc.searchMessages).mockResolvedValue(
-      page({ hits: [contentHit({ sessionId: "s-9", title: "版本记录" })] }),
+      page({ hits: [contentHit({ sessionId: "s-9", title: "Release notes" })] }),
     );
     await render(true);
     // Both chips pressed by default: title row first, then the content hit.
-    await type("流水线");
+    await type("pipeline");
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
     const both = options().map((el) => el.textContent);
-    expect(both[0]).toBe("发布流水线3hvscode-thock");
-    expect(both[1]).toContain("版本记录");
+    expect(both[0]).toBe("Release pipeline3hvscode-thock");
+    expect(both[1]).toContain("Release notes");
     expect(both).toHaveLength(2);
 
     // Content off: title rows only, and the FTS query is never fired.
     await act(async () => chip("chat.searchScopeContent").click());
-    expect(options().map((el) => el.textContent)).toEqual(["发布流水线3hvscode-thock"]);
+    expect(options().map((el) => el.textContent)).toEqual(["Release pipeline3hvscode-thock"]);
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
@@ -322,27 +322,27 @@ it("content-only reveals a hit for a session whose title row is hidden", async (
       {
         id: "ws-a",
         label: "thock",
-        threads: [{ id: "claude/s-1", label: "版本记录会话", time: "1h" }],
+        threads: [{ id: "claude/s-1", label: "Release notes session", time: "1h" }],
       },
     ];
     vi.mocked(ipc.searchMessages).mockResolvedValue(
-      page({ hits: [contentHit({ sessionId: "s-1", title: "版本记录会话" })] }),
+      page({ hits: [contentHit({ sessionId: "s-1", title: "Release notes session" })] }),
     );
     await render(true, vi.fn(), titled);
-    await type("版本记录");
+    await type("release notes");
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
     // Both lanes on: the session shows once, as its title row.
-    expect(options().map((el) => el.textContent)).toEqual(["版本记录会话1hthock"]);
+    expect(options().map((el) => el.textContent)).toEqual(["Release notes session1hthock"]);
 
     // With the title lane hidden there is no row to de-duplicate against, so
     // the same session's body hit is listed.
     await act(async () => chip("chat.searchScopeTitle").click());
     const rows = options();
     expect(rows).toHaveLength(1);
-    expect(rows[0].textContent).toContain("版本记录会话");
-    expect(rows[0].querySelector("mark")?.textContent).toBe("命中词");
+    expect(rows[0].textContent).toContain("Release notes session");
+    expect(rows[0].querySelector("mark")?.textContent).toBe("hit term");
   } finally {
     vi.useRealTimers();
   }
@@ -350,20 +350,20 @@ it("content-only reveals a hit for a session whose title row is hidden", async (
 
 it("suspends the stored lane filter while the chips are hidden", async () => {
   await render(true);
-  await type("闪退");
+  await type("crash");
   await act(async () => chip("chat.searchScopeTitle").click());
   expect(chip("chat.searchScopeTitle").getAttribute("aria-pressed")).toBe("false");
   expect(options()).toEqual([]);
 
   // One char: the chips disappear, so the filter must not blank the list.
-  await type("闪");
+  await type("x");
   expect(document.querySelector("dialog [aria-pressed]")).toBeNull();
-  expect(options().map((el) => el.textContent)).toEqual(["修复登录闪退1hthock"]);
+  expect(options().map((el) => el.textContent)).toEqual(["Fix login crash1hthock"]);
 });
 
 it("resets the lane filters on the next open", async () => {
   await render(true);
-  await type("闪退");
+  await type("crash");
   await act(async () => chip("chat.searchScopeTitle").click());
   expect(chip("chat.searchScopeTitle").getAttribute("aria-pressed")).toBe("false");
 
@@ -373,7 +373,7 @@ it("resets the lane filters on the next open", async () => {
   await act(async () => {
     root.render(<SessionSearchPalette open repos={repos} onClose={vi.fn()} />);
   });
-  await type("闪退");
+  await type("crash");
   expect(chip("chat.searchScopeTitle").getAttribute("aria-pressed")).toBe("true");
   expect(chip("chat.searchScopeContent").getAttribute("aria-pressed")).toBe("true");
 });
@@ -388,28 +388,28 @@ it("drops a stale content response that lands after a newer one", async () => {
     vi.mocked(ipc.searchMessages)
       .mockImplementationOnce(() => first)
       .mockResolvedValue(
-        page({ hits: [contentHit({ sessionId: "s-new", title: "新查询结果" })] }),
+        page({ hits: [contentHit({ sessionId: "s-new", title: "New query result" })] }),
       );
     await render(true);
-    await type("查询一");
+    await type("query one");
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
-    await type("查询二二");
+    await type("query two two");
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
-    expect(options()[0]?.textContent).toContain("新查询结果");
+    expect(options()[0]?.textContent).toContain("New query result");
 
     // The first request resolves late; its hits must not overwrite.
     await act(async () => {
       resolveFirst(
-        page({ hits: [contentHit({ sessionId: "s-old", title: "旧查询结果" })] }),
+        page({ hits: [contentHit({ sessionId: "s-old", title: "Old query result" })] }),
       );
     });
     expect(options()).toHaveLength(1);
-    expect(options()[0].textContent).toContain("新查询结果");
-    expect(options()[0].textContent).not.toContain("旧查询结果");
+    expect(options()[0].textContent).toContain("New query result");
+    expect(options()[0].textContent).not.toContain("Old query result");
   } finally {
     vi.useRealTimers();
   }

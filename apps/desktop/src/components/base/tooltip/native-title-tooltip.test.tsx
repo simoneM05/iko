@@ -46,13 +46,13 @@ afterEach(async () => {
 
 describe("NativeTitleTooltip interception", () => {
   it("intercepts titles on nodes appended directly to document.body (portaled overlays)", async () => {
-    const button = titledButton("保存文件");
+    const button = titledButton("Save file");
     await flushObserver();
 
     expect(button.getAttribute("title")).toBe("");
-    expect(button.dataset.nativeTooltip).toBe("保存文件");
+    expect(button.dataset.nativeTooltip).toBe("Save file");
     // The accessible description survives the title being cleared.
-    expect(button.getAttribute("aria-description")).toBe("保存文件");
+    expect(button.getAttribute("aria-description")).toBe("Save file");
   });
 
   it("keeps the intercepted copy when the node is moved (keyed list reorder)", async () => {

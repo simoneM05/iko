@@ -17,14 +17,14 @@ const model = (
  *  identical rows once the list was filtered (no section headers, no source). */
 const RELAYS: ModelOption[] = [
   model("agentrouter/deepseek-v4-flash", "deepseek-v4-flash", "agentrouter"),
-  model("laowang/deepseek-v4-flash", "deepseek-v4-flash", "老王"),
+  model("laowang/deepseek-v4-flash", "deepseek-v4-flash", "Wang Relay"),
   model("agentrouter/deepseek-v4-pro", "deepseek-v4-pro", "agentrouter"),
 ];
 
 describe("groupModelsByProvider", () => {
   it("keeps section keys when the list truly mixes providers", () => {
     const groups = groupModelsByProvider(RELAYS);
-    expect(groups.map((g) => g.key)).toEqual(["agentrouter", "老王"]);
+    expect(groups.map((g) => g.key)).toEqual(["agentrouter", "Wang Relay"]);
   });
 
   it("keeps the header when a filter narrowed the list to one provider", () => {
@@ -48,7 +48,7 @@ describe("filterModels", () => {
   });
 
   it("narrows to one relay when the query names its provider", () => {
-    const hit = filterModels(RELAYS, "老王");
+    const hit = filterModels(RELAYS, "wang relay");
     expect(hit.map((m) => m.id)).toEqual(["laowang/deepseek-v4-flash"]);
   });
 
@@ -107,13 +107,13 @@ describe("orderModelGroups", () => {
 
 describe("filterModels section titles", () => {
   it("matches the header the panel shows, not just the provider key", () => {
-    const title = (provider: string) => (provider === "enterprise" ? "企业模型" : provider);
-    expect(filterModels(CODEBUDDY, "企业", title).map((m) => m.id)).toEqual([
+    const title = (provider: string) => (provider === "enterprise" ? "Company models" : provider);
+    expect(filterModels(CODEBUDDY, "company", title).map((m) => m.id)).toEqual([
       "custom:glm-5.3",
       "custom:kimi-k3.1-pro",
     ]);
     // Without a title resolver only the raw key matches, as before.
-    expect(filterModels(CODEBUDDY, "企业")).toEqual([]);
+    expect(filterModels(CODEBUDDY, "company")).toEqual([]);
     expect(filterModels(CODEBUDDY, "enterprise", title)).toHaveLength(2);
   });
 });

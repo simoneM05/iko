@@ -1,6 +1,8 @@
 /**
- * 记忆区块的组装回归：两个账本按注入行进入提示词，记忆使用说明只在工具真的
- * 会挂上时出现——教模型调用一个不存在的工具比不注入更糟。
+ * Memory block assembly regression: both ledgers enter the prompt as injected
+ * lines, and the memory usage guide appears only when the tool will actually be
+ * mounted (teaching the model to call a tool that doesn't exist is worse than
+ * not injecting it).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BotConfig } from "@/lib/ipc";
@@ -15,7 +17,7 @@ const memory = vi.hoisted(() => ({
           id: "m-1",
           target: "memory",
           botId: "bot-1",
-          content: "项目用 pnpm workspace",
+          content: "Project uses pnpm workspace",
           source: "agent",
           createdAt: 0,
           updatedAt: 0,
@@ -32,7 +34,7 @@ const memory = vi.hoisted(() => ({
           id: "u-1",
           target: "user",
           botId: "",
-          content: "用户喜欢先给结论",
+          content: "User likes the conclusion first",
           source: "user",
           createdAt: 0,
           updatedAt: 0,
@@ -72,11 +74,11 @@ function makeBot(overrides: Partial<BotConfig> = {}): BotConfig {
   return {
     id: "bot-1",
     slug: "tainai",
-    name: "太奶",
+    name: "Granny",
     title: null,
     description: null,
     avatar: { type: "generated" },
-    soul: "先给结论。",
+    soul: "Conclusion first.",
     instructions: "",
     capabilities: { skills: [], tools: [], mcpServers: [] },
     runtime: {
@@ -114,16 +116,16 @@ describe("buildBotPromptBlock", () => {
     const block = await buildBotPromptBlock(makeBot(), { memoryToolAvailable: true });
     expect(block).toContain("## Agent Role and Instructions");
     expect(block).toContain("# About the user (USER)");
-    expect(block).toContain("- 用户喜欢先给结论");
+    expect(block).toContain("- User likes the conclusion first");
     expect(block).toContain("# Your notes (MEMORY)");
-    expect(block).toContain("- 项目用 pnpm workspace");
+    expect(block).toContain("- Project uses pnpm workspace");
     expect(block).toContain("# How to use memory");
   });
 
   it("injects the ledgers but not the guide when the engine cannot mount the tool", async () => {
     const block = await buildBotPromptBlock(makeBot());
     expect(block).toContain("# Your notes (MEMORY)");
-    expect(block).toContain("- 项目用 pnpm workspace");
+    expect(block).toContain("- Project uses pnpm workspace");
     expect(block).not.toContain("# How to use memory");
   });
 

@@ -19,7 +19,7 @@ const BRANCHES: BranchMenuItem[] = [
   { name: "release/v1.1.6" },
 ];
 
-describe("BranchMenu 分支过滤与全名提示", () => {
+describe("BranchMenu branch filtering and full-name hint", () => {
   let container: HTMLDivElement;
   let root: Root | null;
 
@@ -78,7 +78,7 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     });
   }
 
-  it("无输入时列全部，输入后大小写不敏感地过滤且远程徽标保留", async () => {
+  it("lists everything with no input, filters case-insensitively after typing and keeps the remote badge", async () => {
     await open();
     expect(names()).toEqual([
       "main",
@@ -91,7 +91,7 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     expect(rows()[1].textContent).toContain("Remote branch");
   });
 
-  it("过滤后点行仍只触发一次 onSelect 并关闭弹层", async () => {
+  it("clicking a row after filtering still fires onSelect once and closes the popover", async () => {
     const onSelect = await open();
     await type("release");
     await act(async () => {
@@ -102,14 +102,14 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("无匹配时给出空态且不残留任何行", async () => {
+  it("shows the empty state with no leftover rows when nothing matches", async () => {
     await open();
     await type("zzz-no-such-branch");
     expect(rows()).toHaveLength(0);
     expect(dialog()!.textContent).toContain("No matching branches");
   });
 
-  it("每一行整行带 title = 分支全名（不只在被截断的文字上）", async () => {
+  it("every whole row carries title = full branch name (not just the truncated text)", async () => {
     await open();
     for (const row of rows()) {
       const name = row.querySelector("span.truncate")!.textContent;
@@ -117,7 +117,7 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     }
   });
 
-  it("重新打开不残留上一次的过滤条件", async () => {
+  it("reopening does not keep the previous filter", async () => {
     await open();
     await type("login");
     expect(names()).toHaveLength(2);
@@ -135,18 +135,18 @@ describe("BranchMenu 分支过滤与全名提示", () => {
     ]);
   });
 
-  it("打开后焦点落在搜索框，搜索框是弹层第一个元素且不在滚动体内", async () => {
+  it("focus lands on the search box after opening; it is the first element of the popover and outside the scroll body", async () => {
     await open();
     const input = dialog()!.querySelector<HTMLInputElement>("input")!;
     expect(document.activeElement).toBe(input);
-    // 「搜索框在列表上方且不随列表滚动」的直接证据：它不是滚动体的后代。
+    // Direct evidence that "the search box sits above the list and does not scroll with it": it is not a descendant of the scroll body.
     expect(input.closest(".max-h-64")).toBeNull();
-    // 选定布局：第一行就是搜索框（没有「分支」标题行）。
+    // Chosen layout: the first row is the search box (no "Branches" heading row).
     const column = dialog()!.firstElementChild as HTMLElement;
     expect(column.firstElementChild).toBe(input.parentElement);
   });
 
-  it("Esc 关闭弹层（焦点进入弹层后才生效）", async () => {
+  it("Esc closes the popover (only once focus is inside it)", async () => {
     await open();
     const input = dialog()!.querySelector<HTMLInputElement>("input")!;
     await act(async () => {

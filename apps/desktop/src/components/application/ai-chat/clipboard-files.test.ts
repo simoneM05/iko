@@ -27,7 +27,7 @@ function fakeClipboardData(options: {
 }
 
 describe("filePathsFromUriList", () => {
-  it("解码 POSIX 文件 URL，跳过注释与空行", () => {
+  it("decodes POSIX file URLs, skipping comments and blank lines", () => {
     expect(
       filePathsFromUriList(
         [
@@ -41,19 +41,19 @@ describe("filePathsFromUriList", () => {
     ).toEqual(["/Users/me/notes with space.md", "/Users/me/pic.png"]);
   });
 
-  it("Windows 盘符去掉 URL 根斜杠", () => {
+  it("drops the URL root slash before a Windows drive letter", () => {
     expect(filePathsFromUriList("file:///C:/Users/me/a.txt")).toEqual([
       "C:/Users/me/a.txt",
     ]);
   });
 
-  it("网络共享主机不属于本机，交给原生剪贴板读取", () => {
+  it("a network share host is not local, so it is left to the native clipboard read", () => {
     expect(filePathsFromUriList("file://server/share/a.txt")).toEqual([]);
   });
 });
 
 describe("fileUrlToPath", () => {
-  it("非 file scheme 与坏转义都返回 null", () => {
+  it("non-file schemes and bad escapes both return null", () => {
     expect(fileUrlToPath("https://example.com/a")).toBeNull();
     expect(fileUrlToPath("file:///tmp/bad%2")).toBeNull();
     expect(fileUrlToPath("file://")).toBeNull();
@@ -61,7 +61,7 @@ describe("fileUrlToPath", () => {
 });
 
 describe("readClipboardFiles", () => {
-  it("按图片 / 其他文件分流并读取 uri-list", () => {
+  it("splits into images / other files and reads uri-list", () => {
     const png = new File(["x"], "shot.png", { type: "image/png" });
     const md = new File(["x"], "notes.md", { type: "" });
     const payload = readClipboardFiles(
@@ -80,7 +80,7 @@ describe("readClipboardFiles", () => {
     expect(payload.uriPaths).toEqual(["/tmp/notes.md"]);
   });
 
-  it("空剪贴板没有文件", () => {
+  it("an empty clipboard has no files", () => {
     expect(readClipboardFiles(null)).toEqual({
       imageFiles: [],
       otherFiles: [],

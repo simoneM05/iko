@@ -1,8 +1,9 @@
 /**
- * 插件轮次（ctx.sessions.startRun）没有打开的标签页。会话事件必须从轮次的
- * 路由键里取工作区：回落成「当前激活工作区」会让新行先出现在用户正看着的
- * 仓库下（侧栏位置错，点一次同步才归位），并把前台的待发标签页认领成这个
- * 会话。
+ * A plugin run (ctx.sessions.startRun) has no open tab. Session events must take
+ * the workspace from the run's routing key: falling back to the "currently active
+ * workspace" makes the new row show up first under the repo the user is looking
+ * at (wrong sidebar position until a sync fixes it), and claims the foreground
+ * pending tab as this session.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStore } from "zustand/vanilla";
@@ -25,14 +26,14 @@ function setup() {
       [PENDING_KEY]: {
         ...EMPTY_SESSION,
         streaming: true,
-        messages: [{ role: "user", text: "审查 PR #1331", ts: null }],
+        messages: [{ role: "user", text: "Review PR #1331", ts: null }],
       },
     },
     streamingByKey: { [PENDING_KEY]: true },
     retryingByKey: {},
     models: {},
     efforts: {},
-    // 前台：用户在仓库里开着一个待发的新会话
+    // Foreground: the user has a new, not-yet-sent session open in the repo
     openTabs: [{ engine: ENGINE, sessionId: null, workspacePath: REPO }],
     active: { engine: ENGINE, sessionId: null, workspacePath: REPO },
     drafts: {},
@@ -77,7 +78,7 @@ describe("plugin run session announce", () => {
     expect(meta).toBeTruthy();
     expect(meta.workspacePath).toBe(WORKTREE);
     expect(meta.sessionId).toBe("sess-9");
-    // 轮次状态迁到原生 id（带 worktree 工作区），前台的待发标签页不受影响
+    // The run state moves to the native id (with the worktree workspace); the foreground pending tab is untouched
     expect(store.getState().bySession[`${ENGINE}/sess-9`]).toBeTruthy();
     expect(store.getState().bySession[PENDING_KEY]).toBeUndefined();
     expect(store.getState().openTabs[0].sessionId).toBeNull();

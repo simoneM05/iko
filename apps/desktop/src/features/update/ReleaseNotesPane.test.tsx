@@ -26,7 +26,7 @@ const newest = CHANGELOG_DATA[0];
 
 /** First bolded title of the newest entry; asserting on this instead of a
  *  hard-coded phrase keeps the test valid across releases. */
-const newestMarker = newest.content.zh.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
+const newestMarker = newest.content.en.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
 
 describe("ReleaseNotesPane", () => {
   let container: HTMLDivElement;
@@ -55,8 +55,9 @@ describe("ReleaseNotesPane", () => {
     });
   }
 
-  /** 页头版本号旁的「新版本」胶囊：按元素精确匹配，不在正文里找这个词——
-   *  更新说明正文本来就会写「新版本」。 */
+  /** The "New version" pill next to the header version number: match the
+   *  element exactly instead of searching the body for the phrase, since the
+   *  release notes themselves often say "new version". */
   function hasNewVersionPill(): boolean {
     const label = i18n.t("changelog.newVersion");
     return [...container.querySelectorAll("span")].some((el) => el.textContent === label);
@@ -67,13 +68,13 @@ describe("ReleaseNotesPane", () => {
 
     expect(container.textContent).toContain(`v${newest.version}`);
     expect(container.textContent).toContain(newestMarker);
-    // 手动打开（没有升级宣布）不带「新版本」标记。
+    // Opened manually (no upgrade announcement): no "New version" marker.
     expect(hasNewVersionPill()).toBe(false);
-    // 没有任何更新入口。
+    // No update entry point of any kind.
     expect(container.querySelectorAll("button")).toHaveLength(0);
   });
 
-  it("announces the upgraded version from the local history with the 新版本 marker", async () => {
+  it("announces the upgraded version from the local history with the New version marker", async () => {
     useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: newest.version });
     await render();
 
