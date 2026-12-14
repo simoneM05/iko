@@ -141,7 +141,7 @@ struct RpcChunkAcc {
 
 /// omp `confirm` 对话框映射成两选卡片时的「确认」选项 label;应答帧的
 /// confirmed 判定与 emit 侧共用这一常量,两边不许各自拼字符串。
-pub(crate) const CONFIRM_YES_LABEL: &str = "确认";
+pub(crate) const CONFIRM_YES_LABEL: &str = "Confirm";
 
 /// pi 没有内置提问工具(omp 的 ask 是 fork 自加的):这个桥扩展就是 pi 会话
 /// 的 ask_user 工具,逐题调 ctx.ui.select/input —— rpc 模式下它们成为
@@ -534,8 +534,8 @@ impl Engine for PiFamilyEngine {
         if self.id == "omp" {
             crate::engine::plan_review::PlanApproval::Typed {
                 review_kind: crate::engine::plan_review::PlanReviewKind::NativeRequest,
-                evidence: "OMP 18.0.11 acp-agent.ts elicitation.form 握手 + 计划文件全文（行号见 P0）",
-                limitations: "ACP 反馈仅二值 Refine 信号无文本载体；审批点跨重启不可恢复；仅新会话可进入计划模式",
+                evidence: "OMP 18.0.11 acp-agent.ts elicitation.form handshake + full plan file (line numbers in P0)",
+                limitations: "ACP feedback is only a binary Refine signal with no text; the approval point does not survive restarts; only new sessions can enter plan mode",
             }
         } else {
             crate::engine::plan_review::PlanApproval::Unavailable {
@@ -826,8 +826,8 @@ fn parse_omp_compact_response(line: &str, out: &mut Vec<EngineEvent>) -> bool {
         let error = value
             .get("error")
             .and_then(Value::as_str)
-            .unwrap_or("未知错误");
-        out.push(EngineEvent::Error(format!("omp 压缩失败:{error}")));
+            .unwrap_or("unknown error");
+        out.push(EngineEvent::Error(format!("omp compaction failed: {error}")));
     }
     true
 }
@@ -1034,12 +1034,12 @@ fn parse_pi_family_line_with_sidecar(
                 let error = value
                     .get("error")
                     .and_then(Value::as_str)
-                    .unwrap_or("未知错误");
+                    .unwrap_or("unknown error");
                 match command {
-                    "prompt" => out.push(EngineEvent::Error(format!("omp 任务下发失败:{error}"))),
+                    "prompt" => out.push(EngineEvent::Error(format!("omp could not send the task: {error}"))),
                     "negotiate_protocol" => {}
                     _ => out.push(EngineEvent::Warn(format!(
-                        "omp 命令 {command} 失败:{error}"
+                        "omp command {command} failed: {error}"
                     ))),
                 }
             }
@@ -1047,7 +1047,7 @@ fn parse_pi_family_line_with_sidecar(
         // v1 超大帧被截断或服务端分帧失败:内容有损,但至少让用户知道。
         "rpc_frame_error" => {
             out.push(EngineEvent::Warn(
-                "omp 协议帧错误,部分输出可能被截断".to_string(),
+                "omp protocol frame error; some output may be truncated".to_string(),
             ));
         }
         "extension_ui_request" => parse_ui_request(&value, out),
@@ -1362,7 +1362,7 @@ fn parse_ui_request(value: &Value, out: &mut Vec<EngineEvent>) {
                 question,
                 vec![
                     serde_json::json!({ "label": CONFIRM_YES_LABEL }),
-                    serde_json::json!({ "label": "取消" }),
+                    serde_json::json!({ "label": "Cancel" }),
                 ],
             )
         }
@@ -1376,7 +1376,7 @@ fn parse_ui_request(value: &Value, out: &mut Vec<EngineEvent>) {
         input: serde_json::json!({
             "questions": [{
                 "question": question,
-                "header": "提问",
+                "header": "Question",
                 "multiSelect": false,
                 "options": options,
             }],
@@ -1524,7 +1524,7 @@ mod tests {
         let mut req = plan_req(Some("plan"));
         req.session_id = Some("01JOLD".to_string());
         let error = omp().build_command(&req, "fake-omp").err().unwrap();
-        assert!(error.contains("全新会话"), "{error}");
+        assert!(error.contains("brand-new session"), "{error}");
         // auto/bypass 路径不受影响（回归护栏）。
         assert!(omp().build_command(&plan_req(Some("auto")), "fake-omp").is_ok());
     }

@@ -32,7 +32,7 @@ pub(super) fn register_fork_or_rollback(
             // 不存在文件的记录，这里也没什么可回滚的，但绝不能报成功。
             cleanup_fork_artifact(engine, written);
             Err(format!(
-                "分支转录本未被登记（文件不存在）: {}",
+                "Branch transcript was not registered (file does not exist): {}",
                 written.display()
             ))
         }
@@ -209,7 +209,7 @@ pub(crate) fn materialize_trimmed_fork(
 pub(super) fn source_dir(source_path: &Path) -> Result<&Path, String> {
     source_path
         .parent()
-        .ok_or_else(|| format!("源转录本没有父目录: {}", source_path.display()))
+        .ok_or_else(|| format!("Source transcript has no parent directory: {}", source_path.display()))
 }
 
 
@@ -237,17 +237,17 @@ pub(super) fn copy_plain_jsonl_prefix(
         // 留下的、用户手放的、另一个程序写的）。继续用就等于把一个无关转录本
         // 登记成分支——比报错糟得多。`create_new` 本来就拒绝覆盖，这里提前一步
         // 把冲突说清楚。
-        return Err(format!("分支转录本路径已被占用: {}", dest.display()));
+        return Err(format!("Branch transcript path is already in use: {}", dest.display()));
     }
 
-    let file = std::fs::File::open(source_path).map_err(|e| format!("打开源转录本失败: {e}"))?;
+    let file = std::fs::File::open(source_path).map_err(|e| format!("Could not open the source transcript: {e}"))?;
     let mut reader = std::io::BufReader::new(file);
     use std::io::{BufRead, Write};
     let mut out = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(dest)
-        .map_err(|e| format!("创建分支转录本失败: {e}"))?;
+        .map_err(|e| format!("Could not create the branch transcript: {e}"))?;
 
     let write_result = (|| -> Result<(), String> {
         // 按**字节**读，不按 `String` 行读：`BufRead::lines()` 遇到非 UTF-8 字节会
@@ -264,7 +264,7 @@ pub(super) fn copy_plain_jsonl_prefix(
             buffer.clear();
             let read = reader
                 .read_until(b'\n', &mut buffer)
-                .map_err(|e| format!("读取源转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not read the source transcript: {e}"))?;
             if read == 0 {
                 break;
             }
@@ -288,7 +288,7 @@ pub(super) fn copy_plain_jsonl_prefix(
                     Ok(mut value) => {
                         if rewrite_identity(&mut value) {
                             serde_json::to_string(&value)
-                                .map_err(|e| format!("序列化记录失败: {e}"))?
+                                .map_err(|e| format!("Could not serialize the record: {e}"))?
                                 .into_bytes()
                         } else {
                             buffer.clone()
@@ -299,11 +299,11 @@ pub(super) fn copy_plain_jsonl_prefix(
                 },
             };
             out.write_all(&rewritten)
-                .map_err(|e| format!("写入分支转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not write the branch transcript: {e}"))?;
             out.write_all(b"\n")
-                .map_err(|e| format!("写入分支转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not write the branch transcript: {e}"))?;
         }
-        out.flush().map_err(|e| format!("刷新分支转录本失败: {e}"))
+        out.flush().map_err(|e| format!("Could not flush the branch transcript: {e}"))
     })();
 
     if let Err(error) = write_result {
@@ -377,7 +377,7 @@ pub(super) fn codex_copy_prefix(
     // 日期目录按需新建；回滚只删文件、**故意**留下可能空着的日期目录：Codex 自己也会
     // 建同样的目录，这里删它可能与 Codex 正要在其中写新 rollout 的那一刻撞上。
     if let Some(dir) = dest.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("创建分支会话目录失败: {e}"))?;
+        std::fs::create_dir_all(dir).map_err(|e| format!("Could not create the branch session directory: {e}"))?;
     }
     let rewritten = std::cell::Cell::new(false);
     copy_plain_jsonl_prefix(source_path, &dest, keep_records, |value| {
@@ -475,13 +475,13 @@ pub(super) fn copy_accepted_frames(
             rusqlite::params![engine, target_session_id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
-        .map_err(|e| format!("读取已记录的内部帧身份数失败: {e}"))?;
+        .map_err(|e| format!("Could not count the recorded internal frame identities: {e}"))?;
     let headroom = (MAX_RECORDED_FRAMES_PER_SESSION - target_count)
         .min(MAX_RECORDED_FRAMES_TOTAL - total)
         .max(0);
     if source_count as i64 > headroom {
         return Err(format!(
-            "已记录的内部帧身份已达上限（每会话 {MAX_RECORDED_FRAMES_PER_SESSION} / 全局 {MAX_RECORDED_FRAMES_TOTAL}），无法把源会话的 {source_count} 条身份复制到分支，分叉已取消"
+            "Recorded internal frame identities have reached the limit ({MAX_RECORDED_FRAMES_PER_SESSION} per session / {MAX_RECORDED_FRAMES_TOTAL} total); cannot copy the source session's {source_count} identities to the branch, fork cancelled"
         ));
     }
     conn.execute(
@@ -498,7 +498,7 @@ pub(super) fn copy_accepted_frames(
             source_count as i64
         ],
     )
-    .map_err(|e| format!("复制已记录的内部帧身份失败: {e}"))?;
+    .map_err(|e| format!("Could not copy the recorded internal frame identities: {e}"))?;
     // 与 IPC 那条路径同一个理由：FTS 标记只看文件 stat + INDEX_VERSION，而分支
     // 转录本里搬过来的内部帧可能已经被索引过，不删标记它们就永久可搜。整批删
     // 一次就够，不必每插入一条删一次。
@@ -506,7 +506,7 @@ pub(super) fn copy_accepted_frames(
         "DELETE FROM fts_state WHERE engine=?1 AND session_id=?2",
         rusqlite::params![engine, target_session_id],
     )
-    .map_err(|e| format!("重置分支会话索引标记失败: {e}"))?;
+    .map_err(|e| format!("Could not reset the branch session index marker: {e}"))?;
     Ok(())
 }
 
@@ -625,7 +625,7 @@ fn branch_row(
         Some(path) => {
             let summary = crate::history::scan_summary_file(engine, path, frames)?;
             let (size, mtime_ms) = crate::history::stat_signature(path)
-                .ok_or_else(|| format!("无法读取分支转录本: {}", path.display()))?;
+                .ok_or_else(|| format!("Could not read the branch transcript: {}", path.display()))?;
             (summary, size, mtime_ms)
         }
         None => (
@@ -709,7 +709,7 @@ fn insert_branch_rows(
     let mut conn = db.0.lock();
     let tx = conn
         .transaction()
-        .map_err(|e| format!("开始登记事务失败: {e}"))?;
+        .map_err(|e| format!("Could not start the registration transaction: {e}"))?;
     copy_accepted_frames(
         &tx,
         engine,
@@ -754,16 +754,16 @@ fn insert_branch_rows(
             signature,
         ],
     )
-    .map_err(|e| format!("登记分支会话失败: {e}"))?;
+    .map_err(|e| format!("Could not register the branch session: {e}"))?;
     // 分叉登记要显式设 custom_title，否则侧栏会退回
     // 从转录本推导的原标题，看不出这是分支。分支编号的唯一来源就是这一列。
     tx.execute(
         "UPDATE sessions SET custom_title=?3 WHERE engine=?1 AND session_id=?2",
         rusqlite::params![engine, target_session_id, row.custom_title],
     )
-    .map_err(|e| format!("设置分支标题失败: {e}"))?;
+    .map_err(|e| format!("Could not set the branch title: {e}"))?;
     tx.commit()
-        .map_err(|e| format!("登记分支会话失败: {e}"))
+        .map_err(|e| format!("Could not register the branch session: {e}"))
 }
 
 
@@ -787,19 +787,19 @@ fn inherit_session_memory(
     if let Some(model) = present(&source.model) {
         if let Err(e) = db.remember_session_model(engine, target_session_id, &model, now) {
             degraded.push("model".into());
-            eprintln!("[fork] 分支 {target_session_id} 未能继承模型（{e}）");
+            eprintln!("[fork] branch {target_session_id} could not inherit the model ({e})");
         }
     }
     if let Some(effort) = present(&source.effort) {
         if let Err(e) = db.remember_session_effort(engine, target_session_id, &effort, now) {
             degraded.push("effort".into());
-            eprintln!("[fork] 分支 {target_session_id} 未能继承思考档位（{e}）");
+            eprintln!("[fork] branch {target_session_id} could not inherit the thinking level ({e})");
         }
     }
     if let Some(provider) = present(&source.provider) {
         if let Err(e) = db.remember_session_provider(engine, target_session_id, &provider, now) {
             degraded.push("provider".into());
-            eprintln!("[fork] 分支 {target_session_id} 未能继承供应商（{e}）");
+            eprintln!("[fork] branch {target_session_id} could not inherit the provider ({e})");
         }
     }
 }

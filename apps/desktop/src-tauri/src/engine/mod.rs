@@ -296,7 +296,7 @@ fn prepare_launch(
     // 发送时提示词快照已经冻结(里面写着「用 memory 工具」),所以这里显式
     // 拒绝,而不是挂一个起不来的服务器让模型自己发现工具不存在。
     if wsl && memory_bot.as_deref().is_some_and(|id| !id.trim().is_empty()) {
-        return Err("记忆工具不支持远程工作区(WSL):注入的是本机程序".into());
+        return Err("Memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
     }
     // 工具白名单是硬约束：引擎不能兑现就直接拒绝启动（不降级为无约束）。
     let allowed_tools = match allowed_tools {
@@ -946,7 +946,7 @@ async fn send_reserved(
         // 本机驱动没有远端路径:远程工作区显式拒绝(与旧行为一致),而不是
         // 静默起一个连不上远端工作区的本地会话。codex/grok 在上面退回 child。
         if wsl_tp.is_some() {
-            return Err(format!("引擎 {engine} 不支持远程工作区(WSL)"));
+            return Err(format!("Engine {engine} does not support remote workspaces (WSL)"));
         }
         // The child path resolves codex's provider credentials further down;
         // the app-server driver owns its own process, so it needs them here.
@@ -971,7 +971,7 @@ async fn send_reserved(
             // 先恢复再拒绝,不留下被改过的工作区文件。
             if let Some(restore) = &launch.built.mcp_restore {
                 restore.restore();
-                return Err("操作电脑/记忆工具不支持远程工作区(WSL):注入的是本机程序".into());
+                return Err("Computer use and memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
             }
             // 依赖本机 staging 文件的引擎(grok 等 cleanup_files 非空):
             // 远端 CLI 读不到本机文件,直接拒绝而非跑出莫名其妙的失败;
@@ -981,7 +981,7 @@ async fn send_reserved(
                     let _ = std::fs::remove_file(path);
                 }
                 return Err(format!(
-                    "引擎 {engine} 不支持远程工作区(WSL):依赖本机临时文件"
+                    "Engine {engine} does not support remote workspaces (WSL): it relies on local temporary files"
                 ));
             }
             match wsl_transport::wrap(launch.built.command, tp).await {

@@ -602,7 +602,7 @@ async fn dsh_catalog() -> Result<EngineCatalog, String> {
         crate::dsh_host::host_call(&origin, "session/modelCatalog", serde_json::json!({}))
             .await
             .map_err(|_| {
-                format!("DSH host 未运行（{origin}）。在设置 → DeepSeek Harness 里启动后再试。")
+                format!("DSH host is not running ({origin}). Start it in Settings → DeepSeek Harness and try again.")
             })?;
     Ok(EngineCatalog::authoritative(flatten_llm_models(
         &catalog,

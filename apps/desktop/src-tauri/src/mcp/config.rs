@@ -121,7 +121,7 @@ pub(super) fn probe_target(
     // 连接检测需包含 Codex 的环境变量请求头，按需启动使用静态定义。
     env_headers: bool,
 ) -> Result<ProbeTarget, McpError> {
-    let missing = || McpError::not_found(format!("配置文件中不存在 MCP 服务「{name}」"));
+    let missing = || McpError::not_found(format!("MCP server \"{name}\" not found in the config file"));
     match source {
         SOURCE_CLAUDE_USER | SOURCE_CLAUDE_LOCAL => {
             let path = claude_user_config_path();
@@ -834,7 +834,7 @@ fn set_codex_enabled_in(
     let raw = read_text(path)?;
     let current = file_hash(raw.as_bytes());
     if !expected_version.is_empty() && current != expected_version {
-        return Err(McpError::conflict("配置文件已被外部修改，请刷新后重试"));
+        return Err(McpError::conflict("The config file was changed externally; refresh and try again"));
     }
     let mut document = raw
         .parse::<DocumentMut>()
@@ -843,14 +843,14 @@ fn set_codex_enabled_in(
         .get_mut("mcp_servers")
         .and_then(|item| item.as_table_like_mut())
     else {
-        return Err(McpError::not_found("配置文件中没有 mcp_servers 表"));
+        return Err(McpError::not_found("The config file has no mcp_servers table"));
     };
     let Some(server) = servers
         .get_mut(name)
         .and_then(|item| item.as_table_like_mut())
     else {
         return Err(McpError::not_found(format!(
-            "配置文件中不存在 MCP 服务「{name}」"
+            "MCP server \"{name}\" not found in the config file"
         )));
     };
     server.insert("enabled", toml_value(enabled));
@@ -876,7 +876,7 @@ fn set_claude_disabled_in(
     let raw = read_text(path)?;
     let current = file_hash(raw.as_bytes());
     if !expected_version.is_empty() && current != expected_version {
-        return Err(McpError::conflict("配置文件已被外部修改，请刷新后重试"));
+        return Err(McpError::conflict("The config file was changed externally; refresh and try again"));
     }
     let mut root = parse_json(&raw, &path.to_string_lossy())?;
     let exists = root
@@ -894,19 +894,19 @@ fn set_claude_disabled_in(
             .unwrap_or(false);
     if !exists {
         return Err(McpError::not_found(format!(
-            "配置文件中不存在 MCP 服务「{name}」"
+            "MCP server \"{name}\" not found in the config file"
         )));
     }
     let projects = root
         .get_mut("projects")
         .and_then(Value::as_object_mut)
-        .ok_or_else(|| McpError::not_found("配置文件中没有这个项目的记录，未做修改"))?;
+        .ok_or_else(|| McpError::not_found("The config file has no entry for this project; nothing changed"))?;
     let key = workspace_key(projects, workspace)
-        .ok_or_else(|| McpError::not_found("配置文件中没有这个项目的记录，未做修改"))?;
+        .ok_or_else(|| McpError::not_found("The config file has no entry for this project; nothing changed"))?;
     let project = projects
         .get_mut(&key)
         .and_then(Value::as_object_mut)
-        .ok_or_else(|| McpError::format("projects 条目不是对象，未做修改"))?;
+        .ok_or_else(|| McpError::format("The projects entry is not an object; nothing changed"))?;
     let mut disabled = match project.get("disabledMcpServers") {
         None => Vec::new(),
         Some(Value::Array(items)) => items
@@ -916,7 +916,7 @@ fn set_claude_disabled_in(
             .collect(),
         Some(_) => {
             return Err(McpError::format(
-                "disabledMcpServers 不是数组，未做修改",
+                "disabledMcpServers is not an array; nothing changed",
             ))
         }
     };
@@ -986,7 +986,7 @@ fn set_claude_project_enabled(
     let raw = read_text(config_path)?;
     let current = file_hash(raw.as_bytes());
     if !expected_version.is_empty() && current != expected_version {
-        return Err(McpError::conflict("配置文件已被外部修改，请刷新后重试"));
+        return Err(McpError::conflict("The config file was changed externally; refresh and try again"));
     }
     let root = parse_json(&raw, &config_path.to_string_lossy())?;
     let exists = root
@@ -996,7 +996,7 @@ fn set_claude_project_enabled(
         .unwrap_or(false);
     if !exists {
         return Err(McpError::not_found(format!(
-            "配置文件中不存在 MCP 服务「{name}」"
+            "MCP server \"{name}\" not found in the config file"
         )));
     }
 
@@ -1008,7 +1008,7 @@ fn set_claude_project_enabled(
     };
     let object = settings
         .as_object_mut()
-        .ok_or_else(|| McpError::format("settings.local.json 根节点不是对象"))?;
+        .ok_or_else(|| McpError::format("The settings.local.json root is not an object"))?;
 
     let list = |key: &str| -> Result<Vec<String>, McpError> {
         match object.get(key) {
@@ -1018,7 +1018,7 @@ fn set_claude_project_enabled(
                 .filter_map(Value::as_str)
                 .map(str::to_string)
                 .collect()),
-            Some(_) => Err(McpError::format(format!("{key} 不是数组，未做修改"))),
+            Some(_) => Err(McpError::format(format!("{key} is not an array; nothing changed"))),
         }
     };
     let mut enabled_list = list("enabledMcpjsonServers")?;

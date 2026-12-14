@@ -220,7 +220,7 @@ async fn run_probe(target: &ProbeTarget) -> McpProbeResult {
     let mut result = match target.kind() {
         "stdio" => probe_stdio(target).await,
         "http" => probe_http(target).await,
-        _ => McpProbeResult::failed("配置里既没有命令也没有地址，无法连接"),
+        _ => McpProbeResult::failed("The config has neither a command nor a URL; cannot connect"),
     };
     result.elapsed_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
     result
@@ -234,7 +234,7 @@ async fn probe_stdio(target: &ProbeTarget) -> McpProbeResult {
 
 async fn probe_stdio_within(target: &ProbeTarget, timeout: Duration) -> McpProbeResult {
     let Some(command) = target.command.as_deref() else {
-        return McpProbeResult::failed("配置里没有可执行的命令");
+        return McpProbeResult::failed("The config has no command to run");
     };
     let mut cmd = tokio::process::Command::new(command);
     cmd.args(&target.args)
@@ -258,12 +258,12 @@ async fn probe_stdio_within(target: &ProbeTarget, timeout: Duration) -> McpProbe
     crate::engine::hide_console(&mut cmd);
     let mut child = match cmd.spawn() {
         Ok(child) => child,
-        Err(error) => return McpProbeResult::failed(format!("启动失败：{error}")),
+        Err(error) => return McpProbeResult::failed(format!("Failed to start: {error}")),
     };
     let pid = child.id().unwrap_or(0);
     let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         finish_process(pid, &mut child).await;
-        return McpProbeResult::failed("无法建立 stdio 通道");
+        return McpProbeResult::failed("Could not open the stdio channel");
     };
     let mut reader = LineReader::new(stdout);
     let handshake = tokio::time::timeout(timeout, stdio_handshake(&mut stdin, &mut reader)).await;
@@ -273,7 +273,7 @@ async fn probe_stdio_within(target: &ProbeTarget, timeout: Duration) -> McpProbe
         Ok(Ok(result)) => result,
         Ok(Err(message)) => McpProbeResult::failed(message),
         Err(_) => McpProbeResult::failed(format!(
-            "连接超时（{}s 内没完成握手）{}",
+            "Connection timed out (no handshake within {}s){}",
             timeout.as_secs(),
             overlong_note(&reader)
         )),
@@ -315,11 +315,11 @@ async fn write_message(
     stdin
         .write_all(text.as_bytes())
         .await
-        .map_err(|error| format!("写入服务失败：{error}"))?;
+        .map_err(|error| format!("Could not write to the service: {error}"))?;
     stdin
         .flush()
         .await
-        .map_err(|error| format!("写入服务失败：{error}"))
+        .map_err(|error| format!("Could not write to the service: {error}"))
 }
 
 /// 逐行读子进程 stdout。一次 read 可能带回多行（日志 + 响应挤在同一个
@@ -400,9 +400,9 @@ async fn read_result<R: tokio::io::AsyncRead + Unpin>(
         let read = reader
             .next_line(&mut line)
             .await
-            .map_err(|error| format!("读取服务输出失败：{error}"))?;
+            .map_err(|error| format!("Could not read the service output: {error}"))?;
         if read == 0 {
-            return Err(format!("服务在握手完成前结束了{}", overlong_note(reader)));
+            return Err(format!("The service exited before completing the handshake{}", overlong_note(reader)));
         }
         let Ok(text) = std::str::from_utf8(&line) else {
             continue;
@@ -418,7 +418,7 @@ async fn read_result<R: tokio::io::AsyncRead + Unpin>(
         }
         return Ok(value.get("result").cloned().unwrap_or(Value::Null));
     }
-    Err(format!("服务没有返回可识别的响应{}", overlong_note(reader)))
+    Err(format!("The service returned no recognizable response{}", overlong_note(reader)))
 }
 
 /// 超限被丢弃行的说明：附加在失败原因上，避免把「响应太大被丢弃」写成
@@ -428,7 +428,7 @@ fn overlong_note<R: tokio::io::AsyncRead + Unpin>(reader: &LineReader<R>) -> Str
         return String::new();
     }
     format!(
-        "（有 {} 行输出超过 {} MiB 上限，已被丢弃）",
+        " ({} output lines exceeded the {} MiB limit and were dropped)",
         reader.dropped,
         reader.limit / (1024 * 1024)
     )
@@ -438,7 +438,7 @@ fn overlong_note<R: tokio::io::AsyncRead + Unpin>(reader: &LineReader<R>) -> Str
 
 async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
     let Some(url) = target.url.as_deref().map(|url| target.outbound_value(url)) else {
-        return McpProbeResult::failed("配置里没有服务器地址");
+        return McpProbeResult::failed("The config has no server URL");
     };
     let mut builder = reqwest::Client::builder().timeout(HTTP_TIMEOUT);
     if is_loopback_url(&url) {
@@ -448,7 +448,7 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
     }
     let client = match builder.build() {
         Ok(client) => client,
-        Err(error) => return McpProbeResult::failed(format!("HTTP 客户端不可用：{error}")),
+        Err(error) => return McpProbeResult::failed(format!("HTTP client unavailable: {error}")),
     };
     let send = |session: Option<String>, body: Value| {
         let mut request = client
@@ -469,13 +469,13 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
 
     let response = match send(None, initialize_request()).await {
         Ok(response) => response,
-        Err(error) => return McpProbeResult::failed(format!("无法连接：{}", error_message(&error))),
+        Err(error) => return McpProbeResult::failed(format!("Could not connect: {}", error_message(&error))),
     };
     let status = response.status();
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
         return McpProbeResult {
             status: "needs_auth".to_string(),
-            message: Some(format!("服务要求认证（HTTP {}）", status.as_u16())),
+            message: Some(format!("The service requires authentication (HTTP {})", status.as_u16())),
             ..McpProbeResult::default()
         };
     }
@@ -489,14 +489,14 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
         .map(str::to_string);
     let body = match response.text().await {
         Ok(body) => body,
-        Err(error) => return McpProbeResult::failed(format!("读取响应失败：{error}")),
+        Err(error) => return McpProbeResult::failed(format!("Could not read the response: {error}")),
     };
     let initialized = match response_payload(&body, 1) {
         Some(value) => match payload_result(&value) {
             Ok(result) => result,
             Err(message) => return McpProbeResult::failed(message),
         },
-        None => return McpProbeResult::failed("服务没有返回可识别的 initialize 响应"),
+        None => return McpProbeResult::failed("The service returned no recognizable initialize response"),
     };
     let _ = send(
         session.clone(),
@@ -513,7 +513,7 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
             Ok(body) => response_payload(&body, 2)
                 .map(|value| payload_result(&value).unwrap_or(Value::Null))
                 .unwrap_or(Value::Null),
-            Err(error) => return McpProbeResult::failed(format!("读取响应失败：{error}")),
+            Err(error) => return McpProbeResult::failed(format!("Could not read the response: {error}")),
         },
         Ok(response) => {
             let code = response.status();
@@ -521,14 +521,14 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
             {
                 return McpProbeResult {
                     status: "needs_auth".to_string(),
-                    message: Some(format!("服务要求认证（HTTP {}）", code.as_u16())),
+                    message: Some(format!("The service requires authentication (HTTP {})", code.as_u16())),
                     ..McpProbeResult::default()
                 };
             }
-            return McpProbeResult::failed(format!("tools/list 返回 HTTP {}", code.as_u16()));
+            return McpProbeResult::failed(format!("tools/list returned HTTP {}", code.as_u16()));
         }
         Err(error) => {
-            return McpProbeResult::failed(format!("tools/list 失败：{}", error_message(&error)))
+            return McpProbeResult::failed(format!("tools/list failed: {}", error_message(&error)))
         }
     };
     if initialized.get("error").is_some() {
@@ -634,9 +634,9 @@ fn rpc_error_message(error: &Value) -> String {
     let message = error
         .get("message")
         .and_then(Value::as_str)
-        .unwrap_or("服务返回了错误");
+        .unwrap_or("The service returned an error");
     match error.get("code").and_then(Value::as_i64) {
-        Some(code) => format!("{message}（code {code}）"),
+        Some(code) => format!("{message} (code {code})"),
         None => message.to_string(),
     }
 }
@@ -644,11 +644,11 @@ fn rpc_error_message(error: &Value) -> String {
 fn error_message(error: &reqwest::Error) -> String {
     let detail = error.to_string();
     if error.is_timeout() {
-        return "连接超时".to_string();
+        return "Connection timed out".to_string();
     }
     // reqwest 把 TCP 连接错误包在 Request kind 里，`is_connect()` 不一定为真。
     if error.is_connect() || detail.contains("connect") {
-        return "无法建立连接（服务未启动或地址不可达）".to_string();
+        return "Could not establish a connection (service not running or address unreachable)".to_string();
     }
     detail
 }

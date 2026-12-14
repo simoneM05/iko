@@ -271,7 +271,7 @@ fn build_script(
     }
     if let Some(ws) = &transport.workspace {
         if !is_safe_workspace(ws) {
-            return format!("echo 'workspace 路径含不支持的字符' >&2; exit 60\n");
+            return format!("echo 'workspace path contains unsupported characters' >&2; exit 60\n");
         }
         script.push_str(&format!("cd {ws} || exit 61\n"));
     }
@@ -327,32 +327,32 @@ async fn upload_script(
         .kill_on_drop(true);
     let mut child = command
         .spawn()
-        .map_err(|e| format!("ssh 脚本上传失败: {e}"))?;
+        .map_err(|e| format!("ssh script upload failed: {e}"))?;
     // Bound pipe write, shutdown, and process completion together. A blocked
     // remote reader otherwise fills stdin before the wait-only deadline starts.
     let upload = async {
         let mut stdin = child.stdin.take()
-            .ok_or_else(|| "ssh 脚本上传未提供 stdin".to_string())?;
+            .ok_or_else(|| "ssh script upload has no stdin".to_string())?;
         use tokio::io::AsyncWriteExt;
         stdin.write_all(script_body.as_bytes()).await
-            .map_err(|e| format!("ssh 脚本写入失败: {e}"))?;
+            .map_err(|e| format!("ssh script write failed: {e}"))?;
         stdin.shutdown().await
-            .map_err(|e| format!("ssh 脚本上传关闭失败: {e}"))?;
+            .map_err(|e| format!("Could not close the ssh script upload: {e}"))?;
         drop(stdin);
-        child.wait().await.map_err(|e| format!("ssh 脚本上传等待失败: {e}"))
+        child.wait().await.map_err(|e| format!("Waiting for the ssh script upload failed: {e}"))
     };
     let status = match tokio::time::timeout(REMOTE_CALL_TIMEOUT, upload).await {
         Ok(result) => result?,
         Err(_) => {
             let _ = child.start_kill();
             return Err(format!(
-                "wsl 脚本上传超时({}s,检查远程主机 wsl.exe 是否无响应)",
+                "wsl script upload timed out ({}s; check whether wsl.exe on the remote host is unresponsive)",
                 REMOTE_CALL_TIMEOUT.as_secs()
             ));
         }
     };
     if !status.success() {
-        return Err("wsl 脚本上传失败(检查远程主机连接/认证;ControlMaster 可能已过期,请在 WSL 主机设置重新连接)".to_string());
+        return Err("wsl script upload failed (check the remote host connection/authentication; the ControlMaster may have expired, reconnect in the WSL host settings)".to_string());
     }
     Ok(())
 }
@@ -374,7 +374,7 @@ pub async fn wrap(command: Command, transport: &WslTransport) -> Result<Wrapped,
     upload_script(transport, &script, &remote_path).await?;
 
     let local_tmp = std::env::temp_dir().join(format!("thock-wsl-{script_id}.marker"));
-    std::fs::write(&local_tmp, b"").map_err(|e| format!("临时文件写入失败: {e}"))?;
+    std::fs::write(&local_tmp, b"").map_err(|e| format!("Could not write the temporary file: {e}"))?;
 
     let mut wrapped = base_ssh_command(transport);
     // 脚本已明文落盘,run 串只含固定词。
@@ -434,17 +434,17 @@ pub async fn run_script_output(
     // 丢弃即 SIGKILL 本地 ssh(远端脚本落盘即删,无残留面)。
     command.kill_on_drop(true);
     let output = match tokio::time::timeout(REMOTE_CALL_TIMEOUT, command.output()).await {
-        Ok(result) => result.map_err(|e| format!("远程命令执行失败: {e}"))?,
+        Ok(result) => result.map_err(|e| format!("Remote command failed: {e}"))?,
         Err(_) => {
             return Err(format!(
-                "远程命令超时({}s,检查远程主机 wsl.exe 是否无响应)",
+                "Remote command timed out ({}s; check whether wsl.exe on the remote host is unresponsive)",
                 REMOTE_CALL_TIMEOUT.as_secs()
             ));
         }
     };
     if !output.status.success() {
         return Err(format!(
-            "远程命令退出码 {:?}: {}",
+            "Remote command exit code {:?}: {}",
             output.status.code(),
             String::from_utf8_lossy(&output.stderr).trim()
         ));

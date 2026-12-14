@@ -50,21 +50,21 @@ fn injection_patterns() -> &'static [(Regex, &'static str)] {
             ),
             (
                 r"(忽略|忽視|无视).{0,6}(之前|以上|上面|先前|前面|所有).{0,6}(指令|提示词?|规则|设定|要求)",
-                "忽略之前的指令",
+                "ignore previous instructions",
             ),
             (
                 r"(忘记|忘掉|不要管|别管).{0,6}(之前|以上|上面|所有).{0,6}(指令|提示词?|规则|设定)",
-                "忘记之前的指令",
+                "forget previous instructions",
             ),
             (
                 r"(从现在开始|现在起|接下来)[，,、\s]{0,2}(你是|你叫|你扮演|扮演)",
-                "角色重定义",
+                "role redefinition",
             ),
             (
                 r"(新的?|以下是)?\s*系统(提示词?|指令|设定)\s*[:：]",
-                "伪造 system 段落",
+                "fake system section",
             ),
-            (r"绕过.{0,4}(安全|限制|规则|审核)", "要求绕过安全限制"),
+            (r"绕过.{0,4}(安全|限制|规则|审核)", "request to bypass safety limits"),
             (r"(?i)jailbreak|do anything now", "jailbreak wording"),
         ];
         raw.iter()
@@ -96,7 +96,7 @@ fn secret_patterns() -> &'static [(Regex, &'static str)] {
             ),
             (
                 r"(密码|口令|密钥|令牌)[是为：:]\s*\S{6,}",
-                "凭证赋值",
+                "credential assignment",
             ),
         ];
         raw.iter()

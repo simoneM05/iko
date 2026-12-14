@@ -1545,7 +1545,7 @@ pub async fn probe_models(bin: &str) -> Result<Vec<QoderModelEntry>, String> {
         result
     })
     .await
-    .map_err(|_| "Qoder 模型目录探测超时".to_string())??;
+    .map_err(|_| "Qoder model catalog probe timed out".to_string())??;
     Ok(parse_models_from_session_new(&result))
 }
 

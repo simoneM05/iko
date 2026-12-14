@@ -335,7 +335,7 @@ async fn apply_session_config(
             core.dispatch_event(
                 state,
                 EngineEvent::Warn(
-                    "MiniMax CLI 未暴露 Plan 会话模式，本次使用 CLI 自身默认权限策略".to_string(),
+                    "MiniMax CLI does not expose a Plan session mode; using the CLI's own default permission policy".to_string(),
                 ),
             );
         }
@@ -352,7 +352,7 @@ async fn apply_session_config(
                 core.dispatch_event(
                     state,
                     EngineEvent::Warn(format!(
-                        "MiniMax CLI 未提供权限模式配置项，本次使用 CLI 自身默认权限策略（请求 {value}）"
+                        "MiniMax CLI has no permission mode option; using the CLI's own default permission policy (requested {value})"
                     )),
                 );
             }
@@ -388,7 +388,7 @@ async fn apply_session_config(
                 core.dispatch_event(
                     state,
                     EngineEvent::Warn(format!(
-                        "MiniMax CLI 的模型列表中没有 {model}，本次使用 CLI 自身默认模型"
+                        "{model} is not in the MiniMax CLI model list; using the CLI's own default model"
                     )),
                 );
             }
@@ -814,7 +814,7 @@ fn park_permission(
         .map(str::trim)
         .filter(|title| !title.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| "MiniMax 请求执行一个操作".to_string());
+        .unwrap_or_else(|| "MiniMax requests permission to perform an action".to_string());
     let questions = vec![json!({
         "question": question,
         "header": "MiniMax",

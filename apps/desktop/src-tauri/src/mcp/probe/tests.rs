@@ -138,7 +138,7 @@ async fn stdio_probe_reports_exit_before_handshake_and_timeout() {
     let result = probe_stdio_within(&stdio_target(&exited), Duration::from_secs(5)).await;
     assert_eq!(result.status, "failed");
     assert!(
-        result.message.as_deref().unwrap().contains("结束"),
+        result.message.as_deref().unwrap().contains("exited"),
         "{:?}",
         result.message
     );
@@ -148,7 +148,7 @@ async fn stdio_probe_reports_exit_before_handshake_and_timeout() {
     let result = probe_stdio_within(&stdio_target(&hanging), Duration::from_secs(1)).await;
     assert_eq!(result.status, "failed");
     assert!(
-        result.message.as_deref().unwrap().contains("超时"),
+        result.message.as_deref().unwrap().contains("timed out"),
         "{:?}",
         result.message
     );
@@ -197,7 +197,7 @@ async fn a_dropped_handshake_response_reports_the_real_cause() {
     let wire = format!("{}\n", "x".repeat(1_200_000));
     let mut reader = LineReader::with_limit(wire.as_bytes(), 1 << 20);
     let error = read_result(&mut reader, 2).await.unwrap_err();
-    assert!(error.contains("已被丢弃"), "{error}");
+    assert!(error.contains("were dropped"), "{error}");
     assert!(error.contains("1 MiB"), "{error}");
     assert_eq!(reader.dropped, 1);
 }
@@ -291,7 +291,7 @@ async fn http_probe_maps_auth_and_unreachable_to_distinct_states() {
     };
     let result = probe_http(&target).await;
     assert_eq!(result.status, "needs_auth");
-    assert!(result.message.unwrap().contains("认证"));
+    assert!(result.message.unwrap().contains("authentication"));
 
     // 未监听的端口：连接失败，不是「未配置」。
     let target = ProbeTarget {
@@ -301,7 +301,7 @@ async fn http_probe_maps_auth_and_unreachable_to_distinct_states() {
     let result = probe_http(&target).await;
     let message = result.message.unwrap_or_default();
     assert_eq!(result.status, "failed");
-    assert!(message.contains("无法连接"), "message={message}");
+    assert!(message.contains("Could not connect"), "message={message}");
 }
 
 /// A server that records the first request it receives and answers 401, so

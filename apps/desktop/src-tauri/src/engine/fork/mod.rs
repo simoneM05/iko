@@ -193,7 +193,7 @@ pub(crate) fn fork_support(engine: &str) -> Option<&'static ForkSupport> {
 /// 未登记能力的引擎一律拒绝；解析与落盘两条入口共用同一句话，免得同一种拒绝
 /// 出现两种说法。
 fn ensure_fork_supported(engine: &str) -> Result<&'static ForkSupport, String> {
-    fork_support(engine).ok_or_else(|| format!("该引擎暂不支持会话分叉: {engine}"))
+    fork_support(engine).ok_or_else(|| format!("This engine does not support session forking yet: {engine}"))
 }
 
 /// Claude：明文 JSONL 转录本，`--resume <新id>` 按文件名 stem 定位转录本。
@@ -262,7 +262,7 @@ fn ensure_fork_source_within_limit(
         .ok_or_else(|| format!("session not found: {engine}/{session_id}"))?;
     let path = std::path::Path::new(&source.file_path);
     let compressed_bytes = std::fs::metadata(path)
-        .map_err(|e| format!("读取源会话大小失败({}): {e}", source.file_path))?
+        .map_err(|e| format!("Could not read the source session size ({}): {e}", source.file_path))?
         .len();
     let bytes = if source.file_path.ends_with(".zstd") {
         decompressed_len_bounded(path).unwrap_or(compressed_bytes)
@@ -271,7 +271,7 @@ fn ensure_fork_source_within_limit(
     };
     if bytes > MAX_FORK_SOURCE_BYTES {
         return Err(format!(
-            "源会话转录本 {} MiB 超过 {} MiB 上限，已拒绝分叉",
+            "Source session transcript is {} MiB, over the {} MiB limit; fork refused",
             bytes / (1024 * 1024),
             MAX_FORK_SOURCE_BYTES / (1024 * 1024),
         ));
@@ -323,7 +323,7 @@ pub async fn fork_session(
         fork_session_blocking(&db, &engine, &session_id, at.as_ref())
     })
     .await
-    .map_err(|e| format!("会话分叉任务异常结束: {e}"))??;
+    .map_err(|e| format!("Session fork task ended abnormally: {e}"))??;
     // 广播留在 async 侧：它只是一次事件通知，不需要占用阻塞线程池。
     state.sink.emit_sessions_changed();
     Ok(plan)
@@ -414,7 +414,7 @@ pub(crate) fn resolve_fork_plan(
     // 来源 id 的形状由引擎自己定（`ForkSupport::source_id_ok`）：Claude 的
     // `--resume` 只收 UUID，dsh 的规范 id 是 `session-<uuid>`，混用一条判据会挡掉一半。
     if !(support.source_id_ok)(session_id) {
-        return Err(format!("会话 id 不是合法 UUID: {session_id}"));
+        return Err(format!("Session id is not a valid UUID: {session_id}"));
     }
     if let Some(anchor) = at {
         // 锚点必须是 64 位十六进制 SHA-256；形状不对就是调用方构造有误，
@@ -427,7 +427,7 @@ pub(crate) fn resolve_fork_plan(
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit())
         {
-            return Err("分叉点锚点不是合法的 SHA-256".into());
+            return Err("Fork point anchor is not a valid SHA-256".into());
         }
     }
     // 源会话必须真实登记过：它的 file_path 决定分叉落地的位置（Claude 写在源文件
@@ -464,7 +464,7 @@ pub(crate) fn resolve_fork_plan(
                 // 情况分开说，否则用户会被引向"数据损坏"这个错误结论。
                 None => {
                     return Err(
-                        "未能在转录本中定义该轮的分叉点：该轮可能尚未结束（进程被中断时会缺结束标记），或源文件已被外部修改"
+                        "Could not locate the fork point for this turn in the transcript: the turn may not have finished (an interrupted process leaves no end marker), or the source file was modified externally"
                             .into(),
                     );
                 }
@@ -517,7 +517,7 @@ impl Drop for WrittenGuard<'_> {
     fn drop(&mut self) {
         if std::thread::panicking() {
             eprintln!(
-                "[fork] 分支落盘后发生 panic，回滚已写出的产物: {}",
+                "[fork] panic after the branch was written to disk; rolling back written artifacts: {}",
                 self.written.display()
             );
             cleanup_fork_artifact(self.engine, self.written);

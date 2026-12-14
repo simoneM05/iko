@@ -43,7 +43,7 @@ pub(crate) fn write_enabled(
         project_toggle_file(source_id, Path::new(workspace))?
     } else {
         first_existing(candidate_paths(source_id, workspace))
-            .ok_or_else(|| McpError::not_found("配置文件不存在，未做修改"))?
+            .ok_or_else(|| McpError::not_found("The config file does not exist; nothing changed"))?
     };
     // 与清单同一规则（apply_omp_server_lists）：名单里的名字只改 `enabled` 改不动。
     if source.engine == "omp" {
@@ -86,13 +86,13 @@ fn reread_entry(source: &Source, path: &Path, name: &str) -> Result<McpConfigEnt
     entries
         .into_iter()
         .find(|entry| entry.name == name)
-        .ok_or_else(|| McpError::not_found(format!("写入后未找到 MCP 服务「{name}」")))
+        .ok_or_else(|| McpError::not_found(format!("MCP server \"{name}\" not found after writing")))
 }
 
 pub(crate) fn verify_version(raw: &str, expected_version: &str) -> Result<(), McpError> {
     let current = file_hash(raw.as_bytes());
     if !expected_version.is_empty() && current != expected_version {
-        return Err(McpError::conflict("配置文件已被外部修改，请刷新后重试"));
+        return Err(McpError::conflict("The config file was changed externally; refresh and try again"));
     }
     Ok(())
 }
@@ -128,7 +128,7 @@ fn set_opencode_enabled(
     let current = opencode_file(source.id, workspace)
         .map_err(|reason| McpError::new("readonly", reason))?;
     if current != path || read_text(path)? != raw {
-        return Err(McpError::conflict("配置文件已被外部修改，请刷新后重试"));
+        return Err(McpError::conflict("The config file was changed externally; refresh and try again"));
     }
     let write = if source.scope == "project" {
         crate::settings::atomic_replace
@@ -149,7 +149,7 @@ fn json_with_enabled(
     if is_jsonc(path) {
         return Err(McpError::new(
             "readonly",
-            "JSONC 文件带注释，写入会丢注释，未做修改",
+            "The JSONC file has comments that writing would lose; nothing changed",
         ));
     }
     verify_version(raw, expected_version)?;
@@ -157,11 +157,11 @@ fn json_with_enabled(
     let servers = root
         .get_mut(source.servers_key)
         .and_then(Value::as_object_mut)
-        .ok_or_else(|| McpError::not_found(format!("配置文件中没有 {} 表", source.servers_key)))?;
+        .ok_or_else(|| McpError::not_found(format!("The config file has no {} table", source.servers_key)))?;
     let entry = servers
         .get_mut(name)
         .and_then(Value::as_object_mut)
-        .ok_or_else(|| McpError::not_found(format!("配置文件中不存在 MCP 服务「{name}」")))?;
+        .ok_or_else(|| McpError::not_found(format!("MCP server \"{name}\" not found in the config file")))?;
     match source.toggle {
         Some(Toggle::Enabled) => {
             entry.insert("enabled".to_string(), Value::Bool(enabled));
@@ -169,7 +169,7 @@ fn json_with_enabled(
         Some(Toggle::Disabled) => {
             entry.insert("disabled".to_string(), Value::Bool(!enabled));
         }
-        None => return Err(McpError::new("readonly", "该来源没有原生启停开关")),
+        None => return Err(McpError::new("readonly", "This source has no native enable/disable switch")),
     }
     let mut text = serde_json::to_string_pretty(&root)
         .map_err(|error| McpError::internal(error.to_string()))?;
@@ -194,11 +194,11 @@ fn set_grok_user_enabled(
         let servers = document
             .get_mut("mcp_servers")
             .and_then(|item| item.as_table_like_mut())
-            .ok_or_else(|| McpError::not_found("配置文件中没有 mcp_servers 表"))?;
+            .ok_or_else(|| McpError::not_found("The config file has no mcp_servers table"))?;
         let server = servers
             .get_mut(name)
             .and_then(|item| item.as_table_like_mut())
-            .ok_or_else(|| McpError::not_found(format!("配置文件中不存在 MCP 服务「{name}」")))?;
+            .ok_or_else(|| McpError::not_found(format!("MCP server \"{name}\" not found in the config file")))?;
         server.insert("enabled", toml_value(enabled));
     }
     set_grok_disabled(&mut document, name, !enabled)?;

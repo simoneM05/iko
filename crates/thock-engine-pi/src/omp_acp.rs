@@ -71,7 +71,7 @@ const PLAN_MODE_ID: &str = "plan";
 const MAX_PLAN_BYTES: usize = 1024 * 1024;
 
 /// 恢复请求的受控拒绝理由（build_command 与驱动双重把关共用）。
-pub(crate) const RESUME_REFUSAL: &str = "OMP ACP 计划会话必须从全新会话开始：审批点（planModeState 与 proposal handler）是纯内存状态，session/load 不会重新注册（acp-agent.ts:670-736 vs 1844-1866），恢复的会话没有可核验的人工等待点。请开新会话发起计划请求。";
+pub(crate) const RESUME_REFUSAL: &str = "OMP ACP plan sessions must start from a brand-new session: the approval point (planModeState and the proposal handler) is in-memory only and session/load does not re-register it (acp-agent.ts:670-736 vs 1844-1866), so a resumed session has no verifiable human checkpoint. Start a new session to make a plan request.";
 
 /// Per-turn projection state: prompt 结果里的整轮计费 usage、`usage_update`
 /// 推送的当前上下文真实占用与窗口、以及 tool_call 名称补丁表。
@@ -186,7 +186,7 @@ async fn handshake_and_prompt(
     let init = omp_initialize_params();
     if !elicitation_form_declared(&init) {
         return Err(
-            "OMP ACP 握手缺少 clientCapabilities.elicitation.form 声明：OMP 未收到声明时会静默自动批准计划（acp-agent.ts:2006-2007），按失败关闭拒绝启动"
+            "OMP ACP handshake is missing the clientCapabilities.elicitation.form declaration: without it OMP silently auto-approves plans (acp-agent.ts:2006-2007), so startup is refused (fail closed)"
                 .to_string(),
         );
     }
@@ -211,10 +211,10 @@ async fn handshake_and_prompt(
         )
         .await?;
     let session_id = extract_session_id(&session_result)
-        .ok_or_else(|| "OMP session/new 未返回 sessionId".to_string())?;
+        .ok_or_else(|| "OMP session/new did not return a sessionId".to_string())?;
     if !plan_mode_advertised(&session_result) {
         return Err(
-            "OMP 会话未提供 plan 模式（plan.enabled 被关闭），无法进入人工计划审批".to_string(),
+            "The OMP session does not offer plan mode (plan.enabled is off), so human plan approval is unavailable".to_string(),
         );
     }
     core.dispatch_event(state, EngineEvent::SessionId(session_id.clone()));
@@ -236,7 +236,7 @@ async fn handshake_and_prompt(
             &mut |_| None,
         )
         .await
-        .map_err(|error| format!("OMP 应用选定模型 `{model}` 失败: {error}"))?;
+        .map_err(|error| format!("OMP could not apply the selected model `{model}`: {error}"))?;
     }
     if let Some(effort) = req
         .effort
@@ -253,7 +253,7 @@ async fn handshake_and_prompt(
             &mut |_| None,
         )
         .await
-        .map_err(|error| format!("OMP 应用推理强度 `{effort}` 失败: {error}"))?;
+        .map_err(|error| format!("OMP could not apply the reasoning effort `{effort}`: {error}"))?;
     }
     // set_mode 成功才 prompt（P0：plan.enabled 默认 true；被关闭时这里返回
     // "Unsupported ACP mode" 错误，直接失败而不是退回普通会话）。
@@ -266,7 +266,7 @@ async fn handshake_and_prompt(
         &mut |_| None,
     )
     .await
-    .map_err(|error| format!("OMP 进入 plan 模式失败: {error}"))?;
+    .map_err(|error| format!("OMP could not enter plan mode: {error}"))?;
 
     let blocks = prompt_blocks(&req.prompt, &req.images, &req.workspace)?;
     let workspace = req.workspace.clone();
@@ -684,11 +684,11 @@ fn read_plan_candidate(local_root: &Path, name: &str) -> Result<Option<String>, 
         || name.contains("..")
         || !name.to_ascii_lowercase().ends_with("plan.md")
     {
-        return Err(format!("计划文件名 `{name}` 不在白名单内"));
+        return Err(format!("Plan file name `{name}` is not on the allowlist"));
     }
     let candidate = local_root.join(name);
     let root_canonical = std::fs::canonicalize(local_root)
-        .map_err(|error| format!("计划目录 {} 不可读: {error}", local_root.display()))?;
+        .map_err(|error| format!("Plan directory {} is not readable: {error}", local_root.display()))?;
     let file_canonical = match std::fs::canonicalize(&candidate) {
         Ok(path) => path,
         // 不存在（含悬空符号链接）= 该候选落空，尝试下一个。
@@ -696,7 +696,7 @@ fn read_plan_candidate(local_root: &Path, name: &str) -> Result<Option<String>, 
     };
     if !file_canonical.starts_with(&root_canonical) {
         return Err(format!(
-            "计划文件 `{name}` 经符号链接逃逸出 OMP 会话 artifacts 目录，拒绝读取"
+            "Plan file `{name}` escapes the OMP session artifacts directory through a symlink; refusing to read it"
         ));
     }
     let meta = std::fs::metadata(&file_canonical).map_err(|error| error.to_string())?;
@@ -704,15 +704,15 @@ fn read_plan_candidate(local_root: &Path, name: &str) -> Result<Option<String>, 
         return Ok(None);
     }
     if meta.len() > MAX_PLAN_BYTES as u64 {
-        return Err(format!("计划文件 `{name}` 超过 1 MiB 上限，拒绝读取"));
+        return Err(format!("Plan file `{name}` exceeds the 1 MiB limit; refusing to read it"));
     }
     let bytes = std::fs::read(&file_canonical).map_err(|error| error.to_string())?;
     if bytes.len() > MAX_PLAN_BYTES {
-        return Err(format!("计划文件 `{name}` 超过 1 MiB 上限，拒绝读取"));
+        return Err(format!("Plan file `{name}` exceeds the 1 MiB limit; refusing to read it"));
     }
     String::from_utf8(bytes)
         .map(Some)
-        .map_err(|_| format!("计划文件 `{name}` 不是合法 UTF-8，拒绝当作计划正文"))
+        .map_err(|_| format!("Plan file `{name}` is not valid UTF-8; refusing to use it as the plan body"))
 }
 
 /// 定位并核验本次提案的计划文件：elicitation 只带前 12 行预览，全文必须
@@ -722,12 +722,12 @@ fn load_verified_plan(local_roots: &[PathBuf], params: &Value) -> Result<(String
     let message = params
         .get("message")
         .and_then(Value::as_str)
-        .ok_or_else(|| "OMP 计划 elicitation 缺少 message，无法核验正文".to_string())?;
+        .ok_or_else(|| "OMP plan elicitation has no message; cannot verify the plan body".to_string())?;
     let (title, preview) = parse_approval_message(message)
-        .ok_or_else(|| "OMP 计划 elicitation 的 message 不是计划审批格式，拒绝凭摘要批准".to_string())?;
+        .ok_or_else(|| "OMP plan elicitation message is not in plan approval format; refusing to approve from a summary".to_string())?;
     if local_roots.is_empty() {
         return Err(
-            "在本机 OMP 会话目录中找不到该会话的 artifacts 目录（自定义 session-dir/profile 布局未覆盖），按失败关闭拒绝批准"
+            "Could not find this session's artifacts directory in the local OMP session directory (custom session-dir/profile layouts are not covered); refusing to approve (fail closed)"
                 .to_string(),
         );
     }
@@ -745,10 +745,10 @@ fn load_verified_plan(local_roots: &[PathBuf], params: &Value) -> Result<(String
         }
     }
     Err(if saw_plan_file {
-        "计划文件与 elicitation 预览不一致（提案后正文被改动？），按失败关闭拒绝批准；请让引擎重新提案"
+        "Plan file does not match the elicitation preview (body changed after the proposal?); refusing to approve (fail closed). Ask the engine to propose again"
             .to_string()
     } else {
-        "OMP 会话 artifacts 目录中没有计划文件（local://*plan.md），按失败关闭拒绝批准".to_string()
+        "No plan file (local://*plan.md) in the OMP session artifacts directory; refusing to approve (fail closed)".to_string()
     })
 }
 
@@ -1271,7 +1271,7 @@ mod tests {
             std::fs::write(&outside, "secret").unwrap();
             std::os::unix::fs::symlink(&outside, local.join("evil-plan.md")).unwrap();
             let error = read_plan_candidate(&local, "evil-plan.md").unwrap_err();
-            assert!(error.contains("逃逸"), "{error}");
+            assert!(error.contains("escapes"), "{error}");
         }
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -1297,7 +1297,7 @@ mod tests {
             "Approve plan \"auth\" and start implementation?\n\n# 别的计划\n",
         );
         let error = load_verified_plan(&[local.clone()], &stale).unwrap_err();
-        assert!(error.contains("不一致"), "{error}");
+        assert!(error.contains("does not match"), "{error}");
         // 没有 artifacts 根 → 拒绝。
         assert!(load_verified_plan(&[], &params).is_err());
         // 没有计划文件 → 拒绝。
@@ -1363,7 +1363,7 @@ mod tests {
         .await;
         let emitted = emitter.0.lock().unwrap().join(" ");
         assert!(emitted.contains("\"error\""), "{emitted}");
-        assert!(emitted.contains("全新会话"), "{emitted}");
+        assert!(emitted.contains("brand-new session"), "{emitted}");
     }
 
     #[tokio::test]

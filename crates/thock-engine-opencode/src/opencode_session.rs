@@ -175,7 +175,7 @@ async fn turn_inner(
     if !matches!(ready, Ok(Ok(true))) {
         core.dispatch_event(
             state,
-            EngineEvent::Warn("事件流未就绪，本轮中的提问请求可能无法显示".to_string()),
+            EngineEvent::Warn("Event stream is not ready; question requests in this turn may not be shown".to_string()),
         );
     }
     prompt(&server, &directory, &session_id, req).await?;
@@ -199,7 +199,7 @@ async fn turn_inner(
                     if view.turn_ended || state.saw_done || state.saw_error {
                         return Ok(());
                     }
-                    return Err("opencode 事件流中断,本轮结果未知".to_string());
+                    return Err("opencode event stream disconnected; turn result unknown".to_string());
                 }
             },
             _ = kill_poll.tick() => {
@@ -373,7 +373,7 @@ async fn handle_v2_event(
         }
         "session.execution.failed" => {
             let message =
-                extract_error_message(&data).unwrap_or_else(|| "opencode 会话错误".to_string());
+                extract_error_message(&data).unwrap_or_else(|| "opencode session error".to_string());
             view.turn_ended = true;
             core.dispatch_event(state, EngineEvent::Error(message));
         }
@@ -605,7 +605,7 @@ async fn create_session(
     let created = server
         .post_json(path, directory, Some(body))
         .await
-        .map_err(|e| format!("opencode 创建会话失败:{e}"))?;
+        .map_err(|e| format!("opencode could not create a session: {e}"))?;
     let created = if server.api == ApiFlavor::V2 {
         created.get("data").cloned().unwrap_or(created)
     } else {
@@ -615,7 +615,7 @@ async fn create_session(
         .get("id")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| "opencode 创建会话未返回 id".to_string())
+        .ok_or_else(|| "opencode session creation did not return an id".to_string())
 }
 
 fn session_agent(permission: Option<&str>) -> &'static str {
@@ -713,7 +713,7 @@ async fn prompt(
     server
         .post(&path, directory, Some(body))
         .await
-        .map_err(|e| format!("opencode 任务下发失败:{e}"))
+        .map_err(|e| format!("opencode could not send the task: {e}"))
 }
 
 /// Spawn the global SSE reader (`GET /event`) and forward decoded frames for
@@ -972,7 +972,7 @@ async fn handle_server_event(
         }
         "session.error" => {
             let message = extract_error_message(&properties)
-                .unwrap_or_else(|| "opencode 会话错误".to_string());
+                .unwrap_or_else(|| "opencode session error".to_string());
             view.turn_ended = true;
             core.dispatch_event(state, EngineEvent::Error(message));
         }
@@ -1131,7 +1131,7 @@ fn form_questions(form: &Value) -> Vec<Value> {
     let Some(fields) = form.get("fields").and_then(Value::as_array) else {
         return Vec::new();
     };
-    let form_title = form.get("title").and_then(Value::as_str).unwrap_or("提问");
+    let form_title = form.get("title").and_then(Value::as_str).unwrap_or("Question");
     fields
         .iter()
         .filter(|field| field.get("hidden").and_then(Value::as_bool) != Some(true))
@@ -1267,7 +1267,7 @@ fn render_questions(properties: &Value) -> Vec<Value> {
         .map(|question| {
             json!({
                 "question": question.get("question").and_then(Value::as_str).unwrap_or(""),
-                "header": question.get("header").and_then(Value::as_str).unwrap_or("提问"),
+                "header": question.get("header").and_then(Value::as_str).unwrap_or("Question"),
                 "multiSelect": question.get("multiple").and_then(Value::as_bool).unwrap_or(false),
                 "options": question.get("options").cloned().unwrap_or_else(|| json!([])),
             })
@@ -1357,7 +1357,7 @@ mod tests {
         // 缺 header 时兜底。
         assert_eq!(
             render_questions(&json!({ "questions": [{ "question": "x" }] }))[0]["header"],
-            "提问"
+            "Question"
         );
         assert_eq!(render_questions(&json!({})), Vec::<Value>::new());
     }

@@ -914,27 +914,27 @@ pub async fn load_remote_session_page(
 ) -> Result<SessionPage, String> {
     use sha2::Digest as _;
     if !is_plausible_remote_session_path(&engine, &remote_path) {
-        return Err(format!("远程会话路径不合法: {remote_path}"));
+        return Err(format!("Invalid remote session path: {remote_path}"));
     }
     let transport =
         crate::engine::wsl_transport::transport_for_workspace(&state.db, &workspace_path)
-            .ok_or_else(|| format!("工作区 {workspace_path} 未登记远程传输"))?;
+            .ok_or_else(|| format!("No remote transport registered for workspace {workspace_path}"))?;
     // 先远端 stat 卡住字节上限再 base64,超限/不可读直接非零退出,
     // 避免超大转录本经 1.33× 膨胀后全量进内存。
     let quoted = crate::engine::wsl_transport::sh_quote(&remote_path);
     let script = format!(
-        "sz=$(stat -c %s -- {quoted} 2>/dev/null) || {{ echo '远程会话文件不可读' >&2; exit 3; }}; \
-         [ \"$sz\" -le {MAX_REMOTE_SESSION_BYTES} ] || {{ echo \"远程会话文件过大(${{sz}}B,上限 {MAX_REMOTE_SESSION_BYTES}B)\" >&2; exit 4; }}; \
+        "sz=$(stat -c %s -- {quoted} 2>/dev/null) || {{ echo 'Remote session file is not readable' >&2; exit 3; }}; \
+         [ \"$sz\" -le {MAX_REMOTE_SESSION_BYTES} ] || {{ echo \"Remote session file is too large (${{sz}} B, limit {MAX_REMOTE_SESSION_BYTES} B)\" >&2; exit 4; }}; \
          base64 -w0 -- {quoted}"
     );
     // run_script_output 已剥传输层噪声;载荷是单行 base64。
     let raw = crate::engine::wsl_transport::run_script_output(&transport, &script).await?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(raw.trim())
-        .map_err(|e| format!("远程转录本解码失败: {e}"))?;
+        .map_err(|e| format!("Could not decode remote transcript: {e}"))?;
 
     let dir = crate::paths::app_home().join("remote-sessions");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("创建缓存目录失败: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create cache directory: {e}"))?;
     let digest = sha2::Sha256::digest(format!(
         "{workspace_path}|{engine}|{session_id}|{remote_path}"
     ));
@@ -945,8 +945,8 @@ pub async fn load_remote_session_page(
         .unwrap_or(true);
     if stale {
         let tmp = dir.join(format!("{name}.jsonl.tmp"));
-        std::fs::write(&tmp, &bytes).map_err(|e| format!("写缓存失败: {e}"))?;
-        std::fs::rename(&tmp, &cache_path).map_err(|e| format!("缓存落位失败: {e}"))?;
+        std::fs::write(&tmp, &bytes).map_err(|e| format!("Could not write cache: {e}"))?;
+        std::fs::rename(&tmp, &cache_path).map_err(|e| format!("Could not move cache file into place: {e}"))?;
     }
 
     let engine_for_parse = engine.clone();
@@ -1296,7 +1296,7 @@ pub async fn delete_session(
 
 fn remote_session_delete_script(engine: &str, remote_path: &str) -> Result<String, String> {
     if !is_plausible_remote_session_path(engine, remote_path) {
-        return Err(format!("远程会话路径不合法: {remote_path}"));
+        return Err(format!("Invalid remote session path: {remote_path}"));
     }
     let quoted = crate::engine::wsl_transport::sh_quote(remote_path);
     // run_script_output checks the final status, without enabling set -e.
@@ -1350,7 +1350,7 @@ pub async fn delete_remote_session(
 ) -> Result<(), String> {
     let script = remote_session_delete_script(&engine, &remote_path)?;
     let transport = crate::engine::wsl_transport::transport_for_workspace(&state.db, &workspace_path)
-        .ok_or_else(|| format!("工作区 {workspace_path} 未登记远程传输"))?;
+        .ok_or_else(|| format!("No remote transport registered for workspace {workspace_path}"))?;
     delete_remote_session_and_frames(
         Arc::clone(&state.db),
         engine,

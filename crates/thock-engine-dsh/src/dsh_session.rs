@@ -310,7 +310,7 @@ async fn turn_inner(
     .pointer("/workspace/workspaceId")
     .and_then(Value::as_str)
     .map(str::to_string)
-    .ok_or("workspace/create 未返回 workspaceId")?;
+    .ok_or("workspace/create did not return a workspaceId")?;
 
     // Session continuity: codemoss passes back the native id it received via
     // the "session" event. DSH's `session/create` is a new-conversation API:
@@ -327,7 +327,7 @@ async fn turn_inner(
             core.dispatch_event(
                 state,
                 EngineEvent::Warn(
-                    "DSH 中已找不到这段对话的原会话，已开启新会话，之前的上下文不会带入"
+                    "The original session for this conversation no longer exists in DSH; started a new session without the previous context"
                         .to_string(),
                 ),
             );
@@ -345,7 +345,7 @@ async fn turn_inner(
         .pointer("/sessionId")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or("session/create 未返回 sessionId")?,
+        .ok_or("session/create did not return a sessionId")?,
     };
     core.dispatch_event(state, EngineEvent::SessionId(session_id.clone()));
     let _session_run = SessionRun::enter(&session_id, killed).await;
@@ -378,7 +378,7 @@ async fn turn_inner(
             if selected.is_err() {
                 core.dispatch_event(
                     state,
-                    EngineEvent::Warn(format!("模型切换未生效，继续使用会话当前模型：{model}")),
+                    EngineEvent::Warn(format!("Model switch did not take effect; still using the session's current model: {model}")),
                 );
             }
         }
@@ -393,7 +393,7 @@ async fn turn_inner(
             dsh_images::current_selection(&origin, req.model.as_deref()).await
         else {
             return Err(
-                "DSH 需要先选定模型才能发送图片：host 未报告当前 provider/model".to_string(),
+                "DSH needs a selected model before sending images: the host did not report the current provider/model".to_string(),
             );
         };
         dsh_images::ensure_image_admission(&origin, &provider, &model).await?;
@@ -411,7 +411,7 @@ async fn turn_inner(
     if view.events_client_id.is_none() {
         core.dispatch_event(
             state,
-            EngineEvent::Warn("提问通道未就绪，本轮中的提问请求将被跳过".to_string()),
+            EngineEvent::Warn("Question channel is not ready; question requests in this turn will be skipped".to_string()),
         );
     }
     if plan_mode {
@@ -425,7 +425,7 @@ async fn turn_inner(
             core.dispatch_event(
                 state,
                 EngineEvent::Warn(format!(
-                    "未能退出上一轮遗留的计划模式，本轮可能仍按计划模式回复：{error}"
+                    "Could not exit the plan mode left over from the previous turn; this turn may still reply in plan mode: {error}"
                 )),
             );
         }
@@ -462,7 +462,7 @@ async fn turn_inner(
     if let Err(error) = prompt {
         let _ = ws.close(None).await;
         return Err(format!(
-            "任务下发失败：{}",
+            "Could not send the task: {}",
             dsh_images::format_prompt_refusal(&error)
         ));
     }
@@ -498,13 +498,13 @@ async fn turn_inner(
                     if killed.load(Ordering::SeqCst) || view.turn_ended {
                         break;
                     }
-                    return Err(format!("dsh 会话流中断：{error}"));
+                    return Err(format!("dsh session stream disconnected: {error}"));
                 }
                 None => {
                     if killed.load(Ordering::SeqCst) || view.turn_ended {
                         break;
                     }
-                    return Err("dsh 会话流已关闭".to_string());
+                    return Err("dsh session stream closed".to_string());
                 }
             },
             _ = kill_poll.tick() => {
@@ -522,7 +522,7 @@ async fn turn_inner(
                 if view.queued_turn_stranded() {
                     let _ = write.close().await;
                     return Err(
-                        "上一轮结束后 DSH 没有开始本轮：这条消息仍排在 DSH 的队列里，下次发送时会先执行它"
+                        "DSH did not start this turn after the previous one ended: this message is still queued in DSH and will run first the next time you send"
                             .to_string(),
                     );
                 }
@@ -551,10 +551,10 @@ impl TurnView {
 async fn ensure_plan_command(origin: &str, session_id: &str) -> Result<(), String> {
     let listed = host_call(origin, "commands/list", json!({ "agentId": session_id }))
         .await
-        .map_err(|error| format!("无法确认 host 的 plan 命令（commands/list 失败）：{error}"))?;
+        .map_err(|error| format!("Could not verify the host's plan command (commands/list failed): {error}"))?;
     if !plan_command_listed(&listed) {
         return Err(
-            "当前 dsh host 未组合 plan-mode 插件（commands/list 无 plan 命令），无法进入计划审批模式；不会降级为 auto 执行"
+            "The current dsh host does not include the plan-mode plugin (no plan command in commands/list), so plan approval mode is unavailable; not falling back to auto execution"
                 .to_string(),
         );
     }
@@ -579,7 +579,7 @@ fn plan_command_listed(listed: &Value) -> bool {
 fn plan_execute_outcome(result: &Value) -> Result<(), String> {
     if result.get("commandId").and_then(Value::as_str).is_none() {
         return Err(
-            "host 未确认 /plan 命令（应答为 undefined）：plan-mode 插件可能未组合，无法进入计划审批模式"
+            "Host did not acknowledge the /plan command (response was undefined): the plan-mode plugin may be missing, so plan approval mode is unavailable"
                 .to_string(),
         );
     }
@@ -588,7 +588,7 @@ fn plan_execute_outcome(result: &Value) -> Result<(), String> {
             .pointer("/result/text")
             .and_then(Value::as_str)
             .unwrap_or("");
-        return Err(format!("/plan 命令执行失败：{text}"));
+        return Err(format!("/plan command failed: {text}"));
     }
     Ok(())
 }
@@ -612,7 +612,7 @@ async fn enter_plan_mode(
         }),
     )
     .await
-    .map_err(|error| format!("进入 plan 模式失败（commands/execute /plan）：{error}"))?;
+    .map_err(|error| format!("Could not enter plan mode (commands/execute /plan): {error}"))?;
     plan_execute_outcome(&result)?;
     if already_active {
         // 快照投影已显示 plan.active：本次 /plan 是 noop，不会再追加
@@ -649,7 +649,7 @@ fn plan_off_outcome(result: &Value) -> Result<(), String> {
         .pointer("/result/text")
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
-        .unwrap_or("host 未确认 /plan off")
+        .unwrap_or("host did not acknowledge /plan off")
         .to_string())
 }
 
@@ -684,7 +684,7 @@ async fn await_plan_mode_active(ws: &mut Ws) -> Result<(), String> {
         }
     }
     Err(
-        "等待 plan/mode active 确认超时：host 未确认进入 plan 模式，已中止发送（不降级 auto）"
+        "Timed out waiting for plan/mode active confirmation: the host did not confirm entering plan mode; sending aborted (no fallback to auto)"
             .to_string(),
     )
 }
@@ -801,7 +801,7 @@ fn handle_session_event(
                 .and_then(Value::as_str)
                 .unwrap_or("completed");
             if kind != "completed" {
-                core.dispatch_event(state, EngineEvent::Warn(format!("本轮结束（{kind}）")));
+                core.dispatch_event(state, EngineEvent::Warn(format!("Turn ended ({kind})")));
             }
         }
         // 计划审批的配套状态事件：批准后的 plan/mode:false 与 pending
@@ -886,7 +886,7 @@ async fn handle_events_frame(
             let Some(client_id) = view.events_client_id.clone() else {
                 core.dispatch_event(
                     state,
-                    EngineEvent::Warn("收到审批/提问请求但事件通道未就绪，已跳过".to_string()),
+                    EngineEvent::Warn("Received an approval/question request but the event channel is not ready; skipped".to_string()),
                 );
                 return;
             };
@@ -909,7 +909,7 @@ async fn handle_events_frame(
                         "kind": "rejected",
                         "error": { "code": "cancelled", "message": "the user cancelled ask_user_question" },
                     }),
-                    Some("已取消一个未识别的交互请求".to_string()),
+                    Some("Cancelled an unrecognized interaction request".to_string()),
                 )
             };
             let answered = host_call(
@@ -921,7 +921,7 @@ async fn handle_events_frame(
             match (answered, notice) {
                 (Err(_), _) => core.dispatch_event(
                     state,
-                    EngineEvent::Warn("审批/提问应答失败，本轮可能被阻塞".to_string()),
+                    EngineEvent::Warn("Could not answer the approval/question request; this turn may be blocked".to_string()),
                 ),
                 (Ok(_), Some(notice)) => {
                     core.dispatch_event(state, EngineEvent::Warn(notice));
@@ -974,7 +974,7 @@ async fn park_question(
         reject_waterfall(origin, client_id, event_id, "empty question request").await;
         core.dispatch_event(
             state,
-            EngineEvent::Warn("收到空的提问请求，已跳过".to_string()),
+            EngineEvent::Warn("Received an empty question request; skipped".to_string()),
         );
         return;
     }
@@ -1089,12 +1089,12 @@ async fn park_plan_review(
         core.dispatch_event(
             state,
             EngineEvent::Warn(
-                "收到残缺的计划评审请求（缺正文/批准标签/问题 id），已拒绝".to_string(),
+                "Rejected an incomplete plan review request (missing body, approve label, or question id)".to_string(),
             ),
         );
         return;
     };
-    let title = first_heading(content).unwrap_or_else(|| "计划评审".to_string());
+    let title = first_heading(content).unwrap_or_else(|| "Plan review".to_string());
     let content_hash = super::plan_review::content_hash(content);
     // 回复帧照 question_outcome/answer_question 的既有 $events/result 形状
     // （{clientId, eventId, outcome:{kind:"result", value:{answers:[…]}}}）。
@@ -1185,7 +1185,7 @@ pub(crate) fn render_questions(request: &Value) -> Vec<Value> {
             }
             json!({
                 "question": text,
-                "header": question.get("header").and_then(Value::as_str).unwrap_or("提问"),
+                "header": question.get("header").and_then(Value::as_str).unwrap_or("Question"),
                 "multiSelect": question.get("multiSelect").and_then(Value::as_bool).unwrap_or(false),
                 "options": question.get("options").cloned().unwrap_or_else(|| json!([])),
             })
@@ -1258,7 +1258,7 @@ async fn mux_connect(origin: &str, cookie: Option<&str>) -> Result<Ws, String> {
         .unwrap_or(origin);
     let mut request = format!("ws://{authority}/api/remote.mux")
         .into_client_request()
-        .map_err(|error| format!("dsh 会话流地址无效：{error}"))?;
+        .map_err(|error| format!("Invalid dsh session stream URL: {error}"))?;
     if let Some(value) = cookie.and_then(|cookie| cookie.parse().ok()) {
         request
             .headers_mut()
@@ -1266,14 +1266,14 @@ async fn mux_connect(origin: &str, cookie: Option<&str>) -> Result<Ws, String> {
     }
     let (stream, _response) = tokio_tungstenite::connect_async(request)
         .await
-        .map_err(|error| format!("dsh 会话流连接失败（{origin}）：{error}"))?;
+        .map_err(|error| format!("Could not connect to the dsh session stream ({origin}): {error}"))?;
     Ok(stream)
 }
 
 async fn ws_send(ws: &mut Ws, payload: Value) -> Result<(), String> {
     ws.send(Message::Text(payload.to_string().into()))
         .await
-        .map_err(|error| format!("dsh 会话流发送失败：{error}"))
+        .map_err(|error| format!("Could not send on the dsh session stream: {error}"))
 }
 
 /// Streams opened on the mux: the events clientId plus the plan projection
@@ -1576,7 +1576,7 @@ mod tests {
         assert_eq!(plan_off_outcome(&failed), Err("boom".to_string()));
         assert_eq!(
             plan_off_outcome(&Value::Null),
-            Err("host 未确认 /plan off".to_string())
+            Err("host did not acknowledge /plan off".to_string())
         );
     }
 
@@ -1955,7 +1955,7 @@ mod tests {
             rendered[1]["question"],
             "为什么选这个方案？\n\n背景：上一轮评审要求收紧范围"
         );
-        assert_eq!(rendered[1]["header"], "提问");
+        assert_eq!(rendered[1]["header"], "Question");
         assert_eq!(rendered[1]["multiSelect"], false);
         assert_eq!(rendered[1]["options"], json!([]));
         assert_eq!(render_questions(&json!({})), Vec::<Value>::new());

@@ -92,9 +92,9 @@ fn transcript_generation(source_path: &Path) -> Result<u32, String> {
     let name = source_path
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| format!("源转录本文件名不可读: {}", source_path.display()))?;
+        .ok_or_else(|| format!("Unreadable source transcript file name: {}", source_path.display()))?;
     crate::history::discovery::dsh_log_generation(name)
-        .ok_or_else(|| format!("源转录本不是 dsh 会话日志（session.v<N>.jsonl.zstd）: {name}"))
+        .ok_or_else(|| format!("Source transcript is not a dsh session log (session.v<N>.jsonl.zstd): {name}"))
 }
 
 /// 源会话目录名 → 分支目录名：`session-<新 id>`。
@@ -144,7 +144,7 @@ fn derive_landing(source_path: &Path, target_session_id: &str) -> Result<PathBuf
 fn branch_dir(source_path: &Path, target_session_id: &str) -> Result<PathBuf, String> {
     let slug_dir = source_dir(source_path)?
         .parent()
-        .ok_or_else(|| format!("源会话目录没有父目录: {}", source_path.display()))?;
+        .ok_or_else(|| format!("Source session directory has no parent directory: {}", source_path.display()))?;
     Ok(slug_dir.join(branch_session_id(target_session_id)))
 }
 
@@ -152,7 +152,7 @@ fn branch_dir(source_path: &Path, target_session_id: &str) -> Result<PathBuf, St
 fn source_dir(source_path: &Path) -> Result<&Path, String> {
     source_path
         .parent()
-        .ok_or_else(|| format!("源转录本没有父目录: {}", source_path.display()))
+        .ok_or_else(|| format!("Source transcript has no parent directory: {}", source_path.display()))
 }
 
 /// 事件类型：dsh 的类型在顶层（`turn/start` / `turn/end` / `user/message` …）。
@@ -274,7 +274,7 @@ pub(crate) fn copy_prefix(
     // 清干净），非空一律拒绝——`remove_dir_all` 别人的目录比报错糟得多。
     if let Ok(entries) = std::fs::read_dir(&dir) {
         if entries.into_iter().next().is_some() {
-            return Err(format!("分支会话目录已被占用: {}", dir.display()));
+            return Err(format!("Branch session directory is already in use: {}", dir.display()));
         }
     }
 
@@ -286,11 +286,11 @@ pub(crate) fn copy_prefix(
     // 失败，绝不写一个没有 header 的分支。
     let header_line = match lines.next() {
         Some(Ok(line)) => line,
-        Some(Err(error)) => return Err(format!("读取源转录本失败: {error}")),
-        None => return Err("源转录本为空（没有 header）".into()),
+        Some(Err(error)) => return Err(format!("Could not read the source transcript: {error}")),
+        None => return Err("Source transcript is empty (no header)".into()),
     };
     let mut header = super::fork::parse_json_line(&header_line)
-        .ok_or_else(|| "源转录本首行不是合法 JSON（dsh header）".to_string())?;
+        .ok_or_else(|| "First line of the source transcript is not valid JSON (dsh header)".to_string())?;
     let header_version = header
         .get("version")
         .and_then(serde_json::Value::as_u64)
@@ -299,25 +299,25 @@ pub(crate) fn copy_prefix(
         // 名字与 header 不一致时**拒绝**：两个都是事实来源，猜错一个就会写出一个
         // 宿主读不了（或应用扫不到）的分支。
         return Err(format!(
-            "dsh 转录本的世代号与 header 的 version 不一致（文件名 v{generation} / header {header_version:?}）: {}",
+            "dsh transcript generation does not match the header version (file name v{generation} / header {header_version:?}): {}",
             source_path.display()
         ));
     }
     let new_session_id = branch_session_id(target_session_id);
     if !rewrite_identity(&mut header, &new_session_id) {
-        return Err("源转录本首行不是 dsh 会话 header（type=session）".into());
+        return Err("First line of the source transcript is not a dsh session header (type=session)".into());
     }
     let header =
-        serde_json::to_string(&header).map_err(|e| format!("序列化 dsh header 失败: {e}"))?;
+        serde_json::to_string(&header).map_err(|e| format!("Could not serialize the dsh header: {e}"))?;
 
     // 目录与文件都在下面创建；之后任何失败都要整目录清掉。
-    std::fs::create_dir_all(&dir).map_err(|e| format!("创建分支会话目录失败: {e}"))?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create the branch session directory: {e}"))?;
     let written = (|| -> Result<(), String> {
         let file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&dest)
-            .map_err(|e| format!("创建分支转录本失败: {e}"))?;
+            .map_err(|e| format!("Could not create the branch transcript: {e}"))?;
         // 压缩级别 0（zstd 的 "default"）：这里只是转发一份已经压过的转录本，
         // 不值得为体积再做取舍。
         // ⚠️ **第一帧必须恰好只是一行 header**。host 会校验这一点，不满足时
@@ -329,14 +329,14 @@ pub(crate) fn copy_prefix(
         let mut file = file;
         {
             let mut header_frame = zstd::stream::write::Encoder::new(&mut file, 0)
-                .map_err(|e| format!("初始化 zstd 编码器失败: {e}"))?;
+                .map_err(|e| format!("Could not initialize the zstd encoder: {e}"))?;
             header_frame
                 .write_all(header.as_bytes())
                 .and_then(|_| header_frame.write_all(b"\n"))
-                .map_err(|e| format!("写入分支转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not write the branch transcript: {e}"))?;
             header_frame
                 .finish()
-                .map_err(|e| format!("刷新分支转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not flush the branch transcript: {e}"))?;
         }
         // 逐行搬，**不挑行**：辅助记录（`turn/start`、`step/*`、`tool/*`）也要搬，
         // 否则分支里的一轮没有边界标记，切点与宿主回读都会错。
@@ -357,26 +357,26 @@ pub(crate) fn copy_prefix(
             if offset + 1 >= keep_records {
                 break;
             }
-            let line = line.map_err(|e| format!("读取源转录本失败: {e}"))?;
+            let line = line.map_err(|e| format!("Could not read the source transcript: {e}"))?;
             if line.trim().is_empty() {
                 continue;
             }
             if rest.is_none() {
                 rest = Some(
                     zstd::stream::write::Encoder::new(&mut file, 0)
-                        .map_err(|e| format!("初始化 zstd 编码器失败: {e}"))?,
+                        .map_err(|e| format!("Could not initialize the zstd encoder: {e}"))?,
                 );
             }
-            let frame = rest.as_mut().expect("刚创建过");
+            let frame = rest.as_mut().expect("just created");
             frame
                 .write_all(line.as_bytes())
                 .and_then(|_| frame.write_all(b"\n"))
-                .map_err(|e| format!("写入分支转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not write the branch transcript: {e}"))?;
         }
         if let Some(frame) = rest {
             frame
                 .finish()
-                .map_err(|e| format!("刷新分支转录本失败: {e}"))?;
+                .map_err(|e| format!("Could not flush the branch transcript: {e}"))?;
         }
         Ok(())
     })();
@@ -911,7 +911,7 @@ mod tests {
         std::fs::write(&foreign, "keep me").unwrap();
 
         let error = copy_prefix(&source, &target, usize::MAX).expect_err("目录非空时必须报错");
-        assert!(error.contains("已被占用"), "{error}");
+        assert!(error.contains("already in use"), "{error}");
         assert_eq!(std::fs::read_to_string(&foreign).unwrap(), "keep me");
 
         let _ = std::fs::remove_dir_all(&root);
@@ -942,7 +942,7 @@ mod tests {
         let target = uuid::Uuid::new_v4().to_string();
 
         let error = copy_prefix(&source, &target, usize::MAX).expect_err("世代号对不上必须报错");
-        assert!(error.contains("世代号"), "{error}");
+        assert!(error.contains("generation"), "{error}");
         assert!(!root.join(branch_session_id(&target)).exists());
 
         let _ = std::fs::remove_dir_all(&root);

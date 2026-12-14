@@ -510,12 +510,12 @@ async fn host_post(origin: &str, method: &str, args: Value) -> Result<(u16, Valu
         .body(body.to_string())
         .send()
         .await
-        .map_err(|e| format!("无法连接 {origin}（{e}）"))?;
+        .map_err(|e| format!("Could not connect to {origin} ({e})"))?;
     let status = response.status().as_u16();
     let text = response
         .text()
         .await
-        .map_err(|e| format!("{method} 响应读取失败（{e}）"))?;
+        .map_err(|e| format!("Could not read the {method} response ({e})"))?;
     Ok((status, serde_json::from_str(&text).unwrap_or(Value::Null)))
 }
 
@@ -558,7 +558,7 @@ pub async fn host_call_rpc(
         return Err(HostRpcError {
             code: "unauthorized".to_string(),
             message: format!(
-                "{method} 未授权（401）：host 凭据缺失或已失效，请在设置里重新启动 DSH host。"
+                "{method} unauthorized (401): host credentials are missing or expired. Restart the DSH host in Settings."
             ),
             details: Value::Null,
         });
@@ -566,7 +566,7 @@ pub async fn host_call_rpc(
     if envelope.get("type").and_then(Value::as_str) != Some("server-response") {
         return Err(HostRpcError {
             code: "bad-envelope".to_string(),
-            message: format!("{method} 响应格式不正确（非 server-response）"),
+            message: format!("{method} returned a malformed response (not a server-response)"),
             details: Value::Null,
         });
     }
@@ -578,14 +578,14 @@ pub async fn host_call_rpc(
     let message = error
         .get("message")
         .and_then(Value::as_str)
-        .unwrap_or("未知错误");
+        .unwrap_or("unknown error");
     Err(HostRpcError {
         code: error
             .get("code")
             .and_then(Value::as_str)
             .unwrap_or("unknown")
             .to_string(),
-        message: format!("{method} 被拒绝：{message}"),
+        message: format!("{method} was rejected: {message}"),
         details: error.get("details").cloned().unwrap_or(Value::Null),
     })
 }
@@ -621,7 +621,7 @@ pub async fn probe_describe(origin: &str) -> ProbeOutcome {
         return ProbeOutcome::Unauthorized;
     }
     if envelope.get("type").and_then(Value::as_str) != Some("server-response") {
-        return ProbeOutcome::Answered(format!("describe 响应格式不正确（HTTP {status}）"));
+        return ProbeOutcome::Answered(format!("describe returned a malformed response (HTTP {status})"));
     }
     let result = envelope.get("result").cloned().unwrap_or(Value::Null);
     if result.get("ok").and_then(Value::as_bool) == Some(true) {
@@ -630,8 +630,8 @@ pub async fn probe_describe(origin: &str) -> ProbeOutcome {
     let message = result
         .pointer("/error/message")
         .and_then(Value::as_str)
-        .unwrap_or("未知错误");
-    ProbeOutcome::Answered(format!("describe 被拒绝：{message}"))
+        .unwrap_or("unknown error");
+    ProbeOutcome::Answered(format!("describe was rejected: {message}"))
 }
 
 /// What ensure does with the port, given the probe and whether the answering
@@ -657,7 +657,7 @@ fn ensure_action(probe: &ProbeOutcome, ours: bool) -> EnsureAction {
 
 fn occupied_message(port: u16, detail: &str) -> String {
     format!(
-        "端口 {port} 已被其他程序占用（{detail}）。Thock 只会结束自己启动的 dsh web，不会关闭其他程序；请先关闭占用该端口的程序，或在设置里改用其他端口。"
+        "Port {port} is already in use by another program ({detail}). Thock only stops the dsh web it started itself and never closes other programs; close the program using this port, or choose another port in Settings."
     )
 }
 
@@ -1001,7 +1001,7 @@ pub async fn ensure_host(
     #[cfg(windows)]
     crate::engine::hide_console(&mut command);
     let mut child = command.spawn().map_err(|e| {
-        format!("无法启动 dsh web（{bin}）：{e}。请确认已安装 @deepseek-ai/dsh，或检查自定义路径。")
+        format!("Could not start dsh web ({bin}): {e}. Make sure @deepseek-ai/dsh is installed, or check the custom path.")
     })?;
     // The readiness probes below need our cookie; any early return withdraws
     // the trust again, success hands it to the tracked child.
@@ -1081,14 +1081,14 @@ pub async fn ensure_host(
                 }
                 let tail = ring_snapshot(&output);
                 return Err(format!(
-                    "dsh web 启动后立即退出（{status}）。{}{}",
+                    "dsh web exited right after starting ({status}). {}{}",
                     if tail.is_empty() {
-                        "无输出。".to_string()
+                        "No output.".to_string()
                     } else {
-                        format!("输出：{tail}")
+                        format!("Output: {tail}")
                     },
                     match &log_path {
-                        Some(path) => format!("（完整输出见 {}）", path.display()),
+                        Some(path) => format!(" (full output in {})", path.display()),
                         None => String::new(),
                     }
                 ));
@@ -1096,7 +1096,7 @@ pub async fn ensure_host(
             Ok(None) => {}
             Err(e) => {
                 let _ = child.start_kill();
-                return Err(format!("dsh web 状态检查失败：{e}"));
+                return Err(format!("dsh web status check failed: {e}"));
             }
         }
         if Instant::now() >= deadline {
@@ -1111,24 +1111,24 @@ pub async fn ensure_host(
             let tail = ring_snapshot(&output);
             if last_unauthorized {
                 return Err(format!(
-                    "dsh host 已在 {} 应答但凭据未被接受（401），等待 {} 秒未就绪。{}",
+                    "dsh host is answering at {} but did not accept the credentials (401); not ready after {} seconds. {}",
                     cfg.origin,
                     SPAWN_READY_TIMEOUT.as_secs(),
                     if tail.is_empty() {
-                        "输出里未见 launch token。".to_string()
+                        "No launch token found in the output.".to_string()
                     } else {
-                        format!("输出：{tail}")
+                        format!("Output: {tail}")
                     }
                 ));
             }
             return Err(format!(
-                "等待 dsh host 就绪超时（{} 秒，{}）。{}",
+                "Timed out waiting for dsh host to become ready ({} seconds, {}). {}",
                 SPAWN_READY_TIMEOUT.as_secs(),
                 cfg.origin,
                 if tail.is_empty() {
                     String::new()
                 } else {
-                    format!("输出：{tail}")
+                    format!("Output: {tail}")
                 }
             ));
         }
@@ -1175,7 +1175,7 @@ where
         ProbeOutcome::Unauthorized if ours => (
             None,
             Some(
-                "host 已运行但凭据无效（401）。点「立即启动」重新拉起，凭据会随之更新。"
+                "Host is running but the credentials are invalid (401). Click \"Start now\" to restart it; the credentials will be refreshed."
                     .to_string(),
             ),
         ),
@@ -1260,12 +1260,12 @@ pub async fn dsh_host_stop(host_state: &DshHostState) -> Result<OkResult, String
     }
     Err(if had_child {
         format!(
-            "已结束 Thock 启动的 dsh web，但端口 {} 仍有程序在应答。Thock 不会结束不是它启动的进程，请手动关闭占用该端口的程序。",
+            "Stopped the dsh web started by Thock, but a program is still answering on port {}. Thock does not stop processes it did not start; close the program using this port manually.",
             cfg.port
         )
     } else {
         format!(
-            "端口 {} 上的 DSH host 不是由 Thock 启动的，Thock 不会结束它。请在启动它的终端或程序里关闭。",
+            "The DSH host on port {} was not started by Thock, so Thock will not stop it. Close it from the terminal or program that started it.",
             cfg.port
         )
     })
@@ -1436,7 +1436,7 @@ mod tests {
         let state = DshHostState::default();
 
         let error = ensure_host(&state, &settings).await.unwrap_err();
-        assert!(error.contains("占用"), "{error}");
+        assert!(error.contains("in use"), "{error}");
         assert!(hits.load(Ordering::SeqCst) > 0, "the port was probed");
         assert!(!saw_cookie.load(Ordering::SeqCst), "cookie leaked to a foreign listener");
         assert!(

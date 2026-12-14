@@ -75,7 +75,7 @@ const TRANSCRIPT_POLL: Duration = Duration::from_millis(20);
 const DAEMON_IDLE_EXIT: Duration = Duration::from_secs(2 * 60 * 60);
 const IDLE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 const EXTERNAL_FILE_MODIFIED_ERR: &str =
-    "该 OMP 会话文件已被外部修改，请稍后重试以重新加载磁盘上的最新会话";
+    "This OMP session file was modified externally; try again shortly to reload the latest session from disk";
 const PROXY_ENV_KEYS: [&str; 8] = [
     "HTTP_PROXY",
     "HTTPS_PROXY",
@@ -367,7 +367,7 @@ impl OmpDaemonState {
         for client in others {
             if client.has_active_turn(session_id) {
                 return Err(
-                    "该 OMP 会话的上一轮仍在旧守护进程中运行，请等待本轮结束或先停止后再发送"
+                    "The previous turn of this OMP session is still running in the old daemon; wait for it to finish or stop it before sending"
                         .to_string(),
                 );
             }
@@ -546,7 +546,7 @@ impl OmpDaemonState {
         let _guard = self.ensure.lock().await;
         if client.active_turn_count() > 0 || client.has_any_settling() {
             return Err(
-                "该 OMP 会话文件已被外部修改，但守护进程正在运行其他会话，请等待当前回合结束后重试"
+                "This OMP session file was modified externally, but the daemon is running another session; wait for the current turn to finish and try again"
                     .to_string(),
             );
         }
@@ -766,13 +766,13 @@ impl OmpDaemonClient {
         if !elicitation_form_declared(&init) {
             client.shutdown_sync();
             return Err(
-                "OMP ACP 守护进程握手缺少 clientCapabilities.elicitation.form 声明".to_string(),
+                "OMP ACP daemon handshake is missing the clientCapabilities.elicitation.form declaration".to_string(),
             );
         }
         if let Err(error) = client.rpc_call("initialize", init, Some(DAEMON_INIT_TIMEOUT)).await {
             let message = terminal_message(error, &client.stderr_buf);
             client.shutdown_sync();
-            return Err(format!("OMP ACP 守护进程初始化失败: {message}"));
+            return Err(format!("OMP ACP daemon initialization failed: {message}"));
         }
         Self::spawn_idle_reaper(&client);
         Ok(client)
@@ -848,7 +848,7 @@ impl OmpDaemonClient {
                 return Ok(false);
             }
             if tokio::time::Instant::now() >= deadline {
-                return Err("该 OMP 会话的上一轮仍在停止中，请稍后再发送".to_string());
+                return Err("The previous turn of this OMP session is still stopping; try sending again shortly".to_string());
             }
             tokio::time::sleep(KILL_POLL).await;
         }
@@ -1039,7 +1039,7 @@ impl OmpDaemonClient {
             )
             .await?;
         let session_id = extract_session_id(&result)
-            .ok_or_else(|| "OMP session/new 未返回 sessionId".to_string())?;
+            .ok_or_else(|| "OMP session/new did not return a sessionId".to_string())?;
         let meta = build_loaded_meta(workspace, &session_id, &result);
         lock_unpoisoned(&self.loaded_sessions).insert(session_id.clone(), meta.clone());
         Ok((session_id, meta))
@@ -1101,12 +1101,12 @@ impl OmpDaemonClient {
                     .filter(|model| *model != missing)
                     .ok_or_else(|| {
                         format!(
-                            "该 OMP 会话上次使用的模型 {missing} 已不可用（可能已被删除），请在模型选择器中改选一个可用模型后重新发送"
+                            "The model {missing} last used by this OMP session is no longer available (it may have been removed); pick an available model in the model selector and send again"
                         )
                     })?;
                 let path = locate_session_file(workspace, session_id).ok_or_else(|| {
                     format!(
-                        "该 OMP 会话上次使用的模型 {missing} 已不可用，且找不到会话文件，无法切换到 {replacement}"
+                        "The model {missing} last used by this OMP session is no longer available and the session file cannot be found; cannot switch to {replacement}"
                     )
                 })?;
                 append_model_change(&path, replacement)?;
@@ -1114,7 +1114,7 @@ impl OmpDaemonClient {
                     .await
                     .map_err(|retry| match missing_restore_model(&retry) {
                         Some(still) => format!(
-                            "该 OMP 会话的模型 {still} 已不可用，请在模型选择器中改选一个可用模型后重新发送"
+                            "The model {still} of this OMP session is no longer available; pick an available model in the model selector and send again"
                         ),
                         None => retry,
                     })?
@@ -1161,7 +1161,7 @@ impl OmpDaemonClient {
                         Some(CONFIG_OPTION_TIMEOUT),
                     )
                     .await
-                    .map_err(|error| format!("OMP 应用选定模型 `{model}` 失败: {error}"))?;
+                    .map_err(|error| format!("OMP could not apply the selected model `{model}`: {error}"))?;
                 current_model = parse_config_current(&res, "model").or(Some(resolved));
                 if let Some(entry) = lock_unpoisoned(&self.loaded_sessions).get_mut(session_id) {
                     entry.current_model = current_model.clone();
@@ -1186,7 +1186,7 @@ impl OmpDaemonClient {
                         Some(CONFIG_OPTION_TIMEOUT),
                     )
                     .await
-                    .map_err(|error| format!("OMP 应用推理强度 `{effort}` 失败: {error}"))?;
+                    .map_err(|error| format!("OMP could not apply the reasoning effort `{effort}`: {error}"))?;
                 current_effort =
                     parse_config_current(&res, "thinking").or_else(|| Some(effort.to_string()));
                 if let Some(entry) = lock_unpoisoned(&self.loaded_sessions).get_mut(session_id) {
@@ -2081,7 +2081,7 @@ fn missing_restore_model(error: &str) -> Option<&str> {
 /// so the next resume restores `model` instead of a deleted one.
 fn append_model_change(path: &Path, model: &str) -> Result<(), String> {
     use std::io::Write as _;
-    let bytes = std::fs::read(path).map_err(|e| format!("读取 OMP 会话文件失败: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("Could not read the OMP session file: {e}"))?;
     let last_line = bytes
         .split(|byte| *byte == b'\n')
         .rev()
@@ -2090,7 +2090,7 @@ fn append_model_change(path: &Path, model: &str) -> Result<(), String> {
     let parent_id = match last_line {
         Some(line) => {
             let entry: Value = serde_json::from_str(line.trim())
-                .map_err(|e| format!("OMP 会话文件末行无法解析，未切换模型: {e}"))?;
+                .map_err(|e| format!("Could not parse the last line of the OMP session file; model not switched: {e}"))?;
             if entry.get("type").and_then(Value::as_str) == Some("session") {
                 Value::Null
             } else {
@@ -2098,10 +2098,10 @@ fn append_model_change(path: &Path, model: &str) -> Result<(), String> {
                     .get("id")
                     .and_then(Value::as_str)
                     .map(|id| Value::String(id.to_string()))
-                    .ok_or_else(|| "OMP 会话文件末行缺少 id，未切换模型".to_string())?
+                    .ok_or_else(|| "The last line of the OMP session file has no id; model not switched".to_string())?
             }
         }
-        None => return Err("OMP 会话文件为空，未切换模型".to_string()),
+        None => return Err("The OMP session file is empty; model not switched".to_string()),
     };
     let id = uuid::Uuid::new_v4().simple().to_string()[..8].to_owned();
     let entry = json!({
@@ -2122,7 +2122,7 @@ fn append_model_change(path: &Path, model: &str) -> Result<(), String> {
         .append(true)
         .open(path)
         .and_then(|mut file| file.write_all(line.as_bytes()))
-        .map_err(|e| format!("写入 OMP 会话文件失败: {e}"))
+        .map_err(|e| format!("Could not write the OMP session file: {e}"))
 }
 
 // ==================== ACP permission ask <-> QuestionCard bridge ====================
@@ -2323,9 +2323,9 @@ pub(crate) fn elicitation_to_question(rpc_id: &Value, params: &Value) -> Option<
             key.clone()
         };
         let header = if key == "value" {
-            "提问".to_string()
+            "Question".to_string()
         } else {
-            description.unwrap_or("提问").to_string()
+            description.unwrap_or("Question").to_string()
         };
 
         if prop_type == "boolean" {
@@ -2335,7 +2335,7 @@ pub(crate) fn elicitation_to_question(rpc_id: &Value, params: &Value) -> Option<
                 "multiSelect": false,
                 "options": [
                     { "label": CONFIRM_YES_LABEL },
-                    { "label": "取消" },
+                    { "label": "Cancel" },
                 ],
             }));
             fields.push(json!({

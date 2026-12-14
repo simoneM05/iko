@@ -47,7 +47,7 @@ impl Engine for DshEngine {
         super::plan_review::PlanApproval::Typed {
             review_kind: super::plan_review::PlanReviewKind::NativeRequest,
             evidence: "dsh 0.1.5-rc.1 dsh-plan-mode plan-review intent + commands/execute /plan",
-            limitations: "host 须组合 plan-mode 插件（运行时探测）；plan 是软行为引导非只读沙箱；host 重启后悬挂评审丢失",
+            limitations: "The host must include the plan-mode plugin (detected at runtime); plan is soft behavioral guidance, not a read-only sandbox; pending reviews are lost when the host restarts",
         }
     }
 

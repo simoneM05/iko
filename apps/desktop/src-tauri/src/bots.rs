@@ -747,7 +747,7 @@ fn bot_duplicate_blocking(id: String) -> Result<Option<Bot>, String> {
         return Ok(None);
     };
     let new_id = uuid::Uuid::new_v4().to_string();
-    let name = format!("{} 副本", source.name);
+    let name = format!("{} copy", source.name);
     let name = name.chars().take(MAX_NAME_CHARS).collect::<String>();
     let slug = unique_slug(&root, &slug_base(&name, &new_id), None)?;
     let now = now_millis();
@@ -1266,7 +1266,7 @@ mod tests {
         .unwrap();
         let copy = bot_duplicate_blocking(bot.id.clone()).unwrap().unwrap();
         assert_ne!(copy.id, bot.id);
-        assert_eq!(copy.name, "内置架构师 副本");
+        assert_eq!(copy.name, "内置架构师 copy");
         assert_eq!(copy.soul, "从边界条件开始");
         assert_eq!(copy.source, "custom");
         assert_eq!(copy.builtin_id, None);

@@ -53,7 +53,7 @@ pub(super) fn next_fork_title(
     // 空名兜底：`title` 列允许为空字符串（扫描器补行时就是空），而 `" (fork #1)"`
     // 这种以空格开头的名字在侧栏里看不出是什么。
     let parent = match source_title.trim() {
-        "" => "会话",
+        "" => "Session",
         name => name,
     };
     let taken = taken_titles(db, engine)?;
@@ -80,7 +80,7 @@ pub(super) fn next_fork_title(
         }
     }
     // 9999 只是防御性的上界：真到那一步说明标题空间出了问题，明确报错而不是死循环。
-    Err("分支编号空间已用尽".into())
+    Err("Branch number space exhausted".into())
 }
 
 
@@ -240,7 +240,7 @@ pub(super) fn taken_titles(
     let conn = db.0.lock();
     let mut stmt = conn
         .prepare("SELECT custom_title, title FROM sessions WHERE engine = ?1")
-        .map_err(|e| format!("读取会话标题失败: {e}"))?;
+        .map_err(|e| format!("Could not read the session titles: {e}"))?;
     let rows = stmt
         .query_map([engine], |row| {
             Ok((
@@ -248,10 +248,10 @@ pub(super) fn taken_titles(
                 row.get::<_, Option<String>>(1)?,
             ))
         })
-        .map_err(|e| format!("读取会话标题失败: {e}"))?;
+        .map_err(|e| format!("Could not read the session titles: {e}"))?;
     let mut out = std::collections::HashSet::new();
     for row in rows {
-        let (custom, derived) = row.map_err(|e| format!("读取会话标题失败: {e}"))?;
+        let (custom, derived) = row.map_err(|e| format!("Could not read the session titles: {e}"))?;
         // 每行只贡献**一个**有效名，判据与 `resolve_fork_plan` 取来源名时完全一致
         // （空/纯空白的 `custom_title` 不算改名）。
         let name = custom

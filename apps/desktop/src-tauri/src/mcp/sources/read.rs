@@ -345,7 +345,7 @@ pub(super) fn string_array(document: &DocumentMut, key: &str) -> Result<Vec<Stri
         Some(item) => item
             .as_array()
             .map(|array| array.iter().filter_map(|item| item.as_str()).map(str::to_string).collect())
-            .ok_or_else(|| McpError::format(format!("{key} 不是数组，未解析该字段"))),
+            .ok_or_else(|| McpError::format(format!("{key} is not an array; field not parsed"))),
     }
 }
 
@@ -654,8 +654,8 @@ pub(crate) fn probe_target_for_source(
     workspace: Option<&str>,
 ) -> Result<ProbeTarget, McpError> {
     let path = first_existing(candidate_paths(source.id, workspace))
-        .ok_or_else(|| McpError::not_found("配置文件不存在，无法连接"))?;
-    let missing = || McpError::not_found(format!("配置文件中不存在 MCP 服务「{name}」"));
+        .ok_or_else(|| McpError::not_found("The config file does not exist; cannot connect"))?;
+    let missing = || McpError::not_found(format!("MCP server \"{name}\" not found in the config file"));
     match source.format {
         "toml" => {
             let raw = read_text(&path)?;

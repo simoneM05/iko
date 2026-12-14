@@ -119,9 +119,9 @@ fn clip_transcript_keeps_the_most_recent_tail() {
     assert_eq!(clip_transcript(short), short);
     let long: String = std::iter::repeat('长').take(MAX_TRANSCRIPT_CHARS + 100).collect();
     let clipped = clip_transcript(&long);
-    assert!(clipped.starts_with("……（更早的对话已省略）"));
+    assert!(clipped.starts_with("…(earlier messages omitted)"));
     // 截断按字符（不是字节）：中文结尾不会被劈成半个。
-    assert_eq!(clipped.chars().count(), MAX_TRANSCRIPT_CHARS + 13);
+    assert_eq!(clipped.chars().count(), MAX_TRANSCRIPT_CHARS + 28);
 }
 
 #[test]
@@ -330,9 +330,9 @@ fn review_prompt_carries_both_ledgers_and_the_transcript() {
         (0, 1375),
         "用户：不对，应该用 pnpm",
     );
-    assert!(prompt.contains("MEMORY，12/2200 字"));
+    assert!(prompt.contains("MEMORY, 12/2200 chars"));
     assert!(prompt.contains("- 项目用 pnpm"));
-    assert!(prompt.contains("USER，0/1375 字"));
+    assert!(prompt.contains("USER, 0/1375 chars"));
     assert!(prompt.contains("用户：不对，应该用 pnpm"));
     assert!(prompt.contains("\"memory_ops\""));
 }

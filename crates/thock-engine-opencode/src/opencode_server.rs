@@ -158,12 +158,12 @@ impl ServerHandle {
         let status = response.status();
         if !status.is_success() {
             let detail = response.text().await.unwrap_or_default();
-            return Err(format!("opencode {path} 失败（{status}）: {detail}"));
+            return Err(format!("opencode {path} failed ({status}): {detail}"));
         }
         response
             .json::<Value>()
             .await
-            .map_err(|e| format!("opencode {path} 响应无法解析:{e}"))
+            .map_err(|e| format!("Could not parse the opencode {path} response: {e}"))
     }
 
     /// One POST against the server; errors carry the server's message.
@@ -189,7 +189,7 @@ impl ServerHandle {
             .chars()
             .take(200)
             .collect::<String>();
-        Err(format!("opencode {path} 失败（{status}）: {detail}"))
+        Err(format!("opencode {path} failed ({status}): {detail}"))
     }
 
     pub async fn post_json(
@@ -204,12 +204,12 @@ impl ServerHandle {
         let status = response.status();
         if !status.is_success() {
             let detail = response.text().await.unwrap_or_default();
-            return Err(format!("opencode {path} 失败（{status}）: {detail}"));
+            return Err(format!("opencode {path} failed ({status}): {detail}"));
         }
         response
             .json::<Value>()
             .await
-            .map_err(|e| format!("opencode {path} 响应无法解析:{e}"))
+            .map_err(|e| format!("Could not parse the opencode {path} response: {e}"))
     }
 
     pub async fn delete(&self, path: &str, directory: &str) -> Result<(), String> {
@@ -221,7 +221,7 @@ impl ServerHandle {
         }
         let status = response.status();
         let detail = response.text().await.unwrap_or_default();
-        Err(format!("opencode {path} 失败（{status}）: {detail}"))
+        Err(format!("opencode {path} failed ({status}): {detail}"))
     }
 }
 
@@ -395,7 +395,7 @@ pub async fn ensure_server(
     #[cfg(windows)]
     crate::engine::hide_console(&mut command);
     let mut child = command.spawn().map_err(|e| {
-        format!("无法启动 opencode serve（{resolved}）：{e}。请确认已安装 opencode。")
+        format!("Could not start opencode serve ({resolved}): {e}. Make sure opencode is installed.")
     })?;
     #[cfg(windows)]
     let tree_guard = crate::engine::job::assign_kill_on_close(&child);
@@ -421,18 +421,18 @@ pub async fn ensure_server(
         match child.try_wait() {
             Ok(Some(status)) => {
                 return Err(format!(
-                    "opencode serve 启动后立即退出（{status}）。请检查 opencode 安装。"
+                    "opencode serve exited right after starting ({status}). Check the opencode installation."
                 ));
             }
             Ok(None) => {}
-            Err(e) => return Err(format!("opencode serve 状态异常:{e}")),
+            Err(e) => return Err(format!("opencode serve is in an unexpected state: {e}")),
         }
         if Instant::now() >= deadline {
             if let Some(pid) = child.id() {
                 crate::engine::kill_process_group(pid);
             }
             let _ = child.start_kill();
-            return Err("opencode serve 启动超时(20s 未通过健康检查)".to_string());
+            return Err("opencode serve startup timed out (health check did not pass within 20s)".to_string());
         }
         sleep(SPAWN_POLL_INTERVAL).await;
     }

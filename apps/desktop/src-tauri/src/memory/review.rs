@@ -172,31 +172,32 @@ pub(crate) fn review_prompt(
     let (memory_used, memory_limit) = memory_usage;
     let (user_used, user_limit) = user_usage;
     let memory = if memory.trim().is_empty() {
-        "（空）"
+        "(empty)"
     } else {
         memory
     };
     let user = if user.trim().is_empty() {
-        "（空）"
+        "(empty)"
     } else {
         user
     };
     format!(
-        "你是记忆整理员。阅读下面的对话片段，判断有没有值得长期保存的信息。\n\n\
-         当前 Bot 笔记（MEMORY，{memory_used}/{memory_limit} 字）：\n{memory}\n\n\
-         当前用户画像（USER，{user_used}/{user_limit} 字）：\n{user}\n\n\
-         对话片段：\n{transcript}\n\n\
-         判断标准：\n\
-         - 只保存以后的对话里还会用到的信息：用户偏好、纠正、踩坑经验、环境事实、重要结果\n\
-         - 宁缺毋滥：没有值得保存的内容就返回空数组\n\
-         - 优先用 replace 合并已有条目，不要新增相似条目\n\
-         - 用户的偏好和习惯写 target=user；项目与环境事实、纠正、踩坑写 target=memory\n\
-         - 严禁保存密钥、密码、token 或敏感个人信息\n\
-         - 不保存琐碎信息、公共知识、大段代码或日志、只跟本次会话有关的临时信息\n\n\
-         只输出一个 JSON 对象，不要解释，不要 Markdown 代码块：\n\
+        "You are a memory curator. Read the conversation excerpt below and decide whether it contains information worth keeping long term.\n\n\
+         Current bot notes (MEMORY, {memory_used}/{memory_limit} chars):\n{memory}\n\n\
+         Current user profile (USER, {user_used}/{user_limit} chars):\n{user}\n\n\
+         Conversation excerpt:\n{transcript}\n\n\
+         Criteria:\n\
+         - Only keep information that future conversations will need: user preferences, corrections, lessons learned from mistakes, environment facts, important results\n\
+         - Less is more: if nothing is worth keeping, return an empty array\n\
+         - Prefer replace to merge into an existing entry; do not add near-duplicate entries\n\
+         - User preferences and habits go to target=user; project and environment facts, corrections and lessons go to target=memory\n\
+         - Never store keys, passwords, tokens or sensitive personal information\n\
+         - Do not store trivia, public knowledge, large blocks of code or logs, or temporary details that only matter to this session\n\
+         - Write entries in the same language as the conversation\n\n\
+         Output a single JSON object only, with no explanation and no Markdown code fence:\n\
          {{\"memory_ops\":[{{\"action\":\"add|replace|remove\",\"target\":\"memory|user\",\
-         \"content\":\"完整的新条目（replace 时是整条新内容）\",\
-         \"old_text\":\"replace/remove 时用来唯一定位旧条目的子串\",\"reason\":\"一句话原因\"}}]}}"
+         \"content\":\"the full new entry (for replace, the whole new content)\",\
+         \"old_text\":\"for replace/remove, a substring that uniquely identifies the old entry\",\"reason\":\"one-sentence reason\"}}]}}"
     )
 }
 
@@ -210,7 +211,7 @@ pub(crate) fn clip_transcript(transcript: &str) -> String {
         .chars()
         .skip(count - MAX_TRANSCRIPT_CHARS)
         .collect();
-    clipped.insert_str(0, "……（更早的对话已省略）\n");
+    clipped.insert_str(0, "…(earlier messages omitted)\n");
     clipped
 }
 

@@ -51,7 +51,7 @@ pub(crate) fn load_prompt_images(
     }
     if !errors.is_empty() {
         return Err(format!(
-            "DSH 图片读取失败：{} 张附件中有 {} 张无法读取（{}）",
+            "Could not read DSH images: {} attachment(s), {} unreadable ({})",
             images.len(),
             errors.len(),
             errors.join("；")
@@ -151,7 +151,7 @@ pub(crate) async fn ensure_image_admission(
         let describe = crate::dsh_host::host_call(origin, "settings/describe", json!({}))
             .await
             .map_err(|error| {
-                format!("无法读取 DSH 设置为 {provider}/{model} 声明图片输入：{error}")
+                format!("Could not read DSH settings to declare image input for {provider}/{model}: {error}")
             })?;
         let configurable =
             crate::dsh_host::host_call(origin, "llm/listConfigurableProviders", json!({}))
@@ -182,7 +182,7 @@ pub(crate) async fn ensure_image_admission(
                     }
                     Err(error) => {
                         return Err(format!(
-                            "无法为 {provider}/{model} 在 DSH llm-pi-ai 路由上声明图片输入：{}",
+                            "Could not declare image input for {provider}/{model} on the DSH llm-pi-ai route: {}",
                             error.message
                         ));
                     }
@@ -202,7 +202,7 @@ pub(crate) fn format_prompt_refusal(error: &HostRpcError) -> String {
             == Some("MODEL_DOES_NOT_SUPPORT_IMAGES")
     {
         return format!(
-            "{}。Thock 已为自定义 llm-pi-ai 路由声明图片输入；仍然被拒绝说明 host 设置不可写、该路由不是 llm-pi-ai 适配器，或上游接口本身拒绝了图片。",
+            "{}. Thock already declared image input for the custom llm-pi-ai route; a refusal still means the host settings are not writable, the route is not an llm-pi-ai adapter, or the upstream API itself rejected the image.",
             error.message
         );
     }
@@ -219,7 +219,7 @@ fn plan_image_admission(
     let model = model.trim();
     if provider.is_empty() || model.is_empty() {
         return AdmissionPlan::Reject(
-            "需要先选定 provider/model，Thock 才能为 DSH 声明图片输入".to_string(),
+            "Select a provider/model first so Thock can declare image input for DSH".to_string(),
         );
     }
 
@@ -234,13 +234,13 @@ fn plan_image_admission(
 
     if describe.get("writable").and_then(Value::as_bool) != Some(true) {
         return AdmissionPlan::Reject(format!(
-            "DSH 设置不可写，无法为 `{provider}/{model}` 声明图片输入。请在本机可写的 DSH host 上配置后重试。"
+            "DSH settings are not writable, so image input cannot be declared for `{provider}/{model}`. Configure it on a local, writable DSH host and try again."
         ));
     }
 
     let Some(namespace) = find_namespace(describe, PI_AI_NS) else {
         return AdmissionPlan::Reject(format!(
-            "DSH 没有 `{PI_AI_NS}` 设置命名空间，无法为 `{provider}/{model}` 声明图片输入。"
+            "DSH has no `{PI_AI_NS}` settings namespace, so image input cannot be declared for `{provider}/{model}`."
         ));
     };
 
@@ -255,7 +255,7 @@ fn plan_image_admission(
 
     if value_profile.is_none() && user_profile.is_none() {
         return AdmissionPlan::Reject(format!(
-            "DSH 的 `{PI_AI_NS}` 中没有 `{provider}` 的配置，Thock 不会仅为发图而凭空创建路由。请先在 DSH 设置中配置该路由。"
+            "DSH `{PI_AI_NS}` has no configuration for `{provider}`, and Thock will not create a route just to send images. Configure the route in DSH settings first."
         ));
     }
 
@@ -265,7 +265,7 @@ fn plan_image_admission(
 
     let Some(expected_revision) = json_u64(namespace.get("revision")) else {
         return AdmissionPlan::Reject(
-            "settings/describe 未返回 llm-pi-ai 的 revision，无法安全写入".to_string(),
+            "settings/describe did not return the llm-pi-ai revision; cannot write safely".to_string(),
         );
     };
 
@@ -523,7 +523,7 @@ mod tests {
             "acme",
             "vision-1",
         );
-        assert!(matches!(plan, AdmissionPlan::Reject(reason) if reason.contains("不可写")));
+        assert!(matches!(plan, AdmissionPlan::Reject(reason) if reason.contains("not writable")));
     }
 
     #[test]

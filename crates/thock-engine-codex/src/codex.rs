@@ -325,7 +325,7 @@ impl Engine for CodexEngine {
         super::plan_review::PlanApproval::Typed {
             review_kind: super::plan_review::PlanReviewKind::NextTurn,
             evidence: "0.154.0 experimental schema TurnStartParams.collaborationMode + item/completed plan item",
-            limitations: "全部相关字段 EXPERIMENTAL；审批点=客户端仲裁；跨重启恢复需重取 plan item 比对",
+            limitations: "All related fields are EXPERIMENTAL; the approval point is client-arbitrated; recovery across restarts requires re-fetching the plan item and comparing",
         }
     }
 
@@ -344,7 +344,7 @@ impl Engine for CodexEngine {
         // server is this app's own binary: the distro cannot run it. Refuse
         // before spawning instead of mounting a server that dies.
         if req.memory_bot.is_some() {
-            return Err("记忆工具不支持远程工作区(WSL):注入的是本机程序".into());
+            return Err("Memory tools are not supported in remote workspaces (WSL): the injected program is a local binary".into());
         }
         let mut cmd = command_for_binary(bin);
         cmd.arg("exec");
@@ -550,7 +550,7 @@ fn error_message(value: &Value) -> String {
         .to_string()
 }
 
-const UNSUPPORTED_EXEC_MESSAGE: &str = "当前 codex CLI 版本过旧，不支持 codex exec --json 调用方式（v1.0.0 起本应用改用此方式调用 codex）。请升级后重试：npm i -g @openai/codex@latest";
+const UNSUPPORTED_EXEC_MESSAGE: &str = "The installed codex CLI is too old and does not support codex exec --json (this app calls codex that way since v1.0.0). Upgrade and try again: npm i -g @openai/codex@latest";
 
 /// Probe outcomes cached per (bin, resuming) pair: re-probing every send
 /// would add a full CLI startup (hundreds of ms through a Windows .cmd

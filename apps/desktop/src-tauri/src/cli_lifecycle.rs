@@ -216,7 +216,7 @@ fn checked_engine(engine: &str) -> Result<String, String> {
     if crate::config::ENGINES.contains(&trimmed) {
         Ok(trimmed.to_string())
     } else {
-        Err(format!("未知引擎：{engine}"))
+        Err(format!("Unknown engine: {engine}"))
     }
 }
 
@@ -282,7 +282,7 @@ pub async fn cli_update_plan(engine: String) -> Result<CliUpdatePlan, String> {
             Vec::new(),
             String::new(),
             None,
-            vec![format!("{engine} 不支持一键安装/更新。")],
+            vec![format!("{engine} does not support one-click install/update.")],
         ),
     };
     Ok(CliUpdatePlan {
@@ -318,10 +318,10 @@ pub async fn cli_update(
         // the dialog types its terminal_command into the built-in terminal.
         Some(RunLocation::Terminal) => {
             return Err(format!(
-                "{engine} 的官方安装脚本会在内置终端中运行，请在安装对话框里点「在终端中运行」。"
+                "The official {engine} installer runs in the built-in terminal: click \"Run in Terminal\" in the install dialog."
             ))
         }
-        None => return Err(format!("{engine} 不支持一键安装/更新。")),
+        None => return Err(format!("{engine} does not support one-click install/update.")),
     }
     // Fresh local version after the install.
     let probe = probe_local_version(&bin).await;
@@ -462,19 +462,19 @@ async fn run_npm_install(package: &str, reporter: &ProgressReporter) -> Result<(
     command.args(&args);
     let output = run_streaming(&mut command, INSTALL_TIMEOUT, reporter)
         .await
-        .map_err(|e| format!("无法运行 npm（{npm}）：{e}"))?;
+        .map_err(|e| format!("Could not run npm ({npm}): {e}"))?;
     if output.timed_out {
-        return Err("npm 安装超时（420 秒），请检查网络后重试。".to_string());
+        return Err("npm install timed out (420 seconds). Check your network and try again.".to_string());
     }
     if !output.status.map(|s| s.success()).unwrap_or(false) {
         let combined = format!("{}\n{}", output.stdout, output.stderr);
         let tail = tail(&combined, ERROR_TAIL_CAP);
         return Err(format!(
-            "npm 安装失败。{}",
+            "npm install failed. {}",
             if tail.is_empty() {
-                "无输出。".to_string()
+                "No output.".to_string()
             } else {
-                format!("输出末尾：{tail}")
+                format!("End of output: {tail}")
             }
         ));
     }

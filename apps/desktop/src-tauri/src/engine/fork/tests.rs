@@ -1491,7 +1491,7 @@ fn resolve_fork_plan_carries_the_source_workspace_and_honest_tip_flag() {
         source_id,
         Some(&anchor("转录本里没有这句话", Some(i64::MIN))),
     );
-    assert!(missing.unwrap_err().contains("未能在转录本中定义该轮的分叉点"));
+    assert!(missing.unwrap_err().contains("Could not locate the fork point for this turn"));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1510,7 +1510,7 @@ fn an_existing_destination_file_is_never_adopted() {
 
     let error = materialize_trimmed_fork(&db, "claude", source_id, target, usize::MAX)
         .expect_err("目标文件已存在时必须报错，绝不能复用它");
-    assert!(error.contains("已被占用"), "报错要说清是路径冲突: {error}");
+    assert!(error.contains("already in use"), "报错要说清是路径冲突: {error}");
     assert_eq!(
         std::fs::read_to_string(&foreign).unwrap(),
         "别人的转录本\n",
@@ -1560,7 +1560,7 @@ fn registration_is_one_transaction_and_rolls_the_file_back() {
         register_fork_or_rollback(&db, "claude", source_id, target, &written, "标题 (fork #1)", &mut Vec::new())
             .expect_err("标题写不进去就是登记失败");
     assert!(
-        error.contains("设置分支标题失败"),
+        error.contains("Could not set the branch title"),
         "报错要指向真正失败的那一步: {error}"
     );
     assert_eq!(
@@ -1630,7 +1630,7 @@ fn a_missing_transcript_is_a_failure_not_a_silent_success() {
     // 调用层必须把它当失败，而不是"没报错就算成功"。
     let error = register_fork_or_rollback(&db, "claude", source_id, target, &missing, "标题", &mut Vec::new())
         .expect_err("Ok(false) 不是成功");
-    assert!(error.contains("未被登记"), "{error}");
+    assert!(error.contains("not registered"), "{error}");
     assert_eq!(session_row_count(&db, "claude", target), 0);
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -1670,7 +1670,7 @@ fn copied_frames_are_bounded_by_the_same_caps_as_live_recording() {
         let conn = db.0.lock();
         let error = copy_accepted_frames(&conn, "claude", source_id, target, "/ws", 2)
             .expect_err("配额已满必须报错，而不是静默少复制几条");
-        assert!(error.contains("上限"), "{error}");
+        assert!(error.contains("limit"), "{error}");
     }
 
     // 空目标上复制整份集合：内容一一对应，并清掉 FTS 标记——标记只认文件
