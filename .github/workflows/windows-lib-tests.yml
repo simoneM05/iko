@@ -1,9 +1,8 @@
 name: Windows lib tests
 
 on:
-  pull_request:
-    branches:
-      - main
+  # Thock è Linux-first: i test Windows si lanciano a mano quando servono.
+  workflow_dispatch:
 
 permissions:
   contents: read
