@@ -15,19 +15,19 @@ import { dropHintRect, dropTargetAt } from "./drag-model";
 import type { DropZone } from "./tree";
 
 /**
- * 分屏拖拽层：侧栏会话行、格子标题栏都从这里发起指针拖拽，
- * 落点由中心区格子的矩形决定（Trellis 式：边 = 切分，中心 = 放入/互换）。
+ * Split drag layer: sidebar session rows and pane title bars both start pointer drags here,
+ * and the drop target is decided by the center pane rectangles (Trellis style: edge = split, center = drop in/swap).
  *
- * 用指针事件而不是 HTML5 DnD：WKWebView 不派发 dragover/drop，
- * 与页签拖拽排序（use-tab-drag-reorder.ts）保持同一套实现。
+ * Uses pointer events instead of HTML5 DnD: WKWebView doesn't dispatch dragover/drop,
+ * same approach as tab drag reordering (use-tab-drag-reorder.ts).
  */
 
 export type SplitDragPayload =
   | { kind: "session"; session: ActiveSession; label: string }
   | { kind: "pane"; paneId: string; label: string };
 
-/** 发起拖拽只需要这几个字段：页签条的指针拖拽是原生 PointerEvent，
- *  行/标题栏给的是 React 合成事件，两者都满足。 */
+/** Starting a drag only needs these fields: the tab strip's pointer drag is a native PointerEvent,
+ *  rows/title bars pass React synthetic events, and both satisfy it. */
 export interface SplitDragStartEvent {
   button: number;
   clientX: number;
@@ -38,13 +38,13 @@ export interface SplitDragStartEvent {
 export interface SplitDropTarget {
   paneId: string;
   zone: DropZone;
-  /** 目标格子的视口矩形：提示层用它画高亮。 */
+  /** Viewport rectangle of the target pane: the hint layer draws the highlight with it. */
   rect: { left: number; top: number; width: number; height: number };
 }
 
 interface SplitDragContextValue {
   startDrag: (payload: SplitDragPayload, event: SplitDragStartEvent) => void;
-  /** 分隔条拖动中：布局过渡要关掉，否则跟手会滞后。 */
+  /** A divider is being dragged: layout transitions must be off, otherwise tracking lags. */
   setResizing: (resizing: boolean) => void;
   resizing: boolean;
 }
@@ -65,7 +65,7 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
   } | null>(null);
 
   const startDrag = useCallback((dragPayload: SplitDragPayload, event: SplitDragStartEvent) => {
-    // 只认鼠标/触控板：手指拖拽要留给侧栏滚动，触屏入口走右键菜单。
+    // Mouse/trackpad only: finger drags stay for sidebar scrolling, touch screens use the context menu.
     if (event.button !== 0 || event.pointerType === "touch") return;
     pendingRef.current = {
       payload: dragPayload,
@@ -85,7 +85,7 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
         if (moved < DRAG_THRESHOLD) return;
         pending.dragging = true;
         setPayload(pending.payload);
-        // 拖拽期间不选中文字，也不拖出原生选区/光标。
+        // No text selection while dragging, and no native selection/caret drag either.
         document.body.style.userSelect = "none";
         document.body.style.cursor = "grabbing";
       }
@@ -109,7 +109,7 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
       if (pending?.dragging) {
         document.body.style.userSelect = "";
         document.body.style.cursor = "";
-        // 抬手后的 click 会落到起点元素上（侧栏行）：拖完不能顺手又切一次会话。
+        // The click after release lands on the start element (the sidebar row): a finished drag must not also switch session.
         const suppress = (clickEvent: MouseEvent) => {
           clickEvent.preventDefault();
           clickEvent.stopPropagation();
@@ -139,7 +139,7 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // 落点与载荷只供提示层使用。放入上下文会在跨区时刷新每一个拖拽源。
+  // Drop target and payload are only for the hint layer. Putting them in context would re-render every drag source when crossing zones.
   const value = useMemo<SplitDragContextValue>(
     () => ({ startDrag, setResizing, resizing }),
     [startDrag, resizing],
@@ -153,7 +153,7 @@ export function SplitDragProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** 目标格子高亮 + 落点矩形：固定定位，跟着指针实时更新。 */
+/** Target pane highlight + drop rectangle: fixed position, follows the pointer live. */
 function DropHintLayer({ target, label }: { target: SplitDropTarget; label: string }) {
   const hint = dropHintRect(target);
   const centerLabel = target.zone === "center" && label;
@@ -182,13 +182,13 @@ function DropHintLayer({ target, label }: { target: SplitDropTarget; label: stri
   );
 }
 
-/** 可选读法：不在 provider 内时返回 null（独立渲染/单测用）。 */
+/** Optional reader: returns null outside the provider (standalone rendering/unit tests). */
 export function useOptionalSplitDrag(): SplitDragContextValue | null {
   return useContext(SplitDragContext);
 }
 
-/** 拖拽源：把载荷与 pointerdown 绑到任意行/标题栏上。载荷可以是 thunk，
- *  侧栏行在按下时才去 store 里查会话（不必为每一行订阅整个会话列表）。 */
+/** Drag source: binds payload and pointerdown to any row/title bar. The payload can be a thunk,
+ *  so sidebar rows look up the session in the store only on press (no need to subscribe every row to the whole session list). */
 export function useDragSource(
   payload: SplitDragPayload | null | (() => SplitDragPayload | null),
 ) {

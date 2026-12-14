@@ -29,14 +29,14 @@ import {
 } from "./tree";
 
 /**
- * 中心区分屏布局（Trellis 式）：
- * - `root === null` 时就是原来的单栏对话（不渲染格子标题栏，视觉不变）；
- * - 一旦分屏，每个格子绝对定位渲染，增删格子只改坐标不动组件层级——
- *   已挂载的对话不会被卸载，滚动位置和输入状态都留住；
- * - 格子标题栏可拖动重排（拖到别的格子边上=整格搬家，拖到中心=两边互换）。
+ * Split layout of the center area (Trellis style):
+ * - `root === null` is the original single-pane chat (no pane title bar, looks unchanged);
+ * - once split, every pane renders absolutely positioned; adding/removing panes only changes coordinates, not the component tree -
+ *   mounted chats are never unmounted, so scroll position and input state survive;
+ * - pane title bars can be dragged to reorder (drop on another pane's edge = move the whole pane, drop in the center = swap the two).
  */
 
-/** 拖动分隔条时两侧各自保留的最小像素（小于它就把比例夹回去）。 */
+/** Minimum pixels each side keeps while dragging a divider (below it the ratio is clamped back). */
 const MIN_PANE_PX = 220;
 const MIN_PANE_PX_COLUMN = 140;
 const KEYBOARD_RATIO_STEP = 0.02;
@@ -53,7 +53,7 @@ function rectStyle(rect: Rect) {
 function ratioBounds(sizePx: number, minPanePx: number): [number, number] {
   if (!(sizePx > 0)) return [MIN_RATIO, MAX_RATIO];
   const min = minPanePx / sizePx;
-  // 分支本身比两倍最小格子还小：退回全局比例下限，别再互相挤压。
+  // The branch itself is smaller than two minimum panes: fall back to the global ratio floor, stop squeezing each other.
   if (min * 2 >= 1) return [MIN_RATIO, MAX_RATIO];
   return [Math.max(MIN_RATIO, min), Math.min(MAX_RATIO, 1 - min)];
 }
@@ -74,12 +74,12 @@ export function SplitLayout({
   workspaces: Workspace[];
   startNewChat: (workspacePath: string) => void;
 }) {
-  // 分屏布局与聊天 store 的同步订阅（幂等，卸载不解除：布局活在 store 里）。
+  // Sync subscription between the split layout and the chat store (idempotent, not removed on unmount: the layout lives in the store).
   useEffect(() => installSplitSync(), []);
   const root = useSplitStore((s) => s.root);
   const focusedPaneId = useSplitStore((s) => s.focusedPaneId);
   const resizing = useOptionalSplitDrag()?.resizing ?? false;
-  // 单栏模式的输入框句柄：登记到 SOLO_PANE_ID 上，供全局 ref 桥解析。
+  // Composer handle in single-pane mode: registered under SOLO_PANE_ID so the global ref bridge can resolve it.
   const soloComposerRef = useRef<ComposerInputHandle | null>(null);
   useEffect(() => registerPaneComposerRef(SOLO_PANE_ID, soloComposerRef), []);
   const geometry = useMemo(() => (root ? layoutGeometry(root) : null), [root]);
@@ -123,8 +123,8 @@ export function SplitLayout({
   return (
     <>
       {body}
-      {/* `/mcp` 面板是全局单例（读全局 active 的引擎）：放在分屏层渲染一次，
-          否则每个格子的对话都会挂一份，打开时叠成多层。 */}
+      {/* The `/mcp` panel is a global singleton (it reads the globally active engine): render it once at the split layer,
+          otherwise every pane's chat would mount its own copy and they would stack when opened. */}
       <McpCommandPanel />
     </>
   );
@@ -174,7 +174,7 @@ const SplitPaneView = memo(function SplitPaneView({
     [pane.id, title],
   );
   const startDrag = useDragSource(dragPayload);
-  // 点格子任意处 = 聚焦这一格（标题栏上的按钮除外，它们各自有动作）。
+  // Clicking anywhere in a pane = focus that pane (except title bar buttons, which have their own actions).
   const handlePointerDownCapture = useCallback(
     (event: React.PointerEvent) => {
       if ((event.target as HTMLElement).closest("[data-pane-action]")) return;
@@ -184,7 +184,7 @@ const SplitPaneView = memo(function SplitPaneView({
   );
   const handleHeaderPointerDown = useCallback(
     (event: React.PointerEvent) => {
-      // 标题栏上的按钮只走点击，别把关闭/分屏手势变成拖动。
+      // Title bar buttons only react to clicks: don't turn close/split gestures into drags.
       if ((event.target as HTMLElement).closest("button")) return;
       startDrag(event);
     },
@@ -284,7 +284,7 @@ const SplitPaneView = memo(function SplitPaneView({
   );
 });
 
-/** 空格子：等待拖入会话，或就地开一个新会话（新会话落在这一格里）。 */
+/** Empty pane: waits for a session to be dropped in, or opens a new session in place (the new session lands in this pane). */
 function EmptyPane({
   paneId,
   workspacePath,
@@ -303,8 +303,8 @@ function EmptyPane({
         type="button"
         disabled={!workspacePath}
         onClick={() => {
-          // 先聚焦这一格：新会话（pending 页签）会落进当前聚焦格；输入框
-          // 挂载后把焦点给它（隐藏面里 focus() 会被忽略，交给重试助手）。
+          // Focus this pane first: the new session (a pending tab) lands in the focused pane; once the composer
+          // mounts, hand it focus (focus() is ignored in a hidden surface, so the retry helper takes over).
           focusPane(paneId);
           startNewChat(workspacePath);
           focusComposerWhenVisible(composerBridgeRef);

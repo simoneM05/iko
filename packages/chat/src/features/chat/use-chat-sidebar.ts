@@ -87,8 +87,9 @@ export function useChatSidebar({
     () => workspaces.filter((w) => !archivedIds.has(w.id)),
     [workspaces, archivedIds],
   );
-  // Worktree 子工作区：父行在可见集里就挂到父行下，父不可见（已归档/
-  // 被移除后残留）时降级为普通顶层行，不丢入口。
+  // Worktree child workspaces: nest under the parent row when it is in the
+  // visible set; when the parent is not visible (archived / left over after
+  // removal) fall back to a regular top-level row, so the entry is not lost.
   const { parentWorkspaces, childrenByParent } = useMemo(() => {
     const visibleIds = new Set(visibleWorkspaces.map((w) => w.id));
     const parents: Workspace[] = [];
@@ -174,7 +175,8 @@ export function useChatSidebar({
         id: w.id,
         pinned: w.pinned,
         path: w.path,
-        // Worktree 子行的主名是分支名（mockup 场景 1），目录名进 tooltip。
+        // A worktree child row's main label is the branch name (mockup scenario 1);
+        // the directory name goes in the tooltip.
         label: alias || (meta?.branch ?? w.name),
         originalLabel: alias || meta ? w.name : undefined,
         defaultOpen,
@@ -214,7 +216,7 @@ export function useChatSidebar({
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
   }, [parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
-  // 工作区二级分类: bucket repos by their workspace's group assignment.
+  // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated
   // ones so a freshly created group is visible before it has members.
@@ -245,7 +247,7 @@ export function useChatSidebar({
     return result.some((s) => s.id !== null) ? result : undefined;
   }, [repos, parentWorkspaces, workspaceGroups]);
 
-  // 已归档 section: archived workspaces in sidebar order, labels resolved
+  // Archived section: archived workspaces in sidebar order, labels resolved
   // with the same alias rule as the main tree. Threads stay hidden — the
   // section exists to unarchive, not to browse.
   const archivedRepos: AiChatRepo[] = useMemo(() => {
@@ -263,13 +265,17 @@ export function useChatSidebar({
     return result;
   }, [workspaces, archivedIds, workspaceAliases]);
 
-  /** 「添加工作区」：选目录并登记（对话框支持一次多选多个文件夹，逐个登记，
-   *  单个失败不影响其余）。返回首个登记成功的路径（取消 / web 模式 / 全部失败
-   *  返回 null），调用方据此接下一步——「新建会话」在没有工作区时要接着把会话
-   *  开出来，否则用户点的是新会话，拿到的只有一次选目录。登记失败时 store 已经
-   *  把错误放进错误条，这里只负责不继续往下走。 */
+  /** "Add workspace": pick directories and register them (the dialog allows
+   *  selecting several folders at once; each is registered on its own and one
+   *  failure doesn't affect the rest). Returns the first successfully registered
+   *  path (null on cancel / web mode / all failed), and the caller continues from
+   *  it: "New chat" with no workspace must go on to open the chat, otherwise the
+   *  user clicked for a new chat and only got a directory picker. On a failed
+   *  registration the store has already put the error in the error bar; this
+   *  only makes sure nothing continues. */
   const handleAddWorkspace = useCallback(async (): Promise<string | null> => {
-    // 移动端/网页访问模式没有目录选择器，侧栏也不渲染添加入口。
+    // Mobile / web access mode has no directory picker, and the sidebar doesn't
+    // render the add entry either.
     if (isWeb) return null;
     try {
       const paths = await pickDirectories(t("chat.addWorkspace"));
@@ -357,8 +363,9 @@ export function useChatSidebar({
     },
     [sessionById, pinSession, archiveSession, reloadSession, selectSession, setDialog, closeTab, t],
   );
-  // 右键菜单「复制 ID」:写入原生会话 uuid(CLI --resume 可用的那个),与
-  // 文件树「复制路径」一致——静默写剪贴板,失败不打扰。
+  // Context menu "Copy ID": writes the native session uuid (the one CLI --resume
+  // accepts), like the file tree's "Copy path": silent clipboard write, failures
+  // don't bother the user.
   const handleCopyThreadId = useCallback(
     (id: string) => {
       const session = sessionById.get(id);
@@ -381,8 +388,8 @@ export function useChatSidebar({
   );
   const handleSetWorkspaceArchived = useCallback(
     (workspaceId: string, archived: boolean) => {
-      // 归档带 worktree 子项的父行 → 级联确认（一并归档/仅父行由用户选）；
-      // 取消归档或无子项时直接执行。
+      // Archiving a parent row with worktree children → cascade confirmation (the
+      // user picks archive all / parent only); unarchive or no children runs directly.
       if (
         archived &&
         workspaces.some((w) => w.parentId === workspaceId)
@@ -400,8 +407,8 @@ export function useChatSidebar({
     },
     [setWorkspacePinned],
   );
-  // 右键菜单/WORKTREES 分组 ＋：打开创建对话框（目标是该工作区所在仓库——
-  // worktree 行上触发时落到它的父工作区）。
+  // Context menu / WORKTREES group +: open the create dialog (the target is the
+  // workspace's repo; triggered on a worktree row it lands on its parent workspace).
   const handleNewWorktree = useCallback(
     (workspaceId: string) => {
       const workspace = workspaces.find((w) => w.id === workspaceId);
@@ -417,24 +424,26 @@ export function useChatSidebar({
     [setDialog],
   );
 
-  // Sidebar 新建会话 nav entry: new chat in the active workspace (fallback:
+  // Sidebar "New chat" nav entry: new chat in the active workspace (fallback:
   // first visible workspace; archived ones never pick up new chats, and no
   // workspace yet → add one first).
   const handleNewSession = useCallback(async () => {
     const workspace =
       workspaces.find((w) => w.path === active?.workspacePath && !archivedIds.has(w.id)) ??
       visibleWorkspaces[0];
-    // 还没有任何工作区：先登记目录（「新建会话」的前置步骤），再照常把会话
-    // 开出来。用户点的是「新建会话」，只弹一次目录选择器会让他以为没生效——
-    // 输入框依旧是灰的，还得再点一次同一个按钮。登记失败/取消 → null，不建
-    // 任何标签页。范式与 worktree 创建完成后的做法一致
-    // （worktree/store.ts: refreshWorkspaces().then(startNewChat)）。
+    // No workspace yet: register a directory first (the prerequisite of "New
+    // chat"), then open the chat as usual. The user clicked "New chat"; showing
+    // only a directory picker would make it look like nothing happened (the input
+    // stays grey and they'd have to click the same button again). Failed
+    // registration / cancel → null, no tab is created. Same pattern as after a
+    // worktree is created (worktree/store.ts: refreshWorkspaces().then(startNewChat)).
     const targetPath = workspace?.path ?? (await handleAddWorkspace());
     if (!targetPath) return;
     // Surfaces clear only once the chat opens; cancelling the engine dialog keeps them.
     startNewChat(targetPath, undefined, dismissCenterSurfaces);
-    // 中心面可能刚从别处（插件中心等）切回来，那时直接 focus() 会被
-    // 浏览器忽略（隐藏元素），交给等可见的助手。
+    // The center surface may have just switched back from elsewhere (plugin
+    // center etc.), when a direct focus() is ignored by the browser (hidden
+    // element); hand it to the wait-until-visible helper.
     focusComposerWhenVisible(composerInputRef);
     collapseSidebarOnMobile();
   }, [workspaces, visibleWorkspaces, archivedIds, active?.workspacePath, startNewChat, handleAddWorkspace, collapseSidebarOnMobile, composerInputRef]);
@@ -456,7 +465,7 @@ export function useChatSidebar({
     [reorderWorkspaces],
   );
   // Sidebar drag-and-drop: a workspace row released over a section container
-  // moves there — group assignment, ungroup (null), or archive (已归档
+  // moves there — group assignment, ungroup (null), or archive (Archived
   // sentinel, the row keeps its groupId so unarchiving restores it).
   const handleDropWorkspaceToSection = useCallback(
     (workspaceId: string, targetSectionId: string | null) => {
@@ -469,7 +478,7 @@ export function useChatSidebar({
     [setWorkspaceArchived, assignWorkspaceGroup],
   );
 
-  // Sidebar blank-area menu「新建分组」: validate like the settings page
+  // Sidebar blank-area menu "New group": validate like the settings page
   // (the store re-checks as the source of truth), then create. The composer
   // stays open on a validation error via the returned message.
   const handleCreateGroup = useCallback(

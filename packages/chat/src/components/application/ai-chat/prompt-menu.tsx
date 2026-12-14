@@ -36,7 +36,7 @@ const Row = memo(function Row({
   entry: CustomPromptEntry;
   index: number;
   active: boolean;
-  /** Short scope badge ("工作区" / "全局"); keeps workspace and global
+  /** Short scope badge ("Workspace" / "Global"); keeps workspace and global
    *  prompts visually distinct. */
   scopeLabel: string;
   onSelect: (entry: CustomPromptEntry) => void;

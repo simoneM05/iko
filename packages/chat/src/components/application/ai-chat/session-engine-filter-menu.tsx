@@ -23,7 +23,7 @@ import {
   type SessionEngineFilter,
 } from "./session-engine-filter";
 
-/** One engine row: the row body toggles the checkbox; 仅此 is a sibling
+/** One engine row: the row body toggles the checkbox; "Only" is a sibling
  *  button (no nested controls) revealed on hover / keyboard focus. */
 function EngineFilterRow({
   engine,
@@ -100,9 +100,10 @@ function EngineFilterRow({
   );
 }
 
-/** 工作区标题行的筛选按钮 + 弹层：按引擎多选筛选会话，并切换「按时间混排 /
- *  按引擎分组」。只有一个引擎有会话且没在筛选时不渲染（没有可筛的）。
- *  生效时只靠按钮着色 + 圆点提示，不在侧栏额外占位。 */
+/** Filter button + popover on the workspace header row: multi-select sessions
+ *  by engine, and toggle "mixed by time / grouped by engine". Not rendered when
+ *  only one engine has sessions and no filter is active (nothing to filter).
+ *  When active it only tints the button + shows a dot; no extra sidebar space. */
 export function SessionEngineFilterMenu({
   repos,
   filter,

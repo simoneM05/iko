@@ -1,6 +1,6 @@
 import type { AiChatThread } from "./sidebar-types";
 
-/** Threads revealed by the first "还有 N 个对话" click. */
+/** Threads revealed by the first "N more chats" click. */
 const PAGE_SIZE = 50;
 
 /**

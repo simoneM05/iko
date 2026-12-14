@@ -179,16 +179,19 @@ function FooterComposer({
 }) {
   const wide = useChatStore((s) => s.wideLayout);
   const { t } = useTranslation();
-  // 「前置条件未满足」的原因：发送键用它做 tooltip，输入框用它顶掉那句会
-  // 骗人的「Enter 发送」——那种状态下 Enter 会被 onKeyDown 的守卫直接丢弃。
-  // 别复用 chat.noEngineEnabled：那句带「点击前往设置」，是给旁边那颗真会跳
-  // 设置页的按钮用的；这里点击被守卫拦住，用它就成了空头承诺。
+  // The "precondition not met" reason: the send button uses it as tooltip,
+  // and the input uses it to replace the misleading "Enter to send", since in
+  // that state Enter is dropped by the onKeyDown guard.
+  // Do not reuse chat.noEngineEnabled: it says "click to open Settings" and
+  // belongs to the nearby button that really opens Settings; here the click
+  // is blocked by the guard, so it would be an empty promise.
   const blockedReason = !active
     ? t("chat.sendBlockedNoSession")
     : noEnabledEngines
       ? t("chat.sendBlockedNoEngine")
       : undefined;
-  // 占位提示用输入框口吻的那句「再在这里输入」；其余情形沿用发送键的原因。
+  // The placeholder uses the input-voiced "then type here" line; other cases
+  // reuse the send button's reason.
   const blockedPlaceholder = !active ? t("chat.inputBlockedNoSession") : blockedReason;
   return (
     <Composer
@@ -262,12 +265,15 @@ function FooterStatusBar({
   const wide = useChatStore((s) => s.wideLayout);
   const [refreshing, setRefreshing] = useState(false);
 
-  // 压缩/刷新按本格子的会话 key 发出：分屏时不能再落到全局 active 上。
+  // Compact/refresh are issued with this cell's session key: in split view
+  // they must not land on the global active session.
   const sessionKeyValue = active
     ? sessionKey(active.engine, active.sessionId, active.workspacePath)
     : "";
-  // 进行中的压缩按会话 key 记账：同一格子里切换会话时 footer 不会重挂载，
-  // 单个布尔值会把 A 的压缩带到 B 上，B 的手动与自动压缩都会被挡住直到 A 结束。
+  // In-flight compactions are tracked per session key: switching sessions in
+  // the same cell does not remount the footer, so a single boolean would
+  // carry A's compaction over to B, blocking B's manual and auto compaction
+  // until A finishes.
   const [compactingKeys, setCompactingKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -279,7 +285,7 @@ function FooterStatusBar({
   }>({ sessionKey: "", attemptedAtPct: null });
 
   /** Hand the task back after a threshold compaction: the point of
-   *  auto-compact is not having to type 「继续」 by hand. Manual clicks stay
+   *  auto-compact is not having to type "continue" by hand. Manual clicks stay
    *  the user's own move, and a failed compaction / pressed stop / queued
    *  message / parked dialog all mean someone else owns what happens next
    *  (see shouldResumeAfterAutoCompact). */
@@ -562,7 +568,7 @@ export function ConversationFooter({
 }) {
   /** Composer attachment chip lightbox: preview URL + display name. */
   const [zoomImage, setZoomImage] = useState<ZoomImage>(null);
-  // 宽幕布: the queue follows the same track as the composer below it.
+  // Wide layout: the queue follows the same track as the composer below it.
   const wideLayout = useChatStore((s) => s.wideLayout);
   // While the CLI waits on an AskUserQuestion the panel takes the composer's
   // place — it covers the input box instead of floating beside it.

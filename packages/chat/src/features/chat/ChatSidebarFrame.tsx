@@ -51,7 +51,7 @@ export const ChatSidebarFrame = memo(function ChatSidebarFrame({
   onResizeStart: (e: React.PointerEvent) => void;
   onClose: () => void;
   repos: AiChatRepo[];
-  /** Grouped repo tree (工作区二级分类); undefined = flat list. */
+  /** Grouped repo tree (second-level workspace groups); undefined = flat list. */
   sections?: AiChatRepoSection[];
   onThreadSelect: (id: string) => void;
   onThreadAction: (id: string, action: ThreadAction) => void;
@@ -61,18 +61,18 @@ export const ChatSidebarFrame = memo(function ChatSidebarFrame({
   onWorkspaceAlias: (workspaceId: string) => void;
   onSetWorkspaceArchived: (workspaceId: string, archived: boolean) => void;
   onSetWorkspacePinned: (workspaceId: string, pinned: boolean) => void;
-  /** 右键菜单/WORKTREES ＋：打开 worktree 创建对话框。 */
+  /** Context menu / WORKTREES +: open the worktree create dialog. */
   onNewWorktree: (workspaceId: string) => void;
-  /** worktree 子行右键菜单：打开删除确认。 */
+  /** Worktree child-row context menu: open the delete confirmation. */
   onDeleteWorktree: (workspaceId: string) => void;
   onNewSessionInWorkspace: (workspaceId: string) => void;
   onNewSession: () => void;
   onReorderWorkspaces: (orderedIds: string[]) => void;
-  /** Workspace row dropped onto a group / 已归档 / ungrouped container. */
+  /** Workspace row dropped onto a group / Archived / ungrouped container. */
   onDropWorkspaceToSection: (workspaceId: string, targetSectionId: string | null) => void;
-  /** Blank-area menu「新建分组」commit: localized validation error or null. */
+  /** Blank-area menu "New group" commit: localized validation error or null. */
   onCreateGroup: (name: string) => string | null;
-  /** Archived workspaces for the sidebar's bottom 已归档 section. */
+  /** Archived workspaces for the sidebar's bottom Archived section. */
   archivedRepos: AiChatRepo[];
 }) {
   const { t } = useTranslation();

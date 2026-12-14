@@ -87,8 +87,8 @@ export interface MessagingDeps {
   subscribe: StoreSubscribe;
 }
 
-/** 会话 key：调用方给了目标就用它，否则回退到当前激活会话。
- *  分屏后每个格子都有自己的输入框与队列，不能再无脑用全局 active。 */
+/** Session key: use the target the caller gave, otherwise fall back to the active session.
+ *  When split, every pane has its own composer and queue, so the global active can't be used blindly. */
 function keyOfTarget(
   target: ActiveSession | null | undefined,
   active: ActiveSession | null,
@@ -99,7 +99,7 @@ function keyOfTarget(
     : "";
 }
 
-/** 已经算好 key 的调用点直接用 key，没给就回退到激活会话。 */
+/** Call sites that already computed the key pass it; without one, fall back to the active session. */
 function resolveKey(key: string | undefined, active: ActiveSession | null): string {
   return key ?? keyOfTarget(null, active);
 }
@@ -161,8 +161,8 @@ export function createMessagingActions(
     // exact text, so editing the bot mid-conversation cannot change a prompt
     // the model has already been primed with (and the prefix cache holds).
     const selectedBot = getSelectedBot(tab.workspacePath, tab.sessionId);
-    // 记忆工具每次发送都要重新挂载（每次发送都是一个新进程）；冻结的只是
-    // 提示词。能挂的条件：选中了自定义 Bot、它开着记忆、这个引擎支持 MCP。
+    // Memory tools must be re-mounted on every send (every send is a new process); only the
+    // prompt is frozen. Mount conditions: a custom Bot is selected, its memory is on, and this engine supports MCP.
     const pinnedBot = selectedBot ? botById(selectedBot.id) : null;
     const memoryToolAvailable =
       pinnedBot !== null &&
@@ -349,8 +349,8 @@ export function createMessagingActions(
         runRouting.delete(requestedRunId);
         untrackRun(requestedRunId);
       }
-      // 宿主能力（MCP 会话轮次）靠这个钩子在 spawn 成功后拿到轮次身份；
-      // 聊天发送不传，行为不变。
+      // Host capabilities (MCP session turns) use this hook to get the turn identity after a successful spawn;
+      // chat sends don't pass it, behavior unchanged.
       pendingSend.runId = result.runId;
       options?.onStarted?.({ runId: result.runId, sessionId: result.sessionId ?? null });
       // A whole turn can finish while invoke is still pending. Its session
@@ -664,8 +664,8 @@ export function createMessagingActions(
     }
   }
 
-  /** 按会话 key 中断：公共 `interrupt(target)` 与队列「立即发送」共用。
-   *  key 而不是会话对象，是因为后台会话的排队项只有 key。 */
+  /** Interrupt by session key: shared by the public `interrupt(target)` and the queue's "send now".
+   *  A key rather than a session object, because queued items of background sessions only carry the key. */
   async function interruptByKey(key: string) {
     // An in-flight send not yet launched: mark it cancelled so its late
     // launch does not start a run the user already stopped.
@@ -674,7 +674,7 @@ export function createMessagingActions(
       pendingSend.cancelled = true;
       pendingSends.delete(key);
     }
-    // 停止范围在等待 IPC 前固定，后发轮次不在这次请求内。
+    // The stop scope is fixed before awaiting IPC; turns sent later are not part of this request.
     const deadRunIds: string[] = [];
     for (const [runId, routed] of runRouting) {
       if (routed === key) deadRunIds.push(runId);

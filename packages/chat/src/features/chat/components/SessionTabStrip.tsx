@@ -82,14 +82,16 @@ export function SessionTabStrip({
   trafficLightInset = true,
 }: SessionTabStripProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  // 页签向下拖出页签条 = 拖到对话区分屏（横向仍是排序）。没有分屏 provider 时
-  // （独立渲染/测试）保持原行为。
+  // Dragging a tab down out of the strip = dragging it into the chat area to
+  // split (horizontal drags still reorder). Without a split provider
+  // (standalone render/tests) the old behavior stays.
   const splitDrag = useOptionalSplitDrag();
   const handleDragOut = useCallback(
     (tab: SessionTabItem, event: PointerEvent) => {
       if (!splitDrag || !tab.session) return false;
-      // 交接发生在 pointermove 上：那里 `button` 是 -1（“没有按键变化”），
-      // 按拖拽起点重建一个显式的左键事件，拖拽层才认。
+      // The handoff happens on pointermove, where `button` is -1 ("no button
+      // change"); rebuild an explicit left-button event at the drag origin so
+      // the drag layer accepts it.
       splitDrag.startDrag(
         { kind: "session", session: tab.session, label: tab.label },
         {
@@ -108,7 +110,8 @@ export function SessionTabStrip({
     splitDrag ? handleDragOut : undefined,
   );
   const titlebarStyle = useTitlebarStyle();
-  // 左侧红绿灯区：macOS 系统原生红绿灯 或 Windows 仿 mac 自绘按钮。
+  // Left traffic-light area: native macOS traffic lights, or self-drawn
+  // mac-style buttons on Windows.
   const customControls = needsWindowControls(titlebarStyle);
   const [menu, setMenu] = useState<{ x: number; y: number; tab: SessionTabItem } | null>(null);
   const handleShowTabMenu = useCallback((tab: SessionTabItem, position: { x: number; y: number }) => {

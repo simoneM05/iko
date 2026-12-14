@@ -1,5 +1,5 @@
 /**
- * Chat content column width (设置 → 通用 → 外观 → 宽幕布 / 对话栏宽度).
+ * Chat content column width (Settings → General → Appearance → Wide layout / Chat column width).
  *
  * Every surface that shares the conversation's center track — the message
  * timeline, composer, run status, attachment chips, message queue and the
@@ -8,15 +8,15 @@
  * live on that track: the timeline's `750px` and the composer surfaces'
  * `48rem` (768px).
  *
- * `wideLayout` (setting 「宽幕布」, default off) drops the cap and lets the
+ * `wideLayout` (setting "Wide layout", default off) drops the cap and lets the
  * track fill its pane. The column width preset narrows that same track to one
- * of the presets below while 「宽幕布」 is off, so a 1920px window can keep a
+ * of the presets below while "Wide layout" is off, so a 1920px window can keep a
  * comfortable line length without the default 750px gutter.
  *
  * The narrow classes read the `--chat-column-max-width` custom property and
  * fall back to the two legacy widths. The default preset leaves the property
  * unset, so the default look is unchanged. The property only reaches these
- * chat-only classes, and 「宽幕布」 removes them, so it wins without needing to
+ * chat-only classes, and "Wide layout" removes them, so it wins without needing to
  * know the preset.
  */
 

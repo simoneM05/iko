@@ -8,7 +8,7 @@ import { EMPTY_SESSION, type SessionState } from "./stream";
 import { sessionKey } from "./persistence";
 import type { ChatStore } from "./types";
 
-/** Sidebar workspace groups (工作区二级分类), ordered by sortOrder then name. */
+/** Sidebar workspace groups (second-level workspace categories), ordered by sortOrder then name. */
 export function sortedWorkspaceGroups(
   groups: WorkspaceGroup[],
 ): WorkspaceGroup[] {

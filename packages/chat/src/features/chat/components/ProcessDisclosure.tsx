@@ -361,7 +361,7 @@ function countUnseenTools(
 }
 
 /** Collapsed summary line: a lone thinking block is titled by the header
- * itself; mixed runs read "思考 N 次 工具调用 M 次". */
+ * itself; mixed runs read "Thought N times, M tool calls". */
 function processSummaryLabel(
   t: TFunction,
   singleThinking: boolean,
@@ -485,7 +485,7 @@ function prefersReducedMotion(): boolean {
 }
 
 /** A run of middle steps (thinking + tool calls) between chat bubbles: one
- * collapsed summary line ("思考 N 次 工具调用 M 次 >").
+ * collapsed summary line ("Thought N times, M tool calls >").
  * Expanding shows every step in order — thinking as railed sections, tool
  * sub-runs as tree rows. Height clips via grid-rows (no scaleY/opacity — those
  * leave a compositor ghost over the next bubble). Historical bodies unmount
@@ -512,7 +512,7 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
    *  may fold. */
   answered?: boolean;
   /** True (default): fold a process run, including tools only, once answer
-   *  text follows it or the turn settles. False (设置 → 通用 → 行为): keep the
+   *  text follows it or the turn settles. False (Settings → General → Behavior): keep the
    *  run expanded; the user can still fold it by hand. */
   thinkingAutoCollapse?: boolean;
   processId: number;
@@ -547,8 +547,8 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
   }, [items, processId, seenTools]);
   const thinkingCount = items.filter((item) => item.type === "thinking").length;
   const toolCount = items.length - thinkingCount;
-  // A lone thinking block skips the "思考 1 次" summary: the header is the
-  // "思考过程" title itself, and the expanded body drops the inner repeat.
+  // A lone thinking block skips the "Thought 1 time" summary: the header is
+  // the "Thinking" title itself, and the expanded body drops the inner repeat.
   const singleThinking = items.length === 1 && items[0].type === "thinking";
   const label = processSummaryLabel(t, singleThinking, thinkingCount, toolCount);
   // A folded row does not keep live thinking mounted (or revealing) behind

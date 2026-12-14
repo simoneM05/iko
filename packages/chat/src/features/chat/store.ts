@@ -74,13 +74,15 @@ function loadHistoryPage(
 }
 
 export const useChatStore = create<ChatStore>((set, get, api) => {
-  /** 一轮对话 / 一个会话的复盘上下文：选中了开着重盘的 Bot 才返回。
-   *  复盘是记忆的子功能：记忆或复盘任一关着、Bot 已删，都不触发。 */
+  /** Review context for one turn / one session: returned only when the
+   *  selected bot has review on. Review is a sub-feature of memory: it does not
+   *  fire when memory or review is off, or when the bot was deleted. */
   function memoryReviewContext(key: string): ReviewContext | null {
     const s = get();
     const session = s.bySession[key];
-    // 正在流式的轮次不算「结束」：等它落定或用户真的离开会话再复盘，
-    // 否则整理的是半截对话还多付一次调用。
+    // A turn still streaming has not "ended": review once it settles or the
+    // user really leaves the session, otherwise we tidy half a conversation
+    // and pay for an extra call.
     if (!session || session.streaming) return null;
     const tab = s.openTabs.find(
       (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
@@ -99,7 +101,7 @@ export const useChatStore = create<ChatStore>((set, get, api) => {
     const schedule = reviewSchedule(bot);
     if (!bot || !schedule) return null;
     const transcript = reviewTranscript(session.messages);
-    // 只有工具行没有正文的轮次没什么可整理。
+    // A turn with only tool rows and no prose has nothing to tidy.
     if (!transcript.trim()) return null;
     return {
       key,

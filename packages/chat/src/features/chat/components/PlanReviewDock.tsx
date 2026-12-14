@@ -23,7 +23,7 @@ import { execPermissionLabel, planSummary } from "./plan-review-helpers";
 
 /** The active session's plan awaiting a dock decision: awaiting_review /
  *  submitting always; a deferred plan only after the user reopened it from
- *  its card (「继续审批」) — defer settles the round, so the dock closing is
+ *  its card ("Resume review") — defer settles the round, so the dock closing is
  *  the visible effect of the click. Resolved like usePendingQuestion. */
 export function usePendingPlanReview() {
   const key = useScopedSessionKey();
@@ -55,7 +55,8 @@ function PlanReviewDockBody({
   const { t } = useTranslation();
   const record = message.planReview!;
   const respondToPlanReview = useChatStore((s) => s.respondToPlanReview);
-  // 本栏的会话：分屏后非聚焦格子里的审批面板也不能串到全局 active 上。
+  // This column's session: in split view the review panel of an unfocused
+  // cell must not leak onto the global active session either.
   const scopedSession = useScopedSession();
   const key = useScopedSessionKey();
   const rootRef = useRef<HTMLDivElement>(null);

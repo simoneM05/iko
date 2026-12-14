@@ -90,8 +90,9 @@ export function useComposerActions({
     [active, images, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
   );
 
-  // 文件树「+」的 pendingMention 是全局信号：分屏时只有当前聚焦那一栏（就是
-  // 全局 active 所在的格子）能消费它，否则每个格子的输入框都会插一份。
+  // The file tree "+" pendingMention is a global signal: in split view only
+  // the focused column (the cell holding the global active session) may
+  // consume it, otherwise every cell's input would insert a copy.
   const activeSessionKey = useChatStore((s) =>
     s.active ? toSessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : "",
   );

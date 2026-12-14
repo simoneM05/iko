@@ -79,7 +79,7 @@ function SearchPaletteButton({ onOpen }: { onOpen?: () => void }) {
 /** Window drag strip reaching the overlay titlebar: macOS traffic lights
  *  float over its left edge, action icons pin right. "deep" lets the container wrappers
  *  (icon gaps) drag/zoom too; the icon buttons stay clickable. Windows
- *  仿 mac 模式在这里放自绘三色按钮。 */
+ *  mac-style mode puts its self-drawn traffic-light buttons here. */
 export function SidebarDragStrip({
   onClose,
   onOpenSearch,
@@ -139,7 +139,7 @@ export function SidebarPrimaryNav({
   );
 }
 
-/** Secondary nav (设置). */
+/** Secondary nav (Settings). */
 export function SidebarFooter({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const { t } = useTranslation();
   return (
@@ -180,9 +180,10 @@ export function SidebarContextMenus({
   onWorkspaceAlias?: (id: string) => void;
   onSetWorkspaceArchived?: (id: string, archived: boolean) => void;
   onSetWorkspacePinned?: (id: string, pinned: boolean) => void;
-  /** 工作区菜单「新建 Worktree…」：目标行是普通工作区或 worktree 子行均可。 */
+  /** Workspace menu "New Worktree…": the target row can be a regular
+   *  workspace or a worktree child row. */
   onNewWorktree?: (workspaceId: string) => void;
-  /** worktree 子行菜单「删除 Worktree…」。 */
+  /** Worktree child-row menu "Delete Worktree…". */
   onDeleteWorktree?: (workspaceId: string) => void;
   onCreateGroup?: () => void;
   onThreadAction?: (id: string, action: ThreadAction) => void;

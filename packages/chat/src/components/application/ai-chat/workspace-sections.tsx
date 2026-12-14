@@ -18,7 +18,7 @@ import type { AiChatRepo, AiChatRepoSection, ThreadAction } from "./sidebar-type
 import { cx } from "@thock/ui/utils/cx";
 
 /** Drop-target container chrome: the drag layer marks the hovered section
- *  with data-drop-hover; group/ungrouped/已归档 all share the look. */
+ *  with data-drop-hover; group/ungrouped/Archived all share the look. */
 const dropTargetClasses = cx(
   "flex w-full flex-col rounded-2lg transition-colors duration-150",
   "data-[drop-hover=true]:bg-background-secondary-hover data-[drop-hover=true]:ring-1 data-[drop-hover=true]:ring-border-button-active",
@@ -57,7 +57,7 @@ function GroupHeaderRow({
 }
 
 /** Inline composer for creating a group straight from the sidebar (blank-area
- *  right-click → 新建分组). Enter commits — validation errors stay inline and
+ *  right-click → New group). Enter commits — validation errors stay inline and
  *  keep the row open; Escape or leaving the field cancels. Same rules as the
  *  settings page's GroupNameEditor, minus the confirm button the narrow
  *  sidebar row has no room for. */
@@ -133,7 +133,7 @@ function ArchivedRepoRow({
   );
 }
 
-/** 已归档 section at the bottom of the workspace tree: collapsible like a
+/** Archived section at the bottom of the workspace tree: collapsible like a
  *  group header (same persisted collapse set), rows are plain grayed labels. */
 export function ArchivedSection({
   repos,
@@ -175,7 +175,7 @@ export function ArchivedSection({
 
 /** Workspaces section: header with the add button + the sortable repo tree.
  *  With workspace groups configured, repos render under collapsible group
- *  headers (工作区二级分类); otherwise the flat list renders unchanged. */
+ *  headers (second-level workspace groups); otherwise the flat list renders unchanged. */
 export function WorkspaceSection({
   repos,
   sections,
@@ -216,7 +216,7 @@ export function WorkspaceSection({
   onAddWorkspace?: () => void;
   onRemoveWorkspace?: (id: string) => void;
   onNewSessionInWorkspace?: (id: string) => void;
-  /** WORKTREES group ＋ / context-menu entry: open the create dialog. */
+  /** WORKTREES group + / context-menu entry: open the create dialog. */
   onNewWorktree?: (workspaceId: string) => void;
   onReorderWorkspaces?: (orderedIds: string[]) => void;
   onToggleGroup?: (groupId: string) => void;
@@ -226,7 +226,7 @@ export function WorkspaceSection({
   /** Drop of a workspace row onto a section container (group id, the
    *  archived sentinel, or null = ungrouped). */
   onDropWorkspaceToSection?: (workspaceId: string, targetSectionId: string | null) => void;
-  /** Blank-area menu「新建分组」is pending: render the inline name composer
+  /** Blank-area menu "New group" is pending: render the inline name composer
    *  at the end of the section. */
   creatingGroup?: boolean;
   /** Composer commit: returns a localized validation error to keep the row
@@ -234,7 +234,7 @@ export function WorkspaceSection({
   onCreateGroup?: (name: string) => string | null;
   onCreateGroupCancel?: () => void;
   beforeTree?: ReactNode;
-  /** Extra header buttons left of 添加工作区 (the session engine filter). */
+  /** Extra header buttons left of "Add workspace" (the session engine filter). */
   headerActions?: ReactNode;
 }) {
   const { t } = useTranslation();

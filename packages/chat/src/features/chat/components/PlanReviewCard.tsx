@@ -221,7 +221,7 @@ export function PlanViewFullButton({
 
 /** Timeline card: title, engine, revision, status, summary, view/copy. A
  *  deferred plan keeps its native wait parked, so the card offers
- *  「继续审批」 to reopen the dock — defer itself already closed it. */
+ *  "Resume review" to reopen the dock — defer itself already closed it. */
 export function PlanReviewCard({
   message,
   workspacePath = "",
@@ -232,7 +232,8 @@ export function PlanReviewCard({
   const { t } = useTranslation();
   const record = message.planReview;
   const resumePlanReview = useChatStore((s) => s.resumePlanReview);
-  // 所属栏位的会话 key（分屏后不能再用全局 active）。
+  // Session key of the owning column (in split view the global active
+  // session cannot be used).
   const key = useScopedSessionKey() || null;
   if (!record) return null;
   return (

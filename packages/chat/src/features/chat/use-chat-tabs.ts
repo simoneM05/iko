@@ -94,8 +94,9 @@ export function useChatTabs({
   // Center diff, opened from the changes panel's file rows.
   const diffView = useGitStore((s) => s.diffView);
   const closeDiff = useGitStore((s) => s.closeDiff);
-  // 版本更新说明页签（原生单实例）：升级后首启带着未读标记出现（见
-  // upgrade-announcement.ts），也可手动打开。
+  // Release-notes tab (native single instance): appears with an unread mark on
+  // the first launch after an upgrade (see upgrade-announcement.ts); can also be
+  // opened by hand.
   const notesOpen = useReleaseNotesTabStore((s) => s.open);
   const notesActive = useReleaseNotesTabStore((s) => s.active);
   const notesUnread = useReleaseNotesTabStore((s) => s.unreadVersion);
@@ -153,7 +154,8 @@ export function useChatTabs({
           : undefined;
         return {
           key: sessionKey(tab.engine, tab.sessionId, tab.workspacePath),
-          // 会话身份随页签带下去：向下拖出页签条即分屏（split/drag.tsx）。
+          // The session identity travels with the tab: dragging it down out of the
+          // tab strip splits the view (split/drag.tsx).
           session: tab,
           engine: tab.engine,
           label: meta ? sessionTitle(meta, t("chat.untitledSession")) : t("chat.newChat"),
@@ -178,7 +180,7 @@ export function useChatTabs({
       })),
     [openFiles, fileStates, dirtyPaths],
   );
-  // 版本更新说明页签排在最尾，不插到用户自己的页签中间。
+  // The release-notes tab goes last, never in between the user's own tabs.
   const notesTabItems = useMemo(
     () =>
       notesOpen
@@ -189,7 +191,8 @@ export function useChatTabs({
               title: t("changelog.title"),
               icon: Sparkles as LucideIcon,
               streaming: false,
-              // 升级后首启的未读标记：页签挂强调色圆点，关掉页签即消失。
+              // Unread mark on the first launch after an upgrade: the tab shows an
+              // accent dot, which goes away when the tab is closed.
               unread: notesUnread ? t("changelog.newVersion") : undefined,
             },
           ]
@@ -407,7 +410,7 @@ function useChatTabHandlers({
       if (draggedKey === DIFF_TAB_KEY || targetKey === DIFF_TAB_KEY) return;
       const kind = tabKindOf(draggedKey);
       if (kind !== tabKindOf(targetKey)) return;
-      // 版本更新说明是单实例页签，不参与拖拽排序。
+      // Release notes is a single-instance tab and takes no part in drag reordering.
       if (kind === "notes") return;
       if (kind === "file") {
         const draggedPath = draggedKey.slice(FILE_TAB_PREFIX.length);

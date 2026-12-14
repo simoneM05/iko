@@ -63,7 +63,7 @@ export interface SessionState {
   /** Bounded terminal-run history; late events must not revive a finished turn. */
   settledRunIds?: string[];
   error: string | null;
-  /** Live provider-retry progress for the running turn ("重试中 2/5"). The
+  /** Live provider-retry progress for the running turn ("Retrying 2/5"). The
    * CLI is backing off and will re-issue the request, so this is progress,
    * not a failure: it clears on the next content event or when the turn
    * settles. `null` when nothing is being retried. */

@@ -237,14 +237,15 @@ export function Composer({
   });
 
   // External value changes (draft restore on tab switch, clear on submit,
-  // 插件中心「创建插件」预填命令): the effect below rebuilds the DOM from text;
+  // the plugin center's "Create plugin" prefilled command): the effect below rebuilds the DOM from text;
   // the mention picker resets itself on the same signal (see useMentionPicker).
   // Own emissions are already in the DOM and skip both paths through
   // lastEmittedRef.
   //
-  // 光标必须我们自己落位：DOM 一重建，浏览器手里的插入点就没了，随后的
-  // focus()（例如 creator flow 的 focusComposerWhenVisible）会把光标放到
-  // 内容开头。落到文本末尾，用户可以直接接着敲需求。
+  // We must place the caret ourselves: once the DOM is rebuilt the browser's
+  // insertion point is gone, and a later focus() (e.g. the creator flow's
+  // focusComposerWhenVisible) would put the caret at the start of the content.
+  // Landing at the end of the text lets the user keep typing their request.
   useEffect(() => {
     const v = value ?? "";
     if (v === lastEmittedRef.current) return;

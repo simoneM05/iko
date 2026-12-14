@@ -97,7 +97,7 @@ export function useEngineModels(
     {},
   );
   const wsKey = workspacePath ?? "";
-  // Engine-level custom models (设置 → CLI → 自定义模型): user-added ids
+  // Engine-level custom models (Settings → CLI → Custom models): user-added ids
   // merged into the picker next to the CLI's catalog.
   const [customModels, setCustomModels] = useState<Record<string, string[]>>({});
   // Engines whose catalog probe is still in flight: the picker shows whatever
@@ -201,7 +201,7 @@ export function useEngineModels(
     // a dead host got one `session/modelCatalog` call per render (~200/s).
     // Retrying is explicit (`refresh`) or follows an availability flip.
     //
-    // 停用 (设置 → CLI 管理) means the engine must not be launched at all:
+    // Disabled (Settings → CLI management) means the engine must not be launched at all:
     // every consumer of these catalogs (the picker, the plugin agent catalog)
     // already hides disabled engines, and the probe itself runs the CLI
     // (`opencode models`, `mcode acp`), so probing one would spawn a process
@@ -309,7 +309,7 @@ export function useEngineModels(
     return result;
   }, [engines, cliConfig, catalogs, wsKey, customModels]);
   // Official + custom channels for the flyout. Skip the list when the engine
-  // has no in-app channels — a lone 官方配置 row is noise.
+  // has no in-app channels — a lone "Official config" row is noise.
   const channelsByEngine = useMemo(() => {
     const result: Record<string, ChannelOption[]> = {};
     const official: ChannelOption = {
@@ -333,12 +333,13 @@ export function useEngineModels(
   useEffect(() => {
     const updates: Record<string, string> = {};
     for (const engine of engines) {
-      // Remote catalogs (WSL 发行版) are display-only: `models` is a single
+      // Remote catalogs (WSL distros) are display-only: `models` is a single
       // global record, so a pin from a distro catalog would (a) put a
       // distro-only id into every local tab's picker and (b) on returning
       // to a local workspace, trip the authoritative-catalog reset below
-      // and persist that id over the user's saved default. 远端 catalog
-      // 永不触发 pin;用户在远端的模型选择走引擎端 resume,不落地。
+      // and persist that id over the user's saved default. A remote catalog
+      // never triggers a pin; the user's remote model choice goes through
+      // the engine-side resume and is not persisted.
       if (catalogs[engine.id]?.remote === true) continue;
       const stored = models[engine.id]?.trim();
       const fallback =
@@ -381,7 +382,7 @@ export function useEngineModels(
     // at once. (An await inside the building loops would serialize them.)
     const probes: Promise<void>[] = [];
     for (const ws of targets) {
-      // 停用 engines stay out of the refresh too — same reason as the probe
+      // Disabled engines stay out of the refresh too — same reason as the probe
       // effect: the request spawns the CLI, and disabled engines are hidden
       // from everything the flyout shows.
       for (const engine of engines.filter((e) => e.enabled)) {

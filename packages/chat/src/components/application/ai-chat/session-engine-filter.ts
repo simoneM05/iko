@@ -6,7 +6,7 @@ import { readStoredJson, writeStored } from "@thock/ipc/storage";
 import type { AiChatRepo, AiChatThread } from "./sidebar-types";
 
 /**
- * Sidebar session filter by engine (全局，所有工作区共用一份). `hidden` lists
+ * Sidebar session filter by engine (global, one shared by all workspaces). `hidden` lists
  * the engines the user unchecked, empty = every engine shows; an exclusion
  * list, so an engine that gets its first session later shows by default.
  * `grouped` splits each workspace's thread list into per-engine groups.

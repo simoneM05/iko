@@ -1,19 +1,22 @@
 import type { RefObject } from "react";
 import type { ComposerInputHandle } from "../../components/application/ai-chat/ai-chat-composer";
 
-/** 焦点落在任一输入类控件上（我们自己的 composer 或用户点去的别处）。 */
+/** Focus is on any input-like control (our own composer or wherever the user
+ *  clicked). */
 function focusIsInField(element: Element | null): boolean {
   if (!(element instanceof HTMLElement)) return false;
   if (element.matches("input, textarea, select")) return true;
-  // 读 DOM 属性而非 `isContentEditable`：属性在浏览器与 WebView 里是同一份
-  // 事实（contenteditable=false 的 chip 会继续向上找到 composer 本体）。
+  // Read the DOM attribute rather than `isContentEditable`: the attribute is the
+  // same fact in the browser and in the WebView (a contenteditable=false chip
+  // keeps walking up to the composer itself).
   return element.closest("[contenteditable='true']") !== null;
 }
 
 /**
- * 现在这个焦点算不算「已就位」：是输入类控件，且不在隐藏面里（Surface 用
- * `.invisible` 切换）。隐藏面里的旧焦点（比如刚被盖住的文件编辑器）既不是
- * 我们想要的结果，也不代表用户意图，不能拿来当作「别抢焦点」的理由。
+ * Whether the current focus counts as "in place": an input-like control that is
+ * not inside a hidden surface (Surface toggles with `.invisible`). A stale focus
+ * in a hidden surface (e.g. a file editor that was just covered) is neither the
+ * result we want nor a sign of user intent, so it is no reason to "not steal focus".
  */
 function fieldHasFocus(): boolean {
   const active = document.activeElement;
@@ -22,18 +25,21 @@ function fieldHasFocus(): boolean {
 }
 
 /**
- * 切回聊天中心面后聚焦输入框。
+ * Focus the input box after switching back to the chat center surface.
  *
- * 为什么不能直接 `focus()`：中心面用 `invisible`（visibility:hidden）做切换
- * （见 ChatCenterPane 的 Surface），从插件中心/文件切回聊天的**这一帧**
- * 输入框还在隐藏面里——浏览器对隐藏元素会静默忽略 focus()，用户表现为
- * 「跳过去了但要自己点一下才有光标」。
+ * Why not just `focus()`: the center surface switches with `invisible`
+ * (visibility:hidden, see ChatCenterPane's Surface), so on **the frame** that
+ * switches back to chat from the plugin center / files the input box is still
+ * in the hidden surface. The browser silently ignores focus() on hidden
+ * elements, and the user sees "it jumped there but I have to click to get a caret".
  *
- * 所以要等这次 commit 生效（rAF）再聚焦，并在时间窗内重试：新建会话那条路径
- * 上 composer 还要挂载/重新绑定句柄，实测要 ~250ms 才可聚焦（fixture
- * tests/browser/creator-jump.html 记录了逐帧实测）。窗口内每帧一次检查很便宜，
- * 且一旦焦点落在**可见**的输入框上就立刻停手：既不会持续抢焦点，也不会把用户
- * 自己点开的输入框抢回来。
+ * So wait for this commit to land (rAF) before focusing, and retry within a
+ * time window: on the new-session path the composer still has to mount / rebind
+ * its handle, which measured ~250ms before it is focusable (the fixture
+ * tests/browser/creator-jump.html records the frame-by-frame measurement). One
+ * check per frame within the window is cheap, and it stops as soon as focus is on
+ * a **visible** input box: it neither keeps stealing focus nor grabs back an
+ * input the user clicked into themselves.
  */
 export function focusComposerWhenVisible(
   ref: RefObject<ComposerInputHandle | null>,

@@ -20,7 +20,7 @@ export type AppCommand = "new" | "compact" | "mcp";
  *  session is the same net effect. `/mcp` opens the app's MCP panel instead
  *  of being sent — the CLIs only run their own `/mcp` in interactive TUI
  *  mode, which is exactly what this launch path bypasses. App commands
- *  match the whole input — `/compact 聚焦改动` is the CLI's own command with
+ *  match the whole input — `/compact focus on the changes` is the CLI's own command with
  *  an argument and must keep travelling to the engine verbatim. */
 const APP_COMMAND_NAMES: Record<string, AppCommand> = {
   "/new": "new",

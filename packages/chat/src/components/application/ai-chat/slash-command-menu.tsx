@@ -52,7 +52,7 @@ const Row = memo(function Row({
   entry: SlashCommandEntry;
   index: number;
   active: boolean;
-  /** Short kind badge ("命令" / "技能"); keeps commands and skills
+  /** Short kind badge ("Command" / "Skill"); keeps commands and skills
    *  visually distinct even when their icons scroll past. */
   kindLabel: string;
   onSelect: (entry: SlashCommandEntry) => void;

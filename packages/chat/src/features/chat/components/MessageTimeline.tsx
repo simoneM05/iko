@@ -54,32 +54,46 @@ import {
   searchHighlightSupported,
 } from "./timeline-search";
 
-/** 一条消息的分叉锚点：该轮用户消息的原始文本、seq，以及**从尾部数**的同文本序号。 */
+/** A message's fork anchor: the raw text and seq of the turn's user message,
+ *  plus the same-text occurrence index **counted from the tail**. */
 export type ForkAnchorTarget = { text: string; seq: number; tail: number };
 
 /**
- * 一次性算出**每条消息**的锚点（用户行取自己，之后的行取最近的前一条用户行）。
+ * Compute the anchor of **every message** in one pass (a user row anchors to
+ * itself, later rows to the nearest preceding user row).
  *
- * 分叉按转录本里的用户原文定位。助手回答可能被工具或思考切成多段，气泡也可能
- * 隐去用户的智能体指令，所以直接使用用户行的 message.text。只有图片的提问保留
- * 空文本锚点，供 UI 置灰。若历史从半轮开始，第一条用户行之前的消息没有锚点。
+ * A fork is located by the user's raw text in the transcript. The assistant
+ * answer may be split into segments by tools or thinking, and the bubble may
+ * hide the user's agent instructions, so the user row's message.text is used
+ * directly. An image-only prompt keeps an empty-text anchor so the UI can grey
+ * it out. If history starts mid-turn, messages before the first user row have
+ * no anchor.
  *
- * ⚠️ **锚点对象必须跨 render 复用**：`forkAnchor` 是行组件（`memo` 默认浅比较）的
- * prop，如果每次算 map 都新建 `{text, seq}` 字面量，那么引用每轮都变——行级 `memo`
- * 就白做了（和当初直接把 `session.messages` 传下去是同一个后果）。所以按消息引用
- * 缓存一份，内容没变就返回同一个对象。`timeline-rows.ts` 的行缓存也依赖同一前提。
+ * ⚠️ **Anchor objects must be reused across renders**: `forkAnchor` is a prop
+ * of the row component (`memo`, shallow compare by default). If each map pass
+ * created fresh `{text, seq}` literals, the reference would change every time
+ * and row-level `memo` would be useless (same outcome as passing
+ * `session.messages` down directly). So one copy is cached per message
+ * reference and the same object is returned while the content is unchanged.
+ * The row cache in `timeline-rows.ts` relies on the same premise.
  *
- * **`tail` 是消歧的关键**：连发多条相同文本（「继续」×3）时，后端不能只靠 seq 判断
- * 用户点的是哪一条——前端的 seq 是本地累加的（卡片行也占号），与后端重新编号的 seq
- * 不同源，漂移一两格就会把「中间那条」判成最后一条（真机复现过）。`tail` 只数
- * "这条之后还有几条同样文本"，与编号无关；而前端窗口**总是转录本的尾部**（历史是
- * 往前插页），所以两边数出来一致——前提是界面已反映磁盘上的最新内容（限制见后端
- * `ForkAnchor::tail_occurrence` 的注释）。
+ * **`tail` is the key to disambiguation**: when several identical texts are
+ * sent in a row ("continue" x3), the backend cannot tell from seq alone which
+ * one the user clicked. The frontend seq is accumulated locally (card rows
+ * take numbers too) and does not share a source with the backend's renumbered
+ * seq; a drift of one or two slots turns "the middle one" into the last one
+ * (reproduced on a real machine). `tail` only counts "how many identical texts
+ * follow this one", independent of numbering; and the frontend window is
+ * **always the tail of the transcript** (history is paged in front), so both
+ * sides count the same, provided the UI reflects the latest content on disk
+ * (limits in the comment on the backend's `ForkAnchor::tail_occurrence`).
  *
- * 复杂度：O(n)（倒序数 tail 一趟 + 正序分发一趟）。
+ * Complexity: O(n) (one reverse pass counting tail + one forward pass
+ * distributing).
  */
 
-/** 按消息引用缓存锚点对象：`text` / `seq` / `tail` 不变就复用同一个引用。 */
+/** Anchor objects cached per message reference: same `text` / `seq` / `tail`
+ *  reuses the same reference. */
 const forkAnchorCache = new WeakMap<Message, ForkAnchorTarget>();
 
 function anchorOfUserRow(row: Message, tail: number): ForkAnchorTarget {
@@ -95,7 +109,8 @@ function anchorOfUserRow(row: Message, tail: number): ForkAnchorTarget {
 export function resolveForkAnchors(
   neighbors: readonly Message[],
 ): ReadonlyMap<Message, ForkAnchorTarget> {
-  // 先倒序数「这条之后还有几条同文本」：从尾部开始，同文本的计数只增不清。
+  // First count backwards "how many identical texts follow this one": starting
+  // from the tail, the per-text count only grows, never resets.
   const tailOf = new Map<Message, number>();
   const seen = new Map<string, number>();
   for (let i = neighbors.length - 1; i >= 0; i -= 1) {
@@ -108,15 +123,17 @@ export function resolveForkAnchors(
   const anchors = new Map<Message, ForkAnchorTarget>();
   let current: ForkAnchorTarget | null = null;
   for (const row of neighbors) {
-    // 卡片行（授权 / 问答 / 计划）不是对话轮次：`continue` 而不是清空 `current`，
-    // 它们夹在轮次中间，不该切断已有锚点。
+    // Card rows (grant / question / plan) are not conversation turns: keep
+    // `current` instead of clearing it; they sit inside a turn and must not
+    // cut off the existing anchor.
     if (row.role === "user") current = anchorOfUserRow(row, tailOf.get(row) ?? 0);
     if (current) anchors.set(row, current);
   }
   return anchors;
 }
 
-/** 取某一行的锚点；非消息行（过程组 / 压缩痕迹）没有锚点。 */
+/** Anchor of one row; non-message rows (process group / compaction trace)
+ *  have none. */
 function forkAnchorFor(
   row: TimelineRow,
   anchors: ReadonlyMap<Message, ForkAnchorTarget>,
@@ -142,7 +159,8 @@ const TimelineRowView = memo(function TimelineRowView({
   workspacePath: string;
   /** True while the current turn is still streaming; suppresses the footer. */
   turnLive: boolean;
-  /** 当前这一轮起点用户消息的 seq（`null` = 不按轮次区分）。 */
+  /** Seq of the user message that starts the current turn (`null` = no
+   *  per-turn distinction). */
   turnStartSeq: number | null;
   /** True on the timeline's last process row: it opens on arrival and rides
    * the live tail; a thinking run may still fold once answer text follows it
@@ -151,14 +169,16 @@ const TimelineRowView = memo(function TimelineRowView({
   /** True when assistant text exists after this process run in the same turn:
    *  the point the run may fold instead of disappearing mid-process. */
   answered: boolean;
-  /** False keeps a settled thinking row expanded (设置 → 通用 → 行为). */
+  /** False keeps a settled thinking row expanded (Settings → General → Behavior). */
   thinkingAutoCollapse: boolean;
   seenTools: Set<string>;
   searchTarget?: ProcessSearchTarget;
-  /** 这一行自己的分叉锚点（`resolveForkAnchors` 预先算好）。**不要**改回传整份
-   *  消息列表：它在每次流式 flush 时都是新数组，行级 `memo` 会全部失效。 */
+  /** This row's own fork anchor (precomputed by `resolveForkAnchors`). **Do
+   *  not** go back to passing the whole message list: it is a new array on
+   *  every streaming flush and would invalidate every row-level `memo`. */
   forkAnchor: ForkAnchorTarget | null;
-  /** 远程会话（不分叉）与该来源会话的分叉在飞标记，透传给消息行。 */
+  /** Remote session flag (no forking) and the source session's fork-in-flight
+   *  flag, passed through to the message row. */
   sessionRemote: boolean;
   forkPending: boolean;
 }) {
@@ -167,7 +187,7 @@ const TimelineRowView = memo(function TimelineRowView({
   // summary takes the same line in past tense.
   if (row.kind === "curtain") return <CompactionCurtain done={row.done} />;
   // Every process run — thinking, tools, or both — folds into the same
-  // collapsed summary line ("思考 N 次 工具调用 M 次 >"); expanding shows
+  // collapsed summary line ("Thought N times, M tool calls >"); expanding shows
   // the per-step details.
   if (row.kind === "process") {
     return (
@@ -193,11 +213,14 @@ const TimelineRowView = memo(function TimelineRowView({
       turnStartSeq={turnStartSeq}
       sessionRemote={sessionRemote}
       forkPending={forkPending}
-      // 一轮里的每个助手分段都解析到**同一个**锚点（`resolveForkAnchors` 按用户
-      // 消息分发），把入口摊到每一段只是把同一个操作重复 N 次——真机反馈：一句话
-      // 被工具调用拆成几段，每个分段下方都挂一颗分叉图标，长对话看着像刷屏。
-      // 只在 `turnFinal`（该轮最后一个助手分段）上给入口。流式期间 `row.turnFinal`
-      // 仍为真（`!turnLive` 只抑制元信息），入口保留为禁用占位。
+      // Every assistant segment of a turn resolves to the **same** anchor
+      // (`resolveForkAnchors` distributes by user message), so spreading the
+      // entry over each segment just repeats one action N times. Real-device
+      // feedback: one answer split into several segments by tool calls got a
+      // fork icon under each, and long conversations looked spammed. Only
+      // `turnFinal` (the turn's last assistant segment) gets the entry. While
+      // streaming `row.turnFinal` is still true (`!turnLive` only suppresses
+      // the meta info), so the entry stays as a disabled placeholder.
       forkAnchor={row.turnFinal ? forkAnchor : null}
     />
   );
@@ -315,27 +338,34 @@ function MessageMeta({ message }: { message: Message }) {
   );
 }
 
-/** 消息操作按钮的共用外观。复制常驻；分叉只在该轮最后一个分段、悬停或获焦时
- *  显形（design §4.3.1）。元信息也走 hover。`focus-visible` 是可达性要求（ui-ux-spec §3：按钮类
- *  控件的焦点环只走 focus-visible）——分叉靠 hover 显形，`focus-visible` 让它
- *  在键盘 Tab 到时同样可见，不能只有悬停一条路。
- *  `aria-disabled` 的视觉与 `disabled` 同款：解释性禁用走前者（原生 disabled
- *  收不到 hover / focus，挂在它上面的原因读不到）。 */
+/** Shared look of the message action buttons. Copy is always visible; fork
+ *  only appears on the turn's last segment, on hover or focus (design
+ *  §4.3.1). Meta info is also hover-only. `focus-visible` is an accessibility
+ *  requirement (ui-ux-spec §3: button-like controls show the focus ring only
+ *  on focus-visible): fork is revealed by hover, and `focus-visible` makes it
+ *  equally visible when reached by keyboard Tab, so hover is not the only way.
+ *  `aria-disabled` looks the same as `disabled`: explanatory disabling uses
+ *  the former (a native disabled button gets no hover / focus, so the reason
+ *  attached to it cannot be read). */
 const ICON_BTN =
   "message-action-btn flex size-6 cursor-pointer items-center justify-center rounded-md text-foreground-icon-secondary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-foreground-icon-secondary";
 
-/** 两种禁用分开表达（ui-ux-spec §3「两种禁用分开」）：等待态说"正在做"，
- *  光标是 `wait`；其余（流式期间"还轮不到你"）用 `not-allowed` + 更低的强调。
- *  分两个常量而不是叠加 class，是因为同族的 cursor 工具类会互相覆盖。 */
+/** The two kinds of disabled are expressed separately (ui-ux-spec §3 "keep
+ *  the two disabled states apart"): busy says "working on it" with a `wait`
+ *  cursor; the rest ("not your turn yet" while streaming) use `not-allowed`
+ *  with lower emphasis. Two constants instead of stacked classes, because
+ *  cursor utilities of the same family override each other. */
 const ICON_BTN_BUSY = "disabled:cursor-wait disabled:opacity-70";
 const ICON_BTN_FROZEN =
   "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-foreground-icon-secondary";
 
-/** 复制按钮（两侧共用）。
+/** Copy button (shared by both sides).
  *
- *  `disabled` 只用于**流式期间**：回复还在增长时点复制只能拿到半句话，而复制成功
- *  会立刻把按钮切成「已复制」——用户以为复制到了完整内容（ui-ux-spec §3「流式期间
- *  保留占位 + 禁用」）。这类原因自明，用原生 `disabled` 即可，不加 tooltip。 */
+ *  `disabled` is only used **while streaming**: copying a reply that is still
+ *  growing only grabs half a sentence, yet a successful copy immediately flips
+ *  the button to "Copied", so the user believes they copied the full content
+ *  (ui-ux-spec §3 "keep the placeholder + disable while streaming"). The reason
+ *  is self-evident, so native `disabled` is enough, no tooltip. */
 function CopyButton({
   text,
   className = "",
@@ -350,7 +380,8 @@ function CopyButton({
   return (
     <button
       type="button"
-      // ui-ux-spec §4.2：复制没有别的成功信号，可访问名一起改成「已复制」。
+      // ui-ux-spec §4.2: copy has no other success signal, so the accessible
+      // name switches to "Copied" too.
       aria-label={copied ? t("chat.copied") : t("chat.copy")}
       title={copied ? t("chat.copied") : t("chat.copy")}
       disabled={disabled}
@@ -366,17 +397,24 @@ function CopyButton({
   );
 }
 
-/** 创建分支按钮（**只出现在助手回复下方**；用户气泡没有入口，见 `UserCopyActions`）。可见性由调用方给（「这条消息能否当分叉锚点」），
- *  不可用时**保留占位**：流式期间禁用而非隐藏，看得见但明确不可用比凭空消失
- *  更诚实，也避免回复结束时多出一行的布局跳动（ui-ux-spec §3）。
+/** Create-branch button (**only below assistant replies**; user bubbles have
+ *  no entry, see `UserCopyActions`). Visibility comes from the caller ("can
+ *  this message serve as a fork anchor"); when unavailable it **keeps its
+ *  placeholder**: disabled rather than hidden while streaming. Visible but
+ *  clearly unavailable is more honest than vanishing, and it avoids a layout
+ *  jump when the reply ends (ui-ux-spec §3).
  *
- *  禁用分两种，不能混（ui-ux-spec §3「两种禁用分开」）：
- *  - **前提不满足**（远程会话 / 引擎不支持）：原因不写在按钮形状上，用户猜不
- *    出来，所以给 `title` 说明缺什么；原生 `disabled` 收不到 hover / focus，
- *    解释文案等于没写，故这类走 `aria-disabled` + 点击守卫。
- *  - **进行中**（这次分叉还在飞，防双击重复分叉）：`disabled:cursor-wait`——
- *    等待态不能用来表达"你还没准备好前提"。
- *  流式期间属于前者之外的第三种：原因自明，原生 `disabled` 即可。 */
+ *  Two kinds of disabled, never mixed (ui-ux-spec §3 "keep the two disabled
+ *  states apart"):
+ *  - **Precondition not met** (remote session / unsupported engine): the
+ *    reason is not visible in the button's shape and users cannot guess it,
+ *    so `title` says what is missing; native `disabled` gets no hover / focus
+ *    and the explanation would be lost, hence `aria-disabled` + click guard.
+ *  - **In progress** (this fork is still in flight, guarding against a double
+ *    click): `disabled:cursor-wait`; a busy state must not express "your
+ *    preconditions are not ready".
+ *  Streaming is a third kind besides those: the reason is self-evident, so
+ *  native `disabled` is enough. */
 function ForkButton({
   unavailable,
   onFork,
@@ -398,8 +436,9 @@ function ForkButton({
   return (
     <button
       type="button"
-      // 图标刻意不用 GitBranch：状态栏的 git 分支切换器已经占用那个形状，
-      // 两者在同一个应用里不该长得一样（design §4.3.1）。
+      // Deliberately not the GitBranch icon: the status bar's git branch
+      // switcher already uses that shape, and the two must not look alike in
+      // the same app (design §4.3.1).
       aria-label={t("chat.forkConversation")}
       title={blockedReason ?? t("chat.forkConversation")}
       aria-disabled={blockedReason ? true : undefined}
@@ -420,8 +459,9 @@ function ForkButton({
   );
 }
 
-/** Assistant message actions: 复制常驻（高频、成功反馈靠图标），分叉只在
- *  悬停 / 聚焦时显形（低频、图标本身没有成功反馈，常驻只会给长对话加噪声）。 */
+/** Assistant message actions: copy is always visible (frequent, success shown
+ *  by the icon); fork only appears on hover / focus (rare, the icon gives no
+ *  success feedback, and keeping it visible only adds noise to long chats). */
 function MessageActions({
   text,
   live,
@@ -430,9 +470,11 @@ function MessageActions({
   onFork,
 }: {
   text: string;
-  /** 本轮还在流式：复制与分叉**一起**禁用（规范要求两个按钮同源），避免复制到半句话。 */
+  /** The turn is still streaming: copy and fork are disabled **together** (the
+   *  spec wants both driven by one source), so half a sentence is never copied. */
   live: boolean;
-  /** 这一行是回合末尾且能回溯到该轮用户消息；不能时只撤掉分支按钮，复制仍在。 */
+  /** This row ends the turn and can be traced back to the turn's user message;
+   *  when it cannot, only the branch button goes away, copy stays. */
   showFork: boolean;
   forkUnavailable: ForkUnavailable | null;
   onFork: () => void;
@@ -444,8 +486,9 @@ function MessageActions({
         <ForkButton
           unavailable={forkUnavailable}
           onFork={onFork}
-          // 分叉不常驻：悬停这条回复（或键盘 Tab 到它）才显形，与用户气泡的
-          // 复制入口同一形态。视觉噪声归零，占位尺寸不变，显隐不引起布局跳动。
+          // Fork is not always visible: it appears when hovering this reply
+          // (or tabbing to it), same pattern as the user bubble's copy entry.
+          // No visual noise, same placeholder size, no layout jump on toggle.
           className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
         />
       )}
@@ -453,16 +496,19 @@ function MessageActions({
   );
 }
 
-/** 用户气泡的复制入口：**hover / 聚焦时出现**，不常驻。
+/** Copy entry of the user bubble: **appears on hover / focus**, not always.
  *
- *  用户气泡上刻意**没有**分叉入口：实际使用中创建分支几乎都是基于助手回复发起的
- *  （「这一轮答得不错，从这儿分个支」），用户气泡常驻一组图标只会让长对话更密。
- *  分叉入口只出现在助手消息下方，且只在该轮最后一个分段、悬停 / 聚焦时显形
- *  （可 Tab 聚焦），见 `MessageActions` 与 `TimelineRowView`。
+ *  User bubbles deliberately have **no** fork entry: in practice branches are
+ *  almost always created from an assistant reply ("this turn went well,
+ *  branch from here"), and a permanent icon set on user bubbles only makes
+ *  long chats denser. The fork entry only appears below assistant messages,
+ *  on the turn's last segment, on hover / focus (Tab-focusable); see
+ *  `MessageActions` and `TimelineRowView`.
  *
- *  复制保留：它是气泡上唯一有用的动作，沿用改动前的 hover 形态
- *  （`opacity-0 group-hover:opacity-100 focus-visible:opacity-100`）——
- *  `focus-visible` 一并点亮，键盘用户 Tab 到时才看得见。 */
+ *  Copy stays: it is the only useful action on the bubble, keeping the
+ *  previous hover pattern
+ *  (`opacity-0 group-hover:opacity-100 focus-visible:opacity-100`), with
+ *  `focus-visible` lighting it up so keyboard users see it when tabbing. */
 function UserCopyActions({ text }: { text: string }) {
   if (!text.trim()) return null;
   return (
@@ -555,11 +601,14 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
           {renderedText}
         </CollapsibleMessage>
       </div>
-      {/* 复制用 strip 之后的**显示文本**（`stripped.text`），与改动前的 UserMessageCopy
-          一致；而分叉锚点用 `message.text` 原文——后端要拿它算 sha256 与转录本比对，
-          转录本里含 sendPrompt 追加的 agent 区块。两者**故意不同源，不要"统一"**：
-          改成原文复制会让用户把 agent 区块一起复制走，改成 strip 文本做锚点则后端
-          定位不到该轮。用户气泡只有复制（hover 出现），没有分叉入口。 */}
+      {/* Copy uses the **displayed text** after stripping (`stripped.text`), as
+          the old UserMessageCopy did; the fork anchor uses the raw
+          `message.text`, because the backend hashes it (sha256) to match the
+          transcript, which contains the agent block appended by sendPrompt.
+          The two are **deliberately different sources, do not "unify" them**:
+          copying the raw text would copy the agent block too, and anchoring on
+          the stripped text would leave the backend unable to find the turn.
+          User bubbles only have copy (on hover), no fork entry. */}
       <UserCopyActions text={stripped.text} />
     </div>
   );
@@ -578,17 +627,22 @@ export const MessageRow = memo(function MessageRow({
   message: Message;
   workspacePath: string;
   turnFinal: boolean;
-  /** 这条消息的分叉锚点（`resolveForkAnchors` 预先算好）。`null` 表示这条消息
-   *  回溯不到「该轮的用户消息」——此时不显示分叉入口，而不是猜一个位置。 */
+  /** This message's fork anchor (precomputed by `resolveForkAnchors`). `null`
+   *  means the message cannot be traced back to "the turn's user message": then
+   *  no fork entry is shown, rather than guessing a position. */
   forkAnchor?: ForkAnchorTarget | null;
-  /** 本轮还在流式：分叉入口保留占位但禁用。 */
+  /** The turn is still streaming: the fork entry keeps its placeholder but is
+   *  disabled. */
   turnLive?: boolean;
-  /** 当前这一轮起点那条用户消息的 seq；`null` = 不区分轮次（只认 `message.live`）。 */
+  /** Seq of the user message that starts the current turn; `null` = no
+   *  per-turn distinction (only `message.live` counts). */
   turnStartSeq?: number | null;
-  /** 会话目录里的远程标记（远程会话不分叉）；由时间线取一次往下传，避免每行
-   *  各自订阅会话目录、在每个流式 flush 里重扫一遍。 */
+  /** Remote flag from the session catalog (remote sessions do not fork); read
+   *  once by the timeline and passed down, so rows do not each subscribe to
+   *  the catalog and rescan it on every streaming flush. */
   sessionRemote?: boolean;
-  /** 这个来源会话有一次分叉在飞（防重入）；同样由时间线取一次。 */
+  /** A fork of this source session is in flight (reentrancy guard); also read
+   *  once by the timeline. */
   forkPending?: boolean;
 }) {
   // Hooks must run before any early return below, or the hook count changes
@@ -601,7 +655,8 @@ export const MessageRow = memo(function MessageRow({
       void forkSession(scoped.engine, scoped.sessionId, scoped.workspacePath, {
         userTextSha256: sha256Hex(anchorText),
         seqHint,
-        // 从尾部数的同文本序号：后端据此精确定位，不吃 seq 漂移。
+        // Same-text index counted from the tail: the backend locates the turn
+        // exactly with it, immune to seq drift.
         tailOccurrence,
       });
     },
@@ -621,24 +676,32 @@ export const MessageRow = memo(function MessageRow({
     // decision actions live in the dock, settled rows stay as history.
     return <PlanReviewCard message={message} workspacePath={workspacePath} />;
   }
-  // 分叉入口只出现在**助手**消息下方，且只挂在本轮最后一个分段上：同轮各分段
-  // 解析到的是同一个锚点，`TimelineRowView` 只给 `turnFinal` 行传入口（其余传
-  // null）。用户气泡没有入口（见 `UserCopyActions`）。
+  // The fork entry only appears below **assistant** messages, and only on the
+  // turn's last segment: all segments of a turn resolve to the same anchor,
+  // and `TimelineRowView` passes the entry only to the `turnFinal` row (null
+  // to the rest). User bubbles have no entry (see `UserCopyActions`).
   const forkTarget = forkAnchor ?? null;
-  // 可见性只看"能否定位到这一轮"，**不**看这一轮有没有文本：纯图片轮定位得到但没有
-  // 可用的文本摘要，那是"不可用"（置灰 + 说明），不是"看不见"。
+  // Visibility only asks "can this turn be located", **not** whether it has
+  // text: an image-only turn can be located but has no usable text digest,
+  // which makes it "unavailable" (greyed out + explanation), not "invisible".
   const showFork = forkTarget !== null;
-  // 「本轮还在流式」的**唯一**判据：复制与分叉共用它，避免两处各写一份而漂移
-  // （规范要求流式期间两个按钮一起禁用）。
-  // 「本轮还在流式」只对**正在输出的这一轮**成立：`turnLive` 是会话级标志（整段时间
-  // 都为 true），直接拿它判断会把**所有历史轮**的复制/分叉一起禁用——真机反馈：
-  // 回复途中，历史消息的分支与复制也点不动了。所以还要看这一行是否在最后一条用户
-  // 消息之后（即当前轮）。`message.live` 由 store 打在真正增长的那一行上，最准。
+  // The **single** criterion for "this turn is still streaming": copy and
+  // fork share it, so two separate copies cannot drift apart (the spec wants
+  // both buttons disabled together while streaming).
+  // "Still streaming" only holds for **the turn being output**: `turnLive` is
+  // a session-wide flag (true the whole time), and using it directly would
+  // disable copy/fork on **every past turn**. Real-device feedback: mid-reply,
+  // branch and copy on older messages stopped working. So also check whether
+  // this row comes after the last user message (i.e. the current turn).
+  // `message.live` is set by the store on the row actually growing, the most
+  // precise signal.
   const inCurrentTurn = turnStartSeq != null && message.seq >= turnStartSeq;
   const messageLive = message.live === true || (turnLive && inCurrentTurn);
-  // 可见 ≠ 可用：流式期间、远程 / 不支持的引擎、纯图片轮、以及这次分叉还在飞，都只
-  // 置灰（保留占位，见 ForkButton 的注释）。`scoped?.engine ?? ""` 不在白名单里，
-  // 所以"没有会话可归属"时也是禁用态，而不是一颗点了没反应的活按钮。
+  // Visible ≠ usable: while streaming, on remote / unsupported engines, on
+  // image-only turns, and while this fork is in flight, the button is only
+  // greyed out (placeholder kept, see the ForkButton comment).
+  // `scoped?.engine ?? ""` is not in the allowlist, so "no owning session" is
+  // also disabled, rather than a live button that does nothing on click.
   const forkUnavailable = showFork
     ? forkUnavailableReason({
         engine: scoped?.engine ?? "",
@@ -656,8 +719,9 @@ export const MessageRow = memo(function MessageRow({
   return (
     <div className="group flex flex-col text-left">
       <Markdown text={message.text} workspacePath={workspacePath} streaming={message.live} />
-      {/* 复制常驻、分叉悬停显形（design §4.3.1）。分叉入口由 `TimelineRowView`
-          只发给本轮最后一个分段——同轮各分段解析出来的是同一个锚点。 */}
+      {/* Copy always visible, fork revealed on hover (design §4.3.1).
+          `TimelineRowView` hands the fork entry only to the turn's last
+          segment, since all segments of a turn resolve to the same anchor. */}
       <div className="mt-1 flex items-center gap-2">
         <MessageActions
           text={message.text}
@@ -672,8 +736,9 @@ export const MessageRow = memo(function MessageRow({
   );
 });
 
-/** 对话内搜索（⌘F / Ctrl+F）：匹配走数据层（全量行，含未挂载的），
- * 高亮走 DOM（Custom Highlight API，仅已挂载行），互不改渲染管线。 */
+/** In-conversation search (⌘F / Ctrl+F): matching runs on the data layer (all
+ * rows, unmounted ones included), highlighting on the DOM (Custom Highlight
+ * API, mounted rows only); neither changes the render pipeline. */
 function useTimelineSearch({
   rows,
   scrollRef,
@@ -697,7 +762,8 @@ function useTimelineSearch({
   const [searchWholeWord, setSearchWholeWord] = useState(false);
   const [searchUseRegex, setSearchUseRegex] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  // 快捷键是开关：再按一次关闭（而不是浏览器式的重新聚焦）。Ref written
+  // The shortcut toggles: pressing it again closes (instead of the browser's
+  // refocus). Ref written
   // in an effect so render stays pure; the shortcut only fires post-commit.
   const searchOpenRef = useRef(false);
   useEffect(() => {
@@ -706,8 +772,9 @@ function useTimelineSearch({
   useEffect(
     () =>
       registerShortcutHandler("chatSearch", () => {
-        // 对话面可能只是保活挂载（文件等中心面在视）。不可见时让位，
-        // 否则 ⌘F 会在看不到的对话里开关搜索（Markdown 预览的搜索同时点亮）。
+        // The chat pane may only be kept alive (a file or other center pane is
+        // in view). When hidden, step aside, or ⌘F would toggle search in an
+        // invisible chat (with the Markdown preview's search lighting up too).
         const el = scrollRef.current;
         if (!el || getComputedStyle(el).visibility === "hidden") return;
         if (searchOpenRef.current) {
@@ -733,16 +800,18 @@ function useTimelineSearch({
         : [],
     [searchOpen, rows, searchQuery, searchCaseSensitive, searchWholeWord, searchUseRegex],
   );
-  // 流式追加可能让命中总数变化；光标只钳位不重置，保留用户的浏览位置。
+  // Streaming appends may change the match count; the cursor is only clamped,
+  // never reset, keeping the user's browsing position.
   const safeCursor =
     searchMatches.length > 0
       ? Math.min(searchCursor, searchMatches.length - 1)
       : 0;
   const currentSearchRow =
     searchMatches.length > 0 ? searchMatches[safeCursor].rowIndex : null;
-  // 当前命中是所在行内的第几处：同一行有多个命中时，行号不变，必须靠它
-  // 找到要滚动到的那个 Range。行内总数用来核对 DOM 上画出的命中是否一一
-  // 对应（见 paintSearchHighlights）。
+  // Which occurrence within its row the current match is: with several
+  // matches in one row the row index stays the same, so this is what finds
+  // the Range to scroll to. The row's total checks that the matches painted
+  // in the DOM correspond one to one (see paintSearchHighlights).
   const { occurrence: currentRowOccurrence, total: currentRowTotal } = useMemo(() => {
     if (currentSearchRow === null) return { occurrence: 0, total: 0 };
     const first = searchMatches.findIndex((match) => match.rowIndex === currentSearchRow);
@@ -803,8 +872,9 @@ function useTimelineSearch({
         (safeCursor - 1 + searchMatches.length) % searchMatches.length,
       );
   };
-  // 搜索跳转即用户阅读意图：暂停尾部跟随，流式追加不再把视口拽回底部
-  // （回到底部按钮/向下滚到底会恢复跟随）。
+  // A search jump signals reading intent: pause tail following so streaming
+  // appends no longer drag the viewport back to the bottom (the back-to-bottom
+  // button or scrolling down to the end resumes following).
   useEffect(() => {
     if (currentSearchRow == null) return;
     clearTurnSelection();
@@ -812,8 +882,10 @@ function useTimelineSearch({
     atBottomRef.current = false;
     virtualizer.scrollToIndex(currentSearchRow, { align: "auto" });
   }, [currentSearchRow, processSearchTarget, virtualizer, userPausedRef, atBottomRef, clearTurnSelection]);
-  // 命中底色：虚拟列表挂载/卸载与流式增改都会触发重绘；rAF 合帧。
-  // 仅在“跳到另一处命中”时滚动一次：流式重绘不能反复把视口拽回命中。
+  // Match highlights: virtual list mount/unmount and streaming edits all
+  // trigger a repaint, batched per frame with rAF. Scroll only once, when
+  // "jumping to another match": streaming repaints must not keep dragging the
+  // viewport back to the match.
   const lastScrolledSearchKeyRef = useRef<string | null>(null);
   useEffect(() => {
     const el = scrollRef.current;
@@ -847,7 +919,8 @@ function useTimelineSearch({
           currentRowOccurrence,
           currentRowTotal,
         );
-        // 行刚被虚拟器挂载时 Range 还不存在；MutationObserver 会再画一次。
+        // Right after the virtualizer mounts a row the Range does not exist
+        // yet; the MutationObserver paints again.
         if (lastScrolledSearchKeyRef.current !== searchKey) {
           if (active) {
             lastScrolledSearchKeyRef.current = searchKey;
@@ -856,8 +929,10 @@ function useTimelineSearch({
             currentSearchRow !== null &&
             el.querySelector(`[data-index="${currentSearchRow}"]`)
           ) {
-            // 行已挂载却定位不到具体词（DOM 与数据计数对不上）：这一跳只按行
-            // 定位，也记为已处理，之后流式重绘让计数对上时不再晚到地抢视口。
+            // Row mounted but the exact word cannot be located (DOM and data
+            // counts disagree): this jump only positions by row and is still
+            // marked handled, so a later streaming repaint that fixes the
+            // counts does not belatedly steal the viewport.
             lastScrolledSearchKeyRef.current = searchKey;
           }
         }
@@ -888,8 +963,10 @@ function useTimelineSearch({
     searchUseRegex,
     scrollRef,
   ]);
-  // Esc 关闭不能依赖焦点：点过时间线/按钮后焦点可能已经离开查找框。只在
-  // 对话面可见时监听，并让已经处理过 Esc 的弹层（defaultPrevented）优先。
+  // Closing on Esc cannot rely on focus: after clicking the timeline or a
+  // button, focus may already have left the find box. Listen only while the
+  // chat pane is visible, and let popovers that already handled Esc
+  // (defaultPrevented) win.
   useEffect(() => {
     if (!searchOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -939,8 +1016,9 @@ export const MessageTimeline = memo(function MessageTimeline({
   const { t } = useTranslation();
   const thinkingAutoCollapse = useChatStore((s) => s.thinkingAutoCollapse);
   const wideLayout = useChatStore((s) => s.wideLayout);
-  // 分叉入口的可用性在这里取一次再往下传（而不是每行各订阅一次）：会话目录
-  // 是长列表，逐行订阅会在每个流式 flush 里重扫一遍。
+  // Fork entry availability is read once here and passed down (instead of
+  // one subscription per row): the session catalog is a long list, and
+  // per-row subscriptions would rescan it on every streaming flush.
   const scoped = useScopedSession();
   const sessionRemote = useChatStore((s) => {
     const engine = scoped?.engine;
@@ -962,8 +1040,10 @@ export const MessageTimeline = memo(function MessageTimeline({
   const { layout, rows: currentRows } = useMemo(
     () => buildTimeline(session.messages), [buildTimeline, session.messages],
   );
-  // 结构快照里的消息与行成对使用（分叉锚点按消息对象查找）。正文与思考的
-  // 增量不影响用户锚点、行键和分组。渲染、搜索和跟随滚动则始终读取最新内容。
+  // Messages and rows from the structural snapshot are used as a pair (fork
+  // anchors are looked up by message object). Body and thinking deltas do not
+  // affect user anchors, row keys or grouping. Rendering, search and follow
+  // scrolling always read the latest content.
   const { messages: items, rows } = layout;
   const forkAnchors = useMemo(() => resolveForkAnchors(items), [items]);
   // Anchor rail: one dash per user message (reference: messageAnchors).
@@ -1019,10 +1099,11 @@ export const MessageTimeline = memo(function MessageTimeline({
   // settles: while streaming, mid-turn segments (kimi multi-message replies)
   // are not the final word.
   const turnLive = streaming;
-  // 「当前这一轮」的起点：最后一条用户消息的 seq。流式期间只有它**之后**的行属于
-  // 正在输出的那一轮，复制/分叉才该被禁用；历史轮必须保持可用（真机反馈：回复途中
-  // 历史消息的分支与复制也点不动了）。`null` = 没有用户消息可依据，退回只看
-  // `message.live`。
+  // Start of "the current turn": the seq of the last user message. While
+  // streaming only rows **after** it belong to the turn being output, so only
+  // they get copy/fork disabled; past turns must stay usable (real-device
+  // feedback: mid-reply, branch and copy on older messages stopped working).
+  // `null` = no user message to go by, fall back to `message.live` only.
   const turnStartSeq = useMemo(() => {
     if (!streaming) return null;
     for (let i = items.length - 1; i >= 0; i -= 1) {

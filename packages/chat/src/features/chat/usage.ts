@@ -66,11 +66,13 @@ export function parseUsage(usage: unknown): ParsedUsage | null {
   const info = asRecord(raw.info) ?? raw;
   const nested = asRecord(info.last_token_usage);
   const u = nested ?? info;
-  // DSH 的 TokenUsage 是 camelCase（inputTokens/outputTokens/cacheReadTokens/
-  // cacheWriteTokens），语义与 claude 一样「互不重叠」：inputTokens 只算未命缓存
-  // 的输入，缓存另计。缺这几个别名时四桶全为 0——只剩 totalTokens 撑起一个总量，
-  // 于是弹层分桶退化成一行、每条消息的 token 读数不显示（formatUsage 全 0 时返回
-  // null），台账更会把整行丢掉（后端在四桶和为 0 时不写行）。
+  // DSH's TokenUsage is camelCase (inputTokens/outputTokens/cacheReadTokens/
+  // cacheWriteTokens), with the same "non-overlapping" semantics as claude:
+  // inputTokens counts only uncached input, cache is counted separately. Without
+  // these aliases all four buckets are 0 and only totalTokens carries a total, so
+  // the popover breakdown collapses to one line, per-message token readouts don't
+  // show (formatUsage returns null when all are 0), and the ledger drops the row
+  // entirely (the backend writes no row when the four buckets sum to 0).
   const reportedInput = num(u, "input_tokens") || num(u, "input") || num(u, "inputTokens");
   const output = num(u, "output_tokens") || num(u, "output") || num(u, "outputTokens");
   // Codex names its cache fields differently (cached_input_tokens /

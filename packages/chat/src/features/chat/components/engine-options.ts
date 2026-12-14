@@ -1,6 +1,6 @@
-/** composer CLI 菜单选项过滤(纯函数便于单测):
- *  - 关闭的引擎不出现;
- *  - 未安装(本机探针 available=false)的引擎不出现。 */
+/** Option filtering for the composer CLI menu (pure function, easy to test):
+ *  - disabled engines are not shown;
+ *  - engines not installed (local probe available=false) are not shown. */
 import type { EngineInfo } from "@thock/ipc";
 import { orderByStoredKeys } from "@thock/ipc/cli-nav-order";
 
@@ -30,7 +30,7 @@ export function filterEngineOptions(
   });
 }
 
-/** Picker order follows the settings CLI 管理 rail's drag order (same
+/** Picker order follows the settings CLI management rail's drag order (same
  *  localStorage list, keyed "cli:<engineId>"); engines missing from the
  *  stored list keep their registry order at the end. */
 export function orderEngineOptions(

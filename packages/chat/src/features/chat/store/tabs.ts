@@ -35,8 +35,8 @@ import type { StoreGet, StoreSet } from "./context";
 export interface TabDeps {
   set: StoreSet;
   get: StoreGet;
-  /** 离开一个会话（关标签 / 切走）时的钩子：后台复盘用它补一次收尾
-   *  （features/bots/memory-review.ts）。 */
+  /** Hook for leaving a session (closing its tab / switching away): the background review uses it for a final pass
+   *  (features/bots/memory-review.ts). */
   sessionEnded?: (engine: string, sessionId: string, workspacePath: string) => void;
 }
 
@@ -102,8 +102,8 @@ export function createTabActions(
 
   /** Activate a tab: existing sessions lazy-load via selectSession, pending chats just set. */
   function activateTab(tab: ActiveSession | null) {
-    // 切走一个已建立的会话 = 会话结束：后台复盘若还有没整理的轮次就补一次。
-    // 关标签后激活邻居也走这里，记忆模块自己的轮次计数保证不会重复触发。
+    // Switching away from an established session = the session ends: if the background review has unprocessed turns, it runs once more.
+    // Activating a neighbor after closing a tab also goes through here; the memory module's own turn count prevents double triggers.
     const previous = get().active;
     if (
       previous?.sessionId &&
@@ -316,7 +316,7 @@ export function createTabActions(
     set({ openTabs });
     rememberClosedTab(sessionKey(engine, sessionId, workspacePath));
     if (s.active && sameTab(s.active, engine, sessionId, workspacePath)) {
-      // activateTab 会为这个被关掉的会话触发一次 sessionEnded。
+      // activateTab fires one sessionEnded for this closed session.
       activateTab(openTabs[Math.min(idx, openTabs.length - 1)] ?? null);
     } else {
       if (sessionId) deps.sessionEnded?.(engine, sessionId, workspacePath);
@@ -394,22 +394,22 @@ export function createTabActions(
         const openTabs = existing ? s.openTabs : [...s.openTabs, tab];
         const newKey = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
         persistTabs(openTabs, tab);
-        // 没有标签页时贴的图（composerAttachments[""]）同样交给这个会话。
-        // 图片能合并去重、不会丢，所以总是搬（不像草稿要让位给已有文字）。
-        // 无标签页输入框正显示着时（!s.active），即使图还没保存完也记一笔
-        // 迁移，保存途中的那张图落地时跟到这个会话；有标签页时空键为空就
-        // 不记，免得每次 ⌘N 都白记一条。
+        // Images pasted while there were no tabs (composerAttachments[""]) are handed to this session too.
+        // Images can be merged and deduped without loss, so they always move (unlike drafts, which yield to existing text).
+        // While the no-tab composer is showing (!s.active), record the migration even if an image is still saving,
+        // so the image being saved follows to this session when it lands; with tabs open and an empty key,
+        // skip it, so every ⌘N doesn't record a useless entry.
         const attachments =
           !s.active || !isEmptyAttachments(s.composerAttachments[UNBOUND_DRAFT_KEY])
             ? moveComposerState(s, UNBOUND_DRAFT_KEY, newKey)
             : {};
-        // 还没有任何标签页时敲的字（drafts[""]）属于用户接下来的这个会话：
-        // 搬过去并删掉空键，只搬一次——否则它会跟着之后新建的另一个工作区
-        // 一起泄漏。其他键变化本来就会迁移草稿（engine-events 的
-        // 待发→真实 id、setActiveEngine 的引擎切换），空键此前没人管。
-        // 没有可搬的草稿（空串等于没写）或目标键已有自己的草稿时不换 drafts
-        // 引用：startNewChat 也用于「聚焦已存在的待发页签」，白换引用会让
-        // 整个 drafts 对象的订阅者无谓重渲染。
+        // Text typed while there were no tabs (drafts[""]) belongs to this next session of the user:
+        // move it over and delete the empty key, only once - otherwise it would leak into another workspace
+        // created later. Other key changes already migrate drafts (engine-events'
+        // pending→real id, setActiveEngine's engine switch); nobody handled the empty key before.
+        // Don't swap the drafts reference when there is no draft to move (an empty string counts as nothing) or the target key already has its own draft:
+        // startNewChat is also used to "focus an existing pending tab", and a needless new reference would make
+        // every subscriber of the drafts object re-render for nothing.
         const unbound = s.drafts[UNBOUND_DRAFT_KEY];
         if (!unbound || s.drafts[newKey] !== undefined) {
           return { openTabs, active: tab, activeEngine: engine, unavailableNewChat: null, ...attachments };

@@ -26,7 +26,7 @@ const STRIP_REFRESH_MS = 250;
  * Run-status strip above the composer, ported from the reference app's
  * Composer run-status interaction contract:
  *
- * - Data surfaces as dashed pills (子代理 / 已编辑) on a toolbar row, not
+ * - Data surfaces as dashed pills (Subagents / Edited) on a toolbar row, not
  *   stacked cards; the right edge holds a chrome toggle that hides the whole
  *   pill row (persisted in localStorage).
  * - Clicking a pill floats its panel ABOVE the strip (absolute, never pushes
@@ -35,7 +35,7 @@ const STRIP_REFRESH_MS = 250;
  * - Pills never auto-hide after a turn completes — counts freeze until a
  *   newer turn contributes fresh data. A panel auto-collapses when its
  *   section's data disappears.
- * - The 已编辑 pill carries line stats (+/−) aggregated over the files this
+ * - The Edited pill carries line stats (+/−) aggregated over the files this
  *   session edited, counted from the session's own edit tool payloads with
  *   workspace git status as a fallback. Each number rolls like an odometer as
  *   the tally grows (see RollingStat) instead of swapping text.

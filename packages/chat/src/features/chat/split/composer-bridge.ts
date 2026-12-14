@@ -6,11 +6,11 @@ import { bindComposerFocus } from "@thock/workbench/session";
 import { focusComposerWhenVisible } from "../focus-composer";
 
 /**
- * 每栏 composer 句柄的登记表。
+ * Registry of per-pane composer handles.
  *
- * 分屏后同时挂着多个输入框：侧栏「切会话后聚焦输入框」、文件树「+」插入
- * @path 这些入口必须落到**当前聚焦那一栏**，而不是笼统的「active 会话」
- * （聚焦格可以是空格子，此时没有输入框，什么都不做才对）。
+ * When split, several composers are mounted at once: entry points like the sidebar's "focus the composer after switching session" and the file tree's "+" insert
+ * @path must land in **the currently focused pane**, not in a generic "active session"
+ * (the focused pane may be empty; then there is no composer and doing nothing is correct).
  */
 
 const refs = new Map<string, RefObject<ComposerInputHandle | null>>();
@@ -30,7 +30,7 @@ export function paneComposerHandle(paneId: string | null | undefined): ComposerI
   return refs.get(paneId)?.current ?? null;
 }
 
-/** 当前聚焦栏的输入框句柄（单栏模式即那一栏；空格子为 null）。 */
+/** Composer handle of the focused pane (in single-pane mode, that pane; null for an empty pane). */
 export function focusedComposerHandle(): ComposerInputHandle | null {
   const { root, focusedPaneId } = useSplitStore.getState();
   if (!root) return paneComposerHandle(SOLO_PANE_ID);
@@ -38,8 +38,8 @@ export function focusedComposerHandle(): ComposerInputHandle | null {
 }
 
 /**
- * 全局 composer ref 的桥：调用方照旧持有「一个 ref」，读时解析到当前聚焦栏，
- * 写入不走这里（每栏自己持有 ref）。
+ * Bridge for the global composer ref: callers still hold "one ref", reads resolve to the focused pane,
+ * writes don't go through here (each pane holds its own ref).
  */
 export const composerBridgeRef: RefObject<ComposerInputHandle | null> = {
   get current(): ComposerInputHandle | null {
