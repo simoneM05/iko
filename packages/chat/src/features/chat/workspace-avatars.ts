@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { githubAvatarUrl } from "@thock/ipc/github-avatar";
+import { githubAvatarPixelSize } from "@thock/ipc/github-avatar";
 import { ipc } from "@thock/ipc";
 
 /**
@@ -91,14 +91,70 @@ export function useWorkspaceOwner(path: string | undefined): string | null {
   return owner;
 }
 
-/** Avatar URL for a workspace row at the given CSS size; null keeps the
- *  caller's fallback glyph. */
+/**
+ * Avatar images, keyed `login@px`. The webview never contacts GitHub: the
+ * backend's `git_workspace_avatar` downloads an avatar once into the local
+ * cache (~/.thock/cache/avatars) and returns it as a `data:` URL, so a
+ * restart reads it from disk instead of asking GitHub again (ticket #61).
+ * null = resolved, no image (download failed or the account has none).
+ */
+const avatars = new Map<string, string | null>();
+const avatarListeners = new Map<string, Set<() => void>>();
+const avatarPending = new Set<string>();
+
+function avatarKey(login: string, px: number): string {
+  return `${login.toLowerCase()}@${px}`;
+}
+
+function subscribeAvatar(key: string | null, onChange: () => void): () => void {
+  if (!key) return () => {};
+  let set = avatarListeners.get(key);
+  if (!set) {
+    set = new Set();
+    avatarListeners.set(key, set);
+  }
+  set.add(onChange);
+  return () => {
+    set.delete(onChange);
+    if (set.size === 0) avatarListeners.delete(key);
+  };
+}
+
+async function loadAvatar(login: string, px: number) {
+  const key = avatarKey(login, px);
+  if (avatars.has(key) || avatarPending.has(key)) return;
+  avatarPending.add(key);
+  try {
+    const url = await ipc.gitWorkspaceAvatar(login, px);
+    avatars.set(key, url ?? null);
+    for (const listener of avatarListeners.get(key) ?? []) listener();
+  } catch {
+    // An IPC failure is not "no avatar": leave it unresolved so the next
+    // mount retries.
+  } finally {
+    avatarPending.delete(key);
+  }
+}
+
+/** Avatar image (`data:` URL from the local cache) for a workspace row at the
+ *  given CSS size; null keeps the caller's fallback glyph. */
 export function useWorkspaceAvatarUrl(
   path: string | undefined,
   cssSize: number,
 ): string | null {
   const owner = useWorkspaceOwner(path);
-  return owner ? githubAvatarUrl(owner, cssSize) : null;
+  const px = githubAvatarPixelSize(cssSize);
+  const key = owner ? avatarKey(owner, px) : null;
+  const subscribeKey = useCallback(
+    (onChange: () => void) => subscribeAvatar(key, onChange),
+    [key],
+  );
+  const readAvatar = useCallback(() => (key ? avatars.get(key) ?? null : null), [key]);
+  const url = useSyncExternalStore(subscribeKey, readAvatar, readAvatar);
+  useEffect(() => {
+    if (owner) void loadAvatar(owner, px);
+  }, [owner, px]);
+  return url;
 }
 
 /** Test hook: module-level cache must not leak between cases. */
@@ -109,4 +165,7 @@ export function resetWorkspaceAvatarsForTests() {
   listeners.clear();
   pending.clear();
   queue = [];
+  avatars.clear();
+  avatarListeners.clear();
+  avatarPending.clear();
 }

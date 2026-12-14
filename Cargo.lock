@@ -5224,6 +5224,7 @@ dependencies = [
  "git2",
  "libc",
  "parking_lot",
+ "reqwest 0.12.28",
  "serde",
  "serde_json",
  "tauri",

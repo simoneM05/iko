@@ -45,11 +45,11 @@ describe("WorkspaceAvatar", () => {
   });
 
   it("covers the fallback with the GitHub avatar and falls back on error", async () => {
-    mocks.useWorkspaceAvatarUrl.mockReturnValue("https://github.com/owner-a.png?size=40");
+    mocks.useWorkspaceAvatarUrl.mockReturnValue("data:image/png;base64,owner-a");
     const view = await render(<WorkspaceAvatar path="/ws/a" fallback={<span>folder</span>} />);
 
     const img = view.querySelector<HTMLImageElement>("img");
-    expect(img?.getAttribute("src")).toBe("https://github.com/owner-a.png?size=40");
+    expect(img?.getAttribute("src")).toBe("data:image/png;base64,owner-a");
     // The fallback stays underneath as the loading / offline state.
     expect(view.textContent).toBe("folder");
 
@@ -60,12 +60,12 @@ describe("WorkspaceAvatar", () => {
     expect(view.textContent).toBe("folder");
 
     // A recycled row gets a different workspace: the failed URL must not stick.
-    mocks.useWorkspaceAvatarUrl.mockReturnValue("https://github.com/owner-b.png?size=40");
+    mocks.useWorkspaceAvatarUrl.mockReturnValue("data:image/png;base64,owner-b");
     await act(async () => {
       root!.render(<WorkspaceAvatar path="/ws/b" fallback={<span>folder</span>} />);
     });
     expect(view.querySelector<HTMLImageElement>("img")?.getAttribute("src")).toBe(
-      "https://github.com/owner-b.png?size=40",
+      "data:image/png;base64,owner-b",
     );
   });
 });

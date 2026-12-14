@@ -23,6 +23,8 @@ tokio = { workspace = true }
 parking_lot = { workspace = true }
 base64 = { workspace = true }
 uuid = { workspace = true }
+# Scarica una volta gli avatar GitHub dei workspace (avatar.rs).
+reqwest = { workspace = true }
 # Stesse feature dell'app: vendored-libgit2 (vedi apps/desktop/src-tauri/Cargo.toml).
 git2 = { version = "0.20", features = ["vendored-libgit2"] }
 

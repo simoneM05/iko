@@ -153,6 +153,11 @@ struct PathsArgs {
     paths: Vec<String>,
 }
 #[derive(Deserialize)]
+struct AvatarArgs {
+    login: String,
+    size: u32,
+}
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LoadSessionPageArgs {
     engine: String,
@@ -1121,6 +1126,10 @@ pub(crate) async fn dispatch(
         "git_workspace_owners" => {
             let a: PathsArgs = parse_args(&raw)?;
             ser(Ok(crate::git::git_workspace_owners(a.paths).await))
+        }
+        "git_workspace_avatar" => {
+            let a: AvatarArgs = parse_args(&raw)?;
+            ser(Ok(thock_git::avatar::git_workspace_avatar(a.login, a.size).await))
         }
         "git_file_colors" => {
             let a: GitFilesArgs = parse_args(&raw)?;

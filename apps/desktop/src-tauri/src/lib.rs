@@ -514,6 +514,7 @@ pub fn run() {
             git::git_status,
             git::git_repository_summaries,
             git::git_workspace_owners,
+            thock_git::avatar::git_workspace_avatar,
             git::git_file_colors,
             git::git_tree_status,
             git::git_diff,

@@ -1782,6 +1782,11 @@ export const ipc = {
   /** Owner avatars for sidebar rows (GitHub `origin` remote → login). */
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
+  /** GitHub avatar of an owner login as a `data:` URL, downloaded once into
+   *  ~/.thock/cache/avatars and served from there afterwards; null when the
+   *  login has none or the download failed. */
+  gitWorkspaceAvatar: (login: string, size: number) =>
+    invoke<string | null>("git_workspace_avatar", { login, size }),
   gitFileColors: (path: string, files: string[]) =>
     invoke<Record<string, FileTreeColor>>("git_file_colors", { path, files }),
   gitTreeStatus: (levels: GitTreeLevel[]) =>

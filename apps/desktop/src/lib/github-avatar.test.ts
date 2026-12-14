@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { githubAvatarUrl } from "@thock/ipc/github-avatar";
+import { githubAvatarPixelSize } from "@thock/ipc/github-avatar";
 
-describe("githubAvatarUrl", () => {
-  it("asks GitHub for the account avatar at 2× the chip size, capped", () => {
-    expect(githubAvatarUrl("libo-zhou", 20)).toBe("https://github.com/libo-zhou.png?size=40");
-    expect(githubAvatarUrl("libo-zhou", 400)).toBe("https://github.com/libo-zhou.png?size=460");
+describe("githubAvatarPixelSize", () => {
+  it("asks for the avatar at 2× the chip size, capped at GitHub's maximum", () => {
+    expect(githubAvatarPixelSize(20)).toBe(40);
+    expect(githubAvatarPixelSize(400)).toBe(460);
+    expect(githubAvatarPixelSize(0)).toBe(1);
   });
 });
