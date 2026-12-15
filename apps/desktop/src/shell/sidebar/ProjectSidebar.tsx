@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -14,6 +15,9 @@ import {
   WorkspaceContextMenu,
   type WorkspaceMenuState,
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { ProjectIcon } from "@thock/ui/kit/project-icons";
+import { ProjectIconDialog } from "./ProjectIconDialog";
 import { Icon, IconButton, Kbd, StatusMark, ThockMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
@@ -84,6 +88,9 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   const engines = useSidebarEngines(props.sections);
   const byEngine = useMemo(() => threadsByEngine(props.sections), [props.sections]);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
+  const [iconFor, setIconFor] = useState<string | null>(null);
+  const iconWorkspace = useChatStore((s) => (iconFor ? s.workspaces.find((w) => w.id === iconFor) : undefined));
+  const setWorkspaceIcon = useChatStore((s) => s.setWorkspaceIcon);
 
   const openThreadMenu = (e: MouseEvent, threadId: string) => {
     e.preventDefault();
@@ -208,8 +215,17 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onSetAlias={props.onSetProjectAlias}
           onSetArchived={props.onSetProjectArchived}
           onSetPinned={props.onSetProjectPinned}
+          onSetIcon={setIconFor}
           onNewWorktree={props.onNewWorktree}
           onDeleteWorktree={props.onDeleteWorktree}
+        />
+      )}
+      {iconWorkspace && (
+        <ProjectIconDialog
+          project={iconWorkspace.name}
+          icon={iconWorkspace.icon ?? null}
+          onPick={(icon) => void setWorkspaceIcon(iconWorkspace.id, icon)}
+          onClose={() => setIconFor(null)}
         />
       )}
     </nav>
@@ -233,8 +249,7 @@ function TopRow(props: {
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-keyshortcuts={props.ariaKeys}
       onClick={props.onClick}
       className={kx(
@@ -246,7 +261,7 @@ function TopRow(props: {
       <span className="min-w-0 flex-1 truncate text-left">{props.label}</span>
       {/* Keycaps follow the shortcut-hint preference (ui-prefs.ts). */}
       {props.kbd && <Kbd className="k-hint">{props.kbd}</Kbd>}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -293,6 +308,7 @@ function ProjectGroup({
   const visible = showAll ? repo.threads : repo.threads.slice(0, limit);
   const hidden = repo.threads.length - visible.length;
   const projectIcon = repo.worktree ? "worktree" : open ? "projectOpen" : "project";
+  const customIcon = !repo.worktree && repo.icon;
   // A folded project still says when one of its conversations needs you or
   // is working: the top "waiting" list is gone, so this is the only cue.
   const folded = open ? "idle" : foldedStatus(repo, row.waitingIds);
@@ -304,15 +320,18 @@ function ProjectGroup({
         className="group flex h-8 items-center rounded-md text-ui text-fg-1 transition-colors duration-(--k-dur-instant) hover:bg-hover"
         onContextMenu={repo.id ? (e) => onProjectMenu(e, repo.id!) : undefined}
       >
-        <button
-          type="button"
+        <PlainButton
           aria-expanded={open}
           data-nav-row="project"
           onClick={() => setOpen((v) => !v)}
           title={repo.originalLabel ?? repo.path}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2 text-left font-medium"
         >
-          <Icon name={projectIcon} className="shrink-0 text-fg-3" />
+          {customIcon ? (
+            <ProjectIcon icon={customIcon} className="shrink-0 text-fg-3" />
+          ) : (
+            <Icon name={projectIcon} className="shrink-0 text-fg-3" />
+          )}
           <span className="truncate">{repo.label}</span>
           {repo.pinned && <Icon name="pin" size="inline" className="shrink-0 text-fg-3" />}
           {folded !== "idle" && <StatusMark status={folded} label={t(`shell.status.${folded}`)} />}
@@ -324,7 +343,7 @@ function ProjectGroup({
               open && "rotate-90",
             )}
           />
-        </button>
+        </PlainButton>
         {repo.id && (
           <IconButton
             icon="newConversation"
@@ -356,14 +375,13 @@ function ProjectGroup({
           )}
           {(hidden > 0 || showAll) && repo.threads.length > limit && (
             <li>
-              <button
-                type="button"
+              <PlainButton
                 data-nav-row="more"
                 onClick={() => setShowAll((v) => !v)}
                 className="h-8 w-full cursor-pointer rounded-md pl-8 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
               >
                 {showAll ? t("shell.showLess") : t("shell.showMore", { count: hidden })}
-              </button>
+              </PlainButton>
             </li>
           )}
           {repo.worktrees?.map((wt) => (
@@ -393,10 +411,10 @@ function ThreadRow({
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
   return (
     <li>
-      <button
-        type="button"
+      <PlainButton
         aria-current={selected ? "true" : undefined}
         data-nav-row="conversation"
+        data-thread-id={id}
         onClick={() => id && onSelect(id)}
         onContextMenu={id ? (e) => onMenu(e, id) : undefined}
         // Full title only when the row cuts it; otherwise the tooltip just
@@ -418,7 +436,7 @@ function ThreadRow({
         </span>
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
         {subtitle && <span className="max-w-[40%] truncate text-small text-fg-3">{subtitle}</span>}
-      </button>
+      </PlainButton>
     </li>
   );
 }

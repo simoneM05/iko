@@ -302,6 +302,12 @@ struct IdArgs {
 }
 
 #[derive(Deserialize)]
+struct SetWorkspaceIconArgs {
+    id: String,
+    icon: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct SetWorkspacePinnedArgs {
     id: String,
     pinned: bool,
@@ -899,6 +905,10 @@ pub(crate) async fn dispatch(
             )
             .await)
         }
+        "set_workspace_icon" => {
+            let a: SetWorkspaceIconArgs = parse_args(&raw)?;
+            ser(crate::history::reader::set_workspace_icon(app.state(), a.id, a.icon).await)
+        }
         "remove_workspace" => {
             let a: IdArgs = parse_args(&raw)?;
             ser(crate::history::reader::remove_workspace(app.state(), a.id).await)
@@ -1135,11 +1145,20 @@ pub(crate) async fn dispatch(
             let a: PathsArgs = parse_args(&raw)?;
             ser(Ok(crate::git::git_repository_summaries(a.paths).await))
         }
-        // NB: github_account / github_sign_* are intentionally absent — only the
-        // desktop user connects or disconnects the GitHub account.
+        // NB: gh_login_* is intentionally absent — only the desktop user allows
+        // the Tracker to use the gh login.
         "git_github_issues" => {
             let a: PathArgs = parse_args(&raw)?;
-            ser(thock_git::issues::git_github_issues(a.path).await)
+            ser(thock_git::issues::read::git_github_issues(a.path).await)
+        }
+        "git_github_issue" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                path: String,
+                number: u64,
+            }
+            let a: A = parse_args(&raw)?;
+            ser(thock_git::issues::read::git_github_issue(a.path, a.number).await)
         }
         "git_workspace_owners" => {
             let a: PathsArgs = parse_args(&raw)?;

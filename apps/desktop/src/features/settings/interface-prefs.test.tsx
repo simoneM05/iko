@@ -33,7 +33,7 @@ describe("interface preferences", () => {
   it("each switch stores its preference and updates the root attribute for keycaps", async () => {
     await act(async () => root.render(<InterfacePrefsSection />));
     const toggle = (label: string) =>
-      container.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t(label)}"]`)!;
+      container.querySelector<HTMLElement>(`[role=switch][aria-label="${i18n.t(label)}"]`)!;
 
     await act(async () => toggle("settings.uiTopBarDetails").click());
     expect(readUiPrefs().topBarDetails).toBe(true);

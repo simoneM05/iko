@@ -67,9 +67,7 @@ function bodyText(): string {
   return document.body.textContent ?? "";
 }
 
-/** A real mouse press: react-aria's checkbox label only toggles on a mouse
- *  press; a bare click() or a detail=0 event is treated as a virtual click and
- *  let through, so pass detail=1. */
+/** The full event sequence of a mouse press. */
 async function press(el: Element) {
   await act(async () => {
     for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
@@ -160,7 +158,7 @@ describe("DeleteWorktreeDialog", () => {
     await act(async () => {});
     expect(button("Delete Worktree and branch")).toBeNull();
 
-    const checkbox = document.body.querySelector('input[type="checkbox"]') ??
+    const checkbox = document.body.querySelector('[role=checkbox]') ??
       document.body.querySelector("[role=checkbox]");
     expect(checkbox).not.toBeNull();
     await act(async () => {
@@ -189,17 +187,17 @@ describe("DeleteWorktreeDialog", () => {
       (el) => el.textContent === "A branch not merged into main cannot be recovered once deleted; unchecked keeps the branch in the repository",
     );
     expect(hint).toBeDefined();
-    const input = document.body.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const input = document.body.querySelector<HTMLElement>('[role=checkbox]')!;
     expect(input.getAttribute("aria-describedby")).toBe(hint!.id);
     const name = document.getElementById(input.getAttribute("aria-labelledby") ?? "");
     expect(name?.textContent).toBe("Also delete local branch pr-1842-fix");
 
     await press(hint!);
-    expect(input.checked).toBe(true);
+    expect(input.getAttribute("aria-checked")).toBe("true");
     expect(button("Delete Worktree and branch")).not.toBeNull();
 
     await press(hint!);
-    expect(input.checked).toBe(false);
+    expect(input.getAttribute("aria-checked")).toBe("false");
     expect(button("Delete Worktree and branch")).toBeNull();
   });
 

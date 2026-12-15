@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Plus from "lucide-react/dist/esm/icons/plus";
@@ -240,20 +241,15 @@ function SyncButton({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <ToolButton
+      size="sm"
       aria-label={label}
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className={kx(
-        "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-2",
-        "transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1",
-        "disabled:cursor-default disabled:opacity-50",
-      )}
     >
       <ActionFeedbackIcon icon={icon} feedback={feedback} iconClassName="size-3.5" />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -280,18 +276,11 @@ function BranchPicker({
   onCreateBranch: () => void;
 }) {
   const { t } = useTranslation();
-  const searchRef = useRef<HTMLInputElement>(null);
 
   // Stale filter text must not survive into the next open.
   useEffect(() => {
     if (!open) onQueryChange("");
   }, [open, onQueryChange]);
-
-  // Focus the filter as the popover opens (autoFocus would move focus on
-  // load, which the a11y rules reject).
-  useEffect(() => {
-    if (open) searchRef.current?.focus();
-  }, [open]);
 
   const filteredBranches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -322,18 +311,18 @@ function BranchPicker({
       </DropdownTrigger>
       <DropdownPopover aria-label={t("git.branch")} placement="bottom start" className="max-h-80!">
         {/* Single scroller: the popover itself, capped at 320px
-            (react-aria's inline viewport clamp would otherwise let it
+            (the popover's viewport clamp would otherwise let it
             grow to nearly full-window height, so the cap needs the
             important modifier to win). Search and the new-branch footer
             pin via sticky; the rows scroll between them. An inner
             max-h scroll div nested badly here — in short windows the
             clamped popover clipped the inner list and its scrollbar,
             leaving the lower branches unreachable. */}
-        <div className="sticky -top-2.5 z-10 -mx-2.5 -mt-2.5 bg-popover px-2.5 pt-2.5 pb-1">
+        <div className="sticky -top-1 z-10 -mx-1 -mt-1 bg-popover p-1">
           <div className="flex h-7 items-center gap-1.5 rounded-md border border-line bg-control px-2 focus-within:border-accent-solid">
             <Search aria-hidden className="size-3.5 shrink-0 text-fg-3" />
             <input
-              ref={searchRef}
+              data-autofocus
               value={query}
               onChange={(e) => onQueryChange(e.target.value)}
               placeholder={t("git.searchBranches")}

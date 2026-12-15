@@ -132,6 +132,8 @@ export interface ChatStore {
   addWorkspaces: (paths: string[]) => Promise<string[]>;
   reorderWorkspaces: (ids: string[]) => Promise<void>;
   setWorkspacePinned: (id: string, pinned: boolean) => Promise<void>;
+  /** Icon name from project-icons (null = default folder). */
+  setWorkspaceIcon: (id: string, icon: string | null) => Promise<void>;
   removeWorkspace: (id: string) => Promise<void>;
   selectSession: (
     engine: string,
@@ -215,6 +217,9 @@ export interface ChatStore {
   /** Wide canvas (Settings → General → Appearance), persisted in app settings. */
   setWideLayout: (wide: boolean) => void;
   setDraft: (key: string, text: string) => void;
+  /** Adds text to the active conversation's draft, after what is already
+   *  written; text already there is not added twice. */
+  addToDraft: (text: string) => void;
   /** Replace one session's pending image attachments (null = clear). */
   setComposerAttachments: (
     key: string,

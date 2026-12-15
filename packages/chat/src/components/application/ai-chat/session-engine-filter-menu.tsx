@@ -1,5 +1,6 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ListFilter from "lucide-react/dist/esm/icons/list-filter";
@@ -12,7 +13,7 @@ import {
   DropdownTrigger,
 } from "@thock/ui/components/base/dropdown/dropdown";
 import { MENU_ITEM, MENU_ITEM_INTERACTIVE } from "@thock/ui/components/base/dropdown/menu-styles";
-import { CheckboxGlyph } from "@thock/ui/components/base/checkbox/checkbox-glyph";
+import Check from "lucide-react/dist/esm/icons/check";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { cx } from "@thock/ui/utils/cx";
 import type { AiChatRepo } from "./sidebar-types";
@@ -55,8 +56,7 @@ function EngineFilterRow({
         "group/engine px-2 py-1.5 has-[:focus-visible]:bg-dropdown-item-hover-background",
       )}
     >
-      <button
-        type="button"
+      <PlainButton
         aria-pressed={checked}
         aria-disabled={locked || undefined}
         title={locked ? t("chat.engineFilterKeepOne") : undefined}
@@ -66,18 +66,20 @@ function EngineFilterRow({
           locked ? "cursor-not-allowed" : "cursor-pointer",
         )}
       >
-        <CheckboxGlyph
-          state={{
-            isSelected: checked,
-            isIndeterminate: false,
-            isFocusVisible: false,
-            isDisabled: locked,
-            isHovered: false,
-          }}
-        />
+        {/* Drawn, not a control: the row button around it is the control. */}
+        <span
+          aria-hidden
+          className={cx(
+            "grid size-4 shrink-0 place-content-center rounded-[4px] border",
+            checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/60",
+            locked && "opacity-50",
+          )}
+        >
+          {checked && <Check className="size-3" strokeWidth={3} />}
+        </span>
         <EngineIcon engine={engine} size={14} className="size-3.5 shrink-0 text-foreground-icon-secondary" />
         <span className="min-w-0 flex-1 truncate text-body-medium text-text-primary">{name}</span>
-      </button>
+      </PlainButton>
       <span
         className={cx(
           "text-caption-2-medium text-text-tertiary",
@@ -87,14 +89,13 @@ function EngineFilterRow({
         {count}
       </span>
       {onOnly && (
-        <button
-          type="button"
+        <PlainButton
           onClick={onOnly}
           title={t("chat.engineFilterOnlyHint", { engine: name })}
           className="hidden shrink-0 cursor-pointer rounded-sm px-1 text-caption-2-medium text-button-ghost-foreground outline-none group-focus-within/engine:inline-flex group-hover/engine:inline-flex focus-visible:ring-2 focus-visible:ring-border-focus-ring"
         >
           {t("chat.engineFilterOnly")}
-        </button>
+        </PlainButton>
       )}
     </div>
   );
@@ -133,10 +134,8 @@ export function SessionEngineFilterMenu({
     : t("chat.engineFilter");
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen}>
-      {/* The trigger (react-aria Button) takes no title; the wrapper carries
-          the hover tooltip listing the active engines. */}
-      <span title={label} className="flex">
         <DropdownTrigger
+          title={label}
           aria-label={label}
           className={cx(
             "relative flex size-7 items-center justify-center rounded-full transition-colors duration-150 hover:bg-background-tertiary-hover/55",
@@ -150,12 +149,9 @@ export function SessionEngineFilterMenu({
             <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-current" />
           )}
         </DropdownTrigger>
-      </span>
       <DropdownPopover
         aria-label={t("chat.engineFilter")}
         placement="bottom end"
-        // Right-aligned under the button, so scale in from its top-right corner.
-        className="data-[placement=bottom]:origin-top-right"
       >
         <DropdownGroup label={t("chat.engineFilterTitle")}>
           {counts.map(({ engine, count }) => {

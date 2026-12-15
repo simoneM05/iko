@@ -1,3 +1,4 @@
+import { RadioGroup, RadioGroupItem } from "@thock/ui/shadcn/radio-group";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModalShell } from "@thock/ui/components/dialogs";
@@ -82,7 +83,7 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
         </>
       }
     >
-      <div role="radiogroup" aria-label={t("chat.workspaceDefaultEngine")} className="flex flex-col gap-2">
+      <RadioGroup value={selected} onValueChange={setSelected} aria-label={t("chat.workspaceDefaultEngine")} className="gap-2">
         {cards.map((card) => {
           const checked = selected === card.id;
           const unusable = card.state === "missing" || card.state === "unavailable";
@@ -91,7 +92,7 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
             <label
               key={card.id || "follow"}
               className={kx(
-                "flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 transition-colors duration-(--k-dur-instant) has-focus-visible:outline-2 has-focus-visible:outline-accent-solid",
+                "flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 transition-colors duration-(--k-dur-instant)",
                 checked ? "border-accent-solid bg-accent-soft" : "border-line",
                 unusable ? "cursor-default opacity-60" : "cursor-pointer",
                 !checked && !disabled && "hover:bg-hover",
@@ -109,19 +110,11 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
                 {card.state === "missing" && <span className="text-small text-fg-3">{t("chat.engineNotInstalled")}</span>}
                 {card.state === "unavailable" && <span className="text-small text-fg-3">{t("chat.workspaceEngineGone")}</span>}
               </span>
-              <input
-                type="radio"
-                name="workspace-engine"
-                value={card.id}
-                checked={checked}
-                disabled={disabled}
-                onChange={() => setSelected(card.id)}
-                className="size-4 shrink-0 accent-[var(--k-accent)] outline-none"
-              />
+              <RadioGroupItem value={card.id} disabled={disabled} />
             </label>
           );
         })}
-      </div>
+      </RadioGroup>
       {unavailable && (
         <div className="mt-4">
           <Checkbox size="sm" isSelected={makeDefault} onChange={setMakeDefault} isDisabled={saving}>

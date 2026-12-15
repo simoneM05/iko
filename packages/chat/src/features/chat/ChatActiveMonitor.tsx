@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -41,9 +42,8 @@ export function ChatActiveMonitor({
 
   return (
     <section aria-labelledby={headerId} className="border-b border-separator-border pb-2">
-      <button
+      <PlainButton
         id={headerId}
-        type="button"
         aria-expanded={expanded}
         aria-controls={listId}
         onClick={() => setExpanded(!expanded)}
@@ -57,7 +57,7 @@ export function ChatActiveMonitor({
           aria-hidden
         />
         {t("chat.activeMonitorTitle", { count: items.length })}
-      </button>
+      </PlainButton>
       <div id={listId}>
         <SidebarDisclosure expanded={expanded}>
           <ul className="flex flex-col gap-0.5">
@@ -66,8 +66,7 @@ export function ChatActiveMonitor({
               const selected = item.key === activeThreadId;
               return (
                 <li key={item.key}>
-                  <button
-                    type="button"
+                  <PlainButton
                     aria-current={selected ? "page" : undefined}
                     onClick={() => onThreadSelect(item.key)}
                     className={cx(
@@ -94,7 +93,7 @@ export function ChatActiveMonitor({
                         )}
                       </span>
                     </span>
-                  </button>
+                  </PlainButton>
                 </li>
               );
             })}

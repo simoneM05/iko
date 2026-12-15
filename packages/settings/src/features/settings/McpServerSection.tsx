@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -208,19 +209,17 @@ function CopyField({ value, shown, label }: { value: string; shown: string; labe
   return (
     <div className="flex h-8 items-center gap-1 rounded-2lg bg-background-tertiary-default pr-1 pl-2">
       <span className="font-mono text-body-2-regular text-text-primary">{shown}</span>
-      <button
-        type="button"
+      <ToolButton
         aria-label={name}
         title={name}
         onClick={() => copy(value)}
-        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
       >
         {copied ? (
           <Check className="size-4 text-notification-success-foreground" aria-hidden />
         ) : (
           <Copy className="size-4" aria-hidden />
         )}
-      </button>
+      </ToolButton>
     </div>
   );
 }

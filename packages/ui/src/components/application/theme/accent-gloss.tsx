@@ -9,6 +9,7 @@
  * as is `next/image` — this is a Vite app.
  */
 
+import { PlainButton } from "../../base/buttons/plain-button";
 import { GlossLayers } from "./custom-color-picker";
 import { cx } from "../../../utils/cx";
 import { GLOSS_GRADIENTS, type GlossHue } from "./accent-gloss-model";
@@ -51,8 +52,7 @@ export interface GlossSwatchProps {
 export function GlossSwatch({ hue, cellClassName = "size-[26px]", active, onSelect, label }: GlossSwatchProps) {
   const [center, edge] = GLOSS_GRADIENTS[hue];
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-label={label ?? `${hue} accent`}
       aria-pressed={active}
       title={hue}
@@ -67,7 +67,7 @@ export function GlossSwatch({ hue, cellClassName = "size-[26px]", active, onSele
     >
       <GlossLayers />
       {active ? <ActiveRing /> : null}
-    </button>
+    </PlainButton>
   );
 }
 

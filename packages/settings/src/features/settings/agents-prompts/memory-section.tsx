@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -25,8 +26,6 @@ import {
 } from "@thock/ipc";
 import { UsageBar } from "./usage-bar";
 
-const ICON_BUTTON =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary";
 
 function EntryRow({
   entry,
@@ -102,24 +101,20 @@ function EntryRow({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("settings.memoryEdit")}
           title={t("settings.memoryEdit")}
           onClick={() => setEditing(true)}
-          className={ICON_BUTTON}
         >
           <Pencil className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </ToolButton>
+        <ToolButton
           aria-label={t("settings.memoryDelete")}
           title={t("settings.memoryDelete")}
           onClick={onDelete}
-          className={ICON_BUTTON}
         >
           <Trash2 className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
     </div>
   );
@@ -172,8 +167,7 @@ function LedgerCard({
             <p className="text-caption-1-regular text-text-tertiary">{desc}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
+            <ToolButton
               aria-label={t("settings.memoryExport")}
               title={t("settings.memoryExport")}
               onClick={() => {
@@ -183,20 +177,17 @@ function LedgerCard({
                   })
                   .catch((error: unknown) => setNotice(memoryErrorMessage(error)));
               }}
-              className={ICON_BUTTON}
             >
               <Download className="size-4" aria-hidden />
-            </button>
-            <button
-              type="button"
+            </ToolButton>
+            <ToolButton
               aria-label={t("settings.memoryClear")}
               title={t("settings.memoryClear")}
               disabled={ledger.entries.length === 0}
               onClick={() => setConfirming(true)}
-              className={cx(ICON_BUTTON, "disabled:cursor-not-allowed disabled:opacity-40")}
             >
               <Trash2 className="size-4" aria-hidden />
-            </button>
+            </ToolButton>
           </div>
         </div>
         <UsageBar

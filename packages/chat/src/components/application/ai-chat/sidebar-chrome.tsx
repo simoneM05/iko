@@ -1,5 +1,7 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
@@ -28,10 +30,6 @@ type IconComponent = ComponentType<{
 }>;
 
 /** Shared look for the icon buttons in the window drag strip. */
-const headerButtonClasses = cx(
-  "flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150",
-  "text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary",
-);
 
 /** Top-level nav row — icon + label, p 8, radius/2lg. */
 function NavItem({
@@ -44,8 +42,7 @@ function NavItem({
   onClick?: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-label={label}
       onClick={onClick}
       className={cx(
@@ -55,7 +52,7 @@ function NavItem({
     >
       <Icon className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
       <span className="text-body-2-medium whitespace-nowrap text-text-secondary">{label}</span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -64,15 +61,13 @@ function NavItem({
 function SearchPaletteButton({ onOpen }: { onOpen?: () => void }) {
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
+    <ToolButton
       aria-label={t("chat.searchSessions")}
       title={t("chat.searchSessions")}
       onClick={onOpen}
-      className={headerButtonClasses}
     >
       <ScanSearch className="size-4" aria-hidden />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -99,15 +94,13 @@ export function SidebarDragStrip({
       </div>
       <div className="flex items-center gap-1">
         <SearchPaletteButton onOpen={onOpenSearch} />
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("chat.collapseSidebar")}
           title={t("chat.collapseSidebar")}
           onClick={onClose}
-          className={headerButtonClasses}
         >
           <PanelLeft className="size-4 -scale-x-100" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
     </div>
   );

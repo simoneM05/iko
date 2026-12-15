@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
@@ -29,24 +29,6 @@ vi.mock("@thock/git/features/git/CommitFooter", () => ({
   CommitFooter: ({ commitMsg, onCommitMsgChange }: { commitMsg: string; onCommitMsgChange: (value: string) => void }) => (
     <footer><textarea value={commitMsg} onChange={(event) => onCommitMsgChange(event.target.value)} /><button onClick={() => onCommitMsgChange("saved draft")}>write draft</button></footer>
   ),
-}));
-vi.mock("react-aria-components", () => ({
-  Focusable: ({ children }: { children: ReactNode }) => children,
-  Checkbox: ({ children, isSelected, onChange, ...props }: any) => (
-    <label>
-      <input
-        type="checkbox"
-        checked={!!isSelected}
-        onChange={(e) => onChange?.(e.target.checked)}
-        aria-label={props["aria-label"]}
-      />
-      {typeof children === "function" ? children({ isSelected: !!isSelected, isIndeterminate: false }) : children}
-    </label>
-  ),
-}));
-vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => children,
-  TooltipContent: () => null,
 }));
 vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm }: { onConfirm: () => void }) => <button onClick={onConfirm}>confirm</button>,
@@ -140,7 +122,7 @@ describe("ChangesPanel virtual rows", () => {
     const section = container.querySelectorAll("section")[1];
     const row = section.querySelector("li")!;
     await act(async () => {
-      row.querySelector<HTMLButtonElement>("button")!.click();
+      row.querySelector<HTMLButtonElement>("button:not([role=checkbox])")!.click();
       row.querySelector<HTMLButtonElement>('[aria-label="git.stage"]')!.click();
     });
     expect(useGitStore.getState().openDiff).toHaveBeenCalledWith("/repo", { file: "file-0.ts", staged: false });

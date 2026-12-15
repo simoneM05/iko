@@ -9,16 +9,16 @@ import { FileSearchOverlay } from "./FileSearchOverlay";
  * opens it as a tab in the center area (see ChatPage). The workspace search
  * overlay (tree right-click → Search) covers the tree while it is open.
  */
-export function FilesPanel({ workspacePath }: { workspacePath: string }) {
+export function FilesPanel({ workspacePath, visible = true }: { workspacePath: string; visible?: boolean }) {
   const { t } = useTranslation();
   const root = useFilesStore((s) => s.root);
   const setRoot = useFilesStore((s) => s.setRoot);
   const searchRoot = useFilesStore((s) => s.searchRoot);
 
-  // The tree always roots at the active workspace.
+  // The tree always roots at the active workspace, read once it is on screen.
   useEffect(() => {
-    setRoot(workspacePath);
-  }, [workspacePath, setRoot]);
+    if (visible) setRoot(workspacePath);
+  }, [visible, workspacePath, setRoot]);
 
   // Guard against the store still pointing at a previously persisted root:
   // the tree only renders once it tracks this workspace.

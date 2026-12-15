@@ -172,6 +172,11 @@ pub mod reader {
     }
 
     #[tauri::command]
+    pub async fn set_workspace_icon(state: State<'_, HistoryState>, id: String, icon: Option<String>) -> Result<(), String> {
+        thock_history::reader::set_workspace_icon(&state, id, icon).await
+    }
+
+    #[tauri::command]
     pub async fn remove_workspace(state: State<'_, HistoryState>, id: String) -> Result<(), String> {
         thock_history::reader::remove_workspace(&state, id).await
     }

@@ -1,3 +1,6 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -180,14 +183,14 @@ export function ShortcutsSection() {
             aria-label={t("shortcuts.searchPlaceholder")}
           />
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={resetAll}
-          className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-body-2-medium text-text-secondary transition-colors hover:bg-background-secondary-hover hover:text-text-primary"
         >
           <RotateCcw className="size-3.5" aria-hidden />
           {t("shortcuts.resetAll")}
-        </button>
+        </Button>
       </div>
       <p className="px-3 text-body-2-regular text-text-tertiary">
         {t("shortcuts.sectionDesc")}
@@ -217,8 +220,7 @@ export function ShortcutsSection() {
                 >
                   <span className="flex shrink-0 items-center gap-1.5">
                     {!isDefault && !recording && (
-                      <button
-                        type="button"
+                      <ToolButton
                         aria-label={t("shortcuts.reset")}
                         title={t("shortcuts.reset")}
                         onClick={() =>
@@ -227,13 +229,11 @@ export function ShortcutsSection() {
                             defaultShortcutFor(action) ?? "",
                           )
                         }
-                        className="flex size-7 items-center justify-center rounded-lg text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
                       >
                         <RotateCcw className="size-3.5" aria-hidden />
-                      </button>
+                      </ToolButton>
                     )}
-                    <button
-                      type="button"
+                    <PlainButton
                       onFocus={() => setRecordingId(action.id)}
                       onBlur={() =>
                         setRecordingId((cur) => (cur === action.id ? null : cur))
@@ -258,7 +258,7 @@ export function ShortcutsSection() {
                           {t("shortcuts.notSet")}
                         </span>
                       )}
-                    </button>
+                    </PlainButton>
                   </span>
                 </SettingsRow>
               );

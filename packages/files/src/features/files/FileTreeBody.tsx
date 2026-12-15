@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { Virtualizer } from "@tanstack/react-virtual";
@@ -40,13 +41,12 @@ export function FileTreeBody({ virtualizer, visible, onContextMenu }: FileTreeBo
     return (
       <div className="flex flex-col items-start gap-2 px-3 py-2">
         <p className="text-caption-1-regular text-text-error-primary break-all">{rootError}</p>
-        <button
-          type="button"
+        <PlainButton
           onClick={() => void ensureDir(root)}
           className="text-caption-1-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
         >
           {t("common.refresh")}
-        </button>
+        </PlainButton>
       </div>
     );
   }

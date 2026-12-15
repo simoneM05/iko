@@ -47,6 +47,6 @@ describe("remote web access", () => {
     // No management affordances leak into a remote browser.
     expect(document.body.textContent).not.toContain("Import local skill");
     expect(document.body.textContent).not.toContain("Config inventory");
-    expect(document.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[role=checkbox]')).toHaveLength(0);
   });
 });

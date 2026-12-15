@@ -29,8 +29,8 @@ export function conversationCommands(
       out.push({
         id: `shell:conversation:${id}`,
         title: () => thread.label,
-        keywords: () => [repo.label],
-        hint: () => repo.label,
+        keywords: () => (thread.folder ? [repo.label, thread.folder] : [repo.label]),
+        hint: () => (thread.folder ? `${repo.label} · ${thread.folder}` : repo.label),
         icon: icons.conversation,
         group: "conversation",
         run: () => onSelect(id),

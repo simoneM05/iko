@@ -1,5 +1,7 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -36,8 +38,7 @@ function GroupHeaderRow({
   onToggle: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-expanded={!collapsed}
       onClick={onToggle}
       className="flex w-full cursor-pointer items-center gap-1 rounded-2lg px-1 py-[5px] transition-colors duration-150 ease hover:bg-background-secondary-hover"
@@ -52,7 +53,7 @@ function GroupHeaderRow({
       <span className="min-w-0 flex-1 truncate text-left text-caption-1-medium text-text-tertiary">
         {name}
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -318,15 +319,13 @@ export function WorkspaceSection({
         <div className="flex items-center gap-0.5">
           {headerActions}
           {!isWeb && (
-            <button
-              type="button"
+            <ToolButton
               aria-label={t("chat.addWorkspace")}
               title={t("chat.addWorkspaceHint")}
               onClick={onAddWorkspace}
-              className="flex size-7 cursor-pointer items-center justify-center rounded-full text-foreground-icon-secondary transition-colors duration-150 hover:bg-background-tertiary-hover/55 hover:text-foreground-icon-primary"
             >
               <FolderPlus className="size-4" aria-hidden />
-            </button>
+            </ToolButton>
           )}
         </div>
       </div>

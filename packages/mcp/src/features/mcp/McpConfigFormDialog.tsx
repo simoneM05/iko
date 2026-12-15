@@ -6,6 +6,7 @@
  * Enable/disable is not part of this form: it is a separate `mcp_set_enabled` channel the form never touches
  * (in edit mode the backend also ignores `enabled`, so "changing a parameter" can't reset a disabled state).
  */
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2";
@@ -18,7 +19,6 @@ import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { mcpApi } from "./api";
 import { configErrorText } from "./labels";
-import { ROW_ICON_BUTTON } from "./probe-ui";
 import type {
   McpConfigEntry,
   McpConfigSource,
@@ -449,32 +449,30 @@ export function EntryActionButtons({
   return (
     <>
       {entry.updatable === true && onEdit ? (
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           aria-label={t("mcp.row.edit", { name: entry.name })}
           title={t("mcp.row.edit", { name: entry.name })}
           onClick={(event) => {
             event.stopPropagation();
             onEdit();
           }}
-          className={ROW_ICON_BUTTON}
         >
           <Pencil className="size-3.5" />
-        </button>
+        </ToolButton>
       ) : null}
       {entry.deletable === true && onDelete ? (
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           aria-label={t("mcp.row.delete", { name: entry.name })}
           title={t("mcp.row.delete", { name: entry.name })}
           onClick={(event) => {
             event.stopPropagation();
             onDelete();
           }}
-          className={ROW_ICON_BUTTON}
         >
           <Trash2 className="size-3.5" />
-        </button>
+        </ToolButton>
       ) : null}
     </>
   );

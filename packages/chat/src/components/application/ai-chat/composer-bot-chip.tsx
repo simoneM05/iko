@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
 import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
 import { type SelectedBot } from "@thock/agents/features/bots/selected-bot";
@@ -21,14 +22,13 @@ export function SelectedBotChip({
       <span className="inline-flex items-center gap-1 rounded-full bg-background-tertiary-default py-0.5 pl-2 text-caption-1-medium text-text-secondary">
         <BotAvatarView avatar={bot.avatar} seed={bot.id} size={14} />
         <span className="max-w-48 truncate">{bot.name}</span>
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.selectedAgentRemove")}
           onClick={onClear}
           className="cursor-pointer rounded-full px-1 hover:text-text-primary"
         >
           ×
-        </button>
+        </PlainButton>
       </span>
     </div>
   );

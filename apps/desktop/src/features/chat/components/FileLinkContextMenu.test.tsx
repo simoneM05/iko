@@ -106,6 +106,6 @@ describe("FileLinkContextMenu open in browser", () => {
     render({ path: "~/docs/pr-flow-design.html", resolvedPath: null, workspacePath: "/repo" });
 
     const entry = items().find((button) => button.textContent === "files.openInBrowser");
-    expect(entry?.disabled).toBe(true);
+    expect(entry?.getAttribute("aria-disabled")).toBe("true");
   });
 });

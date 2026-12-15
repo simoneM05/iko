@@ -2,6 +2,7 @@
  * Shared bits for the Skills panes: source/sync badges, feedback banner and
  * small formatting helpers. Pure display — no data loading here.
  */
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2";
 import Check from "lucide-react/dist/esm/icons/check";
@@ -63,8 +64,8 @@ function TargetEngineButton({
   // is more honest than reporting success first and then showing the copy again after a refresh (the backend won't delete it either).
   const locked = skill.managed !== true && state === "synced";
   return (
-    <button
-      type="button"
+    <ToolButton
+      size="sm"
       title={locked ? `${label} · ${t("skills.row.localCopyLocked")}` : label}
       aria-label={label}
       aria-pressed={state === "synced"}
@@ -72,7 +73,7 @@ function TargetEngineButton({
       data-target-state={state}
       disabled={disabled || busy || locked || !onToggleTarget}
       onClick={() => onToggleTarget?.(skill, target.id as SkillTargetId, state !== "synced")}
-      className="relative flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-background-tertiary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed disabled:hover:bg-transparent"
+      className="relative"
     >
       {busy ? (
         <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -87,7 +88,7 @@ function TargetEngineButton({
           aria-hidden
         />
       ) : null}
-    </button>
+    </ToolButton>
   );
 }
 

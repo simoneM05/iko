@@ -1442,6 +1442,10 @@ pub struct Workspace {
     pub last_opened_at: Option<i64>,
     pub sort_order: Option<i64>,
     pub pinned: bool,
+    /// Icon chosen for the project (a name from the app's icon list); None =
+    /// the default folder.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// Sidebar group (workspace group) this workspace belongs to; None = ungrouped.
     pub group_id: Option<String>,
     /// "worktree" = git worktree child hanging under its parent workspace
@@ -1461,7 +1465,7 @@ pub struct Workspace {
 fn list_workspaces_from(db: &crate::db::Db) -> Result<Vec<Workspace>, String> {
     query_rows(
         db,
-        "SELECT id, path, name, last_opened_at, sort_order, group_id, kind, parent_id, meta, pinned FROM workspaces
+        "SELECT id, path, name, last_opened_at, sort_order, group_id, kind, parent_id, meta, pinned, icon FROM workspaces
          ORDER BY sort_order IS NULL, sort_order, COALESCE(last_opened_at, 0) DESC",
         |r| {
             let meta_json: Option<String> = r.get(8)?;
@@ -1472,6 +1476,7 @@ fn list_workspaces_from(db: &crate::db::Db) -> Result<Vec<Workspace>, String> {
                 last_opened_at: r.get(3)?,
                 sort_order: r.get(4)?,
                 pinned: r.get::<_, i64>(9)? != 0,
+                icon: r.get(10)?,
                 group_id: r.get(5)?,
                 kind: r.get(6)?,
                 parent_id: r.get(7)?,
@@ -1597,6 +1602,7 @@ pub fn add_workspace_inner(
         last_opened_at: Some(now),
         sort_order: None,
         pinned: false,
+        icon: None,
         group_id: None,
         kind,
         parent_id,
@@ -1658,6 +1664,38 @@ pub async fn reorder_workspaces(
 
 /// Worktree children follow their parent row, so only top-level workspaces
 /// (parent_id IS NULL) can be pinned.
+/// A plausible icon name: lowercase letters, digits and dashes, short.
+fn valid_icon(icon: &str) -> bool {
+    (1..=32).contains(&icon.len()) && icon.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn set_workspace_icon_blocking(db: &crate::db::Db, id: &str, icon: Option<&str>) -> Result<(), String> {
+    if icon.is_some_and(|i| !valid_icon(i)) {
+        return Err("invalid icon name".into());
+    }
+    let changed = db
+        .0
+        .lock()
+        .execute("UPDATE workspaces SET icon=?2 WHERE id=?1", rusqlite::params![id, icon])
+        .map_err(|e| e.to_string())?;
+    if changed == 0 {
+        return Err("workspace not found".into());
+    }
+    Ok(())
+}
+
+pub async fn set_workspace_icon(
+    state: &crate::HistoryState,
+    id: String,
+    icon: Option<String>,
+) -> Result<(), String> {
+    let db = Arc::clone(&state.db);
+    thock_core::process::runtime_handle()
+        .spawn_blocking(move || set_workspace_icon_blocking(&db, &id, icon.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn set_workspace_pinned_blocking(db: &crate::db::Db, id: &str, pinned: bool) -> Result<(), String> {
     let conn = db.0.lock();
     let changed = conn

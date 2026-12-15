@@ -139,7 +139,7 @@ async function main() {
   const centerDx = Math.abs(popRect.left + popRect.width / 2 - window.innerWidth / 2);
   const centerDy = Math.abs(popRect.top + popRect.height / 2 - window.innerHeight / 2);
   if (centerDx < 60 && centerDy < 60) fail("popover sits at screen center — modal placement");
-  if (!popover.textContent?.includes(t("chat.confirmDeleteSession"))) fail("message missing");
+  if (!popover.textContent?.includes(t("chat.confirmDeleteClaudeSession"))) fail("message missing");
 
   const confirm = [...popover.querySelectorAll("button")].find((b) =>
     b.textContent?.includes(t("common.confirm")),

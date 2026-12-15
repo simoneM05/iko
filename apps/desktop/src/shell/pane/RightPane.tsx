@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRegistry, panelTabRegistry } from "@thock/ipc/registry";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
@@ -16,22 +17,28 @@ export const PANES: { id: PaneId; icon: IconName; label: string; action: string 
 ];
 
 /**
- * The one right pane (Modifiche / Terminale / File). Changes and Files are
+ * The one right pane (Modifiche / Terminale / File). A content opened once
+ * stays mounted while another is shown or the pane is closed: going back to it
+ * costs a style change, and the terminal does not replay its output. Hidden
+ * contents are told so (`visible`) and do no work. Changes and Files are
  * the existing registered panel tabs, mounted as they are; the terminal is
  * the existing TerminalView with its tabs drawn here instead of in the dock.
  */
 export function RightPane({
   pane,
   workspacePath,
+  shown,
   width,
 }: {
-  pane: PaneId;
+  /** null when the pane is closed. */
+  pane: PaneId | null;
+  shown: boolean;
   workspacePath: string;
   width: number | string;
-  /** Kept for callers; closing lives on the top bar's tabs and Esc. */
-  onClose?: () => void;
 }) {
   const { t } = useTranslation();
+  const [used, setUsed] = useState<readonly PaneId[]>(pane ? [pane] : []);
+  if (pane && !used.includes(pane)) setUsed([...used, pane]);
   return (
     <aside
       aria-label={t("shell.pane.label")}
@@ -41,25 +48,29 @@ export function RightPane({
       {/* No header of its own: the active tab in the top bar names the pane
           and closes it, and the pane's content carries its own toolbar. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {pane === "terminal" ? (
-          <TerminalPane workspacePath={workspacePath} />
-        ) : (
-          <RegisteredTab id={pane} workspacePath={workspacePath} />
-        )}
+        {used.map((id) => (
+          <div key={id} hidden={id !== pane} className="flex min-h-0 flex-1 flex-col">
+            {id === "terminal" ? (
+              <TerminalPane workspacePath={workspacePath} visible={shown && pane === id} />
+            ) : (
+              <RegisteredTab id={id} workspacePath={workspacePath} visible={shown && pane === id} />
+            )}
+          </div>
+        ))}
       </div>
     </aside>
   );
 }
 
-function RegisteredTab({ id, workspacePath }: { id: string; workspacePath: string }) {
+function RegisteredTab({ id, workspacePath, visible }: { id: string; workspacePath: string; visible: boolean }) {
   const tabs = useRegistry(panelTabRegistry);
   const def = tabs.find((tab) => tab.id === id);
   if (!def) return null;
   const Component = def.component;
-  return <Component workspacePath={workspacePath} />;
+  return <Component workspacePath={workspacePath} visible={visible} />;
 }
 
-function TerminalPane({ workspacePath }: { workspacePath: string }) {
+function TerminalPane({ workspacePath, visible }: { workspacePath: string; visible: boolean }) {
   const { t } = useTranslation();
   const tabs = useTerminalStore((s) => s.tabsByWorkspace[workspacePath]);
   const activeId = useTerminalStore((s) => s.activeByWorkspace[workspacePath]);
@@ -68,10 +79,15 @@ function TerminalPane({ workspacePath }: { workspacePath: string }) {
   const closeTab = useTerminalStore((s) => s.closeTab);
 
   // The pane is the terminal's home now: opening it with no shell yet
-  // starts one, like the old dock did on open.
+  // starts one, like the old dock did on open. Never while hidden: moving to
+  // another project must not start a shell there.
   useEffect(() => {
-    if (!tabs?.length) newTab(workspacePath);
-  }, [tabs?.length, newTab, workspacePath]);
+    if (visible && !tabs?.length) newTab(workspacePath);
+  }, [visible, tabs?.length, newTab, workspacePath]);
+
+  // Mounting a view starts its shell: wait until it is on screen.
+  const [seenId, setSeenId] = useState<string | undefined>(undefined);
+  if (visible && activeId !== seenId) setSeenId(activeId);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -80,8 +96,7 @@ function TerminalPane({ workspacePath }: { workspacePath: string }) {
           const selected = tab.id === activeId;
           return (
             <div key={tab.id} className={kx("group flex h-6 items-center rounded-md", selected ? "bg-selected" : "hover:bg-hover")}>
-              <button
-                type="button"
+              <PlainButton
                 role="tab"
                 aria-selected={selected}
                 onClick={() => selectTab(workspacePath, tab.id)}
@@ -89,7 +104,7 @@ function TerminalPane({ workspacePath }: { workspacePath: string }) {
               >
                 <Icon name="toolRun" size="inline" />
                 {t("shell.pane.terminalTab", { index: index + 1 })}
-              </button>
+              </PlainButton>
               <IconButton
                 icon="close"
                 size="sm"
@@ -104,7 +119,7 @@ function TerminalPane({ workspacePath }: { workspacePath: string }) {
       </div>
       {/* TerminalView grows with flex-1, so its parent must be a flex column. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {activeId && <TerminalView key={activeId} id={activeId} cwd={workspacePath} />}
+        {activeId && activeId === seenId && <TerminalView key={activeId} id={activeId} cwd={workspacePath} />}
       </div>
     </div>
   );

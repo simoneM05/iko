@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Eye from "lucide-react/dist/esm/icons/eye";
@@ -285,11 +287,8 @@ function BotIdentityPanel({
             maxLength={200}
             placeholder={t("settings.botDescriptionPlaceholder")}
             aria-label={t("settings.botDescriptionLabel")}
-            // The vendored block's own sizing: a fixed 62px field inside
-            // the 82px row, no drag handle (it would escape the rounded
-            // card it sits in).
-            fieldClassName="h-[62px]"
-            inputClassName="resize-none"
+            // Fixed height, no drag handle: it would escape the rounded card.
+            inputClassName="h-[62px] resize-none"
           />
         </IdRow>
         <IdRow label={t("settings.botSlugLabel")} htmlFor="bot-slug">
@@ -381,15 +380,15 @@ export function BotEditor({
         >
           {t("settings.botPreviewToggle")}
         </Button>
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           aria-label={t("common.close")}
           title={t("common.close")}
           onClick={close}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-background-tertiary-default text-foreground-icon-secondary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-primary"
+          className="bg-background-tertiary-default"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
 
       <div className="relative flex min-h-0 flex-1">
@@ -402,11 +401,10 @@ export function BotEditor({
             className="scrollbar-none flex shrink-0 items-center gap-1 overflow-x-auto border-b border-separator-border px-4 py-2"
           >
             {tabs.map((entry) => (
-              <button
+              <PlainButton
                 key={entry.id}
                 id={`bot-tab-${entry.id}`}
                 role="tab"
-                type="button"
                 aria-selected={tab === entry.id}
                 aria-controls={`bot-tabpanel-${entry.id}`}
                 onClick={() => setTab(entry.id)}
@@ -424,7 +422,7 @@ export function BotEditor({
                     {t("settings.botComingSoon")}
                   </span>
                 )}
-              </button>
+              </PlainButton>
             ))}
           </div>
 

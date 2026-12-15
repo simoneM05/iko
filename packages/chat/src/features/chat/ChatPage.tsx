@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "./store";
@@ -21,7 +22,6 @@ import { useChatTabs } from "./use-chat-tabs";
 import { useChatSidebar } from "./use-chat-sidebar";
 import { ChatPageDialogs, type ChatPageDialog } from "./ChatPageDialogs";
 import { ChatPanelHeader } from "./ChatPanelHeader";
-import { PANEL_TOGGLE_CLASSES } from "./panel-toggle-classes";
 import { ChatSidebarFrame } from "./ChatSidebarFrame";
 import { ChatSidePanel } from "./ChatSidePanel";
 import { ChatCenterPane } from "./ChatCenterPane";
@@ -259,15 +259,13 @@ export default function ChatPage({ statusBar }: ChatPageProps = {}) {
           trafficLightInset={sidebarCollapsed && !isWeb}
           leading={
             sidebarCollapsed ? (
-              <button
-                type="button"
+              <ToolButton
                 title={t("chat.expandSidebar")}
                 aria-label={t("chat.expandSidebar")}
                 onClick={toggleSidebarCollapsed}
-                className={PANEL_TOGGLE_CLASSES}
               >
                 <PanelLeftOpen className="size-4" aria-hidden />
-              </button>
+              </ToolButton>
             ) : undefined
           }
           actions={

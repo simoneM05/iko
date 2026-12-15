@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
@@ -9,7 +10,6 @@ import {
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/transport";
-import { ROW_ACTION } from "./WorkspaceGroupRow";
 
 /**
  * On-demand directory grants (lib/grant.ts flow); desktop-only commands, so
@@ -54,15 +54,14 @@ export function GrantedRootsCard({
           <SettingsCard>
             {grantedRoots.map((dir) => (
               <SettingsRow key={dir} label={dir}>
-                <button
-                  type="button"
+                <ToolButton
                   aria-label={t("settings.revokeAccess")}
                   title={t("settings.revokeAccess")}
                   onClick={() => setRevoking(dir)}
-                  className={`${ROW_ACTION} hover:text-text-error-primary`}
+                  className="hover:text-text-error-primary"
                 >
                   <Trash2 className="size-4" aria-hidden />
-                </button>
+                </ToolButton>
               </SettingsRow>
             ))}
           </SettingsCard>

@@ -1,5 +1,6 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import {
   useCallback,
   useEffect,
@@ -14,17 +15,12 @@ import { useTranslation } from "react-i18next";
 import GitMerge from "lucide-react/dist/esm/icons/git-merge";
 import Globe from "lucide-react/dist/esm/icons/globe";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import {
   AgentLimitsCard,
   type ContextSegment,
 } from "../agent-limits/agent-limits-card";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { ProjectFolderMenu } from "./project-folder-menu";
 import {
   BranchMenu,
@@ -63,7 +59,6 @@ import {
   usePromptHistoryNav,
 } from "./use-prompt-history";
 import { cx } from "@thock/ui/utils/cx";
-import { useDismissOnOutsidePress, useTriggerToggle } from "@thock/ui/utils/use-dismiss-on-outside-press";
 
 /**
  * Board UI → "ai_chat" composer + status bar, adapted to live data. The pill
@@ -287,6 +282,7 @@ export function Composer({
   return (
     <div
       ref={wrapperRef}
+      data-composer
       className={cx(
         // The composer floats over the conversation: it is one of the few
         // things allowed a shadow (docs/ui-ux-spec.md §2.5).
@@ -365,14 +361,6 @@ export function Composer({
 }
 
 /* -------------------------------------------------------------- status bar */
-const CONTEXT_POPOVER_CLASSES = cx(
-  "w-[340px] max-w-[calc(100vw-32px)] origin-bottom-right",
-  "rounded-2xl border border-border-button-default bg-background-primary-default p-2 shadow-dropdown",
-  "transition duration-150 ease-out",
-  "data-[entering]:opacity-0 data-[entering]:scale-95 data-[entering]:blur-[2px]",
-  "data-[exiting]:opacity-0 data-[exiting]:scale-95 data-[exiting]:blur-[2px]",
-);
-
 
 /**
  * One-click network-proxy switch for the composer footer: the glyph carries
@@ -435,23 +423,22 @@ function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
       : enabled
         ? t("chat.proxyTipOn")
         : t("chat.proxyTipOff");
-  // Mirror the context-meter button exactly: react-aria AriaButton, the same
-  // shape/focus classes, colour carries the state. That control never shows
-  // a stray circle, so this one should not either.
   return (
     <Tooltip>
-      <AriaButton
+      <TooltipTrigger>
+      <PlainButton
         aria-label={label}
         aria-pressed={action === "toggle" ? enabled : undefined}
-        isDisabled={busy}
-        onPress={() => void toggle()}
+        disabled={busy}
+        onClick={() => void toggle()}
         className={cx(
           "flex cursor-pointer items-center rounded-full p-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring",
           enabled ? "text-notification-success-foreground" : "text-foreground-icon-tertiary",
         )}
       >
         <Globe className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-      </AriaButton>
+      </PlainButton>
+      </TooltipTrigger>
       <TooltipContent>{tip}</TooltipContent>
     </Tooltip>
   );
@@ -551,16 +538,7 @@ export function StatusBar({
   const { t } = useTranslation();
   const { statusBar } = useUiPrefs();
   const essential = statusBar === "essential";
-  // `isNonModal` popovers don't dismiss on outside press (react-aria couples
-  // the two); restore it manually — same fix as Select (see the hook doc).
   const [contextOpen, setContextOpen] = useState(false);
-  const contextTriggerRef = useRef<HTMLButtonElement>(null);
-  const contextPopoverRef = useRef<HTMLElement>(null);
-  useDismissOnOutsidePress(contextOpen, () => setContextOpen(false), [
-    contextTriggerRef,
-    contextPopoverRef,
-  ]);
-  const allowContextOpenChange = useTriggerToggle(contextOpen, contextTriggerRef);
   const limitsContext = useMemo(
     () => ({ max: contextMax ?? ASSUMED_CONTEXT_WINDOW, segments: contextSegments ?? [] }),
     [contextMax, contextSegments],
@@ -635,12 +613,11 @@ export function StatusBar({
             report; plan limits whenever the engine has sent them. One
             trigger holds both, so either opens the same popover. */}
         {(showContext || showLimits) && (
-        <AriaDialogTrigger
+        <Dropdown
           isOpen={contextOpen}
-          onOpenChange={(o) => allowContextOpenChange(o) && setContextOpen(o)}
+          onOpenChange={setContextOpen}
         >
-          <AriaButton
-            ref={contextTriggerRef}
+          <DropdownTrigger
             aria-label={triggerLabel}
             className="flex cursor-pointer items-center gap-1 rounded-[40px] py-1 pr-2 pl-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
@@ -666,15 +643,8 @@ export function StatusBar({
                 </span>
               </>
             )}
-          </AriaButton>
-          <AriaPopover
-            ref={contextPopoverRef}
-            isNonModal
-            placement="top end"
-            offset={8}
-            className={CONTEXT_POPOVER_CLASSES}
-          >
-            <AriaDialog aria-label={t("chat.contextWindow")} className="outline-none">
+          </DropdownTrigger>
+          <DropdownPopover aria-label={t("chat.contextWindow")} placement="top end" offset={8} className="w-[340px] p-2">
               <AgentLimitsCard
                 context={limitsContext}
                 plan={usageInfo.plan}
@@ -697,9 +667,8 @@ export function StatusBar({
                     : undefined
                 }
               />
-            </AriaDialog>
-          </AriaPopover>
-        </AriaDialogTrigger>
+            </DropdownPopover>
+        </Dropdown>
         )}
       </div>
     </div>

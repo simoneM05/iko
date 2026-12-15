@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import List from "lucide-react/dist/esm/icons/list";
@@ -13,16 +14,19 @@ type ConversationTocProps = {
   onJumpToTurn: (id: string, behavior: ScrollBehavior) => void;
 };
 
+/** Free space the pill needs beside the messages, for up to 999 turns. */
+export const CONVERSATION_INDEX_SPACE = 116;
+
 export const ConversationToc = memo(function ConversationToc(props: ConversationTocProps) {
   const visible = useTimelineVisible();
   if (props.turns.length < MIN_CONVERSATION_TURNS) return null;
 
-  // Keep the gutter stable as the active number changes and while a kept
-  // timeline is hidden, so its virtual rows retain the same wrapping.
+  // Floats over the corner and takes no room from the messages. Its width does
+  // not follow the active number, so the pill stays still while scrolling.
   const countWidth = 2 * String(props.turns.length).length + 1;
   return (
     <div
-      className="pointer-events-none order-last z-10 shrink-0 pt-3 pr-3 text-caption-1-medium tabular-nums"
+      className="pointer-events-none absolute inset-y-0 right-0 z-10 pt-3 pr-3 text-caption-1-medium tabular-nums"
       style={{ width: `calc(3.25rem + ${countWidth}ch)` }}
     >
       {visible && <TurnDirectory {...props} />}
@@ -100,9 +104,8 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
         if (expanded && !event.currentTarget.contains(event.relatedTarget)) setMode("closed");
       }}
     >
-      <button
+      <PlainButton
         ref={triggerRef}
-        type="button"
         aria-label={label}
         aria-describedby={progressId}
         title={label}
@@ -119,7 +122,7 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
       >
         <List className="size-3.5 shrink-0" aria-hidden />
         <span id={progressId} className="whitespace-nowrap">{progress}</span>
-      </button>
+      </PlainButton>
       <div
         id={panelId}
         aria-hidden={!expanded}
@@ -144,8 +147,7 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
                   const summary = summaries[index] || t("chat.conversationTocNoText");
                   return (
                     <li key={id} className="shrink-0">
-                      <button
-                        type="button"
+                      <PlainButton
                         aria-current={id === activeTurnId ? "location" : undefined}
                         title={summary}
                         onClick={() => {
@@ -162,7 +164,7 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
                       >
                         <span className="min-w-7 shrink-0 tabular-nums text-text-tertiary">#{index + 1}</span>
                         <span className="truncate">{summary}</span>
-                      </button>
+                      </PlainButton>
                     </li>
                   );
                 })}

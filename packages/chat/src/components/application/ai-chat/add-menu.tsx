@@ -1,23 +1,18 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useState } from "react";
 import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import Plus from "lucide-react/dist/esm/icons/plus";
 import Paperclip from "lucide-react/dist/esm/icons/paperclip";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
-import { menuPopoverSurface } from "@thock/ui/components/base/dropdown/menu-styles";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { cx } from "@thock/ui/utils/cx";
-import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 
 /**
  * Board UI → "ai_chat" dropdowns (nodes 4035:6313 / 4035:6925), adapted to
- * live data. Same react-aria non-modal popover recipe as the template;
+ * live data. On the shared Dropdown (shadcn/ui popover);
  * contents are props-driven:
  * - AddMenu — the composer's plus button: "Add" popover
  *   (Figma 4040:5414); files (onPickFiles) and skills (onPickSkills) rows are wired.
@@ -26,12 +21,6 @@ import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 /** The add menu is a custom, wider panel than the other popovers (Figma
  *  4040:5414): 361px, tighter 8px padding, grouped rows with inline muted
  *  descriptions. */
-const ADD_POPOVER_CLASSES = menuPopoverSurface({
-  width: "w-[361px]",
-  origin: "origin-bottom-left",
-  padding: "p-2",
-});
-
 /* ----------------------------------------------------------------- add menu */
 
 interface AddMenuRow {
@@ -46,8 +35,7 @@ interface AddMenuRow {
 
 function AddMenuItem({ icon: Icon, label, description, onSelect }: AddMenuRow) {
   return (
-    <button
-      type="button"
+    <PlainButton
       disabled={!onSelect}
       onClick={onSelect}
       className={cx(
@@ -62,7 +50,7 @@ function AddMenuItem({ icon: Icon, label, description, onSelect }: AddMenuRow) {
         <span className="text-text-primary">{label}</span>
         {description && <span className="ml-1.5 text-text-secondary">{description}</span>}
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -97,7 +85,7 @@ export function AddMenu({
   onPickSkills?: () => void;
 }) {
   const { t } = useTranslation();
-  const { isOpen, triggerRef, popoverRef, setOpen } = usePopoverState();
+  const [isOpen, setOpen] = useState(false);
 
   const addRows: AddMenuRow[] = [
     {
@@ -124,15 +112,14 @@ export function AddMenu({
   ];
 
   return (
-    <AriaDialogTrigger
+    <Dropdown
       isOpen={isOpen}
       onOpenChange={setOpen}
     >
       <span title={disabled ? disabledReason : undefined}>
-      <AriaButton
-        ref={triggerRef}
+      <DropdownTrigger
         aria-label={t("chat.attach")}
-        isDisabled={disabled}
+        disabled={disabled}
         className={cx(
           "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-ai-chat-composer-add-background p-2 outline-none transition-colors duration-150 ease hover:bg-ai-chat-composer-add-hover-background focus-visible:ring-2 focus-visible:ring-border-focus-ring",
           disabled && "cursor-not-allowed opacity-40",
@@ -145,20 +132,12 @@ export function AddMenu({
           )}
           aria-hidden
         />
-      </AriaButton>
+      </DropdownTrigger>
       </span>
 
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top start"
-        offset={8}
-        className={ADD_POPOVER_CLASSES}
-      >
-        <AriaDialog aria-label={t("chat.attach")} className="flex flex-col gap-2 outline-none">
+      <DropdownPopover aria-label={t("chat.attach")} placement="top start" offset={8} className="w-[361px] gap-2 gap-2">
           <AddMenuGroup label={t("chat.attach")} rows={addRows} />
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        </DropdownPopover>
+    </Dropdown>
   );
 }

@@ -33,6 +33,23 @@ body {
   overscroll-behavior: none;
 }
 
+/* Linux: undecorated transparent window (lib.rs, window-controls.tsx).
+   The page itself draws the window: rounded corners, a hairline edge and a
+   slightly translucent backdrop behind the floating sidebar and sheet. */
+html.linux-chrome {
+  background: transparent;
+}
+html.linux-chrome body {
+  background: color-mix(in oklab, var(--color-background-full) 84%, transparent);
+  border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
+  border-radius: 12px;
+  overflow: hidden;
+}
+html.linux-chrome.window-maximized body {
+  border: 0;
+  border-radius: 0;
+}
+
 .pet-overlay {
   position: relative;
   width: 252px;

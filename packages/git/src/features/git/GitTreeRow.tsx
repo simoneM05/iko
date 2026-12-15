@@ -1,7 +1,7 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, type CSSProperties, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Focusable } from "react-aria-components";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import type { GitFileEntry } from "@thock/ipc";
@@ -54,9 +54,8 @@ function FileNameCell({
   const filePart = sepIdx >= 0 ? path.slice(sepIdx + 1) : path;
   return (
     <Tooltip>
-      <Focusable>
-        <button
-          type="button"
+      <TooltipTrigger>
+        <PlainButton
           onClick={() => onOpen(path)}
           aria-label={isNew ? `${path} (${t("git.newFile")})` : undefined}
           className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
@@ -72,8 +71,8 @@ function FileNameCell({
               <bdo dir="ltr">{dirPart}</bdo>
             </span>
           )}
-        </button>
-      </Focusable>
+        </PlainButton>
+      </TooltipTrigger>
       <TooltipContent className="break-all font-mono">{path}</TooltipContent>
     </Tooltip>
   );
@@ -256,8 +255,7 @@ export const DirectoryRow = memo(function DirectoryRow({
       }}
       className={ROW_CLASS}
     >
-      <button
-        type="button"
+      <PlainButton
         onClick={() => onToggleOpen(node.id)}
         className="-mx-1 flex size-4 shrink-0 cursor-pointer items-center justify-center text-fg-3 hover:text-fg-1"
         aria-expanded={isOpen}
@@ -268,7 +266,7 @@ export const DirectoryRow = memo(function DirectoryRow({
         }
       >
         <Icon name={isOpen ? "collapse" : "expand"} size="inline" />
-      </button>
+      </PlainButton>
 
       <div className="flex shrink-0 items-center justify-center">
         <Checkbox
@@ -284,14 +282,13 @@ export const DirectoryRow = memo(function DirectoryRow({
         <Icon name={isOpen ? "projectOpen" : "project"} size="inline" />
       </span>
 
-      <button
-        type="button"
+      <PlainButton
         onClick={() => onToggleOpen(node.id)}
         className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
       >
         <span className="truncate text-ui text-fg-1">{node.name}</span>
         <span className="k-tnum shrink-0 text-small text-fg-3">({node.allPaths.length})</span>
-      </button>
+      </PlainButton>
 
       <RowActions
         actionLabel={actionLabel}

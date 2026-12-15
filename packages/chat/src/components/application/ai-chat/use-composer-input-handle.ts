@@ -52,7 +52,7 @@ export function useComposerInputHandle({
         emitChange();
         syncTags();
         updateSlashTrigger();
-        // react-aria restores focus to the popover trigger when the add
+        // The popover restores focus to the popover trigger when the add
         // menu unmounts — after our focus() above. Reclaim the field so
         // typing reaches it once the picker is open.
         requestAnimationFrame(() => editableRef.current?.focus());

@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
@@ -11,29 +11,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string, opts?: any) => key.replace("{{count}}", opts?.count ?? "") }),
 }));
 
-vi.mock("react-aria-components", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-aria-components")>();
-  return {
-    ...actual,
-    Checkbox: ({ children, isSelected, isIndeterminate, onChange, ...props }: any) => (
-      <label>
-        <input
-          type="checkbox"
-          data-indeterminate={isIndeterminate ? "true" : "false"}
-          checked={!!isSelected}
-          onChange={(e) => onChange?.(e.target.checked)}
-          aria-label={props["aria-label"]}
-        />
-        {typeof children === "function" ? children({ isSelected: !!isSelected, isIndeterminate: !!isIndeterminate }) : children}
-      </label>
-    ),
-  };
-});
 
-vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => children,
-  TooltipContent: () => null,
-}));
 
 vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) => (
@@ -185,49 +163,48 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
     // Staged file is selected by default
-    const stagedCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="staged-root.ts"]')!;
+    const stagedCheckbox = container.querySelector<HTMLElement>('[role=checkbox][aria-label="staged-root.ts"]')!;
     expect(stagedCheckbox).not.toBeNull();
-    expect(stagedCheckbox.checked).toBe(true);
+    expect(stagedCheckbox.getAttribute("aria-checked")).toBe("true");
 
     // Unstaged file is initially unchecked
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     expect(fileCheckbox).not.toBeNull();
-    expect(fileCheckbox.checked).toBe(false);
+    expect(fileCheckbox.getAttribute("aria-checked")).toBe("false");
 
     // Toggle file checkbox
     act(() => {
       fileCheckbox.click();
     });
-    expect(fileCheckbox.checked).toBe(true);
+    expect(fileCheckbox.getAttribute("aria-checked")).toBe("true");
 
     // Directory checkbox: "src/features/git" has 2 files, 1 checked -> should be indeterminate
-    const dirCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git"]',
+    const dirCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git"]',
     )!;
     expect(dirCheckbox).not.toBeNull();
-    expect(dirCheckbox.getAttribute("data-indeterminate")).toBe("true");
+    expect(dirCheckbox.getAttribute("aria-checked")).toBe("mixed");
 
     // Click dir checkbox to select all files in directory
     act(() => {
       dirCheckbox.click();
     });
 
-    const storeCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/store.ts"]',
+    const storeCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/store.ts"]',
     )!;
-    expect(storeCheckbox.checked).toBe(true);
-    expect(dirCheckbox.getAttribute("data-indeterminate")).toBe("false");
-    expect(dirCheckbox.checked).toBe(true);
+    expect(storeCheckbox.getAttribute("aria-checked")).toBe("true");
+    expect(dirCheckbox.getAttribute("aria-checked")).toBe("true");
   });
 
   it("submits selected files: auto-stages selected unstaged files before commit", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
     // Select an unstaged file
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     act(() => {
       fileCheckbox.click();
@@ -293,12 +270,12 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
     // Uncheck the default-selected staged file, select an unstaged one instead
-    const stagedCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="staged-root.ts"]')!;
+    const stagedCheckbox = container.querySelector<HTMLElement>('[role=checkbox][aria-label="staged-root.ts"]')!;
     act(() => {
       stagedCheckbox.click();
     });
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     act(() => {
       fileCheckbox.click();
@@ -328,12 +305,12 @@ describe("ChangesPanel tree view and checkbox selection", () => {
   it("canceling the dialog leaves the index and worktree untouched", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
-    const stagedCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="staged-root.ts"]')!;
+    const stagedCheckbox = container.querySelector<HTMLElement>('[role=checkbox][aria-label="staged-root.ts"]')!;
     act(() => {
       stagedCheckbox.click();
     });
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     act(() => {
       fileCheckbox.click();

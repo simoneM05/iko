@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
   useSyncExternalStore, type RefObject,
@@ -878,15 +879,14 @@ const GroupSection = memo(function GroupSection({
         style={{ top: SUMMARY_HEIGHT }}
         className="sticky z-10 flex h-7 items-center gap-2 border-b border-line-subtle bg-sheet pr-2 pl-3"
       >
-        <button
-          type="button"
+        <PlainButton
           className="-mx-1 flex size-4 shrink-0 cursor-pointer items-center justify-center text-fg-3 hover:text-fg-1"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-label={open ? t("git.collapseGroup", { title }) : t("git.expandGroup", { title })}
         >
           <Icon name={open ? "collapse" : "expand"} size="inline" />
-        </button>
+        </PlainButton>
 
         <div className="flex shrink-0 items-center justify-center">
           <Checkbox
@@ -898,8 +898,7 @@ const GroupSection = memo(function GroupSection({
           />
         </div>
 
-        <button
-          type="button"
+        <PlainButton
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
           onClick={() => setOpen((v) => !v)}
         >
@@ -907,7 +906,7 @@ const GroupSection = memo(function GroupSection({
           <span className="k-tnum rounded-full bg-raised px-1.5 text-caption text-fg-3">
             {entries.length}
           </span>
-        </button>
+        </PlainButton>
 
         <Button
           variant="ghost"

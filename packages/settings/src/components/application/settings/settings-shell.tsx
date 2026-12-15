@@ -1,5 +1,6 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import {
   useCallback,
   useEffect,
@@ -205,8 +206,7 @@ function NavButton({
   onSelect: (key: string) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-current={selected ? "page" : undefined}
       onClick={() => onSelect(item.key)}
       className={kx(
@@ -222,7 +222,7 @@ function NavButton({
       <span className={kx("truncate text-ui", item.disabled && "text-fg-3")}>
         {item.label}
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -238,8 +238,7 @@ function SearchHitRow({
   onSelect: (hit: SettingsSearchHit) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       onClick={() => onSelect(hit)}
       className={kx(
         "flex w-auto shrink-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left md:w-full",
@@ -257,7 +256,7 @@ function SearchHitRow({
           {hit.section}
         </span>
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -307,8 +306,7 @@ function SortableNavItems({
               railRowFill(selected),
             )}
           >
-            <button
-              type="button"
+            <PlainButton
               aria-label={group.dragHandleLabel}
               title={group.dragHandleLabel}
               {...drag.dragHandleProps}
@@ -316,9 +314,8 @@ function SortableNavItems({
               className="hidden shrink-0 cursor-grab touch-none rounded-sm md:flex"
             >
               <item.icon className={kx("size-4 shrink-0", railIconTone(selected))} aria-hidden />
-            </button>
-            <button
-              type="button"
+            </PlainButton>
+            <PlainButton
               aria-current={selected ? "page" : undefined}
               onClick={() => onSelect(item.key)}
               className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left"
@@ -327,7 +324,7 @@ function SortableNavItems({
               <span className="truncate text-ui">
                 {item.label}
               </span>
-            </button>
+            </PlainButton>
           </div>
         );
       }}
@@ -397,8 +394,7 @@ function RailGroupSection({
           rest stay static. */}
       {group.label &&
         (group.collapsible ? (
-          <button
-            type="button"
+          <PlainButton
             aria-expanded={expanded}
             onClick={() => {
               if (searching && group.onExpandedChange) return;
@@ -421,7 +417,7 @@ function RailGroupSection({
                 expanded && "rotate-90",
               )}
             />
-          </button>
+          </PlainButton>
         ) : (
           <span className={kx("hidden md:flex", RAIL_HEADING)}>
             {group.label}
@@ -542,8 +538,7 @@ function SettingsRail({
           <span className="hidden md:inline-flex">
             <ThockMark />
           </span>
-          <button
-            type="button"
+          <PlainButton
             onClick={onClose}
             title={`${t("settings.backToApp")} · Esc`}
             className={kx(
@@ -557,7 +552,7 @@ function SettingsRail({
             <Kbd className="opacity-0 transition-opacity duration-(--k-dur-instant) group-hover:opacity-100 group-focus-visible:opacity-100">
               Esc
             </Kbd>
-          </button>
+          </PlainButton>
         </div>
         <div className="relative hidden px-2 md:block">
           <Icon
@@ -826,7 +821,8 @@ export function SettingsShell({
   // a query-cleared Escape never closes the page.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      // A menu or dialog above the page has already used this Escape.
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

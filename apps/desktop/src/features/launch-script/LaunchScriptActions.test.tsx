@@ -79,7 +79,6 @@ describe("LaunchScriptActions", () => {
       root.unmount();
     });
     container.remove();
-    document.body.querySelectorAll("[data-react-aria-top-layer]").forEach((node) => node.remove());
   });
 
   async function render() {

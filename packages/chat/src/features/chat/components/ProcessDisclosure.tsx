@@ -1,3 +1,5 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -178,8 +180,7 @@ const FrozenStepRow = memo(function FrozenStepRow({
       <span data-process-item-index={index} />
       {hasPayload ? (
         <div className="-mt-0.5 mb-1">
-          <button
-            type="button"
+          <PlainButton
             aria-expanded={open}
             aria-label={open ? t("chat.toolCallCollapse") : t("chat.toolCallExpand")}
             onClick={(e) => {
@@ -193,7 +194,7 @@ const FrozenStepRow = memo(function FrozenStepRow({
               aria-hidden
             />
             <span>{t("chat.toolCallArgs")}</span>
-          </button>
+          </PlainButton>
           {open ? (
             <ToolPayloadViewer
               toolName={text}
@@ -425,23 +426,22 @@ function ProcessDisclosureBody({
     });
     return () => cancelAnimationFrame(frame);
   }, [expanded, searchItemIndex, searchRequestKey, page]);
-  const pageButtonClass = "cursor-pointer rounded px-2 py-1 text-caption-1-regular text-text-secondary hover:bg-background-secondary-default disabled:cursor-default disabled:opacity-40";
   return (
     <div ref={bodyRef} className="mt-2 flex flex-col gap-3">
       {lastPage > 0 && (
         <nav aria-label={t("chat.processHistoryPages")} className="flex flex-wrap items-center gap-1">
-          <button type="button" className={pageButtonClass} disabled={page === 0} onClick={() => setSelectedPage(page - 1)}>
+          <Button variant="ghost" size="xs" disabled={page === 0} onClick={() => setSelectedPage(page - 1)}>
             {t("chat.processPreviousPage")}
-          </button>
+          </Button>
           <span className="text-caption-1-regular text-text-tertiary" aria-live="off">
             {t("chat.processPageRange", { start: start + 1, end, total: items.length })}
           </span>
-          <button type="button" className={pageButtonClass} disabled={page === lastPage} onClick={() => setSelectedPage(page + 1 === lastPage ? null : page + 1)}>
+          <Button variant="ghost" size="xs" disabled={page === lastPage} onClick={() => setSelectedPage(page + 1 === lastPage ? null : page + 1)}>
             {t("chat.processNextPage")}
-          </button>
-          <button type="button" className={pageButtonClass} disabled={selectedPage === null} onClick={() => setSelectedPage(null)}>
+          </Button>
+          <Button variant="ghost" size="xs" disabled={selectedPage === null} onClick={() => setSelectedPage(null)}>
             {t("chat.processLatestPage")}
-          </button>
+          </Button>
         </nav>
       )}
       {sections.map((section) =>
@@ -570,8 +570,7 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
   }, [showBody, skipProcessAnimation]);
   return (
     <div className="mb-1.5 flex flex-col">
-      <button
-        type="button"
+      <PlainButton
         aria-expanded={expanded}
         onClick={toggleExpanded}
         className="flex w-full cursor-pointer flex-col text-left"
@@ -584,7 +583,7 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
             aria-hidden
           />
         </span>
-      </button>
+      </PlainButton>
       {/* Height-only clip, not AnimatePresence / scaleY: a presence context
           with initial={false} silently cancels each StepRow's blur-in, and
           scaleY+opacity leaves a compositor ghost over the next bubble. */}

@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import { IconButton, ThockMark, kx } from "@thock/ui/kit/primitives";
@@ -48,15 +49,14 @@ export function ShellRail(props: {
       <ul role="list" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {projects.map((repo) => (
           <li key={repo.id} className="relative">
-            <button
-              type="button"
+            <PlainButton
               title={repo.label}
               aria-label={repo.label}
               onClick={props.onExpand}
               className="flex size-8 cursor-pointer items-center justify-center rounded-md border border-line bg-sheet text-small font-medium text-fg-2 uppercase transition-colors duration-(--k-dur-instant) hover:border-line-strong hover:text-fg-1"
             >
               {repo.label.slice(0, 2)}
-            </button>
+            </PlainButton>
             {hasWaiting(repo, props.waitingIds) && (
               <span
                 aria-label={t("shell.waitingForYou")}

@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer, type ReactVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
@@ -128,15 +130,13 @@ function DiffViewHeader({
   const { t } = useTranslation();
   return (
     <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-subtle px-2">
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("git.back")}
         title={t("git.back")}
         onClick={onBack}
-        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-2 transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1"
       >
         <ArrowLeft aria-hidden className="size-4" strokeWidth={1.5} />
-      </button>
+      </ToolButton>
       <span className="min-w-0 flex-1 truncate font-code text-small text-fg-1" title={file}>
         {file}
       </span>
@@ -255,8 +255,7 @@ function ImageDiffBody({
               {pane.label}
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-2">
-              <button
-                type="button"
+              <PlainButton
                 onClick={() => setZoom({ src: pane.src, label: pane.label })}
                 aria-label={`${pane.label}: ${file}`}
                 title={t("chat.zoomIn")}
@@ -267,7 +266,7 @@ function ImageDiffBody({
                   alt=""
                   className="max-h-full max-w-full object-contain"
                 />
-              </button>
+              </PlainButton>
             </div>
           </div>
         ))}

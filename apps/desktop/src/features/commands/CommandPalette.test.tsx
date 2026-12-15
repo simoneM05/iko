@@ -24,20 +24,9 @@ const pinPlatform = (platform: string) => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// jsdom implements <dialog> but not its modal methods; the palette drives
-// showModal()/close() to keep the element in sync with React state.
-if (typeof HTMLDialogElement.prototype.showModal !== "function") {
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-    this.open = false;
-  };
-}
-
 const keydown = (init: KeyboardEventInit) => {
   act(() => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
   });
 };
 
@@ -53,9 +42,7 @@ const typeQuery = (input: HTMLInputElement, value: string) => {
 };
 
 const openPalette = () => keydown({ key: "k", metaKey: true });
-// The native <dialog> stays mounted across open/close; its `open` property
-// is the observable open state.
-const dialog = () => document.querySelector("dialog");
+const dialog = () => document.querySelector('[role="dialog"]');
 const optionTexts = () =>
   [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent);
 
@@ -92,25 +79,39 @@ describe("CommandPalette", () => {
   });
 
   it("⌘K opens the palette listing builtin and registered commands; Esc closes it", () => {
-    expect(dialog()!.open).toBe(false);
+    expect(dialog()).toBeNull();
     register({ id: "test:hello", title: () => "Hello Command", run: () => {} });
 
     openPalette();
-    expect(dialog()!.open).toBe(true);
+    expect(dialog()).not.toBeNull();
     // Builtin dogfood commands register at module scope via ./builtins.
     expect(optionTexts()).toContain("Open Settings");
     expect(optionTexts()).toContain("Hello Command");
 
     keydown({ key: "Escape" });
-    expect(dialog()!.open).toBe(false);
+    expect(dialog()).toBeNull();
+  });
+
+  it("focuses the search field and gives the focus back on close", async () => {
+    const opener = document.createElement("button");
+    container.before(opener);
+    opener.focus();
+    openPalette();
+    expect(document.activeElement).toBe(dialog()!.querySelector("input"));
+    keydown({ key: "Escape" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
   });
 
   it("Ctrl+K also toggles the palette (non-macOS)", () => {
     pinPlatform("Win32");
     keydown({ key: "k", ctrlKey: true });
-    expect(dialog()!.open).toBe(true);
+    expect(dialog()).not.toBeNull();
     keydown({ key: "k", ctrlKey: true });
-    expect(dialog()!.open).toBe(false);
+    expect(dialog()).toBeNull();
   });
 
   it("filters by case-insensitive substring over title and keywords", () => {
@@ -160,7 +161,7 @@ describe("CommandPalette", () => {
 
     keydown({ key: "Enter" });
     expect(run).toHaveBeenCalledTimes(1);
-    expect(dialog()!.open).toBe(false);
+    expect(dialog()).toBeNull();
   });
 
   it("arrow keys move the active row before Enter runs it", () => {
@@ -192,7 +193,7 @@ describe("CommandPalette", () => {
 
     keydown({ key: "Enter" });
     expect(spy).toHaveBeenCalledWith('[commands] "test:broken" failed', error);
-    expect(dialog()!.open).toBe(true);
+    expect(dialog()).not.toBeNull();
     spy.mockRestore();
   });
 });

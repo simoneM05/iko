@@ -115,8 +115,8 @@ const OWN_CLICK =
 
 /** The row's switch when the switch is the row's only control: clicking the
  *  row background then toggles it (GNOME HIG boxed list, §5.3). */
-function rowSwitch(row: HTMLElement): HTMLInputElement | null {
-  const switches = row.querySelectorAll<HTMLInputElement>('input[role="switch"]');
+function rowSwitch(row: HTMLElement): HTMLButtonElement | null {
+  const switches = row.querySelectorAll<HTMLButtonElement>('[role="switch"]');
   if (switches.length !== 1) return null;
   const control = switches[0]!;
   return control.disabled ? null : control;

@@ -1,4 +1,5 @@
 "use client";
+import { PlainButton } from "../../base/buttons/plain-button";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useMotionValue, useMotionValueEvent, useReducedMotion, useSpring } from "motion/react";
 import { AgentAvatar } from "../agent-avatar/agent-avatar";
@@ -62,11 +63,11 @@ export function ShapeArc({ config, onChange, labels }: { config: AvatarConfig; o
     {slots.map(slot => {
       const shape = FOLD_SHAPES[wrapShape(slot)], point = shapeArcPoint(slot - position);
       return <div key={slot} className="pointer-events-auto absolute left-1/2 top-[35px] -ml-7 size-14" style={{ transform: `translate(${point.x}px, ${point.y}px)` }}>
-        <button type="button" id={`${id}-${slot}`} role="option" aria-selected={config.foldShape === shape} aria-label={labels?.[shape] ?? `${shape[0].toUpperCase()}${shape.slice(1)} shape`} tabIndex={-1}
+        <PlainButton id={`${id}-${slot}`} role="option" aria-selected={config.foldShape === shape} aria-label={labels?.[shape] ?? `${shape[0].toUpperCase()}${shape.slice(1)} shape`} tabIndex={-1}
           onClick={() => { if (drag.current?.moved) return; move(slot); onChange(shape); }}
           className={cx("flex size-14 cursor-grab items-center justify-center rounded-2xl outline-none transition-colors hover:bg-background-secondary-default active:cursor-grabbing", config.foldShape === shape && "bg-background-secondary-default ring-1 ring-border-button-default")}>
           <Shape config={config} shape={shape} />
-        </button>
+        </PlainButton>
       </div>;
     })}
   </div>;

@@ -68,7 +68,7 @@ Run from the repo root before every release, and when reviewing changes that add
 
 ```bash
 # Credential stores / other programs' credentials
-grep -rnE 'cmdkey|CredEnumerateW|CredReadW|find-generic-password|secret-tool|vaultcmd|\.credentials\.json|auth\.json' apps/desktop/src-tauri/src crates
+grep -rnE 'cmdkey|CredEnumerateW|CredReadW|find-generic-password|secret-tool|vaultcmd|\.credentials\.json|auth\.json|"auth", "token"' apps/desktop/src-tauri/src crates
 # Hidden-window child processes and scripts
 grep -rnE 'CREATE_NO_WINDOW|0x0800_0000|powershell|pwsh|EncodedCommand|-ExecutionPolicy' apps/desktop/src-tauri/src crates
 # Screenshots / input injection / cross-process access

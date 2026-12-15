@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -62,8 +63,7 @@ function AttachmentChip({
     <span
       className="inline-flex items-center rounded-full bg-background-tertiary-default text-caption-1-medium text-text-secondary"
     >
-      <button
-        type="button"
+      <PlainButton
         onClick={() =>
           preview && onZoom({ src: preview.url, name: preview.name })
         }
@@ -83,15 +83,14 @@ function AttachmentChip({
             {meta}
           </span>
         )}
-      </button>
-      <button
-        type="button"
+      </PlainButton>
+      <PlainButton
         aria-label={t("common.close")}
         onClick={() => onRemove(path)}
         className="cursor-pointer rounded-r-full py-0.5 pr-2 pl-1 hover:text-text-primary"
       >
         ×
-      </button>
+      </PlainButton>
     </span>
   );
 }

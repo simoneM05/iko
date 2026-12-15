@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
+import { ownerOf, ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 
 describe("ownerWorkspacePath", () => {
   const registered = ["/home/u/eco/wa", "/home/u/eco/wa/WaDash", "/home/u/site"];
@@ -48,5 +48,16 @@ describe("ownerWorkspacePath", () => {
         return !candidates.some((w) => w.length > owner.length);
       }),
     );
+  });
+});
+
+describe("ownerOf", () => {
+  const projects = [{ path: "/home/u/repo", label: "Repo" }, { path: "/home/u/repo/api/v2", label: "V2" }, { label: "no path" }];
+
+  it("names the project, with the subfolder as a detail (#72)", () => {
+    expect(ownerOf("/home/u/repo/api", projects)).toEqual({ project: projects[0], folder: "api" });
+    expect(ownerOf("/home/u/repo", projects)).toEqual({ project: projects[0], folder: "" });
+    expect(ownerOf("/home/u/repo/api/v2/src", projects)).toEqual({ project: projects[1], folder: "src" });
+    expect(ownerOf("/home/u/repo-old", projects)).toBeNull();
   });
 });

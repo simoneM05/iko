@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -10,13 +11,12 @@ import { GITHUB_REPO_URL } from "@thock/ipc/version/changelog";
 
 function ExternalLink({ url, children }: { url: string; children: string }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       onClick={() => openExternal(url)}
       className="cursor-pointer truncate text-body-2-regular text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
     >
       {children}
-    </button>
+    </PlainButton>
   );
 }
 

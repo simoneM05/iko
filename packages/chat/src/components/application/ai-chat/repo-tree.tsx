@@ -1,5 +1,7 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -113,8 +115,7 @@ function ThreadHoverActions({
   return (
     <span className="hidden shrink-0 items-center gap-1.5 group-hover:inline-flex">
       {!isDraft && (
-        <button
-          type="button"
+        <PlainButton
           aria-label={pinned ? t("chat.unpin") : t("chat.pin")}
           onClick={(event) => {
             event.stopPropagation();
@@ -123,11 +124,10 @@ function ThreadHoverActions({
           className={iconClass}
         >
           <Pin className="size-3.5" aria-hidden />
-        </button>
+        </PlainButton>
       )}
       {!isDraft && (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.renameSession")}
           onClick={(event) => {
             event.stopPropagation();
@@ -136,10 +136,9 @@ function ThreadHoverActions({
           className={iconClass}
         >
           <Pencil className="size-3.5" aria-hidden />
-        </button>
+        </PlainButton>
       )}
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("chat.deleteSession")}
         onClick={(event) => {
           event.stopPropagation();
@@ -148,7 +147,7 @@ function ThreadHoverActions({
         className={iconClass}
       >
         <Trash2 className="size-3.5" aria-hidden />
-      </button>
+      </PlainButton>
     </span>
   );
 }
@@ -204,9 +203,9 @@ function ThreadItem({
     >
       {/* The row body is the button; hover actions sit beside it so no
           control nests inside another. */}
-      <button
-        type="button"
+      <PlainButton
         tabIndex={tabIndex}
+        data-thread-id={id}
         aria-current={isSelected ? "page" : undefined}
         onPointerDown={startDrag}
         onClick={() => id && onSelect?.(id)}
@@ -238,7 +237,7 @@ function ThreadItem({
           )}
           {label}
         </span>
-      </button>
+      </PlainButton>
       {id && (
         <ThreadHoverActions id={id} pinned={pinned} isDraft={isDraft} onAction={onAction} />
       )}
@@ -341,8 +340,7 @@ function RepoHeaderRow({
       onContextMenu={onContextMenu}
       className="group flex w-full cursor-pointer items-center gap-2 rounded-2lg p-2 transition-colors duration-150 ease hover:bg-background-secondary-hover"
     >
-      <button
-        type="button"
+      <PlainButton
         aria-label={collapseLabel}
         title={dragHandleProps ? t("chat.dragToReorder") : collapseLabel}
         onPointerDown={(event) => {
@@ -392,11 +390,10 @@ function RepoHeaderRow({
             <Menu className="size-4 text-foreground-icon-secondary group-hover:text-foreground-icon-primary" />
           </span>
         )}
-      </button>
+      </PlainButton>
       {/* Row body toggles as its own button, keeping the folder/drag handle
           and hover actions as sibling controls instead of nested ones. */}
-      <button
-        type="button"
+      <PlainButton
         aria-expanded={expanded}
         onClick={onToggleOpen}
         className="flex min-w-0 flex-1 cursor-pointer items-center text-left"
@@ -420,12 +417,11 @@ function RepoHeaderRow({
             <span className="sr-only">{t("chat.workspacePinned")}</span>
           </>
         )}
-      </button>
+      </PlainButton>
       {hasHoverActions && (
         <span className="ml-auto hidden shrink-0 items-center gap-1.5 group-hover:inline-flex">
           {repo.id && onNewSession && (
-            <button
-              type="button"
+            <PlainButton
               aria-label={t("chat.newSession")}
               title={t("chat.newSession")}
               onClick={(event) => {
@@ -435,11 +431,10 @@ function RepoHeaderRow({
               className="cursor-pointer text-foreground-icon-secondary hover:text-foreground-icon-primary"
             >
               <Plus className="size-4" aria-hidden />
-            </button>
+            </PlainButton>
           )}
           {repo.id && onRemove && (
-            <button
-              type="button"
+            <PlainButton
               aria-label={t("chat.removeWorkspace")}
               title={t("chat.removeWorkspace")}
               onClick={(event) => {
@@ -449,7 +444,7 @@ function RepoHeaderRow({
               className="cursor-pointer text-foreground-icon-secondary hover:text-foreground-icon-primary"
             >
               <X className="size-4" aria-hidden />
-            </button>
+            </PlainButton>
           )}
         </span>
       )}
@@ -506,8 +501,7 @@ function WorktreeChildRow({
         active ? "bg-background-secondary-hover" : "hover:bg-background-secondary-hover",
       )}
     >
-      <button
-        type="button"
+      <PlainButton
         aria-expanded={expanded}
         aria-label={repo.worktree?.branch}
         title={repo.originalLabel}
@@ -533,7 +527,7 @@ function WorktreeChildRow({
         >
           {repo.label}
         </span>
-      </button>
+      </PlainButton>
       {/* Chips are siblings of the toggle button, not children. Order stays
           label → PR# → directory missing. */}
       {repo.worktree?.prNumber != null && (
@@ -550,8 +544,7 @@ function WorktreeChildRow({
         </span>
       )}
       {repo.id && onNewSession && (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.newSession")}
           title={t("chat.newSession")}
           onClick={(event) => {
@@ -561,7 +554,7 @@ function WorktreeChildRow({
           className="hidden shrink-0 cursor-pointer items-center text-foreground-icon-secondary group-hover:inline-flex hover:text-foreground-icon-primary"
         >
           <Plus className="size-4" aria-hidden />
-        </button>
+        </PlainButton>
       )}
     </div>
   );
@@ -638,8 +631,7 @@ function WorktreeGroup({
   return (
     <div className="flex w-full flex-col gap-0.5 pt-0.5">
       <div className="group flex w-full items-center gap-1 rounded-2lg py-[5px] pr-2 pl-2">
-        <button
-          type="button"
+        <PlainButton
           aria-expanded={!collapsed}
           onClick={() => parentId && toggleGroupCollapsed(parentId)}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-left"
@@ -654,17 +646,16 @@ function WorktreeGroup({
           <span className="min-w-0 flex-1 truncate text-caption-1-medium text-text-tertiary">
             {t("worktree.groupLabel", { count: children.length })}
           </span>
-        </button>
+        </PlainButton>
         {parentId && onNewWorktree && (
-          <button
-            type="button"
+          <ToolButton
+            size="xs"
             aria-label={t("worktree.newWorktree")}
             title={t("worktree.newWorktree")}
             onClick={() => onNewWorktree(parentId)}
-            className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-icon-secondary transition-colors duration-150 hover:bg-background-tertiary-hover/55 hover:text-foreground-icon-primary"
           >
             <Plus aria-hidden className="size-3.5" />
-          </button>
+          </ToolButton>
         )}
       </div>
       <SidebarDisclosure expanded={!collapsed}>
@@ -850,8 +841,7 @@ function EngineThreadGroups({
         const open = !collapsed.has(engine);
         return (
           <div key={engine} className="flex w-full flex-col">
-            <button
-              type="button"
+            <PlainButton
               aria-expanded={open}
               onClick={() => toggle(engine)}
               className="ml-7 flex w-[calc(100%-1.75rem)] cursor-pointer items-center gap-1.5 rounded-2lg py-[5px] pr-2 pl-2 text-left transition-colors duration-150 ease hover:bg-background-secondary-hover"
@@ -876,7 +866,7 @@ function EngineThreadGroups({
               <span className="text-caption-2-medium text-text-tertiary">
                 {total}
               </span>
-            </button>
+            </PlainButton>
             <SidebarDisclosure expanded={open}>
               <div className="relative ml-4 flex flex-col gap-0.5 pt-0.5">
                 <TreeConnector count={items.length} />
@@ -996,8 +986,7 @@ function PagedThreadList({
   return (
     <div ref={listRef} className="relative flex w-full flex-col gap-0.5 pt-0.5">
       {page > 0 && (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.collapseLoadedSessions")}
           title={t("chat.collapseLoadedSessions")}
           onClick={collapseLoaded}
@@ -1006,7 +995,7 @@ function PagedThreadList({
           <span className="sticky top-1 flex h-7 w-full items-center justify-center">
             <ChevronUp className="size-3" aria-hidden />
           </span>
-        </button>
+        </PlainButton>
       )}
       {filtering && shownThreads.length === 0 && threads.length > 0 ? (
         <span className="py-[5px] pr-2 pl-9 text-caption-1-medium text-text-tertiary">
@@ -1021,23 +1010,21 @@ function PagedThreadList({
         </>
       )}
       {hiddenCount > 0 ? (
-        <button
+        <PlainButton
           ref={moreRef}
-          type="button"
           onClick={() => setPage((value) => value + 1)}
           className={pageButtonClasses}
         >
           <span className="truncate">{t("chat.showMoreSessions")}</span>
-        </button>
+        </PlainButton>
       ) : null}
       {page > 0 ? (
-        <button
-          type="button"
+        <PlainButton
           onClick={collapseLoaded}
           className={pageButtonClasses}
         >
           {t("chat.showFewerSessions")}
-        </button>
+        </PlainButton>
       ) : null}
     </div>
   );

@@ -57,15 +57,6 @@ import { terminalFontFamily } from "@thock/terminal/features/terminal/appearance
 import { changeZoom, onZoomChange, readZoomPct, ZOOM_KEY } from "@thock/ipc/zoom";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-// jsdom lacks CSS.escape, which react-aria's listbox calls when a Select
-// opens (useSelectableCollection). Keys here are plain words, so a minimal
-// polyfill suffices.
-if (typeof window.CSS === "undefined" || typeof window.CSS.escape !== "function") {
-  const css = (window.CSS ?? {}) as { escape?: (value: string) => string };
-  css.escape = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
-  window.CSS = css as typeof CSS;
-}
-
 /** jsdom has neither FontFace nor document.fonts; the app registers uploaded
  *  files through them, so the test keeps a set of registered faces. */
 const registeredFaces = new Set<{ family: string }>();
@@ -672,7 +663,7 @@ describe("General section rows", () => {
   });
 
   it("Wide canvas switch drives the chat column and persists the app setting", async () => {
-    const toggle = row("chatWideLayout").querySelector<HTMLElement>('input[type="checkbox"]');
+    const toggle = row("chatWideLayout").querySelector<HTMLElement>('[role=switch]');
     expect(toggle).not.toBeNull();
     expect(useChatStore.getState().wideLayout).toBe(false);
 

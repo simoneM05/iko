@@ -29,6 +29,54 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.2",
+    date: "2026-12-16",
+    content: {
+      it: `🗂️ **Tracker rifatto**
+
+**Tracker**
+- Elenco a righe compatte, Bacheca e Mappa: la Mappa dice da dove partire e cosa si sblocca dopo.
+- Un solo menu Filtri per stato, tipo, area e persona, con i filtri attivi sempre visibili e rimovibili.
+- Le issue si aprono dentro Thock e si modificano dove le leggi: titolo, descrizione, stato, tipo, etichette, persone, issue madre e dipendenze, più i commenti. Caselle da spuntare con un clic, testo già formattato mentre scrivi e «Chiudi issue».
+- Repository privati e di organizzazioni con il login della GitHub CLI, solo se lo permetti. Thock non salva mai il token. Sostituisce «Collega GitHub».
+- «Nuova issue»: creala da Thock con etichette, persone, issue madre e dipendenze.
+- Nella Mappa trascina una issue su un'altra per collegarle: la card segue il puntatore, poi scegli il tipo di collegamento.
+- Tasto destro su ogni issue: aprila, lavoraci, copia il link, chiudila o riaprila.
+- «Lavora su questa»: scegli se partire da un piano o farla subito e se includere i commenti. Il messaggio è pronto nel campo di scrittura, lo invii tu.
+- Vista, raggruppamento e filtri ricordati per ogni progetto.
+
+**Interfaccia**
+- Modifiche, Terminale e File si aprono di fianco alla conversazione e restano pronti quando passi dall'uno all'altro.
+- Barra in alto più leggera, e messaggi allineati al campo di scrittura.
+- «Nuova conversazione» porta sempre il cursore nel campo di scrittura, e nella ricerca le conversazioni avviate in una sottocartella dicono quale.
+- Pulsanti uniformi in tutte le schermate.
+- Ogni progetto può avere la sua icona: menu contestuale › Cambia icona….
+- Linux: barra del titolo integrata nella finestra e testo più nitido.
+- Icona dell'app leggibile anche nelle misure piccole.`,
+      en: `🗂️ **New Tracker**
+
+**Tracker**
+- Compact List, Board and Map: the Map shows where to start and what opens next.
+- One Filters menu for status, type, area and person, with active filters always visible and removable.
+- Issues open inside Thock and are edited where you read them: title, description, status, type, labels, people, parent issue and dependencies, plus comments. Tick boxes with one click, text formatted while you write, and "Close issue".
+- Private and organization repositories through the GitHub CLI's login, only if you allow it. Thock never saves the token. Replaces "Connect GitHub".
+- "New issue": create one from Thock with labels, people, parent issue and dependencies.
+- In the Map, drag an issue onto another to link them: the card follows the pointer, then you choose the kind of link.
+- Right click on any issue: open it, work on it, copy its link, close or reopen it.
+- "Work on this": choose whether to start from a plan or do it right away, and whether to include the comments. The message is ready in the composer, you send it.
+- View, grouping and filters remembered for each project.
+
+**Interface**
+- Changes, Terminal and Files open beside the conversation and stay ready when you switch between them.
+- Lighter top bar, and messages aligned with the composer.
+- "New conversation" always puts the cursor in the composer, and in search, conversations started in a subfolder say which one.
+- Consistent buttons on every screen.
+- Each project can have its own icon: context menu › Change icon….
+- Linux: title bar built into the window, and sharper text.
+- App icon readable at small sizes too.`,
+    },
+  },
+  {
     version: "0.2.0-rc.1",
     date: "2026-12-15",
     content: {

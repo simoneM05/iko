@@ -81,7 +81,7 @@ describe("workspace menu", () => {
     expect(menuItems()[1]).toBe(item);
     expect(menuItems()[2]?.textContent).toBe(i18n.t("chat.archiveWorkspace"));
     act(() => item!.click());
-    expect(document.querySelector<HTMLInputElement>('[role="dialog"] input[type="radio"]:checked')?.closest("label")?.textContent).toContain(i18n.t("settings.engines.codex"));
+    expect(document.querySelector('[role="dialog"] [role="radio"][aria-checked="true"]')?.closest("label")?.textContent).toContain(i18n.t("settings.engines.codex"));
   });
 
 });

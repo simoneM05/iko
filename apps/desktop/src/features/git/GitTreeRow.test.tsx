@@ -11,20 +11,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: any) => <>{children}</>,
+  TooltipTrigger: ({ children }: any) => <>{children}</>,
   TooltipContent: ({ children }: any) => <div>{children}</div>,
 }));
 
-vi.mock("react-aria-components", () => ({
-  Focusable: ({ children }: any) => <>{children}</>,
-  Checkbox: ({ isSelected, onChange, ...props }: any) => (
-    <input
-      type="checkbox"
-      checked={!!isSelected}
-      onChange={(e) => onChange?.(e.target.checked)}
-      aria-label={props["aria-label"]}
-    />
-  ),
-}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -1,3 +1,6 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
@@ -76,8 +79,7 @@ export function PromptHistoryManager() {
         >
           {/* The toggle is its own button so the clear-all action stays a
               sibling control instead of nesting inside it. */}
-          <button
-            type="button"
+          <PlainButton
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
@@ -90,19 +92,20 @@ export function PromptHistoryManager() {
             <span className="text-body-regular text-text-primary">
               {t("settings.promptHistoryManageTitle", { count: entries.length })}
             </span>
-          </button>
+          </PlainButton>
           {entries.length > 0 && (
-            <button
-              type="button"
+            <Button
               onClick={(e) => {
                 e.stopPropagation();
                 setConfirmingClear(true);
               }}
-              className="flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-body-2-regular text-text-error-primary transition-colors duration-150 ease hover:bg-background-tertiary-hover"
+              variant="ghost"
+              size="xs"
+              className="text-text-error-primary hover:text-text-error-primary"
             >
               <Trash2 className="size-3.5" aria-hidden />
               {t("settings.promptHistoryClearAll")}
-            </button>
+            </Button>
           )}
         </div>
 
@@ -126,14 +129,13 @@ export function PromptHistoryManager() {
               >
                 {entry.text}
               </span>
-              <button
-                type="button"
+              <ToolButton
                 aria-label={t("settings.promptHistoryDelete")}
                 onClick={() => deletePrompt(entry.text)}
-                className="shrink-0 cursor-pointer rounded-md p-1 text-foreground-icon-secondary transition-colors duration-150 ease hover:bg-background-tertiary-hover"
+                size="sm"
               >
                 <X className="size-4" aria-hidden />
-              </button>
+              </ToolButton>
             </div>
           ))}
       </SettingsCard>

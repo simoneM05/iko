@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
@@ -74,8 +75,7 @@ function ThreadList(props: { title: string; rows: Row[]; icon: "waiting" | "work
       <ul role="list" className="rounded-lg border">
         {props.rows.map(({ thread, project }) => (
           <li key={thread.id} className="border-b last:border-b-0">
-            <button
-              type="button"
+            <PlainButton
               onClick={() => thread.id && props.onSelect(thread.id)}
               className="k-press flex h-10 w-full cursor-pointer items-center gap-2 px-3 text-left text-ui transition-colors duration-(--k-dur-instant) hover:bg-hover"
             >
@@ -84,7 +84,7 @@ function ThreadList(props: { title: string; rows: Row[]; icon: "waiting" | "work
               <span className="min-w-0 flex-1 truncate text-fg-1">{thread.label}</span>
               <span className="truncate text-small text-fg-3">{project}</span>
               <span className="k-tnum w-10 text-right text-small text-fg-3">{thread.time}</span>
-            </button>
+            </PlainButton>
           </li>
         ))}
       </ul>

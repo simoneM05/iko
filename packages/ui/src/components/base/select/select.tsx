@@ -1,221 +1,89 @@
-"use client";
-
-import { createContext, useContext, useRef, useState } from "react";
-import type { ReactNode, Ref } from "react";
+import type { AriaAttributes, ReactNode } from "react";
 import {
-  Button as AriaButton,
-  ListBox as AriaListBox,
-  ListBoxSection as AriaListBoxSection,
-  Header as AriaHeader,
-  ListBoxItem as AriaListBoxItem,
-  Popover as AriaPopover,
-  Select as AriaSelect,
-  SelectValue as AriaSelectValue,
-} from "react-aria-components";
-import type {
-  ListBoxItemProps as AriaListBoxItemProps,
-  SelectProps as AriaSelectProps,
-  SelectValueRenderProps as AriaSelectValueRenderProps,
-} from "react-aria-components";
-import {
-  MENU_ITEM,
-  MENU_ITEM_ACTIVE,
-  MENU_ITEMS_CONTAINER,
-  MENU_POPOVER_SURFACE,
-  MENU_POPOVER_WIDTH,
-} from "../dropdown/menu-styles";
-import { ChevronDownSmall } from "../../foundations/icons/chevrons";
-import { cx } from "../../../utils/cx";
-import { kx } from "../../../kit/primitives";
-import { useDismissOnOutsidePress, useTriggerToggle } from "../../../utils/use-dismiss-on-outside-press";
+  Select as ShadcnSelect,
+  SelectContent,
+  SelectGroup,
+  SelectItem as ShadcnItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "../../../shadcn/select";
+import { cn } from "../../../shadcn/utils";
 
-/**
- * Figma source: Board UI → dashboard 1 dropdown triggers ("All prices" filter
- * node 3731:3208, table status dropdown node 3731:3264).
- *
- * Select with a button trigger styled 1:1 with Figma:
- *   trigger  bg color/white, 1px border/button/default, shadow/xs,
- *            px 10 py 8, radius/2lg (10px), gap 6,
- *            Body 1/Medium text color/neutral/950,
- *            16px chevron (custom stroke glyph) in text/secondary
- *
- * The open popover/listbox shares the BoardUI menu recipe with Dropdown:
- * radius/2xl panel, p 10, shadow/dropdown, 150ms fade/scale/blur motion,
- * and radius/2lg rows with the same hover/selected surface.
- *
- * Item content is free-form: pass a `StatusDot` + text for status selects.
- */
-
-export type SelectSize = "sm" | "md";
-
-/** Trigger look. `default` is the BoardUI trigger above; `row` is the quiet
- *  kit trigger of the settings rows (28px, 13px regular fg-1, 1px border-line,
- *  radius 6 on bg-sheet, 14px fg-3 chevron). */
-export type SelectVariant = "default" | "row";
-
-/** Kit classes for the `row` trigger. Joined with `kx`, never tailwind-merge:
- *  the merge config reads `text-ui` as a colour and would drop it. */
-const ROW_TRIGGER = kx(
-  "flex h-7 w-full cursor-pointer items-center justify-between gap-1 rounded-md",
-  "border border-line bg-sheet pr-1.5 pl-2 text-ui font-normal text-fg-1",
-  "transition-colors duration-(--k-dur-instant) hover:border-line-strong",
-  "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-  "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line",
-);
-
-const SelectSizeContext = createContext<SelectSize>("md");
-
-export interface SelectProps<T extends object>
-  extends Omit<AriaSelectProps<T>, "children"> {
-  /** Trigger width. Defaults to hug content; the menu uses the shared 266px width. */
+export interface SelectProps extends Pick<AriaAttributes, "aria-label" | "aria-labelledby"> {
+  selectedKey?: string | null;
+  onSelectionChange?: (key: string) => void;
+  isDisabled?: boolean;
   className?: string;
   triggerClassName?: string;
-  /** Classes for the open popover (e.g. constrain its width). */
   popoverClassName?: string;
-  /** `md` (default) or `sm` for compact/dense contexts (e.g. compact tables). */
-  size?: SelectSize;
-  /** Trigger look (default: the BoardUI trigger). With `row`, `triggerClassName`
-   *  is appended as-is, so pass layout classes only (width, min-width). */
-  variant?: SelectVariant;
+  size?: "sm" | "md";
+  /** `row`: the compact trigger of the settings rows. */
+  variant?: "default" | "row";
+  /** What the trigger shows; by default the chosen item. */
+  renderValue?: ReactNode;
+  placeholder?: string;
   children: ReactNode;
-  items?: Iterable<T>;
-  /** Customise the trigger's rendered value (e.g. a compact flag + dial code).
-   *  Falls back to the selected item's own content when omitted. */
-  renderValue?: ReactNode | ((values: AriaSelectValueRenderProps<T>) => ReactNode);
-  ref?: Ref<HTMLDivElement>;
 }
 
-export function Select<T extends object>({
+/** Radix keeps "" for "nothing chosen", but here it is a real option ("no
+ *  project"), so every id travels with a prefix. */
+const encode = (key: string) => `k:${key}`;
+
+/** Single choice on the shadcn/ui select. */
+export function Select({
+  selectedKey,
+  onSelectionChange,
+  isDisabled,
   className,
   triggerClassName,
   popoverClassName,
   size = "md",
   variant = "default",
-  children,
-  items,
   renderValue,
-  ref,
-  ...props
-}: SelectProps<T>) {
-  // The popover is `isNonModal`: react-aria's modal scroll lock puts
-  // `overflow: hidden` on <html>, which — with this app's `h-full` root —
-  // collapses the page scroll position and visibly yanks the sticky
-  // sidebar upward every time a select opens. Non-modal skips the lock,
-  // but also disables react-aria's outside-press dismissal (`isDismissable`
-  // is hard-coupled to `!isNonModal` in usePopover), so open state is
-  // controlled here and dismissal restored manually — the same fix as the
-  // date-picker family (see utils/use-dismiss-on-outside-press.ts).
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  useDismissOnOutsidePress(isOpen, () => setIsOpen(false), [triggerRef, popoverRef]);
-  // Pressing the trigger while open closes the popover instead of reopening
-  const allowOpenChange = useTriggerToggle(isOpen, triggerRef);
-
+  placeholder,
+  children,
+  ...aria
+}: SelectProps) {
   return (
-    <AriaSelect
-      ref={ref}
-      {...props}
-      isOpen={isOpen}
-      onOpenChange={(o) => allowOpenChange(o) && setIsOpen(o)}
-      className={cx("group flex flex-col", className)}
+    <ShadcnSelect
+      value={selectedKey == null ? "" : encode(selectedKey)}
+      onValueChange={(value) => value.startsWith("k:") && onSelectionChange?.(value.slice(2))}
+      disabled={isDisabled}
     >
-      {({ isOpen }) => (
-        <>
-          <AriaButton
-            ref={triggerRef}
-            className={
-              variant === "row"
-                ? kx(ROW_TRIGGER, triggerClassName)
-                : cx(
-                    "flex w-full cursor-pointer items-center justify-between rounded-2lg",
-                    "border border-border-button-default bg-background-primary-default shadow-xs",
-                    "text-text-primary",
-                    "transition-[background-color,border-color,box-shadow,padding,font-size] duration-200 ease",
-                    "hover:bg-background-primary-hover hover:border-border-button-hover",
-                    "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
-                    "disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
-                    size === "sm"
-                      ? "gap-1 px-[7px] py-1 text-body-2-medium"
-                      : "gap-1.5 px-2.5 py-2 text-body-medium",
-                    triggerClassName,
-                  )
-            }
-          >
-            <AriaSelectValue
-              className={kx(
-                "flex min-w-0 items-center truncate",
-                variant === "row" ? "gap-1.5" : size === "sm" ? "gap-1" : "gap-[5px]",
-              )}
-            >
-              {renderValue as never /* RAC accepts node or render-prop */}
-            </AriaSelectValue>
-            <ChevronDownSmall
-              className={kx(
-                "shrink-0 transition-transform duration-200 ease",
-                variant === "row"
-                  ? "size-3.5 text-fg-3"
-                  : kx("text-text-secondary", size === "sm" ? "size-3.5" : "size-4"),
-                isOpen && "rotate-180",
-              )}
-            />
-          </AriaButton>
-          <AriaPopover
-            ref={popoverRef}
-            isNonModal
-            offset={4}
-            className={cx(
-              MENU_POPOVER_WIDTH,
-              MENU_POPOVER_SURFACE,
-              // Listbox rows already space themselves 4px apart, so the
-              // surface sits a touch tighter than the action-menu Dropdown.
-              "p-2",
-              popoverClassName,
-            )}
-          >
-            <AriaListBox
-              items={items}
-              className={cx(MENU_ITEMS_CONTAINER, "max-h-[240px] overflow-auto")}
-            >
-              <SelectSizeContext.Provider value={size}>{children}</SelectSizeContext.Provider>
-            </AriaListBox>
-          </AriaPopover>
-        </>
-      )}
-    </AriaSelect>
+      <SelectTrigger
+        {...aria}
+        size={variant === "row" || size === "sm" ? "sm" : "default"}
+        className={cn("w-full min-w-0 cursor-pointer", variant === "row" && "px-2.5", className, triggerClassName)}
+      >
+        <SelectValue placeholder={placeholder}>{renderValue}</SelectValue>
+      </SelectTrigger>
+      <SelectContent position="popper" align="end" className={cn("max-w-[calc(100vw-32px)]", popoverClassName)}>
+        {children}
+      </SelectContent>
+    </ShadcnSelect>
   );
 }
 
-export interface SelectItemProps extends Omit<AriaListBoxItemProps, "children"> {
+export interface SelectItemProps {
+  id: string;
+  /** What typing in the open list matches, when the content is not plain text. */
+  textValue?: string;
+  isDisabled?: boolean;
+  className?: string;
   children?: ReactNode;
 }
 
-export function SelectItem({ className, children, ...props }: SelectItemProps) {
-  const size = useContext(SelectSizeContext);
-  return (
-    <AriaListBoxItem
-      {...props}
-      className={(state) =>
-        cx(
-          MENU_ITEM,
-          size === "sm" ? "px-2 py-1.5 text-body-2-medium" : "text-body-medium",
-          (state.isFocused || state.isSelected) && MENU_ITEM_ACTIVE,
-          state.isDisabled && "cursor-not-allowed text-text-disabled",
-          typeof className === "function" ? className(state) : className,
-        )
-      }
-    >
-      {children}
-    </AriaListBoxItem>
-  );
+export function SelectItem({ id, isDisabled, ...props }: SelectItemProps) {
+  return <ShadcnItem value={encode(id)} disabled={isDisabled} {...props} />;
 }
 
-/** A titled group of options inside a Select (e.g. bundled vs installed fonts). */
+/** A titled group of options (bundled and installed fonts). */
 export function SelectSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <AriaListBoxSection className="flex flex-col gap-1 [&:not(:first-child)]:mt-2">
-      <AriaHeader className="px-2 pt-1 pb-0.5 text-caption text-fg-3">{title}</AriaHeader>
+    <SelectGroup>
+      <SelectLabel>{title}</SelectLabel>
       {children}
-    </AriaListBoxSection>
+    </SelectGroup>
   );
 }

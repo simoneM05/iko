@@ -1,9 +1,9 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
 import CircleStop from "lucide-react/dist/esm/icons/circle-stop";
-import { Focusable } from "react-aria-components";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
@@ -53,29 +53,22 @@ export function ComposerToolbar({
       <div aria-hidden className="min-w-0 flex-1" />
 
       {streaming ? (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.stop")}
           title={`${t("chat.stop")} · Esc`}
           onClick={() => onStop?.()}
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary-solid p-1.5 hover:bg-primary-hover transition-opacity duration-200 ease"
         >
           <CircleStop className="size-[18px] text-on-primary" aria-hidden />
-        </button>
+        </PlainButton>
       ) : disabledReason ? (
         // Precondition not met (no session / no workspace): stay hoverable and
         // focusable and say why. A native disabled button gets no hover, so the
         // tooltip would never show; hence aria-disabled + a click guard, the
         // same rule as the auto-compact toggle.
         <Tooltip>
-          {/* The trigger must be wrapped in Focusable: AriaTooltipTrigger passes
-              the ref and hover/focus handlers through FocusableContext. A bare DOM
-              element leaves the trigger ref null, and the tooltip gets pinned to the
-              top-left of the viewport instead of anchoring to the button (see the
-              tooltip.tsx contract). */}
-          <Focusable>
-            <button
-              type="button"
+          <TooltipTrigger>
+            <PlainButton
               aria-label={t("chat.send")}
               // Same as the existing agent-limits-card: only claim disabled when
               // actually disabled.
@@ -93,13 +86,12 @@ export function ComposerToolbar({
               )}
             >
               <ArrowUp className="size-[18px] text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
-            </button>
-          </Focusable>
+            </PlainButton>
+          </TooltipTrigger>
           <TooltipContent>{disabledReason}</TooltipContent>
         </Tooltip>
       ) : (
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("chat.send")}
           disabled={disabled}
           onClick={onSend}
@@ -112,7 +104,7 @@ export function ComposerToolbar({
           )}
         >
           <ArrowUp className="size-[18px] text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
-        </button>
+        </PlainButton>
       )}
     </div>
   );

@@ -419,9 +419,16 @@
 @keyframes k-enter { from { opacity: 0; transform: translateY(4px); } }
 @keyframes k-fade { from { opacity: 0; } }
 @keyframes k-slide-left { from { transform: translateX(-16px); opacity: 0; } }
-.k-enter { animation: k-enter var(--k-dur-slow) var(--k-ease) var(--k-enter-delay, 0ms) both; }
-.k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) both; }
-.k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) both; }
+/* `backwards`, never `both`: an animation of `transform` that stays applied
+ * makes its element the origin of every `position: fixed` inside it, so menus
+ * and drag previews opened in the page land off the pointer. */
+.k-enter { animation: k-enter var(--k-dur-slow) var(--k-ease) var(--k-enter-delay, 0ms) backwards; }
+.k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) backwards; }
+@keyframes k-slide-right { from { transform: translateX(16px); opacity: 0; } }
+.k-slide-right { animation: k-slide-right var(--k-dur-base) var(--k-ease) backwards; }
+/* A link is being dragged in the Map: one cursor over everything. */
+[data-link-drag] * { cursor: grabbing !important; }
+.k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) backwards; }
 /* Pressed controls sink a little: feedback before the click lands. */
 .k-root .k-press { transition-property: color, background-color, border-color, transform; }
 .k-root .k-press:active:not(:disabled) { transform: scale(0.97); }

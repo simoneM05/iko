@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@thock/ui/shadcn/tabs";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
@@ -62,44 +64,35 @@ export function HomePage(props: {
   const [tab, setTab] = useState<HomeTab>("overview");
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[960px] flex-col gap-6 px-6 pt-8 pb-10">
+      <Tabs value={tab} onValueChange={(next) => setTab(next as HomeTab)} className="mx-auto w-full max-w-[960px] gap-6 px-6 pt-8 pb-10">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-hero text-fg-1">{t("home.title")}</h1>
             <p className="mt-1 text-ui text-fg-3">{t("home.subtitle")}</p>
           </div>
-          <div role="tablist" aria-label={t("home.title")} className="flex items-center gap-0.5">
-            {TABS.map((item) => {
-              const selected = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setTab(item.id)}
-                  className={kx(
-                    "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors duration-(--k-dur-instant)",
-                    selected ? "text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
-                  )}
-                >
-                  {selected && (
-                    <motion.span layoutId="home-tab" transition={kSlow} className="absolute inset-x-2.5 -bottom-1 h-0.5 rounded-full bg-accent-solid" />
-                  )}
-                  <Icon name={item.icon} />
-                  {t(`home.tabs.${item.id}`)}
-                </button>
-              );
-            })}
-          </div>
+          <TabsList variant="line" aria-label={t("home.title")} className="h-8 gap-0.5 p-0">
+            {TABS.map((item) => (
+              <TabsTrigger
+                key={item.id}
+                value={item.id}
+                className="h-8 flex-none cursor-pointer border-0 px-2.5 py-0 text-ui text-fg-2 after:hidden hover:bg-hover hover:text-fg-1 data-[state=active]:text-fg-1"
+              >
+                {tab === item.id && (
+                  <motion.span layoutId="home-tab" transition={kSlow} className="absolute inset-x-2.5 -bottom-1 h-0.5 rounded-full bg-accent-solid" />
+                )}
+                <Icon name={item.icon} />
+                {t(`home.tabs.${item.id}`)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         </header>
         {/* Keyed so each tab's content plays its entrance when picked. */}
-        <div key={tab} className="k-enter">
+        <TabsContent key={tab} value={tab} className="k-enter flex-none">
           {tab === "overview" && <Overview {...props} />}
           {tab === "artifacts" && <ArtifactsMock />}
           {tab === "activity" && <ActivityMock />}
-        </div>
-      </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -128,8 +121,7 @@ function Empty({ children }: { children: string }) {
 function ThreadButton({ item, waiting, onSelect }: { item: RecentThread; waiting?: boolean; onSelect: (id: string) => void }) {
   return (
     <li>
-      <button
-        type="button"
+      <PlainButton
         onClick={() => item.thread.id && onSelect(item.thread.id)}
         className="k-press flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant) hover:bg-hover"
       >
@@ -137,7 +129,7 @@ function ThreadButton({ item, waiting, onSelect }: { item: RecentThread; waiting
         <span className="min-w-0 flex-1 truncate text-fg-1">{item.thread.label}</span>
         <span className="hidden max-w-[40%] shrink-0 truncate text-small text-fg-3 sm:inline">{item.project}</span>
         <span className="k-tnum w-10 shrink-0 text-right text-small text-fg-3">{item.thread.time}</span>
-      </button>
+      </PlainButton>
     </li>
   );
 }
@@ -226,9 +218,9 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
             title={t("home.today")}
             icon="usage"
             action={
-              <button type="button" onClick={props.onOpenUsage} className="cursor-pointer text-small text-accent-text hover:underline">
+              <PlainButton onClick={props.onOpenUsage} className="cursor-pointer text-small text-accent-text hover:underline">
                 {t("home.details")}
-              </button>
+              </PlainButton>
             }
           >
             <div className="flex items-baseline gap-2 px-2 py-2">

@@ -1,3 +1,4 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConversationWelcome } from "./ConversationWelcome";
 import { useTranslation } from "react-i18next";
@@ -320,13 +321,13 @@ function useConversationMenus({
   const cliMenu = useMemo(
     () =>
       noEnabledEngines ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => navigate("/settings?page=cli:claude")}
-          className="flex cursor-pointer items-center rounded-md px-1.5 py-1 text-body-2-medium whitespace-nowrap text-text-tertiary transition-colors duration-150 ease hover:text-text-primary"
         >
           {t("chat.noEngineEnabled")}
-        </button>
+        </Button>
       ) : (
         <CliMenu
           options={cliOptions}

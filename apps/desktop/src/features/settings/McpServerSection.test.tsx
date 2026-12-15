@@ -71,7 +71,7 @@ function button(text: string): HTMLButtonElement {
 }
 
 async function turnOn() {
-  const toggle = container.querySelector<HTMLInputElement>('input[role="switch"]');
+  const toggle = container.querySelector<HTMLButtonElement>('[role="switch"]');
   await act(async () => {
     toggle?.click();
   });

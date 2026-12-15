@@ -265,6 +265,14 @@ pub fn run() {
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true);
             }
+            #[cfg(target_os = "linux")]
+            {
+                // Thock draws its own title bar on Linux (window-controls.tsx):
+                // the system one repeated the window title over a sheet that
+                // already has its own header. Transparent so the page can round
+                // the corners and keep the frame slightly translucent.
+                window_builder = window_builder.decorations(false).transparent(true);
+            }
             #[cfg(target_os = "windows")]
             {
                 let mac_like = settings.titlebar == "mac";
@@ -463,6 +471,7 @@ pub fn run() {
             history::reader::add_workspace,
             history::reader::reorder_workspaces,
             history::reader::set_workspace_pinned,
+            history::reader::set_workspace_icon,
             history::reader::remove_workspace,
             history::reader::set_workspace_group,
             // files
@@ -518,13 +527,17 @@ pub fn run() {
             git::git_status,
             git::git_repository_summaries,
             git::git_workspace_owners,
-            thock_git::issues::git_github_issues,
-            // GitHub sign-in (desktop-only: not in web/dispatch.rs).
-            thock_git::github_auth::github_account,
-            thock_git::github_auth::github_sign_in_start,
-            thock_git::github_auth::github_sign_in_wait,
-            thock_git::github_auth::github_sign_in_cancel,
-            thock_git::github_auth::github_sign_out,
+            thock_git::issues::read::git_github_issues,
+            thock_git::issues::read::git_github_issue,
+            // Issue edits and their choices (desktop-only: not in web/dispatch.rs).
+            thock_git::issues::edit::git_github_issue_create,
+            thock_git::issues::edit::git_github_issue_update,
+            thock_git::issues::edit::git_github_issue_comment,
+            thock_git::issues::edit::git_github_issue_relation,
+            thock_git::issues::read::git_github_choices,
+            // gh login for the Tracker (desktop-only: not in web/dispatch.rs).
+            thock_git::gh_login::gh_login_get,
+            thock_git::gh_login::gh_login_set,
             thock_git::avatar::git_workspace_avatar,
             git::git_file_colors,
             git::git_tree_status,

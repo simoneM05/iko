@@ -10,6 +10,7 @@ import GitBranchPlus from "lucide-react/dist/esm/icons/git-branch-plus";
 import Link2 from "lucide-react/dist/esm/icons/link-2";
 import Cpu from "lucide-react/dist/esm/icons/cpu";
 import Pencil from "lucide-react/dist/esm/icons/pencil";
+import Smile from "lucide-react/dist/esm/icons/smile-plus";
 import Pin from "lucide-react/dist/esm/icons/pin";
 import PinOff from "lucide-react/dist/esm/icons/pin-off";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
@@ -50,6 +51,7 @@ interface WorkspaceMenuEntriesOptions {
   onSetAlias?: (workspaceId: string) => void;
   onSetArchived?: (workspaceId: string, archived: boolean) => void;
   onSetPinned?: (workspaceId: string, pinned: boolean) => void;
+  onSetIcon?: (workspaceId: string) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
 }
@@ -66,6 +68,7 @@ function buildWorkspaceMenuEntries({
   onSetAlias,
   onSetArchived,
   onSetPinned,
+  onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
 }: WorkspaceMenuEntriesOptions): (ContextMenuEntry | "separator")[] {
@@ -84,6 +87,14 @@ function buildWorkspaceMenuEntries({
       label: t("chat.setWorkspaceAlias"),
       icon: <Pencil className="size-4" aria-hidden />,
       onSelect: () => onSetAlias(menu.workspaceId),
+    });
+  }
+  if (onSetIcon && workspace && !isWorktree) {
+    entries.push({
+      id: "set-icon",
+      label: t("chat.setWorkspaceIcon"),
+      icon: <Smile className="size-4" aria-hidden />,
+      onSelect: () => onSetIcon(menu.workspaceId),
     });
   }
   if (onSetPinned && workspace && !isWorktree && !menu.archived) {
@@ -151,6 +162,7 @@ export function WorkspaceContextMenu({
   onSetAlias,
   onSetArchived,
   onSetPinned,
+  onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
 }: {
@@ -159,6 +171,8 @@ export function WorkspaceContextMenu({
   onSetAlias?: (workspaceId: string) => void;
   onSetArchived?: (workspaceId: string, archived: boolean) => void;
   onSetPinned?: (workspaceId: string, pinned: boolean) => void;
+  /** Opens the project icon picker. */
+  onSetIcon?: (workspaceId: string) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
 }) {
@@ -183,6 +197,7 @@ export function WorkspaceContextMenu({
     onSetAlias,
     onSetArchived,
     onSetPinned,
+    onSetIcon,
     onNewWorktree,
     onDeleteWorktree,
   });

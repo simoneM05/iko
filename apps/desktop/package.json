@@ -19,6 +19,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.0",
+    "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6.12.3",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.2",
@@ -70,7 +72,6 @@
     "motion": "^12.43.0",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
-    "react-aria-components": "^1.21.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^15",
     "react-markdown": "^9",

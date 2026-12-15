@@ -1,11 +1,8 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import Ellipsis from "lucide-react/dist/esm/icons/ellipsis";
 import Play from "lucide-react/dist/esm/icons/play";
 import Plus from "lucide-react/dist/esm/icons/plus";
@@ -13,7 +10,6 @@ import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
-import { menuPopoverSurface } from "@thock/ui/components/base/dropdown/menu-styles";
 import { Input } from "@thock/ui/components/base/input/input";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { useFilesStore } from "@thock/files/features/files/store";
@@ -21,7 +17,6 @@ import { requestLaunchScriptEditor } from "../launch-script/launch-script";
 import { useTerminalStore } from "../terminal/store";
 import { pickFile } from "@thock/ipc/platform";
 import { cx } from "@thock/ui/utils/cx";
-import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 import {
   LAUNCH_SCRIPT_ACTION_ID,
   OPEN_APP_ICONS,
@@ -55,12 +50,6 @@ const ICON_BUTTON_CLASSES = cx(
   "text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary",
   "focus-visible:ring-2 focus-visible:ring-border-focus-ring",
 );
-
-const POPOVER_CLASSES = menuPopoverSurface({
-  width: "w-[240px]",
-  origin: "origin-top-right",
-  padding: "p-1.5",
-});
 
 /** Custom programs carry an OS icon data URL; presets use the catalog. */
 function TargetIcon({ target }: { target: { id: string; label: string; icon?: string | null } }) {
@@ -177,13 +166,8 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
   const [customApps, setCustomApps] = useState<CustomApp[]>(readCustomApps);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [openError, setOpenError] = useState<string | null>(null);
-  const {
-    isOpen: menuOpen,
-    triggerRef,
-    popoverRef,
-    close: closeMenu,
-    setOpen,
-  } = usePopoverState();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = () => setMenuOpen(false);
 
   const openTarget = useCallback(
     async (target: OpenAppTarget | CustomApp) => {
@@ -294,24 +278,22 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
           "max-md:hidden",
         )}
       >
-        <button
-          type="button"
+        <PlainButton
           onClick={() => handleSelectTarget(target)}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-2lg p-2 text-left outline-none transition-colors hover:bg-background-primary-hover focus-visible:bg-background-primary-hover"
         >
           <TargetIcon target={target} />
           <span className="truncate text-body-medium text-text-primary">{target.label}</span>
-        </button>
+        </PlainButton>
         {isCustom && (
-          <button
-            type="button"
+          <ToolButton
+            size="sm"
             title={t("openApp.removeProgram")}
             aria-label={t("openApp.removeProgram")}
             onClick={() => removeCustomApp(target.id)}
-            className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-foreground-icon-secondary outline-none transition-colors hover:bg-background-primary-hover hover:text-foreground-icon-primary focus-visible:bg-background-primary-hover"
           >
             <Trash2 className="size-3.5" aria-hidden />
-          </button>
+          </ToolButton>
         )}
         <Checkbox
           size="sm"
@@ -340,70 +322,55 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
       {OPEN_APP_TARGETS.flatMap((target) => {
         if (!pinnedIdSet.has(target.id)) return [];
         return [
-          <button
+          <ToolButton
             key={target.id}
-            type="button"
             title={t("openApp.openIn", { target: target.label })}
             aria-label={t("openApp.openIn", { target: target.label })}
             onClick={() => void openTarget(target)}
-            className={cx(ICON_BUTTON_CLASSES, "max-md:hidden")}
+            className="max-md:hidden"
           >
             <img src={OPEN_APP_ICONS[target.id]} alt="" aria-hidden className="size-4" />
-          </button>,
+          </ToolButton>,
         ];
       })}
       {customApps.flatMap((app) => {
         if (!pinnedIdSet.has(app.id)) return [];
         return [
-          <button
+          <ToolButton
             key={app.id}
-            type="button"
             title={t("openApp.openIn", { target: app.label })}
             aria-label={t("openApp.openIn", { target: app.label })}
             onClick={() => void openTarget(app)}
-            className={cx(ICON_BUTTON_CLASSES, "max-md:hidden")}
+            className="max-md:hidden"
           >
             <TargetIcon target={app} />
-          </button>,
+          </ToolButton>,
         ];
       })}
       {terminalPinned && (
-        <button
-          type="button"
+        <ToolButton
           title={terminalLabel}
           aria-label={terminalLabel}
           aria-pressed={terminalOpen}
           onClick={() => toggleTerminal(workspacePath)}
-          className={cx(
-            ICON_BUTTON_CLASSES,
-            terminalOpen && "bg-background-secondary-hover text-foreground-icon-primary",
-          )}
+          active={terminalOpen}
         >
           <SquareTerminal className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       )}
-      <AriaDialogTrigger isOpen={menuOpen} onOpenChange={setOpen}>
-        <AriaButton
-          ref={triggerRef}
+      <Dropdown isOpen={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownTrigger
           aria-label={t("openApp.more")}
           className={ICON_BUTTON_CLASSES}
         >
           <Ellipsis className="size-4" aria-hidden />
-        </AriaButton>
-        <AriaPopover
-          ref={popoverRef}
-          isNonModal
-          placement="bottom end"
-          offset={6}
-          className={POPOVER_CLASSES}
-        >
-          <AriaDialog aria-label={t("openApp.more")} className="outline-none">
+        </DropdownTrigger>
+        <DropdownPopover aria-label={t("openApp.more")} placement="bottom end" offset={6} className="w-[240px]">
             <div className="flex w-full flex-col gap-0.5">
               {OPEN_APP_TARGETS.map((target) => renderTargetRow(target))}
               {customApps.map((app) => renderTargetRow(app))}
               <div className="flex items-center gap-1 rounded-2lg pr-1.5">
-                <button
-                  type="button"
+                <PlainButton
                   onClick={() => {
                     toggleTerminal(workspacePath);
                     closeMenu();
@@ -417,7 +384,7 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
                   <span className="truncate text-body-medium text-text-primary">
                     {terminalLabel}
                   </span>
-                </button>
+                </PlainButton>
                 <Checkbox
                   size="sm"
                   isSelected={terminalPinned}
@@ -427,8 +394,7 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
               </div>
 
               <div className="flex items-center gap-1 rounded-2lg pr-1.5">
-                <button
-                  type="button"
+                <PlainButton
                   onClick={() => {
                     requestLaunchScriptEditor();
                     closeMenu();
@@ -439,7 +405,7 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
                   <span className="truncate text-body-medium text-text-primary">
                     {t("launchScript.title")}
                   </span>
-                </button>
+                </PlainButton>
                 <Checkbox
                   size="sm"
                   isSelected={pinnedIdSet.has(LAUNCH_SCRIPT_ACTION_ID)}
@@ -448,8 +414,7 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
                 />
               </div>
               <div className="my-0.5 h-px bg-border-secondary" aria-hidden />
-              <button
-                type="button"
+              <PlainButton
                 onClick={() => {
                   setAddDialogOpen(true);
                   closeMenu();
@@ -460,11 +425,10 @@ export function HeaderOpenActions({ workspacePath }: { workspacePath: string }) 
                 <span className="truncate text-body-medium text-text-primary">
                   {t("openApp.addProgram.add")}
                 </span>
-              </button>
+              </PlainButton>
             </div>
-          </AriaDialog>
-        </AriaPopover>
-      </AriaDialogTrigger>
+          </DropdownPopover>
+      </Dropdown>
       {addDialogOpen && <AddProgramDialog onAdd={addCustomApp} onCancel={() => setAddDialogOpen(false)} />}
     </div>
   );
