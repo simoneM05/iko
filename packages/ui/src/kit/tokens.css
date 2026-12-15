@@ -244,6 +244,30 @@
   --k-font-code: var(--k-font-code-user, "Geist Mono Variable"), "Geist Mono", ui-monospace, monospace;
 }
 
+/* Floating cards (sidebar, rail, sheet) on the window background: the
+ * background sits a clear step below the cards so they separate, and the
+ * card edge is one step stronger than an inner rule. */
+:root {
+  --k-bg-frame: oklch(0.955 0 0);
+  --k-line-card: oklch(0.885 0 0);
+}
+.dark {
+  --k-bg-frame: oklch(0.1 0 0);
+  --k-line-card: oklch(1 0 0 / 14%);
+}
+
+/* Sidebar hierarchy: the shadcn alias maps fg-2 to full foreground, so every
+   row was as loud as the active one. Inside the sidebar rows and icons read
+   softer; fg-1 stays for the active row, project names and New conversation. */
+.k-sidebar {
+  --k-fg-2: oklch(0.145 0 0 / 0.72);
+  --k-fg-3: oklch(0.145 0 0 / 0.46);
+}
+.dark .k-sidebar {
+  --k-fg-2: oklch(0.985 0 0 / 0.72);
+  --k-fg-3: oklch(0.985 0 0 / 0.46);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root { --k-dur-instant: 0ms; --k-dur-fast: 0ms; --k-dur-base: 0ms; --k-dur-slow: 0ms; }
 }
@@ -316,6 +340,7 @@
   --color-line-subtle: var(--k-line-subtle);
   --color-line: var(--k-line);
   --color-line-strong: var(--k-line-strong);
+  --color-line-card: var(--k-line-card);
   --color-fg-1: var(--k-fg-1);
   --color-fg-2: var(--k-fg-2);
   --color-fg-3: var(--k-fg-3);

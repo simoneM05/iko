@@ -17,6 +17,7 @@ import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-sur
 import { focusComposerWhenVisible } from "./focus-composer";
 import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "./time";
+import { ownerWorkspacePath } from "./session-owner";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
 /** Absolute path of the file holding a session's history. OpenCode db rows carry a virtual
@@ -163,6 +164,14 @@ export function useChatSidebar({
       if (threadStreaming[i]) streamingById.set(`${s.engine}/${s.sessionId}`, true);
       if (threadRetrying[i]) retryingById.set(`${s.engine}/${s.sessionId}`, true);
     });
+    // A session started in a project's subfolder shows under that project
+    // (nearest registered ancestor); archived projects still own theirs.
+    const workspacePaths = workspaces.map((w) => w.path);
+    const ownerOf = new Map<string, string | null>();
+    const owner = (path: string) => {
+      if (!ownerOf.has(path)) ownerOf.set(path, ownerWorkspacePath(path, workspacePaths));
+      return ownerOf.get(path) ?? null;
+    };
     const buildRepo = (w: Workspace, defaultOpen: boolean): AiChatRepo => {
       // Sidebar alias: a user-set name replaces the folder name in the
       // sidebar only; the original stays on the row tooltip.
@@ -195,7 +204,7 @@ export function useChatSidebar({
             ];
           }),
           ...sorted.flatMap((s) => {
-            if (s.workspacePath !== w.path) return [];
+            if (owner(s.workspacePath) !== w.path) return [];
             return [
               {
                 id: `${s.engine}/${s.sessionId}`,
@@ -213,7 +222,7 @@ export function useChatSidebar({
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
+  }, [workspaces, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
   // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated
@@ -423,7 +432,12 @@ export function useChatSidebar({
   // workspace yet → add one first).
   const handleNewSession = useCallback(async () => {
     const workspace =
-      workspaces.find((w) => w.path === active?.workspacePath && !archivedIds.has(w.id)) ??
+      workspaces.find(
+        (w) =>
+          active?.workspacePath != null &&
+          w.path === ownerWorkspacePath(active.workspacePath, workspaces.map((x) => x.path)) &&
+          !archivedIds.has(w.id),
+      ) ??
       visibleWorkspaces[0];
     // No workspace yet: register a directory first (the prerequisite of "New
     // chat"), then open the chat as usual. The user clicked "New chat"; showing

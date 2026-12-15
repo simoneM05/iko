@@ -1,5 +1,5 @@
 use super::discovery::{
-    codebuddy_transcripts, codex_candidates, discover_agy, discover_claude, discover_codebuddy_in,
+    codebuddy_transcripts, codex_candidates, discover_agy, discover_claude, discover_claude_subfolders, discover_codebuddy_in,
     discover_grok, discover_kimi, discover_minimax, discover_opencode, discover_qoder,
     dsh_candidates, identify_head, is_codex_subagent_file, is_dsh_subagent_file,
     qoder_transcript_conflicts_with_workspace,
@@ -133,6 +133,20 @@ fn gather_candidates(workspaces: &[String]) -> Vec<Candidate> {
             .chain(discover_opencode(&workspace))
             .chain(discover_codebuddy_in(&codebuddy, &workspace))
         {
+            if seen_paths.insert(file.file_path.clone()) {
+                candidates.push(Candidate {
+                    engine: file.engine,
+                    path: file.file_path,
+                    known_id: Some(file.session_id),
+                    known_workspace: Some(file.workspace_path),
+                });
+            }
+        }
+    }
+    // Claude sessions started in a project's subfolder, after every exact
+    // pass: a registered subfolder already claimed its own files above.
+    for workspace_path in workspaces {
+        for file in discover_claude_subfolders(Path::new(workspace_path)) {
             if seen_paths.insert(file.file_path.clone()) {
                 candidates.push(Candidate {
                     engine: file.engine,
@@ -2613,6 +2627,79 @@ pub(super) mod tests {
                 ],
             )
             .unwrap();
+    }
+
+    /// Claude sessions started in a project's subfolder are indexed with
+    /// their real cwd; a registered subfolder keeps its own sessions whatever
+    /// the workspace order; a same-prefix sibling stays out; a second scan
+    /// reparses nothing.
+    #[test]
+    fn claude_subfolder_sessions_attributed_once_in_any_order() {
+        for (tag, child_first) in [("claude-sub-parent-first", false), ("claude-sub-child-first", true)] {
+            let home = scratch_dir(tag);
+            let _guard = HomeGuard::set(&home);
+            let parent = home.join("wa");
+            let registered_child = parent.join("WaDash");
+            let plain_child = parent.join("waQ");
+            let sibling = home.join("wa-old");
+            for dir in [&registered_child, &plain_child, &sibling] {
+                std::fs::create_dir_all(dir).unwrap();
+            }
+            let write = |cwd: &Path, id: &str| {
+                let dir = home
+                    .join(".claude")
+                    .join("projects")
+                    .join(super::super::claude_encode_project_path(&cwd.to_string_lossy()));
+                std::fs::create_dir_all(&dir).unwrap();
+                let line = serde_json::json!({
+                    "type": "user",
+                    "sessionId": id,
+                    "cwd": cwd.to_string_lossy(),
+                    "timestamp": "2026-12-15T10:00:00.000Z",
+                    "message": {"role": "user", "content": format!("hello from {id}")},
+                });
+                std::fs::write(dir.join(format!("{id}.jsonl")), format!("{line}\n")).unwrap();
+            };
+            write(&parent, "in-parent");
+            write(&registered_child, "in-dash");
+            write(&plain_child, "in-q");
+            write(&sibling, "in-sibling");
+            let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
+            if child_first {
+                register_workspace(&db, "dash", &registered_child);
+                register_workspace(&db, "wa", &parent);
+            } else {
+                register_workspace(&db, "wa", &parent);
+                register_workspace(&db, "dash", &registered_child);
+            }
+
+            scan_with(&db, || {}).unwrap();
+
+            let rows: Vec<(String, String)> = {
+                let conn = db.0.lock();
+                let mut stmt = conn
+                    .prepare("SELECT session_id, workspace_path FROM sessions WHERE engine='claude' ORDER BY session_id")
+                    .unwrap();
+                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect()
+            };
+            let path = |p: &Path| p.to_string_lossy().to_string();
+            assert_eq!(
+                rows,
+                vec![
+                    ("in-dash".to_string(), path(&registered_child)),
+                    ("in-parent".to_string(), path(&parent)),
+                    ("in-q".to_string(), path(&plain_child)),
+                ],
+                "{tag}"
+            );
+
+            let again = scan_with(&db, || {}).unwrap();
+            assert_eq!(again.reparsed, 0, "{tag}: a second scan must not reparse");
+            std::fs::remove_dir_all(&home).ok();
+        }
     }
 
     /// The CJK directory names for "frontend" and "backend" encode to the same

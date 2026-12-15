@@ -13,7 +13,8 @@ export const RAIL_WIDTH = 52;
  */
 export function ShellRail(props: {
   sections: AiChatRepoSection[];
-  waitingCount: number;
+  /** Conversation ids waiting for an answer: their project gets a dot. */
+  waitingIds: ReadonlySet<string>;
   homeActive: boolean;
   onExpand: () => void;
   onHome: () => void;
@@ -30,7 +31,7 @@ export function ShellRail(props: {
   };
   const projects = props.sections.flatMap((section) => section.repos).filter((repo) => repo.id);
   return (
-    <nav aria-label={t("shell.rail")} style={{ width: RAIL_WIDTH }} className="flex h-full shrink-0 flex-col items-center gap-1 bg-frame pt-2 pb-2">
+    <nav aria-label={t("shell.rail")} style={{ width: RAIL_WIDTH }} className="flex h-full shrink-0 flex-col items-center gap-1 pt-2 pb-2">
       <div className="flex h-8 items-center" data-tauri-drag-region>
         <ThockMark size={22} />
       </div>
@@ -42,19 +43,11 @@ export function ShellRail(props: {
         className={kx(props.homeActive && "bg-selected text-fg-1")}
       />
       <IconButton icon="newConversation" label={t("shell.newConversation")} shortcut={keys.newConversation ?? undefined} onClick={props.onNewConversation} />
-      <div className="relative">
-        <IconButton icon="search" label={t("shell.search")} shortcut={keys.palette ?? undefined} onClick={props.onOpenPalette} />
-        {props.waitingCount > 0 && (
-          <span
-            aria-label={t("shell.waitingForYou")}
-            className="absolute top-1 right-1 size-2 rounded-full bg-waiting-solid ring-2 ring-frame"
-          />
-        )}
-      </div>
+      <IconButton icon="search" label={t("shell.search")} shortcut={keys.palette ?? undefined} onClick={props.onOpenPalette} />
       <div className="my-1 h-px w-6 bg-line" aria-hidden />
       <ul role="list" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
         {projects.map((repo) => (
-          <li key={repo.id}>
+          <li key={repo.id} className="relative">
             <button
               type="button"
               title={repo.label}
@@ -64,10 +57,23 @@ export function ShellRail(props: {
             >
               {repo.label.slice(0, 2)}
             </button>
+            {hasWaiting(repo, props.waitingIds) && (
+              <span
+                aria-label={t("shell.waitingForYou")}
+                className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-waiting-solid ring-2 ring-sheet"
+              />
+            )}
           </li>
         ))}
       </ul>
       <IconButton icon="settings" label={t("shell.settings")} shortcut={keys.settings ?? undefined} onClick={props.onOpenSettings} />
     </nav>
+  );
+}
+
+function hasWaiting(repo: AiChatRepoSection["repos"][number], waitingIds: ReadonlySet<string>): boolean {
+  return (
+    repo.threads.some((thread) => thread.id != null && waitingIds.has(thread.id)) ||
+    (repo.worktrees ?? []).some((wt) => hasWaiting(wt, waitingIds))
   );
 }

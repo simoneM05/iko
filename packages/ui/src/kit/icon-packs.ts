@@ -13,7 +13,6 @@ import {
   ArrowsClockwiseIcon,
   AtIcon,
   BrainIcon,
-  BrowsersIcon,
   CaretDownIcon,
   CaretRightIcon,
   ChatTeardropIcon,
@@ -70,13 +69,14 @@ import {
   WarningIcon,
   XCircleIcon,
   XIcon,
-  CircleDashedIcon,
   SparkleIcon,
   HardDrivesIcon,
+  PulseIcon,
+  KanbanIcon,
+  ShapesIcon,
 } from "@phosphor-icons/react";
 import {
   IconAlertTriangle,
-  IconAppWindow,
   IconArchive,
   IconArrowBackUp,
   IconArrowDown,
@@ -143,9 +143,11 @@ import {
   IconTextScan2,
   IconWorld,
   IconX,
-  IconCircleDot,
   IconSparkles,
   IconServer,
+  IconActivity,
+  IconLayoutKanban,
+  IconCategory,
 } from "@tabler/icons-react";
 
 // biome-ignore lint/suspicious/noExplicitAny: the two libraries type their props differently
@@ -154,8 +156,8 @@ type AnyIcon = ComponentType<any>;
 export const phosphorIcons: Record<string, AnyIcon> = {
   mcp: HardDrivesIcon,
   skill: SparkleIcon,
-  tracker: CircleDashedIcon,
-  wip: ListChecksIcon,
+  tracker: KanbanIcon,
+  wip: PulseIcon,
   project: FolderIcon,
   projectGit: GitBranchIcon,
   projectOpen: FolderOpenIcon,
@@ -225,15 +227,15 @@ export const phosphorIcons: Record<string, AnyIcon> = {
   install: DownloadSimpleIcon,
   refresh: ArrowsClockwiseIcon,
   home: HouseIcon,
-  artifact: BrowsersIcon,
+  artifact: ShapesIcon,
   usage: ReceiptIcon,
 };
 
 export const tablerIcons: Record<string, AnyIcon> = {
   mcp: IconServer,
   skill: IconSparkles,
-  tracker: IconCircleDot,
-  wip: IconListCheck,
+  tracker: IconLayoutKanban,
+  wip: IconActivity,
   project: IconFolder,
   projectGit: IconFolderCode,
   projectOpen: IconFolderOpen,
@@ -303,6 +305,6 @@ export const tablerIcons: Record<string, AnyIcon> = {
   install: IconDownload,
   refresh: IconRefresh,
   home: IconHome,
-  artifact: IconAppWindow,
+  artifact: IconCategory,
   usage: IconReceipt,
 };

@@ -1700,7 +1700,14 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
         .ok();
     tx.execute("DELETE FROM workspaces WHERE id=?1", rusqlite::params![id])
         .map_err(|e| e.to_string())?;
-    if let Some(path) = path {
+    let Some(removed) = path else {
+        return tx.commit().map_err(|e| e.to_string());
+    };
+    // Sessions started in a subfolder carry their own cwd; they go with the
+    // project unless another registered project still contains them.
+    let mut paths = vec![removed.clone()];
+    paths.extend(orphaned_subfolder_paths(&tx, &removed)?);
+    for path in paths {
         // Same cleanup as delete_session: these identities are scoped to
         // sessions that no longer exist. Sessions without a `sessions`
         // row are covered too: the workspace the frame was accepted in is matched directly
@@ -1732,6 +1739,32 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
         crate::engine::plan_review::delete_reviews_for_workspace(&tx, &path)?;
     }
     tx.commit().map_err(|e| e.to_string())
+}
+
+/// Session folders strictly below `removed` that no remaining workspace
+/// contains (call after the workspace row is gone).
+fn orphaned_subfolder_paths(tx: &rusqlite::Transaction<'_>, removed: &str) -> Result<Vec<String>, String> {
+    let column = |sql: &str| -> Result<Vec<String>, String> {
+        let mut stmt = tx.prepare(sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string());
+        rows
+    };
+    let remaining = column("SELECT path FROM workspaces")?;
+    let removed_path = Path::new(removed);
+    Ok(column("SELECT DISTINCT workspace_path FROM sessions")?
+        .into_iter()
+        .filter(|p| {
+            let candidate = Path::new(p);
+            p != removed
+                && candidate != removed_path
+                && candidate.starts_with(removed_path)
+                && !remaining.iter().any(|w| crate::same_or_child(candidate, Path::new(w)))
+        })
+        .collect())
 }
 
 pub async fn remove_workspace(
@@ -1776,6 +1809,32 @@ mod tests {
 
         remove_workspace_blocking(&db, "project").unwrap();
         assert!(db.accepted_internal_frame_index().unwrap().0.is_empty());
+        drop(db);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// Removing a project also drops the sessions started in its subfolders,
+    /// but not those a still-registered subfolder or another project owns.
+    #[test]
+    fn removing_workspace_drops_orphaned_subfolder_sessions() {
+        let home = super::super::scanner::tests::scratch_dir("remove-subfolders");
+        let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
+        db.0.lock().execute_batch(
+            "INSERT INTO workspaces(id,path,name) VALUES
+                ('wa','/x/wa','wa'), ('dash','/x/wa/dash','dash'), ('other','/x/wa-old','other');
+              INSERT INTO sessions(engine,session_id,workspace_path,file_path,file_size,file_mtime_ms) VALUES
+                ('claude','root','/x/wa','',0,0), ('claude','q','/x/wa/q','',0,0),
+                ('codex','deep','/x/wa/q/deep','',0,0), ('claude','dash','/x/wa/dash','',0,0),
+                ('claude','dash-sub','/x/wa/dash/src','',0,0), ('claude','old','/x/wa-old','',0,0);",
+        ).unwrap();
+
+        remove_workspace_blocking(&db, "wa").unwrap();
+        let left: Vec<String> = {
+            let conn = db.0.lock();
+            let mut stmt = conn.prepare("SELECT session_id FROM sessions ORDER BY session_id").unwrap();
+            stmt.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(left, vec!["dash", "dash-sub", "old"]);
         drop(db);
         std::fs::remove_dir_all(home).unwrap();
     }

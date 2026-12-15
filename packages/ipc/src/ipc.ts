@@ -1799,9 +1799,15 @@ export const ipc = {
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
   gitRepositorySummaries: (paths: string[]) =>
     invoke<RepositorySummary[]>("git_repository_summaries", { paths }),
-  /** Open issues of the workspace's GitHub `origin` (public API, no
-   *  credentials). Errors are `github.err.*` codes. */
+  /** Open and recently closed issues of the workspace's GitHub `origin`, with
+   *  the connected account if any. Errors are `github.err.*` codes. */
   gitGithubIssues: (path: string) => invoke<GithubIssues>("git_github_issues", { path }),
+  /** GitHub sign-in, desktop only: the web client rejects all of these. */
+  githubAccount: () => invoke<GithubAccount>("github_account"),
+  githubSignInStart: () => invoke<GithubSignIn>("github_sign_in_start"),
+  githubSignInWait: (id: string) => invoke<GithubAccount>("github_sign_in_wait", { id }),
+  githubSignInCancel: (id: string) => invoke<void>("github_sign_in_cancel", { id }),
+  githubSignOut: () => invoke<void>("github_sign_out"),
   /** Owner avatars for sidebar rows (GitHub `origin` remote → login). */
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
@@ -1916,10 +1922,21 @@ export const ipc = {
     invoke<{ ok: boolean; version: string | null }>("cli_update", { engine, runId }),
 };
 
+/** The connected GitHub account; the token never leaves the backend. */
+export interface GithubAccount {
+  login: string | null;
+}
+export interface GithubSignIn {
+  id: string;
+  userCode: string;
+  verificationUrl: string;
+}
+
 export interface GithubIssue {
   number: number;
   title: string;
   url: string;
+  closed: boolean;
   labels: Array<{ name: string; color: string }>;
   assignees: string[];
   comments: number;

@@ -1135,6 +1135,8 @@ pub(crate) async fn dispatch(
             let a: PathsArgs = parse_args(&raw)?;
             ser(Ok(crate::git::git_repository_summaries(a.paths).await))
         }
+        // NB: github_account / github_sign_* are intentionally absent — only the
+        // desktop user connects or disconnects the GitHub account.
         "git_github_issues" => {
             let a: PathArgs = parse_args(&raw)?;
             ser(thock_git::issues::git_github_issues(a.path).await)

@@ -519,6 +519,12 @@ pub fn run() {
             git::git_repository_summaries,
             git::git_workspace_owners,
             thock_git::issues::git_github_issues,
+            // GitHub sign-in (desktop-only: not in web/dispatch.rs).
+            thock_git::github_auth::github_account,
+            thock_git::github_auth::github_sign_in_start,
+            thock_git::github_auth::github_sign_in_wait,
+            thock_git::github_auth::github_sign_in_cancel,
+            thock_git::github_auth::github_sign_out,
             thock_git::avatar::git_workspace_avatar,
             git::git_file_colors,
             git::git_tree_status,

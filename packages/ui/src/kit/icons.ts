@@ -75,11 +75,11 @@ import LogIn from "lucide-react/dist/esm/icons/log-in";
 import Download from "lucide-react/dist/esm/icons/download";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import House from "lucide-react/dist/esm/icons/house";
+import Activity from "lucide-react/dist/esm/icons/activity";
+import SquareKanban from "lucide-react/dist/esm/icons/square-kanban";
+import Shapes from "lucide-react/dist/esm/icons/shapes";
 import Server from "lucide-react/dist/esm/icons/server";
-import CircleDot from "lucide-react/dist/esm/icons/circle-dot";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import ListChecks from "lucide-react/dist/esm/icons/list-checks";
-import AppWindow from "lucide-react/dist/esm/icons/app-window";
 import Receipt from "lucide-react/dist/esm/icons/receipt";
 
 export type { LucideIcon };
@@ -99,10 +99,10 @@ export const lucideIcons = {
   restore: History,
   pin: Pin,
   home: House,
-  artifact: AppWindow,
+  artifact: Shapes,
   usage: Receipt,
-  wip: ListChecks,
-  tracker: CircleDot,
+  wip: Activity,
+  tracker: SquareKanban,
   skill: Sparkles,
   mcp: Server,
   // Engines

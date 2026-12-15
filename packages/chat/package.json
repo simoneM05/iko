@@ -150,6 +150,7 @@
     "./features/chat/prompt-history": "./src/features/chat/prompt-history.ts",
     "./features/chat/response-check": "./src/features/chat/response-check.ts",
     "./features/chat/run-activity": "./src/features/chat/run-activity.ts",
+    "./features/chat/session-owner": "./src/features/chat/session-owner.ts",
     "./features/chat/split/SplitLayout": "./src/features/chat/split/SplitLayout.tsx",
     "./features/chat/split/composer-bridge": "./src/features/chat/split/composer-bridge.ts",
     "./features/chat/split/drag-model": "./src/features/chat/split/drag-model.ts",

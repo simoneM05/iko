@@ -1,3 +1,4 @@
+import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -41,7 +42,8 @@ import { useShellShortcuts } from "./use-shell-shortcuts";
 import { shortcutKeys, useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
 
-const SIDEBAR_WIDTH = 248;
+/** Floating sidebar: 8px margin around a 264px panel (ui-ux-spec, new shell). */
+const SIDEBAR_WIDTH = 280;
 const PANE_WIDTH = 480;
 
 /** Thread ids whose conversation holds a pending permission request or
@@ -142,7 +144,9 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
   const activeThreadId = active?.sessionId ? `${active.engine}/${active.sessionId}` : null;
   const activeSession = activeThreadId ? sessionById.get(activeThreadId) : undefined;
-  const project = workspaces.find((w) => w.path === active?.workspacePath);
+  // A conversation started in a subfolder belongs to the enclosing project.
+  const projectPath = active ? ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path)) : null;
+  const project = workspaces.find((w) => w.path === projectPath);
   const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
   const changeCount = gitStatus
     ? gitStatus.staged.length + gitStatus.unstaged.length + gitStatus.untracked.length
@@ -279,15 +283,17 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
             // so nothing reflows while it moves.
             <motion.div
               initial={false}
-              animate={{ width: showRail ? RAIL_WIDTH : SIDEBAR_WIDTH }}
+              animate={{ width: showRail ? RAIL_WIDTH + 16 : SIDEBAR_WIDTH }}
               transition={kSlow}
               className="h-full shrink-0 overflow-hidden"
             >
               {showRail ? (
-                <div key="rail" className="k-fade h-full">
+                <div key="rail" className="k-fade h-full p-2">
+                  {/* The rail floats like the sidebar it replaces. */}
+                  <div className="h-full overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]">
             <ShellRail
               sections={sidebarSections}
-              waitingCount={waitingIds.size}
+              waitingIds={waitingIds}
               homeActive={view === "home"}
               onExpand={toggleSidebar}
               onHome={() => setHomeOpen(true)}
@@ -295,10 +301,13 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
               onOpenPalette={() => runShortcutAction("commandPalette")}
               onOpenSettings={() => navigate("/settings")}
             />
+                  </div>
                 </div>
               ) : (
-                <div key="sidebar" style={{ width: SIDEBAR_WIDTH }} className="k-fade h-full">
-                  {sidebarEl}
+                <div key="sidebar" style={{ width: SIDEBAR_WIDTH }} className="k-fade h-full p-2">
+                  <div className="h-full overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]">
+                    {sidebarEl}
+                  </div>
                 </div>
               )}
             </motion.div>
@@ -323,7 +332,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   aria-modal="true"
                   aria-label={t("shell.projects")}
                   style={{ width: SIDEBAR_WIDTH }}
-                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] shadow-dialog"
+                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] bg-sheet shadow-dialog"
                   initial={{ x: "-100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: "-100%" }}
@@ -336,80 +345,80 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           </AnimatePresence>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {/* Top bar on the frame, no rule under it: the sheet's edge is the line. */}
-            <header className="flex h-12 shrink-0 items-center gap-2 pr-3 pl-4" data-tauri-drag-region>
-              {!inlineSidebar && !showRail && (
-                <IconButton icon="sidebarOpen" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
-              )}
-              <div className="flex min-w-0 flex-1 items-baseline gap-2" data-tauri-drag-region>
-                <h1 className="truncate text-headline text-fg-1">{title}</h1>
-                {/* Project and branch already sit under the composer; repeat them
-                    here only on request, or when that row is hidden. */}
-                {project && (uiPrefs.topBarDetails || uiPrefs.statusBar === "hidden") && (
-                  <span className="flex shrink-0 items-center gap-1 truncate text-small text-fg-3">
-                    <Icon name="project" size="inline" className="self-center" />
-                    {project.name}
-                    {gitStatus?.branch && (
-                      <>
-                        <Icon name="branch" size="inline" className="ml-1.5 self-center" />
-                        <span className="font-code">{gitStatus.branch}</span>
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-              {active && !homeOpen && (
-                <div role="tablist" aria-label={t("shell.pane.label")} className="flex items-center gap-0.5">
-                  {PANES.map((p) => {
-                    const selected = layout.pane === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        title={[t(p.label), shortcutKeys(p.action, shortcutValues)].filter(Boolean).join(" · ")}
-                        onClick={() => layout.togglePane(p.id)}
-                        className={kx(
-                          "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors duration-(--k-dur-instant)",
-                          selected ? "text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
-                        )}
-                      >
-                        {/* The style's move: the active tab is a 2px line in the accent; it slides between tabs. */}
-                        {selected && (
-                          <motion.span
-                            layoutId="shell-pane-tab"
-                            transition={kSlow}
-                            className="absolute inset-x-2.5 -bottom-2 h-0.5 rounded-full bg-accent-solid"
-                          />
-                        )}
-                        <Icon name={p.icon} />
-                        {/* Narrow window: icon only, the name stays for screen readers and the tooltip. */}
-                        <span className={width === "wide" ? undefined : "sr-only"}>{t(p.label)}</span>
-                        {p.id === "changes" && changeCount > 0 && (
-                          <span className="k-tnum rounded-full bg-accent-soft px-1.5 text-caption leading-4 text-accent-text">{changeCount}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {layout.pane && (
-                    <IconButton icon="paneClose" label={t("shell.pane.close")} shortcut="Esc" className="ml-1" onClick={layout.closePane} />
-                  )}
-                </div>
-              )}
-            </header>
 
-            {actionError && (
-              <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
-            )}
-
-            {/* The sheet: the work, inset from the window's right and bottom edges. */}
+            {/* The sheet: a floating card like the sidebar, 8px from the window's
+                top, right and bottom edges; its top bar lives inside it. */}
             <div
               className={kx(
-                "relative mr-2 mb-2 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line bg-sheet",
+                "relative mt-2 mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]",
                 !inlineSidebar && !showRail && "ml-2",
               )}
             >
+              {/* Top bar: the sheet's toolbar, a subtle rule under it. */}
+              <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-subtle pr-3 pl-4" data-tauri-drag-region>
+                {!inlineSidebar && !showRail && (
+                  <IconButton icon="sidebarOpen" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
+                )}
+                <div className="flex min-w-0 flex-1 items-baseline gap-2" data-tauri-drag-region>
+                  <h1 className="truncate text-headline text-fg-1">{title}</h1>
+                  {/* Project and branch already sit under the composer; repeat them
+                      here only on request, or when that row is hidden. */}
+                  {project && (uiPrefs.topBarDetails || uiPrefs.statusBar === "hidden") && (
+                    <span className="flex shrink-0 items-center gap-1 truncate text-small text-fg-3">
+                      <Icon name="project" size="inline" className="self-center" />
+                      {project.name}
+                      {gitStatus?.branch && (
+                        <>
+                          <Icon name="branch" size="inline" className="ml-1.5 self-center" />
+                          <span className="font-code">{gitStatus.branch}</span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
+                {active && !homeOpen && (
+                  <div role="tablist" aria-label={t("shell.pane.label")} className="flex items-center gap-0.5">
+                    {PANES.map((p) => {
+                      const selected = layout.pane === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={selected}
+                          title={[t(p.label), shortcutKeys(p.action, shortcutValues)].filter(Boolean).join(" · ")}
+                          onClick={() => layout.togglePane(p.id)}
+                          className={kx(
+                            "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors duration-(--k-dur-instant)",
+                            selected ? "text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
+                          )}
+                        >
+                          {/* The style's move: the active tab is a 2px line in the accent; it slides between tabs. */}
+                          {selected && (
+                            <motion.span
+                              layoutId="shell-pane-tab"
+                              transition={kSlow}
+                              className="absolute inset-x-2.5 -bottom-2 h-0.5 rounded-full bg-accent-solid"
+                            />
+                          )}
+                          <Icon name={p.icon} />
+                          {/* Narrow window: icon only, the name stays for screen readers and the tooltip. */}
+                          <span className={width === "wide" ? undefined : "sr-only"}>{t(p.label)}</span>
+                          {p.id === "changes" && changeCount > 0 && (
+                            <span className="k-tnum rounded-full bg-accent-soft px-1.5 text-caption leading-4 text-accent-text">{changeCount}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                    {layout.pane && (
+                      <IconButton icon="paneClose" label={t("shell.pane.close")} shortcut="Esc" className="ml-1" onClick={layout.closePane} />
+                    )}
+                  </div>
+                )}
+              </header>
+              {actionError && (
+                <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
+              )}
               <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
                 {view === "wip" ? (
                   <div key="wip" className="k-enter flex min-h-0 min-w-0 flex-1">
