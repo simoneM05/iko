@@ -9,6 +9,7 @@
 pub mod avatar;
 pub mod git;
 pub mod git_worktree;
+pub mod issues;
 
 use std::sync::Arc;
 

@@ -9,6 +9,7 @@ import { ipc, type AppSettings } from "@thock/ipc";
 import { UI_PREFS_DEFAULTS, resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import { extractText, getCaretOffset } from "@thock/chat/components/application/ai-chat/file-tags";
 import { clearPromptHistory, recordPrompt } from "@thock/chat/features/chat/prompt-history";
+import { applyRateLimitsEvent, useUsageLimitsStore } from "@thock/chat/features/chat/usage-limits";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -477,5 +478,91 @@ describe("status row follows the interface preference", () => {
     setUiPref("statusBar", "hidden");
     await renderBar(90);
     expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("plan limits meter in the status row", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    vi.spyOn(ipc, "getAppSettings").mockResolvedValue({
+      systemProxyEnabled: false,
+      systemProxyUrl: "http://127.0.0.1:7890",
+    } as AppSettings);
+    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {} });
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetUiPrefsCache();
+    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {} });
+  });
+
+  const inAnHour = Math.floor(Date.now() / 1000) + 3600;
+  function limits(fiveHour: number, status?: string) {
+    // The bar may be mounted: store updates re-render it.
+    act(() => applyRateLimitsEvent(
+      {
+        engine: "claude",
+        windows: [
+          { id: "five_hour", usedPercent: fiveHour, resetsAt: inAnHour, ...(status ? { status } : {}) },
+          { id: "seven_day", usedPercent: 12, resetsAt: inAnHour + 86400 },
+        ],
+        receivedAt: Date.now(),
+      },
+      "claude",
+    ));
+  }
+  async function renderBar(engine = "claude") {
+    await act(async () => {
+      root.render(
+        <HashRouter>
+          <StatusBar usagePct={10} engine={engine} sessionId="s-1" />
+        </HashRouter>,
+      );
+    });
+  }
+  const meter = () => container.querySelector("[data-limits-meter]");
+
+  it("shows nothing without data, in either mode", async () => {
+    await renderBar();
+    expect(meter()).toBeNull();
+    act(() => setUiPref("statusBar", "full"));
+    await renderBar();
+    expect(meter()).toBeNull();
+  });
+
+  it("essential: hidden below the warning level, shown from 70%", async () => {
+    limits(40);
+    await renderBar();
+    expect(meter()).toBeNull();
+    limits(75);
+    await renderBar();
+    expect(meter()?.textContent).toContain("75%");
+    expect(meter()?.textContent).toContain("12%");
+    // The context meter is still under its own threshold.
+    expect(container.textContent).not.toContain("10%");
+  });
+
+  it("essential: a warning status shows it below 70%", async () => {
+    limits(30, "allowed_warning");
+    await renderBar();
+    expect(meter()?.textContent).toContain("30%");
+  });
+
+  it("full: always shown once data exists, only for the conversation's engine", async () => {
+    setUiPref("statusBar", "full");
+    limits(5);
+    await renderBar();
+    expect(meter()?.textContent).toContain("5%");
+    await renderBar("codex");
+    expect(meter()).toBeNull();
   });
 });

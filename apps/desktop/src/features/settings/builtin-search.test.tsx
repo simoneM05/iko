@@ -35,6 +35,12 @@ vi.mock("@thock/ipc", () => ({
   ),
 }));
 
+// Usage and costs reads its summary on mount.
+vi.mock("@thock/ipc/usage", () => ({
+  usageSummary: vi.fn(async () => []),
+  usageSessionTotal: vi.fn(async () => null),
+}));
+
 // The app is a desktop client; jsdom looks like the web bridge (no Tauri
 // internals), which hides native-only surfaces (Skills' tabs, Authorized folders).
 // Render as native so the guard covers what desktop users actually see.
@@ -56,6 +62,7 @@ import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/pr
 import type { CliConfigState } from "@thock/settings/features/settings/useCliConfig";
 import { WebAccessSection } from "@thock/settings/features/settings/WebAccessSection";
 import { WorkspacesSection } from "@thock/settings/features/settings/WorkspacesSection";
+import { UsageSection } from "@thock/settings/features/settings/UsageSection";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ShortcutsSection } from "@thock/settings/features/shortcuts/ShortcutsSection";
 import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
@@ -125,6 +132,7 @@ function makeCli(engine: EngineId): CliConfigState {
 const PAGES: PageSpec[] = [
   { page: "general", render: () => <GeneralSection /> },
   { page: "pet", render: () => <PetSection /> },
+  { page: "usage", render: () => <UsageSection /> },
   { page: "proxy", render: () => <ProxySection /> },
   { page: "shortcuts", render: () => <ShortcutsSection /> },
   { page: "diagnostics", render: () => <PerformanceDiagnosticsSection /> },

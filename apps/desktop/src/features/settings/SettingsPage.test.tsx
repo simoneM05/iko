@@ -197,6 +197,7 @@ describe("SettingsPage sections", () => {
     expect(itemsUnder("settings.groupGeneral")).toEqual([
       i18n.t("settings.general"),
       i18n.t("settings.pet"),
+      i18n.t("usage.pageTitle"),
     ]);
     expect(itemsUnder("settings.groupProjects")).toEqual([
       i18n.t("settings.workspaces"),

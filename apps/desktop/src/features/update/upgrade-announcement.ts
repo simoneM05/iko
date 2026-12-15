@@ -26,21 +26,42 @@ function readLastSeenVersion(): string | null {
 }
 
 /**
- * Version comparison: positive if `a` is newer than `b`, negative if older, 0 if equal. Segments compare numerically,
- * missing segments count as 0; any non-numeric segment (pre-release suffix and the like) is "unrecognized" and compares equal —
- * better to skip an announcement than call a downgrade or an unrecognized version "new".
+ * Version comparison per SemVer 2.0: positive if `a` is newer than `b`,
+ * negative if older, 0 if equal. The X.Y.Z core compares numerically (missing
+ * segments count as 0); with equal cores a release is newer than its
+ * pre-releases (0.2.0 > 0.2.0-rc.2 > 0.2.0-rc.1), and pre-release identifiers
+ * compare one by one (numbers numerically, below text). Build metadata (+…)
+ * is ignored. A core that is not numeric is "unrecognized" and compares
+ * equal: better to skip an announcement than call a downgrade "new".
  */
 export function compareVersions(a: string, b: string): number {
-  const segments = (version: string) =>
-    normalizeVersion(version)
-      .split(".")
-      .map((part) => (/^\d+$/.test(part) ? Number(part) : Number.NaN));
-  const left = segments(a);
-  const right = segments(b);
-  if (left.some(Number.isNaN) || right.some(Number.isNaN)) return 0;
-  for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
-    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+  const parse = (version: string) => {
+    const [main = "", ...rest] = normalizeVersion(version).split("+")[0].split("-");
+    const core = main.split(".").map((part) => (/^\d+$/.test(part) ? Number(part) : Number.NaN));
+    const pre = rest.length ? rest.join("-").split(".") : [];
+    return { core, pre };
+  };
+  const left = parse(a);
+  const right = parse(b);
+  if (left.core.some(Number.isNaN) || right.core.some(Number.isNaN)) return 0;
+  for (let i = 0; i < Math.max(left.core.length, right.core.length); i += 1) {
+    const diff = (left.core[i] ?? 0) - (right.core[i] ?? 0);
     if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  if (!left.pre.length || !right.pre.length) {
+    return left.pre.length === right.pre.length ? 0 : left.pre.length ? -1 : 1;
+  }
+  for (let i = 0; i < Math.max(left.pre.length, right.pre.length); i += 1) {
+    const x = left.pre[i];
+    const y = right.pre[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    if (x === y) continue;
+    const xn = /^\d+$/.test(x);
+    const yn = /^\d+$/.test(y);
+    if (xn && yn) return Number(x) > Number(y) ? 1 : -1;
+    if (xn !== yn) return xn ? -1 : 1;
+    return x > y ? 1 : -1;
   }
   return 0;
 }

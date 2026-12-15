@@ -1,5 +1,6 @@
 //! Lato app dei turni dei motori: collega `thock_engine_api::turn` ai registri
-//! dell'app (archivio immagini della cronologia, istantanea MCP, catalogo `/`).
+//! dell'app (archivio immagini della cronologia, istantanea MCP, catalogo `/`,
+//! uso e costo dei turni).
 
 /// Effetti dei turni che appartengono all'app (thock_engine_api::turn::TurnObserver).
 struct AppTurnObserver;
@@ -25,6 +26,14 @@ impl thock_engine_api::turn::TurnObserver for AppTurnObserver {
 
     fn slash_commands(&self, run_id: &str, commands: Vec<String>) {
         crate::slash_commands::record_advertised(run_id, commands);
+    }
+
+    fn turn_settled(
+        &self,
+        turn: thock_engine_api::turn::SettledTurn<'_>,
+        usage: Option<&mut serde_json::Value>,
+    ) {
+        crate::usage_cost::record_turn(turn, usage);
     }
 }
 

@@ -160,6 +160,15 @@ pub enum EngineEvent {
         request_id: String,
         subtype: String,
     },
+    /// Subscription limit snapshot the CLI reported on its own stream (claude
+    /// `rate_limit_event`, codex `account/rateLimits/updated`). Account-wide,
+    /// not tied to the turn: wire kind `rate_limits`, payload
+    /// `{engine, windows, receivedAt}` (packages/ipc/src/usage.ts).
+    RateLimits(Vec<crate::usage::RateLimitWindow>),
+    /// Billable totals of the turn about to settle, when they differ from the
+    /// `done` usage (which feeds the context meter). Never streamed: the
+    /// dispatcher keeps it for the turn's stored usage row.
+    TurnTotals(crate::usage::TurnTotals),
     /// Turn finished successfully.
     Done {
         session_id: Option<String>,

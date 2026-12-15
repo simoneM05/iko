@@ -5,7 +5,10 @@
  *
  * Deep imports keep the bundle to the icons actually used.
  */
+import { createElement, type ComponentType } from "react";
 import type { LucideIcon } from "lucide-react";
+import { phosphorIcons, tablerIcons } from "./icon-packs";
+import { useUiPrefs } from "./ui-prefs";
 import Folder from "lucide-react/dist/esm/icons/folder";
 import FolderGit2 from "lucide-react/dist/esm/icons/folder-git-2";
 import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
@@ -71,10 +74,18 @@ import Pin from "lucide-react/dist/esm/icons/pin";
 import LogIn from "lucide-react/dist/esm/icons/log-in";
 import Download from "lucide-react/dist/esm/icons/download";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import House from "lucide-react/dist/esm/icons/house";
+import Server from "lucide-react/dist/esm/icons/server";
+import CircleDot from "lucide-react/dist/esm/icons/circle-dot";
+import Sparkles from "lucide-react/dist/esm/icons/sparkles";
+import ListChecks from "lucide-react/dist/esm/icons/list-checks";
+import AppWindow from "lucide-react/dist/esm/icons/app-window";
+import Receipt from "lucide-react/dist/esm/icons/receipt";
 
 export type { LucideIcon };
 
-export const icons = {
+/** The concepts drawn with Lucide (the default pack). */
+export const lucideIcons = {
   // Navigation
   project: Folder,
   projectGit: FolderGit2,
@@ -87,6 +98,13 @@ export const icons = {
   archive: Archive,
   restore: History,
   pin: Pin,
+  home: House,
+  artifact: AppWindow,
+  usage: Receipt,
+  wip: ListChecks,
+  tracker: CircleDot,
+  skill: Sparkles,
+  mcp: Server,
   // Engines
   agent: Bot,
   remoteApi: Cloud,
@@ -154,7 +172,47 @@ export const icons = {
   refresh: RefreshCw,
 } satisfies Record<string, LucideIcon>;
 
-export type IconName = keyof typeof icons;
+export type IconName = keyof typeof lucideIcons;
+
+/** Props every kit glyph accepts (the subset of Lucide's the app uses). */
+export interface GlyphProps {
+  className?: string;
+  width?: number | string;
+  height?: number | string;
+  strokeWidth?: number | string;
+  "aria-hidden"?: boolean | "true" | "false";
+  "aria-label"?: string;
+  role?: string;
+}
+export type Glyph = ComponentType<GlyphProps>;
+
+/** One concept in the pack chosen in Settings › Interface (ui-prefs.ts
+ *  iconPack): Phosphor (light weight) or Tabler (outline), both installed
+ *  libraries; a concept missing there falls back to Lucide. */
+function packGlyph(name: IconName): Glyph {
+  const Lucide = lucideIcons[name];
+  function PackGlyph(props: GlyphProps) {
+    const { iconPack } = useUiPrefs();
+    const { width = 24, height, strokeWidth = 2, ...rest } = props;
+    const size = height ?? width;
+    const Phosphor = phosphorIcons[name];
+    if (iconPack === "phosphor" && Phosphor) {
+      return createElement(Phosphor, { ...rest, size, weight: "light" });
+    }
+    const Tabler = tablerIcons[name];
+    if (iconPack === "tabler" && Tabler) {
+      return createElement(Tabler, { ...rest, size, stroke: strokeWidth });
+    }
+    return createElement(Lucide, props);
+  }
+  PackGlyph.displayName = `Icon(${name})`;
+  return PackGlyph;
+}
+
+/** Kit icons by concept, drawn in the user's pack. */
+export const icons = Object.fromEntries(
+  (Object.keys(lucideIcons) as IconName[]).map((name) => [name, packGlyph(name)]),
+) as Record<IconName, Glyph>;
 
 /** Size and stroke per context (fondamenta-visive.md §8.2): at 16px a 1.5
  *  stroke renders as a crisp 1px line. */

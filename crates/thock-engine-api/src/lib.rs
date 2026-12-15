@@ -4,7 +4,8 @@
 //! (`on_demand`), forma del server MCP `memory` (`memory_mcp`), permessi degli strumenti (`permission`), registro dei
 //! processi vivi (`registry`), stato e smistamento dei turni (`turn`, con gli
 //! agganci `TurnObserver`/`PlanStore` che l'host installa) e mascheramento
-//! delle credenziali (`redact`).
+//! delle credenziali (`redact`), uso e costo dei turni (`usage`: limiti
+//! d'abbonamento, listino prezzi, conteggio dei token).
 pub mod activity;
 pub mod engine;
 pub mod events;
@@ -22,3 +23,4 @@ pub mod registry;
 pub mod request;
 pub mod session_images;
 pub mod turn;
+pub mod usage;

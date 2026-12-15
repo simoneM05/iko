@@ -11,7 +11,7 @@ on:
     # instead of publishing whatever version main happens to carry.
     inputs:
       version:
-        description: "要发布的版本号，须与 apps/desktop/src-tauri/tauri.conf.json 一致（如 1.0.1）"
+        description: "Version to publish; must match apps/desktop/src-tauri/tauri.conf.json (e.g. 1.0.1)"
         required: true
         type: string
 

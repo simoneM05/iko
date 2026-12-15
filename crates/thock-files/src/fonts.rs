@@ -52,12 +52,69 @@ pub fn read_font_file(path: String) -> Result<String, String> {
     Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+/// One family installed on this computer, for the font pickers.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemFontFamily {
+    pub family: String,
+    /// Every face of the family is fixed-pitch: offered for code.
+    pub monospace: bool,
+}
+
+/// Families installed on this computer (list_system_fonts →
+/// `ipc.listSystemFonts`). Reads the standard font folders in process
+/// (fontdb), no external tool; runs only when the user opens a font picker.
+#[cfg_attr(feature = "tauri", tauri::command(async))]
+pub fn list_system_fonts() -> Vec<SystemFontFamily> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    families_of(db.faces().filter_map(|face| {
+        let (name, _) = face.families.first()?;
+        Some((name.clone(), face.monospaced))
+    }))
+}
+
+/// Group faces by family name: sorted case-insensitively, hidden families
+/// (names starting with "." on macOS) dropped, monospace only if every face is.
+fn families_of(faces: impl Iterator<Item = (String, bool)>) -> Vec<SystemFontFamily> {
+    let mut by_name: std::collections::BTreeMap<String, SystemFontFamily> = Default::default();
+    for (family, monospace) in faces {
+        let family = family.trim().to_string();
+        if family.is_empty() || family.starts_with('.') {
+            continue;
+        }
+        by_name
+            .entry(family.to_lowercase())
+            .and_modify(|f| f.monospace &= monospace)
+            .or_insert(SystemFontFamily { family, monospace });
+    }
+    by_name.into_values().collect()
+}
+
 fn looks_like_font(bytes: &[u8]) -> bool {
     FONT_MAGICS.iter().any(|magic| bytes.starts_with(&magic[..]))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn families_are_grouped_sorted_and_monospace_only_when_every_face_is() {
+        let out = super::families_of(
+            [
+                ("Zed Sans".to_string(), false),
+                ("Fira Code".to_string(), true),
+                ("fira code".to_string(), true),
+                ("Mixed".to_string(), true),
+                ("Mixed".to_string(), false),
+                (".Hidden".to_string(), false),
+                ("  ".to_string(), false),
+            ]
+            .into_iter(),
+        );
+        let names: Vec<_> = out.iter().map(|f| (f.family.as_str(), f.monospace)).collect();
+        assert_eq!(names, vec![("Fira Code", true), ("Mixed", false), ("Zed Sans", false)]);
+    }
+
     use std::io::Write;
 
     use super::*;

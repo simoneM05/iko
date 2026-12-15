@@ -78,7 +78,17 @@ export type UsageLimit = {
   used: number;
   /** "Resets in 2 hr 46 min", "Resets Tue 3:00 PM"… */
   resets: string;
+  /** Bar colour level (same scale as the context meter); default neutral chart blue. */
+  tone?: "normal" | "warn" | "full";
 };
+
+/** One line of the cost section: label left, amount right. */
+export type CostLine = { label: string; value: string };
+
+const LIMIT_TONE_COLOR = {
+  warn: "var(--color-text-warning-primary)",
+  full: "var(--color-text-error-primary)",
+} as const;
 
 export interface AgentLimitsCardProps {
   context: {
@@ -91,6 +101,8 @@ export interface AgentLimitsCardProps {
   plan?: string;
   planHref?: string;
   limits?: UsageLimit[];
+  /** This conversation's cost, under the plan limits; omitted when unknown. */
+  cost?: { title: string; lines: CostLine[] };
   /** Start with the context breakdown open. */
   defaultExpanded?: boolean;
   onExpandedChange?: (expanded: boolean) => void;
@@ -568,7 +580,13 @@ function PlanLimitsSection({
               <Bar>
                 <div
                   className="h-full rounded-full transition-[width] duration-500 ease-out"
-                  style={{ width: `${pct}%`, backgroundColor: "var(--color-chart-6)" }}
+                  style={{
+                    width: `${pct}%`,
+                    backgroundColor:
+                      limit.tone && limit.tone !== "normal"
+                        ? LIMIT_TONE_COLOR[limit.tone]
+                        : "var(--color-chart-6)",
+                  }}
                 />
               </Bar>
             </div>
@@ -579,11 +597,31 @@ function PlanLimitsSection({
   );
 }
 
+/** Cost of the conversation: a heading, then label · amount lines. */
+function CostSection({ cost }: { cost: NonNullable<AgentLimitsCardProps["cost"]> }) {
+  if (cost.lines.length === 0) return null;
+  return (
+    <>
+      <div className="my-3 h-px w-full bg-separator-border-strong" />
+      <div className="py-1 text-body-medium text-text-secondary">{cost.title}</div>
+      <div className="flex flex-col gap-1.5 pt-1">
+        {cost.lines.map((line) => (
+          <div key={line.label} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 truncate text-body-regular text-text-secondary">{line.label}</span>
+            <span className="shrink-0 text-body-medium text-text-primary tabular-nums">{line.value}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function AgentLimitsCard({
   context,
   plan,
   planHref,
   limits = [],
+  cost,
   defaultExpanded = false,
   onExpandedChange,
   text,
@@ -688,6 +726,9 @@ export function AgentLimitsCard({
         planUsageLimits={text.planUsageLimits}
         managePlan={text.managePlan}
       />
+
+      {/* ----------------------------------------------------- cost */}
+      {cost && <CostSection cost={cost} />}
     </section>
   );
 }

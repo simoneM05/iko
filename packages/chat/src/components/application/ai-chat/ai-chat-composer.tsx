@@ -23,7 +23,6 @@ import {
 import {
   AgentLimitsCard,
   type ContextSegment,
-  type UsageLimit,
 } from "../agent-limits/agent-limits-card";
 import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
 import { ProjectFolderMenu } from "./project-folder-menu";
@@ -52,6 +51,12 @@ import { ipc } from "@thock/ipc";
 import { listenSettingsChanged } from "@thock/ipc/events";
 import { useTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
 import { ASSUMED_CONTEXT_WINDOW } from "../../../features/chat/usage";
+import {
+  CONTEXT_FULL_PCT,
+  CONTEXT_WARN_PCT,
+  limitsMeterVisible,
+} from "../../../features/chat/usage-limits";
+import { LimitsMeter, limitsMeterLabel, useConversationUsage } from "./limits-meter";
 import type { AutoCompactSettings } from "../../../features/chat/auto-compact-context";
 import {
   usePromptCompletion,
@@ -368,8 +373,6 @@ const CONTEXT_POPOVER_CLASSES = cx(
   "data-[exiting]:opacity-0 data-[exiting]:scale-95 data-[exiting]:blur-[2px]",
 );
 
-const EMPTY_LIMITS: UsageLimit[] = [];
-const EMPTY_PLAN = "";
 
 /**
  * One-click network-proxy switch for the composer footer: the glyph carries
@@ -455,9 +458,9 @@ function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
 }
 
 /** Context use from which the meter turns amber, then red
- *  (docs/ricerca/design/conversazione.md §context). */
-export const CONTEXT_WARN_PCT = 70;
-export const CONTEXT_FULL_PCT = 85;
+ *  (docs/ricerca/design/conversazione.md §context); shared with the plan
+ *  limits meter, so they live in features/chat/usage-limits. */
+export { CONTEXT_WARN_PCT, CONTEXT_FULL_PCT };
 
 /** Colour of the context meter at `pct` percent used. */
 export function contextLevel(pct: number): "normal" | "warn" | "full" {
@@ -517,6 +520,8 @@ export function StatusBar({
   autoCompactDisabled,
   onAutoCompactEnabledChange,
   onAutoCompactThresholdChange,
+  engine,
+  sessionId,
 }: {
   branch?: string;
   branches?: BranchMenuItem[];
@@ -538,6 +543,10 @@ export function StatusBar({
   autoCompactDisabled?: boolean;
   onAutoCompactEnabledChange?: (enabled: boolean) => void;
   onAutoCompactThresholdChange?: (threshold: number) => void;
+  /** Engine of the conversation in this cell: picks its plan limits. */
+  engine?: string;
+  /** Its native session id (null for a draft): picks its cost. */
+  sessionId?: string | null;
 }) {
   const { t } = useTranslation();
   const { statusBar } = useUiPrefs();
@@ -575,10 +584,21 @@ export function StatusBar({
     }),
     [t],
   );
+  const usageInfo = useConversationUsage({ engine, sessionId, open: contextOpen });
   if (statusBar === "hidden") return null;
   // Essential row: the meter appears once the context is worth watching
   // (or while its popover is open), not at 0% on every conversation.
   const showContext = !essential || contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
+  // Plan limits follow the same rule; with no data they never show.
+  const showLimits =
+    usageInfo.windows.length > 0 &&
+    (contextOpen || limitsMeterVisible(usageInfo.windows, statusBar, usageInfo.now));
+  const limitsLabel = `${t("usage.planLimits")} ${limitsMeterLabel(usageInfo.windows, usageInfo.now, t)}`;
+  const triggerLabel = !showLimits
+    ? t("chat.contextWindow")
+    : showContext
+      ? `${t("chat.contextWindow")} ${usagePct ?? 0}% · ${limitsLabel}`
+      : limitsLabel;
   return (
     <div data-status-row className="flex h-[26px] w-full items-center justify-between select-none">
       <div className="flex min-w-0 items-center gap-3">
@@ -611,30 +631,41 @@ export function StatusBar({
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <ProxyQuickToggle onlyWhenOn={essential} />
-        {/* Full row: meter always on, 0% until the first usage report. */}
-        {showContext && (
+        {/* Full row: context meter always on, 0% until the first usage
+            report; plan limits whenever the engine has sent them. One
+            trigger holds both, so either opens the same popover. */}
+        {(showContext || showLimits) && (
         <AriaDialogTrigger
           isOpen={contextOpen}
           onOpenChange={(o) => allowContextOpenChange(o) && setContextOpen(o)}
         >
           <AriaButton
             ref={contextTriggerRef}
-            aria-label={t("chat.contextWindow")}
+            aria-label={triggerLabel}
             className="flex cursor-pointer items-center gap-1 rounded-[40px] py-1 pr-2 pl-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
-            <ContextRing pct={usagePct ?? 0} />
-            <span
-              className={cx(
-                "text-body-2-medium whitespace-nowrap tabular-nums",
-                {
-                  normal: "text-text-secondary",
-                  warn: "text-text-warning-primary",
-                  full: "text-text-error-primary",
-                }[contextLevel(usagePct ?? 0)],
-              )}
-            >
-              {usagePct ?? 0}%
-            </span>
+            {showLimits && (
+              <span className={cx("flex items-center", showContext && "mr-2")}>
+                <LimitsMeter windows={usageInfo.windows} now={usageInfo.now} />
+              </span>
+            )}
+            {showContext && (
+              <>
+                <ContextRing pct={usagePct ?? 0} />
+                <span
+                  className={cx(
+                    "text-body-2-medium whitespace-nowrap tabular-nums",
+                    {
+                      normal: "text-text-secondary",
+                      warn: "text-text-warning-primary",
+                      full: "text-text-error-primary",
+                    }[contextLevel(usagePct ?? 0)],
+                  )}
+                >
+                  {usagePct ?? 0}%
+                </span>
+              </>
+            )}
           </AriaButton>
           <AriaPopover
             ref={contextPopoverRef}
@@ -646,8 +677,9 @@ export function StatusBar({
             <AriaDialog aria-label={t("chat.contextWindow")} className="outline-none">
               <AgentLimitsCard
                 context={limitsContext}
-                plan={EMPTY_PLAN}
-                limits={EMPTY_LIMITS}
+                plan={usageInfo.plan}
+                limits={usageInfo.limits}
+                cost={usageInfo.cost}
                 text={limitsText}
                 onCompact={onCompactContext}
                 onRefresh={onRefreshUsage}

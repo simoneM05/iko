@@ -16,6 +16,77 @@
  * define (bg-app, text-fg-2, border-line, text-ui, …) so both systems can
  * live in the same stylesheet while the old UI is being replaced.
  */
+/* shadcn/ui base theme: registry style new-york-v4, theme "neutral",
+ * values copied unchanged. Everything in the new UI reads these; the kit
+ * tokens below are only aliases kept so existing classes keep working. */
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+}
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
 :root {
   /* Surfaces */
   --k-bg-frame: #f5f4f0;      /* sidebar + top bar: keyboard-case stone */
@@ -68,8 +139,10 @@
   --k-radius-sheet: 16px;
   --k-sheet-inset: 8px;
 
-  --k-font-ui: "IBM Plex Sans Variable", "IBM Plex Sans", "Inter Variable", system-ui, sans-serif;
-  --k-font-code: "IBM Plex Mono", "JetBrains Mono Variable", ui-monospace, monospace;
+  /* --k-font-user / --k-font-code-user: the fonts picked in Settings ›
+   * Interface (workbench font.ts), in front of the kit's own stack. */
+  --k-font-ui: var(--k-font-user, "IBM Plex Sans Variable"), "IBM Plex Sans", "Inter Variable", system-ui, sans-serif;
+  --k-font-code: var(--k-font-code-user, "IBM Plex Mono"), "JetBrains Mono Variable", ui-monospace, monospace;
 
   --k-dur-instant: 70ms; --k-dur-fast: 110ms; --k-dur-base: 150ms; --k-dur-slow: 240ms;
   --k-ease: cubic-bezier(0.2, 0, 0.38, 0.9);
@@ -115,11 +188,113 @@
   --k-shadow-composer: 0 6px 20px rgb(0 0 0 / 0.35);
 }
 
+
+/* Kit tokens as aliases of the shadcn/ui theme (declared after .dark so they
+ * win in both modes). Status hues (waiting, done, diff) have no shadcn
+ * equivalent and keep their own values above. */
+:root, .dark {
+  --k-bg-frame: var(--sidebar);
+  --k-bg-sheet: var(--background);
+  --k-bg-composer: var(--background);
+  --k-bg-raised: var(--muted);
+  --k-bg-hover: var(--accent);
+  --k-bg-selected: var(--accent);
+  --k-bg-pressed: var(--accent);
+  --k-bg-control: var(--background);
+  --k-bg-popover: var(--popover);
+  --k-bg-dialog: var(--background);
+  --k-line-subtle: var(--border);
+  --k-line: var(--border);
+  --k-line-strong: var(--input);
+  --k-fg-1: var(--foreground);
+  --k-fg-2: var(--foreground);
+  --k-fg-3: var(--muted-foreground);
+  --k-accent: var(--primary);
+  --k-accent-text: var(--primary);
+  --k-accent-soft: var(--accent);
+  --k-primary: var(--primary);
+  --k-primary-hover: color-mix(in oklab, var(--primary) 90%, transparent);
+  --k-on-primary: var(--primary-foreground);
+  --k-on-accent: var(--primary-foreground);
+  --k-working: var(--primary);
+  --k-working-bg: var(--accent);
+  /* Neutral statuses: text and fills in the greys; only the small
+   * "waiting for you" mark keeps a muted amber so it can still be told apart. */
+  --k-waiting: var(--foreground);
+  --k-waiting-bg: var(--accent);
+  --k-waiting-solid: oklch(0.769 0.1 75);
+  --k-done: var(--muted-foreground);
+  --k-done-bg: var(--accent);
+  --k-warning: var(--foreground);
+  --k-warning-bg: var(--accent);
+  --k-on-amber: oklch(0.145 0 0);
+  --k-error: var(--destructive);
+  --k-error-bg: color-mix(in oklab, var(--destructive) 10%, transparent);
+  --k-key-bg: var(--muted);
+  --k-key-edge: var(--muted);
+  --k-key-fg: var(--muted-foreground);
+  --k-overlay: rgb(0 0 0 / 0.5);
+  /* Tailwind shadow-md, shadow-lg, shadow-xs: what shadcn/ui uses. */
+  --k-shadow-popover: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --k-shadow-dialog: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --k-shadow-composer: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --k-radius-sheet: calc(var(--radius) + 4px);
+  /* shadcn/ui's own type: Geist and Geist Mono (bundled). */
+  --k-font-ui: var(--k-font-user, "Geist Variable"), "Geist", ui-sans-serif, system-ui, sans-serif;
+  --k-font-code: var(--k-font-code-user, "Geist Mono Variable"), "Geist Mono", ui-monospace, monospace;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root { --k-dur-instant: 0ms; --k-dur-fast: 0ms; --k-dur-base: 0ms; --k-dur-slow: 0ms; }
 }
 
 @theme inline {
+  /* shadcn/ui colours and radii (Tailwind names as in its globals.css). */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  /* Extra colours the ReUI components (packages/ui/src/reui) ask for. */
+  --color-success: var(--k-done);
+  --color-success-foreground: oklch(0.985 0 0);
+  --color-info: var(--chart-2);
+  --color-info-foreground: oklch(0.985 0 0);
+  --color-warning-foreground: oklch(0.145 0 0);
+  --color-destructive-foreground: oklch(0.985 0 0);
+  --color-invert: var(--foreground);
+  --color-invert-foreground: var(--background);
+  --color-focus: var(--ring);
+  --color-focus-foreground: var(--background);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --color-app: var(--k-bg-app);
   --color-frame: var(--k-bg-frame);
   --color-sheet: var(--k-bg-sheet);
@@ -156,14 +331,16 @@
   --color-diff-add: var(--k-diff-add); --color-diff-add-word: var(--k-diff-add-word); --color-diff-add-mark: var(--k-diff-add-mark);
   --color-diff-del: var(--k-diff-del); --color-diff-del-word: var(--k-diff-del-word); --color-diff-del-mark: var(--k-diff-del-mark);
   --font-code: var(--k-font-code);
-  --text-caption: 11px; --text-caption--line-height: 16px; --text-caption--font-weight: 500;
-  --text-small: 12px; --text-small--line-height: 16px;
-  --text-ui: 13px; --text-ui--line-height: 20px;
-  --text-read: 14px; --text-read--line-height: 22px;
-  --text-heading: 14px; --text-heading--line-height: 20px; --text-heading--font-weight: 600;
-  --text-headline: 16px; --text-headline--line-height: 24px; --text-headline--font-weight: 600;
-  --text-hero: 20px; --text-hero--line-height: 28px; --text-hero--font-weight: 600;
-  --text-code: 12px; --text-code--line-height: 18px;
+  /* Text sizes follow the size preference (Settings › Interface, --ui-font-scale
+   * is 1 at the default); control heights and spacing stay fixed. */
+  --text-caption: calc(12px * var(--ui-font-scale, 1)); --text-caption--line-height: calc(16px * var(--ui-font-scale, 1)); --text-caption--font-weight: 500;
+  --text-small: calc(12px * var(--ui-font-scale, 1)); --text-small--line-height: calc(16px * var(--ui-font-scale, 1));
+  --text-ui: calc(14px * var(--ui-font-scale, 1)); --text-ui--line-height: calc(20px * var(--ui-font-scale, 1));
+  --text-read: calc(14px * var(--ui-font-scale, 1)); --text-read--line-height: calc(22px * var(--ui-font-scale, 1));
+  --text-heading: calc(14px * var(--ui-font-scale, 1)); --text-heading--line-height: calc(20px * var(--ui-font-scale, 1)); --text-heading--font-weight: 600;
+  --text-headline: calc(16px * var(--ui-font-scale, 1)); --text-headline--line-height: calc(24px * var(--ui-font-scale, 1)); --text-headline--font-weight: 600;
+  --text-hero: calc(20px * var(--ui-font-scale, 1)); --text-hero--line-height: calc(28px * var(--ui-font-scale, 1)); --text-hero--font-weight: 600;
+  --text-code: calc(12px * var(--code-font-scale, 1)); --text-code--line-height: calc(18px * var(--code-font-scale, 1));
   --shadow-popover: var(--k-shadow-popover);
   --shadow-dialog: var(--k-shadow-dialog);
   --shadow-composer: var(--k-shadow-composer);
@@ -173,8 +350,8 @@
  * its own typography until it is removed). */
 .k-root {
   font-family: var(--k-font-ui);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: calc(14px * var(--ui-font-scale, 1));
+  line-height: calc(20px * var(--ui-font-scale, 1));
   font-feature-settings: "ss02";
   font-optical-sizing: auto;
   color: var(--k-fg-1);
@@ -182,9 +359,11 @@
 }
 /* A theme chosen in Settings brings its own UI font (thock-mapping.css). */
 :root[data-thock-theme] .k-root { font-family: var(--font-ui, var(--k-font-ui)); }
-.k-root :focus-visible {
-  outline: 2px solid var(--k-accent);
-  outline-offset: 1px;
+/* shadcn/ui base layer: borders default to --border, outlines to ring/50.
+ * In @layer base so component utilities (outline-none, ring-*) win. */
+@layer base {
+  *, ::before, ::after { border-color: var(--color-border); outline-color: color-mix(in oklab, var(--ring) 50%, transparent); }
+  .k-root :focus-visible { outline-width: 2px; outline-style: solid; outline-offset: 1px; }
 }
 /* The composer's field shows focus on the composer's own border
  * (focus-within), not with a second ring inside it. */
@@ -208,6 +387,19 @@
   .k-root [data-status-row] { display: none; }
 }
 .k-root .k-tnum { font-variant-numeric: tabular-nums; }
+/* Entrances (fondamenta-visive §motion): a view, a card or a popover comes
+ * in with a short fade and a 4px rise; siblings can stagger with
+ * --k-enter-delay. The tokens drop to 0ms under reduced motion, so these
+ * stop on their own. */
+@keyframes k-enter { from { opacity: 0; transform: translateY(4px); } }
+@keyframes k-fade { from { opacity: 0; } }
+@keyframes k-slide-left { from { transform: translateX(-16px); opacity: 0; } }
+.k-enter { animation: k-enter var(--k-dur-slow) var(--k-ease) var(--k-enter-delay, 0ms) both; }
+.k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) both; }
+.k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) both; }
+/* Pressed controls sink a little: feedback before the click lands. */
+.k-root .k-press { transition-property: color, background-color, border-color, transform; }
+.k-root .k-press:active:not(:disabled) { transform: scale(0.97); }
 @keyframes k-pulse { 50% { opacity: 0.45; } }
 .k-pulse { animation: k-pulse 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
@@ -262,16 +454,16 @@
   --color-kbd-fg: var(--k-fg-2);
   --color-status-streaming: var(--k-working);
   --color-status-awaiting: var(--k-waiting);
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
   /* One primary per screen, near-black (inverted on dark); the hue stays
    * on data, the selected state and focus. */
   --gradient-button-primary-default: linear-gradient(var(--k-primary), var(--k-primary));
   --gradient-button-primary-hover: linear-gradient(var(--k-primary-hover), var(--k-primary-hover));
   --color-text-white: var(--k-on-primary);
   --color-border-focus-ring: var(--k-accent);
-  --color-accent: var(--k-accent);
+  --color-accent: var(--accent);
   --color-accent-500: var(--k-accent);
   --color-accent-600: var(--k-accent-text);
   --font-ui: var(--k-font-ui);

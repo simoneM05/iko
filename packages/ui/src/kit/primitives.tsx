@@ -4,6 +4,9 @@
  * aria-label and a tooltip that names the action and its shortcut.
  */
 import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { buttonVariants } from "../shadcn/button";
+import { cn } from "../shadcn/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../shadcn/tooltip";
 import { icons, iconSizes, type IconName, type IconSize } from "./icons";
 
 /** Joins class names without tailwind-merge: the old merge config does not
@@ -63,18 +66,16 @@ export function Kbd({ children, className }: { children: string; className?: str
 type Variant = "primary" | "secondary" | "ghost" | "waiting" | "danger";
 type Size = "sm" | "md" | "lg";
 
-const VARIANT: Record<Variant, string> = {
-  primary: "bg-primary-solid text-on-primary hover:bg-primary-hover",
-  secondary: "border border-line bg-sheet text-fg-1 hover:border-line-strong hover:bg-hover",
-  ghost: "text-fg-2 hover:bg-hover hover:text-fg-1",
-  waiting: "bg-waiting-solid text-on-amber hover:brightness-105",
-  danger: "border border-line text-error hover:bg-error-bg",
-};
-const SIZE: Record<Size, string> = {
-  sm: "h-6 gap-1 px-1.5 text-small",
-  md: "h-7 gap-1.5 px-2 text-ui",
-  lg: "h-8 gap-2 px-3 text-ui",
-};
+/** Kit names onto the shadcn/ui button (packages/ui/src/shadcn/button.tsx),
+ *  which holds the actual styles. */
+const VARIANT = {
+  primary: "default",
+  secondary: "outline",
+  ghost: "ghost",
+  waiting: "waiting",
+  danger: "danger",
+} as const satisfies Record<Variant, string>;
+const SIZE = { sm: "xs", md: "sm", lg: "default" } as const satisfies Record<Size, string>;
 
 export interface KButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -93,10 +94,11 @@ export const Button = forwardRef<HTMLButtonElement, KButtonProps>(function Butto
     <button
       ref={ref}
       type={type}
-      className={kx(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-md font-medium transition-colors duration-(--k-dur-instant) disabled:cursor-default disabled:opacity-50",
-        VARIANT[variant],
-        SIZE[size],
+      data-slot="button"
+      data-variant={variant}
+      className={cn(
+        buttonVariants({ variant: VARIANT[variant], size: SIZE[size] }),
+        "disabled:cursor-default",
         active && "bg-selected text-fg-1",
         className,
       )}
@@ -118,26 +120,36 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   active?: boolean;
 }
 
+/** Icon-only control: shadcn/ui button (icon sizes) plus a Radix tooltip that
+ *  names the action and shows its keycaps. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
   { icon, label, shortcut, size = "md", active, className, type = "button", ...rest },
   ref,
 ) {
   return (
-    <button
-      ref={ref}
-      type={type}
-      aria-label={label}
-      title={shortcut ? `${label} · ${shortcut}` : label}
-      className={kx(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-2 transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1 disabled:cursor-default disabled:opacity-50",
-        size === "sm" ? "size-6" : "size-7",
-        active && "bg-selected text-fg-1",
-        className,
-      )}
-      {...rest}
-    >
-      <Icon name={icon} size={size === "sm" ? "inline" : "ui"} />
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          ref={ref}
+          type={type}
+          aria-label={label}
+          data-slot="button"
+          className={cn(
+            buttonVariants({ variant: "ghost", size: size === "sm" ? "icon-xs" : "icon-sm" }),
+            "disabled:cursor-default",
+            active && "bg-selected text-fg-1",
+            className,
+          )}
+          {...rest}
+        >
+          <Icon name={icon} size={size === "sm" ? "inline" : "ui"} />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        {label}
+        {shortcut && <span className="ml-2 opacity-70">{shortcut}</span>}
+      </TooltipContent>
+    </Tooltip>
   );
 });
 

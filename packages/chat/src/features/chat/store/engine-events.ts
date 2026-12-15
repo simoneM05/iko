@@ -65,6 +65,7 @@ import {
   type ParsedUsage,
 } from "../usage";
 import { migrateSelectedBot } from "@thock/agents/features/bots/selected-bot";
+import { applyRateLimitsEvent, recordTurnCost } from "../usage-limits";
 /** A send in flight: which engine/session/workspace its events belong to. */
 interface RunLifecycle {
   engine: string;
@@ -202,7 +203,10 @@ export type ChatEngineEvent = Omit<EngineEventPayload, "kind"> & {
     | EngineEventPayload["kind"]
     | "plan_draft"
     | "plan_review"
-    | "plan_review_settled";
+    | "plan_review_settled"
+    /** Account-level plan limits (ticket #7, RateLimitsPayload in
+     *  @thock/ipc/usage): not tied to a run, handled before routing. */
+    | "rate_limits";
 };
 
 export interface EngineEventDeps {
@@ -1575,6 +1579,9 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
   if (deps.get().bySession[key]?.compaction) patchSession(deps.set, key, { compaction: null });
   const prev = deps.get().bySession[key] ?? EMPTY_SESSION;
   const data = event.data as { usage: unknown };
+  // Cost of the turn for the status-row popover (ticket #7); the backend
+  // records the same turn for the "Uso e costi" page.
+  recordTurnCost(event.engine, event.sessionId, data.usage);
   // Occupancy for the context meter: the newest single report (claude's one
   // payload carries the turn's totals; OMP ACP separates `context_usage` from
   // the top-level multi-step billing sum).
@@ -1788,6 +1795,11 @@ export function handleEngineEvents(
       event.sessionId !== toolBatch.event.sessionId
     )) {
       flushTools();
+    }
+    // Plan limits belong to the account: no run, no session to route to.
+    if (event.kind === "rate_limits") {
+      applyRateLimitsEvent(event.data, event.engine);
+      continue;
     }
     const stopping = interruptingRunTerminals.get(event.runId);
     if (stopping && (event.kind === "done" || event.kind === "error")) {

@@ -127,6 +127,14 @@ struct TurnView {
     /// Last `thread/tokenUsage/updated` payload, folded into this turn's Done:
     /// the terminal notification itself carries no usage.
     last_usage: Option<Value>,
+    /// This turn's billable tokens: the sum of `tokenUsage.last` over the
+    /// reports that arrived once the turn had started (a resumed thread's
+    /// restored report belongs to an earlier turn). Stored as the turn's usage
+    /// row; `last_usage` stays the context meter's occupancy.
+    turn_tokens: thock_engine_api::usage::TokenCounts,
+    /// `tokenUsage.total` of the last counted report: a repeated report of the
+    /// same response must not be counted twice.
+    counted_total: Option<Value>,
     exit_unconfirmed: bool,
     isolated_home: Option<std::path::PathBuf>,
     /// This run is a human-approved planning turn (`permission == "plan"`):
@@ -478,8 +486,17 @@ fn handle_notification(
         "thread/tokenUsage/updated" => {
             if let Some(usage) = params.get("tokenUsage") {
                 if let Some(payload) = usage_payload(usage, params.get("modelContextWindow")) {
+                    count_turn_tokens(view, params, usage, &payload);
                     view.last_usage = Some(payload);
                 }
+            }
+        }
+        // Subscription limits, pushed by the app-server on its own after a
+        // response updates them. Account-wide: no thread scope.
+        "account/rateLimits/updated" => {
+            let windows = rate_limit_windows(params);
+            if !windows.is_empty() {
+                core.dispatch_event(state, EngineEvent::RateLimits(windows));
             }
         }
         "thread/started" => {
@@ -521,6 +538,7 @@ fn handle_notification(
                 .and_then(Value::as_str)
                 .unwrap_or("");
             if failed || !message.is_empty() {
+                flush_turn_totals(core, state, view);
                 core.dispatch_event(
                     state,
                     EngineEvent::Error(if message.is_empty() {
@@ -1293,6 +1311,125 @@ fn usage_payload(usage: &Value, context_window: Option<&Value>) -> Option<Value>
     Some(Value::Object(out))
 }
 
+/// Add one usage report to the turn's billable tokens. Reports that arrive
+/// before the turn started (a resumed thread restoring its earlier usage), that
+/// name another turn, or that repeat the previous cumulative total, are not
+/// a new response and are skipped.
+fn count_turn_tokens(view: &mut TurnView, params: &Value, usage: &Value, payload: &Value) {
+    let Some(turn_id) = view.turn_id.as_deref() else {
+        return;
+    };
+    if params
+        .get("turnId")
+        .and_then(Value::as_str)
+        .is_some_and(|reported| reported != turn_id)
+    {
+        return;
+    }
+    let total = usage.get("total").filter(|total| !total.is_null()).cloned();
+    if total.is_some() && total == view.counted_total {
+        return;
+    }
+    view.counted_total = total;
+    if let Some(part) = thock_engine_api::usage::token_counts(payload) {
+        let sum = &mut view.turn_tokens;
+        sum.input += part.input;
+        sum.output += part.output;
+        sum.cache_read += part.cache_read;
+        sum.cache_write += part.cache_write;
+    }
+}
+
+/// Hand the turn's billable tokens to the dispatcher just before the turn
+/// settles (done or error). Codex reports no price: the host estimates it from
+/// the price list for the model the stream named.
+fn flush_turn_totals(core: &TurnCore, state: &mut TurnState, view: &TurnView) {
+    if view.turn_tokens.is_empty() || state.turn_totals.is_some() {
+        return;
+    }
+    core.dispatch_event(
+        state,
+        EngineEvent::TurnTotals(thock_engine_api::usage::TurnTotals {
+            tokens: view.turn_tokens,
+            ..Default::default()
+        }),
+    );
+}
+
+/// Subscription windows from `account/rateLimits/updated`. The snapshot
+/// (`{limitId?, primary, secondary}`, each window `{usedPercent,
+/// windowDurationMins, resetsAt}`) may sit under `rateLimits`, directly in the
+/// params, or as several snapshots keyed by limit id
+/// (`rateLimitsByLimitId`). Window ids: `five_hour` for a 300-minute window
+/// and `seven_day` for 10080 minutes of the default `codex` limit, otherwise
+/// `codex:<limitId>:<minutes>` (`primary`/`secondary` when the duration is
+/// unknown). `usedPercent` is already 0–100.
+fn rate_limit_windows(params: &Value) -> Vec<thock_engine_api::usage::RateLimitWindow> {
+    use thock_engine_api::usage::{resets_at_secs, RateLimitWindow};
+    let mut snapshots: Vec<(Option<String>, &Value)> = Vec::new();
+    for key in ["rateLimitsByLimitId", "rate_limits_by_limit_id"] {
+        if let Some(map) = params.get(key).and_then(Value::as_object) {
+            for (limit_id, snapshot) in map {
+                snapshots.push((Some(limit_id.clone()), snapshot));
+            }
+        }
+    }
+    if snapshots.is_empty() {
+        let snapshot = params
+            .get("rateLimits")
+            .or_else(|| params.get("rate_limits"))
+            .filter(|v| v.is_object())
+            .unwrap_or(params);
+        snapshots.push((None, snapshot));
+    }
+    let mut out: Vec<RateLimitWindow> = Vec::new();
+    for (keyed_id, snapshot) in snapshots {
+        let limit_id = snapshot
+            .get("limitId")
+            .or_else(|| snapshot.get("limit_id"))
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or(keyed_id)
+            .filter(|id| !id.trim().is_empty());
+        let default_limit = limit_id.as_deref().map_or(true, |id| id == "codex");
+        for slot in ["primary", "secondary"] {
+            let Some(window) = snapshot.get(slot).filter(|w| w.is_object()) else {
+                continue;
+            };
+            let minutes = window
+                .get("windowDurationMins")
+                .or_else(|| window.get("window_minutes"))
+                .and_then(Value::as_i64);
+            let id = match (minutes, default_limit) {
+                (Some(300), true) => "five_hour".to_string(),
+                (Some(10080), true) => "seven_day".to_string(),
+                (Some(mins), _) => format!(
+                    "codex:{}:{mins}",
+                    limit_id.as_deref().unwrap_or("codex")
+                ),
+                (None, _) => format!("codex:{}:{slot}", limit_id.as_deref().unwrap_or("codex")),
+            };
+            if out.iter().any(|w| w.id == id) {
+                continue;
+            }
+            out.push(RateLimitWindow {
+                id,
+                used_percent: window
+                    .get("usedPercent")
+                    .or_else(|| window.get("used_percent"))
+                    .and_then(Value::as_f64)
+                    .filter(|p| p.is_finite() && *p >= 0.0),
+                resets_at: window
+                    .get("resetsAt")
+                    .or_else(|| window.get("resets_at"))
+                    .and_then(resets_at_secs),
+                status: None,
+            });
+        }
+    }
+    out
+}
+
 /// Tool rows are keyed by name — a result patch updates the newest row with the
 /// same name — so both halves of one execution must derive it identically. The
 /// command string is the only stable handle the protocol gives a command.
@@ -1637,6 +1774,9 @@ async fn settle(
     core.registry.settle_pending_rpc_replies(&core.run_id);
     // A killed turn is not an error: it was interrupted on purpose, and the
     // marker below only exists to end this pump.
+    if !state.saw_done && !state.saw_error {
+        flush_turn_totals(core, state, view);
+    }
     if let Err(error) = result {
         if !killed.load(Ordering::SeqCst) {
             core.dispatch_event(state, EngineEvent::Error(error));
@@ -4164,5 +4304,106 @@ require('node:readline').createInterface({input: process.stdin}).on('line', line
             std::thread::sleep(Duration::from_millis(10));
         }
         std::fs::read_to_string(path).unwrap_or_default()
+    }
+
+    #[tokio::test]
+    async fn rate_limits_update_maps_windows_and_reaches_the_wire() {
+        let (core, _registry, emitter) = test_core();
+        let mut state = TurnState::new(None);
+        let mut view = TurnView::default();
+        view.thread_id = Some("t1".into());
+        route(
+            &core,
+            &mut state,
+            &mut view,
+            &json!({
+                "method": "account/rateLimits/updated",
+                "params": { "rateLimits": {
+                    "limitId": "codex",
+                    "primary": { "usedPercent": 42, "windowDurationMins": 300, "resetsAt": 1_765_000_000 },
+                    "secondary": { "usedPercent": 7.5, "windowDurationMins": 10080, "resetsAt": null }
+                } },
+            }),
+        );
+        let events = flushed(&core, &emitter);
+        assert_eq!(events.len(), 1, "{events:?}");
+        assert_eq!(events[0].0, "rate_limits");
+        let data = &events[0].1;
+        assert_eq!(data["engine"], json!(core.engine_id));
+        assert!(data["receivedAt"].as_i64().unwrap() > 0);
+        assert_eq!(
+            data["windows"],
+            json!([
+                { "id": "five_hour", "usedPercent": 42.0, "resetsAt": 1_765_000_000 },
+                { "id": "seven_day", "usedPercent": 7.5, "resetsAt": null }
+            ])
+        );
+    }
+
+    #[test]
+    fn rate_limit_windows_other_limits_and_shapes() {
+        // Flat params, a model-specific limit, an unknown duration.
+        let windows = rate_limit_windows(&json!({
+            "limitId": "codex_bengalfox",
+            "primary": { "usedPercent": 1, "windowDurationMins": 300, "resetsAt": 1_765_000_000_000_i64 },
+            "secondary": { "usedPercent": 3 }
+        }));
+        assert_eq!(windows.len(), 2);
+        assert_eq!(windows[0].id, "codex:codex_bengalfox:300");
+        assert_eq!(windows[0].used_percent, Some(1.0), "codex percents are not fractions");
+        assert_eq!(windows[0].resets_at, Some(1_765_000_000));
+        assert_eq!(windows[1].id, "codex:codex_bengalfox:secondary");
+        assert_eq!(windows[1].status, None);
+        // Keyed by limit id; a 60-minute default window keeps its duration.
+        let windows = rate_limit_windows(&json!({
+            "rateLimitsByLimitId": {
+                "codex": { "primary": { "usedPercent": 10, "windowDurationMins": 60 } }
+            }
+        }));
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].id, "codex:codex:60");
+        assert!(rate_limit_windows(&json!({ "rateLimits": { "primary": null } })).is_empty());
+    }
+
+    #[tokio::test]
+    async fn turn_tokens_sum_this_turns_responses_and_settle_before_done() {
+        let (core, _registry, emitter) = test_core();
+        let mut state = TurnState::new(None);
+        let mut view = TurnView::default();
+        let report = |total: u64, input: u64, cached: u64, output: u64| {
+            json!({
+                "method": "thread/tokenUsage/updated",
+                "params": {
+                    "threadId": "t1",
+                    "turnId": "turn-1",
+                    "tokenUsage": {
+                        "total": { "totalTokens": total },
+                        "last": { "inputTokens": input, "cachedInputTokens": cached,
+                                  "outputTokens": output, "totalTokens": input + output }
+                    }
+                }
+            })
+        };
+        // Restored on resume, before the turn started: not this turn's bill.
+        route(&core, &mut state, &mut view, &report(5_000, 4_000, 0, 1_000));
+        view.turn_id = Some("turn-1".into());
+        route(&core, &mut state, &mut view, &report(6_100, 1_000, 600, 100));
+        route(&core, &mut state, &mut view, &report(6_100, 1_000, 600, 100)); // repeat
+        route(&core, &mut state, &mut view, &report(8_300, 2_000, 1_500, 200));
+        assert_eq!(
+            view.turn_tokens,
+            thock_engine_api::usage::TokenCounts {
+                input: 400 + 500,
+                output: 300,
+                cache_read: 2_100,
+                cache_write: 0
+            }
+        );
+        // The meter keeps the last response.
+        assert_eq!(view.last_usage.as_ref().unwrap()["input_tokens"], json!(2_000));
+        flush_turn_totals(&core, &mut state, &view);
+        assert_eq!(state.turn_totals.as_ref().map(|t| t.tokens), Some(view.turn_tokens));
+        // Never streamed.
+        assert!(flushed(&core, &emitter).is_empty());
     }
 }

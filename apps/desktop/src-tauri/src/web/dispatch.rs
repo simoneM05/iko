@@ -33,6 +33,17 @@ fn memory_ser<T: serde::Serialize>(
 }
 
 #[derive(Deserialize)]
+struct UsageSummaryArgs {
+    query: crate::db::usage::UsageQuery,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UsageSessionTotalArgs {
+    engine: String,
+    session_id: String,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EngineIdArgs {
     engine: String,
@@ -1124,6 +1135,10 @@ pub(crate) async fn dispatch(
             let a: PathsArgs = parse_args(&raw)?;
             ser(Ok(crate::git::git_repository_summaries(a.paths).await))
         }
+        "git_github_issues" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(thock_git::issues::git_github_issues(a.path).await)
+        }
         "git_workspace_owners" => {
             let a: PathsArgs = parse_args(&raw)?;
             ser(Ok(crate::git::git_workspace_owners(a.paths).await))
@@ -1224,6 +1239,15 @@ pub(crate) async fn dispatch(
         "terminal_close" => {
             let a: IdArgs = parse_args(&raw)?;
             ser(crate::terminal::terminal_close(a.id, app.state()).await)
+        }
+        // usage and cost (read-only)
+        "usage_summary" => {
+            let a: UsageSummaryArgs = parse_args(&raw)?;
+            ser(crate::usage_cost::usage_summary(app.state(), a.query).await)
+        }
+        "usage_session_total" => {
+            let a: UsageSessionTotalArgs = parse_args(&raw)?;
+            ser(crate::usage_cost::usage_session_total(app.state(), a.engine, a.session_id).await)
         }
         // metrics
         "app_metrics" => ser(crate::metrics::app_metrics(app.state())),

@@ -16,6 +16,16 @@ import {
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
 import { Button, Icon, IconButton, Kbd, StatusMark, ThockMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
+import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
+import {
+  EngineHeader,
+  EngineLimitsGroup,
+  GroupLabel,
+  NavItem,
+  threadsByEngine,
+  useSidebarEngines,
+  type ShellView,
+} from "./SidebarGroups";
 
 export interface ProjectSidebarProps {
   sections: AiChatRepoSection[];
@@ -29,6 +39,12 @@ export interface ProjectSidebarProps {
   onNewInProject: (workspaceId: string) => void;
   onAddProject: () => void;
   onOpenPalette: () => void;
+  /** What the sheet shows; the Home, In progress, Tracker and Artifacts
+   *  rows open their view there. */
+  view: ShellView;
+  onOpenView: (view: Exclude<ShellView, "conversation">) => void;
+  /** Opens a Settings page (Skills, MCP). */
+  onOpenSettingsPage: (page: string) => void;
   onOpenSettings: () => void;
   onCollapse: () => void;
   onSetProjectAlias: (workspaceId: string) => void;
@@ -63,6 +79,9 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     if (sidebarListKey(event.currentTarget, event.target as HTMLElement, event.key)) event.preventDefault();
   }, []);
   const [threadMenu, setThreadMenu] = useState<ThreadMenuState | null>(null);
+  const { sidebarGroupBy: groupBy } = useUiPrefs();
+  const engines = useSidebarEngines(props.sections);
+  const byEngine = useMemo(() => threadsByEngine(props.sections), [props.sections]);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
 
   const waitingThreads = useMemo(() => {
@@ -119,6 +138,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           <span className="flex-1 text-left">{t("shell.search")}</span>
           {keys.palette && <Kbd className="k-hint">{keys.palette}</Kbd>}
         </button>
+        <NavItem icon="home" label={t("shell.home")} active={props.view === "home"} onClick={() => props.onOpenView("home")} />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
@@ -137,12 +157,54 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           </section>
         )}
 
-        <div className="mt-1 flex h-8 items-center pr-1 pl-3 text-small font-medium text-fg-3">
-          <span className="flex-1">{t("shell.projects")}</span>
-          <IconButton icon="add" size="sm" label={t("shell.addProject")} onClick={props.onAddProject} />
-        </div>
+        <section aria-label={t("shell.groups.work")} className="mb-2">
+          <GroupLabel>{t("shell.groups.work")}</GroupLabel>
+          <NavItem icon="wip" label={t("shell.wip")} active={props.view === "wip"} onClick={() => props.onOpenView("wip")} />
+          <NavItem icon="tracker" label={t("shell.tracker")} active={props.view === "tracker"} onClick={() => props.onOpenView("tracker")} />
+          <NavItem icon="artifact" label={t("shell.artifacts")} active={props.view === "artifacts"} onClick={() => props.onOpenView("artifacts")} />
+        </section>
 
-        {props.sections.map((section) => (
+        {groupBy === "project" && <EngineLimitsGroup engines={engines} />}
+
+        <GroupLabel
+          action={
+            <>
+              <IconButton
+                icon="project"
+                size="sm"
+                label={t("shell.groupByProject")}
+                active={groupBy === "project"}
+                aria-pressed={groupBy === "project"}
+                onClick={() => setUiPref("sidebarGroupBy", "project")}
+              />
+              <IconButton
+                icon="agent"
+                size="sm"
+                label={t("shell.groupByEngine")}
+                active={groupBy === "engine"}
+                aria-pressed={groupBy === "engine"}
+                onClick={() => setUiPref("sidebarGroupBy", "engine")}
+              />
+              <IconButton icon="add" size="sm" label={t("shell.addProject")} onClick={props.onAddProject} />
+            </>
+          }
+        >
+          {groupBy === "project" ? t("shell.projects") : t("shell.groups.byEngine")}
+        </GroupLabel>
+
+        {groupBy === "engine" &&
+          [...byEngine.entries()].map(([engine, items]) => (
+            <section key={engine} className="mb-1" aria-label={engine}>
+              <EngineHeader engine={engine} />
+              <ul role="list">
+                {items.slice(0, 8).map(({ thread, project }) => (
+                  <ThreadRow key={`e-${thread.id ?? thread.label}`} thread={thread} subtitle={project} {...rowProps} />
+                ))}
+              </ul>
+            </section>
+          ))}
+
+        {groupBy === "project" && props.sections.map((section) => (
           <div key={section.id ?? "ungrouped"}>
             {section.id !== null && (
               <div className="mt-2 px-2 text-caption text-fg-3">{section.name}</div>
@@ -158,6 +220,12 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
             ))}
           </div>
         ))}
+
+        <section aria-label={t("shell.groups.tools")} className="mt-3">
+          <GroupLabel>{t("shell.groups.tools")}</GroupLabel>
+          <NavItem icon="skill" label={t("shell.skills")} onClick={() => props.onOpenSettingsPage("skills")} />
+          <NavItem icon="mcp" label={t("shell.mcp")} onClick={() => props.onOpenSettingsPage("mcp")} />
+        </section>
       </div>
 
       <div className="flex shrink-0 items-center gap-1 px-2 pt-1 pb-2">
@@ -232,7 +300,7 @@ function ProjectGroup({
           title={repo.originalLabel ?? repo.path}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pl-1.5 text-left font-medium"
         >
-          <Icon name={open ? "collapse" : "expand"} size="inline" className="text-fg-3" />
+          <Icon name="expand" size="inline" className={kx("text-fg-3 transition-transform duration-(--k-dur-base) ease-(--k-ease)", open && "rotate-90")} />
           <Icon name={projectIcon} className="text-fg-2" />
           <span className="truncate">{repo.label}</span>
           {repo.pinned && <Icon name="pin" size="inline" className="text-fg-3" />}
@@ -247,7 +315,16 @@ function ProjectGroup({
           />
         )}
       </div>
-      {open && (
+      {/* Fold animation of ui-ux-spec §2.4: the grid row interpolates 0fr ⇄ 1fr. */}
+      <div
+        aria-hidden={!open}
+        {...(!open ? { inert: "" } : {})}
+        className={kx(
+          "grid transition-[grid-template-rows,opacity] duration-(--k-dur-slow) ease-(--k-ease) motion-reduce:transition-none",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
         <ul role="list" className="mt-0.5">
           {visible.map((thread) => (
             <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />
@@ -273,7 +350,8 @@ function ProjectGroup({
             </li>
           ))}
         </ul>
-      )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -330,7 +408,9 @@ function ThreadRow({
  * and Space are the buttons' own. Returns whether the key was handled.
  */
 export function sidebarListKey(list: HTMLElement, target: HTMLElement, key: string): boolean {
-  const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-nav-row]"));
+  // Rows inside a folded project stay in the DOM (for the fold animation)
+  // but are inert: skip them.
+  const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-nav-row]")).filter((r) => !r.closest("[inert]"));
   const at = rows.indexOf(target);
   if (at === -1) return false;
   const focus = (index: number) => rows[Math.max(0, Math.min(rows.length - 1, index))]?.focus();

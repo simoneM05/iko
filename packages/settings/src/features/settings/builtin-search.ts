@@ -130,6 +130,34 @@ const generalEntries: SettingsSearchEntry[] = [
   },
   {
     page: "general",
+    anchor: "uiIconPack",
+    labelKey: "settings.uiIconPack",
+    sectionKey: "settings.interface",
+    keywords: ["icons", "icone", "lucide", "phosphor", "tabler", "pack"],
+  },
+  {
+    page: "general",
+    anchor: "textUiFont",
+    labelKey: "settings.textUiFont",
+    sectionKey: "settings.text",
+    keywords: ["font", "carattere", "typeface", "installati", "installed"],
+  },
+  {
+    page: "general",
+    anchor: "textCodeFont",
+    labelKey: "settings.textCodeFont",
+    sectionKey: "settings.text",
+    keywords: ["font", "mono", "monospace", "codice", "code"],
+  },
+  {
+    page: "general",
+    anchor: "textUiSize",
+    labelKey: "settings.textUiSize",
+    sectionKey: "settings.text",
+    keywords: ["size", "dimensione", "grandezza", "zoom", "testo", "text"],
+  },
+  {
+    page: "general",
     anchor: "uiTopBarDetails",
     labelKey: "settings.uiTopBarDetails",
     sectionKey: "settings.interface",
@@ -401,6 +429,16 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
 
   // Desktop pet (Other)
   ...petEntries,
+
+  // Usage and costs: the tables are user data; only the period selector is a
+  // setting, and it carries the words people search for.
+  {
+    page: "usage",
+    anchor: "usagePeriod",
+    labelKey: "usage.period",
+    sectionKey: "usage.pageTitle",
+    keywords: ["costi", "costo", "cost", "token", "spesa", "dollari", "usage", "uso"],
+  },
 
   // Network proxy
   {

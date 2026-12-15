@@ -103,6 +103,11 @@ export function applyFontPreferences(prefs: FontPreferences): void {
   const codeStack = codeFontStack(codeFontFamily);
   if (uiStack === null) style.removeProperty("--font-inter");
   else style.setProperty("--font-inter", fontFamily === CUSTOM_FONT_VALUE ? JSON.stringify(CUSTOM_UI_FONT_FAMILY) : fontFamily);
+  // The new shell's kit reads its own variables (kit/tokens.css --k-font-ui).
+  if (uiStack === null) style.removeProperty("--k-font-user");
+  else style.setProperty("--k-font-user", fontFamily === CUSTOM_FONT_VALUE ? JSON.stringify(CUSTOM_UI_FONT_FAMILY) : fontFamily);
+  if (codeStack === null) style.removeProperty("--k-font-code-user");
+  else style.setProperty("--k-font-code-user", codeFontFamily === CUSTOM_FONT_VALUE ? JSON.stringify(CUSTOM_CODE_FONT_FAMILY) : codeFontFamily);
   if (codeStack === null) style.removeProperty("--font-mono-source");
   else style.setProperty("--font-mono-source", codeFontFamily === CUSTOM_FONT_VALUE ? JSON.stringify(CUSTOM_CODE_FONT_FAMILY) : codeFontFamily);
   writeStored(FONT_FAMILY_STORAGE_KEY, fontFamily);

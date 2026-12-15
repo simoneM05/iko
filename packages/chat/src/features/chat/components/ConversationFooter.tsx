@@ -465,6 +465,8 @@ function FooterStatusBar({
         autoCompactDisabled={!sessionKeyValue}
         onAutoCompactEnabledChange={(enabled) => setAutoCompactEnabled(sessionKeyValue, enabled)}
         onAutoCompactThresholdChange={(threshold) => setAutoCompactThreshold(sessionKeyValue, threshold)}
+        engine={active?.engine}
+        sessionId={active?.sessionId}
       />
     </div>
   );

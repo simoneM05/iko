@@ -14,6 +14,7 @@ import Smartphone from "lucide-react/dist/esm/icons/smartphone";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
 import Plug from "lucide-react/dist/esm/icons/plug";
 import Cable from "lucide-react/dist/esm/icons/cable";
+import Receipt from "lucide-react/dist/esm/icons/receipt";
 // Computer-control entry: hidden for now, uncomment to restore.
 import i18n from "@thock/i18n";
 import type { SettingsNavItem } from "../../components/application/settings/settings-shell";
@@ -33,6 +34,7 @@ import { CliConfigSection } from "./CliConfigSection";
 import { AboutSection } from "./AboutSection";
 import { PerformanceDiagnosticsSection } from "./PerformanceDiagnostics";
 import { WebAccessSection } from "./WebAccessSection";
+import { UsageSection } from "./UsageSection";
 import { ShortcutsSection } from "../shortcuts/ShortcutsSection";
 import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
 import { builtinSearchEntries } from "./builtin-search";
@@ -202,6 +204,15 @@ settingsRegistry.register({
   group: "advanced",
   order: 2,
   component: McpServerSection,
+});
+settingsRegistry.register({
+  id: "usage",
+  key: "usage",
+  label: () => i18n.t("usage.pageTitle"),
+  icon: Receipt,
+  group: "general",
+  order: 2,
+  component: UsageSection,
 });
 settingsRegistry.register({
   id: "pet",

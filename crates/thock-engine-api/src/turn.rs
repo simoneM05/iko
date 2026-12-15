@@ -40,6 +40,24 @@ pub trait TurnObserver: Send + Sync {
     }
     /// Comandi `/` annunciati dal CLI.
     fn slash_commands(&self, _run_id: &str, _commands: Vec<String>) {}
+    /// Il turno si è chiuso (done, o error con totali fatturati): l'host ne
+    /// registra uso e costo. Chiamato prima di `run_ended`, quando la mappa
+    /// run → workspace è ancora viva. `usage` è l'oggetto `usage` dell'evento
+    /// `done` che sta per partire (None per un error): l'host può scriverci
+    /// `cost_usd` / `cost_estimated` (stima dal listino).
+    fn turn_settled(&self, _turn: SettledTurn<'_>, _usage: Option<&mut Value>) {}
+}
+
+/// Identità e totali di un turno che si chiude ([`TurnObserver::turn_settled`]).
+pub struct SettledTurn<'a> {
+    pub run_id: &'a str,
+    pub engine_id: &'a str,
+    pub session_id: Option<&'a str>,
+    /// L'ultimo modello riportato dal flusso (served/model), altrimenti quello
+    /// chiesto al lancio.
+    pub model: Option<&'a str>,
+    /// Totali fatturati dal motore ([`EngineEvent::TurnTotals`]), se li ha mandati.
+    pub totals: Option<crate::usage::TurnTotals>,
 }
 
 struct NoObserver;
@@ -101,6 +119,14 @@ pub struct TurnState {
     /// `done` went out while a background task was still running and the CLI
     /// is kept alive: its self-started follow-up turn is still to come.
     pub awaiting_followup: bool,
+    /// Model the stream last reported (served/model), else the launch one:
+    /// prices the turn's usage when the engine reports no cost.
+    pub model: Option<String>,
+    /// `model` came from the launch request only, so a report replaces it.
+    pub model_from_launch: bool,
+    /// Billable totals of the turn about to settle (EngineEvent::TurnTotals),
+    /// consumed by the stored usage row at done/error.
+    pub turn_totals: Option<crate::usage::TurnTotals>,
 }
 impl TurnState {
     pub fn new(preassigned: Option<String>) -> Self {
@@ -120,6 +146,9 @@ impl TurnState {
             gen_ms: 0,
             pending_background_tasks: 0,
             awaiting_followup: false,
+            model: None,
+            model_from_launch: false,
+            turn_totals: None,
         }
     }
 
@@ -216,6 +245,19 @@ impl TurnState {
         (ms > 0).then_some(ms)
     }
 
+    /// Remember the turn's model for pricing. A launch request only fills a
+    /// gap; anything the stream reports replaces it.
+    pub fn note_model(&mut self, model: Option<&str>, from_launch: bool) {
+        let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) else {
+            return;
+        };
+        if from_launch && self.model.is_some() && !self.model_from_launch {
+            return;
+        }
+        self.model = Some(model.to_string());
+        self.model_from_launch = from_launch;
+    }
+
     pub fn confirm_exit(&mut self, core: &TurnCore) {
         self.exit_confirmed = true;
         if let Some((kind, data)) = self.pending_terminal.take() {
@@ -271,6 +313,22 @@ pub fn expire_parked_plans(core: &TurnCore, state: &mut TurnState, key: &str) {
 }
 
 impl TurnCore {
+    /// Hand the settling turn's usage to the host (stored row, cost estimate
+    /// folded into `usage`). Consumes the turn's billable totals.
+    fn settle_usage(&self, state: &mut TurnState, usage: Option<&mut Value>) {
+        let totals = state.turn_totals.take();
+        observer().turn_settled(
+            SettledTurn {
+                run_id: &self.run_id,
+                engine_id: &self.engine_id,
+                session_id: state.native_session_id.as_deref(),
+                model: state.model.as_deref(),
+                totals,
+            },
+            usage,
+        );
+    }
+
     /// Adopt a native session id: rekey the registry entry (no overwrite) and
     /// remember it for subsequent event payloads.
     pub fn adopt_session_id(&self, state: &mut TurnState, id: &str, announce: bool) {
@@ -396,6 +454,8 @@ impl TurnCore {
                 EngineEvent::SessionId(_)
                     | EngineEvent::QuestionSettled { .. }
                     | EngineEvent::PlanReviewSettled { .. }
+                    // Account-wide, not part of the turn.
+                    | EngineEvent::RateLimits(_)
             )
         {
             return;
@@ -556,6 +616,10 @@ impl TurnCore {
             EngineEvent::Error(error) => {
                 state.gen_end();
                 state.saw_error = true;
+                // A failed turn is still billed when the engine says so.
+                if state.turn_totals.is_some() {
+                    self.settle_usage(state, None);
+                }
                 observer().run_ended(&self.run_id);
                 state.push(
                     &self.sink,
@@ -922,6 +986,7 @@ impl TurnCore {
                 });
             }
             EngineEvent::Model(model) => {
+                state.note_model(Some(&model), false);
                 state.push(
                     &self.sink,
                     &self.run_id,
@@ -945,6 +1010,7 @@ impl TurnCore {
                 comparison_model,
                 reports_served,
             } => {
+                state.note_model(model.as_deref(), true);
                 let mut payload = selection_payload(model, effort);
                 if let Some(model) = comparison_model {
                     payload["comparisonModel"] = model.map(Value::String).unwrap_or(Value::Null);
@@ -955,6 +1021,7 @@ impl TurnCore {
                 state.push(&self.sink, &self.run_id, &self.engine_id, "launch", payload);
             }
             EngineEvent::Served { model, effort } => {
+                state.note_model(model.as_deref(), false);
                 state.push(
                     &self.sink,
                     &self.run_id,
@@ -981,11 +1048,31 @@ impl TurnCore {
             EngineEvent::BackgroundTasks { pending } => {
                 state.pending_background_tasks = pending;
             }
+            EngineEvent::RateLimits(windows) => {
+                let received_at = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as i64)
+                    .unwrap_or(0);
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "rate_limits",
+                    serde_json::json!({
+                        "engine": self.engine_id,
+                        "windows": windows,
+                        "receivedAt": received_at,
+                    }),
+                );
+            }
+            EngineEvent::TurnTotals(totals) => state.turn_totals = Some(totals),
             EngineEvent::Done { session_id, usage } => {
                 let gen_ms = state.take_gen_ms();
                 if let Some(id) = session_id {
                     self.adopt_session_id(state, &id, false);
                 }
+                let mut usage = usage;
+                self.settle_usage(state, usage.as_mut());
                 let park_prefs = if state.pending_background_tasks > 0 {
                     self.followup.clone()
                 } else {
@@ -1066,4 +1153,25 @@ pub fn selection_payload(model: Option<String>, effort: Option<String>) -> Value
         out.insert("effort".to_string(), Value::String(effort));
     }
     Value::Object(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TurnState;
+
+    #[test]
+    fn turn_model_prefers_what_the_stream_reports() {
+        let mut state = TurnState::new(None);
+        state.note_model(Some("gpt-5.5"), true);
+        assert_eq!(state.model.as_deref(), Some("gpt-5.5"));
+        state.note_model(Some("gpt-5.5-codex"), false);
+        assert_eq!(state.model.as_deref(), Some("gpt-5.5-codex"));
+        // A later launch request does not override a reported model...
+        state.note_model(Some("gpt-5.4"), true);
+        assert_eq!(state.model.as_deref(), Some("gpt-5.5-codex"));
+        // ...and blanks never clear it.
+        state.note_model(Some("  "), false);
+        state.note_model(None, false);
+        assert_eq!(state.model.as_deref(), Some("gpt-5.5-codex"));
+    }
 }

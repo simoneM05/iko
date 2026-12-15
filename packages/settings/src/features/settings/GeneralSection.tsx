@@ -44,6 +44,7 @@ import { changeZoom, onZoomChange, readZoomPct, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } 
 import { PromptHistoryManager, PromptHistoryToggleRow } from "./PromptHistorySettings";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
 import { InterfacePrefsSection } from "./InterfacePrefsSection";
+import { TextPrefsCard } from "./TextPrefsCard";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { applyChatColumnWidth, useChatColumnWidth } from "@thock/chat/features/chat/chat-column";
 import {
@@ -1064,6 +1065,18 @@ export function GeneralSection() {
       )}
       {/* Local display preferences: no AppSettings round trip, so no wait. */}
       <InterfacePrefsSection selectTriggerClassName={SELECT_TRIGGER} />
+      {settings && (
+        <div className="flex flex-col gap-3">
+          <SettingsSectionLabel>{t("settings.text")}</SettingsSectionLabel>
+          <TextPrefsCard
+            settings={settings}
+            busy={typographyBusy || fontBusy !== null}
+            triggerClassName={SELECT_TRIGGER}
+            onFontModeChange={onFontModeChange}
+            onTypographyChange={onTypographyChange}
+          />
+        </div>
+      )}
       {settings && (
         <BehaviorCard
           settings={settings}

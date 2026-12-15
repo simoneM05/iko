@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicI64, Ordering};
 
+pub mod usage;
+
 static WRITE_STAMP: AtomicI64 = AtomicI64::new(0);
 
 /// Monotonic write stamp sampled synchronously at the command entry point
@@ -652,6 +654,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
             ON pending_memory_writes(target, bot_id);
         ",
     )?;
+    // Usage and cost of every finished turn (usage.rs, ticket #7). New table,
+    // unrelated to the retired usage_ledger below.
+    conn.execute_batch(usage::SCHEMA)?;
     // NB: no `cache_version` meta row — it was written but never read; cache
     // freshness is carried by the scanner's stat signature (see CACHE_VERSION).
     retire_usage_ledger(conn)?;

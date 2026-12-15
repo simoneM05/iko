@@ -8,14 +8,19 @@ import { useSyncExternalStore } from "react";
 export interface UiPrefs {
   /** Keycaps on sidebar controls: always visible, or only on hover/focus. */
   shortcutHints: "always" | "hover";
-  /** Row under the composer (project, branch, proxy, context meter).
-   *  "essential": proxy only when on, context meter only from
-   *  CONTEXT_WARN_PCT; "full": everything always; "hidden": no row. */
+  /** Row under the composer (project, branch, proxy, context and plan
+   *  limits meters). "essential": proxy only when on, context and limits
+   *  meters only from CONTEXT_WARN_PCT (limits also on a warning status);
+   *  "full": everything always; "hidden": no row. */
   statusBar: "essential" | "full" | "hidden";
   /** Project and branch next to the conversation title in the top bar. */
   topBarDetails: boolean;
   /** Composer placeholder lists @ / # hints instead of a plain prompt. */
   composerHints: boolean;
+  /** Icon pack for the kit's icons (icons.ts): Lucide, Phosphor (light) or Tabler. */
+  iconPack: "lucide" | "phosphor" | "tabler";
+  /** Sidebar conversations grouped by project or by AI (engine). */
+  sidebarGroupBy: "project" | "engine";
 }
 
 export const UI_PREFS_DEFAULTS: UiPrefs = {
@@ -23,6 +28,8 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   statusBar: "essential",
   topBarDetails: false,
   composerHints: false,
+  iconPack: "lucide",
+  sidebarGroupBy: "project",
 };
 
 const KEY = "thock.ui.prefs";
@@ -41,6 +48,8 @@ function parse(raw: string | null): UiPrefs {
       statusBar: pick("statusBar", (v) => v === "essential" || v === "full" || v === "hidden"),
       topBarDetails: pick("topBarDetails", (v) => typeof v === "boolean"),
       composerHints: pick("composerHints", (v) => typeof v === "boolean"),
+      iconPack: pick("iconPack", (v) => v === "lucide" || v === "phosphor" || v === "tabler"),
+      sidebarGroupBy: pick("sidebarGroupBy", (v) => v === "project" || v === "engine"),
     };
   } catch {
     return UI_PREFS_DEFAULTS;

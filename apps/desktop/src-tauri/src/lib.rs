@@ -40,6 +40,7 @@ pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
 pub mod terminal;
 mod turn_observer;
+pub mod usage_cost;
 pub use thock_usage as usage_limits;
 pub mod web;
 pub mod window_state;
@@ -129,6 +130,8 @@ pub fn run() {
             // files.rs commands inject State<'_, Arc<db::Db>> for workspace
             // confinement, so the Arc itself must be managed alongside.
             app.manage(Arc::clone(&db));
+            // Usage and cost of every turn (usage_turns + bundled price list).
+            usage_cost::attach(Arc::clone(&db), app.path().resource_dir().ok());
             let emitters = event_sink::BroadcastEmit::new(Arc::new(app.handle().clone()));
             // thock-settings (announce_settings) legge i broadcaster come stato a sé.
             app.manage(Arc::clone(&emitters));
@@ -381,6 +384,7 @@ pub fn run() {
             settings::set_window_theme,
             // uploaded font files (Settings → Appearance font row)
             fonts::read_font_file,
+            fonts::list_system_fonts,
             // desktop pet
             pets::pet_list,
             pets::pet_import,
@@ -514,6 +518,7 @@ pub fn run() {
             git::git_status,
             git::git_repository_summaries,
             git::git_workspace_owners,
+            thock_git::issues::git_github_issues,
             thock_git::avatar::git_workspace_avatar,
             git::git_file_colors,
             git::git_tree_status,
@@ -547,6 +552,9 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
+            // usage and cost (ticket #7)
+            usage_cost::usage_summary,
+            usage_cost::usage_session_total,
             // metrics
             metrics::app_metrics,
             metrics::performance_diagnostics,

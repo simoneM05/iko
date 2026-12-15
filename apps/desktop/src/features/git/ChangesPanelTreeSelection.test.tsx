@@ -165,7 +165,7 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     });
     const commitBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("git.commitTo"))!;
     expect(commitBtn).toBeDefined();
-    expect(commitBtn.className).toContain("bg-primary-solid");
+    expect(commitBtn.getAttribute("data-variant")).toBe("primary");
     // Keycap hint for the shortcut.
     expect(commitBtn.querySelector("kbd")?.textContent).toMatch(/Enter/);
 

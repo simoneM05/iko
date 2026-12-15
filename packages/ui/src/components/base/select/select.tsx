@@ -5,6 +5,8 @@ import type { ReactNode, Ref } from "react";
 import {
   Button as AriaButton,
   ListBox as AriaListBox,
+  ListBoxSection as AriaListBoxSection,
+  Header as AriaHeader,
   ListBoxItem as AriaListBoxItem,
   Popover as AriaPopover,
   Select as AriaSelect,
@@ -205,5 +207,15 @@ export function SelectItem({ className, children, ...props }: SelectItemProps) {
     >
       {children}
     </AriaListBoxItem>
+  );
+}
+
+/** A titled group of options inside a Select (e.g. bundled vs installed fonts). */
+export function SelectSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <AriaListBoxSection className="flex flex-col gap-1 [&:not(:first-child)]:mt-2">
+      <AriaHeader className="px-2 pt-1 pb-0.5 text-caption text-fg-3">{title}</AriaHeader>
+      {children}
+    </AriaListBoxSection>
   );
 }

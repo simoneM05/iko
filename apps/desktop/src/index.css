@@ -19,6 +19,8 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/roboto-mono";
+/* Enter/exit keyframes used by the shadcn/ui primitives (packages/ui/src/shadcn). */
+@import "tw-animate-css";
 @import "./styles/globals.css";
 
 html,

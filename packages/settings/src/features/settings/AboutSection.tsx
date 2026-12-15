@@ -8,8 +8,6 @@ import {
 import { getAppVersion, openExternal } from "@thock/ipc/platform";
 import { GITHUB_REPO_URL } from "@thock/ipc/version/changelog";
 
-const UPSTREAM_URL = "https://github.com/zhukunpenglinyutong/desktop-cc-gui";
-
 function ExternalLink({ url, children }: { url: string; children: string }) {
   return (
     <button
@@ -22,7 +20,8 @@ function ExternalLink({ url, children }: { url: string; children: string }) {
   );
 }
 
-/** About page: app name, version, repository, license and upstream credits. */
+/** About page: app name, version, repository and license (third-party
+ *  copyright notices live in LICENSE and THIRD_PARTY_NOTICES.md). */
 export function AboutSection() {
   const { t } = useTranslation();
   const [version, setVersion] = useState<string | null>(null);
@@ -51,11 +50,6 @@ export function AboutSection() {
           <span className="text-body-2-regular text-text-secondary">MIT</span>
         </SettingsRow>
       </SettingsCard>
-      <p className="px-3 text-body-2-regular text-text-secondary">
-        <ExternalLink url={UPSTREAM_URL}>
-          Based on desktop-cc-gui by zhukunpenglinyutong
-        </ExternalLink>
-      </p>
     </div>
   );
 }

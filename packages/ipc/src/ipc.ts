@@ -1402,6 +1402,9 @@ export const ipc = {
   /** Raw bytes of an uploaded font file, base64-encoded (Settings → Appearance): the
    *  webview cannot read the native dialog's file itself. */
   readFontFile: (path: string) => invoke<string>("read_font_file", { path }),
+  /** Font families installed on this computer (Settings › Interface font
+   *  pickers); read in process by the backend, desktop only. */
+  listSystemFonts: () => invoke<Array<{ family: string; monospace: boolean }>>("list_system_fonts"),
   importPet: (path: string) => invoke<PetSummary>("pet_import", { path }),
   removePet: (id: string) => invoke<void>("pet_remove", { id }),
   getPetPackage: (id: string) => invoke<PetPackage>("pet_get_package", { id }),
@@ -1796,6 +1799,9 @@ export const ipc = {
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
   gitRepositorySummaries: (paths: string[]) =>
     invoke<RepositorySummary[]>("git_repository_summaries", { paths }),
+  /** Open issues of the workspace's GitHub `origin` (public API, no
+   *  credentials). Errors are `github.err.*` codes. */
+  gitGithubIssues: (path: string) => invoke<GithubIssues>("git_github_issues", { path }),
   /** Owner avatars for sidebar rows (GitHub `origin` remote → login). */
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
@@ -1909,3 +1915,17 @@ export const ipc = {
   cliUpdate: (engine: string, runId: string) =>
     invoke<{ ok: boolean; version: string | null }>("cli_update", { engine, runId }),
 };
+
+export interface GithubIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: Array<{ name: string; color: string }>;
+  assignees: string[];
+  comments: number;
+  updatedAt: string;
+}
+export interface GithubIssues {
+  repo: string;
+  issues: GithubIssue[];
+}

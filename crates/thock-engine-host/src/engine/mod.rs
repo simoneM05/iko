@@ -1165,6 +1165,9 @@ async fn send_host_stream(
         plans: Arc::new(Mutex::new(HashMap::new())),
     };
     state.processes.insert(run_id.clone(), entry.clone());
+    // Same run → workspace mapping as process runs: the stored usage row of
+    // each turn (and any workspace-scoped snapshot) needs it.
+    crate::mcp::register_run(&run_id, &launch.req.workspace.to_string_lossy());
     if let Some(session_id) = launch.req.session_id.as_deref() {
         // A resumed host session is keyed up front (same contract as grok's
         // preassigned id): interrupt by conversation session id must route.

@@ -80,3 +80,16 @@ jobs:
         run: pnpm test
       - name: Tipi e build
         run: pnpm build
+
+  # One stable check for branch protection: it passes only when every job
+  # above passed, so the required-checks list never has to follow job renames.
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [rust, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every job passed
+        run: |
+          [ "${{ needs.rust.result }}" = "success" ] && [ "${{ needs.frontend.result }}" = "success" ]

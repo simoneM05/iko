@@ -541,7 +541,14 @@ impl Engine for ClaudeEngine {
                 } else {
                     raw_usage
                 }
-                .map(|usage| attach_reported_context_window(usage, &value));
+                .map(|usage| attach_reported_context_window(usage, &value))
+                .map(|usage| attach_reported_cost(usage, &value));
+                // The turn's bill, apart from the usage above (which is what
+                // the context meter shows, and is an occupancy after a
+                // compaction): stored as the turn's usage row.
+                if let Some(totals) = turn_totals(&value) {
+                    out.push(EngineEvent::TurnTotals(totals));
+                }
                 let is_error = value
                     .get("is_error")
                     .and_then(Value::as_bool)
@@ -643,6 +650,13 @@ impl Engine for ClaudeEngine {
                     });
                 }
             }
+            // Subscription limits, sent by the CLI on its own whenever a
+            // request updates them; one window per event.
+            "rate_limit_event" => {
+                if let Some(window) = rate_limit_window(&value) {
+                    out.push(EngineEvent::RateLimits(vec![window]));
+                }
+            }
             "control_cancel_request" => {
                 if let Some(request_id) = value.get("request_id").and_then(Value::as_str) {
                     out.push(EngineEvent::QuestionSettled {
@@ -653,6 +667,116 @@ impl Engine for ClaudeEngine {
             _ => {}
         }
     }
+}
+
+/// One subscription window from a `rate_limit_event`. The fields sit under
+/// `rate_limit_info` (`status`, `resetsAt`, `utilization`, `rateLimitType`);
+/// a flat line with the same keys is read too. `utilization` is a 0–1
+/// fraction, `resetsAt` unix seconds (milliseconds are tolerated). An event
+/// that names no window type cannot be attributed and is dropped.
+fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimitWindow> {
+    use thock_engine_api::usage::{percent_from_fraction, resets_at_secs, RateLimitWindow};
+    let info = value
+        .get("rate_limit_info")
+        .or_else(|| value.get("rateLimitInfo"))
+        .filter(|info| info.is_object())
+        .unwrap_or(value);
+    let field = |camel: &str, snake: &str| {
+        info.get(camel)
+            .or_else(|| info.get(snake))
+            .or_else(|| value.get(camel))
+            .or_else(|| value.get(snake))
+            .filter(|v| !v.is_null())
+    };
+    let id = field("rateLimitType", "rate_limit_type")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())?
+        .to_string();
+    Some(RateLimitWindow {
+        id,
+        used_percent: field("utilization", "utilization")
+            .and_then(Value::as_f64)
+            .and_then(percent_from_fraction),
+        resets_at: field("resetsAt", "resets_at").and_then(resets_at_secs),
+        status: field("status", "status")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string),
+    })
+}
+
+/// Claude Code reports its own price for the turn (`total_cost_usd`): put it
+/// on the `done` usage as `cost_usd` (`cost_estimated: false`), with the
+/// turn's wall time when present.
+fn attach_reported_cost(mut usage: Value, source: &Value) -> Value {
+    let Some(object) = usage.as_object_mut() else {
+        return usage;
+    };
+    if let Some(cost) = source
+        .get("total_cost_usd")
+        .and_then(Value::as_f64)
+        .filter(|cost| cost.is_finite() && *cost >= 0.0)
+    {
+        object.insert("cost_usd".to_string(), Value::from(cost));
+        object.insert("cost_estimated".to_string(), Value::Bool(false));
+    }
+    if let Some(duration) = source.get("duration_ms").and_then(Value::as_u64) {
+        object.insert("duration_ms".to_string(), Value::from(duration));
+    }
+    usage
+}
+
+/// The turn's billable totals from a `result` line: the sum over every model
+/// in `modelUsage` (subagents on another model included) when present, else
+/// the line's own `usage`. The busiest model names the turn.
+fn turn_totals(source: &Value) -> Option<thock_engine_api::usage::TurnTotals> {
+    use thock_engine_api::usage::{token_counts, TokenCounts, TurnTotals};
+    let count = |model: &Value, key: &str| model.get(key).and_then(Value::as_u64).unwrap_or(0);
+    let mut tokens = TokenCounts::default();
+    let mut busiest: Option<(u64, String)> = None;
+    let mut model_cost: Option<f64> = None;
+    if let Some(models) = source.get("modelUsage").and_then(Value::as_object) {
+        for (name, model) in models {
+            let part = TokenCounts {
+                input: count(model, "inputTokens"),
+                output: count(model, "outputTokens"),
+                cache_read: count(model, "cacheReadInputTokens"),
+                cache_write: count(model, "cacheCreationInputTokens"),
+            };
+            tokens.input += part.input;
+            tokens.output += part.output;
+            tokens.cache_read += part.cache_read;
+            tokens.cache_write += part.cache_write;
+            if let Some(cost) = model.get("costUSD").and_then(Value::as_f64) {
+                model_cost = Some(model_cost.unwrap_or(0.0) + cost);
+            }
+            let weight = part.input + part.output + part.cache_read + part.cache_write;
+            if busiest.as_ref().map_or(true, |(best, _)| weight > *best) {
+                busiest = Some((weight, name.clone()));
+            }
+        }
+    }
+    if tokens.is_empty() {
+        tokens = source.get("usage").and_then(token_counts).unwrap_or_default();
+    }
+    let cost_usd = source
+        .get("total_cost_usd")
+        .and_then(Value::as_f64)
+        .or(model_cost)
+        .filter(|cost| cost.is_finite() && *cost >= 0.0);
+    // Local-only commands (`/usage`, `/model`…) bill nothing.
+    if tokens.is_empty() && cost_usd.map_or(true, |cost| cost == 0.0) {
+        return None;
+    }
+    Some(TurnTotals {
+        tokens,
+        cost_usd,
+        duration_ms: source.get("duration_ms").and_then(Value::as_u64),
+        // `[1m]` and similar markers stay on the id; the price list strips them.
+        model: busiest.map(|(_, name)| name),
+    })
 }
 
 /// Fold the CLI's reported context window into a turn's usage.
@@ -2072,6 +2196,14 @@ mod tests {
         assert_eq!(extract_absolute_path("no path here"), None);
     }
 
+    /// The `done` of a parsed line (a `result` also carries the turn's
+    /// billable totals ahead of it).
+    fn done_of(out: &[EngineEvent]) -> &EngineEvent {
+        out.iter()
+            .find(|event| matches!(event, EngineEvent::Done { .. }))
+            .expect("expected done event")
+    }
+
     fn compact_result_line() -> String {
         serde_json::json!({
             "type": "result",
@@ -2112,7 +2244,7 @@ mod tests {
         // post-compaction occupancy, keeping output and the context window.
         let mut out = Vec::new();
         engine.parse_line(&compact_result_line(), &mut out);
-        match &out[0] {
+        match done_of(&out) {
             EngineEvent::Done { usage, .. } => {
                 let usage = usage.as_ref().expect("usage");
                 assert_eq!(usage["input_tokens"], 8038);
@@ -2126,7 +2258,7 @@ mod tests {
         // Single-shot: the next turn without a boundary keeps billing usage.
         let mut out = Vec::new();
         engine.parse_line(&compact_result_line(), &mut out);
-        match &out[0] {
+        match done_of(&out) {
             EngineEvent::Done { usage, .. } => {
                 assert_eq!(usage.as_ref().expect("usage")["input_tokens"], 30190);
             }
@@ -2138,7 +2270,7 @@ mod tests {
     fn result_without_compact_boundary_keeps_billing_usage() {
         let mut out = Vec::new();
         ClaudeEngine::new().parse_line(&compact_result_line(), &mut out);
-        match &out[0] {
+        match done_of(&out) {
             EngineEvent::Done { usage, .. } => {
                 let usage = usage.as_ref().expect("usage");
                 assert_eq!(usage["input_tokens"], 30190);
@@ -2184,7 +2316,7 @@ mod tests {
         .to_string();
         let mut out = Vec::new();
         ClaudeEngine::new().parse_line(&line, &mut out);
-        match &out[0] {
+        match done_of(&out) {
             EngineEvent::Done { usage, .. } => {
                 let usage = usage.as_ref().expect("usage");
                 assert_eq!(usage["model_context_window"], 1_000_000);
@@ -2218,7 +2350,7 @@ mod tests {
             }
             let mut out = Vec::new();
             ClaudeEngine::new().parse_line(&value.to_string(), &mut out);
-            match &out[0] {
+            match done_of(&out) {
                 EngineEvent::Done { usage, .. } => {
                     assert!(usage
                         .as_ref()
@@ -2249,7 +2381,7 @@ mod tests {
         .to_string();
         let mut out = Vec::new();
         ClaudeEngine::new().parse_line(&line, &mut out);
-        match &out[0] {
+        match done_of(&out) {
             EngineEvent::Done { usage, .. } => {
                 assert_eq!(
                     usage.as_ref().expect("usage")["model_context_window"],
@@ -2285,7 +2417,7 @@ mod tests {
         .to_string();
         let mut out = Vec::new();
         engine.parse_line(&result, &mut out);
-        match &out[0] {
+        match done_of(&out) {
             EngineEvent::Done { usage, .. } => {
                 let usage = usage.as_ref().expect("usage");
                 assert_eq!(usage["input_tokens"], 40000);
@@ -2390,5 +2522,153 @@ mod tests {
         assert!(!args
             .windows(2)
             .any(|w| w == ["--permission-mode", "acceptEdits"]));
+    }
+
+    fn rate_limits_of(line: serde_json::Value) -> Vec<thock_engine_api::usage::RateLimitWindow> {
+        let mut out = Vec::new();
+        ClaudeEngine::new().parse_line(&line.to_string(), &mut out);
+        out.into_iter()
+            .flat_map(|event| match event {
+                EngineEvent::RateLimits(windows) => windows,
+                _ => Vec::new(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rate_limit_event_nested_info_scales_the_fraction() {
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "allowed_warning",
+                "resetsAt": 1_765_000_000,
+                "utilization": 0.83,
+                "rateLimitType": "five_hour"
+            },
+            "session_id": "s-1"
+        }));
+        assert_eq!(windows.len(), 1);
+        let w = &windows[0];
+        assert_eq!(w.id, "five_hour");
+        assert!((w.used_percent.unwrap() - 83.0).abs() < 1e-9);
+        assert_eq!(w.resets_at, Some(1_765_000_000));
+        assert_eq!(w.status.as_deref(), Some("allowed_warning"));
+    }
+
+    #[test]
+    fn rate_limit_event_top_level_fields_percent_and_ms() {
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "status": "rejected",
+            "resetsAt": 1_765_000_000_000_i64,
+            "utilization": 100,
+            "rateLimitType": "seven_day_opus"
+        }));
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].id, "seven_day_opus");
+        assert_eq!(windows[0].used_percent, Some(100.0), "a value above 1 is already a percent");
+        assert_eq!(windows[0].resets_at, Some(1_765_000_000), "milliseconds become seconds");
+        assert_eq!(windows[0].status.as_deref(), Some("rejected"));
+        // No utilization: the window still reports its status, percent unknown.
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": { "status": "allowed", "rateLimitType": "seven_day" }
+        }));
+        assert_eq!(windows[0].used_percent, None);
+        assert_eq!(windows[0].resets_at, None);
+        // No window type: cannot be attributed.
+        assert!(rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": { "status": "allowed", "utilization": 0.1 }
+        }))
+        .is_empty());
+    }
+
+    #[test]
+    fn result_reports_cost_and_billable_totals() {
+        let line = serde_json::json!({
+            "type": "result",
+            "subtype": "success",
+            "is_error": false,
+            "num_turns": 3,
+            "session_id": "s-1",
+            "duration_ms": 4321,
+            "total_cost_usd": 0.1234,
+            "usage": { "input_tokens": 50, "output_tokens": 20,
+                "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 30 },
+            "modelUsage": {
+                "claude-opus-4-8": { "inputTokens": 50, "outputTokens": 20,
+                    "cacheReadInputTokens": 1000, "cacheCreationInputTokens": 30,
+                    "costUSD": 0.12, "contextWindow": 200000 },
+                "claude-haiku-4-5": { "inputTokens": 400, "outputTokens": 10,
+                    "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0,
+                    "costUSD": 0.0034, "contextWindow": 200000 }
+            }
+        })
+        .to_string();
+        let mut out = Vec::new();
+        ClaudeEngine::new().parse_line(&line, &mut out);
+        let totals = out
+            .iter()
+            .find_map(|event| match event {
+                EngineEvent::TurnTotals(totals) => Some(totals.clone()),
+                _ => None,
+            })
+            .expect("totals precede done");
+        assert_eq!(
+            totals.tokens,
+            thock_engine_api::usage::TokenCounts {
+                input: 450,
+                output: 30,
+                cache_read: 1000,
+                cache_write: 30
+            },
+            "sum over every model of the turn"
+        );
+        assert_eq!(totals.cost_usd, Some(0.1234));
+        assert_eq!(totals.duration_ms, Some(4321));
+        assert_eq!(totals.model.as_deref(), Some("claude-opus-4-8"));
+        let usage = out
+            .iter()
+            .find_map(|event| match event {
+                EngineEvent::Done { usage, .. } => usage.clone(),
+                _ => None,
+            })
+            .expect("done with usage");
+        assert_eq!(usage["cost_usd"], serde_json::json!(0.1234));
+        assert_eq!(usage["cost_estimated"], serde_json::json!(false));
+        assert_eq!(usage["duration_ms"], serde_json::json!(4321));
+        // The context meter's fields are untouched.
+        assert_eq!(usage["input_tokens"], serde_json::json!(50));
+        assert_eq!(usage["cache_read_input_tokens"], serde_json::json!(1000));
+    }
+
+    #[test]
+    fn result_without_model_usage_bills_its_own_usage() {
+        let line = serde_json::json!({
+            "type": "result", "subtype": "success", "is_error": false, "num_turns": 1,
+            "session_id": "s-1",
+            "usage": { "input_tokens": 7, "output_tokens": 3 }
+        })
+        .to_string();
+        let mut out = Vec::new();
+        ClaudeEngine::new().parse_line(&line, &mut out);
+        let totals = out
+            .iter()
+            .find_map(|event| match event {
+                EngineEvent::TurnTotals(totals) => Some(totals.clone()),
+                _ => None,
+            })
+            .expect("totals");
+        assert_eq!(totals.tokens.input, 7);
+        assert_eq!(totals.cost_usd, None);
+        let usage = out
+            .iter()
+            .find_map(|event| match event {
+                EngineEvent::Done { usage, .. } => usage.clone(),
+                _ => None,
+            })
+            .unwrap();
+        assert!(usage.get("cost_usd").is_none(), "no reported cost, nothing invented here");
     }
 }

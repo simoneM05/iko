@@ -132,9 +132,25 @@ describe("compareVersions", () => {
   });
 
   it("treats unparsable versions as equal instead of announcing them", () => {
-    // Versions we can't parse (e.g. pre-release suffixes): better to skip one
-    // announcement.
-    expect(compareVersions("1.1.0-beta.1", "1.0.9")).toBe(0);
-    expect(compareVersions("1.0.9-beta.1", "1.0.9")).toBe(0);
+    // A core that is not X.Y.Z numbers: better to skip one announcement.
+    expect(compareVersions("1.x.0", "1.0.9")).toBe(0);
+    // Pre-releases are SemVer now (Thock ships -rc.N): ordered, not skipped.
+    expect(compareVersions("1.1.0-beta.1", "1.0.9")).toBe(1);
+    expect(compareVersions("1.0.9-beta.1", "1.0.9")).toBe(-1);
   });
 });
+
+describe("compareVersions with pre-releases (SemVer)", () => {
+  it("orders release candidates and releases", async () => {
+    const { compareVersions } = await import("./upgrade-announcement");
+    expect(compareVersions("0.2.0-rc.1", "0.1.0")).toBe(1);
+    expect(compareVersions("0.2.0", "0.2.0-rc.1")).toBe(1);
+    expect(compareVersions("0.2.0-rc.2", "0.2.0-rc.1")).toBe(1);
+    expect(compareVersions("0.2.0-rc.10", "0.2.0-rc.9")).toBe(1);
+    expect(compareVersions("0.2.0-alpha", "0.2.0-beta")).toBe(-1);
+    expect(compareVersions("0.2.0-rc.1", "0.2.0-rc.1")).toBe(0);
+    expect(compareVersions("v0.2.0-rc.1+build.5", "0.2.0-rc.1")).toBe(0);
+    expect(compareVersions("0.2.x", "0.1.0")).toBe(0);
+  });
+});
+

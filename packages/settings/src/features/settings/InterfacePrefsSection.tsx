@@ -7,6 +7,7 @@ import {
   SettingsSectionLabel,
 } from "@thock/ui/components/application/settings/settings-rows";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
+import { Icon } from "@thock/ui/kit/primitives";
 
 /**
  * Settings › General › Interface: how much chrome surrounds the
@@ -38,6 +39,28 @@ export function InterfacePrefsSection({ selectTriggerClassName }: { selectTrigge
             <SelectItem id="full">{t("settings.uiStatusBarFull")}</SelectItem>
             <SelectItem id="hidden">{t("settings.uiStatusBarHidden")}</SelectItem>
           </Select>
+        </SettingsRow>
+        <SettingsRow anchor="uiIconPack" label={t("settings.uiIconPack")} description={t("settings.uiIconPackHint")}>
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1.5 text-fg-2" aria-hidden>
+              <Icon name="conversation" />
+              <Icon name="files" />
+              <Icon name="settings" />
+            </span>
+            <Select
+              aria-label={t("settings.uiIconPack")}
+              selectedKey={prefs.iconPack}
+              onSelectionChange={(key) => {
+                if (key != null) setUiPref("iconPack", String(key) as UiPrefs["iconPack"]);
+              }}
+              variant="row"
+              triggerClassName={selectTriggerClassName}
+            >
+              <SelectItem id="lucide">Lucide</SelectItem>
+              <SelectItem id="phosphor">Phosphor</SelectItem>
+              <SelectItem id="tabler">Tabler</SelectItem>
+            </Select>
+          </div>
         </SettingsRow>
         <SettingsRow anchor="uiTopBarDetails" label={t("settings.uiTopBarDetails")}>
           <Switch

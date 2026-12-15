@@ -45,6 +45,7 @@ const KNOWN_GROUP_COUNT = Object.keys(GROUP_META).length;
 const PAGE_DESCRIPTION_KEYS: Record<string, string> = {
   general: "settings.pageDescGeneral",
   pet: "settings.pageDescPet",
+  usage: "usage.pageDesc",
   shortcuts: "settings.pageDescShortcuts",
   about: "settings.pageDescAbout",
 };
