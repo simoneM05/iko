@@ -1,16 +1,37 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { createPortal } from "react-dom";
 import { cx } from "../utils/cx";
-import { Button } from "./base/buttons/button";
+import { Button } from "../kit/primitives";
 import { Input } from "./base/input/input";
+
+/** Solid red confirm for destructive actions, layered over the primary
+ *  variant (`!` so it wins over the primary background in any CSS order). */
+export const DANGER_SOLID = "bg-error! hover:bg-error! hover:brightness-110";
+
+export type ModalSize = "sm" | "md" | "lg";
+
+/** One shell, three widths (docs/ricerca/design/pannelli-palette-dialoghi.md
+ *  §3.5): sm confirmations, md short forms, lg rich choices. */
+const MODAL_WIDTH: Record<ModalSize, string> = {
+  sm: "w-[400px]",
+  md: "w-[480px]",
+  lg: "w-[560px]",
+};
 
 /**
  * Shared shell for the small imperative dialogs below. Built on react-aria's
  * Modal/ModalOverlay/Dialog, which own the a11y contract outright: role +
  * aria-modal, the focus trap, Escape dismissal, outside-press dismissal
  * (`isDismissable`), and portalling to document.body.
+ *
+ * Kit styling: bg-dialog, radius 12, padding 20, shadow-dialog over the kit
+ * overlay; enters with a 150ms fade and a 98% scale (zeroed under reduced
+ * motion by the kit's duration tokens). `title`/`description`/`footer` draw
+ * the standard anatomy (16/600 title, grey description, right-aligned
+ * buttons: Cancel, then the specific verb); callers that lay out their own
+ * content keep passing children only.
  *
  * z-110, not z-50: the portalled overlay is a document.body sibling of
  * the settings shell's z-100 page, so dialogs opened from inside settings
@@ -22,16 +43,28 @@ export function ModalShell({
   className,
   label,
   dialogClassName,
+  size = "sm",
+  title,
+  description,
+  footer,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   onClose: () => void;
-  /** Panel sizing override; defaults to the compact w-80 prompt size. */
+  /** Panel sizing override, merged over the `size` width. */
   className?: string;
-  /** Accessible title for the dialog (or render a Heading slot="title"). */
+  /** Accessible title for the dialog (or pass `title`, or render a Heading slot="title"). */
   label?: string;
   /** Inner Dialog layout override; needed when className makes the Modal a
    * bounded flex column so children can scroll instead of being clipped. */
   dialogClassName?: string;
+  /** sm 400 (confirmations, default) · md 480 (forms) · lg 560 (rich choices). */
+  size?: ModalSize;
+  /** Visible heading; also names the dialog when `label` is absent. */
+  title?: ReactNode;
+  /** Grey line under the title. */
+  description?: ReactNode;
+  /** Buttons row, right-aligned: Cancel first, then the specific verb. */
+  footer?: ReactNode;
 }) {
   return (
     <ModalOverlay
@@ -45,16 +78,28 @@ export function ModalShell({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      className="fixed inset-0 z-110 flex items-center justify-center bg-overlay-backdrop"
+      className="fixed inset-0 z-110 flex items-center justify-center bg-[var(--k-overlay)] transition-opacity duration-(--k-dur-base) ease-(--k-ease) starting:opacity-0"
     >
       <Modal
         className={cx(
-          "w-80 rounded-2lg border border-border-button-default bg-background-primary-default p-4 shadow-xl outline-none",
+          "max-w-[calc(100vw-32px)] rounded-xl border border-line-subtle bg-dialog p-5 text-fg-1 shadow-dialog outline-none transition-[opacity,scale] duration-(--k-dur-base) ease-(--k-ease) starting:scale-98 starting:opacity-0",
+          MODAL_WIDTH[size],
           className,
         )}
       >
         <Dialog aria-label={label} className={cx("outline-none", dialogClassName)}>
+          {(title != null || description != null) && (
+            <div className="mb-4 flex flex-col gap-1">
+              {title != null && (
+                <Heading slot="title" className="text-headline text-fg-1">
+                  {title}
+                </Heading>
+              )}
+              {description != null && <div className="text-ui text-fg-2">{description}</div>}
+            </div>
+          )}
           {children}
+          {footer != null && <div className="mt-5 flex justify-end gap-2">{footer}</div>}
         </Dialog>
       </Modal>
     </ModalOverlay>
@@ -115,11 +160,11 @@ export function PromptDialog({
           onChange={setValue}
           size="small"
         />
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" size="small" onClick={onCancel}>
+        <div className="mt-2 flex justify-end gap-2">
+          <Button variant="secondary" size="lg" onClick={onCancel}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" variant="primary" size="small" disabled={!allowEmpty && !trimmed}>
+          <Button type="submit" variant="primary" size="lg" disabled={!allowEmpty && !trimmed}>
             {t("common.confirm")}
           </Button>
         </div>
@@ -156,17 +201,18 @@ export function ConfirmDialog({
   const { t } = useTranslation();
   return (
     <ModalShell onClose={onCancel}>
-      <p className="text-body-medium text-text-primary">{message}</p>
+      <p className="text-ui text-fg-1">{message}</p>
       {children}
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="secondary" size="small" onClick={onCancel}>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="secondary" size="lg" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
         {/* The confirm button takes the dialog's initial focus so Enter
          *  confirms instead of cancelling. */}
         <Button
-          variant={danger ? "danger" : "primary"}
-          size="small"
+          variant="primary"
+          size="lg"
+          className={danger ? DANGER_SOLID : undefined}
           autoFocus={initialFocus === "confirm"}
           onClick={onConfirm}
         >
@@ -237,17 +283,17 @@ export function ConfirmPopover({ message, danger = false, anchor, onConfirm, onC
       ref={popoverRef}
       role="alertdialog"
       aria-label={message}
-      className="fixed z-120 m-0 w-72 rounded-2lg border border-border-button-default bg-background-primary-default p-3 shadow-xl"
+      className="fixed z-120 m-0 w-72 rounded-lg border border-line-subtle bg-popover p-3 text-fg-1 shadow-popover"
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <p className="text-body-medium text-text-primary">{message}</p>
+      <p className="text-ui text-fg-1">{message}</p>
       <div className="mt-3 flex justify-end gap-2">
-        <Button variant="secondary" size="small" onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
         {/* Same focus contract as the modal: Enter confirms. */}
-        <Button variant={danger ? "danger" : "primary"} size="small" autoFocus onClick={onConfirm}>
+        <Button variant="primary" className={danger ? DANGER_SOLID : undefined} autoFocus onClick={onConfirm}>
           {t("common.confirm")}
         </Button>
       </div>

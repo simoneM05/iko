@@ -73,6 +73,7 @@
     "./styles/*": "./src/styles/*",
     "./kit/icons": "./src/kit/icons.ts",
     "./kit/primitives": "./src/kit/primitives.tsx",
+    "./kit/ui-prefs": "./src/kit/ui-prefs.ts",
     "./kit/tokens.css": "./src/kit/tokens.css"
   },
   "dependencies": {

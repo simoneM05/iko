@@ -136,7 +136,7 @@ export function DshHostStatusCard({ dsh }: { dsh: DshHostSectionState }) {
     <div className="flex w-full flex-col gap-2">
       <div
         aria-live="polite"
-        className="flex w-full flex-col gap-3 rounded-2xl bg-background-secondary-default p-3"
+        className="flex w-full flex-col gap-3 rounded-xl bg-background-secondary-default p-3"
       >
         <div className="flex items-center gap-2">
           <span aria-hidden className={cx("size-2 shrink-0 rounded-full", DOT_CLASS[hostState])} />

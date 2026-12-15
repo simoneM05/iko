@@ -4,13 +4,11 @@ import {
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { type GitFileEntry, type GitStatus } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
-import { cx } from "@thock/ui/utils/cx";
+import { Button, Icon, kx } from "@thock/ui/kit/primitives";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { resolveWorkspaceRepository } from "@thock/files/features/files/repositorySelection";
 import { useGitStore } from "./store";
@@ -22,7 +20,8 @@ import {
   useChangesFileMenu,
   type ChangesFileMenuOpener,
 } from "./ChangesFileContextMenu";
-import { DirectoryRow, FileRow } from "./GitTreeRow";
+import { ChangesMoreMenu } from "./ChangesMoreMenu";
+import { DirectoryRow, FileRow, GIT_ROW_HEIGHT } from "./GitTreeRow";
 import { NotRepoState } from "./NotRepoState";
 import { StatusErrorState } from "./StatusErrorState";
 
@@ -417,7 +416,7 @@ export function ChangesPanel({
     return (
       <aside
         style={{ display: visible ? undefined : "none" }}
-        className={cx("flex h-full flex-col bg-background-primary-default", className)}
+        className={kx("flex h-full flex-col bg-sheet", className)}
       >
         {header}
         <NotRepoState
@@ -431,7 +430,7 @@ export function ChangesPanel({
   return (
     <aside
       style={{ display: visible ? undefined : "none" }}
-      className={cx("flex h-full min-h-0 flex-col bg-background-primary-default", className)}
+      className={kx("flex h-full min-h-0 flex-col bg-sheet", className)}
     >
       {header}
       {/* Only the list and the commit box give way to a status-read failure;
@@ -479,6 +478,7 @@ export function ChangesPanel({
           {visible && (
             <CommitFooter
               workspacePath={gitWorkspacePath}
+              branch={status?.branch}
               stagedCount={status?.staged.length ?? 0}
               selectedCount={selectedFiles.size}
               onCommitSelected={handleCommitSelected}
@@ -682,10 +682,14 @@ function ChangesBody({
 function ChangesPlaceholder({ text }: { text: string }) {
   return (
     <div className="flex h-full items-center justify-center p-4">
-      <p className="text-body-medium text-text-tertiary">{text}</p>
+      <p className="text-ui text-fg-3">{text}</p>
     </div>
   );
 }
+
+/** Summary line pinned above the groups: "N files · +A −D", and how many
+ *  files the commit will take. Its height is the groups' sticky offset. */
+const SUMMARY_HEIGHT = 32;
 
 const ChangesSummary = memo(function ChangesSummary({
   status,
@@ -699,16 +703,18 @@ const ChangesSummary = memo(function ChangesSummary({
   const adds = all.reduce((n, f) => n + (f.additions ?? 0), 0);
   const dels = all.reduce((n, f) => n + (f.deletions ?? 0), 0);
   return (
-    <div className="sticky top-0 z-20 flex items-center justify-between border-b border-separator-border bg-background-primary-default px-3 py-2">
-      <div className="flex items-center gap-1.5">
-        <span className="text-body-medium text-text-primary">
-          {all.length} {t("git.uncommittedChanges")}
-        </span>
-        <span className="text-xs text-state-success-text">+{adds}</span>
-        <span className="text-xs text-text-error-primary">−{dels}</span>
+    <div
+      style={{ height: SUMMARY_HEIGHT }}
+      className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line-subtle bg-sheet px-3 text-small"
+    >
+      <div className="k-tnum flex min-w-0 items-center gap-1.5">
+        <span className="text-fg-2">{t("git.fileCount", { count: all.length })}</span>
+        <span aria-hidden className="text-fg-3">·</span>
+        <span className="text-diff-add-mark">+{adds}</span>
+        <span className="text-diff-del-mark">−{dels}</span>
       </div>
       {selectedCount > 0 && (
-        <span className="text-xs font-medium text-text-secondary">
+        <span className="k-tnum shrink-0 text-fg-3">
           {t("git.selectedCount", { count: selectedCount })}
         </span>
       )}
@@ -736,7 +742,8 @@ interface GroupSectionProps {
    *  (unstaged/untracked); staged rows get no discard button. */
   rowDiscardLabel?: string;
   onRowDiscard?: (file: string) => void;
-  /** Red group-level discard next to the stage-all action, same groups. */
+  /** Group-level discard, kept in the section's "…" menu (not next to
+   *  stage-all) and confirmed before it runs; same groups as the row one. */
   groupDiscardLabel?: string;
   onGroupDiscard?: (files: string[]) => void;
   onOpen: (file: string) => void;
@@ -844,7 +851,7 @@ const GroupSection = memo(function GroupSection({
   const virtualizer = useVirtualizer({
     count: itemCount,
     getScrollElement: () => scrollElement,
-    estimateSize: () => 32,
+    estimateSize: () => GIT_ROW_HEIGHT,
     getItemKey,
     overscan: 5,
     scrollMargin,
@@ -861,30 +868,24 @@ const GroupSection = memo(function GroupSection({
     : Array.from({ length: itemCount }, (_, index) => ({
         key: viewMode === "tree" ? visibleTreeItems[index]?.id : entries[index]?.path,
         index,
-        start: index * 32 + scrollMargin,
-        size: 32,
+        start: index * GIT_ROW_HEIGHT + scrollMargin,
+        size: GIT_ROW_HEIGHT,
       }));
 
   return (
     <section>
       <div
-        className={cx(
-          "sticky top-[33px] z-10 flex items-center gap-1.5 bg-background-secondary-default px-3 py-1.5",
-          "border-b border-separator-border",
-        )}
+        style={{ top: SUMMARY_HEIGHT }}
+        className="sticky z-10 flex h-7 items-center gap-2 border-b border-line-subtle bg-sheet pr-2 pl-3"
       >
         <button
           type="button"
-          className="flex items-center text-foreground-icon-tertiary hover:text-foreground-icon-secondary"
+          className="-mx-1 flex size-4 shrink-0 cursor-pointer items-center justify-center text-fg-3 hover:text-fg-1"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-label={open ? t("git.collapseGroup", { title }) : t("git.expandGroup", { title })}
         >
-          {open ? (
-            <ChevronDown aria-hidden className="size-4" />
-          ) : (
-            <ChevronRight aria-hidden className="size-4" />
-          )}
+          <Icon name={open ? "collapse" : "expand"} size="inline" />
         </button>
 
         <div className="flex shrink-0 items-center justify-center">
@@ -899,41 +900,42 @@ const GroupSection = memo(function GroupSection({
 
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-1 text-left"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
           onClick={() => setOpen((v) => !v)}
         >
-          <span className="text-body-medium text-text-secondary">{title}</span>
-          <span className="text-xs text-text-tertiary">{entries.length}</span>
+          <span className="truncate text-small font-semibold text-fg-2">{title}</span>
+          <span className="k-tnum rounded-full bg-raised px-1.5 text-caption text-fg-3">
+            {entries.length}
+          </span>
         </button>
 
-        {groupDiscardLabel !== undefined && onGroupDiscard !== undefined && (
-          <button
-            type="button"
-            disabled={actionBusy}
-            onClick={() => onGroupDiscard(entries.map((f) => f.path))}
-            className={cx(
-              "shrink-0 rounded px-1.5 py-0.5 text-xs text-text-error-primary",
-              "hover:bg-background-tertiary-hover disabled:text-text-disabled",
-            )}
-          >
-            {groupDiscardLabel}
-          </button>
-        )}
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           disabled={actionBusy}
           onClick={() => onGroupAction(entries.map((f) => f.path))}
-          className={cx(
-            "shrink-0 rounded px-1.5 py-0.5 text-xs text-text-secondary",
-            "hover:bg-background-tertiary-hover disabled:text-text-disabled",
-          )}
         >
           {groupActionLabel}
-        </button>
+        </Button>
+        {groupDiscardLabel !== undefined && onGroupDiscard !== undefined && (
+          <ChangesMoreMenu
+            label={t("git.sectionActions", { title })}
+            entries={[
+              {
+                id: "discard-all",
+                label: groupDiscardLabel,
+                icon: <Icon name="discard" size="inline" />,
+                danger: true,
+                disabled: actionBusy,
+                onSelect: () => onGroupDiscard(entries.map((f) => f.path)),
+              },
+            ]}
+          />
+        )}
       </div>
 
       {open && (
-        <ul ref={listRef} className="relative" style={{ height: itemCount * 32 }}>
+        <ul ref={listRef} className="relative" style={{ height: itemCount * GIT_ROW_HEIGHT }}>
           {rows.map((row) => {
             const transform = `translateY(${row.start - scrollMargin}px)`;
             const rowStyle = {

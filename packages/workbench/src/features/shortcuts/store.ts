@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { ipc } from "@thock/ipc";
-import type { ShortcutSettingKey } from "./actions";
+import { shortcutActions, type ShortcutSettingKey } from "./actions";
 
 /**
  * Runtime mirror of the shortcut settings: the dispatcher reads it synchronously on the keydown hot path
@@ -22,22 +22,10 @@ export const useShortcutsStore = create<ShortcutsState>((set) => ({
   setGuideOpen: (open) => set({ guideOpen: open }),
   reload: async () => {
     const settings = await ipc.getAppSettings();
-    set({
-      values: {
-        newSessionShortcut: settings.newSessionShortcut,
-        interruptShortcut: settings.interruptShortcut,
-        commandPaletteShortcut: settings.commandPaletteShortcut,
-        sidebarSearchShortcut: settings.sidebarSearchShortcut,
-        chatSearchShortcut: settings.chatSearchShortcut,
-        toggleTerminalShortcut: settings.toggleTerminalShortcut,
-        toggleSidebarShortcut: settings.toggleSidebarShortcut,
-        toggleSidePanelShortcut: settings.toggleSidePanelShortcut,
-        saveFileShortcut: settings.saveFileShortcut,
-        openSettingsShortcut: settings.openSettingsShortcut,
-        increaseUiScaleShortcut: settings.increaseUiScaleShortcut,
-        decreaseUiScaleShortcut: settings.decreaseUiScaleShortcut,
-        resetUiScaleShortcut: settings.resetUiScaleShortcut,
-      },
-    });
+    // Every action in the table, so a new row (or a forgotten one, like
+    // closeTab once was) can never be skipped here.
+    const values: ShortcutsState["values"] = {};
+    for (const action of shortcutActions) values[action.setting] = settings[action.setting];
+    set({ values });
   },
 }));

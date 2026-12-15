@@ -1,20 +1,15 @@
-import { memo, useMemo, type CSSProperties, type MouseEvent } from "react";
+import { memo, type CSSProperties, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Minus from "lucide-react/dist/esm/icons/minus";
-import Undo2 from "lucide-react/dist/esm/icons/undo-2";
-import Folder from "lucide-react/dist/esm/icons/folder";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
 import { Focusable } from "react-aria-components";
 import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
-import { cx } from "@thock/ui/utils/cx";
+import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import type { GitFileEntry } from "@thock/ipc";
-import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
 import type { GitTreeDirNode } from "./git-tree";
-import { FILE_NAME_COLOR, STATUS_COLOR } from "./git-tree-colors";
+import { FILE_NAME_COLOR, STATUS_COLOR, statusLetter } from "./git-tree-colors";
+
+/** Row height of every Changes pane list row (file and folder), in px. */
+export const GIT_ROW_HEIGHT = 28;
 
 export interface FileRowProps {
   entry: GitFileEntry;
@@ -24,7 +19,7 @@ export interface FileRowProps {
   onToggleSelect?: (path: string) => void;
   actionLabel: string;
   actionKind: "stage" | "unstage";
-  /** Untracked group: show the "New" badge like the template panel. */
+  /** Untracked group: the row shows the "U" letter and says "new" to AT. */
   isNew?: boolean;
   /** Present only on worktree-side rows; opens the discard confirmation. */
   discardLabel?: string;
@@ -37,8 +32,9 @@ export interface FileRowProps {
   displayName?: string;
 }
 
-/** File name cell: icon, left-truncated directory + filename, full path in
- *  the tooltip. Split out of FileRow so the row keeps only its layout. */
+/** File name cell: name in fg-1, then its folder in fg-3 truncated from the
+ *  left, full path in the tooltip. No file-type icon: the status letter,
+ *  name, folder and counts already fill the row. */
 function FileNameCell({
   path,
   displayName,
@@ -54,81 +50,53 @@ function FileNameCell({
 }) {
   const { t } = useTranslation();
   const sepIdx = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  const dirPart = sepIdx > 0 ? path.slice(0, sepIdx + 1) : "";
+  const dirPart = sepIdx > 0 ? path.slice(0, sepIdx) : "";
   const filePart = sepIdx >= 0 ? path.slice(sepIdx + 1) : path;
-  const iconSvg = useMemo(
-    () => getFileTreeIconSvg(displayName ?? filePart, false),
-    [displayName, filePart],
-  );
   return (
-    <>
-      <span
-        className="size-4 shrink-0 flex items-center justify-center [&>svg]:size-4"
-        aria-hidden
-        dangerouslySetInnerHTML={{ __html: iconSvg }}
-      />
-      <Tooltip>
-        <Focusable>
-          <button
-            type="button"
-            onClick={() => onOpen(path)}
-            aria-label={isNew ? `${path} (${t("git.newFile")})` : undefined}
-            className="flex min-w-0 flex-1 items-baseline overflow-hidden text-left font-mono text-xs"
-          >
-            {displayName ? (
-              <span className={cx("min-w-0 truncate font-medium", nameColor)}>{displayName}</span>
-            ) : (
-              <>
-                {/* Directory truncates from the left (…/foo/bar) so the filename
-                    — the most important part — stays visible as long as possible;
-                    it right-truncates only when it alone overflows. The tooltip
-                    below shows the full path on hover. */}
-                {dirPart && (
-                  <span dir="rtl" className="min-w-0 truncate text-left text-text-tertiary">
-                    <bdo dir="ltr">{dirPart}</bdo>
-                  </span>
-                )}
-                <span className={cx("min-w-0 truncate font-medium", nameColor)}>{filePart}</span>
-              </>
-            )}
-          </button>
-        </Focusable>
-        <TooltipContent className="break-all font-mono">{path}</TooltipContent>
-      </Tooltip>
-    </>
+    <Tooltip>
+      <Focusable>
+        <button
+          type="button"
+          onClick={() => onOpen(path)}
+          aria-label={isNew ? `${path} (${t("git.newFile")})` : undefined}
+          className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
+        >
+          {/* The name keeps its width and truncates only when it alone
+              overflows; the folder gives way first, cut from the left
+              (…/features/git) so its deepest part stays visible. */}
+          <span className={kx("min-w-0 max-w-full shrink-0 truncate text-ui", nameColor)}>
+            {displayName ?? filePart}
+          </span>
+          {displayName === undefined && dirPart && (
+            <span dir="rtl" className="min-w-0 flex-1 truncate text-left text-small text-fg-3">
+              <bdo dir="ltr">{dirPart}</bdo>
+            </span>
+          )}
+        </button>
+      </Focusable>
+      <TooltipContent className="break-all font-mono">{path}</TooltipContent>
+    </Tooltip>
   );
 }
 
-/** Trailing +/− line stats and the untracked "new" dot. */
-function FileStats({ entry, isNew }: { entry: GitFileEntry; isNew: boolean }) {
-  const { t } = useTranslation();
+/** Trailing +/− line counts in the diff marks' colours, tabular figures. */
+function FileStats({ entry }: { entry: GitFileEntry }) {
   return (
-    <span className="flex min-w-0 items-center justify-end gap-1 font-mono text-xs tabular-nums">
-      {isNew && (
-        <Tooltip>
-          <Focusable>
-            <span
-              role="img"
-              aria-label={t("git.newFile")}
-              className="size-1.5 shrink-0 rounded-full bg-notification-success-foreground"
-            />
-          </Focusable>
-          <TooltipContent>{t("git.newFile")}</TooltipContent>
-        </Tooltip>
-      )}
+    <span className="k-tnum flex shrink-0 items-center justify-end gap-1.5 text-small">
       {entry.additions !== undefined && (
-        <span className="truncate text-state-success-text">+{entry.additions}</span>
+        <span className="text-diff-add-mark">+{entry.additions}</span>
       )}
       {entry.deletions !== undefined && entry.deletions > 0 && (
-        <span className="truncate text-text-error-primary">−{entry.deletions}</span>
+        <span className="text-diff-del-mark">−{entry.deletions}</span>
       )}
     </span>
   );
 }
 
-/** Hover/focus overlay with the discard and stage/unstage row actions. */
-function FileRowActions({
-  path,
+/** Hover/focus overlay with the discard and stage/unstage row actions. Its
+ *  solid background matches the row's in each state so it hides the counts
+ *  underneath instead of reserving permanent columns. */
+function RowActions({
   actionLabel,
   actionKind,
   actionBusy,
@@ -136,72 +104,47 @@ function FileRowActions({
   onDiscard,
   onAction,
 }: {
-  path: string;
-  actionLabel: string;
-  actionKind: "stage" | "unstage";
+  actionLabel?: string;
+  actionKind?: "stage" | "unstage";
   actionBusy: boolean;
   discardLabel?: string;
-  onDiscard?: (path: string) => void;
-  onAction: (path: string) => void;
+  onDiscard?: () => void;
+  onAction?: () => void;
 }) {
   return (
     <div
-      // Row actions overlay the trailing edge instead of reserving
-      // permanent columns, so path + stats use the full row width. The
-      // solid background (matching the row's own bg in each state) hides
-      // the text underneath; reveal happens on row hover or keyboard
-      // focus within the row.
-      className={cx(
-        "absolute inset-y-0 right-1.5 flex items-center gap-0.5 pl-3",
-        "bg-background-primary-default group-hover:bg-background-secondary-hover",
+      className={kx(
+        "absolute inset-y-0 right-2 flex items-center gap-0.5 pl-3",
+        "bg-sheet group-hover:bg-hover",
         "pointer-events-none opacity-0",
         "group-hover:pointer-events-auto group-hover:opacity-100",
         "focus-within:pointer-events-auto focus-within:opacity-100",
       )}
     >
       {discardLabel !== undefined && onDiscard !== undefined && (
-        <Tooltip>
-          <Focusable>
-            <button
-              type="button"
-              disabled={actionBusy}
-              onClick={() => onDiscard(path)}
-              aria-label={discardLabel}
-              className={cx(
-                "rounded p-0.5 text-foreground-icon-secondary",
-                "hover:bg-background-tertiary-hover disabled:text-foreground-icon-disabled",
-              )}
-            >
-              <Undo2 aria-hidden className="size-4" />
-            </button>
-          </Focusable>
-          <TooltipContent>{discardLabel}</TooltipContent>
-        </Tooltip>
+        <IconButton
+          icon="discard"
+          size="sm"
+          label={discardLabel}
+          disabled={actionBusy}
+          onClick={onDiscard}
+        />
       )}
-      <Tooltip>
-        <Focusable>
-          <button
-            type="button"
-            disabled={actionBusy}
-            onClick={() => onAction(path)}
-            aria-label={actionLabel}
-            className={cx(
-              "rounded p-0.5 text-foreground-icon-secondary",
-              "hover:bg-background-tertiary-hover disabled:text-foreground-icon-disabled",
-            )}
-          >
-            {actionKind === "stage" ? (
-              <Plus aria-hidden className="size-4" />
-            ) : (
-              <Minus aria-hidden className="size-4" />
-            )}
-          </button>
-        </Focusable>
-        <TooltipContent>{actionLabel}</TooltipContent>
-      </Tooltip>
+      {actionLabel !== undefined && onAction !== undefined && (
+        <IconButton
+          icon={actionKind === "unstage" ? "unstage" : "stage"}
+          size="sm"
+          label={actionLabel}
+          disabled={actionBusy}
+          onClick={onAction}
+        />
+      )}
     </div>
   );
 }
+
+const ROW_CLASS =
+  "group relative flex h-7 items-center gap-2 px-3 transition-colors duration-(--k-dur-instant) hover:bg-hover";
 
 export const FileRow = memo(function FileRow({
   entry,
@@ -221,11 +164,10 @@ export const FileRow = memo(function FileRow({
   displayName,
 }: FileRowProps) {
   const isUntracked = entry.status.includes("?") || isNew;
-  const raw = entry.status.replace(/\?/g, "").trim().charAt(0).toUpperCase();
-  const letter = isUntracked ? "?" : raw.length > 0 ? raw : "?";
+  const letter = statusLetter(entry.status, isUntracked);
 
-  const statusColor = STATUS_COLOR[letter] ?? "text-text-tertiary";
-  const nameColor = FILE_NAME_COLOR[letter] ?? "text-text-primary";
+  const statusColor = STATUS_COLOR[letter] ?? "text-fg-3";
+  const nameColor = FILE_NAME_COLOR[letter] ?? "text-fg-1";
 
   return (
     <li
@@ -233,7 +175,7 @@ export const FileRow = memo(function FileRow({
         ...style,
         paddingLeft: indent !== undefined ? `${indent}px` : undefined,
       }}
-      className="group relative flex h-8 items-center gap-1.5 px-3 hover:bg-background-secondary-hover"
+      className={ROW_CLASS}
       onContextMenu={onContextMenu ? (event) => onContextMenu(event, entry) : undefined}
     >
       {onToggleSelect !== undefined && (
@@ -247,10 +189,8 @@ export const FileRow = memo(function FileRow({
         </div>
       )}
       <span
-        className={cx(
-          "w-4 shrink-0 text-center font-mono text-xs font-semibold",
-          statusColor,
-        )}
+        data-status-letter
+        className={kx("w-3 shrink-0 text-center font-code text-caption font-semibold", statusColor)}
       >
         {letter}
       </span>
@@ -261,15 +201,14 @@ export const FileRow = memo(function FileRow({
         isNew={isNew}
         onOpen={onOpen}
       />
-      <FileStats entry={entry} isNew={isNew} />
-      <FileRowActions
-        path={entry.path}
+      <FileStats entry={entry} />
+      <RowActions
         actionLabel={actionLabel}
         actionKind={actionKind}
         actionBusy={actionBusy}
         discardLabel={discardLabel}
-        onDiscard={onDiscard}
-        onAction={onAction}
+        onDiscard={onDiscard ? () => onDiscard(entry.path) : undefined}
+        onAction={() => onAction(entry.path)}
       />
     </li>
   );
@@ -315,12 +254,12 @@ export const DirectoryRow = memo(function DirectoryRow({
         ...style,
         paddingLeft: indent !== undefined ? `${indent}px` : undefined,
       }}
-      className="group relative flex h-8 items-center gap-1.5 px-3 hover:bg-background-secondary-hover"
+      className={ROW_CLASS}
     >
       <button
         type="button"
         onClick={() => onToggleOpen(node.id)}
-        className="flex size-4 shrink-0 items-center justify-center text-foreground-icon-tertiary hover:text-foreground-icon-secondary"
+        className="-mx-1 flex size-4 shrink-0 cursor-pointer items-center justify-center text-fg-3 hover:text-fg-1"
         aria-expanded={isOpen}
         aria-label={
           isOpen
@@ -328,11 +267,7 @@ export const DirectoryRow = memo(function DirectoryRow({
             : t("git.expandFolder", { name: node.name })
         }
       >
-        {isOpen ? (
-          <ChevronDown aria-hidden className="size-3.5" />
-        ) : (
-          <ChevronRight aria-hidden className="size-3.5" />
-        )}
+        <Icon name={isOpen ? "collapse" : "expand"} size="inline" />
       </button>
 
       <div className="flex shrink-0 items-center justify-center">
@@ -345,80 +280,27 @@ export const DirectoryRow = memo(function DirectoryRow({
         />
       </div>
 
-      <span className="shrink-0 text-amber-500/80 dark:text-amber-400/80">
-        {isOpen ? (
-          <FolderOpen aria-hidden className="size-4" />
-        ) : (
-          <Folder aria-hidden className="size-4" />
-        )}
+      <span data-folder-icon className="shrink-0 text-fg-3">
+        <Icon name={isOpen ? "projectOpen" : "project"} size="inline" />
       </span>
 
       <button
         type="button"
         onClick={() => onToggleOpen(node.id)}
-        className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden text-left font-mono text-xs"
+        className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
       >
-        <span className="truncate font-medium text-text-primary">{node.name}</span>
-        <span className="shrink-0 text-text-tertiary">({node.allPaths.length})</span>
+        <span className="truncate text-ui text-fg-1">{node.name}</span>
+        <span className="k-tnum shrink-0 text-small text-fg-3">({node.allPaths.length})</span>
       </button>
 
-      <div
-        // Row actions overlay the trailing edge instead of reserving
-        // permanent columns, so path + stats use the full row width. The
-        // solid background (matching the row's own bg in each state) hides
-        // the text underneath; reveal happens on row hover or keyboard
-        // focus within the row.
-        className={cx(
-          "absolute inset-y-0 right-1.5 flex items-center gap-0.5 pl-3",
-          "bg-background-primary-default group-hover:bg-background-secondary-hover",
-          "pointer-events-none opacity-0",
-          "group-hover:pointer-events-auto group-hover:opacity-100",
-          "focus-within:pointer-events-auto focus-within:opacity-100",
-        )}
-      >
-        {discardLabel !== undefined && onDiscard !== undefined && (
-          <Tooltip>
-            <Focusable>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onDiscard(node.allPaths)}
-                aria-label={discardLabel}
-                className={cx(
-                  "rounded p-0.5 text-foreground-icon-secondary",
-                  "hover:bg-background-tertiary-hover disabled:text-foreground-icon-disabled",
-                )}
-              >
-                <Undo2 aria-hidden className="size-4" />
-              </button>
-            </Focusable>
-            <TooltipContent>{discardLabel}</TooltipContent>
-          </Tooltip>
-        )}
-        {actionLabel !== undefined && onAction !== undefined && (
-          <Tooltip>
-            <Focusable>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => onAction(node.allPaths)}
-                aria-label={actionLabel}
-                className={cx(
-                  "rounded p-0.5 text-foreground-icon-secondary",
-                  "hover:bg-background-tertiary-hover disabled:text-foreground-icon-disabled",
-                )}
-              >
-                {actionKind === "stage" ? (
-                  <Plus aria-hidden className="size-4" />
-                ) : (
-                  <Minus aria-hidden className="size-4" />
-                )}
-              </button>
-            </Focusable>
-            <TooltipContent>{actionLabel}</TooltipContent>
-          </Tooltip>
-        )}
-      </div>
+      <RowActions
+        actionLabel={actionLabel}
+        actionKind={actionKind}
+        actionBusy={actionBusy}
+        discardLabel={discardLabel}
+        onDiscard={onDiscard ? () => onDiscard(node.allPaths) : undefined}
+        onAction={onAction ? () => onAction(node.allPaths) : undefined}
+      />
     </li>
   );
 });

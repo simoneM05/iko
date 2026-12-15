@@ -58,9 +58,9 @@ export function ComposerToolbar({
           aria-label={t("chat.stop")}
           title={`${t("chat.stop")} · Esc`}
           onClick={() => onStop?.()}
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-button-primary p-2 transition-opacity duration-200 ease"
+          className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary-solid p-1.5 hover:bg-primary-hover transition-opacity duration-200 ease"
         >
-          <CircleStop className="size-5 text-text-white" aria-hidden />
+          <CircleStop className="size-[18px] text-on-primary" aria-hidden />
         </button>
       ) : disabledReason ? (
         // Precondition not met (no session / no workspace): stay hoverable and
@@ -85,14 +85,14 @@ export function ComposerToolbar({
                 onSend();
               }}
               className={cx(
-                "flex size-9 shrink-0 items-center justify-center rounded-full bg-button-primary p-2 transition-opacity duration-200 ease",
+                "flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-solid p-1.5 transition-opacity duration-200 ease",
                 // Keyboard reachability is the whole point of this branch (native
                 // disabled gets no focus), so the focus ring must be set explicitly.
                 "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
                 disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
               )}
             >
-              <ArrowUp className="size-5 text-text-white" aria-hidden />
+              <ArrowUp className="size-[18px] text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
             </button>
           </Focusable>
           <TooltipContent>{disabledReason}</TooltipContent>
@@ -104,14 +104,14 @@ export function ComposerToolbar({
           disabled={disabled}
           onClick={onSend}
           className={cx(
-            "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-button-primary p-2 transition-opacity duration-200 ease",
+            "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent-solid p-1.5 hover:brightness-110 transition-opacity duration-200 ease",
             // Matches the disabled branch above at opacity-50 (§3: disabled state
             // 50-60): the same send button should not jump between two greys
             // depending on whether there is an explanation.
             disabled && "cursor-not-allowed opacity-50",
           )}
         >
-          <ArrowUp className="size-5 text-text-white" aria-hidden />
+          <ArrowUp className="size-[18px] text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
         </button>
       )}
     </div>

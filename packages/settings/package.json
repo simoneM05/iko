@@ -23,6 +23,7 @@
     "./features/settings/DshHostStatusCard": "./src/features/settings/DshHostStatusCard.tsx",
     "./features/settings/FileTreeHideIgnoredRow": "./src/features/settings/FileTreeHideIgnoredRow.tsx",
     "./features/settings/GeneralSection": "./src/features/settings/GeneralSection.tsx",
+    "./features/settings/InterfacePrefsSection": "./src/features/settings/InterfacePrefsSection.tsx",
     "./features/settings/GrantedRootsCard": "./src/features/settings/GrantedRootsCard.tsx",
     "./features/settings/McpServerSection": "./src/features/settings/McpServerSection.tsx",
     "./features/settings/PerformanceDiagnostics": "./src/features/settings/PerformanceDiagnostics.tsx",

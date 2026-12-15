@@ -109,7 +109,7 @@ export function WorkspacesSection() {
   };
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-8">
       {error && (
         <p role="alert" className="text-body-regular text-text-error-primary">
           {t("common.error")}: {error}
@@ -139,7 +139,7 @@ export function WorkspacesSection() {
         </div>
 
         {orderedGroups.length === 0 && !adding ? (
-          <div className="rounded-2xl border border-dashed border-border-button-default px-4 py-6 text-center">
+          <div className="rounded-xl border border-dashed border-border-button-default px-4 py-6 text-center">
             <p className="text-body-medium text-text-primary">{t("settings.noGroupsYet")}</p>
             <p className="mt-1 text-body-2-regular text-text-secondary">
               {t("settings.noGroupsDesc")}

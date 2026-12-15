@@ -131,7 +131,25 @@ describe("CommandPalette", () => {
 
     typeQuery(input, "nothing-matches-this");
     expect(optionTexts()).toEqual([]);
-    expect(dialog()!.textContent).toContain("No matching commands");
+    expect(dialog()!.textContent).toContain("No results for “nothing-matches-this”");
+    expect(dialog()!.textContent).toContain("0 results");
+  });
+
+  it("draws a command's shortcut as keycaps, keeps the hint as text, and counts results", () => {
+    register({ id: "test:pane", title: () => "Show pane", shortcut: "Ctrl Shift G", run: () => {} });
+    register({ id: "test:chat", title: () => "Pane chat", hint: () => "my-project", run: () => {} });
+    openPalette();
+    typeQuery(document.querySelector("input")!, "pane");
+
+    const options = [...document.querySelectorAll('[role="option"]')];
+    expect(options).toHaveLength(2);
+    const caps = [...options[0].querySelectorAll("kbd > span")].map((el) => el.textContent);
+    expect(caps).toEqual(["Ctrl", "Shift", "G"]);
+    expect(options[1].querySelector("kbd")).toBeNull();
+    expect(options[1].textContent).toBe("Pane chatmy-project");
+    // The matched letters are bolded without changing the row's text.
+    expect(options[0].querySelector(".font-semibold")?.textContent).toBe("pane");
+    expect(dialog()!.textContent).toContain("2 results");
   });
 
   it("Enter runs the active command and closes the palette", () => {

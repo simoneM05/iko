@@ -129,7 +129,7 @@ describe("ChangesPanel virtual rows", () => {
     expect(scroller).not.toBeNull();
     expect(container.querySelectorAll(".overflow-y-auto")).toHaveLength(1);
     act(() => {
-      scroller.scrollTop = 63680;
+      scroller.scrollTop = 55720;
       scroller.dispatchEvent(new Event("scroll"));
     });
     expect(section.textContent).toContain("file-1999.ts");
@@ -206,13 +206,16 @@ describe("ChangesPanel virtual rows", () => {
     const section = container.querySelectorAll("section")[1];
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     act(() => {
-      scroller.scrollTop = 63680;
+      scroller.scrollTop = 55720;
       scroller.dispatchEvent(new Event("scroll"));
     });
     const row = Array.from(section.querySelectorAll("li")).find((element) => element.textContent?.includes("file-1999.ts"))!;
     await act(async () => row.querySelector<HTMLButtonElement>('[aria-label="git.stage"]')!.click());
     expect(useGitStore.getState().stage).toHaveBeenCalledWith("/repo", ["file-1999.ts"]);
-    act(() => Array.from(section.querySelectorAll("button")).find((button) => button.textContent === "git.discardAll")!.click());
+    // Discard all lives in the section's "…" menu, not as a twin of "Stage all".
+    expect(Array.from(section.querySelectorAll("button")).some((button) => button.textContent === "git.discardAll")).toBe(false);
+    act(() => section.querySelector<HTMLButtonElement>('button[aria-label="git.sectionActions"]')!.click());
+    act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((item) => item.textContent === "git.discardAll")!.click());
     expect(useGitStore.getState().discard).not.toHaveBeenCalled();
     await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "confirm")!.click());
     expect(vi.mocked(useGitStore.getState().discard).mock.lastCall?.[1]).toHaveLength(2000);
@@ -246,7 +249,7 @@ describe("ChangesPanel virtual rows", () => {
     const following = container.querySelectorAll("section")[1];
     act(() => {
       for (const notify of resizeCallbacks.get(preceding) ?? []) notify();
-      scroller.scrollTop = 3304;
+      scroller.scrollTop = 2904;
       scroller.dispatchEvent(new Event("scroll"));
     });
     expect(following.textContent).toContain("file-0.ts");
@@ -320,7 +323,7 @@ describe("ChangesPanel virtual rows", () => {
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     act(() => {
       for (const notify of resizeCallbacks.get(preceding) ?? []) notify();
-      scroller.scrollTop = 3304;
+      scroller.scrollTop = 2904;
       scroller.dispatchEvent(new Event("scroll"));
     });
     expect(container.querySelectorAll("section")[1].textContent).toContain("file-0.ts");

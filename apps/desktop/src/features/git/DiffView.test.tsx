@@ -80,4 +80,40 @@ describe("DiffView image files", () => {
     expect(ipcMock.gitDiffImages).not.toHaveBeenCalled();
     expect(container.textContent).toContain("+new");
   });
+
+  it("colours added and removed lines by background only, with a gutter mark", async () => {
+    ipcMock.gitDiff.mockResolvedValue("@@ -1,2 +1,2 @@\n context\n-old line\n+new line");
+    await render({ file: "src/app.ts", staged: false });
+    const add = container.querySelector<HTMLElement>('[data-diff-kind="add"]')!;
+    const del = container.querySelector<HTMLElement>('[data-diff-kind="del"]')!;
+    const hunk = container.querySelector<HTMLElement>('[data-diff-kind="hunk"]')!;
+    expect(add.className).toContain("bg-diff-add");
+    expect(del.className).toContain("bg-diff-del");
+    expect(hunk.className).toContain("bg-accent-soft");
+    // Text keeps the normal colour; no green/red text.
+    expect(add.innerHTML).not.toMatch(/text-(state-success|text-error|green|red)/);
+    expect(add.querySelector(".text-fg-1")).not.toBeNull();
+    expect(del.querySelector(".text-fg-1")).not.toBeNull();
+    expect(add.querySelector(".bg-diff-add-mark")).not.toBeNull();
+    expect(del.querySelector(".bg-diff-del-mark")).not.toBeNull();
+  });
+
+  it("marks the changed words of a line-for-line edit in the stronger shade", async () => {
+    ipcMock.gitDiff.mockResolvedValue("@@ -1 +1 @@\n-const total = 1;\n+const total = 42;");
+    await render({ file: "src/app.ts", staged: false });
+    const delWord = container.querySelector<HTMLElement>('[data-diff-kind="del"] [data-diff-word]')!;
+    const addWord = container.querySelector<HTMLElement>('[data-diff-kind="add"] [data-diff-word]')!;
+    expect(delWord.textContent).toBe("1");
+    expect(delWord.className).toContain("bg-diff-del-word");
+    expect(addWord.textContent).toBe("42");
+    expect(addWord.className).toContain("bg-diff-add-word");
+    // The full line text is still there around the marked span.
+    expect(container.querySelector('[data-diff-kind="add"]')!.textContent).toContain("+const total = 42;");
+  });
+
+  it("does not mark words when removed and added runs do not pair up", async () => {
+    ipcMock.gitDiff.mockResolvedValue("@@ -1 +1,2 @@\n-a = 1\n+a = 2\n+b = 3");
+    await render({ file: "src/app.ts", staged: false });
+    expect(container.querySelector("[data-diff-word]")).toBeNull();
+  });
 });

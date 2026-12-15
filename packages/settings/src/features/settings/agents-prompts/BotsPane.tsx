@@ -331,7 +331,7 @@ export function BotsPane() {
           </div>
 
           {loaded && visible.length === 0 && hidden.length === 0 ? (
-            <EmptyState className="flex-col gap-1 rounded-2xl border border-dashed border-border-button-default px-4 py-8">
+            <EmptyState className="flex-col gap-1 rounded-xl border border-dashed border-border-button-default px-4 py-8">
               <p className="text-body-medium text-text-primary">{t("settings.botEmptyTitle")}</p>
               <p className="text-body-2-regular text-text-secondary">{t("settings.botEmptyDesc")}</p>
               <Button size="small" variant="secondary" onClick={createBot} className="mt-2">

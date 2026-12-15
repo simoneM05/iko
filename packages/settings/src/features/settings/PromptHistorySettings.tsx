@@ -70,7 +70,7 @@ export function PromptHistoryManager() {
         <div
           data-setting-anchor="promptHistoryManage"
           className={cx(
-            "flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-4 py-2.5 pr-2.5",
+            "flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-4 px-4 py-2.5",
             open && entries.length > 0 && "border-b border-separator-border",
           )}
         >
@@ -107,7 +107,7 @@ export function PromptHistoryManager() {
         </div>
 
         {open && entries.length === 0 && (
-          <p className="py-2.5 pr-2.5 text-body-2-regular text-text-tertiary">
+          <p className="px-4 py-2.5 text-body-2-regular text-text-tertiary">
             {t("settings.promptHistoryEmpty")}
           </p>
         )}
@@ -115,7 +115,7 @@ export function PromptHistoryManager() {
           entries.map((entry) => (
             <div
               key={entry.text}
-              className="flex items-center gap-2 border-b border-separator-border py-2.5 pr-2.5 last:border-b-0"
+              className="flex items-center gap-2 border-b border-separator-border px-4 py-2.5 last:border-b-0"
             >
               <span className="shrink-0 rounded-md bg-background-tertiary-default px-1.5 py-0.5 text-body-2-regular text-text-secondary">
                 [{entry.count}]

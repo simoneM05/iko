@@ -9,12 +9,12 @@ import MonitorDown from "lucide-react/dist/esm/icons/monitor-down";
 export function LocalOnlyNotice({ message }: { message: string }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-2 rounded-2xl border border-separator-border bg-background-primary-default p-4">
-      <p className="flex items-center gap-2 text-body-medium text-text-primary">
-        <MonitorDown className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
+    <div className="flex flex-col gap-1 rounded-xl border border-line bg-sheet px-4 py-3">
+      <p className="flex items-center gap-2 text-ui font-medium text-fg-1">
+        <MonitorDown className="size-4 shrink-0 text-fg-2" aria-hidden />
         {t("settings.localOnlyTitle")}
       </p>
-      <p className="text-body-2-regular text-text-secondary">{message}</p>
+      <p className="text-small text-fg-2">{message}</p>
     </div>
   );
 }

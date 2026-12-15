@@ -59,7 +59,7 @@ export function CliHeaderActions({ engine }: { engine: EngineId }) {
           iconClassName="size-[18px]"
         />
       </Button>
-      <span className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-border-button-default bg-background-primary-default shadow-xs">
+      <span className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-border-button-default bg-background-primary-default">
         <VersionStatusSegment status={status} error={error} />
         <LifecycleButton
           status={status}

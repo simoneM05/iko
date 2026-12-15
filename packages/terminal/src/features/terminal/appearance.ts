@@ -46,6 +46,16 @@ export function terminalFontSize(): number {
   return readCachedFontPreferences().codeFontSize ?? TERMINAL_DEFAULT_FONT_SIZE;
 }
 
+/** In the new shell the terminal sits on the sheet, so it takes the sheet's
+ *  colour (a hex literal in kit/tokens.css, which xterm can parse). Null in
+ *  the classic UI, when a theme is chosen, or if the value is not hex. */
+function shellSheetColor(): string | null {
+  const root = document.documentElement;
+  if (root.hasAttribute("data-thock-theme") || !document.querySelector(".k-root")) return null;
+  const value = getComputedStyle(root).getPropertyValue("--k-bg-sheet").trim();
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : null;
+}
+
 /**
  * Palettes keyed off the app's `.dark` class rather than read from CSS
  * variables: Tailwind v4 tokens serialize as oklch()/color-mix(), which
@@ -54,9 +64,10 @@ export function terminalFontSize(): number {
  * the VS Code dark/light palettes.
  */
 export function terminalTheme(): ITheme {
+  const sheet = shellSheetColor();
   if (document.documentElement.classList.contains("dark")) {
     return {
-      background: "#0d0d0d",
+      background: sheet ?? "#0d0d0d",
       foreground: "#e6e6e6",
       cursor: "#e6e6e6",
       selectionBackground: "rgba(255, 255, 255, 0.22)",
@@ -79,7 +90,7 @@ export function terminalTheme(): ITheme {
     };
   }
   return {
-    background: "#ffffff",
+    background: sheet ?? "#ffffff",
     foreground: "#1f2328",
     cursor: "#1f2328",
     selectionBackground: "rgba(0, 0, 0, 0.16)",

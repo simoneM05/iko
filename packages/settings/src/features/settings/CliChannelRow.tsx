@@ -13,7 +13,7 @@ import type { EngineId, ProviderEntry } from "@thock/workbench/features/settings
 
 /** Same chrome as SettingsRow's container, but free-form content. */
 export const ROW =
-  "flex min-h-[52px] w-full items-center gap-3 py-2.5 pr-2.5 border-b border-separator-border last:border-b-0";
+  "flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 border-b border-separator-border last:border-b-0";
 
 export function Badge({
   children,

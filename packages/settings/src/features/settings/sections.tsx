@@ -39,7 +39,11 @@ import { builtinSearchEntries } from "./builtin-search";
 import { registerSettingsSearchEntries } from "./settings-search";
 
 /**
- * Builtin settings sections, registered through the settings registry. Module-scope side effect, imported once by SettingsPage; the
+ * Builtin settings sections, registered through the settings registry and
+ * grouped into the six sections of docs/ricerca/design/impostazioni.md §3:
+ * general, engines and models (`cli`), projects, agents and tools,
+ * shortcuts, advanced. Every page keeps its own key, so `?page=` links and
+ * the search index stay valid. Module-scope side effect, imported once by SettingsPage; the
  * registry's upsert semantics make HMR re-runs harmless.
  */
 
@@ -65,7 +69,7 @@ settingsRegistry.register({
   key: "general",
   label: () => i18n.t("settings.general"),
   icon: Settings,
-  group: "system",
+  group: "general",
   order: 0,
   component: GeneralSection,
 });
@@ -78,8 +82,8 @@ settingsRegistry.register({
   key: "proxy",
   label: () => i18n.t("settings.proxy"),
   icon: Globe,
-  group: "system",
-  order: 5,
+  group: "advanced",
+  order: 0,
   component: ProxySection,
 });
 settingsRegistry.register({
@@ -87,7 +91,7 @@ settingsRegistry.register({
   key: "workspaces",
   label: () => i18n.t("settings.workspaces"),
   icon: FolderSymlink,
-  group: "workspace",
+  group: "projects",
   order: 0,
   component: WorkspacesSection,
 });
@@ -96,7 +100,7 @@ settingsRegistry.register({
   key: "archivedSessions",
   label: () => i18n.t("settings.archivedSessions"),
   icon: Archive,
-  group: "workspace",
+  group: "projects",
   order: 1,
   component: ArchivedSessionsSection,
 });
@@ -105,8 +109,8 @@ settingsRegistry.register({
   key: "agents",
   label: () => i18n.t("settings.agents"),
   icon: Bot,
-  group: "system",
-  order: 3,
+  group: "agents",
+  order: 0,
   component: BotsPane,
 });
 settingsRegistry.register({
@@ -114,8 +118,8 @@ settingsRegistry.register({
   key: "prompts",
   label: () => i18n.t("settings.prompts"),
   icon: FileText,
-  group: "system",
-  order: 4,
+  group: "agents",
+  order: 1,
   component: PromptsPane,
 });
 settingsRegistry.register({
@@ -123,7 +127,7 @@ settingsRegistry.register({
   key: "webAccess",
   label: () => i18n.t("settings.webAccess"),
   icon: Smartphone,
-  group: "system",
+  group: "advanced",
   order: 1,
   component: WebAccessSection,
 });
@@ -132,8 +136,8 @@ settingsRegistry.register({
   key: "shortcuts",
   label: () => i18n.t("shortcuts.sectionTitle"),
   icon: Keyboard,
-  group: "system",
-  order: 2,
+  group: "shortcuts",
+  order: 0,
   component: ShortcutsSection,
 });
 /**
@@ -177,8 +181,8 @@ settingsRegistry.register({
   key: "skills",
   label: () => i18n.t("settings.skills"),
   icon: Sparkles,
-  group: "capabilities",
-  order: 0,
+  group: "agents",
+  order: 2,
   component: LazySkillsSection,
 });
 settingsRegistry.register({
@@ -186,8 +190,8 @@ settingsRegistry.register({
   key: "mcp",
   label: () => i18n.t("settings.mcp"),
   icon: Plug,
-  group: "capabilities",
-  order: 1,
+  group: "agents",
+  order: 3,
   component: LazyMcpSection,
 });
 settingsRegistry.register({
@@ -195,8 +199,8 @@ settingsRegistry.register({
   key: "mcpServer",
   label: () => i18n.t("settings.mcpServer"),
   icon: Cable,
-  group: "capabilities",
-  order: 3,
+  group: "advanced",
+  order: 2,
   component: McpServerSection,
 });
 settingsRegistry.register({
@@ -204,8 +208,8 @@ settingsRegistry.register({
   key: "pet",
   label: () => i18n.t("settings.pet"),
   icon: PawPrint,
-  group: "misc",
-  order: 4,
+  group: "general",
+  order: 1,
   component: PetSection,
 });
 settingsRegistry.register({
@@ -213,8 +217,8 @@ settingsRegistry.register({
   key: "about",
   label: () => i18n.t("settings.about"),
   icon: Info,
-  group: "misc",
-  order: 2,
+  group: "advanced",
+  order: 3,
   component: AboutSection,
 });
 settingsRegistry.register({
@@ -222,8 +226,8 @@ settingsRegistry.register({
   key: "diagnostics",
   label: () => i18n.t("diagnostics.title"),
   icon: Activity,
-  group: "misc",
-  order: 3,
+  group: "advanced",
+  order: 4,
   component: PerformanceDiagnosticsSection,
 });
 ENGINE_IDS.forEach((engine, index) => {

@@ -24,8 +24,8 @@ import {
   WEB_ACCESS_SELECTED_IP_KEY,
 } from "./web-access-keys";
 
-/** Compact select trigger (h 32, radius/lg) per settings design conventions. */
-const SELECT_TRIGGER = "h-8 min-w-[200px] w-auto gap-1 rounded-lg px-2 py-1.5";
+/** Width of the quiet row select (`variant="row"` draws the rest). */
+const SELECT_TRIGGER = "w-auto min-w-[200px]";
 
 /** Shortest accepted custom access token — generated tokens are 64 hex chars. */
 const MIN_CUSTOM_TOKEN_LENGTH = 16;
@@ -491,6 +491,7 @@ function LanBridgeRows({ model }: { model: ReturnType<typeof useWebAccess> }) {
             aria-label={t("settings.webAccessBindAddress")}
             selectedKey={model.bindKey}
             onSelectionChange={model.handleBindChange}
+            variant="row"
             triggerClassName={SELECT_TRIGGER}
           >
             {model.bindChoices.map((entry) => (
@@ -544,6 +545,7 @@ function LanAccessPane({ model }: { model: ReturnType<typeof useWebAccess> }) {
               aria-label={t("settings.webAccessHostIp")}
               selectedKey={model.activeIp}
               onSelectionChange={model.handleIpChange}
+              variant="row"
               triggerClassName={SELECT_TRIGGER}
             >
               {model.availableIps.map((entry) => (
@@ -555,7 +557,7 @@ function LanAccessPane({ model }: { model: ReturnType<typeof useWebAccess> }) {
           </SettingsRow>
         )}
         {model.info && (
-          <div className="flex w-full flex-col gap-2 py-3 pr-3">
+          <div className="flex w-full flex-col gap-2 px-4 py-3">
             <p className="text-body-regular text-text-primary">{t("settings.webAccessUrl")}</p>
             <div className="flex h-8 w-full items-center gap-1 rounded-2lg bg-background-tertiary-default pr-1 pl-2">
               <span
@@ -586,7 +588,7 @@ function LanAccessPane({ model }: { model: ReturnType<typeof useWebAccess> }) {
       </SettingsCard>
       {model.info && (
         <div className="flex w-full flex-col items-center gap-3 py-2">
-          <div className="rounded-2xl border border-separator-border bg-white p-3 shadow-sm">
+          <div className="rounded-xl border border-separator-border bg-white p-3 shadow-sm">
             <QRCodeSVG value={model.displayUrl} size={180} />
           </div>
           <p className="max-w-[420px] text-center text-body-2-regular text-text-error-primary">

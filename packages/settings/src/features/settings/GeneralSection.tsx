@@ -7,6 +7,7 @@ import Upload from "lucide-react/dist/esm/icons/upload";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Button } from "@thock/ui/components/base/buttons/button";
+import { Button as KButton } from "@thock/ui/kit/primitives";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import {
   SettingsCard,
@@ -16,7 +17,7 @@ import {
 import { ipc, type AppSettings } from "@thock/ipc";
 import { IS_WINDOWS, isWeb, pickFile } from "@thock/ipc/platform";
 import { applyAppearance, type AppearanceSettings } from "@thock/themes/theme";
-import { ThemePicker } from "./ThemePicker";
+import { SegmentedControl, ThemeSelect } from "./ThemePicker";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import { Collapsible } from "@thock/ui/components/application/collapsible/collapsible";
 import {
@@ -42,6 +43,7 @@ import {
 import { changeZoom, onZoomChange, readZoomPct, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@thock/ipc/zoom";
 import { PromptHistoryManager, PromptHistoryToggleRow } from "./PromptHistorySettings";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
+import { InterfacePrefsSection } from "./InterfacePrefsSection";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { applyChatColumnWidth, useChatColumnWidth } from "@thock/chat/features/chat/chat-column";
 import {
@@ -56,8 +58,8 @@ import {
 
 export { LANGUAGE_STORAGE_KEY };
 
-/** Compact select trigger (h 32, radius/lg) per the Figma settings rows. */
-const SELECT_TRIGGER = "h-8 w-auto gap-1 rounded-lg px-2 py-1.5";
+/** Width of the quiet row select (`variant="row"` draws the rest). */
+const SELECT_TRIGGER = "w-auto";
 /** Sidebar thread limit bounds (integers only). */
 const THREAD_LIMIT_MIN = 1;
 const THREAD_LIMIT_MAX = 30;
@@ -395,33 +397,35 @@ function AppearanceCard({
           label={t("settings.themeMode")}
           description={t("settings.themeModeHint")}
         >
-          <Select
-            aria-label={t("settings.themeMode")}
-            selectedKey={settings.theme}
-            onSelectionChange={onThemeChange}
-            triggerClassName={SELECT_TRIGGER}
-          >
-            <SelectItem id="system">{t("settings.themeSystem")}</SelectItem>
-            <SelectItem id="light">{t("settings.themeLight")}</SelectItem>
-            <SelectItem id="dark">{t("settings.themeDark")}</SelectItem>
-          </Select>
+          <SegmentedControl
+            label={t("settings.themeMode")}
+            value={settings.theme}
+            options={[
+              { value: "light", label: t("settings.themeLight") },
+              { value: "dark", label: t("settings.themeDark") },
+              { value: "system", label: t("settings.themeSystem") },
+            ]}
+            onChange={onThemeChange}
+          />
         </SettingsRow>
-        <ThemePicker
-          anchor="themeDark"
-          label={t("settings.themeForDark")}
-          scheme="dark"
-          selectedId={settings.themeDark}
-          classicName={t("settings.themeClassic")}
-          onSelect={(themeDark) => onAppearanceChange({ themeDark })}
-        />
-        <ThemePicker
-          anchor="themeLight"
-          label={t("settings.themeForLight")}
-          scheme="light"
-          selectedId={settings.themeLight}
-          classicName={t("settings.themeClassic")}
-          onSelect={(themeLight) => onAppearanceChange({ themeLight })}
-        />
+        <SettingsRow anchor="themeLight" label={t("settings.themeForLight")}>
+          <ThemeSelect
+            label={t("settings.themeForLight")}
+            scheme="light"
+            selectedId={settings.themeLight}
+            classicName={t("settings.themeClassic")}
+            onSelect={(themeLight) => onAppearanceChange({ themeLight })}
+          />
+        </SettingsRow>
+        <SettingsRow anchor="themeDark" label={t("settings.themeForDark")}>
+          <ThemeSelect
+            label={t("settings.themeForDark")}
+            scheme="dark"
+            selectedId={settings.themeDark}
+            classicName={t("settings.themeClassic")}
+            onSelect={(themeDark) => onAppearanceChange({ themeDark })}
+          />
+        </SettingsRow>
         <SettingsRow anchor="replyFont" label={t("settings.replyFont")}>
           <Select
             aria-label={t("settings.replyFont")}
@@ -429,6 +433,7 @@ function AppearanceCard({
             onSelectionChange={(key) => {
               if (key != null) onAppearanceChange({ replyFont: String(key) });
             }}
+            variant="row"
             triggerClassName={SELECT_TRIGGER}
           >
             <SelectItem id="theme">{t("settings.replyFontTheme")}</SelectItem>
@@ -448,21 +453,22 @@ function AppearanceCard({
                 aria-label={t("settings.titlebar")}
                 selectedKey={settings.titlebar}
                 onSelectionChange={onTitlebarChange}
+                variant="row"
                 triggerClassName={SELECT_TRIGGER}
               >
                 <SelectItem id="native">{t("settings.titlebarNative")}</SelectItem>
                 <SelectItem id="mac">{t("settings.titlebarMac")}</SelectItem>
               </Select>
-              <Button
-                size="small"
-                variant="ghost"
+              <KButton
+                variant="secondary"
+                size="md"
                 disabled={
                   decorated === null || (settings.titlebar === "native") === decorated
                 }
                 onClick={() => void ipc.restartApp()}
               >
                 {t("settings.restartNow")}
-              </Button>
+              </KButton>
             </div>
           </SettingsRow>
         )}
@@ -471,6 +477,7 @@ function AppearanceCard({
             aria-label={t("settings.language")}
             selectedKey={normalizeLanguagePreference(settings.language)}
             onSelectionChange={onLanguageChange}
+            variant="row"
             triggerClassName={SELECT_TRIGGER}
           >
             <SelectItem id="system">{t("settings.langSystem")}</SelectItem>
@@ -500,6 +507,7 @@ function AppearanceCard({
             aria-label={t("settings.chatColumnWidth")}
             selectedKey={String(chatColumnWidth)}
             onSelectionChange={(key) => onChatColumnWidthChange(Number(key))}
+            variant="row"
             triggerClassName={SELECT_TRIGGER}
             isDisabled={settings.chatWideLayout === true}
           >
@@ -582,14 +590,9 @@ function TypographyCard({
             aria-hidden
           />
         </button>
-        <Button
-          size="small"
-          variant="ghost"
-          disabled={busy}
-          onClick={() => void onChange(TYPOGRAPHY_DEFAULTS)}
-        >
+        <KButton variant="ghost" size="md" disabled={busy} onClick={() => void onChange(TYPOGRAPHY_DEFAULTS)}>
           {t("settings.typographyReset")}
-        </Button>
+        </KButton>
       </div>
       <Collapsible open={open} seconds={0.2}>
         <div id="typography-advanced-panel">
@@ -617,6 +620,7 @@ function TypographyCard({
                     void onChange({ uiFontWeight: normalizeUiFontWeight(String(key)) });
                   }
                 }}
+                variant="row"
                 triggerClassName={SELECT_TRIGGER}
               >
                 {UI_FONT_WEIGHTS.map((value) => (
@@ -705,6 +709,7 @@ function ZoomRow() {
         onSelectionChange={(key) => {
           if (key != null) changeZoom(Number(key));
         }}
+        variant="row"
         triggerClassName={SELECT_TRIGGER}
       >
         {ZOOM_PRESETS.map((value) => (
@@ -790,6 +795,7 @@ function FontFamilyRow({
               void onModeChange("");
             }
           }}
+          variant="row"
           triggerClassName={SELECT_TRIGGER}
         >
           <SelectItem id="default">{t("settings.fontDefault")}</SelectItem>
@@ -877,6 +883,7 @@ function BehaviorCard({
             aria-label={t("settings.sendShortcut")}
             selectedKey={settings.composerSendShortcut ?? "enter"}
             onSelectionChange={onSendShortcutChange}
+            variant="row"
             triggerClassName={SELECT_TRIGGER}
           >
             <SelectItem id="enter">{t("settings.sendShortcutEnter")}</SelectItem>
@@ -1026,7 +1033,7 @@ export function GeneralSection() {
     onNotificationPrefChange,
   } = useGeneralSettingsState();
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-8">
       {error && (
         <p role="alert" className="text-body-regular text-text-error-primary">
           {t("common.error")}: {error}
@@ -1055,6 +1062,8 @@ export function GeneralSection() {
           onWideLayoutChange={onWideLayoutChange}
         />
       )}
+      {/* Local display preferences: no AppSettings round trip, so no wait. */}
+      <InterfacePrefsSection selectTriggerClassName={SELECT_TRIGGER} />
       {settings && (
         <BehaviorCard
           settings={settings}

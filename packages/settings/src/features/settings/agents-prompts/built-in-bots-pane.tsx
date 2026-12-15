@@ -188,7 +188,7 @@ export function BuiltInBotsPane({
   }
   if (!catalog) {
     return (
-      <EmptyState className="flex-col gap-2 rounded-2xl border border-dashed border-border-button-default px-4 py-8">
+      <EmptyState className="flex-col gap-2 rounded-xl border border-dashed border-border-button-default px-4 py-8">
         <p role="alert" className="text-body-regular text-text-error-primary">
           {t("settings.agentBuiltInLoadFailed")}
           {error ? `: ${error}` : ""}
@@ -260,7 +260,7 @@ export function BuiltInBotsPane({
       />
 
       {visibleAgents.length === 0 ? (
-        <EmptyState className="flex-col gap-1 rounded-2xl border border-dashed border-border-button-default px-4 py-8">
+        <EmptyState className="flex-col gap-1 rounded-xl border border-dashed border-border-button-default px-4 py-8">
           <p className="text-body-2-regular text-text-secondary">
             {t("settings.agentBuiltInEmpty")}
           </p>

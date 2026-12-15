@@ -262,7 +262,7 @@ export function PerformanceDiagnosticsSection() {
     void setReactScanEnabled(enabled);
   };
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-8">
       <div className="flex flex-col items-start gap-3 rounded-xl border border-separator-border p-3">
         <p className="text-body-regular text-text-secondary">{t("diagnostics.description")}</p>
         <Button size="small" variant="secondary" leadingIcon={Activity} onClick={() => setOpen(true)}>{t("diagnostics.open")}</Button>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type MouseEvent } from "react";
+import { useCallback, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   AiChatRepo,
@@ -14,7 +14,8 @@ import {
   WorkspaceContextMenu,
   type WorkspaceMenuState,
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
-import { Button, Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
+import { Button, Icon, IconButton, Kbd, StatusMark, ThockMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
+import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 
 export interface ProjectSidebarProps {
   sections: AiChatRepoSection[];
@@ -51,6 +52,16 @@ function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
  */
 export function ProjectSidebar(props: ProjectSidebarProps) {
   const { t } = useTranslation();
+  const keys = {
+    sidebar: useShortcutKeys("toggleSidebar"),
+    newConversation: useShortcutKeys("newSession"),
+    palette: useShortcutKeys("commandPalette"),
+    settings: useShortcutKeys("openSettings"),
+  };
+  const onListKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (sidebarListKey(event.currentTarget, event.target as HTMLElement, event.key)) event.preventDefault();
+  }, []);
   const [threadMenu, setThreadMenu] = useState<ThreadMenuState | null>(null);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
 
@@ -83,34 +94,37 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   };
 
   return (
-    <nav aria-label={t("shell.projects")} className="flex h-full min-h-0 flex-col bg-sidebar">
-      <div className="flex h-10 shrink-0 items-center gap-1 px-2" data-tauri-drag-region>
-        <span className="px-1.5 text-heading tracking-tight text-fg-1" data-tauri-drag-region>
+    <nav aria-label={t("shell.projects")} className="flex h-full min-h-0 flex-col bg-frame">
+      <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-3.5" data-tauri-drag-region>
+        <ThockMark />
+        <span className="text-headline tracking-[-0.01em] text-fg-1" data-tauri-drag-region>
           thock
         </span>
         <span className="flex-1" data-tauri-drag-region />
-        <IconButton icon="sidebarClose" label={t("shell.collapseSidebar")} shortcut="Ctrl B" onClick={props.onCollapse} />
+        <IconButton icon="sidebarClose" label={t("shell.collapseSidebar")} shortcut={keys.sidebar ?? undefined} onClick={props.onCollapse} />
       </div>
 
-      <div className="flex shrink-0 flex-col gap-1 px-2 pb-2">
-        <Button variant="secondary" icon="newConversation" shortcut="Ctrl N" className="w-full justify-start" onClick={props.onNewConversation}>
-          <span className="flex-1 text-left">{t("shell.newConversation")}</span>
+      <div className="flex shrink-0 flex-col gap-1 px-2 pb-3">
+        <Button variant="secondary" size="lg" icon="newConversation" aria-keyshortcuts="Control+N" className="group w-full justify-start" onClick={props.onNewConversation}>
+          <span className="min-w-0 flex-1 truncate text-left">{t("shell.newConversation")}</span>
+          {/* Keycaps follow the shortcut-hint preference (ui-prefs.ts). */}
+          {keys.newConversation && <Kbd className="k-hint ml-auto">{keys.newConversation}</Kbd>}
         </Button>
         <button
           type="button"
           onClick={props.onOpenPalette}
-          className="flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-ui text-fg-3 hover:bg-hover hover:text-fg-2"
+          className="group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-3 text-ui text-fg-2 transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1"
         >
           <Icon name="search" />
           <span className="flex-1 text-left">{t("shell.search")}</span>
-          <Kbd>Ctrl K</Kbd>
+          {keys.palette && <Kbd className="k-hint">{keys.palette}</Kbd>}
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
         {waitingThreads.length > 0 && (
           <section className="mb-3" aria-label={t("shell.waitingForYou")}>
-            <h2 className="flex h-7 items-center gap-1.5 px-2 text-small font-medium text-waiting">
+            <h2 className="flex h-8 items-center gap-1.5 pr-2 pl-3 text-small font-medium text-waiting">
               <Icon name="waiting" size="inline" />
               {t("shell.waitingForYou")}
               <span className="k-tnum ml-auto">{waitingThreads.length}</span>
@@ -123,7 +137,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           </section>
         )}
 
-        <div className="flex h-7 items-center px-2 text-small font-medium text-fg-3">
+        <div className="mt-1 flex h-8 items-center pr-1 pl-3 text-small font-medium text-fg-3">
           <span className="flex-1">{t("shell.projects")}</span>
           <IconButton icon="add" size="sm" label={t("shell.addProject")} onClick={props.onAddProject} />
         </div>
@@ -146,10 +160,10 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
         ))}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 border-t border-line-subtle px-2 py-1.5">
-        <Button variant="ghost" icon="settings" className="flex-1 justify-start" onClick={props.onOpenSettings}>
+      <div className="flex shrink-0 items-center gap-1 px-2 pt-1 pb-2">
+        <Button variant="ghost" size="lg" icon="settings" className="group flex-1 justify-start" onClick={props.onOpenSettings}>
           <span className="flex-1 text-left">{t("shell.settings")}</span>
-          <Kbd>Ctrl ,</Kbd>
+          {keys.settings && <Kbd className="k-hint">{keys.settings}</Kbd>}
         </Button>
       </div>
 
@@ -207,12 +221,13 @@ function ProjectGroup({
   return (
     <div className={kx("mt-0.5", depth > 0 && "ml-3")}>
       <div
-        className="group flex h-7 items-center gap-1 rounded-md pr-1 text-ui text-fg-1 hover:bg-hover"
+        className="group flex h-8 items-center gap-1 rounded-md pr-1 text-ui text-fg-1 transition-colors duration-(--k-dur-instant) hover:bg-hover"
         onContextMenu={repo.id ? (e) => onProjectMenu(e, repo.id!) : undefined}
       >
         <button
           type="button"
           aria-expanded={open}
+          data-nav-row="project"
           onClick={() => setOpen((v) => !v)}
           title={repo.originalLabel ?? repo.path}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pl-1.5 text-left font-medium"
@@ -238,14 +253,15 @@ function ProjectGroup({
             <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />
           ))}
           {repo.threads.length === 0 && (
-            <li className="h-7 pl-9 text-small leading-7 text-fg-3">{t("shell.noConversations")}</li>
+            <li className="h-8 pl-12 text-small leading-8 text-fg-3">{t("shell.noConversations")}</li>
           )}
           {(hidden > 0 || showAll) && repo.threads.length > limit && (
             <li>
               <button
                 type="button"
+                data-nav-row="more"
                 onClick={() => setShowAll((v) => !v)}
-                className="h-7 w-full cursor-pointer rounded-md pl-9 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
+                className="h-8 w-full cursor-pointer rounded-md pl-12 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
               >
                 {showAll ? t("shell.showLess") : t("shell.showMore", { count: hidden })}
               </button>
@@ -280,6 +296,7 @@ function ThreadRow({
       <button
         type="button"
         aria-current={selected ? "true" : undefined}
+        data-nav-row="conversation"
         onClick={() => id && onSelect(id)}
         onContextMenu={id ? (e) => onMenu(e, id) : undefined}
         // Full title only when the row cuts it; otherwise the tooltip just
@@ -290,7 +307,7 @@ function ThreadRow({
           e.currentTarget.title = cut ? thread.label : "";
         }}
         className={kx(
-          "flex h-7 w-full cursor-pointer items-center gap-2 rounded-md pr-2 pl-3 text-left text-ui",
+          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2 pl-[26px] text-left text-ui transition-colors duration-(--k-dur-instant)",
           selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
         )}
       >
@@ -304,4 +321,53 @@ function ThreadRow({
       </button>
     </li>
   );
+}
+
+/**
+ * Arrow keys in the project list (#34). Up/Down/Home/End move focus between
+ * rows (projects, conversations, "show more"); Right opens a closed project,
+ * Left closes an open one or, on a conversation, goes to its project. Enter
+ * and Space are the buttons' own. Returns whether the key was handled.
+ */
+export function sidebarListKey(list: HTMLElement, target: HTMLElement, key: string): boolean {
+  const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-nav-row]"));
+  const at = rows.indexOf(target);
+  if (at === -1) return false;
+  const focus = (index: number) => rows[Math.max(0, Math.min(rows.length - 1, index))]?.focus();
+  switch (key) {
+    case "ArrowDown":
+      focus(at + 1);
+      return true;
+    case "ArrowUp":
+      focus(at - 1);
+      return true;
+    case "Home":
+      focus(0);
+      return true;
+    case "End":
+      focus(rows.length - 1);
+      return true;
+    case "ArrowRight":
+      if (target.dataset.navRow === "project" && target.getAttribute("aria-expanded") === "false") {
+        target.click();
+        return true;
+      }
+      return false;
+    case "ArrowLeft": {
+      if (target.dataset.navRow === "project") {
+        if (target.getAttribute("aria-expanded") === "true") target.click();
+        return true;
+      }
+      // The nearest project row above this one owns it.
+      for (let i = at - 1; i >= 0; i--) {
+        if (rows[i]!.dataset.navRow === "project") {
+          rows[i]!.focus();
+          return true;
+        }
+      }
+      return false;
+    }
+    default:
+      return false;
+  }
 }

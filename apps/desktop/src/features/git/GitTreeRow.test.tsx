@@ -28,7 +28,7 @@ vi.mock("react-aria-components", () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("GitTreeRow styling and icons matching IntelliJ IDEA", () => {
+describe("GitTreeRow kit styling", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -45,135 +45,100 @@ describe("GitTreeRow styling and icons matching IntelliJ IDEA", () => {
     container.remove();
   });
 
-  it("renders modified file with IDEA blue color and file type icon", () => {
-    const entry: GitFileEntry = {
-      path: "src/main.ts",
-      status: "M",
-    };
+  function renderFile(entry: GitFileEntry, extra: { isNew?: boolean; actionKind?: "stage" | "unstage" } = {}) {
     act(() => {
       root.render(
         <FileRow
           entry={entry}
+          actionLabel={extra.actionKind === "unstage" ? "Unstage" : "Stage"}
+          actionKind={extra.actionKind ?? "stage"}
+          onAction={() => {}}
+          onOpen={() => {}}
+          actionBusy={false}
+          isNew={extra.isNew}
+        />,
+      );
+    });
+  }
+
+  const letter = () => container.querySelector<HTMLElement>("[data-status-letter]")!;
+  const span = (text: string) =>
+    Array.from(container.querySelectorAll("span")).find((el) => el.textContent === text);
+
+  it("colours only the status letter; the file name stays fg-1", () => {
+    renderFile({ path: "src/main.ts", status: "modified", additions: 12, deletions: 3 });
+
+    expect(letter().textContent).toBe("M");
+    expect(letter().className).toContain("text-warning");
+    expect(letter().className).not.toMatch(/#[0-9a-fA-F]{3,6}/);
+
+    expect(span("main.ts")?.className).toContain("text-fg-1");
+    // Folder follows the name, quiet, without the separator before the name.
+    expect(span("src")?.className).toContain("text-fg-3");
+    // No file-type icon in this pane.
+    expect(container.innerHTML).not.toContain("TS");
+
+    expect(span("+12")?.className).toContain("text-diff-add-mark");
+    expect(span("−3")?.className).toContain("text-diff-del-mark");
+  });
+
+  it("marks added files green", () => {
+    renderFile({ path: "src/App.java", status: "added" }, { actionKind: "unstage" });
+    expect(letter().textContent).toBe("A");
+    expect(letter().className).toContain("text-done");
+    expect(span("App.java")?.className).toContain("text-fg-1");
+  });
+
+  it("strikes deleted files through in fg-3 with a red letter", () => {
+    renderFile({ path: "src/old-module.py", status: "deleted" });
+    expect(letter().textContent).toBe("D");
+    expect(letter().className).toContain("text-error");
+    const name = span("old-module.py");
+    expect(name?.className).toContain("line-through");
+    expect(name?.className).toContain("text-fg-3");
+  });
+
+  it("does not make untracked files look like errors", () => {
+    // The backend reports untracked files with status "added"; the "U"
+    // comes from the untracked group passing isNew.
+    renderFile({ path: "src/new-feature.rs", status: "added" }, { isNew: true });
+    expect(letter().textContent).toBe("U");
+    expect(letter().className).toContain("text-done");
+    expect(letter().className).not.toContain("text-error");
+    const name = span("new-feature.rs");
+    expect(name?.className).toContain("text-fg-1");
+    expect(name?.className).not.toContain("text-error");
+    // Screen readers still hear that the file is new.
+    expect(
+      container.querySelector('button[aria-label="src/new-feature.rs (git.newFile)"]'),
+    ).not.toBeNull();
+  });
+
+  it("renders a 28px row with labelled stage and discard actions", () => {
+    const onAction = vi.fn();
+    const onDiscard = vi.fn();
+    act(() => {
+      root.render(
+        <FileRow
+          entry={{ path: "a.ts", status: "modified" }}
           actionLabel="Stage"
           actionKind="stage"
-          onAction={() => {}}
+          discardLabel="Discard"
+          onDiscard={onDiscard}
+          onAction={onAction}
           onOpen={() => {}}
           actionBusy={false}
-        />
+        />,
       );
     });
-
-    // Letter badge has blue color
-    const badge = container.querySelector(".font-mono.text-xs.font-semibold") as HTMLElement;
-    expect(badge.textContent).toBe("M");
-    expect(badge.className).toContain("text-[#0088D2]");
-
-    // Filename button has blue color
-    const fileNameSpan = Array.from(container.querySelectorAll("span")).find(
-      (el) => el.textContent === "main.ts"
-    );
-    expect(fileNameSpan).toBeDefined();
-    expect(fileNameSpan?.className).toContain("text-[#0088D2]");
-
-    // SVG icon exists for TypeScript
-    expect(container.innerHTML).toContain("TS");
+    expect(container.querySelector("li")!.className).toContain("h-7");
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Stage"]')!.click());
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!.click());
+    expect(onAction).toHaveBeenCalledWith("a.ts");
+    expect(onDiscard).toHaveBeenCalledWith("a.ts");
   });
 
-  it("renders added file with IDEA green color and Java icon", () => {
-    const entry: GitFileEntry = {
-      path: "src/App.java",
-      status: "A",
-    };
-    act(() => {
-      root.render(
-        <FileRow
-          entry={entry}
-          actionLabel="Unstage"
-          actionKind="unstage"
-          onAction={() => {}}
-          onOpen={() => {}}
-          actionBusy={false}
-        />
-      );
-    });
-
-    const badge = container.querySelector(".font-mono.text-xs.font-semibold") as HTMLElement;
-    expect(badge.textContent).toBe("A");
-    expect(badge.className).toContain("text-[#208A3C]");
-
-    const fileNameSpan = Array.from(container.querySelectorAll("span")).find(
-      (el) => el.textContent === "App.java"
-    );
-    expect(fileNameSpan).toBeDefined();
-    expect(fileNameSpan?.className).toContain("text-[#208A3C]");
-
-    // Java icon present
-    expect(container.querySelector("svg")).toBeDefined();
-  });
-
-  it("renders deleted file with IDEA gray color and strikethrough", () => {
-    const entry: GitFileEntry = {
-      path: "src/old-module.py",
-      status: "D",
-    };
-    act(() => {
-      root.render(
-        <FileRow
-          entry={entry}
-          actionLabel="Stage"
-          actionKind="stage"
-          onAction={() => {}}
-          onOpen={() => {}}
-          actionBusy={false}
-        />
-      );
-    });
-
-    const fileNameSpan = Array.from(container.querySelectorAll("span")).find(
-      (el) => el.textContent === "old-module.py"
-    );
-    expect(fileNameSpan).toBeDefined();
-    expect(fileNameSpan?.className).toContain("line-through");
-    expect(fileNameSpan?.className).toContain("text-text-tertiary");
-  });
-
-  it("renders untracked file with IDEA red color and Rust icon", () => {
-    // The backend reports untracked files with status "added"; the red "?"
-    // badge comes from the untracked group passing isNew, never from a "?"
-    // in the status string.
-    const entry: GitFileEntry = {
-      path: "src/new-feature.rs",
-      status: "added",
-    };
-    act(() => {
-      root.render(
-        <FileRow
-          entry={entry}
-          actionLabel="Stage"
-          actionKind="stage"
-          onAction={() => {}}
-          onOpen={() => {}}
-          actionBusy={false}
-          isNew
-        />
-      );
-    });
-
-    const badge = container.querySelector(".font-mono.text-xs.font-semibold") as HTMLElement;
-    expect(badge.textContent).toBe("?");
-    expect(badge.className).toContain("text-[#B00020]");
-
-    const fileNameSpan = Array.from(container.querySelectorAll("span")).find(
-      (el) => el.textContent === "new-feature.rs"
-    );
-    expect(fileNameSpan).toBeDefined();
-    expect(fileNameSpan?.className).toContain("text-[#B00020]");
-
-    // Rust icon present
-    expect(container.innerHTML).toContain("RS");
-  });
-
-  it("renders directory row with warm amber folder icon and toggle", () => {
+  it("renders directory row with a quiet folder icon, count and toggle", () => {
     const dirNode: GitTreeDirNode = {
       id: "src/features",
       name: "features",
@@ -183,28 +148,34 @@ describe("GitTreeRow styling and icons matching IntelliJ IDEA", () => {
       children: [],
       allPaths: ["src/features/a.ts", "src/features/b.ts"],
     };
+    const onToggleOpen = vi.fn();
+    const onAction = vi.fn();
 
     act(() => {
       root.render(
         <DirectoryRow
           node={dirNode}
           isOpen={false}
-          onToggleOpen={() => {}}
+          onToggleOpen={onToggleOpen}
           selectedState="none"
           onToggleSelect={() => {}}
           actionLabel="Stage"
           actionKind="stage"
-          onAction={() => {}}
+          onAction={onAction}
           actionBusy={false}
-        />
+        />,
       );
     });
 
     expect(container.textContent).toContain("features");
     expect(container.textContent).toContain("(2)");
+    expect(container.querySelector("[data-folder-icon]")!.className).toContain("text-fg-3");
 
-    // Amber color on folder
-    const folderSpan = container.querySelector(".text-amber-500\\/80");
-    expect(folderSpan).toBeDefined();
+    const toggle = container.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    act(() => toggle.click());
+    expect(onToggleOpen).toHaveBeenCalledWith("src/features");
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Stage"]')!.click());
+    expect(onAction).toHaveBeenCalledWith(["src/features/a.ts", "src/features/b.ts"]);
   });
 });

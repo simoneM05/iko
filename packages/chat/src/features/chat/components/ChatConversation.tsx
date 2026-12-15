@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ConversationWelcome } from "./ConversationWelcome";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
@@ -34,7 +35,6 @@ import { useEngineModels } from "./use-engine-models";
 import { useTabModelDisplay } from "./use-tab-model-display";
 import type { EngineInfo, Workspace } from "@thock/ipc";
 import type { OmpServiceTier } from "@thock/ipc/omp-service-tier";
-import { EmptyState } from "@thock/ui/components/base/empty-state";
 import { parseUsage } from "../usage";
 import { rememberContextWindow, resolveContextMax } from "../context-window-memory";
 import { SessionScope } from "../split/session-scope";
@@ -211,16 +211,8 @@ function ConversationBody({
   onDismissError: () => void;
   onLoadEarlier: (sessionKey: string) => void;
 }) {
-  const { t } = useTranslation();
-  // The empty state has two preconditions and the copy must not mix them:
-  // with no workspace at all, "New session" first opens the folder picker
-  // (handleNewSession in use-chat-sidebar), so what is missing here is not
-  // "pick a session" but "have a folder to belong to first": say what is
-  // missing first.
-  // Hooks must come before the early return: this component switches back
-  // and forth between "no session" and "has session", and subscribing after
-  // the return would make the hook count change with props.
-  const workspaceCount = useChatStore((s) => s.workspaces.length);
+  // Before the first message ConversationWelcome says where the new
+  // conversation runs, or what is missing (no project yet).
   const showTimeline = Boolean(active && hasSession);
   return (
     <>
@@ -228,18 +220,7 @@ function ConversationBody({
         <ErrorBanner className="mx-4 mt-3" message={sessionError} onDismiss={onDismissError} />
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {!showTimeline && (
-          <EmptyState className="text-body-medium">
-            <div className="flex flex-col gap-1">
-              <span>{workspaceCount === 0 ? t("chat.noWorkspaceYet") : t("chat.selectSession")}</span>
-              {workspaceCount === 0 && (
-                <span className="text-caption-1-regular text-text-tertiary">
-                  {t("chat.noWorkspaceHint")}
-                </span>
-              )}
-            </div>
-          </EmptyState>
-        )}
+        {!showTimeline && <ConversationWelcome active={active} />}
         <SessionTimeline
           active={showTimeline ? active : null}
           activeKey={showTimeline ? key : ""}

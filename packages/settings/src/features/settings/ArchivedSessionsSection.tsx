@@ -125,7 +125,8 @@ export function ArchivedSessionsSection() {
           onSelectionChange={(key: Key | null) =>
             key != null && setWorkspacePath(String(key))
           }
-          triggerClassName="min-w-44"
+          variant="row"
+          triggerClassName="w-auto min-w-44"
         >
           <SelectItem id={ALL_WORKSPACES}>
             {t("settings.archivedAllWorkspaces")}
@@ -145,7 +146,7 @@ export function ArchivedSessionsSection() {
       )}
 
       {!loading && grouped.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border-button-default px-4 py-8 text-center text-body-regular text-text-secondary">
+        <div className="rounded-xl border border-dashed border-border-button-default px-4 py-8 text-center text-body-regular text-text-secondary">
           {t("settings.archivedEmpty")}
         </div>
       ) : (
@@ -165,7 +166,7 @@ export function ArchivedSessionsSection() {
                 return (
                   <div
                     key={key}
-                    className="flex min-h-[60px] items-center gap-3 border-b border-separator-border py-2.5 pr-2.5 last:border-b-0"
+                    className="flex min-h-[60px] items-center gap-3 border-b border-separator-border px-4 py-2.5 last:border-b-0"
                   >
                     <EngineIcon
                       engine={session.engine}

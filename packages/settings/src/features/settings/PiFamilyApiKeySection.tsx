@@ -73,7 +73,7 @@ function ApiKeyEditor({
     el?.focus();
   }, []);
   return (
-    <div className="border-b border-separator-border px-2 py-3 last:border-b-0">
+    <div className="border-b border-separator-border px-4 py-3 last:border-b-0">
       <label
         className="mb-1.5 block text-body-2-medium text-text-secondary"
         htmlFor={`pi-family-auth-key-${provider.id}`}
@@ -300,7 +300,7 @@ export function PiFamilyApiKeySection({
               : t("settings.piAuthShowAll", { count: totalCount })}
           </button>
         ) : null}
-        <div className="flex items-center gap-2 py-2 pr-2.5 text-[11px] text-text-tertiary">
+        <div className="flex items-center gap-2 px-4 py-2 text-[11px] text-text-tertiary">
           <code className="min-w-0 truncate">{storePath}</code>
           <span className="shrink-0 rounded bg-background-tertiary px-1 py-px">0600</span>
           <span className="shrink-0">·</span>

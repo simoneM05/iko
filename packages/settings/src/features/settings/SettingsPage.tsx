@@ -26,15 +26,28 @@ import "./sections";
  *  vanishing (empty groups are filtered out as before). */
 /** A nav group plus its rail order, sorted before handing to the modal. */
 type RailGroup = SettingsNavGroup & { order: number };
+/** The six sections of docs/ricerca/design/impostazioni.md §3, in rail
+ *  order; `cli` is "Engines and models" (the engine pages and their
+ *  Not installed / Disabled buckets). */
 const GROUP_META: Record<string, { labelKey: string; order: number }> = {
-  system: { labelKey: "settings.groupSystem", order: 0 },
-  cli: { labelKey: "settings.cliManage", order: 2 },
-  capabilities: { labelKey: "settings.groupCapabilities", order: 3 },
-  workspace: { labelKey: "settings.groupWorkspace", order: 4 },
-  misc: { labelKey: "settings.groupMisc", order: 5 },
+  general: { labelKey: "settings.groupGeneral", order: 0 },
+  cli: { labelKey: "settings.groupEngines", order: 1 },
+  projects: { labelKey: "settings.groupProjects", order: 2 },
+  agents: { labelKey: "settings.groupAgents", order: 3 },
+  shortcuts: { labelKey: "settings.groupShortcuts", order: 4 },
+  advanced: { labelKey: "settings.groupAdvanced", order: 5 },
 };
 
 const KNOWN_GROUP_COUNT = Object.keys(GROUP_META).length;
+
+/** One-line page descriptions under the title, only for pages that carry no
+ *  intro of their own (the others open with their own description line). */
+const PAGE_DESCRIPTION_KEYS: Record<string, string> = {
+  general: "settings.pageDescGeneral",
+  pet: "settings.pageDescPet",
+  shortcuts: "settings.pageDescShortcuts",
+  about: "settings.pageDescAbout",
+};
 // The rail order lives in @/lib/cli-nav-order, shared with the composer CLI
 // picker so both surfaces follow the same drag order.
 
@@ -131,11 +144,13 @@ export default function SettingsPage() {
         const meta = GROUP_META[group];
         const order = meta?.order ?? KNOWN_GROUP_COUNT + index;
         if (group !== "cli") {
-          // The other non-CLI groups keep a static heading and always-visible items.
+          // The other non-CLI groups keep a static heading and always-visible
+          // items. A single-page group drops its heading: it would only
+          // repeat the page's own name (Shortcuts › Shortcuts).
           return [
             {
               id: group,
-              label: meta ? t(meta.labelKey) : group,
+              label: items.length > 1 ? (meta ? t(meta.labelKey) : group) : undefined,
               order,
               items,
             },
@@ -241,6 +256,15 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sections, i18n.language]);
 
+  const descriptions = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const [key, labelKey] of Object.entries(PAGE_DESCRIPTION_KEYS)) {
+      map[key] = t(labelKey);
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t, i18n.language]);
+
   return (
     <SettingsShell
       key={pageParam}
@@ -251,6 +275,7 @@ export default function SettingsPage() {
       titles={titles}
       renderPage={renderPage}
       renderHeaderActions={renderHeaderActions}
+      descriptions={descriptions}
       searchEntries={settingsSearchEntries()}
     />
   );

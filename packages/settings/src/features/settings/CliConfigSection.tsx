@@ -18,7 +18,7 @@ export function CliConfigSection({ engine }: { engine: EngineId }) {
   const cli = useCliConfig(engine);
   const { t, config, error } = cli;
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-8">
       {error && (
         <p role="alert" className="text-body-regular text-text-error-primary">
           {t("common.error")}: {error}

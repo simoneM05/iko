@@ -622,6 +622,10 @@ export interface AppSettings {
   increaseUiScaleShortcut?: string | null;
   decreaseUiScaleShortcut?: string | null;
   resetUiScaleShortcut?: string | null;
+  toggleChangesShortcut?: string | null;
+  nextConversationShortcut?: string | null;
+  previousConversationShortcut?: string | null;
+  shortcutsGuideShortcut?: string | null;
   /** Thinking-process row behavior once its thinking settles: true/absent =
    *  auto-fold (default), false = stay expanded until the user folds it. */
   thinkingAutoCollapse?: boolean | null;

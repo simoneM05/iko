@@ -10,21 +10,17 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import X from "lucide-react/dist/esm/icons/x";
 import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left";
-import Search from "lucide-react/dist/esm/icons/search";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
 import { SidebarDisclosure } from "@thock/chat/components/application/ai-chat/repo-tree";
 import {
   WorkspaceSortableList,
   type RepoDragChrome,
 } from "@thock/ui/components/application/ai-chat/workspace-sortable-list";
-import { Input } from "@thock/ui/components/base/input/input";
 import { SettingsAnchorFlashProvider } from "@thock/ui/components/application/settings/settings-rows";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
 import { needsWindowControls, useTitlebarStyle } from "@thock/workbench/features/settings/titlebar";
 import { IS_MAC } from "@thock/ipc/platform";
-import { cx } from "@thock/ui/utils/cx";
+import { Icon, Kbd, ThockMark, kx } from "@thock/ui/kit/primitives";
 import {
   matchSettingsSearch,
   type SettingsSearchEntry,
@@ -37,32 +33,29 @@ import {
  * page titles, and page bodies come in as props so feature code owns the
  * actual settings.
  *
- * Shell layout:
+ * Shell layout ("framed sheet", kit/tokens.css; mirrors apps/desktop/src/
+ * shell/AppShell.tsx so opening settings does not make anything jump):
  *   root      fixed inset-0, z-100 (dialogs from inside settings portal at
  *             z-110 and still outrank it), fades in on mount. Rendered as a
  *             non-modal <dialog open> so the element carries native dialog
  *             semantics without entering the top layer (a top-layer shell
- *             would cover the z-110 portals).
- *   rail      300px, bg background/secondary, 1px right border, p 10 —
- *             back-to-app row + search box fixed on top (md+ vertical rail
- *             only; mobile closes via the content header's X), then the
- *             group list as the rail's only scroll region — rows never
- *             slide under the overlay traffic lights. Rows follow the Codex
- *             hierarchy: 14px regular-weight labels in text/primary over
- *             near-black icons (foreground/icon-primary), a muted tertiary
- *             section heading and a muted back row — selection is carried by
- *             the row fill alone (background/secondary/hover). The reference
- *             rail renders every row at font-normal (its nav button is passed
- *             `font-normal`); Body/Medium made our labels read visibly
- *             heavier and darker than Codex at the same size. Item rows stack
- *             without a gap: p-1.5 + the 20px line box = the 32px row,
- *             matching the reference rail's pitch.
- *   content   px 32, title row fixed, 720px reading column centered in the
- *             pane — the title row and the page body share it (the close
- *             button stays on the pane's right edge), so wide windows keep
- *             every row's label→control distance short instead of
- *             stretching it edge to edge. The page itself scrolls when
- *             taller than the shell.
+ *             would cover the z-110 portals). The root is a `k-root`: the
+ *             stone frame (bg-frame) with the kit typography.
+ *   rail      248px on the frame (same width as the app sidebar), no rule:
+ *             a 48px header (window drag region) with the Thock mark and
+ *             "back to app" — the page's only exit besides Escape, its Esc
+ *             keycap shown on hover — the 32px search field, then the group
+ *             list as the rail's only scroll region. Rows are 30px, radius 6,
+ *             13px labels with 16px fg-3 icons (fg-1 when selected); the
+ *             selected row is a neutral pill (bg-selected). Group headings
+ *             are 12px fg-3 with the list's 16px gap above them and none
+ *             above the first; a single-page group carries no heading
+ *             (SettingsPage leaves its label out).
+ *   content   an 8px drag gutter on the frame, then the sheet: bg-sheet
+ *             inset 8px from the top, right and bottom window edges, 1px
+ *             line, 16px corners, no shadow. The page scrolls inside the
+ *             sheet on a centred 680px column: the page title (text-hero),
+ *             an optional one-line fg-3 description, the groups below.
  *
  * Rail groups are Codex-style sections: a muted heading over an item list,
  * spaced 24px apart on the md+ rail (list gap 20px + the group's 4px top
@@ -92,12 +85,23 @@ type IconComponent = ComponentType<{
 /** One rail row recipe: back row, nav item and sortable row render from it,
  *  so icon and label columns stay aligned (the collapsible heading copies the
  *  same metrics). */
-const RAIL_ROW = "flex items-center gap-1.5 rounded-lg p-1.5 text-left";
+const RAIL_ROW = "flex h-[30px] items-center gap-2 rounded-md px-2 text-left";
+
+/** Rail row fill: neutral pill when selected, one tone step on hover. */
+const railRowFill = (selected: boolean) =>
+  selected ? "bg-selected text-fg-1" : "text-fg-1 hover:bg-hover";
+
+/** Rail icon tone: quiet fg-3, full fg-1 on the selected row. */
+const railIconTone = (selected: boolean) => (selected ? "text-fg-1" : "text-fg-3");
+
+/** Static rail group heading: 12px fg-3. The list's 16px gap is the space
+ *  above it, and the first group starts flush under the search field. */
+const RAIL_HEADING = "h-6 items-center truncate px-2 text-small text-fg-3";
 
 /** Reading column shared by the content title row and every page body:
  *  centered in the pane so wide windows keep rows compact (label left,
  *  control right) instead of stretching them edge to edge. */
-const CONTENT_COLUMN = "mx-auto w-full max-w-[720px]";
+const CONTENT_COLUMN = "mx-auto w-full max-w-[680px]";
 
 /** Search-hit reveal: how long the target row keeps its ring once it is on
  *  screen, and how long the shell waits for a page to paint it — General only
@@ -158,7 +162,7 @@ export interface SettingsNavGroup {
 }
 
 export interface SettingsShellProps {
-  /** Called by the back button, close button, and Escape key. */
+  /** Called by the rail's "Back to app" row and the Escape key. */
   onClose: () => void;
   /** Page selected when the shell mounts (the ?page= deep link). A deep
    *  link that changes while the shell is open remounts it via a key at the
@@ -172,6 +176,8 @@ export interface SettingsShellProps {
   /** Optional per-page action cluster rendered next to the title (e.g. the
    *  CLI management docs/version/update controls). */
   renderHeaderActions?: (key: string) => ReactNode;
+  /** Optional one-line grey description under a page title, by page key. */
+  descriptions?: Record<string, string>;
   /** Declarative index of the rows inside the pages (`settings-search.ts`).
    *  The shell owns the matching and the rendering so the index stays plain
    *  data; a page without entries is searchable by title only. */
@@ -188,7 +194,7 @@ interface SearchResultGroup {
   hits: SettingsSearchHit[];
 }
 
-/** Plain rail row: icon + label in one select button (unchanged recipe). */
+/** Plain rail row: icon + label in one select button. */
 function NavButton({
   item,
   selected,
@@ -203,29 +209,17 @@ function NavButton({
       type="button"
       aria-current={selected ? "page" : undefined}
       onClick={() => onSelect(item.key)}
-      className={cx(
+      className={kx(
         RAIL_ROW,
         "w-auto shrink-0 cursor-pointer md:w-full",
-        "outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-        selected
-          ? "bg-background-secondary-hover"
-          : "hover:bg-background-secondary-hover/60",
+        "transition-colors duration-(--k-dur-instant)",
+        railRowFill(selected),
       )}
     >
-      <span
-        className={cx("flex shrink-0", item.disabled && "opacity-50 grayscale")}
-      >
-        <item.icon
-          className="size-4 text-foreground-icon-primary"
-          aria-hidden
-        />
+      <span className={kx("flex shrink-0", item.disabled && "opacity-50 grayscale")}>
+        <item.icon className={kx("size-4", railIconTone(selected))} aria-hidden />
       </span>
-      <span
-        className={cx(
-          "truncate text-body-regular",
-          item.disabled ? "text-text-tertiary" : "text-text-primary",
-        )}
-      >
+      <span className={kx("truncate text-ui", item.disabled && "text-fg-3")}>
         {item.label}
       </span>
     </button>
@@ -236,7 +230,7 @@ function NavButton({
  *  name is the group heading above), so the result reads as a path. */
 function SearchHitRow({
   hit,
-  icon: Icon,
+  icon: HitIcon,
   onSelect,
 }: {
   hit: SettingsSearchHit;
@@ -247,21 +241,19 @@ function SearchHitRow({
     <button
       type="button"
       onClick={() => onSelect(hit)}
-      className={cx(
-        "flex w-auto shrink-0 cursor-pointer items-start gap-1.5 rounded-lg p-1.5 text-left md:w-full",
-        "outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover/60 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+      className={kx(
+        "flex w-auto shrink-0 cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-left md:w-full",
+        "transition-colors duration-(--k-dur-instant) hover:bg-hover",
       )}
     >
       <span className="flex shrink-0 pt-0.5">
-        {Icon && (
-          <Icon className="size-4 text-foreground-icon-primary" aria-hidden />
-        )}
+        {HitIcon && <HitIcon className="size-4 text-fg-3" aria-hidden />}
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-body-regular text-text-primary">
+        <span className="truncate text-ui text-fg-1">
           {hit.label}
         </span>
-        <span className="truncate text-body-2-regular text-text-tertiary">
+        <span className="truncate text-small text-fg-3">
           {hit.section}
         </span>
       </span>
@@ -296,7 +288,7 @@ function SortableNavItems({
     <WorkspaceSortableList
       items={sortableItems}
       onReorder={(orderedKeys) => group.onReorderItems?.(orderedKeys)}
-      className={cx(
+      className={kx(
         "flex w-auto flex-row gap-1 md:w-full md:flex-col md:gap-0",
         collapsed && "md:hidden",
       )}
@@ -309,12 +301,10 @@ function SortableNavItems({
         }
         return (
           <div
-            className={cx(
+            className={kx(
               RAIL_ROW,
-              "w-full transition-colors duration-150 ease",
-              selected
-                ? "bg-background-secondary-hover"
-                : "hover:bg-background-secondary-hover/60",
+              "w-full transition-colors duration-(--k-dur-instant)",
+              railRowFill(selected),
             )}
           >
             <button
@@ -323,30 +313,18 @@ function SortableNavItems({
               title={group.dragHandleLabel}
               {...drag.dragHandleProps}
               onClick={(event) => event.stopPropagation()}
-              className={cx(
-                "hidden shrink-0 cursor-grab touch-none md:flex",
-                "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-              )}
+              className="hidden shrink-0 cursor-grab touch-none rounded-sm md:flex"
             >
-              <item.icon
-                className="size-4 shrink-0 text-foreground-icon-primary"
-                aria-hidden
-              />
+              <item.icon className={kx("size-4 shrink-0", railIconTone(selected))} aria-hidden />
             </button>
             <button
               type="button"
               aria-current={selected ? "page" : undefined}
               onClick={() => onSelect(item.key)}
-              className={cx(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-2lg text-left md:gap-2",
-                "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-              )}
+              className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left"
             >
-              <item.icon
-                className="size-4 shrink-0 text-foreground-icon-primary md:hidden"
-                aria-hidden
-              />
-              <span className="truncate text-body-regular text-text-primary">
+              <item.icon className={kx("size-4 shrink-0 md:hidden", railIconTone(selected))} aria-hidden />
+              <span className="truncate text-ui">
                 {item.label}
               </span>
             </button>
@@ -405,8 +383,8 @@ function RailGroupSection({
   const expanded = isRailGroupExpanded(group, groupKey, page, searching, expandedGroups);
   return (
     <div
-      className={cx(
-        "flex w-auto shrink-0 flex-row gap-1.5 pt-1 md:w-full md:flex-col md:gap-1",
+      className={kx(
+        "flex w-auto shrink-0 flex-row gap-1.5 md:w-full md:flex-col md:gap-0.5",
         // Pull a nested bucket 12px up into the gap above it; index 0 keeps
         // the container's own edge (a search can promote a bucket to the
         // first visible row).
@@ -427,24 +405,25 @@ function RailGroupSection({
               onToggleGroup(groupKey, !expanded);
               group.onExpandedChange?.(!expanded);
             }}
-            className={cx(
-              "hidden w-auto shrink-0 cursor-pointer items-center gap-1.5 rounded-lg p-1.5 text-left md:flex md:w-full",
-              "outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover/60 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+            className={kx(
+              "hidden h-6 w-auto shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-left md:flex md:w-full",
+              "transition-colors duration-(--k-dur-instant) hover:bg-hover",
             )}
           >
-            <span className="min-w-0 flex-1 truncate text-body-regular text-text-tertiary">
+            <span className="min-w-0 flex-1 truncate text-small text-fg-3">
               {group.label}
             </span>
-            <ChevronRight
-              className={cx(
-                "size-4 shrink-0 text-foreground-icon-secondary transition-transform duration-150 ease",
+            <Icon
+              name="expand"
+              size="inline"
+              className={kx(
+                "text-fg-3 transition-transform duration-150",
                 expanded && "rotate-90",
               )}
-              aria-hidden
             />
           </button>
         ) : (
-          <span className="hidden truncate pl-1.5 text-body-regular text-text-tertiary md:block">
+          <span className={kx("hidden md:flex", RAIL_HEADING)}>
             {group.label}
           </span>
         ))}
@@ -474,7 +453,7 @@ function RailGroupSection({
         />
       ) : (
         <div
-          className={cx(
+          className={kx(
             "flex w-auto flex-row gap-1 md:w-full md:flex-col md:gap-0",
             !expanded && "md:hidden",
           )}
@@ -538,83 +517,95 @@ function SettingsRail({
   return (
     <nav
       aria-label={ariaLabel}
-      className="flex w-full shrink-0 flex-row gap-5 overflow-x-auto border-b border-separator-border bg-background-secondary-default p-2.5 md:w-[300px] md:flex-col md:gap-5 md:overflow-x-visible md:border-r md:border-b-0"
+      className="flex w-full shrink-0 flex-row gap-5 overflow-x-auto bg-frame p-2 md:w-[248px] md:flex-col md:gap-3 md:overflow-x-visible md:p-0 md:pb-2"
     >
-      {/* Window drag strip reaching the overlay titlebar (same recipe as
-          SidebarDragStrip): clears the floating macOS traffic lights so
-          back/search don't sit under them, and drags the window from
-          blank spots — Tauri toggles maximize on double-click. */}
-      <div
-        data-tauri-drag-region="deep"
-        className={cx(
-          "hidden w-full shrink-0 items-center md:flex md:-mb-3",
-          trafficLightInset ? "h-6.25" : "h-3",
-        )}
-      >
-        {customControls && <WindowControls className="pl-2" />}
-      </div>
-      {/* Back + search — vertical rail only; mobile closes via the X. */}
-      <div className="hidden md:flex md:w-full md:shrink-0 md:flex-col md:gap-1.5">
-        <button
-          type="button"
-          onClick={onClose}
-          className={cx(
-            RAIL_ROW,
-            "w-full cursor-pointer",
-            "outline-none transition-colors duration-150 ease hover:bg-background-secondary-hover/60 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-          )}
+      {/* Window drag strip for the overlay titlebar: clears the floating
+          macOS traffic lights (or draws the custom controls) so the header
+          never sits under them. Blank spots drag the window. */}
+      {trafficLightInset && (
+        <div
+          data-tauri-drag-region="deep"
+          className="hidden h-7 w-full shrink-0 items-center md:flex md:-mb-3"
         >
-          <ArrowLeft
-            className="size-4 shrink-0 text-foreground-icon-secondary"
-            aria-hidden
-          />
-          <span className="truncate text-body-regular text-text-secondary">
-            {t("settings.backToApp")}
+          {customControls && <WindowControls className="pl-2" />}
+        </div>
+      )}
+      {/* Header (same 48px row as the app sidebar's, Thock mark on the same
+          spot) with "back to app" — the page's only exit besides Escape —
+          then the search field. The header row is the rail's window drag
+          region; on the narrow horizontal rail only the back row stays. */}
+      <div className="flex shrink-0 md:w-full md:flex-col md:gap-1">
+        <div
+          data-tauri-drag-region="deep"
+          className="flex shrink-0 items-center gap-2 md:h-12 md:pr-2 md:pl-3.5"
+        >
+          <span className="hidden md:inline-flex">
+            <ThockMark />
           </span>
-        </button>
-        <Input
-          aria-label={t("common.search")}
-          placeholder={t("settings.searchPlaceholder")}
-          value={query}
-          onChange={onQueryChange}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Enter" && firstHit) {
-              event.preventDefault();
-              onSelectHit(firstHit);
-              return;
-            }
-            if (event.key === "Escape") {
-              // The react-aria input stops keydown propagation, so
-              // Escape can't fall through to the window close listener —
-              // clear a query first, close the page when the box is empty.
-              event.stopPropagation();
-              if (query) onQueryChange("");
-              else onClose();
-            }
-          }}
-          leadingIcon={Search}
-          size="small"
-          /* Codex-style field: white fill with a 1px hairline (the shell's
-             idle ring is transparent; the inset shadow supplies the
-             border without fighting hover/focus ring colors). The fill
-             needs `!` — the shell's own bg utility is emitted later in
-             the stylesheet and would win otherwise. */
-          fieldClassName="bg-background-primary-default! shadow-[inset_0_0_0_1px_var(--color-separator-border)]"
-        />
+          <button
+            type="button"
+            onClick={onClose}
+            title={`${t("settings.backToApp")} · Esc`}
+            className={kx(
+              RAIL_ROW,
+              "group min-w-0 cursor-pointer text-fg-2 transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1",
+            )}
+          >
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            <span className="truncate text-ui">{t("settings.backToApp")}</span>
+            {/* Keycap hint only on hover/focus: the rail stays quiet at rest. */}
+            <Kbd className="opacity-0 transition-opacity duration-(--k-dur-instant) group-hover:opacity-100 group-focus-visible:opacity-100">
+              Esc
+            </Kbd>
+          </button>
+        </div>
+        <div className="relative hidden px-2 md:block">
+          <Icon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-fg-3"
+          />
+          <input
+            type="search"
+            aria-label={t("common.search")}
+            placeholder={t("settings.searchPlaceholder")}
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter" && firstHit) {
+                event.preventDefault();
+                onSelectHit(firstHit);
+                return;
+              }
+              if (event.key === "Escape") {
+                // Escape clears a query first and only closes the page when
+                // the box is empty; stopping it here keeps the window
+                // listener from closing settings on a clearing Escape.
+                event.preventDefault();
+                event.stopPropagation();
+                if (query) onQueryChange("");
+                else onClose();
+              }
+            }}
+            className={kx(
+              "h-8 w-full rounded-md border border-line bg-sheet pr-2 pl-8 text-ui text-fg-1",
+              "transition-colors duration-(--k-dur-instant) placeholder:text-fg-3 hover:border-line-strong",
+              "[&::-webkit-search-cancel-button]:hidden",
+            )}
+          />
+        </div>
       </div>
 
-      {/* Group list — the rail's only scroll region on md+, so rows never
-          slide under the floating traffic lights and back/search stay
-          fixed. `contents` on mobile keeps the groups as direct flex
-          children of the horizontal-scrolling nav (unchanged recipe). */}
+      {/* Group list — the rail's only scroll region on md+, so back/search
+          stay fixed. `contents` on mobile keeps the groups as direct flex
+          children of the horizontal-scrolling nav. */}
       <div className="contents md:relative md:min-h-0 md:flex-1">
         <div
-          className="scrollbar-none contents md:flex md:h-full md:w-full md:flex-col md:gap-5 md:overflow-y-auto"
+          className="scrollbar-none contents md:flex md:h-full md:w-full md:flex-col md:gap-4 md:overflow-y-auto md:px-2"
           onScroll={(e) => onRailScrolled(e.currentTarget.scrollTop > 0)}
         >
           {searching && visibleGroups.length === 0 && resultGroups.length === 0 ? (
-            <span className="hidden px-1.5 text-body-2-medium text-text-tertiary md:block">
+            <span className="hidden px-2 text-small text-fg-3 md:block">
               {t("settings.searchEmpty")}
             </span>
           ) : (
@@ -625,9 +616,9 @@ function SettingsRail({
               {resultGroups.map((group) => (
                 <div
                   key={group.page}
-                  className="flex w-auto shrink-0 flex-row gap-1.5 pt-1 md:w-full md:flex-col md:gap-1"
+                  className="flex w-auto shrink-0 flex-row gap-1.5 md:w-full md:flex-col md:gap-0.5"
                 >
-                  <span className="hidden truncate pl-1.5 text-body-regular text-text-tertiary md:block">
+                  <span className={kx("hidden md:flex", RAIL_HEADING)}>
                     {group.title}
                   </span>
                   <div className="flex w-auto flex-row gap-1 md:w-full md:flex-col md:gap-0">
@@ -659,12 +650,12 @@ function SettingsRail({
             </>
           )}
         </div>
-        {/* Progressive top fade (same recipe as the content pane): rows
-            dissolve under the fixed header instead of hard-cutting. */}
+        {/* Top fade: rows dissolve under the fixed header instead of
+            hard-cutting once the list scrolls. */}
         <div
           aria-hidden
-          className={cx(
-            "pointer-events-none absolute inset-x-0 top-0 hidden h-8 bg-linear-to-b from-background-secondary-default to-transparent md:block",
+          className={kx(
+            "pointer-events-none absolute inset-x-0 top-0 hidden h-6 bg-linear-to-b from-frame to-transparent md:block",
             "transition-opacity duration-200 ease-out",
             railScrolled ? "opacity-100" : "opacity-0",
           )}
@@ -674,22 +665,22 @@ function SettingsRail({
   );
 }
 
-/** The content pane: fixed title row (doubling as a window drag region) and
- *  the scrollable page body on the shared reading column. */
+/** The content pane: an 8px drag gutter on the frame, then the sheet with
+ *  the page header (title + optional one-line description) and the
+ *  scrollable page body on the shared reading column. */
 function SettingsContent({
-  ariaLabel,
   page,
   titles,
+  descriptions,
   renderHeaderActions,
   renderPage,
   anchorRequest,
   contentScrolled,
   onContentScrolled,
-  onClose,
 }: {
-  ariaLabel: string;
   page: string;
   titles: Record<string, string>;
+  descriptions?: Record<string, string>;
   renderHeaderActions?: (key: string) => ReactNode;
   renderPage: (key: string) => ReactNode;
   /** Search hit to reveal: object identity is the request token, so choosing
@@ -697,7 +688,6 @@ function SettingsContent({
   anchorRequest: { anchor: string; activatorAnchor?: string } | null;
   contentScrolled: boolean;
   onContentScrolled: (scrolled: boolean) => void;
-  onClose: () => void;
 }) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   /** Whether the request's anchor is currently flashing. A transient
@@ -768,61 +758,38 @@ function SettingsContent({
   }, [anchorRequest]);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* The title row doubles as a window drag region ("deep": blank spots
-          drag, Tauri toggles maximize on double-click, buttons stay
-          clickable). Title and page body share the page's column (same px,
-          same padding), so wide windows center both on one axis; the close
-          button sits in the title's grid cell (justify-self) and never
-          shifts that axis. */}
-      <div
-        data-tauri-drag-region="deep"
-        className="grid shrink-0 items-center px-4 pt-4 pb-3 md:px-8 md:pt-16 select-none"
-      >
+      {/* 8px frame gutter above the sheet, the same inset as its right and
+          bottom edges; it is a window drag region too ("deep": blank spots
+          drag, Tauri toggles maximize on double-click). The exit lives in
+          the rail ("Back to app") and on Escape. */}
+      <div data-tauri-drag-region="deep" className="h-2 shrink-0 select-none" />
+      {/* The sheet: inset 8px from the window's top, right and bottom edges. */}
+      <div className="relative mr-2 mb-2 ml-2 min-h-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line bg-sheet md:ml-0">
         <div
-          className={cx(
-            CONTENT_COLUMN,
-            "col-start-1 row-start-1 flex min-w-0 items-center gap-3 pr-8",
-          )}
-        >
-          <h2 className="shrink-0 text-title-2-medium text-text-primary">
-            {titles[page] ?? page}
-          </h2>
-          {renderHeaderActions?.(page)}
-        </div>
-        <button
-          type="button"
-          aria-label={ariaLabel}
-          onClick={onClose}
-          className={cx(
-            "col-start-1 row-start-1 justify-self-end flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full",
-            "bg-background-tertiary-default text-foreground-icon-secondary",
-            "transition-colors duration-150 ease hover:bg-background-tertiary-hover",
-            "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-          )}
-        >
-          <X className="size-4" aria-hidden />
-        </button>
-      </div>
-      <div className="relative min-h-0 flex-1">
-        <div
-          className="h-full overflow-y-auto px-4 pb-4 md:px-8 md:pb-8"
+          className="h-full overflow-y-auto px-4 pb-10 md:px-8"
           onScroll={(e) => onContentScrolled(e.currentTarget.scrollTop > 0)}
         >
-          <div
-            className={CONTENT_COLUMN}
-            ref={bodyRef}
-          >
+          <header className={kx(CONTENT_COLUMN, "flex min-w-0 flex-col gap-1 pt-6 pb-6 md:pt-10")}>
+            <div className="flex min-w-0 items-center gap-3">
+              <h1 className="min-w-0 truncate text-hero text-fg-1">{titles[page] ?? page}</h1>
+              {renderHeaderActions?.(page)}
+            </div>
+            {descriptions?.[page] && (
+              <p className="text-ui text-fg-3">{descriptions[page]}</p>
+            )}
+          </header>
+          <div className={CONTENT_COLUMN} ref={bodyRef}>
             <SettingsAnchorFlashProvider anchor={flashOn ? anchorRequest?.anchor ?? null : null}>
               {renderPage(page)}
             </SettingsAnchorFlashProvider>
           </div>
         </div>
-        {/* Progressive top fade — eases in once the page is scrolled so
-            content dissolves under the title row instead of hard-cutting. */}
+        {/* Top fade once the page is scrolled, so content dissolves under the
+            sheet's edge instead of hard-cutting. */}
         <div
           aria-hidden
-          className={cx(
-            "pointer-events-none absolute inset-x-0 top-0 h-10 bg-linear-to-b from-background-primary-default to-transparent",
+          className={kx(
+            "pointer-events-none absolute inset-x-0 top-0 h-6 bg-linear-to-b from-sheet to-transparent",
             "transition-opacity duration-200 ease-out",
             contentScrolled ? "opacity-100" : "opacity-0",
           )}
@@ -840,6 +807,7 @@ export function SettingsShell({
   titles,
   renderPage,
   renderHeaderActions,
+  descriptions,
   searchEntries = NO_SEARCH_ENTRIES,
 }: SettingsShellProps) {
   // macOS Overlay titlebar: the system traffic lights float over the
@@ -979,8 +947,8 @@ export function SettingsShell({
     <dialog
       open
       aria-label={ariaLabel}
-      className={cx(
-        "fixed inset-0 z-100 m-0 flex h-full max-h-none w-full max-w-none flex-col border-0 bg-background-full p-0 md:flex-row",
+      className={kx(
+        "k-root fixed inset-0 z-100 m-0 flex h-full max-h-none w-full max-w-none flex-col border-0 bg-frame p-0 text-fg-1 md:flex-row",
         "transition-opacity duration-200 ease-out",
         entered ? "opacity-100" : "opacity-0",
       )}
@@ -1004,15 +972,14 @@ export function SettingsShell({
         onRailScrolled={setRailScrolled}
       />
       <SettingsContent
-        ariaLabel={ariaLabel}
         page={page}
         titles={titles}
+        descriptions={descriptions}
         renderHeaderActions={renderHeaderActions}
         renderPage={renderPage}
         anchorRequest={anchorRequest}
         contentScrolled={contentScrolled}
         onContentScrolled={setContentScrolled}
-        onClose={onClose}
       />
     </dialog>
   );

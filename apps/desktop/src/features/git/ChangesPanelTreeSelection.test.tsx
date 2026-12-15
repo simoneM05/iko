@@ -126,32 +126,59 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     expect(container.textContent).toContain("store.ts");
   });
 
-  it("toggles between flat view and tree view via header button", () => {
+  it("toggles between flat view and tree view from the header's more menu", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
-    // Initially in tree view
+    const folderToggles = () =>
+      container.querySelectorAll('button[aria-label^="git.collapseFolder"], button[aria-label^="git.expandFolder"]');
+    const pickFromMoreMenu = (label: string) => {
+      act(() => container.querySelector<HTMLButtonElement>('button[aria-label="git.moreActions"]')!.click());
+      const item = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+        (el) => el.textContent === label,
+      );
+      expect(item).toBeDefined();
+      act(() => item!.click());
+    };
+
+    // Initially in tree view: directory rows exist.
     expect(container.textContent).toContain("src/features/git");
+    expect(folderToggles().length).toBeGreaterThan(0);
 
-    // Click toggle view button (header button with title/aria-label git.viewAsList)
-    const toggleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="git.viewAsList"]')!;
-    expect(toggleBtn).not.toBeNull();
+    pickFromMoreMenu("git.viewAsList");
 
+    // Flat view: no directory rows; each file row names the file, then its folder.
+    expect(folderToggles()).toHaveLength(0);
+    const row = Array.from(container.querySelectorAll("li")).find((li) => li.textContent?.includes("ChangesPanel.tsx"))!;
+    expect(row.textContent).toContain("src/features/git");
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+
+    pickFromMoreMenu("git.viewAsTree");
+    expect(folderToggles().length).toBeGreaterThan(0);
+  });
+
+  it("commits with Ctrl+Enter and names the branch on the button", async () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
     act(() => {
-      toggleBtn.click();
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set?.call(textarea, "fix: thing");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    const commitBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("git.commitTo"))!;
+    expect(commitBtn).toBeDefined();
+    expect(commitBtn.className).toContain("bg-primary-solid");
+    // Keycap hint for the shortcut.
+    expect(commitBtn.querySelector("kbd")?.textContent).toMatch(/Enter/);
 
-    // In flat view, it should show full file paths rather than directory nodes
-    expect(container.textContent).toContain("src/features/git/ChangesPanel.tsx");
-    expect(container.querySelector('button[aria-label="git.viewAsTree"]')).not.toBeNull();
-
-    // Toggle back to tree view
-    const treeToggleBtn = container.querySelector<HTMLButtonElement>('button[aria-label="git.viewAsTree"]')!;
-    act(() => {
-      treeToggleBtn.click();
+    // Plain Enter types a newline, it does not commit.
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
+    expect(useGitStore.getState().commit).not.toHaveBeenCalled();
 
-    expect(container.textContent).toContain("src/features/git");
-    expect(container.querySelector('button[aria-label="git.viewAsList"]')).not.toBeNull();
+    await act(async () => {
+      textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+    });
+    expect(useGitStore.getState().commit).toHaveBeenCalledWith("/repo", "fix: thing");
   });
 
   it("toggles file checkbox and directory checkbox", () => {

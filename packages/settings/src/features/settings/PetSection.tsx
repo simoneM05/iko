@@ -15,8 +15,8 @@ import { pickDirectory } from "@thock/ipc/platform";
 import { petErrorMessage } from "@thock/pet/features/pet/pet-errors";
 import { PET_SCALE_OPTIONS, normalizePetScale } from "@thock/pet/features/pet/pet-scale";
 
-/** Compact select trigger (h 32, radius/lg) per the Figma settings rows. */
-const SELECT_TRIGGER = "h-8 w-auto gap-1 rounded-lg px-2 py-1.5";
+/** Width of the quiet row select (`variant="row"` draws the rest). */
+const SELECT_TRIGGER = "w-auto";
 
 /** App-settings + pet-package state for the Desktop pet page. Kept JSX-free so
  *  the component below only composes the card. */
@@ -211,6 +211,7 @@ function PetCard({
               selectedKey={selectedPetId || null}
               isDisabled={pets.length === 0 || petBusy}
               onSelectionChange={onPetChange}
+              variant="row"
               triggerClassName={SELECT_TRIGGER}
             >
               {pets.map((pet) => (
@@ -241,6 +242,7 @@ function PetCard({
             aria-label={t("settings.petScale")}
             selectedKey={String(normalizePetScale(settings.petScale))}
             onSelectionChange={onPetScaleChange}
+            variant="row"
             triggerClassName={SELECT_TRIGGER}
           >
             {PET_SCALE_OPTIONS.map((value) => (
@@ -276,7 +278,7 @@ export function PetSection() {
   } = usePetState();
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-8">
       {error && (
         <p role="alert" className="text-body-regular text-text-error-primary">
           {t("common.error")}: {error}

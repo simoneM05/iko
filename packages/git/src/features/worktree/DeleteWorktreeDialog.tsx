@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
-import { ModalShell } from "@thock/ui/components/dialogs";
-import { Button } from "@thock/ui/components/base/buttons/button";
+import { DANGER_SOLID, ModalShell } from "@thock/ui/components/dialogs";
+import { Button, Icon } from "@thock/ui/kit/primitives";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { useWorkspaceHasTerminals } from "@thock/workbench/workspace-terminals";
 import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
@@ -106,16 +104,16 @@ function DeleteStatusPanel({
   const { t } = useTranslation();
   if (preflight == null) {
     return (
-      <div className="flex items-center gap-1.5 text-caption-1-regular text-text-tertiary">
-        <Loader2 aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+      <div className="flex items-center gap-1.5 text-small text-fg-3">
+        <Icon name="working" size="inline" className="animate-spin motion-reduce:animate-none" />
         {t("common.loading")}
       </div>
     );
   }
   if (locked) {
     return (
-      <div role="alert" className="flex items-start gap-2 rounded-lg bg-background-secondary-default p-2.5 text-body-medium text-text-error-primary">
-        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <div role="alert" className="flex items-start gap-2 rounded-lg bg-error-bg p-3 text-ui text-error">
+        <Icon name="warning" className="mt-0.5" />
         {preflight.locked || t("worktree.lockedDeleteDisabled")}
       </div>
     );
@@ -123,20 +121,21 @@ function DeleteStatusPanel({
   return (
     <>
       {warnings.length > 0 ? (
-        <div className="flex items-start gap-2 rounded-lg bg-background-secondary-default p-2.5">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-text-warning-primary" />
-          <ul className="flex min-w-0 flex-col gap-0.5 text-body-medium text-text-secondary">
+        // What will be lost, spelled out: the line people actually read.
+        <div className="flex items-start gap-2 rounded-lg border border-line-subtle bg-raised p-3">
+          <Icon name="warning" className="mt-0.5 text-warning" />
+          <ul className="flex min-w-0 flex-col gap-1 text-ui text-fg-1">
             {warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>
         </div>
       ) : (
-        <div className="text-body-medium text-text-secondary">{t("worktree.deleteClean")}</div>
+        <div className="text-ui text-fg-2">{t("worktree.deleteClean")}</div>
       )}
       {busy && (
-        <div className="flex items-start gap-2 rounded-lg bg-background-secondary-default p-2.5 text-body-medium text-text-secondary">
-          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-text-warning-primary" />
+        <div className="flex items-start gap-2 rounded-lg bg-warning-bg p-3 text-ui text-fg-1">
+          <Icon name="warning" className="mt-0.5 text-warning" />
           {t("worktree.deleteBusyWarning")}
         </div>
       )}
@@ -206,17 +205,20 @@ function DeleteDialogFooter({
   return (
     <>
       {submitError && (
-        <div role="alert" className="text-caption-1-regular text-text-error-primary">
+        <div role="alert" className="text-small text-error">
           {submitError}
         </div>
       )}
-      <div className="mt-1 flex justify-end gap-2 border-t border-separator-border pt-3">
-        <Button variant="secondary" size="small" onClick={onCancel}>
+      {/* Cancel, then the red verb. Nothing takes the initial focus, so a
+       *  stray Enter cannot delete (GNOME HIG: destructive = no default). */}
+      <div className="mt-2 flex justify-end gap-2">
+        <Button variant="secondary" size="lg" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
         <Button
-          variant="danger"
-          size="small"
+          variant="primary"
+          size="lg"
+          className={DANGER_SOLID}
           disabled={!canSubmit}
           onClick={onSubmit}
         >
@@ -292,21 +294,19 @@ export function DeleteWorktreeDialog({
     <ModalShell
       label={t("worktree.deleteTitle", { branch: branch ?? workspace.name })}
       onClose={onClose}
-      className="w-[26rem]"
+      size="sm"
+      title={t("worktree.deleteTitle", { branch: branch ?? workspace.name })}
+      description={
+        <span className="block truncate font-code text-small text-fg-3" title={workspace.path}>
+          {workspace.path}
+        </span>
+      }
     >
       <div className="flex flex-col gap-3">
-        <div>
-          <h3 className="text-title-3-semibold text-text-primary">
-            {t("worktree.deleteTitle", { branch: branch ?? workspace.name })}
-          </h3>
-          <div className="mt-0.5 truncate text-caption-1-regular text-text-tertiary" title={workspace.path}>
-            {workspace.path}
-          </div>
-        </div>
 
         {!repoPath && (
-          <div className="flex items-start gap-2 rounded-lg bg-background-secondary-default p-2.5 text-body-medium text-text-secondary">
-            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-text-warning-primary" />
+          <div className="flex items-start gap-2 rounded-lg bg-warning-bg p-3 text-ui text-fg-1">
+            <Icon name="warning" className="mt-0.5 text-warning" />
             {t("worktree.deleteParentMissing")}
           </div>
         )}
@@ -328,7 +328,7 @@ export function DeleteWorktreeDialog({
           />
         )}
 
-        <div className="text-caption-1-regular text-text-tertiary">
+        <div className="text-small text-fg-3">
           {t("worktree.deleteSessionsKept")}
         </div>
 

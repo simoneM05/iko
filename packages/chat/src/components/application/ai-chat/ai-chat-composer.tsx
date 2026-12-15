@@ -13,6 +13,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import GitMerge from "lucide-react/dist/esm/icons/git-merge";
 import Globe from "lucide-react/dist/esm/icons/globe";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
@@ -282,10 +283,12 @@ export function Composer({
     <div
       ref={wrapperRef}
       className={cx(
-        "relative flex w-full flex-col gap-1 rounded-2xl border p-2 shadow-xs",
+        // The composer floats over the conversation: it is one of the few
+        // things allowed a shadow (docs/ui-ux-spec.md §2.5).
+        "relative flex w-full flex-col gap-1.5 rounded-[20px] border px-3 pt-3 pb-2.5 shadow-composer transition-[border-color,box-shadow] duration-150 focus-within:border-border-button-hover",
         isCollapsed
           ? "h-2 gap-0 border-transparent bg-transparent p-0 shadow-none"
-          : "border-separator-border bg-background-primary-default",
+          : "border-separator-border-strong bg-composer",
         className,
       )}
     >
@@ -377,7 +380,7 @@ const EMPTY_PLAN = "";
  * When off without a usable proxy URL, clicking the visible glyph opens the
  * proxy settings instead of attempting an invalid enable operation.
  */
-function ProxyQuickToggle() {
+function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<ProxyQuickToggleState | null>(null);
@@ -418,6 +421,8 @@ function ProxyQuickToggle() {
 
   if (!state) return null;
   const { enabled } = state;
+  // Essential status row: a proxy that is off is not news.
+  if (onlyWhenOn && !enabled) return null;
   const action = getProxyQuickToggleAction(state);
   const label =
     action === "settings" ? t("chat.proxyConfigure") : enabled ? t("chat.proxyOn") : t("chat.proxyOff");
@@ -449,23 +454,45 @@ function ProxyQuickToggle() {
   );
 }
 
+/** Context use from which the meter turns amber, then red
+ *  (docs/ricerca/design/conversazione.md §context). */
+export const CONTEXT_WARN_PCT = 70;
+export const CONTEXT_FULL_PCT = 85;
+
+/** Colour of the context meter at `pct` percent used. */
+export function contextLevel(pct: number): "normal" | "warn" | "full" {
+  if (pct >= CONTEXT_FULL_PCT) return "full";
+  if (pct >= CONTEXT_WARN_PCT) return "warn";
+  return "normal";
+}
+
+const CONTEXT_STROKE = {
+  normal: "var(--color-foreground-icon-secondary)",
+  warn: "var(--color-text-warning-primary)",
+  full: "var(--color-text-error-primary)",
+} as const;
+
 /** 16px circular context meter at `pct` percent. */
 function ContextRing({ pct }: { pct: number }) {
   const r = 6;
   const c = 2 * Math.PI * r;
+  const filled = Math.min(100, Math.max(0, pct));
   return (
     <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" className="shrink-0 -rotate-90">
-      <circle cx="8" cy="8" r={r} fill="none" stroke="var(--color-agent-progress-ring)" strokeWidth="2.5" />
-      <circle
-        cx="8"
-        cy="8"
-        r={r}
-        fill="none"
-        stroke="var(--color-foreground-icon-tertiary)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeDasharray={`${(pct / 100) * c} ${c}`}
-      />
+      <circle cx="8" cy="8" r={r} fill="none" stroke="var(--color-separator-border-strong)" strokeWidth="2" />
+      {/* No arc at 0%: a round cap on a zero-length dash paints a stray dot. */}
+      {filled > 0 && (
+        <circle
+          cx="8"
+          cy="8"
+          r={r}
+          fill="none"
+          stroke={CONTEXT_STROKE[contextLevel(filled)]}
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeDasharray={`${(filled / 100) * c} ${c}`}
+        />
+      )}
     </svg>
   );
 }
@@ -513,6 +540,8 @@ export function StatusBar({
   onAutoCompactThresholdChange?: (threshold: number) => void;
 }) {
   const { t } = useTranslation();
+  const { statusBar } = useUiPrefs();
+  const essential = statusBar === "essential";
   // `isNonModal` popovers don't dismiss on outside press (react-aria couples
   // the two); restore it manually — same fix as Select (see the hook doc).
   const [contextOpen, setContextOpen] = useState(false);
@@ -546,8 +575,12 @@ export function StatusBar({
     }),
     [t],
   );
+  if (statusBar === "hidden") return null;
+  // Essential row: the meter appears once the context is worth watching
+  // (or while its popover is open), not at 0% on every conversation.
+  const showContext = !essential || contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
   return (
-    <div className="flex h-[26px] w-full items-center justify-between select-none">
+    <div data-status-row className="flex h-[26px] w-full items-center justify-between select-none">
       <div className="flex min-w-0 items-center gap-3">
         {folders && folders.length > 0 && (
           <ProjectFolderMenu
@@ -577,8 +610,9 @@ export function StatusBar({
           ))}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <ProxyQuickToggle />
-        {/* Context meter is always on: 0% until the first usage report. */}
+        <ProxyQuickToggle onlyWhenOn={essential} />
+        {/* Full row: meter always on, 0% until the first usage report. */}
+        {showContext && (
         <AriaDialogTrigger
           isOpen={contextOpen}
           onOpenChange={(o) => allowContextOpenChange(o) && setContextOpen(o)}
@@ -589,7 +623,16 @@ export function StatusBar({
             className="flex cursor-pointer items-center gap-1 rounded-[40px] py-1 pr-2 pl-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
             <ContextRing pct={usagePct ?? 0} />
-            <span className="text-body-2-medium whitespace-nowrap text-text-secondary">
+            <span
+              className={cx(
+                "text-body-2-medium whitespace-nowrap tabular-nums",
+                {
+                  normal: "text-text-secondary",
+                  warn: "text-text-warning-primary",
+                  full: "text-text-error-primary",
+                }[contextLevel(usagePct ?? 0)],
+              )}
+            >
               {usagePct ?? 0}%
             </span>
           </AriaButton>
@@ -625,6 +668,7 @@ export function StatusBar({
             </AriaDialog>
           </AriaPopover>
         </AriaDialogTrigger>
+        )}
       </div>
     </div>
   );

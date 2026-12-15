@@ -91,8 +91,22 @@ describe("ChangesPanelHeader refresh feedback", () => {
     });
   }
 
-  function refreshButton() {
-    return container.querySelector<HTMLButtonElement>('button[aria-label="Refresh"]')!;
+  function moreButton() {
+    return container.querySelector<HTMLButtonElement>('button[aria-label="More actions"]')!;
+  }
+
+  function menuItem(label: string) {
+    return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (item) => item.textContent === label,
+    );
+  }
+
+  /** Refresh is a secondary action: it lives in the header's "…" menu. */
+  function clickRefresh() {
+    act(() => moreButton().click());
+    const item = menuItem("Refresh");
+    expect(item).toBeDefined();
+    act(() => item!.click());
   }
 
   function visibleCheck() {
@@ -100,9 +114,12 @@ describe("ChangesPanelHeader refresh feedback", () => {
     return container.querySelector(".lucide-check.opacity-100");
   }
 
+  /** After the feedback cycle the "…" glyph is back on the menu button. */
   function arrowRestored() {
-    const arrow = container.querySelector(".lucide-refresh-cw");
-    return arrow?.parentElement?.className.includes("opacity-100") === true;
+    return (
+      container.querySelector(".lucide-refresh-cw") === null &&
+      moreButton().querySelector(".lucide-ellipsis") !== null
+    );
   }
 
   function deferred() {
@@ -112,6 +129,20 @@ describe("ChangesPanelHeader refresh feedback", () => {
     });
     return { promise, resolve };
   }
+
+  it("shows one compact row: branch chip, counts, pull/push and a more menu, no repeated title", async () => {
+    await render();
+    expect(container.textContent).not.toContain("Changes");
+    expect(container.querySelector('button[aria-label="Branch"]')!.textContent).toContain("main");
+    expect(container.textContent).toContain("↑0 ↓0");
+    expect(container.querySelector('button[aria-label="Pull"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Push"]')).not.toBeNull();
+    // Refresh and the view toggle moved into the menu.
+    expect(container.querySelector('button[aria-label="Refresh"]')).toBeNull();
+    act(() => moreButton().click());
+    expect(menuItem("Refresh")).toBeDefined();
+    expect(menuItem("New branch")).toBeDefined();
+  });
 
   it("checks out a remote branch picked from the search list", async () => {
     await render([
@@ -144,7 +175,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
     mocks.refresh.mockReturnValue(pending.promise);
     await render();
 
-    act(() => refreshButton().click());
+    clickRefresh();
     expect(container.querySelector(".animate-refresh-spin")).not.toBeNull();
     expect(visibleCheck()).toBeNull();
 
@@ -170,7 +201,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
     mocks.refresh.mockReturnValue(pending.promise);
     await render();
 
-    act(() => refreshButton().click());
+    clickRefresh();
     expect(container.querySelector(".animate-refresh-spin")).not.toBeNull();
 
     await act(async () => {

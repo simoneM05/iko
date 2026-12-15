@@ -29,6 +29,10 @@ export type ShortcutSettingKey = keyof Pick<
   | "increaseUiScaleShortcut"
   | "decreaseUiScaleShortcut"
   | "resetUiScaleShortcut"
+  | "toggleChangesShortcut"
+  | "nextConversationShortcut"
+  | "previousConversationShortcut"
+  | "shortcutsGuideShortcut"
 >;
 
 export type ShortcutCategory = "sessions" | "app" | "panels" | "editor" | "view";
@@ -69,6 +73,20 @@ export const shortcutActions: ShortcutAction[] = [
     defaultOther: "ctrl+shift+c",
     editableGuard: true,
   },
+  {
+    id: "nextConversation",
+    setting: "nextConversationShortcut",
+    category: "sessions",
+    labelKey: "shortcuts.actions.nextConversation",
+    defaultMac: "ctrl+tab",
+  },
+  {
+    id: "previousConversation",
+    setting: "previousConversationShortcut",
+    category: "sessions",
+    labelKey: "shortcuts.actions.previousConversation",
+    defaultMac: "ctrl+shift+tab",
+  },
   // App
   {
     id: "commandPalette",
@@ -106,6 +124,14 @@ export const shortcutActions: ShortcutAction[] = [
     defaultMac: "cmd+,",
     commandId: "builtin:openSettings",
   },
+  {
+    id: "shortcutsGuide",
+    setting: "shortcutsGuideShortcut",
+    category: "app",
+    labelKey: "shortcuts.actions.shortcutsGuide",
+    defaultMac: "cmd+/",
+    commandId: "builtin:openShortcutsGuide",
+  },
   // Panels
   {
     id: "toggleSidebar",
@@ -122,6 +148,13 @@ export const shortcutActions: ShortcutAction[] = [
     labelKey: "shortcuts.actions.toggleSidePanel",
     defaultMac: "cmd+shift+e",
     commandId: "builtin:toggleSidePanel",
+  },
+  {
+    id: "toggleChanges",
+    setting: "toggleChangesShortcut",
+    category: "panels",
+    labelKey: "shortcuts.actions.toggleChanges",
+    defaultMac: "cmd+shift+g",
   },
   {
     id: "toggleTerminal",

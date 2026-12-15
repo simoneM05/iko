@@ -368,7 +368,7 @@ describe("user bubble copy affordance", () => {
     });
     const bubble = container.querySelector<HTMLDivElement>(".bg-bubble-user")!;
     expect(bubble.className).toContain("w-fit");
-    expect(bubble.className).toContain("max-w-[72%]");
+    expect(bubble.className).toContain("max-w-[80%]");
     expect(bubble.className).toContain("max-md:max-w-[85%]");
     expect(bubble.className).toContain("[overflow-wrap:anywhere]");
     expect(bubble.parentElement?.className).toContain("min-w-0");

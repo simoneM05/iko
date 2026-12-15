@@ -7,10 +7,12 @@ import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
 import type { PaneId } from "../layout-state";
 
-export const PANES: { id: PaneId; icon: IconName; label: string; shortcut: string }[] = [
-  { id: "changes", icon: "changes", label: "shell.pane.changes", shortcut: "Ctrl Shift G" },
-  { id: "terminal", icon: "terminal", label: "shell.pane.terminal", shortcut: "Ctrl J" },
-  { id: "files", icon: "files", label: "shell.pane.files", shortcut: "Ctrl Shift E" },
+/** `action`: the shortcut action that toggles the pane (its keys are read
+ *  from the live bindings, never written here). */
+export const PANES: { id: PaneId; icon: IconName; label: string; action: string }[] = [
+  { id: "changes", icon: "changes", label: "shell.pane.changes", action: "toggleChanges" },
+  { id: "terminal", icon: "terminal", label: "shell.pane.terminal", action: "toggleTerminal" },
+  { id: "files", icon: "files", label: "shell.pane.files", action: "toggleSidePanel" },
 ];
 
 /**
@@ -22,27 +24,22 @@ export function RightPane({
   pane,
   workspacePath,
   width,
-  onClose,
 }: {
   pane: PaneId;
   workspacePath: string;
-  width: number;
-  onClose: () => void;
+  width: number | string;
+  /** Kept for callers; closing lives on the top bar's tabs and Esc. */
+  onClose?: () => void;
 }) {
   const { t } = useTranslation();
-  const meta = PANES.find((p) => p.id === pane)!;
   return (
     <aside
       aria-label={t("shell.pane.label")}
       style={{ width }}
-      className="flex h-full min-h-0 shrink-0 flex-col border-l border-line-subtle bg-app"
+      className="flex h-full min-h-0 shrink-0 flex-col border-l border-line bg-sheet"
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-subtle px-3">
-        <Icon name={meta.icon} className="text-fg-2" />
-        <span className="text-heading text-fg-1">{t(meta.label)}</span>
-        <span className="flex-1" />
-        <IconButton icon="paneClose" label={t("shell.pane.close")} shortcut="Esc" onClick={onClose} />
-      </div>
+      {/* No header of its own: the active tab in the top bar names the pane
+          and closes it, and the pane's content carries its own toolbar. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {pane === "terminal" ? (
           <TerminalPane workspacePath={workspacePath} />

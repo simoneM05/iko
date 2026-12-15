@@ -174,25 +174,53 @@ describe("SettingsPage misc rail", () => {
   });
 });
 
-describe("SettingsPage system rail", () => {
-  it("keeps Agents, Prompts and Network Proxy under System, after Shortcuts", async () => {
+describe("SettingsPage sections", () => {
+  it("groups every page into the six sections, in rail order", async () => {
     await render([]);
 
-    expect(itemsUnder("settings.groupSystem")).toEqual([
+    const labels = navLabels();
+    // Shortcuts is a single-page group: it keeps its rail slot (between
+    // Agents and tools and Advanced) but carries no heading, which would only
+    // repeat the page name — so its slot is located by the page row.
+    const order = [
+      labels.indexOf(i18n.t("settings.groupGeneral")),
+      labels.indexOf(i18n.t("settings.groupEngines")),
+      labels.indexOf(i18n.t("settings.groupProjects")),
+      labels.indexOf(i18n.t("settings.groupAgents")),
+      labels.indexOf(i18n.t("settings.mcp")),
+      labels.indexOf(i18n.t("shortcuts.sectionTitle")),
+      labels.indexOf(i18n.t("settings.groupAdvanced")),
+    ];
+    expect(order.every((at) => at > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+
+    expect(itemsUnder("settings.groupGeneral")).toEqual([
       i18n.t("settings.general"),
-      i18n.t("settings.webAccess"),
-      i18n.t("shortcuts.sectionTitle"),
+      i18n.t("settings.pet"),
+    ]);
+    expect(itemsUnder("settings.groupProjects")).toEqual([
+      i18n.t("settings.workspaces"),
+      i18n.t("settings.archivedSessions"),
+    ]);
+    expect(itemsUnder("settings.groupAgents")).toEqual([
       i18n.t("settings.agents"),
       i18n.t("settings.prompts"),
-      i18n.t("settings.proxy"),
+      i18n.t("settings.skills"),
+      i18n.t("settings.mcp"),
     ]);
-
-    // Other holds the release/feedback pages, the Performance diagnostics entry
-    // and the extracted Desktop pet page — engine sections used to lead that group.
-    expect(itemsUnder("settings.groupMisc")).toEqual([
+    // The Shortcuts page is the only row of its own group block, with no
+    // heading above its item list.
+    const shortcutsRow = railRow(i18n.t("shortcuts.sectionTitle"));
+    expect(shortcutsRow).not.toBeNull();
+    const shortcutsList = shortcutsRow!.parentElement!;
+    expect(shortcutsList.querySelectorAll("button").length).toBe(1);
+    expect(shortcutsList.parentElement!.firstElementChild).toBe(shortcutsList);
+    expect(itemsUnder("settings.groupAdvanced")).toEqual([
+      i18n.t("settings.proxy"),
+      i18n.t("settings.webAccess"),
+      i18n.t("settings.mcpServer"),
       i18n.t("settings.about"),
       i18n.t("diagnostics.title"),
-      i18n.t("settings.pet"),
     ]);
   });
 });
@@ -214,7 +242,7 @@ describe("SettingsPage CLI rail", () => {
     expect(labels).toContain("Antigravity CLI");
 
     // Main rail holds only the installed+enabled CLI.
-    expect(itemsUnder("settings.cliManage")).toEqual(["Claude Code"]);
+    expect(itemsUnder("settings.groupEngines")).toEqual(["Claude Code"]);
 
     // Not installed holds every uninstalled CLI (the probe lists 4 engines, the
     // rail registers all of them); Disabled only the installed disabled one — an
@@ -250,10 +278,10 @@ describe("SettingsPage CLI rail", () => {
     ]) {
       expect(groupBlock(key).className).toContain("md:-mt-3");
     }
-    expect(groupBlock("settings.cliManage").className).not.toContain(
+    expect(groupBlock("settings.groupEngines").className).not.toContain(
       "md:-mt-3",
     );
-    expect(groupBlock("settings.groupSystem").className).not.toContain(
+    expect(groupBlock("settings.groupGeneral").className).not.toContain(
       "md:-mt-3",
     );
   });
@@ -276,7 +304,7 @@ describe("SettingsPage CLI rail", () => {
 
     // CLI Management starts open; Not installed and Disabled start folded (their lists carry
     // the md+ hide class so the mobile rail keeps every item).
-    expect(groupToggle("settings.cliManage").getAttribute("aria-expanded")).toBe(
+    expect(groupToggle("settings.groupEngines").getAttribute("aria-expanded")).toBe(
       "true",
     );
     for (const key of [
@@ -311,7 +339,7 @@ describe("SettingsPage CLI rail", () => {
     // The three CLI sections fold; other groups stay static.
     expect(document.querySelectorAll("nav button[aria-expanded]").length).toBe(3);
     const systemHeading = [...document.querySelectorAll("nav span")].find(
-      (el) => el.textContent?.trim() === i18n.t("settings.groupSystem"),
+      (el) => el.textContent?.trim() === i18n.t("settings.groupGeneral"),
     );
     expect(systemHeading).toBeTruthy();
     expect(systemHeading?.closest("button")).toBeNull();
@@ -328,7 +356,7 @@ describe("SettingsPage CLI rail", () => {
     // the rail's left text inset (same column as a static heading like System)
     // instead of sitting in the item-icon column.
     for (const key of [
-      "settings.cliManage",
+      "settings.groupEngines",
       "settings.cliNotInstalledGroup",
       "settings.cliDisabledGroup",
     ]) {
@@ -340,29 +368,24 @@ describe("SettingsPage CLI rail", () => {
 
 
 describe("SettingsPage capabilities rail", () => {
-  it("puts Capabilities between CLI Management and Workspace & Data", async () => {
+  it("keeps Skills and MCP in the static Agents and tools section", async () => {
     await render([]);
 
     const labels = navLabels();
-    const cliAt = labels.indexOf(i18n.t("settings.cliManage"));
-    const capabilitiesAt = labels.indexOf(i18n.t("settings.groupCapabilities"));
-    const workspaceAt = labels.indexOf(i18n.t("settings.groupWorkspace"));
-    expect(cliAt).toBeGreaterThan(-1);
-    expect(capabilitiesAt).toBeGreaterThan(cliAt);
-    expect(workspaceAt).toBeGreaterThan(capabilitiesAt);
-
-    // Skills leads, MCP follows — all in the same static group.
-    expect(itemsUnder("settings.groupCapabilities")).toEqual([
-      i18n.t("settings.skills"),
-      i18n.t("settings.mcp"),
-      i18n.t("settings.mcpServer"),
-    ]);
-    // The new group is static (no fold toggle) like System/Workspace.
-    const capabilityHeading = [...document.querySelectorAll("nav span")].find(
-      (el) => el.textContent?.trim() === i18n.t("settings.groupCapabilities"),
+    const enginesAt = labels.indexOf(i18n.t("settings.groupEngines"));
+    const agentsAt = labels.indexOf(i18n.t("settings.groupAgents"));
+    expect(enginesAt).toBeGreaterThan(-1);
+    expect(agentsAt).toBeGreaterThan(enginesAt);
+    expect(labels.indexOf(i18n.t("settings.skills"))).toBeGreaterThan(agentsAt);
+    expect(labels.indexOf(i18n.t("settings.mcp"))).toBeGreaterThan(
+      labels.indexOf(i18n.t("settings.skills")),
     );
-    expect(capabilityHeading).toBeTruthy();
-    expect(capabilityHeading?.closest("button")).toBeNull();
+    // A static heading (no fold toggle), like every section but the engines.
+    const agentsHeading = [...document.querySelectorAll("nav span")].find(
+      (el) => el.textContent?.trim() === i18n.t("settings.groupAgents"),
+    );
+    expect(agentsHeading).toBeTruthy();
+    expect(agentsHeading?.closest("button")).toBeNull();
   });
 
   it("does not load the Skills page (or its IPC) when ordinary settings open", async () => {

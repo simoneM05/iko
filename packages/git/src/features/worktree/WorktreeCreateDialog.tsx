@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModalShell } from "@thock/ui/components/dialogs";
-import { Button } from "@thock/ui/components/base/buttons/button";
+import { Button } from "@thock/ui/kit/primitives";
 import { Chip } from "@thock/ui/components/base/chips/chip";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Switch } from "@thock/ui/components/base/switch/switch";
@@ -351,7 +351,13 @@ export function WorktreeCreateDialog({
   const form = useWorktreeCreateForm(parent, onClose);
 
   return (
-    <ModalShell label={t("worktree.createTitle")} onClose={onClose} className="w-[28rem]">
+    <ModalShell
+      label={t("worktree.createTitle")}
+      onClose={onClose}
+      size="md"
+      title={t("worktree.createTitle")}
+      description={t("worktree.createBasedOn", { name: parent.name })}
+    >
       <div
         className="flex flex-col gap-3"
         onKeyDown={(e) => {
@@ -361,13 +367,6 @@ export function WorktreeCreateDialog({
           }
         }}
       >
-        <div>
-          <h3 className="text-title-3-semibold text-text-primary">{t("worktree.createTitle")}</h3>
-          <div className="mt-0.5 text-caption-1-regular text-text-tertiary">
-            {t("worktree.createBasedOn", { name: parent.name })}
-          </div>
-        </div>
-
         <div className="flex gap-1.5">
           <Chip selected={form.tab === "new"} onClick={() => form.setTab("new")}>
             {t("worktree.tabNewBranch")}
@@ -430,11 +429,11 @@ export function WorktreeCreateDialog({
           {t("worktree.openSessionAfter")}
         </Switch>
 
-        <div className="mt-1 flex justify-end gap-2 border-t border-separator-border pt-3">
-          <Button variant="secondary" size="small" onClick={onClose}>
+        <div className="mt-2 flex justify-end gap-2">
+          <Button variant="secondary" size="lg" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button size="small" disabled={!form.canSubmit} onClick={form.submit}>
+          <Button variant="primary" size="lg" disabled={!form.canSubmit} onClick={form.submit}>
             {t("worktree.createSubmit")}
           </Button>
         </div>

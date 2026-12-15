@@ -70,12 +70,17 @@ describe("WorkspaceEngineDialog for an unavailable default", () => {
     container.remove();
   });
 
-  async function pickClaude() {
-    await press(document.querySelector('[role="dialog"] button[aria-haspopup="listbox"]')!);
-    const option = [...document.querySelectorAll('[role="option"]')].find(
-      (el) => el.textContent?.trim() === i18n.t("settings.engines.claude"),
+  /** Each engine is a radio card: the radio inside the card named after it. */
+  function radioFor(engineId: string): HTMLInputElement {
+    const card = [...document.querySelectorAll<HTMLLabelElement>('[role="dialog"] [role="radiogroup"] label')].find(
+      (el) => el.querySelector(".font-semibold")?.textContent === i18n.t(`settings.engines.${engineId}`),
     );
-    await press(option!);
+    return card!.querySelector<HTMLInputElement>('input[type="radio"]')!;
+  }
+
+  async function pickClaude() {
+    await act(async () => radioFor("claude").click());
+    expect(radioFor("claude").checked).toBe(true);
   }
 
   function button(label: string): HTMLButtonElement {
@@ -89,9 +94,20 @@ describe("WorkspaceEngineDialog for an unavailable default", () => {
     await act(async () => checkbox.click());
   }
 
+  it("shows an enabled engine that is not installed as a disabled card", async () => {
+    await act(async () =>
+      useChatStore.setState({ engines: [engine("claude"), { ...engine("codex"), available: false }] }),
+    );
+    expect(radioFor("claude").disabled).toBe(false);
+    expect(radioFor("codex").disabled).toBe(true);
+    expect(radioFor("codex").closest("label")!.textContent).toContain(i18n.t("chat.engineNotInstalled"));
+    // Nothing is picked yet, so there is nothing to confirm.
+    expect(button(i18n.t("chat.workspaceEngineStart")).disabled).toBe(true);
+  });
+
   it("opens the chat without touching the default unless asked", async () => {
     await pickClaude();
-    await press(button(i18n.t("common.confirm")));
+    await press(button(i18n.t("chat.workspaceEngineStart")));
     expect(setWorkspaceDefaultEngine).not.toHaveBeenCalled();
     expect(useChatStore.getState().active).toMatchObject({ engine: "claude", workspacePath: WS });
     expect(onOpened).toHaveBeenCalledTimes(1);
@@ -100,7 +116,7 @@ describe("WorkspaceEngineDialog for an unavailable default", () => {
   it("also saves the pick as the workspace default when ticked", async () => {
     await pickClaude();
     await tickMakeDefault();
-    await press(button(i18n.t("common.confirm")));
+    await press(button(i18n.t("chat.workspaceEngineStart")));
     expect(setWorkspaceDefaultEngine).toHaveBeenCalledWith("a", "claude");
     expect(useChatStore.getState().active).toMatchObject({ engine: "claude", workspacePath: WS });
   });
@@ -109,7 +125,7 @@ describe("WorkspaceEngineDialog for an unavailable default", () => {
     setWorkspaceDefaultEngine.mockRejectedValue(new Error("disk full"));
     await pickClaude();
     await tickMakeDefault();
-    await press(button(i18n.t("common.confirm")));
+    await press(button(i18n.t("chat.workspaceEngineStart")));
     expect(document.querySelector('[role="alert"]')?.textContent).toBe(i18n.t("chat.workspaceEngineSaveFailed"));
     expect(useChatStore.getState().active).toBeNull();
     expect(onOpened).not.toHaveBeenCalled();

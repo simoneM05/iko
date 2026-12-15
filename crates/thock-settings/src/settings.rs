@@ -161,6 +161,14 @@ pub struct AppSettings {
     pub decrease_ui_scale_shortcut: Option<String>,
     #[serde(default = "default_reset_ui_scale_shortcut")]
     pub reset_ui_scale_shortcut: Option<String>,
+    #[serde(default = "default_toggle_changes_shortcut")]
+    pub toggle_changes_shortcut: Option<String>,
+    #[serde(default = "default_next_conversation_shortcut")]
+    pub next_conversation_shortcut: Option<String>,
+    #[serde(default = "default_previous_conversation_shortcut")]
+    pub previous_conversation_shortcut: Option<String>,
+    #[serde(default = "default_shortcuts_guide_shortcut")]
+    pub shortcuts_guide_shortcut: Option<String>,
     /// Thinking-process row behavior once its thinking stream settles:
     /// None/Some(true) = auto-fold (default), Some(false) = stay expanded
     /// until the user folds it (Settings → General → Behavior → Thinking process).
@@ -321,6 +329,18 @@ fn default_decrease_ui_scale_shortcut() -> Option<String> {
 fn default_reset_ui_scale_shortcut() -> Option<String> {
     Some("cmd+0".to_string())
 }
+fn default_toggle_changes_shortcut() -> Option<String> {
+    Some("cmd+shift+g".to_string())
+}
+fn default_next_conversation_shortcut() -> Option<String> {
+    Some("ctrl+tab".to_string())
+}
+fn default_previous_conversation_shortcut() -> Option<String> {
+    Some("ctrl+shift+tab".to_string())
+}
+fn default_shortcuts_guide_shortcut() -> Option<String> {
+    Some("cmd+/".to_string())
+}
 
 /// Interface language preference: "it", "en" or "system" (follow the OS
 /// locale, resolved by the frontend).
@@ -473,6 +493,10 @@ impl Default for AppSettings {
             increase_ui_scale_shortcut: default_increase_ui_scale_shortcut(),
             decrease_ui_scale_shortcut: default_decrease_ui_scale_shortcut(),
             reset_ui_scale_shortcut: default_reset_ui_scale_shortcut(),
+            toggle_changes_shortcut: default_toggle_changes_shortcut(),
+            next_conversation_shortcut: default_next_conversation_shortcut(),
+            previous_conversation_shortcut: default_previous_conversation_shortcut(),
+            shortcuts_guide_shortcut: default_shortcuts_guide_shortcut(),
             thinking_auto_collapse: None,
             notifications_enabled: None,
             notification_sound_enabled: None,

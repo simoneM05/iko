@@ -6,6 +6,7 @@ import i18n from "@thock/i18n";
 import { Composer, StatusBar } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
 import { getProxyQuickToggleAction } from "@thock/chat/components/application/ai-chat/proxy-toggle";
 import { ipc, type AppSettings } from "@thock/ipc";
+import { UI_PREFS_DEFAULTS, resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import { extractText, getCaretOffset } from "@thock/chat/components/application/ai-chat/file-tags";
 import { clearPromptHistory, recordPrompt } from "@thock/chat/features/chat/prompt-history";
 
@@ -237,6 +238,8 @@ describe("proxy quick toggle copy", () => {
     });
     container.remove();
     vi.restoreAllMocks();
+    localStorage.clear();
+    resetUiPrefsCache();
   });
   // Regression: with an address configured but the proxy off, the button's
   // aria-label must resolve to real copy. proxyOff/proxyTipOff were once
@@ -244,6 +247,8 @@ describe("proxy quick toggle copy", () => {
   // function tests cannot catch: only rendering this state pins it. The proxy
   // toggle lives in the StatusBar.
   it("when configured but off, shows the translated toggle copy rather than the message key", async () => {
+    // Only the full status row shows a proxy that is off.
+    setUiPref("statusBar", "full");
     vi.spyOn(ipc, "getAppSettings").mockResolvedValue({
       systemProxyEnabled: false,
       systemProxyUrl: "http://127.0.0.1:7890",
@@ -369,6 +374,8 @@ describe("input placeholder adapts to the precondition", () => {
       root.unmount();
     });
     container.remove();
+    localStorage.clear();
+    resetUiPrefsCache();
   });
 
   it("a given placeholder replaces the default copy", async () => {
@@ -395,6 +402,80 @@ describe("input placeholder adapts to the precondition", () => {
     });
 
     const box = container.querySelector('[data-placeholder]');
+    expect(box?.getAttribute("data-placeholder")).toBe(i18n.t("chat.inputPlaceholderPlain"));
+  });
+
+  it("lists the @ / # hints when the composer-hints preference is on", async () => {
+    setUiPref("composerHints", true);
+    await act(async () => {
+      root.render(
+        <HashRouter>
+          <Composer value="hello" onSubmit={vi.fn()} />
+        </HashRouter>,
+      );
+    });
+
+    const box = container.querySelector('[data-placeholder]');
     expect(box?.getAttribute("data-placeholder")).toBe(i18n.t("chat.inputPlaceholder"));
+  });
+});
+
+describe("status row follows the interface preference", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    vi.spyOn(ipc, "getAppSettings").mockResolvedValue({
+      systemProxyEnabled: false,
+      systemProxyUrl: "http://127.0.0.1:7890",
+    } as AppSettings);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetUiPrefsCache();
+  });
+
+  async function renderBar(usagePct: number) {
+    await act(async () => {
+      root.render(
+        <HashRouter>
+          <StatusBar usagePct={usagePct} />
+        </HashRouter>,
+      );
+    });
+  }
+  const meter = () => container.querySelector(`button[aria-label="${i18n.t("chat.contextWindow")}"]`);
+  const proxy = () => container.querySelector('button[aria-label="Proxy: off - click to turn on"]');
+
+  it("is essential by default: no meter below the warning level, no proxy that is off", async () => {
+    expect(UI_PREFS_DEFAULTS.statusBar).toBe("essential");
+    await renderBar(10);
+    expect(meter()).toBeNull();
+    expect(proxy()).toBeNull();
+  });
+
+  it("shows the meter from the warning level", async () => {
+    await renderBar(70);
+    expect(meter()?.textContent).toContain("70%");
+  });
+
+  it("full shows the meter at 0% and the proxy that is off", async () => {
+    setUiPref("statusBar", "full");
+    await renderBar(0);
+    expect(meter()?.textContent).toContain("0%");
+    expect(proxy()).not.toBeNull();
+  });
+
+  it("hidden renders no row", async () => {
+    setUiPref("statusBar", "hidden");
+    await renderBar(90);
+    expect(container.innerHTML).toBe("");
   });
 });

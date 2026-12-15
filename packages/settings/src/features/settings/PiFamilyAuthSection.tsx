@@ -612,7 +612,7 @@ export function PiFamilyAuthSection({
   } = usePiFamilyAuthState(engine, openCustomEditorSignal);
 
   return (
-    <div className="flex w-full flex-col gap-6" data-testid="pi-family-auth-section">
+    <div className="flex w-full flex-col gap-8" data-testid="pi-family-auth-section">
       {notice && (
         <p role="status" className="text-body-regular text-text-secondary">
           {notice}

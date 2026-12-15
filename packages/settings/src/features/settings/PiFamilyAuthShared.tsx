@@ -5,7 +5,7 @@ import { cx } from "@thock/ui/utils/cx";
 
 /** Same row chrome as CliConfigSection. */
 export const ROW =
-  "flex min-h-[52px] w-full items-center gap-3 py-2.5 pr-2.5 border-b border-separator-border last:border-b-0";
+  "flex min-h-[52px] w-full items-center gap-3 px-4 py-2.5 border-b border-separator-border last:border-b-0";
 
 export const TEXT_BTN =
   "shrink-0 rounded-lg px-2 py-1 text-body-2-medium text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary disabled:opacity-40";

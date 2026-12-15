@@ -2,7 +2,6 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer, type ReactVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left";
-import { IconButton } from "@thock/ui/components/base/buttons/icon-button";
 import { ImageLightbox } from "@thock/ui/components/base/image-lightbox";
 import {
   ipc,
@@ -11,7 +10,7 @@ import {
   type GitStatus,
 } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
-import { cx } from "@thock/ui/utils/cx";
+import { kx } from "@thock/ui/kit/primitives";
 import type { DiffTarget } from "./store";
 
 /* -------------------------------------------------------------------------- */
@@ -81,7 +80,10 @@ export function DiffView({
     if (diffText === null) return { lines: null, truncated: false };
     const all = diffText.split("\n");
     const over = all.length > DIFF_TRUNCATE_LINES;
-    return { lines: annotateDiff(over ? all.slice(0, DIFF_TRUNCATE_LINES) : all), truncated: over };
+    return {
+      lines: markChangedWords(annotateDiff(over ? all.slice(0, DIFF_TRUNCATE_LINES) : all)),
+      truncated: over,
+    };
   }, [diffText]);
 
   const virtualize = lines !== null && lines.length > DIFF_VIRTUALIZE_LINES;
@@ -125,20 +127,20 @@ function DiffViewHeader({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-1 border-b border-separator-border px-2 py-1.5">
-      <IconButton
-        icon={ArrowLeft}
-        size="small"
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line-subtle px-2">
+      <button
+        type="button"
         aria-label={t("git.back")}
+        title={t("git.back")}
         onClick={onBack}
-      />
-      <span
-        className="min-w-0 flex-1 truncate font-mono text-xs text-text-secondary"
-        title={file}
+        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-2 transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1"
       >
+        <ArrowLeft aria-hidden className="size-4" strokeWidth={1.5} />
+      </button>
+      <span className="min-w-0 flex-1 truncate font-code text-small text-fg-1" title={file}>
         {file}
       </span>
-      <span className="shrink-0 text-xs text-text-tertiary">
+      <span className="shrink-0 rounded-md bg-raised px-1.5 py-0.5 text-caption text-fg-3">
         {staged ? t("git.staged") : t("git.unstaged")}
       </span>
     </div>
@@ -163,9 +165,9 @@ function DiffContent({
   return (
     <>
       {error ? (
-        <p className="p-3 text-xs text-text-error-primary">{error}</p>
+        <p className="p-3 text-small text-error">{error}</p>
       ) : lines === null ? (
-        <p className="p-3 text-body-medium text-text-tertiary">{t("common.loading")}</p>
+        <p className="p-3 text-ui text-fg-3">{t("common.loading")}</p>
       ) : virtualize ? (
         <div style={{ height: rowVirtualizer.getTotalSize(), position: "relative" }}>
           {rowVirtualizer.getVirtualItems().map((row) => (
@@ -193,7 +195,7 @@ function DiffContent({
         </div>
       )}
       {truncated && lines !== null && (
-        <p className="sticky bottom-0 bg-background-primary-default px-3 py-1.5 text-xs text-text-tertiary">
+        <p className="sticky bottom-0 border-t border-line-subtle bg-sheet px-3 py-1.5 text-small text-fg-3">
           {t("git.diffTooLarge")}
         </p>
       )}
@@ -216,10 +218,10 @@ function ImageDiffBody({
   const [zoom, setZoom] = useState<{ src: string; label: string } | null>(null);
 
   if (error) {
-    return <p className="p-3 text-xs text-text-error-primary">{error}</p>;
+    return <p className="p-3 text-small text-error">{error}</p>;
   }
   if (sides === null) {
-    return <p className="p-3 text-body-medium text-text-tertiary">{t("common.loading")}</p>;
+    return <p className="p-3 text-ui text-fg-3">{t("common.loading")}</p>;
   }
   const both = sides.old !== null && sides.new !== null;
   const panes: { key: string; label: string; src: string }[] = [];
@@ -238,7 +240,7 @@ function ImageDiffBody({
     });
   }
   if (panes.length === 0) {
-    return <p className="p-3 text-body-medium text-text-tertiary">{t("git.noChanges")}</p>;
+    return <p className="p-3 text-ui text-fg-3">{t("git.noChanges")}</p>;
   }
 
   return (
@@ -247,9 +249,9 @@ function ImageDiffBody({
         {panes.map((pane) => (
           <div
             key={pane.key}
-            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-separator-border bg-background-secondary-default"
+            className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-line-subtle bg-raised"
           >
-            <div className="shrink-0 border-b border-separator-border px-2 py-1 text-caption-1-medium text-text-tertiary">
+            <div className="shrink-0 border-b border-line-subtle px-2 py-1 text-caption text-fg-3">
               {pane.label}
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-2">
@@ -285,6 +287,9 @@ interface AnnotatedLine {
   text: string;
   oldNo: number | null;
   newNo: number | null;
+  /** Changed span of a paired removed/added line, as [start, end) indices
+   *  into `text`; drawn in the stronger word shade. */
+  word?: [number, number];
 }
 
 /** The status row for the diff target: staged list, else unstaged/untracked. */
@@ -325,6 +330,53 @@ function annotateDiff(lines: string[]): AnnotatedLine[] {
   });
 }
 
+/**
+ * Word-level emphasis for edited lines: a run of removed lines followed by a
+ * run of added lines of the same length is read as line-for-line edits, and
+ * each pair gets the part between their common prefix and suffix marked.
+ * Lines with nothing in common keep the plain line shade only.
+ */
+function markChangedWords(lines: AnnotatedLine[]): AnnotatedLine[] {
+  let i = 0;
+  while (i < lines.length) {
+    if (diffLineKind(lines[i].text) !== "del") {
+      i++;
+      continue;
+    }
+    let delEnd = i;
+    while (delEnd < lines.length && diffLineKind(lines[delEnd].text) === "del") delEnd++;
+    let addEnd = delEnd;
+    while (addEnd < lines.length && diffLineKind(lines[addEnd].text) === "add") addEnd++;
+    if (delEnd - i === addEnd - delEnd) {
+      for (let k = 0; k < delEnd - i; k++) pairWords(lines[i + k], lines[delEnd + k]);
+    }
+    i = Math.max(addEnd, i + 1);
+  }
+  return lines;
+}
+
+function pairWords(removed: AnnotatedLine, added: AnnotatedLine) {
+  // Index 0 is the +/- marker; compare the content after it.
+  const a = removed.text;
+  const b = added.text;
+  const limit = Math.min(a.length, b.length) - 1;
+  let prefix = 0;
+  while (prefix < limit && a[1 + prefix] === b[1 + prefix]) prefix++;
+  let suffix = 0;
+  while (
+    suffix < limit - prefix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+  // Nothing shared: the whole line changed, the line shade says it already.
+  if (prefix === 0 && suffix === 0) return;
+  const removedSpan: [number, number] = [1 + prefix, a.length - suffix];
+  const addedSpan: [number, number] = [1 + prefix, b.length - suffix];
+  if (removedSpan[0] < removedSpan[1]) removed.word = removedSpan;
+  if (addedSpan[0] < addedSpan[1]) added.word = addedSpan;
+}
+
 /** Classify a unified-diff line; `+++`/`---` file headers are not add/del. */
 function diffLineKind(text: string): "add" | "del" | "hunk" | null {
   if (text.startsWith("+") && !text.startsWith("+++")) return "add";
@@ -333,33 +385,69 @@ function diffLineKind(text: string): "add" | "del" | "hunk" | null {
   return null;
 }
 
+/** Code lines (added, removed, context) in fg-1; hunk headers fg-2; file
+ *  headers (`diff --git`, `index`, `---`/`+++`) recede to fg-3. */
+function diffTextColor(kind: ReturnType<typeof diffLineKind>, text: string): string {
+  if (kind === "add" || kind === "del") return "text-fg-1";
+  if (kind === "hunk") return "text-fg-2";
+  return text.startsWith(" ") ? "text-fg-1" : "text-fg-3";
+}
+
+/**
+ * One diff line. Colour sits only in the background (GitHub Primer's rule):
+ * the text stays fg-1 so added and removed code reads like the rest; a 2px
+ * mark next to the line numbers carries the side for a quick scan.
+ */
 const DiffLine = memo(function DiffLine({ line }: { line: AnnotatedLine }) {
   const text = line.text;
   const kind = diffLineKind(text);
+  const word = line.word;
   return (
     <div
-      className={cx(
-        "code-typography flex whitespace-pre-wrap break-all font-mono leading-[1.6]",
-        kind === "add" && "bg-green-500/10",
-        kind === "del" && "bg-red-500/10",
+      data-diff-kind={kind ?? "context"}
+      className={kx(
+        "flex whitespace-pre-wrap break-all font-code text-code",
+        kind === "add" && "bg-diff-add",
+        kind === "del" && "bg-diff-del",
+        kind === "hunk" && "bg-accent-soft",
       )}
     >
-      <span className="w-9 shrink-0 pr-2 text-right text-text-tertiary select-none">
+      <span className="k-tnum w-10 shrink-0 pr-2 text-right text-fg-3 select-none">
         {line.oldNo ?? ""}
       </span>
-      <span className="w-9 shrink-0 pr-2 text-right text-text-tertiary select-none">
+      <span className="k-tnum w-10 shrink-0 pr-2 text-right text-fg-3 select-none">
         {line.newNo ?? ""}
       </span>
       <span
-        className={cx(
-          "min-w-0 flex-1 pr-3",
-          kind === "add" && "text-state-success-text",
-          kind === "del" && "text-text-error-primary",
-          kind === "hunk" && "text-status-blue-text",
-          kind === null && "text-text-secondary",
+        aria-hidden
+        className={kx(
+          "w-0.5 shrink-0 self-stretch",
+          kind === "add" && "bg-diff-add-mark",
+          kind === "del" && "bg-diff-del-mark",
+        )}
+      />
+      <span
+        className={kx(
+          "min-w-0 flex-1 pr-3 pl-2",
+          diffTextColor(kind, text),
         )}
       >
-        {text.length > 0 ? text : " "}
+        {text.length === 0 ? (
+          " "
+        ) : word ? (
+          <>
+            {text.slice(0, word[0])}
+            <span
+              data-diff-word
+              className={kx("rounded-[2px]", kind === "add" ? "bg-diff-add-word" : "bg-diff-del-word")}
+            >
+              {text.slice(word[0], word[1])}
+            </span>
+            {text.slice(word[1])}
+          </>
+        ) : (
+          text
+        )}
       </span>
     </div>
   );

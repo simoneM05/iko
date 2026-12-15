@@ -284,3 +284,74 @@ describe("SettingsShell search behind a pane tab", () => {
     ).toBe("true");
   });
 });
+
+describe("SettingsShell chrome", () => {
+  it("has one exit, the rail's Back to app row, with its Esc keycap revealed on hover", async () => {
+    const onClose = vi.fn();
+    await act(async () => {
+      root.render(
+        <SettingsShell
+          onClose={onClose}
+          defaultPage="demo"
+          ariaLabel="Settings"
+          groups={GROUPS}
+          titles={TITLES}
+          renderPage={() => <p>page</p>}
+        />,
+      );
+    });
+    // No close button above the sheet any more: the only button outside the
+    // rail would be page content.
+    expect(
+      container.querySelector('button[aria-label="Settings"]'),
+    ).toBeNull();
+    const back = railButton(i18n.t("settings.backToApp"));
+    expect(back).not.toBeNull();
+    const keycap = back!.querySelector("kbd");
+    expect(keycap?.textContent).toBe("Esc");
+    expect(keycap?.className).toContain("opacity-0");
+    expect(keycap?.className).toContain("group-hover:opacity-100");
+    await click(back!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // Escape still closes from anywhere.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a window drag region at the top of the rail and above the sheet", async () => {
+    await render();
+    expect(
+      container.querySelector("nav [data-tauri-drag-region]"),
+    ).not.toBeNull();
+    const gutter = container.querySelector<HTMLElement>(
+      "nav ~ div > [data-tauri-drag-region]",
+    );
+    expect(gutter).not.toBeNull();
+    // The gutter is the 8px inset above the sheet (same as its other edges).
+    expect(gutter!.className).toContain("h-2");
+  });
+
+  it("shows the page description under the title only when one is given", async () => {
+    await act(async () => {
+      root.render(
+        <SettingsShell
+          onClose={() => {}}
+          defaultPage="demo"
+          ariaLabel="Settings"
+          groups={GROUPS}
+          titles={TITLES}
+          descriptions={{ demo: "What this page is for." }}
+          renderPage={() => <p>page</p>}
+        />,
+      );
+    });
+    const header = container.querySelector("h1")!.closest("header")!;
+    expect(header.textContent).toContain("What this page is for.");
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render();
+    expect(container.querySelector("h1")!.closest("header")!.querySelectorAll("p").length).toBe(0);
+  });
+});

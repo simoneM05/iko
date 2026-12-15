@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Button } from "@thock/ui/components/base/buttons/button";
+import { Button } from "@thock/ui/kit/primitives";
 import { EmptyState } from "@thock/ui/components/base/empty-state";
 
 /** Changes panel body for a workspace outside any Git repository: says so
@@ -9,8 +9,8 @@ export function NotRepoState({ busy, onInit }: { busy: boolean; onInit: () => vo
   const { t } = useTranslation();
   return (
     <EmptyState className="flex-col gap-3 p-4">
-      <p className="text-center text-body-medium">{t("git.notARepo")}</p>
-      <Button size="small" variant="secondary" disabled={busy} aria-busy={busy} onClick={onInit}>
+      <p className="max-w-72 text-center text-ui text-fg-2">{t("git.notARepo")}</p>
+      <Button size="md" variant="secondary" disabled={busy} aria-busy={busy} onClick={onInit}>
         {t("git.initRepo")}
       </Button>
     </EmptyState>

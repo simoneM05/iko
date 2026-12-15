@@ -249,7 +249,7 @@ describe("useChatSidebar repo mapping", () => {
       "codex/s-1",
     ]);
     expect(captured[0]?.threads[0]).toMatchObject({
-      label: "New chat",
+      label: "New conversation",
       isDraft: true,
       engine: "codex",
     });

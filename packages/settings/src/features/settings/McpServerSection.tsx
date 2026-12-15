@@ -131,7 +131,7 @@ function McpServerPane() {
 
 function ToolRow({ name, description }: { name: string; description: string }) {
   return (
-    <div className="flex w-full flex-col gap-0.5 border-b border-separator-border py-2.5 pr-2.5 last:border-b-0">
+    <div className="flex w-full flex-col gap-0.5 border-b border-separator-border px-4 py-2.5 last:border-b-0">
       <code className="font-mono text-body-2-medium text-text-primary">{name}</code>
       <p className="text-body-2-regular text-text-secondary">{description}</p>
     </div>

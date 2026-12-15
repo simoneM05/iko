@@ -243,12 +243,12 @@ describe("sidebar active monitor", () => {
     expect(header.textContent).toBe("Active (2)");
     const workspacesLabel = [...container.querySelectorAll("span")].find((span) => span.textContent === "Workspaces")!;
     expect(header.compareDocumentPosition(workspacesLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...monitor()!.querySelectorAll("li button")]).toEqual([row("Check API"), row("New chat")]);
+    expect([...monitor()!.querySelectorAll("li button")]).toEqual([row("Check API"), row("New conversation")]);
     expect(row("Check API").textContent).toContain("Awaiting approval");
     expect(row("Check API").textContent).toContain("· api");
-    expect(row("New chat").textContent).toContain("Running");
-    expect(row("New chat").textContent).toContain("· tools");
-    expect(row("New chat").querySelector('img[alt="Claude"]')).not.toBeNull();
+    expect(row("New conversation").textContent).toContain("Running");
+    expect(row("New conversation").textContent).toContain("· tools");
+    expect(row("New conversation").querySelector('img[alt="Claude"]')).not.toBeNull();
 
     await act(async () => header.click());
     expect(header.getAttribute("aria-expanded")).toBe("false");
@@ -286,7 +286,7 @@ describe("sidebar active monitor", () => {
     useReleaseNotesTabStore.getState().openTab();
     await render();
 
-    await act(async () => row("New chat").click());
+    await act(async () => row("New conversation").click());
     expect(useReleaseNotesTabStore.getState().active).toBe(false);
     expect(useChatStore.getState().active).toBe(pending);
     expect(useSplitStore.getState().focusedPaneId).toBe(right.id);
@@ -306,7 +306,7 @@ describe("sidebar active monitor", () => {
     });
     await render();
 
-    await act(async () => row("New chat").click());
+    await act(async () => row("New conversation").click());
     expect(useChatStore.getState().openTabs).toEqual([foreground, pending]);
     expect(useChatStore.getState().active).toEqual(pending);
     expect(useChatStore.getState().bySession[pendingKey]).toBe(live);

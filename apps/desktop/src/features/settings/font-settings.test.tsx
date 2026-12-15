@@ -51,6 +51,7 @@ import {
   uiFontStack,
 } from "@thock/workbench/features/settings/font";
 import { GeneralSection } from "@thock/settings/features/settings/GeneralSection";
+import { themesForScheme } from "@thock/themes/theme";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { terminalFontFamily } from "@thock/terminal/features/terminal/appearance";
 import { changeZoom, onZoomChange, readZoomPct, ZOOM_KEY } from "@thock/ipc/zoom";
@@ -610,6 +611,59 @@ describe("General section rows", () => {
       expect.objectContaining({ codeFontFamily: "" }),
     );
     expect(document.documentElement.style.getPropertyValue("--font-mono-source")).toBe("");
+  });
+
+  it("theme mode is a Light / Dark / System segmented control that saves the mode", async () => {
+    const group = row("theme").querySelector<HTMLElement>('[role="radiogroup"]');
+    expect(group).not.toBeNull();
+    const radios = [...group!.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios.map((radio) => radio.textContent)).toEqual([
+      i18n.t("settings.themeLight"),
+      i18n.t("settings.themeDark"),
+      i18n.t("settings.themeSystem"),
+    ]);
+    // SETTINGS stores "light": that segment is the checked one.
+    expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+
+    await press(radios[1]!);
+    await flush();
+    // Same persistence path the old mode select used: onThemeChange →
+    // onAppearanceChange → save → updateAppSettings({ theme }).
+    expect(updateAppSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ theme: "dark" }),
+    );
+    expect(
+      [...row("theme").querySelectorAll('[role="radio"]')].map((radio) =>
+        radio.getAttribute("aria-checked"),
+      ),
+    ).toEqual(["false", "true", "false"]);
+  });
+
+  it("light and dark theme rows are selects that show the theme and save its id", async () => {
+    for (const anchor of ["themeLight", "themeDark"]) {
+      // The trigger names the current theme (Classico by default) and the
+      // old thumbnail grid is gone.
+      expect(row(anchor).querySelector('[role="radiogroup"]')).toBeNull();
+      expect(row(anchor).querySelector("button")!.textContent).toContain(
+        i18n.t("settings.themeClassic"),
+      );
+    }
+    const darkTheme = themesForScheme("dark").find((theme) => !theme.native)!;
+    await press(row("themeDark").querySelector("button")!);
+    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (el) => el.textContent?.includes(darkTheme.name),
+    );
+    expect(option).toBeDefined();
+    await press(option!);
+    await flush();
+    expect(updateAppSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ themeDark: darkTheme.id }),
+    );
+    expect(row("themeDark").querySelector("button")!.textContent).toContain(darkTheme.name);
   });
 
   it("zoom select writes the shared zoom storage the status bar reads", async () => {

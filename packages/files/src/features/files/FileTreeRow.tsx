@@ -7,7 +7,7 @@ import Plus from "lucide-react/dist/esm/icons/plus";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
 import { formatShortcutForPlatform } from "@thock/workbench/features/shortcuts/shortcuts";
-import { cx } from "@thock/ui/utils/cx";
+import { kx as cx } from "@thock/ui/kit/primitives";
 import type { DirEntry, FileTreeColor, RepositorySummary } from "@thock/ipc";
 import { getFileTreeIconSvg } from "./fileIcons";
 import { useFilesStore } from "./store";
@@ -153,11 +153,9 @@ export const TreeRow = memo(function TreeRow({
     <div
       onContextMenu={(e) => onContextMenu(e, node)}
       className={cx(
-        "group flex h-7 w-full items-center rounded-md pr-1 text-body-medium",
-        "hover:bg-background-primary-hover",
-        selected
-          ? "bg-background-primary-active text-text-primary"
-          : "text-text-primary",
+        "group flex h-7 w-full items-center rounded-md pr-1 text-ui",
+        "hover:bg-hover",
+        selected ? "bg-selected text-fg-1" : "text-fg-1",
       )}
       style={{ paddingLeft: 14 + node.depth * 14 }}
     >
@@ -197,9 +195,9 @@ export const TreeRow = memo(function TreeRow({
             // Spec: untracked files → green, modified files → orange, and
             // repo-root rows (workspace repo root + nested repos) → blue.
             // Plain folders never carry color.
-            node.color === "untracked" && "text-status-green-text",
-            node.color === "modified" && "text-text-warning-primary",
-            node.color === "repository" && "text-status-blue-text",
+            node.color === "untracked" && "text-done",
+            node.color === "modified" && "text-warning",
+            node.color === "repository" && "font-medium text-accent-text",
           )}
         >
           {node.name}
@@ -210,10 +208,8 @@ export const TreeRow = memo(function TreeRow({
               // The branch badge takes what's left; the branch name
               // truncates with an ellipsis (full text in the title tip) —
               // no horizontal scrolling, ever.
-              "ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-caption-1-medium",
-              node.repository.changed + node.repository.untracked === 0
-                ? "text-state-success-text"
-                : "text-status-yellow-text",
+              "ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-hidden font-code text-small",
+              "text-fg-3",
             )}
             title={repositoryLabel(node.repository)}
             aria-label={repositoryLabel(node.repository)}
@@ -224,10 +220,10 @@ export const TreeRow = memo(function TreeRow({
             ) : (
               <>
                 {node.repository.changed > 0 && (
-                  <span className="shrink-0 text-text-warning-primary" aria-hidden>M{node.repository.changed}</span>
+                  <span className="shrink-0 text-warning" aria-hidden>M{node.repository.changed}</span>
                 )}
                 {node.repository.untracked > 0 && (
-                  <span className="shrink-0 text-status-green-text" aria-hidden>?{node.repository.untracked}</span>
+                  <span className="shrink-0 text-done" aria-hidden>?{node.repository.untracked}</span>
                 )}
               </>
             )}

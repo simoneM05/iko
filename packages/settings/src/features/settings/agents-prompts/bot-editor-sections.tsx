@@ -195,7 +195,7 @@ export function CapabilitiesSection({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-separator-border bg-background-secondary-default">
+      <div className="rounded-xl border border-separator-border bg-background-secondary-default">
         <div className="flex items-center gap-3 border-b border-separator-border px-3.5 py-3">
           <div className="min-w-0">
             <p className="text-body-regular text-text-primary">
@@ -290,7 +290,7 @@ export function CapabilitiesSection({
         )}
       </div>
 
-      <div className="rounded-2xl border border-separator-border bg-background-secondary-default">
+      <div className="rounded-xl border border-separator-border bg-background-secondary-default">
         <div className="border-b border-separator-border px-3.5 py-3">
           <p className="text-body-regular text-text-primary">{t("settings.botToolsTitle")}</p>
           <p className="text-caption-1-regular text-text-tertiary">
@@ -359,7 +359,7 @@ export function PlannedSection({
       </div>
       <div
         data-testid="bot-concept"
-        className="rounded-2xl border border-dashed border-border-button-default p-3.5"
+        className="rounded-xl border border-dashed border-border-button-default p-3.5"
       >
         <BotConceptDiagram tab={tab} avatar={avatar} name={name} />
       </div>

@@ -26,7 +26,7 @@ export function DshHostSection() {
       )}
 
       {/* Tip banner: providers/keys live in the DSH Web UI, not here. */}
-      <div className="flex w-full items-start gap-2 rounded-2xl bg-background-secondary-default px-3 py-2.5">
+      <div className="flex w-full items-start gap-2 rounded-xl bg-background-secondary-default px-3 py-2.5">
         <span className="shrink-0 rounded-full bg-background-tertiary-default px-2 py-0.5 text-caption-1-medium text-text-secondary">
           {t("settings.dshTipLabel")}
         </span>

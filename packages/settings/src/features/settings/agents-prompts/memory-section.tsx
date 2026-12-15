@@ -164,7 +164,7 @@ function LedgerCard({
   };
 
   return (
-    <div className="rounded-2xl border border-separator-border bg-background-secondary-default">
+    <div className="rounded-xl border border-separator-border bg-background-secondary-default">
       <div className="flex flex-col gap-3 border-b border-separator-border px-3.5 py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -341,7 +341,7 @@ function PendingCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="rounded-2xl border border-separator-border bg-background-secondary-default">
+    <div className="rounded-xl border border-separator-border bg-background-secondary-default">
       <div className="flex items-center gap-3 border-b border-separator-border px-3.5 py-3">
         <div className="min-w-0 flex-1">
           <p className="text-body-regular text-text-primary">
@@ -492,7 +492,7 @@ export function MemorySection({
         </p>
       </div>
 
-      <div className="rounded-2xl border border-separator-border bg-background-secondary-default">
+      <div className="rounded-xl border border-separator-border bg-background-secondary-default">
         {[
           {
             id: "enable",

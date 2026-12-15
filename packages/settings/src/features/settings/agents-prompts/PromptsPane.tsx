@@ -41,8 +41,7 @@ type ScopeFilter = "all" | PromptScope;
 const ICON_BUTTON =
   "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary";
 
-/** Compact select trigger (h 32, radius/lg), matching the settings pages'
- *  (Appearance / Chat & input) rows. */
+/** Width of the quiet row select (`variant="row"` draws the rest). */
 const SELECT_TRIGGER = "w-32";
 
 function PromptRow({
@@ -189,7 +188,7 @@ export function PromptsPane() {
 
   if (!root) {
     return (
-      <EmptyState className="rounded-2xl border border-dashed border-border-button-default px-4 py-8">
+      <EmptyState className="rounded-xl border border-dashed border-border-button-default px-4 py-8">
         <p className="text-body-2-regular text-text-secondary">
           {t("settings.promptWorkspaceRequired")}
         </p>
@@ -235,6 +234,7 @@ export function PromptsPane() {
             setScopeFilter(key === "workspace" || key === "global" ? key : "all")
           }
           size="sm"
+          variant="row"
           triggerClassName={SELECT_TRIGGER}
         >
           <SelectItem id="all">{t("settings.promptScopeAll")}</SelectItem>
@@ -253,7 +253,7 @@ export function PromptsPane() {
       </div>
 
       {cache?.status === "ready" && entries.length === 0 ? (
-        <EmptyState className="flex-col gap-1 rounded-2xl border border-dashed border-border-button-default px-4 py-8">
+        <EmptyState className="flex-col gap-1 rounded-xl border border-dashed border-border-button-default px-4 py-8">
           <p className="text-body-medium text-text-primary">
             {query || scopeFilter !== "all"
               ? t("settings.promptNoMatches")

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Button } from "@thock/ui/components/base/buttons/button";
+import { Button } from "@thock/ui/kit/primitives";
 import { EmptyState } from "@thock/ui/components/base/empty-state";
 
 /** Changes panel body when the status could not be read at all (e.g.
@@ -18,10 +18,10 @@ export function StatusErrorState({
   const { t } = useTranslation();
   return (
     <EmptyState className="flex-col gap-3 p-4">
-      <p role="alert" className="text-center text-body-medium break-words text-text-error-primary">
+      <p role="alert" className="max-w-80 text-center text-ui break-words text-error">
         {message}
       </p>
-      <Button size="small" variant="secondary" disabled={busy} aria-busy={busy} onClick={onRetry}>
+      <Button size="md" variant="secondary" disabled={busy} aria-busy={busy} onClick={onRetry}>
         {t("git.retryStatus")}
       </Button>
     </EmptyState>

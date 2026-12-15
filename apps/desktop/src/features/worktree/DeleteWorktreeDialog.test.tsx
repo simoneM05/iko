@@ -120,6 +120,15 @@ describe("DeleteWorktreeDialog", () => {
     expect(gitBranchMergedMock).toHaveBeenCalledWith(PARENT.path, "pr-1842-fix", "main");
   });
 
+  it("the delete button does not take the initial focus, so Enter cannot confirm", async () => {
+    gitStatusMock.mockResolvedValue({ branch: "b", staged: [], unstaged: [], untracked: [] });
+    render();
+    await act(async () => {});
+    const submit = button("Delete Worktree")!;
+    expect(submit.disabled).toBe(false);
+    expect(document.activeElement).not.toBe(submit);
+  });
+
   it("shows only the safe notice when everything is clean", async () => {
     gitStatusMock.mockResolvedValue({ branch: "b", staged: [], unstaged: [], untracked: [] });
     gitBranchMergedMock.mockResolvedValue(true);

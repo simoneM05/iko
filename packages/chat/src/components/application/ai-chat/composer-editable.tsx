@@ -18,6 +18,7 @@ import { type SlashCommandMenuHandle } from "./slash-command-menu";
 import { type BotMenuHandle } from "./bot-menu";
 import { type PromptMenuHandle } from "./prompt-menu";
 import { cx } from "@thock/ui/utils/cx";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 
 /**
  * ComposerEditable — the composer's contentEditable field and its event
@@ -102,6 +103,7 @@ export function ComposerEditable({
   placeholder?: string;
 }) {
   const { t } = useTranslation();
+  const uiPrefs = useUiPrefs();
   /** Resolve pasted files to absolute paths and hand them over: the webview
    *  hides Finder / Explorer paths behind opaque blobs, so the host reads the
    *  OS clipboard. `text/uri-list` is used only after a successful empty
@@ -129,6 +131,8 @@ export function ComposerEditable({
   );
   // Send gesture labels name the real modifier: ⌘ on macOS, Ctrl elsewhere.
   const isMac = navigator.platform.includes("Mac");
+  // Minimal by default: the @ / # hints are in the welcome and the menus.
+  const hintSuffix = uiPrefs.composerHints ? "" : "Plain";
   return (
     <div
       ref={editableRef}
@@ -137,8 +141,8 @@ export function ComposerEditable({
       aria-multiline="true"
       aria-label={t("chat.send")}
       data-placeholder={placeholder ?? (sendShortcut === "cmdEnter"
-        ? t(isMac ? "chat.inputPlaceholderCmdEnter" : "chat.inputPlaceholderCmdEnterCtrl")
-        : t("chat.inputPlaceholder"))}
+        ? t(isMac ? `chat.inputPlaceholderCmdEnter${hintSuffix}` : `chat.inputPlaceholderCmdEnterCtrl${hintSuffix}`)
+        : t(`chat.inputPlaceholder${hintSuffix}`))}
       data-completion-suffix={mentionOpen || slashOpen || botOpen || promptOpen ? undefined : completionSuffix || undefined}
       onInput={() => {
         // insertTextAtCaret's editing command fires input mid-insert. Acting

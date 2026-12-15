@@ -24,6 +24,7 @@ import {
 } from "../dropdown/menu-styles";
 import { ChevronDownSmall } from "../../foundations/icons/chevrons";
 import { cx } from "../../../utils/cx";
+import { kx } from "../../../kit/primitives";
 import { useDismissOnOutsidePress, useTriggerToggle } from "../../../utils/use-dismiss-on-outside-press";
 
 /**
@@ -45,6 +46,21 @@ import { useDismissOnOutsidePress, useTriggerToggle } from "../../../utils/use-d
 
 export type SelectSize = "sm" | "md";
 
+/** Trigger look. `default` is the BoardUI trigger above; `row` is the quiet
+ *  kit trigger of the settings rows (28px, 13px regular fg-1, 1px border-line,
+ *  radius 6 on bg-sheet, 14px fg-3 chevron). */
+export type SelectVariant = "default" | "row";
+
+/** Kit classes for the `row` trigger. Joined with `kx`, never tailwind-merge:
+ *  the merge config reads `text-ui` as a colour and would drop it. */
+const ROW_TRIGGER = kx(
+  "flex h-7 w-full cursor-pointer items-center justify-between gap-1 rounded-md",
+  "border border-line bg-sheet pr-1.5 pl-2 text-ui font-normal text-fg-1",
+  "transition-colors duration-(--k-dur-instant) hover:border-line-strong",
+  "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+  "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line",
+);
+
 const SelectSizeContext = createContext<SelectSize>("md");
 
 export interface SelectProps<T extends object>
@@ -56,6 +72,9 @@ export interface SelectProps<T extends object>
   popoverClassName?: string;
   /** `md` (default) or `sm` for compact/dense contexts (e.g. compact tables). */
   size?: SelectSize;
+  /** Trigger look (default: the BoardUI trigger). With `row`, `triggerClassName`
+   *  is appended as-is, so pass layout classes only (width, min-width). */
+  variant?: SelectVariant;
   children: ReactNode;
   items?: Iterable<T>;
   /** Customise the trigger's rendered value (e.g. a compact flag + dial code).
@@ -69,6 +88,7 @@ export function Select<T extends object>({
   triggerClassName,
   popoverClassName,
   size = "md",
+  variant = "default",
   children,
   items,
   renderValue,
@@ -102,32 +122,38 @@ export function Select<T extends object>({
         <>
           <AriaButton
             ref={triggerRef}
-            className={cx(
-              "flex w-full cursor-pointer items-center justify-between rounded-2lg",
-              "border border-border-button-default bg-background-primary-default shadow-xs",
-              "text-text-primary",
-              "transition-[background-color,border-color,box-shadow,padding,font-size] duration-200 ease",
-              "hover:bg-background-primary-hover hover:border-border-button-hover",
-              "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
-              "disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
-              size === "sm"
-                ? "gap-1 px-[7px] py-1 text-body-2-medium"
-                : "gap-1.5 px-2.5 py-2 text-body-medium",
-              triggerClassName,
-            )}
+            className={
+              variant === "row"
+                ? kx(ROW_TRIGGER, triggerClassName)
+                : cx(
+                    "flex w-full cursor-pointer items-center justify-between rounded-2lg",
+                    "border border-border-button-default bg-background-primary-default shadow-xs",
+                    "text-text-primary",
+                    "transition-[background-color,border-color,box-shadow,padding,font-size] duration-200 ease",
+                    "hover:bg-background-primary-hover hover:border-border-button-hover",
+                    "outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus-ring",
+                    "disabled:cursor-not-allowed disabled:bg-background-primary-disabled disabled:text-text-tertiary disabled:shadow-none",
+                    size === "sm"
+                      ? "gap-1 px-[7px] py-1 text-body-2-medium"
+                      : "gap-1.5 px-2.5 py-2 text-body-medium",
+                    triggerClassName,
+                  )
+            }
           >
             <AriaSelectValue
-              className={cx(
+              className={kx(
                 "flex min-w-0 items-center truncate",
-                size === "sm" ? "gap-1" : "gap-[5px]",
+                variant === "row" ? "gap-1.5" : size === "sm" ? "gap-1" : "gap-[5px]",
               )}
             >
               {renderValue as never /* RAC accepts node or render-prop */}
             </AriaSelectValue>
             <ChevronDownSmall
-              className={cx(
-                "shrink-0 text-text-secondary transition-transform duration-200 ease",
-                size === "sm" ? "size-3.5" : "size-4",
+              className={kx(
+                "shrink-0 transition-transform duration-200 ease",
+                variant === "row"
+                  ? "size-3.5 text-fg-3"
+                  : kx("text-text-secondary", size === "sm" ? "size-3.5" : "size-4"),
                 isOpen && "rotate-180",
               )}
             />

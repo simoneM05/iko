@@ -42,6 +42,15 @@ export interface CommandDef {
   /** Extra match terms (aliases, pinyin) beyond the title. */
   keywords?: () => string[];
   run: () => void;
+  /** Leading glyph; one concept = one icon (packages/ui/src/kit/icons.ts). */
+  icon?: ComponentType<{ className?: string; width?: number | string; height?: number | string; strokeWidth?: number | string }>;
+  /** Right-hand context text, e.g. the project a conversation belongs to. */
+  hint?: () => string | undefined;
+  /** Keyboard shortcut drawn as keycaps on the right ("Ctrl Shift G"). */
+  shortcut?: string;
+  /** Palette group. Actions list first; conversations are shown only a few
+   *  at a time until the user types. Defaults to "action". */
+  group?: "action" | "conversation";
 }
 
 /**

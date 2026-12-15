@@ -133,7 +133,7 @@ export function ProxySection() {
     persistedEnabled !== enabledDraft || persistedUrl !== urlDraft;
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-8">
       <div className="flex w-full flex-col gap-2">
         <SettingsSectionLabel>{t("settings.proxy")}</SettingsSectionLabel>
         <p className="px-3 text-body-2-regular text-text-secondary">

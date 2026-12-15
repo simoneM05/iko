@@ -8,9 +8,8 @@ import {
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import type { Workspace, WorkspaceGroup } from "@thock/ipc";
 
-/** Compact select trigger (h 32, radius/lg), matching the settings pages'
- *  (Appearance / Chat & input) rows. */
-const SELECT_TRIGGER = "h-8 w-auto gap-1 rounded-lg px-2 py-1.5";
+/** Width of the quiet row select (`variant="row"` draws the rest). */
+const SELECT_TRIGGER = "w-auto";
 
 /** Per-project group assignment list. A group dropdown with only "Ungrouped" is
  *  noise: the list only makes sense once at least one group exists. */
@@ -44,6 +43,7 @@ export function WorkspaceProjectsCard({
               aria-label={t("settings.projects")}
               selectedKey={workspace.groupId ?? ""}
               onSelectionChange={(key) => onAssign(workspace.id, key)}
+              variant="row"
               triggerClassName={SELECT_TRIGGER}
             >
               <SelectItem id="">{t("settings.ungrouped")}</SelectItem>

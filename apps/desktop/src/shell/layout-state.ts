@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export type PaneId = "changes" | "terminal" | "files";
 
@@ -63,4 +63,35 @@ export function readUiMode(): "new" | "classic" {
 export function setUiMode(mode: "new" | "classic") {
   write("thock.ui", mode);
   window.location.reload();
+}
+
+/** Window width classes for the narrow-window layout (ticket #35). Below
+ *  NARROW_MAX the sidebar becomes a drawer over the conversation and the pane
+ *  tabs show icons only; below COMPACT_MAX only the conversation is left and
+ *  an open pane covers the whole sheet. */
+export const NARROW_MAX = 719;
+export const COMPACT_MAX = 519;
+export type ShellWidth = "wide" | "narrow" | "compact";
+
+function currentWidth(): ShellWidth {
+  if (typeof window === "undefined" || !window.matchMedia) return "wide";
+  if (window.matchMedia(`(max-width: ${COMPACT_MAX}px)`).matches) return "compact";
+  if (window.matchMedia(`(max-width: ${NARROW_MAX}px)`).matches) return "narrow";
+  return "wide";
+}
+
+/** Follows the window width through media-query change events (no polling). */
+export function useShellWidth(): ShellWidth {
+  const [width, setWidth] = useState<ShellWidth>(currentWidth);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const queries = [NARROW_MAX, COMPACT_MAX].map((px) => window.matchMedia(`(max-width: ${px}px)`));
+    const onChange = () => setWidth(currentWidth());
+    for (const q of queries) q.addEventListener("change", onChange);
+    onChange();
+    return () => {
+      for (const q of queries) q.removeEventListener("change", onChange);
+    };
+  }, []);
+  return width;
 }

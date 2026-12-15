@@ -3,7 +3,7 @@
  * Heights follow the 24/28/32 scale; every icon-only control carries an
  * aria-label and a tooltip that names the action and its shortcut.
  */
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, type ButtonHTMLAttributes } from "react";
 import { icons, iconSizes, type IconName, type IconSize } from "./icons";
 
 /** Joins class names without tailwind-merge: the old merge config does not
@@ -39,15 +39,23 @@ export function Icon({
   );
 }
 
-export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
+/**
+ * Keyboard shortcut drawn as keycaps: Thock is named after the sound of a
+ * mechanical key, so each key is a small cap seen from the front, its lower
+ * edge one step darker. "Ctrl Shift G" becomes three caps.
+ */
+export function Kbd({ children, className }: { children: string; className?: string }) {
+  const keys = children.split(/\s+/).filter(Boolean);
   return (
-    <kbd
-      className={kx(
-        "k-tnum inline-flex h-[18px] items-center rounded-sm border border-line-subtle px-1 font-code text-caption text-fg-2",
-        className,
-      )}
-    >
-      {children}
+    <kbd className={kx("inline-flex shrink-0 items-center gap-0.5 font-normal", className)}>
+      {keys.map((key, i) => (
+        <span
+          key={i}
+          className="k-tnum inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-b-2 border-key-edge bg-key px-1 font-code text-[10.5px] leading-none text-key-fg"
+        >
+          {key}
+        </span>
+      ))}
     </kbd>
   );
 }
@@ -56,8 +64,8 @@ type Variant = "primary" | "secondary" | "ghost" | "waiting" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-accent-solid text-white hover:brightness-110",
-  secondary: "border border-line bg-app text-fg-1 hover:bg-hover",
+  primary: "bg-primary-solid text-on-primary hover:bg-primary-hover",
+  secondary: "border border-line bg-sheet text-fg-1 hover:border-line-strong hover:bg-hover",
   ghost: "text-fg-2 hover:bg-hover hover:text-fg-1",
   waiting: "bg-waiting-solid text-on-amber hover:brightness-105",
   danger: "border border-line text-error hover:bg-error-bg",
@@ -96,9 +104,7 @@ export const Button = forwardRef<HTMLButtonElement, KButtonProps>(function Butto
     >
       {icon && <Icon name={icon} size={size === "sm" ? "inline" : "ui"} />}
       {children}
-      {shortcut && (
-        <span className="k-tnum ml-1 font-code text-caption font-normal opacity-70">{shortcut}</span>
-      )}
+      {shortcut && <Kbd className="ml-auto pl-1">{shortcut}</Kbd>}
     </button>
   );
 });
@@ -156,4 +162,18 @@ export function StatusMark({ status, label }: { status: RunStatus; label?: strin
     );
   }
   return <Icon name={status} size="inline" className={STATUS_CLASS[status]} label={label} />;
+}
+
+/** Thock's mark: one keycap in the accent, its lower edge a step darker,
+ *  with the name's first letter as the legend. */
+export function ThockMark({ size = 22 }: { size?: number }) {
+  return (
+    <span
+      aria-hidden
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.6), borderBottomWidth: Math.max(2, Math.round(size / 7)) }}
+      className="inline-flex shrink-0 items-center justify-center rounded-[27%] border-[color-mix(in_srgb,var(--k-accent)_70%,black)] bg-accent-solid pb-px font-semibold leading-none text-[var(--k-on-accent)]"
+    >
+      t
+    </span>
+  );
 }
