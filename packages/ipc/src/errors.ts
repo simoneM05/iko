@@ -1,11 +1,14 @@
 import i18n from "i18next";
 
-/** Category prefix of a Git open-repo failure → i18n key. The backend splits
+/** Category prefix of a Git failure → i18n key. The backend splits
  *  errors by type (`map_open_repo_error`), so ownership problems are no longer
  *  reported the same way as "not a repository". */
 const GIT_ERROR_PREFIXES: [prefix: string, key: string][] = [
   ["GIT_UNSAFE_REPO:", "git.unsafeRepo"],
   ["GIT_OPEN_FAILED:", "git.openFailed"],
+  ["STASH_GONE", "git.stashGone"],
+  ["STASH_BLOCKED", "git.stashBlocked"],
+  ["STASH_CONFLICTS", "git.stashConflicts"],
 ];
 
 function gitErrorText(text: string): string | null {

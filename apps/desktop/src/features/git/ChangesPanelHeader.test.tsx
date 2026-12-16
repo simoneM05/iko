@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn<(workspacePath: string, force?: boolean) => Promise<void>>(),
   pull: vi.fn<(workspacePath: string) => Promise<void>>(),
   push: vi.fn<(workspacePath: string) => Promise<void>>(),
+  fetch: vi.fn<(workspacePath: string) => Promise<void>>(),
   loadBranches: vi.fn<(workspacePath: string) => Promise<void>>(),
   checkout: vi.fn<(workspacePath: string, branch: string) => Promise<void>>(),
   errors: {} as Record<string, string | null>,
@@ -18,6 +19,7 @@ vi.mock("@thock/git/features/git/store", () => ({
       refresh: mocks.refresh,
       pull: mocks.pull,
       push: mocks.push,
+      fetch: mocks.fetch,
       loadBranches: mocks.loadBranches,
       checkout: mocks.checkout,
       errorByWorkspace: mocks.errors,
@@ -28,8 +30,8 @@ vi.mock("@thock/git/features/git/store", () => ({
 
 import "@thock/i18n";
 import { ChangesPanelHeader } from "@thock/git/features/git/ChangesPanelHeader";
-import { BranchControl } from "@thock/git/features/git/BranchControl";
-import type { BranchInfo } from "@thock/ipc";
+import { GitBar } from "@thock/git/features/git/GitBar";
+import type { BranchInfo, GitStatus } from "@thock/ipc";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {
@@ -48,7 +50,8 @@ describe("ChangesPanelHeader refresh feedback", () => {
     vi.useFakeTimers();
     mocks.refresh.mockReset();
     mocks.pull.mockReset();
-    mocks.push.mockReset();
+    mocks.push.mockReset().mockResolvedValue(undefined);
+    mocks.fetch.mockReset().mockResolvedValue(undefined);
     mocks.loadBranches.mockReset();
     mocks.loadBranches.mockResolvedValue(undefined);
     mocks.checkout.mockReset();
@@ -69,32 +72,34 @@ describe("ChangesPanelHeader refresh feedback", () => {
     vi.useRealTimers();
   });
 
-  async function render({ branches, ahead = 0 }: { branches?: BranchInfo[]; ahead?: number } = {}) {
+  const onTabChange = vi.fn();
+
+  async function render({ branches, status }: { branches?: BranchInfo[]; status?: Partial<GitStatus> } = {}) {
     const nextRoot = createRoot(container);
     root = nextRoot;
+    const run = (_key: string, action: () => Promise<unknown>) => void action().catch(() => undefined);
     await act(async () => {
       nextRoot.render(<>
         <ChangesPanelHeader
           workspacePath={WS}
           notRepo={false}
-          ahead={ahead}
-          behind={0}
+          tab="changes"
+          onTabChange={onTabChange}
+          changeCount={3}
           pending={{}}
           error={null}
-          run={(_key, action) => {
-            void action().catch(() => undefined);
-          }}
+          run={run}
           onDismissError={() => undefined}
         />
-        {branches && <BranchControl
+        <GitBar
           workspacePath={WS}
-          branch="main"
+          status={{ branch: "main", ahead: 0, behind: 0, staged: [], unstaged: [], untracked: [], ...status }}
           branches={branches}
-          busy={false}
-          run={(_key, action) => void action().catch(() => undefined)}
-          creating={false}
-          onCreatingChange={() => undefined}
-        />}
+          pending={{}}
+          run={run}
+          creatingBranch={false}
+          onCreatingBranchChange={() => undefined}
+        />
       </>);
     });
   }
@@ -125,7 +130,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
   /** After the feedback cycle the "…" glyph is back on the menu button. */
   function arrowRestored() {
     return (
-      container.querySelector(".lucide-refresh-cw") === null &&
+      moreButton().querySelector(".lucide-refresh-cw") === null &&
       moreButton().querySelector(".lucide-ellipsis") !== null
     );
   }
@@ -138,17 +143,34 @@ describe("ChangesPanelHeader refresh feedback", () => {
     return { promise, resolve };
   }
 
-  it("shows pull, push and a more menu; a number only when commits wait", async () => {
-    await render({ ahead: 2 });
-    const button = (label: string) => container.querySelector(`button[aria-label="${label}"]`)!;
-    expect(button("Pull").textContent).toBe("");
-    expect(button("Push").textContent).toBe("2");
+  it("shows fetch, pull, push and a more menu; a number only when commits wait", async () => {
+    await render({ status: { ahead: 2 } });
+    const button = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(button("Pull").textContent).toBe("Pull");
+    expect(button("Push").textContent).toBe("Push2");
+    await act(async () => button("Fetch").click());
+    expect(mocks.fetch).toHaveBeenCalledWith(WS);
     // Refresh and the view toggle are in the menu.
     expect(button("Refresh")).toBeNull();
     act(() => moreButton().click());
     expect(menuItem("Refresh")).toBeDefined();
     // Nothing to discard, nothing to offer.
     expect(menuItem("Discard all")).toBeUndefined();
+  });
+
+  it("a branch that is not on the remote yet is published", async () => {
+    await render({ status: { ahead: undefined, behind: undefined } });
+    expect(container.querySelector('button[aria-label="Push"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Publish"]')!.click());
+    expect(mocks.push).toHaveBeenCalledWith(WS);
+  });
+
+  it("its tabs say how many files changed and switch the panel", async () => {
+    await render();
+    const tabs = [...container.querySelectorAll<HTMLElement>("[role=tab]")];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Changes3", "History", "Stash"]);
+    act(() => void tabs[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    expect(onTabChange).toHaveBeenCalledWith("history");
   });
 
   it("checks out a remote branch picked from the search list", async () => {

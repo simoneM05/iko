@@ -10,7 +10,7 @@ import { cx } from "@thock/ui/utils/cx";
 import { ipc, type MessageSearchHit } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
 import { ownerOf } from "../../../features/chat/session-owner";
-import { relativeTime } from "../../../features/chat/time";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { formatSearchDuration } from "./session-search-format";
 import { Chip } from "@thock/ui/components/base/chips/chip";
 import { PaletteDialog } from "@thock/ui/components/palette-dialog";

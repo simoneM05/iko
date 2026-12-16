@@ -1,20 +1,19 @@
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
-import CloudDownload from "lucide-react/dist/esm/icons/cloud-download";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import CloudUpload from "lucide-react/dist/esm/icons/cloud-upload";
 import FolderTree from "lucide-react/dist/esm/icons/folder-tree";
 import List from "lucide-react/dist/esm/icons/list";
 import {
   ActionFeedbackIcon,
   useActionFeedback,
-  type ActionFeedback,
 } from "@thock/ui/components/base/action-feedback";
 import type { ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { PaneHeader } from "@thock/ui/kit/pane-header";
 import { Icon, IconButton } from "@thock/ui/kit/primitives";
+import { Tabs, TabsList, TabsTrigger } from "@thock/ui/shadcn/tabs";
 import { ChangesMoreMenu } from "./ChangesMoreMenu";
 import { useGitStore } from "./store";
+
+export type GitTab = "changes" | "history" | "stash";
 
 interface ChangesPanelHeaderProps {
   workspacePath: string;
@@ -23,9 +22,10 @@ interface ChangesPanelHeaderProps {
    *  which repo stage/commit/pull/push will act on. */
   followedRepoPath?: string;
   notRepo: boolean;
-  /** Commits ahead of / behind the upstream; undefined without one. */
-  ahead: number | undefined;
-  behind: number | undefined;
+  tab: GitTab;
+  onTabChange: (tab: GitTab) => void;
+  /** Changed files, beside the name of their tab. */
+  changeCount: number;
   pending: Record<string, true>;
   /** First error to surface: a failed action, else the last refresh failure. */
   error: string | null;
@@ -38,16 +38,17 @@ interface ChangesPanelHeaderProps {
 }
 
 /**
- * The panel's actions, in its title row: pull and push with the commits
- * waiting on each side, and a "…" menu with the secondary ones (refresh,
- * list/tree view, discard all). The dismissible error line sits under it.
+ * The panel's title row: its tabs, and a "…" menu with the secondary actions
+ * (refresh, list/tree view, discard all). The dismissible error line sits
+ * under it.
  */
 export function ChangesPanelHeader({
   workspacePath,
   followedRepoPath,
   notRepo,
-  ahead,
-  behind,
+  tab,
+  onTabChange,
+  changeCount,
   pending,
   error,
   run,
@@ -57,12 +58,9 @@ export function ChangesPanelHeader({
   onDiscardAll,
 }: ChangesPanelHeaderProps) {
   const { t } = useTranslation();
-  // Spin → check → idle click feedback for refresh (shown on the "…" button
-  // it was picked from); check flash only for pull/push (a spinning cloud
-  // reads as a glitch, not progress).
+  // Spin → check → idle click feedback, shown on the "…" button refresh was
+  // picked from.
   const refreshAction = useActionFeedback({ spin: true });
-  const pullAction = useActionFeedback();
-  const pushAction = useActionFeedback();
 
   const handleRefresh = () => {
     if (refreshAction.feedback === "running") return;
@@ -112,92 +110,57 @@ export function ChangesPanelHeader({
 
   return (
     <>
-      <PaneHeader>
+      <PaneHeader className="flex-1">
+        {!notRepo && <GitTabs tab={tab} onTabChange={onTabChange} changeCount={changeCount} />}
         {followedRepoPath && (
           <span
-            className="mr-auto ml-2 min-w-0 max-w-32 truncate rounded-md bg-raised px-1.5 py-0.5 text-small text-fg-2"
+            className="ml-2 min-w-0 max-w-32 truncate rounded-md bg-raised px-1.5 py-0.5 text-small text-fg-2"
             title={followedRepoPath}
           >
             {followedRepoPath.split(/[\\/]/).filter(Boolean).at(-1) ?? followedRepoPath}
           </span>
         )}
-          {!notRepo && (
-            <>
-              <SyncButton
-                icon={CloudDownload}
-                label={t("git.pull")}
-                count={behind ?? 0}
-                feedback={pullAction.feedback}
-                disabled={pending.pull === true}
-                onClick={() =>
-                  run("pull", () =>
-                    pullAction.start(() => useGitStore.getState().pull(workspacePath)),
-                  )
-                }
+        <ChangesMoreMenu
+          label={t("git.moreActions")}
+          className="ml-auto"
+          entries={menuEntries}
+          glyph={
+            refreshAction.feedback === "idle" ? undefined : (
+              <ActionFeedbackIcon
+                icon={RefreshCw}
+                feedback={refreshAction.feedback}
+                spin
+                iconClassName="size-3.5"
               />
-              <SyncButton
-                icon={CloudUpload}
-                label={t("git.push")}
-                count={ahead ?? 0}
-                feedback={pushAction.feedback}
-                disabled={pending.push === true}
-                onClick={() =>
-                  run("push", () =>
-                    pushAction.start(() => useGitStore.getState().push(workspacePath)),
-                  )
-                }
-              />
-            </>
-          )}
-          <ChangesMoreMenu
-            label={t("git.moreActions")}
-            entries={menuEntries}
-            glyph={
-              refreshAction.feedback === "idle" ? undefined : (
-                <ActionFeedbackIcon
-                  icon={RefreshCw}
-                  feedback={refreshAction.feedback}
-                  spin
-                  iconClassName="size-3.5"
-                />
-              )
-            }
-          />
+            )
+          }
+        />
       </PaneHeader>
       {error && <HeaderError message={error} onDismiss={onDismissError} />}
     </>
   );
 }
 
-/** Pull or push: how many commits wait, when any do, and the check flash
- *  after success. */
-function SyncButton({
-  icon,
-  label,
-  count,
-  feedback,
-  disabled,
-  onClick,
-}: {
-  icon: typeof CloudDownload;
-  label: string;
-  count: number;
-  feedback: ActionFeedback;
-  disabled: boolean;
-  onClick: () => void;
-}) {
+const TABS: { id: GitTab; label: string }[] = [
+  { id: "changes", label: "git.changes" },
+  { id: "history", label: "git.history" },
+  { id: "stash", label: "git.stash" },
+];
+
+/** What the panel shows. Its tabs are also its title. */
+function GitTabs({ tab, onTabChange, changeCount }: { tab: GitTab; onTabChange: (tab: GitTab) => void; changeCount: number }) {
+  const { t } = useTranslation();
   return (
-    <ToolButton
-      size="sm"
-      aria-label={label}
-      title={count > 0 ? `${label} (${count})` : label}
-      className={count > 0 ? "w-auto gap-1 px-1.5 text-fg-1" : undefined}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <ActionFeedbackIcon icon={icon} feedback={feedback} iconClassName="size-3.5" />
-      {count > 0 && <span className="k-tnum text-small">{count}</span>}
-    </ToolButton>
+    <Tabs value={tab} onValueChange={(next) => onTabChange(next as GitTab)}>
+      <TabsList variant="line" className="h-7! gap-0 p-0">
+        {TABS.map(({ id, label }) => (
+          <TabsTrigger key={id} value={id} className="h-7 flex-none gap-1 px-2 text-ui first:-ml-2 after:bottom-0! after:inset-x-2!">
+            {t(label)}
+            {id === "changes" && changeCount > 0 && <span className="k-tnum text-small text-fg-3">{changeCount}</span>}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }
 

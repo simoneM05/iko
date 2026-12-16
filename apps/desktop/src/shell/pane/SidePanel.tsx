@@ -55,7 +55,7 @@ export function SideContent({ side, workspacePath, onClose }: {
       {SIDE_PANES.filter((p) => seen.includes(p.id)).map((p) => {
         const Component = tabs.find((tab) => tab.id === p.id)?.component;
         return (
-          <PanelFrame key={p.id} label={p.label} hidden={side !== p.id} onClose={() => onClose(p.id)}>
+          <PanelFrame key={p.id} label={p.label} ownTitle={p.ownTitle} hidden={side !== p.id} onClose={() => onClose(p.id)}>
             {Component && <Component workspacePath={workspacePath} visible={side === p.id} />}
           </PanelFrame>
         );
@@ -65,13 +65,13 @@ export function SideContent({ side, workspacePath, onClose }: {
 }
 
 /** One title row, with the panel's own actions in it, and the panel. */
-function PanelFrame({ label, hidden, onClose, children }: { label: string; hidden: boolean; onClose: () => void; children: ReactNode }) {
+function PanelFrame({ label, ownTitle, hidden, onClose, children }: { label: string; ownTitle?: boolean; hidden: boolean; onClose: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
     <section aria-label={t(label)} hidden={hidden} className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="shrink-0 text-ui font-medium text-fg-1">{t(label)}</h2>
+        <h2 className={ownTitle ? "sr-only" : "shrink-0 text-ui font-medium text-fg-1"}>{t(label)}</h2>
         <div ref={setSlot} className="flex min-w-0 flex-1 items-center" />
         <IconButton icon="close" size="sm" label={t("shell.pane.close", { name: t(label) })} shortcut="Esc" onClick={onClose} />
       </div>

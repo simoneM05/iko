@@ -48,7 +48,10 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
 **Interfaccia**
 - Nuova barra in alto: titolo, ricerca al centro e pulsanti per Modifiche, Terminale e File.
 - Modifiche e File si aprono a destra, il terminale sotto la conversazione. Trascina i bordi per cambiare le misure.
-- Modifiche: un solo elenco con le caselle per scegliere i file, e il ramo accanto al pulsante di commit.
+- Modifiche: un solo elenco con le caselle per scegliere i file, e clic su un file per vedere cosa cambia senza uscire dall'elenco. «Commit e push» in un passo solo.
+- Cronologia dei commit, con il grafico dei rami: messaggio completo, autore, date, etichette, file e differenze di ognuno. Da un commit puoi aprire un nuovo ramo.
+- Stash: metti da parte tutte le modifiche o solo alcune, e le riprendi quando vuoi.
+- Una barra con ramo, controllo del remoto, pull e push è sempre in vista nel pannello.
 - La barra laterale chiusa tiene le stesse icone nello stesso punto, e la conversazione si adatta allo spazio che resta.
 - L'indice della conversazione mostra la domanda corrente, non solo il numero.
 - «Nuova conversazione» porta sempre il cursore nel campo di scrittura, e nella ricerca le conversazioni avviate in una sottocartella dicono quale.
@@ -72,7 +75,10 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
 **Interface**
 - New top bar: title, search in the middle and buttons for Changes, Terminal and Files.
 - Changes and Files open on the right, the terminal under the conversation. Drag the edges to resize them.
-- Changes: one list with checkboxes to choose the files, and the branch beside the commit button.
+- Changes: one list with checkboxes to choose the files, and a click on a file shows what changed without leaving the list. "Commit and push" in one step.
+- Commit history, with the branch graph: full message, author, dates, tags, files and diffs of each. You can start a new branch from a commit.
+- Stash: put all your changes aside, or only some, and take them back when you want.
+- A bar with the branch, fetch, pull and push is always in view in the panel.
 - The closed sidebar keeps the same icons at the same point, and the conversation adapts to the space left.
 - The conversation index shows the current question, not only its number.
 - "New conversation" always puts the cursor in the composer, and in search, conversations started in a subfolder say which one.

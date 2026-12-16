@@ -1097,6 +1097,51 @@ export interface GitStatus {
   untracked: GitFileEntry[];
 }
 
+/** A branch or a tag on a commit; `head` is the branch checked out. */
+export interface CommitRef {
+  name: string;
+  kind: "head" | "branch" | "remote" | "tag";
+}
+
+export interface CommitInfo {
+  id: string;
+  summary: string;
+  /** The message after its first line. */
+  body: string;
+  author: string;
+  email: string;
+  /** Epoch milliseconds. */
+  authoredAt: number;
+  /** Only when someone else (a rebase, GitHub) wrote the commit. */
+  committer?: string;
+  committedAt: number;
+  parents: string[];
+  refs: CommitRef[];
+  /** On the current branch and not on its upstream yet. */
+  unpushed: boolean;
+}
+
+export interface CommitLog {
+  commits: CommitInfo[];
+  /** There are older ones. */
+  more: boolean;
+  /** The repository's page on GitHub, when it is there. */
+  webUrl?: string;
+}
+
+/** What a commit or a stash changed; `total` also counts files past the cap. */
+export interface CommitFiles {
+  files: GitFileEntry[];
+  total: number;
+}
+
+export interface StashEntry {
+  id: string;
+  message: string;
+  branch?: string;
+  createdAt: number;
+}
+
 /** Both sides of an image change as data URLs; a null side means the file
  *  does not exist in that revision (added / deleted). */
 export interface GitImageDiff {
@@ -1849,6 +1894,27 @@ export const ipc = {
     invoke<string>("git_commit", { path, message }),
   gitPush: (path: string) => invoke<void>("git_push", { path }),
   gitPull: (path: string) => invoke<void>("git_pull", { path }),
+  gitFetch: (path: string) => invoke<void>("git_fetch", { path }),
+  /** The newest commits of the current branch, or of every branch. `query`
+   *  looks in messages, authors and ids. */
+  gitLog: (path: string, limit: number, all: boolean, query: string) =>
+    invoke<CommitLog>("git_log", { path, limit, all, query }),
+  gitCommitFiles: (path: string, id: string) =>
+    invoke<CommitFiles>("git_commit_files", { path, id }),
+  gitCommitDiff: (path: string, id: string, file: string) =>
+    invoke<string>("git_commit_diff", { path, id, file }),
+  gitCommitImages: (path: string, id: string, file: string) =>
+    invoke<GitImageDiff>("git_commit_images", { path, id, file }),
+  /** A new branch from a commit, checked out. */
+  gitBranchAt: (path: string, name: string, id: string) =>
+    invoke<void>("git_branch_at", { path, name, id }),
+  gitStashList: (path: string) => invoke<StashEntry[]>("git_stash_list", { path }),
+  /** An empty list puts everything aside. */
+  gitStashSave: (path: string, message: string, files: string[]) =>
+    invoke<void>("git_stash_save", { path, message, files }),
+  gitStashApply: (path: string, id: string, drop: boolean) =>
+    invoke<void>("git_stash_apply", { path, id, drop }),
+  gitStashDrop: (path: string, id: string) => invoke<void>("git_stash_drop", { path, id }),
   gitBranches: (path: string) => invoke<BranchInfo[]>("git_branches", { path }),
   gitCheckout: (path: string, branch: string) =>
     invoke<void>("git_checkout", { path, branch }),

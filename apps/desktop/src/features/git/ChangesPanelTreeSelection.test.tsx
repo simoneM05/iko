@@ -134,7 +134,7 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     expect(folderToggles().length).toBeGreaterThan(0);
   });
 
-  it("commits with Ctrl+Enter with the branch named beside the button", async () => {
+  it("commits with Ctrl+Enter", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
     const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
     act(() => {
@@ -145,7 +145,6 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     expect(commitBtn).toBeDefined();
     expect(commitBtn.getAttribute("data-variant")).toBe("primary");
     expect(commitBtn.title).toMatch(/Enter/);
-    expect(commitBtn.parentElement!.textContent).toContain("main");
 
     // Plain Enter types a newline, it does not commit.
     await act(async () => {
@@ -210,7 +209,7 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     expect(new Set(states())).toEqual(new Set(["false"]));
   });
 
-  it("without changes only the branch is left, unless a message was being written", () => {
+  it("without changes there is no commit box, unless a message was being written", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
     const clean = () => act(() => useGitStore.setState({ statusByWorkspace: { "/repo": { branch: "main", staged: [], unstaged: [], untracked: [] } } }));
     const dirty = useGitStore.getState().statusByWorkspace["/repo"];
@@ -289,6 +288,64 @@ describe("ChangesPanel tree view and checkbox selection", () => {
       (b) => b.textContent === "confirm" || b.textContent === "cancel",
     );
   }
+
+  const pickPush = async () => {
+    const more = container.querySelector<HTMLButtonElement>('[aria-label="git.commitOptions"]')!;
+    await act(async () => void more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "git.commitAndPush")!;
+    await act(async () => item.click());
+  };
+
+  it("commits, then pushes; a failed push is told and does not bring the message back", async () => {
+    const order: string[] = [];
+    useGitStore.setState({
+      commit: vi.fn(async () => (order.push("commit"), "hash")),
+      push: vi.fn(async () => { order.push("push"); throw new Error("push failed"); }),
+    });
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    typeCommitMessage("feat: sent");
+    await pickPush();
+    expect(order).toEqual(["commit", "push"]);
+    expect(container.textContent).toContain("push failed");
+    expect(container.querySelector("textarea")!.value).toBe("");
+  });
+
+  it("does not push when the commit fails", async () => {
+    const push = vi.fn().mockResolvedValue(undefined);
+    useGitStore.setState({ commit: vi.fn().mockRejectedValue(new Error("hook refused")), push });
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    typeCommitMessage("feat: kept");
+    await pickPush();
+    expect(push).not.toHaveBeenCalled();
+    expect(container.querySelector("textarea")!.value).toBe("feat: kept");
+  });
+
+  it("finds files by name; the top checkbox then takes only what is shown", () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const button = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    act(() => button("git.searchFiles").click());
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="git.searchFiles"]')!;
+    expect(document.activeElement).toBe(field);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "NEW-");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect([...container.querySelectorAll("li [role=checkbox]")].map((c) => c.getAttribute("aria-label"))).toEqual(["new-file.ts"]);
+    act(() => container.querySelector<HTMLElement>('[aria-label="git.selectAll"]')!.click());
+    act(() => button("git.clearSearch").click());
+    const state = (path: string) => container.querySelector(`[role=checkbox][aria-label="${path}"]`)!.getAttribute("aria-checked");
+    expect(["new-file.ts", "staged-root.ts", "docs/readme.md"].map(state)).toEqual(["true", "true", "false"]);
+  });
+
+  it("with nothing to commit offers to push what waits", async () => {
+    const push = vi.fn().mockResolvedValue(undefined);
+    useGitStore.setState({ push, statusByWorkspace: { "/repo": { branch: "main", ahead: 2, behind: 0, staged: [], unstaged: [], untracked: [] } } });
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const button = (text: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === text);
+    expect(button("git.pullCommits")).toBeUndefined();
+    await act(async () => button("git.pushCommits")!.click());
+    expect(push).toHaveBeenCalledWith("/repo");
+  });
 
   it("asks for confirmation before unstaging staged-but-unselected files", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));

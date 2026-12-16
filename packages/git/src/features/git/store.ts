@@ -9,6 +9,8 @@ const TTL_MS = 30_000;
 export interface DiffTarget {
   file: string;
   staged: boolean;
+  /** Set for what a commit (or a stash) changed. */
+  commit?: string;
 }
 
 function isNotARepo(err: unknown): boolean {
@@ -49,7 +51,16 @@ interface GitStore {
   commit: (workspacePath: string, message: string) => Promise<string>;
   push: (workspacePath: string) => Promise<void>;
   pull: (workspacePath: string) => Promise<void>;
+  /** Reads what is new on the remote; files and branch stay as they are. */
+  fetch: (workspacePath: string) => Promise<void>;
   checkout: (workspacePath: string, branch: string) => Promise<void>;
+  /** A new branch from a commit, checked out. */
+  branchAt: (workspacePath: string, name: string, commit: string) => Promise<void>;
+  /** Puts these files aside, or all of them when there are none. */
+  stashSave: (workspacePath: string, message: string, files: string[]) => Promise<void>;
+  /** Brings a stash back; `drop` removes it once it is back. */
+  stashApply: (workspacePath: string, id: string, drop: boolean) => Promise<void>;
+  stashDrop: (workspacePath: string, id: string) => Promise<void>;
   createBranch: (workspacePath: string, name: string) => Promise<void>;
   /** `git init`; resolves once status has refreshed out of the non-repo state. */
   init: (workspacePath: string) => Promise<void>;
@@ -174,6 +185,20 @@ export const useGitStore = create<GitStore>((set, get) => {
       runMutation(workspacePath, () => ipc.gitPush(workspacePath)) as Promise<void>,
     pull: (workspacePath) =>
       runMutation(workspacePath, () => ipc.gitPull(workspacePath)) as Promise<void>,
+    fetch: async (workspacePath) => {
+      await runMutation(workspacePath, () => ipc.gitFetch(workspacePath));
+      await get().loadBranches(workspacePath);
+    },
+    branchAt: async (workspacePath, name, commit) => {
+      await runMutation(workspacePath, () => ipc.gitBranchAt(workspacePath, name, commit));
+      await get().loadBranches(workspacePath);
+    },
+    stashSave: (workspacePath, message, files) =>
+      runMutation(workspacePath, () => ipc.gitStashSave(workspacePath, message, files)) as Promise<void>,
+    stashApply: (workspacePath, id, drop) =>
+      runMutation(workspacePath, () => ipc.gitStashApply(workspacePath, id, drop)) as Promise<void>,
+    stashDrop: (workspacePath, id) =>
+      runMutation(workspacePath, () => ipc.gitStashDrop(workspacePath, id)) as Promise<void>,
     checkout: async (workspacePath, branch) => {
       await runMutation(workspacePath, () => ipc.gitCheckout(workspacePath, branch));
       await get().loadBranches(workspacePath);

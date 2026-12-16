@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
+import { ipc } from "@thock/ipc";
 import { useGitStore } from "@thock/git/features/git/store";
 import { ChatSidePanel } from "@thock/chat/features/chat/ChatSidePanel";
 
@@ -99,7 +100,7 @@ describe("ChangesPanel virtual rows", () => {
     expect(scroller).not.toBeNull();
     expect(container.querySelectorAll(".overflow-y-auto")).toHaveLength(1);
     act(() => {
-      scroller.scrollTop = 2002 * 28 + 32 - 320;
+      scroller.scrollTop = 2002 * 32 - 320;
       scroller.dispatchEvent(new Event("scroll"));
     });
     // The last one in path order, below the 2000 numbered files.
@@ -118,13 +119,45 @@ describe("ChangesPanel virtual rows", () => {
     });
     await act(async () => {});
     expect(container.querySelectorAll("li")).toHaveLength(2);
-    await act(async () => row("a.ts").querySelector<HTMLButtonElement>("button:not([role=checkbox])")!.click());
+    // The row unfolds the preview; the whole diff opens from there.
+    const openLarge = async (name: string) => {
+      await act(async () => row(name).querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+      await act(async () => [...row(name).querySelectorAll("button")].find((b) => b.textContent === "git.openDiff")!.click());
+    };
+    await openLarge("a.ts");
     expect(useGitStore.getState().openDiff).toHaveBeenLastCalledWith("/repo", { file: "a.ts", staged: true });
-    await act(async () => row("b.ts").querySelector<HTMLButtonElement>("button:not([role=checkbox])")!.click());
+    await openLarge("b.ts");
     expect(useGitStore.getState().openDiff).toHaveBeenLastCalledWith("/repo", { file: "b.ts", staged: false });
     // Nothing outside the index, nothing to discard.
     expect(row("a.ts").querySelector('[aria-label="git.discard"]')).toBeNull();
     expect(row("b.ts").querySelector('[aria-label="git.discard"]')).not.toBeNull();
+  });
+
+  it("previews both halves of a file staged in part, without the file headers", async () => {
+    const gitDiff = vi.spyOn(ipc, "gitDiff").mockImplementation((_repo, _file, staged) =>
+      Promise.resolve(`diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-old\n+${staged ? "indexed" : "edited"}\n`),
+    );
+    useGitStore.setState({
+      statusByWorkspace: { "/repo": { branch: "main", staged: [{ path: "b.ts", status: "M" }], unstaged: [{ path: "b.ts", status: "M" }], untracked: [] } },
+    });
+    await act(async () => {});
+    const toggle = () => row("b.ts").querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(gitDiff.mock.calls.map((call) => call[2])).toEqual([true, false]);
+    expect([...container.querySelectorAll('[data-diff-kind="add"]')].map((l) => l.textContent)).toEqual(["1+indexed", "1+edited"]);
+    expect(container.textContent).not.toContain("+++");
+    // The same status read again does not read the diff again.
+    await act(async () => useGitStore.setState((s) => ({ statusByWorkspace: { "/repo": structuredClone(s.statusByWorkspace["/repo"]) } })));
+    expect(gitDiff).toHaveBeenCalledTimes(2);
+    await act(async () => toggle().click());
+    expect(container.querySelector("[data-diff-kind]")).toBeNull();
+  });
+
+  it("says why a preview cannot be read", async () => {
+    vi.spyOn(ipc, "gitDiff").mockRejectedValue(new Error("diff failed"));
+    await act(async () => row("file-0.ts").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+    expect(row("file-0.ts").querySelector('[role="alert"]')!.textContent).toContain("diff failed");
   });
 
   it("marks the row whose diff is open", () => {
@@ -182,7 +215,7 @@ describe("ChangesPanel virtual rows", () => {
   it("uses the scrolled row's path, and discard all leaves out what is only staged", async () => {
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     act(() => {
-      scroller.scrollTop = 2002 * 28 + 32 - 320;
+      scroller.scrollTop = 2002 * 32 - 320;
       scroller.dispatchEvent(new Event("scroll"));
     });
     act(() => row("new.ts").querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());

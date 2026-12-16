@@ -6,6 +6,8 @@
   "description": "Dominio versionamento: stato e diff del repository, pannello delle modifiche, commit, worktree (creazione, eliminazione, PR). Livello 5: dipende da @thock/files (e da ciò che sta sotto).",
   "exports": {
     "./features/git/BranchControl": "./src/features/git/BranchControl.tsx",
+    "./features/git/commit-graph": "./src/features/git/commit-graph.ts",
+    "./features/git/GitBar": "./src/features/git/GitBar.tsx",
     "./features/git/changed-files": "./src/features/git/changed-files.ts",
     "./features/git/ChangesFileContextMenu": "./src/features/git/ChangesFileContextMenu.tsx",
     "./features/git/ChangesPanel": "./src/features/git/ChangesPanel.tsx",

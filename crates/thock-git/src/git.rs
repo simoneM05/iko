@@ -452,7 +452,7 @@ fn status_label(status: git2::Status) -> &'static str {
 
 /// Aggregate per-file (+additions, -deletions) from one diff. Binary deltas
 /// emit no line callbacks, so they stay at the (0, 0) seeded by the delta cb.
-fn diff_line_counts(diff: &mut git2::Diff) -> HashMap<String, (usize, usize)> {
+pub(crate) fn diff_line_counts(diff: &mut git2::Diff) -> HashMap<String, (usize, usize)> {
     use std::cell::RefCell;
     let counts = RefCell::new(HashMap::<String, (usize, usize)>::new());
     let file = RefCell::new(String::new());
@@ -747,6 +747,11 @@ fn git_diff_blocking(path: &str, file: &str, staged: bool) -> Result<String, Str
         repo.diff_index_to_workdir(None, Some(&mut opts))
     }
     .map_err(|e| e.to_string())?;
+    diff_patch_text(&diff)
+}
+
+/// A diff as patch text, cut at MAX_DIFF_PATCH_BYTES.
+pub(crate) fn diff_patch_text(diff: &git2::Diff) -> Result<String, String> {
     let mut text = String::new();
     let mut truncated = false;
     let print_result = diff.print(git2::DiffFormat::Patch, |_delta, _hunk, line| {
@@ -795,7 +800,7 @@ pub struct GitImageDiff {
     pub new: Option<String>,
 }
 
-fn image_data_url(file: &str, bytes: &[u8]) -> String {
+pub(crate) fn image_data_url(file: &str, bytes: &[u8]) -> String {
     format!(
         "data:{};base64,{}",
         crate::files::image_mime(Path::new(file)),
@@ -805,7 +810,7 @@ fn image_data_url(file: &str, bytes: &[u8]) -> String {
 
 /// The 5 MiB preview cap is applied before copying blob/worktree bytes, so a
 /// huge asset never gets duplicated into memory just to be rejected.
-fn ensure_image_size(size: usize) -> Result<(), String> {
+pub(crate) fn ensure_image_size(size: usize) -> Result<(), String> {
     if size > crate::files::MAX_IMAGE_BYTES {
         return Err("image exceeds 5MB preview limit".to_string());
     }
@@ -901,7 +906,7 @@ pub async fn git_diff_images(
 /// and libgit2 fails the loser with "the index is locked". One gate per
 /// repository path queues them instead; separate worktrees keep separate
 /// gates because each has its own index.
-fn repo_write_gate(path: &str) -> std::sync::Arc<parking_lot::Mutex<()>> {
+pub(crate) fn repo_write_gate(path: &str) -> std::sync::Arc<parking_lot::Mutex<()>> {
     static GATES: std::sync::OnceLock<
         parking_lot::Mutex<HashMap<std::path::PathBuf, std::sync::Arc<parking_lot::Mutex<()>>>>,
     > = std::sync::OnceLock::new();
@@ -910,7 +915,7 @@ fn repo_write_gate(path: &str) -> std::sync::Arc<parking_lot::Mutex<()>> {
     std::sync::Arc::clone(gates.entry(key).or_default())
 }
 
-fn git_stage_blocking(path: &str, files: &[String]) -> Result<(), String> {
+pub(crate) fn git_stage_blocking(path: &str, files: &[String]) -> Result<(), String> {
     let gate = repo_write_gate(path);
     let _queued = gate.lock();
     let repo = open_repo(path)?;
@@ -938,7 +943,7 @@ pub async fn git_stage(path: String, files: Vec<String>) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
-fn git_unstage_blocking(path: &str, files: &[String]) -> Result<(), String> {
+pub(crate) fn git_unstage_blocking(path: &str, files: &[String]) -> Result<(), String> {
     let gate = repo_write_gate(path);
     let _queued = gate.lock();
     let repo = open_repo(path)?;
@@ -1222,9 +1227,17 @@ fn fetch_options(config: git2::Config) -> git2::FetchOptions<'static> {
 
 #[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_push(path: String) -> Result<(), String> {
-    thock_core::process::runtime_handle().spawn_blocking(move || {
-        let repo = open_repo(&path)?;
-        let branch = current_branch_name(&repo)?;
+    thock_core::process::runtime_handle().spawn_blocking(move || git_push_blocking(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Sync body of `git_push`. A branch pushed for the first time gets the remote
+/// one as its upstream, so that from then on the panel can count what waits.
+fn git_push_blocking(path: &str) -> Result<(), String> {
+    let repo = open_repo(path)?;
+    let branch = current_branch_name(&repo)?;
+    {
         // Rewrite a `.git`-less http remote to its canonical form before the
         // remote handle caches the URL; the guard restores it on drop.
         let _canonical = CanonicalRemoteUrl::new(&repo)?;
@@ -1238,10 +1251,39 @@ pub async fn git_push(path: String) -> Result<(), String> {
                 &[format!("refs/heads/{branch}:refs/heads/{branch}")],
                 Some(&mut opts),
             )
-            .map_err(map_remote_error)
-    })
-    .await
-    .map_err(|e| e.to_string())?
+            .map_err(map_remote_error)?;
+    }
+    let mut local = repo
+        .find_branch(&branch, git2::BranchType::Local)
+        .map_err(|e| e.to_string())?;
+    if local.upstream().is_err() {
+        // The push is done: a config that cannot be written must not make it
+        // look failed.
+        if let Err(e) = local.set_upstream(Some(&format!("origin/{branch}"))) {
+            eprintln!("[git] cannot set the upstream of {branch}: {e}");
+        }
+    }
+    Ok(())
+}
+
+/// Reads what is new on `origin` without touching the files or the branch.
+fn git_fetch_blocking(path: &str) -> Result<(), String> {
+    let repo = open_repo(path)?;
+    let _canonical = CanonicalRemoteUrl::new(&repo)?;
+    let mut remote = repo
+        .find_remote("origin")
+        .map_err(|e| format!("no origin remote: {e}"))?;
+    let mut opts = fetch_options(remote_config(&repo)?);
+    remote
+        .fetch(&[] as &[&str], Some(&mut opts), None)
+        .map_err(map_remote_error)
+}
+
+#[cfg_attr(feature = "tauri", tauri::command)]
+pub async fn git_fetch(path: String) -> Result<(), String> {
+    thock_core::process::runtime_handle().spawn_blocking(move || git_fetch_blocking(&path))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Files the fast-forward would touch that also carry local modifications —
@@ -2843,5 +2885,31 @@ mod tests {
         commit_file(&repo, "a.txt", "a\n");
         let opened = open_repo(path.to_str().unwrap()).expect("unicode path opens");
         assert!(opened.workdir().is_some());
+    }
+
+    /// A first push makes the remote branch the upstream; a fetch then tells
+    /// how far behind it is, without moving anything.
+    #[test]
+    fn push_sets_the_upstream_and_fetch_only_reads() {
+        let remote = Scratch::new();
+        Repository::init_bare(&remote.0).unwrap();
+        let (one, two) = (Scratch::new(), Scratch::new());
+        let repo = Repository::init(&one.0).unwrap();
+        repo.remote("origin", remote.0.to_str().unwrap()).unwrap();
+        commit_file(&repo, "a.txt", "1\n");
+        assert!(git_status_blocking(one.0.to_str().unwrap()).unwrap().ahead.is_none());
+        git_push_blocking(one.0.to_str().unwrap()).unwrap();
+        let status = git_status_blocking(one.0.to_str().unwrap()).unwrap();
+        assert_eq!((status.ahead, status.behind), (Some(0), Some(0)));
+
+        let mut clone = git2::build::RepoBuilder::new();
+        let other = clone.branch(&status.branch).clone(remote.0.to_str().unwrap(), &two.0.join("c")).unwrap();
+        commit_file(&other, "a.txt", "2\n");
+        git_push_blocking(two.0.join("c").to_str().unwrap()).unwrap();
+
+        git_fetch_blocking(one.0.to_str().unwrap()).unwrap();
+        let status = git_status_blocking(one.0.to_str().unwrap()).unwrap();
+        assert_eq!((status.ahead, status.behind), (Some(0), Some(1)));
+        assert_eq!(std::fs::read_to_string(one.0.join("a.txt")).unwrap(), "1\n");
     }
 }

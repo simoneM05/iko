@@ -15,7 +15,7 @@ import { parseDraftSessionKey, sessionKey, useChatStore, sortedWorkspaceGroups }
 import { claudeResumeCommand } from "./claude-resume-command";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
 import { sessionFromThreadId } from "./split/store";
-import { relativeTime } from "./time";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { showNewChat } from "./new-chat-cue";
 import { ownerWorkspacePath, subfolder } from "./session-owner";
 import type { ChatPageDialog } from "./ChatPageDialogs";

@@ -10,9 +10,11 @@ interface Pane<Id extends PaneId> {
   icon: IconName;
   label: string;
   action: string;
+  /** The panel's tabs already say what it is. */
+  ownTitle?: boolean;
 }
 export const SIDE_PANES: Pane<SidePaneId>[] = [
-  { id: "changes", icon: "changes", label: "shell.pane.changes", action: "toggleChanges" },
+  { id: "changes", icon: "changes", label: "shell.pane.changes", action: "toggleChanges", ownTitle: true },
   { id: "files", icon: "files", label: "shell.pane.files", action: "toggleSidePanel" },
 ];
 export const PANES: Pane<PaneId>[] = [

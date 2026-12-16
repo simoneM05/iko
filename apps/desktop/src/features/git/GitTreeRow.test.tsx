@@ -52,18 +52,18 @@ describe("GitTreeRow kit styling", () => {
   const span = (text: string) =>
     Array.from(container.querySelectorAll("span")).find((el) => el.textContent === text);
 
-  it("colours only the status letter; the file name stays fg-1", () => {
+  it("colours the status badge, not the file name", () => {
     renderFile({ path: "src/main.ts", status: "modified", additions: 12, deletions: 3 });
 
     expect(letter().textContent).toBe("M");
-    expect(letter().className).toContain("text-warning");
+    expect(letter().className).toContain("bg-waiting-solid");
     expect(letter().className).not.toMatch(/#[0-9a-fA-F]{3,6}/);
 
     expect(span("main.ts")?.className).toContain("text-fg-1");
-    // Folder follows the name, quiet, without the separator before the name.
+    // Folder under the name, quiet, without the separator before the name.
     expect(span("src")?.className).toContain("text-fg-3");
-    // No file-type icon in this pane.
-    expect(container.innerHTML).not.toContain("TS");
+    // The same file-type icon as the file tree.
+    expect(container.querySelector("svg")!.textContent).toBe("TS");
 
     expect(span("+12")?.className).toContain("text-diff-add-mark");
     expect(span("−3")?.className).toContain("text-diff-del-mark");
@@ -72,14 +72,14 @@ describe("GitTreeRow kit styling", () => {
   it("marks added files green", () => {
     renderFile({ path: "src/App.java", status: "added" });
     expect(letter().textContent).toBe("A");
-    expect(letter().className).toContain("text-done");
+    expect(letter().className).toContain("text-diff-add-mark");
     expect(span("App.java")?.className).toContain("text-fg-1");
   });
 
   it("strikes deleted files through in fg-3 with a red letter", () => {
     renderFile({ path: "src/old-module.py", status: "deleted" });
     expect(letter().textContent).toBe("D");
-    expect(letter().className).toContain("text-error");
+    expect(letter().className).toContain("text-diff-del-mark");
     const name = span("old-module.py");
     expect(name?.className).toContain("line-through");
     expect(name?.className).toContain("text-fg-3");
@@ -90,8 +90,8 @@ describe("GitTreeRow kit styling", () => {
     // comes from the untracked group passing isNew.
     renderFile({ path: "src/new-feature.rs", status: "added" }, { isNew: true });
     expect(letter().textContent).toBe("U");
-    expect(letter().className).toContain("text-done");
-    expect(letter().className).not.toContain("text-error");
+    expect(letter().className).toContain("text-diff-add-mark");
+    expect(letter().className).not.toContain("diff-del");
     const name = span("new-feature.rs");
     expect(name?.className).toContain("text-fg-1");
     expect(name?.className).not.toContain("text-error");
@@ -101,12 +101,12 @@ describe("GitTreeRow kit styling", () => {
     ).not.toBeNull();
   });
 
-  it("renders a 28px row with a labelled discard action", () => {
+  it("has a labelled discard action, which takes the place of the counts", () => {
     const onDiscard = vi.fn();
     act(() => {
       root.render(
         <FileRow
-          entry={{ path: "a.ts", status: "modified" }}
+          entry={{ path: "a.ts", status: "modified", additions: 4 }}
           discardLabel="Discard"
           onDiscard={onDiscard}
           onOpen={() => {}}
@@ -114,7 +114,7 @@ describe("GitTreeRow kit styling", () => {
         />,
       );
     });
-    expect(container.querySelector("li")!.className).toContain("h-7");
+    expect(container.querySelector(".k-tnum")!.className).toContain("group-hover:opacity-0");
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!.click());
     expect(onDiscard).toHaveBeenCalledWith("a.ts");
   });

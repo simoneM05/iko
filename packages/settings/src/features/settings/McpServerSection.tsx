@@ -13,7 +13,7 @@ import {
   SettingsSectionLabel,
 } from "@thock/ui/components/application/settings/settings-rows";
 import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local-only-notice";
-import { relativeTime } from "@thock/chat/features/chat/time";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { useTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
 import { ipc, type McpServerInfo } from "@thock/ipc";

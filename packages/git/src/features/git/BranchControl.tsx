@@ -100,7 +100,7 @@ function BranchPicker({
         <span className="truncate font-code text-small">{branch ?? "…"}</span>
         <Icon name="collapse" size="inline" className="text-fg-3" />
       </DropdownTrigger>
-      <DropdownPopover aria-label={t("git.branch")} placement="top start" className="max-h-80!">
+      <DropdownPopover aria-label={t("git.branch")} placement="bottom start" className="max-h-80!">
         {/* Single scroller: the popover itself, capped at 320px
             (the popover's viewport clamp would otherwise let it
             grow to nearly full-window height, so the cap needs the
@@ -164,8 +164,8 @@ function BranchPicker({
   );
 }
 
-/** Takes the picker's place while a new branch is named. */
-function NewBranchForm({
+/** Takes the place of what opened it while a new branch is named. */
+export function NewBranchForm({
   name,
   busy,
   onNameChange,

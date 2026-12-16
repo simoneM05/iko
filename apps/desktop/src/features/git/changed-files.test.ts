@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import type { GitFileEntry } from "@thock/ipc";
-import { changedFiles } from "@thock/git/features/git/changed-files";
+import { changedFiles, filterFiles } from "@thock/git/features/git/changed-files";
 
 const base = { branch: "main", staged: [], unstaged: [], untracked: [] };
 
@@ -13,9 +13,9 @@ it("joins the staged and unstaged halves of a file", () => {
     untracked: [{ path: "a.txt", status: "added" }],
   });
   expect(files).toEqual([
-    { path: "a.txt", status: "added", additions: undefined, deletions: undefined, untracked: true, inWorktree: true },
-    { path: "b.ts", status: "modified", additions: 6, deletions: 1, untracked: false, inWorktree: true },
-    { path: "new.ts", status: "added", additions: 10, deletions: undefined, untracked: false, inWorktree: true },
+    { path: "a.txt", status: "added", additions: undefined, deletions: undefined, untracked: true, inWorktree: true, inIndex: false },
+    { path: "b.ts", status: "modified", additions: 6, deletions: 1, untracked: false, inWorktree: true, inIndex: true },
+    { path: "new.ts", status: "added", additions: 10, deletions: undefined, untracked: false, inWorktree: true, inIndex: true },
   ]);
 });
 
@@ -36,4 +36,13 @@ it("every path git lists is there once, in order", () => {
       expect(paths).toEqual([...new Set([...staged, ...unstaged, ...untracked].map((f) => f.path))].sort());
     }),
   );
+});
+
+it("the search finds part of a path, in any case", () => {
+  const files = changedFiles({ ...base, staged: [{ path: "src/New.ts", status: "added" }], unstaged: [{ path: "src/a.ts", status: "modified" }] });
+  const paths = (query: string) => filterFiles(files, query).map((f) => f.path);
+  expect(paths(" NEW ")).toEqual(["src/New.ts"]);
+  expect(paths("src/")).toEqual(["src/New.ts", "src/a.ts"]);
+  expect(paths("zzz")).toEqual([]);
+  expect(filterFiles(files, " ")).toBe(files);
 });

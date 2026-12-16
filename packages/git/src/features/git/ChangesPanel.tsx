@@ -5,24 +5,28 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
-import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
-import { type GitStatus } from "@thock/ipc";
+import { ipc, type GitStatus } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { kx } from "@thock/ui/kit/primitives";
-import { useFilesStore } from "@thock/files/features/files/store";
+import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 import { resolveWorkspaceRepository } from "@thock/files/features/files/repositorySelection";
 import { useGitStore } from "./store";
-import { ChangesPanelHeader } from "./ChangesPanelHeader";
-import { BranchControl } from "./BranchControl";
-import { changedFiles, type ChangedFile } from "./changed-files";
+import { ChangesPanelHeader, type GitTab } from "./ChangesPanelHeader";
+import { GitBar } from "./GitBar";
+import { HistoryView } from "./HistoryView";
+import { StashView } from "./StashView";
+import { changedFiles, filterFiles, isDeleted, type ChangedFile } from "./changed-files";
+import { ChangesListBar } from "./ChangesListBar";
+import { CleanState } from "./CleanState";
 import { CommitFooter } from "./CommitFooter";
+import { DiffPeek, PEEK_HEIGHT, type DiffSource } from "./DiffPeek";
 import { buildGitTree, flattenGitTree } from "./git-tree";
 import {
   ChangesFileContextMenu,
   useChangesFileMenu,
   type ChangesFileMenuOpener,
 } from "./ChangesFileContextMenu";
-import { DirectoryRow, FileRow, GIT_ROW_HEIGHT } from "./GitTreeRow";
+import { DirectoryRow, FileRow, LIST_ROW_HEIGHT, TREE_ROW_HEIGHT } from "./GitTreeRow";
 import { NotRepoState } from "./NotRepoState";
 import { StatusErrorState } from "./StatusErrorState";
 
@@ -128,6 +132,14 @@ function useChangesSelection(status: GitStatus | undefined) {
   return { selectedFiles, toggleSelectFile, toggleSelectMany };
 }
 
+interface CommitPlan {
+  message: string;
+  toStage: string[];
+  toUnstage: string[];
+  /** Send it right after. */
+  push: boolean;
+}
+
 /** Mutations, their busy/error bookkeeping, and the commit-confirmation flow. */
 function useChangesActions(
   gitWorkspacePath: string,
@@ -142,11 +154,7 @@ function useChangesActions(
   /** Commit waiting on confirmation because it would unstage files the user
    *  staged but left unchecked — that reshuffles the index (e.g. hunks
    *  placed with `git add -p`), so it never happens silently. */
-  const [pendingCommitPlan, setPendingCommitPlan] = useState<{
-    message: string;
-    toStage: string[];
-    toUnstage: string[];
-  } | null>(null);
+  const [pendingCommitPlan, setPendingCommitPlan] = useState<CommitPlan | null>(null);
 
   /** Runs a mutating action: tracks busy state, surfaces errors inline. */
   const run = useCallback((key: string, action: () => Promise<unknown>) => {
@@ -180,7 +188,7 @@ function useChangesActions(
   }, [run, gitWorkspacePath, discardTarget]);
 
   const runCommitPlan = useCallback(
-    (plan: { message: string; toStage: string[]; toUnstage: string[] }) => {
+    (plan: CommitPlan) => {
       run("commit", async () => {
         if (plan.toUnstage.length > 0) {
           await useGitStore.getState().unstage(gitWorkspacePath, plan.toUnstage);
@@ -190,6 +198,8 @@ function useChangesActions(
         }
         await useGitStore.getState().commit(gitWorkspacePath, plan.message);
         setCommitMsg("");
+        // The commit is done: a push that fails says so and can be retried.
+        if (plan.push) await useGitStore.getState().push(gitWorkspacePath);
       });
     },
     [run, gitWorkspacePath],
@@ -202,7 +212,7 @@ function useChangesActions(
     runCommitPlan(plan);
   }, [pendingCommitPlan, runCommitPlan]);
 
-  const handleCommitSelected = useCallback(async () => {
+  const handleCommitSelected = useCallback((push: boolean) => {
     const message = commitMsg.trim();
     if (!message || selectedFiles.size === 0 || !status) return;
 
@@ -227,7 +237,7 @@ function useChangesActions(
       }
     }
 
-    const plan = { message, toStage, toUnstage };
+    const plan = { message, toStage, toUnstage, push };
     if (toUnstage.length > 0) {
       setPendingCommitPlan(plan);
       return;
@@ -327,9 +337,18 @@ export function ChangesPanel({
   const openPath = useVisibleGitValue(visible, (s) => (s.diffView?.workspacePath === gitWorkspacePath ? s.diffView.target.file : undefined));
   const fileMenu = useChangesFileMenu(gitWorkspacePath, visible);
 
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => filterFiles(files, query), [files, query]);
+  const shownPaths = useMemo(() => shown.map((f) => f.path), [shown]);
+
+  const [tab, setTab] = useState<GitTab>("changes");
+  // Behind another tab the list rests as it does in a hidden panel: no rows,
+  // its scroll and its folded folders kept.
+  const listVisible = visible && tab === "changes";
+
   useLayoutEffect(() => {
-    if (visible && scrollElement) scrollElement.scrollTop = scrollOffset.current;
-  }, [visible, scrollElement]);
+    if (listVisible && scrollElement) scrollElement.scrollTop = scrollOffset.current;
+  }, [listVisible, scrollElement]);
 
   useEffect(() => {
     if (!visible) return;
@@ -349,8 +368,9 @@ export function ChangesPanel({
           : undefined
       }
       notRepo={notRepo ?? false}
-      ahead={status?.ahead}
-      behind={status?.behind}
+      tab={tab}
+      onTabChange={setTab}
+      changeCount={files.length}
       pending={pending}
       error={actionError ?? (statusError ? null : refreshError) ?? null}
       run={run}
@@ -382,6 +402,17 @@ export function ChangesPanel({
       className={kx("flex h-full min-h-0 flex-col bg-sheet", className)}
     >
       {header}
+      {visible && (
+        <GitBar
+          workspacePath={gitWorkspacePath}
+          status={status}
+          branches={branches}
+          pending={pending}
+          run={run}
+          creatingBranch={creatingBranch}
+          onCreatingBranchChange={setCreatingBranch}
+        />
+      )}
       {/* Only the list and the commit box give way to a status-read failure;
           open confirmations and the row menu stay put instead of vanishing
           and resurfacing with stale paths once the status is back. */}
@@ -395,21 +426,56 @@ export function ChangesPanel({
         />
       ) : (
         <>
+          {visible && tab === "history" && (
+            <HistoryView key={gitWorkspacePath} repoPath={gitWorkspacePath} status={status} busy={pending.createBranch === true} run={run} />
+          )}
+          {visible && tab === "stash" && (
+            <StashView
+              key={gitWorkspacePath}
+              repoPath={gitWorkspacePath}
+              status={status}
+              fileCount={files.length}
+              picked={[...selectedFiles]}
+              busy={pending.stash === true}
+              run={run}
+            />
+          )}
+          {listVisible && files.length > 0 && (
+            <ChangesListBar
+              files={files}
+              query={query}
+              onQueryChange={setQuery}
+              picked={pickedState(shownPaths, selectedFiles)}
+              onTogglePicked={() => toggleSelectMany(shownPaths)}
+            />
+          )}
           <div
             ref={setScrollElement}
+            hidden={tab !== "changes"}
             className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
             onScroll={(event) => {
-              if (visible) scrollOffset.current = event.currentTarget.scrollTop;
+              if (listVisible) scrollOffset.current = event.currentTarget.scrollTop;
             }}
           >
             {!status ? (
               <ChangesPlaceholder text={t("common.loading")} />
             ) : files.length === 0 ? (
-              <ChangesPlaceholder text={t("git.noChanges")} />
+              listVisible && (
+                <CleanState
+                  ahead={status.ahead ?? 0}
+                  behind={status.behind ?? 0}
+                  busy={pending.push === true || pending.pull === true}
+                  onPush={() => run("push", () => useGitStore.getState().push(gitWorkspacePath))}
+                  onPull={() => run("pull", () => useGitStore.getState().pull(gitWorkspacePath))}
+                />
+              )
+            ) : shown.length === 0 ? (
+              <ChangesPlaceholder text={t("git.noMatchingFiles")} />
             ) : (
               <ChangesList
-                files={files}
-                visible={visible}
+                repoPath={gitWorkspacePath}
+                files={shown}
+                visible={listVisible}
                 scrollElement={scrollElement}
                 scrollOffset={scrollOffset}
                 viewMode={viewMode}
@@ -426,26 +492,15 @@ export function ChangesPanel({
               />
             )}
           </div>
-          {visible && (
+          {listVisible && (
             <CommitFooter
               hasChanges={files.length > 0}
               selectedCount={selectedFiles.size}
-              onCommit={handleCommitSelected}
+              onCommit={() => handleCommitSelected(false)}
+              onCommitAndPush={() => handleCommitSelected(true)}
               busy={pending.commit === true}
               commitMsg={commitMsg}
               onCommitMsgChange={setCommitMsg}
-              branch={
-                <BranchControl
-                  workspacePath={gitWorkspacePath}
-                  branch={status?.branch}
-                  branches={branches}
-                  busy={pending.createBranch === true}
-                  run={run}
-                  creating={creatingBranch}
-                  onCreatingChange={setCreatingBranch}
-                />
-              }
-              creatingBranch={creatingBranch}
             />
           )}
         </>
@@ -479,7 +534,7 @@ function ChangesConfirmDialogs({
 }: {
   visible: boolean;
   discardTarget: string[] | null;
-  pendingCommitPlan: { message: string; toStage: string[]; toUnstage: string[] } | null;
+  pendingCommitPlan: CommitPlan | null;
   onConfirmDiscard: () => void;
   onCancelDiscard: () => void;
   onConfirmPlan: () => void;
@@ -525,12 +580,29 @@ function ChangesPlaceholder({ text }: { text: string }) {
   );
 }
 
-/** "All" checkbox, number of files and lines, pinned above the rows. */
-const SUMMARY_HEIGHT = 32;
+function pickedState(paths: string[], selected: ReadonlySet<string>): "all" | "some" | "none" {
+  const n = paths.filter((p) => selected.has(p)).length;
+  return n === 0 ? "none" : n === paths.length ? "all" : "some";
+}
+
 const ROW_PADDING = 8;
 const INDENT = 16;
 
+/** A file as it is on disk and in the index, against the last commit. */
+function worktreeSource(repoPath: string, file: ChangedFile): DiffSource {
+  const { path, status, additions, deletions, inIndex, inWorktree } = file;
+  // A file staged in part has two diffs; the commit takes both.
+  const sides = [...(inIndex ? [true] : []), ...(inWorktree ? [false] : [])];
+  return {
+    path,
+    key: JSON.stringify([repoPath, path, status, additions, deletions, inIndex, inWorktree]),
+    patches: () => Promise.all(sides.map((staged) => ipc.gitDiff(repoPath, path, staged))),
+    images: () => ipc.gitDiffImages(repoPath, path, !inWorktree),
+  };
+}
+
 interface ChangesListProps {
+  repoPath: string;
   files: ChangedFile[];
   visible: boolean;
   scrollElement: HTMLDivElement | null;
@@ -551,6 +623,7 @@ interface ChangesListProps {
 
 /** Every changed file, once: the checkbox says if the next commit takes it. */
 const ChangesList = memo(function ChangesList({
+  repoPath,
   files,
   visible,
   scrollElement,
@@ -577,37 +650,47 @@ const ChangesList = memo(function ChangesList({
     });
   }, []);
 
-  const allPaths = useMemo(() => files.map((f) => f.path), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
-  const openFile = useCallback((path: string) => {
-    const file = byPath.get(path);
-    if (file) onOpen(file);
-  }, [byPath, onOpen]);
+  /** Files whose preview is unfolded, with its height. */
+  const [peeks, setPeeks] = useState<ReadonlyMap<string, number>>(new Map());
+  const togglePeek = useCallback((path: string) => {
+    setPeeks((prev) => {
+      const next = new Map(prev);
+      if (!next.delete(path)) next.set(path, PEEK_HEIGHT);
+      return next;
+    });
+  }, []);
+  const setPeekHeight = useCallback((path: string, height: number) => {
+    setPeeks((prev) => (!prev.has(path) || prev.get(path) === height ? prev : new Map(prev).set(path, height)));
+  }, []);
   const tree = useMemo(() => (viewMode === "tree" ? buildGitTree(files) : null), [files, viewMode]);
   const items = useMemo(() => tree && flattenGitTree(tree, collapsedDirIds), [tree, collapsedDirIds]);
   const count = items?.length ?? files.length;
   const virtual = count > 40;
+  const rowHeight = items ? TREE_ROW_HEIGHT : LIST_ROW_HEIGHT;
+  const pathAt = (index: number) => (items ? items[index]?.path : files[index]?.path) ?? "";
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollElement,
-    estimateSize: () => GIT_ROW_HEIGHT,
+    estimateSize: (index) => rowHeight + (peeks.get(pathAt(index)) ?? 0),
     getItemKey: useCallback((index: number) => (items ? items[index]?.id : files[index]?.path) ?? index, [items, files]),
     overscan: 5,
-    scrollMargin: SUMMARY_HEIGHT,
     initialOffset: () => scrollOffset.current ?? 0,
     enabled: visible && virtual,
   });
-  const rows = !visible ? [] : virtual ? virtualizer.getVirtualItems().map((row) => row.index) : Array.from({ length: count }, (_, index) => index);
+  // Row heights are cached: a preview that opens, folds or fills moves the rest.
+  useLayoutEffect(() => virtualizer.measure(), [virtualizer, peeks, rowHeight, files]);
+  // A short list flows; a long one places the rows on screen by their offset.
+  const rows: { index: number; style?: CSSProperties }[] = !visible
+    ? []
+    : virtual
+      ? virtualizer.getVirtualItems().map(({ index, start }) => ({
+          index,
+          style: { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${start}px)` },
+        }))
+      : Array.from({ length: count }, (_, index) => ({ index }));
 
-  const picked = (paths: string[]) => {
-    const n = paths.filter((p) => selectedFiles.has(p)).length;
-    return n === 0 ? "none" : n === paths.length ? "all" : "some";
-  };
-  const allPicked = picked(allPaths);
-  const adds = files.reduce((n, f) => n + (f.additions ?? 0), 0);
-  const dels = files.reduce((n, f) => n + (f.deletions ?? 0), 0);
-
-  const fileRow = (entry: ChangedFile, style: CSSProperties, depth?: number, name?: string) => (
+  const fileRow = (entry: ChangedFile, style?: CSSProperties, depth?: number, name?: string) => (
     <FileRow
       key={entry.path}
       entry={entry}
@@ -620,40 +703,25 @@ const ChangesList = memo(function ChangesList({
       isNew={entry.untracked}
       discardLabel={t("git.discard")}
       onDiscard={entry.inWorktree ? onDiscard : undefined}
-      onOpen={openFile}
+      onOpen={togglePeek}
+      peek={
+        peeks.has(entry.path) ? (
+          <DiffPeek
+            source={worktreeSource(repoPath, entry)}
+            onOpenDiff={() => onOpen(entry)}
+            onOpenFile={isDeleted(entry.status) ? undefined : () => void useFilesStore.getState().openFile(joinPath(repoPath, entry.path))}
+            onHeight={setPeekHeight}
+          />
+        ) : undefined
+      }
       onContextMenu={onRowContextMenu}
       actionBusy={actionBusy}
     />
   );
 
   return (
-    <>
-      <div style={{ height: SUMMARY_HEIGHT, paddingInline: ROW_PADDING }} className="sticky top-0 z-10 flex items-center gap-2 bg-sheet text-small">
-        <Checkbox
-          size="sm"
-          isSelected={allPicked === "all"}
-          isIndeterminate={allPicked === "some"}
-          onChange={() => onToggleSelectMany(allPaths)}
-          aria-label={t("git.selectAll")}
-        />
-        <span className="k-tnum min-w-0 flex-1 truncate text-fg-2">
-          {t("git.fileCount", { count: files.length })}
-        </span>
-        <span className="k-tnum flex shrink-0 items-center gap-1.5">
-          <span className="text-diff-add-mark">+{adds}</span>
-          <span className="text-diff-del-mark">−{dels}</span>
-        </span>
-      </div>
-      <ul className="relative" style={{ height: count * GIT_ROW_HEIGHT }}>
-        {rows.map((index) => {
-          const style: CSSProperties = {
-            position: "absolute",
-            top: 0,
-            left: 0,
-            width: "100%",
-            height: GIT_ROW_HEIGHT,
-            transform: `translateY(${index * GIT_ROW_HEIGHT}px)`,
-          };
+    <ul className="relative" style={virtual ? { height: virtualizer.getTotalSize() } : undefined}>
+      {rows.map(({ index, style }) => {
           if (!items) return files[index] && fileRow(files[index], style);
           const item = items[index];
           if (!item) return null;
@@ -666,15 +734,14 @@ const ChangesList = memo(function ChangesList({
               indent={ROW_PADDING + item.depth * INDENT}
               isOpen={!collapsedDirIds.has(item.id)}
               onToggleOpen={toggleDirOpen}
-              selectedState={picked(item.allPaths)}
+              selectedState={pickedState(item.allPaths, selectedFiles)}
               onToggleSelect={onToggleSelectMany}
               discardLabel={t("git.discard")}
               onDiscard={item.allPaths.some((p) => discardable.has(p)) ? onDiscardMany : undefined}
               actionBusy={actionBusy}
             />
           );
-        })}
-      </ul>
-    </>
+      })}
+    </ul>
   );
 });

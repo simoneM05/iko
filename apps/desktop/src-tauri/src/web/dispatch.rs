@@ -469,6 +469,48 @@ struct GitTreeArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct GitLogArgs {
+    path: String,
+    limit: usize,
+    all: bool,
+    query: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitIdArgs {
+    path: String,
+    id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitCommitFileArgs {
+    path: String,
+    id: String,
+    file: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitBranchAtArgs {
+    path: String,
+    name: String,
+    id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitStashSaveArgs {
+    path: String,
+    message: String,
+    files: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitStashApplyArgs {
+    path: String,
+    id: String,
+    drop: bool,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct GitCommitArgs {
     path: String,
     message: String,
@@ -1209,6 +1251,46 @@ pub(crate) async fn dispatch(
         "git_pull" => {
             let a: PathArgs = parse_args(&raw)?;
             ser(crate::git::git_pull(a.path).await)
+        }
+        "git_fetch" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(crate::git::git_fetch(a.path).await)
+        }
+        "git_log" => {
+            let a: GitLogArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_log(a.path, a.limit, a.all, a.query).await)
+        }
+        "git_commit_files" => {
+            let a: GitIdArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_commit_files(a.path, a.id).await)
+        }
+        "git_commit_diff" => {
+            let a: GitCommitFileArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_commit_diff(a.path, a.id, a.file).await)
+        }
+        "git_commit_images" => {
+            let a: GitCommitFileArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_commit_images(a.path, a.id, a.file).await)
+        }
+        "git_branch_at" => {
+            let a: GitBranchAtArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_branch_at(a.path, a.name, a.id).await)
+        }
+        "git_stash_list" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_list(a.path).await)
+        }
+        "git_stash_save" => {
+            let a: GitStashSaveArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_save(a.path, a.message, a.files).await)
+        }
+        "git_stash_apply" => {
+            let a: GitStashApplyArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_apply(a.path, a.id, a.drop).await)
+        }
+        "git_stash_drop" => {
+            let a: GitIdArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_drop(a.path, a.id).await)
         }
         "git_branches" => {
             let a: PathArgs = parse_args(&raw)?;

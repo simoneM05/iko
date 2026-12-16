@@ -1,6 +1,6 @@
-import i18n from "@thock/i18n";
+import i18n from "i18next";
 
-/** Compact relative timestamp for sidebar rows ("now" / "5m" / "3h" / "2d",
+/** Compact relative timestamp for list rows ("now" / "5m" / "3h" / "2d",
  * localized via the time.* resource keys). Beyond 30 days, a locale date. */
 export function relativeTime(ms: number | null): string {
   if (!ms) return "";

@@ -1,5 +1,5 @@
 //! Pannello git del workspace (git: stato, diff, stage, commit, push/pull,
-//! rami, `git init`) e worktree (git_worktree: elenco, creazione annullabile,
+//! rami, `git init`), cronologia dei commit (history), stash e worktree (git_worktree: elenco, creazione annullabile,
 //! rimozione, PR), più gli avatar GitHub dei workspace scaricati una volta e
 //! tenuti in cache (avatar). Livello 4 della matrice: usa thock-files (confini dei
 //! workspace, immagini) e thock-history (registrazione del worktree nella
@@ -10,7 +10,9 @@ pub mod avatar;
 pub mod git;
 pub mod git_worktree;
 pub mod gh_login;
+pub mod history;
 pub mod issues;
+pub mod stash;
 
 use std::sync::Arc;
 
