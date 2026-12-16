@@ -178,22 +178,22 @@ function CliMenuTrigger({
       >
         <EngineIcon engine={engine} size={16} className="shrink-0 text-foreground-icon-secondary" />
         <span className="flex min-w-0 items-center gap-1 text-body-2-medium whitespace-nowrap text-text-secondary transition-colors duration-150 ease group-hover:text-text-primary">
-          <span className="shrink-0 max-md:hidden">{engineName}</span>
+          <span className="shrink-0 @max-lg/composer:hidden">{engineName}</span>
           {model && (
             <>
-              <span aria-hidden className="shrink-0 text-text-tertiary max-md:hidden">
+              <span aria-hidden className="shrink-0 text-text-tertiary @max-lg/composer:hidden">
                 /
               </span>
-              <span className="max-w-44 truncate max-md:max-w-28">{model.label}</span>
+              <span className="max-w-44 truncate @max-lg/composer:max-w-28">{model.label}</span>
             </>
           )}
           {hasEffort && (
             <>
-              <span aria-hidden className="shrink-0 text-text-tertiary max-md:hidden">
+              <span aria-hidden className="shrink-0 text-text-tertiary @max-lg/composer:hidden">
                 ·
               </span>
               {/* Reserve the widest localized level so the right-aligned popover stays put. */}
-              <span className="inline-grid shrink-0 max-md:hidden">
+              <span className="inline-grid shrink-0 @max-lg/composer:hidden">
                 {EFFORT_LEVELS.map(level => (
                   <span key={level} aria-hidden={level !== effort} className={cx("col-start-1 row-start-1", level !== effort && "invisible")}>
                     {t(EFFORT_LABEL_KEYS[level])}

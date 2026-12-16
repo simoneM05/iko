@@ -1,7 +1,8 @@
 // Open /tests/browser/shell-preview.html with the Vite dev server running.
 // The real AppShell with one sample conversation and no backend: for looking
 // at the layout (top bar, message column, composer, right pane). ?dark,
-// ?lang=en, sample issues in the Tracker, ?column=750|960|1200|0.
+// ?lang=en, sample issues in the Tracker, ?column=750|960|1200|0,
+// ?clean for a repository without changes.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
 localStorage.setItem("thock.language", q.get("lang") ?? "it");
@@ -9,7 +10,18 @@ if (q.get("column")) localStorage.setItem("thock.chat-column-width:v1", q.get("c
 if (q.has("dark")) document.documentElement.classList.add("dark");
 
 const answers: Record<string, unknown> = { get_app_settings: {}, list_workspaces: [], detect_engines: [],
-  git_status: { branch: "dev", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 },
+  git_status: q.has("clean") ? { branch: "dev", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 } : {
+    branch: "feat/changes-panel", ahead: 2, behind: 0,
+    staged: [{ path: "src/shell/AppShell.tsx", status: "modified", additions: 42, deletions: 18 }],
+    unstaged: [
+      { path: "src/shell/AppShell.tsx", status: "modified", additions: 3, deletions: 1 },
+      { path: "src/shell/pane/SidePanel.tsx", status: "modified", additions: 120, deletions: 64 },
+      { path: "docs/ui-ux-spec.md", status: "modified", additions: 12, deletions: 9 },
+      { path: "src/old/RightPane.tsx", status: "deleted", additions: 0, deletions: 126 },
+    ],
+    untracked: [{ path: "src/shell/pane/use-panels.ts", status: "added", additions: 64 }, { path: "note.txt", status: "added", additions: 2 }],
+  },
+  git_branches: [{ name: "dev", isRemote: false }, { name: "feat/changes-panel", isRemote: false }, { name: "origin/main", isRemote: true }],
   gh_login_get: { enabled: true, available: true, command: "gh auth token", host: "api.github.com" },
   git_github_issues: {
     repo: "o/r",

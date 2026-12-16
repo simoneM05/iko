@@ -57,7 +57,6 @@ export function HomePage(props: {
   onSelectConversation: (id: string) => void;
   onNewConversation: () => void;
   onAddProject: () => void;
-  onOpenPalette: () => void;
   onOpenUsage: () => void;
 }) {
   const { t } = useTranslation();
@@ -136,7 +135,7 @@ function ThreadButton({ item, waiting, onSelect }: { item: RecentThread; waiting
 
 function Overview(props: Parameters<typeof HomePage>[0]) {
   const { t, i18n } = useTranslation();
-  const keys = { newConversation: useShortcutKeys("newSession"), palette: useShortcutKeys("commandPalette") };
+  const keys = { newConversation: useShortcutKeys("newSession") };
   const threads = useMemo(() => flattenThreads(props.sections), [props.sections]);
   const waiting = threads.filter((item) => item.thread.id && props.waitingIds.has(item.thread.id));
   const recent = threads.filter((item) => !waiting.includes(item)).slice(0, 6);
@@ -179,9 +178,6 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="lg" icon="newConversation" shortcut={keys.newConversation ?? undefined} onClick={props.onNewConversation}>
           {t("shell.newConversation")}
-        </Button>
-        <Button variant="secondary" size="lg" icon="search" shortcut={keys.palette ?? undefined} onClick={props.onOpenPalette}>
-          {t("shell.search")}
         </Button>
         <Button variant="secondary" size="lg" icon="add" onClick={props.onAddProject}>
           {t("shell.addProject")}

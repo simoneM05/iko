@@ -25,7 +25,7 @@ describe("interface preferences", () => {
   });
 
   it("defaults to the minimal layout and ignores malformed stored values", () => {
-    localStorage.setItem("thock.ui.prefs", JSON.stringify({ statusBar: "loud", topBarDetails: "yes", composerHints: true }));
+    localStorage.setItem("thock.ui.prefs", JSON.stringify({ statusBar: "loud", composerHints: true }));
     resetUiPrefsCache();
     expect(readUiPrefs()).toEqual({ ...UI_PREFS_DEFAULTS, composerHints: true });
   });
@@ -34,9 +34,6 @@ describe("interface preferences", () => {
     await act(async () => root.render(<InterfacePrefsSection />));
     const toggle = (label: string) =>
       container.querySelector<HTMLElement>(`[role=switch][aria-label="${i18n.t(label)}"]`)!;
-
-    await act(async () => toggle("settings.uiTopBarDetails").click());
-    expect(readUiPrefs().topBarDetails).toBe(true);
 
     expect(document.documentElement.dataset.kShortcuts).toBe("hover");
     await act(async () => toggle("settings.uiShortcutHints").click());

@@ -17,3 +17,15 @@ export function useSpaceBeside(outer: RefObject<HTMLElement | null>, column: Ref
   }, [outer, column, space]);
   return fits;
 }
+
+/** Keeps `side` px between a scroller's edges and its content, scrollbar
+ *  included: Chromium reserves the gutter on both edges, WebKitGTK draws the
+ *  scrollbar over the content and reserves nothing. */
+export function useEvenSides(scroller: RefObject<HTMLElement | null>, side: number): void {
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box) return;
+    const gutter = (box.offsetWidth - box.clientWidth) / 2;
+    box.style.paddingInline = `${Math.max(0, side - gutter)}px`;
+  }, [scroller, side]);
+}

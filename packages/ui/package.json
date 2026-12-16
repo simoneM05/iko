@@ -69,6 +69,7 @@
     "./styles/*": "./src/styles/*",
     "./kit/icons": "./src/kit/icons.ts",
     "./kit/motion": "./src/kit/motion.ts",
+    "./kit/pane-header": "./src/kit/pane-header.tsx",
     "./kit/primitives": "./src/kit/primitives.tsx",
     "./kit/project-icons": "./src/kit/project-icons.tsx",
     "./kit/ui-prefs": "./src/kit/ui-prefs.ts",

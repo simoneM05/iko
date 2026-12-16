@@ -28,6 +28,7 @@ vi.mock("@thock/git/features/git/store", () => ({
 
 import "@thock/i18n";
 import { ChangesPanelHeader } from "@thock/git/features/git/ChangesPanelHeader";
+import { BranchControl } from "@thock/git/features/git/BranchControl";
 import type { BranchInfo } from "@thock/ipc";
 
 // React 18's act() requires this flag to be set by the test environment.
@@ -68,26 +69,33 @@ describe("ChangesPanelHeader refresh feedback", () => {
     vi.useRealTimers();
   });
 
-  async function render(branches: BranchInfo[] = []) {
+  async function render({ branches, ahead = 0 }: { branches?: BranchInfo[]; ahead?: number } = {}) {
     const nextRoot = createRoot(container);
     root = nextRoot;
     await act(async () => {
-      nextRoot.render(
+      nextRoot.render(<>
         <ChangesPanelHeader
           workspacePath={WS}
           notRepo={false}
-          branch="main"
-          ahead={0}
+          ahead={ahead}
           behind={0}
-          branches={branches}
           pending={{}}
           error={null}
           run={(_key, action) => {
             void action().catch(() => undefined);
           }}
           onDismissError={() => undefined}
-        />,
-      );
+        />
+        {branches && <BranchControl
+          workspacePath={WS}
+          branch="main"
+          branches={branches}
+          busy={false}
+          run={(_key, action) => void action().catch(() => undefined)}
+          creating={false}
+          onCreatingChange={() => undefined}
+        />}
+      </>);
     });
   }
 
@@ -130,25 +138,24 @@ describe("ChangesPanelHeader refresh feedback", () => {
     return { promise, resolve };
   }
 
-  it("shows one compact row: branch chip, counts, pull/push and a more menu, no repeated title", async () => {
-    await render();
-    expect(container.textContent).not.toContain("Changes");
-    expect(container.querySelector('button[aria-label="Branch"]')!.textContent).toContain("main");
-    expect(container.textContent).toContain("↑0 ↓0");
-    expect(container.querySelector('button[aria-label="Pull"]')).not.toBeNull();
-    expect(container.querySelector('button[aria-label="Push"]')).not.toBeNull();
-    // Refresh and the view toggle moved into the menu.
-    expect(container.querySelector('button[aria-label="Refresh"]')).toBeNull();
+  it("shows pull, push and a more menu; a number only when commits wait", async () => {
+    await render({ ahead: 2 });
+    const button = (label: string) => container.querySelector(`button[aria-label="${label}"]`)!;
+    expect(button("Pull").textContent).toBe("");
+    expect(button("Push").textContent).toBe("2");
+    // Refresh and the view toggle are in the menu.
+    expect(button("Refresh")).toBeNull();
     act(() => moreButton().click());
     expect(menuItem("Refresh")).toBeDefined();
-    expect(menuItem("New branch")).toBeDefined();
+    // Nothing to discard, nothing to offer.
+    expect(menuItem("Discard all")).toBeUndefined();
   });
 
   it("checks out a remote branch picked from the search list", async () => {
-    await render([
+    await render({ branches: [
       { name: "main", isRemote: false },
       { name: "origin/v1.0.9", isRemote: true },
-    ]);
+    ] });
 
     const trigger = [...container.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("main"),

@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { pointerDrag } from "../../pointer-drag";
 
-/** Less than this is a click. */
-const THRESHOLD = 5;
 /** A drop this close to an issue still counts as on it. */
 const REACH = 12;
 /** Near an edge of something that scrolls, it scrolls: faster when closer. */
@@ -52,14 +51,6 @@ function copyOf(card: HTMLElement) {
   return copy;
 }
 
-/** WebKitGTK only knows the prefixed property. */
-function selectable(on: boolean) {
-  for (const name of ["user-select", "-webkit-user-select"]) {
-    if (on) document.body.style.removeProperty(name);
-    else document.body.style.setProperty(name, "none");
-  }
-}
-
 export interface LinkDrop {
   from: number;
   to: number;
@@ -68,10 +59,8 @@ export interface LinkDrop {
 }
 
 /**
- * Dragging one issue of the Map (`data-map-issue`) onto another. Pointer
- * events, not HTML5 drag and drop: WebKit webviews do not deliver its drop.
- * Mouse and pen only, a finger scrolls. Esc cancels; a drag never ends in a
- * click on the card.
+ * Dragging one issue of the Map (`data-map-issue`) onto another
+ * (`pointer-drag.ts`). Mouse and pen only, a finger scrolls.
  *
  * `ghost` holds two empty elements, filled here: a copy of the dragged card,
  * and what letting go would do. React renders when a drag starts and ends, not
@@ -140,66 +129,35 @@ export function useLinkDrag(options: {
       draw.current?.();
       if (scrolled) frame = requestAnimationFrame(tick);
     };
-    const move = (ev: globalThis.PointerEvent) => {
-      at.x = ev.clientX;
-      at.y = ev.clientY;
-      if (!moving) {
-        if (Math.hypot(at.x - start.x, at.y - start.y) < THRESHOLD) return;
+    stop.current = pointerDrag(e, {
+      cursor: "grabbing",
+      onStart: () => {
         moving = true;
-        selectable(false);
-        window.getSelection()?.removeAllRanges();
-        document.documentElement.setAttribute("data-link-drag", "");
         source.setAttribute("data-dragged", "");
         setDragging(from);
-        // Before the first frame: the card must not seem stuck.
-        draw.current?.();
-      }
-      if (!frame) frame = requestAnimationFrame(tick);
-    };
-    const end = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", end);
-      window.removeEventListener("blur", end);
-      window.removeEventListener("keydown", key, true);
-      cancelAnimationFrame(frame);
-      stop.current = null;
-      draw.current = null;
-      if (!moving) return;
-      moving = false;
-      selectable(true);
-      document.documentElement.removeAttribute("data-link-drag");
-      source.removeAttribute("data-dragged");
-      target?.removeAttribute("data-drop");
-      setDragging(null);
-    };
-    const up = (ev: globalThis.PointerEvent) => {
-      if (!moving) return end();
-      at.x = ev.clientX;
-      at.y = ev.clientY;
-      aim();
-      const to = numberOf(target);
-      end();
-      const swallow = (click: MouseEvent) => {
-        click.preventDefault();
-        click.stopPropagation();
-      };
-      window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-      if (to !== null) latest.current.onDrop({ from, to, x: at.x, y: at.y });
-    };
-    const key = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape" || !moving) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      end();
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", end);
-    window.addEventListener("blur", end);
-    window.addEventListener("keydown", key, true);
-    stop.current = end;
+      },
+      onMove: (point) => {
+        const first = !frame && at.x === start.x && at.y === start.y;
+        Object.assign(at, point);
+        // At once the first time: the card must not seem stuck.
+        if (first) draw.current?.();
+        if (!frame) frame = requestAnimationFrame(tick);
+      },
+      onDrop: (point) => {
+        Object.assign(at, point);
+        aim();
+        const to = numberOf(target);
+        if (to !== null) latest.current.onDrop({ from, to, ...at });
+      },
+      onEnd: () => {
+        moving = false;
+        cancelAnimationFrame(frame);
+        draw.current = null;
+        source.removeAttribute("data-dragged");
+        target?.removeAttribute("data-drop");
+        setDragging(null);
+      },
+    });
   };
   return { dragging, ghost, onPointerDown };
 }

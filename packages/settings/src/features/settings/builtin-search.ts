@@ -158,13 +158,6 @@ const generalEntries: SettingsSearchEntry[] = [
   },
   {
     page: "general",
-    anchor: "uiTopBarDetails",
-    labelKey: "settings.uiTopBarDetails",
-    sectionKey: "settings.interface",
-    keywords: ["branch","project","ramo","progetto","top bar","barra in alto"],
-  },
-  {
-    page: "general",
     anchor: "uiShortcutHints",
     labelKey: "settings.uiShortcutHints",
     sectionKey: "settings.interface",

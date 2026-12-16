@@ -46,8 +46,11 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
 - Vista, raggruppamento e filtri ricordati per ogni progetto.
 
 **Interfaccia**
-- Modifiche, Terminale e File si aprono di fianco alla conversazione e restano pronti quando passi dall'uno all'altro.
-- Barra in alto più leggera, e messaggi allineati al campo di scrittura.
+- Nuova barra in alto: titolo, ricerca al centro e pulsanti per Modifiche, Terminale e File.
+- Modifiche e File si aprono a destra, il terminale sotto la conversazione. Trascina i bordi per cambiare le misure.
+- Modifiche: un solo elenco con le caselle per scegliere i file, e il ramo accanto al pulsante di commit.
+- La barra laterale chiusa tiene le stesse icone nello stesso punto, e la conversazione si adatta allo spazio che resta.
+- L'indice della conversazione mostra la domanda corrente, non solo il numero.
 - «Nuova conversazione» porta sempre il cursore nel campo di scrittura, e nella ricerca le conversazioni avviate in una sottocartella dicono quale.
 - Pulsanti uniformi in tutte le schermate.
 - Ogni progetto può avere la sua icona: menu contestuale › Cambia icona….
@@ -67,8 +70,11 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
 - View, grouping and filters remembered for each project.
 
 **Interface**
-- Changes, Terminal and Files open beside the conversation and stay ready when you switch between them.
-- Lighter top bar, and messages aligned with the composer.
+- New top bar: title, search in the middle and buttons for Changes, Terminal and Files.
+- Changes and Files open on the right, the terminal under the conversation. Drag the edges to resize them.
+- Changes: one list with checkboxes to choose the files, and the branch beside the commit button.
+- The closed sidebar keeps the same icons at the same point, and the conversation adapts to the space left.
+- The conversation index shows the current question, not only its number.
 - "New conversation" always puts the cursor in the composer, and in search, conversations started in a subfolder say which one.
 - Consistent buttons on every screen.
 - Each project can have its own icon: context menu › Change icon….

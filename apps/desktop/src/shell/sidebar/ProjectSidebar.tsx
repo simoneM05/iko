@@ -18,7 +18,7 @@ import {
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { ProjectIconDialog } from "./ProjectIconDialog";
-import { Icon, IconButton, Kbd, StatusMark, ThockMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
+import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
@@ -30,6 +30,7 @@ import {
   threadsByEngine,
   useSidebarEngines,
   type ShellView,
+  VIEWS,
 } from "./SidebarGroups";
 
 export interface ProjectSidebarProps {
@@ -43,7 +44,6 @@ export interface ProjectSidebarProps {
   onNewConversation: () => void;
   onNewInProject: (workspaceId: string) => void;
   onAddProject: () => void;
-  onOpenPalette: () => void;
   /** What the sheet shows; the Home, In progress, Tracker and Artifacts
    *  rows open their view there. */
   view: ShellView;
@@ -51,7 +51,6 @@ export interface ProjectSidebarProps {
   /** Opens a Settings page (Skills, MCP). */
   onOpenSettingsPage: (page: string) => void;
   onOpenSettings: () => void;
-  onCollapse: () => void;
   onSetProjectAlias: (workspaceId: string) => void;
   onSetProjectArchived: (workspaceId: string, archived: boolean) => void;
   onSetProjectPinned: (workspaceId: string, pinned: boolean) => void;
@@ -74,9 +73,7 @@ function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
 export function ProjectSidebar(props: ProjectSidebarProps) {
   const { t } = useTranslation();
   const keys = {
-    sidebar: useShortcutKeys("toggleSidebar"),
     newConversation: useShortcutKeys("newSession"),
-    palette: useShortcutKeys("commandPalette"),
     settings: useShortcutKeys("openSettings"),
   };
   const onListKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
@@ -110,21 +107,11 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
   return (
     <nav aria-label={t("shell.projects")} className="k-sidebar flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-4" data-tauri-drag-region>
-        <ThockMark />
-        <span className="text-headline tracking-[-0.01em] text-fg-1" data-tauri-drag-region>
-          thock
-        </span>
-        <span className="flex-1" data-tauri-drag-region />
-        <IconButton icon="sidebarClose" label={t("shell.collapseSidebar")} shortcut={keys.sidebar ?? undefined} onClick={props.onCollapse} />
-      </div>
-
       {/* Top actions, then the views: plain rows in two groups with air
           between them, one icon column shared with every row below. */}
-      <div className="flex shrink-0 flex-col gap-4 px-2 pb-3">
+      <div className="flex shrink-0 flex-col gap-4 px-2 pt-2 pb-3">
         <div className="flex flex-col gap-0.5">
           <TopRow icon="newConversation" label={t("shell.newConversation")} kbd={keys.newConversation} strong ariaKeys="Control+N" onClick={props.onNewConversation} />
-          <TopRow icon="search" label={t("shell.search")} kbd={keys.palette} onClick={props.onOpenPalette} />
         </div>
         <ul role="list" aria-label={t("shell.views")} className="flex flex-col gap-0.5">
           {VIEWS.map(([view, icon, labelKey]) => (
@@ -231,13 +218,6 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     </nav>
   );
 }
-
-const VIEWS = [
-  ["home", "home", "shell.home"],
-  ["wip", "wip", "shell.wip"],
-  ["tracker", "tracker", "shell.tracker"],
-  ["artifacts", "artifact", "shell.artifacts"],
-] as const satisfies readonly (readonly [Exclude<ShellView, "conversation">, IconName, string])[];
 
 /** A top or footer action row: NavItem anatomy plus a keycap hint. */
 function TopRow(props: {

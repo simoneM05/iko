@@ -550,7 +550,7 @@ describe("Tracker: issue dialog", () => {
       expect(card(9).hasAttribute("data-dragged")).toBe(true);
       expect(text()).toContain("Link #9 with #4 Blocker");
       await pointer(window, "pointerup", 50);
-      expect(document.querySelector("[data-drop],[data-dragged],[data-link-drag]")).toBeNull();
+      expect(document.querySelector("[data-drop],[data-dragged],[data-drag]")).toBeNull();
       expect(document.body.style.getPropertyValue("user-select")).toBe("");
     });
 

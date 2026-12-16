@@ -35,14 +35,11 @@ describe("GitTreeRow kit styling", () => {
     container.remove();
   });
 
-  function renderFile(entry: GitFileEntry, extra: { isNew?: boolean; actionKind?: "stage" | "unstage" } = {}) {
+  function renderFile(entry: GitFileEntry, extra: { isNew?: boolean } = {}) {
     act(() => {
       root.render(
         <FileRow
           entry={entry}
-          actionLabel={extra.actionKind === "unstage" ? "Unstage" : "Stage"}
-          actionKind={extra.actionKind ?? "stage"}
-          onAction={() => {}}
           onOpen={() => {}}
           actionBusy={false}
           isNew={extra.isNew}
@@ -73,7 +70,7 @@ describe("GitTreeRow kit styling", () => {
   });
 
   it("marks added files green", () => {
-    renderFile({ path: "src/App.java", status: "added" }, { actionKind: "unstage" });
+    renderFile({ path: "src/App.java", status: "added" });
     expect(letter().textContent).toBe("A");
     expect(letter().className).toContain("text-done");
     expect(span("App.java")?.className).toContain("text-fg-1");
@@ -104,27 +101,21 @@ describe("GitTreeRow kit styling", () => {
     ).not.toBeNull();
   });
 
-  it("renders a 28px row with labelled stage and discard actions", () => {
-    const onAction = vi.fn();
+  it("renders a 28px row with a labelled discard action", () => {
     const onDiscard = vi.fn();
     act(() => {
       root.render(
         <FileRow
           entry={{ path: "a.ts", status: "modified" }}
-          actionLabel="Stage"
-          actionKind="stage"
           discardLabel="Discard"
           onDiscard={onDiscard}
-          onAction={onAction}
           onOpen={() => {}}
           actionBusy={false}
         />,
       );
     });
     expect(container.querySelector("li")!.className).toContain("h-7");
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Stage"]')!.click());
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!.click());
-    expect(onAction).toHaveBeenCalledWith("a.ts");
     expect(onDiscard).toHaveBeenCalledWith("a.ts");
   });
 
@@ -139,7 +130,7 @@ describe("GitTreeRow kit styling", () => {
       allPaths: ["src/features/a.ts", "src/features/b.ts"],
     };
     const onToggleOpen = vi.fn();
-    const onAction = vi.fn();
+    const onDiscard = vi.fn();
 
     act(() => {
       root.render(
@@ -149,23 +140,22 @@ describe("GitTreeRow kit styling", () => {
           onToggleOpen={onToggleOpen}
           selectedState="none"
           onToggleSelect={() => {}}
-          actionLabel="Stage"
-          actionKind="stage"
-          onAction={onAction}
+          discardLabel="Discard"
+          onDiscard={onDiscard}
           actionBusy={false}
         />,
       );
     });
 
     expect(container.textContent).toContain("features");
-    expect(container.textContent).toContain("(2)");
+    expect(container.textContent).toContain("features2");
     expect(container.querySelector("[data-folder-icon]")!.className).toContain("text-fg-3");
 
     const toggle = container.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     act(() => toggle.click());
     expect(onToggleOpen).toHaveBeenCalledWith("src/features");
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Stage"]')!.click());
-    expect(onAction).toHaveBeenCalledWith(["src/features/a.ts", "src/features/b.ts"]);
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!.click());
+    expect(onDiscard).toHaveBeenCalledWith(["src/features/a.ts", "src/features/b.ts"]);
   });
 });

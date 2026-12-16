@@ -17,14 +17,13 @@ export interface FileRowProps {
   indent?: number;
   isSelected?: boolean;
   onToggleSelect?: (path: string) => void;
-  actionLabel: string;
-  actionKind: "stage" | "unstage";
-  /** Untracked group: the row shows the "U" letter and says "new" to AT. */
+  /** Its diff is the one open beside the list. */
+  isOpen?: boolean;
+  /** Untracked: the row shows the "U" letter and says "new" to AT. */
   isNew?: boolean;
-  /** Present only on worktree-side rows; opens the discard confirmation. */
+  /** Present only when there is something to discard; opens the discard confirmation. */
   discardLabel?: string;
   onDiscard?: (path: string) => void;
-  onAction: (path: string) => void;
   onOpen: (path: string) => void;
   /** Right-click on the row (file actions menu). */
   onContextMenu?: (event: MouseEvent<HTMLElement>, entry: GitFileEntry) => void;
@@ -92,58 +91,27 @@ function FileStats({ entry }: { entry: GitFileEntry }) {
   );
 }
 
-/** Hover/focus overlay with the discard and stage/unstage row actions. Its
- *  solid background matches the row's in each state so it hides the counts
- *  underneath instead of reserving permanent columns. */
-function RowActions({
-  actionLabel,
-  actionKind,
-  actionBusy,
-  discardLabel,
-  onDiscard,
-  onAction,
-}: {
-  actionLabel?: string;
-  actionKind?: "stage" | "unstage";
-  actionBusy: boolean;
-  discardLabel?: string;
-  onDiscard?: () => void;
-  onAction?: () => void;
-}) {
+/** The discard action, over the counts on hover or focus: its solid
+ *  background hides them instead of reserving a permanent column. */
+function RowDiscard({ label, busy, onDiscard }: { label?: string; busy: boolean; onDiscard?: () => void }) {
+  if (label === undefined || onDiscard === undefined) return null;
   return (
     <div
       className={kx(
-        "absolute inset-y-0 right-2 flex items-center gap-0.5 pl-3",
-        "bg-sheet group-hover:bg-hover",
+        "absolute inset-y-0 right-0 flex items-center rounded-r-md pr-1 pl-3",
+        "bg-hover",
         "pointer-events-none opacity-0",
         "group-hover:pointer-events-auto group-hover:opacity-100",
         "focus-within:pointer-events-auto focus-within:opacity-100",
       )}
     >
-      {discardLabel !== undefined && onDiscard !== undefined && (
-        <IconButton
-          icon="discard"
-          size="sm"
-          label={discardLabel}
-          disabled={actionBusy}
-          onClick={onDiscard}
-        />
-      )}
-      {actionLabel !== undefined && onAction !== undefined && (
-        <IconButton
-          icon={actionKind === "unstage" ? "unstage" : "stage"}
-          size="sm"
-          label={actionLabel}
-          disabled={actionBusy}
-          onClick={onAction}
-        />
-      )}
+      <IconButton icon="discard" size="sm" label={label} disabled={busy} onClick={onDiscard} />
     </div>
   );
 }
 
 const ROW_CLASS =
-  "group relative flex h-7 items-center gap-2 px-3 transition-colors duration-(--k-dur-instant) hover:bg-hover";
+  "group relative flex h-7 items-center gap-2 rounded-md px-2 transition-colors duration-(--k-dur-instant) hover:bg-hover";
 
 export const FileRow = memo(function FileRow({
   entry,
@@ -151,12 +119,10 @@ export const FileRow = memo(function FileRow({
   indent,
   isSelected,
   onToggleSelect,
-  actionLabel,
-  actionKind,
+  isOpen,
   isNew = false,
   discardLabel,
   onDiscard,
-  onAction,
   onOpen,
   onContextMenu,
   actionBusy,
@@ -174,7 +140,8 @@ export const FileRow = memo(function FileRow({
         ...style,
         paddingLeft: indent !== undefined ? `${indent}px` : undefined,
       }}
-      className={ROW_CLASS}
+      aria-current={isOpen || undefined}
+      className={kx(ROW_CLASS, isOpen && "bg-selected")}
       onContextMenu={onContextMenu ? (event) => onContextMenu(event, entry) : undefined}
     >
       {onToggleSelect !== undefined && (
@@ -201,13 +168,10 @@ export const FileRow = memo(function FileRow({
         onOpen={onOpen}
       />
       <FileStats entry={entry} />
-      <RowActions
-        actionLabel={actionLabel}
-        actionKind={actionKind}
-        actionBusy={actionBusy}
-        discardLabel={discardLabel}
+      <RowDiscard
+        label={discardLabel}
+        busy={actionBusy}
         onDiscard={onDiscard ? () => onDiscard(entry.path) : undefined}
-        onAction={() => onAction(entry.path)}
       />
     </li>
   );
@@ -222,9 +186,6 @@ export interface DirectoryRowProps {
   onToggleOpen: (id: string) => void;
   selectedState: "all" | "some" | "none";
   onToggleSelect: (paths: string[]) => void;
-  actionLabel?: string;
-  actionKind?: "stage" | "unstage";
-  onAction?: (paths: string[]) => void;
   discardLabel?: string;
   onDiscard?: (paths: string[]) => void;
   actionBusy: boolean;
@@ -238,9 +199,6 @@ export const DirectoryRow = memo(function DirectoryRow({
   onToggleOpen,
   selectedState,
   onToggleSelect,
-  actionLabel,
-  actionKind,
-  onAction,
   discardLabel,
   onDiscard,
   actionBusy,
@@ -287,16 +245,13 @@ export const DirectoryRow = memo(function DirectoryRow({
         className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
       >
         <span className="truncate text-ui text-fg-1">{node.name}</span>
-        <span className="k-tnum shrink-0 text-small text-fg-3">({node.allPaths.length})</span>
+        <span className="k-tnum shrink-0 text-small text-fg-3">{node.allPaths.length}</span>
       </PlainButton>
 
-      <RowActions
-        actionLabel={actionLabel}
-        actionKind={actionKind}
-        actionBusy={actionBusy}
-        discardLabel={discardLabel}
+      <RowDiscard
+        label={discardLabel}
+        busy={actionBusy}
         onDiscard={onDiscard ? () => onDiscard(node.allPaths) : undefined}
-        onAction={onAction ? () => onAction(node.allPaths) : undefined}
       />
     </li>
   );

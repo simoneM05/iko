@@ -4,7 +4,7 @@ import { commandRegistry, type CommandDef } from "@thock/ipc/registry";
 import type { AiChatRepo, AiChatRepoSection } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import { keywords } from "@thock/chat/features/commands/builtins";
 import { icons } from "@thock/ui/kit/icons";
-import { PANES } from "./pane/RightPane";
+import { PANES } from "./pane/blocks";
 import { setUiMode, type PaneId } from "./layout-state";
 import { shortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";

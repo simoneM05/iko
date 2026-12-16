@@ -17,6 +17,14 @@ import { Icon, kx } from "@thock/ui/kit/primitives";
 /** Views the sheet can show instead of a conversation (AppShell). */
 export type ShellView = "conversation" | "home" | "wip" | "tracker" | "artifacts";
 
+/** The views in the sidebar, open or folded, in order: view, icon, label. */
+export const VIEWS = [
+  ["home", "home", "shell.home"],
+  ["wip", "wip", "shell.wip"],
+  ["tracker", "tracker", "shell.tracker"],
+  ["artifacts", "artifact", "shell.artifacts"],
+] as const satisfies readonly (readonly [Exclude<ShellView, "conversation">, IconName, string])[];
+
 /** Small group title, shadcn sidebar style (SidebarGroupLabel). */
 export function GroupLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

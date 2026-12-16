@@ -197,8 +197,10 @@
   --k-bg-sheet: var(--background);
   --k-bg-composer: var(--background);
   --k-bg-raised: var(--muted);
-  --k-bg-hover: var(--accent);
-  --k-bg-selected: var(--accent);
+  /* Pointed at and chosen are two steps of the same grey, never the same one.
+   * Opaque: row actions cover the text under them with it. */
+  --k-bg-hover: color-mix(in oklch, var(--background), var(--foreground) 5%);
+  --k-bg-selected: color-mix(in oklch, var(--background), var(--foreground) 10%);
   --k-bg-pressed: var(--accent);
   --k-bg-control: var(--background);
   --k-bg-popover: var(--popover);
@@ -426,8 +428,13 @@
 .k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) backwards; }
 @keyframes k-slide-right { from { transform: translateX(16px); opacity: 0; } }
 .k-slide-right { animation: k-slide-right var(--k-dur-base) var(--k-ease) backwards; }
-/* A link is being dragged in the Map: one cursor over everything. */
-[data-link-drag] * { cursor: grabbing !important; }
+/* A tooltip never takes the pointer, nor does the box that places it: after a
+ * menu closes it can sit over the next control. */
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) { pointer-events: none; }
+/* Something is being dragged (shell/pointer-drag.ts): one cursor over everything. */
+[data-drag="grabbing"] * { cursor: grabbing !important; }
+[data-drag="row"] * { cursor: row-resize !important; }
+[data-drag="col"] * { cursor: col-resize !important; }
 .k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) backwards; }
 /* Pressed controls sink a little: feedback before the click lands. */
 .k-root .k-press { transition-property: color, background-color, border-color, transform; }

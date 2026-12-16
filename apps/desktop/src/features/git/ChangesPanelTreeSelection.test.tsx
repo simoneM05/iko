@@ -134,18 +134,18 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     expect(folderToggles().length).toBeGreaterThan(0);
   });
 
-  it("commits with Ctrl+Enter and names the branch on the button", async () => {
+  it("commits with Ctrl+Enter with the branch named beside the button", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
     const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
     act(() => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set?.call(textarea, "fix: thing");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const commitBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("git.commitTo"))!;
+    const commitBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "git.commitFiles")!;
     expect(commitBtn).toBeDefined();
     expect(commitBtn.getAttribute("data-variant")).toBe("primary");
-    // Keycap hint for the shortcut.
-    expect(commitBtn.querySelector("kbd")?.textContent).toMatch(/Enter/);
+    expect(commitBtn.title).toMatch(/Enter/);
+    expect(commitBtn.parentElement!.textContent).toContain("main");
 
     // Plain Enter types a newline, it does not commit.
     await act(async () => {
@@ -197,6 +197,30 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     )!;
     expect(storeCheckbox.getAttribute("aria-checked")).toBe("true");
     expect(dirCheckbox.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("the top checkbox takes every file, then none", () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const all = container.querySelector<HTMLElement>('[role=checkbox][aria-label="git.selectAll"]')!;
+    const states = () => [...container.querySelectorAll("li [role=checkbox]")].map((c) => c.getAttribute("aria-checked"));
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    act(() => all.click());
+    expect(new Set(states())).toEqual(new Set(["true"]));
+    act(() => all.click());
+    expect(new Set(states())).toEqual(new Set(["false"]));
+  });
+
+  it("without changes only the branch is left, unless a message was being written", () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const clean = () => act(() => useGitStore.setState({ statusByWorkspace: { "/repo": { branch: "main", staged: [], unstaged: [], untracked: [] } } }));
+    const dirty = useGitStore.getState().statusByWorkspace["/repo"];
+    clean();
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(container.querySelector('[aria-label="git.branch"]')!.textContent).toContain("main");
+    act(() => useGitStore.setState({ statusByWorkspace: { "/repo": dirty } }));
+    typeCommitMessage("half a message");
+    clean();
+    expect(container.querySelector("textarea")!.value).toBe("half a message");
   });
 
   it("submits selected files: auto-stages selected unstaged files before commit", async () => {

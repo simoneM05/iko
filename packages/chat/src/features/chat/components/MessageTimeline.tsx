@@ -28,7 +28,7 @@ import { AuthRequiredCard, isAuthRequiredText } from "./AuthRequiredCard";
 import { QuestionRecord } from "./QuestionCard";
 import { PlanReviewCard } from "./PlanReviewCard";
 import { MESSAGE_ANCHOR_RAIL_SPACE, MessageAnchorRail } from "./MessageAnchorRail";
-import { CONVERSATION_INDEX_SPACE, ConversationToc } from "./ConversationToc";
+import { ConversationToc } from "./ConversationToc";
 import { MIN_CONVERSATION_TURNS } from "./conversation-toc";
 import { createAnchorRowsBuilder } from "./timeline-anchors";
 import { createTimelineRowsBuilder, collectToolKeys, rowKey, type TimelineRow } from "./timeline-rows";
@@ -41,7 +41,7 @@ import { CollapsibleMessage } from "./CollapsibleMessage";
 import { useScrollFollow, useTailPin } from "./use-scroll-follow";
 import { ScrollControl } from "./ScrollControl";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
-import { useSpaceBeside } from "./use-space-beside";
+import { useEvenSides, useSpaceBeside } from "./use-space-beside";
 import { useLoadEarlier } from "./use-load-earlier";
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
 import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
@@ -1024,7 +1024,7 @@ export const MessageTimeline = memo(function MessageTimeline({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);
   const railFits = useSpaceBeside(scrollRef, columnRef, MESSAGE_ANCHOR_RAIL_SPACE);
-  const indexFits = useSpaceBeside(scrollRef, columnRef, CONVERSATION_INDEX_SPACE);
+  useEvenSides(scrollRef, 16);
   const buildTimeline = useMemo(createTimelineRowsBuilder, []);
   const { layout, rows: currentRows } = useMemo(
     () => buildTimeline(session.messages), [buildTimeline, session.messages],
@@ -1262,8 +1262,8 @@ export const MessageTimeline = memo(function MessageTimeline({
         clearTurnSelection();
         scrollToEdge(edge);
       }} />
-      {/* No room beside the messages: the index gets its own line above them. */}
-      <div className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col", !indexFits && anchors.length >= MIN_CONVERSATION_TURNS && "pt-12")}>
+      {/* The index has its own line above the messages. */}
+      <div className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col", anchors.length >= MIN_CONVERSATION_TURNS && "pt-12")}>
         {session.historyReloadId !== undefined && (
           <div role="status" className="flex shrink-0 items-center justify-center gap-2 py-2 text-caption-1-regular text-text-tertiary">
             <RefreshCw className="size-3.5 animate-refresh-spin motion-reduce:animate-none" aria-hidden />
@@ -1289,15 +1289,20 @@ export const MessageTimeline = memo(function MessageTimeline({
             onClose={() => setSearchOpen(false)}
           />
         )}
+        {/* Messages fade out under the edge instead of being cut by it. The
+            space before the first one is the fade's height. */}
+        <div className="relative z-1 h-0 shrink-0" aria-hidden>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-linear-to-b from-background-primary-default to-transparent" />
+        </div>
         {/* Full width with even sides, so the column sits on the composer's
             axis and the scrollbar on the edge: the rail and the index float
-            over the sides. Scrollbar gutter (both edges) plus padding make the
-            composer's 16px. */}
+            over the sides. The padding makes the composer's 16px with
+            whatever the scrollbar takes (useEvenSides). */}
         <div
           ref={scrollRef}
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 [scrollbar-gutter:stable_both-edges]"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 [scrollbar-gutter:stable_both-edges]"
         >
-          <div data-sentinel className="h-px" />
+          <div data-sentinel className="h-4" />
           {session.nextBefore && (
             <PlainButton
               onClick={onLoadEarlier}

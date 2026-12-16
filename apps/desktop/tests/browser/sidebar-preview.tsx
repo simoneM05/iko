@@ -42,7 +42,7 @@ function Preview() {
       {rail ? (
         <div style={{ width: RAIL_WIDTH + 16 }} className="h-full p-2">
           <div className="h-full overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]">
-            <ShellRail sections={sections} waitingIds={new Set(["b", "f"])} homeActive={false} onExpand={noop} onHome={noop} onNewConversation={noop} onOpenPalette={noop} onOpenSettings={noop} />
+            <ShellRail sections={sections} waitingIds={new Set(["b", "f"])} activeThreadId={null} view="conversation" onExpand={noop} onOpenView={noop} onNewConversation={noop} onOpenSettings={noop} />
           </div>
         </div>
       ) : (
@@ -58,12 +58,11 @@ function Preview() {
             onNewConversation={noop}
             onNewInProject={noop}
             onAddProject={noop}
-            onOpenPalette={noop}
+
             view="conversation"
             onOpenView={noop}
             onOpenSettingsPage={noop}
             onOpenSettings={noop}
-            onCollapse={noop}
             onSetProjectAlias={noop}
             onSetProjectArchived={noop}
             onSetProjectPinned={noop}

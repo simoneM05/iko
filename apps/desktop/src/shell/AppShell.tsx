@@ -3,7 +3,7 @@ import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 import { focusComposerWhenVisible } from "@thock/chat/features/chat/focus-composer";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { sessionTitle } from "@thock/ipc/session-title";
@@ -24,10 +24,11 @@ import { SplitDragProvider } from "@thock/chat/features/chat/split/drag";
 import { useComposerBridge } from "@thock/chat/features/chat/split/composer-bridge";
 // Registers the builtin Files/Changes panel tabs (side effect).
 import "@thock/chat/features/chat/panel-tabs";
+import { changedFiles } from "@thock/git/features/git/changed-files";
 import { useGitStore } from "@thock/git/features/git/store";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
 import { runShortcutAction } from "@thock/workbench/features/shortcuts/runtime";
-import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
+import { Icon, IconButton, Kbd, ThockMark, kx } from "@thock/ui/kit/primitives";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { ProjectSidebar } from "./sidebar/ProjectSidebar";
 import { RAIL_WIDTH, ShellRail } from "./sidebar/ShellRail";
@@ -38,19 +39,22 @@ import { WipPage } from "./views/WipPage";
 import { TrackerPage } from "./views/tracker/TrackerPage";
 import { ArtifactsPage } from "./views/ArtifactsPage";
 import type { ShellView } from "./sidebar/SidebarGroups";
-import { PANES, RightPane } from "./pane/RightPane";
-import { useShellLayout, useShellWidth } from "./layout-state";
+import { PaneSwitches, SideContent, SidePanel } from "./pane/SidePanel";
+import { ensureShell, TerminalPanel } from "./pane/TerminalPanel";
+import { usePanels } from "./pane/use-panels";
+import { useShellLayout, useShellWidth, useTightWindow, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
 import { useShellShortcuts } from "./use-shell-shortcuts";
-import { shortcutKeys, useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
-import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
+import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
 import { needsWindowControls } from "@thock/workbench/features/settings/titlebar";
 
-/** Floating sidebar: 8px margin around a 264px panel (ui-ux-spec, new shell). */
-const SIDEBAR_WIDTH = 280;
-const PANE_WIDTH = 480;
+/** The left sidebar's card, and the gap on each side of it (ui-ux-spec, new shell). */
+const SIDEBAR_WIDTH = 264;
+const GAP = 8;
+/** --k-dur-slow: what the card takes to fold. */
+const FOLD_MS = 240;
 
 /** Thread ids whose conversation holds a pending permission request or
  *  question; joined to a string so the selector stays referentially stable. */
@@ -87,13 +91,28 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const composerInputRef = useComposerBridge();
   const layout = useShellLayout();
   const uiPrefs = useUiPrefs();
-  const shortcutValues = useShortcutsStore((s) => s.values);
   const sidebarKeys = useShortcutKeys("toggleSidebar");
+  const paletteKeys = useShortcutKeys("commandPalette");
+  const openPalette = () => runShortcutAction("commandPalette");
   // Narrow window (#35): the sidebar turns into a drawer over the sheet.
   const width = useShellWidth();
-  const inlineSidebar = width === "wide" && !layout.sidebarCollapsed;
   // A wide window with the sidebar closed keeps an icon rail, not nothing.
-  const showRail = width === "wide" && layout.sidebarCollapsed;
+  const panels = usePanels();
+  const tight = useTightWindow() && panels.side !== null;
+  const showRail = width === "wide" && (layout.sidebarCollapsed || tight);
+  // While the card closes it still holds the full sidebar, cut by its edge;
+  // the icons take its place at the end, at the same point.
+  const [folded, setFolded] = useState(showRail);
+  if (!showRail && folded) setFolded(false);
+  useEffect(() => {
+    if (!showRail) return;
+    const timer = setTimeout(() => setFolded(true), FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [showRail]);
+  // No left column at all: the top bar opens the drawer.
+  const bare = width !== "wide";
+  const cardWidth = showRail ? RAIL_WIDTH : SIDEBAR_WIDTH;
+  const leftWidth = cardWidth + 2 * GAP;
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
   // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
@@ -101,12 +120,12 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const setHomeOpen = useCallback((open: boolean) => setView(open ? "home" : "conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => {
-    if (width === "wide") setDrawerOpen(false);
-  }, [width]);
+    if (width === "wide" && !tight) setDrawerOpen(false);
+  }, [width, tight]);
   const toggleSidebar = useCallback(() => {
-    if (width === "wide") layout.toggleSidebar();
+    if (width === "wide" && !tight) layout.toggleSidebar();
     else setDrawerOpen((open) => !open);
-  }, [width, layout.toggleSidebar]);
+  }, [width, tight, layout.toggleSidebar]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const {
@@ -175,32 +194,37 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const projectPath = active ? ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path)) : null;
   const project = workspaces.find((w) => w.path === projectPath);
   const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
-  const changeCount = gitStatus
-    ? gitStatus.staged.length + gitStatus.unstaged.length + gitStatus.untracked.length
-    : 0;
+  const changeCount = useMemo(() => (gitStatus ? changedFiles(gitStatus).length : 0), [gitStatus]);
 
   const closeActiveTab = useCallback(() => {
     if (activeTabKey) handleTabClose(activeTabKey);
   }, [activeTabKey, handleTabClose]);
-  const paneShown = layout.pane !== null && active !== null && !homeOpen;
-  const [paneUsed, setPaneUsed] = useState(false);
-  if (paneShown && !paneUsed) setPaneUsed(true);
-  const toggleTerminal = useCallback(() => layout.togglePane("terminal"), [layout.togglePane]);
+  const single = width !== "wide";
+  const panePath = active?.workspacePath;
+  const showPane = useCallback((id: PaneId) => {
+    if (id === "terminal") ensureShell(panePath);
+    panels.show(id);
+  }, [panePath, panels.show]);
+  const togglePane = useCallback((id: PaneId) => {
+    if (id === "terminal" && !panels.isShown(id)) ensureShell(panePath);
+    panels.toggle(id);
+  }, [panePath, panels.isShown, panels.toggle]);
+  const toggleTerminal = () => togglePane("terminal");
 
   // The side-panel command shows the files here; Changes has its own key.
-  useLayoutCommands(() => layout.togglePane("files"), toggleSidebar);
+  useLayoutCommands(() => togglePane("files"), toggleSidebar);
   useShellShortcuts({
     sections: sidebarSections,
     activeThreadId,
     onSelectConversation: selectConversation,
-    onTogglePane: layout.togglePane,
+    onTogglePane: togglePane,
   });
   useShellCommands({
     hasProject: Boolean(active),
     sections: sidebarSections,
     onNewConversation: newConversation,
     onAddProject: () => void sidebar.handleAddWorkspace(),
-    onOpenPane: layout.openPane,
+    onOpenPane: showPane,
     onSelectConversation: selectConversation,
   });
   useChatPageLifecycle(init, gitRefresh, active?.workspacePath);
@@ -210,14 +234,16 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // shell (CLI login and install flows in settings, chat links). In this
   // shell the terminal lives in the right pane, so keep the two in step.
   const terminalOpen = useTerminalStore((s) => s.open);
+  const terminalShown = panels.isShown("terminal");
+  const showPaneNow = useRef(showPane);
+  showPaneNow.current = showPane;
   useEffect(() => {
-    if (terminalOpen) layout.openPane("terminal");
-  }, [terminalOpen, layout.openPane]);
+    // Only when the flag rises: changing project must not open a terminal.
+    if (terminalOpen) showPaneNow.current("terminal");
+  }, [terminalOpen]);
   useEffect(() => {
-    if (layout.pane !== "terminal" && useTerminalStore.getState().open) {
-      useTerminalStore.getState().closePanel();
-    }
-  }, [layout.pane]);
+    if (!terminalShown && useTerminalStore.getState().open) useTerminalStore.getState().closePanel();
+  }, [terminalShown]);
 
   // Typing with nothing focused writes in the composer (#34): no need to
   // click it first after reading or clicking around the timeline.
@@ -247,17 +273,17 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  // Esc closes the right pane when focus is inside it (one thing per level).
+  // Esc closes the right panel when focus is inside it (one thing per level).
   useEffect(() => {
-    if (!layout.pane) return;
+    if (!panels.side) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const pane = document.querySelector("[data-shell-pane]");
-      if (pane && pane.contains(document.activeElement)) layout.closePane();
+      if (panels.side && pane?.contains(document.activeElement)) panels.hide(panels.side);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [layout.pane, layout.closePane]);
+  }, [panels.side, panels.hide]);
 
   const title = homeOpen
     ? ""
@@ -292,9 +318,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         onOpenSettingsPage={(page) => navigate(`/settings?page=${page}`)}
         onNewInProject={newInProject}
         onAddProject={() => void sidebar.handleAddWorkspace()}
-        onOpenPalette={() => runShortcutAction("commandPalette")}
         onOpenSettings={() => navigate("/settings")}
-        onCollapse={toggleSidebar}
         onSetProjectAlias={sidebar.handleWorkspaceAlias}
         onSetProjectArchived={sidebar.handleSetWorkspaceArchived}
         onSetProjectPinned={sidebar.handleSetWorkspacePinned}
@@ -307,44 +331,93 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     <MotionConfig reducedMotion="user">
     <SplitDragProvider>
       <EngineLoginContext.Provider value={engineLogin}>
-        <div className="k-root flex h-dvh w-full overflow-hidden">
-          {width === "wide" && (
-            // One column that folds between the full sidebar and the icon
-            // rail; each content keeps its own width and the column clips it,
-            // so nothing reflows while it moves.
-            <motion.div
-              initial={false}
-              animate={{ width: showRail ? RAIL_WIDTH + 16 : SIDEBAR_WIDTH }}
-              transition={kSlow}
-              className="h-full shrink-0 overflow-hidden"
-            >
-              {showRail ? (
-                <div key="rail" className="k-fade h-full p-2">
-                  {/* The rail floats like the sidebar it replaces. */}
-                  <div className="h-full overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]">
-            <ShellRail
-              sections={sidebarSections}
-              waitingIds={waitingIds}
-              homeActive={view === "home"}
-              onExpand={toggleSidebar}
-              onHome={() => setHomeOpen(true)}
-              onNewConversation={newConversation}
-              onOpenPalette={() => runShortcutAction("commandPalette")}
-              onOpenSettings={() => navigate("/settings")}
-            />
-                  </div>
-                </div>
-              ) : (
-                <div key="sidebar" style={{ width: SIDEBAR_WIDTH }} className="k-fade h-full p-2">
-                  <div className="h-full overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]">
-                    {sidebarEl}
-                  </div>
-                </div>
+        <div className="k-root flex h-dvh w-full flex-col overflow-hidden">
+          {/* Top bar: one line across the window, on its background. Sidebar
+              button and name over the sidebar, then where you are, the search
+              in the middle, the panels' switches and the window's buttons. */}
+          <header className="flex h-11 shrink-0 items-center" data-tauri-drag-region>
+            <div className="flex min-w-0 flex-1 basis-0 items-center self-stretch" data-tauri-drag-region>
+              <div style={bare ? undefined : { width: leftWidth }} className={kx("flex shrink-0 items-center gap-2", bare ? "pl-2" : "pl-[17px]")} data-tauri-drag-region>
+                <IconButton
+                  icon={bare || showRail ? "sidebarOpen" : "sidebarClose"}
+                  label={t(bare || showRail ? "shell.expandSidebar" : "shell.collapseSidebar")}
+                  shortcut={sidebarKeys ?? undefined}
+                  onClick={toggleSidebar}
+                />
+                {!bare && !showRail && (
+                  <>
+                    <ThockMark size={20} />
+                    <span className="text-headline tracking-[-0.01em] text-fg-1" data-tauri-drag-region>thock</span>
+                  </>
+                )}
+              </div>
+              <h1 className={kx("min-w-0 truncate text-ui font-medium text-fg-1", bare ? "pl-2" : "pl-4")} data-tauri-drag-region>{title}</h1>
+              {/* Project and branch sit under the composer, where they can be
+                  changed: here only when that row is hidden. */}
+              {project && uiPrefs.statusBar === "hidden" && (
+                <span className="ml-2 flex shrink-0 items-center gap-1 truncate text-small text-fg-3">
+                  <Icon name="project" size="inline" />
+                  {project.name}
+                  {gitStatus?.branch && (
+                    <>
+                      <Icon name="branch" size="inline" className="ml-1.5" />
+                      <span className="font-code">{gitStatus.branch}</span>
+                    </>
+                  )}
+                </span>
               )}
-            </motion.div>
+            </div>
+            {!bare && (
+              <PlainButton
+                onClick={openPalette}
+                className="k-press mx-3 flex h-7 w-[min(360px,28%)] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line-card bg-sheet px-2.5 text-small text-fg-3 transition-colors duration-(--k-dur-instant) hover:border-line-strong hover:text-fg-1"
+              >
+                <Icon name="search" size="inline" />
+                <span className="min-w-0 flex-1 truncate text-left">{t("shell.searchHint")}</span>
+                {paletteKeys && <Kbd>{paletteKeys}</Kbd>}
+              </PlainButton>
+            )}
+            {/* As wide as the other side, so the search stands in the middle. */}
+            <div className={kx("flex items-center justify-end gap-3 self-stretch pr-3", !bare && "flex-1 basis-0")} data-tauri-drag-region>
+              <div className="flex items-center gap-0.5">
+                {bare && <IconButton icon="search" label={t("shell.searchHint")} shortcut={paletteKeys ?? undefined} onClick={openPalette} />}
+                {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changeCount={changeCount} />}
+              </div>
+              {windowControls && <WindowControls />}
+            </div>
+          </header>
+          <div className="flex min-h-0 flex-1">
+          {width === "wide" && (
+            // A floating card that folds between the full sidebar and the icon
+            // rail. Its place in the layout changes at once and only the card
+            // moves, over the sheet: the conversation is laid out once, not on
+            // every frame. Each content keeps its own width and is clipped.
+            <div style={{ width: leftWidth }} className="relative z-10 shrink-0">
+              <div
+                style={{ width: cardWidth, left: GAP, bottom: GAP }}
+                className="absolute top-0 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet transition-[width] duration-(--k-dur-slow) ease-(--k-ease)"
+              >
+              <div style={{ width: (folded ? RAIL_WIDTH : SIDEBAR_WIDTH) - 2 }} className="h-full">
+              {folded ? (
+                <ShellRail
+                  sections={sidebarSections}
+                  waitingIds={waitingIds}
+                  activeThreadId={activeThreadId}
+                  view={view}
+                  onExpand={toggleSidebar}
+                  onOpenView={setView}
+                  onNewConversation={newConversation}
+                  onOpenSettings={() => navigate("/settings")}
+                />
+              ) : (
+                sidebarEl
+              )}
+              </div>
+              </div>
+            </div>
           )}
           <AnimatePresence>
-            {drawerOpen && width !== "wide" && (
+            {drawerOpen && (width !== "wide" || tight) && (
               <>
                 {/* Drawer over the sheet; a click on the scrim or Esc closes it. */}
                 <motion.div
@@ -363,7 +436,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   aria-modal="true"
                   aria-label={t("shell.projects")}
                   style={{ width: SIDEBAR_WIDTH }}
-                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] bg-sheet shadow-dialog"
+                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] bg-sheet pt-3 shadow-dialog"
                   initial={{ x: "-100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: "-100%" }}
@@ -376,66 +449,10 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           </AnimatePresence>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-
-            {/* The sheet: a floating card like the sidebar, 8px from the window's
-                top, right and bottom edges; its top bar lives inside it. */}
-            <div
-              className={kx(
-                "relative mt-2 mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet shadow-[var(--k-shadow-composer)]",
-                !inlineSidebar && !showRail && "ml-2",
-              )}
-            >
-              {/* Top bar: one quiet line, no rule under it. Where you are on the
-                  left; what opens beside the conversation on the right, each a
-                  switch: pressing it again closes the pane, like Esc. */}
-              <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-4" data-tauri-drag-region>
-                {!inlineSidebar && !showRail && (
-                  <IconButton icon="sidebarOpen" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
-                )}
-                <div className="flex min-w-0 flex-1 items-baseline gap-2" data-tauri-drag-region>
-                  <h1 className="truncate text-ui font-medium text-fg-1">{title}</h1>
-                  {/* Project and branch already sit under the composer; repeat them
-                      here only on request, or when that row is hidden. */}
-                  {project && (uiPrefs.topBarDetails || uiPrefs.statusBar === "hidden") && (
-                    <span className="flex shrink-0 items-center gap-1 truncate text-small text-fg-3">
-                      <Icon name="project" size="inline" className="self-center" />
-                      {project.name}
-                      {gitStatus?.branch && (
-                        <>
-                          <Icon name="branch" size="inline" className="ml-1.5 self-center" />
-                          <span className="font-code">{gitStatus.branch}</span>
-                        </>
-                      )}
-                    </span>
-                  )}
-                </div>
-                {active && !homeOpen && (
-                  <div role="group" aria-label={t("shell.pane.label")} className="flex shrink-0 items-center gap-0.5">
-                    {PANES.map((p) => {
-                      const selected = layout.pane === p.id;
-                      const badge = p.id === "changes" && changeCount > 0 ? changeCount : null;
-                      return (
-                        <PlainButton
-                          key={p.id}
-                          aria-pressed={selected}
-                          aria-label={badge === null ? t(p.label) : `${t(p.label)} (${badge})`}
-                          title={[t(p.label), shortcutKeys(p.action, shortcutValues)].filter(Boolean).join(" · ")}
-                          onClick={() => layout.togglePane(p.id)}
-                          className={kx(
-                            "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1.5 text-small font-medium transition-colors duration-(--k-dur-instant)",
-                            selected ? "bg-selected text-fg-1" : "text-fg-3 hover:bg-hover hover:text-fg-1",
-                          )}
-                        >
-                          <Icon name={p.icon} />
-                          {selected && width === "wide" && <span>{t(p.label)}</span>}
-                          {badge !== null && <span className="k-tnum text-caption text-fg-3">{badge}</span>}
-                        </PlainButton>
-                      );
-                    })}
-                  </div>
-                )}
-                {windowControls && <WindowControls className="ml-2" />}
-              </header>
+            {/* The sheet: one surface for the conversation, the panel beside it
+                and the terminal under it, told apart by a line. */}
+            <div className={kx("mr-2 mb-2 flex min-h-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet", bare && "ml-2")}>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {actionError && (
                 <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
               )}
@@ -460,7 +477,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                     onSelectConversation={selectConversation}
                     onNewConversation={newConversation}
                     onAddProject={() => void sidebar.handleAddWorkspace()}
-                    onOpenPalette={() => runShortcutAction("commandPalette")}
                     onOpenUsage={() => navigate("/settings?page=usage")}
                   />
                   </div>
@@ -481,24 +497,21 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 />
                 </div>
                 )}
-                {/* Beside the conversation when wide, over it when narrow. It takes its
-                    width at once and only its content slides in: growing it would lay
-                    the conversation out again on every frame. Once opened it stays
-                    mounted, hidden, so the next opening is immediate. */}
-                {active && paneUsed && (
-                  <div
-                    data-shell-pane
-                    hidden={!paneShown}
-                    className={kx("k-slide-right", width === "wide" ? "h-full shrink-0" : "absolute inset-0 z-20")}
-                  >
-                    <RightPane pane={layout.pane} shown={paneShown} workspacePath={active.workspacePath} width={width === "wide" ? PANE_WIDTH : "100%"} />
+                {/* Narrow window: the side panel covers the whole sheet. */}
+                {single && active && !homeOpen && panels.side && (
+                  <div data-shell-pane className="k-slide-right absolute inset-0 z-20 flex bg-sheet">
+                    <SideContent side={panels.side} workspacePath={active.workspacePath} onClose={panels.hide} />
                   </div>
                 )}
               </div>
+                {active && <TerminalPanel panels={panels} workspacePath={active.workspacePath} />}
+              </div>
+              {!single && active && <SidePanel panels={panels} workspacePath={active.workspacePath} leftWidth={leftWidth} />}
             </div>
             {statusBar}
           </div>
 
+          </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
         </div>
       </EngineLoginContext.Provider>
