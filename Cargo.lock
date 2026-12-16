@@ -5402,6 +5402,7 @@ dependencies = [
  "thock-core",
  "thock-settings",
  "tokio",
+ "uuid",
 ]
 
 [[package]]

@@ -1337,6 +1337,23 @@ export interface TerminalHostInfo {
   shellPath: string;
 }
 
+/** File about to be published; `path` is the real one behind a symlink. */
+export interface ArtifactFileInfo {
+  path: string;
+  name: string;
+  bytes: number;
+  /** Page this file was published to before: publishing updates it. */
+  existingUrl: string | null;
+}
+
+export interface ArtifactPublished {
+  url: string;
+  title: string | null;
+  updated: boolean;
+  /** False: the page exists but its link could not be saved for next time. */
+  remembered: boolean;
+}
+
 export const ipc = {
   // config
   getCliConfig: () => invoke<CliConfig>("get_cli_config"),
@@ -1891,6 +1908,12 @@ export const ipc = {
   /** Local .html/.htm/.xhtml in the default web browser (desktop only: the
    *  remote web bridge would open it on the host, not for the remote user). */
   openInBrowser: (path: string) => invoke<void>("open_in_browser", { path }),
+  // Publish as artifact (desktop only).
+  artifactInspect: (path: string) =>
+    withGrantRetry(() => invoke<ArtifactFileInfo>("artifact_inspect", { path })),
+  artifactPublish: (jobId: string, path: string, asNew: boolean) =>
+    invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew }),
+  artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
   // metrics
   appMetrics: () => invoke<AppMetrics>("app_metrics"),
   performanceDiagnostics: () => invoke<NativePerformanceDiagnostics>("performance_diagnostics"),

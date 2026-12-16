@@ -13,6 +13,7 @@ import Search from "lucide-react/dist/esm/icons/search";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { isWeb } from "@thock/ipc/platform";
+import { artifactPublishEntries } from "./artifact-publish-entry";
 import { canOpenInBrowser } from "./editor-view-mode";
 import { parentPath } from "./store";
 
@@ -92,6 +93,7 @@ export function FileTreeContextMenu({
     ...(!menu.isDir && canOpenInBrowser(menu.path, !isWeb)
       ? [{ id: "open-in-browser", label: t("files.openInBrowser"), icon: <Globe className="size-4" aria-hidden />, onSelect: onOpenInBrowser }]
       : []),
+    ...(menu.isDir ? [] : artifactPublishEntries(menu.path, t)),
     { id: "reveal", label: revealLabel, icon: <FolderOpen className="size-4" aria-hidden />, onSelect: onReveal },
     "separator",
     { id: "trash", label: t("files.deleteItem"), icon: <Trash2 className="size-4" aria-hidden />, danger: true, onSelect: onTrash },
