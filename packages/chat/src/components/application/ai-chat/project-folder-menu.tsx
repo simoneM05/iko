@@ -1,27 +1,20 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Check from "lucide-react/dist/esm/icons/check";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import FolderSymlink from "lucide-react/dist/esm/icons/folder-symlink";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
-import { menuPopoverSurface } from "@thock/ui/components/base/dropdown/menu-styles";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { cx } from "@thock/ui/utils/cx";
-import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 
 /**
  * Board UI → "ai_chat" dropdowns (nodes 4035:6313 / 4035:6925), adapted to
- * live data. Same react-aria non-modal popover recipe as the template;
+ * live data. On the shared Dropdown (shadcn/ui popover);
  * contents are props-driven:
  * - ProjectFolderMenu — workspace picker opened from the status bar.
  */
-
-const POPOVER_CLASSES = menuPopoverSurface({ width: "w-[266px]", origin: "origin-bottom-left" });
 
 /* ---------------------------------------------------------- project folders */
 
@@ -40,14 +33,11 @@ export function ProjectFolderMenu({
   onSelect?: (index: number) => void;
 }) {
   const { t } = useTranslation();
-  // `isNonModal` popovers don't dismiss on outside press and don't toggle
-  // closed on a trigger press — usePopoverState restores both (hook doc).
-  const { isOpen, triggerRef, popoverRef, close, setOpen } = usePopoverState();
+  const [isOpen, setOpen] = useState(false);
 
   return (
-    <AriaDialogTrigger isOpen={isOpen} onOpenChange={setOpen}>
-      <AriaButton
-        ref={triggerRef}
+    <Dropdown isOpen={isOpen} onOpenChange={setOpen}>
+      <DropdownTrigger
         className="flex max-w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
         <FolderSymlink className="size-3.5 shrink-0 text-foreground-icon-tertiary" aria-hidden />
@@ -66,29 +56,21 @@ export function ProjectFolderMenu({
             aria-hidden
           />
         </span>
-      </AriaButton>
+      </DropdownTrigger>
 
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top start"
-        offset={8}
-        className={POPOVER_CLASSES}
-      >
-        <AriaDialog aria-label={t("chat.workspaces")} className="outline-none">
+      <DropdownPopover aria-label={t("chat.workspaces")} placement="top start" offset={8} className="w-[266px]">
           <div className="flex w-full flex-col gap-1.5 pt-1">
             <span className="pl-2 text-body-medium text-text-secondary">
               {t("chat.workspaces")}
             </span>
             <div className="flex max-h-64 w-full flex-col gap-1 overflow-y-auto">
               {folders.map((folder, index) => (
-                <button
+                <PlainButton
                   key={index}
-                  type="button"
                   aria-pressed={folder === selectedName}
                   onClick={() => {
                     onSelect?.(index);
-                    close();
+                    setOpen(false);
                   }}
                   className={cx(
                     "flex w-full cursor-pointer items-center gap-2 rounded-2lg p-2 outline-none transition-colors",
@@ -110,12 +92,11 @@ export function ProjectFolderMenu({
                       aria-hidden
                     />
                   )}
-                </button>
+                </PlainButton>
               ))}
             </div>
           </div>
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        </DropdownPopover>
+    </Dropdown>
   );
 }

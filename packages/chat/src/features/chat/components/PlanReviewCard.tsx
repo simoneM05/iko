@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Check from "lucide-react/dist/esm/icons/check";
 import ClipboardList from "lucide-react/dist/esm/icons/clipboard-list";
@@ -6,11 +8,7 @@ import Copy from "lucide-react/dist/esm/icons/copy";
 import X from "lucide-react/dist/esm/icons/x";
 import type { Message, PlanReview, PlanReviewStatus } from "@thock/ipc";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
-import {
-  hideModalDialog,
-  isModalDialogOpen,
-  showModalDialog,
-} from "@thock/ui/utils/modal-dialog";
+import { Dialog, DialogContent, DialogTitle } from "@thock/ui/shadcn/dialog";
 import { useChatStore } from "../store";
 import { useScopedSessionKey } from "../split/session-scope";
 import Markdown from "./Markdown";
@@ -59,10 +57,10 @@ export function CopyPlanButton({ content }: { content: string }) {
   const { t } = useTranslation();
   const { copied, copy } = useCopied();
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="xs"
       onClick={() => copy(content)}
-      className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary transition-colors hover:bg-background-tertiary-hover"
     >
       {copied ? (
         <Check className="size-3.5" aria-hidden />
@@ -70,7 +68,7 @@ export function CopyPlanButton({ content }: { content: string }) {
         <Copy className="size-3.5" aria-hidden />
       )}
       {copied ? t("chat.planReviewCopied") : t("chat.planReviewCopy")}
-    </button>
+    </Button>
   );
 }
 
@@ -111,77 +109,33 @@ export function PlanPreviewOverlay({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  // Native <dialog>: showModal() brings the focus trap and top-layer stacking
-  // for free. The engine-compat helpers cover engines where <dialog> is not
-  // implemented yet; the window listener keeps Esc working there (native
-  // engines also fire `cancel`, which is idempotent with this handler).
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (!isModalDialogOpen(dialog)) showModalDialog(dialog);
-    return () => {
-      if (isModalDialogOpen(dialog)) hideModalDialog(dialog);
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label={t("chat.planReviewFullTitle")}
-      className="fixed inset-0 z-50 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 backdrop:bg-black/40"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") event.stopPropagation();
-      }}
-    >
-      {/* Backdrop as a real button: the click handler needs an interactive
-          host, and a labelled button also gives assistive tech a name for
-          the dismiss target. Skipped by Tab (Esc and the ✕ already close). */}
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={t("common.close")}
-        onClick={onClose}
-        className="absolute inset-0 block size-full cursor-default bg-black/40"
-      />
-      <div className="pointer-events-none relative flex h-full w-full justify-end">
-        <div className="pointer-events-auto flex h-full w-full flex-col bg-background-primary-default sm:max-w-[720px] sm:border-l sm:border-border-primary">
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        overlayClassName="items-stretch justify-end"
+        className="flex max-w-none flex-col gap-0 rounded-none border-0 p-0 sm:max-w-[720px] sm:border-l"
+      >
+          <DialogTitle className="sr-only">{t("chat.planReviewFullTitle")}</DialogTitle>
           <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border-primary px-4 py-3">
             <PlanCardHeader record={record} />
             <div className="ml-auto flex items-center gap-2">
               <CopyPlanButton content={record.content} />
-              <button
-                type="button"
+              <ToolButton
                 onClick={onClose}
                 aria-label={t("chat.closePreview")}
-                className="cursor-pointer rounded-md p-1 text-text-tertiary transition-colors hover:bg-background-tertiary-hover hover:text-text-primary"
+                size="sm"
               >
                 <X className="size-4" aria-hidden />
-              </button>
+              </ToolButton>
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
             <Markdown text={record.content} workspacePath={workspacePath} />
           </div>
-        </div>
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -201,13 +155,13 @@ export function PlanViewFullButton({
   }, [timelineVisible, open]);
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="xs"
         onClick={() => setOpen(true)}
-        className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary transition-colors hover:bg-background-tertiary-hover"
       >
         {t("chat.planReviewViewFull")}
-      </button>
+      </Button>
       {open && timelineVisible && (
         <PlanPreviewOverlay
           record={record}
@@ -251,15 +205,14 @@ export function PlanReviewCard({
         />
         <CopyPlanButton content={record.content} />
         {record.status === "deferred" && record.complete && key && (
-          <button
-            type="button"
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary transition-colors hover:bg-background-tertiary-hover"
+          <Button variant="secondary" size="xs"
+
             onClick={() =>
               resumePlanReview(key, `${record.planId}:${record.revision}`)
             }
           >
             {t("chat.planReviewResume")}
-          </button>
+          </Button>
         )}
         <span className="text-caption-1-regular text-text-tertiary">
           {record.status === "draft"

@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc } from "@thock/ipc";
@@ -21,21 +21,6 @@ vi.mock("@thock/git/features/git/ChangesPanelHeader", () => ({
   ChangesPanelHeader: ({ error }: { error?: string }) => <header>{error}</header>,
 }));
 vi.mock("@thock/git/features/git/CommitFooter", () => ({ CommitFooter: () => <footer /> }));
-vi.mock("react-aria-components", () => ({
-  Focusable: ({ children }: { children: ReactNode }) => children,
-  Checkbox: ({ isSelected, onChange, ...props }: any) => (
-    <input
-      type="checkbox"
-      checked={!!isSelected}
-      onChange={(e) => onChange?.(e.target.checked)}
-      aria-label={props["aria-label"]}
-    />
-  ),
-}));
-vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => children,
-  TooltipContent: () => null,
-}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -120,10 +105,10 @@ describe("changes panel file context menu", () => {
 
   it("disables on-disk actions for a deleted row but still copies its path", () => {
     rightClick("old.html");
-    expect(item("files.openFile")!.disabled).toBe(true);
-    expect(item("files.openInBrowser")!.disabled).toBe(true);
-    expect(item("files.revealInFileManager")!.disabled).toBe(true);
-    expect(item("files.copyPath")!.disabled).toBe(false);
+    expect(item("files.openFile")!.getAttribute("aria-disabled")).toBe("true");
+    expect(item("files.openInBrowser")!.getAttribute("aria-disabled")).toBe("true");
+    expect(item("files.revealInFileManager")!.getAttribute("aria-disabled")).toBe("true");
+    expect(item("files.copyPath")!.getAttribute("aria-disabled")).toBeNull();
   });
 
   it("surfaces a browser launch failure in the panel header", async () => {

@@ -1,10 +1,10 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo } from "react";
 import CircleAlert from "lucide-react/dist/esm/icons/circle-alert";
 import CircleHelp from "lucide-react/dist/esm/icons/circle-help";
 import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
-import { Focusable } from "react-aria-components";
 import { useTranslation } from "react-i18next";
-import { Tooltip, TooltipPanel } from "@thock/ui/components/base/tooltip/tooltip";
+import { Tooltip, TooltipPanel, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { cx } from "@thock/ui/utils/cx";
 import {
   checkResponseSelection,
@@ -50,9 +50,8 @@ export function ResponseCheckBadge({
   const snapshot = t("chat.checkSnapshot");
   return (
     <Tooltip delay={200}>
-      <Focusable>
-        <button
-          type="button"
+      <TooltipTrigger>
+        <PlainButton
           aria-label={
             view.verdict === "unknown"
               ? t("chat.checkUnknownAria")
@@ -70,8 +69,8 @@ export function ResponseCheckBadge({
           )}
         >
           <Icon className="size-3.5" aria-hidden />
-        </button>
-      </Focusable>
+        </PlainButton>
+      </TooltipTrigger>
       <TooltipPanel
         title={t("chat.checkTitle")}
         className="max-w-[min(380px,calc(100vw-32px))]"

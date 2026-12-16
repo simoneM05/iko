@@ -1,3 +1,4 @@
+import { sessionKey } from "./persistence";
 import { patchSession } from "./stream";
 import { isEmptyAttachments } from "./attachments";
 import type { ChatStore } from "./types";
@@ -17,6 +18,7 @@ export function createComposerActions(
 ): Pick<
   ChatStore,
   | "setDraft"
+  | "addToDraft"
   | "setComposerAttachments"
   | "requestMention"
   | "clearPendingMention"
@@ -28,6 +30,15 @@ export function createComposerActions(
   return {
     setDraft: (key, text) => {
       set((s) => ({ drafts: { ...s.drafts, [key]: text } }));
+    },
+    addToDraft: (text) => {
+      set((s) => {
+        if (!s.active) return {};
+        const key = sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath);
+        const now = s.drafts[key] ?? "";
+        if (now.includes(text)) return {};
+        return { drafts: { ...s.drafts, [key]: now.trim() ? `${now.trimEnd()}\n\n${text}` : text } };
+      });
     },
     setComposerAttachments: (key, next) => {
       set((s) => {

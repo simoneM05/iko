@@ -238,7 +238,7 @@ async function render() {
   await act(async () => {});
 }
 
-/** The editor is a modal (react-aria portal), so assertions read the body. */
+/** The editor is a modal (portal), so assertions read the body. */
 function text(): string {
   return document.body.textContent ?? "";
 }
@@ -421,8 +421,8 @@ describe("BotsPane", () => {
     expect(text()).toContain("Review after the session ends");
     expect(text()).not.toContain("Coming soon");
     const approval = document.querySelector(
-      'input[aria-label="Writes need approval"]',
-    ) as HTMLInputElement;
+      '[role="switch"][aria-label="Writes need approval"]',
+    ) as HTMLButtonElement;
     expect(approval).toBeTruthy();
     await act(async () => {
       approval.click();

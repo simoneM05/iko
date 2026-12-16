@@ -1,3 +1,5 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
@@ -54,8 +56,7 @@ function OfficialPresetSection({
       <p className="text-body-2-medium text-text-secondary">
         {t("settings.cliOfficialSection")}
       </p>
-      <button
-        type="button"
+      <PlainButton
         aria-pressed={official}
         onClick={onSelect}
         className={cx(
@@ -78,7 +79,7 @@ function OfficialPresetSection({
               : t("settings.cliCodexOfficialPresetDesc")}
           </span>
         </span>
-      </button>
+      </PlainButton>
     </div>
   );
 }
@@ -109,8 +110,7 @@ function ProxyPresetSection({
       <div className="grid grid-cols-3 gap-2">
         {/* Custom config: pure escape hatch — unlocks the URL without
             prefilling anything. */}
-        <button
-          type="button"
+        <PlainButton
           aria-pressed={!official && !matchedPreset}
           onClick={onSelectCustom}
           className={cx(
@@ -122,11 +122,10 @@ function ProxyPresetSection({
         >
           <Globe className="size-3.5 shrink-0" aria-hidden />
           <span className="truncate">{t("settings.cliPresetCustom")}</span>
-        </button>
+        </PlainButton>
         {presets.map((preset) => (
-          <button
+          <PlainButton
             key={preset.name}
-            type="button"
             aria-pressed={matchedPreset?.name === preset.name}
             onClick={() => onSelectPreset(preset)}
             className={cx(
@@ -140,7 +139,7 @@ function ProxyPresetSection({
               <PresetIcon preset={preset} />
             </span>
             <span className="truncate">{preset.name}</span>
-          </button>
+          </PlainButton>
         ))}
       </div>
       {engine === "claude" && (
@@ -170,14 +169,14 @@ function FetchModelsControl({
   const { t } = useTranslation();
   return (
     <div className="flex items-center gap-2">
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="xs"
         onClick={onFetch}
         disabled={fetching || disabled}
-        className="shrink-0 rounded-lg border border-border-button-default px-2 py-0.5 text-body-2-medium text-text-secondary transition-colors hover:bg-background-secondary-hover disabled:opacity-50"
       >
         {fetching ? t("settings.cliFetchModelsLoading") : t("settings.cliFetchModels")}
-      </button>
+      </Button>
       {error ? (
         <span className="text-body-2-regular text-text-error-primary">{error}</span>
       ) : count > 0 ? (
@@ -284,8 +283,7 @@ export function ProviderBasicFields({
             }}
             fieldClassName="pr-8"
           />
-          <button
-            type="button"
+          <PlainButton
             aria-label={t("settings.cliApiKey")}
             onClick={() => setShowKey((s) => !s)}
             className="absolute right-2 bottom-1.5 flex size-5 items-center justify-center rounded text-foreground-icon-tertiary hover:text-foreground-icon-primary"
@@ -295,7 +293,7 @@ export function ProviderBasicFields({
             ) : (
               <Eye className="size-4" aria-hidden />
             )}
-          </button>
+          </PlainButton>
         </div>
       )}
     </div>
@@ -365,8 +363,7 @@ export function ClaudeFormSections({
 
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
+          <PlainButton
             aria-expanded={jsonOpen}
             onClick={() => setJsonOpen((o) => !o)}
             className="flex items-center gap-1 text-body-medium text-text-primary"
@@ -376,14 +373,14 @@ export function ClaudeFormSections({
               aria-hidden
             />
             {t("settings.cliJsonConfig")}
-          </button>
-          <button
-            type="button"
+          </PlainButton>
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={form.handleFormatJson}
-            className="rounded-lg border border-border-button-default px-2 py-0.5 text-body-2-medium text-text-secondary transition-colors hover:bg-background-secondary-hover"
           >
             {t("settings.cliFormatJson")}
-          </button>
+          </Button>
         </div>
         {jsonOpen && (
           <>
@@ -472,13 +469,13 @@ export function CodexFormSections({
           <p className="text-body-medium text-text-primary">
             {t("settings.cliAuthJson")}
           </p>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={form.handleFormatAuthJson}
-            className="rounded-lg border border-border-button-default px-2 py-0.5 text-body-2-medium text-text-secondary transition-colors hover:bg-background-secondary-hover"
           >
             {t("settings.cliFormatJson")}
-          </button>
+          </Button>
         </div>
         <TextArea
           mono

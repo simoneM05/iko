@@ -40,7 +40,7 @@ function ToggleRow({ disabled = false, extra = false }: { disabled?: boolean; ex
 }
 
 const row = () => container.querySelector<HTMLElement>('[data-setting-anchor="row"]')!;
-const toggle = () => container.querySelector<HTMLInputElement>('input[role="switch"]')!;
+const toggle = () => container.querySelector<HTMLButtonElement>('[role="switch"]')!;
 
 async function render(ui: React.ReactNode) {
   await act(async () => root.render(ui));
@@ -55,11 +55,11 @@ async function click(el: Element) {
 describe("SettingsRow", () => {
   it("toggles the row's switch when the row background or its text is clicked", async () => {
     await render(<ToggleRow />);
-    expect(toggle().checked).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
     await click(row());
-    expect(toggle().checked).toBe(true);
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
     await click(row().querySelector("p")!);
-    expect(toggle().checked).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
   });
 
   it("marks only a row with a switch as clickable", async () => {
@@ -78,7 +78,7 @@ describe("SettingsRow", () => {
   it("toggles once when the switch itself is clicked", async () => {
     await render(<ToggleRow />);
     await click(toggle());
-    expect(toggle().checked).toBe(true);
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
   });
 
   it("leaves the switch alone when another control in the row is clicked", async () => {
@@ -86,13 +86,13 @@ describe("SettingsRow", () => {
     const button = row().querySelector("button")!;
     await click(button);
     expect(button.textContent).toBe("Test 1");
-    expect(toggle().checked).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
   });
 
   it("does nothing for a disabled switch", async () => {
     await render(<ToggleRow disabled />);
     await click(row());
-    expect(toggle().checked).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(row().className).not.toContain("cursor-pointer");
   });
 

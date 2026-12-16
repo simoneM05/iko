@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Key, KeyboardEvent } from "react";
@@ -577,8 +578,7 @@ function TypographyCard({
   return (
     <div className="mt-4">
       <div className="mb-2 flex items-center justify-between">
-        <button
-          type="button"
+        <PlainButton
           data-setting-anchor="typographyAdvanced"
           aria-expanded={open}
           aria-controls="typography-advanced-panel"
@@ -590,7 +590,7 @@ function TypographyCard({
             className={`size-4 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
             aria-hidden
           />
-        </button>
+        </PlainButton>
         <KButton variant="ghost" size="md" disabled={busy} onClick={() => void onChange(TYPOGRAPHY_DEFAULTS)}>
           {t("settings.typographyReset")}
         </KButton>

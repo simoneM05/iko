@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import X from "lucide-react/dist/esm/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
@@ -62,14 +63,12 @@ export function ProviderDialog({ engine, title, initial, onSubmit, onCancel }: P
     >
       <div className="flex items-start justify-between gap-4">
         <p className="text-title-3-medium text-text-primary">{title}</p>
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("common.cancel")}
           onClick={onCancel}
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
       <p className="mt-1.5 text-body-2-regular text-text-secondary">
         {t("settings.cliDialogNote")}

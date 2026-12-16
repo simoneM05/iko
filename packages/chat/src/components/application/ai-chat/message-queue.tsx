@@ -1,3 +1,5 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import ChevronUp from "lucide-react/dist/esm/icons/chevron-up";
@@ -20,8 +22,6 @@ const PREVIEW_LIMIT = 120;
 
 /** Reorder arrows share the row-action look; the end-of-list one is disabled
  *  (cursor + dim) rather than unmounted so the control keeps its place. */
-const REORDER_BUTTON =
-  "flex size-5 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary transition-colors motion-reduce:transition-none hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-foreground-icon-tertiary";
 
 function preview(text: string): string {
   const normalized = text.replace(/\s+/g, " ").trim();
@@ -66,13 +66,14 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
           </span>
         </span>
         {onClear && (
-          <button
-            type="button"
+          <Button
             onClick={onClear}
-            className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-caption-1-medium text-text-tertiary transition-colors hover:bg-background-tertiary-hover hover:text-text-error-primary"
+            variant="ghost"
+            size="xs"
+            className="text-muted-foreground hover:text-text-error-primary"
           >
             {t("chat.queueClear")}
-          </button>
+          </Button>
         )}
       </div>
       <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto px-1.5 pb-1.5">
@@ -108,47 +109,44 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
               <span className="flex shrink-0 items-center gap-0.5">
                 {onMove && queue.length > 1 && (
                   <>
-                    <button
-                      type="button"
+                    <ToolButton
+                      size="xs"
                       aria-label={t("chat.queueMoveUp")}
                       title={t("chat.queueMoveUp")}
                       disabled={!canMoveUp}
                       onClick={() => onMove(item.id, "up")}
-                      className={REORDER_BUTTON}
                     >
                       <ChevronUp className="size-3.5" aria-hidden />
-                    </button>
-                    <button
-                      type="button"
+                    </ToolButton>
+                    <ToolButton
+                      size="xs"
                       aria-label={t("chat.queueMoveDown")}
                       title={t("chat.queueMoveDown")}
                       disabled={!canMoveDown}
                       onClick={() => onMove(item.id, "down")}
-                      className={REORDER_BUTTON}
                     >
                       <ChevronDown className="size-3.5" aria-hidden />
-                    </button>
+                    </ToolButton>
                   </>
                 )}
                 {onSendNow && (
-                  <button
-                    type="button"
+                  <ToolButton
+                    size="xs"
                     aria-label={t("chat.queueSendNow")}
                     onClick={() => onSendNow(item.id)}
-                    className="flex size-5 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
                   >
                     <SendHorizontal className="size-3.5" aria-hidden />
-                  </button>
+                  </ToolButton>
                 )}
-                <button
-                  type="button"
+                <ToolButton
+                  size="xs"
                   aria-label={t("chat.queueRemove")}
                   title={t("chat.queueRemove")}
                   onClick={() => onRemove(item.id)}
-                  className="flex size-5 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-text-error-primary"
+                  className="hover:text-text-error-primary"
                 >
                   <X className="size-3.5" aria-hidden />
-                </button>
+                </ToolButton>
               </span>
             </div>
           );

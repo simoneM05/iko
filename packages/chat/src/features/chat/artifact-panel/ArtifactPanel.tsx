@@ -6,7 +6,7 @@ import { useArtifactPublish } from "@thock/files/features/files/artifact-publish
 import { useFilesStore } from "@thock/files/features/files/store";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { Button, Icon, IconButton, StatusMark, kx } from "@thock/ui/kit/primitives";
-import { relativeTime } from "../time";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { ArtifactFrame } from "./ArtifactFrame";
 import { artifactsOf, useArtifacts } from "./store";
 

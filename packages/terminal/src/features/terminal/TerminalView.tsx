@@ -259,6 +259,8 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
       inputDisposable = attachInputBridge(term, inputQueue.send);
 
       resizeObserver = new ResizeObserver(() => {
+        // Hidden (display: none), not resized: the shell keeps its size.
+        if (host.clientWidth === 0 || host.clientHeight === 0) return;
         safeFit();
         // Fit every frame so the canvas tracks the drag; the PTY resize
         // itself waits for the drag to settle (see schedulePtyResize).

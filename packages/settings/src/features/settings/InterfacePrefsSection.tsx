@@ -62,14 +62,6 @@ export function InterfacePrefsSection({ selectTriggerClassName }: { selectTrigge
             </Select>
           </div>
         </SettingsRow>
-        <SettingsRow anchor="uiTopBarDetails" label={t("settings.uiTopBarDetails")}>
-          <Switch
-            size="sm"
-            aria-label={t("settings.uiTopBarDetails")}
-            isSelected={prefs.topBarDetails}
-            onChange={(on) => setUiPref("topBarDetails", on)}
-          />
-        </SettingsRow>
         <SettingsRow
           anchor="uiShortcutHints"
           label={t("settings.uiShortcutHints")}

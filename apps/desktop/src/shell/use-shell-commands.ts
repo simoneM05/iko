@@ -4,7 +4,7 @@ import { commandRegistry, type CommandDef } from "@thock/ipc/registry";
 import type { AiChatRepo, AiChatRepoSection } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import { keywords } from "@thock/chat/features/commands/builtins";
 import { icons } from "@thock/ui/kit/icons";
-import { PANES } from "./pane/RightPane";
+import { PANES } from "./pane/blocks";
 import { setUiMode, type PaneId } from "./layout-state";
 import { shortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
@@ -29,8 +29,8 @@ export function conversationCommands(
       out.push({
         id: `shell:conversation:${id}`,
         title: () => thread.label,
-        keywords: () => [repo.label],
-        hint: () => repo.label,
+        keywords: () => (thread.folder ? [repo.label, thread.folder] : [repo.label]),
+        hint: () => (thread.folder ? `${repo.label} · ${thread.folder}` : repo.label),
         icon: icons.conversation,
         group: "conversation",
         run: () => onSelect(id),

@@ -10,6 +10,7 @@
  * list as if nothing were configured. A vendor's runtime that this app cannot
  * query states that rather than pretending there are no servers.
  */
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Activity from "lucide-react/dist/esm/icons/activity";
@@ -100,8 +101,7 @@ function ConfigRow({
         pending && "opacity-60",
       )}
     >
-      <button
-        type="button"
+      <PlainButton
         onClick={onOpen}
         aria-label={t("mcp.row.open", { name: entry.name })}
         className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
@@ -130,7 +130,7 @@ function ConfigRow({
         </span>
         {/* Badge and the two text lines are vertically centered as a whole, level with the icons on the right; still inside the button, so clicking it opens the details. */}
         <ProbeStatusChip entry={entry} />
-      </button>
+      </PlainButton>
       {/* Check · Launch mode · Enabled: all sit directly in the row, sharing the row's gap-2 with the status area for even spacing;
           the enable toggle always sits rightmost (greyed out for read-only sources), in the same column as the old toggle. */}
       {probeable(entry) ? (

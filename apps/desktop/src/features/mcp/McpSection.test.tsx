@@ -388,10 +388,10 @@ describe("McpSection", () => {
     await act(async () => {
       document.querySelector<HTMLButtonElement>('button[aria-label="View alpha details"]')?.click();
     });
-    const dialogSwitch = document.querySelector<HTMLInputElement>(
-      '[role="dialog"] input[aria-label="Enable alpha"]',
+    const dialogSwitch = document.querySelector<HTMLButtonElement>(
+      '[role="dialog"] [role="switch"][aria-label="Enable alpha"]',
     );
-    expect(dialogSwitch?.checked).toBe(true);
+    expect(dialogSwitch?.getAttribute("aria-checked")).toBe("true");
     expect(dialogSwitch?.disabled).toBe(true);
   });
 

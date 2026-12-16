@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Bot from "lucide-react/dist/esm/icons/bot";
@@ -11,6 +13,7 @@ import {
   SettingsSectionLabel,
 } from "@thock/ui/components/application/settings/settings-rows";
 import { Button } from "@thock/ui/components/base/buttons/button";
+import { Chip } from "@thock/ui/components/base/chips/chip";
 import { EmptyState } from "@thock/ui/components/base/empty-state";
 import { Input } from "@thock/ui/components/base/input/input";
 import { PillTab, PillTabList } from "@thock/ui/components/base/tabs/pill-tab";
@@ -28,8 +31,6 @@ import { BotEditor } from "./bot-editor";
 type Filter = "all" | "pinned" | "custom" | "builtin";
 
 /** Same affordance the message rows use: bare icon, hover-revealed chrome. */
-const ICON_BUTTON =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary";
 
 /** One row's second line: whichever of title/description exists. */
 function summaryOf(bot: BotConfig): string {
@@ -64,8 +65,7 @@ function BotRow({
           sibling instead of a descendant: no interactive element is nested in
           another, and a click anywhere on the row still opens the editor.
           `data-testid` sits on this button so row clicks land here. */}
-      <button
-        type="button"
+      <PlainButton
         data-testid="bot-row"
         aria-label={`${bot.name} ${t("settings.agentEdit")}`}
         onClick={onOpen}
@@ -101,42 +101,37 @@ function BotRow({
         <span className="hidden text-caption-1-regular text-text-quaternary sm:inline">
           {t("settings.botMetaLineShort", { runtime, skills })}
         </span>
-        <button
-          type="button"
+        <ToolButton
           aria-label={bot.pinned ? t("settings.botUnpin") : t("settings.botPin")}
           title={bot.pinned ? t("settings.botUnpin") : t("settings.botPin")}
           onClick={(event) => {
             event.stopPropagation();
             void useBotStore.getState().update(bot.id, { pinned: !bot.pinned });
           }}
-          className={cx(ICON_BUTTON, bot.pinned && "text-text-link-primary")}
+          className={bot.pinned ? "text-text-link-primary" : undefined}
         >
           <Pin className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </ToolButton>
+        <ToolButton
           aria-label={t("settings.agentEdit")}
           title={t("settings.agentEdit")}
           onClick={(event) => {
             event.stopPropagation();
             onOpen();
           }}
-          className={ICON_BUTTON}
         >
           <Pencil className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </ToolButton>
+        <ToolButton
           aria-label={t("settings.agentDelete")}
           title={t("settings.agentDelete")}
           onClick={(event) => {
             event.stopPropagation();
             onDelete();
           }}
-          className={ICON_BUTTON}
         >
           <Trash2 className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
     </div>
   );
@@ -241,7 +236,6 @@ export function BotsPane() {
     <div className="flex w-full flex-col gap-4">
       <PillTabList className="self-start">
         <PillTab
-          variant="gray"
           icon={Bot}
           anchor="custom"
           isSelected={tab === "custom"}
@@ -250,7 +244,6 @@ export function BotsPane() {
           {t("settings.agentTabCustom")}
         </PillTab>
         <PillTab
-          variant="gray"
           icon={Library}
           anchor="builtIn"
           isSelected={tab === "builtIn"}
@@ -313,20 +306,9 @@ export function BotsPane() {
                 ["builtin", t("settings.botFilterBuiltIn")],
               ] as Array<[Filter, string]>
             ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={filter === id}
-                onClick={() => setFilter(id)}
-                className={cx(
-                  "cursor-pointer rounded-full border px-2.5 py-1 text-caption-1-regular transition-colors",
-                  filter === id
-                    ? "border-accent-500 bg-accent-500/10 text-text-link-primary"
-                    : "border-separator-border text-text-tertiary hover:text-text-primary",
-                )}
-              >
+              <Chip key={id} selected={filter === id} onClick={() => setFilter(id)}>
                 {label} {counts[id]}
-              </button>
+              </Chip>
             ))}
           </div>
 
@@ -353,14 +335,13 @@ export function BotsPane() {
 
           {hidden.length > 0 && (
             <div className="flex flex-col gap-2">
-              <button
-                type="button"
+              <PlainButton
                 aria-expanded={showHidden}
                 onClick={() => setShowHidden((open) => !open)}
                 className="w-fit cursor-pointer text-caption-1-regular text-text-tertiary hover:text-text-primary"
               >
                 {t("settings.botHiddenSection", { count: hidden.length })}
-              </button>
+              </PlainButton>
               {showHidden && (
                 <SettingsCard>
                   {hidden.map((bot) => (

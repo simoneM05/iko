@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 /** Common frame of the sheet views (Home, In progress, Tracker, Artifacts):
  *  a centred column with a title, a line under it and room for actions.
  *  `wide` is for boards that need several columns. */
-export function PageFrame(props: { title: string; subtitle?: string; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
+export function PageFrame(props: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className={`mx-auto flex w-full flex-col gap-5 px-6 pt-8 pb-10 ${props.wide ? "max-w-[1280px]" : "max-w-[880px]"}`}>
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-hero text-fg-1">{props.title}</h1>
-            {props.subtitle && <p className="mt-1 text-ui text-fg-3">{props.subtitle}</p>}
+            {props.subtitle && <div className="mt-1 text-ui text-fg-3">{props.subtitle}</div>}
           </div>
           {props.actions && <div className="flex items-center gap-2">{props.actions}</div>}
         </header>

@@ -681,6 +681,16 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     if !has_pinned {
         conn.execute("ALTER TABLE workspaces ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0", [])?;
     }
+    // Additive migration: icon chosen for the project (a name from the app's
+    // icon list); NULL = the default folder.
+    let has_icon = conn
+        .prepare("PRAGMA table_info(workspaces)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .flatten()
+        .any(|name| name == "icon");
+    if !has_icon {
+        conn.execute("ALTER TABLE workspaces ADD COLUMN icon TEXT", [])?;
+    }
 
     // Additive migration: sidebar group assignment (workspace groups), matching the
     // legacy app's per-workspace `settings.groupId` in workspaces.json.
@@ -822,6 +832,27 @@ mod tests {
             .query_row("SELECT pinned FROM workspaces WHERE id='w1'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(pinned, 1);
+    }
+
+    #[test]
+    fn workspace_icon_migration_is_additive() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE workspaces(id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, name TEXT NOT NULL, last_opened_at INTEGER);
+             INSERT INTO workspaces(id, path, name) VALUES('w1', '/ws', 'ws');",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let icon: Option<String> = conn
+            .query_row("SELECT icon FROM workspaces WHERE id='w1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(icon, None);
+        conn.execute("UPDATE workspaces SET icon='rocket' WHERE id='w1'", []).unwrap();
+        migrate(&conn).unwrap();
+        let icon: Option<String> = conn
+            .query_row("SELECT icon FROM workspaces WHERE id='w1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(icon.as_deref(), Some("rocket"));
     }
 
     struct Scratch(std::path::PathBuf);

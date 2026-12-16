@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -60,14 +61,12 @@ function DialogHeader({ running, onClose }: { running: boolean; onClose: () => v
     <div className="flex items-start justify-between gap-4">
       <p className="text-title-3-medium text-text-primary">{t("settings.cliUpdateTitle")}</p>
       {!running && (
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("common.cancel")}
           onClick={onClose}
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       )}
     </div>
   );

@@ -1,5 +1,8 @@
 "use client";
 
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState, type ComponentType } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import ArrowRight from "lucide-react/dist/esm/icons/arrow-right";
@@ -7,9 +10,8 @@ import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
 import Minimize2 from "lucide-react/dist/esm/icons/minimize-2";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import Zap from "lucide-react/dist/esm/icons/zap";
-import { Button as AriaButton } from "react-aria-components";
 import { Collapsible } from "@thock/ui/components/application/collapsible/collapsible";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import {
   ActionFeedbackIcon,
   useRunningFeedback,
@@ -173,8 +175,7 @@ function ContextHeader({
   onToggle: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       onClick={onToggle}
       aria-expanded={expanded}
       className="group -mx-2 flex cursor-pointer items-center justify-between gap-3 rounded-2lg px-2 py-1 text-left outline-none transition-colors duration-150 hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
@@ -193,7 +194,7 @@ function ContextHeader({
           aria-hidden
         />
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -210,8 +211,7 @@ function ContextGroupSection({
 }) {
   return (
     <div className="flex flex-col">
-      <button
-        type="button"
+      <PlainButton
         onClick={onToggle}
         aria-expanded={open}
         className="-mx-2 flex cursor-pointer items-center gap-1.5 rounded-2lg px-2 py-[7px] text-left outline-none transition-colors duration-150 hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
@@ -228,7 +228,7 @@ function ContextGroupSection({
         <span className="w-14 text-right text-body-regular text-text-tertiary tabular-nums">
           {group.items.length}
         </span>
-      </button>
+      </PlainButton>
       <Collapsible open={open} seconds={0.26}>
         <div className="flex flex-col pb-1 pl-[22px]">
           {group.items.map((item) => (
@@ -339,21 +339,18 @@ function CardActionButton({
 }) {
   return (
     <Tooltip>
-      <AriaButton
+      <TooltipTrigger>
+        <Button
+        variant="secondary"
+        size="xs"
         data-testid={testId}
         // aria-disabled keeps the button hoverable/focusable so its tooltip
         // still explains what it does while it is unavailable.
         aria-disabled={disabled || undefined}
-        onPress={() => {
+        onClick={() => {
           if (disabled) return;
           onClick();
         }}
-        className={cx(
-          "inline-flex h-6 items-center gap-1.5 rounded-md border border-border-button-default bg-background-primary-default px-2 text-caption-1-medium transition-colors duration-150",
-          disabled
-            ? "cursor-not-allowed opacity-50 text-text-tertiary"
-            : "cursor-pointer text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary active:bg-background-tertiary-default",
-        )}
       >
         {feedback ? (
           <ActionFeedbackIcon
@@ -370,7 +367,7 @@ function CardActionButton({
           />
         )}
         <span>{busy ? busyLabel : label}</span>
-      </AriaButton>
+      </Button></TooltipTrigger>
       {tooltip && <TooltipContent>{tooltip}</TooltipContent>}
     </Tooltip>
   );
@@ -433,7 +430,9 @@ function AutoCompactControls({
         <span className="pl-0.5 text-caption-1-medium text-text-tertiary">%</span>
       </div>
       <Tooltip>
-        <AriaButton
+        <TooltipTrigger><ToolButton
+          size="sm"
+          active={settings.enabled}
           data-testid="auto-compact-toggle"
           // aria-disabled, not isDisabled: a natively disabled button receives
           // neither hover nor focus, so its tooltip could never be read — and
@@ -442,21 +441,14 @@ function AutoCompactControls({
           aria-disabled={disabled || undefined}
           aria-label={toggleLabel}
           aria-pressed={settings.enabled}
-          onPress={() => {
+          onClick={() => {
             if (disabled) return;
             settings.onEnabledChange(!settings.enabled);
           }}
-          className={cx(
-            "flex size-6 items-center justify-center rounded-md border border-border-button-default outline-none transition-colors focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-            disabled && "cursor-not-allowed opacity-50",
-            !disabled && "cursor-pointer",
-            settings.enabled
-              ? "bg-background-tertiary-default text-text-primary"
-              : "text-text-tertiary hover:bg-background-secondary-hover hover:text-text-secondary",
-          )}
+          className="border"
         >
           <Zap className="size-3.5" fill={settings.enabled ? "currentColor" : "none"} aria-hidden />
-        </AriaButton>
+        </ToolButton></TooltipTrigger>
         <TooltipContent>{hint}</TooltipContent>
       </Tooltip>
     </div>

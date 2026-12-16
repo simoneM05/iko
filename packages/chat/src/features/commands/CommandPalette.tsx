@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, Kbd, kx } from "@thock/ui/kit/primitives";
@@ -6,7 +7,7 @@ import type { CommandDef } from "@thock/ipc/registry";
 // Side-effect import: registers the builtin commands into commandRegistry.
 import "./builtins";
 import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/runtime";
-import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@thock/ui/utils/modal-dialog";
+import { PaletteDialog } from "@thock/ui/components/palette-dialog";
 
 /**
  * Command palette (plan §4.2 #9). ⌘K / Ctrl+K toggles it from anywhere
@@ -55,9 +56,7 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
   // Palette toggle key lives in the shortcut runtime (default ⌘K,
   // configurable in Settings → Shortcuts).
@@ -66,22 +65,11 @@ export function CommandPalette() {
     [],
   );
 
-  // Native <dialog>: keep the modal open state in sync with React state.
-  // Declared before the focus effect below so showModal() runs first and the
-  // input focus afterwards sticks; close() gives native focus restoration.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !isModalDialogOpen(dialog)) showModalDialog(dialog);
-    else if (!open && isModalDialogOpen(dialog)) hideModalDialog(dialog);
-  }, [open]);
-
-  // Fresh query + focus every time the palette opens.
+  // Fresh query every time the palette opens.
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setActiveIndex(0);
-    inputRef.current?.focus();
   }, [open]);
 
   const searchQuery = query.trim().toLowerCase();
@@ -118,69 +106,21 @@ export function CommandPalette() {
     setOpen(false);
   };
 
-  // Backdrop press-to-close: with showModal() the dialog element itself is
-  // the full-screen overlay, so a press whose target is the dialog (not its
-  // panel contents) landed on the backdrop. Window-level listener keeps the
-  // <dialog> free of interaction handlers (same pattern as ContextMenu).
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.target === dialogRef.current) setOpen(false);
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
-
-  // Keyboard navigation lives on window too: Esc/↑/↓/Enter work regardless
-  // of which element inside the palette currently holds focus.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setOpen(false);
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.min(i + 1, matches.length - 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.max(i - 1, 0));
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        const match = matches[Math.min(activeIndex, Math.max(0, matches.length - 1))];
-        if (match) runCommand(match.def);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, matches, activeIndex]);
-
-  // Keep the keyboard-highlighted row visible while arrowing through a
-  // scrolled list.
-  useEffect(() => {
-    if (!open) return;
-    // Group headers sit between rows, so index the options, not the children.
-    listRef.current?.querySelectorAll("[role=option]")[active]?.scrollIntoView?.({ block: "nearest" });
-  }, [open, active]);
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label={t("commands.paletteTitle")}
-      className={kx(
-        "fixed inset-0 z-110 m-0 h-full max-h-none w-full max-w-none items-start justify-center bg-[var(--k-overlay)] px-4 pt-[15vh]",
-        open ? "flex" : "hidden",
-      )}
-      onCancel={() => setOpen(false)}
+    <PaletteDialog
+      open={open}
+      label={t("commands.paletteTitle")}
+      onClose={() => setOpen(false)}
+      count={matches.length}
+      active={active}
+      onActiveChange={setActiveIndex}
+      onPick={(index) => runCommand(matches[index].def)}
+      listRef={listRef}
+      className="w-[600px]"
     >
-      {/* Enter: 150ms fade + 4px rise (@starting-style); the kit's
-       *  reduced-motion block zeroes --k-dur-base, so it simply appears. */}
-      <div className="flex w-[600px] max-w-full flex-col overflow-hidden rounded-xl border border-line-subtle bg-popover text-fg-1 shadow-dialog transition-[opacity,translate] duration-(--k-dur-base) ease-(--k-ease) starting:translate-y-1 starting:opacity-0">
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line-subtle px-4">
           <Icon name="search" className="text-fg-3" />
           <input
-            ref={inputRef}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -208,8 +148,7 @@ export function CommandPalette() {
                       {t(match.group === "conversation" ? "commands.groupConversations" : "commands.groupActions")}
                     </div>
                   )}
-                  <button
-                    type="button"
+                  <PlainButton
                     role="option"
                     aria-selected={isActive}
                     onMouseEnter={() => setActiveIndex(index)}
@@ -240,7 +179,7 @@ export function CommandPalette() {
                         {match.shortcut}
                       </Kbd>
                     )}
-                  </button>
+                  </PlainButton>
                 </Fragment>
               );
             })
@@ -263,8 +202,7 @@ export function CommandPalette() {
             {t("commands.resultCount", { count: matches.length })}
           </span>
         </div>
-      </div>
-    </dialog>
+    </PaletteDialog>
   );
 }
 

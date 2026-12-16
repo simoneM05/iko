@@ -136,6 +136,13 @@ body {
   font-variant-ligatures: contextual;
   font-kerning: normal;
 }
+/* The grayscale smoothing above is for macOS. WebKitGTK obeys it too, against
+ * the desktop's own sub-pixel setting, and text looks soft on ordinary
+ * (about 96 dpi) screens: on Linux the system decides. */
+html.linux-chrome,
+html.linux-chrome body {
+  -webkit-font-smoothing: auto;
+}
 /* Thin scrollbars matching the BoardUI demo. The thumb rides on a transparent
  * track and keeps a 2px transparent inset so it reads as an overlay instead
  * of the OS default slab. Semantic neutral tokens flip under `.dark`. */

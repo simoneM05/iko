@@ -1,3 +1,4 @@
+import { ToolButton } from "../buttons/tool-button";
 import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
@@ -6,11 +7,9 @@ import X from "lucide-react/dist/esm/icons/x";
 import { cx } from "../../../utils/cx";
 import {
   FIND_FIELD_CLASS,
-  FIND_ICON_BUTTON_CLASS,
   FIND_INPUT_CLASS,
   FIND_PANEL_ANIMATION_CLASS,
   FIND_PANEL_CARD_CLASS,
-  findToggleClass,
   keepFindInputFocus,
 } from "./find-panel-ui";
 
@@ -104,9 +103,8 @@ export function FindOnlyPanel({
             aria-label={placeholder}
             className={FIND_INPUT_CLASS}
           />
-          <button
-            type="button"
-            className={findToggleClass(caseSensitive)}
+          <ToolButton size="sm" active={caseSensitive}
+
             onClick={() => onCaseSensitiveChange(!caseSensitive)}
             onMouseDown={keepFindInputFocus}
             aria-pressed={caseSensitive}
@@ -114,10 +112,9 @@ export function FindOnlyPanel({
             title={t("files.editorSearch.caseSensitive")}
           >
             Aa
-          </button>
-          <button
-            type="button"
-            className={findToggleClass(wholeWord)}
+          </ToolButton>
+          <ToolButton size="sm" active={wholeWord}
+
             onClick={() => onWholeWordChange(!wholeWord)}
             onMouseDown={keepFindInputFocus}
             aria-pressed={wholeWord}
@@ -125,10 +122,11 @@ export function FindOnlyPanel({
             title={t("files.editorSearch.wholeWord")}
           >
             W
-          </button>
-          <button
-            type="button"
-            className={cx(findToggleClass(useRegex), "mr-1 font-mono")}
+          </ToolButton>
+          <ToolButton
+            size="sm"
+            active={useRegex}
+            className="font-mono"
             onClick={() => onUseRegexChange(!useRegex)}
             onMouseDown={keepFindInputFocus}
             aria-pressed={useRegex}
@@ -136,7 +134,7 @@ export function FindOnlyPanel({
             title={t("files.editorSearch.regex")}
           >
             .*
-          </button>
+          </ToolButton>
         </div>
         <span
           role="status"
@@ -148,9 +146,8 @@ export function FindOnlyPanel({
         >
           {statusText}
         </span>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        <ToolButton size="sm"
+
           onClick={onPrev}
           onMouseDown={keepFindInputFocus}
           disabled={!hasQuery || total === 0}
@@ -158,10 +155,9 @@ export function FindOnlyPanel({
           title={t("files.editorSearch.previousMatch")}
         >
           <ChevronUp className="size-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        </ToolButton>
+        <ToolButton size="sm"
+
           onClick={onNext}
           onMouseDown={keepFindInputFocus}
           disabled={!hasQuery || total === 0}
@@ -169,17 +165,16 @@ export function FindOnlyPanel({
           title={t("files.editorSearch.nextMatch")}
         >
           <ChevronDown className="size-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        </ToolButton>
+        <ToolButton size="sm"
+
           onClick={onClose}
           onMouseDown={keepFindInputFocus}
           aria-label={t("files.editorSearch.close")}
           title={t("files.editorSearch.close")}
         >
           <X className="size-3.5" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
     </div>
   );

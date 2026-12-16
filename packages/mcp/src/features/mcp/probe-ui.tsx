@@ -4,6 +4,8 @@
  * State shows in two places: the badge on the entry row (overview at a glance), and the detail section with the error reason, the server's
  * self-reported name, the tool list and timing. The settings page and the `/mcp` panel share the same results (`useMcpProbeStore`).
  */
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Activity from "lucide-react/dist/esm/icons/activity";
@@ -29,8 +31,6 @@ const TONE = {
 };
 
 /** Shared size and interaction states for inline icon-only buttons (check / enable / launch mode). */
-export const ROW_ICON_BUTTON =
-  "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-background-tertiary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed disabled:hover:bg-transparent";
 
 /** Connection status in a row; takes no space without a result. */
 export function ProbeStatusChip({ entry }: { entry: McpConfigEntry }) {
@@ -86,20 +86,19 @@ export function ProbeActionButton({
   const pending = useMcpProbeStore((state) => Boolean(state.pending[entry.id]));
   const probe = useMcpProbeStore((state) => state.probe);
   return (
-    <button
-      type="button"
+    <ToolButton
+      size="sm"
       aria-label={t("mcp.probe.check", { name: entry.name })}
       title={t("mcp.probe.hint")}
       disabled={pending}
       onClick={() => void probe(entry, workspacePath)}
-      className={ROW_ICON_BUTTON}
     >
       {pending ? (
         <Loader2 className="size-3.5 animate-spin" aria-hidden />
       ) : (
         <Activity className="size-3.5" aria-hidden />
       )}
-    </button>
+    </ToolButton>
   );
 }
 
@@ -133,14 +132,15 @@ export function ProbeDetail({
           {t("mcp.probe.detailTitle")}
         </span>
         <ProbeStatusChip entry={entry} />
-        <button
-          type="button"
+        <Button
           disabled={pending}
           onClick={() => void probe(entry, workspacePath)}
-          className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-caption-1-regular text-text-secondary transition-colors hover:bg-background-tertiary-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring disabled:cursor-not-allowed"
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground"
         >
           {t("mcp.probe.check", { name: entry.name })}
-        </button>
+        </Button>
       </div>
       <p className="text-caption-1-regular text-text-tertiary">{t("mcp.probe.hint")}</p>
       {state ? (

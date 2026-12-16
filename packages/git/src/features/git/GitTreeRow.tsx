@@ -1,15 +1,17 @@
-import { memo, type CSSProperties, type MouseEvent } from "react";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { memo, useMemo, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Focusable } from "react-aria-components";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
+import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
 import type { GitFileEntry } from "@thock/ipc";
 import type { GitTreeDirNode } from "./git-tree";
-import { FILE_NAME_COLOR, STATUS_COLOR, statusLetter } from "./git-tree-colors";
+import { FILE_NAME_COLOR, STATUS_BADGE, statusLetter } from "./git-tree-colors";
 
-/** Row height of every Changes pane list row (file and folder), in px. */
-export const GIT_ROW_HEIGHT = 28;
+/** Row heights, in px: one line in the tree, name over folder in the list. */
+export const TREE_ROW_HEIGHT = 32;
+export const LIST_ROW_HEIGHT = 46;
 
 export interface FileRowProps {
   entry: GitFileEntry;
@@ -17,14 +19,16 @@ export interface FileRowProps {
   indent?: number;
   isSelected?: boolean;
   onToggleSelect?: (path: string) => void;
-  actionLabel: string;
-  actionKind: "stage" | "unstage";
-  /** Untracked group: the row shows the "U" letter and says "new" to AT. */
+  /** Its diff is the one open beside the list. */
+  isOpen?: boolean;
+  /** Its preview, under the row; absent while folded. */
+  peek?: ReactNode;
+  /** Untracked: the row shows the "U" letter and says "new" to AT. */
   isNew?: boolean;
-  /** Present only on worktree-side rows; opens the discard confirmation. */
+  /** Present only when there is something to discard; opens the discard confirmation. */
   discardLabel?: string;
   onDiscard?: (path: string) => void;
-  onAction: (path: string) => void;
+  /** Shows or folds the preview. */
   onOpen: (path: string) => void;
   /** Right-click on the row (file actions menu). */
   onContextMenu?: (event: MouseEvent<HTMLElement>, entry: GitFileEntry) => void;
@@ -32,58 +36,65 @@ export interface FileRowProps {
   displayName?: string;
 }
 
-/** File name cell: name in fg-1, then its folder in fg-3 truncated from the
- *  left, full path in the tooltip. No file-type icon: the status letter,
- *  name, folder and counts already fill the row. */
+/** The row's main button: name in fg-1, its folder under it in fg-3 (cut from
+ *  the left, so the deepest part stays), full path in the tooltip. */
 function FileNameCell({
   path,
   displayName,
   nameColor,
   isNew,
+  expanded,
   onOpen,
 }: {
   path: string;
   displayName?: string;
   nameColor: string;
   isNew: boolean;
+  expanded: boolean;
   onOpen: (path: string) => void;
 }) {
   const { t } = useTranslation();
   const sepIdx = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   const dirPart = sepIdx > 0 ? path.slice(0, sepIdx) : "";
   const filePart = sepIdx >= 0 ? path.slice(sepIdx + 1) : path;
+  const iconSvg = useMemo(() => getFileTreeIconSvg(filePart, false), [filePart]);
   return (
     <Tooltip>
-      <Focusable>
-        <button
-          type="button"
+      <TooltipTrigger>
+        <PlainButton
           onClick={() => onOpen(path)}
+          aria-expanded={expanded}
           aria-label={isNew ? `${path} (${t("git.newFile")})` : undefined}
-          className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden text-left"
         >
-          {/* The name keeps its width and truncates only when it alone
-              overflows; the folder gives way first, cut from the left
-              (…/features/git) so its deepest part stays visible. */}
-          <span className={kx("min-w-0 max-w-full shrink-0 truncate text-ui", nameColor)}>
-            {displayName ?? filePart}
+          {/* Static SVG constants, as in the file tree. */}
+          <span aria-hidden className="size-4 shrink-0 text-fg-3 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: iconSvg }} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className={kx("truncate text-ui", nameColor)}>{displayName ?? filePart}</span>
+            {displayName === undefined && dirPart && (
+              <span dir="rtl" className="truncate text-left text-caption text-fg-3">
+                <bdo dir="ltr">{dirPart}</bdo>
+              </span>
+            )}
           </span>
-          {displayName === undefined && dirPart && (
-            <span dir="rtl" className="min-w-0 flex-1 truncate text-left text-small text-fg-3">
-              <bdo dir="ltr">{dirPart}</bdo>
-            </span>
-          )}
-        </button>
-      </Focusable>
+        </PlainButton>
+      </TooltipTrigger>
       <TooltipContent className="break-all font-mono">{path}</TooltipContent>
     </Tooltip>
   );
 }
 
-/** Trailing +/− line counts in the diff marks' colours, tabular figures. */
-function FileStats({ entry }: { entry: GitFileEntry }) {
+/** Trailing +/− line counts in the diff marks' colours, tabular figures. They
+ *  give their place to the row's action while it shows. */
+function FileStats({ entry, yields }: { entry: GitFileEntry; yields: boolean }) {
   return (
-    <span className="k-tnum flex shrink-0 items-center justify-end gap-1.5 text-small">
-      {entry.additions !== undefined && (
+    <span
+      className={kx(
+        "k-tnum flex shrink-0 items-center justify-end gap-1.5 text-small",
+        yields && "group-hover:opacity-0 group-has-[[data-row-action]:focus-within]:opacity-0",
+      )}
+    >
+      {entry.additions !== undefined && entry.additions > 0 && (
         <span className="text-diff-add-mark">+{entry.additions}</span>
       )}
       {entry.deletions !== undefined && entry.deletions > 0 && (
@@ -93,58 +104,27 @@ function FileStats({ entry }: { entry: GitFileEntry }) {
   );
 }
 
-/** Hover/focus overlay with the discard and stage/unstage row actions. Its
- *  solid background matches the row's in each state so it hides the counts
- *  underneath instead of reserving permanent columns. */
-function RowActions({
-  actionLabel,
-  actionKind,
-  actionBusy,
-  discardLabel,
-  onDiscard,
-  onAction,
-}: {
-  actionLabel?: string;
-  actionKind?: "stage" | "unstage";
-  actionBusy: boolean;
-  discardLabel?: string;
-  onDiscard?: () => void;
-  onAction?: () => void;
-}) {
+/** The discard action, in the place of the counts on hover or focus instead of
+ *  a permanent column. The state badge on its right stays in sight. */
+function RowDiscard({ label, busy, onDiscard }: { label?: string; busy: boolean; onDiscard?: () => void }) {
+  if (label === undefined || onDiscard === undefined) return null;
   return (
     <div
+      data-row-action
       className={kx(
-        "absolute inset-y-0 right-2 flex items-center gap-0.5 pl-3",
-        "bg-sheet group-hover:bg-hover",
+        "absolute inset-y-0 right-8 flex items-center",
         "pointer-events-none opacity-0",
         "group-hover:pointer-events-auto group-hover:opacity-100",
         "focus-within:pointer-events-auto focus-within:opacity-100",
       )}
     >
-      {discardLabel !== undefined && onDiscard !== undefined && (
-        <IconButton
-          icon="discard"
-          size="sm"
-          label={discardLabel}
-          disabled={actionBusy}
-          onClick={onDiscard}
-        />
-      )}
-      {actionLabel !== undefined && onAction !== undefined && (
-        <IconButton
-          icon={actionKind === "unstage" ? "unstage" : "stage"}
-          size="sm"
-          label={actionLabel}
-          disabled={actionBusy}
-          onClick={onAction}
-        />
-      )}
+      <IconButton icon="discard" size="sm" label={label} disabled={busy} onClick={onDiscard} />
     </div>
   );
 }
 
 const ROW_CLASS =
-  "group relative flex h-7 items-center gap-2 px-3 transition-colors duration-(--k-dur-instant) hover:bg-hover";
+  "group relative flex items-center gap-2 rounded-lg px-2 transition-colors duration-(--k-dur-instant) hover:bg-hover";
 
 export const FileRow = memo(function FileRow({
   entry,
@@ -152,12 +132,11 @@ export const FileRow = memo(function FileRow({
   indent,
   isSelected,
   onToggleSelect,
-  actionLabel,
-  actionKind,
+  isOpen,
+  peek,
   isNew = false,
   discardLabel,
   onDiscard,
-  onAction,
   onOpen,
   onContextMenu,
   actionBusy,
@@ -166,54 +145,57 @@ export const FileRow = memo(function FileRow({
   const isUntracked = entry.status.includes("?") || isNew;
   const letter = statusLetter(entry.status, isUntracked);
 
-  const statusColor = STATUS_COLOR[letter] ?? "text-fg-3";
+  const statusColor = STATUS_BADGE[letter] ?? "bg-raised text-fg-3";
   const nameColor = FILE_NAME_COLOR[letter] ?? "text-fg-1";
 
   return (
     <li
-      style={{
-        ...style,
-        paddingLeft: indent !== undefined ? `${indent}px` : undefined,
-      }}
-      className={ROW_CLASS}
+      style={style}
+      aria-current={isOpen || undefined}
       onContextMenu={onContextMenu ? (event) => onContextMenu(event, entry) : undefined}
     >
-      {onToggleSelect !== undefined && (
-        <div className="flex shrink-0 items-center justify-center">
-          <Checkbox
-            size="sm"
-            isSelected={isSelected}
-            onChange={() => onToggleSelect(entry.path)}
-            aria-label={entry.path}
-          />
-        </div>
-      )}
-      <span
-        data-status-letter
-        className={kx("w-3 shrink-0 text-center font-code text-caption font-semibold", statusColor)}
+      <div
+        style={{
+          height: displayName === undefined ? LIST_ROW_HEIGHT : TREE_ROW_HEIGHT,
+          paddingLeft: indent !== undefined ? `${indent}px` : undefined,
+        }}
+        className={kx(ROW_CLASS, isOpen && "bg-selected")}
       >
-        {letter}
-      </span>
-      <FileNameCell
-        path={entry.path}
-        displayName={displayName}
-        nameColor={nameColor}
-        isNew={isNew}
-        onOpen={onOpen}
-      />
-      <FileStats entry={entry} />
-      <RowActions
-        actionLabel={actionLabel}
-        actionKind={actionKind}
-        actionBusy={actionBusy}
-        discardLabel={discardLabel}
-        onDiscard={onDiscard ? () => onDiscard(entry.path) : undefined}
-        onAction={() => onAction(entry.path)}
-      />
+        {onToggleSelect !== undefined && (
+          <div className="flex shrink-0 items-center justify-center">
+            <Checkbox
+              size="sm"
+              isSelected={isSelected}
+              onChange={() => onToggleSelect(entry.path)}
+              aria-label={entry.path}
+            />
+          </div>
+        )}
+        <FileNameCell
+          path={entry.path}
+          displayName={displayName}
+          nameColor={nameColor}
+          isNew={isNew}
+          expanded={peek !== undefined}
+          onOpen={onOpen}
+        />
+        <FileStats entry={entry} yields={onDiscard !== undefined} />
+        <span
+          data-status-letter
+          className={kx("flex size-4.5 shrink-0 items-center justify-center rounded font-code text-caption font-semibold", statusColor)}
+        >
+          {letter}
+        </span>
+        <RowDiscard
+          label={discardLabel}
+          busy={actionBusy}
+          onDiscard={onDiscard ? () => onDiscard(entry.path) : undefined}
+        />
+      </div>
+      {peek}
     </li>
   );
 });
-
 
 export interface DirectoryRowProps {
   node: GitTreeDirNode;
@@ -223,9 +205,6 @@ export interface DirectoryRowProps {
   onToggleOpen: (id: string) => void;
   selectedState: "all" | "some" | "none";
   onToggleSelect: (paths: string[]) => void;
-  actionLabel?: string;
-  actionKind?: "stage" | "unstage";
-  onAction?: (paths: string[]) => void;
   discardLabel?: string;
   onDiscard?: (paths: string[]) => void;
   actionBusy: boolean;
@@ -239,9 +218,6 @@ export const DirectoryRow = memo(function DirectoryRow({
   onToggleOpen,
   selectedState,
   onToggleSelect,
-  actionLabel,
-  actionKind,
-  onAction,
   discardLabel,
   onDiscard,
   actionBusy,
@@ -252,12 +228,12 @@ export const DirectoryRow = memo(function DirectoryRow({
     <li
       style={{
         ...style,
+        height: TREE_ROW_HEIGHT,
         paddingLeft: indent !== undefined ? `${indent}px` : undefined,
       }}
       className={ROW_CLASS}
     >
-      <button
-        type="button"
+      <PlainButton
         onClick={() => onToggleOpen(node.id)}
         className="-mx-1 flex size-4 shrink-0 cursor-pointer items-center justify-center text-fg-3 hover:text-fg-1"
         aria-expanded={isOpen}
@@ -268,7 +244,7 @@ export const DirectoryRow = memo(function DirectoryRow({
         }
       >
         <Icon name={isOpen ? "collapse" : "expand"} size="inline" />
-      </button>
+      </PlainButton>
 
       <div className="flex shrink-0 items-center justify-center">
         <Checkbox
@@ -284,22 +260,18 @@ export const DirectoryRow = memo(function DirectoryRow({
         <Icon name={isOpen ? "projectOpen" : "project"} size="inline" />
       </span>
 
-      <button
-        type="button"
+      <PlainButton
         onClick={() => onToggleOpen(node.id)}
         className="flex min-w-0 flex-1 cursor-pointer items-baseline gap-1.5 overflow-hidden text-left"
       >
         <span className="truncate text-ui text-fg-1">{node.name}</span>
-        <span className="k-tnum shrink-0 text-small text-fg-3">({node.allPaths.length})</span>
-      </button>
+        <span className="k-tnum shrink-0 text-small text-fg-3">{node.allPaths.length}</span>
+      </PlainButton>
 
-      <RowActions
-        actionLabel={actionLabel}
-        actionKind={actionKind}
-        actionBusy={actionBusy}
-        discardLabel={discardLabel}
+      <RowDiscard
+        label={discardLabel}
+        busy={actionBusy}
         onDiscard={onDiscard ? () => onDiscard(node.allPaths) : undefined}
-        onAction={onAction ? () => onAction(node.allPaths) : undefined}
       />
     </li>
   );

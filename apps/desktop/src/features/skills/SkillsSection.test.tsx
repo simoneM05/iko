@@ -211,12 +211,12 @@ describe("InstalledPane", () => {
     await act(async () => {
       buttonByText("alpha").click();
     });
-    expect(document.querySelector('[aria-label="alpha"]')).toBeTruthy();
+    expect(document.querySelector('[role="dialog"] [data-slot="dialog-title"]')?.textContent).toBe("alpha");
 
     const codex = [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) =>
       label.textContent?.includes("Codex"),
     );
-    const checkbox = codex?.querySelector<HTMLInputElement>("input[type=checkbox]");
+    const checkbox = codex?.querySelector<HTMLElement>("[role=checkbox]");
     expect(checkbox).toBeTruthy();
     await act(async () => {
       checkbox?.click();
@@ -300,7 +300,7 @@ describe("InstalledPane", () => {
       label.textContent?.includes("Grok"),
     );
     await act(async () => {
-      grok?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
+      grok?.querySelector<HTMLElement>("[role=checkbox]")?.click();
     });
     expect(document.body.textContent).toContain("kept your own local copy (Grok)");
   });
@@ -346,7 +346,7 @@ describe("InstalledPane", () => {
       label.textContent?.includes("Codex"),
     );
     await act(async () => {
-      codex?.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
+      codex?.querySelector<HTMLElement>("[role=checkbox]")?.click();
     });
     expect(document.body.textContent).toContain("Codex failed: permission denied");
     expect(document.body.textContent).not.toContain("synced to every target");

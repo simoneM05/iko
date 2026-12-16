@@ -25,3 +25,16 @@ function normalize(path: string): string {
   const trimmed = slashed.replace(/\/+$/, "");
   return trimmed === "" ? slashed : trimmed;
 }
+
+/** Where a session shows, for lists outside the sidebar: its project, and the
+ *  subfolder it runs in when it is not the project's own folder. */
+export function ownerOf<T extends { path?: string }>(sessionPath: string, projects: readonly T[]): { project: T; folder: string } | null {
+  const path = ownerWorkspacePath(sessionPath, projects.flatMap((p) => p.path ?? []));
+  const project = path === null ? undefined : projects.find((p) => p.path === path);
+  return project ? { project, folder: subfolder(sessionPath, path!) } : null;
+}
+
+/** `~/repo/api` inside `~/repo` is "api"; "" for the project's own folder. */
+export function subfolder(sessionPath: string, projectPath: string): string {
+  return normalize(sessionPath).slice(normalize(projectPath).length).replace(/^\/+/, "");
+}

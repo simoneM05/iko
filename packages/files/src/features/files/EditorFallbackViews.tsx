@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@thock/ui/components/base/empty-state";
@@ -35,8 +36,7 @@ export function ImageFileView({ name, dataUrl }: { name: string; dataUrl: string
       <EditorHeader name={name} meta={meta} />
       <EmptyState className="overflow-auto bg-background-secondary-default p-4">
         {dataUrl ? (
-          <button
-            type="button"
+          <PlainButton
             onClick={() => setZoomOpen(true)}
             aria-label={name}
             title={t("chat.zoomIn")}
@@ -54,7 +54,7 @@ export function ImageFileView({ name, dataUrl }: { name: string; dataUrl: string
               }
               className="max-h-full max-w-full object-contain"
             />
-          </button>
+          </PlainButton>
         ) : (
           <p className="text-body-medium text-text-tertiary">{t("files.imageTooLarge")}</p>
         )}

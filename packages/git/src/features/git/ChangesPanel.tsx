@@ -1,27 +1,32 @@
 import {
   memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
-  useSyncExternalStore, type RefObject,
+  useSyncExternalStore, type CSSProperties, type RefObject,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
-import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
-import { type GitFileEntry, type GitStatus } from "@thock/ipc";
+import { ipc, type GitStatus } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
-import { Button, Icon, kx } from "@thock/ui/kit/primitives";
-import { useFilesStore } from "@thock/files/features/files/store";
+import { kx } from "@thock/ui/kit/primitives";
+import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 import { resolveWorkspaceRepository } from "@thock/files/features/files/repositorySelection";
 import { useGitStore } from "./store";
-import { ChangesPanelHeader } from "./ChangesPanelHeader";
+import { ChangesPanelHeader, type GitTab } from "./ChangesPanelHeader";
+import { GitBar } from "./GitBar";
+import { HistoryView } from "./HistoryView";
+import { StashView } from "./StashView";
+import { changedFiles, filterFiles, isDeleted, type ChangedFile } from "./changed-files";
+import { ChangesListBar } from "./ChangesListBar";
+import { CleanState } from "./CleanState";
 import { CommitFooter } from "./CommitFooter";
+import { DiffPeek, PEEK_HEIGHT, type DiffSource } from "./DiffPeek";
 import { buildGitTree, flattenGitTree } from "./git-tree";
 import {
   ChangesFileContextMenu,
   useChangesFileMenu,
   type ChangesFileMenuOpener,
 } from "./ChangesFileContextMenu";
-import { ChangesMoreMenu } from "./ChangesMoreMenu";
-import { DirectoryRow, FileRow, GIT_ROW_HEIGHT } from "./GitTreeRow";
+import { DirectoryRow, FileRow, LIST_ROW_HEIGHT, TREE_ROW_HEIGHT } from "./GitTreeRow";
 import { NotRepoState } from "./NotRepoState";
 import { StatusErrorState } from "./StatusErrorState";
 
@@ -111,42 +116,36 @@ function useChangesSelection(status: GitStatus | undefined) {
     });
   }, []);
 
-  const toggleSelectDir = useCallback((paths: string[]) => {
-    setSelectedFiles((prev) => {
-      const next = new Set(prev);
-      const allSelected = paths.every((p) => next.has(p));
-      if (allSelected) {
-        for (const p of paths) next.delete(p);
-      } else {
-        for (const p of paths) next.add(p);
-      }
-      return next;
-    });
-  }, []);
-
-  const toggleSelectGroup = useCallback((paths: string[]) => {
+  /** A folder or the whole list: all in, or all out when they already are. */
+  const toggleSelectMany = useCallback((paths: string[]) => {
     setSelectedFiles((prev) => {
       const next = new Set(prev);
       const allSelected = paths.length > 0 && paths.every((p) => next.has(p));
-      if (allSelected) {
-        for (const p of paths) next.delete(p);
-      } else {
-        for (const p of paths) next.add(p);
+      for (const p of paths) {
+        if (allSelected) next.delete(p);
+        else next.add(p);
       }
       return next;
     });
   }, []);
 
-  return { selectedFiles, setSelectedFiles, toggleSelectFile, toggleSelectDir, toggleSelectGroup };
+  return { selectedFiles, toggleSelectFile, toggleSelectMany };
+}
+
+interface CommitPlan {
+  message: string;
+  toStage: string[];
+  toUnstage: string[];
+  /** Send it right after. */
+  push: boolean;
 }
 
 /** Mutations, their busy/error bookkeeping, and the commit-confirmation flow. */
 function useChangesActions(
   gitWorkspacePath: string,
   status: GitStatus | undefined,
-  selection: ReturnType<typeof useChangesSelection>,
+  selectedFiles: ReadonlySet<string>,
 ) {
-  const { selectedFiles, setSelectedFiles } = selection;
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, true>>({});
   const [commitMsg, setCommitMsg] = useState("");
@@ -155,11 +154,7 @@ function useChangesActions(
   /** Commit waiting on confirmation because it would unstage files the user
    *  staged but left unchecked — that reshuffles the index (e.g. hunks
    *  placed with `git add -p`), so it never happens silently. */
-  const [pendingCommitPlan, setPendingCommitPlan] = useState<{
-    message: string;
-    toStage: string[];
-    toUnstage: string[];
-  } | null>(null);
+  const [pendingCommitPlan, setPendingCommitPlan] = useState<CommitPlan | null>(null);
 
   /** Runs a mutating action: tracks busy state, surfaces errors inline. */
   const run = useCallback((key: string, action: () => Promise<unknown>) => {
@@ -185,33 +180,6 @@ function useChangesActions(
     if (status) useGitStore.getState().clearError(gitWorkspacePath);
   }, [gitWorkspacePath, status]);
 
-  const stage = useCallback(
-    (files: string[]) => {
-      setSelectedFiles((prev) => {
-        const next = new Set(prev);
-        for (const f of files) next.add(f);
-        return next;
-      });
-      run("stage", () => useGitStore.getState().stage(gitWorkspacePath, files));
-    },
-    [run, gitWorkspacePath, setSelectedFiles],
-  );
-
-  const unstage = useCallback(
-    (files: string[]) => {
-      setSelectedFiles((prev) => {
-        const next = new Set(prev);
-        for (const f of files) next.delete(f);
-        return next;
-      });
-      run("unstage", () => useGitStore.getState().unstage(gitWorkspacePath, files));
-    },
-    [run, gitWorkspacePath, setSelectedFiles],
-  );
-
-  const stageOne = useCallback((file: string) => stage([file]), [stage]);
-  const unstageOne = useCallback((file: string) => unstage([file]), [unstage]);
-
   const discardRow = useCallback((file: string) => setDiscardTarget([file]), []);
   const confirmDiscard = useCallback(() => {
     if (discardTarget === null) return;
@@ -220,7 +188,7 @@ function useChangesActions(
   }, [run, gitWorkspacePath, discardTarget]);
 
   const runCommitPlan = useCallback(
-    (plan: { message: string; toStage: string[]; toUnstage: string[] }) => {
+    (plan: CommitPlan) => {
       run("commit", async () => {
         if (plan.toUnstage.length > 0) {
           await useGitStore.getState().unstage(gitWorkspacePath, plan.toUnstage);
@@ -230,6 +198,8 @@ function useChangesActions(
         }
         await useGitStore.getState().commit(gitWorkspacePath, plan.message);
         setCommitMsg("");
+        // The commit is done: a push that fails says so and can be retried.
+        if (plan.push) await useGitStore.getState().push(gitWorkspacePath);
       });
     },
     [run, gitWorkspacePath],
@@ -242,7 +212,7 @@ function useChangesActions(
     runCommitPlan(plan);
   }, [pendingCommitPlan, runCommitPlan]);
 
-  const handleCommitSelected = useCallback(async () => {
+  const handleCommitSelected = useCallback((push: boolean) => {
     const message = commitMsg.trim();
     if (!message || selectedFiles.size === 0 || !status) return;
 
@@ -267,7 +237,7 @@ function useChangesActions(
       }
     }
 
-    const plan = { message, toStage, toUnstage };
+    const plan = { message, toStage, toUnstage, push };
     if (toUnstage.length > 0) {
       setPendingCommitPlan(plan);
       return;
@@ -275,12 +245,9 @@ function useChangesActions(
     runCommitPlan(plan);
   }, [commitMsg, selectedFiles, status, runCommitPlan]);
 
-  const openStagedDiff = useCallback(
-    (file: string) => useGitStore.getState().openDiff(gitWorkspacePath, { file, staged: true }),
-    [gitWorkspacePath],
-  );
-  const openUnstagedDiff = useCallback(
-    (file: string) => useGitStore.getState().openDiff(gitWorkspacePath, { file, staged: false }),
+  const openDiff = useCallback(
+    (file: ChangedFile) =>
+      useGitStore.getState().openDiff(gitWorkspacePath, { file: file.path, staged: !file.inWorktree }),
     [gitWorkspacePath],
   );
 
@@ -295,17 +262,11 @@ function useChangesActions(
     setPendingCommitPlan,
     run,
     dismissError,
-    stage,
-    unstage,
-    stageOne,
-    unstageOne,
     discardRow,
     confirmDiscard,
-    runCommitPlan,
     confirmCommitPlan,
     handleCommitSelected,
-    openStagedDiff,
-    openUnstagedDiff,
+    openDiff,
   };
 }
 
@@ -323,6 +284,7 @@ export function ChangesPanel({
   className?: string;
   visible?: boolean;
 }) {
+  const { t } = useTranslation();
   const selectedPath = useFilesStore((s) => s.selectedPath);
   const repositories = useFilesStore((s) => s.repositories);
   const gitWorkspacePath = useMemo(
@@ -346,13 +308,9 @@ export function ChangesPanel({
   const scrollOffset = useRef(0);
 
   const { viewMode, toggleViewMode } = useGitViewMode();
-  const selection = useChangesSelection(status);
-  const {
-    selectedFiles,
-    toggleSelectFile,
-    toggleSelectDir,
-    toggleSelectGroup,
-  } = selection;
+  const files = useMemo(() => (status ? changedFiles(status) : []), [status]);
+  const { selectedFiles, toggleSelectFile, toggleSelectMany } = useChangesSelection(status);
+  const [creatingBranch, setCreatingBranch] = useState(false);
   const {
     actionError,
     pending,
@@ -364,22 +322,33 @@ export function ChangesPanel({
     setPendingCommitPlan,
     run,
     dismissError,
-    stage,
-    unstage,
-    stageOne,
-    unstageOne,
     discardRow,
     confirmDiscard,
     confirmCommitPlan,
     handleCommitSelected,
-    openStagedDiff,
-    openUnstagedDiff,
-  } = useChangesActions(gitWorkspacePath, status, selection);
+    openDiff,
+  } = useChangesActions(gitWorkspacePath, status, selectedFiles);
+  /** Only what is outside the index: the rest has nothing to go back to. */
+  const discardable = useMemo(() => new Set(files.filter((f) => f.inWorktree).map((f) => f.path)), [files]);
+  const discardMany = useCallback(
+    (paths: string[]) => setDiscardTarget(paths.filter((p) => discardable.has(p))),
+    [discardable, setDiscardTarget],
+  );
+  const openPath = useVisibleGitValue(visible, (s) => (s.diffView?.workspacePath === gitWorkspacePath ? s.diffView.target.file : undefined));
   const fileMenu = useChangesFileMenu(gitWorkspacePath, visible);
 
+  const [query, setQuery] = useState("");
+  const shown = useMemo(() => filterFiles(files, query), [files, query]);
+  const shownPaths = useMemo(() => shown.map((f) => f.path), [shown]);
+
+  const [tab, setTab] = useState<GitTab>("changes");
+  // Behind another tab the list rests as it does in a hidden panel: no rows,
+  // its scroll and its folded folders kept.
+  const listVisible = visible && tab === "changes";
+
   useLayoutEffect(() => {
-    if (visible && scrollElement) scrollElement.scrollTop = scrollOffset.current;
-  }, [visible, scrollElement]);
+    if (listVisible && scrollElement) scrollElement.scrollTop = scrollOffset.current;
+  }, [listVisible, scrollElement]);
 
   useEffect(() => {
     if (!visible) return;
@@ -399,16 +368,16 @@ export function ChangesPanel({
           : undefined
       }
       notRepo={notRepo ?? false}
-      branch={status?.branch}
-      ahead={status?.ahead}
-      behind={status?.behind}
-      branches={branches}
+      tab={tab}
+      onTabChange={setTab}
+      changeCount={files.length}
       pending={pending}
       error={actionError ?? (statusError ? null : refreshError) ?? null}
       run={run}
       onDismissError={dismissError}
       viewMode={viewMode}
       onToggleViewMode={toggleViewMode}
+      onDiscardAll={discardable.size > 0 ? () => setDiscardTarget([...discardable]) : undefined}
     />
   ) : null;
 
@@ -433,6 +402,17 @@ export function ChangesPanel({
       className={kx("flex h-full min-h-0 flex-col bg-sheet", className)}
     >
       {header}
+      {visible && (
+        <GitBar
+          workspacePath={gitWorkspacePath}
+          status={status}
+          branches={branches}
+          pending={pending}
+          run={run}
+          creatingBranch={creatingBranch}
+          onCreatingBranchChange={setCreatingBranch}
+        />
+      )}
       {/* Only the list and the commit box give way to a status-read failure;
           open confirmations and the row menu stay put instead of vanishing
           and resurfacing with stale paths once the status is back. */}
@@ -446,46 +426,81 @@ export function ChangesPanel({
         />
       ) : (
         <>
+          {visible && tab === "history" && (
+            <HistoryView key={gitWorkspacePath} repoPath={gitWorkspacePath} status={status} busy={pending.createBranch === true} run={run} />
+          )}
+          {visible && tab === "stash" && (
+            <StashView
+              key={gitWorkspacePath}
+              repoPath={gitWorkspacePath}
+              status={status}
+              fileCount={files.length}
+              picked={[...selectedFiles]}
+              busy={pending.stash === true}
+              run={run}
+            />
+          )}
+          {listVisible && files.length > 0 && (
+            <ChangesListBar
+              files={files}
+              query={query}
+              onQueryChange={setQuery}
+              picked={pickedState(shownPaths, selectedFiles)}
+              onTogglePicked={() => toggleSelectMany(shownPaths)}
+            />
+          )}
           <div
             ref={setScrollElement}
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+            hidden={tab !== "changes"}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2"
             onScroll={(event) => {
-              if (visible) scrollOffset.current = event.currentTarget.scrollTop;
+              if (listVisible) scrollOffset.current = event.currentTarget.scrollTop;
             }}
           >
-            <ChangesBody
-              status={status}
-              visible={visible}
-              scrollElement={scrollElement}
-              scrollOffset={scrollOffset}
-              pending={pending}
-              viewMode={viewMode}
-              selectedFiles={selectedFiles}
-              onToggleSelectFile={toggleSelectFile}
-              onToggleSelectDir={toggleSelectDir}
-              onToggleSelectGroup={toggleSelectGroup}
-              stage={stage}
-              unstage={unstage}
-              stageOne={stageOne}
-              unstageOne={unstageOne}
-              discardRow={discardRow}
-              setDiscardTarget={setDiscardTarget}
-              openStagedDiff={openStagedDiff}
-              openUnstagedDiff={openUnstagedDiff}
-              onRowContextMenu={fileMenu.openMenu}
-            />
+            {!status ? (
+              <ChangesPlaceholder text={t("common.loading")} />
+            ) : files.length === 0 ? (
+              listVisible && (
+                <CleanState
+                  ahead={status.ahead ?? 0}
+                  behind={status.behind ?? 0}
+                  busy={pending.push === true || pending.pull === true}
+                  onPush={() => run("push", () => useGitStore.getState().push(gitWorkspacePath))}
+                  onPull={() => run("pull", () => useGitStore.getState().pull(gitWorkspacePath))}
+                />
+              )
+            ) : shown.length === 0 ? (
+              <ChangesPlaceholder text={t("git.noMatchingFiles")} />
+            ) : (
+              <ChangesList
+                repoPath={gitWorkspacePath}
+                files={shown}
+                visible={listVisible}
+                scrollElement={scrollElement}
+                scrollOffset={scrollOffset}
+                viewMode={viewMode}
+                selectedFiles={selectedFiles}
+                onToggleSelectFile={toggleSelectFile}
+                onToggleSelectMany={toggleSelectMany}
+                openPath={openPath}
+                onOpen={openDiff}
+                discardable={discardable}
+                onDiscard={discardRow}
+                onDiscardMany={discardMany}
+                onRowContextMenu={fileMenu.openMenu}
+                actionBusy={pending.discard === true || pending.commit === true}
+              />
+            )}
           </div>
-          {visible && (
+          {listVisible && (
             <CommitFooter
-              workspacePath={gitWorkspacePath}
-              branch={status?.branch}
-              stagedCount={status?.staged.length ?? 0}
+              hasChanges={files.length > 0}
               selectedCount={selectedFiles.size}
-              onCommitSelected={handleCommitSelected}
+              onCommit={() => handleCommitSelected(false)}
+              onCommitAndPush={() => handleCommitSelected(true)}
               busy={pending.commit === true}
               commitMsg={commitMsg}
               onCommitMsgChange={setCommitMsg}
-              run={run}
             />
           )}
         </>
@@ -519,7 +534,7 @@ function ChangesConfirmDialogs({
 }: {
   visible: boolean;
   discardTarget: string[] | null;
-  pendingCommitPlan: { message: string; toStage: string[]; toUnstage: string[] } | null;
+  pendingCommitPlan: CommitPlan | null;
   onConfirmDiscard: () => void;
   onCancelDiscard: () => void;
   onConfirmPlan: () => void;
@@ -556,128 +571,6 @@ function ChangesConfirmDialogs({
 
 /* -------------------------------------------------------------------------- */
 
-/** Scrollable body: loading / empty placeholder, or the three file groups. */
-function ChangesBody({
-  status,
-  visible,
-  scrollElement,
-  scrollOffset,
-  pending,
-  viewMode,
-  selectedFiles,
-  onToggleSelectFile,
-  onToggleSelectDir,
-  onToggleSelectGroup,
-  stage,
-  unstage,
-  stageOne,
-  unstageOne,
-  discardRow,
-  setDiscardTarget,
-  openStagedDiff,
-  openUnstagedDiff,
-  onRowContextMenu,
-}: {
-  status: GitStatus | undefined;
-  visible: boolean;
-  scrollElement: HTMLDivElement | null;
-  scrollOffset: RefObject<number>;
-  pending: Record<string, true>;
-  viewMode: "flat" | "tree";
-  selectedFiles: Set<string>;
-  onToggleSelectFile: (path: string) => void;
-  onToggleSelectDir: (paths: string[]) => void;
-  onToggleSelectGroup: (paths: string[]) => void;
-  stage: (files: string[]) => void;
-  unstage: (files: string[]) => void;
-  stageOne: (file: string) => void;
-  unstageOne: (file: string) => void;
-  discardRow: (file: string) => void;
-  setDiscardTarget: (target: string[] | null) => void;
-  openStagedDiff: (file: string) => void;
-  openUnstagedDiff: (file: string) => void;
-  onRowContextMenu: ChangesFileMenuOpener;
-}) {
-  const { t } = useTranslation();
-  if (!status) return <ChangesPlaceholder text={t("common.loading")} />;
-  const total = status.staged.length + status.unstaged.length + status.untracked.length;
-  if (total === 0) return <ChangesPlaceholder text={t("git.noChanges")} />;
-  return (
-    <>
-      <ChangesSummary status={status} selectedCount={selectedFiles.size} />
-      <GroupSection
-        visible={visible}
-        scrollElement={scrollElement}
-        scrollOffset={scrollOffset}
-        title={t("git.staged")}
-        entries={status.staged}
-        viewMode={viewMode}
-        selectedFiles={selectedFiles}
-        onToggleSelectFile={onToggleSelectFile}
-        onToggleSelectDir={onToggleSelectDir}
-        onToggleSelectGroup={onToggleSelectGroup}
-        groupActionLabel={t("git.unstageAll")}
-        onGroupAction={unstage}
-        rowActionLabel={t("git.unstage")}
-        rowActionKind="unstage"
-        onRowAction={unstageOne}
-        onOpen={openStagedDiff}
-        onRowContextMenu={onRowContextMenu}
-        actionBusy={pending.unstage === true}
-      />
-      <GroupSection
-        visible={visible}
-        scrollElement={scrollElement}
-        scrollOffset={scrollOffset}
-        title={t("git.unstaged")}
-        entries={status.unstaged}
-        viewMode={viewMode}
-        selectedFiles={selectedFiles}
-        onToggleSelectFile={onToggleSelectFile}
-        onToggleSelectDir={onToggleSelectDir}
-        onToggleSelectGroup={onToggleSelectGroup}
-        groupActionLabel={t("git.stageAll")}
-        onGroupAction={stage}
-        rowActionLabel={t("git.stage")}
-        rowActionKind="stage"
-        onRowAction={stageOne}
-        rowDiscardLabel={t("git.discard")}
-        onRowDiscard={discardRow}
-        groupDiscardLabel={t("git.discardAll")}
-        onGroupDiscard={setDiscardTarget}
-        onOpen={openUnstagedDiff}
-        onRowContextMenu={onRowContextMenu}
-        actionBusy={pending.stage === true}
-      />
-      <GroupSection
-        visible={visible}
-        scrollElement={scrollElement}
-        scrollOffset={scrollOffset}
-        title={t("git.untracked")}
-        entries={status.untracked}
-        viewMode={viewMode}
-        selectedFiles={selectedFiles}
-        onToggleSelectFile={onToggleSelectFile}
-        onToggleSelectDir={onToggleSelectDir}
-        onToggleSelectGroup={onToggleSelectGroup}
-        groupActionLabel={t("git.stageAll")}
-        onGroupAction={stage}
-        rowActionLabel={t("git.stage")}
-        rowActionKind="stage"
-        onRowAction={stageOne}
-        rowDiscardLabel={t("git.discard")}
-        onRowDiscard={discardRow}
-        groupDiscardLabel={t("git.discardAll")}
-        onGroupDiscard={setDiscardTarget}
-        onOpen={openUnstagedDiff}
-        onRowContextMenu={onRowContextMenu}
-        actionBusy={pending.stage === true}
-        isNew
-      />
-    </>
-  );
-}
-
 /** Centered loading / no-changes placeholder. */
 function ChangesPlaceholder({ text }: { text: string }) {
   return (
@@ -687,338 +580,168 @@ function ChangesPlaceholder({ text }: { text: string }) {
   );
 }
 
-/** Summary line pinned above the groups: "N files · +A −D", and how many
- *  files the commit will take. Its height is the groups' sticky offset. */
-const SUMMARY_HEIGHT = 32;
+function pickedState(paths: string[], selected: ReadonlySet<string>): "all" | "some" | "none" {
+  const n = paths.filter((p) => selected.has(p)).length;
+  return n === 0 ? "none" : n === paths.length ? "all" : "some";
+}
 
-const ChangesSummary = memo(function ChangesSummary({
-  status,
-  selectedCount,
-}: {
-  status: GitStatus;
-  selectedCount: number;
-}) {
-  const { t } = useTranslation();
-  const all = [...status.staged, ...status.unstaged, ...status.untracked];
-  const adds = all.reduce((n, f) => n + (f.additions ?? 0), 0);
-  const dels = all.reduce((n, f) => n + (f.deletions ?? 0), 0);
-  return (
-    <div
-      style={{ height: SUMMARY_HEIGHT }}
-      className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line-subtle bg-sheet px-3 text-small"
-    >
-      <div className="k-tnum flex min-w-0 items-center gap-1.5">
-        <span className="text-fg-2">{t("git.fileCount", { count: all.length })}</span>
-        <span aria-hidden className="text-fg-3">·</span>
-        <span className="text-diff-add-mark">+{adds}</span>
-        <span className="text-diff-del-mark">−{dels}</span>
-      </div>
-      {selectedCount > 0 && (
-        <span className="k-tnum shrink-0 text-fg-3">
-          {t("git.selectedCount", { count: selectedCount })}
-        </span>
-      )}
-    </div>
-  );
-});
+const ROW_PADDING = 8;
+const INDENT = 16;
 
-interface GroupSectionProps {
+/** A file as it is on disk and in the index, against the last commit. */
+function worktreeSource(repoPath: string, file: ChangedFile): DiffSource {
+  const { path, status, additions, deletions, inIndex, inWorktree } = file;
+  // A file staged in part has two diffs; the commit takes both.
+  const sides = [...(inIndex ? [true] : []), ...(inWorktree ? [false] : [])];
+  return {
+    path,
+    key: JSON.stringify([repoPath, path, status, additions, deletions, inIndex, inWorktree]),
+    patches: () => Promise.all(sides.map((staged) => ipc.gitDiff(repoPath, path, staged))),
+    images: () => ipc.gitDiffImages(repoPath, path, !inWorktree),
+  };
+}
+
+interface ChangesListProps {
+  repoPath: string;
+  files: ChangedFile[];
   visible: boolean;
   scrollElement: HTMLDivElement | null;
   scrollOffset: RefObject<number>;
-  title: string;
-  entries: GitFileEntry[];
   viewMode: "flat" | "tree";
-  selectedFiles: Set<string>;
+  selectedFiles: ReadonlySet<string>;
   onToggleSelectFile: (path: string) => void;
-  onToggleSelectDir: (paths: string[]) => void;
-  onToggleSelectGroup: (paths: string[]) => void;
-  groupActionLabel: string;
-  onGroupAction: (files: string[]) => void;
-  rowActionLabel: string;
-  rowActionKind: "stage" | "unstage";
-  onRowAction: (file: string) => void;
-  /** Discard is destructive and only meaningful for worktree-side groups
-   *  (unstaged/untracked); staged rows get no discard button. */
-  rowDiscardLabel?: string;
-  onRowDiscard?: (file: string) => void;
-  /** Group-level discard, kept in the section's "…" menu (not next to
-   *  stage-all) and confirmed before it runs; same groups as the row one. */
-  groupDiscardLabel?: string;
-  onGroupDiscard?: (files: string[]) => void;
-  onOpen: (file: string) => void;
+  onToggleSelectMany: (paths: string[]) => void;
+  /** File whose diff is open. */
+  openPath: string | undefined;
+  onOpen: (file: ChangedFile) => void;
+  discardable: ReadonlySet<string>;
+  onDiscard: (path: string) => void;
+  onDiscardMany: (paths: string[]) => void;
   onRowContextMenu: ChangesFileMenuOpener;
   actionBusy: boolean;
-  isNew?: boolean;
 }
 
-const GroupSection = memo(function GroupSection({
+/** Every changed file, once: the checkbox says if the next commit takes it. */
+const ChangesList = memo(function ChangesList({
+  repoPath,
+  files,
   visible,
   scrollElement,
   scrollOffset,
-  title,
-  entries,
   viewMode,
   selectedFiles,
   onToggleSelectFile,
-  onToggleSelectDir,
-  onToggleSelectGroup,
-  groupActionLabel,
-  onGroupAction,
-  rowActionLabel,
-  rowActionKind,
-  onRowAction,
-  rowDiscardLabel,
-  onRowDiscard,
-  groupDiscardLabel,
-  onGroupDiscard,
+  onToggleSelectMany,
+  openPath,
   onOpen,
+  discardable,
+  onDiscard,
+  onDiscardMany,
   onRowContextMenu,
   actionBusy,
-  isNew = false,
-}: GroupSectionProps) {
+}: ChangesListProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(true);
   const [collapsedDirIds, setCollapsedDirIds] = useState<Set<string>>(new Set());
-  const listRef = useRef<HTMLUListElement>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
-
   const toggleDirOpen = useCallback((id: string) => {
     setCollapsedDirIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (!next.delete(id)) next.add(id);
       return next;
     });
   }, []);
 
-  const allGroupPaths = useMemo(() => entries.map((e) => e.path), [entries]);
-  const selectedCountInGroup = useMemo(
-    () => allGroupPaths.filter((p) => selectedFiles.has(p)).length,
-    [allGroupPaths, selectedFiles],
-  );
-  const groupSelectedState: "all" | "some" | "none" =
-    selectedCountInGroup === 0
-      ? "none"
-      : selectedCountInGroup === allGroupPaths.length
-      ? "all"
-      : "some";
-
-  const tree = useMemo(() => {
-    if (viewMode !== "tree") return [];
-    return buildGitTree(entries);
-  }, [entries, viewMode]);
-
-  const visibleTreeItems = useMemo(() => {
-    if (viewMode !== "tree") return [];
-    return flattenGitTree(tree, collapsedDirIds);
-  }, [tree, collapsedDirIds, viewMode]);
-
-  const itemCount = viewMode === "tree" ? visibleTreeItems.length : entries.length;
-  const virtual = itemCount > 40;
-
-  useLayoutEffect(() => {
-    const scroller = scrollElement;
-    if (!visible || !open || !virtual || !scroller) return;
-    const measure = () => {
-      if (!listRef.current) return;
-      setScrollMargin(
-        listRef.current.getBoundingClientRect().top -
-          scroller.getBoundingClientRect().top +
-          scroller.scrollTop,
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    for (const child of scroller.children) observer.observe(child);
-    return () => observer.disconnect();
-  }, [visible, open, virtual, itemCount, scrollElement]);
-
-  const getItemKey = useCallback(
-    (index: number) => {
-      if (viewMode === "tree") {
-        return visibleTreeItems[index]?.id ?? `item-${index}`;
-      }
-      return entries[index]?.path ?? `item-${index}`;
-    },
-    [viewMode, visibleTreeItems, entries],
-  );
-
+  const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
+  /** Files whose preview is unfolded, with its height. */
+  const [peeks, setPeeks] = useState<ReadonlyMap<string, number>>(new Map());
+  const togglePeek = useCallback((path: string) => {
+    setPeeks((prev) => {
+      const next = new Map(prev);
+      if (!next.delete(path)) next.set(path, PEEK_HEIGHT);
+      return next;
+    });
+  }, []);
+  const setPeekHeight = useCallback((path: string, height: number) => {
+    setPeeks((prev) => (!prev.has(path) || prev.get(path) === height ? prev : new Map(prev).set(path, height)));
+  }, []);
+  const tree = useMemo(() => (viewMode === "tree" ? buildGitTree(files) : null), [files, viewMode]);
+  const items = useMemo(() => tree && flattenGitTree(tree, collapsedDirIds), [tree, collapsedDirIds]);
+  const count = items?.length ?? files.length;
+  const virtual = count > 40;
+  const rowHeight = items ? TREE_ROW_HEIGHT : LIST_ROW_HEIGHT;
+  const pathAt = (index: number) => (items ? items[index]?.path : files[index]?.path) ?? "";
   const virtualizer = useVirtualizer({
-    count: itemCount,
+    count,
     getScrollElement: () => scrollElement,
-    estimateSize: () => GIT_ROW_HEIGHT,
-    getItemKey,
+    estimateSize: (index) => rowHeight + (peeks.get(pathAt(index)) ?? 0),
+    getItemKey: useCallback((index: number) => (items ? items[index]?.id : files[index]?.path) ?? index, [items, files]),
     overscan: 5,
-    scrollMargin,
     initialOffset: () => scrollOffset.current ?? 0,
-    enabled: visible && open && virtual,
+    enabled: visible && virtual,
   });
-
-  if (entries.length === 0) return <section hidden />;
-
-  const rows = !visible
+  // Row heights are cached: a preview that opens, folds or fills moves the rest.
+  useLayoutEffect(() => virtualizer.measure(), [virtualizer, peeks, rowHeight, files]);
+  // A short list flows; a long one places the rows on screen by their offset.
+  const rows: { index: number; style?: CSSProperties }[] = !visible
     ? []
     : virtual
-    ? virtualizer.getVirtualItems()
-    : Array.from({ length: itemCount }, (_, index) => ({
-        key: viewMode === "tree" ? visibleTreeItems[index]?.id : entries[index]?.path,
-        index,
-        start: index * GIT_ROW_HEIGHT + scrollMargin,
-        size: GIT_ROW_HEIGHT,
-      }));
+      ? virtualizer.getVirtualItems().map(({ index, start }) => ({
+          index,
+          style: { position: "absolute", top: 0, left: 0, width: "100%", transform: `translateY(${start}px)` },
+        }))
+      : Array.from({ length: count }, (_, index) => ({ index }));
+
+  const fileRow = (entry: ChangedFile, style?: CSSProperties, depth?: number, name?: string) => (
+    <FileRow
+      key={entry.path}
+      entry={entry}
+      style={style}
+      indent={depth === undefined ? undefined : ROW_PADDING + depth * INDENT}
+      displayName={name}
+      isSelected={selectedFiles.has(entry.path)}
+      onToggleSelect={onToggleSelectFile}
+      isOpen={entry.path === openPath}
+      isNew={entry.untracked}
+      discardLabel={t("git.discard")}
+      onDiscard={entry.inWorktree ? onDiscard : undefined}
+      onOpen={togglePeek}
+      peek={
+        peeks.has(entry.path) ? (
+          <DiffPeek
+            source={worktreeSource(repoPath, entry)}
+            onOpenDiff={() => onOpen(entry)}
+            onOpenFile={isDeleted(entry.status) ? undefined : () => void useFilesStore.getState().openFile(joinPath(repoPath, entry.path))}
+            onHeight={setPeekHeight}
+          />
+        ) : undefined
+      }
+      onContextMenu={onRowContextMenu}
+      actionBusy={actionBusy}
+    />
+  );
 
   return (
-    <section>
-      <div
-        style={{ top: SUMMARY_HEIGHT }}
-        className="sticky z-10 flex h-7 items-center gap-2 border-b border-line-subtle bg-sheet pr-2 pl-3"
-      >
-        <button
-          type="button"
-          className="-mx-1 flex size-4 shrink-0 cursor-pointer items-center justify-center text-fg-3 hover:text-fg-1"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-label={open ? t("git.collapseGroup", { title }) : t("git.expandGroup", { title })}
-        >
-          <Icon name={open ? "collapse" : "expand"} size="inline" />
-        </button>
-
-        <div className="flex shrink-0 items-center justify-center">
-          <Checkbox
-            size="sm"
-            isSelected={groupSelectedState === "all"}
-            isIndeterminate={groupSelectedState === "some"}
-            onChange={() => onToggleSelectGroup(allGroupPaths)}
-            aria-label={title}
-          />
-        </div>
-
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
-          onClick={() => setOpen((v) => !v)}
-        >
-          <span className="truncate text-small font-semibold text-fg-2">{title}</span>
-          <span className="k-tnum rounded-full bg-raised px-1.5 text-caption text-fg-3">
-            {entries.length}
-          </span>
-        </button>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={actionBusy}
-          onClick={() => onGroupAction(entries.map((f) => f.path))}
-        >
-          {groupActionLabel}
-        </Button>
-        {groupDiscardLabel !== undefined && onGroupDiscard !== undefined && (
-          <ChangesMoreMenu
-            label={t("git.sectionActions", { title })}
-            entries={[
-              {
-                id: "discard-all",
-                label: groupDiscardLabel,
-                icon: <Icon name="discard" size="inline" />,
-                danger: true,
-                disabled: actionBusy,
-                onSelect: () => onGroupDiscard(entries.map((f) => f.path)),
-              },
-            ]}
-          />
-        )}
-      </div>
-
-      {open && (
-        <ul ref={listRef} className="relative" style={{ height: itemCount * GIT_ROW_HEIGHT }}>
-          {rows.map((row) => {
-            const transform = `translateY(${row.start - scrollMargin}px)`;
-            const rowStyle = {
-              position: "absolute" as const,
-              top: 0,
-              left: 0,
-              width: "100%",
-              height: row.size,
-              transform,
-            };
-
-            if (viewMode === "tree") {
-              const item = visibleTreeItems[row.index];
-              if (!item) return null;
-              if (item.type === "dir") {
-                const isAllSelected = item.allPaths.every((p) => selectedFiles.has(p));
-                const isSomeSelected =
-                  !isAllSelected && item.allPaths.some((p) => selectedFiles.has(p));
-                const selectedState = isAllSelected ? "all" : isSomeSelected ? "some" : "none";
-                return (
-                  <DirectoryRow
-                    key={row.key}
-                    node={item}
-                    style={rowStyle}
-                    indent={12 + item.depth * 16}
-                    isOpen={!collapsedDirIds.has(item.id)}
-                    onToggleOpen={toggleDirOpen}
-                    selectedState={selectedState}
-                    onToggleSelect={onToggleSelectDir}
-                    actionLabel={rowActionLabel}
-                    actionKind={rowActionKind}
-                    onAction={onGroupAction}
-                    discardLabel={rowDiscardLabel}
-                    onDiscard={onGroupDiscard}
-                    actionBusy={actionBusy}
-                  />
-                );
-              }
-              return (
-                <FileRow
-                  key={row.key}
-                  entry={item.entry}
-                  style={rowStyle}
-                  indent={12 + item.depth * 16}
-                  displayName={item.name}
-                  isSelected={selectedFiles.has(item.path)}
-                  onToggleSelect={onToggleSelectFile}
-                  actionLabel={rowActionLabel}
-                  actionKind={rowActionKind}
-                  onAction={onRowAction}
-                  discardLabel={rowDiscardLabel}
-                  onDiscard={onRowDiscard}
-                  onOpen={onOpen}
-                  onContextMenu={onRowContextMenu}
-                  actionBusy={actionBusy}
-                  isNew={isNew}
-                />
-              );
-            }
-
-            const entry = entries[row.index];
-            if (!entry) return null;
-            return (
-              <FileRow
-                key={row.key}
-                entry={entry}
-                style={rowStyle}
-                isSelected={selectedFiles.has(entry.path)}
-                onToggleSelect={onToggleSelectFile}
-                actionLabel={rowActionLabel}
-                actionKind={rowActionKind}
-                onAction={onRowAction}
-                discardLabel={rowDiscardLabel}
-                onDiscard={onRowDiscard}
-                onOpen={onOpen}
-                onContextMenu={onRowContextMenu}
-                actionBusy={actionBusy}
-                isNew={isNew}
-              />
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <ul className="relative" style={virtual ? { height: virtualizer.getTotalSize() } : undefined}>
+      {rows.map(({ index, style }) => {
+          if (!items) return files[index] && fileRow(files[index], style);
+          const item = items[index];
+          if (!item) return null;
+          if (item.type === "file") return fileRow(byPath.get(item.path)!, style, item.depth, item.name);
+          return (
+            <DirectoryRow
+              key={item.id}
+              node={item}
+              style={style}
+              indent={ROW_PADDING + item.depth * INDENT}
+              isOpen={!collapsedDirIds.has(item.id)}
+              onToggleOpen={toggleDirOpen}
+              selectedState={pickedState(item.allPaths, selectedFiles)}
+              onToggleSelect={onToggleSelectMany}
+              discardLabel={t("git.discard")}
+              onDiscard={item.allPaths.some((p) => discardable.has(p)) ? onDiscardMany : undefined}
+              actionBusy={actionBusy}
+            />
+          );
+      })}
+    </ul>
   );
 });

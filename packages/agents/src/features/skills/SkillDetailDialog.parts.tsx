@@ -3,6 +3,7 @@
  * per-engine sync switches, SKILL.md area and the footer
  * actions. The dialog itself only owns the content fetch and composition.
  */
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link";
@@ -66,8 +67,7 @@ export function DetailProperties({ skill }: { skill: SkillRow }) {
     <div className="shrink-0 rounded-2lg border border-separator-border px-3 py-1">
       {skill.repoOwner && skill.repoName ? (
         <PropertyRow label={t("skills.detail.repository")}>
-          <button
-            type="button"
+          <PlainButton
             className="inline-flex items-center gap-1 text-accent-600 hover:underline"
             onClick={() =>
               skill.readmeUrl ? openExternal(skill.readmeUrl) : undefined
@@ -75,7 +75,7 @@ export function DetailProperties({ skill }: { skill: SkillRow }) {
           >
             {skill.repoOwner}/{skill.repoName}
             <ExternalLink className="size-3.5" aria-hidden />
-          </button>
+          </PlainButton>
         </PropertyRow>
       ) : null}
       <PropertyRow label={t("skills.detail.directory")}>

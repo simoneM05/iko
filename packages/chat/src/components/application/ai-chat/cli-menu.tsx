@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { supportsOmpFastMode, type OmpServiceTier } from "@thock/ipc/omp-service-tier";
 "use client";
 
@@ -5,20 +6,13 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
-import { menuPopoverSurface } from "@thock/ui/components/base/dropdown/menu-styles";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { MOBILE_MEDIA, useMediaQuery } from "@thock/ui/hooks/use-media-query";
 import { cx } from "@thock/ui/utils/cx";
-import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 import { EFFORT_LEVELS, EFFORT_LABEL_KEYS, supportsEffort, type EffortLevel } from "./effort-levels";
 import { EngineFlyout, EngineModelPanel, type ChannelOption } from "./engine-model-panel";
 import { useLockedMinWidth } from "./use-locked-min-width";
@@ -27,7 +21,7 @@ export type { EffortLevel } from "./effort-levels";
 
 /**
  * Board UI → "ai_chat" dropdowns (nodes 4035:6313 / 4035:6925), adapted to
- * live data. Same react-aria non-modal popover recipe as the template;
+ * live data. On the shared Dropdown (shadcn/ui popover);
  * contents are props-driven:
  * - CliMenu — CLI + model switcher opened from the composer's engine
  *   button: each engine row flies out a model + effort panel to the right
@@ -37,13 +31,6 @@ export type { EffortLevel } from "./effort-levels";
 /** CLI picker panel: shadcn-style menu (reference: desktop-cc-gui's
  *  ModelSelect) — 8px radius, 4px padding, hairline separators between rows,
  *  no header label. Distinct from the other ai_chat popovers above. */
-const CLI_POPOVER_CLASSES = menuPopoverSurface({
-  width: "w-64",
-  origin: "origin-bottom-left",
-  radius: "rounded-lg",
-  padding: "p-1",
-});
-
 /* ------------------------------------------------------------- engine picker */
 
 export interface MenuOption {
@@ -100,8 +87,7 @@ function EngineRow({
   onFocusEngine?: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-disabled={option.disabled || undefined}
       title={option.disabled ? option.disabledReason : undefined}
       aria-pressed={selected}
@@ -137,7 +123,7 @@ function EngineRow({
           aria-hidden
         />
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -182,8 +168,9 @@ function CliMenuTrigger({
   const hasEffort = supportsEffort(engine);
   const selectionLabel = `${engineName}${model ? ` / ${model.label}` : ""}${hasEffort ? ` · ${t(EFFORT_LABEL_KEYS[effort])}` : ""}`;
   return (
-    <Tooltip isDisabled={isOpen}>
-      <AriaButton
+    <Tooltip>
+      <TooltipTrigger>
+      <DropdownTrigger
         ref={triggerRef}
         aria-label={selectionLabel}
         style={lockedMinWidth ? { minWidth: lockedMinWidth } : undefined}
@@ -191,22 +178,22 @@ function CliMenuTrigger({
       >
         <EngineIcon engine={engine} size={16} className="shrink-0 text-foreground-icon-secondary" />
         <span className="flex min-w-0 items-center gap-1 text-body-2-medium whitespace-nowrap text-text-secondary transition-colors duration-150 ease group-hover:text-text-primary">
-          <span className="shrink-0 max-md:hidden">{engineName}</span>
+          <span className="shrink-0 @max-lg/composer:hidden">{engineName}</span>
           {model && (
             <>
-              <span aria-hidden className="shrink-0 text-text-tertiary max-md:hidden">
+              <span aria-hidden className="shrink-0 text-text-tertiary @max-lg/composer:hidden">
                 /
               </span>
-              <span className="max-w-44 truncate max-md:max-w-28">{model.label}</span>
+              <span className="max-w-44 truncate @max-lg/composer:max-w-28">{model.label}</span>
             </>
           )}
           {hasEffort && (
             <>
-              <span aria-hidden className="shrink-0 text-text-tertiary max-md:hidden">
+              <span aria-hidden className="shrink-0 text-text-tertiary @max-lg/composer:hidden">
                 ·
               </span>
               {/* Reserve the widest localized level so the right-aligned popover stays put. */}
-              <span className="inline-grid shrink-0 max-md:hidden">
+              <span className="inline-grid shrink-0 @max-lg/composer:hidden">
                 {EFFORT_LEVELS.map(level => (
                   <span key={level} aria-hidden={level !== effort} className={cx("col-start-1 row-start-1", level !== effort && "invisible")}>
                     {t(EFFORT_LABEL_KEYS[level])}
@@ -219,11 +206,12 @@ function CliMenuTrigger({
             <span aria-hidden={!showFast} className={cx("w-7 shrink-0 text-center text-text-primary", !showFast && "invisible")}>Fast</span>
           ) : null}
         </span>
-      </AriaButton>
-      <TooltipContent className="[overflow-wrap:anywhere]">
+      </DropdownTrigger>
+      </TooltipTrigger>
+      {!isOpen && <TooltipContent className="[overflow-wrap:anywhere]">
         <div>{selectionLabel}</div>
         {modelId && modelId !== model?.label && <div>{modelId}</div>}
-      </TooltipContent>
+      </TooltipContent>}
     </Tooltip>
   );
 }
@@ -465,7 +453,8 @@ export function CliMenu({
   loadingEngines?: readonly string[];
 }) {
   const { t } = useTranslation();
-  const { isOpen, triggerRef, popoverRef, close, setOpen } = usePopoverState();
+  const [isOpen, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const current = options.find((o) => o.id === value);
 
   // Trigger carries the whole selection at a glance:
@@ -492,7 +481,7 @@ export function CliMenu({
   }, [dialogEngine]);
 
   const handleOpenChange = (o: boolean) => {
-    if (!setOpen(o)) return;
+    setOpen(o);
     clearHoverTimer();
     setOpenEngine(o ? value : null);
   };
@@ -572,7 +561,7 @@ export function CliMenu({
     // picked there.
     if (isMobile) {
       setDialogEngine(option.id);
-      close();
+      setOpen(false);
       return;
     }
     if (option.disabled) return;
@@ -583,7 +572,7 @@ export function CliMenu({
     // behaviour of switching outright.
     if ((modelsByEngine[option.id] ?? []).length === 0) {
       onChange(option.id);
-      close();
+      setOpen(false);
       return;
     }
     setOpenEngine(option.id);
@@ -593,7 +582,7 @@ export function CliMenu({
 
   return (
     <>
-    <AriaDialogTrigger isOpen={isOpen} onOpenChange={handleOpenChange}>
+    <Dropdown isOpen={isOpen} onOpenChange={handleOpenChange}>
       <CliMenuTrigger
         triggerRef={triggerRef}
         engine={value}
@@ -606,14 +595,7 @@ export function CliMenu({
         isOpen={isOpen}
       />
 
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top end"
-        offset={8}
-        className={CLI_POPOVER_CLASSES}
-      >
-        <AriaDialog aria-label={t("chat.cliPicker")} className="outline-none">
+      <DropdownPopover aria-label={t("chat.cliPicker")} placement="top end" offset={8} className="w-64 max-h-none overflow-visible">
           <EngineMenuBody
             options={options}
             value={value}
@@ -640,9 +622,8 @@ export function CliMenu({
             onRefreshModels={onRefreshModels}
             loadingEngines={loadingEngines}
           />
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        </DropdownPopover>
+    </Dropdown>
 
     <EngineModelDialog
       option={dialogOption}

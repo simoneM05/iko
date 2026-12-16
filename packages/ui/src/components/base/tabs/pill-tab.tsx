@@ -1,235 +1,38 @@
-"use client";
-
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ComponentType, HTMLAttributes, ReactNode, Ref } from "react";
+import type { ComponentType, HTMLAttributes, ReactNode } from "react";
 import { useSettingsAnchorFlash } from "../../application/settings/settings-rows";
-import { cx, sortCx } from "../../../utils/cx";
+import { Toggle } from "../../../shadcn/toggle";
+import { cn } from "../../../shadcn/utils";
 
-const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
-
-/**
- * Figma source: Board UI → "ai_chat" → Changes / Browser panel switcher
- * (node 4030:5993 region) — the fully-rounded pill tab, in two styles:
- *
- *   pill      px 8, py 4, gap 4 — denser than the Figma
- *             source so the switcher sits comfortably in the 40px titlebar
- *   blue      fully rounded (40px); selected bg uses the semantic blue pill
- *             surface, icon + label color/blue/500 (the AI chat panel switcher)
- *   gray      radius/2lg (10px); selected bg background/tertiary, label
- *             text/primary (quieter — scope/filter rows like the settings
- *             Tools page)
- *   idle      label text/secondary, icon foreground/icon/secondary,
- *             background/primary/hover on hover (both styles)
- *   icon      optional 16px leading glyph
- *   icon-only label omitted (`children` undefined): just the glyph, labelled
- *             by `title`, for strips too tight for labels
- *
- * `PillTabList` owns the animated selection background so it can slide
- * between pills with a subtle spring-like settle. `PillTab` remains a plain
- * button (not a React Aria Tabs collection): these switchers drive local view
- * state, not routed tab panels.
- */
-
-type IconComponent = ComponentType<{
-  className?: string;
-  "aria-hidden"?: boolean | "true" | "false";
-}>;
-
-export type PillTabVariant = "blue" | "gray";
-
-const styles = sortCx({
-  radius: {
-    blue: "rounded-full",
-    gray: "rounded-2lg",
-  },
-  thumb: {
-    blue: "bg-pill-tab-blue-selected-background",
-    gray: "bg-background-tertiary-default",
-  },
-  hover: {
-    blue: "bg-pill-tab-blue-hover-background",
-    gray: "bg-background-primary-hover",
-  },
-  selectedIcon: {
-    blue: "text-accent-500",
-    gray: "text-foreground-icon-primary",
-  },
-  selectedLabel: {
-    blue: "text-accent-500",
-    gray: "text-text-primary",
-  },
-});
-
-type Thumb = {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  variant: PillTabVariant;
-};
-
-export interface PillTabListProps extends HTMLAttributes<HTMLDivElement> {
-  ref?: Ref<HTMLDivElement>;
+/** A row of view switches. They drive local state, not tab panels, so each is
+ *  a shadcn/ui toggle and not a Tabs trigger. */
+export function PillTabList({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div role="group" className={cn("inline-flex items-center gap-1", className)} {...props} />;
 }
 
-export function PillTabList({ children, className, ref, ...props }: PillTabListProps) {
-  const innerRef = useRef<HTMLDivElement | null>(null);
-  const [thumb, setThumb] = useState<Thumb | null>(null);
-
-  useIsomorphicLayoutEffect(() => {
-    const el = innerRef.current;
-    if (!el) return;
-    const measure = () => {
-      const selected = el.querySelector<HTMLElement>("[data-pill-selected]");
-      if (!selected) return;
-      // Walk the offsetParent chain instead of reading the pill's offsetLeft
-      // directly: a pill may sit inside a positioned/transformed wrapper
-      // (e.g. a motion Reorder.Item mid-drag), which then becomes its
-      // offsetParent. offset* are layout values, so the thumb tracks the
-      // pill's slot and is never skewed by a drag transform.
-      let left = 0;
-      let top = 0;
-      let node: HTMLElement | null = selected;
-      while (node && node !== el) {
-        left += node.offsetLeft;
-        top += node.offsetTop;
-        node = node.offsetParent as HTMLElement | null;
-      }
-      if (node !== el) return; // detached or display:none mid-measure
-      setThumb({
-        left,
-        top,
-        width: selected.offsetWidth,
-        height: selected.offsetHeight,
-        variant: selected.dataset.pillVariant === "gray" ? "gray" : "blue",
-      });
-    };
-    measure();
-    const mo = new MutationObserver(measure);
-    mo.observe(el, {
-      attributes: true,
-      // Reorderable children re-flow the DOM as the drag preview changes
-      // the order; re-measure so the thumb follows.
-      childList: true,
-      subtree: true,
-      attributeFilter: ["data-pill-selected"],
-    });
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => {
-      mo.disconnect();
-      ro.disconnect();
-    };
-  }, []);
-
-  const setRefs = (node: HTMLDivElement | null) => {
-    innerRef.current = node;
-    if (typeof ref === "function") ref(node);
-    else if (ref) (ref as { current: HTMLDivElement | null }).current = node;
-  };
-
-  return (
-    <div
-      ref={setRefs}
-      role="group"
-      className={cx("relative inline-flex items-center gap-1", className)}
-      {...props}
-    >
-      {thumb && (
-        <span
-          aria-hidden
-          className={cx(
-            "pointer-events-none absolute left-0 top-0",
-            "transition-[transform,width,height] duration-300",
-            "[transition-timing-function:cubic-bezier(0.34,1.2,0.64,1)]",
-            styles.radius[thumb.variant],
-            styles.thumb[thumb.variant],
-          )}
-          style={{
-            transform: `translate(${thumb.left}px, ${thumb.top}px)`,
-            width: thumb.width,
-            height: thumb.height,
-          }}
-        />
-      )}
-      {children}
-    </div>
-  );
-}
-
-export function PillTab({
-  variant = "blue",
-  icon: Icon,
-  isSelected,
-  onSelect,
-  title,
-  anchor,
-  children,
-  className,
-}: {
-  variant?: PillTabVariant;
-  icon?: IconComponent;
+export function PillTab({ icon: Icon, isSelected, onSelect, title, anchor, children, className }: {
+  icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
   isSelected: boolean;
   onSelect: () => void;
-  /** Accessible name + hover hint for the icon-only form (`aria-label` +
-   *  `title`); omitted when the label is visible. */
+  /** Name and hint of the icon-only form; omit it next to a visible label. */
   title?: string;
-  /** Settings-search anchor: a pill that *is* the setting (a settings page
-   *  tab) can be found and revealed by search. */
+  /** Settings-search anchor: search can reveal a page tab. */
   anchor?: string;
-  /** Visible label; omit for an icon-only pill. */
   children?: ReactNode;
   className?: string;
 }) {
   const flashing = useSettingsAnchorFlash(anchor);
   return (
-    <button
-      type="button"
+    <Toggle
+      size="sm"
+      pressed={isSelected}
+      onPressedChange={onSelect}
       data-setting-anchor={anchor}
-      aria-pressed={isSelected}
       aria-label={title}
       title={title}
-      data-pill-selected={isSelected ? "" : undefined}
-      data-pill-variant={variant}
-      onClick={onSelect}
-      className={cx(
-        "group relative z-10 flex shrink-0 cursor-pointer items-center gap-1 px-2 py-1",
-        styles.radius[variant],
-        "outline-none transition-colors duration-150 ease",
-        "focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-        flashing && "ring-2 ring-inset ring-border-focus-ring",
-        className,
-      )}
+      className={cn("h-7 min-w-7 shrink-0 cursor-pointer gap-1.5 px-2 text-[13px]", flashing && "ring-2 ring-ring ring-inset", className)}
     >
-      <span
-        aria-hidden
-        className={cx(
-          "pointer-events-none absolute inset-0 opacity-0",
-          "transition-opacity duration-200 ease-out",
-          styles.radius[variant],
-          styles.hover[variant],
-          !isSelected && "group-hover:opacity-100",
-        )}
-      />
-      {Icon && (
-        <Icon
-          className={cx(
-            "relative z-10 size-4 shrink-0",
-            isSelected ? styles.selectedIcon[variant] : "text-foreground-icon-secondary",
-          )}
-          aria-hidden
-        />
-      )}
-      {children != null && (
-        <span
-          className={cx(
-            "relative z-10 text-body-2-medium whitespace-nowrap",
-            isSelected ? styles.selectedLabel[variant] : "text-text-secondary",
-          )}
-        >
-          {children}
-        </span>
-      )}
-    </button>
+      {Icon && <Icon aria-hidden />}
+      {children}
+    </Toggle>
   );
 }

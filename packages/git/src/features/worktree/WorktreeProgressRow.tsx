@@ -1,10 +1,10 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Loader2 from "lucide-react/dist/esm/icons/loader-2";
 import X from "lucide-react/dist/esm/icons/x";
 import { IconButton } from "@thock/ui/components/base/buttons/icon-button";
 import { errorText } from "@thock/ipc/errors";
-import { cx } from "@thock/ui/utils/cx";
 import { useWorktreeStore, type PendingCreation } from "./store";
 
 /** Static map from errorKind (stable backend string) → i18n key. */
@@ -59,17 +59,13 @@ export function WorktreeProgressRow({ pending }: { pending: PendingCreation }) {
         <span className="min-w-0 flex-1 truncate text-text-error-primary" title={line}>
           {line}
         </span>
-        <button
-          type="button"
+        <Button
           onClick={() => retry(pending.creationId)}
-          className={cx(
-            "shrink-0 rounded px-1 py-0.5 text-caption-1-medium text-text-primary",
-            "hover:bg-background-secondary-hover",
-            "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-          )}
+          variant="ghost"
+          size="xs"
         >
           {t("worktree.retryCreate")}
-        </button>
+        </Button>
         <IconButton
           icon={X}
           size="small"

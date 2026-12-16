@@ -7,6 +7,7 @@
  * The backend retires known legacy channel writes before reading these
  * files; migration conflicts are shown without overwriting either copy.
  */
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useState } from "react";
 import X from "lucide-react/dist/esm/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
@@ -104,14 +105,12 @@ export function CliOfficialEditDialog({ cli }: { cli: CliConfigState }) {
         <p className="text-title-3-medium text-text-primary">
           {t("settings.cliOfficialEditTitle", { name: CLI_DISPLAY_NAMES[engine] })}
         </p>
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("common.cancel")}
           onClick={() => setOfficialEditing(false)}
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
       <p className="mt-1.5 text-body-2-regular text-text-secondary">
         {t("settings.cliOfficialEditDesc")}
@@ -132,13 +131,13 @@ export function CliOfficialEditDialog({ cli }: { cli: CliConfigState }) {
                   {file.path}
                 </code>
                 {file.format === "json" && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="xs"
                     onClick={() => formatJson(file.path)}
-                    className="shrink-0 rounded-lg border border-border-button-default px-2 py-0.5 text-body-2-medium text-text-secondary transition-colors hover:bg-background-secondary-hover"
                   >
                     {t("settings.cliFormatJson")}
-                  </button>
+                  </Button>
                 )}
               </div>
               <TextArea

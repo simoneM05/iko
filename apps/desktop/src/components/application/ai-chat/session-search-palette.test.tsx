@@ -47,17 +47,6 @@ function page(overrides: Partial<MessageSearchPage>): MessageSearchPage {
     ...overrides,
   };
 }
-// jsdom implements <dialog> but not its modal methods; the palette drives
-// showModal()/close() to keep the element in sync with React state.
-if (typeof HTMLDialogElement.prototype.showModal !== "function") {
-  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
-    this.open = true;
-  };
-  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
-    this.open = false;
-  };
-}
-
 const repos: AiChatRepo[] = [
   {
     id: "ws-a",
@@ -92,12 +81,12 @@ afterEach(async () => {
 });
 
 function options(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>("dialog [role='option']")];
+  return [...document.querySelectorAll<HTMLElement>("[role=dialog] [role='option']")];
 }
 
 /** The Title / Content lane-filter chip (addressed by its i18n key). */
 function chip(key: string): HTMLButtonElement {
-  const el = [...document.querySelectorAll<HTMLButtonElement>("dialog button")].find(
+  const el = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find(
     (b) => b.textContent === key,
   );
   if (!el) throw new Error(`no chip ${key}`);
@@ -106,7 +95,7 @@ function chip(key: string): HTMLButtonElement {
 
 /** The content-lane stats strip between the search box and the results. */
 function searchStats(): HTMLElement | null {
-  return document.querySelector("dialog [role='status']");
+  return document.querySelector("[role=dialog] [role='status']");
 }
 
 async function render(open: boolean, onThreadSelect = vi.fn(), repoList = repos) {
@@ -118,7 +107,7 @@ async function render(open: boolean, onThreadSelect = vi.fn(), repoList = repos)
 }
 
 async function type(value: string) {
-  const input = document.querySelector<HTMLInputElement>("dialog input");
+  const input = document.querySelector<HTMLInputElement>("[role=dialog] input");
   if (!input) throw new Error("no palette input");
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -159,12 +148,12 @@ it("Enter selects the active row and Escape closes", async () => {
   const { onThreadSelect, onClose } = await render(true);
   await type("crash");
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter", cancelable: true }));
   });
   expect(onThreadSelect).toHaveBeenCalledWith("t-1");
 
   await act(async () => {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape", cancelable: true }));
   });
   expect(onClose).toHaveBeenCalled();
 });
@@ -222,7 +211,7 @@ it("shows the remaining-index count while the indexer has pending sessions", asy
     await act(async () => {
       vi.advanceTimersByTime(350);
     });
-    const status = document.querySelector("dialog [aria-live='polite']");
+    const status = document.querySelector("[role=dialog] [aria-live='polite']");
     expect(status?.textContent).toBe('chat.searchIndexing:{"count":3}');
   } finally {
     vi.useRealTimers();
@@ -357,7 +346,7 @@ it("suspends the stored lane filter while the chips are hidden", async () => {
 
   // One char: the chips disappear, so the filter must not blank the list.
   await type("x");
-  expect(document.querySelector("dialog [aria-pressed]")).toBeNull();
+  expect(document.querySelector("[role=dialog] [aria-pressed]")).toBeNull();
   expect(options().map((el) => el.textContent)).toEqual(["Fix login crash1hthock"]);
 });
 

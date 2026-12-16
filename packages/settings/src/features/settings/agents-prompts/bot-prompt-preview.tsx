@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import X from "lucide-react/dist/esm/icons/x";
@@ -104,15 +105,14 @@ export function BotPromptPreview({
         <span className="ml-auto rounded-md bg-background-tertiary-default px-2 py-0.5 text-caption-1-regular text-text-tertiary">
           {t("settings.botPreviewFrozen")}
         </span>
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           aria-label={t("common.close")}
           title={t("common.close")}
           onClick={onClose}
-          className="flex size-6 cursor-pointer items-center justify-center rounded-full text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3">

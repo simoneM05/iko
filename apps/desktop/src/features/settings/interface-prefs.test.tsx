@@ -25,7 +25,7 @@ describe("interface preferences", () => {
   });
 
   it("defaults to the minimal layout and ignores malformed stored values", () => {
-    localStorage.setItem("thock.ui.prefs", JSON.stringify({ statusBar: "loud", topBarDetails: "yes", composerHints: true }));
+    localStorage.setItem("thock.ui.prefs", JSON.stringify({ statusBar: "loud", composerHints: true }));
     resetUiPrefsCache();
     expect(readUiPrefs()).toEqual({ ...UI_PREFS_DEFAULTS, composerHints: true });
   });
@@ -33,10 +33,7 @@ describe("interface preferences", () => {
   it("each switch stores its preference and updates the root attribute for keycaps", async () => {
     await act(async () => root.render(<InterfacePrefsSection />));
     const toggle = (label: string) =>
-      container.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t(label)}"]`)!;
-
-    await act(async () => toggle("settings.uiTopBarDetails").click());
-    expect(readUiPrefs().topBarDetails).toBe(true);
+      container.querySelector<HTMLElement>(`[role=switch][aria-label="${i18n.t(label)}"]`)!;
 
     expect(document.documentElement.dataset.kShortcuts).toBe("hover");
     await act(async () => toggle("settings.uiShortcutHints").click());

@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useCallback, useMemo, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronsDown from "lucide-react/dist/esm/icons/chevrons-down";
@@ -15,8 +17,7 @@ import { COLLAPSE_ALL_SHORTCUT, EXPAND_LOADED_SHORTCUT } from "./tree-shortcuts"
 
 /** Root-row action slot: hidden until the row's group hover (or keyboard
  *  focus) shows it, same rule as the row's mention "+". */
-const ROOT_ACTION_CLASSES =
-  "hidden size-5 shrink-0 cursor-pointer items-center justify-center rounded text-foreground-icon-tertiary hover:bg-background-primary-active hover:text-text-primary group-hover:flex focus-visible:flex";
+const ROOT_ACTION_CLASSES = "hidden group-hover:flex focus-visible:flex";
 
 export interface VisibleNode extends DirEntry {
   path: string;
@@ -47,8 +48,9 @@ function TreeRootRefreshButton() {
   const refreshing = useFilesStore((s) => s.refreshing);
   const feedback = useRunningFeedback(refreshing);
   return (
-    <button
-      type="button"
+    <ToolButton
+      size="xs"
+      className={ROOT_ACTION_CLASSES}
       aria-label={t("common.refresh")}
       title={t("common.refresh")}
       disabled={refreshing}
@@ -56,7 +58,6 @@ function TreeRootRefreshButton() {
         e.stopPropagation();
         void useFilesStore.getState().refreshTree();
       }}
-      className={cx(ROOT_ACTION_CLASSES, "disabled:opacity-50")}
     >
       <ActionFeedbackIcon
         icon={RefreshCw}
@@ -64,7 +65,7 @@ function TreeRootRefreshButton() {
         iconClassName="size-3.5"
         spin
       />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -79,8 +80,9 @@ function TreeRootViewActions() {
   const collapseLabel = t("files.collapseAllFolders");
   return (
     <>
-      <button
-        type="button"
+      <ToolButton
+        size="xs"
+        className={ROOT_ACTION_CLASSES}
         aria-label={expandLabel}
         title={`${expandLabel} (${formatShortcutForPlatform(EXPAND_LOADED_SHORTCUT)})`}
         aria-keyshortcuts="Alt+Shift+ArrowRight"
@@ -88,12 +90,12 @@ function TreeRootViewActions() {
           e.stopPropagation();
           useFilesStore.getState().expandLoadedDirs();
         }}
-        className={ROOT_ACTION_CLASSES}
       >
         <ChevronsDown className="size-3.5" aria-hidden />
-      </button>
-      <button
-        type="button"
+      </ToolButton>
+      <ToolButton
+        size="xs"
+        className={ROOT_ACTION_CLASSES}
         aria-label={collapseLabel}
         title={`${collapseLabel} (${formatShortcutForPlatform(COLLAPSE_ALL_SHORTCUT)})`}
         aria-keyshortcuts="Alt+Shift+ArrowLeft"
@@ -101,10 +103,9 @@ function TreeRootViewActions() {
           e.stopPropagation();
           useFilesStore.getState().collapseAllDirs();
         }}
-        className={ROOT_ACTION_CLASSES}
       >
         <ChevronsUp className="size-3.5" aria-hidden />
-      </button>
+      </ToolButton>
     </>
   );
 }
@@ -159,8 +160,7 @@ export const TreeRow = memo(function TreeRow({
       )}
       style={{ paddingLeft: 14 + node.depth * 14 }}
     >
-      <button
-        type="button"
+      <PlainButton
         onClick={handleClick}
         aria-expanded={node.isDir ? node.expanded : undefined}
         className={cx(
@@ -229,25 +229,25 @@ export const TreeRow = memo(function TreeRow({
             )}
           </span>
         ) : null}
-      </button>
+      </PlainButton>
       {isRoot && (
         <>
           <TreeRootRefreshButton />
           <TreeRootViewActions />
         </>
       )}
-      <button
-        type="button"
+      <ToolButton
+        size="xs"
         aria-label={mentionLabel}
         title={mentionLabel}
         onClick={(e) => {
           e.stopPropagation();
           onMention(node.path);
         }}
-        className="ml-auto hidden size-5 shrink-0 cursor-pointer items-center justify-center rounded text-foreground-icon-tertiary hover:bg-background-primary-active hover:text-text-primary group-hover:flex focus-visible:flex"
+        className="ml-auto hidden group-hover:flex focus-visible:flex"
       >
         <Plus className="size-3.5" aria-hidden />
-      </button>
+      </ToolButton>
     </div>
   );
 });

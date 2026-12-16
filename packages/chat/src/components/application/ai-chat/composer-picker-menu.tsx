@@ -13,7 +13,7 @@ import {
   MENU_ITEM,
   MENU_ITEM_ACTIVE,
   MENU_ITEMS_CONTAINER,
-  menuPopoverSurface,
+  MENU_SURFACE,
 } from "@thock/ui/components/base/dropdown/menu-styles";
 import { cx } from "@thock/ui/utils/cx";
 
@@ -21,7 +21,7 @@ import { cx } from "@thock/ui/utils/cx";
  * ComposerPickerMenu — shared menu surface for the composer's trigger
  * pickers (`@` file mentions, `/` commands), rendered above the composer
  * while a trigger is active. The contentEditable keeps focus and owns the
- * keyboard; the menu is deliberately NOT a react-aria popover (those steal
+ * keyboard; the menu is deliberately NOT a Radix popover (those steal
  * focus / manage their own trigger) — the composer forwards keys through
  * `menuRef` instead. Each picker supplies its own row content via
  * `renderRow` and optional group headers via `groupHeaderAt`.
@@ -186,7 +186,9 @@ export function ComposerPickerMenu<T>({
       role="listbox"
       aria-label={ariaLabel}
       className={cx(
-        menuPopoverSurface({ width, origin: "origin-bottom-left", padding: "p-1.5" }),
+        MENU_SURFACE,
+        width,
+        "max-w-[calc(100vw-32px)]",
         "absolute bottom-full z-20 mb-2",
       )}
       style={{ left }}

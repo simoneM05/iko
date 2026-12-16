@@ -11,20 +11,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
   Tooltip: ({ children }: any) => <>{children}</>,
+  TooltipTrigger: ({ children }: any) => <>{children}</>,
   TooltipContent: ({ children }: any) => <div>{children}</div>,
 }));
 
-vi.mock("react-aria-components", () => ({
-  Focusable: ({ children }: any) => <>{children}</>,
-  Checkbox: ({ isSelected, onChange, ...props }: any) => (
-    <input
-      type="checkbox"
-      checked={!!isSelected}
-      onChange={(e) => onChange?.(e.target.checked)}
-      aria-label={props["aria-label"]}
-    />
-  ),
-}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,14 +35,11 @@ describe("GitTreeRow kit styling", () => {
     container.remove();
   });
 
-  function renderFile(entry: GitFileEntry, extra: { isNew?: boolean; actionKind?: "stage" | "unstage" } = {}) {
+  function renderFile(entry: GitFileEntry, extra: { isNew?: boolean } = {}) {
     act(() => {
       root.render(
         <FileRow
           entry={entry}
-          actionLabel={extra.actionKind === "unstage" ? "Unstage" : "Stage"}
-          actionKind={extra.actionKind ?? "stage"}
-          onAction={() => {}}
           onOpen={() => {}}
           actionBusy={false}
           isNew={extra.isNew}
@@ -65,34 +52,34 @@ describe("GitTreeRow kit styling", () => {
   const span = (text: string) =>
     Array.from(container.querySelectorAll("span")).find((el) => el.textContent === text);
 
-  it("colours only the status letter; the file name stays fg-1", () => {
+  it("colours the status badge, not the file name", () => {
     renderFile({ path: "src/main.ts", status: "modified", additions: 12, deletions: 3 });
 
     expect(letter().textContent).toBe("M");
-    expect(letter().className).toContain("text-warning");
+    expect(letter().className).toContain("bg-waiting-solid");
     expect(letter().className).not.toMatch(/#[0-9a-fA-F]{3,6}/);
 
     expect(span("main.ts")?.className).toContain("text-fg-1");
-    // Folder follows the name, quiet, without the separator before the name.
+    // Folder under the name, quiet, without the separator before the name.
     expect(span("src")?.className).toContain("text-fg-3");
-    // No file-type icon in this pane.
-    expect(container.innerHTML).not.toContain("TS");
+    // The same file-type icon as the file tree.
+    expect(container.querySelector("svg")!.textContent).toBe("TS");
 
     expect(span("+12")?.className).toContain("text-diff-add-mark");
     expect(span("−3")?.className).toContain("text-diff-del-mark");
   });
 
   it("marks added files green", () => {
-    renderFile({ path: "src/App.java", status: "added" }, { actionKind: "unstage" });
+    renderFile({ path: "src/App.java", status: "added" });
     expect(letter().textContent).toBe("A");
-    expect(letter().className).toContain("text-done");
+    expect(letter().className).toContain("text-diff-add-mark");
     expect(span("App.java")?.className).toContain("text-fg-1");
   });
 
   it("strikes deleted files through in fg-3 with a red letter", () => {
     renderFile({ path: "src/old-module.py", status: "deleted" });
     expect(letter().textContent).toBe("D");
-    expect(letter().className).toContain("text-error");
+    expect(letter().className).toContain("text-diff-del-mark");
     const name = span("old-module.py");
     expect(name?.className).toContain("line-through");
     expect(name?.className).toContain("text-fg-3");
@@ -103,8 +90,8 @@ describe("GitTreeRow kit styling", () => {
     // comes from the untracked group passing isNew.
     renderFile({ path: "src/new-feature.rs", status: "added" }, { isNew: true });
     expect(letter().textContent).toBe("U");
-    expect(letter().className).toContain("text-done");
-    expect(letter().className).not.toContain("text-error");
+    expect(letter().className).toContain("text-diff-add-mark");
+    expect(letter().className).not.toContain("diff-del");
     const name = span("new-feature.rs");
     expect(name?.className).toContain("text-fg-1");
     expect(name?.className).not.toContain("text-error");
@@ -114,27 +101,21 @@ describe("GitTreeRow kit styling", () => {
     ).not.toBeNull();
   });
 
-  it("renders a 28px row with labelled stage and discard actions", () => {
-    const onAction = vi.fn();
+  it("has a labelled discard action, which takes the place of the counts", () => {
     const onDiscard = vi.fn();
     act(() => {
       root.render(
         <FileRow
-          entry={{ path: "a.ts", status: "modified" }}
-          actionLabel="Stage"
-          actionKind="stage"
+          entry={{ path: "a.ts", status: "modified", additions: 4 }}
           discardLabel="Discard"
           onDiscard={onDiscard}
-          onAction={onAction}
           onOpen={() => {}}
           actionBusy={false}
         />,
       );
     });
-    expect(container.querySelector("li")!.className).toContain("h-7");
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Stage"]')!.click());
+    expect(container.querySelector(".k-tnum")!.className).toContain("group-hover:opacity-0");
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!.click());
-    expect(onAction).toHaveBeenCalledWith("a.ts");
     expect(onDiscard).toHaveBeenCalledWith("a.ts");
   });
 
@@ -149,7 +130,7 @@ describe("GitTreeRow kit styling", () => {
       allPaths: ["src/features/a.ts", "src/features/b.ts"],
     };
     const onToggleOpen = vi.fn();
-    const onAction = vi.fn();
+    const onDiscard = vi.fn();
 
     act(() => {
       root.render(
@@ -159,23 +140,22 @@ describe("GitTreeRow kit styling", () => {
           onToggleOpen={onToggleOpen}
           selectedState="none"
           onToggleSelect={() => {}}
-          actionLabel="Stage"
-          actionKind="stage"
-          onAction={onAction}
+          discardLabel="Discard"
+          onDiscard={onDiscard}
           actionBusy={false}
         />,
       );
     });
 
     expect(container.textContent).toContain("features");
-    expect(container.textContent).toContain("(2)");
+    expect(container.textContent).toContain("features2");
     expect(container.querySelector("[data-folder-icon]")!.className).toContain("text-fg-3");
 
     const toggle = container.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     act(() => toggle.click());
     expect(onToggleOpen).toHaveBeenCalledWith("src/features");
-    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Stage"]')!.click());
-    expect(onAction).toHaveBeenCalledWith(["src/features/a.ts", "src/features/b.ts"]);
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Discard"]')!.click());
+    expect(onDiscard).toHaveBeenCalledWith(["src/features/a.ts", "src/features/b.ts"]);
   });
 });

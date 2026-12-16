@@ -29,6 +29,90 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.2",
+    date: "2026-12-16",
+    content: {
+      it: `🗂️ **Tracker rifatto, artifact e cronologia Git**
+
+**Tracker**
+- Elenco a righe compatte, Bacheca e Mappa: la Mappa dice da dove partire e cosa si sblocca dopo.
+- Un solo menu Filtri per stato, tipo, area e persona, con i filtri attivi sempre visibili e rimovibili.
+- Le issue si aprono dentro Thock e si modificano dove le leggi: titolo, descrizione, stato, tipo, etichette, persone, issue madre e dipendenze, più i commenti. Caselle da spuntare con un clic, testo già formattato mentre scrivi e «Chiudi issue».
+- Repository privati e di organizzazioni con il login della GitHub CLI, solo se lo permetti. Thock non salva mai il token. Sostituisce «Collega GitHub».
+- «Nuova issue»: creala da Thock con etichette, persone, issue madre e dipendenze.
+- Nella Mappa trascina una issue su un'altra per collegarle: la card segue il puntatore, poi scegli il tipo di collegamento.
+- Tasto destro su ogni issue: aprila, lavoraci, copia il link, chiudila o riaprila.
+- «Lavora su questa»: scegli se partire da un piano o farla subito e se includere i commenti. Il messaggio è pronto nel campo di scrittura, lo invii tu.
+- Vista, raggruppamento e filtri ricordati per ogni progetto.
+
+**Artifact**
+- Quando Claude crea una pagina HTML, si apre a destra della conversazione e si aggiorna a ogni modifica. La barra laterale si chiude per lasciare spazio.
+- Ogni versione resta nel menu del pannello: puoi rivederla e ripristinarla.
+- La sezione Artifact mostra tutte le pagine; un clic riapre la conversazione giusta con la pagina accanto.
+- Gli script di una pagina partono solo quando premi «Avvia».
+- «Pubblica come artifact» manda un file HTML o Markdown su claude.ai, sempre dopo la tua conferma.
+
+**Claude Code**
+- Il processo resta pronto tra un messaggio e l'altro: le risposte successive partono prima.
+- I connettori di claude.ai si accendono e spengono dalle impostazioni.
+- Chiudendo una sessione si chiudono anche i comandi lasciati in esecuzione.
+
+**Interfaccia**
+- Nuova barra in alto: titolo, ricerca al centro e pulsanti per Modifiche, Terminale e File.
+- Modifiche e File si aprono a destra, il terminale sotto la conversazione. Trascina i bordi per cambiare le misure.
+- Modifiche: un solo elenco con le caselle per scegliere i file, e clic su un file per vedere cosa cambia senza uscire dall'elenco. «Commit e push» in un passo solo.
+- Cronologia dei commit, con il grafico dei rami: messaggio completo, autore, date, etichette, file e differenze di ognuno. Da un commit puoi aprire un nuovo ramo.
+- Stash: metti da parte tutte le modifiche o solo alcune, e le riprendi quando vuoi.
+- Una barra con ramo, controllo del remoto, pull e push è sempre in vista nel pannello.
+- La barra laterale chiusa tiene le stesse icone nello stesso punto, e la conversazione si adatta allo spazio che resta.
+- L'indice della conversazione mostra la domanda corrente, non solo il numero.
+- «Nuova conversazione» porta sempre il cursore nel campo di scrittura, e nella ricerca le conversazioni avviate in una sottocartella dicono quale.
+- Pulsanti uniformi in tutte le schermate.
+- Ogni progetto può avere la sua icona: menu contestuale › Cambia icona….
+- Linux: barra del titolo integrata nella finestra e testo più nitido.
+- Icona dell'app leggibile anche nelle misure piccole.`,
+      en: `🗂️ **New Tracker, artifacts and Git history**
+
+**Tracker**
+- Compact List, Board and Map: the Map shows where to start and what opens next.
+- One Filters menu for status, type, area and person, with active filters always visible and removable.
+- Issues open inside Thock and are edited where you read them: title, description, status, type, labels, people, parent issue and dependencies, plus comments. Tick boxes with one click, text formatted while you write, and "Close issue".
+- Private and organization repositories through the GitHub CLI's login, only if you allow it. Thock never saves the token. Replaces "Connect GitHub".
+- "New issue": create one from Thock with labels, people, parent issue and dependencies.
+- In the Map, drag an issue onto another to link them: the card follows the pointer, then you choose the kind of link.
+- Right click on any issue: open it, work on it, copy its link, close or reopen it.
+- "Work on this": choose whether to start from a plan or do it right away, and whether to include the comments. The message is ready in the composer, you send it.
+- View, grouping and filters remembered for each project.
+
+**Artifacts**
+- When Claude creates an HTML page, it opens at the right of the conversation and updates at each edit. The sidebar folds to make room.
+- Every version stays in the panel's menu: you can look at it again and restore it.
+- The Artifacts section shows every page; a click reopens the right conversation with the page beside it.
+- A page's scripts start only when you press "Run".
+- "Publish as Artifact" sends an HTML or Markdown file to claude.ai, always after you confirm.
+
+**Claude Code**
+- The process stays ready between messages, so the next replies start sooner.
+- claude.ai connectors can be turned on and off in the settings.
+- Closing a session also ends the commands it left running.
+
+**Interface**
+- New top bar: title, search in the middle and buttons for Changes, Terminal and Files.
+- Changes and Files open on the right, the terminal under the conversation. Drag the edges to resize them.
+- Changes: one list with checkboxes to choose the files, and a click on a file shows what changed without leaving the list. "Commit and push" in one step.
+- Commit history, with the branch graph: full message, author, dates, tags, files and diffs of each. You can start a new branch from a commit.
+- Stash: put all your changes aside, or only some, and take them back when you want.
+- A bar with the branch, fetch, pull and push is always in view in the panel.
+- The closed sidebar keeps the same icons at the same point, and the conversation adapts to the space left.
+- The conversation index shows the current question, not only its number.
+- "New conversation" always puts the cursor in the composer, and in search, conversations started in a subfolder say which one.
+- Consistent buttons on every screen.
+- Each project can have its own icon: context menu › Change icon….
+- Linux: title bar built into the window, and sharper text.
+- App icon readable at small sizes too.`,
+    },
+  },
+  {
     version: "0.2.0-rc.1",
     date: "2026-12-15",
     content: {

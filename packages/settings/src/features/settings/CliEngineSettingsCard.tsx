@@ -19,6 +19,7 @@
  * the local read-modify-write AppSettings funnel below (same discipline as
  * useDshSettings: patch onto a fresh read, never persist a stale snapshot).
  */
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
@@ -519,14 +520,13 @@ function CustomModelsDialog({
             <span className="min-w-0 flex-1 truncate font-mono text-body-2-regular text-text-primary">
               {model}
             </span>
-            <button
-              type="button"
+            <ToolButton
+              size="sm"
               aria-label={t("settings.cliDelete")}
               onClick={() => setDraft((list) => list.filter((m) => m !== model))}
-              className="flex size-6 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
             >
               <X className="size-3.5" aria-hidden />
-            </button>
+            </ToolButton>
           </div>
         ))}
         <div className="flex items-end gap-2">

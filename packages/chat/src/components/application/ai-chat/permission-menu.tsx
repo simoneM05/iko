@@ -1,16 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { cx } from "@thock/ui/utils/cx";
-import { useDismissOnOutsidePress, useTriggerToggle } from "@thock/ui/utils/use-dismiss-on-outside-press";
 import { COMPOSER_PERMISSIONS } from "./composer-permissions";
 
 /**
@@ -43,14 +38,6 @@ export interface ComposerPermissionOption {
  * moment a menu opens. Non-modal also switches off React Aria's outside-press
  * dismissal, so the menu restores it with useDismissOnOutsidePress, the same
  * fix as Select and Dropdown. */
-const PERMISSION_POPOVER = cx(
-  "w-[323px] max-w-[calc(100vw-32px)]",
-  "rounded-[20px] border border-border-button-default bg-background-primary-default p-1.5 shadow-dropdown",
-  "transition duration-150 ease-out",
-  "data-[entering]:opacity-0 data-[entering]:scale-95 data-[entering]:blur-[2px]",
-  "data-[exiting]:opacity-0 data-[exiting]:scale-95 data-[exiting]:blur-[2px]",
-  "data-[placement=bottom]:origin-top-left data-[placement=top]:origin-bottom-left",
-);
 
 export interface PermissionMenuProps {
   /** Controlled mode. Left out, the picker keeps its own selection. */
@@ -79,11 +66,6 @@ export function PermissionMenu({
 }: PermissionMenuProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLElement>(null);
-  useDismissOnOutsidePress(isOpen, () => setIsOpen(false), [triggerRef, popoverRef]);
-  // Pressing the trigger while open closes the menu instead of reopening it.
-  const allowOpenChange = useTriggerToggle(isOpen, triggerRef);
   const [internal, setInternal] = useState<ComposerPermission>(defaultValue);
   const selected = value ?? internal;
   const current =
@@ -97,23 +79,17 @@ export function PermissionMenu({
   };
 
   return (
-    <AriaDialogTrigger
+    <Dropdown
       isOpen={isOpen}
-      onOpenChange={(next) => allowOpenChange(next) && setIsOpen(next)}
+      onOpenChange={setIsOpen}
     >
-      <AriaButton
-        ref={triggerRef}
+      <DropdownTrigger
         aria-label={t("chat.permissionLabel", { label: t(`chat.${current.labelKey}`) })}
-        className={({ isHovered, isPressed, isFocusVisible }) =>
-          cx(
-            "flex h-[30px] shrink-0 cursor-pointer items-center gap-1 rounded-full py-[5px] pr-2.5 pl-2 outline-none transition-colors duration-150 ease",
-            // Same surface as the model picker's hover: a step lighter than the
-            // card in dark rather than darker.
-            (isHovered || isPressed || isOpen) && "bg-background-primary-hover",
-            isFocusVisible && "ring-2 ring-border-focus-ring",
-            className,
-          )
-        }
+        className={cx(
+          "flex h-[30px] shrink-0 items-center gap-1 rounded-full py-[5px] pr-2.5 pl-2 transition-colors duration-150 ease hover:bg-background-primary-hover",
+          isOpen && "bg-background-primary-hover",
+          className,
+        )}
       >
         <CurrentIcon
           className={cx(
@@ -124,22 +100,12 @@ export function PermissionMenu({
         />
         {/* Icon-only below md (aria-label on the trigger carries the mode);
             keeps the composer toolbar within narrow widths. */}
-        <span className="text-body-medium whitespace-nowrap text-text-secondary max-md:hidden">
+        <span className="text-body-medium whitespace-nowrap text-text-secondary @max-lg/composer:hidden">
           {t(`chat.${current.labelKey}`)}
         </span>
-      </AriaButton>
+      </DropdownTrigger>
 
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top start"
-        offset={8}
-        className={PERMISSION_POPOVER}
-      >
-        <AriaDialog
-          aria-label={t("chat.permissions")}
-          className="flex flex-col gap-1.5 pt-1 outline-none"
-        >
+      <DropdownPopover aria-label={t("chat.permissions")} placement="top start" offset={8} className="w-[323px] gap-1.5 pt-1">
           <div className="flex items-center gap-2.5 px-2 text-body-medium text-text-tertiary">
             <span className="min-w-0 flex-1">{t("chat.permissions")}</span>
             {(learnMoreHref || onLearnMore) &&
@@ -153,13 +119,12 @@ export function PermissionMenu({
                   {t("chat.permissionLearnMore")}
                 </a>
               ) : (
-                <button
-                  type="button"
+                <PlainButton
                   onClick={onLearnMore}
                   className="shrink-0 cursor-pointer text-body-medium text-text-tertiary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring"
                 >
                   {t("chat.permissionLearnMore")}
-                </button>
+                </PlainButton>
               ))}
           </div>
           <div
@@ -172,9 +137,8 @@ export function PermissionMenu({
               const checked = option.id === selected;
               const disabled = supported !== undefined && !supported.includes(option.id);
               return (
-                <button
+                <PlainButton
                   key={option.id}
-                  type="button"
                   role="radio"
                   aria-checked={checked}
                   aria-disabled={disabled || undefined}
@@ -207,12 +171,11 @@ export function PermissionMenu({
                       {t(`chat.${option.descriptionKey}`)}
                     </span>
                   </span>
-                </button>
+                </PlainButton>
               );
             })}
           </div>
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        </DropdownPopover>
+    </Dropdown>
   );
 }

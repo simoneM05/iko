@@ -13,8 +13,6 @@ export interface UiPrefs {
    *  meters only from CONTEXT_WARN_PCT (limits also on a warning status);
    *  "full": everything always; "hidden": no row. */
   statusBar: "essential" | "full" | "hidden";
-  /** Project and branch next to the conversation title in the top bar. */
-  topBarDetails: boolean;
   /** Composer placeholder lists @ / # hints instead of a plain prompt. */
   composerHints: boolean;
   /** Icon pack for the kit's icons (icons.ts): Lucide, Phosphor (light) or Tabler. */
@@ -26,7 +24,6 @@ export interface UiPrefs {
 export const UI_PREFS_DEFAULTS: UiPrefs = {
   shortcutHints: "hover",
   statusBar: "essential",
-  topBarDetails: false,
   composerHints: false,
   iconPack: "lucide",
   sidebarGroupBy: "project",
@@ -46,7 +43,6 @@ function parse(raw: string | null): UiPrefs {
     return {
       shortcutHints: pick("shortcutHints", (v) => v === "always" || v === "hover"),
       statusBar: pick("statusBar", (v) => v === "essential" || v === "full" || v === "hidden"),
-      topBarDetails: pick("topBarDetails", (v) => typeof v === "boolean"),
       composerHints: pick("composerHints", (v) => typeof v === "boolean"),
       iconPack: pick("iconPack", (v) => v === "lucide" || v === "phosphor" || v === "tabler"),
       sidebarGroupBy: pick("sidebarGroupBy", (v) => v === "project" || v === "engine"),

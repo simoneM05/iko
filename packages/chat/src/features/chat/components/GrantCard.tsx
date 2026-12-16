@@ -1,3 +1,4 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
 import { useTranslation } from "react-i18next";
 import FolderLock from "lucide-react/dist/esm/icons/folder-lock";
 import Check from "lucide-react/dist/esm/icons/check";
@@ -8,8 +9,6 @@ import { isWeb } from "@thock/ipc/platform";
 import { useChatStore } from "../store";
 import { useScopedSessionKey } from "../split/session-scope";
 
-const ACTION_BUTTON =
-  "inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-caption-1-medium transition-colors";
 
 type GrantState = NonNullable<Message["grant"]>;
 
@@ -94,13 +93,13 @@ function PendingGrant({
           {t("chat.grantUnavailable")}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={() => onAnswer(false)}
-            className={`${ACTION_BUTTON} bg-background-tertiary-default text-text-secondary hover:bg-background-tertiary-hover`}
           >
             {t("chat.grantDismiss")}
-          </button>
+          </Button>
         </div>
       </>
     );
@@ -123,23 +122,23 @@ function PendingGrant({
       )}
       <div className="flex items-center gap-2">
         {!isWeb && (
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="xs"
             onClick={() => onAnswer(true)}
-            className={`${ACTION_BUTTON} bg-button-primary text-text-white`}
           >
             <Check className="size-3.5" aria-hidden />
             {t("chat.grantAllow")}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={() => onAnswer(false)}
-          className={`${ACTION_BUTTON} bg-background-tertiary-default text-text-secondary hover:bg-background-tertiary-hover`}
         >
           <X className="size-3.5" aria-hidden />
           {t("chat.grantDecline")}
-        </button>
+        </Button>
       </div>
     </>
   );
@@ -163,15 +162,15 @@ function GrantedGrant({
       <span className="break-all">
         {t("chat.grantGranted", { dir: grant.dir ?? path })}
       </span>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="xs"
         disabled={streaming}
         onClick={onResend}
-        className={`${ACTION_BUTTON} bg-background-tertiary-default text-text-secondary hover:bg-background-tertiary-hover disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <RotateCcw className="size-3.5" aria-hidden />
         {t("chat.grantResend")}
-      </button>
+      </Button>
     </div>
   );
 }

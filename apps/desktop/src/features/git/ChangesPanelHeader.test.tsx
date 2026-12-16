@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn<(workspacePath: string, force?: boolean) => Promise<void>>(),
   pull: vi.fn<(workspacePath: string) => Promise<void>>(),
   push: vi.fn<(workspacePath: string) => Promise<void>>(),
+  fetch: vi.fn<(workspacePath: string) => Promise<void>>(),
   loadBranches: vi.fn<(workspacePath: string) => Promise<void>>(),
   checkout: vi.fn<(workspacePath: string, branch: string) => Promise<void>>(),
   errors: {} as Record<string, string | null>,
@@ -18,6 +19,7 @@ vi.mock("@thock/git/features/git/store", () => ({
       refresh: mocks.refresh,
       pull: mocks.pull,
       push: mocks.push,
+      fetch: mocks.fetch,
       loadBranches: mocks.loadBranches,
       checkout: mocks.checkout,
       errorByWorkspace: mocks.errors,
@@ -28,7 +30,8 @@ vi.mock("@thock/git/features/git/store", () => ({
 
 import "@thock/i18n";
 import { ChangesPanelHeader } from "@thock/git/features/git/ChangesPanelHeader";
-import type { BranchInfo } from "@thock/ipc";
+import { GitBar } from "@thock/git/features/git/GitBar";
+import type { BranchInfo, GitStatus } from "@thock/ipc";
 
 // React 18's act() requires this flag to be set by the test environment.
 declare global {
@@ -47,7 +50,8 @@ describe("ChangesPanelHeader refresh feedback", () => {
     vi.useFakeTimers();
     mocks.refresh.mockReset();
     mocks.pull.mockReset();
-    mocks.push.mockReset();
+    mocks.push.mockReset().mockResolvedValue(undefined);
+    mocks.fetch.mockReset().mockResolvedValue(undefined);
     mocks.loadBranches.mockReset();
     mocks.loadBranches.mockResolvedValue(undefined);
     mocks.checkout.mockReset();
@@ -68,26 +72,35 @@ describe("ChangesPanelHeader refresh feedback", () => {
     vi.useRealTimers();
   });
 
-  async function render(branches: BranchInfo[] = []) {
+  const onTabChange = vi.fn();
+
+  async function render({ branches, status }: { branches?: BranchInfo[]; status?: Partial<GitStatus> } = {}) {
     const nextRoot = createRoot(container);
     root = nextRoot;
+    const run = (_key: string, action: () => Promise<unknown>) => void action().catch(() => undefined);
     await act(async () => {
-      nextRoot.render(
+      nextRoot.render(<>
         <ChangesPanelHeader
           workspacePath={WS}
           notRepo={false}
-          branch="main"
-          ahead={0}
-          behind={0}
-          branches={branches}
+          tab="changes"
+          onTabChange={onTabChange}
+          changeCount={3}
           pending={{}}
           error={null}
-          run={(_key, action) => {
-            void action().catch(() => undefined);
-          }}
+          run={run}
           onDismissError={() => undefined}
-        />,
-      );
+        />
+        <GitBar
+          workspacePath={WS}
+          status={{ branch: "main", ahead: 0, behind: 0, staged: [], unstaged: [], untracked: [], ...status }}
+          branches={branches}
+          pending={{}}
+          run={run}
+          creatingBranch={false}
+          onCreatingBranchChange={() => undefined}
+        />
+      </>);
     });
   }
 
@@ -117,7 +130,7 @@ describe("ChangesPanelHeader refresh feedback", () => {
   /** After the feedback cycle the "…" glyph is back on the menu button. */
   function arrowRestored() {
     return (
-      container.querySelector(".lucide-refresh-cw") === null &&
+      moreButton().querySelector(".lucide-refresh-cw") === null &&
       moreButton().querySelector(".lucide-ellipsis") !== null
     );
   }
@@ -130,25 +143,41 @@ describe("ChangesPanelHeader refresh feedback", () => {
     return { promise, resolve };
   }
 
-  it("shows one compact row: branch chip, counts, pull/push and a more menu, no repeated title", async () => {
-    await render();
-    expect(container.textContent).not.toContain("Changes");
-    expect(container.querySelector('button[aria-label="Branch"]')!.textContent).toContain("main");
-    expect(container.textContent).toContain("↑0 ↓0");
-    expect(container.querySelector('button[aria-label="Pull"]')).not.toBeNull();
-    expect(container.querySelector('button[aria-label="Push"]')).not.toBeNull();
-    // Refresh and the view toggle moved into the menu.
-    expect(container.querySelector('button[aria-label="Refresh"]')).toBeNull();
+  it("shows fetch, pull, push and a more menu; a number only when commits wait", async () => {
+    await render({ status: { ahead: 2 } });
+    const button = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    expect(button("Pull").textContent).toBe("Pull");
+    expect(button("Push").textContent).toBe("Push2");
+    await act(async () => button("Fetch").click());
+    expect(mocks.fetch).toHaveBeenCalledWith(WS);
+    // Refresh and the view toggle are in the menu.
+    expect(button("Refresh")).toBeNull();
     act(() => moreButton().click());
     expect(menuItem("Refresh")).toBeDefined();
-    expect(menuItem("New branch")).toBeDefined();
+    // Nothing to discard, nothing to offer.
+    expect(menuItem("Discard all")).toBeUndefined();
+  });
+
+  it("a branch that is not on the remote yet is published", async () => {
+    await render({ status: { ahead: undefined, behind: undefined } });
+    expect(container.querySelector('button[aria-label="Push"]')).toBeNull();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Publish"]')!.click());
+    expect(mocks.push).toHaveBeenCalledWith(WS);
+  });
+
+  it("its tabs say how many files changed and switch the panel", async () => {
+    await render();
+    const tabs = [...container.querySelectorAll<HTMLElement>("[role=tab]")];
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Changes3", "History", "Stash"]);
+    act(() => void tabs[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    expect(onTabChange).toHaveBeenCalledWith("history");
   });
 
   it("checks out a remote branch picked from the search list", async () => {
-    await render([
+    await render({ branches: [
       { name: "main", isRemote: false },
       { name: "origin/v1.0.9", isRemote: true },
-    ]);
+    ] });
 
     const trigger = [...container.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("main"),

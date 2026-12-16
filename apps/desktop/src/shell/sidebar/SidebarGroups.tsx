@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
@@ -15,6 +16,14 @@ import { Icon, kx } from "@thock/ui/kit/primitives";
 
 /** Views the sheet can show instead of a conversation (AppShell). */
 export type ShellView = "conversation" | "home" | "wip" | "tracker" | "artifacts";
+
+/** The views in the sidebar, open or folded, in order: view, icon, label. */
+export const VIEWS = [
+  ["home", "home", "shell.home"],
+  ["wip", "wip", "shell.wip"],
+  ["tracker", "tracker", "shell.tracker"],
+  ["artifacts", "artifact", "shell.artifacts"],
+] as const satisfies readonly (readonly [Exclude<ShellView, "conversation">, IconName, string])[];
 
 /** Small group title, shadcn sidebar style (SidebarGroupLabel). */
 export function GroupLabel({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -35,8 +44,7 @@ export function NavItem(props: {
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       data-nav-row="nav"
       aria-current={props.active ? "page" : undefined}
       onClick={props.onClick}
@@ -48,7 +56,7 @@ export function NavItem(props: {
       <Icon name={props.icon} className={props.active ? undefined : "text-fg-3 group-hover:text-fg-1"} />
       <span className="min-w-0 flex-1 truncate text-left">{props.label}</span>
       {props.badge}
-    </button>
+    </PlainButton>
   );
 }
 

@@ -136,15 +136,11 @@ async function loadAvatar(login: string, px: number) {
   }
 }
 
-/** Avatar image (`data:` URL from the local cache) for a workspace row at the
- *  given CSS size; null keeps the caller's fallback glyph. */
-export function useWorkspaceAvatarUrl(
-  path: string | undefined,
-  cssSize: number,
-): string | null {
-  const owner = useWorkspaceOwner(path);
+/** A GitHub login's avatar (`data:` URL from the local cache) at the given CSS
+ *  size; null keeps the caller's fallback. */
+export function useGithubAvatarUrl(login: string | null, cssSize: number): string | null {
   const px = githubAvatarPixelSize(cssSize);
-  const key = owner ? avatarKey(owner, px) : null;
+  const key = login ? avatarKey(login, px) : null;
   const subscribeKey = useCallback(
     (onChange: () => void) => subscribeAvatar(key, onChange),
     [key],
@@ -152,9 +148,14 @@ export function useWorkspaceAvatarUrl(
   const readAvatar = useCallback(() => (key ? avatars.get(key) ?? null : null), [key]);
   const url = useSyncExternalStore(subscribeKey, readAvatar, readAvatar);
   useEffect(() => {
-    if (owner) void loadAvatar(owner, px);
-  }, [owner, px]);
+    if (login) void loadAvatar(login, px);
+  }, [login, px]);
   return url;
+}
+
+/** Avatar of a workspace row's GitHub owner. */
+export function useWorkspaceAvatarUrl(path: string | undefined, cssSize: number): string | null {
+  return useGithubAvatarUrl(useWorkspaceOwner(path), cssSize);
 }
 
 /** Test hook: module-level cache must not leak between cases. */

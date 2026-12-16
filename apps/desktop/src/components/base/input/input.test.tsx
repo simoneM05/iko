@@ -35,8 +35,7 @@ describe("Input password reveal", () => {
     );
     expect(eye).toBeTruthy();
     await act(async () => {
-      // jsdom has no PointerEvent constructor; the handler only reads the type.
-      eye!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      eye!.click();
     });
     expect(input.type).toBe("text");
     expect(

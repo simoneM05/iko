@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cx } from "@thock/ui/utils/cx";
@@ -66,14 +67,14 @@ export function ErrorBanner({
       >
         {message}
       </span>
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("common.close")}
         onClick={onDismiss}
-        className="shrink-0 cursor-pointer rounded p-0.5 hover:bg-background-tertiary-hover"
+        size="xs"
+        className="text-current hover:text-current"
       >
         ×
-      </button>
+      </ToolButton>
     </div>
   );
 }

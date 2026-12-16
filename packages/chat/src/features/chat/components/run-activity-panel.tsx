@@ -1,14 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-  Pressable,
-} from "react-aria-components";
-import { MENU_POPOVER_SURFACE } from "@thock/ui/components/base/dropdown/menu-styles";
+import { Popover, PopoverTrigger } from "@thock/ui/shadcn/popover";
+import { DropdownPopover } from "@thock/ui/components/base/dropdown/dropdown";
 import { cx } from "@thock/ui/utils/cx";
-import { useDismissOnOutsidePress, useTriggerToggle } from "@thock/ui/utils/use-dismiss-on-outside-press";
 import {
   deriveRunPhase,
   isRunSilenceSuspicious,
@@ -53,20 +47,20 @@ export function RunActivityTrigger({
   useEffect(() => {
     if (!timelineVisible) setOpen(false);
   }, [timelineVisible]);
-  const triggerRef = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLElement>(null);
   const activity = useRunActivity(sessionKey, open);
-  useDismissOnOutsidePress(open, () => setOpen(false), [triggerRef, popoverRef]);
-  const allowOpenChange = useTriggerToggle(open, triggerRef);
   return (
-    <AriaDialogTrigger isOpen={open} onOpenChange={(next) => allowOpenChange(next) && setOpen(next)}>
-      <Pressable>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <div
-          ref={triggerRef}
           role="button"
           tabIndex={0}
           aria-label={t("chat.runActivity.open")}
-          aria-expanded={open}
+          // A div, because it holds the live tool rows: keys are ours to handle.
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+            e.preventDefault();
+            setOpen(!open);
+          }}
           className={cx(
             "-mx-2 w-fit max-w-[calc(100%+16px)] cursor-pointer rounded-xl px-2 outline-none transition-colors",
             "hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring",
@@ -76,19 +70,11 @@ export function RunActivityTrigger({
         >
           {children}
         </div>
-      </Pressable>
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top start"
-        offset={6}
-        className={cx("w-[440px]", MENU_POPOVER_SURFACE)}
-      >
-        <AriaDialog aria-label={t("chat.runActivity.title")} className="outline-none">
+      </PopoverTrigger>
+      <DropdownPopover aria-label={t("chat.runActivity.title")} placement="top start" offset={6} className="w-[440px] p-2.5">
           <RunActivityBody activity={activity} />
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        </DropdownPopover>
+    </Popover>
   );
 }
 

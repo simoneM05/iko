@@ -17,13 +17,6 @@ import { WorkspaceEngineDialog } from "@thock/chat/features/chat/WorkspaceEngine
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// jsdom lacks CSS.escape, which react-aria's listbox calls when a Select opens.
-if (typeof window.CSS === "undefined" || typeof window.CSS.escape !== "function") {
-  const css = (window.CSS ?? {}) as { escape?: (value: string) => string };
-  css.escape = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
-  window.CSS = css as typeof CSS;
-}
-
 const WS = "/ws";
 const engine = (id: string) => ({ id, enabled: true, available: true, supportsImages: true, permissions: [] });
 
@@ -71,16 +64,16 @@ describe("WorkspaceEngineDialog for an unavailable default", () => {
   });
 
   /** Each engine is a radio card: the radio inside the card named after it. */
-  function radioFor(engineId: string): HTMLInputElement {
+  function radioFor(engineId: string): HTMLButtonElement {
     const card = [...document.querySelectorAll<HTMLLabelElement>('[role="dialog"] [role="radiogroup"] label')].find(
       (el) => el.querySelector(".font-semibold")?.textContent === i18n.t(`settings.engines.${engineId}`),
     );
-    return card!.querySelector<HTMLInputElement>('input[type="radio"]')!;
+    return card!.querySelector<HTMLButtonElement>('[role="radio"]')!;
   }
 
   async function pickClaude() {
     await act(async () => radioFor("claude").click());
-    expect(radioFor("claude").checked).toBe(true);
+    expect(radioFor("claude").getAttribute("aria-checked")).toBe("true");
   }
 
   function button(label: string): HTMLButtonElement {
@@ -90,7 +83,7 @@ describe("WorkspaceEngineDialog for an unavailable default", () => {
   }
 
   async function tickMakeDefault() {
-    const checkbox = [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')][0]!;
+    const checkbox = [...document.querySelectorAll<HTMLElement>('[role="dialog"] [role=checkbox]')][0]!;
     await act(async () => checkbox.click());
   }
 

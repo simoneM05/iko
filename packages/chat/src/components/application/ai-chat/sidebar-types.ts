@@ -7,6 +7,8 @@ export interface AiChatThread {
   engine?: string;
   /** Relative-time chip (e.g. "34m"). */
   time: string;
+  /** Subfolder of the project it runs in, when not the project's own. */
+  folder?: string;
   isSelected?: boolean;
   pinned?: boolean;
   /** A turn is streaming in this session — breathing blue dot unless retrying. */
@@ -21,6 +23,8 @@ export interface AiChatThread {
 export interface AiChatRepo {
   id?: string;
   pinned?: boolean;
+  /** Icon chosen for the project (project-icons.tsx); null = folder. */
+  icon?: string | null;
   /** Workspace path — the git store's status cache is keyed by it (worktree
    *  child rows read dirty counts through this). */
   path?: string;

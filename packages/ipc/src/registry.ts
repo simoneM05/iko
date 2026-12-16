@@ -30,7 +30,9 @@ export interface PanelTabDef {
   id: string;
   label: () => string;
   icon?: ComponentType<{ className?: string }>;
-  component: ComponentType<{ workspacePath: string }>;
+  /** `visible` is false while the tab stays mounted but is not on screen:
+   *  it must then read and watch nothing. */
+  component: ComponentType<{ workspacePath: string; visible?: boolean }>;
   order?: number;
 }
 

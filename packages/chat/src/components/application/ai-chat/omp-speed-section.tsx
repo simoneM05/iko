@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Zap from "lucide-react/dist/esm/icons/zap";
@@ -29,8 +30,7 @@ export function OmpSpeedSection({ model, value, onChange, children, supported: s
   const buttonClass = "flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2";
   return <div className="px-2 pb-1">
     <div className="flex items-center justify-between gap-2">
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("chat.ompFastToggle")}
         aria-pressed={enabled}
         title={!supported ? t("chat.ompSpeedUnsupported") : value === null ? t("chat.ompSpeedInherit") : t(enabled ? "chat.ompFastDisable" : "chat.ompFastEnable")}
@@ -39,10 +39,9 @@ export function OmpSpeedSection({ model, value, onChange, children, supported: s
         onClick={() => void change(enabled ? "default" : "priority")}
       >
         <Zap className="size-4" fill={enabled ? "currentColor" : "none"} aria-hidden />
-      </button>
+      </PlainButton>
       <div className="min-w-0 flex-1 truncate text-center">{children}</div>
-      <button
-        type="button"
+      <PlainButton
         aria-label={t("chat.ompSpeedReset")}
         title={t("chat.ompSpeedReset")}
         disabled={!supported || saving || value === null}
@@ -50,7 +49,7 @@ export function OmpSpeedSection({ model, value, onChange, children, supported: s
         onClick={() => void change(null)}
       >
         <RotateCcw className="size-4" aria-hidden />
-      </button>
+      </PlainButton>
     </div>
     {error && <p role="alert" className="mt-1 text-body-2-regular text-text-primary">{t("chat.ompSpeedSaveError")}</p>}
   </div>;

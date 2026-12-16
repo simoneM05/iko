@@ -1318,10 +1318,10 @@ describe("scroll position preservation and modal dialog cleanup across tab switc
     await act(async () => {
       viewFullBtn!.click();
     });
-    expect(container.querySelector("dialog")).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
     // Hiding the timeline must close/unmount the modal dialog so the page never goes inert.
     await renderView(false);
-    expect(container.querySelector("dialog")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import PanelRightClose from "lucide-react/dist/esm/icons/panel-right-close";
 import PanelRightOpen from "lucide-react/dist/esm/icons/panel-right-open";
@@ -5,7 +6,6 @@ import { PillTab, PillTabList } from "@thock/ui/components/base/tabs/pill-tab";
 import { HeaderOpenActions } from "@thock/terminal/features/open-app/HeaderOpenActions";
 import { LaunchScriptActions } from "@thock/terminal/features/launch-script/LaunchScriptActions";
 import { cx } from "@thock/ui/utils/cx";
-import { PANEL_TOGGLE_CLASSES } from "./panel-toggle-classes";
 import { resolveActivePanelTab, useSortedPanelTabs } from "./use-panel-tabs";
 
 /** Tab-strip actions slot: the open-in-app cluster plus the side panel's
@@ -50,19 +50,18 @@ export function ChatPanelHeader({
         // window. Rendered before the chrome so the chrome keeps its
         // flush-right edge and its border stays continuous with the panel's.
       }
-      <button
-        type="button"
+      <ToolButton
         title={toggleLabel}
         aria-label={toggleLabel}
         onClick={onTogglePanelCollapsed}
-        className={cx(PANEL_TOGGLE_CLASSES, "mx-1.5")}
+        className="mx-1.5"
       >
         {panelCollapsed ? (
           <PanelRightOpen className="size-4" aria-hidden />
         ) : (
           <PanelRightClose className="size-4" aria-hidden />
         )}
-      </button>
+      </ToolButton>
       {
         // Panel chrome (tab pills) lives in the titlebar: same width as the
         // panel below, border-l continuing the panel's left edge. Always

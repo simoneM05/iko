@@ -149,7 +149,7 @@ describe("AgentLimitsCard", () => {
     expect(input?.disabled).toBe(true);
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
     expect(input?.value).toBe("80");
-    // The hint rides the app tooltip (react-aria), never a native title: inside
+    // The hint rides the app tooltip, never a native title: inside
     // the context popover a native title is painted under the overlay layer.
     expect(toggle?.getAttribute("title")).toBeNull();
     expect(toggle?.getAttribute("aria-label")).toBe("Enable auto-compact");

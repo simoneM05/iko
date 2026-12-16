@@ -2,7 +2,7 @@ packages:
   - "apps/*"
   - "packages/*"
 
-# Le dipendenze in node_modules/.pnpm (es. react-aria-components) cercano i
+# Le dipendenze in node_modules/.pnpm (es. radix-ui) cercano i
 # tipi di React salendo verso la radice: con l'app in apps/desktop i @types
 # vanno pubblicati nella node_modules della radice, come prima del workspace.
 publicHoistPattern:

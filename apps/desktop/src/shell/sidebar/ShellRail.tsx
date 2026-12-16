@@ -1,79 +1,100 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection } from "@thock/chat/components/application/ai-chat/sidebar-types";
-import { IconButton, ThockMark, kx } from "@thock/ui/kit/primitives";
+import type { IconName } from "@thock/ui/kit/icons";
+import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
+import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
+import { VIEWS, type ShellView } from "./SidebarGroups";
 
-export const RAIL_WIDTH = 52;
+/** 8px, a 32px button, 8px and the card's border. */
+export const RAIL_WIDTH = 50;
 
 /**
- * The sidebar when it is closed on a wide window: a column of icons instead
- * of nothing, so new conversation, search, home, the projects and settings
- * stay one click away. A project button opens the sidebar on that project;
- * a dot marks conversations waiting for an answer.
+ * The sidebar when it is closed on a wide window: its icons, in the same
+ * order and at the same point, without their labels. A project opens the
+ * sidebar; the one of the open conversation is marked, and a dot says that
+ * one of its conversations waits for an answer.
  */
 export function ShellRail(props: {
   sections: AiChatRepoSection[];
   /** Conversation ids waiting for an answer: their project gets a dot. */
   waitingIds: ReadonlySet<string>;
-  homeActive: boolean;
+  activeThreadId: string | null;
+  view: ShellView;
   onExpand: () => void;
-  onHome: () => void;
+  onOpenView: (view: ShellView) => void;
   onNewConversation: () => void;
-  onOpenPalette: () => void;
   onOpenSettings: () => void;
 }) {
   const { t } = useTranslation();
-  const keys = {
-    sidebar: useShortcutKeys("toggleSidebar"),
-    newConversation: useShortcutKeys("newSession"),
-    palette: useShortcutKeys("commandPalette"),
-    settings: useShortcutKeys("openSettings"),
-  };
+  const newKeys = useShortcutKeys("newSession");
+  const settingsKeys = useShortcutKeys("openSettings");
   const projects = props.sections.flatMap((section) => section.repos).filter((repo) => repo.id);
   return (
-    <nav aria-label={t("shell.rail")} style={{ width: RAIL_WIDTH }} className="flex h-full shrink-0 flex-col items-center gap-1 pt-2 pb-2">
-      <div className="flex h-8 items-center" data-tauri-drag-region>
-        <ThockMark size={22} />
+    <nav aria-label={t("shell.rail")} className="k-sidebar flex h-full min-h-0 w-full flex-col items-center">
+      <div className="flex shrink-0 flex-col items-center gap-4 pt-2 pb-3">
+        <RailButton icon="newConversation" label={t("shell.newConversation")} shortcut={newKeys} strong onClick={props.onNewConversation} />
+        <ul role="list" aria-label={t("shell.views")} className="flex flex-col gap-0.5">
+          {VIEWS.map(([view, icon, label]) => (
+            <li key={view}>
+              <RailButton icon={icon} label={t(label)} active={props.view === view} onClick={() => props.onOpenView(view)} />
+            </li>
+          ))}
+        </ul>
       </div>
-      <IconButton icon="sidebarOpen" label={t("shell.expandSidebar")} shortcut={keys.sidebar ?? undefined} onClick={props.onExpand} />
-      <IconButton
-        icon="home"
-        label={t("shell.home")}
-        onClick={props.onHome}
-        className={kx(props.homeActive && "bg-selected text-fg-1")}
-      />
-      <IconButton icon="newConversation" label={t("shell.newConversation")} shortcut={keys.newConversation ?? undefined} onClick={props.onNewConversation} />
-      <IconButton icon="search" label={t("shell.search")} shortcut={keys.palette ?? undefined} onClick={props.onOpenPalette} />
-      <div className="my-1 h-px w-6 bg-line" aria-hidden />
-      <ul role="list" className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto">
-        {projects.map((repo) => (
-          <li key={repo.id} className="relative">
-            <button
-              type="button"
-              title={repo.label}
-              aria-label={repo.label}
-              onClick={props.onExpand}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-md border border-line bg-sheet text-small font-medium text-fg-2 uppercase transition-colors duration-(--k-dur-instant) hover:border-line-strong hover:text-fg-1"
-            >
-              {repo.label.slice(0, 2)}
-            </button>
-            {hasWaiting(repo, props.waitingIds) && (
-              <span
-                aria-label={t("shell.waitingForYou")}
-                className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-waiting-solid ring-2 ring-sheet"
-              />
-            )}
-          </li>
-        ))}
+      {/* As tall as the sidebar's "Projects" title, so the icons below match. */}
+      <div aria-hidden className="flex h-8 shrink-0 items-center">
+        <div className="h-px w-5 bg-line" />
+      </div>
+      <ul role="list" aria-label={t("shell.projects")} className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto [scrollbar-width:none]">
+        {projects.map((repo) => {
+          const active = props.view === "conversation" && holds(repo, (id) => id === props.activeThreadId);
+          return (
+            <li key={repo.id} className="relative">
+              <PlainButton
+                title={repo.label}
+                aria-label={repo.label}
+                aria-current={active || undefined}
+                onClick={props.onExpand}
+                className={kx(
+                  "flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--k-dur-instant)",
+                  active ? "bg-selected text-fg-1" : "text-fg-3 hover:bg-hover hover:text-fg-1",
+                )}
+              >
+                {repo.icon && !repo.worktree ? <ProjectIcon icon={repo.icon} /> : <Icon name={repo.worktree ? "worktree" : "project"} />}
+              </PlainButton>
+              {holds(repo, (id) => props.waitingIds.has(id)) && (
+                <span
+                  aria-label={t("shell.waitingForYou")}
+                  className="absolute top-0.5 right-0.5 size-2 rounded-full bg-waiting-solid ring-2 ring-sheet"
+                />
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <IconButton icon="settings" label={t("shell.settings")} shortcut={keys.settings ?? undefined} onClick={props.onOpenSettings} />
+      <div className="flex w-full shrink-0 justify-center border-t border-line-subtle py-2">
+        <RailButton icon="settings" label={t("shell.settings")} shortcut={settingsKeys} onClick={props.onOpenSettings} />
+      </div>
     </nav>
   );
 }
 
-function hasWaiting(repo: AiChatRepoSection["repos"][number], waitingIds: ReadonlySet<string>): boolean {
+function RailButton(props: { icon: IconName; label: string; shortcut?: string | null; active?: boolean; strong?: boolean; onClick: () => void }) {
   return (
-    repo.threads.some((thread) => thread.id != null && waitingIds.has(thread.id)) ||
-    (repo.worktrees ?? []).some((wt) => hasWaiting(wt, waitingIds))
+    <IconButton
+      icon={props.icon}
+      label={props.label}
+      shortcut={props.shortcut ?? undefined}
+      aria-current={props.active ? "page" : undefined}
+      onClick={props.onClick}
+      className={kx("size-8", props.active ? "bg-selected text-fg-1" : !props.strong && "text-fg-3 hover:text-fg-1")}
+    />
   );
+}
+
+/** Whether one of the project's conversations, worktrees included, matches. */
+function holds(repo: AiChatRepoSection["repos"][number], match: (threadId: string) => boolean): boolean {
+  return repo.threads.some((thread) => thread.id != null && match(thread.id)) || (repo.worktrees ?? []).some((wt) => holds(wt, match));
 }

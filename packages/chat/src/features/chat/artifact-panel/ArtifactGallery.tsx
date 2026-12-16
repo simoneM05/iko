@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Artifact } from "@thock/ipc";
 import { Icon } from "@thock/ui/kit/primitives";
-import { relativeTime } from "../time";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { ArtifactFrame } from "./ArtifactFrame";
 import { useArtifacts } from "./store";
 

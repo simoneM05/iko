@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ipc } from "@thock/ipc";
-import { IS_WINDOWS, isWeb } from "@thock/ipc/platform";
+import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 
 export type TitlebarStyle = "native" | "mac";
 
@@ -35,5 +35,7 @@ export function useTitlebarStyle(): TitlebarStyle {
  * Shared by the tab strip, the sidebar strip and the hairline check, so all three use the same rule.
  */
 export function needsWindowControls(style: TitlebarStyle): boolean {
+  // Linux windows are undecorated (lib.rs): the controls are always ours.
+  if (IS_LINUX && !isWeb) return true;
   return IS_WINDOWS && !isWeb && style === "mac";
 }

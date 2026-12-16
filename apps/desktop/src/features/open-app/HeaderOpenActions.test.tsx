@@ -84,7 +84,6 @@ describe("HeaderOpenActions add-program", () => {
       root.unmount();
     });
     container.remove();
-    document.body.querySelectorAll("[data-react-aria-top-layer]").forEach((node) => node.remove());
   });
 
   async function openMenu() {
@@ -251,8 +250,8 @@ describe("HeaderOpenActions add-program", () => {
       // Pinned by default; the pin checkbox lives in the same row.
       const checkbox = row!
         .closest("div")!
-        .querySelector<HTMLInputElement>('input[type="checkbox"]');
-      expect(checkbox?.checked).toBe(true);
+        .querySelector<HTMLElement>('[role=checkbox]');
+      expect(checkbox?.getAttribute("aria-checked")).toBe("true");
 
       // Clicking the row asks the launch-script cluster to open its editor.
       await act(async () => {
@@ -268,7 +267,7 @@ describe("HeaderOpenActions add-program", () => {
       const rowAgain = buttonByText("Startup Script")!;
       const checkboxAgain = rowAgain
         .closest("div")!
-        .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+        .querySelector<HTMLElement>('[role=checkbox]')!;
       await act(async () => {
         checkboxAgain.click();
       });

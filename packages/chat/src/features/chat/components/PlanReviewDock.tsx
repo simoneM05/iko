@@ -1,3 +1,4 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Message, PlanReviewDecision } from "@thock/ipc";
@@ -214,9 +215,6 @@ function PlanDockActionBar({
   onApprove: () => void;
 }) {
   const { t } = useTranslation();
-  const btn =
-    "inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-caption-1-medium transition-colors disabled:cursor-not-allowed";
-  const secondary = `${btn} border border-border-secondary bg-background-secondary-default text-text-secondary hover:bg-background-tertiary-hover`;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-caption-1-regular text-text-tertiary">
@@ -229,50 +227,50 @@ function PlanDockActionBar({
       <div className="ml-auto flex items-center gap-2">
         {editing ? (
           <>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
               disabled={busy}
               onClick={onCancelFeedback}
-              className={secondary}
             >
               {t("chat.planReviewCancel")}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="xs"
               disabled={!canDecide || !feedback.trim()}
               onClick={onSubmitFeedback}
-              className={`${btn} bg-button-primary text-text-white disabled:text-button-primary-disabled-foreground`}
             >
               {t("chat.planReviewFeedbackSubmit")}
-            </button>
+            </Button>
           </>
         ) : (
           <>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
               disabled={!canDecide}
               onClick={onDefer}
-              className={secondary}
             >
               {t("chat.planReviewDefer")}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
+              size="xs"
               disabled={!canDecide}
               onClick={onStartFeedback}
-              className={secondary}
             >
               {t("chat.planReviewRequestChanges")}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
+              size="xs"
               disabled={!canApprove}
               title={complete ? undefined : t("chat.planReviewIncomplete")}
               onClick={onApprove}
-              className={`${btn} bg-button-primary text-text-white disabled:text-button-primary-disabled-foreground`}
             >
               {t("chat.planReviewApprove")}
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -305,13 +303,13 @@ function PlanReviewHoldPanel({
         <PlanViewFullButton record={record} workspacePath={record.workspacePath} />
         <CopyPlanButton content={record.content} />
         <div className="ml-auto">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={onDismiss}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary transition-colors hover:bg-background-tertiary-hover"
           >
             {t("chat.planReviewDismiss")}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

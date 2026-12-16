@@ -1,5 +1,7 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { TFunction } from "i18next";
@@ -57,8 +59,7 @@ function ChannelRow({
   onPick: (engine: string, id: string) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       role="radio"
       aria-checked={selected}
       onClick={() => onPick(engineId, option.id)}
@@ -78,7 +79,7 @@ function ChannelRow({
           aria-hidden
         />
       )}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -140,9 +141,8 @@ function ChannelPicker({
   const selected = channels.find((channel) => channel.id === selectedChannelId);
   return (
     <div className="flex w-full flex-col">
-      <button
+      <PlainButton
         ref={triggerRef}
-        type="button"
         aria-expanded={expanded}
         aria-controls={listId}
         onClick={() => {
@@ -171,7 +171,7 @@ function ChannelPicker({
             expanded && "rotate-180",
           )}
         />
-      </button>
+      </PlainButton>
       {expanded && (
         // w-0 + min-w-full: fills the panel but adds nothing to its max-content
         // width, so opening the list can't make the flyout jump.
@@ -222,8 +222,7 @@ function ModelRow({
   onPick: (engine: string, id: string) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       role="radio"
       aria-checked={selected}
       onClick={() => onPick(engineId, option.id)}
@@ -257,7 +256,7 @@ function ModelRow({
           aria-hidden
         />
       )}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -310,8 +309,7 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
   const refreshAction = useActionFeedback({ spin: true });
   const refreshing = refreshAction.feedback === "running";
   return (
-    <button
-      type="button"
+    <ToolButton
       aria-label={t("common.refresh")}
       title={t("common.refresh")}
       disabled={refreshing}
@@ -319,7 +317,6 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
         if (refreshing) return;
         void refreshAction.start(() => Promise.resolve(onRefresh()));
       }}
-      className="flex size-7 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:cursor-default"
     >
       <ActionFeedbackIcon
         icon={RefreshCw}
@@ -327,7 +324,7 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
         spin
         iconClassName="size-3.5"
       />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -346,14 +343,12 @@ function PanelActions({
     <span className="mr-1 flex shrink-0 items-center">
       {onRefresh && <RefreshButton onRefresh={onRefresh} />}
       {onClose && (
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("common.close")}
           onClick={onClose}
-          className="flex size-7 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       )}
     </span>
   );

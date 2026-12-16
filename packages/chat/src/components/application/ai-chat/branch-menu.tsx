@@ -1,27 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Check from "lucide-react/dist/esm/icons/check";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import GitMerge from "lucide-react/dist/esm/icons/git-merge";
 import Search from "lucide-react/dist/esm/icons/search";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
-import { menuPopoverSurface } from "@thock/ui/components/base/dropdown/menu-styles";
+import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { cx } from "@thock/ui/utils/cx";
-import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 
 /**
- * Status-bar branch switcher — sibling of ProjectFolderMenu, same react-aria
- * non-modal popover recipe; contents are props-driven.
+ * Status-bar branch switcher — sibling of ProjectFolderMenu, also on the shared Dropdown; contents are props-driven.
  */
-
-const POPOVER_CLASSES = menuPopoverSurface({ width: "w-[266px]", origin: "origin-bottom-left" });
 
 export interface BranchMenuItem {
   name: string;
@@ -46,24 +37,13 @@ export function BranchMenu({
   onSelect?: (name: string) => void;
 }) {
   const { t } = useTranslation();
-  // `isNonModal` popovers don't dismiss on outside press and don't toggle
-  // closed on a trigger press — usePopoverState restores both (hook doc).
-  const { isOpen, triggerRef, popoverRef, close, setOpen } = usePopoverState();
+  const [isOpen, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
 
   // Stale filter text must not survive into the next open: a branch list that
   // silently lost rows on reopen reads as data loss.
   useEffect(() => {
     if (!isOpen) setQuery("");
-  }, [isOpen]);
-
-  // Focus the filter as the popover opens (autoFocus would move focus on load,
-  // which the a11y rules reject). Focus landing inside the popover also makes
-  // Esc reach react-aria's dismiss handler — before this, focus stayed on the
-  // trigger and Esc did nothing.
-  useEffect(() => {
-    if (isOpen) searchRef.current?.focus();
   }, [isOpen]);
 
   // An empty query returns the original array, so the unfiltered render path is
@@ -75,9 +55,8 @@ export function BranchMenu({
   }, [branches, query]);
 
   return (
-    <AriaDialogTrigger isOpen={isOpen} onOpenChange={setOpen}>
-      <AriaButton
-        ref={triggerRef}
+    <Dropdown isOpen={isOpen} onOpenChange={setOpen}>
+      <DropdownTrigger
         className="flex max-w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
         <GitMerge
@@ -112,16 +91,9 @@ export function BranchMenu({
             aria-hidden
           />
         </span>
-      </AriaButton>
+      </DropdownTrigger>
 
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top start"
-        offset={8}
-        className={POPOVER_CLASSES}
-      >
-        <AriaDialog aria-label={t("git.branch")} className="outline-none">
+      <DropdownPopover aria-label={t("git.branch")} placement="top start" offset={8} className="w-[266px]">
           <div className="flex w-full flex-col gap-1.5 pt-1">
             {/* The filter is the popover's first element and a sibling of the
                 scroller, not a child: the list below is the max-h-64 scroll
@@ -134,7 +106,7 @@ export function BranchMenu({
                 aria-hidden
               />
               <input
-                ref={searchRef}
+                data-autofocus
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={t("git.searchBranches")}
@@ -144,9 +116,8 @@ export function BranchMenu({
             </div>
             <div className="flex max-h-64 w-full flex-col gap-1 overflow-y-auto">
               {filteredBranches.map((branch) => (
-                <button
+                <PlainButton
                   key={branch.name}
-                  type="button"
                   // Whole-row title, not just the truncated name span: hovering
                   // any part of the row (icon, clipped text, empty tail) must
                   // reveal the full branch name. Intercepted by
@@ -158,7 +129,7 @@ export function BranchMenu({
                     // isCurrent: the list snapshot lags behind external
                     // checkouts and would no-op the click.
                     if (branch.name !== currentName) onSelect?.(branch.name);
-                    close();
+                    setOpen(false);
                   }}
                   className={cx(
                     "flex w-full cursor-pointer items-center gap-2 rounded-2lg p-2 outline-none transition-colors",
@@ -185,7 +156,7 @@ export function BranchMenu({
                       aria-hidden
                     />
                   )}
-                </button>
+                </PlainButton>
               ))}
               {/* Only the filter can empty a populated list: a branch list that
                   has not loaded yet renders exactly as it did before. */}
@@ -196,8 +167,7 @@ export function BranchMenu({
               )}
             </div>
           </div>
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        </DropdownPopover>
+    </Dropdown>
   );
 }

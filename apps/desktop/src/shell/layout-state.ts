@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 export type PaneId = "changes" | "terminal" | "files";
 
 const SIDEBAR_KEY = "thock.shell.sidebarCollapsed";
-const PANE_KEY = "thock.shell.lastPane";
 
 function read(key: string): string | null {
   try {
@@ -20,39 +19,17 @@ function write(key: string, value: string) {
   }
 }
 
-/**
- * Shell layout: sidebar collapsed or not (remembered), and which right pane is
- * open. The pane always starts closed (shell-e-tastiera.md §1); only the last
- * pane used is remembered, so the toggle reopens it.
- */
+/** The left sidebar, open or folded to its icons; remembered. The panels
+ *  around the conversation have their own state: pane/use-panels.ts. */
 export function useShellLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => read(SIDEBAR_KEY) === "1");
-  const [pane, setPane] = useState<PaneId | null>(null);
-
   const toggleSidebar = useCallback(() => {
     setSidebarCollapsed((prev) => {
       write(SIDEBAR_KEY, prev ? "0" : "1");
       return !prev;
     });
   }, []);
-
-  const togglePane = useCallback((id?: PaneId) => {
-    setPane((prev) => {
-      const target = id ?? ((read(PANE_KEY) as PaneId | null) ?? "changes");
-      if (prev === target) return null;
-      write(PANE_KEY, target);
-      return target;
-    });
-  }, []);
-
-  const openPane = useCallback((id: PaneId) => {
-    write(PANE_KEY, id);
-    setPane(id);
-  }, []);
-
-  const closePane = useCallback(() => setPane(null), []);
-
-  return { sidebarCollapsed, toggleSidebar, pane, togglePane, openPane, closePane };
+  return { sidebarCollapsed, toggleSidebar };
 }
 
 /** Which UI the app mounts. On this branch the new shell is the default;
@@ -65,11 +42,28 @@ export function setUiMode(mode: "new" | "classic") {
   window.location.reload();
 }
 
+/** Below this an open side panel leaves the conversation too little room
+ *  beside the full sidebar: the sidebar shows its icons until it closes. */
+const TIGHT_MAX = 1180;
+export function useTightWindow(): boolean {
+  const query = `(max-width: ${TIGHT_MAX}px)`;
+  const [tight, setTight] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.(query).matches));
+  useEffect(() => {
+    const media = window.matchMedia?.(query);
+    if (!media) return;
+    const onChange = () => setTight(media.matches);
+    onChange();
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, [query]);
+  return tight;
+}
+
 /** Window width classes for the narrow-window layout (ticket #35). Below
  *  NARROW_MAX the sidebar becomes a drawer over the conversation and the pane
  *  tabs show icons only; below COMPACT_MAX only the conversation is left and
  *  an open pane covers the whole sheet. */
-export const NARROW_MAX = 719;
+export const NARROW_MAX = 859;
 export const COMPACT_MAX = 519;
 export type ShellWidth = "wide" | "narrow" | "compact";
 

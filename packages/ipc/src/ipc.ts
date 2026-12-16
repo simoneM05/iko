@@ -190,6 +190,8 @@ export interface Workspace {
   lastOpenedAt: number | null;
   sortOrder: number | null;
   pinned?: boolean;
+  /** Icon chosen for the project (see project-icons.ts); null = folder. */
+  icon?: string | null;
   /** Sidebar group id (workspace group); null = ungrouped. */
   groupId: string | null;
   /** "worktree" = git worktree child under its parent workspace row;
@@ -1097,6 +1099,51 @@ export interface GitStatus {
   untracked: GitFileEntry[];
 }
 
+/** A branch or a tag on a commit; `head` is the branch checked out. */
+export interface CommitRef {
+  name: string;
+  kind: "head" | "branch" | "remote" | "tag";
+}
+
+export interface CommitInfo {
+  id: string;
+  summary: string;
+  /** The message after its first line. */
+  body: string;
+  author: string;
+  email: string;
+  /** Epoch milliseconds. */
+  authoredAt: number;
+  /** Only when someone else (a rebase, GitHub) wrote the commit. */
+  committer?: string;
+  committedAt: number;
+  parents: string[];
+  refs: CommitRef[];
+  /** On the current branch and not on its upstream yet. */
+  unpushed: boolean;
+}
+
+export interface CommitLog {
+  commits: CommitInfo[];
+  /** There are older ones. */
+  more: boolean;
+  /** The repository's page on GitHub, when it is there. */
+  webUrl?: string;
+}
+
+/** What a commit or a stash changed; `total` also counts files past the cap. */
+export interface CommitFiles {
+  files: GitFileEntry[];
+  total: number;
+}
+
+export interface StashEntry {
+  id: string;
+  message: string;
+  branch?: string;
+  createdAt: number;
+}
+
 /** Both sides of an image change as data URLs; a null side means the file
  *  does not exist in that revision (added / deleted). */
 export interface GitImageDiff {
@@ -1647,6 +1694,7 @@ export const ipc = {
     }),
   reorderWorkspaces: (ids: string[]) => invoke<void>("reorder_workspaces", { ids }),
   setWorkspacePinned: (id: string, pinned: boolean) => invoke<void>("set_workspace_pinned", { id, pinned }),
+  setWorkspaceIcon: (id: string, icon: string | null) => invoke<void>("set_workspace_icon", { id, icon }),
   removeWorkspace: (id: string) => invoke<void>("remove_workspace", { id }),
   setWorkspaceGroup: (id: string, groupId: string | null) =>
     invoke<void>("set_workspace_group", { id, groupId }),
@@ -1839,14 +1887,26 @@ export const ipc = {
   gitRepositorySummaries: (paths: string[]) =>
     invoke<RepositorySummary[]>("git_repository_summaries", { paths }),
   /** Open and recently closed issues of the workspace's GitHub `origin`, with
-   *  the connected account if any. Errors are `github.err.*` codes. */
+   *  the gh login if allowed. Errors are `github.err.*` codes. */
   gitGithubIssues: (path: string) => invoke<GithubIssues>("git_github_issues", { path }),
-  /** GitHub sign-in, desktop only: the web client rejects all of these. */
-  githubAccount: () => invoke<GithubAccount>("github_account"),
-  githubSignInStart: () => invoke<GithubSignIn>("github_sign_in_start"),
-  githubSignInWait: (id: string) => invoke<GithubAccount>("github_sign_in_wait", { id }),
-  githubSignInCancel: (id: string) => invoke<void>("github_sign_in_cancel", { id }),
-  githubSignOut: () => invoke<void>("github_sign_out"),
+  /** One issue's description and comments, read when the user opens it. */
+  gitGithubIssue: (path: string, number: number) =>
+    invoke<GithubIssueDetail>("git_github_issue", { path, number }),
+  /** Writes as the user through the gh login; desktop only. */
+  gitGithubIssueCreate: (path: string, issue: GithubNewIssue) =>
+    invoke<GithubCreatedIssue>("git_github_issue_create", { path, issue }),
+  gitGithubIssueUpdate: (path: string, number: number, update: GithubIssueUpdate) =>
+    invoke<void>("git_github_issue_update", { path, number, update }),
+  gitGithubIssueComment: (path: string, number: number, body: string) =>
+    invoke<void>("git_github_issue_comment", { path, number, body }),
+  gitGithubIssueRelation: (path: string, number: number, change: GithubRelationChange) =>
+    invoke<void>("git_github_issue_relation", { path, number, change }),
+  /** Labels, issue types and people the issue dialog can choose from. */
+  gitGithubChoices: (path: string) => invoke<GithubChoices>("git_github_choices", { path }),
+  /** Tracker through the GitHub CLI's login, desktop only. `set(true)` only
+   *  after the user agreed in the dialog that shows `command` and `host`. */
+  ghLoginGet: () => invoke<GhLogin>("gh_login_get"),
+  ghLoginSet: (enabled: boolean) => invoke<void>("gh_login_set", { enabled }),
   /** Owner avatars for sidebar rows (GitHub `origin` remote → login). */
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
@@ -1873,6 +1933,27 @@ export const ipc = {
     invoke<string>("git_commit", { path, message }),
   gitPush: (path: string) => invoke<void>("git_push", { path }),
   gitPull: (path: string) => invoke<void>("git_pull", { path }),
+  gitFetch: (path: string) => invoke<void>("git_fetch", { path }),
+  /** The newest commits of the current branch, or of every branch. `query`
+   *  looks in messages, authors and ids. */
+  gitLog: (path: string, limit: number, all: boolean, query: string) =>
+    invoke<CommitLog>("git_log", { path, limit, all, query }),
+  gitCommitFiles: (path: string, id: string) =>
+    invoke<CommitFiles>("git_commit_files", { path, id }),
+  gitCommitDiff: (path: string, id: string, file: string) =>
+    invoke<string>("git_commit_diff", { path, id, file }),
+  gitCommitImages: (path: string, id: string, file: string) =>
+    invoke<GitImageDiff>("git_commit_images", { path, id, file }),
+  /** A new branch from a commit, checked out. */
+  gitBranchAt: (path: string, name: string, id: string) =>
+    invoke<void>("git_branch_at", { path, name, id }),
+  gitStashList: (path: string) => invoke<StashEntry[]>("git_stash_list", { path }),
+  /** An empty list puts everything aside. */
+  gitStashSave: (path: string, message: string, files: string[]) =>
+    invoke<void>("git_stash_save", { path, message, files }),
+  gitStashApply: (path: string, id: string, drop: boolean) =>
+    invoke<void>("git_stash_apply", { path, id, drop }),
+  gitStashDrop: (path: string, id: string) => invoke<void>("git_stash_drop", { path, id }),
   gitBranches: (path: string) => invoke<BranchInfo[]>("git_branches", { path }),
   gitCheckout: (path: string, branch: string) =>
     invoke<void>("git_checkout", { path, branch }),
@@ -1978,14 +2059,15 @@ export const ipc = {
     invoke<{ ok: boolean; version: string | null }>("cli_update", { engine, runId }),
 };
 
-/** The connected GitHub account; the token never leaves the backend. */
-export interface GithubAccount {
-  login: string | null;
-}
-export interface GithubSignIn {
-  id: string;
-  userCode: string;
-  verificationUrl: string;
+export interface GhLogin {
+  /** The user allowed Thock to use the `gh` login. */
+  enabled: boolean;
+  /** `gh` is installed; says nothing about its login state. */
+  available: boolean;
+  /** What runs to get the token, e.g. `gh auth token --hostname github.com`. */
+  command: string;
+  /** The only host the token is sent to. */
+  host: string;
 }
 
 export interface GithubIssue {
@@ -1997,8 +2079,69 @@ export interface GithubIssue {
   assignees: string[];
   comments: number;
   updatedAt: string;
+  /** Parent issue in the same repository (GitHub sub-issues). */
+  parent: number | null;
+  /** Issues of the same repository this one is blocked by. */
+  blockedBy: number[];
+  subTotal: number;
+  subDone: number;
+  /** GitHub issue type (Bug, Feature, Task…) when the owner uses them. */
+  issueType: string | null;
+  createdAt: string;
 }
 export interface GithubIssues {
   repo: string;
   issues: GithubIssue[];
+  /** Parent, sub-issues and dependencies were read (needs a GitHub login). */
+  relations: boolean;
+}
+export interface GithubIssueComment {
+  author: string;
+  body: string;
+  createdAt: string;
+}
+/** What the issue dialog may change; absent fields stay as they are. */
+export interface GithubIssueUpdate {
+  title?: string;
+  body?: string;
+  state?: "open" | "closed";
+  /** The full new set of label names. */
+  labels?: string[];
+  /** The full new set of logins. */
+  assignees?: string[];
+  /** GitHub issue type by name; "" removes it. */
+  issueType?: string;
+}
+export interface GithubNewIssue {
+  title: string;
+  body: string;
+  labels: string[];
+  assignees: string[];
+  issueType: string | null;
+  parent: number | null;
+  blockedBy: number[];
+}
+export interface GithubCreatedIssue {
+  number: number;
+  /** False when the issue exists but its parent or a dependency was refused. */
+  linked: boolean;
+}
+/** `other` is an issue number of the same repository. */
+export interface GithubRelationChange {
+  kind: "setParent" | "removeParent" | "addBlocker" | "removeBlocker";
+  other: number;
+}
+export interface GithubChoices {
+  labels: { name: string; color: string }[];
+  /** Empty when the owner does not use issue types. */
+  types: string[];
+  people: string[];
+}
+export interface GithubIssueDetail {
+  number: number;
+  author: string;
+  createdAt: string;
+  /** Markdown as written on GitHub. */
+  body: string;
+  comments: GithubIssueComment[];
 }

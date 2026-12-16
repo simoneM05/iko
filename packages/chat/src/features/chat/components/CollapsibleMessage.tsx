@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useReducedMotion } from "motion/react";
@@ -85,8 +86,7 @@ export const CollapsibleMessage = memo(function CollapsibleMessage({
         />
       )}
       {collapsed && (
-        <button
-          type="button"
+        <PlainButton
           aria-expanded={false}
           aria-label={t("chat.messageExpand")}
           title={t("chat.messageExpand")}
@@ -94,11 +94,10 @@ export const CollapsibleMessage = memo(function CollapsibleMessage({
           className={`${toggleBtn} absolute bottom-1 left-1/2 -translate-x-1/2`}
         >
           <ChevronDown className="size-3.5" aria-hidden />
-        </button>
+        </PlainButton>
       )}
       {collapsible && expanded && (
-        <button
-          type="button"
+        <PlainButton
           aria-expanded={true}
           aria-label={t("chat.messageCollapse")}
           title={t("chat.messageCollapse")}
@@ -106,7 +105,7 @@ export const CollapsibleMessage = memo(function CollapsibleMessage({
           className={`${toggleBtn} mx-auto mt-1`}
         >
           <ChevronUp className="size-3.5" aria-hidden />
-        </button>
+        </PlainButton>
       )}
     </div>
   );

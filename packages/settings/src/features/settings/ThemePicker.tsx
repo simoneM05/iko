@@ -1,4 +1,5 @@
-import { useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
+import type { CSSProperties } from "react";
 
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import { kx } from "@thock/ui/kit/primitives";
@@ -107,54 +108,29 @@ export function SegmentedControl<T extends string>({
   options: readonly SegmentOption<T>[];
   onChange: (value: T) => void;
 }) {
-  const refs = useRef<Array<HTMLButtonElement | null>>([]);
-  const selectedIndex = options.findIndex((option) => option.value === value);
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    if (step === 0) return;
-    event.preventDefault();
-    const from = selectedIndex < 0 ? 0 : selectedIndex;
-    const next = (from + step + options.length) % options.length;
-    onChange(options[next]!.value);
-    refs.current[next]?.focus();
-  };
   return (
-    <div
-      role="radiogroup"
+    <RadioGroup
       aria-label={label}
-      onKeyDown={onKeyDown}
+      value={value}
+      onValueChange={(next) => onChange(next as T)}
+      orientation="horizontal"
       className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-hover p-0.5"
     >
-      {options.map((option, index) => {
-        const selected = option.value === value;
-        return (
-          <button
-            key={option.value}
-            ref={(el) => {
-              refs.current[index] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={selected || (selectedIndex < 0 && index === 0) ? 0 : -1}
-            onClick={() => onChange(option.value)}
-            className={kx(
-              "h-6 cursor-pointer rounded-[5px] border px-2.5 text-ui",
-              "transition-colors duration-(--k-dur-instant)",
-              selected
-                ? "border-line bg-sheet text-fg-1"
-                : "border-transparent text-fg-2 hover:text-fg-1",
-            )}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+      {options.map((option) => (
+        <RadioGroupOption
+          key={option.value}
+          value={option.value}
+          className={kx(
+            "h-6 cursor-pointer rounded-[5px] border px-2.5 text-ui",
+            "transition-colors duration-(--k-dur-instant)",
+            option.value === value
+              ? "border-line bg-sheet text-fg-1"
+              : "border-transparent text-fg-2 hover:text-fg-1",
+          )}
+        >
+          {option.label}
+        </RadioGroupOption>
+      ))}
+    </RadioGroup>
   );
 }

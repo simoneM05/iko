@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import type { KeyboardEvent } from "react";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import { Button } from "@thock/ui/components/base/buttons/button";
@@ -45,8 +46,7 @@ export function DshConnectionCard({ dsh }: { dsh: DshHostSectionState }) {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <button
-        type="button"
+      <PlainButton
         data-setting-anchor="dshConnection"
         aria-expanded={connOpen ?? false}
         onClick={() => setConnOpen((open) => !(open ?? true))}
@@ -70,7 +70,7 @@ export function DshConnectionCard({ dsh }: { dsh: DshHostSectionState }) {
             connOpen && "rotate-180",
           )}
         />
-      </button>
+      </PlainButton>
       {connOpen && (
         <SettingsCard>
           <SettingsRow

@@ -1,3 +1,5 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Columns2 from "lucide-react/dist/esm/icons/columns-2";
@@ -13,7 +15,6 @@ import { ChatConversation } from "../components/ChatConversation";
 import { focusComposerWhenVisible } from "../focus-composer";
 import { useChatStore } from "../store";
 import { sessionKey, type ActiveSession } from "../store/persistence";
-import { PANEL_TOGGLE_CLASSES } from "../panel-toggle-classes";
 import { McpCommandPanel } from "@thock/mcp/features/mcp/McpCommandPanel";
 import { composerBridgeRef, registerPaneComposerRef } from "./composer-bridge";
 import { useDragSource, useOptionalSplitDrag } from "./drag";
@@ -234,33 +235,27 @@ const SplitPaneView = memo(function SplitPaneView({
             focused ? "opacity-100" : "opacity-0 group-hover/pane:opacity-100",
           )}
         >
-          <button
-            type="button"
+          <ToolButton
             title={t("chat.splitRight")}
             aria-label={t("chat.splitRight")}
             onClick={() => splitPane(pane.id, "row")}
-            className={PANEL_TOGGLE_CLASSES}
           >
             <Columns2 className="size-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
+          </ToolButton>
+          <ToolButton
             title={t("chat.splitDown")}
             aria-label={t("chat.splitDown")}
             onClick={() => splitPane(pane.id, "col")}
-            className={PANEL_TOGGLE_CLASSES}
           >
             <Rows2 className="size-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
+          </ToolButton>
+          <ToolButton
             title={t("chat.closePane")}
             aria-label={t("chat.closePane")}
             onClick={() => closePane(pane.id)}
-            className={PANEL_TOGGLE_CLASSES}
           >
             <X className="size-3.5" aria-hidden />
-          </button>
+          </ToolButton>
         </span>
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -299,8 +294,9 @@ function EmptyPane({
   return (
     <EmptyState className="flex-col gap-2 px-6 text-center text-body-medium">
       <span>{t("chat.emptyPaneHint")}</span>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="xs"
         disabled={!workspacePath}
         onClick={() => {
           // Focus this pane first: the new session (a pending tab) lands in the focused pane; once the composer
@@ -309,10 +305,9 @@ function EmptyPane({
           startNewChat(workspacePath);
           focusComposerWhenVisible(composerBridgeRef);
         }}
-        className="cursor-pointer rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary transition-colors hover:bg-background-tertiary-hover disabled:cursor-not-allowed disabled:opacity-60"
       >
         {t("chat.emptyPaneNewChat")}
-      </button>
+      </Button>
     </EmptyState>
   );
 }

@@ -1,6 +1,7 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useRef, useState, type ReactNode } from "react";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
-import { Icon, kx } from "@thock/ui/kit/primitives";
+import { Icon } from "@thock/ui/kit/primitives";
 
 /** Width of the shared menu chrome (`w-52`), used to right-align it. */
 const MENU_WIDTH = 208;
@@ -34,9 +35,9 @@ export function ChangesMoreMenu({
 
   return (
     <>
-      <button
+      <ToolButton
+        size="sm"
         ref={triggerRef}
-        type="button"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
@@ -59,15 +60,11 @@ export function ChangesMoreMenu({
             y: (rect?.bottom ?? 0) + 4,
           });
         }}
-        className={kx(
-          "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-fg-2",
-          "transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1",
-          anchor !== null && "bg-selected text-fg-1",
-          className,
-        )}
+        active={anchor !== null}
+        className={className}
       >
         {glyph ?? <Icon name="more" size="inline" />}
-      </button>
+      </ToolButton>
       {anchor !== null && (
         <ContextMenu
           x={anchor.x}

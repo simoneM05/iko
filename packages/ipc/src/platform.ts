@@ -12,6 +12,10 @@ export const IS_WINDOWS =
 export const IS_MAC =
   typeof navigator !== "undefined" && /macintosh|mac os x/i.test(navigator.userAgent);
 
+/** Linux desktop: Thock draws its own title bar there (no system decorations). */
+export const IS_LINUX =
+  typeof navigator !== "undefined" && /linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent);
+
 /**
  * Platform shims for the few places that touch native APIs outside the
  * invoke/listen surface. Each has a browser fallback used in web-access mode.

@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import List from "lucide-react/dist/esm/icons/list";
@@ -17,14 +18,10 @@ export const ConversationToc = memo(function ConversationToc(props: Conversation
   const visible = useTimelineVisible();
   if (props.turns.length < MIN_CONVERSATION_TURNS) return null;
 
-  // Keep the gutter stable as the active number changes and while a kept
-  // timeline is hidden, so its virtual rows retain the same wrapping.
-  const countWidth = 2 * String(props.turns.length).length + 1;
+  // On its own line above the messages, which leave it the room. Its width
+  // does not follow the question, so it stays still while scrolling.
   return (
-    <div
-      className="pointer-events-none order-last z-10 shrink-0 pt-3 pr-3 text-caption-1-medium tabular-nums"
-      style={{ width: `calc(3.25rem + ${countWidth}ch)` }}
-    >
+    <div className="pointer-events-none absolute inset-y-0 right-0 z-10 w-[min(22rem,100%)] pt-2 pr-4 pl-4 text-caption-1-medium tabular-nums">
       {visible && <TurnDirectory {...props} />}
     </div>
   );
@@ -75,6 +72,10 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
 
   const label = t("chat.conversationToc");
   const activeIndex = turns.findIndex(({ id }) => id === activeTurnId);
+  const question = useMemo(() => {
+    const turn = turns[activeIndex];
+    return turn && (conversationTurnSummary(turn.text) || t("chat.conversationTocNoText"));
+  }, [turns, activeIndex, t]);
   const progress = activeIndex < 0 ? String(turns.length) : `${activeIndex + 1}/${turns.length}`;
 
   useLayoutEffect(() => {
@@ -100,12 +101,11 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
         if (expanded && !event.currentTarget.contains(event.relatedTarget)) setMode("closed");
       }}
     >
-      <button
+      <PlainButton
         ref={triggerRef}
-        type="button"
         aria-label={label}
         aria-describedby={progressId}
-        title={label}
+        title={question || label}
         aria-expanded={expanded}
         aria-controls={panelId}
         onPointerEnter={(event) => {
@@ -115,18 +115,19 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
           if (event.currentTarget.matches(":focus-visible")) preview();
         }}
         onClick={() => mode === "activated" ? close() : setMode("activated")}
-        className="pointer-events-auto flex h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-separator-border/80 bg-background-primary-default/90 px-2 py-1.5 text-text-secondary shadow-xs backdrop-blur-sm hover:text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus-ring"
+        className="pointer-events-auto flex h-8 w-full cursor-pointer items-center gap-2 rounded-full border border-separator-border/80 bg-background-primary-default px-3 py-1.5 text-text-secondary hover:text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus-ring"
       >
         <List className="size-3.5 shrink-0" aria-hidden />
-        <span id={progressId} className="whitespace-nowrap">{progress}</span>
-      </button>
+        {question && <span className="min-w-0 flex-1 truncate text-left">{question}</span>}
+        <span id={progressId} className={cx("whitespace-nowrap text-text-tertiary", !question && "flex-1 text-left")}>{progress}</span>
+      </PlainButton>
       <div
         id={panelId}
         aria-hidden={!expanded}
         {...(!expanded ? { inert: "" } : {})}
         className={cx(
           // Start at the bottom of the pill and stop above ScrollControl.
-          "absolute top-11 right-3 bottom-14 flex w-80 max-w-[min(calc(100%-1.5rem),calc(100vw-2rem))] flex-col",
+          "absolute top-10 right-4 bottom-14 flex w-80 max-w-[min(calc(100%-1.5rem),calc(100vw-2rem))] flex-col",
           "transition-[opacity,translate,visibility] duration-150 ease-out motion-reduce:transition-none",
           !expanded && "invisible -translate-y-1 opacity-0",
         )}
@@ -144,8 +145,7 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
                   const summary = summaries[index] || t("chat.conversationTocNoText");
                   return (
                     <li key={id} className="shrink-0">
-                      <button
-                        type="button"
+                      <PlainButton
                         aria-current={id === activeTurnId ? "location" : undefined}
                         title={summary}
                         onClick={() => {
@@ -162,7 +162,7 @@ function TurnDirectory({ turns, activeTurnId, onJumpToTurn }: ConversationTocPro
                       >
                         <span className="min-w-7 shrink-0 tabular-nums text-text-tertiary">#{index + 1}</span>
                         <span className="truncate">{summary}</span>
-                      </button>
+                      </PlainButton>
                     </li>
                   );
                 })}

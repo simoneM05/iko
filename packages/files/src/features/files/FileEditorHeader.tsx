@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
 import Eye from "lucide-react/dist/esm/icons/eye";
 import PencilLine from "lucide-react/dist/esm/icons/pencil-line";
@@ -107,24 +108,24 @@ export function FileEditorHeader({
         <SelectItem id="gbk">GBK</SelectItem>
       </Select>
       {onQuoteSelection && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={quoteBlockedReason ? undefined : onQuoteSelection}
           aria-disabled={quoteBlockedReason ? true : undefined}
           title={quoteBlockedReason}
-          className="shrink-0 rounded-lg border border-border-button-default px-2 py-0.5 text-caption-1-regular text-text-secondary hover:text-text-primary aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:text-text-secondary"
         >
           {t("files.quoteSelection")}
-        </button>
+        </Button>
       )}
       {isHtml && viewMode === "preview" && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={onReloadPreview}
           disabled={reloadFeedback === "running"}
           aria-label={t("common.refresh")}
           title={t("common.refresh")}
-          className="flex h-6 shrink-0 items-center justify-center rounded-lg border border-border-button-default px-2 text-text-tertiary transition-colors duration-150 ease hover:text-text-primary"
         >
           <ActionFeedbackIcon
             icon={RefreshCw}
@@ -132,11 +133,10 @@ export function FileEditorHeader({
             spin
             iconClassName="size-3.5"
           />
-        </button>
+        </Button>
       )}
       {isMarkdown && viewMode === "preview" && (
-        <button
-          type="button"
+        <PlainButton
           onClick={onToggleSearch}
           aria-label={t("files.markdown.searchToggle")}
           title={t("files.markdown.searchToggle")}
@@ -149,12 +149,11 @@ export function FileEditorHeader({
           )}
         >
           <Search className="size-3.5" aria-hidden />
-        </button>
+        </PlainButton>
       )}
       {canPreview && (
         <div className="flex shrink-0 items-center rounded-lg border border-border-button-default">
-          <button
-            type="button"
+          <PlainButton
             onClick={() => onViewModeChange("edit")}
             className={cx(
               "flex h-6 items-center gap-1 rounded-l-lg px-2 text-caption-1-medium",
@@ -165,9 +164,8 @@ export function FileEditorHeader({
           >
             <PencilLine className="size-3" aria-hidden />
             {t("files.editMode")}
-          </button>
-          <button
-            type="button"
+          </PlainButton>
+          <PlainButton
             onClick={() => onViewModeChange("preview")}
             className={cx(
               "flex h-6 items-center gap-1 rounded-r-lg px-2 text-caption-1-medium",
@@ -178,7 +176,7 @@ export function FileEditorHeader({
           >
             <Eye className="size-3" aria-hidden />
             {t("files.preview")}
-          </button>
+          </PlainButton>
         </div>
       )}
       {viewMode === "edit" && (

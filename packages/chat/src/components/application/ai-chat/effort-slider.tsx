@@ -2,14 +2,10 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Slider as AriaSlider,
-  SliderThumb as AriaSliderThumb,
-  SliderTrack as AriaSliderTrack,
-} from "react-aria-components";
+import { Slider, SliderThumb, SliderTrack } from "@thock/ui/shadcn/slider";
 import { AnimatePresence, m } from "motion/react";
 import { FlameOverlay } from "./effort-flame";
-import { EFFORT_LEVELS, type EffortLevel } from "./effort-levels";
+import { EFFORT_LABEL_KEYS, EFFORT_LEVELS, type EffortLevel } from "./effort-levels";
 
 /** Fresh random impulse per tick each time the engine ignites: blown left by
  *  the exhaust with random lift, tumble and stagger, like debris. */
@@ -68,7 +64,7 @@ export function EffortTicks({
 /**
  * Effort slider (Board UI Figma node 4037:4885, six stops here): 27px
  * neutral track with a tick per stop, a light fill up to the 21×27 bordered
- * thumb. Built on react-aria's Slider for drag + keyboard support.
+ * thumb. Built on Radix' Slider (shadcn/ui's base) for drag + keyboard support.
  *
  * The thumb travels edge to edge: its center moves from 10.5px to
  * (width − 10.5)px, and the tick row is inset to match, so ticks sit on the
@@ -92,16 +88,14 @@ export function EffortSlider({
   const fraction = index / (EFFORT_LEVELS.length - 1);
 
   return (
-    <AriaSlider
-      aria-label={t("chat.effort")}
-      minValue={0}
-      maxValue={EFFORT_LEVELS.length - 1}
+    <Slider
+      min={0}
+      max={EFFORT_LEVELS.length - 1}
       step={1}
-      value={index}
-      onChange={(v) => onChange(EFFORT_LEVELS[v as number] ?? "medium")}
-      className="w-full"
+      value={[index]}
+      onValueChange={([v]) => onChange(EFFORT_LEVELS[v] ?? "medium")}
     >
-      <div className="relative h-[27px] w-full overflow-hidden rounded-lg bg-background-secondary-default">
+      <SliderTrack className="h-[27px] rounded-lg bg-background-secondary-default">
         {/* Fill up to the thumb's right edge. */}
         <div
           className="absolute inset-y-0 left-0 rounded-lg bg-background-tertiary-hover transition-[width] duration-150 ease-out"
@@ -110,15 +104,13 @@ export function EffortSlider({
         <EffortTicks index={index} isMax={isMax} blast={blast} />
         {/* Above the ticks so the flame washes over the step dividers. */}
         <AnimatePresence>{isMax && <FlameOverlay />}</AnimatePresence>
-        {/* Rail inset by half the thumb width so the 21px thumb lands flush
-            on both track edges. The wrapper does the absolute positioning
-            because SliderTrack forces `position: relative` inline. */}
-        <div className="absolute inset-x-[10.5px] inset-y-0">
-          <AriaSliderTrack className="h-full w-full">
-            <AriaSliderThumb className="top-1/2 h-[27px] w-[21px] cursor-grab rounded-[7px] border border-border-checkbox-default bg-background-primary-default shadow-xs outline-none transition-shadow data-[dragging]:cursor-grabbing data-[focus-visible]:ring-2 data-[focus-visible]:ring-border-focus-ring" />
-          </AriaSliderTrack>
-        </div>
-      </div>
-    </AriaSlider>
+      </SliderTrack>
+      {/* Radix keeps the thumb inside the track, flush with both edges. */}
+      <SliderThumb
+        aria-label={t("chat.effort")}
+        aria-valuetext={t(EFFORT_LABEL_KEYS[EFFORT_LEVELS[index]])}
+        className="h-[27px] w-[21px] rounded-[7px]"
+      />
+    </Slider>
   );
 }

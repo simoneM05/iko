@@ -61,8 +61,8 @@ describe("performance diagnostic feedback", () => {
     mocks.sync.mockImplementation(async () => { mocks.enabled = true; mocks.listeners.forEach((callback) => callback()); });
     await render();
     expect(mocks.sync).toHaveBeenCalledOnce();
-    expect(container.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
-    expect(container.querySelector<HTMLInputElement>('input[role="switch"]')!.disabled).toBe(false);
+    expect(container.querySelector<HTMLButtonElement>('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelector<HTMLButtonElement>('[role="switch"]')!.disabled).toBe(false);
   });
   it("exports a complete file separately from the short preview", async () => {
     await render();
@@ -88,7 +88,7 @@ describe("performance diagnostic feedback", () => {
 
   it("clears the preview and stops exports after turning off", async () => {
     await render();
-    await act(async () => container.querySelector<HTMLInputElement>('input[role="switch"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
     expect(mocks.toggle).toHaveBeenCalledWith(false);
     expect(container.querySelector("textarea")!.value).toBe("");
     expect(copyButton().disabled).toBe(true);
@@ -109,8 +109,8 @@ describe("performance diagnostic feedback", () => {
   it("shows a save failure without claiming monitoring was disabled", async () => {
     mocks.toggle.mockRejectedValue(new Error("save failed"));
     await render();
-    await act(async () => container.querySelector<HTMLInputElement>('input[role="switch"]')!.click());
-    expect(container.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
+    await act(async () => container.querySelector<HTMLButtonElement>('[role="switch"]')!.click());
+    expect(container.querySelector<HTMLButtonElement>('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
     expect(container.textContent).toContain("Could not save the setting");
   });
   it("generates a selectable report and copies only after user action", async () => {
@@ -147,19 +147,19 @@ describe("performance diagnostic feedback", () => {
   it("keeps the react-scan panel off by default and enables it on demand", async () => {
     await act(async () => root.render(<PerformanceDiagnosticsSection />));
     const renderPanelSwitch = container.querySelector<HTMLInputElement>(
-      'input[role="switch"][aria-label*="react-scan"]',
+      '[role="switch"][aria-label*="react-scan"]',
     )!;
-    expect(renderPanelSwitch.checked).toBe(false);
+    expect(renderPanelSwitch.getAttribute("aria-checked")).toBe("false");
     expect(mocks.setReactScan).not.toHaveBeenCalled();
     await act(async () => renderPanelSwitch.click());
     expect(mocks.setReactScan).toHaveBeenCalledWith(true);
-    expect(renderPanelSwitch.checked).toBe(true);
+    expect(renderPanelSwitch.getAttribute("aria-checked")).toBe("true");
   });
 
   it("hides the react-scan switch in builds that do not carry react-scan", async () => {
     mocks.reactScanAvailable = false;
     await act(async () => root.render(<PerformanceDiagnosticsSection />));
     expect(container.querySelector('[data-setting-anchor="renderScan"]')).toBeNull();
-    expect(container.querySelector('input[role="switch"][aria-label*="react-scan"]')).toBeNull();
+    expect(container.querySelector('[role="switch"][aria-label*="react-scan"]')).toBeNull();
   });
 });

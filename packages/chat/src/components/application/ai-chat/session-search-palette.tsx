@@ -1,5 +1,6 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import Search from "lucide-react/dist/esm/icons/search";
@@ -8,9 +9,11 @@ import type { AiChatRepo } from "./sidebar-types";
 import { cx } from "@thock/ui/utils/cx";
 import { ipc, type MessageSearchHit } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
-import { relativeTime } from "../../../features/chat/time";
+import { ownerOf } from "../../../features/chat/session-owner";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { formatSearchDuration } from "./session-search-format";
-import { isModalDialogOpen, hideModalDialog, showModalDialog } from "@thock/ui/utils/modal-dialog";
+import { Chip } from "@thock/ui/components/base/chips/chip";
+import { PaletteDialog } from "@thock/ui/components/palette-dialog";
 
 /** Hard cap on listed rows: the palette is a jumper, not a browser. */
 const MAX_RESULTS = 50;
@@ -41,6 +44,9 @@ interface SessionMatch {
   time: string;
   workspace: string;
 }
+
+/** "repo · api": the project as the sidebar names it, then the subfolder. */
+const placeLabel = (project: string, folder: string | undefined) => (folder ? `${project} · ${folder}` : project);
 
 /** Debounced content-lane search: the FTS request and the state it fills.
  *  Title matches are computed inline in the palette; this owns only the
@@ -106,7 +112,6 @@ function useContentSearchLane(open: boolean, trimmedQuery: string, showContent: 
 /** Search box, lane chips and the content-lane stats strip. Kept out of the
  *  palette body so the modal reads as layout + navigation. */
 function PaletteHeader({
-  inputRef,
   query,
   onQueryChange,
   filtersLive,
@@ -117,7 +122,6 @@ function PaletteHeader({
   contentFailed,
   contentStats,
 }: {
-  inputRef: RefObject<HTMLInputElement>;
   query: string;
   onQueryChange: (value: string) => void;
   filtersLive: boolean;
@@ -146,7 +150,6 @@ function PaletteHeader({
       <div className="flex items-center gap-2 border-b border-separator-border px-3">
         <Search className="size-4 shrink-0 text-foreground-icon-tertiary" aria-hidden />
         <input
-          ref={inputRef}
           value={query}
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder={t("chat.searchSessions")}
@@ -161,20 +164,9 @@ function PaletteHeader({
                 { key: "content", label: t("chat.searchScopeContent"), on: showContent },
               ] as const
             ).map((chip) => (
-              <button
-                key={chip.key}
-                type="button"
-                aria-pressed={chip.on}
-                onClick={() => onToggleLane(chip.key)}
-                className={cx(
-                  "cursor-pointer rounded-2lg px-2 py-1 text-caption-1-medium outline-none transition-colors",
-                  chip.on
-                    ? "bg-background-secondary-default text-text-primary"
-                    : "text-text-tertiary hover:bg-dropdown-item-hover-background",
-                )}
-              >
+              <Chip key={chip.key} selected={chip.on} onClick={() => onToggleLane(chip.key)}>
                 {chip.label}
-              </button>
+              </Chip>
             ))}
           </div>
         )}
@@ -206,8 +198,7 @@ function PaletteHeader({
  * recent sessions in sidebar order. Enter/click jumps to the session; Esc
  * or a backdrop press closes.
  *
- * Dialog mechanics (native <dialog>, backdrop press-to-close, window-level
- * key navigation) mirror the ⌘K command palette.
+ * Shares its dialog and key navigation with the ⌘K palette (PaletteDialog).
  */
 export function SessionSearchPalette({
   open,
@@ -232,9 +223,7 @@ export function SessionSearchPalette({
   const { contentHits, contentPending, contentStats, contentLoading, contentFailed } =
     useContentSearchLane(open, trimmedQuery, showContent);
 
-  const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDialogElement>(null);
 
   const titleMatches = useMemo<SessionMatch[]>(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -257,7 +246,7 @@ export function SessionSearchPalette({
           label: thread.label,
           engine: thread.engine,
           time: thread.time,
-          workspace: repo.label,
+          workspace: placeLabel(repo.label, thread.folder),
         });
         if (out.length >= MAX_RESULTS) return out;
       }
@@ -297,14 +286,6 @@ export function SessionSearchPalette({
     setActiveIndex(0);
   };
 
-  // Native <dialog>: keep the modal open state in sync with the prop.
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && !isModalDialogOpen(dialog)) showModalDialog(dialog);
-    if (!open && isModalDialogOpen(dialog)) hideModalDialog(dialog);
-  }, [open]);
-
   // Fresh query + cursor every time the palette opens, adjusted during
   // render (the React-docs pattern) so the first open paint already shows
   // the cleared box — a reset effect would flash the previous query.
@@ -319,11 +300,15 @@ export function SessionSearchPalette({
       setShowContent(true);
     }
   }
-  // Focus is a DOM side effect, so it stays in an effect.
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
-
+  // Same rule as the sidebar (the nearest registered project), so a message
+  // found in ~/repo/api says ~/repo. A hit whose exact folder is a project the
+  // sidebar does not list (archived) keeps that project's name.
+  const projects = useMemo(() => repos.flatMap((r) => [r, ...(r.worktrees ?? [])]), [repos]);
+  const placeOf = (hit: MessageSearchHit) => {
+    const owner = ownerOf(hit.workspacePath, projects);
+    if (!owner || (owner.folder && hit.workspaceName)) return hit.workspaceName ?? hit.workspacePath;
+    return placeLabel(owner.project.label, owner.folder);
+  };
   const jump = (match: SessionMatch) => {
     onClose();
     onThreadSelect?.(match.id);
@@ -338,69 +323,22 @@ export function SessionSearchPalette({
     else jumpContent(content[index - titleRows.length]);
   };
 
-  // Backdrop press-to-close (see CommandPalette for why this is a window
-  // listener rather than a dialog click handler).
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.target === dialogRef.current) onClose();
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [open, onClose]);
-
-  // Keyboard navigation on window: Esc/↑/↓/Enter work regardless of which
-  // element inside the palette holds focus. IME composition is left alone —
-  // Enter that confirms a candidate must not jump.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.min(i + 1, rowCount - 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setActiveIndex((i) => Math.max(i - 1, 0));
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        if (rowCount > 0) jumpRow(Math.min(activeIndex, rowCount - 1));
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, titleRows, content, activeIndex, onClose]);
-
   // The filtered list can shrink under the cursor; clamp the active row.
   const active = Math.min(activeIndex, Math.max(0, rowCount - 1));
 
-  // Keep the keyboard-highlighted row visible while arrowing through a
-  // scrolled list. Section headers sit between option rows, so address by
-  // role, not child index.
-  useEffect(() => {
-    if (!open) return;
-    listRef.current
-      ?.querySelectorAll("[role='option']")
-      [active]?.scrollIntoView?.({ block: "nearest" });
-  }, [open, active]);
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-label={t("chat.searchSessions")}
-      className={cx(
-        "fixed inset-0 z-110 m-0 h-full max-h-none w-full max-w-none items-start justify-center bg-overlay-backdrop px-4 pt-[15vh]",
-        open ? "flex" : "hidden",
-      )}
-      onCancel={onClose}
+    <PaletteDialog
+      open={open}
+      label={t("chat.searchSessions")}
+      onClose={onClose}
+      count={rowCount}
+      active={active}
+      onActiveChange={setActiveIndex}
+      onPick={jumpRow}
+      listRef={listRef}
+      className="w-[560px]"
     >
-      <div className="w-[560px] max-w-full overflow-hidden rounded-2xl border border-border-button-default bg-background-primary-default shadow-dropdown">
         <PaletteHeader
-          inputRef={inputRef}
           query={query}
           onQueryChange={(value) => {
             setQuery(value);
@@ -416,6 +354,7 @@ export function SessionSearchPalette({
         />
         <PaletteResults
           listRef={listRef}
+          placeOf={placeOf}
           matches={titleRows}
           content={content}
           contentPending={contentPending}
@@ -425,8 +364,7 @@ export function SessionSearchPalette({
           onJump={jump}
           onJumpContent={jumpContent}
         />
-      </div>
-    </dialog>
+    </PaletteDialog>
   );
 }
 
@@ -434,6 +372,7 @@ export function SessionSearchPalette({
  *  lane, then the indexing notice. Rows are buttons with option roles so
  *  window-level arrow navigation can address them uniformly. */
 function PaletteResults({
+  placeOf,
   listRef,
   matches,
   content,
@@ -444,6 +383,7 @@ function PaletteResults({
   onJump,
   onJumpContent,
 }: {
+  placeOf: (hit: MessageSearchHit) => string;
   listRef: RefObject<HTMLDivElement>;
   matches: SessionMatch[];
   content: MessageSearchHit[];
@@ -464,9 +404,8 @@ function PaletteResults({
         </div>
       ) : (
         matches.map((match, index) => (
-          <button
+          <PlainButton
             key={match.id}
-            type="button"
             role="option"
             aria-selected={index === active}
             onMouseEnter={() => onHover(index)}
@@ -494,7 +433,7 @@ function PaletteResults({
             <span className="shrink-0 text-caption-1-medium text-text-tertiary">
               {match.workspace}
             </span>
-          </button>
+          </PlainButton>
         ))
       )}
       {content.length > 0 && (
@@ -508,9 +447,8 @@ function PaletteResults({
       {content.map((hit, i) => {
         const index = matches.length + i;
         return (
-          <button
+          <PlainButton
             key={`${hit.engine}/${hit.sessionId}`}
-            type="button"
             role="option"
             aria-selected={index === active}
             onMouseEnter={() => onHover(index)}
@@ -535,7 +473,7 @@ function PaletteResults({
                 </span>
               ) : null}
               <span className="shrink-0 text-caption-1-medium text-text-tertiary">
-                {hit.workspaceName ?? hit.workspacePath}
+                {placeOf(hit)}
               </span>
             </span>
             <span className="w-full truncate pl-5 text-caption-1-medium text-text-secondary">
@@ -552,7 +490,7 @@ function PaletteResults({
                 ),
               )}
             </span>
-          </button>
+          </PlainButton>
         );
       })}
       {contentPending > 0 && queryLongEnough && (
