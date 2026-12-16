@@ -9,6 +9,7 @@ import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcem
 import { CredentialConsentDialogHost, GrantAccessDialogHost } from "@/components/dialog-hosts";
 import { McpProbeConfirmHost } from "@thock/mcp/features/mcp/McpProbeConfirmHost";
 import { CloseConfirmDialogHost } from "@/components/dialog-hosts";
+import { ArtifactPublishDialog } from "@thock/files/features/files/ArtifactPublishDialog";
 import { installCloseConfirm } from "@thock/ipc/close-confirm";
 import { startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtime";
 import { ShortcutsGuideModal } from "@thock/settings/features/shortcuts/ShortcutsGuideModal";
@@ -126,6 +127,7 @@ function MainApp() {
       </HashRouter>
       <GrantAccessDialogHost />
       <CredentialConsentDialogHost />
+      <ArtifactPublishDialog />
       <McpProbeConfirmHost />
       <CloseConfirmDialogHost />
       <ShortcutsGuideModal />

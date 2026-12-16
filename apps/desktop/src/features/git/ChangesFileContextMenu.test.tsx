@@ -96,6 +96,7 @@ describe("changes panel file context menu", () => {
     expect(labels()).toEqual([
       "files.openFile",
       "files.openInBrowser",
+      "files.artifact.action",
       "files.copyPath",
       "files.revealInFileManager",
     ]);

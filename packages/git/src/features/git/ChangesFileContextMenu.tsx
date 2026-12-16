@@ -8,6 +8,7 @@ import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context
 import { copyText } from "@thock/ipc/clipboard";
 import { ipc, type GitFileEntry } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
+import { artifactPublishEntries } from "@thock/files/features/files/artifact-publish-entry";
 import { canOpenInBrowser } from "@thock/files/features/files/editor-view-mode";
 import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 
@@ -94,6 +95,7 @@ export function ChangesFileContextMenu({
           },
         ]
       : []),
+    ...artifactPublishEntries(path, t, { disabled: menu.deleted }),
     {
       id: "copy-path",
       label: t("files.copyPath"),

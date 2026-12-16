@@ -7,6 +7,8 @@
 //! `cat` of a large file) never swamp the IPC channel with one event per
 //! 8KB read.
 
+pub mod artifact;
+
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Arc;

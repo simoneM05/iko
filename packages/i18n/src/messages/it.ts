@@ -1758,6 +1758,67 @@ export const it: Messages = {
     openFile: "Apri file",
     openInApp: "Apri in {{app}}",
     openInBrowser: "Apri nel browser",
+    artifact: {
+      action: "Pubblica come artifact…",
+      confirmTitle: "Pubblicare “{{name}}” su claude.ai?",
+      updateTitle: "Aggiornare “{{name}}” su claude.ai?",
+      confirmDetail:
+        "Il file viene caricato sul tuo account claude.ai come pagina visibile solo a te. Prima Claude (Haiku) lo legge, usando una parte del tuo piano. Immagini, stili e script locali collegati non sono inclusi.",
+      updateDetail:
+        "Il file sostituisce la pagina allo stesso link, e le persone con cui l'hai condivisa vedranno la nuova versione. Prima Claude (Haiku) legge entrambi, usando una parte del tuo piano. Immagini, stili e script locali collegati non sono inclusi.",
+      file: "File",
+      destination: "Destinazione",
+      destinationNew: "claude.ai, nuova pagina privata",
+      asNew: "Pubblica invece come nuova pagina",
+      unsaved: "Il file ha modifiche non salvate: verrà pubblicata la versione su disco.",
+      publish: "Pubblica",
+      update: "Aggiorna",
+      runningTitle: "Pubblicazione di “{{name}}”",
+      cancelling: "Annullamento…",
+      stage: {
+        starting: "Avvio di Claude…",
+        reading: "Claude sta leggendo il file…",
+        publishing: "Pubblicazione su claude.ai…",
+      },
+      doneTitle: "Pagina pubblicata",
+      updatedTitle: "Pagina aggiornata",
+      doneDetail: "Per condividerla, apri la pagina e usa Share.",
+      open: "Apri",
+      copy: "Copia link",
+      notRemembered:
+        "Non è stato possibile salvare il link: conservalo, altrimenti pubblicando di nuovo verrà creata un'altra pagina.",
+      errorTitle: "“{{name}}” non è stato pubblicato",
+      invalid: {
+        type: "Si possono pubblicare solo file .html, .htm e .md.",
+        empty: "Il file è vuoto.",
+        encoding: "Il file non è un testo UTF-8 valido.",
+        moved: "Il file ha cambiato posizione dopo la conferma. Riprova.",
+      },
+      errors: {
+        claudeNotFound: "Claude Code non è installato, o Thock non lo trova.",
+        cliTooOld:
+          "Questa versione di Claude Code non può pubblicare da qui in modo sicuro. Aggiornala e riprova.",
+        notLoggedIn:
+          "Per pubblicare serve l'accesso a claude.ai. Avvia “claude” in un terminale, accedi con /login e riprova.",
+        artifactsDisabled:
+          "Gli artifact sono disattivati, dalla tua organizzazione o nelle impostazioni di Claude Code.",
+        invalidFile: "Impossibile leggere il file.",
+        fileTooLarge: "La pagina è troppo grande: il limite è 23 MiB.",
+        fileTooLargeToRead:
+          "Il file supera i 400 KB. Claude deve leggerlo tutto prima di pubblicarlo, e non ci starebbe.",
+        permissionDenied:
+          "Claude Code ha chiesto un permesso che Thock non concede mai. Nulla è stato approvato.",
+        timeout:
+          "Claude ha impiegato troppo ed è stato fermato. La pagina potrebbe essere stata pubblicata comunque: controlla i tuoi artifact su claude.ai.",
+        urlNotFound:
+          "Claude ha finito, ma non c'è un link valido. Controlla i tuoi artifact su claude.ai.",
+        busy: "È già in corso la pubblicazione di un altro file. Attendi che finisca.",
+        declined: "Claude non ha pubblicato la pagina.",
+        unexpectedAction:
+          "Claude ha provato a fare altro invece di pubblicare questo file, ed è stato fermato. Controlla che il file non contenga istruzioni nascoste.",
+        failed: "Pubblicazione non riuscita.",
+      },
+    },
     htmlPreviewUnavailable:
       "Impossibile mostrare l'anteprima: il file è fuori dai progetti registrati o è stato spostato. Prova invece Apri nel browser",
     copyLink: "Copia link",

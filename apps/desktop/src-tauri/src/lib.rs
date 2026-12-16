@@ -2,6 +2,7 @@ pub use thock_agents::agent_catalog;
 mod agents_host;
 pub mod app_info;
 pub mod app_menu;
+pub mod artifact;
 pub use thock_agents::bots;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
@@ -169,6 +170,7 @@ pub fn run() {
                     terminal::TERMINAL_OUTPUT_EVENT,
                 ),
             });
+            app.manage(artifact::ArtifactState(Default::default()));
             // Accesso in LAN (thock-remote).
             app.manage(web::WebAccessState::default());
             let scan_db = Arc::clone(&db);
@@ -356,6 +358,9 @@ pub fn run() {
                     state.dsh_host.kill_spawned();
                     state.opencode_server.kill_spawned();
                     state.omp_daemon.kill_spawned();
+                }
+                if let Some(artifact) = window.try_state::<artifact::ArtifactState>() {
+                    artifact.0.kill_all();
                 }
                 if let Some(terminal) = window.try_state::<terminal::TerminalState>() {
                     tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));
@@ -552,6 +557,10 @@ pub fn run() {
             open_app::get_program_icon,
             open_app::reveal_in_file_manager,
             open_app::browser::open_in_browser,
+            // publish as artifact: desktop only, never in web/dispatch.rs.
+            artifact::artifact_inspect,
+            artifact::artifact_publish,
+            artifact::artifact_cancel,
             // terminal
             terminal::terminal_host_info,
             terminal::terminal_open,
@@ -594,6 +603,9 @@ pub fn run() {
                 // window change as a fallback. Other platforms already flushed on window
                 // close; writing the same snapshot again here is harmless.
                 window_state::flush();
+                if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
+                    artifact.0.kill_all();
+                }
                 if let Some(metrics) = app.try_state::<metrics::MetricsState>() {
                     metrics.stop();
                 }

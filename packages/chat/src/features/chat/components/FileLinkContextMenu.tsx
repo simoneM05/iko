@@ -7,6 +7,7 @@ import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context
 import { copyText } from "@thock/ipc/clipboard";
 import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
+import { artifactPublishEntries } from "@thock/files/features/files/artifact-publish-entry";
 import { canOpenInBrowser } from "@thock/files/features/files/editor-view-mode";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { resolveChatFileLink } from "@thock/files/features/files/file-link-resolution";
@@ -121,6 +122,7 @@ export function FileLinkContextMenu({
           },
         ]
       : []),
+    ...artifactPublishEntries(resolved ?? menu.path, t, { disabled: !resolved, run: act }),
     target.kind === "finder"
       ? revealEntry
       : {

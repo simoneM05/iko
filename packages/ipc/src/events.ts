@@ -94,6 +94,17 @@ export function listenTerminalOutput(
 ): Promise<UnlistenFn> {
   return listen<TerminalOutputPayload[]>("terminal://output", (e) => cb(e.payload));
 }
+export type ArtifactStage = "starting" | "reading" | "publishing";
+
+/** Progress of one "Publish as artifact" run. */
+export function listenArtifactProgress(
+  cb: (event: { jobId: string; stage: ArtifactStage }) => void,
+): Promise<UnlistenFn> {
+  return listen<{ jobId: string; stage: ArtifactStage }>("artifact://progress", (e) =>
+    cb(e.payload),
+  );
+}
+
 export interface CliUpdateProgress {
   /** Scopes events to one confirmed run; other runs are ignored. */
   runId: string;

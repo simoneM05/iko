@@ -67,7 +67,8 @@ describe("FileTreeContextMenu open in browser", () => {
     const all = labels();
     const index = all.indexOf("files.openInBrowser");
     expect(all[index - 1]).toBe("files.sendPathToComposer");
-    expect(all[index + 1]).toBe("files.revealInFileManager");
+    expect(all[index + 1]).toBe("files.artifact.action");
+    expect(all[index + 2]).toBe("files.revealInFileManager");
 
     const entry = [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')][index];
     act(() => entry.click());
@@ -84,5 +85,20 @@ describe("FileTreeContextMenu open in browser", () => {
     platform.isWeb = true;
     render({ path: "/repo/docs/pr-flow-design.html", isDir: false });
     expect(labels()).not.toContain("files.openInBrowser");
+  });
+
+  it("offers publishing for HTML and Markdown files on desktop only", () => {
+    render({ path: "/repo/README.md", isDir: false });
+    expect(labels()).toContain("files.artifact.action");
+
+    render({ path: "/repo/main.ts", isDir: false });
+    expect(labels()).not.toContain("files.artifact.action");
+
+    render({ path: "/repo/site.html", isDir: true });
+    expect(labels()).not.toContain("files.artifact.action");
+
+    platform.isWeb = true;
+    render({ path: "/repo/README.md", isDir: false });
+    expect(labels()).not.toContain("files.artifact.action");
   });
 });
