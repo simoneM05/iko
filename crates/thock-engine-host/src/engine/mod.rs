@@ -254,6 +254,15 @@ fn ensure_plan_approval(
     Ok(())
 }
 
+/// What a running claude process was started with, besides the per-message
+/// preferences: granted folders, app switches and the CLI's own files.
+fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
+    let settings = crate::settings::read_settings().ok()?;
+    let roots = serde_json::to_vec(&db.granted_roots().ok()?).ok()?;
+    let switches = vec![u8::from(settings.claude_ai_connectors)];
+    thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches])
+}
+
 /// Resolved launch parameters for one send: request, binary, built command.
 struct Launch {
     comparison_model: Option<Option<String>>,
@@ -408,6 +417,9 @@ fn prepare_launch(
     for (key, value) in &channel_env {
         built.command.env(key, value);
     }
+    if engine == "claude" && !settings.claude_ai_connectors {
+        built.command.env("ENABLE_CLAUDEAI_MCP_SERVERS", "false");
+    }
     if engine == "codex" && codex_read_only::requested(&req) {
         codex_read_only::stage(
             &req,
@@ -560,8 +572,16 @@ async fn send_message_inner_with_sink(
     // prompt goes into the live one instead and its events keep their run id.
     // Chat sends only: plugin turns report on their own event
     // streams, and the idle process reports on the chat one.
-    if engine == "claude" && Arc::ptr_eq(&sink, &state.sink) {
+    if engine == "claude"
+        && Arc::ptr_eq(&sink, &state.sink)
+        && session_id.as_deref().is_some_and(|id| state.processes.session_awaits_followup(id))
+    {
         let workspace = PathBuf::from(&workspace_path);
+        let db = Arc::clone(&state.db);
+        let dir = workspace.clone();
+        let context = tauri::async_runtime::spawn_blocking(move || claude_context(&db, &dir))
+            .await
+            .map_err(|e| e.to_string())?;
         let images = image_paths.clone().unwrap_or_default();
         let effective = effective_prompt(&prompt, prompt_contributions.clone());
         let prefs = registry::FollowupPrefs {
@@ -571,6 +591,7 @@ async fn send_message_inner_with_sink(
             provider_id: provider_id.clone(),
             memory_bot: memory_bot.clone(),
             allowed_tools: allowed_tools.clone(),
+            context,
         };
         if let Some(live_run) = deliver_to_idle_followup(
             &state.processes,
@@ -771,11 +792,12 @@ async fn deliver_to_idle_followup(
             let _ = tauri::async_runtime::spawn_blocking(move || registry.kill(&run)).await;
         }
     };
-    if &awaiting.prefs != prefs {
+    if prefs.context.is_none() || &awaiting.prefs != prefs {
         kill_idle(registry, &idle_run).await;
         return Ok(None);
     }
     let line = message()?;
+    registry.forbid_parking(&idle_run);
     if registry.write_line(&idle_run, line).await.is_ok() {
         return Ok(Some(idle_run));
     }
@@ -814,7 +836,7 @@ async fn send_reserved(
     let db = Arc::clone(&state.db);
     let engine_for_launch = engine.clone();
     let workspace_for_launch = workspace_path.clone();
-    let (mut launch, child_search_path) =
+    let (mut launch, child_search_path, context) =
         tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
             // Every user-granted directory rides along as a launch argument, so
             // a grant approved mid-conversation takes effect on the next send
@@ -842,7 +864,11 @@ async fn send_reserved(
                 allowed_tools,
                 no_tools,
             )?;
-            Ok((launch, resolve::cli_search_path()))
+            launch.engine_impl.begin_turn(launch.req.session_id.as_deref());
+            let context = (engine_for_launch == "claude")
+                .then(|| claude_context(&db, &launch.req.workspace))
+                .flatten();
+            Ok((launch, resolve::cli_search_path(), context))
         })
         .await
         .map_err(|e| format!("prepare launch task failed: {e}"))??;
@@ -949,46 +975,77 @@ async fn send_reserved(
     // after the process PATH, so normal resolution order is unchanged.
     command.env("PATH", child_search_path);
 
-    let signature = (engine == "codebuddy"
-        && Arc::ptr_eq(&sink, &state.sink)
-        && launch.req.memory_bot.is_none())
-        .then(|| codebuddy::launch_signature(&command, &cleanup_files))
+    // Only chat turns share a process: plugin turns report on sinks of their own.
+    let followup = (engine == "claude" && Arc::ptr_eq(&sink, &state.sink)).then(|| {
+        registry::FollowupPrefs {
+            model: launch.req.model.clone(),
+            effort: launch.req.effort.clone(),
+            permission: launch.req.permission.clone(),
+            provider_id: launch.req.provider_id.clone(),
+            memory_bot: launch.req.memory_bot.clone(),
+            allowed_tools: launch.req.allowed_tools.clone(),
+            context,
+        }
+    });
+    let signature = Arc::ptr_eq(&sink, &state.sink)
+        .then(|| launch.engine_impl.launch_signature(&launch.req, &command, &cleanup_files))
         .flatten();
-    if engine == "codebuddy" {
-        if let Some(session_id) = launch.req.session_id.as_deref() {
-            let idle = state.processes.4.lock().ok().and_then(|mut pool| {
-                let idle = pool.get_mut(session_id)?;
-                let resume = idle.resume.take().filter(|_| signature == Some(idle.signature));
-                Some((resume, idle.exited.clone()))
-            });
-            if let Some((resume, mut exited)) = idle {
-                if let (Some(resume), Some(payload)) = (resume, launch.built.stdin_payload.as_ref()) {
-                    let (accept, accepted) = tokio::sync::oneshot::channel();
-                    let turn = registry::ResumeTurn {
-                        run_id: run_id.clone(),
-                        session_id: session_id.to_string(),
-                        // The launch payload starts with the one-time CLI handshake.
-                        payload: payload.rsplit('\n').next().unwrap_or(payload).to_owned(),
-                        killed: Arc::clone(&killed),
-                        reader_abort: Arc::clone(&reader_abort),
-                        comparison_model: launch.comparison_model.clone(),
-                        accept,
-                    };
-                    if resume.send(turn).is_ok() && accepted.await.is_ok() {
-                        cleanup_staged_files(&cleanup_files);
-                        return Ok(SendResult {
-                            run_id,
-                            session_id: Some(session_id.to_string()),
-                        });
-                    }
-                }
-                // Reap a stale process before resuming from disk.
-                if tokio::time::timeout(reader::READER_SETTLE_GRACE, exited.changed()).await.is_err() {
+    if let Some(session_id) = launch.req.session_id.as_deref() {
+        let parked = state.processes.4.lock().ok().and_then(|mut pool| {
+            let idle = pool.get_mut(session_id)?;
+            Some((idle.resume.take(), idle.signature, idle.history, idle.exited.clone()))
+        });
+        if let Some((resume, parked_signature, parked_history, mut exited)) = parked {
+            // Same launch, and nobody touched the stored session since.
+            let same = signature == Some(parked_signature)
+                && launch.engine_impl.history_mark(session_id) == Ok(parked_history);
+            if let (Some(resume), true, Some(payload)) =
+                (resume, same, launch.built.stdin_payload.as_ref())
+            {
+                let (accept, accepted) = tokio::sync::oneshot::channel();
+                let turn = registry::ResumeTurn {
+                    run_id: run_id.clone(),
+                    session_id: session_id.to_string(),
+                    // The launch payload starts with the one-time CLI handshake.
+                    payload: payload.rsplit('\n').next().unwrap_or(payload).to_owned(),
+                    killed: Arc::clone(&killed),
+                    reader_abort: Arc::clone(&reader_abort),
+                    comparison_model: launch.comparison_model.clone(),
+                    followup: followup.clone(),
+                    accept,
+                };
+                if resume.send(turn).is_ok() && accepted.await.is_ok() {
                     cleanup_staged_files(&cleanup_files);
-                    return Err("Timed out waiting for the previous CodeBuddy process to exit".into());
+                    return Ok(SendResult {
+                        run_id,
+                        session_id: Some(session_id.to_string()),
+                    });
                 }
             }
+            // Reap a stale process before resuming from disk.
+            if tokio::time::timeout(reader::READER_SETTLE_GRACE, exited.changed()).await.is_err() {
+                cleanup_staged_files(&cleanup_files);
+                return Err(format!("Timed out waiting for the previous {engine} process to exit"));
+            }
         }
+    }
+
+    // Stop (or the app closing) may land before there is a process to kill, or
+    // while a parked one is taking the message: the turn ends here, unsent.
+    if killed.load(std::sync::atomic::Ordering::SeqCst) {
+        cleanup_staged_files(&cleanup_files);
+        if let Some(restore) = &launch.built.mcp_restore {
+            restore.restore();
+        }
+        state.processes.remove_reservation(&run_id);
+        reader::TurnState::new(launch.req.session_id.clone()).push(
+            &sink,
+            &run_id,
+            &engine,
+            "done",
+            serde_json::json!({ "usage": null }),
+        );
+        return Ok(SendResult { run_id, session_id: launch.req.session_id });
     }
 
     let mut child = match command.spawn() {
@@ -1096,16 +1153,7 @@ async fn send_reserved(
             plans: Some(crate::engine::plan_review::plan_store(&state.db)),
             // Only chat claude runs park for a background follow-up turn;
             // snapshot the launch settings so a later send can detect drift.
-            followup: (engine == "claude" && Arc::ptr_eq(&sink, &state.sink)).then(|| {
-                registry::FollowupPrefs {
-                    model: launch.req.model.clone(),
-                    effort: launch.req.effort.clone(),
-                    permission: launch.req.permission.clone(),
-                    provider_id: launch.req.provider_id.clone(),
-                    memory_bot: launch.req.memory_bot.clone(),
-                    allowed_tools: launch.req.allowed_tools.clone(),
-                }
-            }),
+            followup,
         },
         engine_impl: launch.engine_impl,
         pid,
@@ -1114,7 +1162,7 @@ async fn send_reserved(
         comparison_model: launch.comparison_model,
         initial_effort,
         child,
-        killed,
+        killed: Arc::clone(&killed),
         cleanup_files,
         mcp_restore: launch.built.mcp_restore,
         stderr_buf,
@@ -1131,6 +1179,13 @@ async fn send_reserved(
     // Registration order is unchanged (entries land before the task can
     // settle); the OnceLock just hands kill()/kill_all() the handle.
     let _ = reader_abort.set(reader.abort_handle());
+    // A stop that came between the check above and the registration found no
+    // process yet; the reader settles the turn as stopped.
+    if killed.load(std::sync::atomic::Ordering::SeqCst) {
+        let registry = Arc::clone(&state.processes);
+        let run = run_id.clone();
+        tauri::async_runtime::spawn_blocking(move || registry.kill(&run));
+    }
 
     Ok(SendResult {
         run_id,
@@ -1254,12 +1309,14 @@ async fn send_host_stream(
         session_id: resume_session_id,
     })
 }
+/// The session's tab was closed: end the process kept for its next turn. A
+/// running turn is left alone.
 #[tauri::command]
-pub async fn close_idle_codebuddy(
+pub async fn close_idle_process(
     state: tauri::State<'_, crate::EngineHostState>,
     session_id: String,
 ) -> Result<(), String> {
-    state.processes.close_idle_codebuddy(&session_id);
+    state.processes.close_idle_process(&session_id);
     Ok(())
 }
 
@@ -2613,6 +2670,7 @@ mod retry_lifecycle_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
+            context: Some([0; 32]),
         }
     }
 

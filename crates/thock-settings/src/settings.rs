@@ -76,6 +76,11 @@ pub struct AppSettings {
     /// Per-app Codex Fast override (`service_tier`); None preserves ~/.codex.
     #[serde(default)]
     pub codex_service_tier: Option<String>,
+    /// Load the claude.ai account's connectors in Claude Code turns. False sets
+    /// `ENABLE_CLAUDEAI_MCP_SERVERS=false` on the child only; the CLI's own
+    /// files are never touched.
+    #[serde(default = "default_true")]
+    pub claude_ai_connectors: bool,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -257,6 +262,10 @@ pub struct PetPosition {
 fn default_theme() -> String {
     "system".to_string()
 }
+fn default_true() -> bool {
+    true
+}
+
 fn default_thock_theme() -> String {
     "classico".to_string()
 }
@@ -468,6 +477,7 @@ impl Default for AppSettings {
             default_efforts,
             omp_openai_service_tier: None,
             codex_service_tier: None,
+            claude_ai_connectors: true,
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),

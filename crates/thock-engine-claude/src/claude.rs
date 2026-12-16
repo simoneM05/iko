@@ -26,6 +26,9 @@ pub struct ClaudeEngine {
     /// empty zero-turn `result` before it answers the new message. That result
     /// ends nothing the user asked for.
     stopped_task_result_pending: Mutex<bool>,
+    launch_state: Mutex<crate::claude_reuse::LaunchState>,
+    /// Transcript length when the turn began (0: new session).
+    turn_start: Mutex<u64>,
 }
 
 struct PendingTool {
@@ -46,6 +49,8 @@ impl ClaudeEngine {
             tool_paths: Mutex::new(HashMap::new()),
             compact_post_tokens: Mutex::new(None),
             stopped_task_result_pending: Mutex::new(false),
+            launch_state: Mutex::default(),
+            turn_start: Mutex::new(0),
         }
     }
 }
@@ -244,10 +249,65 @@ impl Engine for ClaudeEngine {
         })
     }
 
+    fn launch_signature(
+        &self,
+        req: &SendRequest,
+        command: &tokio::process::Command,
+        files: &[std::path::PathBuf],
+    ) -> Option<[u8; 32]> {
+        crate::claude_reuse::launch_signature(req, command, files)
+    }
+
+    fn history_mark(&self, session_id: &str) -> Result<[u8; 32], String> {
+        let start = self.turn_start.lock().map(|start| *start).unwrap_or(u64::MAX);
+        if crate::claude_reuse::terminal_wrote_since(session_id, start) {
+            return Err("the session was continued elsewhere during the turn".into());
+        }
+        crate::claude_reuse::history_mark(session_id)
+    }
+
+    fn can_take_another_turn(&self) -> bool {
+        self.launch_state.lock().is_ok_and(|state| state.intact())
+    }
+
+    fn idle_line_ends_process(&self, line: &str) -> bool {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return false;
+        };
+        if let Ok(mut state) = self.launch_state.lock() {
+            state.observe(&value);
+        }
+        crate::claude_reuse::line_starts_work(&value) || !self.can_take_another_turn()
+    }
+
+    fn begin_turn(&self, session_id: Option<&str>) {
+        let start = session_id.and_then(crate::claude_reuse::transcript_length).unwrap_or(0);
+        if let Ok(mut turn_start) = self.turn_start.lock() {
+            *turn_start = start;
+        }
+        for names in [&self.tool_names, &self.tool_paths] {
+            if let Ok(mut names) = names.lock() {
+                names.clear();
+            }
+        }
+        if let Ok(mut pending) = self.pending_tool_json.lock() {
+            pending.clear();
+        }
+        if let Ok(mut tokens) = self.compact_post_tokens.lock() {
+            *tokens = None;
+        }
+        if let Ok(mut stopped) = self.stopped_task_result_pending.lock() {
+            *stopped = false;
+        }
+    }
+
     fn parse_line(&self, line: &str, out: &mut Vec<EngineEvent>) {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             return;
         };
+        if let Ok(mut state) = self.launch_state.lock() {
+            state.observe(&value);
+        }
         let event_type = value.get("type").and_then(Value::as_str).unwrap_or("");
         match event_type {
             "system" => {

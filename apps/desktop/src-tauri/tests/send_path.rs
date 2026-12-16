@@ -252,7 +252,7 @@ done
     send("buddy-same-size-config", Some("buddy-session"), "model-b").await;
     assert_eq!(launch_count(), 4);
 
-    engine::close_idle_codebuddy(app.state(), "buddy-session".into()).await.unwrap();
+    engine::close_idle_process(app.state(), "buddy-session".into()).await.unwrap();
     send("buddy-4", Some("buddy-session"), "model-b").await;
     assert_eq!(launch_count(), 5);
 
@@ -267,7 +267,7 @@ done
     send("buddy-after-broken", Some("buddy-session"), "model-b").await;
     assert_eq!(launch_count(), 7);
     send("buddy-diagnostics", Some("buddy-session"), "model-b").await;
-    engine::close_idle_codebuddy(app.state(), "buddy-session".into()).await.unwrap();
+    engine::close_idle_process(app.state(), "buddy-session".into()).await.unwrap();
     send("buddy-after-idle-exit", Some("buddy-session"), "model-b").await;
     assert!(!events.lock().unwrap().iter().any(|event| {
         event["runId"] == "buddy-diagnostics" && event["kind"] == "warn"
@@ -280,6 +280,293 @@ done
     }).unwrap()["data"].as_str().unwrap();
     assert!(error.contains("current-stdout"), "{error}");
     assert!(!error.contains("old-stdout") && !error.contains("old-stderr"), "{error}");
+}
+
+/// Fake `claude` that takes many turns. It logs its pid per launch and
+/// `<pid> <prompt>` per prompt, and keeps a transcript like the real CLI.
+#[cfg(unix)]
+struct ClaudeReuse {
+    home: std::path::PathBuf,
+    app: tauri::App<tauri::test::MockRuntime>,
+    events: Arc<Mutex<Vec<Value>>>,
+}
+
+#[cfg(unix)]
+impl ClaudeReuse {
+    fn new(tag: &str) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let home = temp_home(tag);
+        let bin_dir = home.join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        std::fs::create_dir_all(home.join(".claude/projects/p")).unwrap();
+        std::fs::create_dir_all(home.join(".thock")).unwrap();
+        let cli = bin_dir.join("claude");
+        std::fs::write(&cli, r#"#!/bin/sh
+sid=session-$$
+mode=default
+while [ $# -gt 0 ]; do
+    case "$1" in --resume) sid=$2 ;; --permission-mode) mode=$2 ;; esac
+    shift
+done
+echo "$$ ${ENABLE_CLAUDEAI_MCP_SERVERS-unset}" >> "$HOME/launches"
+while IFS= read -r line; do
+    case "$line" in *'"type":"user"'*) ;; *) continue ;; esac
+    text=${line##*'"text":"'}; text=${text%%'"'*}
+    echo "$$ $text" >> "$HOME/prompts"
+    echo '{"type":"system","subtype":"init","session_id":"'$sid'","permissionMode":"'$mode'"}'
+    case "$text" in
+        ask*)
+            echo '{"type":"control_request","request_id":"'$text'","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"pwd"}}}'
+            read -r answer ;;
+        hang*) sleep 60 ;;
+        leaves-plan*) mode=default; echo '{"type":"system","subtype":"status","permissionMode":"default"}' ;;
+    esac
+    echo "{\"turn\":\"$text\"}" >> "$HOME/.claude/projects/p/$sid.jsonl"
+    echo '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"'$text'"}}}'
+    case "$text" in deaf*) exec 0<&- ;; esac
+    echo '{"type":"result","subtype":"success","session_id":"'$sid'"}'
+    case "$text" in
+        deaf*) sleep 60 ;;
+        dies*) exit 1 ;;
+        wakes*) echo '{"type":"system","subtype":"init","session_id":"'$sid'","permissionMode":"'$mode'"}' ;;
+    esac
+done
+"#).unwrap();
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::env::set_var("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
+        for log in ["launches", "prompts"] {
+            std::fs::write(home.join(log), "").unwrap();
+        }
+        let (app, events) = build_app(&home);
+        Self { home, app, events }
+    }
+
+    async fn start(&self, run: &str, session: Option<&str>, permission: &str) {
+        let result = engine::send_message(
+            self.app.state(), "claude".into(), self.home.to_string_lossy().into_owned(),
+            session.map(str::to_owned), run.into(), Vec::new(), None, None,
+            None, None, Some(permission.into()), None, Some(run.into()), None,
+        ).await.unwrap();
+        assert_eq!(result.run_id, run);
+    }
+
+    async fn event(&self, run: &str, kind: &str) -> Value {
+        for _ in 0..500 {
+            let found = self.events.lock().unwrap().iter()
+                .find(|event| event["runId"] == run && event["kind"] == kind).cloned();
+            if let Some(event) = found {
+                return event;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("no {kind} for {run}: {:?}", self.events.lock().unwrap());
+    }
+
+    /// One whole turn; returns its session id.
+    async fn turn_as(&self, run: &str, session: Option<&str>, permission: &str) -> String {
+        self.start(run, session, permission).await;
+        self.event(run, "done").await["sessionId"].as_str().unwrap().to_string()
+    }
+    async fn turn(&self, run: &str, session: Option<&str>) -> String {
+        self.turn_as(run, session, "auto").await
+    }
+
+    fn lines(&self, log: &str) -> Vec<String> {
+        std::fs::read_to_string(self.home.join(log)).unwrap().lines().map(str::to_owned).collect()
+    }
+    fn launches(&self) -> usize {
+        self.lines("launches").len()
+    }
+    /// Every prompt reached a CLI exactly once, and in order.
+    fn assert_delivered_once(&self, runs: &[&str]) {
+        let texts: Vec<String> = self.lines("prompts").iter()
+            .map(|line| line.split_once(' ').unwrap().1.to_string()).collect();
+        assert_eq!(texts, runs);
+    }
+    async fn assert_gone(&self, launch: usize) {
+        let pid: i32 = self.lines("launches")[launch].split(' ').next().unwrap().parse().unwrap();
+        for _ in 0..500 {
+            // SAFETY: signal 0 only checks that the test's own child exists.
+            if unsafe { libc::kill(pid, 0) } != 0 {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("process {pid} is still alive");
+    }
+}
+
+#[cfg(unix)]
+impl Drop for ClaudeReuse {
+    fn drop(&mut self) {
+        self.app.state::<EngineHostState>().processes.kill_all();
+        let _ = std::fs::remove_dir_all(&self.home);
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn claude_keeps_its_process_until_something_about_the_launch_changes() {
+    let _env_guard = ENV_LOCK.lock().unwrap();
+    let t = ClaudeReuse::new("claude-reuse");
+    let session = t.turn("one", None).await;
+    let s = Some(session.as_str());
+    assert_eq!(t.turn("two", s).await, session);
+    // A tool approval in a reused process reaches it, under the new run id.
+    t.start("ask-3", s, "auto").await;
+    t.event("ask-3", "question").await;
+    engine::answer_question(t.app.state(), "ask-3".into(), "ask-3".into(),
+        Some(serde_json::json!({ "decision": "allow" }))).await.unwrap();
+    t.event("ask-3", "done").await;
+    assert_eq!(t.launches(), 1);
+
+    // Narrower or wider rights: always a new process, and the old one dies.
+    t.turn_as("plan", s, "plan").await;
+    assert_eq!(t.launches(), 2);
+    t.assert_gone(0).await;
+    // The process left plan mode by itself: not a plan process any more.
+    t.turn_as("leaves-plan", s, "plan").await;
+    assert_eq!(t.launches(), 2);
+    t.turn_as("plan-again", s, "plan").await;
+    assert_eq!(t.launches(), 3);
+    t.assert_gone(1).await;
+
+    // Someone else continued the session on disk.
+    let transcript = t.home.join(format!(".claude/projects/p/{session}.jsonl"));
+    let mut text = std::fs::read_to_string(&transcript).unwrap();
+    text.push_str("{\"turn\":\"from a terminal\"}\n");
+    std::fs::write(&transcript, text).unwrap();
+    t.turn_as("after-terminal", s, "plan").await;
+    assert_eq!(t.launches(), 4);
+
+    // The connectors switch travels as a variable of the child only.
+    assert!(t.lines("launches").iter().all(|line| line.ends_with(" unset")));
+    let mut settings = thock_lib::settings::read_settings().unwrap_or_default();
+    settings.claude_ai_connectors = false;
+    thock_lib::settings::persist_settings(&mut settings).unwrap();
+    t.turn_as("no-connectors", s, "plan").await;
+    assert_eq!(t.launches(), 5);
+    assert!(t.lines("launches")[4].ends_with(" false"));
+
+    t.assert_delivered_once(&["one", "two", "ask-3", "plan", "leaves-plan", "plan-again",
+        "after-terminal", "no-connectors"]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn claude_falls_back_to_resume_when_the_process_cannot_answer() {
+    let _env_guard = ENV_LOCK.lock().unwrap();
+    let t = ClaudeReuse::new("claude-fallback");
+    let session = t.turn("one", None).await;
+    let s = Some(session.as_str());
+
+    // Stop in the middle of a reused turn.
+    t.start("hang", s, "auto").await;
+    while t.lines("prompts").len() < 2 {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(t.launches(), 1);
+    assert!(engine::interrupt_run(t.app.state(), "hang".into()).await.unwrap());
+    t.event("hang", "done").await;
+    t.assert_gone(0).await;
+    t.turn("after-stop", s).await;
+    assert_eq!(t.launches(), 2);
+
+    // It exits while parked; then one that no longer reads its stdin.
+    t.turn("dies", s).await;
+    t.assert_gone(1).await;
+    t.turn("after-death", s).await;
+    assert_eq!(t.launches(), 3);
+    t.turn("deaf", s).await;
+    t.turn("after-deaf", s).await;
+    assert_eq!(t.launches(), 4);
+    t.assert_gone(2).await;
+
+    // Tab closed while the turn runs: it finishes, then its process goes.
+    t.start("ask-tab", s, "auto").await;
+    t.event("ask-tab", "question").await;
+    engine::close_idle_process(t.app.state(), session.clone()).await.unwrap();
+    engine::answer_question(t.app.state(), "ask-tab".into(), "ask-tab".into(), None).await.unwrap();
+    t.event("ask-tab", "done").await;
+    t.assert_gone(3).await;
+
+    // It starts a turn nobody asked for.
+    t.turn("wakes", s).await;
+    t.assert_gone(4).await;
+
+    // Tab closed, ten minutes idle, app closed.
+    t.turn("tab", s).await;
+    engine::close_idle_process(t.app.state(), session.clone()).await.unwrap();
+    t.assert_gone(5).await;
+    t.turn("idle", s).await;
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(600)).await;
+    tokio::task::yield_now().await;
+    tokio::time::resume();
+    t.assert_gone(6).await;
+    t.turn("last", s).await;
+    t.app.state::<EngineHostState>().processes.kill_all();
+    t.assert_gone(7).await;
+
+    t.assert_delivered_once(&["one", "hang", "after-stop", "dies", "after-death", "deaf",
+        "after-deaf", "ask-tab", "wakes", "tab", "idle", "last"]);
+}
+
+/// Stop at any moment of a send ends that message for good: one `done`, no
+/// process left, and it never runs later in a fallback process.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+#[allow(clippy::await_holding_lock)]
+async fn stop_at_any_moment_of_the_handoff_ends_the_message() {
+    let _env_guard = ENV_LOCK.lock().unwrap();
+    let t = ClaudeReuse::new("claude-stop-race");
+    let session = t.turn("one", None).await;
+    for step in 0..24u64 {
+        let warm = format!("warm-{step}");
+        t.turn(&warm, Some(&session)).await;
+        let run = format!("hang-{step}");
+        let send = t.start(&run, Some(&session), "auto");
+        let stop = async {
+            tokio::time::sleep(std::time::Duration::from_micros(step * 700)).await;
+            while !engine::interrupt_run(t.app.state(), run.clone()).await.unwrap() {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::join!(send, stop);
+        t.event(&run, "done").await;
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let state = t.app.state::<EngineHostState>();
+        assert!(state.processes.0.lock().unwrap().is_empty(), "{run} still registered");
+        let seen = t.lines("prompts").iter().filter(|line| line.ends_with(&format!(" {run}"))).count();
+        assert!(seen <= 1, "{run} delivered {seen} times");
+        let dones = t.events.lock().unwrap().iter()
+            .filter(|e| e["runId"] == run.as_str() && e["kind"] == "done").count();
+        assert_eq!(dones, 1, "{run}");
+    }
+    for launch in 0..t.launches() {
+        t.assert_gone(launch).await;
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn a_full_pool_ends_the_claude_process_idle_the_longest() {
+    let _env_guard = ENV_LOCK.lock().unwrap();
+    let t = ClaudeReuse::new("claude-pool");
+    let mut sessions = Vec::new();
+    for run in ["a", "b", "c", "d"] {
+        sessions.push(t.turn(run, None).await);
+    }
+    t.assert_gone(0).await;
+    t.turn("d2", Some(&sessions[3])).await;
+    t.turn("b2", Some(&sessions[1])).await;
+    assert_eq!(t.launches(), 4);
+    t.turn("a2", Some(&sessions[0])).await;
+    assert_eq!(t.launches(), 5);
+    t.assert_delivered_once(&["a", "b", "c", "d", "d2", "b2", "a2"]);
 }
 
 /// The queue drains on `done`. On a turn that does not park its CLI (memory

@@ -1463,6 +1463,9 @@ export const it: Messages = {
     cliCustomPath: "Percorso personalizzato di {{name}}",
     cliCustomPathDesc: "Percorso dell'eseguibile della CLI; lascia vuoto per il rilevamento automatico.",
     cliCustomPathUnset: "Rilevamento automatico",
+    claudeConnectors: "Connettori claude.ai",
+    claudeConnectorsDesc:
+      "Gmail, Notion e gli altri connettori del tuo account nelle chat. Spegnendoli ogni chat usa meno token; gli altri server MCP restano.",
     cliCustomPathChoose: "Scegli file",
     cliCustomPathClear: "Cancella",
     cliCustomHome: "Percorso personalizzato di {{name}}",

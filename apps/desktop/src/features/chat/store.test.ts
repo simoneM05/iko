@@ -14,7 +14,7 @@ vi.mock("@thock/ipc", () => ({
     grantRoot: vi.fn(async () => {}),
     interruptSession: vi.fn(async () => true),
     resolveEnabledBuiltInAgent: vi.fn(),
-    closeIdleCodeBuddy: vi.fn(async () => {}),
+    closeIdleProcess: vi.fn(async () => {}),
     rememberSessionModel: vi.fn(async () => {}),
     rememberSessionEffort: vi.fn(async () => {}),
     listWorkspaces: vi.fn(async () => []),
@@ -171,16 +171,17 @@ describe("per-session composer selection", () => {
 
 });
 
-describe("closing a CodeBuddy tab", () => {
+describe.each(["codebuddy", "claude"])("closing a %s tab", (engine) => {
   it("releases only the closed session's CLI process", () => {
     resetStore();
-    const closing = { engine: "codebuddy", sessionId: "closing", workspacePath: WS };
-    const remaining = { engine: "codebuddy", sessionId: "remaining", workspacePath: WS };
+    vi.mocked(ipc.closeIdleProcess).mockClear();
+    const closing = { engine, sessionId: "closing", workspacePath: WS };
+    const remaining = { engine, sessionId: "remaining", workspacePath: WS };
     useChatStore.setState({ active: remaining, openTabs: [closing, remaining] });
 
     useChatStore.getState().closeTab(closing.engine, closing.sessionId, WS);
 
-    expect(ipc.closeIdleCodeBuddy).toHaveBeenCalledExactlyOnceWith("closing");
+    expect(ipc.closeIdleProcess).toHaveBeenCalledExactlyOnceWith("closing");
     expect(ipc.interruptSession).not.toHaveBeenCalled();
     expect(useChatStore.getState().openTabs).toEqual([remaining]);
   });

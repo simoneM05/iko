@@ -646,9 +646,9 @@ pub(crate) async fn dispatch(
             )
             .await)
         }
-        "close_idle_codebuddy" => {
+        "close_idle_process" => {
             let a: SessionIdArgs = parse_args(&raw)?;
-            ser(crate::engine::close_idle_codebuddy(app.state(), a.session_id).await)
+            ser(crate::engine::close_idle_process(app.state(), a.session_id).await)
         }
         "prewarm_omp_session" => {
             let a: PrewarmOmpArgs = parse_args(&raw)?;

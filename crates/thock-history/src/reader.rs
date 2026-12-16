@@ -1147,12 +1147,11 @@ pub async fn delete_session(
     engine: String,
     session_id: String,
 ) -> Result<(), String> {
-    // A parked CLI or resident daemon keeps the transcript in memory: retire
-    // or close the session before deleting so it cannot write the file back.
-    // Running turns are left alone, as for every other engine.
-    if engine == "codebuddy" {
-        state.processes.retire_codebuddy(&session_id).await?;
-    } else if engine == "omp" {
+    // A resident daemon keeps the transcript in memory: close the session
+    // before deleting so it cannot write the file back (parked CLIs are ended
+    // by `with_native_session_mutation`). Running turns are left alone, as
+    // for every other engine.
+    if engine == "omp" {
         state.omp_daemon.close_session(&session_id).await;
     }
     let db = Arc::clone(&state.db);
@@ -1212,6 +1211,8 @@ fn with_native_session_mutation<T>(processes: &crate::engine::ProcessRegistry, e
     let _edit = if engine == "claude" {
         Some(processes.begin_session_edit(session_id).map_err(|error| format!("THOCK_SESSION_NATIVE_BUSY: {error}"))?)
     } else { None };
+    // A CLI parked between turns holds the old conversation in memory.
+    processes.retire_idle(session_id)?;
     action().map_err(|error| {
         if engine == "claude" && !error.starts_with("THOCK_") {
             format!("THOCK_SESSION_NATIVE_UPDATE_FAILED: {error}")

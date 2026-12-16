@@ -405,7 +405,7 @@ pub fn run() {
             engine::prewarm_omp_session,
             engine::close_omp_session,
             engine::run_activity,
-            engine::close_idle_codebuddy,
+            engine::close_idle_process,
             engine::live_runs,
             engine::answer_question,
             engine::respond_plan_review,

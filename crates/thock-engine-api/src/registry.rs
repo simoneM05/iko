@@ -16,10 +16,13 @@ use tokio::sync::{oneshot, Mutex as TokioMutex};
 /// would otherwise park on `wait()` forever.
 pub const READER_SETTLE_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// A CodeBuddy child parked between turns (idle pool, `ProcessRegistry.4`).
+/// An engine child parked between turns (idle pool, `ProcessRegistry.4`).
 pub struct IdleProcess {
     pub entry: ChildEntry,
     pub signature: [u8; 32],
+    /// `Engine::history_mark` when the turn ended: the process answers from
+    /// its own memory, so it is stale once the stored session moved on.
+    pub history: [u8; 32],
     pub resume: Option<tokio::sync::oneshot::Sender<ResumeTurn>>,
     pub exited: tokio::sync::watch::Receiver<()>,
     pub parked_at: std::time::Instant,
@@ -32,6 +35,7 @@ pub struct ResumeTurn {
     pub killed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub reader_abort: std::sync::Arc<std::sync::OnceLock<tokio::task::AbortHandle>>,
     pub comparison_model: Option<Option<String>>,
+    pub followup: Option<FollowupPrefs>,
     pub accept: tokio::sync::oneshot::Sender<()>,
 }
 
@@ -109,6 +113,10 @@ pub struct FollowupPrefs {
     pub provider_id: Option<String>,
     pub memory_bot: Option<String>,
     pub allowed_tools: Option<Vec<String>>,
+    /// Signature of everything else the launch depends on: granted folders,
+    /// app switches, the CLI's own config files. `None`: unknown, or the
+    /// process left its launch state; it never matches.
+    pub context: Option<[u8; 32]>,
 }
 /// A settled run kept alive for the CLI's self-started follow-up turn.
 #[derive(Debug, Clone)]
@@ -126,9 +134,11 @@ pub struct ProcessRegistry(
     Mutex<HashMap<String, AwaitingFollowup>>,
     /// Sessions being saved; leases never hold the live-process map across I/O.
     Mutex<HashSet<String>>,
-    /// CodeBuddy children between turns, excluded from active-run accounting.
+    /// Children between turns, excluded from active-run accounting.
     pub Mutex<HashMap<String, IdleProcess>>,
     pub Mutex<HashMap<String, tokio::sync::mpsc::Sender<ToolPermissionDecision>>>,
+    /// Run ids whose process must exit after its turn instead of being parked.
+    Mutex<HashSet<String>>,
 );
 
 pub struct ToolPermissionDecision {
@@ -451,9 +461,10 @@ impl ProcessRegistry {
         self.2.lock().ok().and_then(|mut map| map.remove(session_id))
     }
 
-    pub fn close_idle_codebuddy(&self, session_id: &str) {
+    pub fn close_idle_process(&self, session_id: &str) {
         let Ok(active) = self.0.lock() else { return };
-        if active.contains_key(session_id) {
+        if let Some(running) = active.get(session_id) {
+            self.forbid_parking(&running.run_id);
             return;
         }
         if let Ok(mut idle) = self.4.lock() {
@@ -463,24 +474,50 @@ impl ProcessRegistry {
         }
     }
 
-    pub async fn retire_codebuddy(&self, session_id: &str) -> Result<(), String> {
-        let exited = self.4.lock().ok().and_then(|mut pool| {
-            let parked = pool.get_mut(session_id)?;
-            parked.resume.take();
-            Some(parked.exited.clone())
-        });
-        if let Some(mut exited) = exited {
-            tokio::time::timeout(READER_SETTLE_GRACE, exited.changed())
-                .await
-                .map_err(|_| "Timed out waiting for the CodeBuddy process to exit")?
-                .ok();
+    /// The process of `run_id` ends with its turn: its tab is closed, or it has
+    /// a message queued that a parked process would mistake for its own work.
+    pub fn forbid_parking(&self, run_id: &str) {
+        self.6.lock().unwrap_or_else(|e| e.into_inner()).insert(run_id.to_string());
+    }
+
+    pub fn may_park(&self, run_id: &str) -> bool {
+        !self.6.lock().unwrap_or_else(|e| e.into_inner()).contains(run_id)
+    }
+
+    pub fn forget_parking(&self, run_id: &str) {
+        self.6.lock().unwrap_or_else(|e| e.into_inner()).remove(run_id);
+    }
+
+    pub fn session_awaits_followup(&self, session_id: &str) -> bool {
+        self.2.lock().is_ok_and(|map| map.contains_key(session_id))
+    }
+
+    /// End the process parked on `session_id` and wait until it is gone: it
+    /// keeps the conversation in memory, so the stored session must not be
+    /// edited or deleted under it. Blocking; no-op without a parked process.
+    pub fn retire_idle(&self, session_id: &str) -> Result<(), String> {
+        let exited = {
+            let mut pool = self.4.lock().unwrap_or_else(|e| e.into_inner());
+            pool.get_mut(session_id).map(|parked| {
+                parked.resume.take();
+                parked.exited.clone()
+            })
+        };
+        let Some(exited) = exited else { return Ok(()) };
+        let deadline = std::time::Instant::now() + READER_SETTLE_GRACE;
+        // The reader drops its sender once the child is reaped.
+        while exited.has_changed().is_ok() {
+            if std::time::Instant::now() >= deadline {
+                return Err("Timed out waiting for the idle engine process to exit".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
         Ok(())
     }
 
     /// Move a parked child into the reserved run while both maps are locked.
     /// Shutdown and interrupt can always find the child in one of the maps.
-    pub fn activate_codebuddy(&self, run_id: &str, session_id: &str, child: &ChildEntry) -> bool {
+    pub fn activate_idle(&self, run_id: &str, session_id: &str, child: &ChildEntry) -> bool {
         let mut active = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let mut idle = self.4.lock().unwrap_or_else(|e| e.into_inner());
         let Some(reserved) = active.get(run_id).cloned() else {
@@ -792,6 +829,7 @@ mod registry_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
+            context: Some([0; 32]),
         };
         registry.set_awaiting_followup("s-1", "run-1", prefs());
         registry.set_awaiting_followup("s-2", "run-2", prefs());
@@ -978,7 +1016,7 @@ mod registry_tests {
     }
     #[cfg(unix)]
     #[tokio::test]
-    async fn codebuddy_stop_kills_child_during_handoff() {
+    async fn stop_kills_an_idle_child_during_handoff() {
         let registry = Arc::new(ProcessRegistry::default());
         let child = tokio::process::Command::new("/bin/sleep")
             .arg("30")
@@ -995,6 +1033,7 @@ mod registry_tests {
             super::IdleProcess {
                 entry: parked,
                 signature: [0; 32],
+                history: [0; 32],
                 resume: None,
                 exited,
                 parked_at: std::time::Instant::now(),
@@ -1017,7 +1056,7 @@ mod registry_tests {
     }
 
     #[test]
-    fn closing_codebuddy_tab_does_not_cancel_an_active_or_reserved_run() {
+    fn closing_a_tab_does_not_cancel_an_active_or_reserved_run() {
         let registry = ProcessRegistry::default();
         let active = stub_entry("run", 0);
         registry.insert("run".into(), active.clone());
@@ -1029,21 +1068,22 @@ mod registry_tests {
             super::IdleProcess {
                 entry: stub_entry("parked", 1),
                 signature: [0; 32],
+                history: [0; 32],
                 resume: Some(resume),
                 exited,
                 parked_at: std::time::Instant::now(),
             },
         );
-        registry.close_idle_codebuddy("session");
+        registry.close_idle_process("session");
         assert!(!active.killed.load(std::sync::atomic::Ordering::SeqCst));
         assert!(registry.4.lock().unwrap()["session"].resume.is_some());
         registry.remove_run_if_pid("run", 0);
-        registry.close_idle_codebuddy("session");
+        registry.close_idle_process("session");
         assert!(registry.4.lock().unwrap().remove("session").unwrap().resume.is_none());
     }
 
     #[test]
-    fn full_codebuddy_idle_pool_retires_only_the_longest_idle_process() {
+    fn full_idle_pool_retires_only_the_longest_idle_process() {
         
         let start = std::time::Instant::now();
         let mut receivers = Vec::new();
@@ -1055,6 +1095,7 @@ mod registry_tests {
             pool.insert(session.to_string(), IdleProcess {
                 entry: stub_entry(session, 1),
                 signature: [0; 32],
+                history: [0; 32],
                 resume: live.then_some(resume),
                 exited,
                 parked_at: start - std::time::Duration::from_secs(age),
@@ -1107,6 +1148,7 @@ mod registry_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
+            context: Some([0; 32]),
         };
         registry.set_awaiting_followup("session-b", "run-b", prefs);
         assert!(registry.live_run_ids(&asked).is_empty());

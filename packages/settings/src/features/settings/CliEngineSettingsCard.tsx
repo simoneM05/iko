@@ -11,6 +11,7 @@
  *     also seeds `$home/bin/codex`.
  *   Custom config directory — AppSettings.codexHome (Codex only; other engines keep
  *     their implicit ~/.<engine> homes).
+ *   claude.ai connectors — AppSettings.claudeAiConnectors (Claude only).
  *   Custom models — AppSettings.customModels[engine] list, merged into the chat
  *     model picker by use-engine-models.
  *
@@ -112,7 +113,7 @@ function RowShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="flex items-center gap-1.5 text-body-regular text-text-primary">{title}</p>
         {desc && (
-          <p className="truncate text-body-2-regular text-text-secondary">{desc}</p>
+          <p className="truncate text-body-2-regular text-text-secondary" title={desc}>{desc}</p>
         )}
       </div>
       {children}
@@ -565,6 +566,34 @@ function CustomModelsDialog({
   );
 }
 
+// ── claude.ai connectors ─────────────────────────────────────────────────────
+
+function ClaudeConnectorsRow() {
+  const { t } = useTranslation();
+  const { settings, save } = useEngineAppSettings();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <RowShell title={t("settings.claudeConnectors")} desc={t("settings.claudeConnectorsDesc")}>
+      {error && (
+        <span
+          role="alert"
+          className="max-w-48 truncate text-caption-1-regular text-text-error-primary"
+          title={error}
+        >
+          {t("common.error")}: {error}
+        </span>
+      )}
+      <Switch
+        size="sm"
+        aria-label={t("settings.claudeConnectors")}
+        isDisabled={!settings}
+        isSelected={settings?.claudeAiConnectors ?? true}
+        onChange={(on) => void save({ claudeAiConnectors: on }).then(setError)}
+      />
+    </RowShell>
+  );
+}
+
 // ── Card ────────────────────────────────────────────────────────────────────
 
 export function CliEngineSettingsCard({
@@ -582,6 +611,7 @@ export function CliEngineSettingsCard({
       {engine !== "dsh" && <OfficialRow cli={cli} onEdit={onEditOfficial} />}
       {engine !== "dsh" && engine !== "codex" && <BinPathRow engine={engine as BinEngine} />}
       {engine === "codex" && <CodexHomeRow />}
+      {engine === "claude" && <ClaudeConnectorsRow />}
       <CustomModelsRow engine={engine} />
     </SettingsCard>
   );

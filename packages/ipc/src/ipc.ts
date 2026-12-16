@@ -584,6 +584,8 @@ export interface AppSettings {
   ompOpenaiServiceTier?: "default" | "priority" | null;
   /** Codex Fast override; null preserves ~/.codex/config.toml. */
   codexServiceTier?: "default" | "priority" | null;
+  /** Load the claude.ai account's connectors in Claude Code turns (default true). */
+  claudeAiConnectors?: boolean;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1480,8 +1482,10 @@ export const ipc = {
    *  the daemon and other sessions are unaffected). */
   closeOmpSession: (sessionId: string) =>
     invoke<void>("close_omp_session", { sessionId }),
-  closeIdleCodeBuddy: (sessionId: string) =>
-    invoke<void>("close_idle_codebuddy", { sessionId }),
+  /** End the CLI kept for a session's next turn (its tab was closed); a running
+   *  turn is left alone. */
+  closeIdleProcess: (sessionId: string) =>
+    invoke<void>("close_idle_process", { sessionId }),
   interruptSession: (sessionId: string) =>
     invoke<boolean>("interrupt_session", { sessionId }),
   /** Which of these run ids the host still runs: the orphan sweep asks

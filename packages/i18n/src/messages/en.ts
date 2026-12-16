@@ -1461,6 +1461,9 @@ export const en = {
     cliCustomPath: "Custom {{name}} path",
     cliCustomPathDesc: "Path to the CLI executable; leave empty to auto-detect.",
     cliCustomPathUnset: "Auto-detect",
+    claudeConnectors: "claude.ai connectors",
+    claudeConnectorsDesc:
+      "Gmail, Notion and your account's other connectors in chats. Off, every chat uses fewer tokens; other MCP servers stay.",
     cliCustomPathChoose: "Choose file",
     cliCustomPathClear: "Clear",
     cliCustomHome: "Custom {{name}} path",
