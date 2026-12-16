@@ -174,6 +174,10 @@ impl<'a> Transcript<'a> {
         true
     }
 
+    pub fn approval_pending(&self) -> bool {
+        !self.awaiting.is_empty()
+    }
+
     /// Why the turn ended without a page.
     pub fn verdict(&self) -> PublishError {
         if self.offered == Some(false) {

@@ -1794,6 +1794,8 @@ export const en = {
       },
       errors: {
         claudeNotFound: "Claude Code is not installed, or Thock can't find it.",
+        unknownCli:
+          "Claude Code behaves in a way Thock doesn't recognise, probably after an update. Thock approved nothing. Update Thock, or publish from “claude” in a terminal.",
         cliTooOld: "This version of Claude Code can't publish safely from here. Update it and try again.",
         notLoggedIn:
           "Publishing needs a claude.ai login. Run “claude” in a terminal, sign in with /login, then try again.",

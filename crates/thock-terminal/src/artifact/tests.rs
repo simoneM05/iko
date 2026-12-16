@@ -59,7 +59,11 @@ impl Fake {
             bin: self.bin.to_string_lossy().into_owned(),
             path: self.page.clone(),
             as_new: false,
-            timeouts: Timeouts { auth: Duration::from_secs(10), total: Duration::from_secs(10) },
+            timeouts: Timeouts {
+                auth: Duration::from_secs(10),
+                total: Duration::from_secs(10),
+                stall: Duration::from_secs(2),
+            },
         }
     }
     async fn publish(&self) -> Result<Published, PublishError> {
@@ -234,6 +238,63 @@ async fn approves_the_checked_call_once_and_never_an_unexpected_one() {
     let twice = fake(SIGNED_IN, &twice);
     assert_eq!(twice.publish().await, Err(PublishError::PermissionDenied));
     assert_eq!(twice.read("answer"), "1\n");
+}
+
+/// After a CLI update: new wording around the question is fine, a question or
+/// a start nobody recognises ends soon and approves nothing.
+#[tokio::test]
+async fn survives_new_wording_and_reports_an_unknown_cli() {
+    let body = success();
+    let (call, result) = body.split_once('\n').unwrap();
+    let reworded = |what: &str| {
+        format!("printf 'Allow this?\\r\\n{what}\\r\\n❯ 1. Yes\\r\\n2. No'\nread answer; echo \"$answer\" >> ../../answer\n")
+    };
+    let new_text = fake(SIGNED_IN, &format!("{call}\n{}\n{result}", reworded("Publish my-page.html")));
+    assert_eq!(new_text.publish().await.unwrap().url, SHOWN);
+    let other_tool = fake(SIGNED_IN, &format!("{call}\n{}", reworded("> Read(/etc/hostname)")));
+    assert_eq!(other_tool.publish().await, Err(PublishError::PermissionDenied));
+    assert_eq!(other_tool.read("answer"), "");
+
+    for body in [format!("{call}\nprintf 'Press P to publish'"), "printf 'Welcome to Claude 9'".into()] {
+        let fake = fake(SIGNED_IN, &body);
+        let started = std::time::Instant::now();
+        assert_eq!(fake.publish().await, Err(PublishError::UnknownCli), "{body}");
+        assert!(started.elapsed() < Duration::from_secs(6));
+        fake.assert_clean();
+    }
+}
+
+/// Run by hand after a Claude Code update:
+/// `cargo test -p thock-terminal --lib real_cli -- --ignored --nocapture`.
+/// Uses the installed CLI and its login up to the question whether to publish,
+/// then ends the session: it never publishes.
+#[tokio::test]
+#[ignore = "starts the real Claude Code and uses the plan"]
+async fn real_cli_still_works_up_to_the_approval() {
+    let root = Scratch::new();
+    let home = Home(root.0.join("home"));
+    let page = root.0.join("check.html");
+    std::fs::write(&page, "<title>Compatibility check</title><p>Never published.</p>").unwrap();
+    let bin = thock_core::process::resolve::find_cli_binary("claude", None)
+        .expect("claude not installed")
+        .to_string_lossy()
+        .into_owned();
+    let job = Arc::new(Job::default());
+    let auth = auth_status(&bin, &job, Duration::from_secs(20)).await.unwrap();
+    let staged = source::Staged::create(&home.stage(), &source::load(&page).unwrap()).unwrap();
+    let run = session::Session {
+        bin,
+        env: child_env(&env::read_settings(&auth.config_dir.join("settings.json"))),
+        staged,
+        existing_url: None,
+        projects_dir: auth.projects_dir,
+        timeout: Duration::from_secs(120),
+        stall: Duration::from_secs(45),
+        stop_at_approval: true,
+        job,
+    };
+    let end = tokio::task::spawn_blocking(move || run.run(&|_| {})).await.unwrap();
+    assert_eq!(end.unwrap_err(), PublishError::Failed("approval reached".into()));
 }
 
 #[tokio::test]

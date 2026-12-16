@@ -1796,6 +1796,8 @@ export const it: Messages = {
       },
       errors: {
         claudeNotFound: "Claude Code non è installato, o Thock non lo trova.",
+        unknownCli:
+          "Claude Code si comporta in un modo che Thock non riconosce, probabilmente dopo un aggiornamento. Thock non ha approvato nulla. Aggiorna Thock, oppure pubblica da “claude” in un terminale.",
         cliTooOld:
           "Questa versione di Claude Code non può pubblicare da qui in modo sicuro. Aggiornala e riprova.",
         notLoggedIn:

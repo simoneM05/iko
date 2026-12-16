@@ -10,6 +10,7 @@ import { useFilesStore } from "./store";
 const KNOWN_ERRORS = new Set([
   "claudeNotFound",
   "cliTooOld",
+  "unknownCli",
   "notLoggedIn",
   "artifactsDisabled",
   "invalidFile",

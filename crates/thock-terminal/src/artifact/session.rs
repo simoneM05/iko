@@ -29,6 +29,11 @@ pub(super) struct Session {
     pub existing_url: Option<String>,
     pub projects_dir: PathBuf,
     pub timeout: Duration,
+    /// How long the session may show nothing this code recognises.
+    pub stall: Duration,
+    /// Compatibility check: end the run instead of approving the publish.
+    #[cfg(test)]
+    pub stop_at_approval: bool,
     pub job: Arc<Job>,
 }
 
@@ -179,6 +184,9 @@ impl Session {
         let mut trusted = false;
         let mut unknown_since: Option<Instant> = None;
         let mut last_stage = Stage::Starting;
+        // Since when the session owes us something recognisable: its start, or
+        // the request for a call that the transcript shows on hold.
+        let mut waiting_since = Some(Instant::now());
         loop {
             // Sampled first: whatever the child wrote before leaving is read
             // below, in this same round.
@@ -209,7 +217,7 @@ impl Session {
                     return Err(PublishError::NotLoggedIn);
                 }
             }
-            let answer: Option<&[u8]> = match pending_dialog(&text, &self.staged) {
+            let answer: Option<&[u8]> = match pending_dialog(&text, &self.staged, transcript.approval_pending()) {
                 // Our own private folder, with the one file the user chose;
                 // this is not trust in the user's project.
                 Some(Dialog::TrustStaging) if !trusted => {
@@ -218,7 +226,13 @@ impl Session {
                 }
                 // The user confirmed this publish in Thock, and the transcript
                 // shows that the call on hold is that one.
-                Some(Dialog::ArtifactCall) if transcript.take_approval() => Some(b"1\r"),
+                Some(Dialog::ArtifactCall) if transcript.take_approval() => {
+                    #[cfg(test)]
+                    if self.stop_at_approval {
+                        return Err(PublishError::Failed("approval reached".into()));
+                    }
+                    Some(b"1\r")
+                }
                 Some(_) => {
                     let since = *unknown_since.get_or_insert_with(Instant::now);
                     if since.elapsed() >= UNKNOWN_REQUEST_GRACE {
@@ -233,6 +247,7 @@ impl Session {
             };
             if let Some(answer) = answer {
                 unknown_since = None;
+                waiting_since = None;
                 screen.lock().unwrap_or_else(|e| e.into_inner()).clear();
                 writer
                     .write_all(answer)
@@ -245,6 +260,19 @@ impl Session {
                 } else {
                     PublishError::Failed(shorten(text.trim()))
                 });
+            }
+            // A changed screen or transcript would otherwise look like a very
+            // slow publish until the whole timeout is over.
+            // A request already being judged above is not an unknown one.
+            let owes_something = !transcript_file.0.found() || transcript.approval_pending();
+            if owes_something && unknown_since.is_none() {
+                let since = *waiting_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= self.stall {
+                    eprintln!("[artifact] unrecognised screen: {}", shorten(text.trim()));
+                    return Err(PublishError::UnknownCli);
+                }
+            } else {
+                waiting_since = None;
             }
             if Instant::now() >= deadline {
                 return Err(PublishError::Timeout);
@@ -281,7 +309,17 @@ enum Dialog {
     Other,
 }
 
-fn pending_dialog(text: &str, staged: &Staged) -> Option<Dialog> {
+/// `on_hold`: the transcript shows a checked Artifact call that has no result
+/// yet. The right to approve comes from there; the wording around the question
+/// may change, as long as it names no other tool and offers a plain yes.
+fn pending_dialog(text: &str, staged: &Staged, on_hold: bool) -> Option<Dialog> {
+    let lines = || text.lines().map(|line| line.trim().trim_start_matches(['❯', '›']).trim());
+    if on_hold && lines().any(|line| line == "1. Yes") {
+        let other_tool = lines()
+            .filter_map(|line| line.strip_prefix("> ")?.split_once('('))
+            .any(|(tool, _)| tool != "Artifact" && tool.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+        return Some(if other_tool { Dialog::Other } else { Dialog::ArtifactCall });
+    }
     const MARK: &str = "Permission Required:";
     let start = text.lines().scan(0usize, |offset, line| {
         let start = *offset;

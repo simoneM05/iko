@@ -45,6 +45,9 @@ pub enum PublishError {
     ClaudeNotFound,
     /// The CLI does not know an option the restrictions depend on.
     CliTooOld,
+    /// The CLI shows or does something this code does not recognise, most
+    /// likely after an update. Nothing was approved.
+    UnknownCli,
     NotLoggedIn,
     ArtifactsDisabled,
     /// `type`, `empty`, `encoding`, or the system's message.
@@ -122,13 +125,19 @@ pub fn inspect(home: &Home, path: &Path) -> Result<FileInfo, PublishError> {
 pub struct Timeouts {
     pub auth: Duration,
     pub total: Duration,
+    /// Without anything recognisable on screen or in the transcript.
+    pub stall: Duration,
 }
 
 impl Default for Timeouts {
     fn default() -> Self {
         // Measured: about 10 s for a small page. A page near the size limit
         // is read in several steps.
-        Self { auth: Duration::from_secs(20), total: Duration::from_secs(240) }
+        Self {
+            auth: Duration::from_secs(20),
+            total: Duration::from_secs(240),
+            stall: Duration::from_secs(45),
+        }
     }
 }
 
@@ -245,6 +254,9 @@ impl Publisher {
             existing_url,
             projects_dir: auth.projects_dir,
             timeout: request.timeouts.total,
+            stall: request.timeouts.stall,
+            #[cfg(test)]
+            stop_at_approval: false,
             job: job.clone(),
         };
         let page = thock_core::process::runtime_handle()
