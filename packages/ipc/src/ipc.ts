@@ -1356,6 +1356,24 @@ export interface ArtifactPublished {
   remembered: boolean;
 }
 
+/** An HTML page made in a conversation (crates/thock-files/src/artifacts.rs). */
+export interface Artifact {
+  path: string;
+  name: string;
+  title: string;
+  /** Conversation that made it: `<engine>/<session id>`. */
+  session: string | null;
+  workspace: string | null;
+  createdAt: number;
+  updatedAt: number;
+  versions: Array<{ n: number; at: number }>;
+  /** The version the file holds now. */
+  current: number | null;
+  hasScripts: boolean;
+  missing: boolean;
+  publishedUrl: string | null;
+}
+
 export const ipc = {
   // config
   getCliConfig: () => invoke<CliConfig>("get_cli_config"),
@@ -1918,6 +1936,17 @@ export const ipc = {
   artifactPublish: (jobId: string, path: string, asNew: boolean) =>
     invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew }),
   artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
+  // Artifact list and versions (desktop only, like the preview protocol).
+  artifactList: () => invoke<Artifact[]>("artifact_list"),
+  artifactTrack: (path: string, session: string | null, workspace: string | null) =>
+    invoke<Artifact>("artifact_track", { path, session, workspace }),
+  /** `artifactTrack` for a page the user asked to open: offers to allow its
+   *  folder when that is outside the projects. */
+  artifactOpen: (path: string, session: string | null, workspace: string | null) =>
+    withGrantRetry(() => invoke<Artifact>("artifact_track", { path, session, workspace })),
+  artifactRestore: (path: string, version: number) =>
+    invoke<Artifact>("artifact_restore", { path, version }),
+  artifactForget: (path: string) => invoke<void>("artifact_forget", { path }),
   // metrics
   appMetrics: () => invoke<AppMetrics>("app_metrics"),
   performanceDiagnostics: () => invoke<NativePerformanceDiagnostics>("performance_diagnostics"),

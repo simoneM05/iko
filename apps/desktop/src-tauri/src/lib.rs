@@ -561,6 +561,10 @@ pub fn run() {
             artifact::artifact_inspect,
             artifact::artifact_publish,
             artifact::artifact_cancel,
+            artifact::artifact_list,
+            artifact::artifact_track,
+            artifact::artifact_restore,
+            artifact::artifact_forget,
             // terminal
             terminal::terminal_host_info,
             terminal::terminal_open,

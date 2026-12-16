@@ -35,6 +35,12 @@ import { TrackerPage } from "./views/TrackerPage";
 import { ArtifactsPage } from "./views/ArtifactsPage";
 import type { ShellView } from "./sidebar/SidebarGroups";
 import { PANES, RightPane } from "./pane/RightPane";
+import { ArtifactSplit, useArtifactSplit } from "./pane/ArtifactSplit";
+import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
+import { lastCreatedPage } from "@thock/chat/features/chat/artifact-panel/follow-edits";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import type { Artifact } from "@thock/ipc";
+import { reportActionError } from "@thock/workbench/session";
 import { useShellLayout, useShellWidth } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
@@ -82,22 +88,35 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const sidebarKeys = useShortcutKeys("toggleSidebar");
   // Narrow window (#35): the sidebar turns into a drawer over the sheet.
   const width = useShellWidth();
-  const inlineSidebar = width === "wide" && !layout.sidebarCollapsed;
-  // A wide window with the sidebar closed keeps an icon rail, not nothing.
-  const showRail = width === "wide" && layout.sidebarCollapsed;
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
   // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
   const homeOpen = view !== "conversation";
+  const activeKey = useChatStore((s) =>
+    s.active ? sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : null,
+  );
+  const artifact = useArtifactSplit({
+    sessionKey: homeOpen ? null : activeKey,
+    pane: layout.pane,
+    closePane: layout.closePane,
+  });
+  const sidebarFolded = layout.sidebarCollapsed || artifact.foldsSidebar;
+  const inlineSidebar = width === "wide" && !sidebarFolded;
+  // A wide window with the sidebar closed keeps an icon rail, not nothing.
+  const showRail = width === "wide" && sidebarFolded;
   const setHomeOpen = useCallback((open: boolean) => setView(open ? "home" : "conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => {
     if (width === "wide") setDrawerOpen(false);
   }, [width]);
   const toggleSidebar = useCallback(() => {
-    if (width === "wide") layout.toggleSidebar();
-    else setDrawerOpen((open) => !open);
-  }, [width, layout.toggleSidebar]);
+    if (width !== "wide") setDrawerOpen((open) => !open);
+    else if (artifact.foldsSidebar) {
+      // Folded by the artifact: opening it is the user's word over that.
+      artifact.unfold();
+      if (layout.sidebarCollapsed) layout.toggleSidebar();
+    } else layout.toggleSidebar();
+  }, [width, layout.sidebarCollapsed, layout.toggleSidebar, artifact.foldsSidebar, artifact.unfold]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const {
@@ -136,6 +155,45 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     setHomeOpen(false);
     void sidebar.handleNewSession();
   }, [sidebar.handleNewSession]);
+  // An artifact opens beside the conversation that made it, where it can be
+  // changed by asking; if that is gone, in a new one that mentions the file.
+  const openArtifact = useCallback(
+    (item: Artifact) => {
+      const { open } = useArtifacts.getState();
+      setHomeOpen(false);
+      if (item.session && sessionById.has(item.session)) {
+        sidebar.handleThreadSelect(item.session);
+        void open(item.session, item.path, item.workspace);
+        return;
+      }
+      const owner = item.workspace && ownerWorkspacePath(item.workspace, workspaces.map((w) => w.path));
+      const project = workspaces.find((w) => w.path === owner);
+      if (!project) {
+        reportActionError(t("views.artifacts.noProject", { path: item.path }));
+        return;
+      }
+      sidebar.handleNewSessionInWorkspace(project.id);
+      const { active: opened, requestMention } = useChatStore.getState();
+      if (!opened) return;
+      void open(sessionKey(opened.engine, opened.sessionId, opened.workspacePath), item.path, project.path);
+      requestMention(item.path);
+    },
+    [sessionById, workspaces, t, sidebar.handleThreadSelect, sidebar.handleNewSessionInWorkspace],
+  );
+  useEffect(() => void useArtifacts.getState().load(), []);
+  const artifactItems = useArtifacts((s) => s.items);
+  const activeArtifact = useMemo(() => artifactsOf(artifactItems, activeKey)[0], [artifactItems, activeKey]);
+  const activeStreaming = useChatStore((s) => activeKey !== null && s.streamingByKey[activeKey] === true);
+  // Pages from before they were followed are found in the conversation itself;
+  // not while it streams, when the rows change many times a second.
+  const settledMessages = useChatStore((s) =>
+    activeKey !== null && !s.streamingByKey[activeKey] ? s.bySession[activeKey]?.messages : undefined,
+  );
+  const artifactPath = useMemo(
+    () => activeArtifact?.path ??
+      (settledMessages && active ? lastCreatedPage(settledMessages, active.workspacePath) : null),
+    [activeArtifact, settledMessages, active?.workspacePath],
+  );
   const waitingIds = useWaitingIds();
   const sidebarSections = useMemo(
     () => sidebar.sections ?? [{ id: null, name: "", repos: sidebar.repos }],
@@ -410,6 +468,19 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                         </button>
                       );
                     })}
+                    {activeKey && (artifact.path ?? artifactPath) && (
+                      <IconButton
+                        icon="artifact"
+                        label={t("views.artifacts.panel")}
+                        active={artifact.path !== null}
+                        aria-pressed={artifact.path !== null}
+                        onClick={() => {
+                          const { open, close } = useArtifacts.getState();
+                          if (artifact.path) close(activeKey);
+                          else if (artifactPath) void open(activeKey, artifactPath, active.workspacePath);
+                        }}
+                      />
+                    )}
                     {layout.pane && (
                       <IconButton icon="paneClose" label={t("shell.pane.close")} shortcut="Esc" className="ml-1" onClick={layout.closePane} />
                     )}
@@ -430,7 +501,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   </div>
                 ) : view === "artifacts" ? (
                   <div key="artifacts" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <ArtifactsPage />
+                    <ArtifactsPage onOpen={openArtifact} />
                   </div>
                 ) : homeOpen ? (
                   <div key="home" className="k-enter flex min-h-0 min-w-0 flex-1">
@@ -442,6 +513,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                     onAddProject={() => void sidebar.handleAddWorkspace()}
                     onOpenPalette={() => runShortcutAction("commandPalette")}
                     onOpenUsage={() => navigate("/settings?page=usage")}
+                    onOpenArtifact={openArtifact}
                   />
                   </div>
                 ) : (
@@ -460,6 +532,9 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   closeDiff={closeDiff}
                 />
                 </div>
+                )}
+                {artifact.path && activeKey && (
+                  <ArtifactSplit sessionKey={activeKey} path={artifact.path} workspace={active?.workspacePath ?? null} working={activeStreaming} wide={width === "wide"} />
                 )}
               </div>
               <AnimatePresence initial={false}>

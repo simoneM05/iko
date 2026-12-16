@@ -1,11 +1,14 @@
-//! Tauri commands of "Publish as artifact" (logic in `thock_terminal::artifact`).
+//! Tauri commands of the artifacts: the list with its versions (logic in
+//! `thock_files::artifacts`) and "Publish as artifact" (`thock_terminal::artifact`).
 //! Desktop only, never in web/dispatch.rs: a remote client must not be able
 //! to send the host's files to the host's claude.ai account.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
+use thock_files::artifacts::{Artifact, Store};
 use thock_terminal::artifact::{
     self, FileInfo, Home, PublishError, PublishRequest, Published, Publisher, Stage, Timeouts,
 };
@@ -84,4 +87,59 @@ pub async fn artifact_publish(
 #[tauri::command]
 pub fn artifact_cancel(state: State<'_, ArtifactState>, job_id: String) {
     state.0.cancel(&job_id);
+}
+
+type Db = Arc<crate::db::Db>;
+
+/// File work of the artifact list, off the async threads.
+async fn with_store<T: Send + 'static>(
+    work: impl FnOnce(&Store) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || work(&Store::new(&crate::paths::app_home())))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn with_link(mut item: Artifact) -> Artifact {
+    item.published_url = artifact::published_url(&home(), Path::new(&item.path));
+    item
+}
+
+#[tauri::command]
+pub async fn artifact_list() -> Result<Vec<Artifact>, String> {
+    with_store(|store| Ok(store.list()?.into_iter().map(with_link).collect())).await
+}
+
+#[tauri::command]
+pub async fn artifact_track(
+    db: State<'_, Db>,
+    path: String,
+    session: Option<String>,
+    workspace: Option<String>,
+) -> Result<Artifact, String> {
+    let db = Arc::clone(db.inner());
+    with_store(move |store| {
+        let file = crate::files::ensure_allowed(&path, &db)?;
+        store.track(&file, session, workspace).map(with_link)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn artifact_restore(
+    db: State<'_, Db>,
+    path: String,
+    version: u32,
+) -> Result<Artifact, String> {
+    let db = Arc::clone(db.inner());
+    with_store(move |store| {
+        let file = crate::files::ensure_allowed(&path, &db)?;
+        store.restore(&file, version).map(with_link)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn artifact_forget(path: String) -> Result<(), String> {
+    with_store(move |store| store.forget(&path)).await
 }

@@ -121,6 +121,11 @@ pub fn inspect(home: &Home, path: &Path) -> Result<FileInfo, PublishError> {
     })
 }
 
+/// The claude.ai page this file was published to, if any.
+pub fn published_url(home: &Home, path: &Path) -> Option<String> {
+    links::get(&home.links(), path).ok().flatten().map(|url| screen::browser_url(&url))
+}
+
 #[derive(Clone)]
 pub struct Timeouts {
     pub auth: Duration,

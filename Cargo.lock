@@ -5258,6 +5258,7 @@ dependencies = [
  "tauri-plugin-opener",
  "thock-core",
  "thock-db",
+ "thock-settings",
  "tokio",
  "trash",
  "uuid",

@@ -6,6 +6,16 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+/// Where pages made for the user go, so that the artifact panel can show them
+/// (packages/chat/src/features/chat/artifact-panel). The CLI records it on a
+/// conversation's first request: older conversations do not get it.
+const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standalone page, \
+    small app, diagram or visual explanation to look at, write one self-contained HTML file \
+    (inline CSS and JavaScript, nothing loaded from the network) in the artifacts/ folder of the \
+    current project, creating it if needed, unless the user names another place. This app shows \
+    the page beside the chat by itself: do not open it in a browser. To change the page, edit \
+    that same file. Do not publish it: the user does that with a button.";
+
 pub struct ClaudeEngine {
     /// Per-block partial JSON for tool_use inputs. Streamed as
     /// `input_json_delta` after a name-only `content_block_start`.
@@ -233,6 +243,10 @@ impl Engine for ClaudeEngine {
             }
             cmd.arg("--add-dir");
             cmd.arg(dir);
+        }
+        if !req.no_tools && req.allowed_tools.is_none() {
+            cmd.arg("--append-system-prompt");
+            cmd.arg(ARTIFACT_RULE);
         }
         if let Some(session_id) = req.session_id.as_deref() {
             cmd.arg("--resume");
@@ -2485,6 +2499,38 @@ mod tests {
             }
             _ => panic!("expected done event"),
         }
+    }
+
+    /// The rule rides argv, through a `.cmd` shim on Windows: no quotes,
+    /// line breaks or percent signs.
+    #[test]
+    fn artifact_rule_reaches_only_turns_that_can_write() {
+        assert!(!ARTIFACT_RULE.contains(['"', '\n', '\r', '%', '^', '&', '|', '<', '>']));
+        let has_rule = |allowed_tools: Option<Vec<String>>, no_tools: bool| {
+            let request = SendRequest {
+                session_id: None,
+                prompt: "hi".into(),
+                prompt_contributions: vec![],
+                native_compact: false,
+                images: vec![],
+                workspace: std::path::PathBuf::from("/tmp"),
+                model: None,
+                effort: None,
+                service_tier: None,
+                permission: None,
+                additional_dirs: vec![],
+                provider_id: None,
+                memory_bot: None,
+                allowed_tools,
+                no_tools,
+            };
+            let built = ClaudeEngine::new().build_command(&request, "claude").unwrap();
+            let args: Vec<_> = built.command.as_std().get_args().map(|a| a.to_owned()).collect();
+            args.windows(2).any(|w| w[0] == "--append-system-prompt" && w[1] == ARTIFACT_RULE)
+        };
+        assert!(has_rule(None, false));
+        assert!(!has_rule(Some(vec!["Read".into()]), false));
+        assert!(!has_rule(None, true));
     }
 
     #[test]

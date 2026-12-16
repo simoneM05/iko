@@ -1,3 +1,5 @@
+import { followToolResults, followTurnEnd } from "../artifact-panel/follow-edits";
+import { useArtifacts } from "../artifact-panel/store";
 import { ipc, type Message, type QuestionSpec, type SessionMeta } from "@thock/ipc";
 import type { PlanReview, PlanReviewStatus } from "@thock/ipc";
 import { invalidateSlashCommandCatalog } from "@thock/agents/features/skills/slash-commands";
@@ -724,6 +726,7 @@ function onSession(
   void reapOrphanedRuns(deps.set, routeRun(event.runId, newKey));
   // Unflushed stream chunks sit under the pre-migration key; move them too.
   migratePendingStream(fromKey, newKey);
+  useArtifacts.getState().moveKey(fromKey, newKey);
   // Migrate pending key -> native key.
   deps.set((s) => {
     const prev = s.bySession[fromKey];
@@ -1782,6 +1785,16 @@ export function handleEngineEvents(
     const { event, key, tools } = toolBatch;
     toolBatch = undefined;
     appendToolMessages(deps.set, key, tools, stampedModel(deps, event.engine, key));
+    const state = deps.get();
+    followToolResults(
+      key,
+      tools,
+      state.bySession[key]?.messages ?? [],
+      runLifecycles.get(event.runId)?.workspacePath ||
+        state.openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key)
+          ?.workspacePath ||
+        "",
+    );
   };
   for (const event of events) {
     const data = event.kind === "message"
@@ -1968,6 +1981,7 @@ export function handleEngineEvents(
         break;
       case "done":
         onDone(event, key, deps);
+        void followTurnEnd(key);
         break;
       case "model": {
         const reported = typeof event.data === "string" ? event.data.trim() : "";
