@@ -6,6 +6,8 @@
 //! their OS icon extraction are back (the header menu's "add program" flow).
 
 
+#[cfg(windows)]
+use std::path::PathBuf;
 use std::process::Stdio;
 
 pub mod browser;
