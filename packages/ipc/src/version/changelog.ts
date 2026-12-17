@@ -31,6 +31,45 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.5",
+    date: "2026-12-18",
+    content: {
+      en: `🗂️ **Tabs in every pane, limits at a glance, and updates from inside the app**
+
+**Updates**
+- Thock can now update itself: Settings › About › "Check for updates", then "Update and restart". At startup it checks once and only shows a notice. Nothing is downloaded until you click.
+- Choose "Stable only" or "Pre-releases too" in the same place. Every update is signed and checked before it is installed. The \`.deb\` asks for your admin password, and the AppImage and Windows installer update in place.
+- This version still has to be installed by hand. From the next one on, the button does it.
+
+**Panes and tabs**
+- Each pane has its own row of tabs, for conversations and files. New tabs open in the active pane, and the title, side panel and terminal follow it.
+- A plain click replaces the shown tab, unless it is pinned or has unsaved changes. Ctrl+click opens a new tab, and Ctrl+Alt+click opens it beside.
+- Drag tabs and sidebar rows to an edge to split, or to the centre to move them.
+- Shortcuts:
+  - Ctrl+Tab switches to a recent tab;
+  - Ctrl+PageUp/Down moves to the previous or next tab;
+  - Ctrl+\\ splits the pane;
+  - Ctrl+Alt+arrows move between panes;
+  - Alt or Ctrl+1…9 jumps to a tab.
+- The layout comes back after a restart.
+
+**Limits and costs**
+- A single icon in the top bar shows the highest plan limit across all engines. Hover over it to list every engine's limits.
+- Under the composer, the cost of the conversation:
+  - money actually spent (API keys);
+  - the equivalent cost on a subscription;
+  - tokens for local engines.
+- An optional monthly budget turns the cost yellow at 80% and red at 100%. It never blocks sending.
+
+**Artifacts**
+- The code shows while Claude is still writing the file.
+- Pages built by a command, such as \`node build.mjs\`, now open in place of their template.
+
+**Faster start**
+- The window no longer waits for your login shell. The PATH it reports is passed to every program Thock starts.`,
+    },
+  },
+  {
     version: "0.2.0-rc.4",
     date: "2026-12-17",
     content: {
