@@ -136,13 +136,14 @@ body {
   font-variant-ligatures: contextual;
   font-kerning: normal;
 }
-/* The grayscale smoothing above is for macOS. WebKitGTK obeys it too, against
- * the desktop's own sub-pixel setting, and text looks soft on ordinary
- * (about 96 dpi) screens: on Linux the system decides. */
-html.linux-chrome,
-html.linux-chrome body {
-  -webkit-font-smoothing: auto;
-}
+/* Keep the grayscale smoothing above on Linux too: do not hand text back to
+ * the desktop's sub-pixel (rgba) setting. WebKitGTK up to 2.52 draws
+ * sub-pixel text onto tiles that have an alpha channel, and in Thock that is
+ * every tile: the window is transparent (lib.rs) and scrolling areas are
+ * composited layers of their own. Blended later by the compositor, those
+ * glyphs get dark, coloured fringes and the whole UI looks grainy (WebKit
+ * bug 263645, fixed upstream after 2.52). Grayscale is also what newer
+ * WebKitGTK uses there anyway. */
 /* Thin scrollbars matching the BoardUI demo. The thumb rides on a transparent
  * track and keeps a 2px transparent inset so it reads as an overlay instead
  * of the OS default slab. Semantic neutral tokens flip under `.dark`. */
