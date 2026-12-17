@@ -15,11 +15,13 @@
 //!   or a path to the shim fails with os error 193. We prefer the `.cmd`
 //!   variant and wrap batch files in `cmd /c` (`.ps1` in `powershell -File`).
 //! - macOS shims are real shebang scripts (`#!/usr/bin/env node`).
-//!   `adopt_login_shell_path` usually fixes the process PATH, but discovery
-//!   can still succeed via well-known dirs when adopt fails/times out. Any
-//!   spawn of a shebang shim must therefore inject [`cli_search_path`] into
-//!   the child env — otherwise `/usr/bin/env` cannot see `node` even though
-//!   `find_cli_binary("npx")` returned an absolute path.
+//!   The login shell's PATH ([`super::login_path`]) is searched instead of
+//!   the inherited one and set on every child built by
+//!   [`command_for_binary`], but discovery can still succeed via well-known
+//!   dirs when the shell failed or timed out. Any spawn of a shebang shim
+//!   must therefore inject [`cli_search_path`] into the child env — otherwise
+//!   `/usr/bin/env` cannot see `node` even though `find_cli_binary("npx")`
+//!   returned an absolute path.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex as StdMutex;
@@ -306,9 +308,9 @@ fn build_windows_extra_search_paths(
     paths
 }
 
-/// Well-known CLI install locations on Unix. `adopt_login_shell_path` already
-/// imports the login shell's PATH; these are the static fallbacks for
-/// detection paths that run before/independent of it.
+/// Well-known CLI install locations on Unix. The login shell's PATH
+/// ([`super::login_path`]) is searched first; these are the static fallbacks
+/// for when the shell gave none.
 #[cfg(not(windows))]
 fn build_unix_extra_search_paths() -> Vec<PathBuf> {
     let mut paths = vec![
@@ -492,7 +494,10 @@ fn build_seed_search_paths(custom_bin: Option<&str>, extra_paths: &[PathBuf]) ->
             push_unique_path(&mut all_paths, parent.to_path_buf());
         }
     }
-    if let Ok(system_path) = std::env::var("PATH") {
+    // The login shell's PATH replaces the inherited one, as it did when it
+    // was written into the process env; this waits for it during startup
+    // (capped, see login_path).
+    if let Some(system_path) = super::login_path::path().or_else(|| std::env::var_os("PATH")) {
         for p in std::env::split_paths(&system_path) {
             push_unique_path(&mut all_paths, p);
         }
@@ -587,14 +592,21 @@ fn windows_wrapper(bin: &str) -> Option<(&'static str, Vec<String>)> {
 /// A spawnable command for `bin`. On Windows, `.cmd`/`.bat` wrappers run via
 /// `cmd /c` and `.ps1` via `powershell -File`; everything else (and all of
 /// Unix) spawns directly. Args are appended by the caller afterwards.
+///
+/// The child gets the login shell's PATH when there is one (the process env
+/// keeps the inherited PATH, see [`super::login_path`]); during startup this
+/// waits for the shell, capped. A PATH the caller sets afterwards wins.
 pub fn command_for_binary(bin: &str) -> Command {
     #[cfg(windows)]
     if let Some((program, leading)) = windows_wrapper(bin) {
         let mut cmd = Command::new(program);
         cmd.args(leading);
+        super::login_path::apply(&mut cmd);
         return cmd;
     }
-    Command::new(bin)
+    let mut cmd = Command::new(bin);
+    super::login_path::apply(&mut cmd);
+    cmd
 }
 
 // ── public resolution entry points ──────────────────────────────────────────
