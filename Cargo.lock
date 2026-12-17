@@ -5301,6 +5301,7 @@ dependencies = [
  "thock-db",
  "thock-files",
  "thock-history",
+ "thock-settings",
  "tokio",
  "uuid",
 ]

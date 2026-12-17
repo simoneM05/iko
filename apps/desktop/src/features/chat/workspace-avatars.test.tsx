@@ -17,8 +17,13 @@ const cachedAvatar = (login: string, px: number) => `data:image/png;base64,${log
 import {
   requestWorkspaceOwners,
   resetWorkspaceAvatarsForTests,
+  useGithubAvatarUrl,
   useWorkspaceAvatarUrl,
 } from "@thock/chat/features/chat/workspace-avatars";
+import {
+  resetGithubAvatarPreferenceForTests,
+  useGithubAvatarPreferenceStore,
+} from "@thock/chat/features/chat/github-avatar-preference";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,6 +38,10 @@ describe("workspace avatars", () => {
 
   beforeEach(() => {
     resetWorkspaceAvatarsForTests();
+    resetGithubAvatarPreferenceForTests();
+    // The cases below describe the opted-in behavior; the switched-off
+    // default has its own block at the end.
+    useGithubAvatarPreferenceStore.setState({ enabled: true });
     mocks.gitWorkspaceOwners.mockReset();
     mocks.gitWorkspaceOwners.mockResolvedValue([]);
     mocks.gitWorkspaceAvatar.mockReset();
@@ -174,5 +183,105 @@ describe("workspace avatars", () => {
     await settle();
     expect(mocks.gitWorkspaceAvatar).toHaveBeenCalledTimes(2);
     expect(srcFor("/ws/a")).toBe(cachedAvatar("owner-a", 40));
+  });
+  describe("with GitHub avatars switched off (#69)", () => {
+    function PersonFace({ login }: { login: string }) {
+      const src = useGithubAvatarUrl(login, 20);
+      return <span data-path={`person:${login}`}>{src ?? ""}</span>;
+    }
+
+    async function setEnabled(enabled: boolean) {
+      await act(async () => {
+        useGithubAvatarPreferenceStore.setState({ enabled });
+      });
+      await settle();
+    }
+
+    it("is on by default", () => {
+      resetGithubAvatarPreferenceForTests();
+      expect(useGithubAvatarPreferenceStore.getState().enabled).toBe(true);
+    });
+
+    it("never asks the backend for an owner or an avatar, so GitHub is not contacted", async () => {
+      resetGithubAvatarPreferenceForTests();
+      useGithubAvatarPreferenceStore.setState({ enabled: false });
+      mocks.gitWorkspaceOwners.mockResolvedValue([{ path: "/ws/a", login: "owner-a" }]);
+
+      await render(
+        <>
+          <Harness path="/ws/a" />
+          <Harness path="/ws/b" />
+          <PersonFace login="octocat" />
+        </>,
+      );
+      requestWorkspaceOwners(["/ws/c"]);
+      await settle();
+
+      expect(mocks.gitWorkspaceOwners).not.toHaveBeenCalled();
+      expect(mocks.gitWorkspaceAvatar).not.toHaveBeenCalled();
+      expect(srcFor("/ws/a")).toBe("");
+      expect(srcFor("person:octocat")).toBe("");
+    });
+
+    it("turning it on loads the avatars of rows already on screen", async () => {
+      resetGithubAvatarPreferenceForTests();
+      useGithubAvatarPreferenceStore.setState({ enabled: false });
+      mocks.gitWorkspaceOwners.mockResolvedValue([{ path: "/ws/a", login: "owner-a" }]);
+      await render(<Harness path="/ws/a" />);
+      expect(mocks.gitWorkspaceAvatar).not.toHaveBeenCalled();
+
+      await setEnabled(true);
+      await settle();
+
+      expect(mocks.gitWorkspaceOwners).toHaveBeenCalledWith(["/ws/a"]);
+      expect(mocks.gitWorkspaceAvatar).toHaveBeenCalledWith("owner-a", 40);
+      expect(srcFor("/ws/a")).toBe(cachedAvatar("owner-a", 40));
+    });
+
+    it("turning it off hides the avatar at once and asks nothing more", async () => {
+      mocks.gitWorkspaceOwners.mockResolvedValue([
+        { path: "/ws/a", login: "owner-a" },
+        { path: "/ws/b", login: "owner-b" },
+      ]);
+      await render(<Harness path="/ws/a" />);
+      expect(srcFor("/ws/a")).toBe(cachedAvatar("owner-a", 40));
+
+      await setEnabled(false);
+      expect(srcFor("/ws/a")).toBe("");
+
+      await act(async () => {
+        root!.render(
+          <>
+            <Harness path="/ws/a" />
+            <Harness path="/ws/b" />
+          </>,
+        );
+      });
+      await settle();
+      expect(mocks.gitWorkspaceOwners).toHaveBeenCalledTimes(1);
+      expect(mocks.gitWorkspaceAvatar).toHaveBeenCalledTimes(1);
+      expect(srcFor("/ws/b")).toBe("");
+    });
+
+    it("an answer that lands after switching off is not remembered as 'no avatar'", async () => {
+      mocks.gitWorkspaceOwners.mockResolvedValue([{ path: "/ws/a", login: "owner-a" }]);
+      let answer!: (url: string | null) => void;
+      mocks.gitWorkspaceAvatar.mockImplementationOnce(
+        () => new Promise<string | null>((resolve) => { answer = resolve; }),
+      );
+      await render(<Harness path="/ws/a" />);
+      expect(mocks.gitWorkspaceAvatar).toHaveBeenCalledTimes(1);
+
+      await setEnabled(false);
+      // The backend read the switch as off and answered nothing.
+      await act(async () => {
+        answer(null);
+      });
+      await setEnabled(true);
+      await settle();
+
+      expect(mocks.gitWorkspaceAvatar).toHaveBeenCalledTimes(2);
+      expect(srcFor("/ws/a")).toBe(cachedAvatar("owner-a", 40));
+    });
   });
 });

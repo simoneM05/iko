@@ -9,13 +9,15 @@ description = "Thock: pannello git (stato, diff, stage, commit, push/pull, rami)
 [features]
 # Comandi #[tauri::command], AppHandle ed eventi: li accende solo l'app.
 # Senza, il crate (e i suoi test) non compila Tauri/WebKit.
-tauri = ["dep:tauri", "thock-core/tauri", "thock-files/tauri", "thock-history/tauri"]
+tauri = ["dep:tauri", "thock-core/tauri", "thock-files/tauri", "thock-history/tauri", "thock-settings/tauri"]
 
 [dependencies]
 thock-core = { workspace = true }
 thock-db = { workspace = true }
 thock-files = { workspace = true }
 thock-history = { workspace = true }
+# Interruttore "avatar GitHub dei progetti" (avatar.rs, #69): spento, nessuna rete.
+thock-settings = { workspace = true }
 tauri = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

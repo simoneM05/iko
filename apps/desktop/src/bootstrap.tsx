@@ -10,6 +10,7 @@ import { ipc } from "@thock/ipc";
 import { applyAppearance, readCachedAppearance } from "@thock/themes/theme";
 import { applyFontPreferences, readCachedFontPreferences } from "@thock/workbench/features/settings/font";
 import { hydrateFileTreePreferences } from "@thock/files/features/files/tree-preferences";
+import { hydrateGithubAvatarPreference } from "@thock/chat/features/chat/github-avatar-preference";
 import { initializePerformancePreference } from "@thock/ipc/performance-preference";
 import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
 import { getAppVersion } from "@thock/ipc/platform";
@@ -112,6 +113,8 @@ export function startApp() {
 
   // Whether the file tree hides Git-ignored entries (Settings → General → Behavior), from the same cached settings promise.
   void hydrateFileTreePreferences();
+  // Whether sidebar/tracker rows may ask for GitHub avatars (#69, off by default), same cached promise.
+  void hydrateGithubAvatarPreference();
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
