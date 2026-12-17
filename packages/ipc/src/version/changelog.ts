@@ -31,6 +31,24 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.4",
+    date: "2026-12-17",
+    content: {
+      en: `✨ **Sharper text, a translucent window and bigger trackers**
+
+**Window and text**
+- Text on Linux is sharper: no more dark, coloured edges around letters.
+- Window transparency (Linux): turn it on or off and choose how see-through the frame is, in Settings › General › Appearance. Without a compositor the window stays opaque on its own.
+- The window buttons follow your desktop's layout: which ones, which side and in what order.
+
+**Tracker**
+- Repositories with more than 300 open issues: "Load more" reads the next ones, and "Search on GitHub" finds an issue that is not loaded yet.
+- "Show GitHub avatars" (Settings › General › Behavior): on by default. Turn it off and Thock no longer contacts GitHub for project and people pictures.
+
+**Release notes** are now in English.`,
+    },
+  },
+  {
     version: "0.2.0-rc.3",
     date: "2026-12-17",
     content: {
