@@ -23,6 +23,8 @@ vi.mock("@thock/ipc", () => ({
 }));
 vi.mock("@thock/ipc/platform", () => ({
   IS_WINDOWS: false,
+  // The window transparency rows are Linux only (window-chrome.test.tsx).
+  IS_LINUX: false,
   get isWeb() { return platform.isWeb; },
   pickFile,
   // zoom.ts funnels through the platform shim; a plain stub keeps the zoom row

@@ -42,6 +42,20 @@ pub struct AppSettings {
     /// The window is created from this value at startup; changes need an app restart.
     #[serde(default = "default_titlebar")]
     pub titlebar: String,
+    /// Linux only (Settings → General → Appearance → Window transparency):
+    /// whether the undecorated main window is created with a transparent
+    /// backdrop (rounded corners, translucent frame). Off, or a display with
+    /// no compositor, gives an opaque square window. The native window is
+    /// built from this value at startup, so turning it on needs a restart;
+    /// turning it off paints opaque at once and is complete after a restart.
+    #[serde(default = "default_true")]
+    pub window_transparency: bool,
+    /// Opacity of the translucent window frame, in percent
+    /// ([`WINDOW_OPACITY_MIN`]..=[`WINDOW_OPACITY_MAX`]). Only read while
+    /// `window_transparency` is on and the window really is transparent;
+    /// applies live (a CSS variable).
+    #[serde(default = "default_window_opacity")]
+    pub window_opacity: u32,
     /// Sidebar workspace groups, ordered by `sortOrder` (fallback: name).
     #[serde(default)]
     pub workspace_groups: Vec<WorkspaceGroup>,
@@ -275,6 +289,25 @@ fn default_reply_font() -> String {
 fn default_titlebar() -> String {
     "native".to_string()
 }
+
+/// Bounds of `window_opacity`. Below 60% text over the frame (top bar,
+/// sidebar margins) stops being readable on a busy desktop; 100% is the
+/// same as turning transparency off.
+pub const WINDOW_OPACITY_MIN: u32 = 60;
+pub const WINDOW_OPACITY_MAX: u32 = 100;
+/// The look the Linux window shipped with before the setting existed.
+pub const WINDOW_OPACITY_DEFAULT: u32 = 84;
+
+fn default_window_opacity() -> u32 {
+    WINDOW_OPACITY_DEFAULT
+}
+
+/// A hand-edited or stale value never reaches the CSS out of range.
+fn normalize_window_opacity(settings: &mut AppSettings) {
+    settings.window_opacity = settings
+        .window_opacity
+        .clamp(WINDOW_OPACITY_MIN, WINDOW_OPACITY_MAX);
+}
 fn default_ui_font_size() -> u32 {
     16
 }
@@ -462,6 +495,8 @@ impl Default for AppSettings {
             theme_light: default_thock_theme(),
             reply_font: default_reply_font(),
             titlebar: default_titlebar(),
+            window_transparency: true,
+            window_opacity: default_window_opacity(),
             workspace_groups: Vec::new(),
             workspace_aliases: HashMap::new(),
             workspace_default_engines: HashMap::new(),
@@ -657,6 +692,7 @@ pub fn read_settings() -> Result<AppSettings, String> {
     migrate_web_access_bind(&raw, &mut settings);
     normalize_pet_settings(&mut settings);
     normalize_language(&mut settings);
+    normalize_window_opacity(&mut settings);
     Ok(settings)
 }
 
@@ -850,6 +886,7 @@ fn persist_settings_to(
 ) -> Result<Option<String>, String> {
     normalize_pet_settings(settings);
     normalize_language(settings);
+    normalize_window_opacity(settings);
     if settings
         .omp_openai_service_tier
         .as_deref()
@@ -1300,6 +1337,72 @@ mod tests {
         assert!(serde_json::to_string(&mac)
             .unwrap()
             .contains("\"titlebar\":\"mac\""));
+    }
+
+    /// Window transparency (issue #79): a settings file from before the
+    /// setting keeps the shipped look (on, 84%), and the camelCase keys the
+    /// frontend reads round-trip.
+    #[test]
+    fn window_transparency_defaults_to_on_at_84_and_round_trips() {
+        let defaults = AppSettings::default();
+        assert!(defaults.window_transparency);
+        assert_eq!(defaults.window_opacity, WINDOW_OPACITY_DEFAULT);
+        assert_eq!(WINDOW_OPACITY_DEFAULT, 84);
+
+        let old: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(old.window_transparency, "missing field → transparency stays on");
+        assert_eq!(old.window_opacity, 84, "missing field → the old 84% look");
+
+        let chosen: AppSettings =
+            serde_json::from_str(r#"{"windowTransparency":false,"windowOpacity":72}"#).unwrap();
+        assert!(!chosen.window_transparency);
+        assert_eq!(chosen.window_opacity, 72);
+        let encoded = serde_json::to_string(&chosen).unwrap();
+        assert!(encoded.contains("\"windowTransparency\":false"));
+        assert!(encoded.contains("\"windowOpacity\":72"));
+    }
+
+    /// Out-of-range opacity (hand-edited file, older or newer client) is
+    /// clamped on the write path, before it reaches disk.
+    #[test]
+    fn window_opacity_is_clamped_when_persisted() {
+        let scratch = Scratch::new();
+        let path = scratch.path("settings.json");
+        for (input, expected) in [
+            (0, WINDOW_OPACITY_MIN),
+            (59, WINDOW_OPACITY_MIN),
+            (60, 60),
+            (84, 84),
+            (100, 100),
+            (101, WINDOW_OPACITY_MAX),
+            (u32::MAX, WINDOW_OPACITY_MAX),
+        ] {
+            let mut settings = AppSettings {
+                window_opacity: input,
+                ..AppSettings::default()
+            };
+            persist_settings_to(&mut settings, &path).unwrap();
+            assert_eq!(settings.window_opacity, expected, "in memory, input {input}");
+            let saved: AppSettings =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved.window_opacity, expected, "on disk, input {input}");
+        }
+    }
+
+    #[test]
+    fn window_opacity_normalization_clamps_both_ends() {
+        let mut low = AppSettings {
+            window_opacity: 10,
+            ..AppSettings::default()
+        };
+        normalize_window_opacity(&mut low);
+        assert_eq!(low.window_opacity, WINDOW_OPACITY_MIN);
+        let mut high = AppSettings {
+            window_opacity: 250,
+            ..AppSettings::default()
+        };
+        normalize_window_opacity(&mut high);
+        assert_eq!(high.window_opacity, WINDOW_OPACITY_MAX);
     }
 
     /// Wide layout (Settings → General → Appearance): missing field / false both mean the default column width, only true fills the pane,

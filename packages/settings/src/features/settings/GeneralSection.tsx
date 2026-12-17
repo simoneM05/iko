@@ -16,7 +16,7 @@ import {
   SettingsSectionLabel,
 } from "@thock/ui/components/application/settings/settings-rows";
 import { ipc, type AppSettings } from "@thock/ipc";
-import { IS_WINDOWS, isWeb, pickFile } from "@thock/ipc/platform";
+import { IS_LINUX, IS_WINDOWS, isWeb, pickFile } from "@thock/ipc/platform";
 import { applyAppearance, type AppearanceSettings } from "@thock/themes/theme";
 import { SegmentedControl, ThemeSelect } from "./ThemePicker";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
@@ -44,6 +44,12 @@ import {
 import { changeZoom, onZoomChange, readZoomPct, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@thock/ipc/zoom";
 import { PromptHistoryManager, PromptHistoryToggleRow } from "./PromptHistorySettings";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
+import { WindowTransparencyRows, type WindowChromePatch } from "./WindowTransparencyRows";
+import {
+  normalizeWindowOpacity,
+  setWindowChromePreference,
+  wantsTransparency,
+} from "@thock/workbench/features/settings/window-chrome";
 import { InterfacePrefsSection } from "./InterfacePrefsSection";
 import { TextPrefsCard } from "./TextPrefsCard";
 import { useChatStore } from "@thock/chat/features/chat/store";
@@ -184,6 +190,24 @@ function useGeneralSettingsState() {
     const titlebar = String(key);
     setSettings({ ...settings, titlebar });
     void save({ titlebar });
+  };
+
+  // Linux window transparency / frame opacity: shown at once (window-chrome.ts),
+  // then saved. A failed save puts the window and the row back, so neither
+  // shows a value that is not on disk (the error line says why).
+  const onWindowChromeChange = (patch: WindowChromePatch) => {
+    if (!settings) return;
+    const before = settings;
+    setSettings({ ...settings, ...patch });
+    setWindowChromePreference({ wanted: patch.windowTransparency, opacity: patch.windowOpacity });
+    void save(patch).then((saved) => {
+      if (saved) return;
+      setSettings(before);
+      setWindowChromePreference({
+        wanted: wantsTransparency(before),
+        opacity: normalizeWindowOpacity(before.windowOpacity),
+      });
+    });
   };
 
   const onLanguageChange = (key: Key | null) => {
@@ -330,6 +354,7 @@ function useGeneralSettingsState() {
     onThemeChange,
     onAppearanceChange,
     onTitlebarChange,
+    onWindowChromeChange,
     onLanguageChange,
     onThreadLimitChange,
     commitThreadLimitText,
@@ -354,6 +379,7 @@ function AppearanceCard({
   onThemeChange,
   onAppearanceChange,
   onTitlebarChange,
+  onWindowChromeChange,
   onLanguageChange,
   typographyBusy,
   onTypographyChange,
@@ -371,6 +397,7 @@ function AppearanceCard({
   onThemeChange: (key: Key | null) => void;
   onAppearanceChange: (patch: Partial<AppearanceSettings>) => void;
   onTitlebarChange: (key: Key | null) => void;
+  onWindowChromeChange: (patch: WindowChromePatch) => void;
   onLanguageChange: (key: Key | null) => void;
   typographyBusy: boolean;
   onTypographyChange: (patch: InterfaceTypographyPreferences) => Promise<void>;
@@ -473,6 +500,13 @@ function AppearanceCard({
               </KButton>
             </div>
           </SettingsRow>
+        )}
+        {IS_LINUX && !isWeb && (
+          <WindowTransparencyRows
+            settings={settings}
+            selectTriggerClassName={SELECT_TRIGGER}
+            onChange={onWindowChromeChange}
+          />
         )}
         <SettingsRow anchor="language" label={t("settings.language")}>
           <Select
@@ -1019,6 +1053,7 @@ export function GeneralSection() {
     onThemeChange,
     onAppearanceChange,
     onTitlebarChange,
+    onWindowChromeChange,
     onLanguageChange,
     onThreadLimitChange,
     commitThreadLimitText,
@@ -1052,6 +1087,7 @@ export function GeneralSection() {
           onThemeChange={onThemeChange}
           onAppearanceChange={onAppearanceChange}
           onTitlebarChange={onTitlebarChange}
+          onWindowChromeChange={onWindowChromeChange}
           onLanguageChange={onLanguageChange}
           typographyBusy={typographyBusy}
           onTypographyChange={onTypographyChange}

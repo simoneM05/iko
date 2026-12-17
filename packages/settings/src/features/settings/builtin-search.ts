@@ -1,4 +1,4 @@
-import { IS_WINDOWS, isWeb } from "@thock/ipc/platform";
+import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 import { shortcutActions } from "@thock/workbench/features/shortcuts/actions";
 import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
 import type { SettingsSearchEntry } from "./settings-search";
@@ -63,6 +63,23 @@ const generalEntries: SettingsSearchEntry[] = [
           page: "general",
           anchor: "titlebar",
           labelKey: "settings.titlebar",
+          sectionKey: "settings.appearance",
+        } satisfies SettingsSearchEntry,
+      ]
+    : []),
+  // Window transparency rows: Linux desktop only, same condition as the page.
+  ...(IS_LINUX && !isWeb
+    ? [
+        {
+          page: "general",
+          anchor: "windowTransparency",
+          labelKey: "settings.windowTransparency",
+          sectionKey: "settings.appearance",
+        } satisfies SettingsSearchEntry,
+        {
+          page: "general",
+          anchor: "windowOpacity",
+          labelKey: "settings.windowOpacity",
           sectionKey: "settings.appearance",
         } satisfies SettingsSearchEntry,
       ]

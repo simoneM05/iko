@@ -557,6 +557,13 @@ export interface AppSettings {
    *  Windows only; changes need an app restart. macOS always uses the native
    *  traffic lights. */
   titlebar: string;
+  /** Linux: build the undecorated window transparent (rounded corners,
+   *  translucent frame). Absent (older backend) = on. Turning it on needs a
+   *  restart; see features/settings/window-chrome.ts. */
+  windowTransparency?: boolean;
+  /** Linux: opacity of the translucent frame in percent, 60..100 (backend
+   *  clamps). Absent = 84. Applies live. */
+  windowOpacity?: number;
   /** Sidebar workspace groups (second-level workspace categories), ordered by sortOrder then name.
    *  The assignment lives on each workspace (`Workspace.groupId`). */
   workspaceGroups: WorkspaceGroup[];
@@ -1293,6 +1300,18 @@ export interface CliUpdatePlan {
   platform: string;
 }
 
+/** Mirrors window_chrome::WindowChrome (apps/desktop/src-tauri). */
+export interface WindowChrome {
+  /** The native window was created transparent (fixed until a restart). */
+  builtTransparent: boolean;
+  /** The display can blend a transparent window right now. */
+  compositing: boolean;
+  /** The page may paint see-through: builtTransparent && compositing. */
+  transparent: boolean;
+  /** GTK gtk-decoration-layout, e.g. "appmenu:close"; null when unknown. */
+  buttonLayout: string | null;
+}
+
 // ==================== Typed invoke wrappers ====================
 // Shared in-flight/cached app-settings promise: startup, the settings page
 // and the chat store all read the same settings, so fetch once.
@@ -1520,6 +1539,10 @@ export const ipc = {
     invoke<void>("set_window_theme", { theme }),
   /** Restart the app now (for settings such as titlebar style that need a restart). */
   restartApp: () => invoke<void>("restart_app"),
+  /** Main window chrome (window_chrome.rs): transparency actually in effect
+   *  and the desktop's title-bar button layout. Updates arrive as the
+   *  "window-chrome://changed" event (features/settings/window-chrome.ts). */
+  getWindowChrome: () => invoke<WindowChrome>("get_window_chrome"),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */

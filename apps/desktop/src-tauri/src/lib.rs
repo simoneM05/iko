@@ -44,6 +44,7 @@ mod turn_observer;
 pub mod usage_cost;
 pub use thock_usage as usage_limits;
 pub mod web;
+pub mod window_chrome;
 pub mod window_state;
 
 use std::sync::Arc;
@@ -242,8 +243,18 @@ pub fn run() {
             // (same as the old config). It comes after manage(state): the window invokes
             // commands as soon as it starts loading the frontend, so state must already be
             // in place. Changing the setting requires an app restart.
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             let settings = settings::read_settings().unwrap_or_default();
+            // Linux: transparent only when the setting is on and the display
+            // composites (window_chrome.rs); the page asks for this snapshot
+            // as soon as it loads, so it is managed before the window exists.
+            #[cfg(target_os = "linux")]
+            let chrome = window_chrome::linux::initial(settings.window_transparency);
+            #[cfg(not(target_os = "linux"))]
+            let chrome = window_chrome::WindowChrome::opaque();
+            #[cfg(target_os = "linux")]
+            let build_transparent = chrome.built_transparent;
+            app.manage(window_chrome::WindowChromeState::new(chrome));
             // Window size/position/maximized/fullscreen remembered across launches
             // (issue #1381). The window is built hidden, geometry and state are applied
             // first and then it is shown, avoiding a flash of the default size.
@@ -272,8 +283,12 @@ pub fn run() {
                 // Thock draws its own title bar on Linux (window-controls.tsx):
                 // the system one repeated the window title over a sheet that
                 // already has its own header. Transparent so the page can round
-                // the corners and keep the frame slightly translucent.
-                window_builder = window_builder.decorations(false).transparent(true);
+                // the corners and keep the frame slightly translucent, unless
+                // the user turned that off or nothing composites (X11 without
+                // a compositor shows black there): then square and opaque.
+                window_builder = window_builder
+                    .decorations(false)
+                    .transparent(build_transparent);
             }
             #[cfg(target_os = "windows")]
             {
@@ -301,6 +316,10 @@ pub fn run() {
             let main_window = window_builder
                 .build()
                 .expect("failed to create main window");
+            // Compositor started/stopped, button layout changed in the desktop
+            // settings: GTK signals, no polling (window_chrome.rs).
+            #[cfg(target_os = "linux")]
+            window_chrome::linux::watch(app.handle());
             match window_state::apply(&main_window, &window_restore) {
                 Ok(()) => {
                     if let Some(plan) = reveal.prepared((window_restore, saved_window)) {
@@ -379,6 +398,7 @@ pub fn run() {
             app_info::host_app_version,
             // window
             settings::restart_app,
+            window_chrome::get_window_chrome,
             // config
             config::get_cli_config,
             config::upsert_provider,

@@ -4923,6 +4923,7 @@ dependencies = [
  "dunce",
  "futures-util",
  "git2",
+ "gtk",
  "image",
  "libc",
  "objc2",

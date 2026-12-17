@@ -10,6 +10,7 @@
     "./features/settings/font": "./src/features/settings/font.ts",
     "./features/settings/interface-typography": "./src/features/settings/interface-typography.ts",
     "./features/settings/titlebar": "./src/features/settings/titlebar.ts",
+    "./features/settings/window-chrome": "./src/features/settings/window-chrome.ts",
     "./features/shortcuts/actions": "./src/features/shortcuts/actions.ts",
     "./features/shortcuts/dispatcher": "./src/features/shortcuts/dispatcher.ts",
     "./features/shortcuts/keys": "./src/features/shortcuts/keys.ts",

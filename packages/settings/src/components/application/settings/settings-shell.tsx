@@ -20,7 +20,8 @@ import {
 import { SettingsAnchorFlashProvider } from "@thock/ui/components/application/settings/settings-rows";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
 import { needsWindowControls, useTitlebarStyle } from "@thock/workbench/features/settings/titlebar";
-import { IS_MAC } from "@thock/ipc/platform";
+import { useWindowButtonLayout } from "@thock/workbench/features/settings/window-chrome";
+import { IS_LINUX, IS_MAC, isWeb } from "@thock/ipc/platform";
 import { Icon, Kbd, ThockMark, kx } from "@thock/ui/kit/primitives";
 import {
   matchSettingsSearch,
@@ -516,14 +517,15 @@ function SettingsRail({
       className="flex w-full shrink-0 flex-row gap-5 overflow-x-auto bg-frame p-2 md:w-[248px] md:flex-col md:gap-3 md:overflow-x-visible md:p-0 md:pb-2"
     >
       {/* Window drag strip for the overlay titlebar: clears the floating
-          macOS traffic lights (or draws the custom controls) so the header
-          never sits under them. Blank spots drag the window. */}
+          macOS traffic lights (or draws the custom controls: Windows
+          mac-style, or the Linux buttons the desktop puts on the left) so
+          the header never sits under them. Blank spots drag the window. */}
       {trafficLightInset && (
         <div
           data-tauri-drag-region="deep"
           className="hidden h-7 w-full shrink-0 items-center md:flex md:-mb-3"
         >
-          {customControls && <WindowControls className="pl-2" />}
+          {customControls && <WindowControls side="left" className="pl-2" />}
         </div>
       )}
       {/* Header (same 48px row as the app sidebar's, Thock mark on the same
@@ -672,7 +674,11 @@ function SettingsContent({
   anchorRequest,
   contentScrolled,
   onContentScrolled,
+  rightControls,
 }: {
+  /** Linux: the desktop puts window buttons on the right; they sit in the
+   *  top gutter, at the same spot as in the main window's top bar. */
+  rightControls: boolean;
   page: string;
   titles: Record<string, string>;
   descriptions?: Record<string, string>;
@@ -757,7 +763,15 @@ function SettingsContent({
           bottom edges; it is a window drag region too ("deep": blank spots
           drag, Tauri toggles maximize on double-click). The exit lives in
           the rail ("Back to app") and on Escape. */}
-      <div data-tauri-drag-region="deep" className="h-2 shrink-0 select-none" />
+      <div
+        data-tauri-drag-region="deep"
+        className={kx(
+          "shrink-0 select-none",
+          rightControls ? "flex h-11 items-center justify-end pr-3" : "h-2",
+        )}
+      >
+        {rightControls && <WindowControls side="right" />}
+      </div>
       {/* The sheet: inset 8px from the window's top, right and bottom edges. */}
       <div className="relative mr-2 mb-2 ml-2 min-h-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line bg-sheet md:ml-0">
         <div
@@ -810,7 +824,12 @@ export function SettingsShell({
   // Both need the rail's first content row pushed below them.
   const titlebarStyle = useTitlebarStyle();
   const customControls = needsWindowControls(titlebarStyle);
-  const trafficLightInset = IS_MAC || customControls;
+  // Linux: the buttons go where the desktop's layout puts them, as in the
+  // main window: left ones over the rail, right ones in the top-right gutter.
+  const linuxControls = IS_LINUX && !isWeb;
+  const buttonLayout = useWindowButtonLayout();
+  const trafficLightInset = IS_MAC || (linuxControls ? buttonLayout.left.length > 0 : customControls);
+  const rightControls = linuxControls && buttonLayout.right.length > 0;
   const { t, i18n } = useTranslation();
   const firstKey = groups[0]?.items[0]?.key ?? "general";
   /** Page selected on mount (the ?page= deep link), General otherwise. */
@@ -976,6 +995,7 @@ export function SettingsShell({
         anchorRequest={anchorRequest}
         contentScrolled={contentScrolled}
         onContentScrolled={setContentScrolled}
+        rightControls={rightControls}
       />
     </dialog>
   );
