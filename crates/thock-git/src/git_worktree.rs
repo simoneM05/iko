@@ -308,6 +308,10 @@ async fn run_git(
     cancel: Option<&Arc<CreationCancel>>,
 ) -> Result<(GitOutput, bool), String> {
     let mut command = Command::new("git");
+    // Hooks and ssh helpers run with the user's shell PATH.
+    if let Some(path) = thock_core::process::login_path::path_async().await {
+        command.env("PATH", path);
+    }
     command
         .arg("-C")
         .arg(repo)
@@ -973,8 +977,13 @@ struct GhPrAuthor {
 /// `gh pr view` with a hard deadline: the CLI may be absent, logged out, or
 /// slow — every failure degrades the preview instead of blocking creation.
 async fn gh_pr_view(number: u64, repo_slug: &str) -> Option<GhPrView> {
+    let login_path = thock_core::process::login_path::path_async().await;
     let output = tokio::time::timeout(std::time::Duration::from_secs(3), async {
-        Command::new("gh")
+        let mut command = Command::new("gh");
+        if let Some(path) = login_path {
+            command.env("PATH", path);
+        }
+        command
             .args([
                 "pr",
                 "view",

@@ -237,6 +237,9 @@ pub async fn terminal_open(
         return Err(format!("terminal cwd does not exist: {cwd}"));
     }
 
+    // Read before the PTY exists so a wait for the login shell (startup
+    // only, capped) holds nothing open.
+    let login_path = thock_core::process::login_path::path_async().await;
     let pty_system = native_pty_system();
     let pair = pty_system
         .openpty(PtySize {
@@ -249,6 +252,11 @@ pub async fn terminal_open(
 
     let mut cmd = CommandBuilder::new(resolve_shell_path());
     cmd.cwd(cwd_path);
+    // The shell is interactive but not a login shell: without this it would
+    // miss the PATH the login rc files add (homebrew's .zprofile).
+    if let Some(path) = login_path {
+        cmd.env("PATH", path);
+    }
     // `-i` for an interactive shell (aliases, prompt). N/A for cmd.exe.
     #[cfg(not(windows))]
     cmd.arg("-i");

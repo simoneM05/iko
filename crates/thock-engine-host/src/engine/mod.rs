@@ -969,10 +969,11 @@ async fn send_reserved(
     #[cfg(windows)]
     hide_console(&mut command);
     // Shebang shims (`#!/usr/bin/env node`) need the CLI search dirs in
-    // PATH: when adopt_login_shell_path failed/timed out, the process PATH
-    // is a stale launchd snapshot and an absolute shim path alone cannot
-    // find the interpreter. Same dirs find_cli_binary searched; appended
-    // after the process PATH, so normal resolution order is unchanged.
+    // PATH: when the login shell gave no PATH (failed/timed out, see
+    // login_path), the inherited PATH is a stale launchd snapshot and an
+    // absolute shim path alone cannot find the interpreter. Same dirs
+    // find_cli_binary searched; appended after the login (or inherited)
+    // PATH, so normal resolution order is unchanged.
     command.env("PATH", child_search_path);
 
     // Only chat turns share a process: plugin turns report on sinks of their own.

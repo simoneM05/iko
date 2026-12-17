@@ -76,13 +76,12 @@ pub fn run() {
     }
     // A .app launched from Finder/Launchpad gets the launchd PATH
     // (/usr/bin:/bin:…), so `which::which` can't see CLIs installed via
-    // homebrew/npm/nvm and every engine greys out. The login shell's PATH is
-    // adopted before any detection/spawn runs. The probe (`$SHELL -l -i`,
-    // 0.1–0.4 s, capped at 3 s) starts here and is joined only right before
-    // the Tauri runtime starts: the startup work below overlaps with it, and
-    // set_var still runs while no other thread can read the environment
-    // through libc (the threads started until then only use std's env lock).
-    let login_shell_path = LoginShellPath::spawn();
+    // homebrew/npm/nvm and every engine greys out. The login shell's PATH
+    // (`$SHELL -l -i`, 0.1–0.4 s, capped at 3 s) is read on a thread of its
+    // own: the window no longer waits for it (#106). The process env is not
+    // changed; CLI discovery and spawns ask login_path for it and wait,
+    // capped, if it is not there yet.
+    thock_core::process::login_path::start();
     // Turn side effects owned by the app (image store, MCP snapshot, `/`
     // catalog): installed before any engine run can start.
     turn_observer::install();
@@ -105,8 +104,7 @@ pub fn run() {
     // purpose: it must finish before any run can inject, and with no crash it
     // is one small journal read.
     mcp_inject::sweep_mcp_injections();
-    // Opened here rather than in setup so that opening and migrating the
-    // database overlaps with the shell probe.
+    // Opened here rather than in setup, before the Tauri runtime starts.
     let db = Arc::new(db::Db::open().expect("failed to open app db"));
     // v1 agents.json → bots/<id>/ (idempotent, keeps a .bak).
     match bots::migrate_agents_once(&db) {
@@ -114,7 +112,6 @@ pub fn run() {
         Ok(count) => eprintln!("[bots] migrated {count} agent(s) to bots"),
         Err(error) => eprintln!("[bots] agent→bot migration failed: {error}"),
     }
-    login_shell_path.adopt();
     // Apply the persisted network proxy to this process's env before any
     // engine/terminal spawn, so children inherit HTTP(S)_PROXY/ALL_PROXY.
     if let Ok(settings) = settings::read_settings() {
@@ -646,6 +643,9 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                // A login shell still running (hung rc file) dies with the app,
+                // and a CLI spawn still waiting for its PATH stops waiting.
+                thock_core::process::login_path::cancel();
                 // On macOS, an idle ⌘Q / Dock quit skips the window's CloseRequested /
                 // Destroyed (see quit_guard.rs) and only reaches here: persist the last
                 // window change as a fallback. Other platforms already flushed on window
@@ -671,104 +671,6 @@ fn reveal_main_window(window: &tauri::WebviewWindow, (resolution, saved): Reveal
         eprintln!("[window] restore failed, showing default window: {error}");
         let _ = window.show();
     }
-}
-
-/// Probe the user's login+interactive shell for its PATH and install it into
-/// this process. `-l` sources .zprofile (homebrew), `-i` sources .zshrc
-/// (nvm/volta/npm-global). No-op on failure: detection simply falls back to
-/// the inherited PATH.
-///
-/// Interactive rc files can block on network fetches or keychain prompts, so
-/// the probe is capped at 3s from its spawn — a hung login shell must never
-/// stall startup.
-///
-/// Split in two so the shell runs while the rest of startup does: `spawn`
-/// starts it, `adopt` waits for what is left of the cap and sets PATH. `adopt`
-/// must run before any thread that may read the environment through libc
-/// (the Tauri runtime, GTK, tokio workers) exists.
-#[cfg(unix)]
-struct LoginShellPath {
-    probe: Option<(
-        std::process::Child,
-        std::sync::mpsc::Receiver<String>,
-        std::time::Instant,
-    )>,
-}
-
-#[cfg(unix)]
-impl LoginShellPath {
-    const MARKER: &'static str = "__OMP_GUI_PATH__";
-    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
-
-    fn spawn() -> Self {
-        let deadline = std::time::Instant::now() + Self::TIMEOUT;
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-        let script = format!("echo '{}'\"$PATH\"", Self::MARKER);
-        let Ok(mut child) = std::process::Command::new(&shell)
-            .args(["-l", "-i", "-c", &script])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-        else {
-            return Self { probe: None };
-        };
-        let Some(mut stdout) = child.stdout.take() else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Self { probe: None };
-        };
-        // read_to_string ends at pipe EOF, i.e. exactly when the shell exits
-        // (rc files backgrounding nothing sane). A helper thread keeps the
-        // read off this startup path so the deadline stays in charge. It
-        // touches no environment variable.
-        let (tx, rx) = std::sync::mpsc::channel::<String>();
-        std::thread::spawn(move || {
-            use std::io::Read;
-            let mut out = String::new();
-            let _ = stdout.read_to_string(&mut out);
-            let _ = tx.send(out);
-        });
-        Self {
-            probe: Some((child, rx, deadline)),
-        }
-    }
-
-    fn adopt(self) {
-        let Some((mut child, rx, deadline)) = self.probe else {
-            return;
-        };
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        let Ok(stdout) = rx.recv_timeout(remaining) else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return;
-        };
-        if !child.wait().map(|s| s.success()).unwrap_or(false) {
-            return;
-        }
-        // Shell rc files may print noise; only the marked line is authoritative.
-        for line in stdout.lines().rev() {
-            if let Some(path) = line.trim().strip_prefix(Self::MARKER) {
-                if !path.is_empty() {
-                    std::env::set_var("PATH", path);
-                }
-                return;
-            }
-        }
-    }
-}
-
-#[cfg(not(unix))]
-struct LoginShellPath;
-
-#[cfg(not(unix))]
-impl LoginShellPath {
-    fn spawn() -> Self {
-        Self
-    }
-
-    fn adopt(self) {}
 }
 
 // ==================== Comandi dei crate motore: PI / OMP ====================
