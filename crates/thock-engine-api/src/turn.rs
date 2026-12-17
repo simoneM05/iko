@@ -1048,6 +1048,24 @@ impl TurnCore {
             EngineEvent::BackgroundTasks { pending } => {
                 state.pending_background_tasks = pending;
             }
+            EngineEvent::FileDraft {
+                path,
+                text,
+                tool_call_id,
+            } => {
+                state.gen_begin(false);
+                let mut payload = serde_json::json!({ "path": path, "text": text });
+                if let Some(tool_call_id) = tool_call_id {
+                    payload["toolCallId"] = Value::String(tool_call_id);
+                }
+                state.push(
+                    &self.sink,
+                    &self.run_id,
+                    &self.engine_id,
+                    "file_draft",
+                    payload,
+                )
+            }
             EngineEvent::RateLimits(windows) => {
                 let received_at = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)

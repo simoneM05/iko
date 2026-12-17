@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
-use thock_files::artifacts::{Artifact, Store};
+use thock_files::artifacts::{Artifact, Found, Store};
 use thock_terminal::artifact::{
     self, FileInfo, Home, PublishError, PublishRequest, Published, Publisher, Stage, Timeouts,
 };
@@ -123,6 +123,36 @@ pub async fn artifact_track(
         store.track(&file, session, workspace).map(with_link)
     })
     .await
+}
+
+/// How long the end-of-turn search of a conversation's folder may take.
+/// Without hidden folders a project is a few ms; a home folder used as a
+/// project stops here instead of stalling the turn's end.
+const SCAN_BUDGET: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// Pages changed since `since` in the conversation's folder `root`: right
+/// after a command (`deep == false`: only the pages directly in `folders`)
+/// or once at the end of a turn (`deep == true`). Never outside `root`,
+/// which must be a folder the app may read; no watcher and no timer: the
+/// frontend asks when a command or a turn ends (#102).
+#[tauri::command]
+pub async fn artifact_scan(
+    db: State<'_, Db>,
+    root: String,
+    folders: Vec<String>,
+    since: u64,
+    deep: bool,
+) -> Result<Vec<Found>, String> {
+    let db = Arc::clone(db.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = crate::files::ensure_allowed(&root, &db)?;
+        if !root.is_dir() {
+            return Err("artifact scan: not a folder".to_string());
+        }
+        Ok(thock_files::artifacts::scan(&root, &folders, since, deep, SCAN_BUDGET))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

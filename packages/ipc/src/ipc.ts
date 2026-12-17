@@ -1440,8 +1440,21 @@ export interface Artifact {
   /** The version the file holds now. */
   current: number | null;
   hasScripts: boolean;
+  /** A template waiting for a build (a `BUNDLE` comment marker or `{{…}}`): its code is
+   *  shown instead of the broken page. */
+  placeholder: boolean;
   missing: boolean;
   publishedUrl: string | null;
+}
+
+/** A page a command may have made during a turn (`artifactScan`). */
+export interface ArtifactFound {
+  path: string;
+  /** Unix ms; null where the file system keeps no creation time. */
+  created: number | null;
+  modified: number;
+  /** Inside the conversation's `artifacts/` folder. */
+  inArtifacts: boolean;
 }
 
 export const ipc = {
@@ -2059,6 +2072,11 @@ export const ipc = {
    *  folder when that is outside the projects. */
   artifactOpen: (path: string, session: string | null, workspace: string | null) =>
     withGrantRetry(() => invoke<Artifact>("artifact_track", { path, session, workspace })),
+  /** Pages changed since `since` in the conversation's folder `root`: the
+   *  pages directly in `folders` after a command, or (`deep`) one bounded
+   *  search of the whole folder at the end of a turn. */
+  artifactScan: (root: string, folders: string[], since: number, deep: boolean) =>
+    invoke<ArtifactFound[]>("artifact_scan", { root, folders, since, deep }),
   artifactRestore: (path: string, version: number) =>
     invoke<Artifact>("artifact_restore", { path, version }),
   artifactForget: (path: string) => invoke<void>("artifact_forget", { path }),

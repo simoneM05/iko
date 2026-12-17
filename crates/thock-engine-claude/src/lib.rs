@@ -8,6 +8,7 @@ pub mod claude;
 pub mod claude_channel;
 pub mod claude_models;
 pub mod codebuddy;
+mod file_draft;
 pub mod claude_reuse;
 mod launch_signature;
 

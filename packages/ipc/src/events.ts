@@ -32,7 +32,11 @@ export interface EngineEventPayload {
      *  task finished): reopen the settled run. Carries no data. */
     | "turn_resumed"
     /** Plan limits the CLI reported (#7): account-wide, keyed on data.engine. */
-    | "rate_limits";
+    | "rate_limits"
+    /** The next piece of an HTML page the model is still writing (#102):
+     *  `{path, text, toolCallId?}`, text decoded. Engines that cannot stream
+     *  a call's input never send it. */
+    | "file_draft";
   data: unknown;
   /** Emit-side timestamp (Unix ms), stamped in TurnState::push. Absent from
    *  payloads produced before SDK 0.3.8. */

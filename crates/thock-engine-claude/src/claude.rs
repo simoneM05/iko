@@ -46,6 +46,8 @@ struct PendingTool {
     id: Option<String>,
     json: String,
     tool_call_id: Option<String>,
+    /// A `Write` call: the page it writes is shown while it arrives.
+    draft: Option<crate::file_draft::FileDraft>,
 }
 
 #[cfg(test)]
@@ -1141,6 +1143,17 @@ fn parse_content_block_delta(
             if let Ok(mut map) = pending.lock() {
                 if let Some(tool) = map.get_mut(&index) {
                     tool.json.push_str(partial);
+                    // The page's code as it is written, for the artifact
+                    // panel (#102). Only new text is sent, never the whole.
+                    if let Some(draft) = tool.draft.as_mut() {
+                        if let Some((path, text)) = draft.next(&tool.json) {
+                            out.push(EngineEvent::FileDraft {
+                                path,
+                                text,
+                                tool_call_id: tool.tool_call_id.clone(),
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -1201,6 +1214,7 @@ fn parse_content_block_start(
                     id: block.get("id").and_then(Value::as_str).map(str::to_string),
                     json: String::new(),
                     tool_call_id: tool_call_id.clone(),
+                    draft: (name == "Write").then(Default::default),
                 },
             );
         }
@@ -1768,6 +1782,67 @@ mod tests {
             }
             _ => panic!("expected patched tool message"),
         }
+    }
+
+    /// #102: the code of a page Claude is writing reaches the artifact panel
+    /// while it arrives; other files and other tools send nothing extra.
+    #[test]
+    fn a_page_being_written_is_forwarded_piece_by_piece() {
+        let engine = ClaudeEngine::new();
+        let line = |event: serde_json::Value| {
+            serde_json::json!({ "type": "stream_event", "event": event }).to_string()
+        };
+        let start = |index: u64, name: &str| {
+            line(serde_json::json!({
+                "type": "content_block_start",
+                "index": index,
+                "content_block": { "type": "tool_use", "id": format!("toolu_{index}"), "name": name, "input": {} }
+            }))
+        };
+        let delta = |index: u64, partial: &str| {
+            line(serde_json::json!({
+                "type": "content_block_delta",
+                "index": index,
+                "delta": { "type": "input_json_delta", "partial_json": partial }
+            }))
+        };
+        let drafts = |out: &[EngineEvent]| -> Vec<(String, String, Option<String>)> {
+            out.iter()
+                .filter_map(|event| match event {
+                    EngineEvent::FileDraft { path, text, tool_call_id } => {
+                        Some((path.clone(), text.clone(), tool_call_id.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let mut out = Vec::new();
+        engine.parse_line(&start(0, "Write"), &mut out);
+        for piece in [
+            "{\"file_path\": \"/ws/src/index",
+            ".html\", \"content\": \"<p>Ca",
+            "sco\\n</p><script>/*BUN",
+            "DLE*/</script>\"}",
+        ] {
+            engine.parse_line(&delta(0, piece), &mut out);
+        }
+        let got = drafts(&out);
+        let text: String = got.iter().map(|(_, text, _)| text.as_str()).collect();
+        assert_eq!(text, "<p>Casco\n</p><script>/*BUNDLE*/</script>");
+        assert!(got.iter().all(|(path, _, id)| path == "/ws/src/index.html"
+            && id.as_deref() == Some("toolu_0")));
+        assert_eq!(got.len(), 3, "one event per piece that added text");
+
+        out.clear();
+        engine.parse_line(&start(1, "Write"), &mut out);
+        engine.parse_line(&delta(1, "{\"file_path\":\"/ws/build.mjs\",\"content\":\"x\"}"), &mut out);
+        engine.parse_line(&start(2, "Edit"), &mut out);
+        engine.parse_line(
+            &delta(2, "{\"file_path\":\"/ws/a.html\",\"old_string\":\"a\",\"new_string\":\"b\"}"),
+            &mut out,
+        );
+        assert!(drafts(&out).is_empty());
     }
 
     #[test]

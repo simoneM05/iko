@@ -19,7 +19,7 @@ vi.mock("@thock/ipc", async (load) => {
       path, name: path, title: path, session: backend.sessions.get(path) ?? null, workspace: "/ws",
       createdAt: 1, updatedAt: 1, versions: versions.map((_, i) => ({ n: i + 1, at: 1 })),
       current: versions.indexOf(backend.files.get(path)!) + 1 || null,
-      hasScripts: false, missing: false, publishedUrl: null,
+      hasScripts: false, placeholder: false, missing: false, publishedUrl: null,
     };
   };
   return {
@@ -61,7 +61,7 @@ beforeEach(() => {
   backend.files.clear();
   backend.versions.clear();
   backend.sessions.clear();
-  useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {} });
+  useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {}, drafts: {}, declined: {} });
 });
 
 describe("following what a turn writes", () => {

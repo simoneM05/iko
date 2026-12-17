@@ -10,7 +10,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -67,9 +67,133 @@ pub struct Artifact {
     pub current: Option<u32>,
     /// The page runs scripts: the preview asks before letting them.
     pub has_scripts: bool,
+    /// A template waiting for a build to fill it (`/*BUNDLE*/`, `{{…}}`):
+    /// the panel shows its code, not a broken page.
+    pub placeholder: bool,
     pub missing: bool,
     /// claude.ai page this file was published to; filled by the app.
     pub published_url: Option<String>,
+}
+
+/// A page found by [`scan`]: one a command may have made during the turn.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Found {
+    pub path: String,
+    /// Unix milliseconds; `None` where the file system keeps no birth time.
+    pub created: Option<u64>,
+    pub modified: u64,
+    /// Inside the conversation's `artifacts/` folder, at any depth.
+    pub in_artifacts: bool,
+}
+
+/// At most this many folders per quick look.
+const MAX_SCAN_FOLDERS: usize = 32;
+/// At most this many pages per answer.
+const MAX_FOUND: usize = 200;
+/// The full search stops after this many entries or this deep, whatever
+/// time is left.
+const MAX_TREE_ENTRIES: usize = 100_000;
+const MAX_TREE_DEPTH: usize = 16;
+
+/// Folders the full search never enters: hidden ones (`.git` and the like
+/// hold most of a project's files), dependencies and Rust builds.
+fn skipped(name: &std::ffi::OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.starts_with('.') || name == "node_modules" || name == "target"
+}
+
+/// Pages changed or born since `since` (Unix ms) inside `root`, the
+/// conversation's folder, which the caller has checked and canonicalized.
+///
+/// - `deep == false`: only the pages directly inside `folders` (no
+///   subfolders), after a command. Folders that are not inside `root` are
+///   ignored.
+/// - `deep == true`: one walk of the whole folder at the end of a turn,
+///   without hidden folders, `node_modules` and `target`, stopping at
+///   `budget`.
+///
+/// Symbolic links are never followed, so nothing outside `root` is read.
+/// Only names and dates are read, never contents.
+pub fn scan(root: &Path, folders: &[String], since: u64, deep: bool, budget: Duration) -> Vec<Found> {
+    let mut found = Vec::new();
+    if deep {
+        walk(root, root, since, budget, &mut found);
+    } else {
+        let mut seen: Vec<PathBuf> = Vec::new();
+        for folder in folders {
+            let Ok(folder) = thock_core::paths::canonicalize_lenient(Path::new(folder)) else {
+                continue;
+            };
+            if !folder.starts_with(root) || !folder.is_dir() || seen.contains(&folder) {
+                continue;
+            }
+            if seen.len() == MAX_SCAN_FOLDERS {
+                break;
+            }
+            seen.push(folder);
+        }
+        for folder in seen {
+            let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+            for entry in entries.flatten() {
+                if found.len() == MAX_FOUND {
+                    break;
+                }
+                if let Some(page) = found_page(root, &entry, since) {
+                    found.push(page);
+                }
+            }
+        }
+    }
+    found
+}
+
+fn walk(root: &Path, start: &Path, since: u64, budget: Duration, found: &mut Vec<Found>) {
+    let deadline = Instant::now() + budget;
+    let mut queue = std::collections::VecDeque::from([(start.to_path_buf(), 0usize)]);
+    let mut seen = 0usize;
+    while let Some((folder, depth)) = queue.pop_front() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > MAX_TREE_ENTRIES || found.len() == MAX_FOUND || Instant::now() > deadline {
+                return;
+            }
+            // `file_type` does not follow links: a linked folder is skipped.
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                if depth < MAX_TREE_DEPTH && !skipped(&entry.file_name()) {
+                    queue.push_back((entry.path(), depth + 1));
+                }
+            } else if let Some(page) = found_page(root, &entry, since) {
+                found.push(page);
+            }
+        }
+    }
+}
+
+fn found_page(root: &Path, entry: &std::fs::DirEntry, since: u64) -> Option<Found> {
+    // Not a link to a file elsewhere: only real files count.
+    if !entry.file_type().ok()?.is_file() {
+        return None;
+    }
+    let path = entry.path();
+    if !is_page(&path) {
+        return None;
+    }
+    let meta = entry.metadata().ok()?;
+    let ms = |time: SystemTime| time.duration_since(UNIX_EPOCH).ok().map(|d| d.as_millis() as u64);
+    let modified = meta.modified().ok().and_then(ms)?;
+    let created = meta.created().ok().and_then(ms);
+    if modified < since && !created.is_some_and(|created| created >= since) {
+        return None;
+    }
+    let in_artifacts = path
+        .strip_prefix(root)
+        .ok()
+        .and_then(|inside| inside.components().next())
+        .is_some_and(|first| first.as_os_str() == "artifacts");
+    Some(Found { path: path.to_string_lossy().into_owned(), created, modified, in_artifacts })
 }
 
 pub fn is_page(path: &Path) -> bool {
@@ -234,6 +358,7 @@ impl Store {
             // Not read: say so rather than hide it.
             _ => true,
         };
+        let placeholder = matches!(&content, Ok(Some(bytes)) if has_placeholder(bytes));
         Artifact {
             title: if entry.title.is_empty() { name.clone() } else { entry.title },
             name,
@@ -245,6 +370,7 @@ impl Store {
             versions: entry.versions,
             current,
             has_scripts,
+            placeholder,
             missing: !path.is_file(),
             published_url: None,
         }
@@ -345,6 +471,39 @@ fn title_of(bytes: &[u8]) -> Option<String> {
         .replace("&amp;", "&");
     let title: String = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
     (!title.is_empty()).then(|| title.chars().take(120).collect())
+}
+
+/// Whether the page is a template a build fills in: a `/*BUNDLE*/` comment
+/// (spaces and case aside) or a `{{name}}` slot. Only decides whether the
+/// panel shows the code with "waiting for the build"; the user can still
+/// show the page.
+fn has_placeholder(bytes: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(bytes);
+    let squeezed: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    if squeezed.contains("/*BUNDLE*/") || squeezed.contains("<!--BUNDLE-->") {
+        return true;
+    }
+    // `{{ name }}`: short, on one line, a plain name or path inside.
+    let mut rest = text.as_ref();
+    while let Some(open) = rest.find("{{") {
+        let after = &rest[open + 2..];
+        let Some(close) = after.find("}}") else { break };
+        let inside = after[..close].trim();
+        if !inside.is_empty()
+            && inside.len() <= 64
+            && inside
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | ' '))
+        {
+            return true;
+        }
+        rest = &after[close + 2..];
+    }
+    false
 }
 
 /// Whether the page needs scripts to work. Only decides if the preview shows
@@ -484,6 +643,107 @@ mod tests {
         let large = store.track(&page, None, None).unwrap();
         assert_eq!((numbers(&large), large.current, large.has_scripts), (vec![1], None, true));
         assert!(store.restore(&page, 1).is_err());
+    }
+
+    fn names(found: &[Found], root: &Path) -> Vec<String> {
+        let mut names: Vec<String> = found
+            .iter()
+            .map(|page| Path::new(&page.path).strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn put(root: &Path, name: &str) {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "<p>x</p>").unwrap();
+    }
+
+    const BUDGET: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_quick_look_reads_only_the_named_folders_inside_the_conversation() {
+        let scratch = Scratch::new();
+        let base = std::fs::canonicalize(&scratch.0).unwrap();
+        let root = base.join("casco-3d");
+        for name in ["casco.html", "build.mjs", "src/index.html", "dist/app.html", "dist/assets/deep.html"] {
+            put(&root, name);
+        }
+        put(&base, "outside/elsewhere.html");
+        let folders: Vec<String> = [
+            root.clone(),
+            root.join("dist"),
+            root.join("dist"),
+            root.join("missing"),
+            base.join("outside"),
+            root.join("../outside"),
+        ]
+        .iter()
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect();
+        let found = scan(&root, &folders, 0, false, BUDGET);
+        assert_eq!(names(&found, &root), ["casco.html", "dist/app.html"]);
+        assert!(found.iter().all(|page| !page.in_artifacts && page.modified > 0));
+    }
+
+    #[test]
+    fn the_full_search_skips_hidden_folders_dependencies_builds_and_links() {
+        let scratch = Scratch::new();
+        let base = std::fs::canonicalize(&scratch.0).unwrap();
+        let root = base.join("project");
+        for name in [
+            "page.html",
+            "artifacts/charts/chart.HTM",
+            ".git/hooks/a.html",
+            ".cache/b.html",
+            "node_modules/pkg/c.html",
+            "target/doc/d.html",
+            "notes.md",
+        ] {
+            put(&root, name);
+        }
+        put(&base, "outside/secret.html");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(base.join("outside"), root.join("linked")).unwrap();
+            std::os::unix::fs::symlink(base.join("outside/secret.html"), root.join("link.html")).unwrap();
+        }
+        let found = scan(&root, &[], 0, true, BUDGET);
+        assert_eq!(names(&found, &root), ["artifacts/charts/chart.HTM", "page.html"]);
+        let chart = found.iter().find(|page| page.path.ends_with("chart.HTM")).unwrap();
+        assert!(chart.in_artifacts);
+    }
+
+    #[test]
+    fn only_pages_changed_or_born_since_the_turn_began_count() {
+        let scratch = Scratch::new();
+        let root = std::fs::canonicalize(&scratch.0).unwrap();
+        put(&root, "old.html");
+        let later = now_ms() + 60 * 60 * 1000;
+        assert!(scan(&root, &[], later, true, BUDGET).is_empty());
+        let folders = [root.to_string_lossy().into_owned()];
+        assert!(scan(&root, &folders, later, false, BUDGET).is_empty());
+        assert_eq!(scan(&root, &folders, 0, false, BUDGET).len(), 1);
+    }
+
+    #[test]
+    fn a_template_waiting_for_its_build_is_told_apart() {
+        assert!(has_placeholder(b"<script>/*BUNDLE*/</script>"));
+        assert!(has_placeholder(b"<script>/* bundle */</script>"));
+        assert!(has_placeholder(b"<!-- BUNDLE -->"));
+        assert!(has_placeholder(b"<p>{{ title }}</p>"));
+        assert!(has_placeholder(b"<p>{{page.title}}</p>"));
+        assert!(!has_placeholder(b"<p>Casco</p><script>const a = {b: {c: 1}};</script>"));
+        assert!(!has_placeholder(b"<script>if (a) {{ run(); }}</script>"));
+        assert!(!has_placeholder(b"<p>{{}}</p>"));
+
+        let root = Scratch::new();
+        let store = root.store();
+        let template = root.page("index.html", "<script>/*BUNDLE*/</script>");
+        assert!(store.track(&template, None, None).unwrap().placeholder);
+        std::fs::write(&template, "<script>const three = 1;</script>").unwrap();
+        assert!(!store.track(&template, None, None).unwrap().placeholder);
     }
 
     #[test]

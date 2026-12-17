@@ -1,4 +1,4 @@
-import { followToolResults, followTurnEnd } from "../artifact-panel/follow-edits";
+import { followFileDraft, followToolResults, followTurnEnd, moveFollowedTurn } from "../artifact-panel/follow-edits";
 import { useArtifacts } from "../artifact-panel/store";
 import { ipc, type Message, type QuestionSpec, type SessionMeta } from "@thock/ipc";
 import type { PlanReview, PlanReviewStatus } from "@thock/ipc";
@@ -727,6 +727,7 @@ function onSession(
   // Unflushed stream chunks sit under the pre-migration key; move them too.
   migratePendingStream(fromKey, newKey);
   useArtifacts.getState().moveKey(fromKey, newKey);
+  moveFollowedTurn(fromKey, newKey);
   // Migrate pending key -> native key.
   deps.set((s) => {
     const prev = s.bySession[fromKey];
@@ -1780,21 +1781,18 @@ export function handleEngineEvents(
   deps: EngineEventDeps,
 ) {
   let toolBatch: { event: ChatEngineEvent; key: string; tools: ToolMessageInput[] } | undefined;
+  /** The conversation's folder, for the artifact panel. */
+  const workspaceOf = (event: ChatEngineEvent, key: string) =>
+    runLifecycles.get(event.runId)?.workspacePath ||
+    deps.get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key)
+      ?.workspacePath ||
+    "";
   const flushTools = () => {
     if (!toolBatch) return;
     const { event, key, tools } = toolBatch;
     toolBatch = undefined;
     appendToolMessages(deps.set, key, tools, stampedModel(deps, event.engine, key));
-    const state = deps.get();
-    followToolResults(
-      key,
-      tools,
-      state.bySession[key]?.messages ?? [],
-      runLifecycles.get(event.runId)?.workspacePath ||
-        state.openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key)
-          ?.workspacePath ||
-        "",
-    );
+    followToolResults(key, tools, deps.get().bySession[key]?.messages ?? [], workspaceOf(event, key));
   };
   for (const event of events) {
     const data = event.kind === "message"
@@ -1950,7 +1948,13 @@ export function handleEngineEvents(
         break;
       case "error":
         if (settled === "done") onWarn(event, key, deps);
-        else onError(event, key, deps);
+        else {
+          // Read before onError: it drops the run's lifecycle.
+          const workspace = workspaceOf(event, key);
+          onError(event, key, deps);
+          // A failed or stopped turn may still have built a page.
+          void followTurnEnd(key, workspace);
+        }
         break;
       case "warn":
         onWarn(event, key, deps);
@@ -1979,10 +1983,13 @@ export function handleEngineEvents(
       case "plan_review_settled":
         onPlanReviewSettled(event, key, deps);
         break;
-      case "done":
+      case "done": {
+        // Read before onDone: it drops the run's lifecycle.
+        const workspace = workspaceOf(event, key);
         onDone(event, key, deps);
-        void followTurnEnd(key);
+        void followTurnEnd(key, workspace);
         break;
+      }
       case "model": {
         const reported = typeof event.data === "string" ? event.data.trim() : "";
         if (reported) applyModelDisplay(reported, key, deps);
@@ -1998,6 +2005,9 @@ export function handleEngineEvents(
         break;
       case "served":
         onServed(event, key, deps);
+        break;
+      case "file_draft":
+        followFileDraft(key, event.data, workspaceOf(event, key));
         break;
     }
   }

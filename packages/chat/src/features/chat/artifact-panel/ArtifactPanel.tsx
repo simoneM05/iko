@@ -7,6 +7,7 @@ import { useFilesStore } from "@thock/files/features/files/store";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { Button, Icon, IconButton, StatusMark, kx } from "@thock/ui/kit/primitives";
 import { relativeTime } from "@thock/i18n/relative-time";
+import { ArtifactCode } from "./ArtifactCode";
 import { ArtifactFrame } from "./ArtifactFrame";
 import { artifactsOf, useArtifacts } from "./store";
 
@@ -24,14 +25,51 @@ export function ArtifactPanel(props: { sessionKey: string; path: string; workspa
   const reloadKey = useArtifacts((s) => s.reloads[path] ?? 0);
   const running = useArtifacts((s) => s.running[path] === true);
   const { open, close, refresh, restore, forget, run } = useArtifacts.getState();
+  const draft = useArtifacts((s) => s.drafts[sessionKey]);
   const published = useArtifactPublish((s) => s.state.phase === "done" ? s.state.page.url : null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [shownAnyway, setShownAnyway] = useState<Record<string, true>>({});
+  const [source, setSource] = useState<string | null>(null);
   const item = items[path];
+  // A template waiting for its build: its code, not a broken page.
+  const template = item?.placeholder === true && !item.missing && !shownAnyway[path];
 
   // The publish dialog just finished: show the link it made.
   useEffect(() => {
     if (published) void refresh(path);
   }, [published, path, refresh]);
+
+  useEffect(() => {
+    if (!template) return;
+    let alive = true;
+    setSource(null);
+    ipc.readFile(path).then(
+      (file) => {
+        if (alive) setSource(file.text ?? "");
+      },
+      () => {
+        if (alive) setSource("");
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [template, path, reloadKey]);
+
+  if (!item && draft?.path === path) {
+    return (
+      <section aria-label={t("views.artifacts.panel")} className="flex min-h-0 min-w-0 flex-1 flex-col bg-sheet">
+        <header className="flex h-10 shrink-0 items-center gap-1 border-b border-line-subtle pr-2 pl-3">
+          <Icon name="artifact" className="shrink-0 text-fg-3" />
+          <h2 className="min-w-0 truncate px-1.5 text-ui font-medium text-fg-1" title={path}>{path.split(/[\\/]/).pop()}</h2>
+          {working && <StatusMark status="working" label={t("views.artifacts.working")} />}
+          <span className="flex-1" />
+          <IconButton size="sm" icon="close" label={t("views.artifacts.close")} shortcut="Esc" onClick={() => close(sessionKey)} />
+        </header>
+        <ArtifactCode text={draft.text} status={t("views.artifacts.writing")} follow />
+      </section>
+    );
+  }
 
   if (!item) {
     return (
@@ -97,6 +135,17 @@ export function ArtifactPanel(props: { sessionKey: string; path: string; workspa
         <p role="status" className="px-4 py-3 text-ui text-fg-2">
           {t("views.artifacts.missing", { path: item.path })}
         </p>
+      ) : template ? (
+        <ArtifactCode
+          text={source ?? ""}
+          status={t("views.artifacts.waitingBuild")}
+          follow={false}
+          action={
+            <Button variant="secondary" size="sm" onClick={() => setShownAnyway((shown) => ({ ...shown, [path]: true }))}>
+              {t("views.artifacts.showPage")}
+            </Button>
+          }
+        />
       ) : (
         <>
           {item.hasScripts && !running && (
