@@ -242,6 +242,11 @@ pub struct AppSettings {
     /// rows keep the folder icon; Some(true) = download once into the local cache.
     #[serde(default)]
     pub github_avatars: Option<bool>,
+    /// App update channel (Settings → About, #121): "stable" = only versions
+    /// without a pre-release suffix, "prerelease" = rc builds too. None (or an
+    /// unknown value) follows the running build: see [`AppSettings::update_channel_for`].
+    #[serde(default)]
+    pub update_channel: Option<String>,
     /// Launch mode of MCP entries (mcp/launch.rs): key = entry id (project scope adds a
     /// `<workspace>|` prefix), value = `"onDemand"`. Absent means start with the session.
     #[serde(default)]
@@ -293,6 +298,29 @@ pub struct AppSettings {
     /// unknown extra fields round-trip untouched.
     #[serde(flatten)]
     pub bin_overrides: HashMap<String, Value>,
+}
+
+/// Which release manifest the app updater reads (#121).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    /// Only versions without a pre-release suffix (`0.2.0`).
+    Stable,
+    /// Every published version, release candidates included.
+    Prerelease,
+}
+
+impl UpdateChannel {
+    /// Channel of a build that has no saved choice: pre-release builds
+    /// (a `-` before any `+build` metadata) follow pre-releases.
+    pub fn default_for(current_version: &str) -> Self {
+        let without_build = current_version.split('+').next().unwrap_or_default();
+        if without_build.contains('-') {
+            Self::Prerelease
+        } else {
+            Self::Stable
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -628,6 +656,7 @@ impl Default for AppSettings {
             chat_wide_layout: None,
             file_tree_hide_ignored: None,
             github_avatars: None,
+            update_channel: None,
             mcp_launch_modes: HashMap::new(),
             terminal_shell_path: None,
             dsh_host: None,
@@ -652,6 +681,19 @@ impl AppSettings {
     /// network off.
     pub fn github_avatars_enabled(&self) -> bool {
         self.github_avatars != Some(false)
+    }
+
+    /// Update channel to check (#121). An explicit "stable" / "prerelease"
+    /// wins; otherwise the running build decides: a pre-release build
+    /// (`0.2.0-rc.4`) follows pre-releases, since that is what its user
+    /// installed and there may be no stable release newer than it yet; a
+    /// stable build follows stable releases only.
+    pub fn update_channel_for(&self, current_version: &str) -> UpdateChannel {
+        match self.update_channel.as_deref() {
+            Some("stable") => UpdateChannel::Stable,
+            Some("prerelease") => UpdateChannel::Prerelease,
+            _ => UpdateChannel::default_for(current_version),
+        }
     }
 
     pub fn bin_override(&self, engine: &str) -> Option<&str> {
@@ -1531,6 +1573,25 @@ mod tests {
     /// GitHub avatars are on by default (#69): a settings file without the key
     /// (every file written before the switch existed) and `true` both show
     /// them; only `false` turns them off, and the camelCase key must round-trip.
+    /// Update channel (#121): an explicit choice wins, anything else follows
+    /// the running build, and the camelCase key round-trips.
+    #[test]
+    fn update_channel_follows_build_unless_chosen() {
+        let unset: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(unset.update_channel, None);
+        assert_eq!(unset.update_channel_for("0.2.0-rc.4"), UpdateChannel::Prerelease);
+        assert_eq!(unset.update_channel_for("0.2.0"), UpdateChannel::Stable);
+        assert_eq!(unset.update_channel_for("0.2.0+build-7"), UpdateChannel::Stable);
+        let stable: AppSettings = serde_json::from_str(r#"{"updateChannel":"stable"}"#).unwrap();
+        assert_eq!(stable.update_channel_for("0.2.0-rc.4"), UpdateChannel::Stable);
+        let pre: AppSettings = serde_json::from_str(r#"{"updateChannel":"prerelease"}"#).unwrap();
+        assert_eq!(pre.update_channel_for("0.2.0"), UpdateChannel::Prerelease);
+        let unknown: AppSettings = serde_json::from_str(r#"{"updateChannel":"nightly"}"#).unwrap();
+        assert_eq!(unknown.update_channel_for("0.2.0"), UpdateChannel::Stable);
+        assert!(serde_json::to_string(&pre).unwrap().contains("\"updateChannel\":\"prerelease\""));
+        assert_eq!(serde_json::to_string(&UpdateChannel::Prerelease).unwrap(), "\"prerelease\"");
+    }
+
     #[test]
     fn github_avatars_default_on_and_round_trip() {
         assert!(AppSettings::default().github_avatars_enabled());

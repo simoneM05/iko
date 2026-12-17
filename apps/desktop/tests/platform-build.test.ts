@@ -110,3 +110,36 @@ test("text keeps grayscale smoothing: no stylesheet or class re-enables sub-pixe
   assert.deepEqual(offenders, []);
   assert.match(read("src/styles/globals.css"), /-webkit-font-smoothing:\s*antialiased/);
 });
+
+// In-app updates (#121): every package the manifests point at must carry an
+// updater signature made from the final bytes, and the manifests may only be
+// published once the versioned release (and so every URL in them) exists.
+test("release signs the updater packages and publishes the channel manifests last", () => {
+  const conf = JSON.parse(read("src-tauri/tauri.conf.json"));
+  assert.equal(conf.bundle.createUpdaterArtifacts, true);
+  assert.match(conf.plugins.updater.pubkey, /^[A-Za-z0-9+/=]{40,}$/);
+  assert.equal(conf.plugins.updater.endpoints, undefined, "endpoints are chosen per channel at runtime");
+
+  const workflow = read(".github/workflows/release.yml");
+  const linux = workflow.split("  build_linux:")[1].split("  build_windows:")[0];
+  const prune = linux.indexOf("prune-appimage-wayland-libs.mjs");
+  const resign = linux.indexOf("tauri signer sign");
+  assert.ok(prune > 0 && resign > prune, "the AppImage is signed again after it is repacked");
+  assert.match(linux, /\*\.AppImage\.sig/);
+  assert.match(linux, /\*\.deb\.sig/);
+  for (const step of ["Bundle AppImage", "Bundle deb"]) {
+    const body = linux.split(`- name: ${step}`)[1].split("- name:")[0];
+    assert.match(body, /TAURI_SIGNING_PRIVATE_KEY: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY \}\}/, step);
+  }
+  const windows = workflow.split("  build_windows:")[1].split("  release:")[0];
+  assert.match(windows, /TAURI_SIGNING_PRIVATE_KEY_PASSWORD: \$\{\{ secrets\.TAURI_SIGNING_PRIVATE_KEY_PASSWORD \}\}/);
+  assert.match(windows, /\*\.exe\.sig/);
+
+  const release = workflow.split("  release:")[1];
+  const created = release.indexOf('gh release create "v${VERSION}"');
+  const manifest = release.indexOf("scripts/release/updater-manifest.mjs");
+  const upload = release.indexOf("gh release upload updater");
+  assert.ok(created > 0 && manifest > created && upload > manifest);
+  assert.match(release, /permissions:\s*\n\s*contents: write/);
+  assert.match(workflow, /^permissions:\s*\n\s*contents: read/m, "build jobs only read");
+});

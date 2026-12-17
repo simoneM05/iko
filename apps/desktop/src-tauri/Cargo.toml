@@ -50,6 +50,16 @@ tauri-plugin-dialog = "2"
 # keep this on the same minor as @tauri-apps/plugin-notification (package.json),
 # and tauri on the same minor as @tauri-apps/api.
 tauri-plugin-notification = "~2.7"
+# App updates (#121, app_update.rs). 2.10+ is needed for per-package
+# manifest keys (linux-x86_64-deb / -appimage, windows-x86_64-nsis) and the
+# .deb install through pkexec. Default features off: "zip" only serves Tauri
+# v1 .tar.gz/.zip bundles, which release.yml does not make. No JS package:
+# the app's own app_update_* commands choose the manifest per channel, which
+# the plugin's JS check() cannot do.
+tauri-plugin-updater = { version = "2.11", default-features = false, features = ["rustls-tls"] }
+# SemVer precedence for "is this version newer" (0.2.0-rc.4 < 0.2.0-rc.10 < 0.2.0);
+# already in the tree through tauri-plugin-updater.
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 regex = "1"

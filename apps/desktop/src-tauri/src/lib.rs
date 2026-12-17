@@ -1,6 +1,7 @@
 pub use thock_agents::agent_catalog;
 mod agents_host;
 pub mod app_info;
+pub mod app_update;
 pub mod app_menu;
 pub mod artifact;
 pub use thock_agents::bots;
@@ -125,6 +126,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // App updates (#121): public key from tauri.conf.json, endpoints
+        // chosen per check by app_update.rs. Its JS commands are not granted
+        // in capabilities; the app's own app_update_* commands drive it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             // files.rs commands inject State<'_, Arc<db::Db>> for workspace
             // confinement, so the Arc itself must be managed alongside.
@@ -169,6 +174,7 @@ pub fn run() {
                 ),
             });
             app.manage(artifact::ArtifactState(Default::default()));
+            app.manage(app_update::AppUpdateState::default());
             // Accesso in LAN (thock-remote).
             app.manage(web::WebAccessState::default());
             let scan_db = Arc::clone(&db);
@@ -377,22 +383,15 @@ pub fn run() {
                 if let Some(pet) = window.app_handle().get_webview_window("pet-overlay") {
                     let _ = pet.destroy();
                 }
-                if let Some(state) = window.try_state::<engine::EngineHostState>() {
-                    state.processes.kill_all();
-                    state.dsh_host.kill_spawned();
-                    state.opencode_server.kill_spawned();
-                    state.omp_daemon.kill_spawned();
-                }
-                if let Some(artifact) = window.try_state::<artifact::ArtifactState>() {
-                    artifact.0.kill_all();
-                }
-                if let Some(terminal) = window.try_state::<terminal::TerminalState>() {
-                    tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));
-                }
+                reap_children(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
             app_info::host_app_version,
+            // app updates (#121): desktop only, never in web/dispatch.rs.
+            app_update::app_update_info,
+            app_update::app_update_check,
+            app_update::app_update_install,
             // window
             settings::restart_app,
             window_chrome::get_window_chrome,
@@ -661,6 +660,24 @@ pub fn run() {
             }
         });
 }
+/// Stop every process this app started (engine runs, DSH/opencode/omp
+/// daemons, artifact servers, terminals). Run when the main window is
+/// destroyed and before an update restarts the app.
+pub(crate) fn reap_children<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(state) = app.try_state::<engine::EngineHostState>() {
+        state.processes.kill_all();
+        state.dsh_host.kill_spawned();
+        state.opencode_server.kill_spawned();
+        state.omp_daemon.kill_spawned();
+    }
+    if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
+        artifact.0.kill_all();
+    }
+    if let Some(terminal) = app.try_state::<terminal::TerminalState>() {
+        tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));
+    }
+}
+
 /// Restore decision for the main window, applied when it is shown.
 type RevealPlan = (window_state::Resolution, Option<window_state::SavedState>);
 

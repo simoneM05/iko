@@ -489,6 +489,26 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
 
   ...workspaceEntries,
 
+  // About → Updates (#121): desktop only, like the rows themselves.
+  ...(isWeb
+    ? []
+    : ([
+        {
+          page: "about",
+          anchor: "updateChannel",
+          labelKey: "appUpdate.channel",
+          sectionKey: "appUpdate.section",
+          keywords: ["update", "aggiornamenti", "pre-release", "prerelease", "rc", "stable", "stabile", "beta", "canale", "channel"],
+        },
+        {
+          page: "about",
+          anchor: "appUpdates",
+          labelKey: "appUpdate.status",
+          sectionKey: "appUpdate.section",
+          keywords: ["update", "updates", "aggiorna", "aggiornamento", "versione", "version", "upgrade", "download"],
+        },
+      ] satisfies SettingsSearchEntry[])),
+
   // Performance diagnostics: this switch is the page's only settings row (the
   // block that opens the diagnostics dialog is an action entry). react-scan
   // exists only in development builds, and so does its row.

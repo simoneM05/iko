@@ -670,6 +670,10 @@ export interface AppSettings {
    *  absent/false = off (default), the app never contacts github.com for them;
    *  true = download once into the local cache. */
   githubAvatars?: boolean | null;
+  /** App update channel (Settings → About, #121): "stable" | "prerelease";
+   *  absent = follow the running build (an rc build follows pre-releases).
+   *  Desktop-owned: a web client's write keeps the desktop value. */
+  updateChannel?: "stable" | "prerelease" | null;
   /** How each engine is paid for, chosen in Settings › Usage and costs (#113):
    *  engine id → "subscription" | "api". A missing engine is "Automatico". */
   billingOverrides?: Record<string, "subscription" | "api"> | null;

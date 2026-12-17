@@ -6,8 +6,9 @@ import {
   SettingsRow,
   SettingsSectionLabel,
 } from "@thock/ui/components/application/settings/settings-rows";
-import { getAppVersion, openExternal } from "@thock/ipc/platform";
+import { getAppVersion, isWeb, openExternal } from "@thock/ipc/platform";
 import { GITHUB_REPO_URL } from "@thock/ipc/version/changelog";
+import { AppUpdateRows } from "./AppUpdateRows";
 
 function ExternalLink({ url, children }: { url: string; children: string }) {
   return (
@@ -21,7 +22,8 @@ function ExternalLink({ url, children }: { url: string; children: string }) {
 }
 
 /** About page: app name, version, repository and license (third-party
- *  copyright notices live in LICENSE and THIRD_PARTY_NOTICES.md). */
+ *  copyright notices live in LICENSE and THIRD_PARTY_NOTICES.md), and the
+ *  app's own updates (desktop only, #121). */
 export function AboutSection() {
   const { t } = useTranslation();
   const [version, setVersion] = useState<string | null>(null);
@@ -50,6 +52,14 @@ export function AboutSection() {
           <span className="text-body-2-regular text-text-secondary">MIT</span>
         </SettingsRow>
       </SettingsCard>
+      {!isWeb && (
+        <>
+          <SettingsSectionLabel>{t("appUpdate.section")}</SettingsSectionLabel>
+          <SettingsCard>
+            <AppUpdateRows />
+          </SettingsCard>
+        </>
+      )}
     </div>
   );
 }

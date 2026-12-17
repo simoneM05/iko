@@ -42,6 +42,18 @@ vi.mock("@thock/ipc/usage", async (importOriginal) => ({
   usageSessionTotal: vi.fn(async () => []),
 }));
 
+// About's update rows read version and channel on mount (#121).
+vi.mock("@thock/ipc/app-update", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@thock/ipc/app-update")>()),
+  appUpdate: {
+    info: vi.fn(async () => ({ currentVersion: "0.2.0-rc.4", channel: "prerelease", supported: true })),
+    check: vi.fn(async () => {
+      throw new Error("no network in tests");
+    }),
+    install: vi.fn(async () => {}),
+  },
+}));
+
 // The app is a desktop client; jsdom looks like the web bridge (no Tauri
 // internals), which hides native-only surfaces (Skills' tabs, Authorized folders).
 // Render as native so the guard covers what desktop users actually see.
@@ -51,6 +63,7 @@ vi.mock("@thock/ipc/transport", async (importOriginal) => ({
 }));
 
 import i18n from "@thock/i18n";
+import { AboutSection } from "@thock/settings/features/settings/AboutSection";
 import { BotsPane } from "@thock/settings/features/settings/agents-prompts/BotsPane";
 import { PromptsPane } from "@thock/settings/features/settings/agents-prompts/PromptsPane";
 import { builtinSearchEntries } from "@thock/settings/features/settings/builtin-search";
@@ -143,6 +156,8 @@ const PAGES: PageSpec[] = [
   { page: "workspaces", render: () => <WorkspacesSection /> },
   // Remote access indexes no rows: the page is reached by its name alone.
   { page: "webAccess", render: () => <WebAccessSection /> },
+  // About: only the update rows (#121) are settings; the rest is information.
+  { page: "about", render: () => <AboutSection /> },
   ...ENGINE_IDS.map((engine) => ({
     page: `cli:${engine}`,
     render: () => (
