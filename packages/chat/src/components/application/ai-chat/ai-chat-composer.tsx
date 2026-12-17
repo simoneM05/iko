@@ -14,7 +14,6 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import GitMerge from "lucide-react/dist/esm/icons/git-merge";
 import Globe from "lucide-react/dist/esm/icons/globe";
-import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import {
   AgentLimitsCard,
@@ -377,7 +376,7 @@ export function Composer({
  * When off without a usable proxy URL, clicking the visible glyph opens the
  * proxy settings instead of attempting an invalid enable operation.
  */
-function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
+function ProxyQuickToggle() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<ProxyQuickToggleState | null>(null);
@@ -416,36 +415,23 @@ function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
     }
   }, [busy, navigate, state]);
 
-  if (!state) return null;
-  const { enabled } = state;
-  // Essential status row: a proxy that is off is not news.
-  if (onlyWhenOn && !enabled) return null;
-  const action = getProxyQuickToggleAction(state);
-  const label =
-    action === "settings" ? t("chat.proxyConfigure") : enabled ? t("chat.proxyOn") : t("chat.proxyOff");
-  const tip =
-    action === "settings"
-      ? t("chat.proxyTipConfigure")
-      : enabled
-        ? t("chat.proxyTipOn")
-        : t("chat.proxyTipOff");
+  // A proxy that is off is not news: the row shows it only while it is on
+  // (#110 left only the essential row); Settings › Proxy turns it on.
+  if (!state?.enabled) return null;
   return (
     <Tooltip>
       <TooltipTrigger>
       <PlainButton
-        aria-label={label}
-        aria-pressed={action === "toggle" ? enabled : undefined}
+        aria-label={t("chat.proxyOn")}
+        aria-pressed
         disabled={busy}
         onClick={() => void toggle()}
-        className={cx(
-          "flex cursor-pointer items-center rounded-full p-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-          enabled ? "text-notification-success-foreground" : "text-foreground-icon-tertiary",
-        )}
+        className="flex cursor-pointer items-center rounded-full p-1.5 text-notification-success-foreground outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
         <Globe className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
       </PlainButton>
       </TooltipTrigger>
-      <TooltipContent>{tip}</TooltipContent>
+      <TooltipContent>{t("chat.proxyTipOn")}</TooltipContent>
     </Tooltip>
   );
 }
@@ -542,8 +528,6 @@ export function StatusBar({
   sessionId?: string | null;
 }) {
   const { t } = useTranslation();
-  const { statusBar } = useUiPrefs();
-  const essential = statusBar === "essential";
   const [contextOpen, setContextOpen] = useState(false);
   const limitsContext = useMemo(
     () => ({ max: contextMax ?? ASSUMED_CONTEXT_WINDOW, segments: contextSegments ?? [] }),
@@ -570,16 +554,17 @@ export function StatusBar({
   );
   const usageInfo = useConversationUsage({ engine });
   const costInfo = useConversationCost({ engine, sessionId });
-  if (statusBar === "hidden") return null;
   // The conversation's cost is always on once it has a turn (#113).
   const showCost = costInfo.value !== null;
-  // Essential row: the meter appears once the context is worth watching
-  // (or while its popover is open), not at 0% on every conversation.
-  const showContext = !essential || contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
-  // Plan limits follow the same rule; with no data they never show.
+  // The row is always the essential one (#110): the meter appears once the
+  // context is worth watching (or while its popover is open), not at 0% on
+  // every conversation.
+  const showContext = contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
+  // Plan limits follow the same rule; with no data they never show. Every
+  // engine's limits, all the time, are in the top-bar icon.
   const showLimits =
     usageInfo.windows.length > 0 &&
-    (contextOpen || limitsMeterVisible(usageInfo.windows, statusBar, usageInfo.now));
+    (contextOpen || limitsMeterVisible(usageInfo.windows, usageInfo.now));
   const limitsLabel = `${t("usage.planLimits")} ${limitsMeterLabel(usageInfo.windows, usageInfo.now, t)}`;
   const meterLabel = !showLimits
     ? t("chat.contextWindow")
@@ -618,7 +603,7 @@ export function StatusBar({
           ))}
       </div>
       <div className="flex shrink-0 items-center gap-3">
-        <ProxyQuickToggle onlyWhenOn={essential} />
+        <ProxyQuickToggle />
         {costInfo.overBudget && (
           <span
             role="status"
@@ -628,9 +613,8 @@ export function StatusBar({
             {t("usage.budgetReached")}
           </span>
         )}
-        {/* Full row: context meter always on, 0% until the first usage
-            report; plan limits whenever the engine has sent them. One
-            trigger holds both, so either opens the same popover. */}
+        {/* Cost, plan limits and context share one trigger, so any of
+            them opens the same popover. */}
         {(showCost || showContext || showLimits) && (
         <Dropdown
           isOpen={contextOpen}

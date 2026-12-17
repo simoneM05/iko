@@ -140,13 +140,6 @@ const generalEntries: SettingsSearchEntry[] = [
   },
   {
     page: "general",
-    anchor: "uiStatusBar",
-    labelKey: "settings.uiStatusBar",
-    sectionKey: "settings.interface",
-    keywords: ["status bar","context","proxy","barra di stato","contesto","minimal","minimale"],
-  },
-  {
-    page: "general",
     anchor: "uiIconPack",
     labelKey: "settings.uiIconPack",
     sectionKey: "settings.interface",
