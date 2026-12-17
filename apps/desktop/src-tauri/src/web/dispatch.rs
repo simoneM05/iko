@@ -1190,8 +1190,23 @@ pub(crate) async fn dispatch(
         // NB: gh_login_* is intentionally absent — only the desktop user allows
         // the Tracker to use the gh login.
         "git_github_issues" => {
-            let a: PathArgs = parse_args(&raw)?;
-            ser(thock_git::issues::read::git_github_issues(a.path).await)
+            #[derive(serde::Deserialize)]
+            struct A {
+                path: String,
+                #[serde(default)]
+                pages: Option<u32>,
+            }
+            let a: A = parse_args(&raw)?;
+            ser(thock_git::issues::read::git_github_issues(a.path, a.pages).await)
+        }
+        "git_github_issue_search" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                path: String,
+                text: String,
+            }
+            let a: A = parse_args(&raw)?;
+            ser(thock_git::issues::read::git_github_issue_search(a.path, a.text).await)
         }
         "git_github_issue" => {
             #[derive(serde::Deserialize)]
