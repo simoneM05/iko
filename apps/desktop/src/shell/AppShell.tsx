@@ -22,6 +22,17 @@ import { ErrorBanner } from "@thock/chat/features/chat/components/ErrorBanner";
 import { EngineLoginContext } from "@thock/chat/features/chat/components/AuthRequiredCard";
 import { SplitDragProvider } from "@thock/chat/features/chat/split/drag";
 import { useComposerBridge } from "@thock/chat/features/chat/split/composer-bridge";
+import {
+  sessionFromThreadId,
+  setCloseGuard,
+  setNextOpenMode,
+  useSplitStore,
+  type OpenMode,
+} from "@thock/chat/features/chat/split/store";
+import { activeKey as layoutActiveKey, locate } from "@thock/chat/features/chat/split/panes";
+import { chatItem, FILE_KEY_PREFIX } from "@thock/chat/features/chat/split/tree";
+import { fileName, useFilesStore } from "@thock/files/features/files/store";
+import { TabSwitcher } from "./TabSwitcher";
 // Registers the builtin Files/Changes panel tabs (side effect).
 import "@thock/chat/features/chat/panel-tabs";
 import { changedFiles } from "@thock/git/features/git/changed-files";
@@ -151,8 +162,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const {
-    activeTabKey,
-    handleTabClose,
     sessionById,
     threadStreaming,
     threadRetrying,
@@ -178,6 +187,25 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const selectConversation = useCallback(
     (id: string) => {
       setHomeOpen(false);
+      sidebar.handleThreadSelect(id);
+    },
+    [sidebar.handleThreadSelect],
+  );
+  // Sidebar clicks (#83 decision 1): already open = go there; plain = in place of the active
+  // tab (a new tab when that one is pinned); Ctrl/middle = new tab; Ctrl+Alt = beside.
+  const openConversation = useCallback(
+    (id: string, mode: OpenMode = "replace") => {
+      setHomeOpen(false);
+      const session = sessionFromThreadId(id);
+      const layout = useSplitStore.getState();
+      if (mode === "beside" && session) {
+        const key = sessionKey(session.engine, session.sessionId, session.workspacePath);
+        if (locate(layout, key)) {
+          layout.openItem(chatItem(session), "beside");
+          return;
+        }
+      }
+      setNextOpenMode(mode);
       sidebar.handleThreadSelect(id);
     },
     [sidebar.handleThreadSelect],
@@ -257,9 +285,26 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
   const changeCount = useMemo(() => (gitStatus ? changedFiles(gitStatus).length : 0), [gitStatus]);
 
+  // Ctrl+W: the shown tab of the active pane (a file with unsaved edits asks first, through the close guard).
   const closeActiveTab = useCallback(() => {
-    if (activeTabKey) handleTabClose(activeTabKey);
-  }, [activeTabKey, handleTabClose]);
+    const key = layoutActiveKey(useSplitStore.getState());
+    if (key) useSplitStore.getState().closeTab(key);
+  }, []);
+  useEffect(
+    () =>
+      setCloseGuard((item) => {
+        if (item.kind !== "file" || !useFilesStore.getState().dirtyPaths[item.path]) return true;
+        setDialog({ kind: "closeFile", path: item.path });
+        return false;
+      }),
+    [],
+  );
+  // The title follows the active pane: a file tab shows its name.
+  const shownFile = useSplitStore((s) => {
+    const key = layoutActiveKey(s);
+    return key?.startsWith(FILE_KEY_PREFIX) ? key.slice(FILE_KEY_PREFIX.length) : null;
+  });
+  const shownFileName = useFilesStore((s) => (shownFile ? (s.fileStates[shownFile]?.name ?? fileName(shownFile)) : null));
   const single = width !== "wide";
   const panePath = active?.workspacePath;
   const showPane = useCallback((id: PaneId) => {
@@ -348,6 +393,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
   const title = homeOpen
     ? ""
+    : shownFileName
+    ? shownFileName
     : activeSession
     ? sessionTitle(activeSession, t("chat.untitledSession"))
     : active
@@ -360,10 +407,9 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
         // A conversation not used yet has a row too.
         activeThreadId={activeThreadId ?? (active && sessionKey(active.engine, null, active.workspacePath))}
         waitingIds={waitingIds}
-        onThreadSelect={(...args: Parameters<typeof sidebar.handleThreadSelect>) => {
+        onThreadSelect={(id: string, mode?: OpenMode) => {
           closeDrawer();
-          setHomeOpen(false);
-          sidebar.handleThreadSelect(...args);
+          openConversation(id, mode);
         }}
         onThreadAction={sidebar.handleThreadAction}
         onCopyThreadId={sidebar.handleCopyThreadId}
@@ -573,6 +619,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   diffView={diffView}
                   diffStatus={diffStatus}
                   closeDiff={closeDiff}
+                  fileTabs
                 />
                 </div>
                 )}
@@ -595,6 +642,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
+          <TabSwitcher />
         </div>
       </EngineLoginContext.Provider>
     </SplitDragProvider>

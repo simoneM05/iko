@@ -636,6 +636,13 @@ export interface AppSettings {
   toggleChangesShortcut?: string | null;
   nextConversationShortcut?: string | null;
   previousConversationShortcut?: string | null;
+  nextTabByPositionShortcut?: string | null;
+  previousTabByPositionShortcut?: string | null;
+  splitRightShortcut?: string | null;
+  moveTabLeftShortcut?: string | null;
+  moveTabRightShortcut?: string | null;
+  moveTabUpShortcut?: string | null;
+  moveTabDownShortcut?: string | null;
   shortcutsGuideShortcut?: string | null;
   /** Thinking-process row behavior once its thinking settles: true/absent =
    *  auto-fold (default), false = stay expanded until the user folds it. */

@@ -9,8 +9,8 @@ import type { Message, SessionMeta, Workspace } from "@thock/ipc";
 import { ChatSidebarFrame } from "@thock/chat/features/chat/ChatSidebarFrame";
 import * as centerSurfaces from "@thock/workbench/features/chat/center-surfaces";
 import { QuestionDock } from "@thock/chat/features/chat/components/QuestionDock";
-import { installSplitSync, paneIdForSession, useSplitStore } from "@thock/chat/features/chat/split/store";
-import { findPane, makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
+import { installSplitSync, paneIdForSession, resetSplitSyncForTests, useSplitStore } from "@thock/chat/features/chat/split/store";
+import { activeSessionOf, findPane, makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
 import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
 import { handleEngineEvents } from "@thock/chat/features/chat/store/engine-events";
 import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
@@ -87,7 +87,8 @@ describe("sidebar active monitor", () => {
     localStorage.clear();
     await i18n.changeLanguage("en");
     collapseSidebarOnMobile.mockClear();
-    useSplitStore.getState().resetLayout();
+    resetSplitSyncForTests();
+    useSplitStore.setState({ root: null, activePaneId: null });
     useChatStore.setState({
       workspaces,
       sessions: [review],
@@ -109,7 +110,8 @@ describe("sidebar active monitor", () => {
     container.remove();
     useFilesStore.setState({ activeFilePath: null });
     useReleaseNotesTabStore.getState().close();
-    useSplitStore.getState().resetLayout();
+    resetSplitSyncForTests();
+    useSplitStore.setState({ root: null, activePaneId: null });
     vi.restoreAllMocks();
   });
 
@@ -281,7 +283,7 @@ describe("sidebar active monitor", () => {
     showPendingSessions();
     const left = makePane(foreground);
     const right = makePane(pending);
-    useSplitStore.setState({ root: makeBranch("row", left, right), focusedPaneId: left.id });
+    useSplitStore.setState({ root: makeBranch("row", left, right), activePaneId: left.id });
     installSplitSync();
     useReleaseNotesTabStore.getState().openTab();
     await render();
@@ -289,13 +291,13 @@ describe("sidebar active monitor", () => {
     await act(async () => row("New conversation").click());
     expect(useReleaseNotesTabStore.getState().active).toBe(false);
     expect(useChatStore.getState().active).toBe(pending);
-    expect(useSplitStore.getState().focusedPaneId).toBe(right.id);
+    expect(useSplitStore.getState().activePaneId).toBe(right.id);
     expect(useChatStore.getState().openTabs).toEqual([foreground, pending]);
 
     await act(async () => row("Check API").click());
     expect(paneIdForSession(useChatStore.getState().active)).toBe(right.id);
-    expect(findPane(useSplitStore.getState().root, left.id)?.session).toBe(foreground);
-    expect(useSplitStore.getState().focusedPaneId).toBe(right.id);
+    expect(activeSessionOf(findPane(useSplitStore.getState().root, left.id))).toBe(foreground);
+    expect(useSplitStore.getState().activePaneId).toBe(right.id);
   });
 
   it("reopens a closed draft tab without starting or duplicating a turn", async () => {

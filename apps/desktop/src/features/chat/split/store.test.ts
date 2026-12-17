@@ -1,374 +1,323 @@
 import * as fc from "fast-check";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/persistence";
+import { useFilesStore } from "@thock/files/features/files/store";
 import {
   installSplitSync,
-  reconcileLayout,
+  openSessionBeside,
+  reconcile,
+  resetSplitSyncForTests,
+  setCloseGuard,
+  setNextOpenMode,
   SPLIT_LAYOUT_KEY,
   useSplitStore,
 } from "@thock/chat/features/chat/split/store";
-import { listPanes, makeBranch, makePane, solePane } from "@thock/chat/features/chat/split/tree";
+import * as P from "@thock/chat/features/chat/split/panes";
+import { chatItem, fileItem, itemKey, listPanes } from "@thock/chat/features/chat/split/tree";
 
 function session(id: string | null, workspacePath = "/repo", engine = "claude"): ActiveSession {
   return { engine, sessionId: id, workspacePath };
 }
+const key = (s: ActiveSession) => sessionKey(s.engine, s.sessionId, s.workspacePath);
 
-function ids(root = useSplitStore.getState().root) {
-  return listPanes(root).map((pane) => pane.session?.sessionId ?? null);
+/** Tabs per pane, by session id (files by path). */
+function panes() {
+  return listPanes(useSplitStore.getState().root).map((pane) =>
+    pane.tabs.map((tab) => (tab.kind === "chat" ? (tab.session.sessionId ?? "draft") : tab.path)),
+  );
 }
 
-let focusTab: ReturnType<typeof vi.fn>;
+/**
+ * A small stand-in for the chat store's tab actions, with the same effects on
+ * `openTabs` / `active` (the real ones also load history over IPC). Closing
+ * never interrupts: `interrupt` must never be called by the layout.
+ */
+const calls = { close: [] as string[], interrupt: 0 };
+function fakeChat(openTabs: ActiveSession[], active: ActiveSession | null) {
+  calls.close = [];
+  calls.interrupt = 0;
+  const activate = (tab: ActiveSession) => {
+    const { openTabs: tabs } = useChatStore.getState();
+    const has = tabs.some((t) => key(t) === key(tab));
+    useChatStore.setState({ active: tab, openTabs: has ? tabs : [...tabs, tab] });
+  };
+  useChatStore.setState({
+    openTabs,
+    active,
+    focusTab: ((engine: string, id: string | null, path: string) => activate(session(id, path, engine))) as never,
+    selectSession: (async (engine: string, id: string, path: string) => activate(session(id, path, engine))) as never,
+    closeTab: ((engine: string, id: string | null, path: string) => {
+      const k = sessionKey(engine, id, path);
+      calls.close.push(k);
+      const { openTabs: tabs, active: current } = useChatStore.getState();
+      const at = tabs.findIndex((t) => key(t) === k);
+      if (at < 0) return;
+      const rest = tabs.filter((_, i) => i !== at);
+      const nextActive = current && key(current) === k ? (rest[Math.min(at, rest.length - 1)] ?? null) : current;
+      useChatStore.setState({ openTabs: rest, active: nextActive });
+    }) as never,
+    interrupt: (async () => {
+      calls.interrupt += 1;
+    }) as never,
+  });
+}
 
 beforeEach(() => {
   localStorage.clear();
-  useSplitStore.setState({ root: null, focusedPaneId: null });
-  focusTab = vi.fn();
-  useChatStore.setState({
-    active: session("a"),
-    openTabs: [session("a"), session("b"), session("c")],
-    focusTab: focusTab as never,
-  });
+  useFilesStore.setState({ openFiles: [], activeFilePath: null, fileStates: {}, dirtyPaths: {} });
+  resetSplitSyncForTests();
+  useSplitStore.setState({ root: null, activePaneId: null, viewport: null });
 });
 
-describe("reconcileLayout", () => {
-  const a = makePane(session("a"));
-  const b = makePane(session("b"));
-  const root = makeBranch("row", a, b);
-  const chat = { active: session("a"), openTabs: [session("a"), session("b"), session("c")] };
+afterEach(() => {
+  resetSplitSyncForTests();
+  vi.restoreAllMocks();
+});
 
-  it("drops panes whose tab is gone and collapses to single view", () => {
-    const next = reconcileLayout(
-      { root, focusedPaneId: b.id, lastActiveKey: "claude/a" },
-      { active: session("c"), openTabs: [session("a"), session("c")] },
-    );
-    // b's tab is gone → drop b; only cell a is left → back to a single pane.
-    expect(next.root).toBeNull();
-    expect(next.focusedPaneId).toBeNull();
-  });
-
-  it("focuses the pane holding the newly activated session", () => {
-    const next = reconcileLayout(
-      { root, focusedPaneId: a.id, lastActiveKey: "claude/a" },
+describe("reconcile", () => {
+  const base = (layout: P.Layout, chat: { active: ActiveSession | null; openTabs: ActiveSession[] }, previousActive?: ActiveSession | null) =>
+    reconcile({
+      layout,
       chat,
-    );
-    // active did not change: focus stays put.
-    expect(next.focusedPaneId).toBe(a.id);
-    const moved = reconcileLayout(
-      { root, focusedPaneId: a.id, lastActiveKey: "claude/a" },
-      { ...chat, active: session("b") },
-    );
-    expect(moved.focusedPaneId).toBe(b.id);
+      files: null,
+      previous: { active: previousActive, openTabs: null, activeFilePath: null },
+      modeFor: (item) => (item.kind === "chat" && item.session.sessionId === null ? "tab" : "replace"),
+    });
+
+  it("a conversation selected elsewhere replaces the shown tab and reports it for closing", () => {
+    const layout = P.open(P.EMPTY_LAYOUT, chatItem(session("a")), "tab").layout;
+    const change = base(layout, { active: session("b"), openTabs: [session("a"), session("b")] }, session("a"));
+    expect(P.allItems(change.layout).map(itemKey)).toEqual(["claude/b"]);
+    expect(change.removed.map(itemKey)).toEqual(["claude/a"]);
   });
 
-  it("drops a session that is not tiled into the focused pane", () => {
-    const next = reconcileLayout(
-      { root, focusedPaneId: a.id, lastActiveKey: "claude/a" },
-      { ...chat, active: session("c") },
-    );
-    expect(next.focusedPaneId).toBe(a.id);
-    expect(listPanes(next.root!)[0].session?.sessionId).toBe("c");
+  it("a new conversation always gets a new tab", () => {
+    const layout = P.open(P.EMPTY_LAYOUT, chatItem(session("a")), "tab").layout;
+    const change = base(layout, { active: session(null), openTabs: [session("a"), session(null)] }, session("a"));
+    expect(P.allItems(change.layout).map(itemKey)).toEqual(["claude/a", key(session(null))]);
+    expect(change.removed).toEqual([]);
   });
 
-  it("moves a pending draft into its real session without duplicating", () => {
-    const draft = makePane(session(null));
-    const other = makePane(session("b"));
-    const draftRoot = makeBranch("row", draft, other);
-    const next = reconcileLayout(
-      {
-        root: draftRoot, focusedPaneId: other.id,
-        lastActiveKey: sessionKey("claude", null, "/repo"),
-        lastOpenTabs: [session(null), session("b")],
-      },
-      { active: session("a"), openTabs: [session("a"), session("b")] },
-    );
-    expect(ids(next.root)).toEqual(["a", "b"]);
-    expect(next.focusedPaneId).toBe(listPanes(next.root!)[0].id);
+  it("an open conversation is shown in its own pane", () => {
+    let layout = P.open(P.EMPTY_LAYOUT, chatItem(session("a")), "tab").layout;
+    layout = P.open(layout, chatItem(session("b")), "beside").layout;
+    layout = P.activatePaneIndex(layout, 2);
+    const change = base(layout, { active: session("a"), openTabs: [session("a"), session("b")] }, session("b"));
+    expect(change.layout.activePaneId).toBe(listPanes(layout.root)[0].id);
+    expect(change.removed).toEqual([]);
   });
 
-  it("does not assign a closed draft's pane to a neighbor without the previous tabs", () => {
-    const draft = makePane(session(null));
-    const next = reconcileLayout(
-      { root: makeBranch("row", draft, b), focusedPaneId: draft.id, lastActiveKey: sessionKey("claude", null, "/repo") },
-      { active: session("a"), openTabs: [session("a"), session("b")] },
-    );
-    expect(next.root).toBeNull();
+  it("a tab whose conversation was closed or deleted goes, an emptied pane closes", () => {
+    let layout = P.open(P.EMPTY_LAYOUT, chatItem(session("a")), "tab").layout;
+    layout = P.open(layout, chatItem(session("b")), "beside").layout;
+    const change = base(layout, { active: session("a"), openTabs: [session("a")] }, session("a"));
+    expect(listPanes(change.layout.root)).toHaveLength(1);
   });
 
-  it("leaves a single-pane tree alone", () => {
-    const next = reconcileLayout(
-      { root: null, focusedPaneId: null, lastActiveKey: "claude/a" },
-      chat,
-    );
-    expect(next).toEqual({ root: null, focusedPaneId: null, lastActiveKey: "claude/a" });
+  it("open conversations without a tab join the active pane (restored tab list)", () => {
+    const change = base(P.EMPTY_LAYOUT, { active: session("b"), openTabs: [session("a"), session("b"), session("c")] });
+    expect(P.allItems(change.layout).map(itemKey)).toEqual(["claude/b", "claude/a", "claude/c"]);
+    expect(P.activeKey(change.layout)).toBe("claude/b");
+  });
+
+  it("files open and close with the files store", () => {
+    const layout = P.open(P.EMPTY_LAYOUT, chatItem(session("a")), "tab").layout;
+    const opened = reconcile({
+      layout,
+      chat: { active: session("a"), openTabs: [session("a")] },
+      files: { activeFilePath: "/repo/x.ts", openFiles: ["/repo/x.ts"] },
+      previous: { active: session("a"), openTabs: [session("a")], activeFilePath: null },
+      modeFor: () => "tab",
+    });
+    expect(P.activeKey(opened.layout)).toBe("file:/repo/x.ts");
+    const closed = reconcile({
+      layout: opened.layout,
+      chat: { active: session("a"), openTabs: [session("a")] },
+      files: { activeFilePath: null, openFiles: [] },
+      previous: { active: session("a"), openTabs: [session("a")], activeFilePath: "/repo/x.ts" },
+      modeFor: () => "tab",
+    });
+    expect(P.allItems(closed.layout).map(itemKey)).toEqual(["claude/a"]);
   });
 });
 
-describe("split store actions", () => {
-  it("splits the single view into two panes", () => {
-    useSplitStore.getState().splitPane("solo", "col");
-    expect(ids()).toEqual(["a", null]);    const { root, focusedPaneId } = useSplitStore.getState();
-    expect(listPanes(root)[1].id).toBe(focusedPaneId);
-    expect(JSON.parse(localStorage.getItem(SPLIT_LAYOUT_KEY) ?? "{}").root).toBeTruthy();
-  });
-
-  it("drops a session onto a pane edge by splitting it", () => {
-    useSplitStore.setState({ root: null, focusedPaneId: null });
-    useSplitStore.getState().dropSession("solo", "right", session("b"));
-    expect(ids()).toEqual(["a", "b"]);
-    expect(focusTab).toHaveBeenCalledWith("claude", "b", "/repo");
-  });
-
-  it("dropping the displayed session onto an edge leaves an empty pane", () => {
-    useSplitStore.getState().dropSession("solo", "bottom", session("a"));
-    expect(ids()).toEqual(["a", null]);
-    expect(focusTab).not.toHaveBeenCalled();
-  });
-
-  it("moves a tiled session between panes instead of duplicating it", () => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    useSplitStore.setState({
-      root: makeBranch("row", left, right),
-      focusedPaneId: left.id,
-    });
-    useSplitStore.getState().dropSession(left.id, "center", session("b"));
-    // b moves from the right cell to the left one: the old cell is cleared, not duplicated.
-    expect(ids()).toEqual(["b", null]);
-    expect(useSplitStore.getState().focusedPaneId).toBe(left.id);
-  });
-
-  it("swaps contents when a pane is dropped on another pane's center", () => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    useSplitStore.setState({
-      root: makeBranch("row", left, right),
-      focusedPaneId: left.id,
-    });
-    useSplitStore.getState().dropPane(left.id, right.id, "center");
-    expect(ids()).toEqual(["b", "a"]);
-  });
-
-  it("closing a pane keeps its tab and returns to single view at the last pane", () => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    useSplitStore.setState({
-      root: makeBranch("row", left, right),
-      focusedPaneId: right.id,
-    });
-    useSplitStore.getState().closePane(left.id);
-    expect(useSplitStore.getState().root).toBeNull();
-    // The session stays in its tab: only the layout changed, no session was closed.
-    expect(useChatStore.getState().openTabs).toHaveLength(3);
-    expect(localStorage.getItem(SPLIT_LAYOUT_KEY)).toBeNull();
-  });
-
-  it("focusing an empty pane does not steal the active session", () => {
-    const left = makePane(session("a"));
-    const empty = makePane(null);
-    useSplitStore.setState({
-      root: makeBranch("row", left, empty),
-      focusedPaneId: left.id,
-    });
-    useSplitStore.getState().focusPane(empty.id);
-    expect(useSplitStore.getState().focusedPaneId).toBe(empty.id);
-    expect(focusTab).not.toHaveBeenCalled();
-  });
-
-  it("focusing a pane activates its session", () => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    useSplitStore.setState({
-      root: makeBranch("row", left, right),
-      focusedPaneId: left.id,
-    });
-    useSplitStore.getState().focusPane(right.id);
-    expect(focusTab).toHaveBeenCalledWith("claude", "b", "/repo");
-  });
-
-  it("resetLayout returns to single view", () => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    useSplitStore.setState({
-      root: makeBranch("row", left, right),
-      focusedPaneId: left.id,
-    });
-    useSplitStore.getState().resetLayout();
-    expect(useSplitStore.getState().root).toBeNull();
-    expect(solePane(useSplitStore.getState().root)).toBeNull();
-  });
-});
-
-describe("installSplitSync", () => {
-  it.each([true, false])("waits for the first restored tab list, including an empty one (has tabs: %s)", (hasTabs) => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    const saved = { root: makeBranch("row", left, right), focusedPaneId: left.id };
-    localStorage.setItem(SPLIT_LAYOUT_KEY, JSON.stringify(saved));
-    useSplitStore.setState(saved);
-    useChatStore.setState({ active: null, openTabs: useChatStore.getInitialState().openTabs });
+describe("installed sync", () => {
+  it("restores the saved layout once the tab list arrives, and drops tabs of conversations gone since", () => {
+    let layout = P.open(P.EMPTY_LAYOUT, chatItem(session("a")), "tab").layout;
+    layout = P.open(layout, chatItem(session("gone")), "tab").layout;
+    layout = P.open(layout, chatItem(session("b")), "beside").layout;
+    useSplitStore.setState(layout);
+    fakeChat(useChatStore.getInitialState().openTabs, null);
     installSplitSync();
-    expect(ids()).toEqual(["a", "b"]);
-    expect(localStorage.getItem(SPLIT_LAYOUT_KEY)).toBe(JSON.stringify(saved));
-
-    useChatStore.setState({ openTabs: hasTabs ? [session("a"), session("b")] : [] });
-    if (hasTabs) {
-      useChatStore.setState({ active: session("b") });
-      expect(ids()).toEqual(["a", "b"]);
-      expect(useSplitStore.getState().focusedPaneId).toBe(right.id);
-      useChatStore.setState({ openTabs: [] });
-      useChatStore.setState({ active: null });
-    }
-    expect(useSplitStore.getState().root).toBeNull();
-    expect(localStorage.getItem(SPLIT_LAYOUT_KEY)).toBeNull();
+    // The placeholder list must not clear the restored layout.
+    expect(panes()).toEqual([["a", "gone"], ["b"]]);
+    useChatStore.setState({ openTabs: [session("a"), session("b")], active: session("b") });
+    expect(panes()).toEqual([["a"], ["b"]]);
+    expect(useSplitStore.getState().activePaneId).toBe(listPanes(useSplitStore.getState().root)[1].id);
+    expect(localStorage.getItem(SPLIT_LAYOUT_KEY)).toContain('"version":2');
   });
 
-  it("keeps each tiled session unique and open throughout split, move, select and close sequences", () => {
+  it("plain, Ctrl and Ctrl+Alt opens from the sidebar follow #83", () => {
+    fakeChat([session("a")], session("a"));
+    installSplitSync({ files: true });
+    expect(panes()).toEqual([["a"]]);
+    // Plain click: in place of the shown tab.
+    useChatStore.getState().focusTab("claude", "b", "/repo");
+    expect(panes()).toEqual([["b"]]);
+    expect(calls.close).toEqual(["claude/a"]);
+    // Ctrl+click: a new tab.
+    setNextOpenMode("tab");
+    useChatStore.getState().focusTab("claude", "c", "/repo");
+    expect(panes()).toEqual([["b", "c"]]);
+    // Ctrl+Alt+click: beside.
+    setNextOpenMode("beside");
+    useChatStore.getState().focusTab("claude", "d", "/repo");
+    expect(panes()).toEqual([["b", "c"], ["d"]]);
+    // Already open: go there.
+    useChatStore.getState().focusTab("claude", "b", "/repo");
+    expect(useSplitStore.getState().activePaneId).toBe(listPanes(useSplitStore.getState().root)[0].id);
+    expect(calls.interrupt).toBe(0);
+  });
+
+  it("a pinned tab is never replaced by a plain open", () => {
+    fakeChat([session("a")], session("a"));
+    installSplitSync({ files: true });
+    useSplitStore.getState().setPinned("claude/a", true);
+    useChatStore.getState().focusTab("claude", "b", "/repo");
+    expect(panes()).toEqual([["a", "b"]]);
+    expect(calls.close).toEqual([]);
+  });
+
+  it("closing a tab closes the conversation's tab in the chat store, never interrupts it", () => {
+    fakeChat([session("a"), session("b")], session("a"));
+    useChatStore.setState({ streamingByKey: { "claude/a": true } });
     installSplitSync();
-    const key = (s: ActiveSession) => sessionKey(s.engine, s.sessionId, s.workspacePath);
-    focusTab.mockImplementation((engine, id, path) => useChatStore.setState({ active: session(id, path, engine) }));
-    const action = fc.record({
-      op: fc.constantFrom("split", "drop", "move", "select", "closePane", "closeTab"),
-      target: fc.nat(15),
-      source: fc.nat(15),
-      zone: fc.constantFrom("center", "right", "bottom"),
-    });
-    fc.assert(fc.property(fc.array(action, { minLength: 3, maxLength: 24 }), (steps) => {
-      const tabs = [session("a"), session("b"), session(null), session(null, "/other")];
-      useSplitStore.getState().resetLayout();
-      useChatStore.setState({ active: tabs[0], openTabs: tabs });
-      useSplitStore.getState().splitPane("solo", "row");
-      for (const { op, source, target, zone } of steps) {
-        const layout = useSplitStore.getState();
-        const panes = listPanes(layout.root);
-        const pane = layout.root ? panes[target % panes.length].id : "solo";
-        const { openTabs, active } = useChatStore.getState();
-        const tab = openTabs[source % openTabs.length];
-        switch (op) {
-          case "split": layout.splitPane(pane, "row"); break;
-          case "drop": layout.dropSession(pane, zone, tab); break;
-          case "move": if (layout.root) layout.dropPane(panes[source % panes.length].id, pane, zone); break;
-          case "closePane": layout.closePane(pane); break;
-          case "select": useChatStore.setState({ active: tab }); break;
-          case "closeTab": {
-            if (openTabs.length === 1) break;
-            const remaining = openTabs.filter(t => t !== tab);
-            useChatStore.setState({
-              openTabs: remaining,
-              active: active && key(active) === key(tab) ? remaining[0] : active,
-            });
+    useSplitStore.getState().closeTab("claude/a");
+    expect(calls.close).toEqual(["claude/a"]);
+    expect(calls.interrupt).toBe(0);
+    expect(panes()).toEqual([["b"]]);
+    expect(useChatStore.getState().active?.sessionId).toBe("b");
+  });
+
+  it("a guarded tab stays open", () => {
+    fakeChat([session("a")], session("a"));
+    installSplitSync({ files: true });
+    useSplitStore.getState().openItem(fileItem("/repo/x.ts"), "tab");
+    const guard = vi.fn(() => false);
+    setCloseGuard(guard);
+    useSplitStore.getState().closeTab("file:/repo/x.ts");
+    expect(guard).toHaveBeenCalled();
+    expect(panes()).toEqual([["a", "/repo/x.ts"]]);
+  });
+
+  it("a conversation and a file shown in the same snapshot both get a tab; splitting a file pane uses its project", () => {
+    fakeChat([session("a")], session("a"));
+    useFilesStore.setState({ openFiles: ["/repo/x.ts"], activeFilePath: "/repo/x.ts" });
+    useChatStore.setState({ activeEngine: "claude", workspaces: [], workspaceDefaultEngines: {} });
+    installSplitSync({ files: true });
+    expect(panes()).toEqual([["a", "/repo/x.ts"]]);
+    expect(calls.close).toEqual([]);
+    useSplitStore.getState().splitPane(useSplitStore.getState().activePaneId!, "row");
+    expect(panes()).toEqual([["a", "/repo/x.ts"], ["draft"]]);
+    expect(useChatStore.getState().openTabs.map(key)).toContain("claude/a");
+  });
+
+  it("split opens a new conversation in the same project beside", () => {
+    fakeChat([session("a")], session("a"));
+    useChatStore.setState({ activeEngine: "claude", workspaces: [], workspaceDefaultEngines: {} });
+    installSplitSync({ files: true });
+    useSplitStore.getState().splitPane(useSplitStore.getState().activePaneId!, "row");
+    expect(panes()).toEqual([["a"], ["draft"]]);
+    expect(useChatStore.getState().active).toEqual(session(null));
+  });
+
+  it("open beside moves an open conversation instead of duplicating it", () => {
+    fakeChat([session("a"), session("b")], session("a"));
+    installSplitSync();
+    openSessionBeside(session("b"), "right");
+    expect(panes()).toEqual([["a"], ["b"]]);
+  });
+
+  it("keeps every open conversation in exactly one tab through any sequence (property)", () => {
+    const ids = ["a", "b", "c", "d", null] as const;
+    type Step =
+      | { kind: "select"; id: (typeof ids)[number]; mode: P.OpenMode | null }
+      | { kind: "closeChat"; id: (typeof ids)[number] }
+      | { kind: "closeTab"; id: (typeof ids)[number] }
+      | { kind: "pin"; id: (typeof ids)[number] }
+      | { kind: "split" }
+      | { kind: "closePane"; at: number }
+      | { kind: "side"; side: "left" | "right" | "top" | "bottom" };
+    const id = fc.constantFrom(...ids);
+    const stepArb: fc.Arbitrary<Step> = fc.oneof(
+      fc.record({ kind: fc.constant("select" as const), id, mode: fc.constantFrom<P.OpenMode | null>(null, "replace", "tab", "beside") }),
+      fc.record({ kind: fc.constant("closeChat" as const), id }),
+      fc.record({ kind: fc.constant("closeTab" as const), id }),
+      fc.record({ kind: fc.constant("pin" as const), id }),
+      fc.record({ kind: fc.constant("split" as const) }),
+      fc.record({ kind: fc.constant("closePane" as const), at: fc.nat({ max: 5 }) }),
+      fc.record({ kind: fc.constant("side" as const), side: fc.constantFrom("left" as const, "right" as const, "top" as const, "bottom" as const) }),
+    );
+    fc.assert(
+      fc.property(fc.array(stepArb, { maxLength: 40 }), (steps) => {
+        resetSplitSyncForTests();
+        useSplitStore.setState({ root: null, activePaneId: null, viewport: null });
+        fakeChat([session("a")], session("a"));
+        useChatStore.setState({ activeEngine: "claude", workspaces: [], workspaceDefaultEngines: {} });
+        installSplitSync({ files: true });
+        for (const s of steps) {
+          const split = useSplitStore.getState();
+          const k = (i: string | null) => key(session(i));
+          switch (s.kind) {
+            case "select":
+              setNextOpenMode(s.mode);
+              useChatStore.getState().focusTab("claude", s.id, "/repo");
+              break;
+            case "closeChat":
+              useChatStore.getState().closeTab("claude", s.id, "/repo");
+              break;
+            case "closeTab":
+              split.closeTab(k(s.id));
+              break;
+            case "pin":
+              split.setPinned(k(s.id), true);
+              break;
+            case "split":
+              if (split.activePaneId) split.splitPane(split.activePaneId, "row");
+              break;
+            case "closePane": {
+              const list = listPanes(split.root);
+              if (list.length) split.closePane(list[s.at % list.length].id);
+              break;
+            }
+            case "side":
+              split.moveToSide(s.side);
+              break;
           }
+          const layout = useSplitStore.getState();
+          expect(P.layoutProblems(layout)).toEqual([]);
+          const tabKeys = P.allItems(layout).map(itemKey).sort();
+          const open = useChatStore.getState().openTabs.map(key).sort();
+          // Every open conversation has exactly one tab, and every tab an open conversation.
+          expect(tabKeys).toEqual(open);
+          // The chat store's active conversation is the one on screen in the active pane.
+          const shown = P.activeKey(layout);
+          const active = useChatStore.getState().active;
+          expect(active ? key(active) : null).toBe(shown);
+          expect(calls.interrupt).toBe(0);
         }
-        const { root, focusedPaneId } = useSplitStore.getState();
-        const next = listPanes(root);
-        if (!root) { expect(focusedPaneId).toBeNull(); continue; }
-        expect(next.some(p => p.id === focusedPaneId)).toBe(true);
-        if (op === "select" && active && key(active) !== key(tab)) {
-          const holder = panes.find(p => p.session && key(p.session) === key(tab));
-          expect(focusedPaneId).toBe(holder?.id ?? layout.focusedPaneId);
-          expect(next.find(p => p.id === focusedPaneId)?.session).toEqual(tab);
-        }
-        // Empty panes may repeat. A draft is a real tab identified by engine + workspace.
-        const tiled = next.flatMap(p => p.session ? [key(p.session)] : []);
-        expect(new Set(tiled).size).toBe(tiled.length);
-        expect(useChatStore.getState().openTabs.map(key)).toEqual(expect.arrayContaining(tiled));
-      }
-    }), { seed: 927, numRuns: 100 });
+      }),
+      { numRuns: 150 },
+    );
   });
+});
 
-  it("removes the active tab's pane even when its successor is already tiled", () => {
+describe("files store", () => {
+  it("is left alone outside the new window", () => {
+    fakeChat([session("a")], session("a"));
+    const open = vi.spyOn(useFilesStore.getState(), "openFile");
     installSplitSync();
-    useSplitStore.getState().dropSession("solo", "right", session("b"));
-    // removeTab publishes the shortened list before activating the next tab.
-    useChatStore.setState({ openTabs: [session("b"), session("c")] });
-    useChatStore.setState({ active: session("b") });
-    expect(useSplitStore.getState().root).toBeNull();
-    expect(localStorage.getItem(SPLIT_LAYOUT_KEY)).toBeNull();
-  });
-
-  it("drops closed panes together, without mistaking the next tab for the closed draft", () => {
-    const draft = session(null);
-    const a = session("a");
-    const b = session("b");
-    const c = session("c");
-    useChatStore.setState({ active: draft, openTabs: [draft, a, b, c] });
-    installSplitSync();
-    useSplitStore.getState().dropSession("solo", "right", b);
-    const other = listPanes(useSplitStore.getState().root)[1];
-    useSplitStore.getState().dropSession(other.id, "left", c);
-    useSplitStore.getState().splitPane(other.id, "row");
-    const empty = useSplitStore.getState().focusedPaneId;
-    useChatStore.setState({ active: a, openTabs: [a, c] });
-    expect(ids()).toEqual(["c", "a"]);
-    expect(useSplitStore.getState().focusedPaneId).toBe(empty);
-  });
-
-  it("opens an untiled selection in the focused empty pane without replacing the active session", () => {
-    installSplitSync();
-    useSplitStore.getState().splitPane("solo", "row");
-    const empty = useSplitStore.getState().focusedPaneId;
-    useChatStore.setState({ active: session("b") });
-    expect(ids()).toEqual(["a", "b"]);
-    expect(useSplitStore.getState().focusedPaneId).toBe(empty);
-  });
-
-  it("keeps a background draft in its pane as its tab gets a native id and a corrected path", () => {
-    const draft = session(null, "/old", "agy");
-    const a = session("a");
-    const native = { ...draft, sessionId: "real" };
-    useChatStore.setState({ active: a, openTabs: [a, draft] });
-    installSplitSync();
-    useSplitStore.getState().dropSession("solo", "right", draft);
-    const pane = listPanes(useSplitStore.getState().root)[1];
-    useChatStore.setState({ openTabs: [a, native] });
-    expect(ids()).toEqual(["a", "real"]);
-    const corrected = { ...native, workspacePath: "/correct" };
-    useChatStore.setState({ openTabs: [a, corrected] });
-    expect(listPanes(useSplitStore.getState().root)[1]).toEqual({ ...pane, session: corrected });
-  });
-
-  it("keeps a draft's identity when the live session event precedes the tab update", () => {
-    const draft = session(null);
-    const b = session("b");
-    const native = session("real");
-    useChatStore.setState({ active: draft, openTabs: [draft, b] });
-    installSplitSync();
-    useSplitStore.getState().splitPane("solo", "row");
-    const draftPane = listPanes(useSplitStore.getState().root)[0];
-    useChatStore.setState({ active: native });
-    useChatStore.setState({ openTabs: [native, b] });
-    expect(ids()).toEqual(["real", null]);
-    expect(useSplitStore.getState().focusedPaneId).toBe(draftPane.id);
-  });
-
-  it("follows an engine switch in place but collapses when it merges with another open draft", () => {
-    const draft = session(null);
-    const codex = session(null, "/repo", "codex");
-    const b = session("b");
-    useChatStore.setState({ active: draft, openTabs: [draft, b] });
-    installSplitSync();
-    useSplitStore.getState().dropSession("solo", "right", b);
-    const first = listPanes(useSplitStore.getState().root)[0];
-    useChatStore.setState({ active: codex, openTabs: [codex, b] });
-    expect(listPanes(useSplitStore.getState().root)[0]).toEqual({ ...first, session: codex });
-    useChatStore.setState({ openTabs: [codex, b, draft] });
-    useChatStore.setState({ active: draft, openTabs: [b, draft] });
-    expect(useSplitStore.getState().root).toBeNull();
-  });
-
-  it("keeps the layout aligned with tab closes", () => {
-    const left = makePane(session("a"));
-    const right = makePane(session("b"));
-    useSplitStore.setState({
-      root: makeBranch("row", left, right),
-      focusedPaneId: left.id,
-    });
-    installSplitSync();
-    // Closing b's tab: b's cell disappears with it, only a is left → back to a single pane.
-    useChatStore.setState({
-      active: session("a"),
-      openTabs: [session("a")],
-    });
-    expect(useSplitStore.getState().root).toBeNull();
+    expect(open).not.toHaveBeenCalled();
   });
 });

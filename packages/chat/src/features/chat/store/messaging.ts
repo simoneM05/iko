@@ -65,6 +65,7 @@ import { engineSupportsMemory } from "@thock/agents/features/bots/memory";
 import { botById } from "@thock/agents/features/bots/bot-store";
 import { assembleBotPrompt, builtInBotShell } from "@thock/agents/features/bots/bot-prompt";
 import { appendCommittedRows } from "./session-utils";
+import { isWatchedElsewhere } from "./watched";
 import type { ChatStore } from "./types";
 import type {
   LoadHistoryPage,
@@ -544,7 +545,7 @@ export function createMessagingActions(
     const activeKey = active
       ? sessionKey(active.engine, active.sessionId, active.workspacePath)
       : null;
-    if (key === activeKey) return;
+    if (key === activeKey || isWatchedElsewhere(key)) return;
     set((s) => (s.unseen[key] ? {} : { unseen: { ...s.unseen, [key]: true } }));
   }
 

@@ -1,7 +1,7 @@
 import { useRef, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { kx } from "@thock/ui/kit/primitives";
-import { pointerDrag } from "../pointer-drag";
+import { pointerDrag } from "@thock/ui/kit/pointer-drag";
 import { clampSize, SIZES, type PanelSize } from "./use-panels";
 
 /**

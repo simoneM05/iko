@@ -32,6 +32,13 @@ export type ShortcutSettingKey = keyof Pick<
   | "toggleChangesShortcut"
   | "nextConversationShortcut"
   | "previousConversationShortcut"
+  | "nextTabByPositionShortcut"
+  | "previousTabByPositionShortcut"
+  | "splitRightShortcut"
+  | "moveTabLeftShortcut"
+  | "moveTabRightShortcut"
+  | "moveTabUpShortcut"
+  | "moveTabDownShortcut"
   | "shortcutsGuideShortcut"
 >;
 
@@ -86,6 +93,59 @@ export const shortcutActions: ShortcutAction[] = [
     category: "sessions",
     labelKey: "shortcuts.actions.previousConversation",
     defaultMac: "ctrl+shift+tab",
+  },
+  // Tabs and panes (#84). The two above walk the active pane's tabs by last
+  // use in the new window; these walk them by position, split, and move a tab
+  // to the pane on one side. Alt+1…9 (tab N) and Ctrl+1…9 (pane N) are fixed
+  // digit families handled by the shell, not rows here.
+  {
+    id: "nextTabByPosition",
+    setting: "nextTabByPositionShortcut",
+    category: "sessions",
+    labelKey: "shortcuts.actions.nextTabByPosition",
+    defaultMac: "ctrl+pagedown",
+  },
+  {
+    id: "previousTabByPosition",
+    setting: "previousTabByPositionShortcut",
+    category: "sessions",
+    labelKey: "shortcuts.actions.previousTabByPosition",
+    defaultMac: "ctrl+pageup",
+  },
+  {
+    id: "splitRight",
+    setting: "splitRightShortcut",
+    category: "panels",
+    labelKey: "shortcuts.actions.splitRight",
+    defaultMac: "cmd+\\",
+  },
+  {
+    id: "moveTabLeft",
+    setting: "moveTabLeftShortcut",
+    category: "panels",
+    labelKey: "shortcuts.actions.moveTabLeft",
+    defaultMac: "cmd+alt+arrowleft",
+  },
+  {
+    id: "moveTabRight",
+    setting: "moveTabRightShortcut",
+    category: "panels",
+    labelKey: "shortcuts.actions.moveTabRight",
+    defaultMac: "cmd+alt+arrowright",
+  },
+  {
+    id: "moveTabUp",
+    setting: "moveTabUpShortcut",
+    category: "panels",
+    labelKey: "shortcuts.actions.moveTabUp",
+    defaultMac: "cmd+alt+arrowup",
+  },
+  {
+    id: "moveTabDown",
+    setting: "moveTabDownShortcut",
+    category: "panels",
+    labelKey: "shortcuts.actions.moveTabDown",
+    defaultMac: "cmd+alt+arrowdown",
   },
   // App
   {

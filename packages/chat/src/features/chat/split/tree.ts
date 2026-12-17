@@ -1,27 +1,42 @@
-import type { ActiveSession } from "../store/persistence";
+import { sessionKey, type ActiveSession } from "../store/persistence";
 
 /**
- * Layout tree of the chat area split (Trellis-style recursive split).
+ * Layout tree of the chat area (CONTEXT.md: Pane, Tab, Active pane, Pinned tab).
  *
- * Leaf = one split pane (`session: null` means an empty pane, waiting for a session to be dropped in/created);
- * branch = one split, `ratio` is the share taken by first. The tree is plain data: every exported function here
- * is an immutable transform, so the store can compare references and unit tests stay easy.
+ * Leaf = one pane with its row of tabs; branch = one split, `ratio` is the
+ * share taken by `first`. A pane always holds at least one tab: a pane with no
+ * tabs does not exist (the layout ops in `panes.ts` remove it). The tree is
+ * plain data and every function here is an immutable transform, so the store
+ * can compare references and tests stay easy.
  *
- * Convention: `row` is a left/right split (first on the left), `col` is a top/bottom split (first on top).
+ * Convention: `row` is a left/right split (first on the left), `col` is a
+ * top/bottom split (first on top).
  */
 
 export type SplitDirection = "row" | "col";
 
-/** Drop zone: each of the four edges carves out a split band, the center means "replace/swap". */
+/** Drop zone: each of the four edges carves out a split band, the center adds the item as a tab. */
 export type DropZone = "left" | "right" | "top" | "bottom" | "center";
 
-/** In single-pane mode there is no real pane node, so drops use this as the target. */
+/** With no tab open there is no pane node: the welcome view registers its composer under this id. */
 export const SOLO_PANE_ID = "solo";
+
+/** What a tab stands for: one conversation or one file. */
+export type TabItem =
+  | { kind: "chat"; session: ActiveSession }
+  | { kind: "file"; path: string };
 
 export interface PaneNode {
   kind: "pane";
   id: string;
-  session: ActiveSession | null;
+  /** Visual order; pinned tabs always come first. Never empty. */
+  tabs: TabItem[];
+  /** Key of the tab shown in the pane; always one of `tabs`. */
+  activeKey: string;
+  /** Keys of the pinned tabs (a subset of `tabs`). */
+  pinned: string[];
+  /** Keys by last use, most recent first (Ctrl+Tab order). */
+  recent: string[];
 }
 
 export interface BranchNode {
@@ -37,22 +52,52 @@ export type LayoutNode = PaneNode | BranchNode;
 
 export const MIN_RATIO = 0.12;
 export const MAX_RATIO = 0.88;
+/** Technical ceiling on the number of panes (#83 decision 10). */
+export const MAX_PANES = 12;
 
 export function clampRatio(ratio: number): number {
   if (!Number.isFinite(ratio)) return 0.5;
   return Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
 }
 
+export const FILE_KEY_PREFIX = "file:";
+
+/** One key per conversation or file: the "never two tabs of the same item" rule compares these. */
+export function itemKey(item: TabItem): string {
+  return item.kind === "chat"
+    ? sessionKey(item.session.engine, item.session.sessionId, item.session.workspacePath)
+    : FILE_KEY_PREFIX + item.path;
+}
+
+export function chatItem(session: ActiveSession): TabItem {
+  return { kind: "chat", session };
+}
+
+export function fileItem(path: string): TabItem {
+  return { kind: "file", path };
+}
+
 let idCounter = 0;
 
-/** Node ids in the layout are only used at runtime for keys / lookup; they carry no persistence meaning. */
+/** Node ids are only used at runtime for keys / lookup; they carry no persistence meaning. */
 export function nextNodeId(prefix: "pane" | "split"): string {
   idCounter += 1;
   return `${prefix}-${idCounter.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function makePane(session: ActiveSession | null, id = nextNodeId("pane")): PaneNode {
-  return { kind: "pane", id, session };
+/** A pane from one session (the common case) or a list of tabs; the first tab is shown. */
+export function makePane(
+  content: ActiveSession | TabItem | TabItem[],
+  id = nextNodeId("pane"),
+): PaneNode {
+  const tabs = Array.isArray(content)
+    ? content
+    : "kind" in content
+      ? [content]
+      : [chatItem(content)];
+  if (tabs.length === 0) throw new Error("a pane needs at least one tab");
+  const activeKey = itemKey(tabs[0]);
+  return { kind: "pane", id, tabs, activeKey, pinned: [], recent: [activeKey] };
 }
 
 export function makeBranch(
@@ -86,16 +131,30 @@ export function findPane(root: LayoutNode | null, paneId: string): PaneNode | nu
   return findPane(root.first, paneId) ?? findPane(root.second, paneId);
 }
 
-/** Single-pane check: when the whole tree has only one pane, render it as single-pane (no pane title bar). */
-export function solePane(root: LayoutNode | null): PaneNode | null {
-  return root && root.kind === "pane" ? root : null;
+/** The tab shown in a pane. */
+export function activeItem(pane: PaneNode): TabItem {
+  return pane.tabs.find((tab) => itemKey(tab) === pane.activeKey) ?? pane.tabs[0];
+}
+
+/** The conversation a pane shows; null when its active tab is a file. */
+export function activeSessionOf(pane: PaneNode | null | undefined): ActiveSession | null {
+  if (!pane) return null;
+  const item = activeItem(pane);
+  return item.kind === "chat" ? item.session : null;
+}
+
+/** The conversation a pane last showed (the active one, or the most recent chat tab behind a file). */
+export function lastSessionOf(pane: PaneNode): ActiveSession | null {
+  for (const key of [pane.activeKey, ...pane.recent]) {
+    const item = pane.tabs.find((tab) => itemKey(tab) === key);
+    if (item?.kind === "chat") return item.session;
+  }
+  const chat = pane.tabs.find((tab) => tab.kind === "chat");
+  return chat?.kind === "chat" ? chat.session : null;
 }
 
 /** Map over panes: when `fn` returns the same reference no new tree is built (the store relies on reference equality to bail out). */
-export function mapPanes(
-  root: LayoutNode,
-  fn: (pane: PaneNode) => PaneNode,
-): LayoutNode {
+export function mapPanes(root: LayoutNode, fn: (pane: PaneNode) => PaneNode): LayoutNode {
   if (root.kind === "pane") return fn(root);
   const first = mapPanes(root.first, fn);
   const second = mapPanes(root.second, fn);
@@ -103,22 +162,7 @@ export function mapPanes(
   return { ...root, first, second };
 }
 
-/** Swap a pane's session for another one (used by drops and by back-filling the global active). */
-export function updatePaneSession(
-  root: LayoutNode,
-  paneId: string,
-  session: ActiveSession | null,
-): LayoutNode {
-  return mapPanes(root, (pane) =>
-    pane.id === paneId && pane.session !== session ? { ...pane, session } : pane,
-  );
-}
-
-export function setBranchRatio(
-  root: LayoutNode,
-  branchId: string,
-  ratio: number,
-): LayoutNode {
+export function setBranchRatio(root: LayoutNode, branchId: string, ratio: number): LayoutNode {
   const next = clampRatio(ratio);
   const walk = (node: LayoutNode): LayoutNode => {
     if (node.kind === "pane") return node;
@@ -157,7 +201,7 @@ export function splitPaneWith(
   return walk(root);
 }
 
-/** Remove a pane and collapse its parent branch; returns null when the tree is empty. */
+/** Remove a pane and collapse its parent branch (the space goes to its neighbors); null when the tree is empty. */
 export function removePane(root: LayoutNode, paneId: string): LayoutNode | null {
   const walk = (node: LayoutNode): LayoutNode | null => {
     if (node.kind === "pane") return node.id === paneId ? null : node;
@@ -172,42 +216,8 @@ export function removePane(root: LayoutNode, paneId: string): LayoutNode | null 
   return walk(root);
 }
 
-/** Drag reorder: detach the source pane and insert it on one edge of the target pane. */
-export function movePane(
-  root: LayoutNode,
-  sourcePaneId: string,
-  targetPaneId: string,
-  side: Exclude<DropZone, "center">,
-): LayoutNode {
-  if (sourcePaneId === targetPaneId) return root;
-  const source = findPane(root, sourcePaneId);
-  if (!source || !findPane(root, targetPaneId)) return root;
-  const rest = removePane(root, sourcePaneId);
-  if (!rest) return root;
-  if (!findPane(rest, targetPaneId)) return root;
-  const direction: SplitDirection = side === "left" || side === "right" ? "row" : "col";
-  const position = side === "left" || side === "top" ? "before" : "after";
-  return splitPaneWith(rest, targetPaneId, position, direction, source);
-}
-
-/** Swap the contents of two panes (drag onto another pane's center). */
-export function swapPaneSessions(
-  root: LayoutNode,
-  aPaneId: string,
-  bPaneId: string,
-): LayoutNode {
-  const a = findPane(root, aPaneId);
-  const b = findPane(root, bPaneId);
-  if (!a || !b || aPaneId === bPaneId) return root;
-  return mapPanes(root, (pane) => {
-    if (pane.id === aPaneId) return { ...pane, session: b.session };
-    if (pane.id === bPaneId) return { ...pane, session: a.session };
-    return pane;
-  });
-}
-
 /* ------------------------------------------------------------------ */
-/* Geometry: flatten the tree into absolutely positioned rectangles (rendering and hit testing share one coordinate set) */
+/* Geometry: flatten the tree into rectangles (rendering and hit testing share one coordinate set) */
 /* ------------------------------------------------------------------ */
 
 export interface Rect {
@@ -236,7 +246,7 @@ export interface DividerRect {
 const UNIT_RECT: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
 /**
- * Tree → list of rectangles. Split panes render flat and absolutely positioned (not as nested flex), so adding/removing
+ * Tree → list of rectangles. Panes render flat and absolutely positioned (not as nested flex), so adding/removing
  * panes only changes coordinates, not the component tree: existing panes are never unmounted, scroll position and input state survive.
  */
 export function layoutGeometry(
@@ -253,12 +263,7 @@ export function layoutGeometry(
     if (node.direction === "row") {
       const firstW = box.w * node.ratio;
       walk(node.first, { x: box.x, y: box.y, w: firstW, h: box.h });
-      walk(node.second, {
-        x: box.x + firstW,
-        y: box.y,
-        w: box.w - firstW,
-        h: box.h,
-      });
+      walk(node.second, { x: box.x + firstW, y: box.y, w: box.w - firstW, h: box.h });
       dividers.push({
         branchId: node.id,
         direction: "row",
@@ -270,12 +275,7 @@ export function layoutGeometry(
     }
     const firstH = box.h * node.ratio;
     walk(node.first, { x: box.x, y: box.y, w: box.w, h: firstH });
-    walk(node.second, {
-      x: box.x,
-      y: box.y + firstH,
-      w: box.w,
-      h: box.h - firstH,
-    });
+    walk(node.second, { x: box.x, y: box.y + firstH, w: box.w, h: box.h - firstH });
     dividers.push({
       branchId: node.id,
       direction: "col",
@@ -286,6 +286,69 @@ export function layoutGeometry(
   };
   walk(root, rect);
   return { panes, dividers };
+}
+
+/** Smallest readable pane, in pixels: a split that would make a pane smaller is refused (#83 decision 10). */
+export const MIN_PANE_WIDTH = 320;
+export const MIN_PANE_HEIGHT = 200;
+
+/**
+ * Whether `paneId` can be halved in `direction` inside a container of `size`
+ * pixels without either half dropping below the minimum readable size, and
+ * without going past MAX_PANES. An unknown size (not measured yet) only checks
+ * the ceiling.
+ */
+export function canSplitPane(
+  root: LayoutNode | null,
+  paneId: string,
+  direction: SplitDirection,
+  size: { w: number; h: number } | null,
+): boolean {
+  if (!root) return true;
+  const { panes } = layoutGeometry(root);
+  if (panes.length >= MAX_PANES) return false;
+  const target = panes.find((entry) => entry.pane.id === paneId);
+  if (!target) return false;
+  if (!size || !(size.w > 0) || !(size.h > 0)) return true;
+  return direction === "row"
+    ? (target.rect.w * size.w) / 2 >= MIN_PANE_WIDTH
+    : (target.rect.h * size.h) / 2 >= MIN_PANE_HEIGHT;
+}
+
+/** The pane next to `paneId` on one side (Ctrl+Alt+arrows), picked by geometry: the nearest pane on that side that overlaps it. */
+export function neighborPane(
+  root: LayoutNode | null,
+  paneId: string,
+  side: "left" | "right" | "top" | "bottom",
+): string | null {
+  if (!root) return null;
+  const { panes } = layoutGeometry(root);
+  const from = panes.find((entry) => entry.pane.id === paneId);
+  if (!from) return null;
+  const eps = 1e-6;
+  const a = from.rect;
+  let best: { id: string; distance: number; overlap: number } | null = null;
+  for (const { pane, rect: b } of panes) {
+    if (pane.id === paneId) continue;
+    let distance: number;
+    let overlap: number;
+    if (side === "left" || side === "right") {
+      distance = side === "left" ? a.x - (b.x + b.w) : b.x - (a.x + a.w);
+      overlap = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    } else {
+      distance = side === "top" ? a.y - (b.y + b.h) : b.y - (a.y + a.h);
+      overlap = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    }
+    if (distance < -eps || overlap <= eps) continue;
+    if (
+      !best ||
+      distance < best.distance - eps ||
+      (Math.abs(distance - best.distance) <= eps && overlap > best.overlap)
+    ) {
+      best = { id: pane.id, distance, overlap };
+    }
+  }
+  return best?.id ?? null;
 }
 
 /** Edge band width: 28% of the pane, clamped to 28-110px, so small panes are not all edge band. */
@@ -310,74 +373,4 @@ export function dropZoneAt(rect: Rect, x: number, y: number): DropZone {
   }
   if (minX > bx) return "center";
   return left <= right ? "left" : "right";
-}
-
-/* ------------------------------------------------------------------ */
-/* Persistence                                                         */
-/* ------------------------------------------------------------------ */
-
-const MAX_PERSISTED_PANES = 12;
-
-function isSession(value: unknown): value is ActiveSession {
-  const session = value as ActiveSession;
-  return (
-    !!session &&
-    typeof session === "object" &&
-    typeof session.engine === "string" &&
-    typeof session.workspacePath === "string" &&
-    (session.sessionId === null || typeof session.sessionId === "string")
-  );
-}
-
-function parseNode(raw: unknown): LayoutNode | null {
-  if (!raw || typeof raw !== "object") return null;
-  const node = raw as {
-    kind?: unknown;
-    session?: unknown;
-    first?: unknown;
-    second?: unknown;
-    direction?: unknown;
-    ratio?: unknown;
-  };
-  if (node.kind === "pane") {
-    if (node.session !== null && !isSession(node.session)) return null;
-    // Ids are regenerated: persisted ids were only unique back then; on rebuild they line up with the runtime ones.
-    return makePane(node.session ?? null);
-  }
-  if (node.kind === "split") {
-    const first = parseNode(node.first);
-    const second = parseNode(node.second);
-    if (!first || !second) return null;
-    const direction = node.direction === "col" ? "col" : "row";
-    return makeBranch(direction, first, second, clampRatio(Number(node.ratio)));
-  }
-  return null;
-}
-
-export interface PersistedLayout {
-  root: LayoutNode;
-  focusedPaneId: string | null;
-}
-
-/** Read back a layout; an invalid structure, too many panes or a single pane all count as "no split". */
-export function parsePersistedLayout(raw: unknown): PersistedLayout | null {
-  if (!raw || typeof raw !== "object") return null;
-  const record = raw as { root?: unknown; focusedPaneId?: unknown };
-  const root = parseNode(record.root);
-  if (!root || root.kind === "pane") return null;
-  const panes = listPanes(root);
-  if (panes.length < 2 || panes.length > MAX_PERSISTED_PANES) return null;
-  return { root, focusedPaneId: resolveFocusedPaneId(panes, record.focusedPaneId) };
-}
-
-/** The persisted focus only keeps an id that "really exists" (the user may have reordered things since). */
-function resolveFocusedPaneId(panes: PaneNode[], value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  return panes.some((pane) => pane.id === value)
-    ? value
-    : (panes[0]?.id ?? null);
-}
-
-export function serializeLayout(root: LayoutNode, focusedPaneId: string | null) {
-  return JSON.stringify({ root, focusedPaneId });
 }

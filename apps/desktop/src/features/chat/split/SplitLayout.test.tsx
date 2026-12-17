@@ -1,15 +1,15 @@
 import { act, Profiler, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
+import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/persistence";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { SplitDragProvider, useDragSource } from "@thock/chat/features/chat/split/drag";
-import { useSplitStore } from "@thock/chat/features/chat/split/store";
+import { resetSplitSyncForTests, useSplitStore } from "@thock/chat/features/chat/split/store";
 import { SplitLayout } from "@thock/chat/features/chat/split/SplitLayout";
-import { listPanes, makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
+import { itemKey, listPanes, makeBranch, makePane } from "@thock/chat/features/chat/split/tree";
 
 // The real ChatConversation pulls in markdown / the engine catalog / IPC; this
-// only checks the layout layer (cells, title bars, dividers, drop targets). The
+// only checks the layout layer (panes, tab rows, dividers, drop targets). The
 // conversation itself is verified in the browser fixture and the real app.
 vi.mock("@thock/chat/features/chat/components/ChatConversation", () => ({
   ChatConversation: ({ active }: { active: ActiveSession | null }) => (
@@ -28,11 +28,12 @@ vi.mock("react-i18next", async (importOriginal) => {
 function session(id: string | null, workspacePath = "/repo"): ActiveSession {
   return { engine: "claude", sessionId: id, workspacePath };
 }
+const key = (s: ActiveSession) => sessionKey(s.engine, s.sessionId, s.workspacePath);
 
 let node: HTMLDivElement;
 let root: Root;
 let startNewChat: ReturnType<typeof vi.fn>;
-let focusTab: ReturnType<typeof vi.fn>;
+let closeTab: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -40,24 +41,39 @@ beforeEach(() => {
   document.body.append(node);
   root = createRoot(node);
   localStorage.clear();
+  resetSplitSyncForTests();
   startNewChat = vi.fn();
-  focusTab = vi.fn();
-  useSplitStore.setState({ root: null, focusedPaneId: null });
+  useSplitStore.setState({ root: null, activePaneId: null, viewport: null });
+  const activate = (tab: ActiveSession) => {
+    const { openTabs } = useChatStore.getState();
+    useChatStore.setState({ active: tab, openTabs: openTabs.some((t) => key(t) === key(tab)) ? openTabs : [...openTabs, tab] });
+  };
+  closeTab = vi.fn((engine: string, id: string | null, path: string) => {
+    const k = sessionKey(engine, id, path);
+    const { openTabs, active } = useChatStore.getState();
+    const rest = openTabs.filter((t) => key(t) !== k);
+    useChatStore.setState({ openTabs: rest, active: active && key(active) === k ? (rest[0] ?? null) : active });
+  });
   useChatStore.setState({
     active: session("a"),
     openTabs: [session("a"), session("b")],
     sessions: [],
+    workspaces: [],
     streamingByKey: {},
-    focusTab: focusTab as never,
+    unseen: {},
+    bySession: {},
+    focusTab: ((engine: string, id: string | null, path: string) => activate({ engine, sessionId: id, workspacePath: path })) as never,
+    closeTab: closeTab as never,
   });
 });
 
 afterEach(async () => {
   await act(async () => root.unmount());
   node.remove();
+  resetSplitSyncForTests();
 });
 
-async function render(extra?: ReactNode) {
+async function render(extra?: ReactNode, fileTabs = true) {
   await act(async () => {
     root.render(
       <SplitDragProvider>
@@ -67,6 +83,7 @@ async function render(extra?: ReactNode) {
             engines={[]}
             workspaces={[]}
             startNewChat={startNewChat}
+            fileTabs={fileTabs}
           />
         </div>
         {extra}
@@ -79,10 +96,12 @@ function paneElements(): HTMLElement[] {
   return [...node.querySelectorAll<HTMLElement>("[data-split-pane]")];
 }
 
-function buttonWithLabel(label: string, within: HTMLElement): HTMLButtonElement {
-  const button = [...within.querySelectorAll("button")].find(
-    (el) => el.getAttribute("aria-label") === label,
-  );
+function tabsIn(pane: HTMLElement): string[] {
+  return [...pane.querySelectorAll<HTMLElement>("[data-tab-key]")].map((el) => el.dataset.tabKey ?? "");
+}
+
+function buttonWithLabel(label: string, within: ParentNode): HTMLButtonElement {
+  const button = [...within.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === label);
   if (!button) throw new Error(`button ${label} not found`);
   return button as HTMLButtonElement;
 }
@@ -90,82 +109,82 @@ function buttonWithLabel(label: string, within: HTMLElement): HTMLButtonElement 
 function setTwoPanes() {
   const left = makePane(session("a"));
   const right = makePane(session("b"));
-  useSplitStore.setState({ root: makeBranch("row", left, right), focusedPaneId: left.id });
+  useSplitStore.setState({ root: makeBranch("row", left, right), activePaneId: left.id });
   return { left, right };
 }
 
 describe("SplitLayout", () => {
-  it("renders the solo conversation without a pane header", async () => {
+  it("shows the welcome conversation with no tab row when nothing is open", async () => {
+    useChatStore.setState({ active: null, openTabs: [] });
     await render();
     expect(paneElements()).toHaveLength(1);
-    expect(paneElements()[0].dataset.splitPane).toBe("solo");
-    expect(node.textContent).toContain("a");
-    expect(node.querySelector('[role="separator"]')).toBeNull();
+    expect(node.querySelector("[data-tab-row]")).toBeNull();
+    expect(node.querySelector('[data-testid="conversation"]')?.textContent).toBe("none");
   });
 
-  it("renders one frame per pane with header actions and a divider", async () => {
+  it("puts every open conversation in one tab row, the active one shown", async () => {
+    await render();
+    const [pane] = paneElements();
+    expect(tabsIn(pane)).toEqual(["claude/a", "claude/b"]);
+    expect(pane.querySelector('[aria-selected="true"]')?.getAttribute("data-tab-key")).toBe("claude/a");
+    expect(node.querySelectorAll('[data-testid="conversation"]')).toHaveLength(1);
+  });
+
+  it("clicking a tab shows it; its X closes it without stopping it", async () => {
+    await render();
+    const [pane] = paneElements();
+    await act(async () => pane.querySelector<HTMLElement>('[data-tab-key="claude/b"]')!.click());
+    expect(useChatStore.getState().active?.sessionId).toBe("b");
+    const close = buttonWithLabel("chat.panes.closeTab chat.panes.newConversation", pane.querySelector('[data-tab-key="claude/b"]')!);
+    await act(async () => close.click());
+    expect(closeTab).toHaveBeenCalledWith("claude", "b", "/repo");
+    expect(tabsIn(paneElements()[0])).toEqual(["claude/a"]);
+  });
+
+  it("the classic page keeps a single pane without a tab row", async () => {
+    await render(undefined, false);
+    expect(node.querySelector("[data-tab-row]")).toBeNull();
+  });
+
+  it("renders one frame per pane, dims only the inactive row, one divider", async () => {
     setTwoPanes();
     await render();
-    expect(paneElements()).toHaveLength(2);
-    const headers = [...node.querySelectorAll<HTMLElement>(".group\\/pane")];
-    expect(headers).toHaveLength(2);
-    expect(buttonWithLabel("chat.splitRight", headers[0])).toBeTruthy();
-    expect(buttonWithLabel("chat.splitDown", headers[0])).toBeTruthy();
-    expect(buttonWithLabel("chat.closePane", headers[0])).toBeTruthy();
-    const divider = node.querySelector<HTMLElement>('[role="separator"]');
-    expect(divider).not.toBeNull();
-    expect(divider!.getAttribute("aria-orientation")).toBe("vertical");
-    expect(divider!.getAttribute("aria-valuenow")).toBe("50");
+    const panes = paneElements();
+    expect(panes).toHaveLength(2);
+    const rows = panes.map((pane) => pane.querySelector<HTMLElement>("[data-tab-row]")!);
+    expect(rows[0].className).toContain("opacity-100");
+    expect(rows[1].className).toContain("opacity-55");
+    expect(node.querySelectorAll("[data-split-divider]")).toHaveLength(1);
   });
 
-  it("splits a pane into an empty one and closes it back", async () => {
-    const { left } = setTwoPanes();
+  it("closing a pane with a pinned tab asks first", async () => {
+    const { right } = setTwoPanes();
+    useSplitStore.getState().setPinned("claude/b", true);
     await render();
-    const first = paneElements()[0];
-    await act(async () => buttonWithLabel("chat.splitRight", first).click());
-    expect(listPanes(useSplitStore.getState().root).map((pane) => pane.session?.sessionId ?? null)).toEqual([
-      "a",
-      null,
-      "b",
-    ]);
-    expect(left.session?.sessionId).toBe("a");
-    // The new cell is empty: no conversation is rendered, only the "drag in / new" hint.
-    expect(node.textContent).toContain("chat.emptyPaneHint");
-    await act(async () =>
-      buttonWithLabel("chat.closePane", paneElements()[1]).click(),
-    );
-    expect(listPanes(useSplitStore.getState().root).map((pane) => pane.session?.sessionId ?? null)).toEqual([
-      "a",
-      "b",
-    ]);
-  });
-
-  it("closing the second-to-last pane returns to solo view", async () => {
-    setTwoPanes();
-    await render();
-    await act(async () => buttonWithLabel("chat.closePane", paneElements()[1]).click());
-    expect(useSplitStore.getState().root).toBeNull();
-    expect(paneElements()).toHaveLength(1);
-    expect(paneElements()[0].dataset.splitPane).toBe("solo");
+    const pane = paneElements()[1];
+    await act(async () => buttonWithLabel("chat.closePane", pane).click());
+    expect(listPanes(useSplitStore.getState().root)).toHaveLength(2);
+    expect(document.body.textContent).toContain("chat.panes.closePaneConfirm");
+    const confirm = [...document.body.querySelectorAll("button")].filter((b) => b.textContent === "chat.closePane").pop()!;
+    await act(async () => confirm.click());
+    expect(listPanes(useSplitStore.getState().root).map((p) => p.id)).not.toContain(right.id);
+    expect(closeTab).toHaveBeenCalledWith("claude", "b", "/repo");
   });
 
   it("resizes a split from the divider keyboard controls", async () => {
     setTwoPanes();
     await render();
-    const divider = node.querySelector<HTMLElement>('[role="separator"]')!;
-    divider.getBoundingClientRect = () =>
-      ({ left: 0, top: 0, width: 0, height: 600, right: 0, bottom: 600, x: 0, y: 0 }) as DOMRect;
+    const divider = node.querySelector<HTMLElement>("[data-split-divider]")!;
+    divider.parentElement!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 2000, height: 600, right: 2000, bottom: 600, x: 0, y: 0 }) as DOMRect;
     await act(async () => {
-      divider.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
-      );
+      divider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
-    const branch = useSplitStore.getState().root;
-    expect(branch?.kind === "split" ? branch.ratio : 0).toBeCloseTo(0.52);
+    const tree = useSplitStore.getState().root;
+    expect(tree?.kind === "split" && tree.ratio).toBeCloseTo(0.52);
   });
 });
 
-describe("split drag and drop", () => {
+describe("drag and drop", () => {
   /** Stand-in for a sidebar row: the real row uses the same useDragSource. */
   function DragSourceRow({ target }: { target: ActiveSession }) {
     const startDrag = useDragSource({ kind: "session", session: target, label: "Drag me" });
@@ -176,73 +195,73 @@ describe("split drag and drop", () => {
     );
   }
 
-  function stubPaneRect(element: HTMLElement, rect: { left: number; top: number; width: number; height: number }) {
+  function stubRect(element: HTMLElement, rect: { left: number; top: number; width: number; height: number }) {
     element.getBoundingClientRect = () =>
-      ({
-        ...rect,
-        right: rect.left + rect.width,
-        bottom: rect.top + rect.height,
-        x: rect.left,
-        y: rect.top,
-      }) as DOMRect;
+      ({ ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top }) as DOMRect;
   }
 
   function pointer(type: string, x: number, y: number) {
     window.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }));
   }
 
-  it("splits the solo view by dragging a session onto its edge", async () => {
-    // The drag source must sit in the same provider as the layout (in the real app the sidebar and center pane share one level).
+  it("dropping a conversation on a pane's edge splits that side; the source row never re-renders", async () => {
+    useChatStore.setState({ openTabs: [session("a")] });
     const rowCommit = vi.fn();
     await render(
       <Profiler id="sidebar-row" onRender={rowCommit}>
-        <DragSourceRow target={session("b")} />
+        <DragSourceRow target={session("c")} />
       </Profiler>,
     );
     expect(rowCommit).toHaveBeenCalledTimes(1);
-    const solo = paneElements()[0];
-    stubPaneRect(solo, { left: 0, top: 0, width: 800, height: 600 });
-    document.elementFromPoint = () => solo;
+    const [pane] = paneElements();
+    stubRect(pane, { left: 0, top: 0, width: 800, height: 600 });
+    document.elementFromPoint = () => pane.querySelector('[data-testid="conversation"]');
     const row = node.querySelector<HTMLElement>('[data-testid="row"]')!;
     await act(async () => {
-      row.dispatchEvent(
-        new MouseEvent("pointerdown", { bubbles: true, clientX: 0, clientY: 0, button: 0 }),
-      );
+      row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 0, clientY: 0, button: 0 }));
     });
     await act(async () => pointer("pointermove", 400, 300));
-    expect(node.querySelector("[data-split-drop-hint]")?.textContent).toBe("Drag me");
+    expect(node.querySelector("[data-split-drop-hint]")?.textContent).toContain("Drag me");
     await act(async () => pointer("pointermove", 796, 300));
-    expect(node.querySelector("[data-split-drop-hint]")?.textContent).toBe("");
     await act(async () => pointer("pointerup", 796, 300));
     expect(node.querySelector("[data-split-drop-hint]")).toBeNull();
-    expect(listPanes(useSplitStore.getState().root).map((pane) => pane.session?.sessionId ?? null)).toEqual([
-      "a",
-      "b",
-    ]);
-    expect(focusTab).toHaveBeenCalledWith("claude", "b", "/repo");
-    // Hover and release only change the hint layer, never the sidebar source.
+    expect(listPanes(useSplitStore.getState().root).map((p) => p.tabs.map(itemKey))).toEqual([["claude/a"], ["claude/c"]]);
+    expect(useChatStore.getState().active?.sessionId).toBe("c");
     expect(rowCommit).toHaveBeenCalledTimes(1);
   });
 
-  it("swaps pane contents when a pane is dropped on another pane's center", async () => {
-    setTwoPanes();
-    await render();
-    const [first, second] = paneElements();
-    stubPaneRect(first, { left: 0, top: 0, width: 400, height: 600 });
-    stubPaneRect(second, { left: 400, top: 0, width: 400, height: 600 });
-    document.elementFromPoint = () => first;
-    const header = first.querySelector<HTMLElement>(".group\\/pane")!;
+  it("Esc cancels a drag without dropping", async () => {
+    await render(<DragSourceRow target={session("c")} />);
+    const [pane] = paneElements();
+    stubRect(pane, { left: 0, top: 0, width: 800, height: 600 });
+    document.elementFromPoint = () => pane.querySelector('[data-testid="conversation"]');
+    const row = node.querySelector<HTMLElement>('[data-testid="row"]')!;
     await act(async () => {
-      header.dispatchEvent(
-        new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 10, button: 0 }),
-      );
+      row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 0, clientY: 0, button: 0 }));
     });
-    document.elementFromPoint = () => second;
-    await act(async () => pointer("pointermove", 600, 300));
-    await act(async () => pointer("pointerup", 600, 300));
-    expect(listPanes(useSplitStore.getState().root).map((pane) => pane.session?.sessionId ?? null)).toEqual([
-      "b",
-      "a",
-    ]);
+    await act(async () => pointer("pointermove", 796, 300));
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(node.querySelector("[data-split-drop-hint]")).toBeNull();
+    await act(async () => pointer("pointerup", 796, 300));
+    expect(listPanes(useSplitStore.getState().root)).toHaveLength(1);
+  });
+
+  it("dragging a tab within its row reorders it", async () => {
+    useChatStore.setState({ openTabs: [session("a"), session("b"), session("c")] });
+    await render();
+    const [pane] = paneElements();
+    const row = pane.querySelector<HTMLElement>("[data-tab-row]")!;
+    const tabs = [...pane.querySelectorAll<HTMLElement>("[data-tab-key]")];
+    stubRect(row, { left: 0, top: 0, width: 600, height: 38 });
+    tabs.forEach((tab, i) => stubRect(tab, { left: i * 100, top: 5, width: 100, height: 28 }));
+    document.elementFromPoint = () => row;
+    await act(async () => {
+      tabs[2].dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 250, clientY: 15, button: 0 }));
+    });
+    await act(async () => pointer("pointermove", 20, 15));
+    await act(async () => pointer("pointerup", 20, 15));
+    expect(listPanes(useSplitStore.getState().root)[0].tabs.map(itemKey)).toEqual(["claude/c", "claude/a", "claude/b"]);
   });
 });

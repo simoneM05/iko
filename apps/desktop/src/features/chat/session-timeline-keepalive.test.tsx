@@ -133,7 +133,7 @@ describe("SessionTimeline keep-alive across tab switches", () => {
     timelineLifecycle.mounts = [];
     timelineLifecycle.unmounts = [];
     timelineLifecycle.renders = {};
-    useSplitStore.setState({ root: null, focusedPaneId: null });
+    useSplitStore.setState({ root: null, activePaneId: null });
     const tabs = ["s-1", "s-2", "s-3", "s-4", "s-5"].map(makeTab);
     useChatStore.setState({
       openTabs: tabs,
@@ -272,7 +272,7 @@ describe("SessionTimeline keep-alive across tab switches", () => {
   it("pauses all panes behind another center surface without pausing an unfocused visible split", () => {
     const [first, second] = useChatStore.getState().openTabs;
     const left = makePane(first);
-    useSplitStore.setState({ root: makeBranch("row", left, makePane(second)), focusedPaneId: left.id });
+    useSplitStore.setState({ root: makeBranch("row", left, makePane(second)), activePaneId: left.id });
     const key = sessionKey(second.engine, second.sessionId, second.workspacePath);
     const flush = (text: string) => act(() => useChatStore.setState((s) => ({
       bySession: {

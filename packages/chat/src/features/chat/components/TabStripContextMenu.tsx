@@ -40,7 +40,7 @@ export function TabStripContextMenu({
   onDismiss: () => void;
 }) {
   const { t } = useTranslation();
-  const split = useSplitStore((s) => s.root !== null);
+  const split = useSplitStore((s) => s.root !== null && s.root.kind === "split");
   const resetLayout = useSplitStore((s) => s.resetLayout);
 
   if (!menu) return null;
