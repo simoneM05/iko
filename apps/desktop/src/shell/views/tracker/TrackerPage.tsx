@@ -1,7 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ExternalLink, FolderX, Inbox, Network, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import { ChevronsDown, ExternalLink, FolderX, Inbox, Network, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
 import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
@@ -82,6 +82,8 @@ function ProjectTracker(props: {
   const issues = useIssues(path);
   const login = useGhLogin(() => void issues.refresh());
   const refreshAction = useActionFeedback({ spin: true });
+  const moreAction = useActionFeedback({ spin: true });
+  const searchAction = useActionFeedback({ spin: true });
   const [view, setView] = useState<TrackerView>(() => recallOneOf("view", TRACKER_VIEWS, "list", path));
   const [groupBy, setGroupBy] = useState<GroupBy>(() => recallOneOf("group", GROUPS, "status", path));
   const [filters, setFiltersState] = useState<Filters>(() => recallFilters(path));
@@ -90,6 +92,10 @@ function ProjectTracker(props: {
     remember("filters", JSON.stringify(next), path);
   };
   const [query, setQuery] = useState("");
+  /** What GitHub's search found, and for which text: it counts only while
+   *  the search box still says the same. */
+  const [found, setFound] = useState<{ query: string; numbers: number[] } | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   /** The issue a conversation is about to start on. */
@@ -103,7 +109,13 @@ function ProjectTracker(props: {
   const { data, error, loading } = issues;
   const index = useMemo(() => indexOf(data?.issues ?? []), [data]);
   const all = useMemo(() => [...index.byNumber.values()], [index]);
-  const { shown, hiddenDone } = useMemo(() => applyFilters(all, filters, query, index), [all, filters, query, index]);
+  const searched = found !== null && found.query === query.trim();
+  const foundNumbers = useMemo(() => new Set(searched && found ? found.numbers : []), [searched, found]);
+  const { shown, hiddenDone } = useMemo(
+    () => applyFilters(all, filters, query, index, foundNumbers),
+    [all, filters, query, index, foundNumbers],
+  );
+  const openLoaded = useMemo(() => all.filter((i) => !i.closed).length, [all]);
   const openedIssue = opened !== null ? index.byNumber.get(opened) : undefined;
   const showDone = () => setFilters(toggleValue(filters, "status", "done"));
 
@@ -149,6 +161,34 @@ function ProjectTracker(props: {
     );
   };
 
+  const loadMore = () => {
+    let ok = false;
+    void moreAction.start(
+      async () => {
+        ok = await issues.more();
+      },
+      () => !ok,
+    );
+  };
+
+  /** Asked from the empty result: the loaded issues match nothing. */
+  const searchGithub = () => {
+    const text = query.trim();
+    let ok = false;
+    setSearchError(null);
+    void searchAction.start(
+      async () => {
+        try {
+          setFound({ query: text, numbers: await issues.search(text) });
+          ok = true;
+        } catch (e) {
+          setSearchError(t(errorKey(e)));
+        }
+      },
+      () => !ok,
+    );
+  };
+
   const content = () => {
     if (!path) return <EmptyState icon={<FolderX className="size-8" />} title={t("views.tracker.noProject")} />;
     if (!data) {
@@ -175,11 +215,37 @@ function ProjectTracker(props: {
       );
     }
     if (shown.length === 0) {
+      // GitHub's search needs the login (GraphQL), like the relations.
+      const canSearch = query.trim() !== "" && data.relations && !searched;
+      const clear = hiddenDone > 0 ? null : (
+        <Button variant="outline" size="sm" onClick={() => (setQuery(""), setFilters(DEFAULT_FILTERS))}>
+          {t("views.tracker.clearFilters")}
+        </Button>
+      );
       return (
         <EmptyState
           icon={<Search className="size-8" />}
           title={t("views.tracker.noMatch")}
-          action={hiddenDone > 0 ? undefined : <Button variant="outline" size="sm" onClick={() => (setQuery(""), setFilters(DEFAULT_FILTERS))}>{t("views.tracker.clearFilters")}</Button>}
+          body={searched && found?.numbers.length === 0 ? t("views.tracker.githubNone") : undefined}
+          action={
+            canSearch || clear ? (
+              <span className="flex flex-wrap justify-center gap-2">
+                {canSearch && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    title={t("views.tracker.searchGithubHelp")}
+                    disabled={searchAction.feedback === "running"}
+                    onClick={searchGithub}
+                  >
+                    <ActionFeedbackIcon icon={Search} feedback={searchAction.feedback} spin />
+                    {t("views.tracker.searchGithub")}
+                  </Button>
+                )}
+                {clear}
+              </span>
+            ) : undefined
+          }
         />
       );
     }
@@ -242,7 +308,10 @@ function ProjectTracker(props: {
           issues={all}
           index={index}
           query={query}
-          onQuery={setQuery}
+          onQuery={(q) => {
+            setQuery(q);
+            setSearchError(null);
+          }}
           filters={filters}
           onFilters={setFilters}
           groupBy={groupBy}
@@ -257,9 +326,38 @@ function ProjectTracker(props: {
           }}
         />
       )}
+      {data?.openPartial && all.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          {typeof data.openTotal === "number"
+            ? t("views.tracker.partialOf", { shown: openLoaded, total: data.openTotal })
+            : t("views.tracker.partial", { shown: openLoaded })}
+          {data.openMore ? (
+            <Button
+              variant="outline"
+              size="sm"
+              title={t("views.tracker.loadMoreHelp")}
+              disabled={loading || moreAction.feedback === "running"}
+              onClick={loadMore}
+            >
+              <ActionFeedbackIcon icon={ChevronsDown} feedback={moreAction.feedback} spin />
+              {t("views.tracker.loadMore")}
+            </Button>
+          ) : (
+            data.relations && <span>{t("views.tracker.partialLimit")}</span>
+          )}
+        </p>
+      )}
+      {foundNumbers.size > 0 && shown.length > 0 && (
+        <p className="text-sm text-muted-foreground">{t("views.tracker.githubFound", { count: foundNumbers.size })}</p>
+      )}
       {(login.error || (error && data)) && (
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {t(errorKey(login.error ?? error))}
+        </p>
+      )}
+      {searchError && (
+        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          {searchError}
         </p>
       )}
       {sendError && (

@@ -7,7 +7,8 @@ import { TrackerPage } from "../../src/shell/views/tracker/TrackerPage";
 /** The real TrackerPage with the IPC calls replaced by fixed issues: a map
  *  (#1) with sub-issues and dependencies, plus loose issues. Query flags:
  *  ?private (not found), ?nogh (no relations, gh not allowed), ?dark,
- *  ?view=map|list|board, ?open=<number> (issue dialog). */
+ *  ?view=map|list|board, ?open=<number> (issue dialog), ?partial (more open
+ *  issues than were read; searching "vecchia" finds #812 on "GitHub"). */
 const issue = (number: number, title: string, over: Partial<GithubIssue> = {}): GithubIssue => ({
   number, title, url: "", closed: false, labels: [], assignees: [], comments: 0, updatedAt: `2026-12-${String(15 - (number % 10)).padStart(2, "0")}T10:00:00Z`,
   parent: null, blockedBy: [], subTotal: 0, subDone: 0, issueType: null, createdAt: "2026-12-01T10:00:00Z", ...over,
@@ -32,7 +33,17 @@ const issues = [
   issue(55, "Finire i crate di dominio", { closed: true }),
 ].map((i) => (relations ? i : { ...i, parent: null, blockedBy: [], subTotal: 0, subDone: 0 }));
 
-ipc.gitGithubIssues = async () => ({ repo: "simoneM05/thock", issues, relations });
+// `?partial`: a repository with more open issues than the Tracker read.
+const partial = q.has("partial");
+ipc.gitGithubIssues = async () => ({
+  repo: "simoneM05/thock",
+  issues,
+  relations,
+  openTotal: partial && relations ? 1234 : null,
+  openPartial: partial,
+  openMore: partial,
+});
+ipc.gitGithubIssueSearch = async (_path, text) => (text.includes("vecchia") ? [issue(812, "Una issue vecchia mai caricata")] : []);
 ipc.gitGithubIssue = async (_path, number) => ({
   number,
   author: "simoneM05",

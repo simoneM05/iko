@@ -101,6 +101,13 @@ impl Api {
         }
     }
 
+    /// A GraphQL query that is not about one repository (GitHub's search): the
+    /// answer is the whole `data` object.
+    pub async fn query_root<T: DeserializeOwned>(&self, query: &str, variables: serde_json::Value) -> Result<T, String> {
+        let data = self.graphql(query, variables, "github.err.network").await?;
+        serde_json::from_value(data).map_err(|_| "github.err.network".to_string())
+    }
+
     /// A GraphQL change. What GitHub refuses without saying why (a dependency
     /// cycle, too many sub-issues) is `invalid`.
     pub async fn mutate(&self, mutation: &str, variables: serde_json::Value) -> Result<(), String> {

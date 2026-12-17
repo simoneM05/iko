@@ -1914,8 +1914,15 @@ export const ipc = {
   gitRepositorySummaries: (paths: string[]) =>
     invoke<RepositorySummary[]>("git_repository_summaries", { paths }),
   /** Open and recently closed issues of the workspace's GitHub `origin`, with
-   *  the gh login if allowed. Errors are `github.err.*` codes. */
-  gitGithubIssues: (path: string) => invoke<GithubIssues>("git_github_issues", { path }),
+   *  the gh login if allowed: `pages` pages of 100 open issues (default 3, at
+   *  most 20). Errors are `github.err.*` codes. */
+  gitGithubIssues: (path: string, pages?: number) =>
+    invoke<GithubIssues>("git_github_issues", { path, pages: pages ?? null }),
+  /** Issues GitHub's search finds in the repository for `text` (`#12` reads
+   *  issue 12), also ones the board did not load. Needs the gh login; read
+   *  only when the user asks. */
+  gitGithubIssueSearch: (path: string, text: string) =>
+    invoke<GithubIssue[]>("git_github_issue_search", { path, text }),
   /** One issue's description and comments, read when the user opens it. */
   gitGithubIssue: (path: string, number: number) =>
     invoke<GithubIssueDetail>("git_github_issue", { path, number }),
@@ -2121,6 +2128,12 @@ export interface GithubIssues {
   issues: GithubIssue[];
   /** Parent, sub-issues and dependencies were read (needs a GitHub login). */
   relations: boolean;
+  /** Open issues the repository has, when GitHub says (with the login). */
+  openTotal: number | null;
+  /** Some open issues were not read: only the most recently updated are here. */
+  openPartial: boolean;
+  /** Asking for more pages would read more open issues. */
+  openMore: boolean;
 }
 export interface GithubIssueComment {
   author: string;

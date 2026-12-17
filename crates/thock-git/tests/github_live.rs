@@ -19,7 +19,7 @@ fn number(name: &str) -> u64 {
     std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| panic!("set {name}"))
 }
 async fn find(n: u64) -> GithubIssue {
-    let board = git_github_issues(repo()).await.unwrap();
+    let board = git_github_issues(repo(), None).await.unwrap();
     board.issues.into_iter().find(|i| i.number == n).expect("issue on the board")
 }
 fn change() -> IssueUpdate {
@@ -29,7 +29,7 @@ fn change() -> IssueUpdate {
 #[tokio::test]
 #[ignore = "real GitHub, read only"]
 async fn reads() {
-    let board = git_github_issues(repo()).await.unwrap();
+    let board = git_github_issues(repo(), None).await.unwrap();
     assert!(board.relations, "gh login not allowed or not logged in");
     let open = board.issues.iter().filter(|i| !i.closed).count();
     let choices = git_github_choices(repo()).await.unwrap();
@@ -48,6 +48,12 @@ async fn reads() {
     println!("#{}: {} comments, {} read", most.number, most.comments, detail.comments.len());
     assert_eq!(detail.comments.is_empty(), most.comments == 0);
     assert_eq!(git_github_issue(repo(), 99_999_999).await.unwrap_err(), "github.err.not_found");
+    println!("open: {open} read of {:?}, partial {}", board.open_total, board.open_partial);
+    assert_eq!(board.open_partial, board.open_total.is_some_and(|total| total > open as u64));
+    let found = git_github_issue_search(repo(), format!("#{}", most.number)).await.unwrap();
+    assert_eq!(found.iter().map(|i| i.number).collect::<Vec<_>>(), vec![most.number]);
+    let found = git_github_issue_search(repo(), most.title.clone()).await.unwrap();
+    assert!(found.iter().any(|i| i.number == most.number), "search by title");
 }
 
 #[tokio::test]

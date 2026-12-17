@@ -38,19 +38,24 @@ export function matches(issue: GithubIssue, query: string): boolean {
   );
 }
 
-/** What to show, and how many finished issues only the status filter hides. */
+/** What to show, and how many finished issues only the status filter hides.
+ *  `found`: issues GitHub's search returned for this same query; they match
+ *  it even when the text is only in their description, which is not loaded.
+ *  The filters still apply to them. */
 export function applyFilters(
   issues: GithubIssue[],
   filters: Filters,
   query: string,
   index: IssueIndex,
+  found: ReadonlySet<number> = new Set(),
 ): { shown: GithubIssue[]; hiddenDone: number } {
   const shown: GithubIssue[] = [];
   let hiddenDone = 0;
   const passes = (issue: GithubIssue, facet: Facet) =>
     filters[facet].length === 0 || facetValues(issue, facet, index).some((v) => filters[facet].includes(v));
   for (const issue of issues) {
-    if (!matches(issue, query) || !(["kind", "area", "assignee"] as const).every((f) => passes(issue, f))) continue;
+    const text = found.has(issue.number) || matches(issue, query);
+    if (!text || !(["kind", "area", "assignee"] as const).every((f) => passes(issue, f))) continue;
     if (passes(issue, "status")) shown.push(issue);
     else if (issue.closed) hiddenDone += 1;
   }

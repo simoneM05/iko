@@ -45,6 +45,17 @@ describe("tracker filters", () => {
     expect(options.status.map((o) => o.value)).toEqual(["doing", "ready", "blocked", "done"]);
   });
 
+  it("counts what GitHub found for the query as a match, filters still on", () => {
+    // #2 has the text only in its description, which the Tracker does not load.
+    expect(applyFilters(all, DEFAULT_FILTERS, "pricing", index).shown).toEqual([]);
+    const found = new Set([2, 3]);
+    const { shown, hiddenDone } = applyFilters(all, DEFAULT_FILTERS, "pricing", index, found);
+    expect(shown.map((i) => i.number)).toEqual([2]);
+    // #3 is done: hidden like any other, and counted.
+    expect(hiddenDone).toBe(1);
+    expect(applyFilters(all, toggleValue(DEFAULT_FILTERS, "area", "ui"), "pricing", index, found).shown).toEqual([]);
+  });
+
   it("searches numbers, titles, labels and people", () => {
     const i = issue(12, { title: "Cost counter", ...labels("area: costi"), assignees: ["simone"] });
     for (const q of ["#12", "12", "COUNTER", "costi", "sim", "  "]) expect(matches(i, q)).toBe(true);

@@ -7,6 +7,7 @@ import i18n from "@thock/i18n";
 const ipc = vi.hoisted(() => ({
   gitGithubIssues: vi.fn(),
   gitGithubIssue: vi.fn(),
+  gitGithubIssueSearch: vi.fn(),
   gitGithubIssueCreate: vi.fn(),
   gitGithubIssueUpdate: vi.fn(),
   gitGithubIssueComment: vi.fn(),
@@ -208,6 +209,106 @@ describe("Tracker: views", () => {
     await click(button("Refresh"));
     expect(row(9)).not.toBeNull();
     expect(document.body.querySelector("[role=alert]")!.textContent).toContain("Could not reach GitHub");
+  });
+});
+
+// Issue #81: repositories with more open issues than one read holds.
+describe("Tracker: more open issues than were read", () => {
+  const partial = (over: object = {}) => ({ ...data(), openTotal: 1234, openPartial: true, openMore: true, ...over });
+  const search = () => document.body.querySelector("input[type=search]");
+
+  it("says the board is cut short and how many there are, and loads more on request", async () => {
+    ipc.gitGithubIssues.mockResolvedValue(partial());
+    await render();
+    expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 3);
+    expect(text()).toContain("Showing 4 of 1234 open issues, the most recently updated.");
+    ipc.gitGithubIssues.mockResolvedValue(partial({ issues: [...data().issues, issue(500, { title: "Older work" })] }));
+    await click(button("Load more"));
+    expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 6);
+    expect(row(500)).not.toBeNull();
+    expect(text()).toContain("Showing 5 of 1234 open issues");
+    // A refresh (also the one after every edit) keeps what was loaded.
+    await click(button("Refresh"));
+    expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 6);
+    expect(row(500)).not.toBeNull();
+  });
+
+  it("asks for the same pages again when loading more failed", async () => {
+    ipc.gitGithubIssues.mockResolvedValue(partial());
+    await render();
+    ipc.gitGithubIssues.mockRejectedValue("github.err.rate_limited");
+    await click(button("Load more"));
+    expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 6);
+    expect(document.body.querySelector("[role=alert]")).not.toBeNull();
+    expect(row(9)).not.toBeNull();
+    ipc.gitGithubIssues.mockResolvedValue(partial());
+    await click(button("Refresh"));
+    expect(ipc.gitGithubIssues).toHaveBeenLastCalledWith("/repo", 3);
+  });
+
+  it("without a count or more to load, says only that there are more", async () => {
+    ipc.gitGithubIssues.mockResolvedValue(partial({ relations: false, openTotal: null, openMore: false }));
+    await render();
+    expect(text()).toContain("Showing the 4 most recently updated open issues; the repository has more.");
+    expect(button("Load more")).toBeUndefined();
+    // No login, no GitHub search to point to.
+    expect(text()).not.toContain("Searching on GitHub");
+  });
+
+  it("says nothing when every open issue was read", async () => {
+    ipc.gitGithubIssues.mockResolvedValue({ ...data(), openTotal: 4, openPartial: false, openMore: false });
+    await render();
+    expect(text()).not.toContain("Showing");
+    expect(button("Load more")).toBeUndefined();
+  });
+
+  it("searches GitHub when the loaded issues match nothing, and keeps what it found", async () => {
+    ipc.gitGithubIssues.mockResolvedValue(partial());
+    // Found by its description, which the Tracker does not load.
+    ipc.gitGithubIssueSearch.mockResolvedValue([issue(812, { title: "Pricing page" })]);
+    await render();
+    await type(search(), "invoice");
+    expect(text()).toContain("No issue matches");
+    await click(button("Search on GitHub"));
+    expect(ipc.gitGithubIssueSearch).toHaveBeenCalledWith("/repo", "invoice");
+    expect(row(812)).not.toBeNull();
+    expect(text()).toContain("1 issue found on GitHub");
+    expect(text()).toContain("Showing 5 of 1234");
+    // A read that does not hold it keeps it: it may be open in the dialog.
+    await click(button("Refresh"));
+    expect(row(812)).not.toBeNull();
+    // Other text: the search was for something else.
+    await type(search(), "invoices");
+    expect(row(812)).toBeNull();
+    expect(button("Search on GitHub")).toBeDefined();
+  });
+
+  it("says when GitHub found nothing either, and why a search failed", async () => {
+    ipc.gitGithubIssues.mockResolvedValue(data());
+    ipc.gitGithubIssueSearch.mockResolvedValue([]);
+    await render();
+    await type(search(), "nowhere");
+    await click(button("Search on GitHub"));
+    expect(text()).toContain("GitHub found nothing either.");
+    expect(button("Search on GitHub")).toBeUndefined();
+    ipc.gitGithubIssueSearch.mockRejectedValue("github.err.rate_limited");
+    await type(search(), "elsewhere");
+    // The button stays disabled until the last search's spin finishes its lap.
+    for (let i = 0; i < 50 && button("Search on GitHub")?.disabled; i++) {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    }
+    expect(button("Search on GitHub")?.disabled).toBe(false);
+    await click(button("Search on GitHub"));
+    expect(document.body.querySelector("[role=alert]")).not.toBeNull();
+    expect(button("Search on GitHub")).toBeDefined();
+  });
+
+  it("offers no GitHub search without the login", async () => {
+    ipc.gitGithubIssues.mockResolvedValue(data(false));
+    await render();
+    await type(search(), "invoice");
+    expect(text()).toContain("No issue matches");
+    expect(button("Search on GitHub")).toBeUndefined();
   });
 });
 

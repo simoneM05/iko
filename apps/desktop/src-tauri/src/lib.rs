@@ -554,6 +554,7 @@ pub fn run() {
             git::git_workspace_owners,
             thock_git::issues::read::git_github_issues,
             thock_git::issues::read::git_github_issue,
+            thock_git::issues::read::git_github_issue_search,
             // Issue edits and their choices (desktop-only: not in web/dispatch.rs).
             thock_git::issues::edit::git_github_issue_create,
             thock_git::issues::edit::git_github_issue_update,
