@@ -16,6 +16,9 @@ tokio = { workspace = true }
 toml = { workspace = true }
 uuid = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+dunce = { workspace = true }
+
 [dev-dependencies]
 thock-core = { workspace = true, features = ["test-env"] }
 thock-engine-api = { workspace = true, features = ["test-env"] }

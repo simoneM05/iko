@@ -35,7 +35,7 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
       it: `📦 **Prima versione da installare su Linux e Windows**
 
 **Installazione**
-- Linux: AppImage, pacchetto .deb (Ubuntu, Debian) e .rpm (Fedora).
+- Linux: AppImage (qualsiasi distribuzione, Fedora compresa) e pacchetto .deb (Ubuntu, Debian).
 - Windows: installer .exe. Non è ancora firmato, quindi Windows può mostrare un avviso prima di avviarlo.
 
 **Correzioni**
@@ -44,7 +44,7 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
       en: `📦 **First version to install on Linux and Windows**
 
 **Install**
-- Linux: AppImage, .deb package (Ubuntu, Debian) and .rpm (Fedora).
+- Linux: AppImage (any distribution, Fedora included) and .deb package (Ubuntu, Debian).
 - Windows: .exe installer. It is not signed yet, so Windows may show a warning before starting it.
 
 **Fixes**

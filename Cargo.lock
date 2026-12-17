@@ -5125,6 +5125,7 @@ dependencies = [
 name = "thock-engine-grok"
 version = "0.0.0"
 dependencies = [
+ "dunce",
  "serde_json",
  "thock-acp",
  "thock-core",

@@ -3,7 +3,7 @@ name: Release
 # Manual-only: run from the branch to publish (dev) after bumping `version` in
 # apps/desktop/src-tauri/tauri.conf.json, apps/desktop/package.json and
 # apps/desktop/src-tauri/Cargo.toml. Builds the Linux packages (AppImage, deb,
-# rpm) and the Windows installer, then creates the tag `v<version>` on the
+# rpm; no rpm for a pre-release) and the Windows installer, then creates the tag `v<version>` on the
 # built commit and a GitHub release with those files. A version with a
 # suffix (0.2.0-rc.3) is published as a pre-release.
 #
@@ -369,7 +369,10 @@ jobs:
       # occasionally stall on CI (tauri-apps/tauri#11478, #15698) and the
       # stall never self-resolves, so cap each attempt and retry instead of
       # letting the job hang for hours.
+      # rpm refuses "-" in a version (0.2.0-rc.3), so pre-releases ship
+      # without an rpm: AppImage covers those systems.
       - name: Bundle RPM
+        if: ${{ !contains(inputs.version, '-') }}
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
@@ -397,6 +400,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload RPM
+        if: ${{ !contains(inputs.version, '-') }}
         uses: actions/upload-artifact@v4
         with:
           name: rpm-x86_64
