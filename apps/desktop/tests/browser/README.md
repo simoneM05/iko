@@ -501,6 +501,29 @@ both glyph and padding are in `em`, so the name pencil must track the 14px name
 line and the URL pencil the 11px code line (and the interface font / zoom with
 them), not a fixed pixel box. No app, no backend, no real config file.
 
+### Conversation switch and side panels
+
+Run `pnpm bench:chat:native panels` or append `?panels` to the browser
+replay URL. The page mounts the real `MessageTimeline`, `ChatSidePanel`
+with the registered tabs and `TerminalDock` in a 1000 × 720 area. Every
+`ipc` method is replaced by a stub before mounting, so no git repository,
+directory, PTY or session database is touched; `stubbedIpc` lists the stubs
+that were called. Two conversations of 601 rows (question, three tool rows
+with 3 KB results, a Markdown answer with list, table and a 30-line
+TypeScript fence) are mounted and shown once before timing.
+
+The run times 10 switches between the two kept timelines (visibility
+toggle, as for open tabs), 5 mounts of a new conversation, and 5 cold
+mounts each of Changes (200 changed files), Files (300 entries) and the
+terminal (xterm). `readyMs` ends at the first animation frame where the
+target's text is laid out and visible; `maxGap` is the longest frame
+interval from the trigger until 10 frames after that. `preReady` counts
+samples whose condition already held before the trigger. Passing requires
+every sample to become ready, no `preReady` sample and a visible document.
+Backend work behind each gesture (history page, git status, directory
+reads, PTY spawn) is not included. Values are measurements, not CI
+thresholds.
+
 ## CLI long model names
 
 Open `/tests/browser/cli-model-names.html` to verify #1477 with the real `CliMenu` and a synthetic model catalog.
