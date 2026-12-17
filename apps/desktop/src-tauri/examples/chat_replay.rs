@@ -97,6 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             | "code100"
             | "grow50"
             | "grow100"
+            | "panels"
     ) {
         return Err("unknown chat replay mode".into());
     }
