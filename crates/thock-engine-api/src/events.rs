@@ -169,6 +169,10 @@ pub enum EngineEvent {
     /// `done` usage (which feeds the context meter). Never streamed: the
     /// dispatcher keeps it for the turn's stored usage row.
     TurnTotals(crate::usage::TurnTotals),
+    /// How this run is paid for, as the engine said on its own stream (Claude
+    /// `system/init` `apiKeySource`). Never streamed: the dispatcher keeps it
+    /// for every turn of the process and hands it to the stored usage row.
+    BillingHint(crate::usage::Billing),
     /// Turn finished successfully.
     Done {
         session_id: Option<String>,

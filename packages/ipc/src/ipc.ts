@@ -663,6 +663,11 @@ export interface AppSettings {
    *  absent/false = off (default), the app never contacts github.com for them;
    *  true = download once into the local cache. */
   githubAvatars?: boolean | null;
+  /** How each engine is paid for, chosen in Settings › Usage and costs (#113):
+   *  engine id → "subscription" | "api". A missing engine is "Automatico". */
+  billingOverrides?: Record<string, "subscription" | "api"> | null;
+  /** Monthly budget in dollars on real spend only; null/absent = off (#113). */
+  monthlyBudgetUsd?: number | null;
   /** Terminal shell override; null/empty = auto-detect. */
   terminalShellPath: string | null;
   /** DSH host address (default "127.0.0.1"). */

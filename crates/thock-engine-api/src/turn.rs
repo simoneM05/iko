@@ -58,6 +58,10 @@ pub struct SettledTurn<'a> {
     pub model: Option<&'a str>,
     /// Totali fatturati dal motore ([`EngineEvent::TurnTotals`]), se li ha mandati.
     pub totals: Option<crate::usage::TurnTotals>,
+    /// Come si paga il turno secondo il flusso del motore: l'`apiKeySource` di
+    /// Claude ([`EngineEvent::BillingHint`]), altrimenti «abbonamento» se il
+    /// motore ha mandato limiti in questa esecuzione dell'app. None: nessun segnale.
+    pub billing_hint: Option<crate::usage::Billing>,
 }
 
 struct NoObserver;
@@ -127,6 +131,9 @@ pub struct TurnState {
     /// Billable totals of the turn about to settle (EngineEvent::TurnTotals),
     /// consumed by the stored usage row at done/error.
     pub turn_totals: Option<crate::usage::TurnTotals>,
+    /// How the process is paid for (EngineEvent::BillingHint). Kept for the
+    /// whole process: a reused CLI announces it once, at `system/init`.
+    pub billing_hint: Option<crate::usage::Billing>,
 }
 impl TurnState {
     pub fn new(preassigned: Option<String>) -> Self {
@@ -149,6 +156,7 @@ impl TurnState {
             model: None,
             model_from_launch: false,
             turn_totals: None,
+            billing_hint: None,
         }
     }
 
@@ -324,6 +332,10 @@ impl TurnCore {
                 session_id: state.native_session_id.as_deref(),
                 model: state.model.as_deref(),
                 totals,
+                billing_hint: state.billing_hint.or_else(|| {
+                    crate::usage::limits_seen_from(&self.engine_id)
+                        .then_some(crate::usage::Billing::Equivalent)
+                }),
             },
             usage,
         );
@@ -1067,6 +1079,7 @@ impl TurnCore {
                 )
             }
             EngineEvent::RateLimits(windows) => {
+                crate::usage::note_limits_from(&self.engine_id);
                 let received_at = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_millis() as i64)
@@ -1084,6 +1097,7 @@ impl TurnCore {
                 );
             }
             EngineEvent::TurnTotals(totals) => state.turn_totals = Some(totals),
+            EngineEvent::BillingHint(billing) => state.billing_hint = Some(billing),
             EngineEvent::Done { session_id, usage } => {
                 let gen_ms = state.take_gen_ms();
                 if let Some(id) = session_id {

@@ -181,6 +181,8 @@
     "./features/chat/store/turn-notice": "./src/features/chat/store/turn-notice.ts",
     "./features/chat/store/types": "./src/features/chat/store/types.ts",
     "./features/chat/store/workspaces": "./src/features/chat/store/workspaces.ts",
+    "./features/chat/cost-budget": "./src/features/chat/cost-budget.ts",
+    "./features/chat/cost-counter": "./src/features/chat/cost-counter.ts",
     "./features/chat/usage": "./src/features/chat/usage.ts",
     "./features/chat/usage-limits": "./src/features/chat/usage-limits.ts",
     "./features/chat/use-chat-page-effects": "./src/features/chat/use-chat-page-effects.ts",

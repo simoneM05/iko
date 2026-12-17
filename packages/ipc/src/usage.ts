@@ -5,7 +5,20 @@ import { invoke } from "./transport";
  * (`usage_summary` / `usage_session_total` commands, the `usage_turns` table,
  * the `rate_limits` engine event) and the UI (status-row meters, the
  * "Uso e costi" page). Money is in US dollars, as the sources report it.
+ *
+ * Every turn has a billing (#113): real spend (API keys), the subscription
+ * equivalent (what the same tokens would cost through the API) or local
+ * (tokens only). The three are never summed into one figure.
  */
+
+/** How a turn is paid for. Rust twin: `thock_engine_api::usage::Billing`. */
+export type Billing = "spend" | "equivalent" | "local";
+
+export const BILLINGS: readonly Billing[] = ["spend", "equivalent", "local"];
+
+export function isBilling(value: unknown): value is Billing {
+  return value === "spend" || value === "equivalent" || value === "local";
+}
 
 /** One subscription window, normalised across engines.
  *  Claude `rate_limit_event`: id = rateLimitType (five_hour, seven_day,
@@ -40,6 +53,8 @@ export interface TurnCost {
   cost_usd?: number | null;
   /** true when cost_usd is our estimate, false when the engine reported it. */
   cost_estimated?: boolean;
+  /** How the turn is paid for (absent from a backend older than #113). */
+  billing?: Billing;
 }
 
 export type UsageGroupBy = "day" | "engine" | "model" | "session";
@@ -48,6 +63,8 @@ export interface UsageRow {
   /** day: "YYYY-MM-DD" (local time); engine: engine id; model: model id;
    *  session: "<engine>/<sessionId>". */
   key: string;
+  /** A row never mixes billings: one key can have up to three rows. */
+  billing: Billing;
   turns: number;
   inputTokens: number;
   outputTokens: number;
@@ -72,7 +89,8 @@ export function usageSummary(query: UsageQuery): Promise<UsageRow[]> {
   return invoke<UsageRow[]>("usage_summary", { query });
 }
 
-/** Totals for one conversation, all time. Null when nothing is recorded. */
-export function usageSessionTotal(engine: string, sessionId: string): Promise<UsageRow | null> {
-  return invoke<UsageRow | null>("usage_session_total", { engine, sessionId });
+/** Totals for one conversation, all time, one row per billing it used.
+ *  Empty when nothing is recorded. */
+export function usageSessionTotal(engine: string, sessionId: string): Promise<UsageRow[]> {
+  return invoke<UsageRow[]>("usage_session_total", { engine, sessionId });
 }

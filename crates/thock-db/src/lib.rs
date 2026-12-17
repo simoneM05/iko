@@ -657,6 +657,7 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     // Usage and cost of every finished turn (usage.rs, ticket #7). New table,
     // unrelated to the retired usage_ledger below.
     conn.execute_batch(usage::SCHEMA)?;
+    usage::migrate(conn)?;
     // NB: no `cache_version` meta row — it was written but never read; cache
     // freshness is carried by the scanner's stat signature (see CACHE_VERSION).
     retire_usage_ledger(conn)?;

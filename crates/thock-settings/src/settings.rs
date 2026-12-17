@@ -264,6 +264,16 @@ pub struct AppSettings {
     /// Last screen position of the pet overlay, in logical desktop pixels.
     #[serde(default)]
     pub pet_position: Option<PetPosition>,
+    /// How each engine is paid for, chosen by hand in Settings › Usage and
+    /// costs (#113): engine id → "subscription" | "api". A missing engine is
+    /// "Automatico" (the engine's own stream decides). Only these two values
+    /// are kept; anything else is dropped on read.
+    #[serde(default)]
+    pub billing_overrides: HashMap<String, String>,
+    /// Optional monthly budget in dollars on real spend only (API keys, not
+    /// the subscription equivalent). None or not positive: off (#113).
+    #[serde(default)]
+    pub monthly_budget_usd: Option<f64>,
     /// Per-engine binary overrides. flatten keeps the legacy flat shape
     /// (`"claudeBin": …`) the frontend depends on; keys stay camelCase and
     /// unknown extra fields round-trip untouched.
@@ -305,6 +315,24 @@ pub const WINDOW_OPACITY_DEFAULT: u32 = 84;
 
 fn default_window_opacity() -> u32 {
     WINDOW_OPACITY_DEFAULT
+}
+
+/// Keep only the two billing choices, and a budget that is a positive amount.
+fn normalize_usage_settings(settings: &mut AppSettings) {
+    settings
+        .billing_overrides
+        .retain(|engine, choice| !engine.trim().is_empty() && matches!(choice.as_str(), "subscription" | "api"));
+    settings.monthly_budget_usd = settings
+        .monthly_budget_usd
+        .filter(|budget| budget.is_finite() && *budget > 0.0);
+}
+
+impl AppSettings {
+    /// The user's billing choice for `engine`: Some("subscription" | "api"),
+    /// None for "Automatico".
+    pub fn billing_override(&self, engine: &str) -> Option<&str> {
+        self.billing_overrides.get(engine).map(String::as_str)
+    }
 }
 
 /// A hand-edited or stale value never reaches the CSS out of range.
@@ -569,6 +597,8 @@ impl Default for AppSettings {
             pet_id: default_pet_id(),
             pet_scale: default_pet_scale(),
             pet_position: None,
+            billing_overrides: HashMap::new(),
+            monthly_budget_usd: None,
             bin_overrides: HashMap::new(),
         }
     }
@@ -706,6 +736,7 @@ pub fn read_settings() -> Result<AppSettings, String> {
     normalize_pet_settings(&mut settings);
     normalize_language(&mut settings);
     normalize_window_opacity(&mut settings);
+    normalize_usage_settings(&mut settings);
     Ok(settings)
 }
 
@@ -900,6 +931,7 @@ fn persist_settings_to(
     normalize_pet_settings(settings);
     normalize_language(settings);
     normalize_window_opacity(settings);
+    normalize_usage_settings(settings);
     if settings
         .omp_openai_service_tier
         .as_deref()
@@ -1557,6 +1589,31 @@ mod tests {
         assert_eq!(preferred_window_theme("light"), Some(tauri::Theme::Light));
         // Unknown values follow the OS instead of freezing a scheme.
         assert_eq!(preferred_window_theme(""), None);
+    }
+
+    #[test]
+    fn usage_settings_keep_only_valid_choices_and_a_positive_budget() {
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "billingOverrides": {"claude": "api", "codex": "subscription", "grok": "local", " ": "api"},
+            "monthlyBudgetUsd": 50.0
+        }))
+        .unwrap();
+        normalize_usage_settings(&mut settings);
+        assert_eq!(settings.billing_override("claude"), Some("api"));
+        assert_eq!(settings.billing_override("codex"), Some("subscription"));
+        assert_eq!(settings.billing_override("grok"), None);
+        assert_eq!(settings.billing_overrides.len(), 2);
+        assert_eq!(settings.monthly_budget_usd, Some(50.0));
+        // The typed fields do not leak into the flattened bin overrides.
+        assert!(!settings.bin_overrides.contains_key("billingOverrides"));
+        for bad in [0.0, -5.0] {
+            settings.monthly_budget_usd = Some(bad);
+            normalize_usage_settings(&mut settings);
+            assert_eq!(settings.monthly_budget_usd, None);
+        }
+        let json = serde_json::to_value(&settings).unwrap();
+        assert_eq!(json["billingOverrides"]["claude"], "api");
+        assert!(json["monthlyBudgetUsd"].is_null());
     }
 }
 

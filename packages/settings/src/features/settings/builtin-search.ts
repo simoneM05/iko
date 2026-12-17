@@ -456,6 +456,20 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
     sectionKey: "usage.pageTitle",
     keywords: ["costi", "costo", "cost", "token", "spesa", "dollari", "usage", "uso"],
   },
+  {
+    page: "usage",
+    anchor: "usageBudget",
+    labelKey: "usage.budget",
+    sectionKey: "usage.pageTitle",
+    keywords: ["budget", "tetto", "limite di spesa", "spending", "avviso", "mensile", "monthly"],
+  },
+  {
+    page: "usage",
+    anchor: "usageBilling",
+    labelKey: "usage.billingTitle",
+    sectionKey: "usage.pageTitle",
+    keywords: ["abbonamento", "subscription", "api", "chiave", "key", "pagamento", "billing", "equivalente"],
+  },
 
   // Network proxy
   {

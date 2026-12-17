@@ -358,6 +358,128 @@ fn candidates(raw: &str) -> Vec<String> {
     out
 }
 
+// ==================== who pays for a turn ====================
+
+/// How a turn is paid for (ticket #7, decision on #7, work in #113). The three
+/// kinds are never summed into one figure:
+/// - `Spend`: real money, an API key billed per token;
+/// - `Equivalent`: a subscription (Claude Pro/Max, ChatGPT plan). The dollars
+///   are what the same tokens would cost through the API;
+/// - `Local`: a model running on this machine. Tokens only, no money.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Billing {
+    Spend,
+    Equivalent,
+    Local,
+}
+
+impl Billing {
+    /// Wire and database spelling (`billing` in usage.ts, `usage_turns.billing`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Billing::Spend => "spend",
+            Billing::Equivalent => "equivalent",
+            Billing::Local => "local",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Billing> {
+        match value.trim() {
+            "spend" => Some(Billing::Spend),
+            "equivalent" => Some(Billing::Equivalent),
+            "local" => Some(Billing::Local),
+            _ => None,
+        }
+    }
+}
+
+/// Engines whose models always run on this machine.
+const LOCAL_ENGINES: &[&str] = &["ollama", "lmstudio"];
+/// Model id prefixes that name a local runtime (`ollama/llama3` through Pi or
+/// OpenCode, for example).
+const LOCAL_MODEL_PREFIXES: &[&str] = &["ollama/", "ollama:", "lmstudio/", "lm_studio/"];
+/// Engines Thock drives through a subscription login by default.
+const SUBSCRIPTION_ENGINES: &[&str] = &["claude", "codex"];
+
+/// The rule used when nothing better is known: the engine's usual way of
+/// paying. Also the one-off assignment of the turns stored before the column
+/// existed (decision 7 on #7).
+pub fn default_billing(engine: &str) -> Billing {
+    if LOCAL_ENGINES.contains(&engine) {
+        Billing::Local
+    } else if SUBSCRIPTION_ENGINES.contains(&engine) {
+        Billing::Equivalent
+    } else {
+        Billing::Spend
+    }
+}
+
+fn local_model(model: Option<&str>) -> bool {
+    model.is_some_and(|m| {
+        let m = m.trim().to_ascii_lowercase();
+        LOCAL_MODEL_PREFIXES.iter().any(|p| m.starts_with(p))
+    })
+}
+
+/// Billing of one turn, strongest signal first:
+/// 1. a local engine or local model: always `Local` (no override turns a
+///    local model into money);
+/// 2. the user's per-engine choice in the Usage page (`Abbonamento` / `API`);
+/// 3. what the engine said on its own stream this turn (`hint`: Claude's
+///    `apiKeySource`, or subscription limits seen from that engine);
+/// 4. [`default_billing`].
+pub fn classify_billing(
+    engine: &str,
+    model: Option<&str>,
+    hint: Option<Billing>,
+    user_choice: Option<Billing>,
+) -> Billing {
+    if default_billing(engine) == Billing::Local || local_model(model) {
+        return Billing::Local;
+    }
+    user_choice
+        .filter(|b| *b != Billing::Local)
+        .or(hint)
+        .unwrap_or_else(|| default_billing(engine))
+}
+
+/// Claude Code's `system/init` names where its credentials come from:
+/// `"none"` means the claude.ai login (a subscription); any other source
+/// (`ANTHROPIC_API_KEY`, an `apiKeyHelper`, …) is an API key billed per token.
+/// Absent or empty: no signal.
+pub fn billing_from_api_key_source(value: Option<&Value>) -> Option<Billing> {
+    let source = value?.as_str()?.trim();
+    if source.is_empty() {
+        None
+    } else if source.eq_ignore_ascii_case("none") {
+        Some(Billing::Equivalent)
+    } else {
+        Some(Billing::Spend)
+    }
+}
+
+/// Engines that sent subscription limits during this app run. Limits belong
+/// to a subscription account, so a turn of such an engine with no stronger
+/// signal is a subscription turn. Process-wide, never stored.
+fn limits_seen() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
+    static SEEN: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    SEEN.get_or_init(Default::default)
+}
+
+/// Record that `engine` sent subscription limits (the `rate_limits` event).
+pub fn note_limits_from(engine: &str) {
+    if let Ok(mut seen) = limits_seen().lock() {
+        seen.insert(engine.to_string());
+    }
+}
+
+/// Whether `engine` sent subscription limits during this app run.
+pub fn limits_seen_from(engine: &str) -> bool {
+    limits_seen().lock().map(|seen| seen.contains(engine)).unwrap_or(false)
+}
+
 // ==================== settling a turn ====================
 
 /// What gets stored for one finished turn (the host's `usage_turns` row,
@@ -440,6 +562,23 @@ pub fn settle_turn(
         cost_estimated,
         duration_ms,
     })
+}
+
+/// Stamp the turn's billing on what gets stored and on the `done` usage the
+/// UI reads live (`billing`). A local turn costs no money: whatever price a
+/// hosted copy of the model has, its cost is 0 and not an estimate.
+pub fn apply_billing(record: &mut TurnRecord, usage: Option<&mut Value>, billing: Billing) {
+    if billing == Billing::Local {
+        record.cost_usd = Some(0.0);
+        record.cost_estimated = false;
+    }
+    if let Some(object) = usage.and_then(Value::as_object_mut) {
+        object.insert("billing".to_string(), Value::from(billing.as_str()));
+        if billing == Billing::Local {
+            object.insert("cost_usd".to_string(), Value::from(0.0));
+            object.insert("cost_estimated".to_string(), Value::Bool(false));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -610,5 +749,91 @@ mod tests {
             .unwrap(),
             json!({"id": "five_hour", "usedPercent": 12.5, "resetsAt": null})
         );
+    }
+
+    // ---- billing (#113) ----
+
+    #[test]
+    fn default_billing_follows_the_engine() {
+        assert_eq!(default_billing("claude"), Billing::Equivalent);
+        assert_eq!(default_billing("codex"), Billing::Equivalent);
+        assert_eq!(default_billing("ollama"), Billing::Local);
+        assert_eq!(default_billing("pi"), Billing::Spend);
+        assert_eq!(default_billing("grok"), Billing::Spend);
+    }
+
+    #[test]
+    fn classify_billing_takes_the_strongest_signal() {
+        // Stream hint beats the default.
+        assert_eq!(classify_billing("claude", None, Some(Billing::Spend), None), Billing::Spend);
+        assert_eq!(classify_billing("pi", None, Some(Billing::Equivalent), None), Billing::Equivalent);
+        // The user's choice beats the stream.
+        assert_eq!(
+            classify_billing("claude", None, Some(Billing::Equivalent), Some(Billing::Spend)),
+            Billing::Spend
+        );
+        // No signal: the default.
+        assert_eq!(classify_billing("codex", None, None, None), Billing::Equivalent);
+        // Local wins over everything, and a user choice can never be "local".
+        assert_eq!(classify_billing("ollama", None, Some(Billing::Spend), Some(Billing::Spend)), Billing::Local);
+        assert_eq!(classify_billing("pi", Some("ollama/llama3.3"), None, Some(Billing::Spend)), Billing::Local);
+        assert_eq!(classify_billing("pi", Some("Ollama:qwen3"), None, None), Billing::Local);
+        assert_eq!(classify_billing("grok", None, None, Some(Billing::Local)), Billing::Spend);
+    }
+
+    #[test]
+    fn api_key_source_none_is_the_subscription() {
+        assert_eq!(billing_from_api_key_source(Some(&json!("none"))), Some(Billing::Equivalent));
+        assert_eq!(billing_from_api_key_source(Some(&json!("ANTHROPIC_API_KEY"))), Some(Billing::Spend));
+        assert_eq!(billing_from_api_key_source(Some(&json!("apiKeyHelper"))), Some(Billing::Spend));
+        assert_eq!(billing_from_api_key_source(Some(&json!(""))), None);
+        assert_eq!(billing_from_api_key_source(Some(&json!(3))), None);
+        assert_eq!(billing_from_api_key_source(None), None);
+    }
+
+    #[test]
+    fn billing_round_trips_its_wire_spelling() {
+        for b in [Billing::Spend, Billing::Equivalent, Billing::Local] {
+            assert_eq!(Billing::parse(b.as_str()), Some(b));
+            assert_eq!(serde_json::to_value(b).unwrap(), json!(b.as_str()));
+        }
+        assert_eq!(Billing::parse("subscription"), None);
+    }
+
+    #[test]
+    fn limits_seen_is_per_engine() {
+        assert!(!limits_seen_from("test-engine-limits-a"));
+        note_limits_from("test-engine-limits-a");
+        assert!(limits_seen_from("test-engine-limits-a"));
+        assert!(!limits_seen_from("test-engine-limits-b"));
+    }
+
+    #[test]
+    fn apply_billing_stamps_usage_and_zeroes_local_turns() {
+        let record = || TurnRecord {
+            model: Some("llama3".into()),
+            tokens: TokenCounts { input: 10, output: 5, cache_read: 0, cache_write: 0 },
+            cost_usd: Some(0.02),
+            cost_estimated: true,
+            duration_ms: None,
+        };
+        let mut r = record();
+        let mut usage = json!({"input_tokens": 10, "cost_usd": 0.02, "cost_estimated": true});
+        apply_billing(&mut r, Some(&mut usage), Billing::Local);
+        assert_eq!((r.cost_usd, r.cost_estimated), (Some(0.0), false));
+        assert_eq!(usage["billing"], "local");
+        assert_eq!(usage["cost_usd"], 0.0);
+        assert_eq!(usage["cost_estimated"], false);
+
+        let mut r = record();
+        let mut usage = json!({"cost_usd": 0.02, "cost_estimated": true});
+        apply_billing(&mut r, Some(&mut usage), Billing::Equivalent);
+        assert_eq!((r.cost_usd, r.cost_estimated), (Some(0.02), true), "money untouched");
+        assert_eq!(usage["billing"], "equivalent");
+        assert_eq!(usage["cost_usd"], 0.02);
+
+        let mut r = record();
+        apply_billing(&mut r, None, Billing::Spend);
+        assert_eq!(r.cost_usd, Some(0.02));
     }
 }

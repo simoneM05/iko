@@ -1,28 +1,43 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { usageSessionTotal, type RateLimitWindow, type UsageRow } from "@thock/ipc/usage";
+import { usageSessionTotal, usageSummary, BILLINGS, type RateLimitWindow } from "@thock/ipc/usage";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { cx } from "@thock/ui/utils/cx";
 import {
   effectivePercent,
   formatResetTime,
-  formatUsd,
   limitLevel,
   meterWindows,
-  rowCost,
   sessionCostKey,
   sortWindows,
   useUsageLimitsStore,
   windowLabel,
   type LimitLevel,
 } from "../../../features/chat/usage-limits";
+import {
+  addParts,
+  billingLabel,
+  budgetLevel,
+  diffParts,
+  emptyParts,
+  formatPart,
+  formatTokenCount,
+  formatUsd,
+  headlineBilling,
+  monthRange,
+  partsFromRows,
+  type BudgetLevel,
+  type CostParts,
+} from "../../../features/chat/cost-counter";
+import { useMonthlyBudget } from "../../../features/chat/cost-budget";
 import type { CostLine, UsageLimit } from "../agent-limits/agent-limits-card";
 
 /**
  * Plan limits next to the context meter (ticket #7): two tiny bars, 5h and
  * 7d, with their percentage. Data comes from the `rate_limits` engine event
  * through useUsageLimitsStore; nothing is fetched here. The popover's plan
- * section and cost lines are built by useConversationUsage below.
+ * section comes from useConversationUsage, its cost lines and the cost
+ * number from useConversationCost (#113), both below.
  */
 
 const LEVEL_FILL: Record<LimitLevel, string> = {
@@ -83,44 +98,189 @@ export function limitsMeterLabel(
 }
 
 /**
- * Everything the status row needs about the active conversation's engine:
- * the meter's windows, the popover's plan rows and the cost lines. The
- * all-time total is read only while the popover is open (a user action),
- * and again when a turn of this conversation lands meanwhile.
+ * The conversation's cost for the status-row number and the popover (#113).
+ *
+ * The all-time total is read from Thock's own ledger when the conversation
+ * opens (engine or session changes), never on a timer; turns that land later
+ * are added from the live store, so no read follows each turn. With a budget
+ * set, the month's real spend is read the same way (plus live spend).
  */
-export function useConversationUsage({
+export function useConversationCost({
   engine,
   sessionId,
-  open,
 }: {
   engine?: string;
   sessionId?: string | null;
-  open: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const payload = useUsageLimitsStore((s) => (engine ? s.byEngine[engine] : undefined));
   const costKey = engine && sessionId ? sessionCostKey(engine, sessionId) : "";
   const live = useUsageLimitsStore((s) => (costKey ? s.sessionCosts[costKey] : undefined));
-  const [total, setTotal] = useState<{ key: string; row: UsageRow | null } | null>(null);
+  const liveSpend = useUsageLimitsStore((s) => s.liveSpendUsd);
+  const budget = useMonthlyBudget();
 
+  const [stored, setStored] = useState<{ key: string; parts: CostParts; liveAtRead: CostParts } | null>(null);
   useEffect(() => {
-    if (!open || !engine || !sessionId) return;
+    if (!engine || !sessionId) return;
     const key = sessionCostKey(engine, sessionId);
+    // What the live store already holds is in the ledger too: only turns
+    // after this point are added on top of the read.
+    const liveAtRead = useUsageLimitsStore.getState().sessionCosts[key]?.parts ?? emptyParts();
     let cancelled = false;
     usageSessionTotal(engine, sessionId)
-      .then((row) => {
-        if (!cancelled) setTotal({ key, row });
+      .then((rows) => {
+        if (!cancelled) setStored({ key, parts: partsFromRows(rows), liveAtRead });
       })
       .catch((error) => {
-        // No total is not an error worth a banner: the live sum still shows.
+        // The live sum still counts: the number just misses older turns.
         console.warn("[usage] session total failed", error);
-        if (!cancelled) setTotal({ key, row: null });
+        if (!cancelled) setStored({ key, parts: emptyParts(), liveAtRead });
       });
     return () => {
       cancelled = true;
     };
-  }, [open, engine, sessionId, live?.turns]);
+  }, [engine, sessionId]);
+
+  const [month, setMonth] = useState<{ spend: number; liveAtRead: number } | null>(null);
+  useEffect(() => {
+    if (budget === null) {
+      setMonth(null);
+      return;
+    }
+    const liveAtRead = useUsageLimitsStore.getState().liveSpendUsd;
+    let cancelled = false;
+    usageSummary({ ...monthRange(Date.now()), groupBy: "engine" })
+      .then((rows) => {
+        if (!cancelled) setMonth({ spend: partsFromRows(rows).spend.usd, liveAtRead });
+      })
+      .catch((error) => {
+        console.warn("[usage] month spend failed", error);
+        if (!cancelled) setMonth(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [budget, engine, sessionId]);
+
+  const parts = useMemo<CostParts | null>(() => {
+    if (!stored || stored.key !== costKey) return null;
+    return addParts(stored.parts, diffParts(live?.parts ?? emptyParts(), stored.liveAtRead));
+  }, [stored, costKey, live]);
+
+  const headline = parts ? headlineBilling(parts) : null;
+  const monthSpend = month ? month.spend + Math.max(0, liveSpend - month.liveAtRead) : null;
+  const level: BudgetLevel | null = monthSpend === null ? null : budgetLevel(monthSpend, budget);
+
+  const cost = useMemo(() => {
+    if (!parts || !headline) return undefined;
+    const lines: CostLine[] = [];
+    const last = live?.last;
+    if (last) {
+      lines.push({
+        label: t("usage.costLastTurn"),
+        value: formatPart(
+          last.billing,
+          {
+            usd: last.usd ?? 0,
+            estimated: last.estimated,
+            turns: 1,
+            tokens: last.tokens,
+            unpriced: last.usd === null ? 1 : 0,
+          },
+          locale,
+          t,
+        ),
+      });
+    }
+    const sinceOpen = live?.parts;
+    const sinceOpenKind = sinceOpen ? headlineBilling(sinceOpen) : null;
+    if (sinceOpen && sinceOpenKind) {
+      lines.push({
+        label: t("usage.costSinceOpen"),
+        value: formatPart(sinceOpenKind, sinceOpen[sinceOpenKind], locale, t),
+      });
+    }
+    const kinds = BILLINGS.filter((b) => parts[b].turns > 0);
+    for (const kind of kinds) {
+      lines.push({
+        label:
+          kinds.length > 1
+            ? `${t("usage.costTotal")} · ${billingLabel(kind, t)}`
+            : t("usage.costTotal"),
+        value: formatPart(kind, parts[kind], locale, t),
+      });
+    }
+    const tokens = BILLINGS.reduce((sum, b) => sum + parts[b].tokens, 0);
+    lines.push({ label: t("usage.tokensLabel"), value: formatTokenCount(tokens, locale) });
+    const unpriced = parts.spend.unpriced + parts.equivalent.unpriced;
+    if (unpriced > 0) lines.push({ label: t("usage.unpricedTurnsLabel"), value: String(unpriced) });
+    if (budget !== null && monthSpend !== null) {
+      lines.push({
+        label: t("usage.budgetMonth"),
+        value: `${formatUsd(monthSpend, false, locale)} / ${formatUsd(budget, false, locale)}`,
+      });
+    }
+    // A subscription's dollars are what the same tokens would cost via the API.
+    return {
+      title: headline === "equivalent" ? t("usage.equivalentCostTitle") : t("usage.costTitle"),
+      lines,
+    };
+  }, [parts, headline, live, budget, monthSpend, t, locale]);
+
+  const value = parts && headline ? formatPart(headline, parts[headline], locale, t) : null;
+  return {
+    /** The status-row number; null before the first turn. */
+    value,
+    headline,
+    /** Budget colour of the number: only real spend is coloured. */
+    level: headline === "spend" ? level : null,
+    /** The month's spend reached the budget (any conversation). */
+    overBudget: level === "full",
+    cost,
+  };
+}
+
+const BUDGET_TEXT: Record<BudgetLevel, string> = {
+  normal: "text-text-secondary",
+  warn: "text-text-warning-primary",
+  full: "text-text-error-primary",
+};
+
+/** The number under the composer: "$0.42", "$0.42 equiv." (grey), "12k tokens". */
+export function CostBadge({
+  value,
+  headline,
+  level,
+}: {
+  value: string;
+  headline: ReturnType<typeof useConversationCost>["headline"];
+  level: BudgetLevel | null;
+}) {
+  return (
+    <span
+      data-cost-badge={headline ?? undefined}
+      className={cx(
+        "text-body-2-medium whitespace-nowrap tabular-nums",
+        headline === "equivalent"
+          ? "text-text-tertiary"
+          : headline === "spend" && level
+            ? BUDGET_TEXT[level]
+            : "text-text-secondary",
+      )}
+    >
+      {value}
+    </span>
+  );
+}
+
+/**
+ * Everything the status row needs about the active conversation's engine:
+ * the meter's windows and the popover's plan rows. Nothing is fetched here.
+ */
+export function useConversationUsage({ engine }: { engine?: string }) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
+  const payload = useUsageLimitsStore((s) => (engine ? s.byEngine[engine] : undefined));
 
   // Render time is "now": percentages and reset times are recomputed whenever
   // the row re-renders, never on a timer.
@@ -144,27 +304,5 @@ export function useConversationUsage({
 
   const plan = engine && payload ? (CLI_DISPLAY_NAMES as Record<string, string>)[engine] ?? engine : "";
 
-  const cost = useMemo(() => {
-    const lines: CostLine[] = [];
-    if (live && live.turns > 0) {
-      lines.push({ label: t("usage.costSinceOpen"), value: formatUsd(live.usd, live.estimated, locale) });
-    }
-    const row = total && total.key === costKey ? total.row : null;
-    if (row) {
-      const { usd, estimated } = rowCost(row);
-      lines.push({ label: t("usage.costTotal"), value: formatUsd(usd, estimated, locale) });
-      if (row.unpricedTurns > 0) {
-        lines.push({
-          label: t("usage.unpricedTurnsLabel"),
-          value: String(row.unpricedTurns),
-        });
-      }
-    }
-    if (lines.length === 0) return undefined;
-    // A plan with limits is a subscription: the dollars are what the same
-    // tokens would cost through the API.
-    return { title: payload ? t("usage.equivalentCostTitle") : t("usage.costTitle"), lines };
-  }, [live, total, costKey, payload, t, locale]);
-
-  return { windows, limits, plan, cost, now };
+  return { windows, limits, plan, now };
 }

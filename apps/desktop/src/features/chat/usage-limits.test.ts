@@ -9,7 +9,6 @@ import {
   mergeRateLimits,
   meterWindows,
   recordTurnCost,
-  rowCost,
   sessionCostKey,
   useUsageLimitsStore,
   windowLabel,
@@ -35,7 +34,7 @@ function payload(windows: RateLimitsPayload["windows"], receivedAt = NOW): RateL
 }
 
 beforeEach(() => {
-  useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {} });
+  useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {}, liveSpendUsd: 0 });
 });
 
 describe("rate-limits store", () => {
@@ -87,7 +86,7 @@ describe("rate-limits store", () => {
     expect(useUsageLimitsStore.getState().byEngine.claude?.windows[0]?.usedPercent).toBe(64);
   });
 
-  it("sums the done events' cost per conversation, flags estimates, skips unpriced turns", () => {
+  it("sums the done events' cost per conversation and billing, counts unpriced turns apart", () => {
     const KEY = sessionKey("codex", "s-9", "/tmp/ws");
     const runId = "cost-run-1";
     runRouting.set(runId, KEY);
@@ -110,19 +109,27 @@ describe("rate-limits store", () => {
           engine: "codex",
           seq: 5,
           kind: "done",
-          data: { usage: { input_tokens: 10, output_tokens: 2, cost_usd: 0.25, cost_estimated: true } },
+          data: {
+            usage: { input_tokens: 10, output_tokens: 2, cost_usd: 0.25, cost_estimated: true, billing: "equivalent" },
+          },
         },
       ],
       deps,
     );
-    recordTurnCost("codex", "s-9", { cost_usd: 0.5, cost_estimated: false });
-    recordTurnCost("codex", "s-9", { cost_usd: null });
+    recordTurnCost("codex", "s-9", { cost_usd: 0.5, cost_estimated: false, billing: "equivalent" });
+    // No price: a turn with an unknown cost, not a free one.
+    recordTurnCost("codex", "s-9", { input_tokens: 3, cost_usd: null, billing: "equivalent" });
+    // An API-key turn of the same conversation stays apart.
+    recordTurnCost("codex", "s-9", { input_tokens: 1, cost_usd: 0.1, billing: "spend" });
+    // Nothing stamped by the backend (no tokens billed): ignored.
     recordTurnCost("codex", "s-9", { input_tokens: 4 });
-    expect(useUsageLimitsStore.getState().sessionCosts[sessionCostKey("codex", "s-9")]).toEqual({
-      usd: 0.75,
-      estimated: true,
-      turns: 2,
-    });
+    const cost = useUsageLimitsStore.getState().sessionCosts[sessionCostKey("codex", "s-9")];
+    expect(cost?.parts.equivalent).toEqual({ usd: 0.75, estimated: true, turns: 3, tokens: 15, unpriced: 1 });
+    expect(cost?.parts.spend).toEqual({ usd: 0.1, estimated: false, turns: 1, tokens: 1, unpriced: 0 });
+    expect(cost?.parts.local.turns).toBe(0);
+    expect(cost?.last).toEqual({ billing: "spend", usd: 0.1, estimated: false, tokens: 1 });
+    // Only real spend feeds the budget's running total.
+    expect(useUsageLimitsStore.getState().liveSpendUsd).toBeCloseTo(0.1);
   });
 });
 
@@ -190,22 +197,6 @@ describe("formatting", () => {
     expect(formatUsd(0.004, true, "en")).toBe("~< $0.01");
     expect(formatUsd(0, false, "en")).toBe("$0.00");
     expect(formatUsd(2.25, true, "it")).toMatch(/^~2,25\s\$$/);
-  });
-
-  it("a summary row is estimated as soon as part of it is", () => {
-    const row = {
-      key: "claude",
-      turns: 3,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      reportedCostUsd: 1,
-      estimatedCostUsd: 0.5,
-      unpricedTurns: 0,
-    };
-    expect(rowCost(row)).toEqual({ usd: 1.5, estimated: true });
-    expect(rowCost({ ...row, estimatedCostUsd: 0 })).toEqual({ usd: 1, estimated: false });
   });
 
   it("window labels", () => {

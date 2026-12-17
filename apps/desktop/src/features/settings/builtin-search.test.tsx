@@ -36,9 +36,10 @@ vi.mock("@thock/ipc", () => ({
 }));
 
 // Usage and costs reads its summary on mount.
-vi.mock("@thock/ipc/usage", () => ({
+vi.mock("@thock/ipc/usage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@thock/ipc/usage")>()),
   usageSummary: vi.fn(async () => []),
-  usageSessionTotal: vi.fn(async () => null),
+  usageSessionTotal: vi.fn(async () => []),
 }));
 
 // The app is a desktop client; jsdom looks like the web bridge (no Tauri

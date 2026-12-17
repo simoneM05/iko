@@ -9,7 +9,25 @@ import { ipc, type AppSettings } from "@thock/ipc";
 import { UI_PREFS_DEFAULTS, resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import { extractText, getCaretOffset } from "@thock/chat/components/application/ai-chat/file-tags";
 import { clearPromptHistory, recordPrompt } from "@thock/chat/features/chat/prompt-history";
-import { applyRateLimitsEvent, useUsageLimitsStore } from "@thock/chat/features/chat/usage-limits";
+import {
+  applyRateLimitsEvent,
+  recordTurnCost,
+  useUsageLimitsStore,
+} from "@thock/chat/features/chat/usage-limits";
+import { resetCostBudgetForTests } from "@thock/chat/features/chat/cost-budget";
+import type { UsageQuery, UsageRow } from "@thock/ipc/usage";
+
+// The status row reads its conversation's cost from Thock's ledger; by
+// default the ledger is empty.
+const usageMocks = vi.hoisted(() => ({
+  sessionTotal: vi.fn(async (_engine: string, _sessionId: string): Promise<UsageRow[]> => []),
+  summary: vi.fn(async (_query: UsageQuery): Promise<UsageRow[]> => []),
+}));
+vi.mock("@thock/ipc/usage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@thock/ipc/usage")>()),
+  usageSessionTotal: (engine: string, sessionId: string) => usageMocks.sessionTotal(engine, sessionId),
+  usageSummary: (query: UsageQuery) => usageMocks.summary(query),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
@@ -493,7 +511,7 @@ describe("plan limits meter in the status row", () => {
       systemProxyEnabled: false,
       systemProxyUrl: "http://127.0.0.1:7890",
     } as AppSettings);
-    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {} });
+    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {}, liveSpendUsd: 0 });
   });
 
   afterEach(async () => {
@@ -502,7 +520,7 @@ describe("plan limits meter in the status row", () => {
     vi.restoreAllMocks();
     localStorage.clear();
     resetUiPrefsCache();
-    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {} });
+    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {}, liveSpendUsd: 0 });
   });
 
   const inAnHour = Math.floor(Date.now() / 1000) + 3600;
@@ -564,5 +582,128 @@ describe("plan limits meter in the status row", () => {
     expect(meter()?.textContent).toContain("5%");
     await renderBar("codex");
     expect(meter()).toBeNull();
+  });
+});
+
+describe("conversation cost in the status row (#113)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let budget: number | null = null;
+
+  function usageRow(billing: UsageRow["billing"], usd: number, patch: Partial<UsageRow> = {}): UsageRow {
+    return {
+      key: "claude/s-1",
+      billing,
+      turns: 2,
+      inputTokens: 1000,
+      outputTokens: 200,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      reportedCostUsd: usd,
+      estimatedCostUsd: 0,
+      unpricedTurns: 0,
+      ...patch,
+    };
+  }
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    budget = null;
+    resetCostBudgetForTests();
+    vi.spyOn(ipc, "getAppSettings").mockImplementation(
+      async () => ({ systemProxyEnabled: false, monthlyBudgetUsd: budget }) as AppSettings,
+    );
+    useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {}, liveSpendUsd: 0 });
+    usageMocks.sessionTotal.mockReset().mockResolvedValue([]);
+    usageMocks.summary.mockReset().mockResolvedValue([]);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.restoreAllMocks();
+    localStorage.clear();
+    resetUiPrefsCache();
+    resetCostBudgetForTests();
+  });
+
+  async function renderBar(sessionId = "s-1") {
+    await act(async () => {
+      root.render(
+        <HashRouter>
+          <StatusBar usagePct={10} engine="claude" sessionId={sessionId} />
+        </HashRouter>,
+      );
+    });
+  }
+  const badge = () => container.querySelector<HTMLElement>("[data-cost-badge]");
+
+  it("shows nothing before the conversation's first turn", async () => {
+    await renderBar();
+    expect(usageMocks.sessionTotal).toHaveBeenCalledWith("claude", "s-1");
+    expect(badge()).toBeNull();
+  });
+
+  it("subscription: the all-time total as a grey equivalent, plus turns that land later, read once", async () => {
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 1.2)]);
+    await renderBar();
+    expect(badge()?.dataset.costBadge).toBe("equivalent");
+    expect(badge()?.textContent).toBe("$1.20 equiv.");
+    expect(badge()?.className).toContain("text-text-tertiary");
+    act(() => recordTurnCost("claude", "s-1", { input_tokens: 10, cost_usd: 0.3, billing: "equivalent" }));
+    expect(badge()?.textContent).toBe("$1.50 equiv.");
+    // The ledger is not read again after each turn.
+    expect(usageMocks.sessionTotal).toHaveBeenCalledTimes(1);
+  });
+
+  it("a turn the live store saw before the read is not counted twice", async () => {
+    act(() => recordTurnCost("claude", "s-1", { input_tokens: 10, cost_usd: 0.3, billing: "equivalent" }));
+    // The ledger already holds that turn.
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 0.3, { turns: 1 })]);
+    await renderBar();
+    expect(badge()?.textContent).toBe("$0.30 equiv.");
+  });
+
+  it("real spend wins the number and turns amber at 80% of the budget, red with a warning at 100%", async () => {
+    budget = 10;
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 5), usageRow("spend", 0.4)]);
+    usageMocks.summary.mockResolvedValue([usageRow("spend", 8.5, { key: "claude" })]);
+    await renderBar();
+    await act(async () => {});
+    expect(badge()?.dataset.costBadge).toBe("spend");
+    expect(badge()?.textContent).toBe("$0.40");
+    expect(badge()?.className).toContain("text-text-warning-primary");
+    expect(container.querySelector("[data-budget-alert]")).toBeNull();
+    // Spend from any conversation counts toward the month.
+    act(() => recordTurnCost("claude", "other", { input_tokens: 1, cost_usd: 2, billing: "spend" }));
+    expect(badge()?.className).toContain("text-text-error-primary");
+    expect(container.querySelector("[data-budget-alert]")?.textContent).toBe("Monthly budget reached");
+  });
+
+  it("no budget: spend stays uncoloured and the month is never read", async () => {
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("spend", 50)]);
+    await renderBar();
+    expect(badge()?.className).toContain("text-text-secondary");
+    expect(usageMocks.summary).not.toHaveBeenCalled();
+  });
+
+  it("the equivalent is never coloured by the budget", async () => {
+    budget = 1;
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 9)]);
+    usageMocks.summary.mockResolvedValue([usageRow("spend", 5, { key: "claude" })]);
+    await renderBar();
+    await act(async () => {});
+    expect(badge()?.className).toContain("text-text-tertiary");
+    // The month is over budget all the same: the warning is about real spend.
+    expect(container.querySelector("[data-budget-alert]")).not.toBeNull();
+  });
+
+  it("local turns show tokens", async () => {
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("local", 0, { inputTokens: 12_000, outputTokens: 0 })]);
+    await renderBar();
+    expect(badge()?.textContent).toBe("12K tokens");
   });
 });
