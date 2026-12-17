@@ -1,7 +1,13 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Columns3, Layers, List, ListFilter, Network, Search, X } from "lucide-react";
+import Columns3 from "lucide-react/dist/esm/icons/columns-3";
+import Layers from "lucide-react/dist/esm/icons/layers";
+import List from "lucide-react/dist/esm/icons/list";
+import ListFilter from "lucide-react/dist/esm/icons/list-filter";
+import Network from "lucide-react/dist/esm/icons/network";
+import Search from "lucide-react/dist/esm/icons/search";
+import X from "lucide-react/dist/esm/icons/x";
 import type { GithubIssue } from "@thock/ipc/ipc";
 import { Button } from "@thock/ui/shadcn/button";
 import { Checkbox } from "@thock/ui/shadcn/checkbox";

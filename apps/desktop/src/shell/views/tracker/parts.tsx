@@ -1,22 +1,20 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
-import {
-  BookOpen,
-  Bug,
-  CircleCheck,
-  Circle,
-  CircleSlash,
-  Contrast,
-  FlaskConical,
-  Map as MapIcon,
-  MessageCircleQuestion,
-  Scale,
-  Search,
-  Sparkles,
-  SquareCheckBig,
-  StickyNote,
-  type LucideIcon,
-} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import BookOpen from "lucide-react/dist/esm/icons/book-open";
+import Bug from "lucide-react/dist/esm/icons/bug";
+import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
+import Circle from "lucide-react/dist/esm/icons/circle";
+import CircleSlash from "lucide-react/dist/esm/icons/circle-slash";
+import Contrast from "lucide-react/dist/esm/icons/contrast";
+import FlaskConical from "lucide-react/dist/esm/icons/flask-conical";
+import MapIcon from "lucide-react/dist/esm/icons/map";
+import MessageCircleQuestion from "lucide-react/dist/esm/icons/message-circle-question-mark";
+import Scale from "lucide-react/dist/esm/icons/scale";
+import Search from "lucide-react/dist/esm/icons/search";
+import Sparkles from "lucide-react/dist/esm/icons/sparkles";
+import SquareCheckBig from "lucide-react/dist/esm/icons/square-check-big";
+import StickyNote from "lucide-react/dist/esm/icons/sticky-note";
 import type { GithubIssue } from "@thock/ipc/ipc";
 import { useGithubAvatarUrl } from "@thock/chat/features/chat/workspace-avatars";
 import { Avatar, AvatarFallback, AvatarImage } from "@thock/ui/shadcn/avatar";

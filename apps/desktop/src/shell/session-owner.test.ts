@@ -1,3 +1,4 @@
+// @vitest-environment node
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { ownerOf, ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";

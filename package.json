@@ -9,6 +9,7 @@
     "test:rust": "PATH=$PWD/.tools/bin:$PATH cargo nextest run --workspace --lib --bins --tests --no-fail-fast",
     "test:rust:changed": "PATH=$PWD/.tools/bin:$PATH python3 scripts/test-changed.py",
     "test:node": "pnpm --filter @thock/desktop run test:node",
+    "pre-commit": "python3 scripts/precommit.py",
     "test:invariants": "pnpm run check:deps && pnpm --filter @thock/desktop run test:invariants",
     "check:deps": "pnpm run check:deps:ts && pnpm run check:deps:rust",
     "check:deps:ts": "depcruise apps/desktop/src packages --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known-violations.json --output-type err",

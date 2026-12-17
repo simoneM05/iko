@@ -61,8 +61,9 @@ The upstream project was once flagged by a corporate security review because a h
 - Docs-only and comment-only changes need a content and diff check; no full build is required.
 - Features, bugs and refactors are verified along the affected chain; high-risk changes add failure, cancellation, concurrency and recovery scenarios. Once checks pass, do not mechanically rerun unrelated tests unless something new changed.
 - Common verification entry points:
+  - `pnpm pre-commit` (`scripts/precommit.py`): the full check run once before a commit, chosen from the changed files (docs only: nothing; frontend: TS matrix, Node tests, type check, all of Vitest; Rust: Rust matrix and the touched crates with their dependents). Low priority, at most 4 Vitest workers (`THOCK_TEST_WORKERS` overrides); `--dry-run` shows the plan. Optional Git hook: `git config core.hooksPath scripts/git-hooks`. While working, run only the tests of the touched parts.
   - `pnpm build`: frontend type check and build.
-  - `pnpm exec vitest run <test paths>` (from `apps/desktop`): Vitest; check which tests were actually discovered and run.
+  - `pnpm exec vitest run <test paths>` (from `apps/desktop`): Vitest; check which tests were actually discovered and run. A test file whose whole import graph is plain logic starts with `// @vitest-environment node` (no jsdom); icons are imported one file each (`lucide-react/dist/esm/icons/<name>`), never from the `lucide-react` barrel (guarded by `apps/desktop/tests/lucide-deep-imports.test.ts`).
   - `pnpm test:node` (`pnpm test` runs it first): streaming scheduling, Markdown and cache regressions under `apps/desktop/tests/*.test.ts`; needs Node 22.13+.
   - `cargo test -p <crate> [filter]` or `pnpm test:rust` (cargo nextest) from the repo root (Cargo workspace); the send and interrupt path has `cargo test -p thock --test send_path`.
   - Real React commit and timer interleaving checks: see `apps/desktop/tests/browser/README.md`.

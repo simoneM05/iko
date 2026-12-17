@@ -4,38 +4,36 @@
  * never change once shipped; a name the app does not know draws the folder.
  */
 import type { LucideIcon } from "lucide-react";
-import {
-  Book,
-  Bot,
-  Briefcase,
-  Camera,
-  Cloud,
-  Code,
-  Coffee,
-  Cpu,
-  Database,
-  FlaskConical,
-  Folder,
-  Gamepad2,
-  Globe,
-  GraduationCap,
-  Heart,
-  House,
-  Keyboard,
-  Leaf,
-  Music,
-  Palette,
-  Puzzle,
-  Rocket,
-  Server,
-  Shield,
-  ShoppingCart,
-  Smartphone,
-  Star,
-  Terminal,
-  Wrench,
-  Zap,
-} from "lucide-react";
+import Book from "lucide-react/dist/esm/icons/book";
+import Bot from "lucide-react/dist/esm/icons/bot";
+import Briefcase from "lucide-react/dist/esm/icons/briefcase";
+import Camera from "lucide-react/dist/esm/icons/camera";
+import Cloud from "lucide-react/dist/esm/icons/cloud";
+import Code from "lucide-react/dist/esm/icons/code";
+import Coffee from "lucide-react/dist/esm/icons/coffee";
+import Cpu from "lucide-react/dist/esm/icons/cpu";
+import Database from "lucide-react/dist/esm/icons/database";
+import FlaskConical from "lucide-react/dist/esm/icons/flask-conical";
+import Folder from "lucide-react/dist/esm/icons/folder";
+import Gamepad2 from "lucide-react/dist/esm/icons/gamepad-2";
+import Globe from "lucide-react/dist/esm/icons/globe";
+import GraduationCap from "lucide-react/dist/esm/icons/graduation-cap";
+import Heart from "lucide-react/dist/esm/icons/heart";
+import House from "lucide-react/dist/esm/icons/house";
+import Keyboard from "lucide-react/dist/esm/icons/keyboard";
+import Leaf from "lucide-react/dist/esm/icons/leaf";
+import Music from "lucide-react/dist/esm/icons/music";
+import Palette from "lucide-react/dist/esm/icons/palette";
+import Puzzle from "lucide-react/dist/esm/icons/puzzle";
+import Rocket from "lucide-react/dist/esm/icons/rocket";
+import Server from "lucide-react/dist/esm/icons/server";
+import Shield from "lucide-react/dist/esm/icons/shield";
+import ShoppingCart from "lucide-react/dist/esm/icons/shopping-cart";
+import Smartphone from "lucide-react/dist/esm/icons/smartphone";
+import Star from "lucide-react/dist/esm/icons/star";
+import Terminal from "lucide-react/dist/esm/icons/terminal";
+import Wrench from "lucide-react/dist/esm/icons/wrench";
+import Zap from "lucide-react/dist/esm/icons/zap";
 
 export const PROJECT_ICONS = {
   folder: Folder,

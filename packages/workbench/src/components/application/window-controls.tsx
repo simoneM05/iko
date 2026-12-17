@@ -2,7 +2,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IS_LINUX, isWeb } from "@thock/ipc/platform";
-import { Copy, Minus, Square, X } from "lucide-react";
+import Copy from "lucide-react/dist/esm/icons/copy";
+import Minus from "lucide-react/dist/esm/icons/minus";
+import Square from "lucide-react/dist/esm/icons/square";
+import X from "lucide-react/dist/esm/icons/x";
 
 import { cx } from "@thock/ui/utils/cx";
 import { useWindowButtonLayout, type WindowButton } from "../../features/settings/window-chrome";

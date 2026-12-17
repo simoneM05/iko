@@ -1,6 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
-import { ListTree, MessageSquare } from "lucide-react";
+import ListTree from "lucide-react/dist/esm/icons/list-tree";
+import MessageSquare from "lucide-react/dist/esm/icons/message-square";
 import type { GithubIssue } from "@thock/ipc/ipc";
 import { cn } from "@thock/ui/shadcn/utils";
 import { areaOf, statusOf } from "./kind";

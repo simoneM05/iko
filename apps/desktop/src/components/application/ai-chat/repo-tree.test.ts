@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { paginateThreads } from "@thock/chat/components/application/ai-chat/repo-pagination";
 import type { AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";

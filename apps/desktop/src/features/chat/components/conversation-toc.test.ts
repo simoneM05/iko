@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { buildBotBlock } from "./agent-block";
 import { conversationTurnSummary } from "@thock/chat/features/chat/components/conversation-toc";

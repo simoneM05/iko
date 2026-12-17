@@ -1,6 +1,12 @@
 import { useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { CircleCheck, Copy, ExternalLink, Link, MessageSquarePlus, PanelTopOpen, RotateCcw } from "lucide-react";
+import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
+import Copy from "lucide-react/dist/esm/icons/copy";
+import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import Link from "lucide-react/dist/esm/icons/link";
+import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
+import PanelTopOpen from "lucide-react/dist/esm/icons/panel-top-open";
+import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
 import { copyText } from "@thock/ipc/clipboard";
 import type { GithubIssue } from "@thock/ipc/ipc";
 import { openExternal } from "@thock/ipc/platform";

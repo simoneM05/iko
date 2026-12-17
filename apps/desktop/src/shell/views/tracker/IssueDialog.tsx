@@ -1,7 +1,14 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, CircleCheck, ExternalLink, LoaderCircle, MessageSquare, MessageSquarePlus, Pencil, RotateCcw } from "lucide-react";
+import Check from "lucide-react/dist/esm/icons/check";
+import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
+import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle";
+import MessageSquare from "lucide-react/dist/esm/icons/message-square";
+import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
+import Pencil from "lucide-react/dist/esm/icons/pencil";
+import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
 import { ipc, type GithubIssue, type GithubIssueDetail } from "@thock/ipc/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { Button } from "@thock/ui/shadcn/button";

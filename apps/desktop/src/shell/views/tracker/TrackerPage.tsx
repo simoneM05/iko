@@ -1,7 +1,15 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronsDown, ExternalLink, FolderX, Inbox, Network, Plus, RefreshCw, Search, TriangleAlert } from "lucide-react";
+import ChevronsDown from "lucide-react/dist/esm/icons/chevrons-down";
+import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import FolderX from "lucide-react/dist/esm/icons/folder-x";
+import Inbox from "lucide-react/dist/esm/icons/inbox";
+import Network from "lucide-react/dist/esm/icons/network";
+import Plus from "lucide-react/dist/esm/icons/plus";
+import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import Search from "lucide-react/dist/esm/icons/search";
+import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
 import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";

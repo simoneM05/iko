@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoaderCircle, Plus } from "lucide-react";
+import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle";
+import Plus from "lucide-react/dist/esm/icons/plus";
 import { ipc, type GithubIssue } from "@thock/ipc/ipc";
 import { Button } from "@thock/ui/shadcn/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@thock/ui/shadcn/dialog";

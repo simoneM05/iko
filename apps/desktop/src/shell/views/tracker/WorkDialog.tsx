@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { MessageSquarePlus, TriangleAlert } from "lucide-react";
+import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
+import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
 import { ipc, type GithubIssue, type GithubIssueDetail } from "@thock/ipc/ipc";
 import { Button } from "@thock/ui/shadcn/button";
 import { Checkbox } from "@thock/ui/shadcn/checkbox";

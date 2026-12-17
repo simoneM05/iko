@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Tag, UserRound } from "lucide-react";
+import Tag from "lucide-react/dist/esm/icons/tag";
+import UserRound from "lucide-react/dist/esm/icons/user-round";
 import type { Facet, Kind, Status } from "./kind";
 import { Face, KindTile, StatusIcon } from "./parts";
 

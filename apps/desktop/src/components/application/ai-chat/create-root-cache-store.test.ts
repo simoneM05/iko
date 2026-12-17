@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { createRootCacheStore } from "@thock/ui/components/application/ai-chat/create-root-cache-store";
 
