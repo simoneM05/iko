@@ -5,6 +5,11 @@
 //! the backend downloads each avatar once into `~/.thock/cache/avatars/` and
 //! hands the webview a `data:` URL; GitHub is contacted again only when the
 //! cached file is missing (ticket #61).
+//!
+//! All of it can be turned off (#69): when the user switches off Settings →
+//! General → Behavior → "Show GitHub avatars" (`githubAvatars`, on by
+//! default), the command answers `None` without touching the network or the
+//! cache, so a stale or remote client cannot make the app contact GitHub.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -130,10 +135,44 @@ async fn fetch_avatar(url: String) -> Option<Vec<u8>> {
     Some(bytes.to_vec())
 }
 
+/// `cached_avatar` behind the user's switch: switched off, nothing is read
+/// and `fetch` is never called, so the row keeps its folder glyph (#69).
+pub async fn avatar_if_enabled<F, Fut>(
+    enabled: bool,
+    dir: &Path,
+    login: &str,
+    size: u32,
+    fetch: F,
+) -> Option<String>
+where
+    F: FnOnce(String) -> Fut,
+    Fut: std::future::Future<Output = Option<Vec<u8>>>,
+{
+    if !enabled {
+        return None;
+    }
+    cached_avatar(dir, login, size, fetch).await
+}
+
+/// The persisted switch, read fresh on every call so turning it off takes
+/// effect at once. An unreadable settings file counts as off: when in doubt,
+/// no request leaves.
+async fn github_avatars_enabled() -> bool {
+    thock_core::process::runtime_handle()
+        .spawn_blocking(|| {
+            thock_settings::settings::read_settings()
+                .is_ok_and(|settings| settings.github_avatars_enabled())
+        })
+        .await
+        .unwrap_or(false)
+}
+
 /// Sidebar avatar for a GitHub owner login, from the local cache when present.
+/// `None` while the user has GitHub avatars switched off.
 #[cfg_attr(feature = "tauri", tauri::command)]
 pub async fn git_workspace_avatar(login: String, size: u32) -> Option<String> {
-    cached_avatar(&avatar_cache_dir(), &login, size, fetch_avatar).await
+    let enabled = github_avatars_enabled().await;
+    avatar_if_enabled(enabled, &avatar_cache_dir(), &login, size, fetch_avatar).await
 }
 
 #[cfg(test)]
@@ -206,6 +245,37 @@ mod tests {
             let fetch = |_: String| async { panic!("invalid login {login:?} reached the network") };
             assert_eq!(cached_avatar(&dir, login, 40, fetch).await, None, "{login:?}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// #69: with the switch off the command used to download from github.com
+    /// anyway. Off now means no fetch and no cache read either, even when the
+    /// file is still on disk from when it was on.
+    #[tokio::test]
+    async fn switched_off_neither_fetches_nor_reads_the_cache() {
+        let dir = temp_dir();
+        let offline = |_: String| async { panic!("GitHub contacted with avatars switched off") };
+        assert_eq!(avatar_if_enabled(false, &dir, "owner", 40, offline).await, None);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing cached");
+
+        std::fs::write(dir.join("owner-40.img"), PNG).unwrap();
+        let offline = |_: String| async { panic!("GitHub contacted with avatars switched off") };
+        assert_eq!(avatar_if_enabled(false, &dir, "owner", 40, offline).await, None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn switched_on_downloads_once_then_serves_the_cache() {
+        let dir = temp_dir();
+        let calls = AtomicUsize::new(0);
+        let fetch = |_: String| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async { Some(PNG.to_vec()) }
+        };
+        assert_eq!(avatar_if_enabled(true, &dir, "owner", 40, fetch).await, Some(png_url()));
+        let offline = |_: String| async { panic!("must not fetch a cached avatar") };
+        assert_eq!(avatar_if_enabled(true, &dir, "owner", 40, offline).await, Some(png_url()));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 

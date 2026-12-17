@@ -238,6 +238,13 @@ const generalEntries: SettingsSearchEntry[] = [
     sectionKey: "settings.behavior",
     keywords: ["gitignore", ".gitignore", "ignored", "hidden", "file tree", "ignorati", "nascosti", "albero dei file"],
   },
+  {
+    page: "general",
+    anchor: "githubAvatars",
+    labelKey: "settings.githubAvatars",
+    sectionKey: "settings.behavior",
+    keywords: ["github", "avatar", "privacy", "network", "rete", "immagine", "picture", "project", "progetti"],
+  },
   // Input history: the row title carries a count (Manage history
   // ({{count}})); search results drop the count.
   {

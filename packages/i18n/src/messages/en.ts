@@ -1402,6 +1402,9 @@ export const en = {
     fileTreeHideIgnored: "Hide Git-ignored files in the file tree",
     fileTreeHideIgnoredDesc:
       "Hide files and folders ignored by .gitignore (including .git); when off they are shown faded",
+    githubAvatars: "Show GitHub avatars",
+    githubAvatarsDesc:
+      "Download from github.com the picture of each project's repository owner and of tracker people, then keep it in a local cache. When off, the app does not contact GitHub for avatars and shows the folder icon or the initial",
     promptHistory: "History completion",
     promptHistoryDesc:
       "Tab accepts a history suggestion while typing; ↑↓ recall history when the input is empty",

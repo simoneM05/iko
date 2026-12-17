@@ -190,6 +190,7 @@
     "./features/chat/use-panel-tabs": "./src/features/chat/use-panel-tabs.ts",
     "./features/chat/use-run-activity": "./src/features/chat/use-run-activity.ts",
     "./features/chat/workspace-avatars": "./src/features/chat/workspace-avatars.ts",
+    "./features/chat/github-avatar-preference": "./src/features/chat/github-avatar-preference.ts",
     "./features/commands/CommandPalette": "./src/features/commands/CommandPalette.tsx",
     "./features/commands/builtins": "./src/features/commands/builtins.ts"
   },

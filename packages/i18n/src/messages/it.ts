@@ -1404,6 +1404,9 @@ export const it: Messages = {
     fileTreeHideIgnored: "Nascondi i file ignorati da Git nell'albero dei file",
     fileTreeHideIgnoredDesc:
       "Nasconde file e cartelle ignorati da .gitignore (incluso .git); se disattivato vengono mostrati sbiaditi",
+    githubAvatars: "Mostra gli avatar GitHub",
+    githubAvatarsDesc:
+      "Scarica da github.com l'immagine del proprietario del repository di ogni progetto e delle persone nel tracker, poi la tiene in una cache locale. Da spento l'app non contatta GitHub per gli avatar e mostra l'icona della cartella o l'iniziale",
     promptHistory: "Completamento dalla cronologia",
     promptHistoryDesc:
       "Tab accetta un suggerimento dalla cronologia mentre scrivi; ↑↓ richiamano la cronologia quando il campo è vuoto",

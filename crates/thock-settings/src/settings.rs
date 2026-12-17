@@ -223,6 +223,11 @@ pub struct AppSettings {
     /// listed, drawn faded; Some(true) = hidden from the tree.
     #[serde(default)]
     pub file_tree_hide_ignored: Option<bool>,
+    /// GitHub owner avatars on sidebar workspace rows (Settings → General → Behavior, #69):
+    /// None/Some(false) = off (default), the app never contacts github.com for them and
+    /// rows keep the folder icon; Some(true) = download once into the local cache.
+    #[serde(default)]
+    pub github_avatars: Option<bool>,
     /// Launch mode of MCP entries (mcp/launch.rs): key = entry id (project scope adds a
     /// `<workspace>|` prefix), value = `"onDemand"`. Absent means start with the session.
     #[serde(default)]
@@ -552,6 +557,7 @@ impl Default for AppSettings {
             notify_when_unfocused_only: None,
             chat_wide_layout: None,
             file_tree_hide_ignored: None,
+            github_avatars: None,
             mcp_launch_modes: HashMap::new(),
             terminal_shell_path: None,
             dsh_host: None,
@@ -569,6 +575,13 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// GitHub avatars are on unless the user turned them off (#69): a missing
+    /// field or an old settings file count as on; only `false` keeps the
+    /// network off.
+    pub fn github_avatars_enabled(&self) -> bool {
+        self.github_avatars != Some(false)
+    }
+
     pub fn bin_override(&self, engine: &str) -> Option<&str> {
         self.bin_overrides
             .get(&bin_override_key(engine))
@@ -1439,6 +1452,24 @@ mod tests {
         assert!(serde_json::to_string(&hide)
             .unwrap()
             .contains("\"fileTreeHideIgnored\":true"));
+    }
+
+    /// GitHub avatars are on by default (#69): a settings file without the key
+    /// (every file written before the switch existed) and `true` both show
+    /// them; only `false` turns them off, and the camelCase key must round-trip.
+    #[test]
+    fn github_avatars_default_on_and_round_trip() {
+        assert!(AppSettings::default().github_avatars_enabled());
+        let parsed: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(parsed.github_avatars, None);
+        assert!(parsed.github_avatars_enabled());
+        let off: AppSettings = serde_json::from_str(r#"{"githubAvatars":false}"#).unwrap();
+        assert!(!off.github_avatars_enabled());
+        let on: AppSettings = serde_json::from_str(r#"{"githubAvatars":true}"#).unwrap();
+        assert!(on.github_avatars_enabled());
+        assert!(serde_json::to_string(&on)
+            .unwrap()
+            .contains("\"githubAvatars\":true"));
     }
 
     #[test]

@@ -659,6 +659,10 @@ export interface AppSettings {
   /** File tree entries Git ignores (Settings → General → Behavior): absent/false = listed
    *  and drawn faded, true = hidden from the tree. */
   fileTreeHideIgnored?: boolean | null;
+  /** GitHub avatars for sidebar projects and tracker people (Settings → General → Behavior, #69):
+   *  absent/false = off (default), the app never contacts github.com for them;
+   *  true = download once into the local cache. */
+  githubAvatars?: boolean | null;
   /** Terminal shell override; null/empty = auto-detect. */
   terminalShellPath: string | null;
   /** DSH host address (default "127.0.0.1"). */

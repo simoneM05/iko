@@ -50,6 +50,7 @@ import {
   setWindowChromePreference,
   wantsTransparency,
 } from "@thock/workbench/features/settings/window-chrome";
+import { GithubAvatarsRow } from "./GithubAvatarsRow";
 import { InterfacePrefsSection } from "./InterfacePrefsSection";
 import { TextPrefsCard } from "./TextPrefsCard";
 import { useChatStore } from "@thock/chat/features/chat/store";
@@ -1036,6 +1037,7 @@ function BehaviorCard({
         )}
         <PromptHistoryToggleRow />
         <FileTreeHideIgnoredRow />
+        <GithubAvatarsRow />
       </SettingsCard>
     </div>
   );
