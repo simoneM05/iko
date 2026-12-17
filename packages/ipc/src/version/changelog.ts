@@ -29,6 +29,30 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.3",
+    date: "2026-12-17",
+    content: {
+      it: `📦 **Prima versione da installare su Linux e Windows**
+
+**Installazione**
+- Linux: AppImage, pacchetto .deb (Ubuntu, Debian) e .rpm (Fedora).
+- Windows: installer .exe. Non è ancora firmato, quindi Windows può mostrare un avviso prima di avviarlo.
+
+**Correzioni**
+- Limiti del piano di Claude Code: le barre delle 5 ore e dei 7 giorni mostrano l'uso reale. Prima la percentuale mancava e la barra dei 7 giorni non compariva.
+- DeepSeek Harness riparte anche se Thock era stato chiuso di colpo (crash o chiusura forzata). Thock chiude il server \`dsh\` rimasto attivo dalla volta prima, solo se l'aveva avviato lui. Vale anche per il server di OpenCode.`,
+      en: `📦 **First version to install on Linux and Windows**
+
+**Install**
+- Linux: AppImage, .deb package (Ubuntu, Debian) and .rpm (Fedora).
+- Windows: .exe installer. It is not signed yet, so Windows may show a warning before starting it.
+
+**Fixes**
+- Claude Code plan limits: the 5-hour and 7-day bars show the real usage. Before, the percentage was missing and the 7-day bar did not appear.
+- DeepSeek Harness starts again after Thock was closed abruptly (a crash or a forced quit). Thock ends the \`dsh\` server left running from the previous time, only when it started it itself. The same goes for the OpenCode server.`,
+    },
+  },
+  {
     version: "0.2.0-rc.2",
     date: "2026-12-16",
     content: {

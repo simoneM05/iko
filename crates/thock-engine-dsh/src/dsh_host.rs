@@ -21,6 +21,9 @@
 //! occupied" and left running. Thock never looks up and kills whatever
 //! listens on a port: v1.2.0 did (`netstat` + `taskkill /T /F`, `lsof` +
 //! `kill -KILL`) on every launch and took down other apps' services on 3080.
+//! The one host ended without being tracked is our own child of an earlier
+//! run that an abrupt exit left running, identified by the record written at
+//! spawn (`thock_core::process::leftover`, #73), never by the port.
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -38,6 +41,7 @@ use tokio::process::Child;
 use tokio::time::{sleep, Instant};
 
 use crate::engine::{command_for_binary, resolve};
+use thock_core::process::leftover;
 use crate::settings::AppSettings;
 
 const DEFAULT_HOST: &str = "127.0.0.1";
@@ -62,6 +66,9 @@ const RING_CAP: usize = 8192;
 /// exists for. The newest `LOG_KEEP_RUNS` files survive; older runs are dropped
 /// on the next spawn.
 const LOG_DIR: &str = "dsh-host-logs";
+/// Record name of the spawned host, for ending one an abrupt exit left
+/// running (`thock_core::process::leftover`).
+const LEFTOVER_NAME: &str = "dsh-host";
 /// Rotate one log file at this size so a wedged or chatty host cannot grow it
 /// without bound. The rotated copy keeps the last window before rotation.
 const LOG_MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -109,6 +116,7 @@ impl Drop for Spawned {
         distrust_origin(&self.origin);
         if let Some(pid) = self.child.id() {
             crate::engine::kill_process_group(pid);
+            leftover::forget(LEFTOVER_NAME, pid);
         }
         let _ = self.child.start_kill();
     }
@@ -971,6 +979,11 @@ pub async fn ensure_host(
 
     host_state.reap_exited();
     let ours = host_state.spawned_origin().as_deref() == Some(cfg.origin.as_str());
+    // Nothing of this run is tracked, so a recorded host is an earlier run's:
+    // one left by an abrupt exit would hold the port and answer 401 (#73).
+    if host_state.spawned_origin().is_none() && leftover::end_leftover(LEFTOVER_NAME) {
+        sleep(Duration::from_millis(600)).await;
+    }
     match ensure_action(&probe_describe(&cfg.origin).await, ours) {
         EnsureAction::Adopt => return Ok(()),
         EnsureAction::Occupied(detail) => return Err(occupied_message(cfg.port, &detail)),
@@ -1003,6 +1016,16 @@ pub async fn ensure_host(
     let mut child = command.spawn().map_err(|e| {
         format!("Could not start dsh web ({bin}): {e}. Make sure @deepseek-ai/dsh is installed, or check the custom path.")
     })?;
+    let child_pid = child.id();
+    if let Some(pid) = child_pid {
+        leftover::remember(LEFTOVER_NAME, pid);
+    }
+    // Failure paths below end or lose the child: its record goes with it.
+    let forget_child = || {
+        if let Some(pid) = child_pid {
+            leftover::forget(LEFTOVER_NAME, pid);
+        }
+    };
     // The readiness probes below need our cookie; any early return withdraws
     // the trust again, success hands it to the tracked child.
     let trust = PendingTrust::grant(&cfg.origin);
@@ -1076,6 +1099,7 @@ pub async fn ensure_host(
                 // It is not ours, so it never gets our cookie: adopt it only
                 // when it answers without one.
                 trust.withdraw();
+                forget_child();
                 if probe_describe(&cfg.origin).await.is_live() {
                     return Ok(());
                 }
@@ -1095,7 +1119,11 @@ pub async fn ensure_host(
             }
             Ok(None) => {}
             Err(e) => {
+                if let Some(pid) = child_pid {
+                    crate::engine::kill_process_group(pid);
+                }
                 let _ = child.start_kill();
+                forget_child();
                 return Err(format!("dsh web status check failed: {e}"));
             }
         }
@@ -1103,7 +1131,11 @@ pub async fn ensure_host(
             // Our child never became ready: stop it first, then see whether
             // some other host took the port meanwhile (adopted only when it
             // answers without our cookie).
+            if let Some(pid) = child_pid {
+                crate::engine::kill_process_group(pid);
+            }
             let _ = child.start_kill();
+            forget_child();
             trust.withdraw();
             if probe_describe(&cfg.origin).await.is_live() {
                 return Ok(());

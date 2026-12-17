@@ -725,10 +725,11 @@ impl Engine for ClaudeEngine {
                 }
             }
             // Subscription limits, sent by the CLI on its own whenever a
-            // request updates them; one window per event.
+            // request updates them.
             "rate_limit_event" => {
-                if let Some(window) = rate_limit_window(&value) {
-                    out.push(EngineEvent::RateLimits(vec![window]));
+                let windows = rate_limit_windows(&value);
+                if !windows.is_empty() {
+                    out.push(EngineEvent::RateLimits(windows));
                 }
             }
             "control_cancel_request" => {
@@ -743,18 +744,39 @@ impl Engine for ClaudeEngine {
     }
 }
 
-/// One subscription window from a `rate_limit_event`. The fields sit under
-/// `rate_limit_info` (`status`, `resetsAt`, `utilization`, `rateLimitType`);
-/// a flat line with the same keys is read too. `utilization` is a 0–1
-/// fraction, `resetsAt` unix seconds (milliseconds are tolerated). An event
-/// that names no window type cannot be attributed and is dropped.
-fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimitWindow> {
-    use thock_engine_api::usage::{percent_from_fraction, resets_at_secs, RateLimitWindow};
+/// The subscription windows of a `rate_limit_event`, read from a real
+/// Claude Code 2.1 event (#65):
+///
+/// ```json
+/// {"type":"rate_limit_event","rate_limit_info":{"status":"allowed",
+///  "resetsAt":1797533400,"rateLimitType":"five_hour",
+///  "unifiedWindows":{"five_hour":{"utilization":0.23,"resetsAt":1797533400,"status":"allowed"},
+///                    "seven_day":{"utilization":0.64,"resetsAt":1797807600,"status":"allowed"}}}}
+/// ```
+///
+/// `unifiedWindows` carries every window with its use; the top level names
+/// only the window the request counted against, without `utilization`. That
+/// top-level window is still read (also from a flat line) when
+/// `unifiedWindows` does not list it. `utilization` is a 0–1 fraction,
+/// `resetsAt` unix seconds (milliseconds are tolerated). A window with no
+/// type cannot be attributed and is dropped.
+fn rate_limit_windows(value: &Value) -> Vec<thock_engine_api::usage::RateLimitWindow> {
     let info = value
         .get("rate_limit_info")
         .or_else(|| value.get("rateLimitInfo"))
         .filter(|info| info.is_object())
         .unwrap_or(value);
+    let mut windows: Vec<_> = info
+        .get("unifiedWindows")
+        .or_else(|| info.get("unified_windows"))
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(id, window)| !id.trim().is_empty() && window.is_object())
+        .map(|(id, window)| rate_limit_window(id.trim(), |camel, snake| {
+            window.get(camel).or_else(|| window.get(snake)).filter(|v| !v.is_null())
+        }))
+        .collect();
     let field = |camel: &str, snake: &str| {
         info.get(camel)
             .or_else(|| info.get(snake))
@@ -762,13 +784,25 @@ fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimit
             .or_else(|| value.get(snake))
             .filter(|v| !v.is_null())
     };
-    let id = field("rateLimitType", "rate_limit_type")
+    let named = field("rateLimitType", "rate_limit_type")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|id| !id.is_empty())?
-        .to_string();
-    Some(RateLimitWindow {
-        id,
+        .filter(|id| !id.is_empty());
+    if let Some(id) = named {
+        if !windows.iter().any(|w| w.id == id) {
+            windows.push(rate_limit_window(id, field));
+        }
+    }
+    windows
+}
+
+fn rate_limit_window<'a>(
+    id: &str,
+    field: impl Fn(&str, &str) -> Option<&'a Value>,
+) -> thock_engine_api::usage::RateLimitWindow {
+    use thock_engine_api::usage::{percent_from_fraction, resets_at_secs, RateLimitWindow};
+    RateLimitWindow {
+        id: id.to_string(),
         used_percent: field("utilization", "utilization")
             .and_then(Value::as_f64)
             .and_then(percent_from_fraction),
@@ -778,7 +812,7 @@ fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimit
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string),
-    })
+    }
 }
 
 /// Claude Code reports its own price for the turn (`total_cost_usd`): put it
@@ -2639,6 +2673,54 @@ mod tests {
                 _ => Vec::new(),
             })
             .collect()
+    }
+
+    /// A real Claude Code 2.1 subscription event (#65), ids shortened.
+    #[test]
+    fn rate_limit_event_real_cli_reports_both_windows_with_use() {
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "allowed",
+                "resetsAt": 1_797_533_400,
+                "rateLimitType": "five_hour",
+                "overageStatus": "rejected",
+                "overageDisabledReason": "out_of_credits",
+                "isUsingOverage": false,
+                "unifiedWindows": {
+                    "five_hour": { "utilization": 0.23, "resetsAt": 1_797_533_400, "status": "allowed" },
+                    "seven_day": { "utilization": 0.64, "resetsAt": 1_797_807_600, "status": "allowed" }
+                },
+                "usageScopes": {
+                    "others": { "264d05e766ec": { "utilization": 0.02, "resets_at": 1_797_807_600, "at_limit": false } }
+                }
+            },
+            "uuid": "dcbaef12",
+            "session_id": "5623cd45"
+        }));
+        assert_eq!(windows.len(), 2, "one window each, the top-level one not repeated");
+        assert_eq!(windows[0].id, "five_hour");
+        assert!((windows[0].used_percent.unwrap() - 23.0).abs() < 1e-9);
+        assert_eq!(windows[0].resets_at, Some(1_797_533_400));
+        assert_eq!(windows[0].status.as_deref(), Some("allowed"));
+        assert_eq!(windows[1].id, "seven_day");
+        assert!((windows[1].used_percent.unwrap() - 64.0).abs() < 1e-9);
+        assert_eq!(windows[1].resets_at, Some(1_797_807_600));
+    }
+
+    #[test]
+    fn rate_limit_event_keeps_a_top_level_window_unified_does_not_list() {
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "rejected",
+                "rateLimitType": "seven_day_opus",
+                "unifiedWindows": { "five_hour": { "utilization": 0.5 } }
+            }
+        }));
+        let ids: Vec<_> = windows.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, ["five_hour", "seven_day_opus"]);
+        assert_eq!(windows[1].status.as_deref(), Some("rejected"));
     }
 
     #[test]

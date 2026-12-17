@@ -20,8 +20,11 @@ use tokio::process::Child;
 use tokio::time::{sleep, Duration, Instant};
 
 use crate::engine::{command_for_binary, resolve};
+use thock_core::process::leftover;
 
 pub const DEFAULT_PORT: u16 = 4096;
+/// Record name of the spawned server (`thock_core::process::leftover`).
+const LEFTOVER_NAME: &str = "opencode-server";
 const SPAWN_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const SPAWN_READY_TIMEOUT: Duration = Duration::from_secs(20);
 const HEALTH_TIMEOUT: Duration = Duration::from_secs(3);
@@ -254,6 +257,7 @@ impl OpencodeServerState {
         if let Some(mut child) = child {
             if let Some(pid) = child.id() {
                 crate::engine::kill_process_group(pid);
+                leftover::forget(LEFTOVER_NAME, pid);
             }
             let _ = child.start_kill();
         }
@@ -355,6 +359,12 @@ pub async fn ensure_server(
         return Ok(origin);
     }
 
+    // Nothing of this run is tracked yet, so a recorded server is an earlier
+    // run's, left by an abrupt exit (#73).
+    if lock(&state.spawned).is_none() {
+        leftover::end_leftover(LEFTOVER_NAME);
+    }
+
     let default_origin = format!("http://127.0.0.1:{probe_port}");
     // Discovery cannot establish who owns this port. Only adopt an already
     // anonymous v1 endpoint; credentials belong to our own child below.
@@ -397,6 +407,18 @@ pub async fn ensure_server(
     let mut child = command.spawn().map_err(|e| {
         format!("Could not start opencode serve ({resolved}): {e}. Make sure opencode is installed.")
     })?;
+    let child_pid = child.id();
+    if let Some(pid) = child_pid {
+        leftover::remember(LEFTOVER_NAME, pid);
+    }
+    // Failure paths below end the child: its record goes with it.
+    let end_child = |child: &mut Child| {
+        if let Some(pid) = child_pid {
+            crate::engine::kill_process_group(pid);
+            leftover::forget(LEFTOVER_NAME, pid);
+        }
+        let _ = child.start_kill();
+    };
     #[cfg(windows)]
     let tree_guard = crate::engine::job::assign_kill_on_close(&child);
 
@@ -420,18 +442,19 @@ pub async fn ensure_server(
         }
         match child.try_wait() {
             Ok(Some(status)) => {
+                end_child(&mut child);
                 return Err(format!(
                     "opencode serve exited right after starting ({status}). Check the opencode installation."
                 ));
             }
             Ok(None) => {}
-            Err(e) => return Err(format!("opencode serve is in an unexpected state: {e}")),
+            Err(e) => {
+                end_child(&mut child);
+                return Err(format!("opencode serve is in an unexpected state: {e}"));
+            }
         }
         if Instant::now() >= deadline {
-            if let Some(pid) = child.id() {
-                crate::engine::kill_process_group(pid);
-            }
-            let _ = child.start_kill();
+            end_child(&mut child);
             return Err("opencode serve startup timed out (health check did not pass within 20s)".to_string());
         }
         sleep(SPAWN_POLL_INTERVAL).await;
