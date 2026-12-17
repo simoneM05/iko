@@ -392,12 +392,16 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     <MotionConfig reducedMotion="user">
     <SplitDragProvider>
       <EngineLoginContext.Provider value={engineLogin}>
-        <div className="k-root flex h-dvh w-full flex-col overflow-hidden">
+        <div className="k-root k-window-frame flex h-dvh w-full flex-col overflow-hidden">
           {/* Top bar: one line across the window, on its background. Sidebar
               button and name over the sidebar, then where you are, the search
               in the middle, the panels' switches and the window's buttons. */}
           <header className="flex h-11 shrink-0 items-center" data-tauri-drag-region>
             <div className="flex min-w-0 flex-1 basis-0 items-center self-stretch" data-tauri-drag-region>
+              {/* Linux desktops that put the window buttons on the left
+                  (gtk-decoration-layout) get them first, inside this half so
+                  the search stays centred; nothing renders otherwise. */}
+              {windowControls && <WindowControls side="left" className="shrink-0 pl-3" />}
               <div style={bare ? undefined : { width: leftWidth }} className={kx("flex shrink-0 items-center gap-2", bare ? "pl-2" : "pl-[17px]")} data-tauri-drag-region>
                 <IconButton
                   icon={bare || showRail ? "sidebarOpen" : "sidebarClose"}
@@ -457,7 +461,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 )}
                 {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changeCount={changeCount} />}
               </div>
-              {windowControls && <WindowControls />}
+              {windowControls && <WindowControls side="right" />}
             </div>
           </header>
           <div className="flex min-h-0 flex-1">

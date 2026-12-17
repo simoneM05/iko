@@ -33,17 +33,29 @@ body {
   overscroll-behavior: none;
 }
 
-/* Linux: undecorated transparent window (lib.rs, window-controls.tsx).
+/* Linux: undecorated window (lib.rs, window-chrome.ts, window-controls.tsx).
    The page itself draws the window: rounded corners, a hairline edge and a
-   slightly translucent backdrop behind the floating sidebar and sheet. */
+   translucent frame (top bar and the margins around the floating sidebar and
+   sheet; the sheets stay opaque). Its opacity is the user's setting
+   (--window-opacity, Settings > General > Appearance). `window-opaque`: the
+   setting is off or nothing composites, so square and opaque. */
 html.linux-chrome {
   background: transparent;
 }
 html.linux-chrome body {
-  background: color-mix(in oklab, var(--color-background-full) 84%, transparent);
+  background: color-mix(in oklab, var(--k-bg-frame) var(--window-opacity, 84%), transparent);
   border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
   border-radius: 12px;
   overflow: hidden;
+}
+/* The shell's root would paint the frame opaque over the backdrop. Only the
+   main shell: full-page overlays (Settings) cover the shell and stay opaque. */
+html.linux-chrome:not(.window-opaque) .k-window-frame {
+  background: transparent;
+}
+html.linux-chrome.window-opaque body {
+  background: var(--k-bg-frame);
+  border-radius: 0;
 }
 html.linux-chrome.window-maximized body {
   border: 0;

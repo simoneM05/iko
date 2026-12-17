@@ -122,6 +122,12 @@ windows = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Window chrome (window_chrome.rs): whether the display composites, and the
+# desktop's title-bar button layout (gtk-decoration-layout), read in process.
+# Same version tao/wry already link, so no new crate enters the build.
+gtk = "0.18"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # Feature-unify openssl-sys to "vendored" on macOS only: git2 → libgit2-sys/libssh2-sys
 # otherwise dynamically links Homebrew's libssl/libcrypto (e.g. libssl.4.dylib), which
