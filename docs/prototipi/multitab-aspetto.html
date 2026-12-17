@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<!--
+  PROTOTIPO USA E GETTA (ticket #93 «Multitab: aspetto di schede e riquadri»).
+  Non è codice di prodotto: nessun import dall'app, niente persistenza.
+  Domanda: come appaiono la fila di schede e i riquadri affiancati nello stile della finestra nuova?
+  Tre varianti, ?variant=A|B|C, barra in basso o frecce ←/→. Tema: ?tema=notte|carta (tasto T).
+  Regole già decise: issue #83 (commento di risoluzione).
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Prototipo · aspetto multitab</title>
+<style>
+:root[data-tema="notte"]{--bg:#111111;--side:#111111;--surface:#111111;--raised:#191919;--bubble:#1c1c1c;--sel:#1f1f1f;--text:#ededeb;--soft:#c8c8c5;--muted:#8f8f8b;--accent:#ededeb;--on-accent:#111111;--warn:#d9a54a;--ok:#7fbf8e;--track:#262626;--line:#262626;--divider:#1d1d1d;--radius:8px;--font:'Geist Variable','Geist',system-ui,sans-serif;--blue:#6aa2f0}
+:root[data-tema="carta"]{--bg:#fbfaf8;--side:#f6f4f0;--surface:#fbfaf8;--raised:#ffffff;--bubble:#efede8;--sel:#e9e6e0;--text:#1d1d1b;--soft:#3d3c39;--muted:#6f6d68;--accent:#1d1d1b;--on-accent:#fbfaf8;--warn:#9a5b06;--ok:#3d7a4a;--track:#e4e1db;--line:#e4e1db;--divider:#ebe8e2;--radius:4px;--font:'Inter Variable','Inter',system-ui,sans-serif;--blue:#2f6fd0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 var(--font);overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+.app{overflow:hidden;display:grid;grid-template-columns:220px 1fr;grid-template-rows:36px 1fr;height:100vh}
+.titlebar{grid-column:1/3;display:flex;align-items:center;justify-content:center;border-bottom:1px solid var(--divider);color:var(--soft);font-size:12px;user-select:none;position:relative}
+.titlebar .proj{color:var(--muted)}
+.sidebar{background:var(--side);border-right:1px solid var(--divider);padding:10px 8px;overflow:auto;user-select:none}
+.sidebar h4{margin:10px 6px 4px;font-size:11px;color:var(--muted);font-weight:500}
+.sb-item{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:var(--radius);color:var(--soft);cursor:grab;white-space:nowrap;overflow:hidden}
+.sb-item:hover{background:var(--sel)}
+.sb-item.open{color:var(--text)}
+.sb-item span.t{overflow:hidden;text-overflow:ellipsis;flex:1}
+.work{position:relative;min-width:0;min-height:0;display:flex;overflow:hidden}
+.split{display:flex;flex:1;min-width:0;min-height:0}
+.split.col{flex-direction:column}
+.divider{flex:0 0 1px;background:var(--divider);position:relative}
+.split.row>.divider{cursor:col-resize}
+.split.col>.divider{cursor:row-resize}
+.pane{flex:1;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;background:var(--surface);position:relative}
+.tabrow{display:flex;align-items:stretch;flex:0 0 auto;min-width:0;user-select:none;position:relative}
+.tabs{display:flex;flex:1;min-width:0;overflow-x:auto;position:relative;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer;position:relative;flex:0 0 auto;max-width:200px}
+.tab .lbl{overflow:hidden;text-overflow:ellipsis}
+.tab .x{width:16px;height:16px;display:grid;place-items:center;border-radius:4px;color:var(--muted);flex:0 0 auto}
+.tab .x:hover{background:var(--sel);color:var(--text)}
+.ctl{display:flex;align-items:center;gap:2px;padding:0 4px;flex:0 0 auto}
+.ctl button{width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:var(--muted)}
+.ctl button:hover{background:var(--sel);color:var(--text)}
+.eng{width:14px;height:14px;border-radius:4px;display:grid;place-items:center;font-size:9px;font-weight:700;flex:0 0 auto;background:var(--track);color:var(--soft)}
+.ico{width:14px;height:14px;flex:0 0 auto;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
+.dot.run{background:var(--blue);animation:breathe 1.4s ease-in-out infinite}
+.dot.wait{background:var(--warn)}
+.dot.unseen{background:var(--ok)}
+@keyframes breathe{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.body{flex:1;min-height:0;overflow:hidden;padding:18px 22px;display:flex;flex-direction:column;gap:10px}
+.msg{height:10px;border-radius:5px;background:var(--track)}
+.msg.u{align-self:flex-end;width:40%;height:28px;background:var(--bubble);border-radius:10px}
+.composer{margin-top:auto;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--muted);background:var(--raised)}
+.code{font:12px/1.6 ui-monospace,'Geist Mono Variable',monospace;color:var(--soft);white-space:pre}
+.code .ln{color:var(--muted);display:inline-block;width:28px}
+/* drag */
+.ghost{position:fixed;pointer-events:none;z-index:50;padding:4px 10px;border-radius:6px;background:var(--raised);border:1px solid var(--line);box-shadow:0 6px 20px rgb(0 0 0/.25);font-size:12px}
+.zone{position:absolute;pointer-events:none;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:6px;z-index:20;transition:all 80ms ease-out}
+.zone.outline{background:transparent;border:1.5px dashed color-mix(in srgb,var(--accent) 70%,transparent)}
+.ghost.pill{padding:0;border:0;background:none;box-shadow:none}
+.ghost.pill .tab{background:var(--sel);color:var(--text);box-shadow:0 6px 20px rgb(0 0 0/.3);opacity:.95}
+.insert{position:absolute;top:4px;bottom:4px;width:2px;background:var(--accent);z-index:21;pointer-events:none}
+/* menu */
+.menu{position:fixed;z-index:60;min-width:200px;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 10px 30px rgb(0 0 0/.3)}
+.menu .mi{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:6px 8px;border-radius:5px;font-size:12px}
+.menu .mi:hover{background:var(--sel)}
+.menu .sep{height:1px;background:var(--line);margin:4px 2px}
+.menu .hint{color:var(--muted);font-size:11px;padding:4px 8px}
+/* switcher & state */
+.switcher{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:6px;background:#ff3d7f;color:#fff;border-radius:999px;padding:5px 8px;font:600 12px system-ui;box-shadow:0 6px 24px rgb(0 0 0/.35)}
+.switcher button{color:#fff;width:26px;height:26px;border-radius:50%;font-size:14px}
+.switcher button:hover{background:rgb(255 255 255/.2)}
+.switcher .sep{width:1px;height:16px;background:rgb(255 255 255/.4);margin:0 4px}
+.state{position:fixed;right:12px;bottom:60px;z-index:80;width:330px;max-height:55vh;overflow:auto;background:#000c;color:#d6ffd6;font:11px/1.45 ui-monospace,monospace;border-radius:8px;padding:10px;white-space:pre;display:none}
+.state.on{display:block}
+
+/* ============ VARIANTE A · Linguette (VS Code) ============ */
+.vA .tabrow{height:35px;background:var(--side);border-bottom:1px solid var(--divider)}
+.vA .tab{padding:0 8px 0 12px;border-right:1px solid var(--divider);color:var(--muted);background:var(--side)}
+.vA .tab.on{background:var(--surface);color:var(--soft)}
+.vA .tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--surface)}
+.vA .pane.focus .tab.on{color:var(--text)}
+.vA .pane.focus .tab.on::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent)}
+.vA .tab .x{visibility:hidden}
+.vA .tab.on .x,.vA .tab:hover .x{visibility:visible}
+.vA .tab .x.dirty{visibility:visible}
+.vA .tab .x.dirty .xi{display:none}
+.vA .tab .x.dirty:hover .xi{display:block}
+.vA .tab .x.dirty:hover .dd{display:none}
+.vA .tab.pinned{padding-right:8px}
+.vA .ctl{border-left:1px solid var(--divider)}
+
+/* ============ VARIANTE B · Pillole (minimal, spazio al posto delle linee) ============ */
+.vB .tabrow{height:38px;padding:5px 4px 3px 8px}
+.vB .tabs{gap:2px}
+.vB .tab{flex:0 1 auto;min-width:90px}
+.vB .tabs.fade-r{mask-image:linear-gradient(to right,#000 calc(100% - 32px),transparent)}
+.vB .tabs.fade-l{mask-image:linear-gradient(to left,#000 calc(100% - 32px),transparent)}
+.vB .tabs.fade-l.fade-r{mask-image:linear-gradient(to right,transparent,#000 32px,#000 calc(100% - 32px),transparent)}
+.vB .tab{padding:0 6px 0 9px;border-radius:var(--radius);color:var(--muted);height:28px}
+.vB .tab:hover{background:color-mix(in srgb,var(--text) 5%,transparent)}
+.vB .tab.on{background:var(--sel);color:var(--soft)}
+.vB .pane.focus .tab.on{color:var(--text)}
+.vB .pane:not(.focus) .tabrow{opacity:.55;transition:opacity 150ms}
+.vB .pane:not(.focus):hover .tabrow{opacity:.85}
+.vB .tab .x{width:0;overflow:hidden;opacity:0;transition:width 120ms,opacity 120ms}
+.vB .tab:hover .x,.vB .tab.on .x{width:16px;opacity:1}
+.vB .tab .pinx{width:16px;height:16px;display:grid;place-items:center;color:var(--muted);flex:0 0 auto}
+.vB .tab .pinx svg{width:12px;height:12px}
+.vB .tab .x.dirty{width:16px;opacity:1}
+.vB .tab .x.dirty .xi{display:none}
+.vB .tab .x.dirty:hover .xi{display:block}
+.vB .tab .x.dirty:hover .dd{display:none}
+.vB .ctl{opacity:0;transition:opacity 120ms}
+.vB .pane.focus .ctl,.vB .tabrow:hover .ctl{opacity:1}
+.vB .ring{width:11px;height:11px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--blue) 30%,transparent);border-top-color:var(--blue);animation:spin .9s linear infinite;flex:0 0 auto}
+.divider:hover{background:var(--accent)}
+
+/* ============ VARIANTE C · Sottolineato (testo, una linea sotto) ============ */
+.vC .tabrow{height:34px;border-bottom:1px solid var(--divider);padding-left:4px}
+.vC .tab{padding:0 10px;color:var(--muted);gap:5px}
+.vC .tab:hover{color:var(--soft)}
+.vC .tab.on{color:var(--soft)}
+.vC .tab.on::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--track)}
+.vC .pane.focus .tab.on{color:var(--text)}
+.vC .pane.focus .tab.on::after{background:var(--accent)}
+.vC .tab .x{position:absolute;right:0;opacity:0;background:var(--surface)}
+.vC .tab:hover .x{opacity:1}
+.vC .tab .st{width:14px;height:14px;display:grid;place-items:center;flex:0 0 auto}
+.vC .pinsep{width:1px;margin:9px 4px;background:var(--line);flex:0 0 auto}
+.vC .tab .mark{color:var(--muted);font-size:10px}
+.vC .count{font-size:11px;color:var(--muted);padding:0 6px;display:flex;align-items:center}
+.vC .pane.focus .count{color:var(--soft)}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="titlebar" id="titlebar"></div>
+  <div class="sidebar" id="sidebar"></div>
+  <div class="work" id="work"></div>
+</div>
+<div class="switcher" id="switcher">
+  <button id="prev" title="Variante precedente (←)">‹</button>
+  <span id="vlabel"></span>
+  <button id="next" title="Variante successiva (→)">›</button>
+  <span class="sep"></span>
+  <button id="tema" title="Tema (T)" style="width:auto;padding:0 8px;border-radius:999px">tema</button>
+  <button id="sim" title="Simula: le risposte finiscono / arrivano" style="width:auto;padding:0 8px;border-radius:999px">simula</button>
+  <button id="dragbtn" title="Stile del trascinamento (D)" style="width:auto;padding:0 8px;border-radius:999px">trascina 1</button>
+  <button id="stbtn" title="Mostra lo stato (S)" style="width:auto;padding:0 8px;border-radius:999px">stato</button>
+</div>
+<pre class="state" id="state"></pre>
+
+<script>
+// ---------- dati finti ----------
+const ITEMS = {
+  c1:{kind:'conv',title:'Refactor del parser',eng:'C',proj:'thock',status:'run'},
+  c2:{kind:'conv',title:'Perché il test di sync fallisce',eng:'X',proj:'thock',status:'unseen'},
+  f1:{kind:'file',title:'tree.ts',path:'packages/chat/src/features/chat/split/tree.ts',proj:'thock',dirty:true},
+  c3:{kind:'conv',title:'Note di versione 0.2',eng:'C',proj:'thock',status:null},
+  c4:{kind:'conv',title:'Piano migrazione database',eng:'C',proj:'thock',status:'wait'},
+  c5:{kind:'conv',title:'Bug barra laterale',eng:'X',proj:'thock',status:null},
+  c6:{kind:'conv',title:'Prezzi delle API dirette',eng:'C',proj:'thock',status:null},
+  c7:{kind:'conv',title:'Icone dei temi',eng:'C',proj:'thock',status:null},
+  c8:{kind:'conv',title:'Domande su Tauri 2',eng:'C',proj:'sito',status:null},
+  f2:{kind:'file',title:'README.md',path:'README.md',proj:'sito',dirty:false},
+  c9:{kind:'conv',title:'Script di rilascio',eng:'X',proj:'rilasci',status:'run'},
+  c10:{kind:'conv',title:'Firma Windows',eng:'C',proj:'rilasci',status:null},
+  c11:{kind:'conv',title:'Idee per la barra rapida',eng:'C',proj:'thock',status:null},
+};
+let S; // stato
+let nnew=0;function newConv(){const id='n'+(++nnew);ITEMS[id]={kind:'conv',title:'Nuova conversazione'+(nnew>1?' '+nnew:''),eng:'C',proj:'thock',status:null};return id;}
+function reset(){
+  S = {
+    panes:{
+      p1:{tabs:['c3','c1','c2','f1','c4','c5','c6','c7'],active:'c1',pinned:['c3'],mru:['c1','c2']},
+      p2:{tabs:['c8','f2'],active:'c8',pinned:[],mru:['c8']},
+      p3:{tabs:['c9'],active:'c9',pinned:[],mru:['c9']},
+    },
+    tree:{t:'split',dir:'row',ratio:.58,a:{t:'pane',id:'p1'},b:{t:'split',dir:'col',ratio:.6,a:{t:'pane',id:'p2'},b:{t:'pane',id:'p3'}}},
+    focus:'p1', seq:4,
+  };
+}
+reset();
+const V = ['A','B','C'];
+const VNAME = {A:'Linguette (VS Code)',B:'Pillole (minimal)',C:'Sottolineato'};
+const qs = new URLSearchParams(location.search);
+let variant = V.includes(qs.get('variant')) ? qs.get('variant') : 'A';
+let tema = qs.get('tema')==='carta'?'carta':'notte';
+
+// ---------- icone ----------
+const svg = (d,cls='ico') => `<svg class="${cls}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  x: svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>','xi" width="12" height="12'),
+  file: svg('<path d="M4 1.75h5L12.25 5v9.25H4z"/><path d="M9 1.75V5h3.25"/>'),
+  pin: svg('<path d="M10 2l4 4-2.5 1L9 9.5l.5 3-1 1L2.5 7.5l1-1 3 .5L9 4.5z"/><path d="M5.5 10.5L2 14"/>'),
+  splitR: svg('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M8 2.5v11"/>'),
+  splitD: svg('<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M2 8h12"/>'),
+  more: svg('<circle cx="3.5" cy="8" r=".6"/><circle cx="8" cy="8" r=".6"/><circle cx="12.5" cy="8" r=".6"/>'),
+  check: svg('<path d="M3.5 8.5l3 3 6-7"/>'),
+  ask: svg('<circle cx="8" cy="8" r="6"/><path d="M6.5 6.5a1.5 1.5 0 113 0c0 1-1.5 1.2-1.5 2.3M8 11.2v.1"/>'),
+};
+const engIcon = it => it.kind==='file' ? I.file : `<span class="eng">${it.eng}</span>`;
+const statusLabel = {run:'risponde',wait:'ti aspetta',unseen:'da leggere'};
+
+// ---------- rendering delle schede per variante ----------
+function tabHTML(pid,id,i){
+  const P=S.panes[pid], it=ITEMS[id], on=P.active===id, pinned=P.pinned.includes(id);
+  const tip = it.kind==='file' ? `${it.proj} · ${it.path}${it.dirty?' · non salvato':''}` : `${it.proj} · ${it.title}${it.status?' · '+statusLabel[it.status]:''}${pinned?' · fissata':''}`;
+  const attrs = `class="tab${on?' on':''}${pinned?' pinned':''}" data-pane="${pid}" data-tab="${id}" title="${tip}"`;
+  const st = it.status;
+  if(variant==='A'){
+    const dotHTML = st?`<span class="dot ${st}"></span>`:'';
+    let tail;
+    if(pinned) tail = `<span class="x" data-close="${id}" title="Fissata">${I.pin}</span>`;
+    else if(it.dirty) tail = `<span class="x dirty" data-close="${id}"><span class="dot dd" style="background:var(--soft)"></span>${I.x}</span>`;
+    else tail = `<span class="x" data-close="${id}">${I.x}</span>`;
+    return `<div ${attrs}>${engIcon(it)}<span class="lbl">${it.title}</span>${dotHTML}${tail}</div>`;
+  }
+  if(variant==='B'){
+    let lead = engIcon(it);
+    if(st==='run') lead = `<span class="ring"></span>`;
+    const dotHTML = st==='wait'||st==='unseen'?`<span class="dot ${st}"></span>`:'';
+    if(pinned) return `<div ${attrs}>${lead}<span class="lbl">${it.title}</span>${dotHTML}<span class="pinx" title="Fissata">${I.pin}</span></div>`;
+    return `<div ${attrs}>${lead}<span class="lbl">${it.title}</span>${dotHTML}${it.dirty?`<span class="x dirty" data-close="${id}"><span class="dot dd" style="background:var(--soft)"></span>${I.x}</span>`:`<span class="x" data-close="${id}">${I.x}</span>`}</div>`;
+  }
+  // C
+  let lead;
+  if(st==='run') lead = `<span class="st"><span class="dot run"></span></span>`;
+  else if(st==='wait') lead = `<span class="st" style="color:var(--warn)">${I.ask}</span>`;
+  else if(st==='unseen') lead = `<span class="st"><span class="dot unseen"></span></span>`;
+  else lead = '';
+  const pinMark = pinned?`<span class="st">${I.pin}</span>`:'';
+  const dirty = it.dirty?`<span class="mark">●</span>`:'';
+  return `<div ${attrs}>${pinMark}${lead}<span class="lbl">${it.title}</span>${dirty}${pinned?'':`<span class="x" data-close="${id}">${I.x}</span>`}</div>`;
+}
+function rowHTML(pid){
+  const P=S.panes[pid];
+  const ordered=[...P.tabs.filter(t=>P.pinned.includes(t)),...P.tabs.filter(t=>!P.pinned.includes(t))];
+  let tabs='';
+  ordered.forEach((id,i)=>{
+    if(variant==='C' && i>0 && P.pinned.includes(ordered[i-1]) && !P.pinned.includes(id)) tabs+='<span class="pinsep"></span>';
+    tabs+=tabHTML(pid,id,i);
+  });
+  const count = variant==='C'?`<span class="count">${P.tabs.length}</span>`:'';
+  return `<div class="tabrow" data-row="${pid}"><div class="tabs">${tabs}</div><div class="ctl">${count}
+    <button data-more="${pid}" title="Tutte le schede">${I.more}</button>
+    <button data-split="${pid}" title="Dividi a destra (Ctrl+\\) · Alt+clic: dividi in basso">${I.splitR}</button>
+    <button data-closepane="${pid}" title="Chiudi riquadro">${I.x}</button></div></div>`;
+}
+function bodyHTML(pid){
+  const it=ITEMS[S.panes[pid].active];
+  if(it.kind==='file'){
+    const lines=['export type Node =','  | { t: "pane"; id: string }','  | { t: "split"; dir: Dir; ratio: number; a: Node; b: Node };','','export function closePane(tree: Node, id: string): Node | null {','  // l\'ultimo riquadro chiuso lascia spazio ai vicini','  ...','}'];
+    return `<div class="body"><div class="code">${lines.map((l,i)=>`<span class="ln">${i+1}</span>${l.replace(/</g,'&lt;')}`).join('\n')}</div></div>`;
+  }
+  const w=[70,90,55,80,40,85,62];
+  return `<div class="body"><div class="msg u"></div>${w.map(x=>`<div class="msg" style="width:${x}%"></div>`).join('')}
+    ${it.status==='run'?'<div style="color:var(--muted);font-size:12px">sta scrivendo…</div>':''}
+    ${it.status==='wait'?'<div style="color:var(--warn);font-size:12px">Ti aspetta: vuole il permesso di eseguire un comando</div>':''}
+    <div class="composer">Scrivi a ${it.eng==='C'?'Claude':'Codex'} · ${it.proj}</div></div>`;
+}
+function nodeHTML(n){
+  if(n.t==='pane') return `<div class="pane${S.focus===n.id?' focus':''}" data-pid="${n.id}">${rowHTML(n.id)}${bodyHTML(n.id)}</div>`;
+  const a=n.ratio*100;
+  return `<div class="split ${n.dir}"><div style="display:flex;flex:${a} 1 0;min-width:0;min-height:0">${nodeHTML(n.a)}</div><div class="divider"></div><div style="display:flex;flex:${100-a} 1 0;min-width:0;min-height:0">${nodeHTML(n.b)}</div></div>`;
+}
+function openIds(){return Object.values(S.panes).flatMap(p=>p.tabs)}
+function render(){
+  document.documentElement.dataset.tema=tema;
+  const app=document.getElementById('app'); app.className='app v'+variant;
+  const fp=S.panes[S.focus], it=ITEMS[fp.active];
+  document.getElementById('titlebar').innerHTML=`${it.title}&nbsp;<span class="proj">— ${it.proj}</span>`;
+  const open=new Set(openIds());
+  const projs={};
+  Object.entries(ITEMS).filter(([,v])=>v.kind==='conv').forEach(([k,v])=>(projs[v.proj]??=[]).push(k));
+  document.getElementById('sidebar').innerHTML=Object.entries(projs).map(([p,ids])=>`<h4>${p}</h4>`+ids.map(id=>{const v=ITEMS[id];return `<div class="sb-item${open.has(id)?' open':''}" data-sb="${id}" title="Trascina su un riquadro · clic: apri">${engIcon(v)}<span class="t">${v.title}</span>${v.status?`<span class="dot ${v.status}"></span>`:''}</div>`}).join('')).join('');
+  document.getElementById('work').innerHTML=nodeHTML(S.tree);
+  document.getElementById('vlabel').textContent=`${variant} · ${VNAME[variant]} · ${tema}`;
+  document.querySelectorAll('.tab.on').forEach(t=>{const c=t.parentElement;if(t.offsetLeft<c.scrollLeft)c.scrollLeft=t.offsetLeft-8;else if(t.offsetLeft+t.offsetWidth>c.scrollLeft+c.clientWidth)c.scrollLeft=t.offsetLeft+t.offsetWidth-c.clientWidth+8;});
+  document.getElementById('state').textContent=stateText();
+  document.querySelectorAll('.tabs').forEach(fade);
+}
+function fade(c){c.classList.toggle('fade-l',c.scrollLeft>1);c.classList.toggle('fade-r',c.scrollLeft+c.clientWidth<c.scrollWidth-1);}
+document.addEventListener('scroll',e=>{if(e.target.classList?.contains('tabs'))fade(e.target);},true);
+document.addEventListener('wheel',e=>{const c=e.target.closest?.('.tabs');if(c&&!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){c.scrollLeft+=e.deltaY;e.preventDefault();}},{passive:false});
+function stateText(){
+  const out=['riquadro attivo: '+S.focus,''];
+  for(const [pid,P] of Object.entries(S.panes)){
+    out.push(`${pid}${pid===S.focus?' (attivo)':''}`);
+    P.tabs.forEach(id=>{const it=ITEMS[id];out.push(`  ${P.active===id?'▸':' '} ${it.title}${P.pinned.includes(id)?' [fissata]':''}${it.status?' ('+statusLabel[it.status]+')':''}${it.dirty?' (non salvato)':''}`)});
+  }
+  out.push('','tasti: ←/→ variante · T tema · S stato','clic destro su una scheda: menu');
+  return out.join('\n');
+}
+
+// ---------- operazioni ----------
+function findPaneOf(id){return Object.keys(S.panes).find(p=>S.panes[p].tabs.includes(id))}
+function activate(pid,id){const P=S.panes[pid];P.active=id;P.mru=[id,...P.mru.filter(x=>x!==id)];S.focus=pid;if(ITEMS[id].status==='unseen')ITEMS[id].status=null;}
+function removeTab(pid,id){
+  const P=S.panes[pid];const i=P.tabs.indexOf(id);if(i<0)return;
+  P.tabs.splice(i,1);P.pinned=P.pinned.filter(x=>x!==id);P.mru=P.mru.filter(x=>x!==id);
+  if(!P.tabs.length){closePaneNode(pid);return;}
+  if(P.active===id)P.active=P.mru[0]??P.tabs[Math.min(i,P.tabs.length-1)];
+}
+function closePaneNode(pid){
+  if(Object.keys(S.panes).length===1){const n=newConv();S.panes[pid]={tabs:[n],active:n,pinned:[],mru:[n]};return;}
+  delete S.panes[pid];
+  const rec=n=>{if(n.t==='pane')return n;if(n.a.t==='pane'&&n.a.id===pid)return n.b;if(n.b.t==='pane'&&n.b.id===pid)return n.a;n.a=rec(n.a);n.b=rec(n.b);return n;};
+  S.tree=rec(S.tree);
+  if(!S.panes[S.focus])S.focus=Object.keys(S.panes)[0];
+}
+function splitAt(targetPid,side,id){
+  const np='p'+(S.seq++);S.panes[np]={tabs:[id],active:id,pinned:[],mru:[id]};
+  const dir=side==='left'||side==='right'?'row':'col', first=side==='left'||side==='top';
+  const rec=n=>{if(n.t==='pane'&&n.id===targetPid){const nn={t:'pane',id:np};return {t:'split',dir,ratio:.5,a:first?nn:n,b:first?n:nn};}if(n.t==='split'){n.a=rec(n.a);n.b=rec(n.b);}return n;};
+  S.tree=rec(S.tree);S.focus=np;
+}
+function moveTab(id,toPid,index){
+  const from=findPaneOf(id);
+  if(from){const wasPinned=S.panes[from].pinned.includes(id);
+    if(from===toPid){const P=S.panes[from];const i=P.tabs.indexOf(id);P.tabs.splice(i,1);if(index>i)index--;P.tabs.splice(index,0,id);activate(toPid,id);return;}
+    removeTab(from,id); if(!S.panes[toPid])return; if(wasPinned)S.panes[toPid].pinned.push(id);}
+  const P=S.panes[toPid];P.tabs.splice(Math.min(index,P.tabs.length),0,id);activate(toPid,id);
+}
+
+// ---------- eventi ----------
+const work=document.getElementById('work');
+document.addEventListener('mousedown',e=>{if(!e.target.closest('.menu'))closeMenu();});
+work.addEventListener('mousedown',e=>{const pane=e.target.closest('.pane');if(pane&&S.focus!==pane.dataset.pid&&!e.target.closest('.tab')){S.focus=pane.dataset.pid;render();}});
+work.addEventListener('click',e=>{
+  const c=e.target.closest('[data-close]');if(c){const t=c.closest('.tab');if(S.panes[t.dataset.pane].pinned.includes(c.dataset.close))return;removeTab(t.dataset.pane,c.dataset.close);render();return;}
+  const sp=e.target.closest('[data-split]');if(sp){splitAt(sp.dataset.split,e.altKey?'bottom':'right',newConv());render();return;}
+  const cp=e.target.closest('[data-closepane]');if(cp){closePaneNode(cp.dataset.closepane);render();return;}
+  const mo=e.target.closest('[data-more]');if(mo){openMoreMenu(mo.dataset.more,mo);return;}
+});
+work.addEventListener('auxclick',e=>{if(e.button!==1)return;const t=e.target.closest('.tab');if(t&&!S.panes[t.dataset.pane].pinned.includes(t.dataset.tab)){removeTab(t.dataset.pane,t.dataset.tab);render();}});
+work.addEventListener('contextmenu',e=>{const t=e.target.closest('.tab');if(!t)return;e.preventDefault();openTabMenu(t.dataset.pane,t.dataset.tab,e.clientX,e.clientY);});
+document.getElementById('sidebar').addEventListener('click',e=>{
+  const s=e.target.closest('[data-sb]');if(!s||dragJustEnded)return;const id=s.dataset.sb;
+  const where=findPaneOf(id);
+  if(where){activate(where,id);}
+  else{const P=S.panes[S.focus];
+    if(e.ctrlKey&&e.altKey){splitAt(S.focus,'right',id);}
+    else if(e.ctrlKey||P.pinned.includes(P.active)){P.tabs.splice(P.tabs.indexOf(P.active)+1,0,id);activate(S.focus,id);}
+    else{const i=P.tabs.indexOf(P.active);P.mru=P.mru.filter(x=>x!==P.active);P.tabs[i]=id;activate(S.focus,id);}}
+  render();
+});
+
+// menu
+let menuEl=null;
+function closeMenu(){menuEl?.remove();menuEl=null;}
+function openTabMenu(pid,id,x,y){
+  closeMenu();const P=S.panes[pid],pinned=P.pinned.includes(id),it=ITEMS[id];
+  menuEl=document.createElement('div');menuEl.className='menu';menuEl.style.left=x+'px';menuEl.style.top=y+'px';
+  const items=[[pinned?'Sblocca':'Fissa',()=>{pinned?P.pinned=P.pinned.filter(x=>x!==id):P.pinned.push(id)}],
+    ['Chiudi',()=>{if(!pinned)removeTab(pid,id)}],
+    ['Chiudi le altre',()=>{P.tabs.filter(t=>t!==id&&!P.pinned.includes(t)).forEach(t=>removeTab(pid,t))}],
+    ['sep'],['Dividi a destra',()=>{removeTab(pid,id);splitAt(S.panes[pid]?pid:S.focus,'right',id)}],['sep']];
+  if(it.kind==='conv'){items.push(['hint','Prova lo stato (solo prototipo):']);
+    [['nessuno',null],['risponde','run'],['ti aspetta','wait'],['da leggere','unseen']].forEach(([l,v])=>items.push([(it.status===v?'✓ ':'   ')+l,()=>{it.status=v}]));}
+  else items.push([(it.dirty?'✓ ':'   ')+'non salvato (prova)',()=>{it.dirty=!it.dirty}]);
+  for(const [l,f] of items){
+    if(l==='sep'){menuEl.insertAdjacentHTML('beforeend','<div class="sep"></div>');continue;}
+    if(l==='hint'){menuEl.insertAdjacentHTML('beforeend',`<div class="hint">${f}</div>`);continue;}
+    const b=document.createElement('button');b.className='mi';b.textContent=l;b.onclick=()=>{f();closeMenu();render();};menuEl.append(b);
+  }
+  document.body.append(menuEl);
+}
+function openMoreMenu(pid,btn){
+  closeMenu();const r=btn.getBoundingClientRect(),P=S.panes[pid];
+  menuEl=document.createElement('div');menuEl.className='menu';menuEl.style.left=(r.right-220)+'px';menuEl.style.top=(r.bottom+4)+'px';
+  P.tabs.forEach(id=>{const it=ITEMS[id];const b=document.createElement('button');b.className='mi';
+    b.innerHTML=`${engIcon(it)}<span style="flex:1">${it.title}</span>${it.status?`<span class="dot ${it.status}"></span>`:''}${P.active===id?I.check:''}`;
+    b.onclick=()=>{activate(pid,id);closeMenu();render();};menuEl.append(b);});
+  document.body.append(menuEl);
+}
+
+// ---------- trascinamento ----------
+let drag=null, dragJustEnded=false, dragStyle=1;
+const DRAGNAME={1:'etichetta + zona piena',2:'pillola + zona piena',3:'etichetta + zona col bordo',4:'pillola + zona col bordo'};
+function startDrag(e,id){drag={id,x0:e.clientX,y0:e.clientY,live:false,drop:null};}
+work.addEventListener('pointerdown',e=>{const t=e.target.closest('.tab');if(!t||e.button!==0||e.target.closest('[data-close]'))return;
+  const pid=t.dataset.pane,id=t.dataset.tab;activate(pid,id);render();startDrag(e,id);});
+document.getElementById('sidebar').addEventListener('pointerdown',e=>{const s=e.target.closest('[data-sb]');if(s&&e.button===0)startDrag(e,s.dataset.sb);});
+function clearDragUI(){document.querySelectorAll('.ghost,.zone,.insert').forEach(n=>n.remove());}
+function cancelDrag(){if(drag?.live){dragJustEnded=true;setTimeout(()=>dragJustEnded=false,0);}drag=null;clearDragUI();}
+window.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  if(!drag.live){if(Math.hypot(e.clientX-drag.x0,e.clientY-drag.y0)<5)return;drag.live=true;
+    const g=document.createElement('div');const pill=dragStyle===2||dragStyle===4;g.className='ghost'+(pill?' pill':'');
+    if(pill){const pid=findPaneOf(drag.id);g.innerHTML=pid?tabHTML(pid,drag.id,0):`<div class="tab">${engIcon(ITEMS[drag.id])}<span class="lbl">${ITEMS[drag.id].title}</span></div>`;}else g.innerHTML=ITEMS[drag.id].title;
+    document.getElementById('app').append(g);}
+  const g=document.querySelector('.ghost');g.style.left=(e.clientX+12)+'px';g.style.top=(e.clientY+10)+'px';
+  document.querySelectorAll('.zone,.insert').forEach(n=>n.remove());drag.drop=null;
+  const el=document.elementFromPoint(e.clientX,e.clientY);
+  const row=el?.closest('.tabrow');const pane=el?.closest('.pane');
+  if(row){ // nella fila: riordina / sposta
+    const pid=row.dataset.row;const tabs=[...row.querySelectorAll('.tab')];
+    let idx=tabs.length,xLine;
+    for(let i=0;i<tabs.length;i++){const r=tabs[i].getBoundingClientRect();if(e.clientX<r.left+r.width/2){idx=i;xLine=r.left;break;}}
+    const rr=row.getBoundingClientRect();
+    if(xLine===undefined){const last=tabs[tabs.length-1]?.getBoundingClientRect();xLine=last?last.right:rr.left;}
+    const ln=document.createElement('div');ln.className='insert';ln.style.left=(xLine-rr.left-1)+'px';row.append(ln);
+    const order=[...tabs].map(t=>t.dataset.tab);const before=order[idx];
+    drag.drop={kind:'row',pid,before};
+  }else if(pane){
+    const pid=pane.dataset.pid;const r=pane.getBoundingClientRect();
+    const fx=(e.clientX-r.left)/r.width,fy=(e.clientY-r.top)/r.height;
+    let side='center';const m=.25;
+    const d={left:fx,right:1-fx,top:fy,bottom:1-fy};const minK=Object.keys(d).reduce((a,b)=>d[a]<d[b]?a:b);
+    if(d[minK]<m)side=minK;
+    const P=S.panes[pid];
+    if(side!=='center'&&P.tabs.length===1&&P.tabs[0]===drag.id)side='center';
+    const z=document.createElement('div');z.className='zone'+(dragStyle>=3?' outline':'');
+    const box={center:[0,0,1,1],left:[0,0,.5,1],right:[.5,0,.5,1],top:[0,0,1,.5],bottom:[0,.5,1,.5]}[side];
+    Object.assign(z.style,{left:box[0]*100+'%',top:box[1]*100+'%',width:box[2]*100+'%',height:box[3]*100+'%'});
+    pane.append(z);drag.drop={kind:side,pid};
+  }
+});
+window.addEventListener('pointerup',()=>{
+  if(!drag)return;const d=drag;const live=d.live;cancelDrag();
+  if(!live||!d.drop)return;
+  const already=findPaneOf(d.id);
+  if(d.drop.kind==='row'){const P=S.panes[d.drop.pid];let idx=d.drop.before?P.tabs.indexOf(d.drop.before):P.tabs.length;if(idx<0)idx=P.tabs.length;moveTab(d.id,d.drop.pid,idx);}
+  else if(d.drop.kind==='center'){moveTab(d.id,d.drop.pid,S.panes[d.drop.pid].tabs.length);}
+  else{ if(already)removeTab(already,d.id); const target=S.panes[d.drop.pid]?d.drop.pid:S.focus; splitAt(target,d.drop.kind,d.id);}
+  render();
+});
+window.addEventListener('blur',cancelDrag);
+
+// ---------- tasti e barra ----------
+function setVariant(v){variant=v;const u=new URL(location);u.searchParams.set('variant',v);u.searchParams.set('tema',tema);history.replaceState(null,'',u);closeMenu();render();}
+const step=k=>setVariant(V[(V.indexOf(variant)+k+V.length)%V.length]);
+document.getElementById('prev').onclick=()=>step(-1);
+document.getElementById('next').onclick=()=>step(1);
+document.getElementById('tema').onclick=()=>{tema=tema==='notte'?'carta':'notte';setVariant(variant);};
+document.getElementById('dragbtn').onclick=()=>{dragStyle=dragStyle%4+1;const b=document.getElementById('dragbtn');b.textContent='trascina '+dragStyle;b.title=DRAGNAME[dragStyle]+' (D)';document.getElementById('vlabel').textContent=`${variant} · ${VNAME[variant]} · ${tema} · ${DRAGNAME[dragStyle]}`;};
+document.getElementById('stbtn').onclick=()=>document.getElementById('state').classList.toggle('on');
+document.getElementById('sim').onclick=()=>{
+  for(const it of Object.values(ITEMS)){if(it.kind!=='conv')continue;
+    if(it.status==='run'){const pid=findPaneOf(Object.keys(ITEMS).find(k=>ITEMS[k]===it));const seen=pid&&pid===S.focus&&ITEMS[S.panes[pid].active]===it;it.status=seen?null:'unseen';}
+    else if(it.status===null&&Math.random()<.25)it.status='run';}
+  render();};
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(drag)cancelDrag();closeMenu();return;}
+  if(e.target.closest('input,textarea,[contenteditable]'))return;
+  if(e.key==='ArrowLeft')step(-1);else if(e.key==='ArrowRight')step(1);
+  else if(e.key==='t'||e.key==='T')document.getElementById('tema').click();
+  else if(e.key==='d'||e.key==='D')document.getElementById('dragbtn').click();
+  else if(e.key==='s'||e.key==='S')document.getElementById('stbtn').click();
+});
+render();
+</script>
+</body>
+</html>
