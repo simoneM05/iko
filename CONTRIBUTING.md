@@ -61,6 +61,17 @@ Run what your change touches:
 - `pnpm test` needs Node 22.13+: it runs the `node --test` suite first, which uses `--experimental-strip-types`.
 - CI on GitHub runs the full Rust and frontend suites on every push to `dev` and `main` and on every PR.
 
+### Performance check (CodSpeed)
+
+Every PR also runs the chat store benchmarks (`apps/desktop/src/features/chat/store/chat-stream.bench.ts`) on [CodSpeed](https://codspeed.io/docs/features/performance-checks), in CPU simulation: the result does not depend on the GitHub runner and barely moves between runs. Each benchmark is compared with the latest commit of the PR's base branch that has a CodSpeed run.
+
+- **Up to 25% slower**: CodSpeed comments on the PR with the change of every benchmark. This is only a warning; if a change is unexpected, explain it in the PR description.
+- **More than 25% slower** on any benchmark: the **CodSpeed Performance Analysis** check fails. The check is required, so the PR cannot be merged.
+- **Accepting a slowdown on purpose** (for example a correctness fix that has to do more work): explain why in the PR. The maintainer opens the CodSpeed report from the link in the PR comment or check, expands the benchmark and clicks **Acknowledge regression**. The check passes without rerunning the job. Only the maintainer can acknowledge; contributors cannot unblock their own PR. A later push produces a new report, so check it again.
+- **Faster or unchanged**: nothing to do.
+
+Locally, `pnpm bench:chat-stream` runs the same cases with `vitest bench` and prints wall-clock times for your machine; the 25% threshold applies only to the CodSpeed numbers. To compare on one machine, run `pnpm --filter @thock/desktop bench:chat-stream --outputJson before.json` on the old code, then `pnpm --filter @thock/desktop bench:chat-stream --compare before.json` on the new code. Renaming a `bench()` or its `describe` starts a new series on CodSpeed with no baseline, so keep the names stable. CodSpeed does not see the WebView: rendering changes still need the local `pnpm bench:chat:native` before/after comparison in the PR.
+
 ---
 
 ## Opening a pull request

@@ -81,6 +81,8 @@ Separately, the wheel was used to scroll up 1800px so the reply left the virtual
 
 The pure delta path is unchanged. Tool events still scan history to close active rows. When sequence numbers are strictly increasing the target row can be located directly; a full index is built only for out-of-order or duplicate sequence numbers.
 
+The table above comes from the earlier replay harness. `pnpm bench:chat-stream` now runs the same four phases as `vitest bench` cases (#108), each on its own 10 × 100,000-row store, and reports tinybench statistics instead of these P50/P95 values, so do not compare its numbers with the table. The flush case also includes buffering its frame, and the start case includes buffering its one chunk. The same cases run on every PR on CodSpeed in CPU simulation, which is not one machine's wall-clock timing: see [CONTRIBUTING.md](../CONTRIBUTING.md#performance-check-codspeed) for the 25% threshold.
+
 ### Streaming body display latency
 
 After the previous timeline optimization, the React commit happens earlier, but the body still waits for Markdown parsing and character-by-character reveal. This round catches up with sustained dense input at the measured rate. When a small packet arrives less than 16ms after a large one, the rate limit of the same sampling period still applies. The body always uses the existing Markdown renderer. With no Markdown extensions, source length at most 16000 UTF-16 code units, and the last measured render-to-commit time within (0, 3] milliseconds, one extra parse wait is skipped.

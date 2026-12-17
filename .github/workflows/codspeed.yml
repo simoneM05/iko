@@ -1,0 +1,55 @@
+name: CodSpeed
+
+# Benchmark dello store della chat (`pnpm bench:chat-stream`) misurati da
+# CodSpeed in CPU Simulation: i numeri non dipendono dal runner (#108).
+# I push su dev e main danno la base con cui CodSpeed confronta ogni PR.
+# Il check che conta è «CodSpeed Performance Analysis», pubblicato dall'app
+# GitHub di CodSpeed (soglia 25%), non questo job: vedi CONTRIBUTING.md.
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  # Permette a CodSpeed di lanciare i run all'indietro per la prima base.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codspeed-${{ github.ref }}
+  # Sui rami base ogni commit serve come base di confronto: niente annullamenti.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  benchmarks:
+    name: Benchmark store chat (CodSpeed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # OIDC verso CodSpeed al posto di un token: nessun segreto nel repo.
+      # Le PR da fork non ricevono il token OIDC; per un repo pubblico
+      # l'action carica i risultati anche senza.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Legge la versione di pnpm da package.json (packageManager).
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # @codspeed/core porta il modulo nativo già compilato (prebuilds):
+      # nessuno script di installazione da eseguire.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Benchmark
+        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
+        with:
+          mode: simulation
+          run: pnpm bench:chat-stream
