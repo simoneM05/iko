@@ -1,7 +1,8 @@
 // From the shadcn/ui-compatible registry, changed: import paths, stronger empty border, filled mixed state.
 import * as React from "react"
 import { cn } from "./utils"
-import { CheckIcon, MinusIcon } from "lucide-react"
+import CheckIcon from "lucide-react/dist/esm/icons/check"
+import MinusIcon from "lucide-react/dist/esm/icons/minus"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 const Checkbox = React.forwardRef<

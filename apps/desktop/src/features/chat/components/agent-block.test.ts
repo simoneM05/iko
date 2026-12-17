@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { buildBotBlock, hasAgentBlock, stripAgentBlock } from "./agent-block";
 

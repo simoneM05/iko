@@ -4,7 +4,7 @@
 // Stacking: full pages (settings) 100, dialogs 110, menus and tooltips 130.
 import * as React from "react"
 import { cn } from "./utils"
-import { XIcon } from "lucide-react"
+import XIcon from "lucide-react/dist/esm/icons/x"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "./button"

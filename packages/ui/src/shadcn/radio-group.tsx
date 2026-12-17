@@ -1,7 +1,7 @@
 // From the shadcn/ui registry (new-york-v4), changed: import paths, forwarded
 // refs for React 18 (see button.tsx), stronger border, RadioGroupOption.
 import * as React from "react"
-import { CircleIcon } from "lucide-react"
+import CircleIcon from "lucide-react/dist/esm/icons/circle"
 import { cn } from "./utils"
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 

@@ -1,5 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { ArrowRight, CornerDownRight, Unlink, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import ArrowRight from "lucide-react/dist/esm/icons/arrow-right";
+import CornerDownRight from "lucide-react/dist/esm/icons/corner-down-right";
+import Unlink from "lucide-react/dist/esm/icons/unlink";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
 import { linkChoices, type IssueIndex, type LinkChoice } from "./map";
 import type { LinkDrop } from "./use-link-drag";
