@@ -83,6 +83,25 @@ describe("ReleaseNotesPane", () => {
     expect(hasNewVersionPill()).toBe(true);
   });
 
+  it("shows an English-only entry in English when the UI is Italian", async () => {
+    const englishOnly = CHANGELOG_DATA.find((entry) => !entry.content.it);
+    expect(englishOnly, "new entries are written in English only").toBeDefined();
+    const marker = englishOnly!.content.en.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
+    const previous = i18n.language;
+    await act(async () => {
+      await i18n.changeLanguage("it");
+    });
+    try {
+      useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: englishOnly!.version });
+      await render();
+      expect(container.textContent).toContain(marker);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previous);
+      });
+    }
+  });
+
   it("says so instead of borrowing another version's notes", async () => {
     const unknown = "9.9.9";
     useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: unknown });
