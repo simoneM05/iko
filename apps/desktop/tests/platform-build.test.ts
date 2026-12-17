@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 // App files live in apps/desktop; workflows stay at the repo root.
@@ -84,4 +84,29 @@ test("Windows bundling seeds the NSIS cache instead of relying on tauri-bundler'
     assert.ok(prefetch > 0, `${file} must run scripts/prefetch-tauri-nsis.ps1`);
     assert.ok(bundle > prefetch, `${file} must seed NSIS before the bundling step`);
   }
+});
+
+// WebKitGTK up to 2.52 draws sub-pixel (LCD) text onto tiles with an alpha
+// channel and the compositor later blends them, leaving dark coloured fringes
+// (WebKit bug 263645). Thock's Linux window is transparent and scroll areas are
+// their own layers, so re-enabling sub-pixel text there (0.2.0-rc.2/rc.3 did,
+// via html.linux-chrome) made the whole UI look grainy. Text stays grayscale.
+test("text keeps grayscale smoothing: no stylesheet or class re-enables sub-pixel text", () => {
+  const roots = ["src", "../../packages"].map((dir) => new URL(`../${dir}/`, import.meta.url));
+  const offenders: string[] = [];
+  const walk = (dir: URL) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === "dist") continue;
+      if (entry.isDirectory()) walk(new URL(`${entry.name}/`, dir));
+      else if (/\.(css|tsx?)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) {
+        const source = readFileSync(new URL(entry.name, dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+        if (/-webkit-font-smoothing:\s*(auto|subpixel-antialiased)|\bsubpixel-antialiased\b/.test(source)) {
+          offenders.push(new URL(entry.name, dir).pathname);
+        }
+      }
+    }
+  };
+  roots.forEach(walk);
+  assert.deepEqual(offenders, []);
+  assert.match(read("src/styles/globals.css"), /-webkit-font-smoothing:\s*antialiased/);
 });
