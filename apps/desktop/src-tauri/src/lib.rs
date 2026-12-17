@@ -604,6 +604,7 @@ pub fn run() {
             artifact::artifact_cancel,
             artifact::artifact_list,
             artifact::artifact_track,
+            artifact::artifact_scan,
             artifact::artifact_restore,
             artifact::artifact_forget,
             // terminal

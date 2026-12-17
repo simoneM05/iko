@@ -16,13 +16,14 @@ let content = versions[0];
 const view = () => ({
   path: PATH, name: "vendite.html", title: "Vendite del trimestre", session: "claude/s1", workspace: "/p/thock",
   createdAt: Date.now() - 60_000, updatedAt: Date.now() - 1000, versions: versions.map((_, i) => ({ n: i + 1, at: Date.now() - (versions.length - i) * 60_000 })),
-  current: versions.indexOf(content) + 1, hasScripts: true, missing: false, publishedUrl: null,
+  current: versions.indexOf(content) + 1, hasScripts: true, placeholder: false, missing: false, publishedUrl: null,
 });
 const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
   get_app_settings: () => ({}), list_workspaces: () => [], detect_engines: () => [],
   git_status: () => ({ branch: "dev", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 }),
   artifact_list: () => [],
   artifact_track: view,
+  artifact_scan: () => [],
   artifact_restore: ({ version }) => { content = versions[Number(version) - 1]; return view(); },
   preview_open: () => ({ token: "t", name: "vendite.html" }),
 };

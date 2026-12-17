@@ -276,6 +276,10 @@ impl RunActivity {
             EngineEvent::BackgroundTasks { pending } => {
                 self.background_tasks = *pending;
             }
+            // A call's input still streaming in: the model is writing.
+            EngineEvent::FileDraft { .. } => {
+                self.content("tool_call", now);
+            }
             EngineEvent::Done { .. } => {
                 self.event("done", now);
                 self.close_response();

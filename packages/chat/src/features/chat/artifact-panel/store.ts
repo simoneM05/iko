@@ -19,6 +19,28 @@ export function isArtifactPage(path: string): boolean {
   return !isWeb && PAGE_RE.test(path);
 }
 
+/** How much of a page being written is kept for the panel: its end, which
+ *  is what the user watches. The page itself is on disk once written. */
+export const DRAFT_TAIL = 48 * 1024;
+
+/** A page the AI is still writing, shown as code beside its conversation. */
+export interface Draft {
+  path: string;
+  /** The last part of the text so far (at most DRAFT_TAIL, from a line start). */
+  text: string;
+  /** Characters received in all. */
+  size: number;
+  /** The page the panel showed before, given back if the write never ends. */
+  before: string | null;
+}
+
+/** The end of `text`, cut at a line start so no character is split. */
+function tail(text: string): string {
+  if (text.length <= DRAFT_TAIL) return text;
+  const line = text.indexOf("\n", text.length - DRAFT_TAIL);
+  return line < 0 ? text.slice(text.length - DRAFT_TAIL) : text.slice(line + 1);
+}
+
 interface ArtifactsStore {
   items: Record<string, Artifact>;
   loaded: boolean;
@@ -29,7 +51,21 @@ interface ArtifactsStore {
   reloads: Record<string, number>;
   /** Pages the user let run their scripts, until the app closes. */
   running: Record<string, true>;
+  /** The page being written beside each conversation, by session key. */
+  drafts: Record<string, Draft>;
+  /** Pages the user closed while they were being written: not opened when
+   *  the write ends. */
+  declined: Record<string, true>;
   load: () => Promise<void>;
+  /** The next piece of a new page being written beside conversation `key`.
+   *  A page already in the list is not shown as code: it reloads when the
+   *  write ends, as for any change. */
+  draft: (key: string, path: string, text: string) => void;
+  /** The write is over (or the turn is): a page that never got written gives
+   *  the panel back to what it showed before. */
+  endDraft: (key: string) => void;
+  /** Add a page to the list without showing it. */
+  track: (key: string, path: string, workspace: string | null) => Promise<void>;
   /** Show a page beside conversation `key`. `quiet`: nobody asked for it, so
    *  a page that cannot be read (a refused write) is not an error to show,
    *  and one outside the projects opens as a request to allow its folder. */
@@ -68,6 +104,8 @@ export const useArtifacts = create<ArtifactsStore>((set, get) => {
     openByKey: {},
     reloads: {},
     running: {},
+    drafts: {},
+    declined: {},
 
     load: () => {
       if (isWeb) return Promise.resolve();
@@ -92,20 +130,78 @@ export const useArtifacts = create<ArtifactsStore>((set, get) => {
         const read = quiet ? ipc.artifactTrack : ipc.artifactOpen;
         const item = await read(path, savedSession(key), workspace);
         put(item, true);
-        set((s) => ({ openByKey: { ...s.openByKey, [key]: item.path } }));
+        set((s) => {
+          const draft = s.drafts[key];
+          const written = draft && (draft.path === path || draft.path === item.path);
+          return {
+            openByKey: { ...s.openByKey, [key]: item.path },
+            ...(written && { drafts: without(s.drafts, key) }),
+          };
+        });
       } catch (error) {
         if (!quiet) fail(error);
         else if (isOutsideError(error)) set((s) => ({ openByKey: { ...s.openByKey, [key]: path } }));
       }
     },
 
-    close: (key) => set((s) => ({ openByKey: without(s.openByKey, key) })),
+    draft: (key, path, text) =>
+      set((s) => {
+        if (s.declined[path] || s.items[path]) return s;
+        const prev = s.drafts[key];
+        const same = prev?.path === path;
+        const before = same ? prev.before : (s.openByKey[key] ?? null);
+        return {
+          drafts: {
+            ...s.drafts,
+            [key]: { path, text: tail((same ? prev.text : "") + text), size: (same ? prev.size : 0) + text.length, before },
+          },
+          openByKey: { ...s.openByKey, [key]: path },
+        };
+      }),
+
+    endDraft: (key) =>
+      set((s) => {
+        const draft = s.drafts[key];
+        if (!draft) return s;
+        const left = s.openByKey[key] === draft.path && !s.items[draft.path];
+        const back = draft.before !== null && s.items[draft.before] ? draft.before : null;
+        return {
+          drafts: without(s.drafts, key),
+          ...(left
+            ? { openByKey: back ? { ...s.openByKey, [key]: back } : without(s.openByKey, key) }
+            : {}),
+        };
+      }),
+
+    track: async (key, path, workspace) => {
+      try {
+        put(await ipc.artifactTrack(path, savedSession(key), workspace), false);
+      } catch {
+        // Not readable (outside the projects, gone): it is simply not listed.
+      }
+    },
+
+    close: (key) =>
+      set((s) => {
+        const draft = s.drafts[key];
+        return {
+          openByKey: without(s.openByKey, key),
+          ...(draft && {
+            drafts: without(s.drafts, key),
+            declined: { ...s.declined, [draft.path]: true as const },
+          }),
+        };
+      }),
 
     moveKey: (from, to) =>
       set((s) => {
         const path = s.openByKey[from];
-        if (from === to || path === undefined) return s;
-        return { openByKey: { ...without(s.openByKey, from), [to]: s.openByKey[to] ?? path } };
+        const draft = s.drafts[from];
+        if (from === to || (path === undefined && draft === undefined)) return s;
+        return {
+          openByKey: path === undefined ? s.openByKey : { ...without(s.openByKey, from), [to]: s.openByKey[to] ?? path },
+          drafts: draft === undefined ? s.drafts : { ...without(s.drafts, from), [to]: s.drafts[to] ?? draft },
+        };
       }),
 
     refresh: async (path) => {
