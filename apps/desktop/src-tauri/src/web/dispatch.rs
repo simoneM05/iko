@@ -578,6 +578,9 @@ fn keep_desktop_owned_settings(
     incoming.web_access_port = current.web_access_port;
     incoming.web_access_token = current.web_access_token.clone();
     incoming.web_access_bind_address = current.web_access_bind_address.clone();
+    // The app updater is desktop-only (#121): the web client neither shows
+    // nor chooses its channel.
+    incoming.update_channel = current.update_channel.clone();
     incoming
 }
 
@@ -1399,6 +1402,7 @@ mod tests {
         current.web_access_port = Some(8765);
         current.web_access_token = Some("lan-token".into());
         current.web_access_bind_address = Some("192.168.1.20".into());
+        current.update_channel = Some("stable".into());
 
         let mut incoming = crate::settings::AppSettings::default();
         incoming.language = "en".into();
@@ -1406,6 +1410,7 @@ mod tests {
         incoming.web_access_port = Some(1);
         incoming.web_access_token = Some("attacker".into());
         incoming.web_access_bind_address = Some("0.0.0.0".into());
+        incoming.update_channel = Some("prerelease".into());
 
         let merged = keep_desktop_owned_settings(incoming, &current);
         assert_eq!(merged.language, "en", "ordinary fields still follow the client");
@@ -1413,5 +1418,6 @@ mod tests {
         assert_eq!(merged.web_access_port, Some(8765));
         assert_eq!(merged.web_access_token.as_deref(), Some("lan-token"));
         assert_eq!(merged.web_access_bind_address.as_deref(), Some("192.168.1.20"));
+        assert_eq!(merged.update_channel.as_deref(), Some("stable"));
     }
 }

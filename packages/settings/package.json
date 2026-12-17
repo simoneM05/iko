@@ -7,6 +7,7 @@
   "exports": {
     "./components/application/settings/settings-shell": "./src/components/application/settings/settings-shell.tsx",
     "./features/settings/AboutSection": "./src/features/settings/AboutSection.tsx",
+    "./features/settings/AppUpdateRows": "./src/features/settings/AppUpdateRows.tsx",
     "./features/settings/ArchivedSessionsSection": "./src/features/settings/ArchivedSessionsSection.tsx",
     "./features/settings/CliChannelRow": "./src/features/settings/CliChannelRow.tsx",
     "./features/settings/CliConfigBody": "./src/features/settings/CliConfigBody.tsx",

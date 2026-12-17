@@ -6,6 +6,7 @@ import { AppStatusBar } from "@/components/application/app-status-bar/app-status
 import { CommandPalette } from "@thock/chat/features/commands/CommandPalette";
 import { bindSystemThemeSync, bindThemeChangePersistence } from "@thock/themes/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
+import { UpdateNotice } from "@/features/update/UpdateNotice";
 import { CredentialConsentDialogHost, GrantAccessDialogHost } from "@/components/dialog-hosts";
 import { McpProbeConfirmHost } from "@thock/mcp/features/mcp/McpProbeConfirmHost";
 import { CloseConfirmDialogHost } from "@/components/dialog-hosts";
@@ -132,6 +133,8 @@ function MainApp() {
       <CloseConfirmDialogHost />
       <ShortcutsGuideModal />
       <PetRuntime />
+      {/* "Version X is available" from the startup check (#121); desktop only. */}
+      {!isWeb && <UpdateNotice />}
     </LazyMotion>
   );
 }
