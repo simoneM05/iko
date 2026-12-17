@@ -7,13 +7,12 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import {
-  formatUsd,
   meterWindows,
   effectivePercent,
-  rowCost,
   useUsageLimitsStore,
   windowLabel,
 } from "@thock/chat/features/chat/usage-limits";
+import { formatPart, headlineBilling, partsFromRows } from "@thock/chat/features/chat/cost-counter";
 import { usageSummary, type UsageRow } from "@thock/ipc/usage";
 import { motion } from "motion/react";
 import { kSlow } from "@thock/ui/kit/motion";
@@ -168,18 +167,14 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
       alive = false;
     };
   }, []);
+  // Real spend first; the subscription equivalent only on a day without
+  // spend; local tokens only when nothing else ran (#113). Never summed.
   const todayTotals = useMemo(() => {
     if (!today) return null;
-    let usd = 0;
-    let estimated = false;
-    let turns = 0;
-    for (const row of today) {
-      const cost = rowCost(row);
-      usd += cost.usd;
-      estimated ||= cost.estimated;
-      turns += row.turns;
-    }
-    return { usd, estimated, turns };
+    const parts = partsFromRows(today);
+    const kind = headlineBilling(parts) ?? "spend";
+    const turns = parts.spend.turns + parts.equivalent.turns + parts.local.turns;
+    return { kind, part: parts[kind], turns };
   }, [today]);
 
   return (
@@ -229,8 +224,11 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
             }
           >
             <div className="flex items-baseline gap-2 px-2 py-2">
-              <span className="k-tnum text-hero text-fg-1">
-                {todayTotals ? formatUsd(todayTotals.usd, todayTotals.estimated, i18n.language) : "…"}
+              <span
+                data-today-billing={todayTotals?.kind}
+                className={kx("k-tnum text-hero", todayTotals?.kind === "equivalent" ? "text-fg-3" : "text-fg-1")}
+              >
+                {todayTotals ? formatPart(todayTotals.kind, todayTotals.part, i18n.language, t) : "…"}
               </span>
               {todayTotals && <span className="text-small text-fg-3">{t("home.turns", { count: todayTotals.turns })}</span>}
             </div>

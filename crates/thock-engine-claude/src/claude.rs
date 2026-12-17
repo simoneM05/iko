@@ -343,6 +343,13 @@ impl Engine for ClaudeEngine {
                         message: format_api_retry(&value),
                     });
                 } else if subtype == Some("init") {
+                    // Who pays (#113): "none" is the claude.ai login, any
+                    // other source an API key billed per token.
+                    if let Some(billing) = thock_engine_api::usage::billing_from_api_key_source(
+                        value.get("apiKeySource"),
+                    ) {
+                        out.push(EngineEvent::BillingHint(billing));
+                    }
                     // The CLI only expands built-in, plugin and MCP-prompt
                     // commands in this session's parser; they have no file
                     // under `commands/` or `skills/`, so the `/` picker would
@@ -1259,6 +1266,27 @@ fn parse_content_block_stop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn init_event_reports_who_pays() {
+        // Shape of a real `claude -p` 2.1.352 init with the claude.ai login.
+        let hint = |source: Option<&str>| {
+            let mut line = serde_json::json!({"type": "system", "subtype": "init", "session_id": "s-b"});
+            if let Some(source) = source {
+                line["apiKeySource"] = serde_json::json!(source);
+            }
+            let mut out = Vec::new();
+            ClaudeEngine::new().parse_line(&line.to_string(), &mut out);
+            out.into_iter().find_map(|event| match event {
+                EngineEvent::BillingHint(billing) => Some(billing),
+                _ => None,
+            })
+        };
+        use thock_engine_api::usage::Billing;
+        assert_eq!(hint(Some("none")), Some(Billing::Equivalent));
+        assert_eq!(hint(Some("ANTHROPIC_API_KEY")), Some(Billing::Spend));
+        assert_eq!(hint(None), None);
+    }
 
     #[test]
     fn init_event_reports_mcp_servers_and_tools() {

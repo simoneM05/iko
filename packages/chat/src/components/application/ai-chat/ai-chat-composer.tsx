@@ -52,7 +52,13 @@ import {
   CONTEXT_WARN_PCT,
   limitsMeterVisible,
 } from "../../../features/chat/usage-limits";
-import { LimitsMeter, limitsMeterLabel, useConversationUsage } from "./limits-meter";
+import {
+  CostBadge,
+  LimitsMeter,
+  limitsMeterLabel,
+  useConversationCost,
+  useConversationUsage,
+} from "./limits-meter";
 import type { AutoCompactSettings } from "../../../features/chat/auto-compact-context";
 import {
   usePromptCompletion,
@@ -562,8 +568,11 @@ export function StatusBar({
     }),
     [t],
   );
-  const usageInfo = useConversationUsage({ engine, sessionId, open: contextOpen });
+  const usageInfo = useConversationUsage({ engine });
+  const costInfo = useConversationCost({ engine, sessionId });
   if (statusBar === "hidden") return null;
+  // The conversation's cost is always on once it has a turn (#113).
+  const showCost = costInfo.value !== null;
   // Essential row: the meter appears once the context is worth watching
   // (or while its popover is open), not at 0% on every conversation.
   const showContext = !essential || contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
@@ -572,11 +581,12 @@ export function StatusBar({
     usageInfo.windows.length > 0 &&
     (contextOpen || limitsMeterVisible(usageInfo.windows, statusBar, usageInfo.now));
   const limitsLabel = `${t("usage.planLimits")} ${limitsMeterLabel(usageInfo.windows, usageInfo.now, t)}`;
-  const triggerLabel = !showLimits
+  const meterLabel = !showLimits
     ? t("chat.contextWindow")
     : showContext
       ? `${t("chat.contextWindow")} ${usagePct ?? 0}% · ${limitsLabel}`
       : limitsLabel;
+  const triggerLabel = showCost ? `${t("usage.costTitle")} ${costInfo.value} · ${meterLabel}` : meterLabel;
   return (
     <div data-status-row className="flex h-[26px] w-full items-center justify-between select-none">
       <div className="flex min-w-0 items-center gap-3">
@@ -609,10 +619,19 @@ export function StatusBar({
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <ProxyQuickToggle onlyWhenOn={essential} />
+        {costInfo.overBudget && (
+          <span
+            role="status"
+            data-budget-alert
+            className="text-caption-1-regular whitespace-nowrap text-text-error-primary"
+          >
+            {t("usage.budgetReached")}
+          </span>
+        )}
         {/* Full row: context meter always on, 0% until the first usage
             report; plan limits whenever the engine has sent them. One
             trigger holds both, so either opens the same popover. */}
-        {(showContext || showLimits) && (
+        {(showCost || showContext || showLimits) && (
         <Dropdown
           isOpen={contextOpen}
           onOpenChange={setContextOpen}
@@ -621,6 +640,11 @@ export function StatusBar({
             aria-label={triggerLabel}
             className="flex cursor-pointer items-center gap-1 rounded-[40px] py-1 pr-2 pl-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
           >
+            {showCost && costInfo.value !== null && (
+              <span className={cx("flex items-center", (showLimits || showContext) && "mr-2")}>
+                <CostBadge value={costInfo.value} headline={costInfo.headline} level={costInfo.level} />
+              </span>
+            )}
             {showLimits && (
               <span className={cx("flex items-center", showContext && "mr-2")}>
                 <LimitsMeter windows={usageInfo.windows} now={usageInfo.now} />
@@ -649,7 +673,7 @@ export function StatusBar({
                 context={limitsContext}
                 plan={usageInfo.plan}
                 limits={usageInfo.limits}
-                cost={usageInfo.cost}
+                cost={costInfo.cost}
                 text={limitsText}
                 onCompact={onCompactContext}
                 onRefresh={onRefreshUsage}

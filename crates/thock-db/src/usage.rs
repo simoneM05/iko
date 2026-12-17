@@ -4,6 +4,10 @@
 //!
 //! Rows are a billing history: they are not tied to the `sessions` table and
 //! stay when a conversation is deleted.
+//!
+//! Every row carries how the turn was paid (`billing`: spend | equivalent |
+//! local, #113). Totals are grouped by it too, so the three kinds are never
+//! summed into one figure.
 
 use super::Db;
 use rusqlite::{params, Connection};
@@ -25,7 +29,10 @@ pub(crate) const SCHEMA: &str = "
         cost_usd REAL,
         -- 1: cost_usd is the price-list estimate, 0: the engine's own figure.
         cost_estimated INTEGER NOT NULL DEFAULT 0,
-        duration_ms INTEGER
+        duration_ms INTEGER,
+        -- spend | equivalent | local (#113). NULL only on rows stored before
+        -- the column existed, until the host assigns them (backfill_billing).
+        billing TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_usage_turns_ts ON usage_turns(ts_ms);
     CREATE INDEX IF NOT EXISTS idx_usage_turns_session ON usage_turns(engine, session_id);
@@ -46,6 +53,21 @@ pub struct UsageTurn {
     pub cost_usd: Option<f64>,
     pub cost_estimated: bool,
     pub duration_ms: Option<u64>,
+    /// spend | equivalent | local.
+    pub billing: String,
+}
+
+/// Add `billing` to a table created before #113. Idempotent.
+pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    let exists = conn
+        .prepare("PRAGMA table_info(usage_turns)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .flatten()
+        .any(|column| column == "billing");
+    if !exists {
+        conn.execute("ALTER TABLE usage_turns ADD COLUMN billing TEXT", [])?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -70,6 +92,8 @@ pub struct UsageQuery {
 #[serde(rename_all = "camelCase")]
 pub struct UsageRow {
     pub key: String,
+    /// spend | equivalent | local: a group never mixes them.
+    pub billing: String,
     pub turns: i64,
     pub input_tokens: i64,
     pub output_tokens: i64,
@@ -102,9 +126,18 @@ const AGGREGATES: &str = "
     COALESCE(SUM(CASE WHEN cost_usd IS NULL THEN 1 ELSE 0 END), 0)
 ";
 
-fn row_from(key: String, row: &rusqlite::Row<'_>, offset: usize) -> rusqlite::Result<UsageRow> {
+/// The stored billing, or "spend" for a row not yet assigned.
+const BILLING: &str = "COALESCE(billing, 'spend')";
+
+fn row_from(
+    key: String,
+    billing: String,
+    row: &rusqlite::Row<'_>,
+    offset: usize,
+) -> rusqlite::Result<UsageRow> {
     Ok(UsageRow {
         key,
+        billing,
         turns: row.get(offset)?,
         input_tokens: row.get(offset + 1)?,
         output_tokens: row.get(offset + 2)?,
@@ -124,8 +157,8 @@ pub(crate) fn insert(conn: &Connection, turn: &UsageTurn) -> rusqlite::Result<()
     conn.execute(
         "INSERT INTO usage_turns(engine, session_id, workspace_path, model, ts_ms,
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-            cost_usd, cost_estimated, duration_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            cost_usd, cost_estimated, duration_ms, billing)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             turn.engine,
             turn.session_id,
@@ -139,6 +172,7 @@ pub(crate) fn insert(conn: &Connection, turn: &UsageTurn) -> rusqlite::Result<()
             turn.cost_usd.filter(|c| c.is_finite()),
             turn.cost_estimated,
             turn.duration_ms.map(clamp_i64),
+            turn.billing,
         ],
     )?;
     Ok(())
@@ -146,41 +180,75 @@ pub(crate) fn insert(conn: &Connection, turn: &UsageTurn) -> rusqlite::Result<()
 
 pub(crate) fn summary(conn: &Connection, query: &UsageQuery) -> rusqlite::Result<Vec<UsageRow>> {
     let sql = format!(
-        "SELECT {key} AS k, {AGGREGATES}
+        "SELECT {key} AS k, {BILLING} AS b, {AGGREGATES}
          FROM usage_turns
          WHERE ts_ms >= ?1 AND ts_ms < ?2
-         GROUP BY k",
+         GROUP BY k, b",
         key = group_key(query.group_by),
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt
         .query_map(params![query.from_ms, query.to_ms], |row| {
-            row_from(row.get(0)?, row, 1)
+            row_from(row.get(0)?, row.get(1)?, row, 2)
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    // Largest cost first, then key: the order the page shows.
+    sort_rows(&mut rows);
+    Ok(rows)
+}
+
+/// Largest cost first, then key, then billing: the order the page shows.
+fn sort_rows(rows: &mut [UsageRow]) {
     rows.sort_by(|a, b| {
         let cost = |r: &UsageRow| r.reported_cost_usd + r.estimated_cost_usd;
         cost(b)
             .partial_cmp(&cost(a))
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.key.cmp(&b.key))
+            .then_with(|| a.billing.cmp(&b.billing))
     });
-    Ok(rows)
 }
 
+/// All-time totals of one conversation, one row per billing kind it used
+/// (usually one). Empty when nothing is recorded.
 pub(crate) fn session_total(
     conn: &Connection,
     engine: &str,
     session_id: &str,
-) -> rusqlite::Result<Option<UsageRow>> {
+) -> rusqlite::Result<Vec<UsageRow>> {
     let sql = format!(
-        "SELECT {AGGREGATES} FROM usage_turns WHERE engine = ?1 AND session_id = ?2"
+        "SELECT {BILLING} AS b, {AGGREGATES} FROM usage_turns
+         WHERE engine = ?1 AND session_id = ?2
+         GROUP BY b"
     );
-    let row = conn.query_row(&sql, params![engine, session_id], |row| {
-        row_from(format!("{engine}/{session_id}"), row, 0)
-    })?;
-    Ok((row.turns > 0).then_some(row))
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt
+        .query_map(params![engine, session_id], |row| {
+            row_from(format!("{engine}/{session_id}"), row.get(0)?, row, 1)
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    sort_rows(&mut rows);
+    Ok(rows)
+}
+
+/// Assign a billing to the rows stored before the column existed, one engine
+/// at a time with `rule` (the host's per-engine default). Runs once in
+/// practice: later calls find no NULL row. Returns the rows updated.
+pub(crate) fn backfill_billing(
+    conn: &Connection,
+    rule: &dyn Fn(&str) -> &'static str,
+) -> rusqlite::Result<usize> {
+    let engines = conn
+        .prepare("SELECT DISTINCT engine FROM usage_turns WHERE billing IS NULL")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut updated = 0;
+    for engine in engines {
+        updated += conn.execute(
+            "UPDATE usage_turns SET billing = ?1 WHERE billing IS NULL AND engine = ?2",
+            params![rule(&engine), engine],
+        )?;
+    }
+    Ok(updated)
 }
 
 impl Db {
@@ -194,13 +262,23 @@ impl Db {
         summary(&self.read(), query).map_err(|e| e.to_string())
     }
 
-    /// All-time totals of one conversation; None when nothing is recorded.
+    /// All-time totals of one conversation, one row per billing kind; empty
+    /// when nothing is recorded.
     pub fn usage_session_total(
         &self,
         engine: &str,
         session_id: &str,
-    ) -> Result<Option<UsageRow>, String> {
+    ) -> Result<Vec<UsageRow>, String> {
         session_total(&self.read(), engine, session_id).map_err(|e| e.to_string())
+    }
+
+    /// Give the turns stored before #113 a billing, per engine (writer
+    /// connection). Returns how many rows changed.
+    pub fn backfill_usage_billing(
+        &self,
+        rule: &dyn Fn(&str) -> &'static str,
+    ) -> Result<usize, String> {
+        backfill_billing(&self.0.lock(), rule).map_err(|e| e.to_string())
     }
 }
 
@@ -234,6 +312,12 @@ mod tests {
             cost_usd: cost,
             cost_estimated: estimated,
             duration_ms: Some(1200),
+            billing: match engine {
+                "claude" | "codex" => "equivalent",
+                "pi" => "local",
+                _ => "spend",
+            }
+            .into(),
         }
     }
 
@@ -280,14 +364,19 @@ mod tests {
     #[test]
     fn summary_by_day_uses_local_dates_and_the_half_open_range() {
         let rows = summary(&seeded(), &query(UsageGroupBy::Day)).unwrap();
-        assert_eq!(rows.len(), 3);
-        let mut days: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
-        days.sort();
-        assert_eq!(days, ["2026-12-01", "2026-12-02", "2026-12-03"]);
-        // Day 0 (0.50) outweighs day 1 (0.25 + 0.10); day 2 has no cost.
-        assert_eq!(rows[0].key, "2026-12-01");
-        assert_eq!(rows[1].key, "2026-12-02");
-        assert_eq!(rows[1].turns, 3);
+        // Day 1 splits into its equivalent turns (claude + codex) and its local one.
+        let split: Vec<(&str, &str, i64)> =
+            rows.iter().map(|r| (r.key.as_str(), r.billing.as_str(), r.turns)).collect();
+        // Day 0 (0.50) outweighs day 1 (0.25 + 0.10); the local rows have no cost.
+        assert_eq!(
+            split,
+            [
+                ("2026-12-01", "equivalent", 1),
+                ("2026-12-02", "equivalent", 2),
+                ("2026-12-02", "local", 1),
+                ("2026-12-03", "local", 1),
+            ]
+        );
         // to_ms is exclusive.
         let rows = summary(
             &seeded(),
@@ -311,11 +400,14 @@ mod tests {
     #[test]
     fn session_total_is_all_time_and_none_when_empty() {
         let c = seeded();
-        let row = session_total(&c, "claude", "s1").unwrap().unwrap();
+        let rows = session_total(&c, "claude", "s1").unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
         assert_eq!(row.key, "claude/s1");
+        assert_eq!(row.billing, "equivalent");
         assert_eq!(row.turns, 2);
         assert!((row.reported_cost_usd - 0.75).abs() < 1e-9);
-        assert_eq!(session_total(&c, "claude", "nope").unwrap(), None);
+        assert!(session_total(&c, "claude", "nope").unwrap().is_empty());
     }
 
     #[test]
@@ -326,6 +418,7 @@ mod tests {
         assert_eq!(q.group_by, UsageGroupBy::Day);
         let row = serde_json::to_value(UsageRow {
             key: "k".into(),
+            billing: "spend".into(),
             turns: 1,
             input_tokens: 2,
             output_tokens: 3,
@@ -338,7 +431,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             row,
-            serde_json::json!({"key": "k", "turns": 1, "inputTokens": 2, "outputTokens": 3,
+            serde_json::json!({"key": "k", "billing": "spend", "turns": 1, "inputTokens": 2, "outputTokens": 3,
                 "cacheReadTokens": 4, "cacheWriteTokens": 5, "reportedCostUsd": 0.5,
                 "estimatedCostUsd": 0.25, "unpricedTurns": 0})
         );
@@ -351,16 +444,78 @@ mod tests {
         {
             let db = Db::open_at(&dir.join("app.db")).unwrap();
             db.insert_usage_turn(&turn("codex", "t9", "gpt-5.5", 0, Some(0.2), true)).unwrap();
-            let total = db.usage_session_total("codex", "t9").unwrap().unwrap();
-            assert_eq!(total.turns, 1);
-            assert!((total.estimated_cost_usd - 0.2).abs() < 1e-9);
+            let total = db.usage_session_total("codex", "t9").unwrap();
+            assert_eq!(total[0].turns, 1);
+            assert!((total[0].estimated_cost_usd - 0.2).abs() < 1e-9);
             let rows = db.usage_summary(&query(UsageGroupBy::Engine)).unwrap();
             assert_eq!(rows.len(), 1);
         }
         // Reopening re-runs the migration on an existing table.
         let db = Db::open_at(&dir.join("app.db")).unwrap();
-        assert_eq!(db.usage_session_total("codex", "t9").unwrap().unwrap().turns, 1);
+        assert_eq!(db.usage_session_total("codex", "t9").unwrap()[0].turns, 1);
         drop(db);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_group_never_mixes_billing_kinds() {
+        let c = conn();
+        let mut spend = turn("claude", "s1", "claude-opus-4-8", 0, Some(1.0), false);
+        spend.billing = "spend".into();
+        insert(&c, &spend).unwrap();
+        insert(&c, &turn("claude", "s1", "claude-opus-4-8", 0, Some(0.5), false)).unwrap();
+        let rows = summary(&c, &query(UsageGroupBy::Engine)).unwrap();
+        let split: Vec<(&str, &str, i64)> =
+            rows.iter().map(|r| (r.key.as_str(), r.billing.as_str(), r.turns)).collect();
+        assert_eq!(split, [("claude", "spend", 1), ("claude", "equivalent", 1)]);
+        let total = session_total(&c, "claude", "s1").unwrap();
+        let kinds: Vec<&str> = total.iter().map(|r| r.billing.as_str()).collect();
+        assert_eq!(kinds, ["spend", "equivalent"], "largest cost first");
+        // Grand total per kind = sum of the per-kind rows: nothing lost, nothing doubled.
+        let day = summary(&c, &query(UsageGroupBy::Day)).unwrap();
+        let sum: f64 = day.iter().map(|r| r.reported_cost_usd).sum();
+        assert!((sum - 1.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_old_table_gains_billing_and_the_backfill_assigns_it_once() {
+        let c = Connection::open_in_memory().unwrap();
+        // The table as it was before #113.
+        c.execute_batch(
+            "CREATE TABLE usage_turns(
+                id INTEGER PRIMARY KEY, engine TEXT NOT NULL, session_id TEXT,
+                workspace_path TEXT, model TEXT, ts_ms INTEGER NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+                cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+                cost_usd REAL, cost_estimated INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER);
+             INSERT INTO usage_turns(engine, session_id, ts_ms, cost_usd) VALUES
+                ('claude', 's1', 1, 0.5), ('codex', 't1', 2, 0.1), ('grok', 'g1', 3, 0.2);",
+        )
+        .unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        migrate(&c).unwrap();
+        migrate(&c).unwrap(); // idempotent
+        let rule = |engine: &str| -> &'static str {
+            if engine == "grok" { "spend" } else { "equivalent" }
+        };
+        assert_eq!(backfill_billing(&c, &rule).unwrap(), 3);
+        assert_eq!(backfill_billing(&c, &rule).unwrap(), 0, "only NULL rows, so once");
+        let kinds: Vec<(String, String)> = c
+            .prepare("SELECT engine, billing FROM usage_turns ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            kinds,
+            [
+                ("claude".to_string(), "equivalent".to_string()),
+                ("codex".to_string(), "equivalent".to_string()),
+                ("grok".to_string(), "spend".to_string()),
+            ]
+        );
+        // A later rule change does not touch rows already assigned.
+        assert_eq!(backfill_billing(&c, &|_: &str| "local").unwrap(), 0);
     }
 }
