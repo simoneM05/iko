@@ -10,7 +10,7 @@
     "test:invariants": "pnpm run test:node && vitest run --config vitest.invariants.config.ts",
     "bench:chat": "node scripts/bench-chat.mjs",
     "bench:chat:native": "node scripts/bench-chat.mjs --native",
-    "bench:chat-stream": "vitest run --config src/features/chat/store/chat-stream.bench.config.ts",
+    "bench:chat-stream": "vitest bench --run --config src/features/chat/store/chat-stream.bench.config.ts",
     "bench:reveal": "node --experimental-strip-types scripts/bench-stream-reveal.ts",
     "build:mac": "./scripts/build-signed-macos.sh",
     "build:mac:skip-notarize": "SKIP_NOTARIZE=1 ./scripts/build-signed-macos.sh",
@@ -90,6 +90,7 @@
     "zustand": "^5"
   },
   "devDependencies": {
+    "@codspeed/vitest-plugin": "6.1.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/vite": "^4",
     "@tauri-apps/cli": "^2.12.0",
