@@ -16,6 +16,8 @@ import {
   type WorkspaceMenuState,
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
 import { useChatStore } from "@thock/chat/features/chat/store";
+import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
+import { useDragSource } from "@thock/chat/features/chat/split/drag";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { ProjectIconDialog } from "./ProjectIconDialog";
 import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
@@ -38,7 +40,8 @@ export interface ProjectSidebarProps {
   activeThreadId: string | null;
   /** Thread ids with a pending permission request or question. */
   waitingIds: ReadonlySet<string>;
-  onThreadSelect: (id: string) => void;
+  /** `mode` from the click (#83): plain = in place, Ctrl/middle = new tab, Ctrl+Alt = beside. */
+  onThreadSelect: (id: string, mode?: OpenMode) => void;
   onThreadAction: (id: string, action: ThreadAction) => void;
   onCopyThreadId: (id: string) => void;
   onNewConversation: () => void;
@@ -193,6 +196,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onClose={() => setThreadMenu(null)}
           onThreadAction={props.onThreadAction}
           onCopyId={props.onCopyThreadId}
+          onOpenWith={props.onThreadSelect}
         />
       )}
       {projectMenu && (
@@ -264,7 +268,7 @@ function foldedStatus(repo: AiChatRepo, waitingIds: ReadonlySet<string>): RunSta
 interface RowCommon {
   activeThreadId: string | null;
   waitingIds: ReadonlySet<string>;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, mode?: OpenMode) => void;
   onMenu: (e: MouseEvent, threadId: string) => void;
 }
 
@@ -389,13 +393,30 @@ function ThreadRow({
   const selected = id != null && id === activeThreadId;
   const status = threadStatus(thread, id != null && waitingIds.has(id));
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
+  // Dragged onto the conversation area: into a tab row, or onto a pane's edge to split (#84).
+  const startDrag = useDragSource(
+    useCallback(() => {
+      const session = sessionFromThreadId(id ?? undefined);
+      return session ? { kind: "session" as const, session, label: thread.label } : null;
+    }, [id, thread.label]),
+  );
   return (
     <li>
       <PlainButton
         aria-current={selected ? "true" : undefined}
         data-nav-row="conversation"
         data-thread-id={id}
-        onClick={() => id && onSelect(id)}
+        onClick={(e) => id && onSelect(id, openModeFromEvent(e))}
+        onAuxClick={(e) => {
+          // Middle click: a new tab, like Ctrl+click.
+          if (!id || e.button !== 1) return;
+          e.preventDefault();
+          onSelect(id, "tab");
+        }}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
+        onPointerDown={startDrag}
         onContextMenu={id ? (e) => onMenu(e, id) : undefined}
         // Full title only when the row cuts it; otherwise the tooltip just
         // repeats the visible text and covers the row above.

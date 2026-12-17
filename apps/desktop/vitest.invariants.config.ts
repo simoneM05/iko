@@ -35,6 +35,8 @@ const include = [
   "src/features/chat/session-model-memory.test.ts",
   "src/features/chat/session-timeline-keepalive.test.tsx",
   "src/features/chat/split/SplitLayout.test.tsx",
+  "src/features/chat/split/panes.test.ts",
+  "src/features/chat/split/persist.test.ts",
   "src/features/chat/split/store.test.ts",
   "src/features/chat/store.test.ts",
   "src/features/chat/store/attachments.test.ts",

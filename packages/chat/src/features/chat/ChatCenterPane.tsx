@@ -37,6 +37,15 @@ function SurfaceItem({ active, children }: { active: boolean; children: ReactNod
   );
 }
 
+/** A file tab's content inside its pane. */
+function renderFile(path: string): ReactNode {
+  return (
+    <Suspense fallback={<CenteredSpinner />}>
+      <EditorPane path={path} />
+    </Suspense>
+  );
+}
+
 /** Exactly one center surface may be visible at a time. Single-instance
  * native tabs race only when handlers set both flags in one commit — the
  * priority order below keeps a last-resort tie-breaker and never stacks
@@ -79,7 +88,9 @@ export function ChatCenterPane({
   diffView,
   diffStatus,
   closeDiff,
-}: {  active: ActiveSession | null;
+  fileTabs = false,
+}: {
+  active: ActiveSession | null;
   engines: EngineInfo[];
   workspaces: Workspace[];
   startNewChat: (workspacePath: string) => void;
@@ -91,9 +102,11 @@ export function ChatCenterPane({
   diffView: { workspacePath: string; target: DiffTarget } | null;
   diffStatus: GitStatus | undefined;
   closeDiff: () => void;
+  /** New window (#84): files open as tabs inside the panes instead of covering the chat area. */
+  fileTabs?: boolean;
 }) {
   const surfaces = centerSurfaces({
-    activeFilePath,
+    activeFilePath: fileTabs ? null : activeFilePath,
     notesActive,
     diffOpen: diffView !== null,
   });
@@ -106,11 +119,13 @@ export function ChatCenterPane({
             engines={engines}
             workspaces={workspaces}
             startNewChat={startNewChat}
+            fileTabs={fileTabs}
+            renderFile={fileTabs ? renderFile : undefined}
           />
         </TimelineVisibleContext.Provider>
       </Surface>
 
-      {openFiles.length > 0 && (
+      {!fileTabs && openFiles.length > 0 && (
         <Surface visible={surfaces.editor}>
           <Suspense fallback={<CenteredSpinner />}>
             {openFiles.map((path) => (

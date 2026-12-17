@@ -159,6 +159,8 @@
     "./features/chat/split/composer-bridge": "./src/features/chat/split/composer-bridge.ts",
     "./features/chat/split/drag-model": "./src/features/chat/split/drag-model.ts",
     "./features/chat/split/drag": "./src/features/chat/split/drag.tsx",
+    "./features/chat/split/panes": "./src/features/chat/split/panes.ts",
+    "./features/chat/split/persist": "./src/features/chat/split/persist.ts",
     "./features/chat/split/session-scope": "./src/features/chat/split/session-scope.tsx",
     "./features/chat/split/store": "./src/features/chat/split/store.ts",
     "./features/chat/split/tree": "./src/features/chat/split/tree.ts",

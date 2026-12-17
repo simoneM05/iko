@@ -240,10 +240,7 @@ export async function isSessionUnfocused(key: string): Promise<boolean> {
   // 3. Is the session visible in a split pane
   const splitRoot = useSplitStore.getState().root;
   if (splitRoot) {
-    const isVisibleInSplit = listPanes(splitRoot).some((pane) => {
-      const s = pane.session;
-      return s ? sessionKey(s.engine, s.sessionId, s.workspacePath) === key : false;
-    });
+    const isVisibleInSplit = listPanes(splitRoot).some((pane) => pane.activeKey === key);
     if (isVisibleInSplit) return false;
   }
 

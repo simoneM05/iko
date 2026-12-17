@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import { pointerDrag } from "../../pointer-drag";
+import { pointerDrag } from "@thock/ui/kit/pointer-drag";
 
 /** A drop this close to an issue still counts as on it. */
 const REACH = 12;

@@ -3,6 +3,14 @@ import type { AiChatRepo, AiChatRepoSection } from "@thock/chat/components/appli
 import { registerShortcutHandler, runShortcutAction } from "@thock/workbench/features/shortcuts/runtime";
 import { changeZoom, readZoomPct, ZOOM_STEP } from "@thock/ipc/zoom";
 import type { PaneId } from "./layout-state";
+import { useSplitStore } from "@thock/chat/features/chat/split/store";
+import { registerKeydownHandler } from "@thock/workbench/features/shortcuts/dispatcher";
+
+/** 1…9 from the physical digit row (event.code, so Alt on macOS, which types symbols, still works). */
+export function digitOf(event: Pick<KeyboardEvent, "code">): number | null {
+  const match = /^(?:Digit|Numpad)([1-9])$/.exec(event.code ?? "");
+  return match ? Number(match[1]) : null;
+}
 
 /** Conversation ids in sidebar order (projects, then their worktrees). */
 export function conversationIds(sections: AiChatRepoSection[]): string[] {
@@ -28,7 +36,7 @@ export function adjacentConversation(ids: string[], activeId: string | null, ste
 /**
  * Shortcut handlers the new shell owns (ticket #34). The classic page
  * registers its own; this one fills what the shell had dropped: the changes
- * pane, conversation cycling, zoom (it lived in the old status bar) and the
+ * pane, tabs and panes (#84), zoom (it lived in the old status bar) and the
  * sidebar-search key, which here opens the palette (search lives there).
  */
 export function useShellShortcuts(input: {
@@ -42,15 +50,34 @@ export function useShellShortcuts(input: {
   latest.current = input;
 
   useEffect(() => {
-    const cycle = (step: 1 | -1) => () => {
-      const { sections, activeThreadId, onSelectConversation } = latest.current;
-      const next = adjacentConversation(conversationIds(sections), activeThreadId, step);
-      if (next && next !== activeThreadId) onSelectConversation(next);
-    };
+    const panes = () => useSplitStore.getState();
     const offs = [
       registerShortcutHandler("toggleChanges", () => latest.current.onTogglePane("changes")),
-      registerShortcutHandler("nextConversation", cycle(1)),
-      registerShortcutHandler("previousConversation", cycle(-1)),
+      // Ctrl+Tab / Ctrl+Shift+Tab walk tabs by last use: TabSwitcher owns them.
+      registerShortcutHandler("nextTabByPosition", () => panes().stepPosition(1)),
+      registerShortcutHandler("previousTabByPosition", () => panes().stepPosition(-1)),
+      registerShortcutHandler("splitRight", () => {
+        const { activePaneId, splitPane } = panes();
+        if (activePaneId) splitPane(activePaneId, "row");
+      }),
+      registerShortcutHandler("moveTabLeft", () => panes().moveToSide("left")),
+      registerShortcutHandler("moveTabRight", () => panes().moveToSide("right")),
+      registerShortcutHandler("moveTabUp", () => panes().moveToSide("top")),
+      registerShortcutHandler("moveTabDown", () => panes().moveToSide("bottom")),
+      // Alt+1…9 = tab N of the active pane (9 = last), Ctrl+1…9 = pane N. Fixed digit families (#84):
+      // the shortcut table has one binding per action, these are nine each.
+      registerKeydownHandler((event) => {
+        const n = digitOf(event);
+        if (n === null || event.shiftKey || event.repeat) return;
+        const primary = event.ctrlKey || event.metaKey;
+        if (event.altKey && !primary) {
+          event.preventDefault();
+          panes().activateIndex(n);
+        } else if (primary && !event.altKey && !(event.ctrlKey && event.metaKey)) {
+          event.preventDefault();
+          panes().activatePaneIndex(n);
+        }
+      }),
       registerShortcutHandler("sidebarSearch", () => {
         runShortcutAction("commandPalette");
       }),

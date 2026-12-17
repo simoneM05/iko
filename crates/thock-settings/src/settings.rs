@@ -186,6 +186,20 @@ pub struct AppSettings {
     pub next_conversation_shortcut: Option<String>,
     #[serde(default = "default_previous_conversation_shortcut")]
     pub previous_conversation_shortcut: Option<String>,
+    #[serde(default = "default_next_tab_by_position_shortcut")]
+    pub next_tab_by_position_shortcut: Option<String>,
+    #[serde(default = "default_previous_tab_by_position_shortcut")]
+    pub previous_tab_by_position_shortcut: Option<String>,
+    #[serde(default = "default_split_right_shortcut")]
+    pub split_right_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_left_shortcut")]
+    pub move_tab_left_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_right_shortcut")]
+    pub move_tab_right_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_up_shortcut")]
+    pub move_tab_up_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_down_shortcut")]
+    pub move_tab_down_shortcut: Option<String>,
     #[serde(default = "default_shortcuts_guide_shortcut")]
     pub shortcuts_guide_shortcut: Option<String>,
     /// Thinking-process row behavior once its thinking stream settles:
@@ -413,6 +427,27 @@ fn default_next_conversation_shortcut() -> Option<String> {
 fn default_previous_conversation_shortcut() -> Option<String> {
     Some("ctrl+shift+tab".to_string())
 }
+fn default_next_tab_by_position_shortcut() -> Option<String> {
+    Some("ctrl+pagedown".to_string())
+}
+fn default_previous_tab_by_position_shortcut() -> Option<String> {
+    Some("ctrl+pageup".to_string())
+}
+fn default_split_right_shortcut() -> Option<String> {
+    Some("cmd+\\".to_string())
+}
+fn default_move_tab_left_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowleft".to_string())
+}
+fn default_move_tab_right_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowright".to_string())
+}
+fn default_move_tab_up_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowup".to_string())
+}
+fn default_move_tab_down_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowdown".to_string())
+}
 fn default_shortcuts_guide_shortcut() -> Option<String> {
     Some("cmd+/".to_string())
 }
@@ -574,6 +609,13 @@ impl Default for AppSettings {
             toggle_changes_shortcut: default_toggle_changes_shortcut(),
             next_conversation_shortcut: default_next_conversation_shortcut(),
             previous_conversation_shortcut: default_previous_conversation_shortcut(),
+            next_tab_by_position_shortcut: default_next_tab_by_position_shortcut(),
+            previous_tab_by_position_shortcut: default_previous_tab_by_position_shortcut(),
+            split_right_shortcut: default_split_right_shortcut(),
+            move_tab_left_shortcut: default_move_tab_left_shortcut(),
+            move_tab_right_shortcut: default_move_tab_right_shortcut(),
+            move_tab_up_shortcut: default_move_tab_up_shortcut(),
+            move_tab_down_shortcut: default_move_tab_down_shortcut(),
             shortcuts_guide_shortcut: default_shortcuts_guide_shortcut(),
             thinking_auto_collapse: None,
             notifications_enabled: None,
