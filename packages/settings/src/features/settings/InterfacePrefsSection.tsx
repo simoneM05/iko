@@ -21,25 +21,6 @@ export function InterfacePrefsSection({ selectTriggerClassName }: { selectTrigge
     <div className="flex flex-col gap-3">
       <SettingsSectionLabel>{t("settings.interface")}</SettingsSectionLabel>
       <SettingsCard>
-        <SettingsRow
-          anchor="uiStatusBar"
-          label={t("settings.uiStatusBar")}
-          description={t("settings.uiStatusBarHint")}
-        >
-          <Select
-            aria-label={t("settings.uiStatusBar")}
-            selectedKey={prefs.statusBar}
-            onSelectionChange={(key) => {
-              if (key != null) setUiPref("statusBar", String(key) as UiPrefs["statusBar"]);
-            }}
-            variant="row"
-            triggerClassName={selectTriggerClassName}
-          >
-            <SelectItem id="essential">{t("settings.uiStatusBarEssential")}</SelectItem>
-            <SelectItem id="full">{t("settings.uiStatusBarFull")}</SelectItem>
-            <SelectItem id="hidden">{t("settings.uiStatusBarHidden")}</SelectItem>
-          </Select>
-        </SettingsRow>
         <SettingsRow anchor="uiIconPack" label={t("settings.uiIconPack")} description={t("settings.uiIconPackHint")}>
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1.5 text-fg-2" aria-hidden>

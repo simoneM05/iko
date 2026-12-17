@@ -40,7 +40,7 @@ import { useGitStore } from "@thock/git/features/git/store";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
 import { runShortcutAction } from "@thock/workbench/features/shortcuts/runtime";
 import { Icon, IconButton, Kbd, ThockMark, kx } from "@thock/ui/kit/primitives";
-import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { LimitsIndicator } from "./limits/LimitsIndicator";
 import { ProjectSidebar } from "./sidebar/ProjectSidebar";
 import { RAIL_WIDTH, ShellRail } from "./sidebar/ShellRail";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -106,7 +106,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const [dialog, setDialog] = useState<ChatPageDialog | null>(null);
   const composerInputRef = useComposerBridge();
   const layout = useShellLayout();
-  const uiPrefs = useUiPrefs();
   const sidebarKeys = useShortcutKeys("toggleSidebar");
   const paletteKeys = useShortcutKeys("commandPalette");
   const openPalette = () => runShortcutAction("commandPalette");
@@ -281,7 +280,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const activeSession = activeThreadId ? sessionById.get(activeThreadId) : undefined;
   // A conversation started in a subfolder belongs to the enclosing project.
   const projectPath = active ? ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path)) : null;
-  const project = workspaces.find((w) => w.path === projectPath);
   const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
   const changeCount = useMemo(() => (gitStatus ? changedFiles(gitStatus).length : 0), [gitStatus]);
 
@@ -463,20 +461,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 )}
               </div>
               <h1 className={kx("min-w-0 truncate text-ui font-medium text-fg-1", bare ? "pl-2" : "pl-4")} data-tauri-drag-region>{title}</h1>
-              {/* Project and branch sit under the composer, where they can be
-                  changed: here only when that row is hidden. */}
-              {project && uiPrefs.statusBar === "hidden" && (
-                <span className="ml-2 flex shrink-0 items-center gap-1 truncate text-small text-fg-3">
-                  <Icon name="project" size="inline" />
-                  {project.name}
-                  {gitStatus?.branch && (
-                    <>
-                      <Icon name="branch" size="inline" className="ml-1.5" />
-                      <span className="font-code">{gitStatus.branch}</span>
-                    </>
-                  )}
-                </span>
-              )}
             </div>
             {!bare && (
               <PlainButton
@@ -491,6 +475,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
             {/* As wide as the other side, so the search stands in the middle. */}
             <div className={kx("flex items-center justify-end gap-3 self-stretch pr-3", !bare && "flex-1 basis-0")} data-tauri-drag-region>
               <div className="flex items-center gap-0.5">
+                {/* Plan limits of every engine (#110): stream data only. */}
+                <LimitsIndicator />
                 {bare && <IconButton icon="search" label={t("shell.searchHint")} shortcut={paletteKeys ?? undefined} onClick={openPalette} />}
                 {active && activeKey && !homeOpen && (artifact.path ?? artifactPath) && (
                   <IconButton

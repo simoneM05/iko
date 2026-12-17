@@ -149,26 +149,20 @@ describe("limits meter visibility", () => {
   });
 
   it("shows nothing without data", () => {
-    expect(limitsMeterVisible([], "full", NOW)).toBe(false);
-    expect(limitsMeterVisible([], "essential", NOW)).toBe(false);
+    expect(limitsMeterVisible([], NOW)).toBe(false);
   });
 
-  it("full: always once data exists; hidden: never", () => {
-    expect(limitsMeterVisible(windows(1), "full", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(99), "hidden", NOW)).toBe(false);
+  it("only from 70%, or on a warning/rejected status (the one mode left, #110)", () => {
+    expect(limitsMeterVisible(windows(69), NOW)).toBe(false);
+    expect(limitsMeterVisible(windows(70), NOW)).toBe(true);
+    expect(limitsMeterVisible(windows(5, "allowed_warning"), NOW)).toBe(true);
+    expect(limitsMeterVisible(windows(5, "rejected"), NOW)).toBe(true);
+    expect(limitsMeterVisible(windows(5, "allowed"), NOW)).toBe(false);
   });
 
-  it("essential: from 70%, or on a warning/rejected status", () => {
-    expect(limitsMeterVisible(windows(69), "essential", NOW)).toBe(false);
-    expect(limitsMeterVisible(windows(70), "essential", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(5, "allowed_warning"), "essential", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(5, "rejected"), "essential", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(5, "allowed"), "essential", NOW)).toBe(false);
-  });
-
-  it("essential: a window past its reset time no longer counts", () => {
+  it("a window past its reset time no longer counts", () => {
     const expired = meterWindows(payload([{ id: "five_hour", usedPercent: 95, resetsAt: sec(NOW) - 60, status: "rejected" }]));
-    expect(limitsMeterVisible(expired, "essential", NOW)).toBe(false);
+    expect(limitsMeterVisible(expired, NOW)).toBe(false);
   });
 });
 
@@ -184,9 +178,12 @@ describe("formatting", () => {
     expect(formatResetTime(monday, NOW, "en", en)).toMatch(/^resets Monday 10:00/);
   });
 
-  it("reset time: unknown is empty, past says it has reset, far out shows a date", () => {
+  it("reset time: unknown is empty, past says when it reset, far out shows a date", () => {
     expect(formatResetTime(null, NOW, "it", it_)).toBe("");
-    expect(formatResetTime(sec(NOW) - 1, NOW, "it", it_)).toBe("azzerata");
+    expect(formatResetTime(sec(NOW) - 60, NOW, "it", it_)).toBe("azzerato alle 08:59");
+    expect(formatResetTime(sec(NOW) - 60, NOW, "en", en)).toMatch(/^reset at 08:59/);
+    const sunday = sec(new Date(2026, 11, 13, 22, 0).getTime());
+    expect(formatResetTime(sunday, NOW, "it", it_)).toBe("azzerato domenica 22:00");
     const far = sec(new Date(2027, 0, 10, 8, 0).getTime());
     expect(formatResetTime(far, NOW, "it", it_)).toBe("si azzera 10 gen 08:00");
   });

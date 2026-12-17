@@ -186,6 +186,7 @@
     "./features/chat/cost-budget": "./src/features/chat/cost-budget.ts",
     "./features/chat/cost-counter": "./src/features/chat/cost-counter.ts",
     "./features/chat/usage": "./src/features/chat/usage.ts",
+    "./features/chat/usage-limit-rules": "./src/features/chat/usage-limit-rules.ts",
     "./features/chat/usage-limits": "./src/features/chat/usage-limits.ts",
     "./features/chat/use-chat-page-effects": "./src/features/chat/use-chat-page-effects.ts",
     "./features/chat/use-chat-sidebar": "./src/features/chat/use-chat-sidebar.ts",

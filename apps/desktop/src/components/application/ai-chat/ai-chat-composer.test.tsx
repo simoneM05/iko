@@ -6,7 +6,7 @@ import i18n from "@thock/i18n";
 import { Composer, StatusBar } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
 import { getProxyQuickToggleAction } from "@thock/chat/components/application/ai-chat/proxy-toggle";
 import { ipc, type AppSettings } from "@thock/ipc";
-import { UI_PREFS_DEFAULTS, resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
+import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import { extractText, getCaretOffset } from "@thock/chat/components/application/ai-chat/file-tags";
 import { clearPromptHistory, recordPrompt } from "@thock/chat/features/chat/prompt-history";
 import {
@@ -260,16 +260,14 @@ describe("proxy quick toggle copy", () => {
     localStorage.clear();
     resetUiPrefsCache();
   });
-  // Regression: with an address configured but the proxy off, the button's
-  // aria-label must resolve to real copy. proxyOff/proxyTipOff were once
-  // deleted by mistake while the component still referenced them, which pure
-  // function tests cannot catch: only rendering this state pins it. The proxy
-  // toggle lives in the StatusBar.
-  it("when configured but off, shows the translated toggle copy rather than the message key", async () => {
-    // Only the full status row shows a proxy that is off.
-    setUiPref("statusBar", "full");
+  // Regression: the button's aria-label must resolve to real copy. Proxy
+  // labels were once deleted by mistake while the component still referenced
+  // them, which pure function tests cannot catch: only rendering this state
+  // pins it. The proxy toggle lives in the StatusBar, and only while it is on
+  // (#110 left only the essential row).
+  it("when on, shows the translated toggle copy rather than the message key", async () => {
     vi.spyOn(ipc, "getAppSettings").mockResolvedValue({
-      systemProxyEnabled: false,
+      systemProxyEnabled: true,
       systemProxyUrl: "http://127.0.0.1:7890",
     } as AppSettings);
     await act(async () => {
@@ -280,9 +278,9 @@ describe("proxy quick toggle copy", () => {
       );
     });
     expect(
-      container.querySelector('button[aria-label="Proxy: off - click to turn on"]'),
+      container.querySelector(`button[aria-label="${i18n.t("chat.proxyOn")}"]`),
     ).not.toBeNull();
-    expect(container.querySelector('button[aria-label="chat.proxyOff"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="chat.proxyOn"]')).toBeNull();
   });
 });
 
@@ -439,7 +437,7 @@ describe("input placeholder adapts to the precondition", () => {
   });
 });
 
-describe("status row follows the interface preference", () => {
+describe("status row is always the essential one (#110)", () => {
   let container: HTMLDivElement;
   let root: Root;
 
@@ -471,10 +469,10 @@ describe("status row follows the interface preference", () => {
     });
   }
   const meter = () => container.querySelector(`button[aria-label="${i18n.t("chat.contextWindow")}"]`);
-  const proxy = () => container.querySelector('button[aria-label="Proxy: off - click to turn on"]');
+  // Any proxy control (en copy starts with "Proxy").
+  const proxy = () => container.querySelector('button[aria-label^="Proxy"]');
 
-  it("is essential by default: no meter below the warning level, no proxy that is off", async () => {
-    expect(UI_PREFS_DEFAULTS.statusBar).toBe("essential");
+  it("no meter below the warning level, no proxy that is off", async () => {
     await renderBar(10);
     expect(meter()).toBeNull();
     expect(proxy()).toBeNull();
@@ -485,17 +483,18 @@ describe("status row follows the interface preference", () => {
     expect(meter()?.textContent).toContain("70%");
   });
 
-  it("full shows the meter at 0% and the proxy that is off", async () => {
-    setUiPref("statusBar", "full");
+  it("a stored 'full' or 'hidden' from before #110 no longer changes the row", async () => {
+    localStorage.setItem("thock.ui.prefs", JSON.stringify({ statusBar: "full" }));
+    resetUiPrefsCache();
     await renderBar(0);
-    expect(meter()?.textContent).toContain("0%");
-    expect(proxy()).not.toBeNull();
-  });
-
-  it("hidden renders no row", async () => {
-    setUiPref("statusBar", "hidden");
+    expect(meter()).toBeNull();
+    expect(proxy()).toBeNull();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    localStorage.setItem("thock.ui.prefs", JSON.stringify({ statusBar: "hidden" }));
+    resetUiPrefsCache();
     await renderBar(90);
-    expect(container.innerHTML).toBe("");
+    expect(meter()?.textContent).toContain("90%");
   });
 });
 
@@ -549,10 +548,7 @@ describe("plan limits meter in the status row", () => {
   }
   const meter = () => container.querySelector("[data-limits-meter]");
 
-  it("shows nothing without data, in either mode", async () => {
-    await renderBar();
-    expect(meter()).toBeNull();
-    act(() => setUiPref("statusBar", "full"));
+  it("shows nothing without data", async () => {
     await renderBar();
     expect(meter()).toBeNull();
   });
@@ -575,11 +571,10 @@ describe("plan limits meter in the status row", () => {
     expect(meter()?.textContent).toContain("30%");
   });
 
-  it("full: always shown once data exists, only for the conversation's engine", async () => {
-    setUiPref("statusBar", "full");
-    limits(5);
+  it("only for the conversation's engine", async () => {
+    limits(90);
     await renderBar();
-    expect(meter()?.textContent).toContain("5%");
+    expect(meter()?.textContent).toContain("90%");
     await renderBar("codex");
     expect(meter()).toBeNull();
   });
