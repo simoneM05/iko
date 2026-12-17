@@ -1,7 +1,8 @@
 /**
  * Release notes shown in the release-notes center tab (ReleaseNotesPane).
- * Newest first; add an entry at release time. Content is in Italian and
- * English; the tab shows the one matching the UI language (English fallback).
+ * Newest first; add an entry at release time. New entries are written in
+ * English only; older ones also carry an Italian text, which the tab shows
+ * when the UI is in Italian.
  */
 
 /** Repo the release-notes tab links to for the Star banner / about page. */
@@ -11,7 +12,8 @@ export interface ChangelogEntry {
   version: string;
   date: string;
   content: {
-    it: string;
+    /** Only older entries have one; new entries are English only. */
+    it?: string;
     en: string;
   };
 }
@@ -32,15 +34,6 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
     version: "0.2.0-rc.3",
     date: "2026-12-17",
     content: {
-      it: `📦 **Prima versione da installare su Linux e Windows**
-
-**Installazione**
-- Linux: AppImage (qualsiasi distribuzione, Fedora compresa) e pacchetto .deb (Ubuntu, Debian).
-- Windows: installer .exe. Non è ancora firmato, quindi Windows può mostrare un avviso prima di avviarlo.
-
-**Correzioni**
-- Limiti del piano di Claude Code: le barre delle 5 ore e dei 7 giorni mostrano l'uso reale. Prima la percentuale mancava e la barra dei 7 giorni non compariva.
-- DeepSeek Harness riparte anche se Thock era stato chiuso di colpo (crash o chiusura forzata). Thock chiude il server \`dsh\` rimasto attivo dalla volta prima, solo se l'aveva avviato lui. Vale anche per il server di OpenCode.`,
       en: `📦 **First version to install on Linux and Windows**
 
 **Install**
