@@ -45,7 +45,7 @@ A turn of a model running on this machine; counted in tokens only.
 _Avoid_: free, offline
 
 **Budget** (it: budget):
-An optional monthly amount in dollars, set by the user, that only **Spend** counts toward; it warns and never blocks sending.
+An optional amount in dollars, set by the user, that only **Spend** counts toward: monthly in total, daily in total, or monthly for one engine. It warns, and when the user turns it on it asks for confirmation before a **Spend** turn is sent; it never prevents sending and never stops a reply already running.
 _Avoid_: cap, spending limit, plan limits
 
 ### Relationships
