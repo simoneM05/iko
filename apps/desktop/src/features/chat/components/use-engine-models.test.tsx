@@ -338,6 +338,19 @@ describe("useEngineModels lists read when the picker opens", () => {
     expect(latest.modelsByEngine.claude.map((m) => m.id)).toEqual(["default", "claude-opus-4-8"]);
   });
 
+  it("still asks when the picker opens before the first catalog lands", async () => {
+    const first = Promise.withResolvers<EngineCatalog>();
+    vi.mocked(ipc.listEngineModels).mockImplementation((_engine, force) =>
+      force ? Promise.resolve(catalog(["default", "claude-opus-4-8"], true)) : first.promise,
+    );
+    await show([engineInfo("claude", true)]);
+    await act(async () => latest.pickerOpened());
+    expect(ipc.listEngineModels).toHaveBeenCalledTimes(1);
+    await act(async () => first.resolve(catalog(["default"], false)));
+    await settle();
+    expect(latest.modelsByEngine.claude.map((m) => m.id)).toEqual(["default", "claude-opus-4-8"]);
+  });
+
   it("does not ask engines whose catalog is already complete", async () => {
     vi.mocked(ipc.listEngineModels).mockResolvedValue({ models: [], authoritative: true });
     await show([engineInfo("codex", true)]);

@@ -303,15 +303,20 @@ export function useEngineModels(
   );
   // Claude and Grok list every version only when asked, and asking may use the
   // network: it waits for the user to open the picker, never for a mount.
+  // State, not a direct call: the picker may open before the first catalog
+  // that says `askOnOpen` has landed.
+  const [opened, setOpened] = useState(false);
+  const pickerOpened = useCallback(() => setOpened(true), []);
   const asked = useRef(new Set<string>());
-  const pickerOpened = useCallback(() => {
+  useEffect(() => {
+    if (!opened) return;
     for (const engine of engines) {
       if (!engine.enabled || !engine.available) continue;
       if (!catalogs[engine.id]?.askOnOpen || asked.current.has(engine.id)) continue;
       asked.current.add(engine.id);
       void askCatalog(engine.id);
     }
-  }, [engines, catalogs, askCatalog]);
+  }, [opened, engines, catalogs, askCatalog]);
 
   // Manual refresh from the flyout: re-read provider configs and re-probe the
   // catalogs. The probe effect skips engines already probed, so settings edits

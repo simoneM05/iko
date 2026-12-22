@@ -1214,6 +1214,16 @@ model = \"must-not-leak\"
         }
     }
 
+    /// The picker reads these exact keys (EngineCatalog in packages/ipc).
+    #[test]
+    fn catalog_wire_names_match_the_frontend() {
+        let value = serde_json::to_value(EngineCatalog::authoritative(Vec::new())).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "models": [], "authoritative": true, "askOnOpen": false })
+        );
+    }
+
     #[test]
     fn invalidating_a_catalog_keeps_it_as_last_good_only() {
         let engine = "__test_invalidate_catalog__";
