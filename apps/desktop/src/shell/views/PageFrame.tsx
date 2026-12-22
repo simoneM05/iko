@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Common frame of the sheet views (Home, In progress, Tracker, Artifacts):
+/** Common frame of the sheet views (Home, In progress, Tasks, Tracker, Artifacts):
  *  a centred column with a title, a line under it and room for actions.
  *  `wide` is for boards that need several columns. */
 export function PageFrame(props: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; wide?: boolean; children: ReactNode }) {

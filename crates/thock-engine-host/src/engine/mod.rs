@@ -2488,14 +2488,22 @@ mod permission_tests {
     fn claude_maps_modes_to_permission_flags() {
         let e = claude::ClaudeEngine::new();
         let auto = argv(&e, &req(Some("auto")));
-        assert!(auto.contains(&"--permission-mode".to_string()));
-        assert!(auto.contains(&"acceptEdits".to_string()));
+        // The CLI's own auto mode, not acceptEdits, which asks for every command.
+        assert!(auto.windows(2).any(|w| w == ["--permission-mode", "auto"]));
         assert!(!auto.contains(&"--dangerously-skip-permissions".to_string()));
-        // Headless cannot prompt: auto pre-approves the read-only network
-        // tools acceptEdits does not cover, or every web call is denied.
-        assert!(auto
-            .windows(3)
-            .any(|w| w == ["--allowedTools", "WebSearch", "WebFetch"]));
+        let accept = argv(&e, &req(Some("acceptEdits")));
+        assert!(accept.windows(2).any(|w| w == ["--permission-mode", "acceptEdits"]));
+        // Headless cannot prompt: the read-only network tools are pre-approved,
+        // or every web call is denied.
+        for args in [&auto, &accept] {
+            assert!(args
+                .windows(3)
+                .any(|w| w == ["--allowedTools", "WebSearch", "WebFetch"]));
+        }
+
+        let dont_ask = argv(&e, &req(Some("dontAsk")));
+        assert!(dont_ask.windows(2).any(|w| w == ["--permission-mode", "dontAsk"]));
+        assert!(!dont_ask.contains(&"--allowedTools".to_string()));
 
         let manual = argv(&e, &req(Some("manual")));
         assert!(manual.contains(&"default".to_string()));

@@ -40,6 +40,7 @@ pub mod quit_guard;
 pub use thock_settings::settings;
 pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
+pub mod tasks;
 pub mod terminal;
 mod turn_observer;
 pub mod usage_cost;
@@ -72,6 +73,22 @@ pub fn run() {
         if let Err(error) = memory::mcp::serve_stdio(env!("CARGO_PKG_VERSION")) {
             eprintln!("[memory] MCP server exited: {error}");
             std::process::exit(1);
+        }
+        return;
+    }
+    // Tasks from a desktop bar: `--tasks <command> [json]` (tasks.rs). Before
+    // anything of the app starts, so it is quick and has no side effects.
+    if std::env::args().nth(1).as_deref() == Some(tasks::FLAG) {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let result = db::Db::open()
+            .map_err(|e| e.to_string())
+            .and_then(|db| tasks::run_cli(&db, &args));
+        match result {
+            Ok(json) => println!("{json}"),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
         }
         return;
     }
@@ -615,6 +632,12 @@ pub fn run() {
             // usage and cost (ticket #7)
             usage_cost::usage_summary,
             usage_cost::usage_session_total,
+            tasks::tasks_list,
+            tasks::tasks_add,
+            tasks::tasks_update,
+            tasks::tasks_set_done,
+            tasks::tasks_remove,
+            tasks::tasks_claim_due,
             // metrics
             metrics::app_metrics,
             metrics::performance_diagnostics,

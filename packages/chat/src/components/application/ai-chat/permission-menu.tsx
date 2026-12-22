@@ -15,13 +15,13 @@ import { COMPOSER_PERMISSIONS } from "./composer-permissions";
  * ai-chat-composer.tsx.
  *
  * A pill trigger that only paints its surface on hover, press, or while its
- * menu is open, and a 323px panel with the four permission modes that opens
+ * menu is open, and a 323px panel with the permission modes that opens
  * upward like the add and model menus. Auto is the default. Text is localized
  * (chat.permission*); selection is component-local until a backend permission
  * concept exists — the host can already observe/control it via the props.
  */
 
-export type ComposerPermission = "auto" | "manual" | "plan" | "bypass";
+export type ComposerPermission = "auto" | "manual" | "acceptEdits" | "plan" | "dontAsk" | "bypass";
 
 export interface ComposerPermissionOption {
   id: ComposerPermission;
@@ -31,6 +31,8 @@ export interface ComposerPermissionOption {
   icon: LucideIcon;
   /** Figma draws the branch and route glyphs mirrored on the vertical axis. */
   flip?: boolean;
+  /** Only some engines have it: hidden, not greyed out, for the others. */
+  optional?: boolean;
 }
 
 /* Non-modal like every other composer menu: React Aria's popovers lock page
@@ -50,7 +52,8 @@ export interface PermissionMenuProps {
   onLearnMore?: () => void;
   /** Modes the active engine actually honors (from EngineInfo.permissions);
    * omitted = all modes selectable. Unsupported modes render disabled rather
-   * than silently sending a different mode to the CLI. */
+   * than silently sending a different mode to the CLI; `optional` ones are
+   * left out. */
   supported?: string[];
   className?: string;
 }
@@ -132,7 +135,9 @@ export function PermissionMenu({
             aria-label={t("chat.permissions")}
             className="flex flex-col gap-1"
           >
-            {COMPOSER_PERMISSIONS.map((option) => {
+            {COMPOSER_PERMISSIONS.filter(
+              (option) => !option.optional || !supported || supported.includes(option.id),
+            ).map((option) => {
               const Icon = option.icon;
               const checked = option.id === selected;
               const disabled = supported !== undefined && !supported.includes(option.id);

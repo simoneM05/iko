@@ -12,21 +12,18 @@
 //! it as JSON (the picker's entries are the ones with `visibility: "list"`).
 //! Fallback when the probe fails (old binary): the CLI's own config names
 //! the active model — top-level `model = "…"` in $CODEX_HOME/config.toml.
-//! Claude runs entirely on the CLI's own configuration: the catalog is
-//! the built-in aliases `claude --model` resolves (the /model menu's
-//! entries) in menu order; the configured default from ~/.claude/settings.json is named
-//! in the "default" row's subtitle, and each alias names the concrete model
-//! id the CLI binary's embedded registry resolves it to. No
-//! relay probe: the /model menu is built into the CLI binary. The app's
-//! provider channels never feed
-//! it. Kimi keeps its own
+//! Claude's catalog is the CLI's own /model menu: the aliases plus every
+//! version it offers, as it answers an `initialize` control request (no
+//! message sent). It is asked only when the user opens the model picker or
+//! refreshes (`ask_on_open`), and the last answer is remembered (`probed.rs`).
+//! No relay probe: the app's provider channels never feed it. Kimi keeps its own
 //! provider registry — `kimi provider list --json` is the authoritative
 //! selector catalog (and, offline, the `[models.*]` tables in
 //! $KIMI_CODE_HOME/config.toml — `kimi -m` takes aliases, not relay ids).
 //! Grok's `-m` resolves `[model.<alias>]` sections (or
 //! built-in names), never relay API ids, so its catalog is the `[model.*]`
-//! tables in $GROK_HOME/config.toml with `[models].default` leading — the
-//! same entries the CLI's own /model menu lists. The CLI-maintained
+//! tables in $GROK_HOME/config.toml with `[models].default` leading, plus the
+//! built-in names `grok models` prints, asked for like Claude's. The CLI-maintained
 //! models_cache.json holds the relay's /v1/models ids, which `-m` cannot
 //! resolve, so it is deliberately not a source. agy is `agy models` TSV
 //! (`id<TAB>name`). OpenCode lists `provider/model` ids via `opencode
@@ -45,6 +42,7 @@ mod kimi;
 mod minimax;
 mod opencode;
 mod pi;
+mod probed;
 mod qoder;
 
 /// Claude launch-time model resolution: picker alias → the custom id its
@@ -107,12 +105,31 @@ async fn run_probe_with_budget(
     probe: &str,
     budget: std::time::Duration,
 ) -> Result<String, ProbeError> {
-    use tokio::io::AsyncReadExt;
+    run_probe_command(bin, args, None, probe, budget).await
+}
+
+/// `input` is written to stdin, which is then closed; such a probe also runs
+/// in the temp directory, so no project's files are around it.
+async fn run_probe_command(
+    bin: &str,
+    args: &[&str],
+    input: Option<&str>,
+    probe: &str,
+    budget: std::time::Duration,
+) -> Result<String, ProbeError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut cmd = super::command_for_binary(bin);
+    if input.is_some() {
+        cmd.current_dir(std::env::temp_dir());
+    }
     for arg in args {
         cmd.arg(arg);
     }
-    cmd.stdin(std::process::Stdio::null())
+    cmd.stdin(if input.is_some() {
+        std::process::Stdio::piped()
+    } else {
+        std::process::Stdio::null()
+    })
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         // A timed-out probe must not outlive its budget: kill_on_drop kills the
@@ -129,6 +146,7 @@ async fn run_probe_with_budget(
     let pid = child.id();
     #[cfg(windows)]
     let tree_guard = super::job::assign_kill_on_close(&child);
+    let mut stdin_pipe = child.stdin.take();
     let mut stdout_pipe = child.stdout.take();
     let mut stderr_pipe = child.stderr.take();
     let mut stdout_bytes = Vec::new();
@@ -148,7 +166,15 @@ async fn run_probe_with_budget(
                 let _ = s.read_to_end(&mut sink).await;
             }
         };
-        let (status, (), ()) = tokio::join!(child.wait(), read_stdout, read_stderr);
+        let write_stdin = async {
+            if let (Some(mut pipe), Some(input)) = (stdin_pipe.take(), input) {
+                // A CLI that exits without reading shows in its status.
+                let _ = pipe.write_all(input.as_bytes()).await;
+                let _ = pipe.shutdown().await;
+            }
+        };
+        let (status, (), (), ()) =
+            tokio::join!(child.wait(), read_stdout, read_stderr, write_stdin);
         status
     })
     .await;
@@ -206,6 +232,10 @@ pub struct EngineCatalog {
     /// (config/registry/binary-derived). A stored pick outside it cannot
     /// run, so the frontend resets it to the leading entry.
     pub authoritative: bool,
+    /// The CLI has a fuller list that is read only when the user opens the
+    /// model picker (a forced call): asking may use the network, which
+    /// startup must not do.
+    pub ask_on_open: bool,
 }
 
 impl EngineCatalog {
@@ -213,6 +243,7 @@ impl EngineCatalog {
         Self {
             models,
             authoritative: true,
+            ask_on_open: false,
         }
     }
 }
@@ -487,8 +518,10 @@ pub async fn list_engine_models(
         Ok(match engine_ref {
             "codex" => cached(codex_catalog().await),
             "kimi" => cached(kimi_catalog().await),
-            "grok" => cached((grok_catalog(), true)),
-            "claude" => cached((claude_catalog(), true)),
+            // Rebuilt on every call from the CLI's config and the remembered
+            // list; the CLI itself runs only when `force` says the user asked.
+            "grok" => cached((grok_catalog(bin_ref, force).await, false)),
+            "claude" => cached((claude_catalog(bin_ref, force).await?, false)),
             // pi/omp invalidate on a models-file edit (config stamp), so a
             // probed catalog holds the long TTL; a failed or timed-out probe
             // is cached for a short cooldown so callers do not respawn the
@@ -693,23 +726,68 @@ async fn kimi_catalog() -> (EngineCatalog, bool) {
     )
 }
 
-fn grok_catalog() -> EngineCatalog {
+async fn grok_catalog(bin: &str, ask: bool) -> EngineCatalog {
     // No provider-channel probe here: `grok -m` resolves
     // `[model.<alias>]` sections or built-in names only, so relay API ids
     // would list entries the CLI cannot run. The frontend already merges
     // the app channel's configured model into the picker.
-    EngineCatalog::authoritative(grok::grok_local_models())
+    if ask {
+        match grok::run_grok_models(bin).await {
+            Ok(models) => probed::store("grok", &models),
+            Err(error) => eprintln!("[models] grok: {error}"),
+        }
+    }
+    let listed = probed::load("grok");
+    EngineCatalog {
+        // Until the CLI has answered, its built-in names are unknown: a pick
+        // among them must not be reset.
+        authoritative: !listed.is_empty(),
+        models: grok::merge_probed(grok::grok_local_models(), &listed),
+        ask_on_open: true,
+    }
 }
 
-fn claude_catalog() -> EngineCatalog {
-    // CLI-sourced, and every entry is something `claude --model`
-    // resolves — authoritative, so the frontend resets stale stored
-    // picks (e.g. leftovers from the removed channel probe). The binary
-    // path feeds the embedded-registry read (alias → concrete model id).
-    let settings = crate::settings::read_settings().unwrap_or_default();
-    let bin = super::engine_bin(&settings, "claude");
-    let bin_path = super::resolve::find_cli_binary("claude", Some(&bin));
-    EngineCatalog::authoritative(claude::claude_models(bin_path.as_deref()))
+async fn claude_catalog(bin: &str, ask: bool) -> Result<EngineCatalog, String> {
+    // Every entry is something `claude --model` resolves. The binary path
+    // feeds the embedded-registry read (alias → concrete model id).
+    if ask {
+        let answer = run_probe_command(
+            bin,
+            claude::PROBE_ARGS,
+            Some(claude::PROBE_STDIN),
+            "initialize",
+            PROBE_TIMEOUT,
+        )
+        .await
+        .map_err(ProbeError::into_message)
+        .and_then(|stdout| claude::parse_probe(&stdout));
+        match answer {
+            // An alias-only answer (no account list right now) must not wipe
+            // the versions learned before.
+            Ok(models)
+                if claude::lists_versions(&models) || probed::load("claude").is_empty() =>
+            {
+                probed::store("claude", &models)
+            }
+            Ok(_) => {}
+            // Too old for the request, or not installed: the remembered list
+            // or the plain aliases stay.
+            Err(error) => eprintln!("[models] claude: {error}"),
+        }
+    }
+    let bin = bin.to_string();
+    // The registry read scans the whole binary the first time.
+    tauri::async_runtime::spawn_blocking(move || {
+        let listed = probed::load("claude");
+        let path = super::resolve::find_cli_binary("claude", Some(&bin));
+        EngineCatalog {
+            authoritative: claude::lists_versions(&listed),
+            models: claude::catalog_with_probe(path.as_deref(), &listed),
+            ask_on_open: true,
+        }
+    })
+    .await
+    .map_err(|error| format!("claude model list failed: {error}"))
 }
 
 enum PiCatalogStage {
@@ -749,6 +827,7 @@ where
                 return (
                     last_good.unwrap_or(EngineCatalog {
                         authoritative: false,
+                        ask_on_open: false,
                         ..EngineCatalog::authoritative(configured)
                     }),
                     false,
@@ -1133,6 +1212,16 @@ model = \"must-not-leak\"
             let _ = resolve_local_catalog_with(engine, "/bin/x", false, fallback_probe(Arc::clone(&calls), outcome)).await;
             assert_eq!(calls.load(Ordering::SeqCst), 2, "{engine}: fallback was pinned");
         }
+    }
+
+    /// The picker reads these exact keys (EngineCatalog in packages/ipc).
+    #[test]
+    fn catalog_wire_names_match_the_frontend() {
+        let value = serde_json::to_value(EngineCatalog::authoritative(Vec::new())).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({ "models": [], "authoritative": true, "askOnOpen": false })
+        );
     }
 
     #[test]

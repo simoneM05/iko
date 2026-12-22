@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicI64, Ordering};
 
+pub mod tasks;
 pub mod usage;
 
 static WRITE_STAMP: AtomicI64 = AtomicI64::new(0);
@@ -658,6 +659,8 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     // unrelated to the retired usage_ledger below.
     conn.execute_batch(usage::SCHEMA)?;
     usage::migrate(conn)?;
+    // Tasks and reminders (tasks.rs), also written by the `--tasks` command line.
+    conn.execute_batch(tasks::SCHEMA)?;
     // NB: no `cache_version` meta row — it was written but never read; cache
     // freshness is carried by the scanner's stat signature (see CACHE_VERSION).
     retire_usage_ledger(conn)?;

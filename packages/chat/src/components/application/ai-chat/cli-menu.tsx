@@ -427,6 +427,7 @@ export function CliMenu({
   codexServiceTier,
   onCodexServiceTierChange,
   onRefreshModels,
+  onOpened,
   loadingEngines,
 }: {
   options: MenuOption[];
@@ -449,6 +450,8 @@ export function CliMenu({
   onCodexServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
   /** Re-probe provider configs and model catalogs (flyout refresh button). */
   onRefreshModels?: () => void | Promise<void>;
+  /** The user opened the menu (some catalogs are read only then). */
+  onOpened?: () => void;
   /** Engine ids whose catalog probe has not returned yet (loading hint). */
   loadingEngines?: readonly string[];
 }) {
@@ -484,6 +487,7 @@ export function CliMenu({
     setOpen(o);
     clearHoverTimer();
     setOpenEngine(o ? value : null);
+    if (o) onOpened?.();
   };
   // Every close path clears the search: outside press and close() skip
   // handleOpenChange above.

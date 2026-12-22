@@ -47,6 +47,9 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { kSlow } from "@thock/ui/kit/motion";
 import { HomePage } from "./home/HomePage";
 import { WipPage } from "./views/WipPage";
+import { TasksPage } from "./views/tasks/TasksPage";
+import { startReminders } from "./views/tasks/reminders";
+import { useTasks } from "./views/tasks/store";
 import { TrackerPage } from "./views/tracker/TrackerPage";
 import { ArtifactsPage } from "./views/ArtifactsPage";
 import type { ShellView } from "./sidebar/SidebarGroups";
@@ -64,6 +67,7 @@ import { useShellCommands } from "./use-shell-commands";
 import { useShellShortcuts } from "./use-shell-shortcuts";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
+import { isWeb } from "@thock/ipc/platform";
 import { needsWindowControls } from "@thock/workbench/features/settings/titlebar";
 
 /** The left sidebar's card, and the gap on each side of it (ui-ux-spec, new shell). */
@@ -118,7 +122,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   }, [panels.hide]);
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
-  // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
+  // Any view other than the conversation takes the sheet (Home, In progress, Tasks, Tracker, Artifacts).
   const homeOpen = view !== "conversation";
   const activeKey = useChatStore((s) =>
     s.active ? sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : null,
@@ -146,6 +150,14 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const leftWidth = cardWidth + 2 * GAP;
   const setHomeOpen = useCallback((open: boolean) => setView(open ? "home" : "conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Reminders: this window raises them; clicking one opens the Tasks view.
+  useEffect(() => (isWeb ? undefined : startReminders()), []);
+  const taskRequests = useTasks((s) => s.openRequests);
+  useEffect(() => {
+    if (taskRequests === 0) return;
+    dismissCenterSurfaces();
+    setView("tasks");
+  }, [taskRequests]);
   useEffect(() => {
     if (width === "wide" && !tight) setDrawerOpen(false);
   }, [width, tight]);
@@ -570,6 +582,10 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 {view === "wip" ? (
                   <div key="wip" className="k-enter flex min-h-0 min-w-0 flex-1">
                     <WipPage sections={sidebarSections} waitingIds={waitingIds} onSelectConversation={selectConversation} />
+                  </div>
+                ) : view === "tasks" ? (
+                  <div key="tasks" className="k-enter flex min-h-0 min-w-0 flex-1">
+                    <TasksPage />
                   </div>
                 ) : view === "tracker" ? (
                   <div key="tracker" className="k-enter flex min-h-0 min-w-0 flex-1">

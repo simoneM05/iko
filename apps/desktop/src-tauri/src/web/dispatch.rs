@@ -33,6 +33,24 @@ fn memory_ser<T: serde::Serialize>(
 }
 
 #[derive(Deserialize)]
+struct TaskAddArgs {
+    input: crate::db::tasks::TaskInput,
+}
+#[derive(Deserialize)]
+struct TaskUpdateArgs {
+    id: i64,
+    input: crate::db::tasks::TaskInput,
+}
+#[derive(Deserialize)]
+struct TaskDoneArgs {
+    id: i64,
+    done: bool,
+}
+#[derive(Deserialize)]
+struct TaskIdArgs {
+    id: i64,
+}
+#[derive(Deserialize)]
 struct UsageSummaryArgs {
     query: crate::db::usage::UsageQuery,
 }
@@ -1369,6 +1387,24 @@ pub(crate) async fn dispatch(
         "usage_session_total" => {
             let a: UsageSessionTotalArgs = parse_args(&raw)?;
             ser(crate::usage_cost::usage_session_total(app.state(), a.engine, a.session_id).await)
+        }
+        // tasks and reminders (tasks_claim_due stays desktop-only)
+        "tasks_list" => ser(crate::tasks::tasks_list(app.state()).await),
+        "tasks_add" => {
+            let a: TaskAddArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_add(app.state(), a.input).await)
+        }
+        "tasks_update" => {
+            let a: TaskUpdateArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_update(app.state(), a.id, a.input).await)
+        }
+        "tasks_set_done" => {
+            let a: TaskDoneArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_set_done(app.state(), a.id, a.done).await)
+        }
+        "tasks_remove" => {
+            let a: TaskIdArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_remove(app.state(), a.id).await)
         }
         // metrics
         "app_metrics" => ser(crate::metrics::app_metrics(app.state())),

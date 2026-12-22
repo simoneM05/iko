@@ -317,7 +317,8 @@ export interface EngineInfo {
    *  memory usage instructions (it would instruct a tool that does not exist). */
   supportsMemory?: boolean;
   /** Permission modes the engine honors at spawn ("auto" | "manual" |
-   * "plan" | "bypass"); the composer picker greys out the rest. */
+   * "acceptEdits" | "plan" | "dontAsk" | "bypass"); the composer picker greys
+   * out or hides the rest. */
   permissions: string[];
   /** Whether the engine can honor a per-call tool allowlist. */
   supportsToolConstraints?: boolean;
@@ -422,6 +423,11 @@ export interface EngineCatalog {
    * lists (claude), which may be partial.
    */
   authoritative: boolean;
+  /**
+   * The CLI has a fuller list, read only when the user opens the model picker
+   * (a forced call): asking may use the network, which startup must not do.
+   */
+  askOnOpen?: boolean;
 }
 
 /** Retry cause as the host classified the CLI's own wording

@@ -256,6 +256,7 @@ function useConversationMenus({
   setOmpServiceTier,
   setCodexServiceTier,
   refreshModels,
+  modelPickerOpened,
   loadingEngines,
 }: {
   engines: EngineInfo[];
@@ -280,6 +281,7 @@ function useConversationMenus({
   setOmpServiceTier: (tier: OmpServiceTier) => Promise<void>;
   setCodexServiceTier: (tier: OmpServiceTier) => Promise<void>;
   refreshModels: () => Promise<void>;
+  modelPickerOpened: () => void;
   loadingEngines: readonly string[];
 }) {
   const { t } = useTranslation();
@@ -346,6 +348,7 @@ function useConversationMenus({
           codexServiceTier={codexServiceTier}
           onCodexServiceTierChange={setCodexServiceTier}
           onRefreshModels={refreshModels}
+          onOpened={modelPickerOpened}
           loadingEngines={loadingEngines}
         />
       ),
@@ -369,6 +372,7 @@ function useConversationMenus({
       codexServiceTier,
       setCodexServiceTier,
       refreshModels,
+      modelPickerOpened,
       loadingEngines,
     ],
   );
@@ -509,6 +513,7 @@ export const ChatConversation = memo(function ChatConversation({
     modelsByEngine,
     channelsByEngine,
     refresh: refreshModels,
+    pickerOpened: modelPickerOpened,
     pendingEngines,
   } = useEngineModels(engines, models, pinModels, displayProviders);
   const loadingEngines = useMemo(
@@ -606,6 +611,7 @@ export const ChatConversation = memo(function ChatConversation({
       setOmpServiceTier,
       setCodexServiceTier,
       refreshModels,
+      modelPickerOpened,
       loadingEngines,
     });
 

@@ -39,6 +39,9 @@ import FileSearch from "lucide-react/dist/esm/icons/file-search";
 import Globe from "lucide-react/dist/esm/icons/globe";
 import Plug from "lucide-react/dist/esm/icons/plug";
 import ListTodo from "lucide-react/dist/esm/icons/list-todo";
+import Bell from "lucide-react/dist/esm/icons/bell";
+import Pencil from "lucide-react/dist/esm/icons/pencil";
+import Trash2 from "lucide-react/dist/esm/icons/trash-2";
 import Brain from "lucide-react/dist/esm/icons/brain";
 import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle";
 import Hand from "lucide-react/dist/esm/icons/hand";
@@ -103,6 +106,10 @@ export const lucideIcons = {
   usage: Receipt,
   wip: Activity,
   tracker: SquareKanban,
+  tasks: ListTodo,
+  reminder: Bell,
+  edit: Pencil,
+  remove: Trash2,
   skill: Sparkles,
   mcp: Server,
   // Engines
