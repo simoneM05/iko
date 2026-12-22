@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <!-- Iko: the word "iko" drawn with round strokes, the dot of the i in the accent. Grid 64. -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#141518"/>
+  <g fill="none" stroke="#f4f4f2" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(-1.5 2.5)">
+    <path d="M12.5 27v17"/>
+    <path d="M21 14v30"/>
+    <path d="M31 26l-9.5 10M25.5 32.5L32 44"/>
+    <circle cx="47" cy="35.5" r="8.5"/>
+  </g>
+  <circle cx="11" cy="20" r="3.6" fill="#ff6b2c"/>
+</svg>

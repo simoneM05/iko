@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16">
-  <!-- Thock at 16-24 px: src-tauri/icons/thock-icon.svg without the ring and
-       with a larger T, drawn on the 16 px grid so its edges stay sharp.
-       Also the source of the 16 and 24 px images in src-tauri/icons/icon.ico. -->
-  <rect width="16" height="16" rx="3.5" fill="#111214"/>
-  <rect width="16" height="15" rx="3.5" fill="#4a4d54"/>
-  <rect x="1" y="1" width="14" height="13" rx="2.5" fill="#26282c"/>
-  <path fill="#ff6b2c" d="M3.7 3h8.6a.7.7 0 0 1 .7.7v1.6a.7.7 0 0 1-.7.7H10v5.3a.7.7 0 0 1-.7.7H6.7a.7.7 0 0 1-.7-.7V6H3.7a.7.7 0 0 1-.7-.7V3.7a.7.7 0 0 1 .7-.7z"/>
+  <!-- Iko at 16-24 px: the compact mark, the accent dot of the i and the o,
+       from src-tauri/icons/iko-icon.svg. -->
+  <rect width="16" height="16" rx="3.5" fill="#141518"/>
+  <circle cx="4.6" cy="5" r="1.9" fill="#ff6b2c"/>
+  <circle cx="9.6" cy="9.4" r="3.4" fill="none" stroke="#f4f4f2" stroke-width="2.2"/>
 </svg>

@@ -178,16 +178,26 @@ export function StatusMark({ status, label }: { status: RunStatus; label?: strin
   return <Icon name={status} size="inline" className={STATUS_CLASS[status]} label={label} />;
 }
 
-/** Thock's mark: one keycap in the accent, its lower edge a step darker,
- *  with the name's first letter as the legend. */
+/** The app's mark, the same drawing as the app icon (src-tauri/icons/iko-icon.svg):
+ *  "iko" in round strokes on a dark tile, the dot of the i in the accent. */
 export function ThockMark({ size = 22 }: { size?: number }) {
   return (
-    <span
-      aria-hidden
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.6), borderBottomWidth: Math.max(2, Math.round(size / 7)) }}
-      className="inline-flex shrink-0 items-center justify-center rounded-[27%] border-[color-mix(in_srgb,var(--k-accent)_70%,black)] bg-accent-solid pb-px font-semibold leading-none text-[var(--k-on-accent)]"
-    >
-      t
-    </span>
+    <svg aria-hidden width={size} height={size} viewBox="2 2 60 60" className="shrink-0">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#141518" />
+      <g
+        fill="none"
+        stroke="#f4f4f2"
+        strokeWidth="5.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        transform="translate(-1.5 2.5)"
+      >
+        <path d="M12.5 27v17" />
+        <path d="M21 14v30" />
+        <path d="M31 26l-9.5 10M25.5 32.5L32 44" />
+        <circle cx="47" cy="35.5" r="8.5" />
+      </g>
+      <circle cx="11" cy="20" r="3.6" fill="var(--k-accent, #ff6b2c)" />
+    </svg>
   );
 }

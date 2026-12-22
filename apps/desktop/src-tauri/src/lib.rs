@@ -284,7 +284,7 @@ pub fn run() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("Thock")
+            .title("Iko")
             .inner_size(1400.0, 900.0)
             .min_inner_size(900.0, 600.0)
             // Build hidden, set geometry, then show: maximizing must happen after the

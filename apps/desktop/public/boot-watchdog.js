@@ -31,8 +31,8 @@
     language = first === "it" || first.indexOf("it-") === 0 || first.indexOf("it_") === 0 ? "it" : "en";
   }
   var bootMessages = {
-    it: ["Avvio di Thock…", "Impossibile avviare Thock", "Ricarica l'app per riprovare.", "Ricarica"],
-    en: ["Starting Thock…", "Failed to start Thock", "Reload the app to try again.", "Reload"],
+    it: ["Avvio di Iko…", "Impossibile avviare Iko", "Ricarica l'app per riprovare.", "Ricarica"],
+    en: ["Starting Iko…", "Failed to start Iko", "Reload the app to try again.", "Reload"],
   };
   var messages = bootMessages[language];
   document.documentElement.lang = language;

@@ -665,7 +665,7 @@ fn ensure_action(probe: &ProbeOutcome, ours: bool) -> EnsureAction {
 
 fn occupied_message(port: u16, detail: &str) -> String {
     format!(
-        "Port {port} is already in use by another program ({detail}). Thock only stops the dsh web it started itself and never closes other programs; close the program using this port, or choose another port in Settings."
+        "Port {port} is already in use by another program ({detail}). Iko only stops the dsh web it started itself and never closes other programs; close the program using this port, or choose another port in Settings."
     )
 }
 
@@ -1292,12 +1292,12 @@ pub async fn dsh_host_stop(host_state: &DshHostState) -> Result<OkResult, String
     }
     Err(if had_child {
         format!(
-            "Stopped the dsh web started by Thock, but a program is still answering on port {}. Thock does not stop processes it did not start; close the program using this port manually.",
+            "Stopped the dsh web started by Iko, but a program is still answering on port {}. Iko does not stop processes it did not start; close the program using this port manually.",
             cfg.port
         )
     } else {
         format!(
-            "The DSH host on port {} was not started by Thock, so Thock will not stop it. Close it from the terminal or program that started it.",
+            "The DSH host on port {} was not started by Iko, so Iko will not stop it. Close it from the terminal or program that started it.",
             cfg.port
         )
     })

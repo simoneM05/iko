@@ -202,7 +202,7 @@ pub(crate) fn format_prompt_refusal(error: &HostRpcError) -> String {
             == Some("MODEL_DOES_NOT_SUPPORT_IMAGES")
     {
         return format!(
-            "{}. Thock already declared image input for the custom llm-pi-ai route; a refusal still means the host settings are not writable, the route is not an llm-pi-ai adapter, or the upstream API itself rejected the image.",
+            "{}. Iko already declared image input for the custom llm-pi-ai route; a refusal still means the host settings are not writable, the route is not an llm-pi-ai adapter, or the upstream API itself rejected the image.",
             error.message
         );
     }
@@ -219,7 +219,7 @@ fn plan_image_admission(
     let model = model.trim();
     if provider.is_empty() || model.is_empty() {
         return AdmissionPlan::Reject(
-            "Select a provider/model first so Thock can declare image input for DSH".to_string(),
+            "Select a provider/model first so Iko can declare image input for DSH".to_string(),
         );
     }
 
@@ -255,7 +255,7 @@ fn plan_image_admission(
 
     if value_profile.is_none() && user_profile.is_none() {
         return AdmissionPlan::Reject(format!(
-            "DSH `{PI_AI_NS}` has no configuration for `{provider}`, and Thock will not create a route just to send images. Configure the route in DSH settings first."
+            "DSH `{PI_AI_NS}` has no configuration for `{provider}`, and Iko will not create a route just to send images. Configure the route in DSH settings first."
         ));
     }
 

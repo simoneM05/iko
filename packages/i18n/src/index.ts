@@ -3,7 +3,7 @@ import { initReactI18next } from "react-i18next";
 import { en } from "./messages/en";
 import { it } from "./messages/it";
 
-/** Interface languages Thock ships. */
+/** Interface languages Iko ships. */
 export type UiLanguage = "it" | "en";
 /** What the user picks in Settings: a language, or follow the system. */
 export type LanguagePreference = UiLanguage | "system";

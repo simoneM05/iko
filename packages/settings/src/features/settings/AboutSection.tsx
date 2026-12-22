@@ -40,7 +40,7 @@ export function AboutSection() {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <SettingsSectionLabel>Thock</SettingsSectionLabel>
+      <SettingsSectionLabel>Iko</SettingsSectionLabel>
       <SettingsCard>
         <SettingsRow label={t("settings.aboutVersion")}>
           <span className="text-body-2-regular text-text-secondary">{version ?? "—"}</span>
