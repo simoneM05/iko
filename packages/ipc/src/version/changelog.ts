@@ -31,6 +31,22 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.7",
+    date: "2026-12-22",
+    content: {
+      en: `✅ **Search inside every conversation from Ctrl K, and a cleaner model picker**
+
+**Search (Ctrl K)**
+- The search at the top now also finds the text of your messages, in every conversation, and shows the matching excerpt.
+- The conversation you are in comes first, then the others of the same project, then the rest.
+- Picking a result opens the conversation right on that message, even an old one, with the find bar ready to step through the other matches.
+- Excerpts are longer, also in the session search.
+
+**Model picker**
+- Rows show only the model name, without the description.`,
+    },
+  },
+  {
     version: "0.2.0-rc.6",
     date: "2026-12-22",
     content: {

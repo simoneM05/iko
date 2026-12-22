@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.2.0-rc.6"
+version = "0.2.0-rc.7"
 description = "Thock - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
