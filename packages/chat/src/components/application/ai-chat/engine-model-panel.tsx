@@ -238,17 +238,8 @@ function ModelRow({
         size={18}
         className="shrink-0 text-foreground-icon-primary"
       />
-      <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
-        <span className="text-body-medium whitespace-normal text-text-primary">
-          {option.label}
-        </span>
-        {/* CLI /model-menu style subtitle ("Custom Opus model"); absent
-            for plain catalog rows. */}
-        {option.description && (
-          <span className="text-body-2-regular whitespace-normal text-text-secondary">
-            {option.description}
-          </span>
-        )}
+      <span className="min-w-0 text-body-medium whitespace-normal text-text-primary [overflow-wrap:anywhere]">
+        {option.label}
       </span>
       {selected && (
         <Check

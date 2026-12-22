@@ -786,6 +786,15 @@ export interface MessageSearchHit {
   snippet: SnippetPart[];
 }
 
+/** Where the user is when searching: its hits come first. */
+export interface SearchNear {
+  /** The open conversation. */
+  engine?: string;
+  sessionId?: string;
+  /** Folders of the current project (its own and its worktrees'). */
+  paths: string[];
+}
+
 export interface MessageSearchPage {
   hits: MessageSearchHit[];
   hasMore: boolean;
@@ -1693,14 +1702,16 @@ export const ipc = {
    *  bounded thumbnail is generated once and cached by the backend. */
   loadSessionImage: (reference: string, full?: boolean) =>
     invoke<string>("load_session_image", { reference, full }),
-  /** Full-text search over message bodies (⌘L palette). FTS5 trigram when
-   *  every token is ≥3 chars, exact AND-substring LIKE otherwise. */
+  /** Full-text search over message bodies (command palette, session search).
+   *  FTS5 trigram when every token is ≥3 chars, exact AND-substring LIKE
+   *  otherwise. `near` lists the open conversation first, then its project. */
   searchMessages: (
     query: string,
     limit?: number,
     offset?: number,
+    near?: SearchNear,
   ) =>
-    invoke<MessageSearchPage>("search_messages", { query, limit, offset }),
+    invoke<MessageSearchPage>("search_messages", { query, limit, offset, near }),
   deleteSession: (engine: string, sessionId: string) =>
     invoke<void>("delete_session", { engine, sessionId }),
   pinSession: (engine: string, sessionId: string, pinned: boolean) =>

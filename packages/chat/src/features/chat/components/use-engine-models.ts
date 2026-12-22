@@ -210,13 +210,6 @@ export function useEngineModels(
         return {
           id: m,
           label: mapped ?? (entry?.name || m),
-          description: mapped
-            ? // The CLI menu's own row shape ("Custom Opus model"): family is
-              // the alias id, capitalized the way the CLI displays it.
-              t("chat.customFamilyModel", {
-                family: m.charAt(0).toUpperCase() + m.slice(1),
-              })
-            : entry?.description ?? undefined,
           // Channel/override ids keep the "provider/model" shape, so the
           // prefix stands in when the catalog doesn't name the provider.
           provider: entry?.provider ?? (m.includes("/") ? m.slice(0, m.indexOf("/")) : undefined),
@@ -224,7 +217,7 @@ export function useEngineModels(
       });
     }
     return result;
-  }, [engines, cliConfig, catalogs, models, customModels, providers, t]);
+  }, [engines, cliConfig, catalogs, models, customModels, providers]);
   // Selectable ids WITHOUT the current-override append: what the channel,
   // the backend catalog, and the custom model list can actually serve.
   const knownIdsByEngine = useMemo(() => {

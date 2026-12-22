@@ -2303,7 +2303,7 @@ mod tests {
             Some("CLI title")
         );
         assert_eq!(super::super::search::index_pending(&db).unwrap(), 1);
-        let hits = super::super::search::search(&db, "first", None, None)
+        let hits = super::super::search::search(&db, "first", None, None, None)
             .unwrap()
             .hits;
         assert_eq!(hits[0].custom_title.as_deref(), Some("CLI title"));
@@ -2324,12 +2324,12 @@ mod tests {
             0,
             "a change to the title copy does not rebuild the body search index"
         );
-        let hits = super::super::search::search(&db, "first", None, None)
+        let hits = super::super::search::search(&db, "first", None, None, None)
             .unwrap()
             .hits;
         assert_eq!(hits[0].custom_title, None);
         delete_session_blocking(&db, "claude", "sid").unwrap();
-        assert!(super::super::search::search(&db, "first", None, None)
+        assert!(super::super::search::search(&db, "first", None, None, None)
             .unwrap()
             .hits
             .is_empty());

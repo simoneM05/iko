@@ -467,6 +467,7 @@ struct SearchMessagesArgs {
     query: String,
     limit: Option<u32>,
     offset: Option<u32>,
+    near: Option<thock_history::search::SearchNear>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1053,7 +1054,7 @@ pub(crate) async fn dispatch(
         "search_messages" => {
             let a: SearchMessagesArgs = parse_args(&raw)?;
             ser(
-                crate::history::search::search_messages(app.state(), a.query, a.limit, a.offset)
+                crate::history::search::search_messages(app.state(), a.query, a.limit, a.offset, a.near)
                     .await,
             )
         }
