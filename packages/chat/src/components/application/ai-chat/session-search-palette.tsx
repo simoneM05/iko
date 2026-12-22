@@ -1,15 +1,16 @@
 "use client";
 
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import Search from "lucide-react/dist/esm/icons/search";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import type { AiChatRepo } from "./sidebar-types";
 import { cx } from "@thock/ui/utils/cx";
-import { ipc, type MessageSearchHit } from "@thock/ipc";
+import type { MessageSearchHit } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
 import { ownerOf } from "../../../features/chat/session-owner";
+import { MESSAGE_SEARCH_MIN_CHARS, useMessageSearch, type MessageSearchStats } from "../../../features/chat/use-message-search";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { formatSearchDuration } from "./session-search-format";
 import { Chip } from "@thock/ui/components/base/chips/chip";
@@ -17,24 +18,10 @@ import { PaletteDialog } from "@thock/ui/components/palette-dialog";
 
 /** Hard cap on listed rows: the palette is a jumper, not a browser. */
 const MAX_RESULTS = 50;
-/** Content hits fetched per query — small on purpose, ranked by bm25. */
-const CONTENT_LIMIT = 20;
-/** Debounce before a content query fires (agentsview uses the same 300ms). */
-const CONTENT_DEBOUNCE_MS = 300;
-/** Content search needs at least this many chars; title match runs always. */
-const CONTENT_MIN_CHARS = 2;
-
 /** Stable empties: lane filters reuse them so an unchanged list keeps its
  *  identity across renders instead of allocating a fresh array. */
 const EMPTY_MATCHES: SessionMatch[] = [];
 const EMPTY_HITS: MessageSearchHit[] = [];
-
-/** Backend stats for the strip under the input: the query's own wall time
- *  (microseconds) and the message count it searched. */
-interface SearchStats {
-  elapsedUs: number;
-  totalMessages: number;
-}
 
 interface SessionMatch {
   id: string;
@@ -47,67 +34,6 @@ interface SessionMatch {
 
 /** "repo · api": the project as the sidebar names it, then the subfolder. */
 const placeLabel = (project: string, folder: string | undefined) => (folder ? `${project} · ${folder}` : project);
-
-/** Debounced content-lane search: the FTS request and the state it fills.
- *  Title matches are computed inline in the palette; this owns only the
- *  backend lane, so the component body stays render-and-navigate. */
-function useContentSearchLane(open: boolean, trimmedQuery: string, showContent: boolean) {
-  const [contentHits, setContentHits] = useState<MessageSearchHit[]>([]);
-  const [contentPending, setContentPending] = useState(0);
-  // Stats strip state: the last completed query's numbers, whether a query
-  // is being awaited, and whether the last one failed. Cleared with the
-  // lane so a leftover number can never label a query it did not run.
-  const [contentStats, setContentStats] = useState<SearchStats | null>(null);
-  const [contentLoading, setContentLoading] = useState(false);
-  const [contentFailed, setContentFailed] = useState(false);
-  // Invalidate in-flight content responses: Tauri invoke cannot be
-  // aborted, so a monotonically increasing request id drops late arrivals
-  // (agentsview's requestVersion — the AbortController equivalent here).
-  const requestSeq = useRef(0);
-
-  useEffect(() => {
-    if (!open || !showContent || trimmedQuery.length < CONTENT_MIN_CHARS) {
-      // Bump the sequence too: an in-flight response must not repopulate a
-      // lane the user just switched off.
-      requestSeq.current += 1;
-      setContentHits(EMPTY_HITS);
-      setContentPending(0);
-      setContentStats(null);
-      setContentLoading(false);
-      setContentFailed(false);
-      return;
-    }
-    const seq = ++requestSeq.current;
-    // Debounce window included: from the first keystroke the strip says a
-    // search is running, not what the previous query found.
-    setContentLoading(true);
-    setContentFailed(false);
-    const timer = setTimeout(() => {
-      ipc
-        .searchMessages(trimmedQuery, CONTENT_LIMIT, 0)
-        .then((page) => {
-          if (requestSeq.current !== seq) return;
-          setContentHits(page.hits);
-          setContentPending(page.pending);
-          setContentStats({
-            elapsedUs: page.elapsedUs,
-            totalMessages: page.totalMessages,
-          });
-          setContentLoading(false);
-        })
-        .catch(() => {
-          if (requestSeq.current !== seq) return;
-          setContentHits([]);
-          setContentStats(null);
-          setContentLoading(false);
-          setContentFailed(true);
-        });
-    }, CONTENT_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [open, trimmedQuery, showContent]);
-
-  return { contentHits, contentPending, contentStats, contentLoading, contentFailed };
-}
 
 /** Search box, lane chips and the content-lane stats strip. Kept out of the
  *  palette body so the modal reads as layout + navigation. */
@@ -130,7 +56,7 @@ function PaletteHeader({
   onToggleLane: (lane: "title" | "content") => void;
   contentLoading: boolean;
   contentFailed: boolean;
-  contentStats: SearchStats | null;
+  contentStats: MessageSearchStats | null;
 }) {
   const { t } = useTranslation();
   // Content-lane status line under the input box. Running / failed / stats
@@ -220,8 +146,13 @@ export function SessionSearchPalette({
   const [showTitle, setShowTitle] = useState(true);
   const [showContent, setShowContent] = useState(true);
   const trimmedQuery = query.trim();
-  const { contentHits, contentPending, contentStats, contentLoading, contentFailed } =
-    useContentSearchLane(open, trimmedQuery, showContent);
+  const {
+    hits: contentHits,
+    pending: contentPending,
+    stats: contentStats,
+    loading: contentLoading,
+    failed: contentFailed,
+  } = useMessageSearch(open && showContent, trimmedQuery);
 
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -256,7 +187,7 @@ export function SessionSearchPalette({
   // The chips only exist once the content lane can be live (≥2 chars); under
   // that the stored filter is not applied, so a hidden chip can never blank
   // the list out from under the user.
-  const filtersLive = trimmedQuery.length >= CONTENT_MIN_CHARS;
+  const filtersLive = trimmedQuery.length >= MESSAGE_SEARCH_MIN_CHARS;
   const showTitleRows = !filtersLive || showTitle;
   const titleRows = showTitleRows ? titleMatches : EMPTY_MATCHES;
 
@@ -358,7 +289,7 @@ export function SessionSearchPalette({
           matches={titleRows}
           content={content}
           contentPending={contentPending}
-          queryLongEnough={trimmedQuery.length >= CONTENT_MIN_CHARS}
+          queryLongEnough={trimmedQuery.length >= MESSAGE_SEARCH_MIN_CHARS}
           active={active}
           onHover={setActiveIndex}
           onJump={jump}
@@ -388,7 +319,7 @@ function PaletteResults({
   matches: SessionMatch[];
   content: MessageSearchHit[];
   contentPending: number;
-  /** Query meets CONTENT_MIN_CHARS: the content lane is live. */
+  /** Query meets MESSAGE_SEARCH_MIN_CHARS: the content lane is live. */
   queryLongEnough: boolean;
   active: number;
   onHover: (index: number) => void;

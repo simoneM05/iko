@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next";
 import { commandRegistry, type CommandDef } from "@thock/ipc/registry";
 import type { AiChatRepo, AiChatRepoSection } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import { keywords } from "@thock/chat/features/commands/builtins";
+import { registerMessageSearch } from "@thock/chat/features/commands/message-search";
+import { ownerOf } from "@thock/chat/features/chat/session-owner";
+import { requestTimelineJump } from "@thock/chat/features/chat/timeline-jump";
+import type { MessageSearchHit, SearchNear } from "@thock/ipc";
 import { icons } from "@thock/ui/kit/icons";
 import { PANES } from "./pane/blocks";
 import { setUiMode, type PaneId } from "./layout-state";
@@ -42,21 +46,53 @@ export function conversationCommands(
   return out;
 }
 
+interface OpenPlace {
+  engine: string;
+  sessionId: string | null;
+  workspacePath: string;
+}
+
+const projectsOf = (sections: AiChatRepoSection[]) =>
+  sections.flatMap((section) => section.repos.flatMap((repo) => [repo, ...(repo.worktrees ?? [])]));
+
+/** Where the user is, for the message search: the open conversation, and the
+ *  folders of its project (the main one and its worktrees). */
+export function searchNear(active: OpenPlace | null, sections: AiChatRepoSection[]): SearchNear {
+  if (!active) return { paths: [] };
+  const owner = ownerOf(active.workspacePath, projectsOf(sections))?.project;
+  const repo = sections
+    .flatMap((section) => section.repos)
+    .find((r) => r === owner || r.worktrees?.some((w) => w === owner));
+  const paths = repo ? [repo, ...(repo.worktrees ?? [])].flatMap((r) => r.path ?? []) : [active.workspacePath];
+  return { engine: active.engine, sessionId: active.sessionId ?? undefined, paths };
+}
+
+/** The project as the sidebar names it. A hit in a project the sidebar does
+ *  not list (archived) keeps that project's name. */
+export function hitPlace(hit: MessageSearchHit, sections: AiChatRepoSection[]): string {
+  const owner = ownerOf(hit.workspacePath, projectsOf(sections));
+  if (!owner || (owner.folder && hit.workspaceName)) return hit.workspaceName ?? hit.workspacePath;
+  return owner.folder ? `${owner.project.label} · ${owner.folder}` : owner.project.label;
+}
+
 /**
  * Commands the new shell adds to the palette (Ctrl K), which the sidebar
  * presents as "search or run": shell actions with their shortcut drawn as keycaps,
  * plus one entry per conversation so typing a title jumps to it.
  */
 export function useShellCommands(input: {
-  hasProject: boolean;
+  /** The open conversation or draft. */
+  active: OpenPlace | null;
   sections: AiChatRepoSection[];
   onNewConversation: () => void;
   onAddProject: () => void;
   onOpenPane: (id: PaneId) => void;
   onSelectConversation: (id: string) => void;
+  onOpenHit: (hit: MessageSearchHit) => void;
 }) {
   const { t } = useTranslation();
-  const { hasProject, sections } = input;
+  const { sections } = input;
+  const hasProject = input.active !== null;
   // Callbacks from the sidebar hooks change identity on most renders; read
   // the latest through a ref so the registry is not rewritten each time.
   const latest = useRef(input);
@@ -105,4 +141,17 @@ export function useShellCommands(input: {
     const disposers = conversationCommands(sections, select).map((def) => commandRegistry.register(def));
     return () => disposers.forEach((dispose) => dispose());
   }, [sections]);
+
+  useEffect(
+    () =>
+      registerMessageSearch({
+        near: () => searchNear(latest.current.active, latest.current.sections),
+        placeOf: (hit) => hitPlace(hit, latest.current.sections),
+        onOpen: (hit, query) => {
+          requestTimelineJump(`${hit.engine}/${hit.sessionId}`, query, hit.snippet);
+          latest.current.onOpenHit(hit);
+        },
+      }),
+    [],
+  );
 }

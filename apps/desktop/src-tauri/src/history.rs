@@ -197,7 +197,7 @@ pub mod search {
     pub use thock_history::search::*;
 
     #[tauri::command]
-    pub async fn search_messages(state: State<'_, HistoryState>, query: String, limit: Option<u32>, offset: Option<u32>) -> Result<MessageSearchPage, String> {
-        thock_history::search::search_messages(&state, query, limit, offset).await
+    pub async fn search_messages(state: State<'_, HistoryState>, query: String, limit: Option<u32>, offset: Option<u32>, near: Option<thock_history::search::SearchNear>) -> Result<MessageSearchPage, String> {
+        thock_history::search::search_messages(&state, query, limit, offset, near).await
     }
 }

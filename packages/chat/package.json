@@ -155,6 +155,7 @@
     "./features/chat/response-check": "./src/features/chat/response-check.ts",
     "./features/chat/run-activity": "./src/features/chat/run-activity.ts",
     "./features/chat/session-owner": "./src/features/chat/session-owner.ts",
+    "./features/chat/timeline-jump": "./src/features/chat/timeline-jump.ts",
     "./features/chat/split/SplitLayout": "./src/features/chat/split/SplitLayout.tsx",
     "./features/chat/split/composer-bridge": "./src/features/chat/split/composer-bridge.ts",
     "./features/chat/split/drag-model": "./src/features/chat/split/drag-model.ts",
@@ -197,7 +198,8 @@
     "./features/chat/workspace-avatars": "./src/features/chat/workspace-avatars.ts",
     "./features/chat/github-avatar-preference": "./src/features/chat/github-avatar-preference.ts",
     "./features/commands/CommandPalette": "./src/features/commands/CommandPalette.tsx",
-    "./features/commands/builtins": "./src/features/commands/builtins.ts"
+    "./features/commands/builtins": "./src/features/commands/builtins.ts",
+    "./features/commands/message-search": "./src/features/commands/message-search.ts"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3",

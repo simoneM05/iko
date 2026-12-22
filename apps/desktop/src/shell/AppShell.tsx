@@ -336,12 +336,19 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     onTogglePane: togglePane,
   });
   useShellCommands({
-    hasProject: Boolean(active),
+    active: active ?? null,
     sections: sidebarSections,
     onNewConversation: newConversation,
     onAddProject: () => void sidebar.handleAddWorkspace(),
     onOpenPane: showPane,
     onSelectConversation: selectConversation,
+    onOpenHit: (hit) => {
+      const id = `${hit.engine}/${hit.sessionId}`;
+      if (sessionById.has(id)) return selectConversation(id);
+      // Indexed but not in the loaded list (an archived project's).
+      setHomeOpen(false);
+      void useChatStore.getState().selectSession(hit.engine, hit.sessionId, hit.workspacePath);
+    },
   });
   useChatPageLifecycle(init, gitRefresh, active?.workspacePath);
   useChatShortcutHandlers(active?.workspacePath, toggleTerminal, newConversation, closeActiveTab);

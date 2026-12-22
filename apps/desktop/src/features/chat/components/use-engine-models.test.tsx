@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CliConfig, EngineCatalog, EngineInfo, ProviderSection } from "@thock/ipc";
 import { ipc } from "@thock/ipc";
 import "@thock/i18n";
-import i18n from "@thock/i18n";
 import { useEngineModels, type EngineModelsState } from "@thock/chat/features/chat/components/use-engine-models";
 
 vi.mock("@thock/ipc", () => ({
@@ -141,10 +140,6 @@ describe("useEngineModels channel models", () => {
     const opusLabel = () =>
       latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.label;
     expect(opusLabel()).toBe("one-opus");
-    // The remapped row carries the CLI menu's own subtitle, translated.
-    expect(
-      latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.description,
-    ).toBe(i18n.t("chat.customFamilyModel", { family: "Opus" }));
 
     await show(null, { claude: "c2" });
     expect(opusLabel()).toBe("two-opus");
@@ -209,7 +204,6 @@ describe("useEngineModels channel models", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.id).toBe("deepseek-official/deepseek-v4-pro");
     expect(rows[0]?.label).toBe("DeepSeek-V4-Pro");
-    expect(rows[0]?.description).toBe("Stronger agentic coding");
   });
 });
 

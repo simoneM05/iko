@@ -21,6 +21,7 @@ import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { sha256Hex } from "@thock/ipc/sha256";
 import { useScopedSession } from "../split/session-scope";
 import { sessionKey } from "../store/persistence";
+import { clearTimelineJump, findJumpMatch, useTimelineJump, type TimelineJump } from "../timeline-jump";
 import { RunActivityTrigger } from "./run-activity-panel";
 import { MessageImages } from "./MessageImages";
 import { GrantCard } from "./GrantCard";
@@ -741,8 +742,18 @@ function useTimelineSearch({
   atBottomRef,
   userPausedRef,
   clearTurnSelection,
+  sessionKey,
+  visible,
+  loading,
+  nextBefore,
+  onLoadEarlier,
 }: {
   rows: TimelineRow[];
+  sessionKey: string | null;
+  visible: boolean;
+  loading: boolean;
+  nextBefore: number | null;
+  onLoadEarlier: () => void;
   scrollRef: RefObject<HTMLDivElement | null>;
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   atBottomRef: MutableRefObject<boolean>;
@@ -772,6 +783,8 @@ function useTimelineSearch({
         // invisible chat (with the Markdown preview's search lighting up too).
         const el = scrollRef.current;
         if (!el || getComputedStyle(el).visibility === "hidden") return;
+        // Searching by hand takes over from a jump still loading its page.
+        dropJumpRef.current();
         if (searchOpenRef.current) {
           setSearchOpen(false);
           return;
@@ -784,6 +797,41 @@ function useTimelineSearch({
       }),
     [scrollRef],
   );
+  // A message picked in the search palette (Ctrl K): once this conversation is
+  // on screen, open the find bar on it. A message older than the loaded pages
+  // is looked for page by page; the bar opens only at the end, so the view
+  // moves once.
+  const jump = useTimelineJump((s) => (s.jump?.sessionKey === sessionKey ? s.jump : null));
+  const dropJumpRef = useRef(() => {});
+  dropJumpRef.current = () => {
+    if (jump) clearTimelineJump(jump);
+  };
+  const jumpPageRef = useRef<{ jump: TimelineJump; before: number } | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    if (!visible) {
+      // Left while its pages were loading: coming back must not jump.
+      if (jumpPageRef.current?.jump === jump) clearTimelineJump(jump);
+      return;
+    }
+    if (loading || rows.length === 0) return;
+    const found = findJumpMatch(rows, jump);
+    const tried = jumpPageRef.current;
+    // The same page asked twice means that loading it failed: stop there.
+    if (found < 0 && nextBefore && !(tried?.jump === jump && tried.before === nextBefore)) {
+      jumpPageRef.current = { jump, before: nextBefore };
+      onLoadEarlier();
+      return;
+    }
+    clearTimelineJump(jump);
+    setSearchCaseSensitive(false);
+    setSearchWholeWord(false);
+    setSearchUseRegex(false);
+    setSearchQuery(jump.query);
+    setSearchCursor(Math.max(0, found));
+    setSearchRevision((value) => value + 1);
+    setSearchOpen(true);
+  }, [jump, visible, loading, rows, nextBefore, onLoadEarlier]);
   const searchMatches = useMemo(
     () =>
       searchOpen
@@ -1161,7 +1209,13 @@ export const MessageTimeline = memo(function MessageTimeline({
     gotoNextMatch,
     gotoPrevMatch,
     searchInputRef,
-  } = useTimelineSearch({ rows: currentRows, scrollRef, virtualizer, atBottomRef, userPausedRef, clearTurnSelection });
+  } = useTimelineSearch({ rows: currentRows, scrollRef, virtualizer, atBottomRef, userPausedRef, clearTurnSelection,
+    sessionKey: activeSessionKey,
+    visible,
+    loading: session.loading,
+    nextBefore: session.nextBefore,
+    onLoadEarlier,
+  });
   useTailPin({
     scrollRef,
     count,

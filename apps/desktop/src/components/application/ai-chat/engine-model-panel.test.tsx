@@ -304,7 +304,7 @@ describe("long model names", () => {
     onCodexServiceTierChange: async () => {},
   };
 
-  it("keeps the full name and description, and picks same-prefix models by full ID", () => {
+  it("shows the full name alone, without the description, and picks same-prefix models by full ID", () => {
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
@@ -331,8 +331,7 @@ describe("long model names", () => {
         />,
       ));
       const rows = [...container.querySelectorAll<HTMLButtonElement>('button[role="radio"]')];
-      expect(rows[0].textContent).toContain(models[0].label);
-      expect(rows[0].textContent).toContain(models[0].description);
+      expect(rows[0].textContent).toBe(models[0].label);
       expect(rows[1].textContent).toContain(models[1].label);
       // An ellipsis only changes the display, not the text: reading textContent alone cannot detect truncation.
       expect(container.querySelector('button[role="radio"] .truncate')).toBeNull();
