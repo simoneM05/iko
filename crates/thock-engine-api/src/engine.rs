@@ -115,7 +115,7 @@ pub trait Engine: Send + Sync {
         false
     }
     /// Permission modes this engine can honor at spawn ("auto" | "manual" |
-    /// "plan" | "bypass"). These are one-shot headless launches that cannot
+    /// "acceptEdits" | "plan" | "dontAsk" | "bypass"). These are one-shot headless launches that cannot
     /// ask mid-turn, so most engines support only a subset; the UI greys out
     /// the rest rather than promising a mode the CLI would silently ignore.
     fn supported_permissions(&self) -> &'static [&'static str] {

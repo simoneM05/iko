@@ -101,7 +101,7 @@ impl Engine for ClaudeEngine {
         true
     }
     fn supported_permissions(&self) -> &'static [&'static str] {
-        &["auto", "manual", "plan", "bypass"]
+        &["auto", "manual", "acceptEdits", "plan", "dontAsk", "bypass"]
     }
 
     /// Read-only tool constraint: claude's plan mode rejects every edit/command, plus
@@ -169,14 +169,15 @@ impl Engine for ClaudeEngine {
                     cmd.arg("--permission-mode");
                     cmd.arg(match mode {
                         "manual" => "default",
-                        "plan" => "plan",
-                        _ => "acceptEdits",
+                        // "auto" is the CLI's own auto mode: its safety check
+                        // decides on commands, so they run without a prompt.
+                        other => other,
                     });
-                    if mode == "auto" {
-                        // acceptEdits pre-approves file edits only; WebSearch and
-                        // WebFetch still ask, and headless -p cannot prompt, so
-                        // the CLI would deny every web call outright. Pre-approve
-                        // the two read-only network tools in auto mode.
+                    if matches!(mode, "auto" | "acceptEdits") {
+                        // acceptEdits covers file edits only, and auto falls back
+                        // to asking where the account or model lacks it. A turn
+                        // with no chat UI cannot answer, so the two read-only
+                        // network tools are pre-approved.
                         preapproved.extend(["WebSearch", "WebFetch"]);
                     }
                 }
@@ -2762,9 +2763,7 @@ mod tests {
             );
         }
         // Normal permission args must not appear at the same time (avoids a mode conflict).
-        assert!(!args
-            .windows(2)
-            .any(|w| w == ["--permission-mode", "acceptEdits"]));
+        assert_eq!(args.iter().filter(|a| *a == "--permission-mode").count(), 1);
     }
 
     fn rate_limits_of(line: serde_json::Value) -> Vec<thock_engine_api::usage::RateLimitWindow> {

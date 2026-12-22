@@ -26,6 +26,8 @@ export interface EngineModelsState {
   modelsByEngine: Record<string, ModelOption[]>;
   channelsByEngine: Record<string, ChannelOption[]>;
   refresh: () => Promise<void>;
+  /** The user opened the picker: ask the CLIs that wait for it, once. */
+  pickerOpened: () => void;
   pendingEngines: Record<string, true>;
 }
 
@@ -286,6 +288,31 @@ export function useEngineModels(
     if (Object.keys(updates).length > 0) void pinModels(updates);
   }, [engines, models, cliConfig, catalogs, customModels, knownIdsByEngine, pinModels]);
 
+  // Re-read one catalog from its CLI. A failed probe keeps the stale catalog
+  // rather than blanking the flyout.
+  const askCatalog = useCallback(
+    (engineId: string) => {
+      markPending(engineId, true);
+      return ipc
+        .listEngineModels(engineId, true)
+        .then((list) => applyCatalog(engineId, list))
+        .catch(() => {})
+        .finally(() => markPending(engineId, false));
+    },
+    [applyCatalog, markPending],
+  );
+  // Claude and Grok list every version only when asked, and asking may use the
+  // network: it waits for the user to open the picker, never for a mount.
+  const asked = useRef(new Set<string>());
+  const pickerOpened = useCallback(() => {
+    for (const engine of engines) {
+      if (!engine.enabled || !engine.available) continue;
+      if (!catalogs[engine.id]?.askOnOpen || asked.current.has(engine.id)) continue;
+      asked.current.add(engine.id);
+      void askCatalog(engine.id);
+    }
+  }, [engines, catalogs, askCatalog]);
+
   // Manual refresh from the flyout: re-read provider configs and re-probe the
   // catalogs. The probe effect skips engines already probed, so settings edits
   // otherwise only land after an app restart.
@@ -297,25 +324,16 @@ export function useEngineModels(
     await Promise.all(
       engines
         .filter((e) => e.enabled)
-        .map((engine) => {
-          markPending(engine.id, true);
-          return ipc
-            .listEngineModels(engine.id, true)
-            .then((list) => applyCatalog(engine.id, list))
-            .catch(() => {
-              // A failed probe keeps the stale catalog rather than blanking the
-              // flyout.
-            })
-            .finally(() => markPending(engine.id, false));
-        }),
+        .map((engine) => askCatalog(engine.id)),
     );
-  }, [engines, applyCatalog, markPending]);
+  }, [engines, askCatalog]);
 
   return {
     catalogs,
     modelsByEngine,
     channelsByEngine,
     refresh,
+    pickerOpened,
     pendingEngines: pending,
   };
 }

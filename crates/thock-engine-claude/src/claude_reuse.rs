@@ -354,7 +354,7 @@ mod tests {
         let mut differs = |signature: Option<[u8; 32]>| assert!(seen.insert(signature.unwrap()));
         differs(home.signature(|r| r.model = Some("opus".into())));
         differs(home.signature(|r| r.effort = Some("high".into())));
-        for mode in ["manual", "plan", "bypass"] {
+        for mode in ["manual", "acceptEdits", "plan", "dontAsk", "bypass"] {
             differs(home.signature(|r| r.permission = Some(mode.into())));
         }
         differs(home.signature(|r| r.additional_dirs = vec!["/granted".into()]));

@@ -47,7 +47,7 @@ export interface ChatStore {
   /** Open conversation tabs, in display order. Persisted in localStorage. */
   openTabs: ActiveSession[];
   activeEngine: string;
-  /** Composer permission mode ("auto" | "manual" | "plan" | "bypass"),
+  /** Composer permission mode ("auto" | "manual" | "acceptEdits" | "plan" | "dontAsk" | "bypass"),
    * persisted in localStorage; engines resolve unsupported modes to their
    * first supported one at send time (and the picker greys them out). */
   permission: ComposerPermission;

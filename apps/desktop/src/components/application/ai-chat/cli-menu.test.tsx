@@ -26,6 +26,8 @@ const CHANNELS = {
   ],
 };
 
+const onOpened = vi.fn();
+
 function Harness({ initialEngine = "claude" }: { initialEngine?: string }) {
   const [engine, setEngine] = useState(initialEngine);
   const [selectedChannels, setSelectedChannels] = useState({ codex: "c1" });
@@ -48,6 +50,7 @@ function Harness({ initialEngine = "claude" }: { initialEngine?: string }) {
       onOmpServiceTierChange={async () => {}}
       codexServiceTier={null}
       onCodexServiceTierChange={async () => {}}
+      onOpened={onOpened}
     />
   );
 }
@@ -107,6 +110,14 @@ describe("CliMenu flyout switching", () => {
       chip.click();
     });
   };
+
+  it("reports the menu being opened, not being mounted", async () => {
+    onOpened.mockClear();
+    await render();
+    expect(onOpened).not.toHaveBeenCalled();
+    await openMenu();
+    expect(onOpened).toHaveBeenCalledTimes(1);
+  });
 
   const enter = async (element: Element) => {
     await act(async () => {

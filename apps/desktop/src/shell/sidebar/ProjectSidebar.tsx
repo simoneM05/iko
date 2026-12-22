@@ -47,7 +47,7 @@ export interface ProjectSidebarProps {
   onNewConversation: () => void;
   onNewInProject: (workspaceId: string) => void;
   onAddProject: () => void;
-  /** What the sheet shows; the Home, In progress, Tracker and Artifacts
+  /** What the sheet shows; the Home, In progress, Tasks, Tracker and Artifacts
    *  rows open their view there. */
   view: ShellView;
   onOpenView: (view: Exclude<ShellView, "conversation">) => void;

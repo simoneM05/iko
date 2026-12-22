@@ -64,7 +64,8 @@ pub struct SendRequest {
     /// OpenAI service tier override (OMP `--service-tier` / Codex `-c service_tier`),
     /// independent of reasoning effort.
     pub service_tier: Option<String>,
-    /// Permission mode ("auto" | "manual" | "plan" | "bypass"); each engine
+    /// Permission mode ("auto" | "manual" | "acceptEdits" |
+    /// "plan" | "dontAsk" | "bypass"); each engine
     /// resolves it against the modes it can actually honor at spawn (see
     /// `Engine::resolve_permission`).
     pub permission: Option<String>,

@@ -15,12 +15,13 @@ import type { IconName } from "@thock/ui/kit/icons";
 import { Icon, kx } from "@thock/ui/kit/primitives";
 
 /** Views the sheet can show instead of a conversation (AppShell). */
-export type ShellView = "conversation" | "home" | "wip" | "tracker" | "artifacts";
+export type ShellView = "conversation" | "home" | "wip" | "tasks" | "tracker" | "artifacts";
 
 /** The views in the sidebar, open or folded, in order: view, icon, label. */
 export const VIEWS = [
   ["home", "home", "shell.home"],
   ["wip", "wip", "shell.wip"],
+  ["tasks", "tasks", "shell.tasks"],
   ["tracker", "tracker", "shell.tracker"],
   ["artifacts", "artifact", "shell.artifacts"],
 ] as const satisfies readonly (readonly [Exclude<ShellView, "conversation">, IconName, string])[];

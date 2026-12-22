@@ -315,3 +315,44 @@ describe("useEngineModels refresh", () => {
     expect(latest.catalogs.omp?.models[0]?.id).toBe("fresh-m");
   });
 });
+
+describe("useEngineModels lists read when the picker opens", () => {
+  const catalog = (ids: string[], authoritative: boolean): EngineCatalog => ({
+    models: ids.map((id) => ({ id, provider: "claude" })),
+    authoritative,
+    askOnOpen: true,
+  });
+
+  it("asks the CLI once, on open, never on mount", async () => {
+    vi.mocked(ipc.listEngineModels).mockImplementation(async (_engine, force) =>
+      force ? catalog(["default", "claude-opus-4-8"], true) : catalog(["default"], false),
+    );
+    await show([engineInfo("claude", true), engineInfo("grok", false), engineInfo("kimi", true, false)]);
+    expect(vi.mocked(ipc.listEngineModels).mock.calls.every(([, force]) => !force)).toBe(true);
+
+    vi.mocked(ipc.listEngineModels).mockClear();
+    await act(async () => latest.pickerOpened());
+    await act(async () => latest.pickerOpened());
+    await settle();
+    expect(vi.mocked(ipc.listEngineModels).mock.calls).toEqual([["claude", true]]);
+    expect(latest.modelsByEngine.claude.map((m) => m.id)).toEqual(["default", "claude-opus-4-8"]);
+  });
+
+  it("does not ask engines whose catalog is already complete", async () => {
+    vi.mocked(ipc.listEngineModels).mockResolvedValue({ models: [], authoritative: true });
+    await show([engineInfo("codex", true)]);
+    vi.mocked(ipc.listEngineModels).mockClear();
+    await act(async () => latest.pickerOpened());
+    expect(ipc.listEngineModels).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stored version while only the aliases are known", async () => {
+    vi.mocked(ipc.listEngineModels).mockResolvedValue(catalog(["default", "opus"], false));
+    const pin = vi.fn(async () => {});
+    engines = [engineInfo("claude", true)];
+    await render({ models: { claude: "claude-opus-4-8" }, pinModels: pin });
+    await settle();
+    expect(pin).not.toHaveBeenCalled();
+    expect(latest.modelsByEngine.claude.map((m) => m.id)).toContain("claude-opus-4-8");
+  });
+});
