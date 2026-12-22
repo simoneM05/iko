@@ -35,14 +35,23 @@ describe("interface preferences", () => {
   it.each(["essential", "full", "hidden"])("migrates a stored statusBar %s away", (mode) => {
     localStorage.setItem(
       "thock.ui.prefs",
-      JSON.stringify({ statusBar: mode, composerHints: true, iconPack: "tabler" }),
+      JSON.stringify({ statusBar: mode, composerHints: true, sidebarGroupBy: "engine" }),
     );
     resetUiPrefsCache();
     const prefs = readUiPrefs();
-    expect(prefs).toEqual({ ...UI_PREFS_DEFAULTS, composerHints: true, iconPack: "tabler" });
+    expect(prefs).toEqual({ ...UI_PREFS_DEFAULTS, composerHints: true, sidebarGroupBy: "engine" });
     expect("statusBar" in prefs).toBe(false);
     const stored = JSON.parse(localStorage.getItem("thock.ui.prefs")!);
-    expect(stored).toEqual({ composerHints: true, iconPack: "tabler" });
+    expect(stored).toEqual({ composerHints: true, sidebarGroupBy: "engine" });
+  });
+
+  // One icon set: a stored pack choice is dropped once, the rest stays.
+  it("migrates a stored iconPack away", () => {
+    localStorage.setItem("thock.ui.prefs", JSON.stringify({ iconPack: "phosphor", composerHints: true }));
+    resetUiPrefsCache();
+    const prefs = readUiPrefs();
+    expect("iconPack" in prefs).toBe(false);
+    expect(JSON.parse(localStorage.getItem("thock.ui.prefs")!)).toEqual({ composerHints: true });
   });
 
   it("migration leaves storage alone when there is nothing to drop", () => {

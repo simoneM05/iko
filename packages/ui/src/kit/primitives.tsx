@@ -34,7 +34,7 @@ export function Icon({
       width={s.size}
       height={s.size}
       strokeWidth={s.strokeWidth}
-      className={kx("shrink-0", className)}
+      className={kx("shrink-0", s.className, className)}
       aria-hidden={label ? undefined : true}
       aria-label={label}
       role={label ? "img" : undefined}
@@ -118,12 +118,14 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
   shortcut?: string;
   size?: "sm" | "md";
   active?: boolean;
+  /** Where the tooltip opens; "left" for controls on the window's right edge. */
+  tooltipSide?: "top" | "right" | "bottom" | "left";
 }
 
 /** Icon-only control: shadcn/ui button (icon sizes) plus a Radix tooltip that
  *  names the action and shows its keycaps. */
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, shortcut, size = "md", active, className, type = "button", ...rest },
+  { icon, label, shortcut, size = "md", active, tooltipSide = "bottom", className, type = "button", ...rest },
   ref,
 ) {
   return (
@@ -142,10 +144,10 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
           )}
           {...rest}
         >
-          <Icon name={icon} size={size === "sm" ? "inline" : "ui"} />
+          <Icon name={icon} />
         </button>
       </TooltipTrigger>
-      <TooltipContent side="bottom">
+      <TooltipContent side={tooltipSide}>
         {label}
         {shortcut && <span className="ml-2 opacity-70">{shortcut}</span>}
       </TooltipContent>

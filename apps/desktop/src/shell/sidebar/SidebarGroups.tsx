@@ -106,30 +106,6 @@ export function useSidebarEngines(sections: AiChatRepoSection[]): string[] {
   return [...set].sort((a, b) => engineDisplayName(a).localeCompare(engineDisplayName(b)));
 }
 
-/** "Limiti" group: one row per AI with its icon and plan bars. */
-export function EngineLimitsGroup({ engines }: { engines: string[] }) {
-  const { t } = useTranslation();
-  const limits = useUsageLimitsStore((s) => s.byEngine);
-  const withLimits = engines.filter((e) => limits[e]);
-  // No group until a CLI has reported limits: an empty hint in the middle
-  // of the list is noise (Home explains it).
-  if (withLimits.length === 0) return null;
-  return (
-    <section aria-label={t("shell.groups.limits")} className="mb-4">
-      <GroupLabel>{t("shell.groups.limits")}</GroupLabel>
-        <ul role="list">
-          {withLimits.map((engine) => (
-            <li key={engine} className="flex h-8 items-center gap-2 px-2 text-ui text-fg-2">
-              <EngineIcon engine={engine as never} size={14} />
-              <span className="min-w-0 flex-1 truncate">{engineDisplayName(engine)}</span>
-              <LimitBars engine={engine} />
-            </li>
-          ))}
-        </ul>
-    </section>
-  );
-}
-
 export interface EngineThread {
   thread: AiChatThread;
   project: string;

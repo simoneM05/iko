@@ -226,14 +226,14 @@ Cosa manca in Lucide: un simbolo per **MCP** e i **marchi** degli agenti (Lucide
 
 ### 8.2 Misure e tratto per contesto
 
-In Lucide lo spessore `strokeWidth` è misurato sulla griglia da 24: alla misura 16 px uno spessore 1,5 diventa 1 px reale, nitido [S22].
+In Lucide lo spessore `strokeWidth` è misurato sulla griglia da 24: alla misura 16 px uno spessore 1,5 diventa 1 px reale, nitido [S22]. Decisione di Simone (dicembre 2026): si usa il tratto 2 di Lucide, perché l'1,5 risultava sbiadito (`iconSizes` in `packages/ui/src/kit/icons.ts`).
 
 | Contesto | Misura | `strokeWidth` | Colore |
 |---|---|---|---|
-| barra laterale, barra superiore, menu, pulsanti | **16 px** | 1,5 | come il testo accanto (fg-2; fg-1 se attivo) |
-| riga di stato del composer, righe degli strumenti, badge | 14 px | 1,75 | fg-2, o colore di stato |
+| barra laterale, intestazione, menu, pulsanti | **16 px** | 2 | come il testo accanto (fg-2; fg-1 se attivo) |
+| riga di stato del composer, righe degli strumenti, badge | 14 px | 2 | fg-2, o colore di stato |
 | pallino di stato nella barra laterale | 8 px (cerchio pieno) o icona 14 px | — / 1,75 | colore di stato |
-| stati vuoti | 32 px | 1,25 | fg-3 |
+| stati vuoti | 32 px | 1,5 | fg-3 |
 
 Mai icone su sfondo colorato "a pastiglia" (Linear le ha tolte [S6]); mai due misure diverse sulla stessa riga.
 

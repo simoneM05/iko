@@ -21,7 +21,20 @@ import { useWindowButtonLayout, type WindowButton } from "../../features/setting
  * when that side has none. Without `side` every button renders, left side
  * first. `side` means nothing on Windows (the mac-style dots).
  */
-export function WindowControls({ className, side }: { className?: string; side?: "left" | "right" }) {
+/** `variant`: "round" is GNOME's look; "tiny" is a compact row of small
+ *  square buttons. `closeFirst` reverses the desktop's order, for buttons on
+ *  the window's left edge (the one nearest the corner is close). */
+export function WindowControls({
+  className,
+  side,
+  variant = "round",
+  closeFirst = false,
+}: {
+  className?: string;
+  side?: "left" | "right";
+  variant?: "round" | "tiny";
+  closeFirst?: boolean;
+}) {
   const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
   const layout = useWindowButtonLayout();
@@ -52,9 +65,10 @@ export function WindowControls({ className, side }: { className?: string; side?:
   }, []);
 
   if (IS_LINUX) {
-    const buttons = side ? layout[side] : [...layout.left, ...layout.right];
+    const all = side ? layout[side] : [...layout.left, ...layout.right];
+    const buttons = closeFirst ? [...all].reverse() : all;
     if (buttons.length === 0) return null;
-    return <LinuxControls buttons={buttons} maximized={maximized} className={className} />;
+    return <LinuxControls buttons={buttons} maximized={maximized} variant={variant} className={className} />;
   }
 
   const buttonClass =
@@ -103,17 +117,22 @@ export function WindowControls({ className, side }: { className?: string; side?:
 function LinuxControls({
   buttons,
   maximized,
+  variant,
   className,
 }: {
   buttons: WindowButton[];
   maximized: boolean;
+  variant: "round" | "tiny";
   className?: string;
 }) {
   const { t } = useTranslation();
-  const button =
-    "flex size-6 cursor-pointer items-center justify-center rounded-full bg-foreground/[0.06] text-foreground/80 transition-colors hover:bg-foreground/[0.12] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+  const tiny = variant === "tiny";
+  const button = tiny
+    ? "flex size-5 cursor-pointer items-center justify-center rounded-md text-foreground/55 transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+    : "flex size-6 cursor-pointer items-center justify-center rounded-full bg-foreground/[0.06] text-foreground/80 transition-colors hover:bg-foreground/[0.12] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none";
+  const closeButton = tiny ? cx(button, "hover:bg-red-600/90 hover:text-white") : button;
   return (
-    <div className={cx("flex items-center gap-2.5", className)} onDoubleClick={(e) => e.stopPropagation()}>
+    <div className={cx("flex items-center", tiny ? "gap-1" : "gap-2.5", className)} onDoubleClick={(e) => e.stopPropagation()}>
       {buttons.map((kind) => {
         if (kind === "minimize") {
           return (
@@ -137,7 +156,7 @@ function LinuxControls({
           );
         }
         return (
-          <button key={kind} type="button" aria-label={t("common.close")} title={t("common.close")} onClick={() => void getCurrentWindow().close()} className={button}>
+          <button key={kind} type="button" aria-label={t("common.close")} title={t("common.close")} onClick={() => void getCurrentWindow().close()} className={closeButton}>
             <X className="size-3.5" strokeWidth={2} />
           </button>
         );

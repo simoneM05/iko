@@ -140,13 +140,6 @@ const generalEntries: SettingsSearchEntry[] = [
   },
   {
     page: "general",
-    anchor: "uiIconPack",
-    labelKey: "settings.uiIconPack",
-    sectionKey: "settings.interface",
-    keywords: ["icons", "icone", "lucide", "phosphor", "tabler", "pack"],
-  },
-  {
-    page: "general",
     anchor: "textUiFont",
     labelKey: "settings.textUiFont",
     sectionKey: "settings.text",

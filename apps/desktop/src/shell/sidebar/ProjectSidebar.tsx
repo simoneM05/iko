@@ -21,16 +21,15 @@ import { useDragSource } from "@thock/chat/features/chat/split/drag";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { ProjectIconDialog } from "./ProjectIconDialog";
 import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
+import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import type { IconName } from "@thock/ui/kit/icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import {
   EngineHeader,
-  EngineLimitsGroup,
   GroupLabel,
   NavItem,
   threadsByEngine,
-  useSidebarEngines,
   type ShellView,
   VIEWS,
 } from "./SidebarGroups";
@@ -85,7 +84,6 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   }, []);
   const [threadMenu, setThreadMenu] = useState<ThreadMenuState | null>(null);
   const { sidebarGroupBy: groupBy } = useUiPrefs();
-  const engines = useSidebarEngines(props.sections);
   const byEngine = useMemo(() => threadsByEngine(props.sections), [props.sections]);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
   const [iconFor, setIconFor] = useState<string | null>(null);
@@ -126,7 +124,6 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
-        {groupBy === "project" && <EngineLimitsGroup engines={engines} />}
 
         <GroupLabel
           action={
@@ -185,9 +182,10 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
       </div>
 
-      {/* Footer: Settings only; Skills and MCP live in Settings. */}
-      <div className="shrink-0 border-t border-line-subtle px-2 py-2">
-        <TopRow icon="settings" label={t("shell.settings")} kbd={keys.settings} onClick={props.onOpenSettings} />
+      {/* Footer: Settings as an icon (Skills and MCP live there). Plan limits
+          are under the composer, their one place. */}
+      <div className="flex h-11 shrink-0 items-center px-2">
+        <IconButton icon="settings" label={t("shell.settings")} shortcut={keys.settings ?? undefined} tooltipSide="top" onClick={props.onOpenSettings} />
       </div>
 
       {threadMenu && (
@@ -241,7 +239,7 @@ function TopRow(props: {
         props.strong ? "font-medium text-fg-1" : "text-fg-2",
       )}
     >
-      <Icon name={props.icon} className={props.strong ? undefined : "text-fg-3 group-hover:text-fg-1"} />
+      <Icon name={props.icon} className="text-fg-1" />
       <span className="min-w-0 flex-1 truncate text-left">{props.label}</span>
       {/* Keycaps follow the shortcut-hint preference (ui-prefs.ts). */}
       {props.kbd && <Kbd className="k-hint">{props.kbd}</Kbd>}
@@ -312,9 +310,9 @@ function ProjectGroup({
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2 text-left font-medium"
         >
           {customIcon ? (
-            <ProjectIcon icon={customIcon} className="shrink-0 text-fg-3" />
+            <ProjectIcon icon={customIcon} className="shrink-0 text-fg-1" />
           ) : (
-            <Icon name={projectIcon} className="shrink-0 text-fg-3" />
+            <Icon name={projectIcon} className="shrink-0 text-fg-1" />
           )}
           <span className="truncate">{repo.label}</span>
           {repo.pinned && <Icon name="pin" size="inline" className="shrink-0 text-fg-3" />}
@@ -427,16 +425,22 @@ function ThreadRow({
         }}
         className={kx(
           // Same anatomy as every row: 8px padding, a 16px icon column
-          // (the status), 8px gap, the title.
+          // (the AI the conversation uses), 8px gap, the title, then its
+          // status when it is not idle.
           "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant)",
           selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
         )}
       >
-        <span className="flex size-4 shrink-0 items-center justify-center">
-          <StatusMark status={status} label={statusLabel} />
+        <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
+          {thread.engine && <EngineIcon engine={thread.engine as never} size={14} />}
         </span>
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
         {subtitle && <span className="max-w-[40%] truncate text-small text-fg-3">{subtitle}</span>}
+        {status !== "idle" && (
+          <span className="flex size-4 shrink-0 items-center justify-center">
+            <StatusMark status={status} label={statusLabel} />
+          </span>
+        )}
       </PlainButton>
     </li>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Hourglass from "lucide-react/dist/esm/icons/hourglass";
 import { usageSessionTotal, usageSummary, BILLINGS, type RateLimitWindow } from "@thock/ipc/usage";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { cx } from "@thock/ui/utils/cx";
@@ -40,12 +41,6 @@ import type { CostLine, UsageLimit } from "../agent-limits/agent-limits-card";
  * number from useConversationCost (#113), both below.
  */
 
-const LEVEL_FILL: Record<LimitLevel, string> = {
-  normal: "var(--color-foreground-icon-secondary)",
-  warn: "var(--color-text-warning-primary)",
-  full: "var(--color-text-error-primary)",
-};
-
 const LEVEL_TEXT: Record<LimitLevel, string> = {
   normal: "text-text-secondary",
   warn: "text-text-warning-primary",
@@ -61,18 +56,13 @@ export function LimitsMeter({ windows, now }: { windows: RateLimitWindow[]; now:
   const { t } = useTranslation();
   return (
     <span data-limits-meter className="flex items-center gap-2">
+      <Hourglass aria-hidden className="size-3.5 shrink-0 text-text-secondary" />
       {windows.map((w) => {
         const pct = effectivePercent(w, now);
         const level = limitLevel(w, now);
         return (
           <span key={w.id} className="flex items-center gap-1">
             <span className="text-caption-1-regular text-text-tertiary">{shortLabel(w.id, t)}</span>
-            <span aria-hidden className="h-1 w-3.5 overflow-hidden rounded-full bg-separator-border-strong">
-              <span
-                className="block h-full rounded-full"
-                style={{ width: `${pct ?? 0}%`, backgroundColor: LEVEL_FILL[level] }}
-              />
-            </span>
             <span className={cx("text-body-2-medium whitespace-nowrap tabular-nums", LEVEL_TEXT[level])}>
               {pct === null ? "—" : `${Math.round(pct)}%`}
             </span>

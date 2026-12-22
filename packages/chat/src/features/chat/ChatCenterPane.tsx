@@ -89,6 +89,7 @@ export function ChatCenterPane({
   diffStatus,
   closeDiff,
   fileTabs = false,
+  rowEnd,
 }: {
   active: ActiveSession | null;
   engines: EngineInfo[];
@@ -104,6 +105,8 @@ export function ChatCenterPane({
   closeDiff: () => void;
   /** New window (#84): files open as tabs inside the panes instead of covering the chat area. */
   fileTabs?: boolean;
+  /** Controls at the end of the tab row of the pane in the top-right corner (the shell's panel switches). */
+  rowEnd?: ReactNode;
 }) {
   const surfaces = centerSurfaces({
     activeFilePath: fileTabs ? null : activeFilePath,
@@ -121,6 +124,7 @@ export function ChatCenterPane({
             startNewChat={startNewChat}
             fileTabs={fileTabs}
             renderFile={fileTabs ? renderFile : undefined}
+            rowEnd={rowEnd}
           />
         </TimelineVisibleContext.Provider>
       </Surface>

@@ -121,8 +121,8 @@ describe("window opacity setting", () => {
     );
   });
 
-  it("treats a missing switch (older backend) as on", () => {
-    expect(wantsTransparency({})).toBe(true);
+  it("treats a missing switch (never chosen, older backend) as off", () => {
+    expect(wantsTransparency({})).toBe(false);
     expect(wantsTransparency({ windowTransparency: true })).toBe(true);
     expect(wantsTransparency({ windowTransparency: false })).toBe(false);
   });
@@ -207,15 +207,15 @@ describe("classes on <html>", () => {
     expect(root.style.getPropertyValue("--window-opacity")).toBe("90%");
   });
 
-  it("turning the setting off goes opaque at once, and back on when the window allows", () => {
+  it("starts opaque (off by default), turns see-through when the window allows, and back off at once", () => {
     root.classList.add("linux-chrome");
     setWindowChromeSnapshotForTests(chrome());
-    expect(root.classList.contains("window-opaque")).toBe(false);
-    setWindowChromePreference({ wanted: false });
     expect(root.classList.contains("window-opaque")).toBe(true);
     setWindowChromePreference({ wanted: true, opacity: 72 });
     expect(root.classList.contains("window-opaque")).toBe(false);
     expect(root.style.getPropertyValue("--window-opacity")).toBe("72%");
+    setWindowChromePreference({ wanted: false });
+    expect(root.classList.contains("window-opaque")).toBe(true);
   });
 
   it("does not touch <html> outside the Linux desktop chrome", () => {
@@ -269,14 +269,14 @@ describe("installWindowChrome", () => {
     expect(root.classList.contains("window-opaque")).toBe(true);
   });
 
-  it("keeps the defaults when the backend cannot answer, and says so", async () => {
+  it("keeps the default (opaque) when the backend cannot answer, and says so", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     native.getWindowChrome.mockRejectedValue(new Error("no state"));
     native.getAppSettings.mockRejectedValue(new Error("no settings"));
     installWindowChrome();
     await flush();
     expect(root.classList.contains("linux-chrome")).toBe(true);
-    expect(root.classList.contains("window-opaque")).toBe(false);
+    expect(root.classList.contains("window-opaque")).toBe(true);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

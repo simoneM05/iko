@@ -1,20 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
 import Columns2 from "lucide-react/dist/esm/icons/columns-2";
+import Rows2 from "lucide-react/dist/esm/icons/rows-2";
 import FileText from "lucide-react/dist/esm/icons/file-text";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
-import { buttonVariants } from "@thock/ui/shadcn/button";
-import { cn } from "@thock/ui/shadcn/utils";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/shadcn/tooltip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@thock/ui/shadcn/dropdown-menu";
+import { Icon, kx } from "@thock/ui/kit/primitives";
 import { sessionTitle } from "@thock/ipc/session-title";
 import { fileName, useFilesStore } from "@thock/files/features/files/store";
 import { useChatStore } from "../store";
@@ -77,16 +69,22 @@ function useTabLabel(item: TabItem): { label: string; project: string | null } {
   }, [item, sessions, workspaces, fileName_, t]);
 }
 
-export function PaneTabRow({ pane, active }: { pane: PaneNode; active: boolean }) {
+/** The pane's one header: its tabs, then `trailing` (controls owned by the
+ *  caller, always visible). The pane's own commands (split, every tab, close
+ *  the pane) are on a right click on the row's empty space, not buttons. */
+export function PaneTabRow({ pane, active, trailing }: { pane: PaneNode; active: boolean; trailing?: ReactNode }) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState({ left: false, right: false });
   const [menu, setMenu] = useState<{ x: number; y: number; item: TabItem } | null>(null);
+  const [paneMenu, setPaneMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
-  const splitPane = useSplitStore((s) => s.splitPane);
   const closePane = useSplitStore((s) => s.closePane);
   const canSplit = useSplitStore((s) => canSplitPane(s.root, pane.id, "row", s.viewport));
   const canSplitDown = useSplitStore((s) => canSplitPane(s.root, pane.id, "col", s.viewport));
+  // One pane alone has no X of its own: next to the window's close button it
+  // read as a second "close", and closing the only pane closes nothing new.
+  const isSplit = useSplitStore((s) => s.root !== null && s.root.kind !== "pane");
 
   const updateFade = useCallback(() => {
     const el = scrollRef.current;
@@ -138,6 +136,11 @@ export function PaneTabRow({ pane, active }: { pane: PaneNode; active: boolean }
   return (
     <div
       data-tab-row={pane.id}
+      onContextMenu={(event) => {
+        if (event.defaultPrevented) return;
+        event.preventDefault();
+        setPaneMenu({ x: event.clientX, y: event.clientY });
+      }}
       className={kx(
         "group/row flex h-[38px] shrink-0 items-center gap-1 pt-[5px] pr-1 pb-[3px] pl-2 select-none transition-opacity duration-(--k-dur-base)",
         active ? "opacity-100" : "opacity-55 hover:opacity-85",
@@ -167,22 +170,25 @@ export function PaneTabRow({ pane, active }: { pane: PaneNode; active: boolean }
           />
         ))}
       </div>
-      <div
-        data-pane-action=""
-        className={kx(
-          "flex shrink-0 items-center gap-0.5 transition-opacity duration-(--k-dur-fast)",
-          active ? "opacity-100" : "opacity-0 group-hover/row:opacity-100 focus-within:opacity-100",
-        )}
-      >
-        <AllTabsMenu pane={pane} />
-        <SplitButton
-          label={canSplit ? t("chat.panes.splitRightHint") : t("chat.panes.cannotSplit")}
-          disabled={!canSplit && !canSplitDown}
-          onClick={(event) => splitPane(pane.id, (event.altKey && canSplitDown) || !canSplit ? "col" : "row")}
-        />
-        <IconButton icon="close" size="sm" label={t("chat.closePane")} onClick={requestClosePane} />
-      </div>
+      {/* The shown conversation's own tools (its index) portal in here. */}
+      <div data-pane-tools="" data-pane-action="" className="flex shrink-0 items-center empty:hidden" />
+      {trailing && (
+        <div data-pane-action="" className="flex shrink-0 items-center gap-0.5 pl-1">
+          {trailing}
+        </div>
+      )}
       {menu && <TabMenu menu={menu} pane={pane} onClose={() => setMenu(null)} />}
+      {paneMenu && (
+        <PaneMenu
+          at={paneMenu}
+          pane={pane}
+          canSplit={canSplit}
+          canSplitDown={canSplitDown}
+          isSplit={isSplit}
+          onClosePane={requestClosePane}
+          onClose={() => setPaneMenu(null)}
+        />
+      )}
       {confirmClose && (
         <ConfirmDialog
           message={t("chat.panes.closePaneConfirm", { count: pinnedCount })}
@@ -332,55 +338,76 @@ const PaneTab = memo(function PaneTab({
 });
 
 /** Split: Columns2 has no kit icon name, so this mirrors IconButton (ghost, icon-xs, tooltip). */
-function SplitButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: (event: MouseEvent) => void }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-          className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "disabled:cursor-default")}
-        >
-          <Columns2 className="size-3.5" strokeWidth={1.75} aria-hidden />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** "…": every tab of the pane, so a tab scrolled out of the row can still be reached. */
-function AllTabsMenu({ pane }: { pane: PaneNode }) {
+/** Right click on the row's empty space: split, every tab of the pane (so a
+ *  tab scrolled out of the row can still be reached), close the pane. */
+function PaneMenu({
+  at,
+  pane,
+  canSplit,
+  canSplitDown,
+  isSplit,
+  onClosePane,
+  onClose,
+}: {
+  at: { x: number; y: number };
+  pane: PaneNode;
+  canSplit: boolean;
+  canSplitDown: boolean;
+  isSplit: boolean;
+  onClosePane: () => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
-  const activateTab = useSplitStore((s) => s.activateTab);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton icon="more" size="sm" label={t("chat.panes.allTabs")} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-[60vh] min-w-[220px] overflow-y-auto">
-        {pane.tabs.map((item) => (
-          <AllTabsEntry key={itemKey(item)} item={item} shown={itemKey(item) === pane.activeKey} onSelect={() => activateTab(itemKey(item))} />
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  const store = useSplitStore.getState();
+  const entries: (ContextMenuEntry | "separator")[] = [
+    {
+      id: "split-right",
+      label: t("chat.splitRight"),
+      icon: <Columns2 className="size-4" aria-hidden />,
+      disabled: !canSplit,
+      title: canSplit ? undefined : t("chat.panes.cannotSplit"),
+      onSelect: () => store.splitPane(pane.id, "row"),
+    },
+    {
+      id: "split-down",
+      label: t("chat.splitDown"),
+      icon: <Rows2 className="size-4" aria-hidden />,
+      disabled: !canSplitDown,
+      title: canSplitDown ? undefined : t("chat.panes.cannotSplit"),
+      onSelect: () => store.splitPane(pane.id, "col"),
+    },
+  ];
+  if (pane.tabs.length > 1) {
+    entries.push("separator");
+    for (const item of pane.tabs) {
+      const key = itemKey(item);
+      entries.push({
+        id: `tab:${key}`,
+        label: <TabMenuLabel item={item} shown={key === pane.activeKey} />,
+        icon:
+          item.kind === "chat" ? (
+            <EngineIcon engine={item.session.engine} size={14} className="size-3.5 shrink-0" />
+          ) : (
+            <FileText className="size-3.5 shrink-0" aria-hidden />
+          ),
+        onSelect: () => store.activateTab(key),
+      });
+    }
+  }
+  if (isSplit) {
+    entries.push("separator", {
+      id: "close-pane",
+      label: t("chat.closePane"),
+      icon: <Icon name="close" size="inline" />,
+      onSelect: onClosePane,
+    });
+  }
+  return <ContextMenu x={at.x} y={at.y} ariaLabel={t("chat.panes.allTabs")} entries={entries} onClose={onClose} />;
 }
 
-function AllTabsEntry({ item, shown, onSelect }: { item: TabItem; shown: boolean; onSelect: () => void }) {
+function TabMenuLabel({ item, shown }: { item: TabItem; shown: boolean }) {
   const { label } = useTabLabel(item);
-  return (
-    <DropdownMenuItem onSelect={onSelect} className={kx("gap-2", shown && "bg-selected")}>
-      {item.kind === "chat" ? (
-        <EngineIcon engine={item.session.engine} size={14} className="size-3.5 shrink-0" />
-      ) : (
-        <FileText className="size-3.5 shrink-0" aria-hidden />
-      )}
-      <span className="min-w-0 truncate">{label}</span>
-    </DropdownMenuItem>
-  );
+  return <span className={kx("min-w-0 truncate", shown && "font-medium text-fg-1")}>{label}</span>;
 }
 
 /** Right click on a tab: Pin/Unpin, Close, Close others (pinned ones stay). */

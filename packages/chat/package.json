@@ -221,6 +221,7 @@
     "lucide-react": "^0.562.0",
     "motion": "^12.43.0",
     "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "react-i18next": "^15",
     "react-markdown": "^9",
     "react-router-dom": "^7",

@@ -73,7 +73,7 @@ afterEach(async () => {
   resetSplitSyncForTests();
 });
 
-async function render(extra?: ReactNode, fileTabs = true) {
+async function render(extra?: ReactNode, fileTabs = true, rowEnd?: ReactNode) {
   await act(async () => {
     root.render(
       <SplitDragProvider>
@@ -84,6 +84,7 @@ async function render(extra?: ReactNode, fileTabs = true) {
             workspaces={[]}
             startNewChat={startNewChat}
             fileTabs={fileTabs}
+            rowEnd={rowEnd}
           />
         </div>
         {extra}
@@ -104,6 +105,23 @@ function buttonWithLabel(label: string, within: ParentNode): HTMLButtonElement {
   const button = [...within.querySelectorAll("button")].find((el) => el.getAttribute("aria-label") === label);
   if (!button) throw new Error(`button ${label} not found`);
   return button as HTMLButtonElement;
+}
+
+async function openPaneMenu(pane: HTMLElement) {
+  const row = pane.querySelector<HTMLElement>("[data-tab-row]")!;
+  await act(async () => {
+    row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+  });
+}
+
+function menuItems(): string[] {
+  return [...document.body.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent ?? "");
+}
+
+function menuItem(label: string): HTMLElement {
+  const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes(label));
+  if (!item) throw new Error(`menu item ${label} not found`);
+  return item;
 }
 
 function setTwoPanes() {
@@ -162,13 +180,41 @@ describe("SplitLayout", () => {
     useSplitStore.getState().setPinned("claude/b", true);
     await render();
     const pane = paneElements()[1];
-    await act(async () => buttonWithLabel("chat.closePane", pane).click());
+    // No X on the row: closing the pane is on the right click of its row.
+    expect(() => buttonWithLabel("chat.closePane", pane)).toThrow();
+    await openPaneMenu(pane);
+    await act(async () => menuItem("chat.closePane").click());
     expect(listPanes(useSplitStore.getState().root)).toHaveLength(2);
     expect(document.body.textContent).toContain("chat.panes.closePaneConfirm");
     const confirm = [...document.body.querySelectorAll("button")].filter((b) => b.textContent === "chat.closePane").pop()!;
     await act(async () => confirm.click());
     expect(listPanes(useSplitStore.getState().root).map((p) => p.id)).not.toContain(right.id);
     expect(closeTab).toHaveBeenCalledWith("claude", "b", "/repo");
+  });
+
+  it("a pane alone: no buttons on its row, and its menu splits but has no close", async () => {
+    useSplitStore.setState({ root: makePane(session("a")), activePaneId: null });
+    await render();
+    const pane = paneElements()[0];
+    const labels = [...pane.querySelectorAll("[data-tab-row] button")].map((b) => b.getAttribute("aria-label"));
+    for (const gone of ["chat.closePane", "chat.panes.allTabs", "chat.panes.splitRightHint"]) expect(labels).not.toContain(gone);
+    await openPaneMenu(pane);
+    expect(menuItems()).toEqual(expect.arrayContaining(["chat.splitRight", "chat.splitDown"]));
+    expect(menuItems()).not.toContain("chat.closePane");
+  });
+
+  it("puts the shell's controls at the end of the top-right pane's row only", async () => {
+    setTwoPanes();
+    await render(undefined, true, <button type="button" data-testid="row-end">x</button>);
+    const [left, right] = paneElements();
+    expect(left.querySelector('[data-testid="row-end"]')).toBeNull();
+    expect(right.querySelector('[data-tab-row] [data-testid="row-end"]')).not.toBeNull();
+  });
+
+  it("a pane alone also gets the shell's controls in its row", async () => {
+    useSplitStore.setState({ root: makePane(session("a")), activePaneId: null });
+    await render(undefined, true, <button type="button" data-testid="row-end">x</button>);
+    expect(paneElements()[0].querySelector('[data-tab-row] [data-testid="row-end"]')).not.toBeNull();
   });
 
   it("resizes a split from the divider keyboard controls", async () => {

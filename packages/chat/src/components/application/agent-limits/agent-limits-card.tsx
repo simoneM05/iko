@@ -92,6 +92,9 @@ const LIMIT_TONE_COLOR = {
   full: "var(--color-text-error-primary)",
 } as const;
 
+export type AgentLimitsSection = "context" | "limits" | "cost";
+const ALL_SECTIONS: readonly AgentLimitsSection[] = ["context", "limits", "cost"];
+
 export interface AgentLimitsCardProps {
   context: {
     /** Window size in tokens (e.g. 1_000_000). */
@@ -140,6 +143,8 @@ export interface AgentLimitsCardProps {
     onEnabledChange: (enabled: boolean) => void;
     onThresholdChange: (threshold: number) => void;
   };
+  /** Which parts to draw; all by default. The composer opens each on its own. */
+  sections?: readonly AgentLimitsSection[];
   className?: string;
 }
 
@@ -623,8 +628,10 @@ export function AgentLimitsCard({
   refreshing = false,
   canCompact = true,
   autoCompact,
+  sections = ALL_SECTIONS,
   className,
 }: AgentLimitsCardProps) {
+  const shows = (section: AgentLimitsSection) => sections.includes(section);
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
 
@@ -658,6 +665,8 @@ export function AgentLimitsCard({
       )}
     >
       {/* ---------------------------------------------- context window */}
+      {shows("context") && (
+      <>
       <ContextHeader
         label={text.contextWindow}
         used={used}
@@ -709,18 +718,22 @@ export function AgentLimitsCard({
         canCompact={canCompact}
         autoCompact={autoCompact}
       />
+      </>
+      )}
 
       {/* ------------------------------------------------- plan limits */}
-      <PlanLimitsSection
-        limits={limits}
-        plan={plan}
-        planHref={planHref}
-        planUsageLimits={text.planUsageLimits}
-        managePlan={text.managePlan}
-      />
+      {shows("limits") && (
+        <PlanLimitsSection
+          limits={limits}
+          plan={plan}
+          planHref={planHref}
+          planUsageLimits={text.planUsageLimits}
+          managePlan={text.managePlan}
+        />
+      )}
 
       {/* ----------------------------------------------------- cost */}
-      {cost && <CostSection cost={cost} />}
+      {shows("cost") && cost && <CostSection cost={cost} />}
     </section>
   );
 }

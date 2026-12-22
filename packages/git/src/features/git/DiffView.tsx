@@ -131,7 +131,7 @@ function DiffViewHeader({ target, onBack }: { target: DiffTarget; onBack: () => 
         title={t("git.back")}
         onClick={onBack}
       >
-        <ArrowLeft aria-hidden className="size-4" strokeWidth={1.5} />
+        <ArrowLeft aria-hidden className="size-4" strokeWidth={2} />
       </ToolButton>
       <span className="min-w-0 flex-1 truncate font-code text-small text-fg-1" title={file}>
         {file}

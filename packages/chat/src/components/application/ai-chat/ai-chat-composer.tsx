@@ -14,9 +14,12 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import GitMerge from "lucide-react/dist/esm/icons/git-merge";
 import Globe from "lucide-react/dist/esm/icons/globe";
+import Gauge from "lucide-react/dist/esm/icons/gauge";
+import Coins from "lucide-react/dist/esm/icons/coins";
 import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import {
   AgentLimitsCard,
+  type AgentLimitsSection,
   type ContextSegment,
 } from "../agent-limits/agent-limits-card";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
@@ -49,7 +52,6 @@ import { ASSUMED_CONTEXT_WINDOW } from "../../../features/chat/usage";
 import {
   CONTEXT_FULL_PCT,
   CONTEXT_WARN_PCT,
-  limitsMeterVisible,
 } from "../../../features/chat/usage-limits";
 import {
   CostBadge,
@@ -428,7 +430,7 @@ function ProxyQuickToggle() {
         onClick={() => void toggle()}
         className="flex cursor-pointer items-center rounded-full p-1.5 text-notification-success-foreground outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
-        <Globe className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+        <Globe className="size-4 shrink-0" strokeWidth={2} aria-hidden />
       </PlainButton>
       </TooltipTrigger>
       <TooltipContent>{t("chat.proxyTipOn")}</TooltipContent>
@@ -448,36 +450,36 @@ export function contextLevel(pct: number): "normal" | "warn" | "full" {
   return "normal";
 }
 
-const CONTEXT_STROKE = {
-  normal: "var(--color-foreground-icon-secondary)",
-  warn: "var(--color-text-warning-primary)",
-  full: "var(--color-text-error-primary)",
-} as const;
-
-/** 16px circular context meter at `pct` percent. */
-function ContextRing({ pct }: { pct: number }) {
-  const r = 6;
-  const c = 2 * Math.PI * r;
-  const filled = Math.min(100, Math.max(0, pct));
+/** One control of the row under the composer (cost, plan limits, context)
+ *  and the panel it opens above itself. */
+function MeterMenu({
+  label,
+  open,
+  onOpenChange,
+  panel,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  panel: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" className="shrink-0 -rotate-90">
-      <circle cx="8" cy="8" r={r} fill="none" stroke="var(--color-separator-border-strong)" strokeWidth="2" />
-      {/* No arc at 0%: a round cap on a zero-length dash paints a stray dot. */}
-      {filled > 0 && (
-        <circle
-          cx="8"
-          cy="8"
-          r={r}
-          fill="none"
-          stroke={CONTEXT_STROKE[contextLevel(filled)]}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeDasharray={`${(filled / 100) * c} ${c}`}
-        />
-      )}
-    </svg>
+    <Dropdown isOpen={open} onOpenChange={onOpenChange}>
+      <DropdownTrigger
+        aria-label={label}
+        className="flex cursor-pointer items-center rounded-[40px] px-1.5 py-1 outline-none transition-colors duration-150 ease hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+      >
+        {children}
+      </DropdownTrigger>
+      <DropdownPopover aria-label={label} placement="top end" offset={8} className="w-[340px] p-2">
+        {panel}
+      </DropdownPopover>
+    </Dropdown>
   );
 }
+
 
 export function StatusBar({
   branch,
@@ -528,7 +530,10 @@ export function StatusBar({
   sessionId?: string | null;
 }) {
   const { t } = useTranslation();
+  // Cost, plan limits and context are three controls, each with its own panel.
   const [contextOpen, setContextOpen] = useState(false);
+  const [limitsOpen, setLimitsOpen] = useState(false);
+  const [costOpen, setCostOpen] = useState(false);
   const limitsContext = useMemo(
     () => ({ max: contextMax ?? ASSUMED_CONTEXT_WINDOW, segments: contextSegments ?? [] }),
     [contextMax, contextSegments],
@@ -554,24 +559,40 @@ export function StatusBar({
   );
   const usageInfo = useConversationUsage({ engine });
   const costInfo = useConversationCost({ engine, sessionId });
-  // The conversation's cost is always on once it has a turn (#113).
-  const showCost = costInfo.value !== null;
-  // The row is always the essential one (#110): the meter appears once the
-  // context is worth watching (or while its popover is open), not at 0% on
-  // every conversation.
-  const showContext = contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
-  // Plan limits follow the same rule; with no data they never show. Every
-  // engine's limits, all the time, are in the top-bar icon.
-  const showLimits =
-    usageInfo.windows.length > 0 &&
-    (contextOpen || limitsMeterVisible(usageInfo.windows, usageInfo.now));
+  // The conversation's cost shows once it has a turn (#113), except when it
+  // is paid by a subscription: an "equivalent" price is not money spent.
+  const showCost = costInfo.value !== null && costInfo.headline !== "equivalent";
+  // Context: once the conversation has used some (or while its panel is open).
+  const showContext = contextOpen || (usagePct ?? 0) > 0;
+  // Plan limits: this row is their one place in the window, so they show
+  // whenever the engine has sent them.
+  const showLimits = usageInfo.windows.length > 0;
   const limitsLabel = `${t("usage.planLimits")} ${limitsMeterLabel(usageInfo.windows, usageInfo.now, t)}`;
-  const meterLabel = !showLimits
-    ? t("chat.contextWindow")
-    : showContext
-      ? `${t("chat.contextWindow")} ${usagePct ?? 0}% · ${limitsLabel}`
-      : limitsLabel;
-  const triggerLabel = showCost ? `${t("usage.costTitle")} ${costInfo.value} · ${meterLabel}` : meterLabel;
+  const card = (sections: readonly AgentLimitsSection[]) => (
+    <AgentLimitsCard
+      sections={sections}
+      context={limitsContext}
+      plan={usageInfo.plan}
+      limits={usageInfo.limits}
+      cost={costInfo.cost}
+      text={limitsText}
+      onCompact={onCompactContext}
+      onRefresh={onRefreshUsage}
+      compacting={compacting}
+      refreshing={refreshing}
+      canCompact={canCompact}
+      autoCompact={
+        autoCompact
+          ? {
+              ...autoCompact,
+              disabled: autoCompactDisabled === true,
+              onEnabledChange: onAutoCompactEnabledChange ?? (() => {}),
+              onThresholdChange: onAutoCompactThresholdChange ?? (() => {}),
+            }
+          : undefined
+      }
+    />
+  );
   return (
     <div data-status-row className="flex h-[26px] w-full items-center justify-between select-none">
       <div className="flex min-w-0 items-center gap-3">
@@ -613,70 +634,41 @@ export function StatusBar({
             {t("usage.budgetReached")}
           </span>
         )}
-        {/* Cost, plan limits and context share one trigger, so any of
-            them opens the same popover. */}
-        {(showCost || showContext || showLimits) && (
-        <Dropdown
-          isOpen={contextOpen}
-          onOpenChange={setContextOpen}
-        >
-          <DropdownTrigger
-            aria-label={triggerLabel}
-            className="flex cursor-pointer items-center gap-1 rounded-[40px] py-1 pr-2 pl-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+        {/* Three separate controls: each opens only its own panel. */}
+        {showCost && costInfo.value !== null && (
+          <MeterMenu label={`${t("usage.costTitle")} ${costInfo.value}`} open={costOpen} onOpenChange={setCostOpen} panel={card(["cost"])}>
+            <span className="flex items-center gap-1 text-text-secondary">
+              <Coins aria-hidden className="size-3.5 shrink-0" />
+              <CostBadge value={costInfo.value} headline={costInfo.headline} level={costInfo.level} />
+            </span>
+          </MeterMenu>
+        )}
+        {showLimits && (
+          <MeterMenu label={limitsLabel} open={limitsOpen} onOpenChange={setLimitsOpen} panel={card(["limits"])}>
+            <LimitsMeter windows={usageInfo.windows} now={usageInfo.now} />
+          </MeterMenu>
+        )}
+        {showContext && (
+          <MeterMenu
+            label={`${t("chat.contextWindow")} ${usagePct ?? 0}%`}
+            open={contextOpen}
+            onOpenChange={setContextOpen}
+            panel={card(["context"])}
           >
-            {showCost && costInfo.value !== null && (
-              <span className={cx("flex items-center", (showLimits || showContext) && "mr-2")}>
-                <CostBadge value={costInfo.value} headline={costInfo.headline} level={costInfo.level} />
-              </span>
-            )}
-            {showLimits && (
-              <span className={cx("flex items-center", showContext && "mr-2")}>
-                <LimitsMeter windows={usageInfo.windows} now={usageInfo.now} />
-              </span>
-            )}
-            {showContext && (
-              <>
-                <ContextRing pct={usagePct ?? 0} />
-                <span
-                  className={cx(
-                    "text-body-2-medium whitespace-nowrap tabular-nums",
-                    {
-                      normal: "text-text-secondary",
-                      warn: "text-text-warning-primary",
-                      full: "text-text-error-primary",
-                    }[contextLevel(usagePct ?? 0)],
-                  )}
-                >
-                  {usagePct ?? 0}%
-                </span>
-              </>
-            )}
-          </DropdownTrigger>
-          <DropdownPopover aria-label={t("chat.contextWindow")} placement="top end" offset={8} className="w-[340px] p-2">
-              <AgentLimitsCard
-                context={limitsContext}
-                plan={usageInfo.plan}
-                limits={usageInfo.limits}
-                cost={costInfo.cost}
-                text={limitsText}
-                onCompact={onCompactContext}
-                onRefresh={onRefreshUsage}
-                compacting={compacting}
-                refreshing={refreshing}
-                canCompact={canCompact}
-                autoCompact={
-                  autoCompact
-                    ? {
-                        ...autoCompact,
-                        disabled: autoCompactDisabled === true,
-                        onEnabledChange: onAutoCompactEnabledChange ?? (() => {}),
-                        onThresholdChange: onAutoCompactThresholdChange ?? (() => {}),
-                      }
-                    : undefined
-                }
-              />
-            </DropdownPopover>
-        </Dropdown>
+            <span
+              className={cx(
+                "flex items-center gap-1 text-body-2-medium whitespace-nowrap tabular-nums",
+                {
+                  normal: "text-text-secondary",
+                  warn: "text-text-warning-primary",
+                  full: "text-text-error-primary",
+                }[contextLevel(usagePct ?? 0)],
+              )}
+            >
+              <Gauge aria-hidden className="size-3.5 shrink-0" />
+              {usagePct ?? 0}%
+            </span>
+          </MeterMenu>
         )}
       </div>
     </div>

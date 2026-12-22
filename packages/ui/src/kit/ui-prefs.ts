@@ -10,8 +10,6 @@ export interface UiPrefs {
   shortcutHints: "always" | "hover";
   /** Composer placeholder lists @ / # hints instead of a plain prompt. */
   composerHints: boolean;
-  /** Icon pack for the kit's icons (icons.ts): Lucide, Phosphor (light) or Tabler. */
-  iconPack: "lucide" | "phosphor" | "tabler";
   /** Sidebar conversations grouped by project or by AI (engine). */
   sidebarGroupBy: "project" | "engine";
 }
@@ -19,7 +17,6 @@ export interface UiPrefs {
 export const UI_PREFS_DEFAULTS: UiPrefs = {
   shortcutHints: "hover",
   composerHints: false,
-  iconPack: "lucide",
   sidebarGroupBy: "project",
 };
 
@@ -31,8 +28,10 @@ const KEY = "thock.ui.prefs";
  * went in #110: the row is always the essential one now (proxy only when on,
  * context and limits meters only once worth watching), and plan limits live
  * in the top-bar icon.
+ * `iconPack` ("lucide" | "phosphor" | "tabler") went too: Thock draws one icon
+ * set, Lucide, everywhere.
  */
-const RETIRED_KEYS = ["statusBar"] as const;
+const RETIRED_KEYS = ["statusBar", "iconPack"] as const;
 
 /** Stored JSON without the retired keys; null when nothing had to change. */
 export function migrateUiPrefs(raw: string | null): string | null {
@@ -63,7 +62,6 @@ function parse(raw: string | null): UiPrefs {
     return {
       shortcutHints: pick("shortcutHints", (v) => v === "always" || v === "hover"),
       composerHints: pick("composerHints", (v) => typeof v === "boolean"),
-      iconPack: pick("iconPack", (v) => v === "lucide" || v === "phosphor" || v === "tabler"),
       sidebarGroupBy: pick("sidebarGroupBy", (v) => v === "project" || v === "engine"),
     };
   } catch {

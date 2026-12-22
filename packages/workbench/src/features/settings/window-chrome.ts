@@ -38,9 +38,9 @@ export function normalizeWindowOpacity(value: unknown): number {
   return Math.min(WINDOW_OPACITY_MAX, Math.max(WINDOW_OPACITY_MIN, Math.round(value)));
 }
 
-/** The setting as saved; absent (older backend) means on. */
+/** The setting as saved; absent (never chosen, older backend) means off. */
 export function wantsTransparency(settings: Pick<AppSettings, "windowTransparency">): boolean {
-  return settings.windowTransparency !== false;
+  return settings.windowTransparency === true;
 }
 
 /** Whether the page paints see-through: the user wants it and the window
@@ -120,7 +120,7 @@ interface ChromeState {
   opacity: number;
 }
 
-let state: ChromeState = { chrome: null, wanted: true, opacity: WINDOW_OPACITY_DEFAULT };
+let state: ChromeState = { chrome: null, wanted: false, opacity: WINDOW_OPACITY_DEFAULT };
 const listeners = new Set<() => void>();
 
 function setState(patch: Partial<ChromeState>) {
@@ -166,7 +166,7 @@ export function setWindowChromePreference(patch: { wanted?: boolean; opacity?: n
 
 /** Test seam: reset the module state. */
 export function resetWindowChromeForTests() {
-  state = { chrome: null, wanted: true, opacity: WINDOW_OPACITY_DEFAULT };
+  state = { chrome: null, wanted: false, opacity: WINDOW_OPACITY_DEFAULT };
 }
 
 /** Test seam: feed a native snapshot as if the backend had sent it. */

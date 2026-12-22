@@ -78,5 +78,5 @@ export function isProjectIcon(name: string | null | undefined): name is ProjectI
 /** The project's icon, or the folder when none (or an unknown one) is set. */
 export function ProjectIcon({ icon, className, size = 16 }: { icon?: string | null; className?: string; size?: number }) {
   const Glyph = isProjectIcon(icon) ? PROJECT_ICONS[icon] : Folder;
-  return <Glyph aria-hidden size={size} strokeWidth={1.5} className={className} />;
+  return <Glyph aria-hidden size={size} strokeWidth={2} className={className} />;
 }

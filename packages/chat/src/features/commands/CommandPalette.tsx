@@ -237,7 +237,7 @@ export function CommandPalette() {
                     )}
                   >
                     {match.def.icon ? (
-                      <match.def.icon width={16} height={16} strokeWidth={1.5} className="shrink-0 text-fg-2" />
+                      <match.def.icon width={16} height={16} strokeWidth={2} className="shrink-0 text-fg-2" />
                     ) : (
                       <span aria-hidden className="size-4 shrink-0" />
                     )}

@@ -468,19 +468,24 @@ describe("status row is always the essential one (#110)", () => {
       );
     });
   }
-  const meter = () => container.querySelector(`button[aria-label="${i18n.t("chat.contextWindow")}"]`);
+  // The trigger's name carries the percentage ("Context window 70%").
+  const meter = () => container.querySelector(`button[aria-label^="${i18n.t("chat.contextWindow")}"]`);
   // Any proxy control (en copy starts with "Proxy").
   const proxy = () => container.querySelector('button[aria-label^="Proxy"]');
 
-  it("no meter below the warning level, no proxy that is off", async () => {
-    await renderBar(10);
+  it("no meter before any context is used, no proxy that is off", async () => {
+    await renderBar(0);
     expect(meter()).toBeNull();
     expect(proxy()).toBeNull();
   });
 
-  it("shows the meter from the warning level", async () => {
+  it("shows the meter once some context is used, on its own control", async () => {
+    await renderBar(10);
+    expect(meter()?.textContent).toContain("10%");
     await renderBar(70);
     expect(meter()?.textContent).toContain("70%");
+    // Only the context: no limits or cost share its control.
+    expect(meter()?.querySelector("[data-limits-meter], [data-cost-badge]")).toBeNull();
   });
 
   it("a stored 'full' or 'hidden' from before #110 no longer changes the row", async () => {
@@ -553,16 +558,18 @@ describe("plan limits meter in the status row", () => {
     expect(meter()).toBeNull();
   });
 
-  it("essential: hidden below the warning level, shown from 70%", async () => {
+  it("the row is their one place: shown with any data, on its own control", async () => {
     limits(40);
     await renderBar();
-    expect(meter()).toBeNull();
+    expect(meter()?.textContent).toContain("40%");
     limits(75);
     await renderBar();
     expect(meter()?.textContent).toContain("75%");
     expect(meter()?.textContent).toContain("12%");
-    // The context meter is still under its own threshold.
-    expect(container.textContent).not.toContain("10%");
+    // The context (10%) has its own control, not the limits one.
+    const trigger = meter()?.closest("button");
+    expect(trigger?.getAttribute("aria-label")).toContain(i18n.t("usage.planLimits"));
+    expect(trigger?.textContent).not.toContain("10%");
   });
 
   it("essential: a warning status shows it below 70%", async () => {
@@ -642,24 +649,31 @@ describe("conversation cost in the status row (#113)", () => {
     expect(badge()).toBeNull();
   });
 
-  it("subscription: the all-time total as a grey equivalent, plus turns that land later, read once", async () => {
+  it("subscription: no cost at all, an equivalent price is not money spent", async () => {
     usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 1.2)]);
     await renderBar();
-    expect(badge()?.dataset.costBadge).toBe("equivalent");
-    expect(badge()?.textContent).toBe("$1.20 equiv.");
-    expect(badge()?.className).toContain("text-text-tertiary");
+    expect(badge()).toBeNull();
     act(() => recordTurnCost("claude", "s-1", { input_tokens: 10, cost_usd: 0.3, billing: "equivalent" }));
-    expect(badge()?.textContent).toBe("$1.50 equiv.");
+    expect(badge()).toBeNull();
+    expect(container.textContent).not.toContain("equiv.");
+  });
+
+  it("spend: the all-time total plus turns that land later, read once", async () => {
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("spend", 1.2)]);
+    await renderBar();
+    expect(badge()?.textContent).toBe("$1.20");
+    act(() => recordTurnCost("claude", "s-1", { input_tokens: 10, cost_usd: 0.3, billing: "spend" }));
+    expect(badge()?.textContent).toBe("$1.50");
     // The ledger is not read again after each turn.
     expect(usageMocks.sessionTotal).toHaveBeenCalledTimes(1);
   });
 
   it("a turn the live store saw before the read is not counted twice", async () => {
-    act(() => recordTurnCost("claude", "s-1", { input_tokens: 10, cost_usd: 0.3, billing: "equivalent" }));
+    act(() => recordTurnCost("claude", "s-1", { input_tokens: 10, cost_usd: 0.3, billing: "spend" }));
     // The ledger already holds that turn.
-    usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 0.3, { turns: 1 })]);
+    usageMocks.sessionTotal.mockResolvedValue([usageRow("spend", 0.3, { turns: 1 })]);
     await renderBar();
-    expect(badge()?.textContent).toBe("$0.30 equiv.");
+    expect(badge()?.textContent).toBe("$0.30");
   });
 
   it("real spend wins the number and turns amber at 80% of the budget, red with a warning at 100%", async () => {
@@ -685,13 +699,13 @@ describe("conversation cost in the status row (#113)", () => {
     expect(usageMocks.summary).not.toHaveBeenCalled();
   });
 
-  it("the equivalent is never coloured by the budget", async () => {
+  it("a subscription conversation shows no cost even with the month over budget", async () => {
     budget = 1;
     usageMocks.sessionTotal.mockResolvedValue([usageRow("equivalent", 9)]);
     usageMocks.summary.mockResolvedValue([usageRow("spend", 5, { key: "claude" })]);
     await renderBar();
     await act(async () => {});
-    expect(badge()?.className).toContain("text-text-tertiary");
+    expect(badge()).toBeNull();
     // The month is over budget all the same: the warning is about real spend.
     expect(container.querySelector("[data-budget-alert]")).not.toBeNull();
   });

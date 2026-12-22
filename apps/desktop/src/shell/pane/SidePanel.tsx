@@ -109,7 +109,7 @@ function PaneSwitch({ pane, count, isShown, onToggle }: SwitchesProps & { pane: 
       onClick={() => onToggle(pane.id)}
       className={kx(
         "k-press relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--k-dur-instant)",
-        selected ? "bg-selected text-fg-1" : "text-fg-3 hover:bg-hover hover:text-fg-1",
+        selected ? "bg-selected text-fg-1" : "text-fg-1 hover:bg-hover",
       )}
     >
       <Icon name={pane.icon} />

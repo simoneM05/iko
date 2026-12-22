@@ -28,6 +28,10 @@ _Avoid_: focused split, current window
 A tab the user has marked so that opening another item never replaces it.
 _Avoid_: locked tab, sticky tab
 
+**Needs attention** (it: da guardare):
+The sidebar's top section: conversations that are waiting for the user, unread, or still running, and that no pane is showing. It disappears when empty.
+_Avoid_: recent, inbox, in progress (for the whole set)
+
 **Billing** (it: tipo di pagamento):
 How one turn is paid for: **Spend**, **Equivalent** or **Local**. Decided per turn and stored with it; the three are never added together.
 _Avoid_: plan, cost type
@@ -54,5 +58,7 @@ _Avoid_: cap, spending limit, plan limits
 - A **Pane** holds one or more **Tabs**; a **Pane** with no **Tabs** does not exist.
 - Exactly one **Pane** is the **Active pane** whenever any **Pane** exists.
 - Closing a **Tab** never stops its **Conversation**.
+- A **Conversation** leaves **Needs attention** as soon as a **Pane** shows it; it still appears in its project group as well.
+- Only **Tabs** are pinned; a **Conversation** itself has no pinned state.
 - Every turn has exactly one **Billing**; a **Conversation** usually has one, and shows **Spend** first when it has more.
 - Plan limits (percent of a subscription window) are not part of any **Billing**: they belong to the limits icon.

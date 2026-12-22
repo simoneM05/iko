@@ -1102,7 +1102,7 @@ export function GeneralSection() {
         />
       )}
       {/* Local display preferences: no AppSettings round trip, so no wait. */}
-      <InterfacePrefsSection selectTriggerClassName={SELECT_TRIGGER} />
+      <InterfacePrefsSection />
       {settings && (
         <div className="flex flex-col gap-3">
           <SettingsSectionLabel>{t("settings.text")}</SettingsSectionLabel>

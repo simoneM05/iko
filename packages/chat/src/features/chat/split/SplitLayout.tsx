@@ -67,6 +67,12 @@ function clampTo(ratio: number, [lo, hi]: [number, number]): number {
 
 const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 };
 
+/** The pane touching the area's top edge and right edge: the sheet's corner. */
+export function topRightPaneId(panes: readonly { pane: { id: string }; rect: Rect }[]): string | null {
+  const EPS = 1e-6;
+  return panes.find(({ rect }) => rect.y <= EPS && rect.x + rect.w >= 1 - EPS)?.pane.id ?? null;
+}
+
 export function SplitLayout({
   active,
   engines,
@@ -74,6 +80,7 @@ export function SplitLayout({
   startNewChat,
   fileTabs = false,
   renderFile,
+  rowEnd,
 }: {
   active: ActiveSession | null;
   engines: EngineInfo[];
@@ -81,6 +88,8 @@ export function SplitLayout({
   startNewChat: (workspacePath: string) => void;
   fileTabs?: boolean;
   renderFile?: (path: string) => ReactNode;
+  /** Shown at the end of one tab row only: the pane in the top-right corner (or the one on screen when collapsed). */
+  rowEnd?: ReactNode;
 }) {
   // Sync between the layout and the chat/files stores (idempotent, not removed on unmount: the layout lives in the store).
   useEffect(() => installSplitSync({ files: fileTabs }), [fileTabs]);
@@ -114,6 +123,7 @@ export function SplitLayout({
   const paneCount = geometry?.panes.length ?? 0;
   const showRows = fileTabs || paneCount > 1;
   const collapse = narrow && paneCount > 1;
+  const cornerPaneId = geometry ? (collapse ? activePaneId : topRightPaneId(geometry.panes)) : null;
 
   const body =
     !root || !geometry ? (
@@ -121,6 +131,7 @@ export function SplitLayout({
         data-split-pane={SOLO_PANE_ID}
         className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background-primary-default"
       >
+        {rowEnd && <div className="flex h-[38px] shrink-0 items-center justify-end gap-0.5 pt-[5px] pr-1 pb-[3px]">{rowEnd}</div>}
         <ChatConversation
           active={active}
           engines={engines}
@@ -141,6 +152,7 @@ export function SplitLayout({
               hidden={collapse && !isActive}
               active={isActive}
               showRow={showRows}
+              rowEnd={pane.id === cornerPaneId ? rowEnd : undefined}
               animate={!resizing}
               engines={engines}
               workspaces={workspaces}
@@ -169,6 +181,7 @@ const SplitPaneView = memo(function SplitPaneView({
   hidden,
   active,
   showRow,
+  rowEnd,
   animate,
   engines,
   workspaces,
@@ -180,6 +193,7 @@ const SplitPaneView = memo(function SplitPaneView({
   hidden: boolean;
   active: boolean;
   showRow: boolean;
+  rowEnd?: ReactNode;
   animate: boolean;
   engines: EngineInfo[];
   workspaces: Workspace[];
@@ -217,7 +231,11 @@ const SplitPaneView = memo(function SplitPaneView({
         animate && "transition-[left,top,width,height] duration-150 ease-out motion-reduce:transition-none",
       )}
     >
-      {showRow && <PaneTabRow pane={pane} active={active} />}
+      {showRow ? (
+        <PaneTabRow pane={pane} active={active} trailing={rowEnd} />
+      ) : (
+        rowEnd && <div className="flex h-[38px] shrink-0 items-center justify-end gap-0.5 pt-[5px] pr-1 pb-[3px]">{rowEnd}</div>
+      )}
       <div className="@container relative flex min-h-0 min-w-0 flex-1 flex-col">
         {session && (
           <div className={cx("min-h-0 flex-col", shown.kind === "chat" ? "flex flex-1" : "invisible absolute inset-0")}>

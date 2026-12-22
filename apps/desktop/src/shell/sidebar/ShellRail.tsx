@@ -59,7 +59,7 @@ export function ShellRail(props: {
                 onClick={props.onExpand}
                 className={kx(
                   "flex size-8 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--k-dur-instant)",
-                  active ? "bg-selected text-fg-1" : "text-fg-3 hover:bg-hover hover:text-fg-1",
+                  active ? "bg-selected text-fg-1" : "text-fg-1 hover:bg-hover",
                 )}
               >
                 {repo.icon && !repo.worktree ? <ProjectIcon icon={repo.icon} /> : <Icon name={repo.worktree ? "worktree" : "project"} />}
@@ -89,7 +89,7 @@ function RailButton(props: { icon: IconName; label: string; shortcut?: string | 
       shortcut={props.shortcut ?? undefined}
       aria-current={props.active ? "page" : undefined}
       onClick={props.onClick}
-      className={kx("size-8", props.active ? "bg-selected text-fg-1" : !props.strong && "text-fg-3 hover:text-fg-1")}
+      className={kx("size-8", props.active ? "bg-selected text-fg-1" : !props.strong && "text-fg-1")}
     />
   );
 }

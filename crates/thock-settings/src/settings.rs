@@ -48,7 +48,9 @@ pub struct AppSettings {
     /// no compositor, gives an opaque square window. The native window is
     /// built from this value at startup, so turning it on needs a restart;
     /// turning it off paints opaque at once and is complete after a restart.
-    #[serde(default = "default_true")]
+    /// Off by default (an opaque window reads better); a file that never chose
+    /// it (missing field) gets the default too, a saved `true` is kept.
+    #[serde(default)]
     pub window_transparency: bool,
     /// Opacity of the translucent window frame, in percent
     /// ([`WINDOW_OPACITY_MIN`]..=[`WINDOW_OPACITY_MAX`]). Only read while
@@ -591,7 +593,7 @@ impl Default for AppSettings {
             theme_light: default_thock_theme(),
             reply_font: default_reply_font(),
             titlebar: default_titlebar(),
-            window_transparency: true,
+            window_transparency: false,
             window_opacity: default_window_opacity(),
             workspace_groups: Vec::new(),
             workspace_aliases: HashMap::new(),
@@ -1468,19 +1470,22 @@ mod tests {
             .contains("\"titlebar\":\"mac\""));
     }
 
-    /// Window transparency (issue #79): a settings file from before the
-    /// setting keeps the shipped look (on, 84%), and the camelCase keys the
-    /// frontend reads round-trip.
+    /// Window transparency (issue #79): off by default, also for a settings
+    /// file that never chose it; an explicit choice is kept, and the camelCase
+    /// keys the frontend reads round-trip.
     #[test]
-    fn window_transparency_defaults_to_on_at_84_and_round_trips() {
+    fn window_transparency_defaults_to_off_and_round_trips() {
         let defaults = AppSettings::default();
-        assert!(defaults.window_transparency);
+        assert!(!defaults.window_transparency);
         assert_eq!(defaults.window_opacity, WINDOW_OPACITY_DEFAULT);
         assert_eq!(WINDOW_OPACITY_DEFAULT, 84);
 
         let old: AppSettings = serde_json::from_str("{}").unwrap();
-        assert!(old.window_transparency, "missing field → transparency stays on");
-        assert_eq!(old.window_opacity, 84, "missing field → the old 84% look");
+        assert!(!old.window_transparency, "missing field → opaque, the default");
+        assert_eq!(old.window_opacity, 84, "missing field → 84% once turned on");
+
+        let kept: AppSettings = serde_json::from_str(r#"{"windowTransparency":true}"#).unwrap();
+        assert!(kept.window_transparency, "a saved choice to keep it on survives");
 
         let chosen: AppSettings =
             serde_json::from_str(r#"{"windowTransparency":false,"windowOpacity":72}"#).unwrap();

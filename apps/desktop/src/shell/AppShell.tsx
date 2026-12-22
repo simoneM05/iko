@@ -1,4 +1,3 @@
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
 import { focusComposerWhenVisible } from "@thock/chat/features/chat/focus-composer";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
@@ -38,9 +37,7 @@ import "@thock/chat/features/chat/panel-tabs";
 import { changedFiles } from "@thock/git/features/git/changed-files";
 import { useGitStore } from "@thock/git/features/git/store";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
-import { runShortcutAction } from "@thock/workbench/features/shortcuts/runtime";
-import { Icon, IconButton, Kbd, ThockMark, kx } from "@thock/ui/kit/primitives";
-import { LimitsIndicator } from "./limits/LimitsIndicator";
+import { IconButton } from "@thock/ui/kit/primitives";
 import { ProjectSidebar } from "./sidebar/ProjectSidebar";
 import { RAIL_WIDTH, ShellRail } from "./sidebar/ShellRail";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -72,7 +69,6 @@ import { needsWindowControls } from "@thock/workbench/features/settings/titlebar
 
 /** The left sidebar's card, and the gap on each side of it (ui-ux-spec, new shell). */
 const SIDEBAR_WIDTH = 264;
-const GAP = 8;
 /** --k-dur-slow: what the card takes to fold. */
 const FOLD_MS = 240;
 
@@ -111,8 +107,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const composerInputRef = useComposerBridge();
   const layout = useShellLayout();
   const sidebarKeys = useShortcutKeys("toggleSidebar");
-  const paletteKeys = useShortcutKeys("commandPalette");
-  const openPalette = () => runShortcutAction("commandPalette");
   // Narrow window (#35): the sidebar turns into a drawer over the sheet.
   const width = useShellWidth();
   const panels = usePanels();
@@ -147,7 +141,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // No left column at all: the top bar opens the drawer.
   const bare = width !== "wide";
   const cardWidth = showRail ? RAIL_WIDTH : SIDEBAR_WIDTH;
-  const leftWidth = cardWidth + 2 * GAP;
+  const leftWidth = cardWidth;
   const setHomeOpen = useCallback((open: boolean) => setView(open ? "home" : "conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // Reminders: this window raises them; clicking one opens the Tasks view.
@@ -451,82 +445,69 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
       />
   );
 
+  // One header: the tab row of the top-right pane ends with the panels of
+  // the conversation, icons only; without a full sidebar also its button and
+  // the window's buttons. Where you are (project, branch) is under the composer.
+  const rowEnd = (
+    <>
+      {bare && (
+        <IconButton icon="sidebarOpen" size="sm" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
+      )}
+      {active && activeKey && !homeOpen && (artifact.path ?? artifactPath) && (
+        <IconButton
+          icon="artifact"
+          size="sm"
+          label={t("views.artifacts.panel")}
+          active={artifact.path !== null}
+          aria-pressed={artifact.path !== null}
+          onClick={() => {
+            const { open, close } = useArtifacts.getState();
+            if (artifact.path) close(activeKey);
+            else if (artifactPath) void open(activeKey, artifactPath, active.workspacePath);
+          }}
+        />
+      )}
+      {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changeCount={changeCount} />}
+      {(bare || folded) && windowControls && <WindowControls variant="tiny" className="pl-1.5" />}
+    </>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
     <SplitDragProvider>
       <EngineLoginContext.Provider value={engineLogin}>
         <div className="k-root k-window-frame flex h-dvh w-full flex-col overflow-hidden">
-          {/* Top bar: one line across the window, on its background. Sidebar
-              button and name over the sidebar, then where you are, the search
-              in the middle, the panels' switches and the window's buttons. */}
-          <header className="flex h-11 shrink-0 items-center" data-tauri-drag-region>
-            <div className="flex min-w-0 flex-1 basis-0 items-center self-stretch" data-tauri-drag-region>
-              {/* Linux desktops that put the window buttons on the left
-                  (gtk-decoration-layout) get them first, inside this half so
-                  the search stays centred; nothing renders otherwise. */}
-              {windowControls && <WindowControls side="left" className="shrink-0 pl-3" />}
-              <div style={bare ? undefined : { width: leftWidth }} className={kx("flex shrink-0 items-center gap-2", bare ? "pl-2" : "pl-[17px]")} data-tauri-drag-region>
+          {/* No top bar: the sidebar sits on the window's background up to the
+              top, with the window's buttons in its head and the name and plan
+              limits at its foot; the work is one card with its own title row.
+              The background around the card is the window's drag region. */}
+          <div className="flex min-h-0 flex-1" data-tauri-drag-region>
+          {/* Where you are is shown by the sidebar and the tab; the title
+              stays only for screen readers. */}
+          <h1 className="sr-only">{title}</h1>
+          {width === "wide" && (
+            // The sidebar, on the window's background, folding between the
+            // full list and the icon rail. Its place in the layout changes at
+            // once and only the panel moves, over the sheet: the conversation is
+            // laid out once, not on every frame. Each content keeps its width.
+            <div style={{ width: leftWidth }} className="relative z-10 shrink-0">
+              <div
+                style={{ width: cardWidth }}
+                className="absolute inset-y-0 left-0 overflow-hidden bg-frame transition-[width] duration-(--k-dur-slow) ease-(--k-ease)"
+              >
+              <div style={{ width: (folded ? RAIL_WIDTH : SIDEBAR_WIDTH) - 1 }} className="flex h-full flex-col">
+              <div className={folded ? "flex h-10 shrink-0 items-center justify-center" : "flex h-10 shrink-0 items-center gap-1 pr-2 pl-3"} data-tauri-drag-region>
+                {!folded && windowControls && <WindowControls variant="tiny" closeFirst />}
+                {!folded && <div className="min-w-0 flex-1 self-stretch" data-tauri-drag-region />}
                 <IconButton
-                  icon={bare || showRail ? "sidebarOpen" : "sidebarClose"}
-                  label={t(bare || showRail ? "shell.expandSidebar" : "shell.collapseSidebar")}
+                  icon={folded ? "sidebarOpen" : "sidebarClose"}
+                  size="sm"
+                  label={t(folded ? "shell.expandSidebar" : "shell.collapseSidebar")}
                   shortcut={sidebarKeys ?? undefined}
                   onClick={toggleSidebar}
                 />
-                {!bare && !showRail && (
-                  <>
-                    <ThockMark size={20} />
-                    <span className="text-headline tracking-[-0.01em] text-fg-1" data-tauri-drag-region>thock</span>
-                  </>
-                )}
               </div>
-              <h1 className={kx("min-w-0 truncate text-ui font-medium text-fg-1", bare ? "pl-2" : "pl-4")} data-tauri-drag-region>{title}</h1>
-            </div>
-            {!bare && (
-              <PlainButton
-                onClick={openPalette}
-                className="k-press mx-3 flex h-7 w-[min(360px,28%)] shrink-0 cursor-pointer items-center gap-2 rounded-md border border-line-card bg-sheet px-2.5 text-small text-fg-3 transition-colors duration-(--k-dur-instant) hover:border-line-strong hover:text-fg-1"
-              >
-                <Icon name="search" size="inline" />
-                <span className="min-w-0 flex-1 truncate text-left">{t("shell.searchHint")}</span>
-                {paletteKeys && <Kbd>{paletteKeys}</Kbd>}
-              </PlainButton>
-            )}
-            {/* As wide as the other side, so the search stands in the middle. */}
-            <div className={kx("flex items-center justify-end gap-3 self-stretch pr-3", !bare && "flex-1 basis-0")} data-tauri-drag-region>
-              <div className="flex items-center gap-0.5">
-                {/* Plan limits of every engine (#110): stream data only. */}
-                <LimitsIndicator />
-                {bare && <IconButton icon="search" label={t("shell.searchHint")} shortcut={paletteKeys ?? undefined} onClick={openPalette} />}
-                {active && activeKey && !homeOpen && (artifact.path ?? artifactPath) && (
-                  <IconButton
-                    icon="artifact"
-                    label={t("views.artifacts.panel")}
-                    active={artifact.path !== null}
-                    aria-pressed={artifact.path !== null}
-                    onClick={() => {
-                      const { open, close } = useArtifacts.getState();
-                      if (artifact.path) close(activeKey);
-                      else if (artifactPath) void open(activeKey, artifactPath, active.workspacePath);
-                    }}
-                  />
-                )}
-                {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changeCount={changeCount} />}
-              </div>
-              {windowControls && <WindowControls side="right" />}
-            </div>
-          </header>
-          <div className="flex min-h-0 flex-1">
-          {width === "wide" && (
-            // A floating card that folds between the full sidebar and the icon
-            // rail. Its place in the layout changes at once and only the card
-            // moves, over the sheet: the conversation is laid out once, not on
-            // every frame. Each content keeps its own width and is clipped.
-            <div style={{ width: leftWidth }} className="relative z-10 shrink-0">
-              <div
-                style={{ width: cardWidth, left: GAP, bottom: GAP }}
-                className="absolute top-0 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet transition-[width] duration-(--k-dur-slow) ease-(--k-ease)"
-              >
-              <div style={{ width: (folded ? RAIL_WIDTH : SIDEBAR_WIDTH) - 2 }} className="h-full">
+              <div className="min-h-0 flex-1">
               {folded ? (
                 <ShellRail
                   sections={sidebarSections}
@@ -541,6 +522,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
               ) : (
                 sidebarEl
               )}
+              </div>
               </div>
               </div>
             </div>
@@ -577,10 +559,12 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
             )}
           </AnimatePresence>
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className={bare ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "flex min-h-0 min-w-0 flex-1 flex-col py-2 pr-2"} data-tauri-drag-region>
+            {/* The card stands off the background by its tone alone: no edge. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
             {/* The sheet: one surface for the conversation, the panel beside it
                 and the terminal under it, told apart by a line. */}
-            <div className={kx("mr-2 mb-2 flex min-h-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line-card bg-sheet", bare && "ml-2")}>
+            <div className="flex min-h-0 flex-1 overflow-hidden">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {actionError && (
                 <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
@@ -629,6 +613,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   diffStatus={diffStatus}
                   closeDiff={closeDiff}
                   fileTabs
+                  rowEnd={rowEnd}
                 />
                 </div>
                 )}
@@ -645,6 +630,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 {active && <TerminalPanel panels={panels} workspacePath={active.workspacePath} />}
               </div>
               {!single && active && <SidePanel panels={panels} workspacePath={active.workspacePath} leftWidth={leftWidth} />}
+            </div>
             </div>
             {statusBar}
           </div>
