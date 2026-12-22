@@ -31,6 +31,30 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.6",
+    date: "2026-12-22",
+    content: {
+      en: `✅ **Tasks and reminders, every Claude Code permission mode, and full model lists**
+
+**Claude Code permissions**
+- Auto is now Claude's own auto mode: commands run without asking, and Claude's safety check blocks the risky ones. Before, Thock's Auto only approved file edits and asked for every command. It needs a recent Claude Code: update it if messages stop with an error about the permission mode.
+- All six modes are in the composer menu. The new ones are "Accept edits", which edits files by itself and asks for commands, and "Don't ask", which denies what you have not already allowed. Both appear only with Claude Code.
+
+**Model picker**
+- Claude now lists every model it offers, older versions included (Opus 5.5, Opus 4.8, Sonnet 4.6 and so on), not only the four families. Each row says which version it runs.
+- Grok also lists its built-in models, not only the ones in its config file.
+- Both lists are read when you open the picker, and remembered for the next launch.
+
+**Tasks and reminders**
+- New Tasks page in the sidebar. Write what there is to do, then pick one of the next seven days with a click, or another day. The time is optional.
+- A reminder sends a notification when it is due, while Thock is open.
+- Rows are grouped by day, with overdue ones first. Tick the circle to complete one.
+
+**Omarchy bar (Linux, optional)**
+- A plugin adds a button to the Omarchy bar that creates tasks and lists the open ones, with reminders even when Thock is closed. It is installed by hand from \`integrations/omarchy/thock-tasks\` in the repository.`,
+    },
+  },
+  {
     version: "0.2.0-rc.5",
     date: "2026-12-18",
     content: {
