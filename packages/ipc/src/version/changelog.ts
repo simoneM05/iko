@@ -32,6 +32,33 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.9",
+    date: "2026-12-23",
+    content: {
+      en: `# Thock is now Iko
+
+![The Iko window: the new sidebar on the left, a conversation on the right](/release-notes/0.2.0-rc.9/hero.webp)
+
+The app has a new name and a new, simpler logo. Your conversations and settings stay where they are, and updates keep working as before. The downloaded files are still called Thock.
+
+## A calmer sidebar
+
+Conversations are listed by project only: the choice to group them by AI is gone. Their status is now on the left and the logo of the AI on the right, in colour only on the open or pointed row.
+
+## Release notes with pictures
+
+This page now has pictures and a layout made for reading. The pictures come with the app, so nothing is downloaded to show them.
+
+## Improvements
+
+- **Sidebar:** New conversation stands out more, and Settings has a label.
+
+## Fixes
+
+- **Release notes:** the window buttons no longer disappear when the sidebar is folded, and the page has a close button.`,
+    },
+  },
+  {
     version: "0.2.0-rc.8",
     date: "2026-12-22",
     content: {

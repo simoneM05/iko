@@ -708,7 +708,7 @@ jobs:
           PRERELEASE=()
           case "$VERSION" in *-*) PRERELEASE=(--prerelease) ;; esac
           gh release create "v${VERSION}" \
-            --title "Thock ${VERSION}" \
+            --title "Iko ${VERSION}" \
             --notes-file release-artifacts/release-notes.md \
             --target "$GITHUB_SHA" \
             "${PRERELEASE[@]}" \
