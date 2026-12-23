@@ -35,14 +35,14 @@ describe("interface preferences", () => {
   it.each(["essential", "full", "hidden"])("migrates a stored statusBar %s away", (mode) => {
     localStorage.setItem(
       "thock.ui.prefs",
-      JSON.stringify({ statusBar: mode, composerHints: true, sidebarGroupBy: "engine" }),
+      JSON.stringify({ statusBar: mode, composerHints: true, shortcutHints: "always" }),
     );
     resetUiPrefsCache();
     const prefs = readUiPrefs();
-    expect(prefs).toEqual({ ...UI_PREFS_DEFAULTS, composerHints: true, sidebarGroupBy: "engine" });
+    expect(prefs).toEqual({ ...UI_PREFS_DEFAULTS, composerHints: true, shortcutHints: "always" });
     expect("statusBar" in prefs).toBe(false);
     const stored = JSON.parse(localStorage.getItem("thock.ui.prefs")!);
-    expect(stored).toEqual({ composerHints: true, sidebarGroupBy: "engine" });
+    expect(stored).toEqual({ composerHints: true, shortcutHints: "always" });
   });
 
   // One icon set: a stored pack choice is dropped once, the rest stays.
@@ -51,6 +51,15 @@ describe("interface preferences", () => {
     resetUiPrefsCache();
     const prefs = readUiPrefs();
     expect("iconPack" in prefs).toBe(false);
+    expect(JSON.parse(localStorage.getItem("thock.ui.prefs")!)).toEqual({ composerHints: true });
+  });
+
+  // The sidebar lists by project only: a stored grouping is dropped once.
+  it.each(["project", "engine"])("migrates a stored sidebarGroupBy %s away", (group) => {
+    localStorage.setItem("thock.ui.prefs", JSON.stringify({ sidebarGroupBy: group, composerHints: true }));
+    resetUiPrefsCache();
+    const prefs = readUiPrefs();
+    expect("sidebarGroupBy" in prefs).toBe(false);
     expect(JSON.parse(localStorage.getItem("thock.ui.prefs")!)).toEqual({ composerHints: true });
   });
 

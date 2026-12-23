@@ -265,14 +265,20 @@
 
 /* Sidebar hierarchy: the shadcn alias maps fg-2 to full foreground, so every
    row was as loud as the active one. Inside the sidebar rows and icons read
-   softer; fg-1 stays for the active row, project names and New conversation. */
+   softer; fg-1 stays for the active row, project names and New conversation.
+   Pointed and open rows tint whatever is under them: the list sits on the
+   frame, and on the sheet in the drawer. */
 .k-sidebar {
   --k-fg-2: oklch(0.145 0 0 / 0.72);
   --k-fg-3: oklch(0.145 0 0 / 0.46);
+  --k-bg-hover: oklch(0.145 0 0 / 0.05);
+  --k-bg-selected: oklch(0.145 0 0 / 0.09);
 }
 .dark .k-sidebar {
   --k-fg-2: oklch(0.985 0 0 / 0.72);
   --k-fg-3: oklch(0.985 0 0 / 0.46);
+  --k-bg-hover: oklch(0.985 0 0 / 0.07);
+  --k-bg-selected: oklch(0.985 0 0 / 0.13);
 }
 
 @media (prefers-reduced-motion: reduce) {

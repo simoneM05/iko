@@ -20,7 +20,8 @@ name: Release
 # built only when the `macos` box is ticked, and is not in the manifests.
 #
 # Release notes: .github/release-notes/v<version>.md when it exists (write it
-# together with CHANGELOG_DATA in packages/ipc/src/version/changelog.ts),
+# together with CHANGELOG_DATA in packages/ipc/src/version/changelog.ts, see
+# docs/release-notes.md; its pictures get the address of the released commit),
 # otherwise the feat/fix/perf commit titles since the previous tag.
 on:
   workflow_dispatch:
@@ -650,7 +651,9 @@ jobs:
           set -euo pipefail
           NOTES=".github/release-notes/v${VERSION}.md"
           if [ -f "$NOTES" ]; then
-            cp "$NOTES" release-artifacts/release-notes.md
+            # The pictures of the app's own notes, at this very commit.
+            IMAGES="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/apps/desktop/public/release-notes/"
+            sed "s#](/release-notes/#](${IMAGES}#g" "$NOTES" > release-artifacts/release-notes.md
             exit 0
           fi
           # Version tags only: the fixed `updater` tag is not a release.

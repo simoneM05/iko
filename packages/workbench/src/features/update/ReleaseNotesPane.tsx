@@ -1,147 +1,99 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { cx } from "@thock/ui/utils/cx";
 import { CHANGELOG_DATA, changelogEntryFor, type ChangelogEntry } from "@thock/ipc/version/changelog";
 import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 
-/**
- * Resolve content to display: the entry in the active UI language
- * (Italian or English), falling back to English.
- */
-function resolveChangelogContent(
-  entry: ChangelogEntry,
-  language?: string,
-): { lang: "it" | "en"; text: string }[] {
-  const wantsItalian = (language ?? "").toLowerCase().startsWith("it");
-  const text = wantsItalian && entry.content.it ? entry.content.it : entry.content.en;
-  return [{ lang: wantsItalian && entry.content.it ? "it" : "en", text }];
-}
-
-/** One release-notes markdown body (a local bilingual entry) in the app's
- *  prose mapping. */
-function ChangelogMarkdown({ text }: { text: string }) {
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        h1: ({ children }) => (
-          <h4 className="pt-1 pb-1 text-body-medium text-text-primary">{children}</h4>
-        ),
-        p: ({ children }) => <p className="py-0.5 text-body-regular text-text-primary">{children}</p>,
-        ul: ({ children }) => (
-          <ul className="flex list-disc flex-col gap-1 py-1 pl-5 text-body-regular text-text-primary marker:text-text-tertiary">
-            {children}
-          </ul>
-        ),
-        li: ({ children }) => <li className="pl-0.5">{children}</li>,
-        strong: ({ children }) => (
-          <strong className="font-semibold text-text-primary">{children}</strong>
-        ),
-        code: ({ children }) => (
-          <code className="rounded-sm bg-background-tertiary-default px-1 py-0.5 font-mono text-[0.85em] text-text-primary">
-            {children}
-          </code>
-        ),
-      }}
-    >
-      {text}
-    </ReactMarkdown>
-  );
-}
-
-/** 本地版本记录里与 `version` 同名的条目；没有版本号（手动打开页签）时取最新
- *  一条，读到的就是最近一次发布的说明。有版本号但没有对应条目时不回落到
- *  别的版本——不能把 v1.0.7 的说明挂在 v1.0.8 的标题下。 */
-function localEntryFor(version?: string): ChangelogEntry | undefined {
-  return version ? changelogEntryFor(version) : CHANGELOG_DATA[0];
+/** The entry's text in the UI language; new entries exist in English only. */
+function entryText(entry: ChangelogEntry, language: string): string {
+  return (language.toLowerCase().startsWith("it") && entry.content.it) || entry.content.en;
 }
 
 /**
- * 版本更新说明页签（中心面，单实例）：本地 `CHANGELOG_DATA` 的版本说明（双语
- * 按当前语言排序），没有条目时显示「该版本未附带说明」。
- *
- * 升级后首启（`upgrade-announcement.ts`）会宣布一次本地记录的版本说明，并在
- * 未读期间给页签圆点与页头的「新版本」标记，版本号来自页签 store 的
- * `unreadVersion`。
+ * Entries before the format of docs/release-notes.md wrote the title as
+ * "✅ **Title**" and the sections as a line in bold: turn both into headings,
+ * so every version reads the same.
  */
-/** Pane header: title and announced version/date. */
-function ReleaseHeader({
-  displayVersion,
-  displayDate,
-  unread,
-}: {
-  displayVersion: string | undefined;
-  displayDate: string | undefined;
-  /** 升级后首启的未读标记：版本号旁挂「新版本」。 */
-  unread: boolean;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-separator-border px-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <h1 className="shrink-0 text-title-3-medium text-text-primary">{t("changelog.title")}</h1>
-        {displayVersion && (
-          <span className="shrink-0 rounded-full bg-background-tertiary-default px-2 py-0.5 text-caption-1-medium text-text-secondary">
-            v{displayVersion}
-          </span>
-        )}
-        {unread && (
-          <span className="shrink-0 rounded-full bg-pill-tab-blue-selected-background px-2 py-0.5 text-caption-1-medium text-accent-500">
-            {t("changelog.newVersion")}
-          </span>
-        )}
-        {displayDate && (
-          <span className="shrink-0 text-caption-1-regular text-text-tertiary">{displayDate}</span>
-        )}
-      </div>
-    </div>
+function withHeadings(text: string): string {
+  return text.replace(/^[^\w*\n]*\*\*([^*\n]+)\*\*$/gm, (_, title: string, offset: number) =>
+    offset === 0 ? `# ${title}` : `## ${title}`,
   );
 }
 
-/** Release-notes body: bilingual local entry, or the empty copy. */
-function ReleaseBody({ parts }: { parts: { lang: "it" | "en"; text: string }[] }) {
-  const { t } = useTranslation();
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-      <div className="mx-auto flex w-full max-w-[52rem] flex-col gap-4">
-        {parts.length > 0 ? (
-          parts.map((part, idx) => (
-            <div
-              key={part.lang}
-              className={cx(idx > 0 && "border-t border-separator-border pt-3")}
-            >
-              <ChangelogMarkdown text={part.text} />
-            </div>
-          ))
-        ) : (
-          <p className="text-body-regular text-text-secondary">
-            {t("settings.updateNotesEmpty")}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
+/** Only pictures shipped with the app. The tab opens by itself after an
+ *  upgrade, so a remote one would be a network request at startup. */
+const isBundledImage = (src: unknown): src is string =>
+  typeof src === "string" && /^\/release-notes\/(?!.*\.\.)[\w./-]+$/.test(src);
 
-export function ReleaseNotesPane() {
-  const { i18n } = useTranslation();
-  const unreadVersion = useReleaseNotesTabStore((s) => s.unreadVersion);
-  // 页签标题上的版本：升级后首启宣布的未读版本，否则是本地最新条目。
-  const local = useMemo(() => localEntryFor(unreadVersion), [unreadVersion]);
-  const displayVersion = unreadVersion ?? local?.version;
-  const displayDate = local?.date;
-  const parts = local ? resolveChangelogContent(local, i18n.language) : [];
-
-  return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background-primary-default">
-      <ReleaseHeader
-        displayVersion={displayVersion}
-        displayDate={displayDate}
-        unread={unreadVersion !== undefined}
+const NOTES: Components = {
+  h1: ({ children }) => <h1 className="text-hero text-balance text-fg-1">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-8 text-headline text-fg-1">{children}</h2>,
+  p: ({ children }) => <p className="mt-2 text-read text-fg-2">{children}</p>,
+  ul: ({ children }) => (
+    <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-read text-fg-2 marker:text-fg-3">{children}</ul>
+  ),
+  strong: ({ children }) => <strong className="font-medium text-fg-1">{children}</strong>,
+  code: ({ children }) => (
+    <code className="rounded-sm bg-control px-1 py-0.5 font-mono text-code text-fg-1">{children}</code>
+  ),
+  img: ({ src, alt }) =>
+    isBundledImage(src) ? (
+      <img
+        src={src}
+        alt={alt ?? ""}
+        className="my-4 block h-auto w-full rounded-lg shadow-[0_0_0_1px_var(--k-line)]"
       />
-      <ReleaseBody parts={parts} />
+    ) : null,
+};
+
+/** "2026-12-22" in the UI language; UTC, or the day shifts west of Greenwich. */
+function formatDate(date: string, language: string): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+}
+
+/**
+ * Release-notes tab (center area, one instance): the notes of one version from
+ * the local `CHANGELOG_DATA`. The first launch after an upgrade
+ * (`upgrade-announcement.ts`) announces that version through `unreadVersion`,
+ * marked "New version" until the tab is closed; opened by hand, it shows the
+ * latest entry. A version without an entry says so, never another version's
+ * notes.
+ */
+export function ReleaseNotesPane() {
+  const { t, i18n } = useTranslation();
+  const unreadVersion = useReleaseNotesTabStore((s) => s.unreadVersion);
+  const entry = useMemo(
+    () => (unreadVersion ? changelogEntryFor(unreadVersion) : CHANGELOG_DATA[0]),
+    [unreadVersion],
+  );
+  const version = unreadVersion ?? entry?.version;
+
+  return (
+    <div className="h-full min-h-0 w-full overflow-y-auto bg-sheet">
+      <article className="mx-auto w-full max-w-[720px] px-6 pt-10 pb-16">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-small text-fg-3">
+          {version && <span className="k-tnum font-medium text-fg-2">v{version}</span>}
+          {entry && <time dateTime={entry.date}>{formatDate(entry.date, i18n.language)}</time>}
+          {unreadVersion !== undefined && (
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent-text">
+              {t("changelog.newVersion")}
+            </span>
+          )}
+        </div>
+        {entry ? (
+          // Links are written out as text: following one here would load a
+          // website inside the app's own window.
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={NOTES} disallowedElements={["a"]} unwrapDisallowed>
+            {withHeadings(entryText(entry, i18n.language))}
+          </ReactMarkdown>
+        ) : (
+          <>
+            <h1 className="text-hero text-fg-1">{t("changelog.title")}</h1>
+            <p className="mt-2 text-read text-fg-2">{t("settings.updateNotesEmpty")}</p>
+          </>
+        )}
+      </article>
     </div>
   );
 }

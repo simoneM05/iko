@@ -3,7 +3,10 @@ import { CenteredSpinner } from "@thock/ui/components/base/empty-state";
 import { DiffView } from "@thock/git/features/git/DiffView";
 import type { DiffTarget } from "@thock/git/features/git/store";
 import type { EngineInfo, GitStatus, Workspace } from "@thock/ipc";
+import { useTranslation } from "react-i18next";
+import { IconButton } from "@thock/ui/kit/primitives";
 import { cx } from "@thock/ui/utils/cx";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 import { ReleaseNotesPane } from "@thock/workbench/features/update/ReleaseNotesPane";
 import { TimelineVisibleContext } from "./components/timeline-visibility";
 import { SplitLayout } from "./split/SplitLayout";
@@ -33,6 +36,21 @@ function SurfaceItem({ active, children }: { active: boolean; children: ReactNod
   return (
     <div className={cx("min-h-0 flex-col", active ? "flex flex-1" : "invisible absolute inset-0")}>
       {children}
+    </div>
+  );
+}
+
+/** Head of the release notes in the window without a tab strip: the notes cover
+ *  the panes and their tab row, so it brings the title, a way back, the drag
+ *  area and the row's end (with a folded sidebar, the window's buttons). */
+function NotesHead({ rowEnd }: { rowEnd?: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div data-tauri-drag-region="deep" className="flex h-[38px] shrink-0 items-center gap-0.5 bg-sheet pt-[5px] pr-1 pb-[3px] pl-3">
+      <span className="min-w-0 truncate text-small font-medium text-fg-2">{t("changelog.title")}</span>
+      <IconButton icon="close" size="sm" label={t("common.close")} onClick={() => useReleaseNotesTabStore.getState().close()} />
+      <div className="flex-1" />
+      {rowEnd}
     </div>
   );
 }
@@ -145,7 +163,10 @@ export function ChatCenterPane({
           toggled, so reading progress / scroll position survive switching away. */}
       {notesOpen && (
         <Surface visible={surfaces.notes}>
-          <ReleaseNotesPane />
+          {fileTabs && notesActive && <NotesHead rowEnd={rowEnd} />}
+          <div className="min-h-0 flex-1">
+            <ReleaseNotesPane />
+          </div>
         </Surface>
       )}
 

@@ -10,14 +10,11 @@ export interface UiPrefs {
   shortcutHints: "always" | "hover";
   /** Composer placeholder lists @ / # hints instead of a plain prompt. */
   composerHints: boolean;
-  /** Sidebar conversations grouped by project or by AI (engine). */
-  sidebarGroupBy: "project" | "engine";
 }
 
 export const UI_PREFS_DEFAULTS: UiPrefs = {
   shortcutHints: "hover",
   composerHints: false,
-  sidebarGroupBy: "project",
 };
 
 const KEY = "thock.ui.prefs";
@@ -30,8 +27,10 @@ const KEY = "thock.ui.prefs";
  * in the top-bar icon.
  * `iconPack` ("lucide" | "phosphor" | "tabler") went too: Thock draws one icon
  * set, Lucide, everywhere.
+ * `sidebarGroupBy` ("project" | "engine") went as well: the sidebar lists
+ * conversations by project only.
  */
-const RETIRED_KEYS = ["statusBar", "iconPack"] as const;
+const RETIRED_KEYS = ["statusBar", "iconPack", "sidebarGroupBy"] as const;
 
 /** Stored JSON without the retired keys; null when nothing had to change. */
 export function migrateUiPrefs(raw: string | null): string | null {
@@ -62,7 +61,6 @@ function parse(raw: string | null): UiPrefs {
     return {
       shortcutHints: pick("shortcutHints", (v) => v === "always" || v === "hover"),
       composerHints: pick("composerHints", (v) => typeof v === "boolean"),
-      sidebarGroupBy: pick("sidebarGroupBy", (v) => v === "project" || v === "engine"),
     };
   } catch {
     return UI_PREFS_DEFAULTS;

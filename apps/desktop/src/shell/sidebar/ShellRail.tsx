@@ -74,7 +74,7 @@ export function ShellRail(props: {
           );
         })}
       </ul>
-      <div className="flex w-full shrink-0 justify-center border-t border-line-subtle py-2">
+      <div className="flex h-11 w-full shrink-0 items-center justify-center">
         <RailButton icon="settings" label={t("shell.settings")} shortcut={settingsKeys} onClick={props.onOpenSettings} />
       </div>
     </nav>

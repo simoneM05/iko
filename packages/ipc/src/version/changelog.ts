@@ -2,7 +2,8 @@
  * Release notes shown in the release-notes center tab (ReleaseNotesPane).
  * Newest first; add an entry at release time. New entries are written in
  * English only; older ones also carry an Italian text, which the tab shows
- * when the UI is in Italian.
+ * when the UI is in Italian. How to write one, and how to take its pictures
+ * (local files only): docs/release-notes.md.
  */
 
 /** Repo the release-notes tab links to for the Star banner / about page. */
@@ -34,25 +35,28 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
     version: "0.2.0-rc.8",
     date: "2026-12-22",
     content: {
-      en: `✅ **A new window layout: no top bar, limits under the composer, one icon set**
+      en: `# A new window layout
 
-**Window**
-- No more top bar: the sidebar runs from the top of the window, with small window buttons in its head, and the work sits in a card beside it.
-- The row of tabs is the only header of a pane, and it holds the pane's commands; right-click a pane for its menu.
-- The index of the turns moved into the tab row.
-- Window transparency is now off by default (you can still turn it on in Settings).
+![The Iko window: the sidebar on the left, a conversation on the right, no bar on top](/release-notes/0.2.0-rc.8/hero.webp)
 
-**Sidebar**
-- Every conversation shows the logo of the AI it runs on.
-- Plan limits are no longer in the sidebar.
+The top bar is gone. The sidebar now runs from the top of the window, and your work sits in a card beside it.
 
-**Limits and cost**
-- Limits are shown only under the composer; the limits icon in the top bar is gone.
-- Under the composer, context, limits and cost are now separate, and the cost is hidden when you use a subscription.
+## Tabs are the only header
 
-**Icons and themes**
-- Icons are now one set (Lucide); the choice of icon set in Settings is gone.
-- Themes now set every colour of the interface.`,
+The row of tabs also holds the commands of its pane and the index of the turns. Right-click a pane for its menu.
+
+## Limits where you write
+
+![The panel of the plan limits, open under the message box](/release-notes/0.2.0-rc.8/limits.webp)
+
+Your plan limits are now only under the composer, next to the context. The cost is separate, and hidden when you use a subscription.
+
+## Improvements
+
+- **Sidebar:** every conversation shows the logo of the AI it runs on.
+- **Icons:** one set everywhere (Lucide); the choice of icon set in Settings is gone.
+- **Themes:** a theme now sets every colour of the interface.
+- **Window:** transparency is off by default; you can turn it on in Settings.`,
     },
   },
   {
