@@ -47,6 +47,18 @@ pub fn effective_prompt(prompt: &str, contributions: Vec<PromptContribution>) ->
     effective
 }
 
+/// What a conversation leaves out of its context: skills the model does not
+/// see (the user can still type them) and MCP servers that are not connected.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ContextOff {
+    pub skills: Vec<String>,
+    pub mcp: Vec<String>,
+    /// Launch that only measures (never a turn): the user's hooks stay out.
+    #[serde(skip)]
+    pub measure_only: bool,
+}
+
 #[derive(Clone)]
 pub struct SendRequest {
     pub session_id: Option<String>,
@@ -74,6 +86,9 @@ pub struct SendRequest {
     /// headless permission denials. Engines without an equivalent flag
     /// ignore them.
     pub additional_dirs: Vec<String>,
+    /// Skills and MCP servers the user switched off for this conversation
+    /// (context map); only claude can honor it.
+    pub context_off: ContextOff,
     /// Session-scoped channel id. Official / empty injects nothing; spawn
     /// falls back to the engine's `current` when this is None.
     pub provider_id: Option<String>,

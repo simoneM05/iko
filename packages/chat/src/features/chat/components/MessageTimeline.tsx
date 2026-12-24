@@ -44,6 +44,8 @@ import { ScrollControl } from "./ScrollControl";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
 import { useEvenSides, useSpaceBeside } from "./use-space-beside";
 import { useLoadEarlier } from "./use-load-earlier";
+import { splitPastedTexts } from "../pasted-text";
+import { PastedTextChip } from "./PastedTextChip";
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
 import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
 import { avatarFromLegacyIcon } from "@thock/agents/features/bots/bot-avatar-model";
@@ -559,7 +561,11 @@ function AgentBadge({
  *  CLI transcript owns it), but the bubble strips it and carries the agent
  *  identity as a small badge above, mirroring the meta row's caption type. */
 function UserMessageRow({ message, workspacePath }: { message: Message; workspacePath: string }) {
-  const stripped = useMemo(() => stripAgentBlock(message.text), [message.text]);
+  // The agent block sits after the pasted texts: take it off first.
+  const { texts, ...stripped } = useMemo(() => {
+    const agent = stripAgentBlock(message.text);
+    return { ...agent, ...splitPastedTexts(agent.text) };
+  }, [message.text]);
   const renderedText = useMemo(() => {
     const root = workspacePath;
     if (!root || !stripped.text.includes("#L")) return stripped.text;
@@ -596,6 +602,13 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
             <MessageImages images={message.images} />
           )}
           {renderedText}
+          {texts.length > 0 && (
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              {texts.map((pasted) => (
+                <PastedTextChip key={pasted.id} pasted={pasted} workspacePath={workspacePath} />
+              ))}
+            </span>
+          )}
         </CollapsibleMessage>
       </div>
       {/* Copy uses the **displayed text** after stripping (`stripped.text`), as
@@ -606,7 +619,7 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
           copying the raw text would copy the agent block too, and anchoring on
           the stripped text would leave the backend unable to find the turn.
           User bubbles only have copy (on hover), no fork entry. */}
-      <UserCopyActions text={stripped.text} />
+      <UserCopyActions text={[stripped.text, ...texts.map((pasted) => pasted.text)].join("\n\n")} />
     </div>
   );
 }

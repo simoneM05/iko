@@ -66,5 +66,16 @@ export function useBranchSwitcher(active: ActiveSession | null) {
     },
     [branchRepo],
   );
-  return { branch, branches, branchRepoName, branchError, handleBranchSelect, dismissBranchError };
+  const handleBranchCreate = useCallback(
+    (name: string) => {
+      if (!branchRepo) return;
+      setBranchError(null);
+      void useGitStore
+        .getState()
+        .createBranch(branchRepo, name)
+        .catch((err: unknown) => setBranchError(errorText(err)));
+    },
+    [branchRepo],
+  );
+  return { branch, branches, branchRepoName, branchError, handleBranchSelect, handleBranchCreate, dismissBranchError };
 }

@@ -113,6 +113,7 @@ pub struct FollowupPrefs {
     pub provider_id: Option<String>,
     pub memory_bot: Option<String>,
     pub allowed_tools: Option<Vec<String>>,
+    pub context_off: crate::request::ContextOff,
     /// Signature of everything else the launch depends on: granted folders,
     /// app switches, the CLI's own config files. `None`: unknown, or the
     /// process left its launch state; it never matches.
@@ -829,6 +830,7 @@ mod registry_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
+            context_off: Default::default(),
             context: Some([0; 32]),
         };
         registry.set_awaiting_followup("s-1", "run-1", prefs());
@@ -1148,6 +1150,7 @@ mod registry_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
+            context_off: Default::default(),
             context: Some([0; 32]),
         };
         registry.set_awaiting_followup("session-b", "run-b", prefs);

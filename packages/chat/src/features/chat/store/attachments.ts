@@ -17,6 +17,7 @@
  * runtime cycle back into the store.
  */
 
+import type { PastedText } from "../pasted-text";
 import { parseDraftSessionKey } from "./persistence";
 
 /** Chip thumbnail plus the metadata shown beside it: a preview data URL, the
@@ -35,6 +36,8 @@ export interface ComposerAttachments {
   images: string[];
   previews: Record<string, AttachmentPreview>;
   error: string | null;
+  /** Long pastes kept beside the typed text. */
+  texts?: PastedText[];
 }
 
 /** Path → attachments for every session that has attached (or failed to
@@ -62,7 +65,8 @@ export function isEmptyAttachments(value: ComposerAttachments | undefined): bool
     value === undefined ||
     (value.images.length === 0 &&
       Object.keys(value.previews).length === 0 &&
-      value.error === null)
+      value.error === null &&
+      !value.texts?.length)
   );
 }
 
@@ -98,6 +102,7 @@ export function moveComposerAttachments(
     images,
     previews: { ...from.previews, ...to.previews },
     error: to.error ?? from.error,
+    ...(from.texts || to.texts ? { texts: [...(to.texts ?? []), ...(from.texts ?? [])] } : {}),
   };
   return next;
 }

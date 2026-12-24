@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { CenteredSpinner } from "@thock/ui/components/base/empty-state";
 import { DiffView } from "@thock/git/features/git/DiffView";
 import type { DiffTarget } from "@thock/git/features/git/store";
-import type { EngineInfo, GitStatus, Workspace } from "@thock/ipc";
+import type { EngineInfo, GitStatus } from "@thock/ipc";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "@thock/ui/kit/primitives";
 import { cx } from "@thock/ui/utils/cx";
@@ -97,8 +97,6 @@ function centerSurfaces(input: {
 export function ChatCenterPane({
   active,
   engines,
-  workspaces,
-  startNewChat,
   openFiles,
   activeFilePath,
   notesOpen,
@@ -111,8 +109,6 @@ export function ChatCenterPane({
 }: {
   active: ActiveSession | null;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
   openFiles: string[];
   activeFilePath: string | null;
   /** Release-notes center tab: whether it is open / in view. */
@@ -138,8 +134,6 @@ export function ChatCenterPane({
           <SplitLayout
             active={active}
             engines={engines}
-            workspaces={workspaces}
-            startNewChat={startNewChat}
             fileTabs={fileTabs}
             renderFile={fileTabs ? renderFile : undefined}
             rowEnd={rowEnd}

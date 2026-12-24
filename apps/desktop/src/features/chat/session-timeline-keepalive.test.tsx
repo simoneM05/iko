@@ -109,8 +109,6 @@ describe("SessionTimeline keep-alive across tab switches", () => {
         <ChatConversation
           active={active}
           engines={[]}
-          workspaces={[]}
-          startNewChat={vi.fn()}
           composerInputRef={composerRef as never}
         />,
       ),
@@ -120,8 +118,7 @@ describe("SessionTimeline keep-alive across tab switches", () => {
   function renderCenter(chatVisible: boolean) {
     act(() => root.render(
       <ChatCenterPane
-        active={useChatStore.getState().active} engines={[]} workspaces={[]}
-        startNewChat={vi.fn()}
+        active={useChatStore.getState().active} engines={[]}
         openFiles={[]} activeFilePath={null}
         notesOpen notesActive={!chatVisible}
         diffView={null} diffStatus={undefined} closeDiff={vi.fn()}

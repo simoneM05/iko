@@ -154,8 +154,6 @@ export default function ChatPage({ statusBar }: ChatPageProps = {}) {
   );
   const {
     active,
-    workspaces,
-    startNewChat,
     repos,
     sections,
     archivedRepos,
@@ -301,8 +299,6 @@ export default function ChatPage({ statusBar }: ChatPageProps = {}) {
           <ChatCenterPane
             active={active}
             engines={engines}
-            workspaces={workspaces}
-            startNewChat={startNewChat}
             openFiles={openFiles}
             activeFilePath={activeFilePath}
             notesOpen={notesOpen}

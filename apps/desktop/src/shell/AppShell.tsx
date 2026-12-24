@@ -603,8 +603,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 <ChatCenterPane
                   active={active}
                   engines={engines}
-                  workspaces={workspaces}
-                  startNewChat={sidebar.startNewChat}
                   openFiles={openFiles}
                   activeFilePath={activeFilePath}
                   notesOpen={notesOpen}

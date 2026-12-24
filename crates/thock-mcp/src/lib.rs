@@ -24,6 +24,7 @@ pub mod probe;
 mod runtime;
 mod sources;
 mod write_target;
+pub use write_target::workspace_config_file;
 
 use config::*;
 use sources::{engine_of_source, engine_support};

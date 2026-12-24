@@ -42,6 +42,7 @@ async fn run_one(engine_id: &str, workspace: &PathBuf) -> Result<(), String> {
         service_tier: None,
         permission: None,
         additional_dirs: Vec::new(),
+        context_off: Default::default(),
         provider_id: None,
         allowed_tools: None,
         memory_bot: None,

@@ -183,6 +183,10 @@ impl Engine for ClaudeEngine {
                 }
             }
         }
+        if req.context_off.measure_only && !req.no_tools {
+            // Measuring resumes the stored session without adding to it.
+            cmd.arg("--no-session-persistence");
+        }
         // App-served MCP children, one --mcp-config carrying all of them.
         // Memory: the per-bot memory tool
         // (memory/mcp.rs), pre-approved because remembering is a background
@@ -2657,6 +2661,7 @@ mod tests {
                 service_tier: None,
                 permission: None,
                 additional_dirs: vec![],
+                context_off: Default::default(),
                 provider_id: None,
                 memory_bot: None,
                 allowed_tools,
@@ -2686,6 +2691,7 @@ mod tests {
             service_tier: None,
             permission: None,
             additional_dirs: vec![],
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
@@ -2738,6 +2744,7 @@ mod tests {
             service_tier: None,
             permission: Some("auto".into()),
             additional_dirs: vec![],
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: Some(vec!["Read".into(), "Grep".into()]),

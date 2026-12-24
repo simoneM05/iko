@@ -207,7 +207,7 @@ pub(crate) fn terminal_wrote_since(session_id: &str, start: u64) -> bool {
     read().is_none_or(|added| added.windows(TERMINAL.len()).any(|bytes| bytes == TERMINAL))
 }
 
-fn transcript(session_id: &str) -> Result<PathBuf, String> {
+pub fn transcript(session_id: &str) -> Result<PathBuf, String> {
     if session_id.is_empty()
         || !session_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
     {
@@ -317,6 +317,7 @@ mod tests {
                 service_tier: None,
                 permission: None,
                 additional_dirs: Vec::new(),
+                context_off: Default::default(),
                 provider_id: None,
                 memory_bot: None,
                 allowed_tools: None,

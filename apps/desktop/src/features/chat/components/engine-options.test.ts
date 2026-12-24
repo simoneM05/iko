@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterEngineOptions, orderEngineOptions } from "@thock/chat/features/chat/components/engine-options";
+import { filterEngineOptions, lockEngineOptions, orderEngineOptions } from "@thock/chat/features/chat/components/engine-options";
 import type { EngineInfo } from "@thock/ipc";
 
 function engine(id: string, over: Partial<EngineInfo> = {}): EngineInfo {
@@ -41,5 +41,20 @@ describe("orderEngineOptions", () => {
   it("keeps registry order when no preference is stored", () => {
     const out = orderEngineOptions(options(["omp", "claude"]), []);
     expect(out.map((o) => o.id)).toEqual(["omp", "claude"]);
+  });
+});
+
+describe("lockEngineOptions", () => {
+  const options = filterEngineOptions([engine("claude"), engine("codex")], t);
+
+  it("a new conversation can start with any engine", () => {
+    expect(lockEngineOptions(options, undefined, t)).toBe(options);
+  });
+
+  it("a started one keeps its engine and says why the others are off", () => {
+    const say = (key: string, values?: Record<string, string>) => `${key}:${values?.name}`;
+    const out = lockEngineOptions(options, "claude", say);
+    expect(out.map((o) => [o.id, o.disabled])).toEqual([["claude", false], ["codex", true]]);
+    expect(out[1].disabledReason).toBe("chat.engineLocked:Claude Code");
   });
 });

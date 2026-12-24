@@ -16,7 +16,6 @@ import "../../src/index.css";
 import "@thock/i18n";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { useGitStore } from "@thock/git/features/git/store";
-import type { Workspace } from "@thock/ipc";
 import type { SessionMeta } from "@thock/ipc";
 import {
   SplitDragProvider,
@@ -176,8 +175,6 @@ function Harness() {
             <SplitLayout
               active={active}
               engines={[]}
-              workspaces={[] as Workspace[]}
-              startNewChat={() => {}}
             />
           </div>
         </div>

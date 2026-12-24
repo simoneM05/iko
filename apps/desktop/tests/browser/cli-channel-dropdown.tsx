@@ -55,6 +55,7 @@ function Test() {
     async function run() {
       await document.fonts.ready;
       document.querySelector<HTMLButtonElement>("[data-trigger] button")!.click();
+      (await waitFor(() => document.querySelector<HTMLButtonElement>("[data-all-models]"), "the way to all the models")).click();
       const codexRow = await waitFor(
         () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
           .find((button) => button.textContent?.trim() === "Codex CLI"),

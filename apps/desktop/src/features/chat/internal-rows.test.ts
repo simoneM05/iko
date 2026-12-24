@@ -4,6 +4,7 @@ import { it as itMessages } from "@thock/i18n/messages/it";
 import {
   COMPACT_COMMAND_TEXT,
   COMPACT_SUMMARY_ROLE,
+  compactCommand,
   isCompactCommandRow,
   isCompactSummaryRow,
   isResumeNudgeRow,
@@ -16,7 +17,10 @@ describe("host compaction rows", () => {
   it("recognises the compaction command, whatever the session replay spelled", () => {
     expect(isCompactCommandRow({ role: "user", text: COMPACT_COMMAND_TEXT })).toBe(true);
     expect(isCompactCommandRow({ role: "user", text: " /compact " })).toBe(true);
-    expect(isCompactCommandRow({ role: "user", text: "/compact then continue" })).toBe(false);
+    expect(isCompactCommandRow({ role: "user", text: compactCommand(" keep the\n checkout ") })).toBe(true);
+    expect(compactCommand("  ")).toBe(COMPACT_COMMAND_TEXT);
+    expect(isCompactCommandRow({ role: "user", text: "/compactor" })).toBe(false);
+    expect(isCompactCommandRow({ role: "user", text: "run /compact later" })).toBe(false);
     expect(isCompactCommandRow({ role: "assistant", text: COMPACT_COMMAND_TEXT })).toBe(false);
     expect(isCompactCommandRow({ role: "tool", text: COMPACT_COMMAND_TEXT })).toBe(false);
   });

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
-import type { EngineInfo, Workspace } from "@thock/ipc";
+import type { EngineInfo } from "@thock/ipc";
 import { cx } from "@thock/ui/utils/cx";
 import { ChatConversation } from "../components/ChatConversation";
 import type { ActiveSession } from "../store/persistence";
@@ -76,16 +76,12 @@ export function topRightPaneId(panes: readonly { pane: { id: string }; rect: Rec
 export function SplitLayout({
   active,
   engines,
-  workspaces,
-  startNewChat,
   fileTabs = false,
   renderFile,
   rowEnd,
 }: {
   active: ActiveSession | null;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
   fileTabs?: boolean;
   renderFile?: (path: string) => ReactNode;
   /** Shown at the end of one tab row only: the pane in the top-right corner (or the one on screen when collapsed). */
@@ -135,8 +131,6 @@ export function SplitLayout({
         <ChatConversation
           active={active}
           engines={engines}
-          workspaces={workspaces}
-          startNewChat={startNewChat}
           composerInputRef={soloComposerRef}
         />
       </div>
@@ -155,8 +149,6 @@ export function SplitLayout({
               rowEnd={pane.id === cornerPaneId ? rowEnd : undefined}
               animate={!resizing}
               engines={engines}
-              workspaces={workspaces}
-              startNewChat={startNewChat}
               renderFile={fileTabs ? renderFile : undefined}
             />
           );
@@ -184,8 +176,6 @@ const SplitPaneView = memo(function SplitPaneView({
   rowEnd,
   animate,
   engines,
-  workspaces,
-  startNewChat,
   renderFile,
 }: {
   pane: PaneNode;
@@ -196,8 +186,6 @@ const SplitPaneView = memo(function SplitPaneView({
   rowEnd?: ReactNode;
   animate: boolean;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
   renderFile?: (path: string) => ReactNode;
 }) {
   const focusPane = useSplitStore((s) => s.focusPane);
@@ -242,8 +230,6 @@ const SplitPaneView = memo(function SplitPaneView({
             <ChatConversation
               active={session}
               engines={engines}
-              workspaces={workspaces}
-              startNewChat={startNewChat}
               composerInputRef={composerRef}
             />
           </div>

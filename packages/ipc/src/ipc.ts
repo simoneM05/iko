@@ -1488,6 +1488,37 @@ export interface ArtifactFound {
   inArtifacts: boolean;
 }
 
+/** The conversation to measure, launched as its next message would be. */
+export interface ContextTarget {
+  workspacePath: string;
+  sessionId: string | null;
+  model: string | null;
+  providerId: string | null;
+}
+export interface ContextItem {
+  /** Skill or server name; the path for an instructions file. */
+  name: string;
+  tokens: number;
+  switchable: boolean;
+}
+export interface ContextUsage {
+  total: number;
+  max: number;
+  system: number;
+  messages: number;
+  mcp: ContextItem[];
+  skills: ContextItem[];
+  instructions: ContextItem[];
+  projectOff: { skills: string[]; mcp: string[] };
+  /** Servers that had not answered yet: not counted. */
+  pending: number;
+}
+export interface ContextMessages {
+  groups: Record<string, number>;
+  files: Record<string, number>;
+  grown: Record<string, number>;
+}
+
 export const ipc = {
   // config
   getCliConfig: () => invoke<CliConfig>("get_cli_config"),
@@ -1619,7 +1650,25 @@ export const ipc = {
     /** Memory: mount the memory MCP tool for this session and bind it to this Bot
      *  (passed only when the Bot has memory on and the engine supports mounting). */
     memoryBot?: string | null;
+    /** Skills and MCP servers left out of this conversation (Claude only). */
+    contextOff?: { skills: string[]; mcp: string[] } | null;
   }) => invoke<SendResult>("send_message", args),
+  /** What fills a Claude conversation. Starts a short-lived CLI: only on a
+   *  click of the user (claude_context.rs). */
+  contextUsage: (target: ContextTarget) => invoke<ContextUsage>("context_usage", { target }),
+  /** Estimated weight of the stored messages, by kind and by file read. */
+  contextMessages: (sessionId: string) => invoke<ContextMessages>("context_messages", { sessionId }),
+  /** The conversation in a page, to start a new chat from. */
+  contextSummary: (target: ContextTarget, requestId: string) =>
+    invoke<string>("context_summary", { target, requestId }),
+  contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
+  /** Skill or MCP server on/off for every chat of the project (desktop only). */
+  contextSetProject: (workspacePath: string, kind: "skill" | "mcp", name: string, enabled: boolean) =>
+    invoke<void>("context_set_project", { workspacePath, kind, name, enabled }),
+  contextReadInstructions: (path: string) => invoke<string>("context_read_instructions", { path }),
+  /** Rejects with "changed" when the file is no longer `before` (desktop only). */
+  contextWriteInstructions: (path: string, before: string, content: string) =>
+    invoke<void>("context_write_instructions", { path, before, content }),
   /** Prewarm the resident OMP ACP daemon (with a sessionId it also preloads the
    *  session, without creating a user turn). */
   prewarmOmpSession: (args: {

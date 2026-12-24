@@ -39,29 +39,36 @@
 #boot-splash .boot-mark {
   margin-bottom: 4px;
   border-radius: 16px;
-  animation: boot-rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
-/* The strokes of "iko" draw one after the other (pathLength="1" on each),
- * then the accent dot of the i drops in and breathes while the app loads. */
+/* Until the intro plays (boot-watchdog.js adds .boot-play on the first frame
+ * the window is shown) the strokes are not drawn and only the accent dot
+ * breathes. Then the strokes of "iko" draw one after the other (pathLength="1"
+ * on each), the dot drops in, and the finished mark
+ * stays until the splash fades at 1900ms. */
 #boot-splash .boot-strokes > * {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
-  animation: boot-draw 380ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
-#boot-splash .boot-strokes > :nth-child(1) { animation-delay: 120ms; }
-#boot-splash .boot-strokes > :nth-child(2) { animation-delay: 210ms; }
-#boot-splash .boot-strokes > :nth-child(3) { animation-delay: 300ms; }
-#boot-splash .boot-strokes > :nth-child(4) { animation-delay: 390ms; animation-duration: 460ms; }
 #boot-splash .boot-dot {
   transform-box: fill-box;
   transform-origin: center;
-  animation:
-    boot-dot 360ms cubic-bezier(0.3, 1.6, 0.5, 1) 760ms backwards,
-    boot-breathe 1.6s ease-in-out 1.3s infinite;
+  animation: boot-breathe 1.6s ease-in-out infinite;
 }
-#boot-splash span,
-#boot-splash .boot-version {
-  animation: boot-fade 300ms ease-out 500ms backwards;
+#boot-splash.boot-play .boot-mark {
+  animation: boot-rise 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+#boot-splash.boot-play .boot-strokes > * {
+  animation: boot-draw 480ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+#boot-splash.boot-play .boot-strokes > :nth-child(2) { animation-delay: 170ms; }
+#boot-splash.boot-play .boot-strokes > :nth-child(3) { animation-delay: 340ms; }
+#boot-splash.boot-play .boot-strokes > :nth-child(4) { animation-delay: 510ms; animation-duration: 600ms; }
+#boot-splash.boot-play .boot-dot {
+  animation: boot-dot 380ms cubic-bezier(0.3, 1.6, 0.5, 1) 1000ms backwards;
+}
+#boot-splash.boot-play span,
+#boot-splash.boot-play .boot-version {
+  animation: boot-fade 400ms ease-out 700ms backwards;
 }
 #boot-splash .boot-version {
   font-size: 12px;

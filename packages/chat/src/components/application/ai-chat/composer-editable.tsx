@@ -55,6 +55,7 @@ export function ComposerEditable({
   onSubmit,
   onPasteImages,
   onPastePaths,
+  onPasteText,
   manualHeightPx,
   placeholder,
 }: {
@@ -95,6 +96,8 @@ export function ComposerEditable({
    *  (images become attachments, other files `@path` mentions at the caret).
    *  Absent = no active session: pasted files stay ignored. */
   onPastePaths?: (paths: string[]) => void;
+  /** Text about to be inserted: true when the host took it as an attachment. */
+  onPasteText?: (text: string) => boolean;
   /** Explicit editable-area height; null = auto-grow layout. */
   manualHeightPx: number | null;
   /** Overrides the placeholder. Used to say what is missing when sending is
@@ -253,7 +256,7 @@ export function ComposerEditable({
         // styles) into the editable — chips are the only allowed markup.
         event.preventDefault();
         const el = editableRef.current;
-        if (!el) return;
+        if (!el || onPasteText?.(text)) return;
         insertTextAtCaret(el, text);
         emitChange();
         syncTags();

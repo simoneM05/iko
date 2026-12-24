@@ -18,8 +18,6 @@ function Host() {
     <ChatCenterPane
       active={null}
       engines={[]}
-      workspaces={[]}
-      startNewChat={() => {}}
       openFiles={[]}
       activeFilePath={null}
       notesOpen={open}

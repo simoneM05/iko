@@ -3,6 +3,7 @@
 @import "@thock/themes/thock-mapping.css";
 /* New UI tokens (refactor/ui-rewrite): after the mapping so --color-accent exists. */
 @import "@thock/ui/kit/tokens.css";
+@import "@thock/ui/kit/glass.css";
 @import "@thock/ui/styles/typography.css";
 /* I pacchetti @thock/* stanno fuori da apps/desktop: Tailwind non li vede da
  * solo, quindi le loro classi vanno dichiarate come sorgenti. */

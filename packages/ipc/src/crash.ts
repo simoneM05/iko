@@ -292,10 +292,16 @@ export function installGlobalCrashHandlers(): void {
 const BOOT_SPLASH_FADE_MS = 240;
 
 /** Mark the app as successfully mounted for index.html's boot watchdog, and
- *  fade the boot splash away over the app that is now under it. */
+ *  let the boot splash end: the watchdog's intro (boot-watchdog.js) fades it
+ *  once the mark has drawn itself on screen; without the watchdog, fade now. */
 export function markAppMounted(): void {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.appMounted = "1";
+  const intro = (window as { __thockBootMounted?: () => void }).__thockBootMounted;
+  if (intro) {
+    intro();
+    return;
+  }
   const splash = document.getElementById("boot-splash");
   if (!splash || splash.classList.contains("boot-splash-out")) return;
   splash.classList.add("boot-splash-out");

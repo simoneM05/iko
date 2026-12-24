@@ -8,6 +8,10 @@ import ListOrdered from "lucide-react/dist/esm/icons/list-ordered";
 import SendHorizontal from "lucide-react/dist/esm/icons/send-horizontal";
 import X from "lucide-react/dist/esm/icons/x";
 import type { QueuedMessage, QueueMoveDirection } from "../../../features/chat/store";
+import Clock from "lucide-react/dist/esm/icons/clock";
+import FileText from "lucide-react/dist/esm/icons/file-text";
+import { splitPastedTexts } from "../../../features/chat/pasted-text";
+import { formatClock } from "../../../features/chat/usage-limit-rules";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
@@ -47,7 +51,7 @@ export interface MessageQueueProps {
 }
 
 export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, className }: MessageQueueProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (queue.length === 0) return null;
 
   return (
@@ -82,18 +86,23 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
           // Top row is the last queued message, bottom row the next to send.
           const canMoveUp = reversedIndex > 0;
           const canMoveDown = reversedIndex < queue.length - 1;
+          const typed = splitPastedTexts(item.text);
           return (
             <div
               key={item.id}
               className="group grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-background-tertiary-hover"
             >
-              <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-button-primary text-caption-2-medium text-text-white">
-                {position}
-              </span>
+              {item.sendAt === undefined ? (
+                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-button-primary text-caption-2-medium text-text-white">
+                  {position}
+                </span>
+              ) : (
+                <Clock className="size-[18px] shrink-0 p-px text-foreground-icon-tertiary" aria-hidden />
+              )}
               <span
                 className="min-w-0 truncate text-body-regular text-text-primary"
-                title={item.text}
-                aria-label={item.text}
+                title={typed.text}
+                aria-label={typed.text}
               >
                 {item.images.length > 0 && (
                   <span
@@ -104,7 +113,15 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
                     {item.images.length}
                   </span>
                 )}
-                {preview(item.text)}
+                {typed.texts.length > 0 && (
+                  <FileText className="mr-1.5 inline size-3.5 align-[-2px] text-foreground-icon-tertiary" aria-label={t("chat.pastedText")} />
+                )}
+                {item.sendAt !== undefined && (
+                  <span className="mr-1.5 text-text-secondary" title={t("chat.sendAtHint")}>
+                    {t("chat.sendsAt", { time: formatClock(item.sendAt, Date.now(), i18n.language) })}
+                  </span>
+                )}
+                {preview(typed.text)}
               </span>
               <span className="flex shrink-0 items-center gap-0.5">
                 {onMove && queue.length > 1 && (

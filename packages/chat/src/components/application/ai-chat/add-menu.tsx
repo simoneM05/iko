@@ -1,75 +1,17 @@
 "use client";
 
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useState } from "react";
-import type { ComponentType } from "react";
 import { useTranslation } from "react-i18next";
 import Plus from "lucide-react/dist/esm/icons/plus";
 import Paperclip from "lucide-react/dist/esm/icons/paperclip";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import { Dropdown, DropdownPopover, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
+import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
+import { GlassPopover, GlassRow } from "@thock/ui/components/base/dropdown/glass-menu";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
- * Board UI → "ai_chat" dropdowns (nodes 4035:6313 / 4035:6925), adapted to
- * live data. On the shared Dropdown (shadcn/ui popover);
- * contents are props-driven:
- * - AddMenu — the composer's plus button: "Add" popover
- *   (Figma 4040:5414); files (onPickFiles) and skills (onPickSkills) rows are wired.
- */
-
-/** The add menu is a custom, wider panel than the other popovers (Figma
- *  4040:5414): 361px, tighter 8px padding, grouped rows with inline muted
- *  descriptions. */
-/* ----------------------------------------------------------------- add menu */
-
-interface AddMenuRow {
-  label: string;
-  /** Muted inline description after the label. */
-  description?: string;
-  /** 20px icon rows (lucide). */
-  icon?: ComponentType<{ className?: string }>;
-  /** Wired action. Rows without one render disabled. */
-  onSelect?: () => void;
-}
-
-function AddMenuItem({ icon: Icon, label, description, onSelect }: AddMenuRow) {
-  return (
-    <PlainButton
-      disabled={!onSelect}
-      onClick={onSelect}
-      className={cx(
-        "flex w-full items-center gap-2 rounded-2lg px-2 py-1.5 outline-none transition-colors",
-        onSelect
-          ? "cursor-pointer hover:bg-background-primary-hover focus-visible:bg-background-primary-hover"
-          : "cursor-not-allowed opacity-40",
-      )}
-    >
-      {Icon && <Icon className="size-5 shrink-0 text-foreground-icon-secondary" aria-hidden />}
-      <span className="truncate text-body-medium whitespace-nowrap">
-        <span className="text-text-primary">{label}</span>
-        {description && <span className="ml-1.5 text-text-secondary">{description}</span>}
-      </span>
-    </PlainButton>
-  );
-}
-
-function AddMenuGroup({ label, rows }: { label: string; rows: AddMenuRow[] }) {
-  return (
-    <div className="flex w-full flex-col gap-1.5 pt-1">
-      <span className="pl-2 text-body-medium text-text-secondary">{label}</span>
-      <div className="flex w-full flex-col gap-1">
-        {rows.map((row) => (
-          <AddMenuItem key={row.label} {...row} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Composer plus-button + "Add" popover (Figma node 4040:5414). The files row is wired via
- * onPickFiles; the skills row opens the composer's `/` picker via onPickSkills.
+ * The composer's plus button: files (onPickFiles) and skills, which opens the
+ * composer's `/` picker (onPickSkills). A row without its action is disabled.
  */
 export function AddMenu({
   disabled = false,
@@ -87,57 +29,40 @@ export function AddMenu({
   const { t } = useTranslation();
   const [isOpen, setOpen] = useState(false);
 
-  const addRows: AddMenuRow[] = [
-    {
-      icon: Paperclip,
-      label: t("chat.addFilesFolders"),
-      onSelect: onPickFiles
-        ? () => {
-            setOpen(false);
-            onPickFiles();
-          }
-        : undefined,
-    },
-    {
-      icon: Sparkles,
-      label: t("chat.addSkills"),
-      description: t("chat.addSkillsDesc"),
-      onSelect: onPickSkills
-        ? () => {
-            setOpen(false);
-            onPickSkills();
-          }
-        : undefined,
-    },
-  ];
+  const run = (action: () => void) => () => {
+    setOpen(false);
+    action();
+  };
 
   return (
-    <Dropdown
-      isOpen={isOpen}
-      onOpenChange={setOpen}
-    >
+    <Dropdown isOpen={isOpen} onOpenChange={setOpen}>
       <span title={disabled ? disabledReason : undefined}>
-      <DropdownTrigger
-        aria-label={t("chat.attach")}
-        disabled={disabled}
-        className={cx(
-          "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-ai-chat-composer-add-background p-2 outline-none transition-colors duration-150 ease hover:bg-ai-chat-composer-add-hover-background focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-          disabled && "cursor-not-allowed opacity-40",
-        )}
-      >
-        <Plus
+        <DropdownTrigger
+          aria-label={t("chat.attach")}
+          disabled={disabled}
           className={cx(
-            "size-5 text-foreground-icon-primary transition-transform duration-200 ease",
-            isOpen && "rotate-45",
+            "flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-(--k-dur-fast) hover:bg-(--k-tray-hover) hover:text-foreground data-[state=open]:bg-(--k-tray-hover) data-[state=open]:text-foreground",
+            disabled && "cursor-not-allowed opacity-40",
           )}
-          aria-hidden
-        />
-      </DropdownTrigger>
+        >
+          <Plus
+            className={cx("size-[18px] transition-transform duration-200 ease", isOpen && "rotate-45")}
+            aria-hidden
+          />
+        </DropdownTrigger>
       </span>
 
-      <DropdownPopover aria-label={t("chat.attach")} placement="top start" offset={8} className="w-[361px] gap-2 gap-2">
-          <AddMenuGroup label={t("chat.attach")} rows={addRows} />
-        </DropdownPopover>
+      <GlassPopover aria-label={t("chat.attach")} placement="top start">
+        <GlassRow disabled={!onPickFiles} onClick={onPickFiles && run(onPickFiles)}>
+          <Paperclip className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">{t("chat.addFilesFolders")}</span>
+        </GlassRow>
+        <GlassRow disabled={!onPickSkills} onClick={onPickSkills && run(onPickSkills)}>
+          <Sparkles className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{t("chat.addSkills")}</span>
+          <span aria-hidden className="text-muted-foreground">/</span>
+        </GlassRow>
+      </GlassPopover>
     </Dropdown>
   );
 }

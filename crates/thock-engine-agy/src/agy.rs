@@ -293,6 +293,7 @@ mod tests {
             service_tier: None,
             permission: permission.map(str::to_string),
             additional_dirs: Vec::new(),
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,

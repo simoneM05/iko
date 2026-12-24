@@ -107,8 +107,6 @@ describe("composer attachments are scoped to their session", () => {
         <ChatConversation
           active={active}
           engines={[]}
-          workspaces={[]}
-          startNewChat={vi.fn()}
           composerInputRef={composerRef as never}
         />,
       ),

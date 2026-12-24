@@ -1,20 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Hourglass from "lucide-react/dist/esm/icons/hourglass";
-import { usageSessionTotal, usageSummary, BILLINGS, type RateLimitWindow } from "@thock/ipc/usage";
-import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
+import { usageSessionTotal, usageSummary, BILLINGS } from "@thock/ipc/usage";
 import { cx } from "@thock/ui/utils/cx";
-import {
-  effectivePercent,
-  formatResetTime,
-  limitLevel,
-  meterWindows,
-  sessionCostKey,
-  sortWindows,
-  useUsageLimitsStore,
-  windowLabel,
-  type LimitLevel,
-} from "../../../features/chat/usage-limits";
+import { sessionCostKey, useUsageLimitsStore } from "../../../features/chat/usage-limits";
 import {
   addParts,
   billingLabel,
@@ -31,61 +19,9 @@ import {
   type CostParts,
 } from "../../../features/chat/cost-counter";
 import { useMonthlyBudget } from "../../../features/chat/cost-budget";
-import type { CostLine, UsageLimit } from "../agent-limits/agent-limits-card";
 
-/**
- * Plan limits next to the context meter (ticket #7): two tiny bars, 5h and
- * 7d, with their percentage. Data comes from the `rate_limits` engine event
- * through useUsageLimitsStore; nothing is fetched here. The popover's plan
- * section comes from useConversationUsage, its cost lines and the cost
- * number from useConversationCost (#113), both below.
- */
-
-const LEVEL_TEXT: Record<LimitLevel, string> = {
-  normal: "text-text-secondary",
-  warn: "text-text-warning-primary",
-  full: "text-text-error-primary",
-};
-
-/** Short tag of a meter window: "5h" / "7g" (it) / "7d" (en). */
-function shortLabel(id: string, t: (key: string) => string): string {
-  return id === "five_hour" ? t("usage.short5h") : t("usage.short7d");
-}
-
-export function LimitsMeter({ windows, now }: { windows: RateLimitWindow[]; now: number }) {
-  const { t } = useTranslation();
-  return (
-    <span data-limits-meter className="flex items-center gap-2">
-      <Hourglass aria-hidden className="size-3.5 shrink-0 text-text-secondary" />
-      {windows.map((w) => {
-        const pct = effectivePercent(w, now);
-        const level = limitLevel(w, now);
-        return (
-          <span key={w.id} className="flex items-center gap-1">
-            <span className="text-caption-1-regular text-text-tertiary">{shortLabel(w.id, t)}</span>
-            <span className={cx("text-body-2-medium whitespace-nowrap tabular-nums", LEVEL_TEXT[level])}>
-              {pct === null ? "—" : `${Math.round(pct)}%`}
-            </span>
-          </span>
-        );
-      })}
-    </span>
-  );
-}
-
-/** Screen-reader text of the meter: "5h 42%, 7d 12%". */
-export function limitsMeterLabel(
-  windows: RateLimitWindow[],
-  now: number,
-  t: (key: string) => string,
-): string {
-  return windows
-    .map((w) => {
-      const pct = effectivePercent(w, now);
-      return `${shortLabel(w.id, t)} ${pct === null ? "—" : `${Math.round(pct)}%`}`;
-    })
-    .join(", ");
-}
+/** One line of the cost panel: label left, amount right. */
+type CostLine = { label: string; value: string };
 
 /**
  * The conversation's cost for the status-row number and the popover (#113).
@@ -263,36 +199,19 @@ export function CostBadge({
   );
 }
 
-/**
- * Everything the status row needs about the active conversation's engine:
- * the meter's windows and the popover's plan rows. Nothing is fetched here.
- */
-export function useConversationUsage({ engine }: { engine?: string }) {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language;
-  const payload = useUsageLimitsStore((s) => (engine ? s.byEngine[engine] : undefined));
-
-  // Render time is "now": percentages and reset times are recomputed whenever
-  // the row re-renders, never on a timer.
-  const now = Date.now();
-  const windows = useMemo(() => meterWindows(payload), [payload]);
-
-  const limits = useMemo<UsageLimit[]>(
-    () =>
-      payload
-        ? sortWindows(payload.windows).map((w) => ({
-            label: windowLabel(w.id, t),
-            used: (effectivePercent(w, now) ?? 0) / 100,
-            resets: formatResetTime(w.resetsAt, now, locale, t),
-            tone: limitLevel(w, now),
-          }))
-        : [],
-    // `now` is deliberately left out: it changes on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [payload, t, locale],
+/** The cost panel: the title, then one line per figure. */
+export function CostLines({ title, lines }: { title: string; lines: CostLine[] }) {
+  return (
+    <div className="flex flex-col gap-2 px-3 py-2 text-[13.5px] leading-5">
+      <div className="font-medium">{title}</div>
+      <dl className="flex flex-col gap-2">
+        {lines.map((line) => (
+          <div key={line.label} className="flex justify-between gap-3">
+            <dt className="min-w-0 truncate text-muted-foreground">{line.label}</dt>
+            <dd className="shrink-0 tabular-nums">{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
-
-  const plan = engine && payload ? (CLI_DISPLAY_NAMES as Record<string, string>)[engine] ?? engine : "";
-
-  return { windows, limits, plan, now };
 }

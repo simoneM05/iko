@@ -447,6 +447,14 @@ pub fn run() {
             usage_limits::consent::cli_credential_sources,
             // engine
             engine::send_message,
+            // context map: the last two change files, desktop only.
+            engine::claude_context::context_usage,
+            engine::claude_context::context_messages,
+            engine::claude_context::context_summary,
+            engine::claude_context::context_summary_cancel,
+            engine::claude_context::context_read_instructions,
+            engine::claude_context::context_set_project,
+            engine::claude_context::context_write_instructions,
             engine::interrupt_session,
             engine::prewarm_omp_session,
             engine::close_omp_session,

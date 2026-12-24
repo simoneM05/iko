@@ -71,7 +71,7 @@ function Fixture() {
   const inputRef = useRef<ComposerInputHandle>(null);
   const streaming = session?.streaming ?? false;
   const actions = useComposerActions({
-    active, sessionKey: key, streaming, images: [], clearImages: noop,
+    active, sessionKey: key, streaming, images: [], texts: [], clearImages: noop,
     importImageFiles: noop, supportsImages: false, composerInputRef: inputRef,
   });
   return <>

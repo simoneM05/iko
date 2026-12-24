@@ -514,6 +514,7 @@ mod host_command_tests {
             service_tier: None,
             permission: None,
             additional_dirs: vec![],
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,

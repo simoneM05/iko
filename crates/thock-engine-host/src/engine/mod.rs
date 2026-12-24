@@ -27,6 +27,7 @@ use thock_engine_dsh::dsh_session;
 pub use thock_engine_api::events;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
+pub mod claude_context;
 pub mod images;
 #[cfg(windows)]
 pub use thock_core::process::job;
@@ -287,6 +288,7 @@ fn prepare_launch(
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
+    context_off: ContextOff,
 ) -> Result<Launch, String> {
     let engine_impl = engine_by_id(engine).ok_or_else(|| format!("unknown engine: {engine}"))?;
     // Disabling still gates sending. Channel settings apply to this child below;
@@ -368,6 +370,7 @@ fn prepare_launch(
             .filter(|d| !d.is_empty() && Path::new(d).is_absolute())
             .take(32)
             .collect(),
+        context_off,
         provider_id,
         // A bot id is only useful to an engine
         // that can mount the server. Shape-checked (it becomes argv/env on the
@@ -432,6 +435,10 @@ fn prepare_launch(
         ("claude", Some(provider)) => {
             claude_channel::apply(&mut built, provider, &channel_env, &req)
         }
+        ("claude", None) => {
+            claude_channel::apply_context_off(&mut built, &req.context_off);
+            Ok(())
+        }
         ("codebuddy", Some(_)) => codebuddy::apply_channel(
             &mut built,
             &channel_env,
@@ -485,6 +492,7 @@ pub async fn send_message(
     provider_id: Option<String>,
     run_id: Option<String>,
     memory_bot: Option<String>,
+    context_off: Option<ContextOff>,
 ) -> Result<SendResult, String> {
     send_message_inner(
         &state,
@@ -501,6 +509,7 @@ pub async fn send_message(
         provider_id,
         run_id,
         memory_bot,
+        context_off,
     )
     .await
 }
@@ -524,6 +533,7 @@ pub async fn send_message_inner(
     provider_id: Option<String>,
     run_id: Option<String>,
     memory_bot: Option<String>,
+    context_off: Option<ContextOff>,
 ) -> Result<SendResult, String> {
     send_message_inner_with_sink(
         state,
@@ -543,6 +553,7 @@ pub async fn send_message_inner(
         memory_bot,
         None,
         false,
+        context_off.unwrap_or_default(),
     )
     .await
 }
@@ -566,6 +577,7 @@ async fn send_message_inner_with_sink(
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
+    context_off: ContextOff,
 ) -> Result<SendResult, String> {
     // A claude process may still be alive for a background task's follow-up
     // turn on this very session. A new process would stop that task, so the
@@ -591,6 +603,7 @@ async fn send_message_inner_with_sink(
             provider_id: provider_id.clone(),
             memory_bot: memory_bot.clone(),
             allowed_tools: allowed_tools.clone(),
+            context_off: context_off.clone(),
             context,
         };
         if let Some(live_run) = deliver_to_idle_followup(
@@ -638,6 +651,7 @@ async fn send_message_inner_with_sink(
         memory_bot,
         allowed_tools,
         no_tools,
+        context_off,
     )
     .await;
     if result.is_err() {
@@ -732,6 +746,7 @@ pub async fn prewarm_omp_session(
                 None,
                 None,
                 false,
+                ContextOff::default(),
             )?;
             Ok((launch, resolve::cli_search_path()))
         })
@@ -829,6 +844,7 @@ async fn send_reserved(
     memory_bot: Option<String>,
     allowed_tools: Option<Vec<String>>,
     no_tools: bool,
+    context_off: ContextOff,
 ) -> Result<SendResult, String> {
     // Workspace probing, path resolution, config reads and temp file writes are all synchronous I/O (on Windows
     // also npm prefix probing and binary metadata reads), so run them on the blocking pool to avoid stalling
@@ -863,6 +879,7 @@ async fn send_reserved(
                 memory_bot,
                 allowed_tools,
                 no_tools,
+                context_off,
             )?;
             launch.engine_impl.begin_turn(launch.req.session_id.as_deref());
             let context = (engine_for_launch == "claude")
@@ -985,6 +1002,7 @@ async fn send_reserved(
             provider_id: launch.req.provider_id.clone(),
             memory_bot: launch.req.memory_bot.clone(),
             allowed_tools: launch.req.allowed_tools.clone(),
+            context_off: launch.req.context_off.clone(),
             context,
         }
     });
@@ -2017,6 +2035,7 @@ mod codebuddy_launch_tests {
             None,
             None,
             false,
+            ContextOff::default(),
         )
         .unwrap();
         assert_eq!(launch.req.model, None);
@@ -2113,6 +2132,7 @@ mod permission_tests {
             service_tier: None,
             permission: permission.map(str::to_string),
             additional_dirs: Vec::new(),
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
@@ -2679,6 +2699,7 @@ mod retry_lifecycle_tests {
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
+            context_off: Default::default(),
             context: Some([0; 32]),
         }
     }

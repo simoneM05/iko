@@ -781,8 +781,6 @@ describe("plan awaiting on a live run", () => {
         <ChatConversation
           active={ACTIVE}
           engines={[]}
-          workspaces={[]}
-          startNewChat={vi.fn()}
           composerInputRef={composerRef as never}
         />,
       ),

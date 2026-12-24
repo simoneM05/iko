@@ -102,6 +102,7 @@ async fn send_message_streams_events_end_to_end() {
         None,
         None,
         None,
+        None,
     )
     .await
     .expect("send_message must succeed");
@@ -216,6 +217,7 @@ done
                 app.state(), "codebuddy".into(), home.to_string_lossy().into_owned(),
                 session.map(str::to_owned), run.into(), Vec::new(), None, None,
                 Some(model.into()), None, None, None, Some(run.into()), None,
+                None,
             ).await.unwrap();
             assert_eq!(result.run_id, run);
             tokio::time::timeout(Duration::from_secs(5), async {
@@ -346,6 +348,7 @@ done
             self.app.state(), "claude".into(), self.home.to_string_lossy().into_owned(),
             session.map(str::to_owned), run.into(), Vec::new(), None, None,
             None, None, Some(permission.into()), None, Some(run.into()), None,
+            None,
         ).await.unwrap();
         assert_eq!(result.run_id, run);
     }
@@ -606,6 +609,7 @@ sleep 0.3
                 app.state(), "codebuddy".into(), home.to_string_lossy().into_owned(),
                 session.map(str::to_owned), run.into(), Vec::new(), None, None,
                 None, None, None, None, Some(run.into()), None,
+                None,
             ).await.map(|result| result.run_id)
         }
     };
@@ -653,6 +657,7 @@ sleep 60
         None,
         "hi".to_string(),
         Vec::new(),
+        None,
         None,
         None,
         None,
@@ -870,6 +875,7 @@ done
             None,
             None,
             None,
+            None,
         )
         .await
         .unwrap();
@@ -977,6 +983,7 @@ async fn codebuddy_question_round(
         None,
         Some(run_id.clone()),
         None,
+        None,
     )
     .await
     .unwrap();
@@ -1066,6 +1073,7 @@ echo '{"type":"result","subtype":"success","session_id":"fake-approval","permiss
         None,
         None,
         Some("auto".into()),
+        None,
         None,
         None,
         None,
@@ -1318,6 +1326,7 @@ async fn start_approval_run(
         None,
         None,
         Some(permission.into()),
+        None,
         None,
         None,
         None,

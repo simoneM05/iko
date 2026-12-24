@@ -515,6 +515,7 @@ describe("plan limits meter in the status row", () => {
       systemProxyEnabled: false,
       systemProxyUrl: "http://127.0.0.1:7890",
     } as AppSettings);
+    void i18n.changeLanguage("en");
     useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {}, liveSpendUsd: 0 });
   });
 
@@ -551,39 +552,51 @@ describe("plan limits meter in the status row", () => {
       );
     });
   }
-  const meter = () => container.querySelector("[data-limits-meter]");
+  const meter = () => container.querySelector<HTMLElement>("[data-limits-meter]");
+  const ring = () => meter()?.querySelector<SVGElement>("[data-left-ring]")?.dataset.leftRing;
+  const label = () => meter()?.getAttribute("aria-label");
 
   it("shows nothing without data", async () => {
     await renderBar();
     expect(meter()).toBeNull();
   });
 
-  it("the row is their one place: shown with any data, on its own control", async () => {
+  it("the ring is what is left of the tightest window, on its own control", async () => {
     limits(40);
     await renderBar();
-    expect(meter()?.textContent).toContain("40%");
-    limits(75);
+    expect(label()).toBe("Plan limits: 60% left");
+    expect(ring()).toBe("normal");
+    limits(82);
     await renderBar();
-    expect(meter()?.textContent).toContain("75%");
-    expect(meter()?.textContent).toContain("12%");
-    // The context (10%) has its own control, not the limits one.
-    const trigger = meter()?.closest("button");
-    expect(trigger?.getAttribute("aria-label")).toContain(i18n.t("usage.planLimits"));
-    expect(trigger?.textContent).not.toContain("10%");
+    expect(label()).toBe("Plan limits: 18% left");
+    expect(ring()).toBe("low");
+    limits(100);
+    await renderBar();
+    expect(label()).toBe("Plan limits: used up");
+    expect(ring()).toBe("out");
+    // No figure in the row, and the context (10%) has its own control.
+    expect(meter()?.textContent).toBe("");
   });
 
-  it("essential: a warning status shows it below 70%", async () => {
+  it("a warning status of the engine colours it early", async () => {
     limits(30, "allowed_warning");
     await renderBar();
-    expect(meter()?.textContent).toContain("30%");
+    expect(ring()).toBe("low");
   });
 
-  it("only for the conversation's engine", async () => {
+  it("the ring follows the conversation's engine; the panel lists every engine", async () => {
     limits(90);
-    await renderBar();
-    expect(meter()?.textContent).toContain("90%");
     await renderBar("codex");
-    expect(meter()).toBeNull();
+    // Claude's figure is never passed off as Codex's.
+    expect(label()).toBe("Plan limits: No limits received yet");
+    expect(ring()).toBe("normal");
+    await act(async () => meter()!.click());
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-limits-engine]")];
+    expect(rows.map((row) => row.textContent)).toEqual(["Claude Code10% left"]);
+    await act(async () => rows[0].focus());
+    const detail = document.querySelector("[data-glass-side]")!.textContent!;
+    expect(detail).toContain("5-hour window10%");
+    expect(detail).toContain("Week88%");
   });
 });
 

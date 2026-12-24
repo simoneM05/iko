@@ -274,6 +274,8 @@ export interface ChatStore {
     text: string,
     images: string[],
     target?: ActiveSession | null,
+    /** Hold it until then, while the app stays open. */
+    sendAt?: number,
   ) => void;
   /** Drop a queued message (default: the active session). */
   removeQueued: (id: string, key?: string) => void;
@@ -304,7 +306,8 @@ export interface ChatStore {
    *  auto-compaction threshold ("threshold"). */
   compactContext: (
     key?: string,
-    options?: { trigger?: "manual" | "threshold" },
+    /** `keep`: what the summary must not lose, in the user's words. */
+    options?: { trigger?: "manual" | "threshold"; keep?: string },
   ) => Promise<void>;
   /** Re-fetch the latest token usage from session history for the current session. */
   refreshSessionUsage: (key?: string) => Promise<void>;

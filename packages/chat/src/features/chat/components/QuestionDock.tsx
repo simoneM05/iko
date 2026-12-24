@@ -35,7 +35,7 @@ export function QuestionDock({ onStop }: { onStop?: () => void } = {}) {
   if (!pending) return null;
   return (
     <div className={centerColumnClass(wide)}>
-      <div className="rounded-xl border border-border-secondary bg-background-secondary-default px-3.5 py-3 shadow-lg">
+      <div className="rounded-xl border border-border-secondary bg-background-secondary-default px-3.5 py-3">
         {pending.count > 0 && (
           <div className="mb-2 text-caption-1-regular text-text-secondary" role="status">
             {t("chat.toolPermissionPending", { count: pending.count })}

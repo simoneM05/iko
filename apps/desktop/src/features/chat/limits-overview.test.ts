@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { RateLimitsPayload, RateLimitWindow } from "@thock/ipc/usage";
 import {
+  engineLeft,
   formatResetTime,
   limitLevel,
   limitsOverview,
@@ -137,5 +138,42 @@ describe("reset wording past the reset", () => {
 
   it("still ahead: unchanged wording", () => {
     expect(formatResetTime(LATER, NOW, "it", t)).toBe("usage.resetsAt 10:00");
+  });
+});
+
+describe("engineLeft", () => {
+  const left = (windows: RateLimitWindow[], model?: string) =>
+    engineLeft(limitsOverview({ claude: snap("claude", windows) }, NOW).engines[0], model);
+
+  it("is the tightest window, amber from 20% left, red at the end", () => {
+    expect(left([win("five_hour", 34), win("seven_day", 58)])).toEqual({ percent: 42, level: "normal" });
+    expect(left([win("five_hour", 79)])).toEqual({ percent: 21, level: "normal" });
+    expect(left([win("five_hour", 80)])).toEqual({ percent: 20, level: "low" });
+    expect(left([win("five_hour", 100)])).toEqual({ percent: 0, level: "out" });
+  });
+
+  it("follows Claude's own word before the figure does", () => {
+    expect(left([win("five_hour", 30, { status: "allowed_warning" })])).toEqual({ percent: 70, level: "low" });
+    expect(left([win("five_hour", null, { status: "rejected" })])).toEqual({ percent: 0, level: "out" });
+  });
+
+  it("a window past its reset is full again", () => {
+    expect(left([win("five_hour", 100, { status: "rejected", resetsAt: sec(NOW) - 60 })])).toEqual({
+      percent: 100,
+      level: "normal",
+    });
+  });
+
+  it("a week reserved to one model counts only while that model is in use", () => {
+    const windows = [win("five_hour", 10), win("seven_day_opus", 100)];
+    expect(left(windows, "claude-sonnet-5-6").level).toBe("normal");
+    expect(left(windows, "claude-opus-5-6")).toEqual({ percent: 0, level: "out" });
+  });
+
+  it("extra usage switched off is not a plan that ran out", () => {
+    expect(left([win("five_hour", 10), win("overage", null, { status: "rejected" })])).toEqual({
+      percent: 90,
+      level: "normal",
+    });
   });
 });

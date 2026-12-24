@@ -97,6 +97,8 @@ async function selfCheck() {
   try {
     await document.fonts.ready;
     document.querySelector<HTMLButtonElement>("[data-trigger] button")!.click();
+    await sleep(100);
+    document.querySelector<HTMLButtonElement>("[data-all-models]")!.click();
     // Measure the settled panel: the popover enters at 95% scale.
     await sleep(500);
     const opened = checkOpened();

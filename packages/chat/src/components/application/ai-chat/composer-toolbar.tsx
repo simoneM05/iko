@@ -2,31 +2,29 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import CircleStop from "lucide-react/dist/esm/icons/circle-stop";
+import Clock from "lucide-react/dist/esm/icons/clock";
+import Square from "lucide-react/dist/esm/icons/square";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
- * ComposerToolbar — the composer's bottom row: menu slots (add attachment,
- * CLI + model switcher, permission mode) on the left; the send button on the
- * right, which becomes a stop control while a turn streams.
+ * ComposerToolbar — the composer's bottom row: add on the left; on the right
+ * the model and the send button, which becomes stop while a turn streams.
  */
 export function ComposerToolbar({
   addMenu,
   cliMenu,
-  permissionMenu,
   streaming = false,
   disabled = false,
   disabledReason,
   onStop,
   onSend,
+  sendLater,
 }: {
   /** Slot for the add-attachment menu (template AddMenu). */
   addMenu?: ReactNode;
   /** Slot for the CLI + model switcher (CliMenu). */
   cliMenu?: ReactNode;
-  /** Slot for the permission-mode picker (PermissionMenu). */
-  permissionMenu?: ReactNode;
   /** A turn is in flight: send becomes stop. */
   streaming?: boolean;
   /** Greys out send. */
@@ -34,23 +32,34 @@ export function ComposerToolbar({
   /** Why send is inert ("prerequisite not met"): rendered as the send
    *  control's tooltip. Unlike `disabled`, it keeps the control hoverable and
    *  focusable (`aria-disabled` + a press guard) so the explanation is
-   *  actually readable — see agent-limits-card's auto-compact switch. */
+   *  actually readable — see context-meter's auto-compact switch. */
   disabledReason?: string;
   /** Fires on the stop button while streaming. */
   onStop?: () => void;
   /** Fires on the send button. */
   onSend: () => void;
+  /** The plan limit is used up: send when it resets. */
+  sendLater?: { label: string; onSend: () => void };
 }) {
   const { t } = useTranslation();
   return (
     <div className="@container/composer flex items-center gap-2 select-none">
       {addMenu}
 
+      <div aria-hidden className="min-w-0 flex-1" />
+
       {cliMenu}
 
-      {permissionMenu}
-
-      <div aria-hidden className="min-w-0 flex-1" />
+      {sendLater && !disabled && (
+        <PlainButton
+          data-send-later
+          onClick={sendLater.onSend}
+          className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12.5px] leading-5 font-medium whitespace-nowrap text-foreground transition-colors duration-(--k-dur-fast) hover:bg-(--k-tray-hover)"
+        >
+          <Clock className="size-3.5 shrink-0" aria-hidden />
+          {sendLater.label}
+        </PlainButton>
+      )}
 
       {streaming ? (
         <PlainButton
@@ -59,7 +68,7 @@ export function ComposerToolbar({
           onClick={() => onStop?.()}
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary-solid p-1.5 hover:bg-primary-hover transition-opacity duration-200 ease"
         >
-          <CircleStop className="size-[18px] text-on-primary" aria-hidden />
+          <Square className="size-3 text-on-primary" fill="currentColor" aria-hidden />
         </PlainButton>
       ) : disabledReason ? (
         // Precondition not met (no session / no workspace): stay hoverable and
@@ -70,7 +79,7 @@ export function ComposerToolbar({
           <TooltipTrigger>
             <PlainButton
               aria-label={t("chat.send")}
-              // Same as the existing agent-limits-card: only claim disabled when
+              // Same as context-meter: only claim disabled when
               // actually disabled.
               aria-disabled={disabled || undefined}
               onClick={() => {
@@ -85,7 +94,7 @@ export function ComposerToolbar({
                 disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
               )}
             >
-              <ArrowUp className="size-[18px] text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
+              <ArrowUp className="size-4 text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
             </PlainButton>
           </TooltipTrigger>
           <TooltipContent>{disabledReason}</TooltipContent>
@@ -103,7 +112,7 @@ export function ComposerToolbar({
             disabled && "cursor-not-allowed opacity-50",
           )}
         >
-          <ArrowUp className="size-[18px] text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
+          <ArrowUp className="size-4 text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
         </PlainButton>
       )}
     </div>

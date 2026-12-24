@@ -9,8 +9,7 @@ import type { RateLimitsPayload, RateLimitWindow } from "@thock/ipc/usage";
 
 /* ------------------------------------------------------------ meter rules */
 
-/** Use from which the status-row meters (context and plan limits) turn
- *  amber, then red (docs/ricerca/design/conversazione.md §context). The
+/** Use from which the context meter turns amber, then red (docs/ricerca/design/conversazione.md §context). The
  *  composer re-exports them next to `contextLevel`. */
 export const CONTEXT_WARN_PCT = 70;
 export const CONTEXT_FULL_PCT = 85;
@@ -107,6 +106,86 @@ export function limitsOverview(
     level = worseLevel(level, row.level);
   }
   return { peak: { percent, level }, engines };
+}
+
+/* ------------------------------------------------------- what is left */
+
+/** Percent left from which a limit reads "nearly finished" (amber). */
+export const LIMIT_LOW_LEFT_PCT = 20;
+
+export type LeftLevel = "normal" | "low" | "out";
+
+export interface Left {
+  /** Percent still available; null when the engine gave no figure. */
+  percent: number | null;
+  level: LeftLevel;
+}
+
+/** One window told from the other side: how much is left of it. */
+export function windowLeft(row: LimitRow): Left {
+  const percent = row.percent === null ? null : Math.max(0, 100 - Math.round(row.percent));
+  // "Rejected" on the paid extra usage means it is off, not that it ran out.
+  const rejected = !row.expired && row.window.status === "rejected" && row.window.id !== "overage";
+  if (percent === 0 || rejected) return { percent: 0, level: "out" };
+  const warned = !row.expired && row.window.status === "allowed_warning";
+  if (warned || (percent !== null && percent <= LIMIT_LOW_LEFT_PCT)) return { percent, level: "low" };
+  return { percent, level: "normal" };
+}
+
+/** The engine in one figure: its tightest window. The extra usage never
+ *  counts, a week reserved to one model only while that model is in use. */
+export function engineLeft(engine: EngineLimits, model = ""): Left {
+  let tightest: Left = { percent: null, level: "normal" };
+  const rank: Record<LeftLevel, number> = { normal: 0, low: 1, out: 2 };
+  for (const row of engine.rows) {
+    const { id } = row.window;
+    if (id === "overage") continue;
+    if (id.startsWith("seven_day_") && !model.toLowerCase().includes(id.slice("seven_day_".length))) continue;
+    const left = windowLeft(row);
+    if (rank[left.level] > rank[tightest.level]) tightest = { ...left, percent: min(left.percent, tightest.percent) };
+    else tightest = { ...tightest, percent: min(left.percent, tightest.percent) };
+  }
+  return tightest;
+}
+
+/** Margin after the reset: the plan's clock and this one may differ. */
+const RESET_MARGIN_MS = 30_000;
+
+/** The limit is used up and this is when a message can leave again (epoch
+ *  ms). Null when there is room, when the CLI gave no time, and when the paid
+ *  extra usage would take the message now. */
+export function limitBackAt(payload: RateLimitsPayload | undefined, model: string, nowMs: number): number | null {
+  if (!payload) return null;
+  const engine = limitsOverview({ engine: payload }, nowMs).engines[0];
+  if (!engine || engineLeft(engine, model).level !== "out") return null;
+  let back = 0;
+  for (const row of engine.rows) {
+    const { id, status, resetsAt } = row.window;
+    if (id === "overage") {
+      if (!row.expired && (status === "allowed" || status === "allowed_warning")) return null;
+      continue;
+    }
+    // Out on its own: a window for another model does not hold this one.
+    if (engineLeft({ engine: engine.engine, rows: [row] }, model).level !== "out") continue;
+    if (resetsAt === null) return null;
+    back = Math.max(back, resetsAt * 1000 + RESET_MARGIN_MS);
+  }
+  return back || null;
+}
+
+/** "14:30" today, "lun 14:30" on another day. */
+export function formatClock(atMs: number, nowMs: number, locale: string): string {
+  const at = new Date(atMs);
+  const today = sameLocalDay(at, new Date(nowMs));
+  return new Intl.DateTimeFormat(locale, {
+    ...(today ? {} : { weekday: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(at);
+}
+
+function min(a: number | null, b: number | null): number | null {
+  return a === null ? b : b === null ? a : Math.min(a, b);
 }
 
 /** Popover order: 5 hours, week, model-scoped weeks, then the rest. */

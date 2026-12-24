@@ -32,7 +32,6 @@ const key = (s: ActiveSession) => sessionKey(s.engine, s.sessionId, s.workspaceP
 
 let node: HTMLDivElement;
 let root: Root;
-let startNewChat: ReturnType<typeof vi.fn>;
 let closeTab: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -42,7 +41,6 @@ beforeEach(() => {
   root = createRoot(node);
   localStorage.clear();
   resetSplitSyncForTests();
-  startNewChat = vi.fn();
   useSplitStore.setState({ root: null, activePaneId: null, viewport: null });
   const activate = (tab: ActiveSession) => {
     const { openTabs } = useChatStore.getState();
@@ -81,8 +79,6 @@ async function render(extra?: ReactNode, fileTabs = true, rowEnd?: ReactNode) {
           <SplitLayout
             active={useChatStore.getState().active}
             engines={[]}
-            workspaces={[]}
-            startNewChat={startNewChat}
             fileTabs={fileTabs}
             rowEnd={rowEnd}
           />

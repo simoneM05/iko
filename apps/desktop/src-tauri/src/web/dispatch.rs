@@ -120,6 +120,20 @@ struct SendMessageArgs {
     /// Memory tool mount (memory/mcp.rs): the default keeps old clients working.
     #[serde(default)]
     memory_bot: Option<String>,
+    /// Skills and MCP servers left out of this conversation.
+    #[serde(default)]
+    context_off: Option<crate::engine::ContextOff>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContextTargetArgs {
+    target: crate::engine::claude_context::ContextTarget,
+    request_id: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestIdArgs {
+    request_id: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -713,6 +727,7 @@ pub(crate) async fn dispatch(
                 a.provider_id,
                 a.run_id,
                 a.memory_bot,
+                a.context_off,
             )
             .await)
         }
@@ -737,6 +752,34 @@ pub(crate) async fn dispatch(
         "close_omp_session" => {
             let a: SessionIdArgs = parse_args(&raw)?;
             ser(crate::engine::close_omp_session(app.state(), a.session_id).await)
+        }
+        // Context map. Changing the project or its instruction files stays on
+        // the desktop: `context_set_project`, `context_write_instructions`.
+        "context_usage" => {
+            let a: ContextTargetArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_usage(app.state(), a.target).await)
+        }
+        "context_messages" => {
+            let a: SessionIdArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_messages(a.session_id).await)
+        }
+        "context_summary" => {
+            let a: ContextTargetArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_summary(
+                app.state(),
+                a.target,
+                a.request_id.unwrap_or_default(),
+            )
+            .await)
+        }
+        "context_summary_cancel" => {
+            let a: RequestIdArgs = parse_args(&raw)?;
+            crate::engine::claude_context::context_summary_cancel(a.request_id);
+            ser(Ok(()))
+        }
+        "context_read_instructions" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_read_instructions(a.path).await)
         }
         "interrupt_session" => {
             let a: SessionIdArgs = parse_args(&raw)?;

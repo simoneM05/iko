@@ -7,10 +7,18 @@ import {
   type ComposerInputHandle,
 } from "../../../components/application/ai-chat/ai-chat-composer";
 import { MessageQueue } from "../../../components/application/ai-chat/message-queue";
-import type { ContextSegment } from "../../../components/application/agent-limits/agent-limits-card";
-import type { BranchInfo, Workspace } from "@thock/ipc";
+import type { ContextSegment } from "../../../components/application/ai-chat/context-meter";
+import { ipc, type BranchInfo, type ContextMessages, type ContextTarget } from "@thock/ipc";
 import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
 import { useChatStore } from "../store";
+import { ContextMapDialog } from "../context-map/ContextMapDialog";
+import { FreshStartDialog } from "../context-map/FreshStartDialog";
+import { growth } from "../context-map/levels";
+import { newPastedText, type PastedText } from "../pasted-text";
+import { EMPTY_ATTACHMENTS } from "../store/attachments";
+import { formatClock, limitBackAt, useUsageLimitsStore } from "../usage-limits";
+import { formatTokens } from "@thock/ui/utils/format-tokens";
+import { PastedTextChip } from "./PastedTextChip";
 import { ImageLightbox } from "@thock/ui/components/base/image-lightbox";
 import { imageMetaText } from "@thock/ui/utils/image-meta";
 import type { AttachmentPreview } from "./use-composer-images";
@@ -99,16 +107,22 @@ function AttachmentChip({
 function AttachmentChips({
   images,
   previews,
+  texts,
+  workspacePath,
+  onChangeText,
   onRemoveImage,
   onZoomImage,
 }: {
   images: string[];
   previews: Record<string, AttachmentPreview>;
+  texts: readonly PastedText[];
+  workspacePath: string;
+  onChangeText: (id: string, text: string) => void;
   onRemoveImage: (path: string) => void;
   onZoomImage: (zoom: NonNullable<ZoomImage>) => void;
 }) {
   const wide = useChatStore((s) => s.wideLayout);
-  if (images.length === 0) return null;
+  if (images.length + texts.length === 0) return null;
   return (
     <div className={centerColumnClass(wide)}>
       <div className="flex flex-wrap gap-1.5">
@@ -119,6 +133,15 @@ function AttachmentChips({
             preview={previews[path]}
             onRemove={onRemoveImage}
             onZoom={onZoomImage}
+          />
+        ))}
+        {texts.map((pasted) => (
+          <PastedTextChip
+            key={pasted.id}
+            pasted={pasted}
+            workspacePath={workspacePath}
+            onChange={(text) => onChangeText(pasted.id, text)}
+            onRemove={() => onChangeText(pasted.id, "")}
           />
         ))}
       </div>
@@ -150,11 +173,13 @@ function FooterComposer({
   onStop,
   streaming,
   noEnabledEngines,
-  images,
+  hasAttachments,
+  model,
+  official,
+  onPasteText,
   composerInputRef,
   addMenu,
   cliMenu,
-  permissionMenu,
   supportsImages,
   onPasteImages,
   onPastePaths,
@@ -162,22 +187,28 @@ function FooterComposer({
   active: ActiveSession | null;
   draft: string;
   onDraftChange: (value: string) => void;
-  onSubmit: (value: string) => void;
+  onSubmit: (value: string, sendAt?: number) => void;
   sendShortcut: string;
   onStop: () => void;
   streaming: boolean;
   noEnabledEngines: boolean;
-  images: string[];
+  hasAttachments: boolean;
+  model: string | undefined;
+  official: boolean;
+  onPasteText: (text: string) => boolean;
   composerInputRef: React.RefObject<ComposerInputHandle | null>;
   addMenu: ReactNode;
   cliMenu: ReactNode;
-  permissionMenu: ReactNode;
   supportsImages: boolean;
   onPasteImages: (files: File[]) => void;
   onPastePaths?: (paths: string[]) => void;
 }) {
-  const wide = useChatStore((s) => s.wideLayout);
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const limits = useUsageLimitsStore((s) => (active ? s.byEngine[active.engine] : undefined));
+  // Render time is "now", as in LimitsMenu. A channel has its own limits, and
+  // this app does not know them.
+  const now = Date.now();
+  const backAt = official ? limitBackAt(limits, model ?? "", now) : null;
   // The "precondition not met" reason: the send button uses it as tooltip,
   // and the input uses it to replace the misleading "Enter to send", since in
   // that state Enter is dropped by the onKeyDown guard.
@@ -194,53 +225,74 @@ function FooterComposer({
   const blockedPlaceholder = !active ? t("chat.inputBlockedNoSession") : blockedReason;
   return (
     <Composer
-      className={centerColumnClass(wide)}
       value={draft}
       onValueChange={onDraftChange}
       onSubmit={onSubmit}
       sendShortcut={sendShortcut === "cmdEnter" ? "cmdEnter" : "enter"}
       onStop={onStop}
       streaming={streaming}
-      disabled={!active || noEnabledEngines || (!draft.trim() && images.length === 0)}
+      disabled={!active || noEnabledEngines || (!draft.trim() && !hasAttachments)}
       disabledReason={blockedReason}
       placeholder={blockedPlaceholder}
       inputRef={composerInputRef}
       addMenu={addMenu}
       cliMenu={cliMenu}
-      permissionMenu={permissionMenu}
       onPasteImages={supportsImages ? onPasteImages : undefined}
       onPastePaths={onPastePaths}
+      onPasteText={onPasteText}
+      sendLater={
+        backAt === null
+          ? undefined
+          : {
+              label: t("chat.sendAt", { time: formatClock(backAt, now, i18n.language) }),
+              onSend: (value) => onSubmit(value, backAt),
+            }
+      }
       workspacePath={active?.workspacePath}
       engine={active?.engine}
     />
   );
 }
 
-/** Branch/folder/usage status bar under the composer. The quick-switch
- * folder chip mirrors the sidebar: archived workspaces stay hidden until
- * unarchived. */
+/** A new chat of the same project with the summary attached: it leaves with
+ *  the first message, or by itself. */
+function startFrom(workspacePath: string, summary: string) {
+  const store = useChatStore.getState();
+  store.startNewChat(workspacePath, "claude");
+  const key = sessionKey("claude", null, workspacePath);
+  const current = useChatStore.getState().composerAttachments[key] ?? EMPTY_ATTACHMENTS;
+  store.setComposerAttachments(key, { ...current, texts: [...(current.texts ?? []), newPastedText(summary, true)] });
+}
+
+/** The tray's own row, under the composer: permissions, branch, meters. */
 function FooterStatusBar({
   active,
   streaming,
-  workspaces,
+  model,
+  provider,
+  permissionMenu,
   sessionUsage,
   contextMax,
   branch,
   branches,
   branchRepoName,
   onBranchSelect,
-  startNewChat,
+  onBranchCreate,
 }: {
   active: ActiveSession | null;
   streaming: boolean;
-  workspaces: Workspace[];
+  model: string | undefined;
+  /** Channel of the conversation. */
+  provider: string | undefined;
+  /** Absent while a question or a plan takes the composer's place. */
+  permissionMenu?: ReactNode;
   sessionUsage: unknown;
   contextMax: number;
   branch: string | undefined;
   branches: BranchInfo[] | undefined;
   branchRepoName: string | undefined;
   onBranchSelect: (name: string) => void;
-  startNewChat: (workspacePath: string) => void;
+  onBranchCreate: (name: string) => void;
 }) {
   const { t } = useTranslation();
   // Same denominator as the breakdown card (contextMax), so the ring pill
@@ -257,11 +309,8 @@ function FooterStatusBar({
       })),
     [usage, t],
   );
-  const archivedWorkspaces = useChatStore((s) => s.archivedWorkspaces);
-  const workspaceAliases = useChatStore((s) => s.workspaceAliases);
   const compactContext = useChatStore((s) => s.compactContext);
   const refreshSessionUsage = useChatStore((s) => s.refreshSessionUsage);
-  const wide = useChatStore((s) => s.wideLayout);
   const [refreshing, setRefreshing] = useState(false);
 
   // Compact/refresh are issued with this cell's session key: in split view
@@ -326,12 +375,12 @@ function FooterStatusBar({
   );
 
   const compactSession = useCallback(
-    async (trigger: "manual" | "threshold") => {
+    async (trigger: "manual" | "threshold", keep?: string) => {
       const key = sessionKeyValue;
       if (!key || streaming || compacting) return;
       setCompactingKeys((prev) => new Set(prev).add(key));
       try {
-        await compactContext(key, { trigger });
+        await compactContext(key, { trigger, keep });
         if (trigger === "threshold") {
           resumeAfterAutoCompact(key);
         }
@@ -347,14 +396,14 @@ function FooterStatusBar({
     [compactContext, compacting, resumeAfterAutoCompact, sessionKeyValue, streaming],
   );
 
-  const handleCompact = useCallback(() => {
+  const handleCompact = useCallback((keep?: string) => {
     if (usage?.pct !== undefined && usage.pct >= autoCompact.threshold) {
       autoCompactLatch.current = {
         sessionKey: sessionKeyValue,
         attemptedAtPct: usage.pct,
       };
     }
-    void compactSession("manual").catch(() => {});
+    void compactSession("manual", keep).catch(() => {});
   }, [autoCompact.threshold, compactSession, sessionKeyValue, usage?.pct]);
 
   useEffect(() => {
@@ -408,66 +457,83 @@ function FooterStatusBar({
     }
   }, [active, refreshing, refreshSessionUsage, sessionKeyValue]);
 
-  const visibleWorkspaces = useMemo(
-    () => {
-      const archivedIds = new Set(archivedWorkspaces);
-      return workspaces.filter((w) => !archivedIds.has(w.id));
-    },
-    [workspaces, archivedWorkspaces],
-  );
-  const statusFolders = useMemo(
+  // Only Claude Code can say what fills a conversation.
+  const target: ContextTarget | null = useMemo(
     () =>
-      visibleWorkspaces.map((w) => {
-        const alias = workspaceAliases[w.id]?.trim();
-        return alias || baseName(w.path);
-      }),
-    [visibleWorkspaces, workspaceAliases],
+      active?.engine === "claude"
+        ? {
+            workspacePath: active.workspacePath,
+            sessionId: active.sessionId,
+            model: model ?? null,
+            providerId: provider ?? null,
+          }
+        : null,
+    [active?.engine, active?.workspacePath, active?.sessionId, model, provider],
   );
-  const handleFolderSelect = useCallback(
-    (index: number) => {
-      // Positional, not name-based: statusFolders is aligned with
-      // visibleWorkspaces, and duplicate aliases/basenames would all match
-      // the first entry under string equality.
-      const target = visibleWorkspaces[index];
-      if (target) startNewChat(target.path);
-    },
-    [visibleWorkspaces, startNewChat],
-  );
+  // The dialog keeps the conversation it was opened on: this footer also
+  // serves the next tab.
+  const [dialog, setDialog] = useState<{ kind: "map" | "fresh"; target: ContextTarget; key: string } | null>(null);
+  const openDialog = (kind: "map" | "fresh") =>
+    target ? () => setDialog({ kind, target, key: sessionKeyValue }) : undefined;
+  const [talk, setTalk] = useState<{ sessionId: string; messages: ContextMessages } | null>(null);
+  const readGrowth = () => {
+    const sessionId = target?.sessionId;
+    if (!sessionId) return;
+    ipc.contextMessages(sessionId).then(
+      (messages) => setTalk({ sessionId, messages }),
+      () => setTalk(null),
+    );
+  };
+  const grown = talk && talk.sessionId === target?.sessionId ? growth(talk.messages) : null;
+  const canCompact = Boolean(active) && !streaming && !compacting;
 
   return (
-    <div className={centerColumnClass(wide)}>
-      <StatusBar
-        branch={branch}
-        branches={branches}
-        branchRepoName={branchRepoName}
-        onBranchSelect={onBranchSelect}
-        folders={statusFolders}
-        selectedFolder={
-          active
-            ? (() => {
-                const workspace = workspaces.find((w) => w.path === active.workspacePath);
-                const alias = workspace ? workspaceAliases[workspace.id]?.trim() : "";
-                return alias || baseName(active.workspacePath);
-              })()
-            : undefined
-        }
-        onFolderSelect={handleFolderSelect}
-        usagePct={usage?.pct}
-        contextMax={contextMax}
-        contextSegments={contextSegments}
-        onCompactContext={handleCompact}
-        onRefreshUsage={handleRefresh}
-        compacting={compacting}
-        refreshing={refreshing}
-        canCompact={Boolean(active) && !streaming && !compacting}
-        autoCompact={autoCompact}
-        autoCompactDisabled={!sessionKeyValue}
-        onAutoCompactEnabledChange={(enabled) => setAutoCompactEnabled(sessionKeyValue, enabled)}
-        onAutoCompactThresholdChange={(threshold) => setAutoCompactThreshold(sessionKeyValue, threshold)}
-        engine={active?.engine}
-        sessionId={active?.sessionId}
+    <>
+    <StatusBar
+      permissionMenu={permissionMenu}
+      branch={branch}
+      branches={branches}
+      branchRepoName={branchRepoName}
+      onBranchSelect={onBranchSelect}
+      onBranchCreate={onBranchCreate}
+      usagePct={usage?.pct}
+      contextMax={contextMax}
+      contextSegments={contextSegments}
+      onCompactContext={() => handleCompact()}
+      onManageContext={openDialog("map")}
+      onFreshStart={active?.sessionId ? openDialog("fresh") : undefined}
+      onContextOpen={readGrowth}
+      contextGrown={
+        grown && t("chat.contextMap.grown", { tokens: formatTokens(grown.tokens), most: t(`chat.contextMap.kind.${grown.most}`) })
+      }
+      onRefreshUsage={handleRefresh}
+      compacting={compacting}
+      refreshing={refreshing}
+      canCompact={canCompact}
+      autoCompact={autoCompact}
+      autoCompactDisabled={!sessionKeyValue}
+      onAutoCompactEnabledChange={(enabled) => setAutoCompactEnabled(sessionKeyValue, enabled)}
+      onAutoCompactThresholdChange={(threshold) => setAutoCompactThreshold(sessionKeyValue, threshold)}
+      engine={active?.engine}
+      model={model}
+      sessionId={active?.sessionId}
+    />
+    {dialog?.kind === "map" && (
+      <ContextMapDialog
+        target={dialog.target}
+        sessionKey={dialog.key}
+        onCompact={dialog.target.sessionId && dialog.key === sessionKeyValue && canCompact ? handleCompact : undefined}
+        onClose={() => setDialog(null)}
       />
-    </div>
+    )}
+    {dialog?.kind === "fresh" && (
+      <FreshStartDialog
+        target={dialog.target}
+        onStart={(summary) => startFrom(dialog.target.workspacePath, summary)}
+        onClose={() => setDialog(null)}
+      />
+    )}
+    </>
   );
 }
 
@@ -484,10 +550,14 @@ function AttachmentLightbox({
 }
 
 /** Bottom column of the conversation: the message queue, error banners,
- * attachment chips, the composer, and the branch/folder/usage status bar. */
+ * attachment chips, then the tray with the composer and its own row. */
 export function ConversationFooter({
   active,
-  workspaces,
+  model,
+  provider,
+  texts,
+  onPasteText,
+  onChangeText,
   queue,
   onRemoveQueued,
   onMoveQueued,
@@ -522,10 +592,17 @@ export function ConversationFooter({
   branches,
   branchRepoName,
   onBranchSelect,
-  startNewChat,
+  onBranchCreate,
 }: {
   active: ActiveSession | null;
-  workspaces: Workspace[];
+  /** Model of the conversation's engine. */
+  model?: string;
+  /** Its channel; none, or the local one, is the CLI's own account. */
+  provider?: string;
+  /** Long pastes shown as chips. */
+  texts: readonly PastedText[];
+  onPasteText: (text: string) => boolean;
+  onChangeText: (id: string, text: string) => void;
   queue: QueuedMessage[];
   onRemoveQueued: (id: string) => void;
   onMoveQueued: (id: string, direction: QueueMoveDirection) => void;
@@ -540,7 +617,7 @@ export function ConversationFooter({
   onRemoveImage: (path: string) => void;
   draft: string;
   onDraftChange: (value: string) => void;
-  onSubmit: (value: string) => void;
+  onSubmit: (value: string, sendAt?: number) => void;
   sendShortcut: string;
   onStop: () => void;
   streaming: boolean;
@@ -565,7 +642,7 @@ export function ConversationFooter({
   branches: BranchInfo[] | undefined;
   onBranchSelect: (name: string) => void;
   branchRepoName: string | undefined;
-  startNewChat: (workspacePath: string) => void;
+  onBranchCreate: (name: string) => void;
 }) {
   /** Composer attachment chip lightbox: preview URL + display name. */
   const [zoomImage, setZoomImage] = useState<ZoomImage>(null);
@@ -606,47 +683,58 @@ export function ConversationFooter({
         <AttachmentChips
           images={images}
           previews={previews}
+          texts={texts}
+          workspacePath={active?.workspacePath ?? ""}
+          onChangeText={onChangeText}
           onRemoveImage={onRemoveImage}
           onZoomImage={setZoomImage}
         />
         <ActiveRunStatus active={active} />
-        {pendingPlan ? (
-          <PlanReviewDock />
-        ) : pendingQuestion ? (
-          <QuestionDock onStop={onStop} />
-        ) : (
-          <FooterComposer
-            active={active}
-            draft={draft}
-            onDraftChange={onDraftChange}
-            onSubmit={onSubmit}
-            sendShortcut={sendShortcut}
-            onStop={onStop}
-            streaming={streaming}
-            noEnabledEngines={noEnabledEngines}
-            images={images}
-            composerInputRef={composerInputRef}
-            addMenu={addMenu}
-            cliMenu={cliMenu}
-            permissionMenu={permissionMenu}
-            supportsImages={supportsImages}
-            onPasteImages={onPasteImages}
-            onPastePaths={onPastePaths}
-          />
-        )}
-        <FooterStatusBar
-          active={active}
-          streaming={streaming}
-          workspaces={workspaces}
-          sessionUsage={sessionUsage}
-          contextMax={contextMax}
-          branch={branch}
-          branches={branches}
-          branchRepoName={branchRepoName}
-          onBranchSelect={onBranchSelect}
-          startNewChat={startNewChat}
-        />
-
+        <div className={centerColumnClass(wideLayout)}>
+          <div data-composer-tray className="k-tray">
+            {pendingPlan ? (
+              <PlanReviewDock />
+            ) : pendingQuestion ? (
+              <QuestionDock onStop={onStop} />
+            ) : (
+              <FooterComposer
+                active={active}
+                draft={draft}
+                onDraftChange={onDraftChange}
+                onSubmit={onSubmit}
+                sendShortcut={sendShortcut}
+                onStop={onStop}
+                streaming={streaming}
+                noEnabledEngines={noEnabledEngines}
+                hasAttachments={images.length + texts.length > 0}
+                model={model}
+                official={!provider || provider.startsWith("__local")}
+                onPasteText={onPasteText}
+                composerInputRef={composerInputRef}
+                addMenu={addMenu}
+                cliMenu={cliMenu}
+                supportsImages={supportsImages}
+                onPasteImages={onPasteImages}
+                onPastePaths={onPastePaths}
+              />
+            )}
+            <FooterStatusBar
+              active={active}
+              streaming={streaming}
+              model={model}
+              provider={provider}
+              // A question or a plan has its own answer to give first.
+              permissionMenu={pendingPlan || pendingQuestion ? undefined : permissionMenu}
+              sessionUsage={sessionUsage}
+              contextMax={contextMax}
+              branch={branch}
+              branches={branches}
+              branchRepoName={branchRepoName}
+              onBranchSelect={onBranchSelect}
+              onBranchCreate={onBranchCreate}
+            />
+          </div>
+        </div>
       </div>
       <AttachmentLightbox zoom={zoomImage} onClose={() => setZoomImage(null)} />
     </>

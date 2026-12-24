@@ -32,6 +32,41 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0",
+    date: "2026-12-24",
+    content: {
+      en: `# The first stable Iko
+
+![An Iko window: a conversation, with the new message box at the bottom](/release-notes/0.2.0/hero.webp)
+
+After nine pre-releases, this is the first stable version. It brings a new message box, and shows what fills a conversation so you can make room in it.
+
+## A quieter message box
+
+![The panel of the plan limits, with what is left for each engine](/release-notes/0.2.0/limits.webp)
+
+Only what you use while writing is in sight: the model by name, and small icons for permissions, context and plan limits. Each opens its own glass panel. The ring empties with your plan; click it to see what is left for every engine and when it resets.
+
+## See what fills the context
+
+![The context map: messages, Claude Code, MCP servers, skills and instructions as blocks of different sizes](/release-notes/0.2.0/map.webp)
+
+With Claude Code on your own account, click the context figure, then "Manage". The bigger a block, the more room it takes. Open one to see which files weigh most, turn off skills and MCP servers for this chat or the whole project, or read and edit your instruction files.
+
+## Long conversations, lighter
+
+"Compact" now lets you say what to keep. "Start light" has Claude write a summary that you can correct, then opens a new chat with it; the old one stays as it is.
+
+## Improvements
+
+- **Limits:** when a plan is used up, you can leave a message to be sent when the limit resets. Keep Iko open and it leaves by itself.
+- **Long pastes:** a long text becomes a chip above the message box; click it to read or edit it.
+- **Context:** the panel says how much the last reply added, and what most of it was.
+- **Permissions:** clearer names, from "Plan only" to "No checks", each explained beside the list.
+- **Startup:** the logo animation is shown in full even when the app loads fast; a click or a key skips it.`,
+    },
+  },
+  {
     version: "0.2.0-rc.9",
     date: "2026-12-24",
     content: {
