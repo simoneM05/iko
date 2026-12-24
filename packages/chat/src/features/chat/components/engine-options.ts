@@ -3,6 +3,7 @@
  *  - engines not installed (local probe available=false) are not shown. */
 import type { EngineInfo } from "@thock/ipc";
 import { orderByStoredKeys } from "@thock/ipc/cli-nav-order";
+import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 
 export interface EngineOption {
   id: string;
@@ -43,3 +44,18 @@ export function orderEngineOptions(
   ).map((entry) => entry.option);
 }
 
+
+/** A conversation that has started stays with its engine: its messages keep
+ *  going there whatever the picker says, so the others are greyed out with the
+ *  reason instead of being picked in vain. */
+export function lockEngineOptions(
+  options: EngineOption[],
+  lockedEngine: string | undefined,
+  t: (key: string, values?: Record<string, string>) => string,
+): EngineOption[] {
+  if (!lockedEngine) return options;
+  const reason = t("chat.engineLocked", { name: CLI_DISPLAY_NAMES[lockedEngine] ?? lockedEngine });
+  return options.map((option) =>
+    option.id === lockedEngine ? option : { ...option, disabled: true, disabledReason: reason },
+  );
+}

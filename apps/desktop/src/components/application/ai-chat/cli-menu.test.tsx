@@ -26,6 +26,8 @@ const CHANNELS = {
   ],
 };
 
+const onOpened = vi.fn();
+
 function Harness({ initialEngine = "claude" }: { initialEngine?: string }) {
   const [engine, setEngine] = useState(initialEngine);
   const [selectedChannels, setSelectedChannels] = useState({ codex: "c1" });
@@ -48,6 +50,7 @@ function Harness({ initialEngine = "claude" }: { initialEngine?: string }) {
       onOmpServiceTierChange={async () => {}}
       codexServiceTier={null}
       onCodexServiceTierChange={async () => {}}
+      onOpened={onOpened}
     />
   );
 }
@@ -74,6 +77,7 @@ describe("CliMenu flyout switching", () => {
   });
 
   afterEach(() => {
+    localStorage.clear();
     act(() => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
@@ -107,6 +111,21 @@ describe("CliMenu flyout switching", () => {
       chip.click();
     });
   };
+  /** The engine rows are one step in, behind "All models". */
+  const openAll = async () => {
+    await openMenu();
+    await act(async () => {
+      document.querySelector<HTMLElement>("[data-all-models]")!.click();
+    });
+  };
+
+  it("reports the menu being opened, not being mounted", async () => {
+    onOpened.mockClear();
+    await render();
+    expect(onOpened).not.toHaveBeenCalled();
+    await openMenu();
+    expect(onOpened).toHaveBeenCalledTimes(1);
+  });
 
   const enter = async (element: Element) => {
     await act(async () => {
@@ -157,7 +176,7 @@ describe("CliMenu flyout switching", () => {
 
   it("clears the model search after closing by clicking outside the menu", async () => {
     render();
-    await openMenu();
+    await openAll();
     const search = () =>
       document.querySelector<HTMLInputElement>('[data-engine-flyout] input:not([type="range"])')!;
     await act(async () => {
@@ -170,13 +189,13 @@ describe("CliMenu flyout switching", () => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
     expect(document.querySelector("[data-engine-flyout]")).toBeNull();
-    await openMenu();
+    await openAll();
     expect(search().value).toBe("");
   });
 
   it("switching the Codex channel keeps the panel and returns focus to the channel button", async () => {
     render("codex");
-    await openMenu();
+    await openAll();
     await click(engineRow("Codex")!);
     const trigger = document.querySelector<HTMLButtonElement>(
       "[data-engine-flyout] button[aria-expanded]",
@@ -203,7 +222,7 @@ describe("CliMenu flyout switching", () => {
 
   it("a pointer sweeping across an engine row does not switch", async () => {
     render();
-    await openMenu();
+    await openAll();
     await click(engineRow("Codex")!);
     expect(flyoutTitle()).toBe("Codex CLI Engine");
 
@@ -217,7 +236,7 @@ describe("CliMenu flyout switching", () => {
 
   it("hovering and dwelling opens that engine's panel", async () => {
     render();
-    await openMenu();
+    await openAll();
     await click(engineRow("Codex")!);
     expect(flyoutTitle()).toBe("Codex CLI Engine");
 
@@ -229,7 +248,7 @@ describe("CliMenu flyout switching", () => {
 
   it("hovering does not switch panels while typing in the panel search box", async () => {
     render();
-    await openMenu();
+    await openAll();
     await click(engineRow("Codex")!);
     expect(flyoutTitle()).toBe("Codex CLI Engine");
 
@@ -248,11 +267,84 @@ describe("CliMenu flyout switching", () => {
 
   it("clicking an engine row switches the panel", async () => {
     render();
-    await openMenu();
+    await openAll();
     await click(engineRow("Codex")!);
     expect(flyoutTitle()).toBe("Codex CLI Engine");
 
     await click(engineRow("Claude")!);
     expect(flyoutTitle()).toBe("Claude Code Engine");
+  });
+
+  const short = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-glass-panel] [role="radio"]')].map((row) => ({
+      row,
+      label: row.textContent,
+      checked: row.getAttribute("aria-checked") === "true",
+    }));
+
+  it("the chip shows the model alone; engine and effort stay in its name", () => {
+    render();
+    const chip = container.querySelector("button")!;
+    expect(chip.textContent).toBe("Claude Code"); // no model chosen: the engine
+    act(() => root.render(
+      <CliMenu
+        options={OPTIONS} value="codex" onChange={() => {}}
+        modelsByEngine={MODELS} models={{ codex: "gpt-6-astra" }} onModelChange={() => {}}
+        efforts={{ codex: "high" }} onEffortChange={() => {}}
+        ompServiceTier={null} onOmpServiceTierChange={async () => {}}
+        codexServiceTier="priority" onCodexServiceTierChange={async () => {}}
+      />,
+    ));
+    expect(container.querySelector("button")!.textContent).toBe("gpt-6-astra");
+    expect(container.querySelector("button")!.getAttribute("aria-label")).toBe("Codex CLI / gpt-6-astra · high · Fast");
+  });
+
+  function Picker({ onPick, onEffort }: { onPick: (engine: string, id: string) => void; onEffort?: (level: string) => void }) {
+    const [engine, setEngine] = useState("claude");
+    const [models, setModels] = useState<Record<string, string>>({ claude: "default", codex: "gpt-6-astra", omp: "openai/gpt-5" });
+    return (
+      <CliMenu
+        options={OPTIONS} value={engine} onChange={setEngine}
+        modelsByEngine={MODELS} models={models}
+        onModelChange={(e, id) => { setModels((m) => ({ ...m, [e]: id })); onPick(e, id); }}
+        efforts={{}} onEffortChange={(_, level) => onEffort?.(level)}
+        ompServiceTier={null} onOmpServiceTierChange={async () => {}}
+        codexServiceTier={null} onCodexServiceTierChange={async () => {}}
+      />
+    );
+  }
+
+  it("opens on the short list; a pick there switches engine and closes the menu", async () => {
+    act(() => root.render(<Picker onPick={() => {}} />));
+    await openMenu();
+    expect(short().map((r) => [r.label, r.checked])).toEqual([["Default", true], ["gpt-6-astra", false], ["gpt-5", false]]);
+    await click(short()[1].row);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(container.querySelector("button")!.textContent).toBe("gpt-6-astra");
+    // Same order when it opens again: only the check moved.
+    await openMenu();
+    expect(short().map((r) => [r.label, r.checked])).toEqual([["Default", false], ["gpt-6-astra", true], ["gpt-5", false]]);
+  });
+
+  it("the effort is beside the list and does not close it", async () => {
+    const onEffort = vi.fn();
+    act(() => root.render(<Picker onPick={() => {}} onEffort={onEffort} />));
+    await openMenu();
+    expect(document.querySelector("[data-glass-side]")).toBeNull();
+    await click(document.querySelector("[data-effort-row]")!);
+    const levels = [...document.querySelectorAll<HTMLElement>('[data-glass-side] [role="radio"]')];
+    expect(levels.map((l) => l.textContent)).toContain("high");
+    await click(levels.find((l) => l.textContent === "high")!);
+    expect(onEffort).toHaveBeenCalledWith("high");
+    expect(document.querySelector("[data-glass-side]")).not.toBeNull();
+  });
+
+  it("the way back from all the models leads to the short list", async () => {
+    render();
+    await openAll();
+    expect(document.querySelector("[data-engine-flyout]")).not.toBeNull();
+    await click(document.querySelector("[data-models-back]")!);
+    expect(document.querySelector("[data-engine-flyout]")).toBeNull();
+    expect(short().length).toBeGreaterThan(0);
   });
 });

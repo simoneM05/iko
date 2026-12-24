@@ -73,10 +73,15 @@ fn try_peek_head_json_lines(
         .collect())
 }
 
+/// The CLI's config root honors CLAUDE_CONFIG_DIR; pinning ~/.claude here
+/// would lose the history of users who relocate it.
+fn claude_projects_base() -> PathBuf {
+    crate::engine::engine_home(Some("CLAUDE_CONFIG_DIR"), ".claude").join("projects")
+}
+
+/// Sessions whose project dir is exactly the workspace's.
 pub(super) fn discover_claude(workspace: &Path) -> Vec<SessionFile> {
-    // The CLI's config root honors CLAUDE_CONFIG_DIR; pinning ~/.claude here
-    // would lose the history of users who relocate it.
-    let base = crate::engine::engine_home(Some("CLAUDE_CONFIG_DIR"), ".claude").join("projects");
+    let base = claude_projects_base();
     let mut out = Vec::new();
     let mut seen_sessions = std::collections::HashSet::new();
     for dir in claude_project_dirs(&base, workspace) {
@@ -103,6 +108,101 @@ pub(super) fn discover_claude(workspace: &Path) -> Vec<SessionFile> {
         }
     }
     out
+}
+
+/// Sessions started in a subfolder of the workspace (`ws/api`, `ws/a/b`).
+/// Claude keys its project dirs by the encoded cwd, so a child's dir name
+/// starts with the workspace's encoding plus '-'. That prefix also matches
+/// siblings (`ws-old`, `ws.bak`, `ws_x` all encode the same way), so each
+/// file is kept only when the cwd its transcript records is the workspace or
+/// below it. The row keeps that real cwd: resuming must run the CLI there.
+/// The scanner runs this only after every workspace's exact pass, so a
+/// registered subfolder keeps its own files whatever the workspace order.
+pub(super) fn discover_claude_subfolders(workspace: &Path) -> Vec<SessionFile> {
+    let base = claude_projects_base();
+    let mut out = Vec::new();
+    let mut seen_sessions = std::collections::HashSet::new();
+    collect_claude_subfolders(&base, workspace, &mut seen_sessions, &mut out);
+    out
+}
+
+fn collect_claude_subfolders(
+    base: &Path,
+    workspace: &Path,
+    seen_sessions: &mut std::collections::HashSet<String>,
+    out: &mut Vec<SessionFile>,
+) {
+    let exact: std::collections::HashSet<PathBuf> = claude_project_dirs(base, workspace).into_iter().collect();
+    let prefixes: Vec<String> = exact
+        .iter()
+        .filter_map(|dir| dir.file_name().and_then(|n| n.to_str()).map(|n| format!("{n}-")))
+        .collect();
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    let workspace_trimmed = PathBuf::from(workspace.to_string_lossy().trim_end_matches(['/', '\\']));
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        let Some(name) = dir.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if exact.contains(&dir) || !prefixes.iter().any(|p| name.starts_with(p.as_str())) || !dir.is_dir() {
+            continue;
+        }
+        let Ok(files) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for file in files.flatten() {
+            let path = file.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if stem == "history" || seen_sessions.contains(stem) {
+                continue;
+            }
+            let Some(cwd) = claude_transcript_cwd(&path) else {
+                continue;
+            };
+            let cwd_path = PathBuf::from(cwd.trim_end_matches(['/', '\\']));
+            if cwd_path == workspace_trimmed || !super::same_or_child(&cwd_path, &workspace_trimmed) {
+                continue;
+            }
+            seen_sessions.insert(stem.to_string());
+            out.push(SessionFile {
+                engine: "claude",
+                session_id: stem.to_string(),
+                workspace_path: cwd,
+                file_path: path,
+            });
+        }
+    }
+}
+
+/// The cwd a Claude transcript records. It is fixed for the file's life, so
+/// it is cached by path: later scans of a growing transcript read no head.
+fn claude_transcript_cwd(path: &Path) -> Option<String> {
+    const CAPACITY: usize = 4096;
+    static CACHE: std::sync::LazyLock<parking_lot::Mutex<std::collections::HashMap<PathBuf, Option<String>>>> =
+        std::sync::LazyLock::new(|| parking_lot::Mutex::new(std::collections::HashMap::new()));
+    if let Some(hit) = CACHE.lock().get(path) {
+        return hit.clone();
+    }
+    // The first lines can be summaries or snapshots without a cwd.
+    let cwd = peek_head_json_lines(path, false, 20).iter().find_map(|line| {
+        line.get("cwd").and_then(|v| v.as_str()).map(str::trim).filter(|c| !c.is_empty()).map(str::to_string)
+    });
+    let mut cache = CACHE.lock();
+    if cache.len() >= CAPACITY {
+        cache.clear();
+    }
+    // An unreadable or still-empty file is retried next scan.
+    if cwd.is_some() {
+        cache.insert(path.to_path_buf(), cwd.clone());
+    }
+    cwd
 }
 
 /// One CodeBuddy transcript found on disk. `session_id`/`cwd` come from its
@@ -1836,6 +1936,63 @@ mod tests {
         let found = discover_claude(&spelled);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].session_id, "s1");
+
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// Sessions started in a subfolder belong to the workspace and keep their
+    /// own cwd; a sibling whose encoded name shares the prefix does not.
+    #[test]
+    fn discover_claude_includes_subfolders_by_recorded_cwd() {
+        let home = scratch_dir("discover-claude-sub");
+        let config_dir = home.join("claude-config");
+        let projects = config_dir.join("projects");
+        let workspace = home.join("ws");
+        let child = workspace.join("api");
+        let deep = child.join("v2");
+        let sibling = home.join("ws-old");
+        for dir in [&workspace, &child, &deep, &sibling] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let write = |cwd: &Path, id: &str| {
+            let dir = projects.join(super::super::claude_encode_project_path(&cwd.to_string_lossy()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let cwd_json = cwd.to_string_lossy().replace('\\', "\\\\");
+            std::fs::write(
+                dir.join(format!("{id}.jsonl")),
+                format!("{{\"type\":\"summary\",\"summary\":\"x\"}}\n{{\"type\":\"user\",\"sessionId\":\"{id}\",\"cwd\":\"{cwd_json}\"}}\n"),
+            )
+            .unwrap();
+        };
+        write(&workspace, "root");
+        write(&child, "child");
+        write(&deep, "deep");
+        write(&sibling, "sibling");
+
+        let _guard = ClaudeConfigDirGuard::set(&config_dir);
+        let mut found: Vec<(String, String)> = discover_claude(&workspace)
+            .into_iter()
+            .chain(discover_claude_subfolders(&workspace))
+            .map(|f| (f.session_id, f.workspace_path))
+            .collect();
+        found.sort();
+        let ws = workspace.to_string_lossy().to_string();
+        assert_eq!(
+            found,
+            vec![
+                ("child".to_string(), child.to_string_lossy().to_string()),
+                ("deep".to_string(), deep.to_string_lossy().to_string()),
+                ("root".to_string(), ws),
+            ]
+        );
+        // The registered child alone sees its own and its descendants' sessions.
+        let mut from_child: Vec<String> = discover_claude(&child)
+            .into_iter()
+            .chain(discover_claude_subfolders(&child))
+            .map(|f| f.session_id)
+            .collect();
+        from_child.sort();
+        assert_eq!(from_child, vec!["child".to_string(), "deep".to_string()]);
 
         std::fs::remove_dir_all(&home).ok();
     }

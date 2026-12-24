@@ -1,18 +1,22 @@
+import { ArtifactGallery } from "@thock/chat/features/chat/artifact-panel/ArtifactGallery";
+import { EmptyState } from "../views/PageFrame";
+import type { Artifact } from "@thock/ipc";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@thock/ui/shadcn/tabs";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AiChatRepoSection, AiChatThread } from "@thock/chat/components/application/ai-chat/sidebar-types";
 import {
-  formatUsd,
   meterWindows,
   effectivePercent,
-  rowCost,
   useUsageLimitsStore,
   windowLabel,
 } from "@thock/chat/features/chat/usage-limits";
+import { formatPart, headlineBilling, partsFromRows } from "@thock/chat/features/chat/cost-counter";
 import { usageSummary, type UsageRow } from "@thock/ipc/usage";
 import { motion } from "motion/react";
 import { kSlow } from "@thock/ui/kit/motion";
-import { Button, Icon, Kbd, kx } from "@thock/ui/kit/primitives";
+import { Button, Icon, kx } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 
@@ -46,8 +50,8 @@ function flattenThreads(sections: AiChatRepoSection[]): RecentThread[] {
 /**
  * The Home (sidebar rail › Home): where you land between conversations.
  * Real data where Thock already has it (conversations waiting, recent ones,
- * projects, today's spend, plan limits); the Artifacts and Activity tabs
- * are placeholders until #57 lands, marked as examples on screen.
+ * projects, today's spend, plan limits) and the artifacts; the Activity tab
+ * is a placeholder, marked as an example on screen.
  */
 export function HomePage(props: {
   sections: AiChatRepoSection[];
@@ -55,51 +59,47 @@ export function HomePage(props: {
   onSelectConversation: (id: string) => void;
   onNewConversation: () => void;
   onAddProject: () => void;
-  onOpenPalette: () => void;
   onOpenUsage: () => void;
+  onOpenArtifact: (item: Artifact) => void;
 }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<HomeTab>("overview");
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[960px] flex-col gap-6 px-6 pt-8 pb-10">
+      <Tabs value={tab} onValueChange={(next) => setTab(next as HomeTab)} className="mx-auto w-full max-w-[960px] gap-6 px-6 pt-8 pb-10">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-hero text-fg-1">{t("home.title")}</h1>
             <p className="mt-1 text-ui text-fg-3">{t("home.subtitle")}</p>
           </div>
-          <div role="tablist" aria-label={t("home.title")} className="flex items-center gap-0.5">
-            {TABS.map((item) => {
-              const selected = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setTab(item.id)}
-                  className={kx(
-                    "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors duration-(--k-dur-instant)",
-                    selected ? "text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
-                  )}
-                >
-                  {selected && (
-                    <motion.span layoutId="home-tab" transition={kSlow} className="absolute inset-x-2.5 -bottom-1 h-0.5 rounded-full bg-accent-solid" />
-                  )}
-                  <Icon name={item.icon} />
-                  {t(`home.tabs.${item.id}`)}
-                </button>
-              );
-            })}
-          </div>
+          <TabsList variant="line" aria-label={t("home.title")} className="h-8 gap-0.5 p-0">
+            {TABS.map((item) => (
+              <TabsTrigger
+                key={item.id}
+                value={item.id}
+                className="h-8 flex-none cursor-pointer border-0 px-2.5 py-0 text-ui text-fg-2 after:hidden hover:bg-hover hover:text-fg-1 data-[state=active]:text-fg-1"
+              >
+                {tab === item.id && (
+                  <motion.span layoutId="home-tab" transition={kSlow} className="absolute inset-x-2.5 -bottom-1 h-0.5 rounded-full bg-accent-solid" />
+                )}
+                <Icon name={item.icon} />
+                {t(`home.tabs.${item.id}`)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
         </header>
         {/* Keyed so each tab's content plays its entrance when picked. */}
-        <div key={tab} className="k-enter">
+        <TabsContent key={tab} value={tab} className="k-enter flex-none">
           {tab === "overview" && <Overview {...props} />}
-          {tab === "artifacts" && <ArtifactsMock />}
+          {tab === "artifacts" && (
+            <ArtifactGallery
+              onOpen={props.onOpenArtifact}
+              empty={<EmptyState icon={<Icon name="artifact" size="empty" />} title={t("views.artifacts.emptyTitle")} body={t("views.artifacts.emptyBody")} />}
+            />
+          )}
           {tab === "activity" && <ActivityMock />}
-        </div>
-      </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -128,8 +128,7 @@ function Empty({ children }: { children: string }) {
 function ThreadButton({ item, waiting, onSelect }: { item: RecentThread; waiting?: boolean; onSelect: (id: string) => void }) {
   return (
     <li>
-      <button
-        type="button"
+      <PlainButton
         onClick={() => item.thread.id && onSelect(item.thread.id)}
         className="k-press flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant) hover:bg-hover"
       >
@@ -137,14 +136,14 @@ function ThreadButton({ item, waiting, onSelect }: { item: RecentThread; waiting
         <span className="min-w-0 flex-1 truncate text-fg-1">{item.thread.label}</span>
         <span className="hidden max-w-[40%] shrink-0 truncate text-small text-fg-3 sm:inline">{item.project}</span>
         <span className="k-tnum w-10 shrink-0 text-right text-small text-fg-3">{item.thread.time}</span>
-      </button>
+      </PlainButton>
     </li>
   );
 }
 
 function Overview(props: Parameters<typeof HomePage>[0]) {
   const { t, i18n } = useTranslation();
-  const keys = { newConversation: useShortcutKeys("newSession"), palette: useShortcutKeys("commandPalette") };
+  const keys = { newConversation: useShortcutKeys("newSession") };
   const threads = useMemo(() => flattenThreads(props.sections), [props.sections]);
   const waiting = threads.filter((item) => item.thread.id && props.waitingIds.has(item.thread.id));
   const recent = threads.filter((item) => !waiting.includes(item)).slice(0, 6);
@@ -168,18 +167,14 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
       alive = false;
     };
   }, []);
+  // Real spend first; the subscription equivalent only on a day without
+  // spend; local tokens only when nothing else ran (#113). Never summed.
   const todayTotals = useMemo(() => {
     if (!today) return null;
-    let usd = 0;
-    let estimated = false;
-    let turns = 0;
-    for (const row of today) {
-      const cost = rowCost(row);
-      usd += cost.usd;
-      estimated ||= cost.estimated;
-      turns += row.turns;
-    }
-    return { usd, estimated, turns };
+    const parts = partsFromRows(today);
+    const kind = headlineBilling(parts) ?? "spend";
+    const turns = parts.spend.turns + parts.equivalent.turns + parts.local.turns;
+    return { kind, part: parts[kind], turns };
   }, [today]);
 
   return (
@@ -187,9 +182,6 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="lg" icon="newConversation" shortcut={keys.newConversation ?? undefined} onClick={props.onNewConversation}>
           {t("shell.newConversation")}
-        </Button>
-        <Button variant="secondary" size="lg" icon="search" shortcut={keys.palette ?? undefined} onClick={props.onOpenPalette}>
-          {t("shell.search")}
         </Button>
         <Button variant="secondary" size="lg" icon="add" onClick={props.onAddProject}>
           {t("shell.addProject")}
@@ -226,14 +218,17 @@ function Overview(props: Parameters<typeof HomePage>[0]) {
             title={t("home.today")}
             icon="usage"
             action={
-              <button type="button" onClick={props.onOpenUsage} className="cursor-pointer text-small text-accent-text hover:underline">
+              <PlainButton onClick={props.onOpenUsage} className="cursor-pointer text-small text-accent-text hover:underline">
                 {t("home.details")}
-              </button>
+              </PlainButton>
             }
           >
             <div className="flex items-baseline gap-2 px-2 py-2">
-              <span className="k-tnum text-hero text-fg-1">
-                {todayTotals ? formatUsd(todayTotals.usd, todayTotals.estimated, i18n.language) : "…"}
+              <span
+                data-today-billing={todayTotals?.kind}
+                className={kx("k-tnum text-hero", todayTotals?.kind === "equivalent" ? "text-fg-3" : "text-fg-1")}
+              >
+                {todayTotals ? formatPart(todayTotals.kind, todayTotals.part, i18n.language, t) : "…"}
               </span>
               {todayTotals && <span className="text-small text-fg-3">{t("home.turns", { count: todayTotals.turns })}</span>}
             </div>
@@ -296,44 +291,6 @@ function ExampleNote() {
       <Icon name="warning" size="inline" />
       {t("home.exampleNote")}
     </p>
-  );
-}
-
-const MOCK_ARTIFACTS: Array<{ title: string; kind: "html" | "react" | "svg" | "markdown"; project: string; when: string }> = [
-  { title: "Dashboard vendite Q3", kind: "react", project: "analytics", when: "2h" },
-  { title: "Diagramma architettura", kind: "svg", project: "thock", when: "ieri" },
-  { title: "Landing page bozza", kind: "html", project: "sito", when: "3g" },
-  { title: "Note di rilascio 0.4", kind: "markdown", project: "thock", when: "1s" },
-];
-
-function ArtifactsMock() {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col gap-4">
-      <ExampleNote />
-      <ul role="list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {MOCK_ARTIFACTS.map((a) => (
-          <li
-            key={a.title}
-            style={{ "--k-enter-delay": `${MOCK_ARTIFACTS.indexOf(a) * 40}ms` } as CSSProperties}
-            className="k-enter flex flex-col overflow-hidden rounded-lg border border-line bg-sheet transition-[border-color,box-shadow] duration-(--k-dur-base) hover:border-line-strong hover:shadow-popover"
-          >
-            <div className="flex h-28 items-center justify-center border-b border-line bg-frame text-fg-3">
-              <Icon name="artifact" size="empty" />
-            </div>
-            <div className="flex items-center gap-2 px-3 py-2.5">
-              <span className="min-w-0 flex-1 truncate text-ui font-medium text-fg-1">{a.title}</span>
-              <Kbd>{a.kind}</Kbd>
-            </div>
-            <div className="flex justify-between px-3 pb-2.5 text-small text-fg-3">
-              <span>{a.project}</span>
-              <span>{a.when}</span>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="text-small text-fg-3">{t("home.artifactsHint")}</p>
-    </div>
   );
 }
 

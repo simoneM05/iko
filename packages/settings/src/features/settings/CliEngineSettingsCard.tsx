@@ -11,6 +11,7 @@
  *     also seeds `$home/bin/codex`.
  *   Custom config directory — AppSettings.codexHome (Codex only; other engines keep
  *     their implicit ~/.<engine> homes).
+ *   claude.ai connectors — AppSettings.claudeAiConnectors (Claude only).
  *   Custom models — AppSettings.customModels[engine] list, merged into the chat
  *     model picker by use-engine-models.
  *
@@ -18,6 +19,7 @@
  * the local read-modify-write AppSettings funnel below (same discipline as
  * useDshSettings: patch onto a fresh read, never persist a stale snapshot).
  */
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
@@ -112,7 +114,7 @@ function RowShell({
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="flex items-center gap-1.5 text-body-regular text-text-primary">{title}</p>
         {desc && (
-          <p className="truncate text-body-2-regular text-text-secondary">{desc}</p>
+          <p className="truncate text-body-2-regular text-text-secondary" title={desc}>{desc}</p>
         )}
       </div>
       {children}
@@ -518,14 +520,13 @@ function CustomModelsDialog({
             <span className="min-w-0 flex-1 truncate font-mono text-body-2-regular text-text-primary">
               {model}
             </span>
-            <button
-              type="button"
+            <ToolButton
+              size="sm"
               aria-label={t("settings.cliDelete")}
               onClick={() => setDraft((list) => list.filter((m) => m !== model))}
-              className="flex size-6 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
             >
               <X className="size-3.5" aria-hidden />
-            </button>
+            </ToolButton>
           </div>
         ))}
         <div className="flex items-end gap-2">
@@ -565,6 +566,34 @@ function CustomModelsDialog({
   );
 }
 
+// ── claude.ai connectors ─────────────────────────────────────────────────────
+
+function ClaudeConnectorsRow() {
+  const { t } = useTranslation();
+  const { settings, save } = useEngineAppSettings();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <RowShell title={t("settings.claudeConnectors")} desc={t("settings.claudeConnectorsDesc")}>
+      {error && (
+        <span
+          role="alert"
+          className="max-w-48 truncate text-caption-1-regular text-text-error-primary"
+          title={error}
+        >
+          {t("common.error")}: {error}
+        </span>
+      )}
+      <Switch
+        size="sm"
+        aria-label={t("settings.claudeConnectors")}
+        isDisabled={!settings}
+        isSelected={settings?.claudeAiConnectors ?? true}
+        onChange={(on) => void save({ claudeAiConnectors: on }).then(setError)}
+      />
+    </RowShell>
+  );
+}
+
 // ── Card ────────────────────────────────────────────────────────────────────
 
 export function CliEngineSettingsCard({
@@ -582,6 +611,7 @@ export function CliEngineSettingsCard({
       {engine !== "dsh" && <OfficialRow cli={cli} onEdit={onEditOfficial} />}
       {engine !== "dsh" && engine !== "codex" && <BinPathRow engine={engine as BinEngine} />}
       {engine === "codex" && <CodexHomeRow />}
+      {engine === "claude" && <ClaudeConnectorsRow />}
       <CustomModelsRow engine={engine} />
     </SettingsCard>
   );

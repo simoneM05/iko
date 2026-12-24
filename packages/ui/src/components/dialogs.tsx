@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
-import { createPortal } from "react-dom";
-import { cx } from "../utils/cx";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../shadcn/dialog";
+import { Popover, PopoverAnchor, PopoverContent } from "../shadcn/popover";
+import { cn } from "../shadcn/utils";
 import { Button } from "../kit/primitives";
 import { Input } from "./base/input/input";
 
@@ -21,21 +21,11 @@ const MODAL_WIDTH: Record<ModalSize, string> = {
 };
 
 /**
- * Shared shell for the small imperative dialogs below. Built on react-aria's
- * Modal/ModalOverlay/Dialog, which own the a11y contract outright: role +
- * aria-modal, the focus trap, Escape dismissal, outside-press dismissal
- * (`isDismissable`), and portalling to document.body.
- *
- * Kit styling: bg-dialog, radius 12, padding 20, shadow-dialog over the kit
- * overlay; enters with a 150ms fade and a 98% scale (zeroed under reduced
- * motion by the kit's duration tokens). `title`/`description`/`footer` draw
- * the standard anatomy (16/600 title, grey description, right-aligned
- * buttons: Cancel, then the specific verb); callers that lay out their own
- * content keep passing children only.
- *
- * z-110, not z-50: the portalled overlay is a document.body sibling of
- * the settings shell's z-100 page, so dialogs opened from inside settings
- * (add/edit/delete channel) must outrank it to stay visible.
+ * Every dialog of the app, on the shadcn/ui dialog: focus trap, Escape and
+ * outside press close it, and it stacks above the settings page (dialog.tsx).
+ * `title`/`description`/`footer` draw the standard anatomy (footer: Cancel,
+ * then the specific verb); callers with their own layout pass children and a
+ * `label`.
  */
 export function ModalShell({
   children,
@@ -47,12 +37,13 @@ export function ModalShell({
   title,
   description,
   footer,
+  onOpenAutoFocus,
 }: {
   children?: ReactNode;
   onClose: () => void;
   /** Panel sizing override, merged over the `size` width. */
   className?: string;
-  /** Accessible title for the dialog (or pass `title`, or render a Heading slot="title"). */
+  /** Accessible title for the dialog (or pass `title`). */
   label?: string;
   /** Inner Dialog layout override; needed when className makes the Modal a
    * bounded flex column so children can scroll instead of being clipped. */
@@ -65,44 +56,34 @@ export function ModalShell({
   description?: ReactNode;
   /** Buttons row, right-aligned: Cancel first, then the specific verb. */
   footer?: ReactNode;
+  /** By default the first control takes the focus, or one that asked for it. */
+  onOpenAutoFocus?: (event: Event) => void;
 }) {
   return (
-    <ModalOverlay
-      isOpen
-      // `isDismissable` belongs on the overlay: react-aria's `useOverlay`
-      // defaults it to false and `useModalOverlay` only reads it from the
-      // ModalOverlay — on the inner Modal it is silently ignored (the library
-      // warns in dev), which left outside-press dismissal dead for every
-      // dialog built on this shell.
-      isDismissable
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      className="fixed inset-0 z-110 flex items-center justify-center bg-[var(--k-overlay)] transition-opacity duration-(--k-dur-base) ease-(--k-ease) starting:opacity-0"
-    >
-      <Modal
-        className={cx(
-          "max-w-[calc(100vw-32px)] rounded-xl border border-line-subtle bg-dialog p-5 text-fg-1 shadow-dialog outline-none transition-[opacity,scale] duration-(--k-dur-base) ease-(--k-ease) starting:scale-98 starting:opacity-0",
-          MODAL_WIDTH[size],
-          className,
-        )}
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onOpenAutoFocus={onOpenAutoFocus}
+        className={cn("block max-w-[calc(100vw-32px)] p-5 sm:max-w-[calc(100vw-32px)]", MODAL_WIDTH[size], className)}
       >
-        <Dialog aria-label={label} className={cx("outline-none", dialogClassName)}>
+        <div className={dialogClassName}>
+          {title == null && <DialogTitle className="sr-only">{label}</DialogTitle>}
           {(title != null || description != null) && (
-            <div className="mb-4 flex flex-col gap-1">
-              {title != null && (
-                <Heading slot="title" className="text-headline text-fg-1">
-                  {title}
-                </Heading>
+            <DialogHeader className="mb-4 gap-1 text-left">
+              {title != null && <DialogTitle>{title}</DialogTitle>}
+              {description != null && (
+                <DialogDescription asChild>
+                  <div>{description}</div>
+                </DialogDescription>
               )}
-              {description != null && <div className="text-ui text-fg-2">{description}</div>}
-            </div>
+            </DialogHeader>
           )}
           {children}
           {footer != null && <div className="mt-5 flex justify-end gap-2">{footer}</div>}
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -143,7 +124,7 @@ export function PromptDialog({
   const trimmed = value.trim();
 
   return (
-    <ModalShell onClose={onCancel}>
+    <ModalShell onClose={onCancel} label={title}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -200,7 +181,15 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
   return (
-    <ModalShell onClose={onCancel}>
+    <ModalShell
+      onClose={onCancel}
+      label={message}
+      onOpenAutoFocus={(e) => {
+        if (initialFocus === "confirm") return;
+        e.preventDefault();
+        (e.target as HTMLElement).focus();
+      }}
+    >
       <p className="text-ui text-fg-1">{message}</p>
       {children}
       <div className="mt-5 flex justify-end gap-2">
@@ -227,77 +216,50 @@ interface ConfirmPopoverProps extends ConfirmDialogProps {
   anchor: { x: number; y: number };
 }
 
-/** Pointer-anchored ConfirmDialog variant for destructive row actions
- * (session delete): the confirmation surfaces next to the cursor instead of
- * at screen center, so the mouse barely travels. Non-modal — no backdrop;
- * positioning and dismissal (Escape, outside press, blur/resize) mirror the
- * ContextMenu contract. */
+/** ConfirmDialog next to the pointer, for destructive row actions (deleting a
+ *  session): the mouse barely travels. A shadcn/ui popover, so no backdrop. */
 export function ConfirmPopover({ message, danger = false, anchor, onConfirm, onCancel }: ConfirmPopoverProps) {
   const { t } = useTranslation();
-  const popoverRef = useRef<HTMLDialogElement>(null);
-  const [pos, setPos] = useState(anchor);
-  // Latest-handler ref so the global dismissal listeners below subscribe
-  // once yet always invoke the current onCancel.
   const onCancelRef = useRef(onCancel);
-  useLayoutEffect(() => {
+  useEffect(() => {
     onCancelRef.current = onCancel;
   });
-
-  // Clamp into the viewport once the popover's real size is known; the small
-  // offset keeps the cursor from covering the panel edge.
-  useLayoutEffect(() => {
-    const el = popoverRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const x = Math.max(8, Math.min(anchor.x + 4, window.innerWidth - rect.width - 8));
-    const y = Math.max(8, Math.min(anchor.y + 8, window.innerHeight - rect.height - 8));
-    setPos({ x, y });
-  }, [anchor]);
-
-  useLayoutEffect(() => {
+  // The pointer position means nothing once the window changed or lost focus.
+  useEffect(() => {
     const close = () => onCancelRef.current();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        close();
-      }
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (!popoverRef.current?.contains(e.target as Node)) close();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
     };
   }, []);
 
-  return createPortal(
-    <dialog
-      open
-      ref={popoverRef}
-      role="alertdialog"
-      aria-label={message}
-      className="fixed z-120 m-0 w-72 rounded-lg border border-line-subtle bg-popover p-3 text-fg-1 shadow-popover"
-      style={{ left: pos.x, top: pos.y }}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <p className="text-ui text-fg-1">{message}</p>
-      <div className="mt-3 flex justify-end gap-2">
-        <Button variant="secondary" onClick={onCancel}>
-          {t("common.cancel")}
-        </Button>
-        {/* Same focus contract as the modal: Enter confirms. */}
-        <Button variant="primary" className={danger ? DANGER_SOLID : undefined} autoFocus onClick={onConfirm}>
-          {t("common.confirm")}
-        </Button>
-      </div>
-    </dialog>,
-    document.body,
+  return (
+    <Popover open onOpenChange={(open) => !open && onCancel()}>
+      <PopoverAnchor asChild>
+        <span aria-hidden className="pointer-events-none fixed size-0" style={{ left: anchor.x, top: anchor.y }} />
+      </PopoverAnchor>
+      <PopoverContent
+        role="alertdialog"
+        aria-label={message}
+        align="start"
+        sideOffset={8}
+        collisionPadding={8}
+        className="p-3"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <p className="text-sm">{message}</p>
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="secondary" onClick={onCancel}>
+            {t("common.cancel")}
+          </Button>
+          {/* Same focus contract as the modal: Enter confirms. */}
+          <Button variant="primary" className={danger ? DANGER_SOLID : undefined} autoFocus onClick={onConfirm}>
+            {t("common.confirm")}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

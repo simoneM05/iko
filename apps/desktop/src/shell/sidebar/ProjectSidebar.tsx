@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { AppVersionButton } from "./AppVersionButton";
 import { useTranslation } from "react-i18next";
 import type {
   AiChatRepo,
@@ -14,39 +16,36 @@ import {
   WorkspaceContextMenu,
   type WorkspaceMenuState,
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
-import { Button, Icon, IconButton, Kbd, StatusMark, ThockMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
+import { useDragSource } from "@thock/chat/features/chat/split/drag";
+import { ProjectIcon } from "@thock/ui/kit/project-icons";
+import { ProjectIconDialog } from "./ProjectIconDialog";
+import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
+import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
+import type { IconName } from "@thock/ui/kit/icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
-import { setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
-import {
-  EngineHeader,
-  EngineLimitsGroup,
-  GroupLabel,
-  NavItem,
-  threadsByEngine,
-  useSidebarEngines,
-  type ShellView,
-} from "./SidebarGroups";
+import { GroupLabel, NavItem, type ShellView, VIEWS } from "./SidebarGroups";
 
 export interface ProjectSidebarProps {
   sections: AiChatRepoSection[];
   activeThreadId: string | null;
   /** Thread ids with a pending permission request or question. */
   waitingIds: ReadonlySet<string>;
-  onThreadSelect: (id: string) => void;
+  /** `mode` from the click (#83): plain = in place, Ctrl/middle = new tab, Ctrl+Alt = beside. */
+  onThreadSelect: (id: string, mode?: OpenMode) => void;
   onThreadAction: (id: string, action: ThreadAction) => void;
   onCopyThreadId: (id: string) => void;
   onNewConversation: () => void;
   onNewInProject: (workspaceId: string) => void;
   onAddProject: () => void;
-  onOpenPalette: () => void;
-  /** What the sheet shows; the Home, In progress, Tracker and Artifacts
+  /** What the sheet shows; the Home, In progress, Tasks, Tracker and Artifacts
    *  rows open their view there. */
   view: ShellView;
   onOpenView: (view: Exclude<ShellView, "conversation">) => void;
   /** Opens a Settings page (Skills, MCP). */
   onOpenSettingsPage: (page: string) => void;
   onOpenSettings: () => void;
-  onCollapse: () => void;
   onSetProjectAlias: (workspaceId: string) => void;
   onSetProjectArchived: (workspaceId: string, archived: boolean) => void;
   onSetProjectPinned: (workspaceId: string, pinned: boolean) => void;
@@ -62,16 +61,14 @@ function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
 }
 
 /**
- * Left zone of the shell: "Aspettano te" on top, then every project with its
+ * Left zone of the shell: the views on top, then every project with its
  * conversations (docs/ricerca/design/shell-e-tastiera.md §2). Data and
  * actions come from useChatSidebar; this component only draws them.
  */
 export function ProjectSidebar(props: ProjectSidebarProps) {
   const { t } = useTranslation();
   const keys = {
-    sidebar: useShortcutKeys("toggleSidebar"),
     newConversation: useShortcutKeys("newSession"),
-    palette: useShortcutKeys("commandPalette"),
     settings: useShortcutKeys("openSettings"),
   };
   const onListKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
@@ -79,22 +76,10 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     if (sidebarListKey(event.currentTarget, event.target as HTMLElement, event.key)) event.preventDefault();
   }, []);
   const [threadMenu, setThreadMenu] = useState<ThreadMenuState | null>(null);
-  const { sidebarGroupBy: groupBy } = useUiPrefs();
-  const engines = useSidebarEngines(props.sections);
-  const byEngine = useMemo(() => threadsByEngine(props.sections), [props.sections]);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
-
-  const waitingThreads = useMemo(() => {
-    const out: { thread: AiChatThread; project: string }[] = [];
-    const visit = (repo: AiChatRepo) => {
-      for (const thread of repo.threads) {
-        if (thread.id && props.waitingIds.has(thread.id)) out.push({ thread, project: repo.label });
-      }
-      repo.worktrees?.forEach(visit);
-    };
-    props.sections.forEach((s) => s.repos.forEach(visit));
-    return out;
-  }, [props.sections, props.waitingIds]);
+  const [iconFor, setIconFor] = useState<string | null>(null);
+  const iconWorkspace = useChatStore((s) => (iconFor ? s.workspaces.find((w) => w.id === iconFor) : undefined));
+  const setWorkspaceIcon = useChatStore((s) => s.setWorkspaceIcon);
 
   const openThreadMenu = (e: MouseEvent, threadId: string) => {
     e.preventDefault();
@@ -113,98 +98,27 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   };
 
   return (
-    <nav aria-label={t("shell.projects")} className="flex h-full min-h-0 flex-col bg-frame">
-      <div className="flex h-12 shrink-0 items-center gap-2 pr-2 pl-3.5" data-tauri-drag-region>
-        <ThockMark />
-        <span className="text-headline tracking-[-0.01em] text-fg-1" data-tauri-drag-region>
-          thock
-        </span>
-        <span className="flex-1" data-tauri-drag-region />
-        <IconButton icon="sidebarClose" label={t("shell.collapseSidebar")} shortcut={keys.sidebar ?? undefined} onClick={props.onCollapse} />
-      </div>
-
-      <div className="flex shrink-0 flex-col gap-1 px-2 pb-3">
-        <Button variant="secondary" size="lg" icon="newConversation" aria-keyshortcuts="Control+N" className="group w-full justify-start" onClick={props.onNewConversation}>
-          <span className="min-w-0 flex-1 truncate text-left">{t("shell.newConversation")}</span>
-          {/* Keycaps follow the shortcut-hint preference (ui-prefs.ts). */}
-          {keys.newConversation && <Kbd className="k-hint ml-auto">{keys.newConversation}</Kbd>}
-        </Button>
-        <button
-          type="button"
-          onClick={props.onOpenPalette}
-          className="group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-3 text-ui text-fg-2 transition-colors duration-(--k-dur-instant) hover:bg-hover hover:text-fg-1"
-        >
-          <Icon name="search" />
-          <span className="flex-1 text-left">{t("shell.search")}</span>
-          {keys.palette && <Kbd className="k-hint">{keys.palette}</Kbd>}
-        </button>
-        <NavItem icon="home" label={t("shell.home")} active={props.view === "home"} onClick={() => props.onOpenView("home")} />
+    <nav aria-label={t("shell.projects")} className="k-sidebar flex h-full min-h-0 flex-col">
+      {/* The one main action, on a raised surface, then the views as plain
+          rows: one icon column shared with every row below. */}
+      <div className="flex shrink-0 flex-col gap-4 px-2 pt-2 pb-3">
+        <ActionRow icon="newConversation" label={t("shell.newConversation")} kbd={keys.newConversation} raised ariaKeys="Control+N" onClick={props.onNewConversation} />
+        <ul role="list" aria-label={t("shell.views")} className="flex flex-col gap-0.5">
+          {VIEWS.map(([view, icon, labelKey]) => (
+            <li key={view}>
+              <NavItem icon={icon} label={t(labelKey)} active={props.view === view} onClick={() => props.onOpenView(view)} />
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
-        {waitingThreads.length > 0 && (
-          <section className="mb-3" aria-label={t("shell.waitingForYou")}>
-            <h2 className="flex h-8 items-center gap-1.5 pr-2 pl-3 text-small font-medium text-waiting">
-              <Icon name="waiting" size="inline" />
-              {t("shell.waitingForYou")}
-              <span className="k-tnum ml-auto">{waitingThreads.length}</span>
-            </h2>
-            <ul role="list">
-              {waitingThreads.map(({ thread, project }) => (
-                <ThreadRow key={`w-${thread.id}`} thread={thread} subtitle={project} {...rowProps} />
-              ))}
-            </ul>
-          </section>
-        )}
 
-        <section aria-label={t("shell.groups.work")} className="mb-2">
-          <GroupLabel>{t("shell.groups.work")}</GroupLabel>
-          <NavItem icon="wip" label={t("shell.wip")} active={props.view === "wip"} onClick={() => props.onOpenView("wip")} />
-          <NavItem icon="tracker" label={t("shell.tracker")} active={props.view === "tracker"} onClick={() => props.onOpenView("tracker")} />
-          <NavItem icon="artifact" label={t("shell.artifacts")} active={props.view === "artifacts"} onClick={() => props.onOpenView("artifacts")} />
-        </section>
-
-        {groupBy === "project" && <EngineLimitsGroup engines={engines} />}
-
-        <GroupLabel
-          action={
-            <>
-              <IconButton
-                icon="project"
-                size="sm"
-                label={t("shell.groupByProject")}
-                active={groupBy === "project"}
-                aria-pressed={groupBy === "project"}
-                onClick={() => setUiPref("sidebarGroupBy", "project")}
-              />
-              <IconButton
-                icon="agent"
-                size="sm"
-                label={t("shell.groupByEngine")}
-                active={groupBy === "engine"}
-                aria-pressed={groupBy === "engine"}
-                onClick={() => setUiPref("sidebarGroupBy", "engine")}
-              />
-              <IconButton icon="add" size="sm" label={t("shell.addProject")} onClick={props.onAddProject} />
-            </>
-          }
-        >
-          {groupBy === "project" ? t("shell.projects") : t("shell.groups.byEngine")}
+        <GroupLabel action={<IconButton icon="add" size="sm" label={t("shell.addProject")} onClick={props.onAddProject} />}>
+          {t("shell.projects")}
         </GroupLabel>
 
-        {groupBy === "engine" &&
-          [...byEngine.entries()].map(([engine, items]) => (
-            <section key={engine} className="mb-1" aria-label={engine}>
-              <EngineHeader engine={engine} />
-              <ul role="list">
-                {items.slice(0, 8).map(({ thread, project }) => (
-                  <ThreadRow key={`e-${thread.id ?? thread.label}`} thread={thread} subtitle={project} {...rowProps} />
-                ))}
-              </ul>
-            </section>
-          ))}
-
-        {groupBy === "project" && props.sections.map((section) => (
+        {props.sections.map((section) => (
           <div key={section.id ?? "ungrouped"}>
             {section.id !== null && (
               <div className="mt-2 px-2 text-caption text-fg-3">{section.name}</div>
@@ -221,18 +135,15 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           </div>
         ))}
 
-        <section aria-label={t("shell.groups.tools")} className="mt-3">
-          <GroupLabel>{t("shell.groups.tools")}</GroupLabel>
-          <NavItem icon="skill" label={t("shell.skills")} onClick={() => props.onOpenSettingsPage("skills")} />
-          <NavItem icon="mcp" label={t("shell.mcp")} onClick={() => props.onOpenSettingsPage("mcp")} />
-        </section>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 px-2 pt-1 pb-2">
-        <Button variant="ghost" size="lg" icon="settings" className="group flex-1 justify-start" onClick={props.onOpenSettings}>
-          <span className="flex-1 text-left">{t("shell.settings")}</span>
-          {keys.settings && <Kbd className="k-hint">{keys.settings}</Kbd>}
-        </Button>
+      {/* Footer: Settings (Skills and MCP live there) and the running version,
+          which opens About. Plan limits are under the composer, their one place. */}
+      <div className="flex h-11 shrink-0 items-center gap-1 px-2">
+        <div className="min-w-0 flex-1">
+          <ActionRow icon="settings" label={t("shell.settings")} kbd={keys.settings} onClick={props.onOpenSettings} />
+        </div>
+        <AppVersionButton onOpen={() => props.onOpenSettingsPage("about")} />
       </div>
 
       {threadMenu && (
@@ -241,6 +152,7 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onClose={() => setThreadMenu(null)}
           onThreadAction={props.onThreadAction}
           onCopyId={props.onCopyThreadId}
+          onOpenWith={props.onThreadSelect}
         />
       )}
       {projectMenu && (
@@ -250,18 +162,72 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onSetAlias={props.onSetProjectAlias}
           onSetArchived={props.onSetProjectArchived}
           onSetPinned={props.onSetProjectPinned}
+          onSetIcon={setIconFor}
           onNewWorktree={props.onNewWorktree}
           onDeleteWorktree={props.onDeleteWorktree}
+        />
+      )}
+      {iconWorkspace && (
+        <ProjectIconDialog
+          project={iconWorkspace.name}
+          icon={iconWorkspace.icon ?? null}
+          onPick={(icon) => void setWorkspaceIcon(iconWorkspace.id, icon)}
+          onClose={() => setIconFor(null)}
         />
       )}
     </nav>
   );
 }
 
+/** An action row (New conversation, Settings): NavItem anatomy plus a keycap
+ *  hint. `raised` puts the main action on a surface of its own. */
+function ActionRow(props: {
+  icon: IconName;
+  label: string;
+  kbd?: string | null;
+  raised?: boolean;
+  ariaKeys?: string;
+  onClick: () => void;
+}) {
+  return (
+    <PlainButton
+      aria-keyshortcuts={props.ariaKeys}
+      onClick={props.onClick}
+      className={kx(
+        "k-press group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-ui transition-colors duration-(--k-dur-instant)",
+        props.raised
+          ? "bg-control font-medium text-fg-1 shadow-[inset_0_0_0_1px_var(--k-line),var(--k-shadow-composer)] hover:bg-[color-mix(in_oklch,var(--k-bg-control),var(--k-fg-1)_5%)]"
+          : "text-fg-2 hover:bg-hover hover:text-fg-1",
+      )}
+    >
+      <Icon name={props.icon} className={props.raised ? undefined : "text-fg-3 group-hover:text-fg-1"} />
+      <span className="min-w-0 flex-1 truncate text-left">{props.label}</span>
+      {/* Keycaps follow the shortcut-hint preference (ui-prefs.ts). */}
+      {props.kbd && <Kbd className="k-hint">{props.kbd}</Kbd>}
+    </PlainButton>
+  );
+}
+
+const STATUS_RANK: Record<RunStatus, number> = { waiting: 5, error: 4, working: 3, unseen: 2, done: 1, idle: 0 };
+
+/** The most urgent status among a project's (and its worktrees') conversations. */
+function foldedStatus(repo: AiChatRepo, waitingIds: ReadonlySet<string>): RunStatus {
+  let best: RunStatus = "idle";
+  const visit = (r: AiChatRepo) => {
+    for (const thread of r.threads) {
+      const status = threadStatus(thread, thread.id != null && waitingIds.has(thread.id));
+      if (STATUS_RANK[status] > STATUS_RANK[best]) best = status;
+    }
+    r.worktrees?.forEach(visit);
+  };
+  visit(repo);
+  return best;
+}
+
 interface RowCommon {
   activeThreadId: string | null;
   waitingIds: ReadonlySet<string>;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, mode?: OpenMode) => void;
   onMenu: (e: MouseEvent, threadId: string) => void;
 }
 
@@ -285,32 +251,48 @@ function ProjectGroup({
   const visible = showAll ? repo.threads : repo.threads.slice(0, limit);
   const hidden = repo.threads.length - visible.length;
   const projectIcon = repo.worktree ? "worktree" : open ? "projectOpen" : "project";
+  const customIcon = !repo.worktree && repo.icon;
+  // A folded project still says when one of its conversations needs you or
+  // is working: the top "waiting" list is gone, so this is the only cue.
+  const folded = open ? "idle" : foldedStatus(repo, row.waitingIds);
 
   return (
-    <div className={kx("mt-0.5", depth > 0 && "ml-3")}>
+    <div>
+      {/* Project row: icon column, name, chevron and "new" only on hover. */}
       <div
-        className="group flex h-8 items-center gap-1 rounded-md pr-1 text-ui text-fg-1 transition-colors duration-(--k-dur-instant) hover:bg-hover"
+        className="group flex h-8 items-center rounded-md text-ui text-fg-1 transition-colors duration-(--k-dur-instant) hover:bg-hover"
         onContextMenu={repo.id ? (e) => onProjectMenu(e, repo.id!) : undefined}
       >
-        <button
-          type="button"
+        <PlainButton
           aria-expanded={open}
           data-nav-row="project"
           onClick={() => setOpen((v) => !v)}
           title={repo.originalLabel ?? repo.path}
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pl-1.5 text-left font-medium"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2 text-left font-medium"
         >
-          <Icon name="expand" size="inline" className={kx("text-fg-3 transition-transform duration-(--k-dur-base) ease-(--k-ease)", open && "rotate-90")} />
-          <Icon name={projectIcon} className="text-fg-2" />
+          {customIcon ? (
+            <ProjectIcon icon={customIcon} className="shrink-0 text-fg-3 group-hover:text-fg-1" />
+          ) : (
+            <Icon name={projectIcon} className="shrink-0 text-fg-3 group-hover:text-fg-1" />
+          )}
           <span className="truncate">{repo.label}</span>
-          {repo.pinned && <Icon name="pin" size="inline" className="text-fg-3" />}
-        </button>
+          {repo.pinned && <Icon name="pin" size="inline" className="shrink-0 text-fg-3" />}
+          {folded !== "idle" && <StatusMark status={folded} label={t(`shell.status.${folded}`)} />}
+          <Icon
+            name="expand"
+            size="inline"
+            className={kx(
+              "shrink-0 text-fg-3 opacity-0 transition-[transform,opacity] duration-(--k-dur-base) ease-(--k-ease) group-hover:opacity-100 group-focus-within:opacity-100",
+              open && "rotate-90",
+            )}
+          />
+        </PlainButton>
         {repo.id && (
           <IconButton
             icon="newConversation"
             size="sm"
             label={t("shell.newInProject", { project: repo.label })}
-            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+            className="mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
             onClick={() => onNew(repo.id!)}
           />
         )}
@@ -325,23 +307,25 @@ function ProjectGroup({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-        <ul role="list" className="mt-0.5">
+        {/* Conversations: titles line up with the project name and the icon
+            column holds only their status, so what needs you reads down one
+            edge and the folders stand out as headings. */}
+        <ul role="list" className={kx("flex min-w-0 flex-col pb-2", depth > 0 && "pl-6")}>
           {visible.map((thread) => (
             <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />
           ))}
           {repo.threads.length === 0 && (
-            <li className="h-8 pl-12 text-small leading-8 text-fg-3">{t("shell.noConversations")}</li>
+            <li className="h-7 pl-8 text-small leading-7 text-fg-3">{t("shell.noConversations")}</li>
           )}
           {(hidden > 0 || showAll) && repo.threads.length > limit && (
             <li>
-              <button
-                type="button"
+              <PlainButton
                 data-nav-row="more"
                 onClick={() => setShowAll((v) => !v)}
-                className="h-8 w-full cursor-pointer rounded-md pl-12 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
+                className="h-7 w-full cursor-pointer rounded-md pl-8 text-left text-small text-fg-3 hover:bg-hover hover:text-fg-2"
               >
                 {showAll ? t("shell.showLess") : t("shell.showMore", { count: hidden })}
-              </button>
+              </PlainButton>
             </li>
           )}
           {repo.worktrees?.map((wt) => (
@@ -358,24 +342,40 @@ function ProjectGroup({
 
 function ThreadRow({
   thread,
-  subtitle,
   activeThreadId,
   waitingIds,
   onSelect,
   onMenu,
-}: RowCommon & { thread: AiChatThread; subtitle?: string }) {
+}: RowCommon & { thread: AiChatThread }) {
   const { t } = useTranslation();
   const id = thread.id;
   const selected = id != null && id === activeThreadId;
   const status = threadStatus(thread, id != null && waitingIds.has(id));
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
+  // Dragged onto the conversation area: into a tab row, or onto a pane's edge to split (#84).
+  const startDrag = useDragSource(
+    useCallback(() => {
+      const session = sessionFromThreadId(id ?? undefined);
+      return session ? { kind: "session" as const, session, label: thread.label } : null;
+    }, [id, thread.label]),
+  );
   return (
     <li>
-      <button
-        type="button"
+      <PlainButton
         aria-current={selected ? "true" : undefined}
         data-nav-row="conversation"
-        onClick={() => id && onSelect(id)}
+        data-thread-id={id}
+        onClick={(e) => id && onSelect(id, openModeFromEvent(e))}
+        onAuxClick={(e) => {
+          // Middle click: a new tab, like Ctrl+click.
+          if (!id || e.button !== 1) return;
+          e.preventDefault();
+          onSelect(id, "tab");
+        }}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
+        onPointerDown={startDrag}
         onContextMenu={id ? (e) => onMenu(e, id) : undefined}
         // Full title only when the row cuts it; otherwise the tooltip just
         // repeats the visible text and covers the row above.
@@ -385,18 +385,29 @@ function ThreadRow({
           e.currentTarget.title = cut ? thread.label : "";
         }}
         className={kx(
-          "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2 pl-[26px] text-left text-ui transition-colors duration-(--k-dur-instant)",
+          // Same columns as every row: 8px padding, the 16px icon column (the
+          // status, empty when idle), 8px gap, the title, then the logo of
+          // the AI, in colour only on the open or pointed row.
+          "group flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant)",
           selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
         )}
       >
-        <StatusMark status={status} label={statusLabel} />
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          {status !== "idle" && <StatusMark status={status} label={statusLabel} />}
+        </span>
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
-        {subtitle ? (
-          <span className="max-w-[40%] truncate text-small text-fg-3">{subtitle}</span>
-        ) : (
-          thread.time && <span className="k-tnum shrink-0 text-small text-fg-3">{thread.time}</span>
+        {thread.engine && (
+          <span
+            aria-hidden
+            className={kx(
+              "flex size-4 shrink-0 items-center justify-center transition-[filter,opacity] duration-(--k-dur-fast) group-hover:opacity-100 group-hover:grayscale-0 group-focus-visible:opacity-100 group-focus-visible:grayscale-0",
+              !selected && "opacity-45 grayscale",
+            )}
+          >
+            <EngineIcon engine={thread.engine as never} size={14} />
+          </span>
         )}
-      </button>
+      </PlainButton>
     </li>
   );
 }

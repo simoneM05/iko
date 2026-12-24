@@ -3,6 +3,7 @@
  * chips, count line, skill row, list area and the destructive-confirm dialog.
  * Kept in a separate file so both this and the pane stay readable.
  */
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
 import Plus from "lucide-react/dist/esm/icons/plus";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
@@ -170,8 +171,7 @@ function SkillRowItem({
           pending && "opacity-60",
         )}
       >
-        <button
-          type="button"
+        <PlainButton
           onClick={onOpen}
           aria-label={t("skills.row.open", { name: skill.name })}
           className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
@@ -185,7 +185,7 @@ function SkillRowItem({
           <span className="w-full truncate text-caption-1-regular text-text-secondary">
             {skill.description || skill.directory}
           </span>
-        </button>
+        </PlainButton>
         <TargetEngines
           skill={skill}
           targets={targets}

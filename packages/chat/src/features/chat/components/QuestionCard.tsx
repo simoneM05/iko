@@ -1,3 +1,6 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import Check from "lucide-react/dist/esm/icons/check";
@@ -191,8 +194,7 @@ function QuestionOptionRow({
   onFocusRow: (delta: 1 | -1) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       data-q-row
       role={multi ? "checkbox" : "radio"}
       aria-checked={selected}
@@ -214,7 +216,7 @@ function QuestionOptionRow({
           </span>
         )}
       </span>
-    </button>
+    </PlainButton>
   );
 }
 
@@ -230,28 +232,25 @@ function QuestionPager({
   onNext: () => void;
 }) {
   const { t } = useTranslation();
-  const pagerButton = "flex cursor-pointer items-center rounded p-0.5 hover:bg-background-tertiary-hover";
   return (
     <span className="ml-auto flex items-center gap-1 text-caption-1-regular text-text-tertiary">
-      <button
-        type="button"
+      <ToolButton
+        size="sm"
         aria-label={t("chat.questionPrev")}
         onClick={onPrev}
-        className={pagerButton}
       >
         <ChevronLeft className="size-3.5" aria-hidden />
-      </button>
+      </ToolButton>
       <span>
         {page + 1}/{total}
       </span>
-      <button
-        type="button"
+      <ToolButton
+        size="sm"
         aria-label={t("chat.questionNext")}
         onClick={onNext}
-        className={pagerButton}
       >
         <ChevronRight className="size-3.5" aria-hidden />
-      </button>
+      </ToolButton>
     </span>
   );
 }
@@ -349,14 +348,14 @@ function ToolPermissionCard({ message, sessionKey }: ScopedCardProps) {
           `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`)}
       </pre>
       <div className="flex justify-end gap-2">
-        <button type="button" disabled={submitting} onClick={() => void decide(false)}
-          className="rounded-md bg-background-tertiary-default px-2.5 py-1 text-caption-1-medium text-text-secondary hover:bg-background-tertiary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus-ring active:opacity-80 disabled:opacity-50">
+        <Button disabled={submitting} onClick={() => void decide(false)}
+          variant="secondary"
+          size="xs">
           {t("chat.toolPermissionDeny")}
-        </button>
-        <button type="button" disabled={submitting} onClick={() => void decide(true)}
-          className="rounded-md bg-button-primary px-2.5 py-1 text-caption-1-medium text-text-white hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus-ring active:opacity-80 disabled:opacity-50">
+        </Button>
+        <Button variant="primary" size="xs" disabled={submitting} onClick={() => void decide(true)}>
           {t("chat.toolPermissionAllowOnce")}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -396,8 +395,6 @@ function AskQuestionCard({ message, sessionKey }: ScopedCardProps) {
   const { questions } = question;
   const field = answerKey(current);
 
-  const btn =
-    "inline-flex cursor-pointer items-center gap-1 rounded-md px-2.5 py-1 text-caption-1-medium transition-colors";
   const walkToNext = () => setPage(nextUnansweredIndex(questions, picked, other, page));
 
   return (
@@ -445,32 +442,32 @@ function AskQuestionCard({ message, sessionKey }: ScopedCardProps) {
             : t("chat.questionRemaining", { count: openQuestions })}
         </span>
         <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="xs"
             onClick={skip}
-            className={`${btn} border border-border-secondary bg-background-secondary-default text-text-secondary hover:bg-background-tertiary-hover`}
           >
             {t("chat.questionSkip")}
-          </button>
+          </Button>
           {current.multiSelect && !complete && hasAnswer(field, picked, other) && (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="xs"
               onClick={walkToNext}
-              className={`${btn} border border-border-secondary bg-background-secondary-default text-text-secondary hover:bg-background-tertiary-hover`}
             >
               {t("chat.questionConfirmAndContinue")}
-            </button>
+            </Button>
           )}
           {(!current.multiSelect || currentIndex === questions.length - 1 ||
             (complete && questions.some((q) => q.required === false))) && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="xs"
               disabled={!complete}
               onClick={answer}
-              className={`${btn} bg-button-primary text-text-white disabled:cursor-not-allowed disabled:text-button-primary-disabled-foreground`}
             >
               {t("chat.questionSubmit")}
-            </button>
+            </Button>
           )}
         </div>
       </div>

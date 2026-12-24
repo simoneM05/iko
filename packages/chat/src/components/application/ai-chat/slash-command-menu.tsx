@@ -29,7 +29,7 @@ import { type SlashCommandEntry } from "@thock/ipc";
  * kind with per-kind icons/badges. Same interaction model as
  * FileMentionMenu (both are thin shells over ComposerPickerMenu): the
  * contentEditable keeps focus and owns the keyboard; the menu is
- * deliberately NOT a react-aria popover (those steal focus / manage their
+ * deliberately NOT a Radix popover (those steal focus / manage their
  * own trigger) — the composer forwards keys through `menuRef` instead.
  */
 

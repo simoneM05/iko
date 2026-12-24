@@ -1,5 +1,7 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { TFunction } from "i18next";
@@ -36,7 +38,7 @@ export interface ChannelOption {
 /** Bottom-aligned model flyout; its available side determines the width. */
 const FLYOUT_CLASSES = cx(
   "absolute bottom-0 z-10 w-max min-w-[min(320px,var(--flyout-max-width))] max-w-[var(--flyout-max-width)]",
-  "rounded-lg border border-border-button-default bg-background-primary-default p-1 shadow-dropdown",
+  "k-glass p-2",
 );
 const FLYOUT_MAX_WIDTH = 480;
 /** 16px viewport margin plus the 8px gap beside the CLI popover. */
@@ -57,19 +59,18 @@ function ChannelRow({
   onPick: (engine: string, id: string) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       role="radio"
       aria-checked={selected}
       onClick={() => onPick(engineId, option.id)}
       className={cx(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors",
+        "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors",
         selected
-          ? "bg-background-primary-hover"
-          : "hover:bg-background-primary-hover focus-visible:bg-background-primary-hover",
+          ? "bg-(--k-glass-selected)"
+          : "hover:bg-(--k-glass-hover) focus-visible:bg-(--k-glass-hover)",
       )}
     >
-      <span className="min-w-0 text-body-medium whitespace-normal text-text-primary [overflow-wrap:anywhere]">
+      <span className="min-w-0 text-[13.5px] leading-5 whitespace-normal text-text-primary [overflow-wrap:anywhere]">
         {option.label}
       </span>
       {selected && (
@@ -78,7 +79,7 @@ function ChannelRow({
           aria-hidden
         />
       )}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -98,7 +99,7 @@ function ChannelFilterField({
       onChange={(event) => onQueryChange(event.target.value)}
       placeholder={t("chat.channelFilterPlaceholder")}
       aria-label={t("chat.channelFilterPlaceholder")}
-      className="h-6 w-[104px] shrink-0 rounded-md border border-separator-border bg-background-secondary-default px-1.5 text-caption-1-regular text-text-primary outline-none placeholder:text-text-tertiary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+      className="h-6 w-[104px] shrink-0 rounded-md bg-(--k-glass-hover) px-1.5 text-caption-1-regular text-text-primary outline-none placeholder:text-text-tertiary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
     />
   );
 }
@@ -140,9 +141,8 @@ function ChannelPicker({
   const selected = channels.find((channel) => channel.id === selectedChannelId);
   return (
     <div className="flex w-full flex-col">
-      <button
+      <PlainButton
         ref={triggerRef}
-        type="button"
         aria-expanded={expanded}
         aria-controls={listId}
         onClick={() => {
@@ -155,7 +155,7 @@ function ChannelPicker({
           }
           setOpen((prev) => !prev);
         }}
-        className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors hover:bg-background-primary-hover focus-visible:bg-background-primary-hover"
+        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-(--k-glass-hover) focus-visible:bg-(--k-glass-hover)"
       >
         <span className="shrink-0 text-body-2-medium text-text-tertiary">
           {t("chat.channelPicker")}
@@ -171,7 +171,7 @@ function ChannelPicker({
             expanded && "rotate-180",
           )}
         />
-      </button>
+      </PlainButton>
       {expanded && (
         // w-0 + min-w-full: fills the panel but adds nothing to its max-content
         // width, so opening the list can't make the flyout jump.
@@ -204,7 +204,7 @@ function ChannelPicker({
           )}
         </div>
       )}
-      <div aria-hidden className="-mx-1 mt-1 mb-1 h-px bg-border-button-default" />
+      <div aria-hidden className="-mx-1 mt-1 mb-1 h-px bg-(--k-glass-line)" />
     </div>
   );
 }
@@ -222,34 +222,24 @@ function ModelRow({
   onPick: (engine: string, id: string) => void;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       role="radio"
       aria-checked={selected}
       onClick={() => onPick(engineId, option.id)}
       className={cx(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors",
+        "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors",
         selected
-          ? "bg-background-primary-hover"
-          : "hover:bg-background-primary-hover focus-visible:bg-background-primary-hover",
+          ? "bg-(--k-glass-selected)"
+          : "hover:bg-(--k-glass-hover) focus-visible:bg-(--k-glass-hover)",
       )}
     >
       <EngineIcon
         engine={inferModelEngine(option.label) ?? inferModelEngine(option.id) ?? engineId}
-        size={18}
+        size={16}
         className="shrink-0 text-foreground-icon-primary"
       />
-      <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
-        <span className="text-body-medium whitespace-normal text-text-primary">
-          {option.label}
-        </span>
-        {/* CLI /model-menu style subtitle ("Custom Opus model"); absent
-            for plain catalog rows. */}
-        {option.description && (
-          <span className="text-body-2-regular whitespace-normal text-text-secondary">
-            {option.description}
-          </span>
-        )}
+      <span className="min-w-0 text-[13.5px] leading-5 whitespace-normal text-text-primary [overflow-wrap:anywhere]">
+        {option.label}
       </span>
       {selected && (
         <Check
@@ -257,7 +247,7 @@ function ModelRow({
           aria-hidden
         />
       )}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -310,8 +300,7 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
   const refreshAction = useActionFeedback({ spin: true });
   const refreshing = refreshAction.feedback === "running";
   return (
-    <button
-      type="button"
+    <ToolButton
       aria-label={t("common.refresh")}
       title={t("common.refresh")}
       disabled={refreshing}
@@ -319,7 +308,6 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
         if (refreshing) return;
         void refreshAction.start(() => Promise.resolve(onRefresh()));
       }}
-      className="flex size-7 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:cursor-default"
     >
       <ActionFeedbackIcon
         icon={RefreshCw}
@@ -327,7 +315,7 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
         spin
         iconClassName="size-3.5"
       />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -346,14 +334,12 @@ function PanelActions({
     <span className="mr-1 flex shrink-0 items-center">
       {onRefresh && <RefreshButton onRefresh={onRefresh} />}
       {onClose && (
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("common.close")}
           onClick={onClose}
-          className="flex size-7 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
         >
           <X className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       )}
     </span>
   );
@@ -388,7 +374,7 @@ function ModelGroupList({
       {groups.map((group) => (
         <div key={group.key || "__flat__"} className="flex w-full flex-col">
           {group.key && (
-            <span className="sticky top-0 z-10 bg-background-primary-default px-2 pt-1.5 pb-0.5 text-body-2-medium text-text-tertiary">
+            <span className="px-2 pt-1.5 pb-0.5 text-body-2-medium text-text-tertiary">
               {sectionTitle(engineId, group.key, t)}
             </span>
           )}
@@ -482,7 +468,7 @@ function ModelSearchField({
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder={t("chat.modelSearchPlaceholder")}
         aria-label={t("chat.modelSearchPlaceholder")}
-        className="h-8 w-full rounded-md border border-separator-border bg-background-secondary-default pr-2 pl-7 text-body-regular text-text-primary outline-none placeholder:text-text-tertiary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+        className="h-8 w-full rounded-md bg-(--k-glass-hover) pr-2 pl-7 text-body-regular text-text-primary outline-none placeholder:text-text-tertiary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       />
     </div>
   );
@@ -528,7 +514,7 @@ function EffortFooter({
   ) : undefined;
   return (
     <>
-      <div aria-hidden className={cx("-mx-1 mt-[7px] h-px bg-border-button-default", showFast ? "mb-1" : "mb-3")} />
+      <div aria-hidden className={cx("-mx-1 mt-[7px] h-px bg-(--k-glass-line)", showFast ? "mb-1" : "mb-3")} />
       <FlyoutEffortSection
         header={header}
         effort={effort}

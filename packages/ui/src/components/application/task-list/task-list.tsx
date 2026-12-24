@@ -1,5 +1,6 @@
 "use client";
 
+import { PlainButton } from "../../base/buttons/plain-button";
 import type { ReactNode } from "react";
 import { LogRow, ShimmerText } from "../agent-log/agent-log";
 import { cx } from "../../../utils/cx";
@@ -66,8 +67,7 @@ function Chip({ chip }: { chip: TaskListChip }) {
   );
   if (!chip.onSelect) return <span className={className}>{content}</span>;
   return (
-    <button
-      type="button"
+    <PlainButton
       className={className}
       title={chip.title ?? chip.label}
       aria-label={chip.selectLabel ?? chip.label}
@@ -80,7 +80,7 @@ function Chip({ chip }: { chip: TaskListChip }) {
       }}
     >
       {content}
-    </button>
+    </PlainButton>
   );
 }
 

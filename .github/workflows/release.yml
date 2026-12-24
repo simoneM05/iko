@@ -1,23 +1,48 @@
 name: Release
 
-# Manual-only: run after bumping `version` in apps/desktop/src-tauri/tauri.conf.json (and
-# apps/desktop/package.json). Produces signed updater artifacts (same minisign key as the
-# 0.9.x line, so old clients accept the update) and publishes a GitHub release
-# whose latest.json feeds every installed client's background check.
+# Manual-only: run from the branch to publish (dev) after bumping `version` in
+# apps/desktop/src-tauri/tauri.conf.json, apps/desktop/package.json and
+# apps/desktop/src-tauri/Cargo.toml. Builds the Linux packages (AppImage, deb,
+# rpm; no rpm for a pre-release) and the Windows installer, then creates the tag `v<version>` on the
+# built commit and a GitHub release with those files. A version with a
+# suffix (0.2.0-rc.3) is published as a pre-release.
+#
+# Updater (#121): every package is signed with the updater key (secrets
+# TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD; the public
+# key is plugins.updater.pubkey in tauri.conf.json). After the versioned
+# release exists, scripts/release/updater-manifest.mjs writes the channel
+# manifests with per-package keys (linux-x86_64-deb, linux-x86_64-appimage,
+# windows-x86_64-nsis, plus linux-x86_64 / windows-x86_64) and they replace
+# the assets of the fixed release `updater` (created if missing):
+# latest-prerelease.json for every version, latest-stable.json only for
+# versions without "-". A channel never moves backwards.
+# macOS needs an Apple certificate and notarization (secrets below); it is
+# built only when the `macos` box is ticked, and is not in the manifests.
+#
+# Release notes: .github/release-notes/v<version>.md when it exists (write it
+# together with CHANGELOG_DATA in packages/ipc/src/version/changelog.ts, see
+# docs/release-notes.md; its pictures get the address of the released commit),
+# otherwise the feat/fix/perf commit titles since the previous tag.
 on:
   workflow_dispatch:
     # Required gate: the run only proceeds when the typed version matches
     # tauri.conf.json. A bare "Run workflow" click fails fast in preflight
-    # instead of publishing whatever version main happens to carry.
+    # instead of publishing whatever version the branch happens to carry.
     inputs:
       version:
-        description: "Version to publish; must match apps/desktop/src-tauri/tauri.conf.json (e.g. 1.0.1)"
+        description: "Version to publish; must match apps/desktop/src-tauri/tauri.conf.json (e.g. 0.2.0-rc.3)"
         required: true
         type: string
+      macos:
+        description: "Also build macOS (needs the Apple signing secrets)"
+        required: false
+        type: boolean
+        default: false
 
+# Builds only read the repository; the release job alone writes (tags,
+# releases, manifest assets).
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   preflight:
@@ -34,17 +59,17 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if ! [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::版本号格式应为 X.Y.Z，收到: '$INPUT_VERSION'"
+          if ! [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version must look like X.Y.Z or X.Y.Z-rc.N, got: '$INPUT_VERSION'"
             exit 1
           fi
           CONFIG_VERSION=$(python3 -c "import json,pathlib;print(json.loads(pathlib.Path('apps/desktop/src-tauri/tauri.conf.json').read_text())['version'])")
           if [ "$INPUT_VERSION" != "$CONFIG_VERSION" ]; then
-            echo "::error::输入版本 ($INPUT_VERSION) 与 tauri.conf.json ($CONFIG_VERSION) 不一致，终止发版"
+            echo "::error::Requested version ($INPUT_VERSION) does not match tauri.conf.json ($CONFIG_VERSION)"
             exit 1
           fi
           if git ls-remote --exit-code --tags origin "refs/tags/v${INPUT_VERSION}" > /dev/null 2>&1; then
-            echo "::error::tag v${INPUT_VERSION} 已存在，说明该版本已发布过，终止发版"
+            echo "::error::Tag v${INPUT_VERSION} already exists: this version was already released"
             exit 1
           fi
           echo "version check ok: v${INPUT_VERSION}"
@@ -54,6 +79,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
     environment: release
     needs: preflight
+    if: ${{ inputs.macos }}
     strategy:
       fail-fast: false
       matrix:
@@ -80,7 +106,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - name: Setup Rust
@@ -138,7 +164,7 @@ jobs:
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
           APPLE_SIGNING_IDENTITY: ${{ vars.CODESIGN_IDENTITY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_B64 }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         # bundle_dmg.sh (AppleScript/Finder + hdiutil) is known-flaky on
         # headless runners — tauri recommends retrying rather than failing
@@ -279,6 +305,12 @@ jobs:
     runs-on: ubuntu-24.04
     environment: release
     needs: preflight
+    # Pre-releases trade binary size for compile time; stable versions keep
+    # the [profile.release] of Cargo.toml. rust-cache hashes CARGO_* into its
+    # key, so the two never share a cache.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ contains(inputs.version, '-') && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(inputs.version, '-') && '16' || '1' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -293,7 +325,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - name: Setup Rust
@@ -321,15 +353,16 @@ jobs:
       # unpatched binary after each package type (tauri-bundler/src/bundle.rs),
       # so a later run starts from the `..._UNK` token again and patches
       # cleanly.
+      # createUpdaterArtifacts: every bundle step below also writes the
+      # package's updater signature (<file>.sig) with the key.
       - name: Bundle AppImage
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_B64 }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm --filter @thock/desktop exec tauri bundle --bundles appimage
 
       # Bundled Wayland client libs crash the AppImage on hosts whose system
-      # libwayland differs; prune and repack, then the build-time .sig is
-      # stale and must be re-created against the pruned image.
+      # libwayland differs; prune and repack.
       - name: Prune bundled Wayland libraries from AppImage
         run: |
           set -euo pipefail
@@ -349,30 +382,39 @@ jobs:
             --appimage "$APPIMAGE" \
             --appimagetool "$PWD/.tools/appimagetool" \
             --arch x86_64
+          # The signature tauri wrote is for the AppImage before repacking.
           rm -f "${APPIMAGE}.sig"
 
-      - name: Sign pruned AppImage
+      # Sign the repacked AppImage, the file users actually download.
+      # `signer sign` takes the key text from the env and writes <file>.sig.
+      - name: Sign AppImage for the updater
         env:
-          TAURI_SIGNING_PRIVATE_KEY_B64: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_B64 }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           APPIMAGE=$(find target/release/bundle/appimage -maxdepth 1 -name '*.AppImage' | head -n 1)
           test -n "$APPIMAGE"
-          mkdir -p "$HOME/.tauri"
-          printf '%s' "$TAURI_SIGNING_PRIVATE_KEY_B64" > "$HOME/.tauri/thock.key"
-          pnpm --filter @thock/desktop exec tauri signer sign \
-            -f "$HOME/.tauri/thock.key" \
-            -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" \
-            "$APPIMAGE"
+          # pnpm exec runs in apps/desktop: pass an absolute path.
+          pnpm --filter @thock/desktop exec tauri signer sign "$(realpath "$APPIMAGE")"
+          test -s "${APPIMAGE}.sig"
+
+      - name: Bundle deb
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm --filter @thock/desktop exec tauri bundle --bundles deb
 
       # The RPM bundler's in-process rpm-rs compression is known to
       # occasionally stall on CI (tauri-apps/tauri#11478, #15698) and the
       # stall never self-resolves, so cap each attempt and retry instead of
       # letting the job hang for hours.
+      # rpm refuses "-" in a version (0.2.0-rc.3), so pre-releases ship
+      # without an rpm: AppImage covers those systems.
       - name: Bundle RPM
+        if: ${{ !contains(inputs.version, '-') }}
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_B64 }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
@@ -390,14 +432,26 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: appimage-x86_64
-          path: target/release/bundle/appimage/*.AppImage*
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+          if-no-files-found: error
+
+      - name: Upload deb
+        uses: actions/upload-artifact@v4
+        with:
+          name: deb-x86_64
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/deb/*.deb.sig
           if-no-files-found: error
 
       - name: Upload RPM
+        if: ${{ !contains(inputs.version, '-') }}
         uses: actions/upload-artifact@v4
         with:
           name: rpm-x86_64
-          path: target/release/bundle/rpm/*.rpm*
+          path: target/release/bundle/rpm/*.rpm
           if-no-files-found: error
 
   build_windows:
@@ -405,6 +459,12 @@ jobs:
     runs-on: windows-latest
     environment: release
     needs: preflight
+    # Pre-releases trade binary size for compile time; stable versions keep
+    # the [profile.release] of Cargo.toml. rust-cache hashes CARGO_* into its
+    # key, so the two never share a cache.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ contains(inputs.version, '-') && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(inputs.version, '-') && '16' || '1' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -414,7 +474,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: pnpm
 
       - name: Setup Rust
@@ -430,14 +490,6 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
-
-      # Fail the release instead of shipping a broken installer: the built-in
-      # agent catalog hash check (agent_catalog::resolve_prompt) rejects any
-      # prompt whose bytes drifted — e.g. a CRLF checkout when .gitattributes
-      # is missing — and the user-facing fallback ("copy as custom") goes
-      # through the same check, so there is no runtime workaround.
-      - name: Rust tests
-        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
 
       # Authenticode. An unsigned installer is what endpoint security scores
       # as untrusted, so with a provider configured (Azure Trusted Signing or
@@ -497,8 +549,6 @@ jobs:
         shell: pwsh
         env:
           NODE_OPTIONS: "--max-old-space-size=8192"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_B64 }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           SIGN_CONFIG: ${{ steps.winsign.outputs.config }}
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT || secrets.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT || secrets.AZURE_SIGNING_ACCOUNT }}
@@ -509,6 +559,10 @@ jobs:
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
           WINDOWS_CERTIFICATE_THUMBPRINT: ${{ vars.WINDOWS_CERTIFICATE_THUMBPRINT || secrets.WINDOWS_CERTIFICATE_THUMBPRINT }}
           WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL || secrets.WINDOWS_TIMESTAMP_URL }}
+          # Updater signature of the installer (<setup>.exe.sig), made after
+          # the Authenticode signing above so it covers the shipped bytes.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $signConfig = @()
           if ($env:SIGN_CONFIG) { $signConfig = @('--config', $env:SIGN_CONFIG) }
@@ -547,13 +601,55 @@ jobs:
             target/release/bundle/nsis/*.exe.sig
           if-no-files-found: error
 
+  # Beside the installer build, not before it: same gate for the release,
+  # without its time on the slowest job.
+  test_windows:
+    name: windows tests
+    runs-on: windows-latest
+    needs: preflight
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          cache-bin: false
+          shared-key: v1-win-x64-tests
+          cache-on-failure: true
+
+      # Fail the release instead of shipping a broken installer: the built-in
+      # agent catalog hash check (agent_catalog::resolve_prompt) rejects any
+      # prompt whose bytes drifted — e.g. a CRLF checkout when .gitattributes
+      # is missing — and the user-facing fallback ("copy as custom") goes
+      # through the same check, so there is no runtime workaround.
+      - name: Rust tests
+        run: cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --lib
+
   release:
     runs-on: ubuntu-latest
     environment: release
+    permissions:
+      contents: write
+    # Two releases at once would race on the channel manifests.
+    concurrency:
+      group: release-updater-manifests
+      cancel-in-progress: false
     needs:
       - build_macos
       - build_linux
       - build_windows
+      - test_windows
+    # macOS is skipped unless asked for; Linux, Windows and its tests must succeed.
+    if: >-
+      ${{ !cancelled()
+        && needs.build_linux.result == 'success'
+        && needs.build_windows.result == 'success'
+        && needs.test_windows.result == 'success'
+        && (needs.build_macos.result == 'success' || needs.build_macos.result == 'skipped') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -562,23 +658,19 @@ jobs:
           fetch-tags: true
 
       - name: Download macOS artifacts
+        if: ${{ inputs.macos }}
         uses: actions/download-artifact@v4
         with:
           pattern: macos-*
           path: release-artifacts
           merge-multiple: true
 
-      - name: Download Linux AppImage
+      - name: Download Linux packages
         uses: actions/download-artifact@v4
         with:
-          name: appimage-x86_64
+          pattern: "*-x86_64"
           path: release-artifacts
-
-      - name: Download Linux RPM
-        uses: actions/download-artifact@v4
-        with:
-          name: rpm-x86_64
-          path: release-artifacts
+          merge-multiple: true
 
       - name: Download Windows installer
         uses: actions/download-artifact@v4
@@ -586,32 +678,25 @@ jobs:
           name: windows-x64
           path: release-artifacts
 
-      # latest.json schema is the Tauri v2 updater manifest — the same shape
-      # the 0.9.x clients already poll, keyed by platform triple.
-      - name: Build latest.json and release notes
+      - name: Release notes
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          VERSION=$(python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
-          print(data["version"])
-          PY
-          )
-
-          SIGNATURE_AARCH64=$(cat release-artifacts/thock_aarch64.app.tar.gz.sig)
-          SIGNATURE_X86_64=$(cat release-artifacts/thock_x86_64.app.tar.gz.sig)
-          LAST_TAG=$(git tag --sort=-version:refname \
-            | grep -v "^v${VERSION}$" \
-            | head -n 1 || true)
-          RANGE_END="${GITHUB_SHA}"
-          if [ -n "$LAST_TAG" ]; then
-            git log "${LAST_TAG}..${RANGE_END}" --pretty=format:"%s" > release-artifacts/release-commits.txt
-          else
-            git log "${RANGE_END}" --pretty=format:"%s" > release-artifacts/release-commits.txt
+          NOTES=".github/release-notes/v${VERSION}.md"
+          if [ -f "$NOTES" ]; then
+            # The pictures of the app's own notes, at this very commit.
+            IMAGES="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/apps/desktop/public/release-notes/"
+            sed "s#](/release-notes/#](${IMAGES}#g" "$NOTES" > release-artifacts/release-notes.md
+            exit 0
           fi
-
+          # Version tags only: the fixed `updater` tag is not a release.
+          LAST_TAG=$(git tag --list 'v*' --sort=-version:refname | grep -v "^v${VERSION}$" | head -n 1 || true)
+          if [ -n "$LAST_TAG" ]; then
+            git log "${LAST_TAG}..${GITHUB_SHA}" --pretty=format:"%s" > release-artifacts/release-commits.txt
+          else
+            git log "${GITHUB_SHA}" --pretty=format:"%s" > release-artifacts/release-commits.txt
+          fi
           python3 - <<'PY'
           import re
           from pathlib import Path
@@ -621,217 +706,83 @@ jobs:
           groups = {"feat": [], "fix": [], "perf": []}
           for line in lines:
               match = pattern.match(line.strip())
-              if not match:
-                  continue
-              kind = match.group(1).lower()
-              message = match.group(2).strip()
-              if message:
-                  groups[kind].append(message)
-
-          sections = [
-              ("## New Features", "feat"),
-              ("## Fixes", "fix"),
-              ("## Performance Improvements", "perf"),
-          ]
+              if match and match.group(2).strip():
+                  groups[match.group(1).lower()].append(match.group(2).strip())
           output = []
-          for title, key in sections:
-              items = groups[key]
-              if not items:
-                  continue
-              output.append(title)
-              output.extend([f"- {item}" for item in items])
-              output.append("")
-
-          notes = "\n".join(output).strip()
-          if not notes:
-              notes = "- No user-facing changes."
-
+          for title, key in (("## New Features", "feat"), ("## Fixes", "fix"), ("## Performance Improvements", "perf")):
+              if groups[key]:
+                  output += [title, *[f"- {item}" for item in groups[key]], ""]
+          notes = "\n".join(output).strip() or "- No user-facing changes."
           Path("release-artifacts/release-notes.md").write_text(notes + "\n")
-          PY
-
-          python3 - <<PY
-          import json
-          from datetime import datetime, timezone
-          from pathlib import Path
-
-          notes = Path("release-artifacts/release-notes.md").read_text().strip()
-          artifacts_dir = Path("release-artifacts")
-
-          platforms = {
-            "darwin-aarch64": {
-              "url": "https://github.com/simoneM05/thock/releases/download/v${VERSION}/thock_aarch64.app.tar.gz",
-              "signature": "${SIGNATURE_AARCH64}",
-            },
-            "darwin-x86_64": {
-              "url": "https://github.com/simoneM05/thock/releases/download/v${VERSION}/thock_x86_64.app.tar.gz",
-              "signature": "${SIGNATURE_X86_64}",
-            }
-          }
-
-          appimages = list(artifacts_dir.rglob("*.AppImage"))
-
-          # GitHub sanitizes uploaded asset names (spaces become dots — e.g.
-          # "Thock_1.0.1_x64-setup.exe" is stored as "CC.GUI_..."), while
-          # tauri emits bundles with the literal productName ("Thock").
-          # latest.json must point at the sanitized name or the updater's
-          # download step 404s (v1.0.0/v1.0.1 Windows+Linux hit this).
-          def asset_name(name):
-            return name.replace(" ", ".")
-
-          def detect_arch(name):
-            lowered = name.lower()
-            if "aarch64" in lowered or "arm64" in lowered:
-              return "aarch64"
-            if "x86_64" in lowered or "amd64" in lowered:
-              return "x86_64"
-            return None
-
-          for appimage in appimages:
-            arch = detect_arch(appimage.name)
-            if not arch:
-              continue
-            sig_path = appimage.with_suffix(appimage.suffix + ".sig")
-            if sig_path.exists():
-              platforms[f"linux-{arch}"] = {
-                "url": f"https://github.com/simoneM05/thock/releases/download/v${VERSION}/{asset_name(appimage.name)}",
-                "signature": sig_path.read_text().strip(),
-              }
-
-          nsis_exes = [f for f in artifacts_dir.rglob("*-setup.exe") if not f.name.endswith(".sig")]
-          for nsis_exe in nsis_exes:
-            sig_path = Path(str(nsis_exe) + ".sig")
-            if sig_path.exists():
-              platforms["windows-x86_64"] = {
-                "url": f"https://github.com/simoneM05/thock/releases/download/v${VERSION}/{asset_name(nsis_exe.name)}",
-                "signature": sig_path.read_text().strip(),
-              }
-              break
-
-          payload = {
-            "version": "${VERSION}",
-            "notes": notes,
-            "pub_date": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "platforms": platforms,
-          }
-
-          Path("release-artifacts/latest.json").write_text(json.dumps(payload, indent=2) + "\n")
           PY
 
       - name: Create GitHub release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          VERSION=$(python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
-          print(data["version"])
-          PY
-          )
-
           ASSETS=()
           for pattern in \
-            "release-artifacts/thock_${VERSION}_aarch64.dmg" \
-            "release-artifacts/thock_${VERSION}_x86_64.dmg" \
-            "release-artifacts/thock_aarch64.app.tar.gz" \
-            "release-artifacts/thock_aarch64.app.tar.gz.sig" \
-            "release-artifacts/thock_x86_64.app.tar.gz" \
-            "release-artifacts/thock_x86_64.app.tar.gz.sig" \
+            "release-artifacts/*.dmg" \
             "release-artifacts/*.AppImage" \
-            "release-artifacts/*.AppImage.sig" \
+            "release-artifacts/*.deb" \
             "release-artifacts/*.rpm" \
-            "release-artifacts/*.rpm.sig" \
-            "release-artifacts/*-setup.exe" \
-            "release-artifacts/*-setup.exe.sig" \
-            "release-artifacts/latest.json"
+            "release-artifacts/*-setup.exe"
           do
             for f in $pattern; do
               [ -e "$f" ] && ASSETS+=("$f")
             done
           done
-
+          if [ "${#ASSETS[@]}" -eq 0 ]; then
+            echo "::error::no packages to publish"
+            exit 1
+          fi
+          printf 'publishing: %s\n' "${ASSETS[@]}"
+          PRERELEASE=()
+          case "$VERSION" in *-*) PRERELEASE=(--prerelease) ;; esac
           gh release create "v${VERSION}" \
-            --title "v${VERSION}" \
+            --title "Iko ${VERSION}" \
             --notes-file release-artifacts/release-notes.md \
             --target "$GITHUB_SHA" \
+            "${PRERELEASE[@]}" \
             "${ASSETS[@]}"
 
-      - name: Bump version and open PR
+      # Channel manifests on the fixed release `updater` (#121). Runs after
+      # the versioned release exists, so every URL in them already works.
+      # The current manifests are read first: a channel never moves back.
+      - name: Publish updater manifests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          VERSION=$(python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          data = json.loads(Path("apps/desktop/src-tauri/tauri.conf.json").read_text())
-          print(data["version"])
-          PY
-          )
-
-          # Decimal rollover: patch rolls 1.0.9 -> 1.1.0, minor rolls
-          # 1.9.9 -> 2.0.0 (each segment carries at 10).
-          NEXT_VERSION=$(python3 - <<'PY' "$VERSION"
-          import sys
-
-          version = sys.argv[1]
-          parts = version.split(".")
-          if len(parts) != 3:
-              raise SystemExit("Expected version like X.Y.Z")
-
-          major, minor, patch = (int(p) for p in parts)
-          patch += 1
-          if patch >= 10:
-              patch = 0
-              minor += 1
-          if minor >= 10:
-              minor = 0
-              major += 1
-          print(f"{major}.{minor}.{patch}")
-          PY
-          )
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          python3 - <<PY
-          import json
-          from pathlib import Path
-
-          pkg = Path("apps/desktop/package.json")
-          data = json.loads(pkg.read_text())
-          data["version"] = "$NEXT_VERSION"
-          pkg.write_text(json.dumps(data, indent=2) + "\n")
-
-          conf = Path("apps/desktop/src-tauri/tauri.conf.json")
-          data = json.loads(conf.read_text())
-          data["version"] = "$NEXT_VERSION"
-          conf.write_text(json.dumps(data, indent=2) + "\n")
-
-          cargo = Path("apps/desktop/src-tauri/Cargo.toml")
-          text = cargo.read_text()
-          text = text.replace('version = "$VERSION"', 'version = "$NEXT_VERSION"', 1)
-          cargo.write_text(text)
-
-          # Cargo.lock 也记录本包版本；不管它当前是几（旧分支可能落后），都对齐到新版本
-          import re
-          lock = Path("Cargo.lock")
-          text, count = re.subn(r'(name = "thock"\nversion = ")[^"]+"', r'\g<1>$NEXT_VERSION"', lock.read_text(), count=1)
-          if count != 1:
-              raise SystemExit("Cargo.lock 中找不到 thock 包，无法同步版本")
-          lock.write_text(text)
-          PY
-
-          git checkout -b "v${NEXT_VERSION}"
-          git add apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json apps/desktop/src-tauri/Cargo.toml Cargo.lock
-          git commit -m "chore: bump version to ${NEXT_VERSION}"
-          git push origin "v${NEXT_VERSION}"
-
-          gh pr create \
-            --title "chore: bump version to ${NEXT_VERSION}" \
-            --body "Post-release version bump to ${NEXT_VERSION}." \
-            --base main \
-            --head "v${NEXT_VERSION}"
+          if ! gh release view updater > /dev/null 2>&1; then
+            # A pre-release that is never "latest": it only carries the
+            # manifests the app reads at fixed URLs.
+            gh release create updater \
+              --title "Updater manifests" \
+              --notes "Channel manifests read by Thock's in-app updater (latest-stable.json, latest-prerelease.json). Replaced by the release workflow; not a version of the app." \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --latest=false
+          fi
+          mkdir -p updater-current updater-out
+          gh release download updater \
+            --pattern 'latest-*.json' \
+            --dir updater-current \
+            --clobber || echo "no published manifests yet"
+          node scripts/release/updater-manifest.mjs \
+            --version "$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --artifacts release-artifacts \
+            --notes release-artifacts/release-notes.md \
+            --current-dir updater-current \
+            --out-dir updater-out
+          shopt -s nullglob
+          MANIFESTS=(updater-out/*.json)
+          if [ "${#MANIFESTS[@]}" -eq 0 ]; then
+            echo "::warning::no channel manifest moved forward for ${VERSION}"
+            exit 0
+          fi
+          gh release upload updater "${MANIFESTS[@]}" --clobber

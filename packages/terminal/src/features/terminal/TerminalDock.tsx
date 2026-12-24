@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
@@ -7,11 +9,6 @@ import { cx } from "@thock/ui/utils/cx";
 import { TERMINAL_MAX_HEIGHT, TERMINAL_MIN_HEIGHT, useTerminalStore } from "./store";
 import { TerminalView } from "./TerminalView";
 
-const HEADER_BUTTON_CLASSES = cx(
-  "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-colors",
-  "text-foreground-icon-tertiary hover:bg-background-secondary-hover hover:text-foreground-icon-primary",
-  "focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-);
 
 /**
  * Bottom dock: tab strip + one PTY-backed shell per tab, shells running in
@@ -124,15 +121,14 @@ export function TerminalDock({ workspacePath }: { workspacePath: string }) {
       </div>
 
       <div className="flex h-8 shrink-0 items-center gap-1 border-b border-separator-border px-2">
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           title={t("terminal.hidePanel")}
           aria-label={t("terminal.hidePanel")}
           onClick={closePanel}
-          className={HEADER_BUTTON_CLASSES}
         >
           <ChevronDown className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
         <div role="tablist" aria-label={t("terminal.toggle")} className="flex min-w-0 items-center">
           {tabList.map((tab, index) => {
             const selected = tab.id === activeId;
@@ -166,8 +162,7 @@ export function TerminalDock({ workspacePath }: { workspacePath: string }) {
                     {t("terminal.tabTitle", { index: index + 1 })}
                   </span>
                 </div>
-                <button
-                  type="button"
+                <PlainButton
                   title={t("terminal.closeTerminal")}
                   aria-label={t("terminal.closeTerminal")}
                   onClick={(e) => {
@@ -180,19 +175,18 @@ export function TerminalDock({ workspacePath }: { workspacePath: string }) {
                   )}
                 >
                   <X className="size-3" aria-hidden />
-                </button>
+                </PlainButton>
               </div>
             );
           })}
-          <button
-            type="button"
+          <ToolButton
+            size="sm"
             title={t("terminal.newTerminal")}
             aria-label={t("terminal.newTerminal")}
             onClick={() => newTab(workspacePath)}
-            className={HEADER_BUTTON_CLASSES}
           >
             <Plus className="size-4" aria-hidden />
-          </button>
+          </ToolButton>
         </div>
       </div>
 

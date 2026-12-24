@@ -1,0 +1,192 @@
+// Open /tests/browser/release-shots.html with the Vite dev server running.
+// The real AppShell filled with invented projects and conversations, no
+// backend: where the pictures of the release notes come from (never from a
+// real account; docs/release-notes.md). ?dark, ?rail, ?drawer (use a narrow
+// viewport), ?lang=it, ?notes opens the release notes tab, ?limits the panel of
+// the plan limits, ?new a conversation that has not started, ?context the
+// panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
+// a used-up limit with a message that waits, ?paste a long paste attached.
+const q = new URLSearchParams(location.search);
+localStorage.clear();
+localStorage.setItem("thock.language", q.get("lang") ?? "en");
+if (q.has("dark")) document.documentElement.classList.add("dark");
+
+const HOUR = 3600_000;
+const now = Date.now();
+const answers: Record<string, unknown> = {
+  get_app_settings: {},
+  git_status: { branch: "feat/checkout", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 },
+  git_branches: [{ name: "main", isRemote: false }, { name: "feat/checkout", isRemote: false }],
+  memory_list: { memory: null, user: null, pending: [] },
+  list_built_in_agents: { agents: [], divisions: [] },
+  git_log: { more: false, webUrl: null, commits: [] },
+};
+const item = (name: string, tokens: number, switchable = true) => ({ name, tokens, switchable });
+answers.context_usage = {
+  total: 64_200, max: 200_000, system: 13_600, messages: 41_000,
+  mcp: [item("GitHub", 3100), item("Notion", 2200), item("Figma", 1600), item("Sentry", 900)],
+  skills: [["dataviz", 482], ["claude-api", 395], ["google-workspace", 330], ["pptx", 328], ["frontend-design", 324], ["xlsx", 324], ["docx", 320], ["browser", 285], ["update-config", 236], ["pdf", 228], ["code-review", 190], ["deep-research", 176], ["skill-creator", 160], ["playground", 152], ["schedule", 148], ["web-testing", 136], ["changelog", 128]].map(([name, tokens]) => item(name as string, tokens as number)),
+  instructions: [item("/home/ada/storefront/AGENTS.md", 2100, false), item("/home/ada/storefront/CLAUDE.md", 600, false)],
+  projectOff: { skills: ["brand-voice"], mcp: [] }, pending: 0,
+};
+answers.context_messages = {
+  groups: { files: 17_000, commands: 11_000, replies: 8_000, images: 3_000, mine: 1_200 },
+  files: { "/s/pnpm-lock.yaml": 5600, "/s/checkout.ts": 3900, "/s/ExpiredLink.tsx": 2300, "/s/confirm-order.ts": 1900, "/s/orders.test.ts": 1400, "/s/email.css": 900 },
+  grown: { files: 9_800, commands: 1_600, replies: 700 },
+};
+answers.context_read_instructions = "# Storefront\n\nThe site is **Next.js**. Orders live in `src/orders`, emails in `src/emails`.\n\n## How to work\n- Read `orders.test.ts` before changing the checkout.\n- Texts for customers are short and polite.\n\n## Before you finish\n- Run `pnpm test` and `pnpm build`.\n";
+answers.context_summary = "## Goal\nLet people check out **without an account**, and keep the order history for those who have one.\n\n## Done\n- `Order.userId` can be empty, with a migration.\n- The confirmation link opens without a login for 30 days.\n\n## Open\n- The text of the *expired link* page.\n\n## Next step\nWrite the page in `src/checkout/ExpiredLink.tsx`.";
+const permissions = ["auto", "manual", "plan", "bypass"];
+const engines = [
+  { id: "claude", available: true, enabled: true, supportsImages: true, supportsEffort: true, permissions: [...permissions, "acceptEdits", "dontAsk"] },
+  { id: "codex", available: true, enabled: true, supportsImages: true, supportsEffort: true, permissions },
+  { id: "kimi", available: true, enabled: true, supportsImages: false, permissions },
+];
+const catalogs: Record<string, string[]> = {
+  claude: ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5"],
+  codex: ["GPT-5.6 Sol", "GPT-5.6 Mini"],
+  kimi: ["Kimi K3"],
+};
+const catalog = (engine: string) => ({
+  authoritative: true,
+  models: (catalogs[engine] ?? []).map((name) => ({ id: name.toLowerCase().replaceAll(" ", "-"), name, provider: engine })),
+});
+let callbacks = 0;
+Object.assign(window, {
+  __TAURI_INTERNALS__: {
+    // Lists answer empty, anything else null: no command reaches a system.
+    invoke: async (cmd: string, args?: { engine?: string }) => (cmd === "list_engines" ? engines : cmd === "list_engine_models" ? catalog(args?.engine ?? "") : cmd in answers ? answers[cmd] : /list|detect|branches/.test(cmd) ? [] : null),
+    transformCallback: () => ++callbacks,
+    unregisterCallback: () => {},
+    metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+    convertFileSrc: (path: string) => path,
+  },
+  __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+});
+
+const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { sessionKey }, { useUsageLimitsStore }, { useReleaseNotesTabStore }, { AppShell }, settingsModule] =
+  await Promise.all([
+    import("react-dom/client"),
+    import("react-router-dom"),
+    import("@thock/chat/features/chat/store"),
+    import("@thock/chat/features/chat/store/stream"),
+    import("@thock/chat/features/chat/store/persistence"),
+    import("@thock/chat/features/chat/usage-limits"),
+    import("@thock/workbench/features/update/notes-tab"),
+    import("../../src/shell/AppShell"),
+    import("@thock/settings/features/settings/SettingsPage"),
+    import("../../src/index.css"),
+    import("@thock/i18n"),
+  ]);
+const { newPastedText } = await import("@thock/chat/features/chat/pasted-text");
+
+const workspace = (id: string, name: string, extra: object = {}) => ({
+  id, name, path: `/home/ada/${name}`, lastOpenedAt: now, sortOrder: null, groupId: null, ...extra,
+});
+const workspaces = [
+  workspace("w1", "storefront"),
+  workspace("w2", "mobile-app"),
+  workspace("w3", "infrastructure"),
+  workspace("w4", "design-system"),
+];
+const session = (engine: string, sessionId: string, project: string, title: string, hoursAgo: number, extra: object = {}) => ({
+  engine, sessionId, workspacePath: `/home/ada/${project}`, filePath: "", fileSize: 1, fileMtimeMs: 0, title, preview: title,
+  createdAt: now - (hoursAgo + 1) * HOUR, updatedAt: now - hoursAgo * HOUR, messageCount: 12, pinned: false, customTitle: null, ...extra,
+});
+const sessions = [
+  session("claude", "s1", "storefront", "Guest checkout without an account", 0.1),
+  session("codex", "s2", "storefront", "Faster product search", 1),
+  session("claude", "s3", "storefront", "Translate the order emails", 5),
+  session("claude", "s4", "storefront", "Fix the cart total with two discounts and a gift card", 26),
+  session("codex", "s5", "mobile-app", "Offline mode for saved lists", 3),
+  session("claude", "s6", "mobile-app", "Crash when the camera is denied", 50),
+  session("claude", "s7", "infrastructure", "Nightly backups to a second region", 30),
+];
+// ?new: a conversation that has not started yet (every engine can be picked).
+const active = { engine: "claude", sessionId: q.has("new") ? null : "s1", workspacePath: "/home/ada/storefront" };
+const message = (seq: number, role: string, text: string) => ({ seq, role, text, kind: "text", ts: new Date(now - (10 - seq) * 60_000).toISOString() });
+const messages = [
+  message(1, "user", "Let people check out without creating an account. Keep the order history for those who have one."),
+  message(2, "assistant", [
+    "Guest checkout works. An order no longer needs a user, only an email address.",
+    "",
+    "- `Order.userId` can now be empty, with a migration for the existing rows.",
+    "- The confirmation email links to a page that opens without a login, for 30 days.",
+    "- Signing up later with the same address adds the guest orders to the history.",
+    "",
+    "| Check | Result |",
+    "| --- | --- |",
+    "| Unit tests | 214 passed |",
+    "| Checkout with an account | unchanged |",
+    "| Checkout as a guest | works |",
+  ].join("\n")),
+  message(3, "user", "Good. Does the link stop working after 30 days?"),
+  message(4, "assistant", "Yes. After 30 days the page asks for the email address and sends a new link. The old one stays invalid."),
+];
+
+// ?css=<url> adds a stylesheet after the app's own (design proposals).
+if (q.get("css")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = q.get("css")!; document.head.append(l); }
+useChatStore.setState({ init: async () => {} } as never);
+createRoot(document.getElementById("root")!).render(
+  <MemoryRouter initialEntries={[q.get("route") ?? "/"]}>
+    <AppShell />
+    {q.get("route")?.startsWith("/settings") && <settingsModule.default />}
+  </MemoryRouter>,
+);
+setTimeout(() => {
+  useChatStore.setState({
+    engines,
+    active,
+    openTabs: [active, { engine: "codex", sessionId: "s2", workspacePath: "/home/ada/storefront" }],
+    workspaces,
+    sessions,
+    unseen: { "claude/s3": true },
+    streamingByKey: { [sessionKey("codex", "s2", "/home/ada/storefront")]: true },
+    bySession: {
+      [sessionKey(active.engine, active.sessionId, active.workspacePath)]: {
+        ...EMPTY_SESSION, messages, usage: { input_tokens: 62_000, output_tokens: 1_800, model_context_window: 200_000 },
+      },
+    },
+    actionError: null,
+  } as never);
+  useUsageLimitsStore.setState({
+    byEngine: {
+      claude: {
+        engine: "claude", receivedAt: now,
+        windows: [
+          { id: "five_hour", usedPercent: q.has("out") ? 100 : 34, resetsAt: (now + 2.4 * HOUR) / 1000 },
+          { id: "seven_day", usedPercent: 58, resetsAt: (now + 70 * HOUR) / 1000 },
+        ],
+      },
+      codex: {
+        engine: "codex", receivedAt: now,
+        windows: [
+          { id: "codex:codex:300", usedPercent: 12, resetsAt: (now + 4 * HOUR) / 1000 },
+          { id: "codex:codex:10080", usedPercent: 83, resetsAt: (now + 50 * HOUR) / 1000 },
+        ],
+      },
+      kimi: { engine: "kimi", receivedAt: now, windows: [{ id: "seven_day", usedPercent: 100, resetsAt: (now + 90 * HOUR) / 1000 }] },
+    },
+  });
+  if (q.has("notes")) useReleaseNotesTabStore.getState().openTab();
+  // Folds the list on a wide window, opens it as a drawer on a narrow one.
+  if (q.has("rail") || q.has("drawer")) document.querySelector<HTMLElement>('button[aria-label*="sidebar" i], button[aria-label*="barra laterale" i]')?.click();
+  const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
+  if (q.has("out")) {
+    useChatStore.getState().queueMessage("Then add the same link to the invoice email", [], active, now + 2.4 * HOUR);
+    useChatStore.getState().setDraft(key, "Write the text of the expired link page");
+  }
+  if (q.has("paste")) {
+    const log = Array.from({ length: 214 }, (_, i) => `12:04:${String(i % 60).padStart(2, "0")} checkout step ${i} ok`).join("\n");
+    useChatStore.getState().setComposerAttachments(key, { images: [], previews: {}, error: null, texts: [newPastedText(log)] });
+  }
+  if (q.has("context") || q.has("map") || q.has("fresh")) {
+    setTimeout(() => {
+      document.querySelector<HTMLElement>('[aria-label^="Context window"], [aria-label^="Finestra di contesto"]')?.click();
+      setTimeout(() => document.querySelector<HTMLElement>(q.has("map") ? "[data-testid=context-manage]" : q.has("fresh") ? "[data-testid=fresh-start]" : "none")?.click(), 400);
+    }, 600);
+  }
+  if (q.has("limits")) {
+    setTimeout(() => document.querySelector<HTMLElement>('[data-limits-meter]')?.click(), 600);
+  }
+}, 400);

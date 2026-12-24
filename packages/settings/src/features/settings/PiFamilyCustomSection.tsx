@@ -1,6 +1,9 @@
 /** Custom providers group — raw-text editor over models.json (pi) / models.yml
  *  (omp) with loose backend validation (extracted from PiFamilyAuthSection).
  *  All state stays with the parent; this file is presentational. */
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -25,8 +28,6 @@ import type {
 import { cx } from "@thock/ui/utils/cx";
 import { BrandIcon, ROW } from "./PiFamilyAuthShared";
 
-const ICON_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:opacity-40";
 
 /** Pencil beside the name / URL text. Glyph and padding are both in `em`, so
  *  the button tracks the font of the text it belongs to (14px name, 11px URL)
@@ -86,17 +87,15 @@ function InlineFieldEditor({
         }}
         onBlur={onCancel}
       />
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("settings.piAuthCustomFieldSave")}
         title={t("settings.piAuthCustomFieldSave")}
         disabled={saving}
         onPointerDown={(event) => event.preventDefault()}
         onClick={onSave}
-        className={ICON_BUTTON}
       >
         <Check className="size-4" aria-hidden />
-      </button>
+      </ToolButton>
     </span>
   );
 }
@@ -164,21 +163,21 @@ function ModelsConfigEditor({
         </p>
       ) : null}
       <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="xs"
           disabled={saving}
           onClick={onSave}
-          className="rounded-lg bg-accent-500 px-3 py-1 text-body-2-medium text-white disabled:opacity-50"
         >
           {saving ? t("settings.piAuthSaving") : t("settings.piAuthSave")}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={onCancel}
-          className="rounded-lg border border-border-button-default px-3 py-1 text-body-2-medium text-text-primary"
         >
           {t("common.cancel")}
-        </button>
+        </Button>
         <span className="min-w-0 truncate text-body-2-regular text-text-tertiary">
           {t("settings.piAuthSaveHint", { path: modelsConfig?.file.path ?? "" })}
         </span>
@@ -242,21 +241,21 @@ function CustomProviderEditor({
         </p>
       ) : null}
       <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="xs"
           disabled={saving}
           onClick={onSave}
-          className="rounded-lg bg-accent-500 px-3 py-1 text-body-2-medium text-white disabled:opacity-50"
         >
           {saving ? t("settings.piAuthSaving") : t("settings.piAuthSave")}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={onCancel}
-          className="rounded-lg border border-border-button-default px-3 py-1 text-body-2-medium text-text-primary"
         >
           {t("common.cancel")}
-        </button>
+        </Button>
         <span className="min-w-0 truncate text-body-2-regular text-text-tertiary">
           {t("settings.piAuthSaveHint", { path: modelsConfig?.file.path ?? "" })}
         </span>
@@ -357,8 +356,7 @@ function CustomProviderRow({
       { name: provider.id },
     );
   const pencil = (field: CustomProviderField) => (
-    <button
-      type="button"
+    <PlainButton
       aria-label={editLabel(field)}
       title={editLabel(field)}
       disabled={providerSaving}
@@ -366,7 +364,7 @@ function CustomProviderRow({
       className={INLINE_EDIT_BUTTON}
     >
       <Pencil className="size-[1em]" aria-hidden />
-    </button>
+    </PlainButton>
   );
 
   return (
@@ -445,26 +443,23 @@ function CustomProviderRow({
           <KeyRound className="size-3.5" aria-hidden />
         </span>
         <span aria-hidden className="h-4 w-px shrink-0 bg-separator-border" />
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("settings.cliEdit")}
           title={t("settings.cliEdit")}
           disabled={providerSaving}
           onClick={() => onOpenProviderEditor(provider.id)}
-          className={ICON_BUTTON}
         >
           <Pencil className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </ToolButton>
+        <ToolButton
           aria-label={t("settings.cliDelete")}
           title={t("settings.cliDelete")}
           disabled={providerSaving}
           onClick={() => onDeleteProvider(provider)}
-          className={cx(ICON_BUTTON, "hover:text-text-error-primary")}
+          className="hover:text-text-error-primary"
         >
           <Trash2 className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
       {fieldError && (editingName || editingUrl) ? (
         <p className={cx(ROW, "text-body-2-regular text-text-error-primary")} role="alert">
@@ -524,13 +519,12 @@ function CustomSectionHeader({
             />
           </div>
         ) : null}
-        <button
-          type="button"
-          className="shrink-0 rounded-lg border border-border-button-default px-2.5 py-1 text-body-2-medium text-text-primary hover:bg-background-secondary-hover"
+        <Button variant="secondary" size="xs"
+
           onClick={onToggleEditor}
         >
           {editorOpen ? t("settings.piAuthCollapse") : t("settings.piAuthEditConfig")}
-        </button>
+        </Button>
       </div>
     </div>
   );

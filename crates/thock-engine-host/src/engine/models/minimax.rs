@@ -16,6 +16,7 @@ pub(super) async fn minimax_catalog(bin: &str) -> EngineCatalog {
             return EngineCatalog {
                 models: models.clone(),
                 authoritative: true,
+                ask_on_open: false,
             };
         }
     }
@@ -37,12 +38,14 @@ pub(super) async fn minimax_catalog(bin: &str) -> EngineCatalog {
             return EngineCatalog {
                 models,
                 authoritative: true,
+                ask_on_open: false,
             };
         }
     }
     EngineCatalog {
         models: fallback_catalog(),
         authoritative: false,
+        ask_on_open: false,
     }
 }
 

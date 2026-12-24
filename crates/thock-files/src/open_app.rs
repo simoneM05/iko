@@ -6,6 +6,8 @@
 //! their OS icon extraction are back (the header menu's "add program" flow).
 
 
+#[cfg(windows)]
+use std::path::PathBuf;
 use std::process::Stdio;
 
 pub mod browser;
@@ -159,6 +161,8 @@ fn open_with_app_candidates(
     let mut last_not_found: Option<std::io::Error> = None;
     for candidate in candidates {
         let mut cmd = std::process::Command::new(&candidate);
+        // Editor CLIs (`code`, `zed`) live in the user's shell PATH.
+        thock_core::process::login_path::apply_std(&mut cmd);
         cmd.args(args).arg(path);
         // Editor candidates can be console apps (.cmd shims); don't pop a
         // console window for them.
@@ -229,6 +233,7 @@ fn macos_open_command(
         // JetBrains' CLI checks already-open projects. macOS OpenDocuments
         // events can initialize a duplicate project and leave an orphan frame.
         let mut cmd = tokio::process::Command::new(launcher);
+        thock_core::process::login_path::apply(&mut cmd);
         cmd.args(args).arg(path);
         return cmd;
     }
@@ -348,7 +353,11 @@ pub async fn open_custom_program(
         }
     }
 
+    let login_path = thock_core::process::login_path::path_async().await;
     let mut cmd = std::process::Command::new(&expanded);
+    if let Some(login_path) = login_path {
+        cmd.env("PATH", login_path);
+    }
     cmd.arg(&path);
     // The custom program is typically a GUI app; don't pop a console window.
     #[cfg(windows)]

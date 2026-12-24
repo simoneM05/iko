@@ -24,9 +24,15 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 /** The local changelog's newest entry, shown when the tab is opened manually. */
 const newest = CHANGELOG_DATA[0];
 
-/** First bolded title of the newest entry; asserting on this instead of a
- *  hard-coded phrase keeps the test valid across releases. */
-const newestMarker = newest.content.en.match(/\*\*(.+?)\*\*/)?.[1] ?? "";
+/** Title of an entry (a heading, or the first bold text in older ones);
+ *  asserting on this instead of a hard-coded phrase keeps the tests valid
+ *  across releases. */
+function titleOf(text: string): string {
+  const title = text.match(/^# (.+)$/m)?.[1] ?? text.match(/\*\*(.+?)\*\*/)?.[1];
+  if (!title) throw new Error("the entry has no title");
+  return title;
+}
+const newestMarker = titleOf(newest.content.en);
 
 describe("ReleaseNotesPane", () => {
   let container: HTMLDivElement;
@@ -81,6 +87,67 @@ describe("ReleaseNotesPane", () => {
     expect(container.textContent).toContain(`v${newest.version}`);
     expect(container.textContent).toContain(newestMarker);
     expect(hasNewVersionPill()).toBe(true);
+  });
+
+  it("shows an English-only entry in English when the UI is Italian", async () => {
+    const englishOnly = CHANGELOG_DATA.find((entry) => !entry.content.it);
+    expect(englishOnly, "new entries are written in English only").toBeDefined();
+    const marker = titleOf(englishOnly!.content.en);
+    const previous = i18n.language;
+    await act(async () => {
+      await i18n.changeLanguage("it");
+    });
+    try {
+      useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: englishOnly!.version });
+      await render();
+      expect(container.textContent).toContain(marker);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage(previous);
+      });
+    }
+  });
+
+  it("gives every version one title and real section headings", async () => {
+    for (const entry of CHANGELOG_DATA) {
+      useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: entry.version });
+      await render();
+      expect([...container.querySelectorAll("h1")].map((el) => el.textContent), entry.version).toEqual([
+        titleOf(entry.content.en),
+      ]);
+      await act(async () => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("draws the pictures shipped with the app and nothing else", async () => {
+    const entry = {
+      version: "8.8.8",
+      date: "2026-01-02",
+      content: {
+        en: [
+          "# Title",
+          "![local](/release-notes/8.8.8/hero.webp)",
+          "![remote](https://example.com/a.png)",
+          "![no scheme](//example.com/a.png)",
+          "![climbing](/release-notes/../app-icon.png)",
+          "![inline](data:image/png;base64,AAAA)",
+          "[a link](https://example.com)",
+        ].join("\n\n"),
+      },
+    };
+    CHANGELOG_DATA.push(entry);
+    try {
+      useReleaseNotesTabStore.setState({ open: true, active: true, unreadVersion: entry.version });
+      await render();
+      expect([...container.querySelectorAll("img")].map((el) => el.getAttribute("src"))).toEqual([
+        "/release-notes/8.8.8/hero.webp",
+      ]);
+      expect(container.querySelector("a")).toBeNull();
+      expect(container.textContent).toContain("a link");
+    } finally {
+      CHANGELOG_DATA.pop();
+    }
   });
 
   it("says so instead of borrowing another version's notes", async () => {

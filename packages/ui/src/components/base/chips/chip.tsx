@@ -1,46 +1,31 @@
 import type { ReactNode } from "react";
-import { cx } from "../../../utils/cx";
+import { Badge } from "../../../reui/badge";
+import { Toggle } from "../../../shadcn/toggle";
 
-/**
- * Rounded neutral chip used for filters and metadata (shared by the Skills engine filter and the MCP
- * engine/scope filters). With `onClick` it is a button (with `aria-pressed`), otherwise a
- * display-only `<span>` — a non-clickable state is never drawn as clickable.
- */
-export function Chip({
-  selected,
-  children,
-  onClick,
-  title,
-}: {
+/** Small rounded filter or tag: with `onClick` a shadcn/ui toggle, otherwise a
+ *  badge, so what cannot be pressed never looks pressable. */
+export function Chip({ selected, children, onClick, title }: {
   selected?: boolean;
   children: ReactNode;
   onClick?: () => void;
   title?: string;
 }) {
-  const classes = cx(
-    "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption-1-regular transition-colors",
-    onClick &&
-      "cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-    selected
-      ? "bg-background-tertiary-default text-text-primary"
-      : "bg-background-secondary-default text-text-secondary hover:bg-background-tertiary-default",
-  );
   if (!onClick) {
     return (
-      <span className={classes} title={title}>
+      <Badge variant="secondary" size="lg" radius="full" title={title}>
         {children}
-      </span>
+      </Badge>
     );
   }
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <Toggle
+      variant="outline"
+      pressed={Boolean(selected)}
+      onPressedChange={onClick}
       title={title}
-      aria-pressed={Boolean(selected)}
-      className={classes}
+      className="h-6 min-w-0 cursor-pointer gap-1 rounded-full px-2.5 text-xs"
     >
       {children}
-    </button>
+    </Toggle>
   );
 }

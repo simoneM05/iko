@@ -1,7 +1,8 @@
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
+import { ipc } from "@thock/ipc";
 import { useGitStore } from "@thock/git/features/git/store";
 import { ChatSidePanel } from "@thock/chat/features/chat/ChatSidePanel";
 
@@ -12,14 +13,16 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("@thock/git/features/git/ChangesPanelHeader", () => ({
-  ChangesPanelHeader: ({ error, pending, run, onDismissError }: {
+  ChangesPanelHeader: ({ error, pending, run, onDismissError, onDiscardAll }: {
     error?: string;
     pending: Record<string, true>;
     run: (key: string, action: () => Promise<unknown>) => void;
     onDismissError: () => void;
+    onDiscardAll?: () => void;
   }) => (
     <header>
-      {error}{pending.stage ? "stage pending" : ""}
+      {error}{pending.discard ? "discard pending" : ""}
+      {onDiscardAll && <button onClick={onDiscardAll}>header discard all</button>}
       <button onClick={() => run("pull", () => Promise.reject(new Error("pull failed")))}>header pull</button>
       {error && <button onClick={onDismissError}>dismiss error</button>}
     </header>
@@ -29,24 +32,6 @@ vi.mock("@thock/git/features/git/CommitFooter", () => ({
   CommitFooter: ({ commitMsg, onCommitMsgChange }: { commitMsg: string; onCommitMsgChange: (value: string) => void }) => (
     <footer><textarea value={commitMsg} onChange={(event) => onCommitMsgChange(event.target.value)} /><button onClick={() => onCommitMsgChange("saved draft")}>write draft</button></footer>
   ),
-}));
-vi.mock("react-aria-components", () => ({
-  Focusable: ({ children }: { children: ReactNode }) => children,
-  Checkbox: ({ children, isSelected, onChange, ...props }: any) => (
-    <label>
-      <input
-        type="checkbox"
-        checked={!!isSelected}
-        onChange={(e) => onChange?.(e.target.checked)}
-        aria-label={props["aria-label"]}
-      />
-      {typeof children === "function" ? children({ isSelected: !!isSelected, isIndeterminate: false }) : children}
-    </label>
-  ),
-}));
-vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => children,
-  TooltipContent: () => null,
 }));
 vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm }: { onConfirm: () => void }) => <button onClick={onConfirm}>confirm</button>,
@@ -75,19 +60,6 @@ describe("ChangesPanel virtual rows", () => {
       }
       unobserve(element: Element) { resizeCallbacks.get(element)?.delete(this.notify); }
       disconnect() { for (const element of this.observed) this.unobserve(element); }
-    });
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      let top = 0;
-      if (this.tagName === "UL" && this.parentElement?.tagName === "SECTION") {
-        const section = this.parentElement;
-        const scroller = section.parentElement!;
-        top = 72 - scroller.scrollTop;
-        for (const sibling of scroller.querySelectorAll("section")) {
-          if (sibling === section) break;
-          top += 32 + Number.parseFloat(sibling.querySelector("ul")?.style.height ?? "0");
-        }
-      }
-      return { width: 300, height: 320, top, left: 0, right: 300, bottom: top + 320, x: 0, y: top, toJSON: () => ({}) };
     });
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(320);
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(300);
@@ -124,45 +96,83 @@ describe("ChangesPanel virtual rows", () => {
   it("bounds mounted rows and reaches the end through a single parent scroller", () => {
     expect(container.querySelectorAll("li").length).toBeGreaterThan(0);
     expect(container.querySelectorAll("li").length).toBeLessThan(60);
-    const section = container.querySelectorAll("section")[1];
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     expect(scroller).not.toBeNull();
     expect(container.querySelectorAll(".overflow-y-auto")).toHaveLength(1);
     act(() => {
-      scroller.scrollTop = 55720;
+      scroller.scrollTop = 2002 * 32 - 320;
       scroller.dispatchEvent(new Event("scroll"));
     });
-    expect(section.textContent).toContain("file-1999.ts");
-    expect(section.querySelectorAll("li").length).toBeLessThan(40);
+    // The last one in path order, below the 2000 numbered files.
+    expect(container.textContent).toContain("staged.ts");
+    expect(container.querySelectorAll("li").length).toBeLessThan(40);
   });
 
-  it("preserves row diff, stage, unstage, discard confirmation and whole-group actions", async () => {
-    const section = container.querySelectorAll("section")[1];
-    const row = section.querySelector("li")!;
-    await act(async () => {
-      row.querySelector<HTMLButtonElement>("button")!.click();
-      row.querySelector<HTMLButtonElement>('[aria-label="git.stage"]')!.click();
+  const row = (name: string) => [...container.querySelectorAll("li")].find((li) => li.textContent?.includes(name))!;
+  const click = (text: string) => act(async () => [...container.querySelectorAll("button")].find((b) => b.textContent === text)!.click());
+
+  it("opens the diff of what a file has outside the index, else the staged one", async () => {
+    useGitStore.setState({
+      statusByWorkspace: {
+        "/repo": { branch: "main", staged: [{ path: "a.ts", status: "M" }, { path: "b.ts", status: "M" }], unstaged: [{ path: "b.ts", status: "M" }], untracked: [] },
+      },
     });
-    expect(useGitStore.getState().openDiff).toHaveBeenCalledWith("/repo", { file: "file-0.ts", staged: false });
-    expect(useGitStore.getState().stage).toHaveBeenCalledWith("/repo", ["file-0.ts"]);
-    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="git.unstage"]')!.click());
-    expect(useGitStore.getState().unstage).toHaveBeenCalledWith("/repo", ["staged.ts"]);
-    act(() => row.querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());
-    expect(useGitStore.getState().discard).not.toHaveBeenCalled();
-    await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "confirm")!.click());
-    expect(useGitStore.getState().discard).toHaveBeenCalledWith("/repo", ["file-0.ts"]);
-    await act(async () => Array.from(section.querySelectorAll("button")).find((button) => button.textContent === "git.stageAll")!.click());
-    expect(vi.mocked(useGitStore.getState().stage).mock.lastCall?.[1]).toHaveLength(2000);
+    await act(async () => {});
+    expect(container.querySelectorAll("li")).toHaveLength(2);
+    // The row unfolds the preview; the whole diff opens from there.
+    const openLarge = async (name: string) => {
+      await act(async () => row(name).querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+      await act(async () => [...row(name).querySelectorAll("button")].find((b) => b.textContent === "git.openDiff")!.click());
+    };
+    await openLarge("a.ts");
+    expect(useGitStore.getState().openDiff).toHaveBeenLastCalledWith("/repo", { file: "a.ts", staged: true });
+    await openLarge("b.ts");
+    expect(useGitStore.getState().openDiff).toHaveBeenLastCalledWith("/repo", { file: "b.ts", staged: false });
+    // Nothing outside the index, nothing to discard.
+    expect(row("a.ts").querySelector('[aria-label="git.discard"]')).toBeNull();
+    expect(row("b.ts").querySelector('[aria-label="git.discard"]')).not.toBeNull();
   });
 
-  it("unmounts a collapsed group's rows and restores them on expand", () => {
-    const section = container.querySelectorAll("section")[1];
-    const toggle = section.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
-    act(() => toggle.click());
-    expect(section.querySelectorAll("li")).toHaveLength(0);
-    act(() => toggle.click());
-    expect(section.querySelectorAll("li").length).toBeGreaterThan(0);
-    expect(section.querySelectorAll("li").length).toBeLessThan(40);
+  it("previews both halves of a file staged in part, without the file headers", async () => {
+    const gitDiff = vi.spyOn(ipc, "gitDiff").mockImplementation((_repo, _file, staged) =>
+      Promise.resolve(`diff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-old\n+${staged ? "indexed" : "edited"}\n`),
+    );
+    useGitStore.setState({
+      statusByWorkspace: { "/repo": { branch: "main", staged: [{ path: "b.ts", status: "M" }], unstaged: [{ path: "b.ts", status: "M" }], untracked: [] } },
+    });
+    await act(async () => {});
+    const toggle = () => row("b.ts").querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    await act(async () => toggle().click());
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(gitDiff.mock.calls.map((call) => call[2])).toEqual([true, false]);
+    expect([...container.querySelectorAll('[data-diff-kind="add"]')].map((l) => l.textContent)).toEqual(["1+indexed", "1+edited"]);
+    expect(container.textContent).not.toContain("+++");
+    // The same status read again does not read the diff again.
+    await act(async () => useGitStore.setState((s) => ({ statusByWorkspace: { "/repo": structuredClone(s.statusByWorkspace["/repo"]) } })));
+    expect(gitDiff).toHaveBeenCalledTimes(2);
+    await act(async () => toggle().click());
+    expect(container.querySelector("[data-diff-kind]")).toBeNull();
+  });
+
+  it("says why a preview cannot be read", async () => {
+    vi.spyOn(ipc, "gitDiff").mockRejectedValue(new Error("diff failed"));
+    await act(async () => row("file-0.ts").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+    expect(row("file-0.ts").querySelector('[role="alert"]')!.textContent).toContain("diff failed");
+  });
+
+  it("marks the row whose diff is open", () => {
+    act(() => useGitStore.setState({ diffView: { workspacePath: "/repo", target: { file: "file-0.ts", staged: false } } }));
+    expect([...container.querySelectorAll('li[aria-current="true"]')].map((li) => li.textContent)).toEqual([expect.stringContaining("file-0.ts")]);
+    act(() => useGitStore.setState({ diffView: { workspacePath: "/elsewhere", target: { file: "file-0.ts", staged: false } } }));
+    expect(container.querySelector('li[aria-current="true"]')).toBeNull();
+    act(() => useGitStore.setState({ diffView: null }));
+  });
+
+  it("discards a row only after confirmation", async () => {
+    act(() => row("file-0.ts").querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());
+    expect(useGitStore.getState().discard).not.toHaveBeenCalled();
+    await click("confirm");
+    expect(useGitStore.getState().discard).toHaveBeenCalledWith("/repo", ["file-0.ts"]);
   });
 
   it("does not request Git or mount rows while hidden, including workspace switches", () => {
@@ -202,61 +212,41 @@ describe("ChangesPanel virtual rows", () => {
     expect(loadBranches).toHaveBeenLastCalledWith("/other");
   });
 
-  it("uses the scrolled row's path for actions and keeps whole-group discard complete", async () => {
-    const section = container.querySelectorAll("section")[1];
+  it("uses the scrolled row's path, and discard all leaves out what is only staged", async () => {
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     act(() => {
-      scroller.scrollTop = 55720;
+      scroller.scrollTop = 2002 * 32 - 320;
       scroller.dispatchEvent(new Event("scroll"));
     });
-    const row = Array.from(section.querySelectorAll("li")).find((element) => element.textContent?.includes("file-1999.ts"))!;
-    await act(async () => row.querySelector<HTMLButtonElement>('[aria-label="git.stage"]')!.click());
-    expect(useGitStore.getState().stage).toHaveBeenCalledWith("/repo", ["file-1999.ts"]);
-    // Discard all lives in the section's "…" menu, not as a twin of "Stage all".
-    expect(Array.from(section.querySelectorAll("button")).some((button) => button.textContent === "git.discardAll")).toBe(false);
-    act(() => section.querySelector<HTMLButtonElement>('button[aria-label="git.sectionActions"]')!.click());
-    act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find((item) => item.textContent === "git.discardAll")!.click());
-    expect(useGitStore.getState().discard).not.toHaveBeenCalled();
-    await act(async () => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "confirm")!.click());
-    expect(vi.mocked(useGitStore.getState().discard).mock.lastCall?.[1]).toHaveLength(2000);
+    act(() => row("new.ts").querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());
+    await click("confirm");
+    expect(useGitStore.getState().discard).toHaveBeenCalledWith("/repo", ["new.ts"]);
+    await click("header discard all");
+    expect(useGitStore.getState().discard).toHaveBeenCalledTimes(1);
+    await click("confirm");
+    const all = vi.mocked(useGitStore.getState().discard).mock.lastCall?.[1];
+    expect(all).toHaveLength(2001);
+    expect(all).not.toContain("staged.ts");
   });
 
-  it("preserves the commit draft and group expansion across tab switches and sidebar collapse", () => {
+  it("preserves the commit draft and folded folders across tab switches and sidebar collapse", () => {
     const render = (panelTab: string, panelCollapsed = false) => act(() => root.render(
       <ChatSidePanel active={{ engine: "dsh", sessionId: null, workspacePath: "/repo" }} panelRef={{ current: null }} panelWidth={300} panelCollapsed={panelCollapsed} dragging={null} panelTab={panelTab} onResizeStart={() => {}} />,
     ));
+    useGitStore.setState({ statusByWorkspace: { "/repo": { branch: "main", staged: [], unstaged: [{ path: "src/a.ts", status: "M" }, { path: "b.ts", status: "M" }], untracked: [] } } });
     render("changes");
     act(() => Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "write draft")!.click());
-    act(() => container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")[1].click());
+    act(() => container.querySelector<HTMLButtonElement>("li button[aria-expanded]")!.click());
     render("files");
     expect(container.querySelectorAll("li")).toHaveLength(0);
     render("changes");
     expect(container.querySelector("textarea")!.value).toBe("saved draft");
-    expect(container.querySelectorAll("button[aria-expanded]")[1].getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector("li button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("false");
     render("changes", true);
     expect(container.querySelectorAll("li")).toHaveLength(0);
     render("changes");
     expect(container.querySelector("textarea")!.value).toBe("saved draft");
-    expect(container.querySelectorAll("button[aria-expanded]")[1].getAttribute("aria-expanded")).toBe("false");
-  });
-
-  it("refreshes the lower group's offset when the preceding group collapses", () => {
-    act(() => useGitStore.setState((state) => ({
-      statusByWorkspace: { "/repo": { ...state.statusByWorkspace["/repo"]!, staged: Array.from({ length: 100 }, (_, index) => ({ path: `staged-${index}.ts`, status: "M" })) } },
-    })));
-    const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
-    const preceding = container.querySelectorAll("section")[0];
-    const following = container.querySelectorAll("section")[1];
-    act(() => {
-      for (const notify of resizeCallbacks.get(preceding) ?? []) notify();
-      scroller.scrollTop = 2904;
-      scroller.dispatchEvent(new Event("scroll"));
-    });
-    expect(following.textContent).toContain("file-0.ts");
-    act(() => preceding.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
-    act(() => { for (const notify of resizeCallbacks.get(preceding) ?? []) notify(); });
-    expect(following.textContent).toContain("file-100.ts");
-    expect(following.textContent).not.toContain("file-0.ts");
+    expect(container.querySelector("li button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("restores the shared scroll position after hiding and keeps all Git subscriptions detached while hidden", () => {
@@ -273,7 +263,8 @@ describe("ChangesPanel virtual rows", () => {
     expect(container.querySelector("header")).toBeNull();
     expect(container.querySelector("footer")).toBeNull();
     render(true);
-    expect(subscriptions).toBe(4);
+    // Status, not-a-repo, error, branches and the open diff.
+    expect(subscriptions).toBe(5);
     const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
     act(() => { scroller.scrollTop = 20000; scroller.dispatchEvent(new Event("scroll")); });
     render(false);
@@ -288,19 +279,19 @@ describe("ChangesPanel virtual rows", () => {
 
   it("retains pending actions and their errors across hiding", async () => {
     let reject!: (error: Error) => void;
-    useGitStore.setState({ stage: () => new Promise((_, rejectAction) => { reject = rejectAction; }) });
-    act(() => container.querySelector<HTMLButtonElement>('[aria-label="git.stage"]')!.click());
-    expect(container.querySelector("header")!.textContent).toContain("stage pending");
+    useGitStore.setState({ discard: () => new Promise((_, rejectAction) => { reject = rejectAction; }) });
+    act(() => row("file-0.ts").querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());
+    await click("confirm");
+    expect(container.querySelector("header")!.textContent).toContain("discard pending");
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" visible={false} />));
-    await act(async () => reject(new Error("stage failed")));
+    await act(async () => reject(new Error("discard failed")));
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" visible />));
-    expect(container.querySelector("header")!.textContent).toContain("stage failed");
-    expect(container.querySelector("header")!.textContent).not.toContain("stage pending");
+    expect(container.querySelector("header")!.textContent).toContain("discard failed");
+    expect(container.querySelector("header")!.textContent).not.toContain("discard pending");
   });
 
   it("keeps an open discard confirmation in place when a refresh fails meanwhile", () => {
-    const row = container.querySelectorAll("section")[1].querySelector("li")!;
-    act(() => row.querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());
+    act(() => row("file-0.ts").querySelector<HTMLButtonElement>('[aria-label="git.discard"]')!.click());
     const confirmOpen = () =>
       [...container.querySelectorAll("button")].some((button) => button.textContent === "confirm");
     expect(confirmOpen()).toBe(true);
@@ -313,20 +304,6 @@ describe("ChangesPanel virtual rows", () => {
     }));
     expect(container.querySelector('[role="alert"]')!.textContent).toContain("status read failed");
     expect(confirmOpen()).toBe(true);
-  });
-
-  it("tracks preceding groups that become empty and later reappear", () => {
-    const preceding = container.querySelector("section")!;
-    act(() => useGitStore.setState((state) => ({ statusByWorkspace: { "/repo": { ...state.statusByWorkspace["/repo"]!, staged: [] } } })));
-    expect(preceding.isConnected).toBe(true);
-    act(() => useGitStore.setState((state) => ({ statusByWorkspace: { "/repo": { ...state.statusByWorkspace["/repo"]!, staged: Array.from({ length: 100 }, (_, index) => ({ path: `added-${index}.ts`, status: "A" })) } } })));
-    const scroller = container.querySelector<HTMLElement>(".overflow-y-auto")!;
-    act(() => {
-      for (const notify of resizeCallbacks.get(preceding) ?? []) notify();
-      scroller.scrollTop = 2904;
-      scroller.dispatchEvent(new Event("scroll"));
-    });
-    expect(container.querySelectorAll("section")[1].textContent).toContain("file-0.ts");
   });
 });
 

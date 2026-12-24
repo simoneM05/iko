@@ -1,9 +1,9 @@
 "use client";
 
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type MutableRefObject,
@@ -11,21 +11,13 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import GitMerge from "lucide-react/dist/esm/icons/git-merge";
+import GitBranch from "lucide-react/dist/esm/icons/git-branch";
 import Globe from "lucide-react/dist/esm/icons/globe";
-import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
-import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
-import {
-  AgentLimitsCard,
-  type ContextSegment,
-} from "../agent-limits/agent-limits-card";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
-import { ProjectFolderMenu } from "./project-folder-menu";
+import Coins from "lucide-react/dist/esm/icons/coins";
+import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
+import { GlassPopover } from "@thock/ui/components/base/dropdown/glass-menu";
+import { ContextMeter, type ContextSegment } from "./context-meter";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import {
   BranchMenu,
   type BranchMenuItem,
@@ -51,19 +43,15 @@ import { ipc } from "@thock/ipc";
 import { listenSettingsChanged } from "@thock/ipc/events";
 import { useTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
 import { ASSUMED_CONTEXT_WINDOW } from "../../../features/chat/usage";
-import {
-  CONTEXT_FULL_PCT,
-  CONTEXT_WARN_PCT,
-  limitsMeterVisible,
-} from "../../../features/chat/usage-limits";
-import { LimitsMeter, limitsMeterLabel, useConversationUsage } from "./limits-meter";
+import { CostBadge, CostLines, useConversationCost } from "./conversation-cost";
+import { LimitsMenu } from "./limits-menu";
+import { TRAY_BUTTON } from "./tray-styles";
 import type { AutoCompactSettings } from "../../../features/chat/auto-compact-context";
 import {
   usePromptCompletion,
   usePromptHistoryNav,
 } from "./use-prompt-history";
 import { cx } from "@thock/ui/utils/cx";
-import { useDismissOnOutsidePress, useTriggerToggle } from "@thock/ui/utils/use-dismiss-on-outside-press";
 
 /**
  * Board UI → "ai_chat" composer + status bar, adapted to live data. The pill
@@ -102,14 +90,12 @@ export interface ComposerProps {
   /** Why send is inert ("prerequisite not met"). Carried to the send control as
    *  a tooltip + `aria-disabled` instead of a bare grey button: a native
    *  `disabled` receives neither hover nor focus, so the reason could never be
-   *  read (same rule as the auto-compact switch in agent-limits-card). */
+   *  read (same rule as the auto-compact switch in context-meter). */
   disabledReason?: string;
   /** Slot for the add-attachment menu (template AddMenu). */
   addMenu?: ReactNode;
   /** Slot for the CLI + model switcher (CliMenu). */
   cliMenu?: ReactNode;
-  /** Slot for the permission-mode picker (PermissionMenu). */
-  permissionMenu?: ReactNode;
   /** The field itself, for focus management and mention insertion. */
   inputRef?: MutableRefObject<ComposerInputHandle | null>;
   /** Clipboard images pasted into the field; absent = paste stays text-only. */
@@ -117,6 +103,10 @@ export interface ComposerProps {
   /** Clipboard files resolved to paths (native clipboard read): routed like
    *  a drop. Absent = pasted files stay ignored. */
   onPastePaths?: (paths: string[]) => void;
+  /** A long paste: true when the host keeps it beside the field. */
+  onPasteText?: (text: string) => boolean;
+  /** Send later instead of now, worded with its time; beside the send button. */
+  sendLater?: { label: string; onSend: (value: string) => void };
   /** Active workspace root: enables the `@` file-mention picker. */
   workspacePath?: string;
   /** Active session's engine. The `/` picker only lists engine-advertised
@@ -140,10 +130,11 @@ export function Composer({
   disabledReason,
   addMenu,
   cliMenu,
-  permissionMenu,
   inputRef,
   onPasteImages,
   onPastePaths,
+  onPasteText,
+  sendLater,
   workspacePath,
   engine,
   placeholder,
@@ -287,13 +278,12 @@ export function Composer({
   return (
     <div
       ref={wrapperRef}
+      data-composer
       className={cx(
-        // The composer floats over the conversation: it is one of the few
-        // things allowed a shadow (docs/ui-ux-spec.md §2.5).
-        "relative flex w-full flex-col gap-1.5 rounded-[20px] border px-3 pt-3 pb-2.5 shadow-composer transition-[border-color,box-shadow] duration-150 focus-within:border-border-button-hover",
-        isCollapsed
-          ? "h-2 gap-0 border-transparent bg-transparent p-0 shadow-none"
-          : "border-separator-border-strong bg-composer",
+        // The white field inside the tray (ConversationFooter, .k-tray): the
+        // tray carries the shadow (docs/ui-ux-spec.md §2.5).
+        "relative flex w-full flex-col",
+        isCollapsed ? "h-2" : "k-tray-field gap-2 pt-3 pr-2 pb-2 pl-2",
         className,
       )}
     >
@@ -343,6 +333,7 @@ export function Composer({
           onSubmit={onSubmit}
           onPasteImages={onPasteImages}
           onPastePaths={onPastePaths}
+          onPasteText={onPasteText}
           manualHeightPx={manualHeightPx}
           placeholder={placeholder}
         />
@@ -352,12 +343,12 @@ export function Composer({
         <ComposerToolbar
           addMenu={addMenu}
           cliMenu={cliMenu}
-          permissionMenu={permissionMenu}
           streaming={streaming}
           disabled={disabled}
           disabledReason={disabledReason}
           onStop={onStop}
           onSend={() => onSubmit?.(value ?? "")}
+          sendLater={sendLater && { label: sendLater.label, onSend: () => sendLater.onSend(value ?? "") }}
         />
       )}
     </div>
@@ -365,14 +356,6 @@ export function Composer({
 }
 
 /* -------------------------------------------------------------- status bar */
-const CONTEXT_POPOVER_CLASSES = cx(
-  "w-[340px] max-w-[calc(100vw-32px)] origin-bottom-right",
-  "rounded-2xl border border-border-button-default bg-background-primary-default p-2 shadow-dropdown",
-  "transition duration-150 ease-out",
-  "data-[entering]:opacity-0 data-[entering]:scale-95 data-[entering]:blur-[2px]",
-  "data-[exiting]:opacity-0 data-[exiting]:scale-95 data-[exiting]:blur-[2px]",
-);
-
 
 /**
  * One-click network-proxy switch for the composer footer: the glyph carries
@@ -383,7 +366,7 @@ const CONTEXT_POPOVER_CLASSES = cx(
  * When off without a usable proxy URL, clicking the visible glyph opens the
  * proxy settings instead of attempting an invalid enable operation.
  */
-function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
+function ProxyQuickToggle() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, setState] = useState<ProxyQuickToggleState | null>(null);
@@ -422,81 +405,24 @@ function ProxyQuickToggle({ onlyWhenOn = false }: { onlyWhenOn?: boolean }) {
     }
   }, [busy, navigate, state]);
 
-  if (!state) return null;
-  const { enabled } = state;
-  // Essential status row: a proxy that is off is not news.
-  if (onlyWhenOn && !enabled) return null;
-  const action = getProxyQuickToggleAction(state);
-  const label =
-    action === "settings" ? t("chat.proxyConfigure") : enabled ? t("chat.proxyOn") : t("chat.proxyOff");
-  const tip =
-    action === "settings"
-      ? t("chat.proxyTipConfigure")
-      : enabled
-        ? t("chat.proxyTipOn")
-        : t("chat.proxyTipOff");
-  // Mirror the context-meter button exactly: react-aria AriaButton, the same
-  // shape/focus classes, colour carries the state. That control never shows
-  // a stray circle, so this one should not either.
+  // A proxy that is off is not news: the row shows it only while it is on
+  // (#110 left only the essential row); Settings › Proxy turns it on.
+  if (!state?.enabled) return null;
   return (
     <Tooltip>
-      <AriaButton
-        aria-label={label}
-        aria-pressed={action === "toggle" ? enabled : undefined}
-        isDisabled={busy}
-        onPress={() => void toggle()}
-        className={cx(
-          "flex cursor-pointer items-center rounded-full p-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-          enabled ? "text-notification-success-foreground" : "text-foreground-icon-tertiary",
-        )}
+      <TooltipTrigger>
+      <PlainButton
+        aria-label={t("chat.proxyOn")}
+        aria-pressed
+        disabled={busy}
+        onClick={() => void toggle()}
+        className={cx(TRAY_BUTTON, "text-notification-success-foreground hover:text-notification-success-foreground")}
       >
-        <Globe className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-      </AriaButton>
-      <TooltipContent>{tip}</TooltipContent>
+        <Globe className="size-4 shrink-0" aria-hidden />
+      </PlainButton>
+      </TooltipTrigger>
+      <TooltipContent>{t("chat.proxyTipOn")}</TooltipContent>
     </Tooltip>
-  );
-}
-
-/** Context use from which the meter turns amber, then red
- *  (docs/ricerca/design/conversazione.md §context); shared with the plan
- *  limits meter, so they live in features/chat/usage-limits. */
-export { CONTEXT_WARN_PCT, CONTEXT_FULL_PCT };
-
-/** Colour of the context meter at `pct` percent used. */
-export function contextLevel(pct: number): "normal" | "warn" | "full" {
-  if (pct >= CONTEXT_FULL_PCT) return "full";
-  if (pct >= CONTEXT_WARN_PCT) return "warn";
-  return "normal";
-}
-
-const CONTEXT_STROKE = {
-  normal: "var(--color-foreground-icon-secondary)",
-  warn: "var(--color-text-warning-primary)",
-  full: "var(--color-text-error-primary)",
-} as const;
-
-/** 16px circular context meter at `pct` percent. */
-function ContextRing({ pct }: { pct: number }) {
-  const r = 6;
-  const c = 2 * Math.PI * r;
-  const filled = Math.min(100, Math.max(0, pct));
-  return (
-    <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" className="shrink-0 -rotate-90">
-      <circle cx="8" cy="8" r={r} fill="none" stroke="var(--color-separator-border-strong)" strokeWidth="2" />
-      {/* No arc at 0%: a round cap on a zero-length dash paints a stray dot. */}
-      {filled > 0 && (
-        <circle
-          cx="8"
-          cy="8"
-          r={r}
-          fill="none"
-          stroke={CONTEXT_STROKE[contextLevel(filled)]}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeDasharray={`${(filled / 100) * c} ${c}`}
-        />
-      )}
-    </svg>
   );
 }
 
@@ -505,9 +431,8 @@ export function StatusBar({
   branches,
   branchRepoName,
   onBranchSelect,
-  folders,
-  selectedFolder,
-  onFolderSelect,
+  onBranchCreate,
+  permissionMenu,
   usagePct,
   contextMax,
   contextSegments,
@@ -520,16 +445,21 @@ export function StatusBar({
   autoCompactDisabled,
   onAutoCompactEnabledChange,
   onAutoCompactThresholdChange,
+  onManageContext,
+  onFreshStart,
+  onContextOpen,
+  contextGrown,
   engine,
+  model,
   sessionId,
 }: {
   branch?: string;
   branches?: BranchMenuItem[];
   branchRepoName?: string;
   onBranchSelect?: (name: string) => void;
-  folders?: string[];
-  selectedFolder?: string;
-  onFolderSelect?: (index: number) => void;
+  onBranchCreate?: (name: string) => void;
+  /** Slot for the permission-mode picker (PermissionMenu). */
+  permissionMenu?: ReactNode;
   usagePct?: number;
   contextMax?: number;
   contextSegments?: ContextSegment[];
@@ -543,72 +473,28 @@ export function StatusBar({
   autoCompactDisabled?: boolean;
   onAutoCompactEnabledChange?: (enabled: boolean) => void;
   onAutoCompactThresholdChange?: (threshold: number) => void;
+  /** Context map, fresh start and last growth: see ContextMeter. */
+  onManageContext?: () => void;
+  onFreshStart?: () => void;
+  onContextOpen?: () => void;
+  contextGrown?: string | null;
   /** Engine of the conversation in this cell: picks its plan limits. */
   engine?: string;
+  /** Its model: some plans reserve a week to one model. */
+  model?: string;
   /** Its native session id (null for a draft): picks its cost. */
   sessionId?: string | null;
 }) {
   const { t } = useTranslation();
-  const { statusBar } = useUiPrefs();
-  const essential = statusBar === "essential";
-  // `isNonModal` popovers don't dismiss on outside press (react-aria couples
-  // the two); restore it manually — same fix as Select (see the hook doc).
-  const [contextOpen, setContextOpen] = useState(false);
-  const contextTriggerRef = useRef<HTMLButtonElement>(null);
-  const contextPopoverRef = useRef<HTMLElement>(null);
-  useDismissOnOutsidePress(contextOpen, () => setContextOpen(false), [
-    contextTriggerRef,
-    contextPopoverRef,
-  ]);
-  const allowContextOpenChange = useTriggerToggle(contextOpen, contextTriggerRef);
-  const limitsContext = useMemo(
-    () => ({ max: contextMax ?? ASSUMED_CONTEXT_WINDOW, segments: contextSegments ?? [] }),
-    [contextMax, contextSegments],
-  );
-  const limitsText = useMemo(
-    () => ({
-      contextWindow: t("chat.contextWindow"),
-      freeSpace: t("chat.freeSpace"),
-      planUsageLimits: t("chat.planUsageLimits"),
-      managePlan: t("chat.managePlan"),
-      compactContext: t("chat.compactContext"),
-      compactContextTooltip: t("chat.compactContextTooltip"),
-      compacting: t("chat.compacting"),
-      refreshUsage: t("chat.refreshUsage"),
-      refreshUsageTooltip: t("chat.refreshUsageTooltip"),
-      refreshing: t("chat.refreshing"),
-      autoCompactThreshold: t("chat.autoCompactThreshold"),
-      autoCompactEnable: t("chat.autoCompactEnable"),
-      autoCompactDisable: t("chat.autoCompactDisable"),
-      autoCompactNoSession: t("chat.autoCompactNoSession"),
-    }),
-    [t],
-  );
-  const usageInfo = useConversationUsage({ engine, sessionId, open: contextOpen });
-  if (statusBar === "hidden") return null;
-  // Essential row: the meter appears once the context is worth watching
-  // (or while its popover is open), not at 0% on every conversation.
-  const showContext = !essential || contextOpen || (usagePct ?? 0) >= CONTEXT_WARN_PCT;
-  // Plan limits follow the same rule; with no data they never show.
-  const showLimits =
-    usageInfo.windows.length > 0 &&
-    (contextOpen || limitsMeterVisible(usageInfo.windows, statusBar, usageInfo.now));
-  const limitsLabel = `${t("usage.planLimits")} ${limitsMeterLabel(usageInfo.windows, usageInfo.now, t)}`;
-  const triggerLabel = !showLimits
-    ? t("chat.contextWindow")
-    : showContext
-      ? `${t("chat.contextWindow")} ${usagePct ?? 0}% · ${limitsLabel}`
-      : limitsLabel;
+  const [costOpen, setCostOpen] = useState(false);
+  const costInfo = useConversationCost({ engine, sessionId });
+  // The conversation's cost shows once it has a turn (#113), except when it
+  // is paid by a subscription: an "equivalent" price is not money spent.
+  const showCost = costInfo.value !== null && costInfo.headline !== "equivalent";
   return (
-    <div data-status-row className="flex h-[26px] w-full items-center justify-between select-none">
-      <div className="flex min-w-0 items-center gap-3">
-        {folders && folders.length > 0 && (
-          <ProjectFolderMenu
-            folders={folders}
-            selectedName={selectedFolder}
-            onSelect={onFolderSelect}
-          />
-        )}
+    <div data-status-row className="flex h-[34px] w-full items-center justify-between gap-2 px-1.5 select-none">
+      <div className="flex min-w-0 items-center gap-1">
+        {permissionMenu}
         {branch &&
           (onBranchSelect ? (
             <BranchMenu
@@ -616,91 +502,67 @@ export function StatusBar({
               currentName={branch}
               repoName={branchRepoName}
               onSelect={onBranchSelect}
+              onCreate={onBranchCreate}
             />
           ) : (
-            <span className="flex items-center gap-1">
-              <GitMerge
-                className="size-3.5 shrink-0 -scale-y-100 text-foreground-icon-tertiary"
-                aria-hidden
-              />
-              <span className="text-caption-1-regular whitespace-nowrap text-text-tertiary">
-                {branch}
-              </span>
+            <span className="flex min-w-0 items-center gap-1.5 px-1.5 text-[12.5px] leading-5 text-muted-foreground">
+              <GitBranch className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{branch}</span>
             </span>
           ))}
       </div>
-      <div className="flex shrink-0 items-center gap-3">
-        <ProxyQuickToggle onlyWhenOn={essential} />
-        {/* Full row: context meter always on, 0% until the first usage
-            report; plan limits whenever the engine has sent them. One
-            trigger holds both, so either opens the same popover. */}
-        {(showContext || showLimits) && (
-        <AriaDialogTrigger
-          isOpen={contextOpen}
-          onOpenChange={(o) => allowContextOpenChange(o) && setContextOpen(o)}
-        >
-          <AriaButton
-            ref={contextTriggerRef}
-            aria-label={triggerLabel}
-            className="flex cursor-pointer items-center gap-1 rounded-[40px] py-1 pr-2 pl-1.5 outline-none transition-colors duration-150 ease focus-visible:ring-2 focus-visible:ring-border-focus-ring"
+      <div className="flex shrink-0 items-center gap-1">
+        <ProxyQuickToggle />
+        {costInfo.overBudget && (
+          <span
+            role="status"
+            data-budget-alert
+            className="text-caption-1-regular whitespace-nowrap text-text-error-primary"
           >
-            {showLimits && (
-              <span className={cx("flex items-center", showContext && "mr-2")}>
-                <LimitsMeter windows={usageInfo.windows} now={usageInfo.now} />
-              </span>
-            )}
-            {showContext && (
-              <>
-                <ContextRing pct={usagePct ?? 0} />
-                <span
-                  className={cx(
-                    "text-body-2-medium whitespace-nowrap tabular-nums",
-                    {
-                      normal: "text-text-secondary",
-                      warn: "text-text-warning-primary",
-                      full: "text-text-error-primary",
-                    }[contextLevel(usagePct ?? 0)],
-                  )}
-                >
-                  {usagePct ?? 0}%
-                </span>
-              </>
-            )}
-          </AriaButton>
-          <AriaPopover
-            ref={contextPopoverRef}
-            isNonModal
-            placement="top end"
-            offset={8}
-            className={CONTEXT_POPOVER_CLASSES}
-          >
-            <AriaDialog aria-label={t("chat.contextWindow")} className="outline-none">
-              <AgentLimitsCard
-                context={limitsContext}
-                plan={usageInfo.plan}
-                limits={usageInfo.limits}
-                cost={usageInfo.cost}
-                text={limitsText}
-                onCompact={onCompactContext}
-                onRefresh={onRefreshUsage}
-                compacting={compacting}
-                refreshing={refreshing}
-                canCompact={canCompact}
-                autoCompact={
-                  autoCompact
-                    ? {
-                        ...autoCompact,
-                        disabled: autoCompactDisabled === true,
-                        onEnabledChange: onAutoCompactEnabledChange ?? (() => {}),
-                        onThresholdChange: onAutoCompactThresholdChange ?? (() => {}),
-                      }
-                    : undefined
-                }
-              />
-            </AriaDialog>
-          </AriaPopover>
-        </AriaDialogTrigger>
+            {t("usage.budgetReached")}
+          </span>
         )}
+        {/* Separate controls: each opens only its own panel. */}
+        {showCost && costInfo.value !== null && (
+          <Dropdown isOpen={costOpen} onOpenChange={setCostOpen}>
+            <DropdownTrigger
+              aria-label={`${t("usage.costTitle")} ${costInfo.value}`}
+              title={costOpen ? undefined : `${t("usage.costTitle")} ${costInfo.value}`}
+              className={cx(TRAY_BUTTON, "shrink-0")}
+            >
+              <span className="flex items-center gap-1.5">
+                <Coins aria-hidden className="size-3.5 shrink-0" />
+                <CostBadge value={costInfo.value} headline={costInfo.headline} level={costInfo.level} />
+              </span>
+            </DropdownTrigger>
+            <GlassPopover aria-label={t("usage.costTitle")} width={272}>
+              {costInfo.cost && <CostLines {...costInfo.cost} />}
+            </GlassPopover>
+          </Dropdown>
+        )}
+        <ContextMeter
+          pct={usagePct ?? 0}
+          max={contextMax ?? ASSUMED_CONTEXT_WINDOW}
+          segments={contextSegments ?? []}
+          onCompact={onCompactContext}
+          onRefresh={onRefreshUsage}
+          compacting={compacting}
+          refreshing={refreshing}
+          canCompact={canCompact}
+          onManage={onManageContext}
+          onFreshStart={onFreshStart}
+          onOpen={onContextOpen}
+          grown={contextGrown}
+          autoCompact={
+            autoCompact && {
+              ...autoCompact,
+              disabled: autoCompactDisabled === true,
+              onEnabledChange: onAutoCompactEnabledChange ?? (() => {}),
+              onThresholdChange: onAutoCompactThresholdChange ?? (() => {}),
+            }
+          }
+        />
+        <LimitsMenu engine={engine} model={model} />
       </div>
     </div>
   );

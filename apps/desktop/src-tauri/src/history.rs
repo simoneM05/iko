@@ -172,6 +172,11 @@ pub mod reader {
     }
 
     #[tauri::command]
+    pub async fn set_workspace_icon(state: State<'_, HistoryState>, id: String, icon: Option<String>) -> Result<(), String> {
+        thock_history::reader::set_workspace_icon(&state, id, icon).await
+    }
+
+    #[tauri::command]
     pub async fn remove_workspace(state: State<'_, HistoryState>, id: String) -> Result<(), String> {
         thock_history::reader::remove_workspace(&state, id).await
     }
@@ -192,7 +197,7 @@ pub mod search {
     pub use thock_history::search::*;
 
     #[tauri::command]
-    pub async fn search_messages(state: State<'_, HistoryState>, query: String, limit: Option<u32>, offset: Option<u32>) -> Result<MessageSearchPage, String> {
-        thock_history::search::search_messages(&state, query, limit, offset).await
+    pub async fn search_messages(state: State<'_, HistoryState>, query: String, limit: Option<u32>, offset: Option<u32>, near: Option<thock_history::search::SearchNear>) -> Result<MessageSearchPage, String> {
+        thock_history::search::search_messages(&state, query, limit, offset, near).await
     }
 }

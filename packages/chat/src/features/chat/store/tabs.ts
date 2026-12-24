@@ -431,8 +431,8 @@ export function createTabActions(
     },
 
     closeTab: (engine, sessionId, workspacePath) => {
-      if (engine === "codebuddy" && sessionId) {
-        void ipc.closeIdleCodeBuddy(sessionId).catch(() => {});
+      if ((engine === "codebuddy" || engine === "claude") && sessionId) {
+        void ipc.closeIdleProcess(sessionId).catch(() => {});
       }
       if (engine === "omp" && sessionId) {
         void ipc.closeOmpSession?.(sessionId)?.catch(() => {});

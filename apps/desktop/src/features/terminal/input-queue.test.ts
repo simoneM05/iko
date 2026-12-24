@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { createInputQueue } from "@thock/terminal/features/terminal/input-queue";
 

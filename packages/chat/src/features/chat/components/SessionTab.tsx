@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import X from "lucide-react/dist/esm/icons/x";
 import { useTranslation } from "react-i18next";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -193,8 +194,7 @@ export function SessionTab({
           )}
         />
       )}
-      <button
-        type="button"
+      <PlainButton
         aria-label={closeLabel}
         onClick={(e) => {
           e.stopPropagation();
@@ -208,7 +208,7 @@ export function SessionTab({
         )}
       >
         <X className="h-3.5 w-3.5" />
-      </button>
+      </PlainButton>
     </div>
   );
 }

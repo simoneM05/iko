@@ -65,6 +65,7 @@ mod tests {
             service_tier: None,
             permission: Some("auto".into()),
             additional_dirs: vec![],
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,

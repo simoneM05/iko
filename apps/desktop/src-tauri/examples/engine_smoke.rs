@@ -42,9 +42,11 @@ async fn run_one(engine_id: &str, workspace: &PathBuf) -> Result<(), String> {
         service_tier: None,
         permission: None,
         additional_dirs: Vec::new(),
+        context_off: Default::default(),
         provider_id: None,
         allowed_tools: None,
         memory_bot: None,
+        no_tools: false,
     };
     let bin = which::which(if engine_id == "minimax" { "mcode" } else { engine_id })
         .map(|p| p.to_string_lossy().to_string())
@@ -145,12 +147,13 @@ async fn run_one(engine_id: &str, workspace: &PathBuf) -> Result<(), String> {
                 EngineEvent::QuestionSettled { request_id } => {
                     println!("  question settled: request_id={request_id}")
                 }
-                EngineEvent::ControlPermissionDeny {
+                EngineEvent::ControlPermission {
                     request_id,
                     tool_name,
+                    ..
                 } => {
                     println!(
-                        "  control permission denied: tool={tool_name} request_id={request_id}"
+                        "  control permission asked: tool={tool_name} request_id={request_id}"
                     )
                 }
                 EngineEvent::Done { usage, .. } => {

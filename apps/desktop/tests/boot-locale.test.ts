@@ -7,10 +7,10 @@ const html = fs.readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const watchdog = fs.readFileSync(new URL("../public/boot-watchdog.js", import.meta.url), "utf8");
 
 for (const [locale, lang, splash, failure, reload] of [
-  ["it", "it", "Avvio di Thock…", "Impossibile avviare Thock", "Ricarica"],
-  ["en", "en", "Starting Thock…", "Failed to start Thock", "Reload"],
-  ["zh", "en", "Starting Thock…", "Failed to start Thock", "Reload"],
-  ["unknown", "en", "Starting Thock…", "Failed to start Thock", "Reload"],
+  ["it", "it", "Avvio di Iko…", "Impossibile avviare Iko", "Ricarica"],
+  ["en", "en", "Starting Iko…", "Failed to start Iko", "Reload"],
+  ["zh", "en", "Starting Iko…", "Failed to start Iko", "Reload"],
+  ["unknown", "en", "Starting Iko…", "Failed to start Iko", "Reload"],
 ]) {
   test(`boot and recovery use saved ${locale} before the module loads`, () => {
     const dom = new JSDOM(html, { url: "https://thock.test", runScripts: "outside-only" });
@@ -34,7 +34,7 @@ test("blocked startup storage still renders a safe default", () => {
   try {
     assert.doesNotThrow(() => dom.window.eval(watchdog));
     assert.equal(dom.window.document.documentElement.lang, "en");
-    assert.equal(dom.window.document.querySelector("#boot-splash span")?.textContent, "Starting Thock…");
+    assert.equal(dom.window.document.querySelector("#boot-splash span")?.textContent, "Starting Iko…");
   } finally {
     dom.window.close();
   }

@@ -247,7 +247,7 @@ export function useCrashReport(): CrashReport | null {
 /** Human-readable dump for the "copy details" action. */
 export function formatCrashReport(report: CrashReport): string {
   const lines = [
-    "Thock crash report",
+    "Iko crash report",
     `time:    ${report.time}`,
     `source:  ${report.source}`,
     `version: ${report.appVersion ?? "unknown"}`,
@@ -288,10 +288,26 @@ export function installGlobalCrashHandlers(): void {
   });
 }
 
-/** Mark the app as successfully mounted for index.html's boot watchdog. */
+/** How long the boot splash takes to fade (public/boot.css, the kit's slow step). */
+const BOOT_SPLASH_FADE_MS = 240;
+
+/** Mark the app as successfully mounted for index.html's boot watchdog, and
+ *  let the boot splash end: the watchdog's intro (boot-watchdog.js) fades it
+ *  once the mark has drawn itself on screen; without the watchdog, fade now. */
 export function markAppMounted(): void {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.appMounted = "1";
+  const intro = (window as { __thockBootMounted?: () => void }).__thockBootMounted;
+  if (intro) {
+    intro();
+    return;
+  }
+  const splash = document.getElementById("boot-splash");
+  if (!splash || splash.classList.contains("boot-splash-out")) return;
+  splash.classList.add("boot-splash-out");
+  // Removed by a timer, not transitionend: under reduced motion (or a
+  // background window) no transition runs, and the splash must still go.
+  window.setTimeout(() => splash.remove(), BOOT_SPLASH_FADE_MS + 40);
 }
 
 export function isAppMounted(): boolean {

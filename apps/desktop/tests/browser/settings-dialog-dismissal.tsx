@@ -2,7 +2,7 @@
 // running. Mounts the real settings shell (SettingsPage → Agents) over
 // in-memory bots: the rail, the bot list and the bot editor are the production
 // components, so a press on the blank area outside the editor exercises the
-// real dismissal path (react-aria `isDismissable` on the ModalOverlay) with
+// real dismissal path (the shadcn/ui dialog) with
 // the settings `<dialog>` shell underneath.
 //   `?open=1` opens the editor on the only row. Then click or press the grey
 //   area outside it (top strip, rail, or the margins beside it): the editor

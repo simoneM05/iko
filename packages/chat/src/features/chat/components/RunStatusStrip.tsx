@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -237,8 +239,7 @@ function Pill({
   icon: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
+    <PlainButton
       role="tab"
       aria-selected={selected}
       title={title}
@@ -255,7 +256,7 @@ function Pill({
       <span>{label}</span>
       {count ? <span className="tabular-nums text-text-tertiary">{count}</span> : null}
       {stats}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -380,16 +381,15 @@ function TodoDetail({
   return (
     <div data-testid="todo-detail-overlay" className="flex flex-col gap-1 p-1">
       <div className="flex items-center gap-1.5 px-1">
-        <button
+        <ToolButton
+          size="sm"
           ref={backRef}
-          type="button"
           onClick={onBack}
           aria-label={t("chat.todoDetailBack")}
           title={t("chat.todoDetailBack")}
-          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded text-foreground-icon-tertiary hover:bg-background-tertiary-hover hover:text-foreground-icon-primary"
         >
           <BackIcon />
-        </button>
+        </ToolButton>
         <div className="flex min-w-0 items-center gap-1.5">
           {item.phase && (
             <span className="shrink-0 rounded border border-border-button-default bg-background-tertiary-default px-1.5 py-0.5 text-[11px] font-medium text-text-secondary">
@@ -458,8 +458,7 @@ function TodoRows({ items, live }: { items: TodoItem[]; live: boolean }) {
         const itemKey = item.id ?? item.content;
         return (
           <li key={itemKey}>
-            <button
-              type="button"
+            <PlainButton
               data-todo-item-key={itemKey}
               onClick={() => setOpenKey(itemKey)}
               title={item.content}
@@ -490,7 +489,7 @@ function TodoRows({ items, live }: { items: TodoItem[]; live: boolean }) {
               >
                 {statusText[item.status]}
               </span>
-            </button>
+            </PlainButton>
           </li>
         );
       })}
@@ -510,16 +509,15 @@ function SubagentDetail({ step, onBack }: { step: AgentTaskStep; onBack: () => v
   return (
     <div data-testid="subagent-detail-overlay" className="flex flex-col gap-1 p-1">
       <div className="flex items-center gap-1.5 px-1">
-        <button
+        <ToolButton
+          size="sm"
           ref={backRef}
-          type="button"
           onClick={onBack}
           aria-label={t("chat.agentDetailBack")}
           title={t("chat.agentDetailBack")}
-          className="grid size-6 shrink-0 cursor-pointer place-items-center rounded text-foreground-icon-tertiary hover:bg-background-tertiary-hover hover:text-foreground-icon-primary"
         >
           <BackIcon />
-        </button>
+        </ToolButton>
         <div className="flex min-w-0 items-center gap-1.5">
           {step.subagentType && (
             <span className="shrink-0 rounded border border-border-button-default bg-background-tertiary-default px-1.5 py-0.5 text-[11px] font-medium text-text-secondary">
@@ -580,8 +578,7 @@ function SubagentRows({ steps }: { steps: AgentTaskStep[] }) {
           const complete = step.state === "complete";
           return (
             <li key={step.key}>
-              <button
-                type="button"
+              <PlainButton
                 data-agent-step-key={step.key}
                 onClick={() => setOpenKey(step.key)}
                 title={step.label}
@@ -615,7 +612,7 @@ function SubagentRows({ steps }: { steps: AgentTaskStep[] }) {
                 >
                   {complete ? t("chat.agentStatusDone") : t("chat.agentStatusRunning")}
                 </span>
-              </button>
+              </PlainButton>
             </li>
           );
         })}
@@ -772,15 +769,14 @@ function ChromeToggle({ open, onToggle }: { open: boolean; onToggle: () => void 
   const { t } = useTranslation();
   const label = open ? t("chat.runStatusCollapse") : t("chat.runStatusExpand");
   return (
-    <button
-      type="button"
+    <PlainButton
       onClick={onToggle}
       aria-label={label}
       title={label}
       className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[5px] border border-dashed border-border-button-default text-foreground-icon-tertiary transition-colors hover:bg-background-tertiary-default/60 hover:text-foreground-icon-secondary"
     >
       {open ? <PanelTopCloseIcon /> : <PanelTopIcon />}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -869,7 +865,7 @@ export const RunStatusStrip = memo(function RunStatusStrip({
   useEffect(() => {
     if (!section) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSection(null);
+      if (event.key === "Escape" && !event.defaultPrevented) setSection(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

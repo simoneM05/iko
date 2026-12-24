@@ -249,6 +249,11 @@ async fn probe_stdio_within(target: &ProbeTarget, timeout: Duration) -> McpProbe
         return McpProbeResult::failed("The config has no command to run");
     };
     let mut cmd = tokio::process::Command::new(command);
+    // The login shell's PATH (npx / uvx live in user dirs), before the
+    // server's own env so a PATH in its config still wins.
+    if let Some(path) = thock_core::process::login_path::path_async().await {
+        cmd.env("PATH", path);
+    }
     cmd.args(&target.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

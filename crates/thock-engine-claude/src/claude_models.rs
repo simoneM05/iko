@@ -1,11 +1,12 @@
 //! Claude's catalog comes from the CLI's own configuration, not the app's
 //! provider channels: `claude --model` resolves the built-in aliases the
 //! /model menu lists, and the CLI's configured default lives in
-//! ~/.claude/settings.json (settings.local.json overrides it). The concrete
-//! model id each alias resolves to is read from the registry the CLI embeds
-//! in its own binary, so the picker names the real model instead of the
-//! bare family name. No relay probe: the /model menu is built into the CLI
-//! binary, so a channel's /v1/models would list ids the CLI never offers.
+//! ~/.claude/settings.json (settings.local.json overrides it). Every other
+//! version the account can run comes from the CLI itself: its answer to an
+//! `initialize` control request carries the /model menu (`catalog_with_probe`).
+//! Until that answer is known, the aliases stand alone, named through the
+//! registry older CLIs embed in their binary. No relay probe: a channel's
+//! /v1/models would list ids the CLI never offers.
 
 use std::path::PathBuf;
 
@@ -124,9 +125,9 @@ fn embedded_registry(bin: &std::path::Path) -> Option<EmbeddedRegistry> {
     registry
 }
 
-/// Selectors `claude --model` accepts out of the box — exactly the five rows
-/// the CLI's own /model menu lists, in menu order (no [1m] variants, no
-/// extra "configured" row). "fable" only exists on newer CLI builds — the
+/// Family selectors `claude --model` accepts out of the box, in menu order (no
+/// [1m] variants, no extra "configured" row). The pinned versions the /model
+/// menu also lists come from the CLI's own answer. "fable" only exists on newer CLI builds — the
 /// catalog is advisory, an unresolvable pick fails at launch with the CLI's
 /// own error.
 const CLI_ALIASES: &[(&str, &str)] = &[
@@ -362,17 +363,13 @@ fn merge_settings_json(config: &mut CliModelConfig, content: &str) {
     }
 }
 
-/// Claude's picker catalog: the CLI's built-in aliases, default row first.
+/// The CLI's built-in aliases, default row first.
 /// Aliases remapped via ANTHROPIC_DEFAULT_<FAMILY>_MODEL display the custom
 /// id as the name with the CLI menu's "Custom <Family> model" subtitle;
 /// unremapped aliases name the concrete model the CLI's embedded registry
 /// resolves them to, so the picker shows what a request actually runs.
-pub fn claude_models(bin: Option<&std::path::Path>) -> Vec<EngineModel> {
-    claude_models_from(read_cli_config(), bin.and_then(embedded_registry).as_ref())
-}
-
 fn claude_models_from(
-    config: CliModelConfig,
+    config: &CliModelConfig,
     registry: Option<&EmbeddedRegistry>,
 ) -> Vec<EngineModel> {
     // Nothing configured: the CLI runs the registry's `best` alias.
@@ -421,9 +418,221 @@ fn claude_models_from(
         .collect()
 }
 
+/// Arguments that make the CLI answer one control request and exit: no saved
+/// session, no hooks, no MCP servers, no tools, no project settings. No user
+/// message is sent, so nothing reaches the model.
+pub const PROBE_ARGS: &[&str] = &[
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--no-session-persistence",
+    "--strict-mcp-config",
+    "--tools",
+    "",
+    "--setting-sources",
+    "user",
+    "--settings",
+    r#"{"disableAllHooks":true}"#,
+];
+
+pub const PROBE_STDIN: &str = concat!(
+    r#"{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}"#,
+    "\n"
+);
+
+/// The /model menu out of the `initialize` answer. The same answer carries the
+/// account's data: only the `models` rows are read, and errors never quote it.
+pub fn parse_probe(stdout: &str) -> Result<Vec<EngineModel>, String> {
+    let rows = stdout
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find_map(|value| {
+            value
+                .pointer("/response/response/models")?
+                .as_array()
+                .cloned()
+        })
+        .ok_or_else(|| "claude initialize answered without a model list".to_string())?;
+    let text = |row: &serde_json::Value, key: &str| {
+        row.get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let mut seen = std::collections::HashSet::new();
+    let models: Vec<EngineModel> = rows
+        .iter()
+        .filter_map(|row| {
+            let id = text(row, "value")?;
+            seen.insert(id.clone()).then(|| EngineModel {
+                id,
+                name: text(row, "displayName"),
+                description: text(row, "description"),
+                provider: "claude".to_string(),
+                context_window: None,
+            })
+        })
+        .collect();
+    if models.is_empty() {
+        return Err("claude initialize answered with an empty model list".to_string());
+    }
+    Ok(models)
+}
+
+fn is_alias(id: &str) -> bool {
+    CLI_ALIASES.iter().any(|(alias, _)| *alias == id)
+}
+
+/// Whether the CLI listed pinned versions too. It answers with the bare
+/// aliases when it has no account list (fresh config, nonessential traffic
+/// off): such a list must not invalidate a version the user picked before.
+pub fn lists_versions(probed: &[EngineModel]) -> bool {
+    probed.iter().any(|model| !is_alias(&model.id))
+}
+
+/// The picker catalog: the aliases, named by the CLI's answer, plus every
+/// version it offers, in its order.
+pub fn catalog_with_probe(
+    bin: Option<&std::path::Path>,
+    probed: &[EngineModel],
+) -> Vec<EngineModel> {
+    let config = read_cli_config();
+    let aliases = claude_models_from(&config, bin.and_then(embedded_registry).as_ref());
+    merge_probe(&config, aliases, probed)
+}
+
+fn merge_probe(
+    config: &CliModelConfig,
+    mut aliases: Vec<EngineModel>,
+    probed: &[EngineModel],
+) -> Vec<EngineModel> {
+    if probed.is_empty() {
+        return aliases;
+    }
+    for alias in &mut aliases {
+        // A remapped family runs the user's own model, whatever the CLI calls it.
+        if config.override_for(&alias.id).is_some() {
+            continue;
+        }
+        if alias.id == "default" {
+            // Launch resolves a configured default itself (resolve_launch_model),
+            // so name that one; otherwise the CLI's own line says what runs.
+            let find = |id: &str| probed.iter().find(|model| model.id == id);
+            alias.description = match config.resolved_default() {
+                Some(id) => {
+                    let name = find(&id).and_then(|model| model.name.clone()).unwrap_or(id);
+                    Some(format!("Use the default model (currently {name})"))
+                }
+                None => find("default").and_then(|model| model.description.clone()),
+            };
+        } else if let Some(row) = probed.iter().find(|model| model.id == alias.id) {
+            alias.name = row.name.clone().or(alias.name.take());
+            alias.description = row.description.clone().or(alias.description.take());
+        }
+    }
+    // "default" leads (the frontend pins the first row when nothing is
+    // stored), the CLI's order follows, aliases it left out close the list.
+    let mut models = vec![aliases.remove(0)];
+    for row in probed {
+        if let Some(index) = aliases.iter().position(|alias| alias.id == row.id) {
+            models.push(aliases.remove(index));
+        } else if !is_alias(&row.id) {
+            models.push(row.clone());
+        }
+    }
+    models.append(&mut aliases);
+    models
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn probed() -> Vec<EngineModel> {
+        parse_probe(concat!(
+            r#"{"type":"system","subtype":"ui_invalidate"}"#,
+            "\n",
+            r#"{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":["#,
+            r#"{"value":"default","displayName":"Default (recommended)","description":"Opus 5.5 · For complex work"},"#,
+            r#"{"value":"opus","displayName":"Opus 5.6","description":"For complex work"},"#,
+            r#"{"value":"claude-opus-5-5","displayName":"Opus 5.5","description":"For complex work"},"#,
+            r#"{"value":"sonnet","displayName":"Sonnet 5.6"},"#,
+            r#"{"value":"haiku","displayName":"Haiku 5.5"},"#,
+            r#"{"value":"claude-opus-5-5","displayName":"twice"},"#,
+            r#"{"value":"claude-opus-4-8","displayName":"Opus 4.8"}]}}}"#,
+        ))
+        .unwrap()
+    }
+
+    fn merged(config: CliModelConfig, probed: &[EngineModel]) -> Vec<EngineModel> {
+        merge_probe(&config, claude_models_from(&config, None), probed)
+    }
+
+    #[test]
+    fn catalog_lists_every_version_the_cli_offers() {
+        let models = merged(CliModelConfig::default(), &probed());
+        let rows: Vec<_> = models
+            .iter()
+            .map(|m| (m.id.as_str(), m.name.as_deref().unwrap()))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("default", "Default"),
+                ("opus", "Opus 5.6"),
+                ("claude-opus-5-5", "Opus 5.5"),
+                ("sonnet", "Sonnet 5.6"),
+                ("haiku", "Haiku 5.5"),
+                ("claude-opus-4-8", "Opus 4.8"),
+                ("fable", "Fable"),
+            ]
+        );
+        assert_eq!(
+            models[0].description.as_deref(),
+            Some("Opus 5.5 · For complex work")
+        );
+    }
+
+    #[test]
+    fn remapped_family_and_configured_default_survive_the_probe() {
+        let mut config = CliModelConfig {
+            model_key: Some("claude-opus-4-8".to_string()),
+            ..CliModelConfig::default()
+        };
+        config.overrides.insert("opus".into(), "relay-x".into());
+        // The CLI drops the alias row of a remapped family.
+        let probed: Vec<_> = probed().into_iter().filter(|m| m.id != "opus").collect();
+        let models = merged(config, &probed);
+        let opus = models.iter().find(|m| m.id == "opus").unwrap();
+        assert_eq!(opus.name.as_deref(), Some("relay-x"));
+        assert_eq!(opus.description.as_deref(), Some("Custom Opus model"));
+        assert_eq!(
+            models[0].description.as_deref(),
+            Some("Use the default model (currently Opus 4.8)")
+        );
+    }
+
+    #[test]
+    fn alias_only_answer_is_not_a_version_list() {
+        let aliases: Vec<_> = probed().into_iter().filter(|m| is_alias(&m.id)).collect();
+        assert!(lists_versions(&probed()));
+        assert!(!lists_versions(&aliases));
+        assert!(!lists_versions(&[]));
+        assert_eq!(merged(CliModelConfig::default(), &[]).len(), 5);
+    }
+
+    #[test]
+    fn probe_errors_never_quote_the_answer() {
+        let error = parse_probe(r#"{"response":{"response":{"account":{"email":"a@b.c"}}}}"#)
+            .unwrap_err();
+        assert!(!error.contains("a@b.c"));
+        assert!(parse_probe("").is_err());
+        assert!(parse_probe(r#"{"response":{"response":{"models":[]}}}"#).is_err());
+    }
 
     #[test]
     fn aliases_cover_the_cli_model_menu() {
@@ -525,7 +734,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         // The /model menu's main label is the resolved custom id, with the
         // "Custom <Family> model" subtitle the CLI shows.
-        let models = claude_models_from(config, None);
+        let models = claude_models_from(&config, None);
         let by_id = |id: &str| models.iter().find(|m| m.id == id).unwrap();
         let opus = by_id("opus");
         assert_eq!(opus.name.as_deref(), Some("grok-4.5"));
@@ -694,7 +903,7 @@ mod tests {
             model_key: Some("opus".to_string()),
             ..CliModelConfig::default()
         };
-        let models = claude_models_from(config, Some(&registry));
+        let models = claude_models_from(&config, Some(&registry));
         let by_id = |id: &str| models.iter().find(|m| m.id == id).unwrap();
         assert_eq!(
             by_id("opus").description.as_deref(),
@@ -712,14 +921,14 @@ mod tests {
     #[test]
     fn catalog_falls_back_to_registry_best_when_unconfigured() {
         let registry = fake_registry();
-        let models = claude_models_from(CliModelConfig::default(), Some(&registry));
+        let models = claude_models_from(&CliModelConfig::default(), Some(&registry));
         let default = models.iter().find(|m| m.id == "default").unwrap();
         assert_eq!(
             default.description.as_deref(),
             Some("Use the default model (currently Fable 5 · claude-fable-5)")
         );
         // Without a registry an unconfigured default stays silent.
-        let models = claude_models_from(CliModelConfig::default(), None);
+        let models = claude_models_from(&CliModelConfig::default(), None);
         assert_eq!(models[0].description, None);
     }
 }

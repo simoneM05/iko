@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useSyncExternalStore, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Play from "lucide-react/dist/esm/icons/play";
@@ -136,8 +137,7 @@ export function LaunchScriptActions({ workspacePath }: { workspacePath: string }
     <div className="flex items-center gap-0.5">
       {pinned && (
         <>
-          <button
-            type="button"
+          <PlainButton
             title={primary ? `${primary.label || primaryLabel}: ${primary.script}` : primaryLabel}
             aria-label={primaryLabel}
             onClick={() => (primary ? runEntry(primary, 0) : openEditor(null))}
@@ -151,11 +151,10 @@ export function LaunchScriptActions({ workspacePath }: { workspacePath: string }
             {primary?.label && (
               <span className="max-w-24 truncate text-caption-1-medium">{primary.label}</span>
             )}
-          </button>
+          </PlainButton>
           {entries.slice(1).map((entry, index) => (
-            <button
+            <PlainButton
               key={entry.id}
-              type="button"
               title={entry.script}
               aria-label={entry.label || entry.script}
               onClick={() => runEntry(entry, index + 1)}
@@ -169,7 +168,7 @@ export function LaunchScriptActions({ workspacePath }: { workspacePath: string }
               <span className="max-w-24 truncate text-caption-1-medium">
                 {entry.label || entry.script}
               </span>
-            </button>
+            </PlainButton>
           ))}
         </>
       )}

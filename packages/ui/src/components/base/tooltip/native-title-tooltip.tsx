@@ -6,6 +6,7 @@ type TooltipPlacement = "top" | "bottom";
 interface VisibleTooltip {
   target: HTMLElement;
   text: string;
+  /** Top-left corner of the bubble, in whole pixels. */
   x: number;
   y: number;
   placement: TooltipPlacement;
@@ -14,7 +15,7 @@ interface VisibleTooltip {
 // Matches the base Tooltip default delay so both tooltip surfaces feel identical.
 const SHOW_DELAY = 500;
 const VIEWPORT_GUTTER = 16;
-// Gap between the target and the tooltip box; the 8px SVG arrow bridges it.
+// Gap between the target and the tooltip box; the arrow bridges it.
 const ARROW_OFFSET = 8;
 // Subpixel border snapping moves the measured box by a fraction of a pixel
 // after each write. Treat anything under 1px as already clamped.
@@ -48,33 +49,30 @@ function getPosition(target: HTMLElement) {
 
 // Measured clamp. w-max on the node makes width max-content, so `left` cannot
 // change the used width and writing the result back cannot reflow the box.
+// Whole pixels and no translate: half a pixel blurs the text in WebKitGTK.
 function clampMeasured(rect: DOMRect, width: number, height: number) {
-  const halfWidth = width / 2;
   const x = Math.round(Math.min(
-    Math.max(rect.left + rect.width / 2, VIEWPORT_GUTTER + halfWidth),
-    window.innerWidth - VIEWPORT_GUTTER - halfWidth,
+    Math.max(rect.left + rect.width / 2 - width / 2, VIEWPORT_GUTTER),
+    window.innerWidth - VIEWPORT_GUTTER - width,
   ));
 
-  const fitsAbove = rect.top - ARROW_OFFSET - height >= VIEWPORT_GUTTER;
-  const fitsBelow =
-    window.innerHeight - rect.bottom - ARROW_OFFSET - height >= VIEWPORT_GUTTER;
-  const placement: TooltipPlacement = fitsAbove
+  const above = rect.top - ARROW_OFFSET - height;
+  const below = rect.bottom + ARROW_OFFSET;
+  const lowest = window.innerHeight - VIEWPORT_GUTTER - height;
+  const placement: TooltipPlacement = above >= VIEWPORT_GUTTER
     ? "top"
-    : fitsBelow
+    : below <= lowest
       ? "bottom"
       : rect.top >= window.innerHeight - rect.bottom ? "top" : "bottom";
 
-  const y = Math.round(placement === "top"
-    ? Math.max(rect.top - ARROW_OFFSET, VIEWPORT_GUTTER + height)
-    : Math.min(
-        rect.bottom + ARROW_OFFSET,
-        window.innerHeight - VIEWPORT_GUTTER - height,
-      ));
+  const y = Math.round(placement === "top" ? Math.max(above, VIEWPORT_GUTTER) : Math.min(below, lowest));
   return { x, y, placement };
 }
 
 /**
- * Converts native HTML title attributes into the app TooltipContent surface.
+ * Shows native HTML title attributes in the look of the shadcn/ui tooltip.
+ * Not a Radix tooltip: that one needs a trigger component around each control,
+ * and an open one takes the Escape meant for the dialog below it.
  * This keeps legacy and third-party UI on the same themed tooltip treatment
  * without requiring every title-bearing control to be manually rewritten.
  *
@@ -267,7 +265,8 @@ export function NativeTitleTooltip() {
     ) {
       return;
     }
-    const { width, height } = element.getBoundingClientRect();
+    // offset*, not getBoundingClientRect: the enter animation scales the box.
+    const { offsetWidth: width, offsetHeight: height } = element;
     if (!width || !height) return;
     const next = clampMeasured(visible.target.getBoundingClientRect(), width, height);
     if (
@@ -285,32 +284,20 @@ export function NativeTitleTooltip() {
   }, [visible]);
 
   if (!visible) return null;
-  const transform = visible.placement === "top"
-    ? "translate(-50%, -100%)"
-    : "translateX(-50%)";
   return createPortal(
     <div
       ref={tooltipRef}
       role="tooltip"
-      // react-aria-components popovers carry their own z-index: 100000 (measured; it comes from react-aria's
-      // private/overlays/useOverlayPosition.js, a hard-coded `zIndex: 100000`, not a CSS
-      // variable, so all we can do is pick a larger constant), while the bubble used to be z-[130]: whenever bubble and popover
-      // overlapped, the popover covered it — hovering rows inside a popover (e.g. the status-bar branch list) showed no tooltip at all,
-      // while elements outside popovers worked. The bubble is a transient pointer-events-none layer and must sit above every popover.
-      className="pointer-events-none fixed z-[100001] w-max max-w-[min(360px,calc(100vw-32px))] rounded-lg border border-border-button-default bg-background-primary-default px-2 py-1 text-caption-1-medium text-text-secondary shadow-dropdown whitespace-pre-line break-words transition duration-150 ease-out starting:opacity-0 starting:scale-95 data-[placement=bottom]:origin-top data-[placement=top]:origin-bottom"
+      // Above the menus and popovers (z-130) whose rows it describes.
+      className="pointer-events-none fixed z-140 w-max max-w-[min(360px,calc(100vw-32px))] rounded-md bg-foreground px-3 py-1.5 text-xs text-background whitespace-pre-line break-words transition duration-150 ease-out starting:opacity-0 starting:scale-95 data-[placement=bottom]:origin-top data-[placement=top]:origin-bottom"
       data-placement={visible.placement}
-      style={{ left: visible.x, top: visible.y, transform }}
+      style={{ left: visible.x, top: visible.y }}
     >
       {visible.text}
-      <svg
+      <span
         aria-hidden
-        viewBox="0 0 8 8"
-        className={visible.placement === "top"
-          ? "absolute -bottom-2 left-1/2 size-2 -translate-x-1/2 fill-background-primary-default stroke-border-button-default"
-          : "absolute -top-2 left-1/2 size-2 -translate-x-1/2 rotate-180 fill-background-primary-default stroke-border-button-default"}
-      >
-        <path d="M0 0 L4 4 L8 0" />
-      </svg>
+        className={`absolute left-1/2 -ml-[5px] size-2.5 rotate-45 rounded-[2px] bg-foreground ${visible.placement === "top" ? "-bottom-1" : "-top-1"}`}
+      />
     </div>,
     document.body,
   );

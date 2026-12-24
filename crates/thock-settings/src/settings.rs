@@ -42,6 +42,22 @@ pub struct AppSettings {
     /// The window is created from this value at startup; changes need an app restart.
     #[serde(default = "default_titlebar")]
     pub titlebar: String,
+    /// Linux only (Settings → General → Appearance → Window transparency):
+    /// whether the undecorated main window is created with a transparent
+    /// backdrop (rounded corners, translucent frame). Off, or a display with
+    /// no compositor, gives an opaque square window. The native window is
+    /// built from this value at startup, so turning it on needs a restart;
+    /// turning it off paints opaque at once and is complete after a restart.
+    /// Off by default (an opaque window reads better); a file that never chose
+    /// it (missing field) gets the default too, a saved `true` is kept.
+    #[serde(default)]
+    pub window_transparency: bool,
+    /// Opacity of the translucent window frame, in percent
+    /// ([`WINDOW_OPACITY_MIN`]..=[`WINDOW_OPACITY_MAX`]). Only read while
+    /// `window_transparency` is on and the window really is transparent;
+    /// applies live (a CSS variable).
+    #[serde(default = "default_window_opacity")]
+    pub window_opacity: u32,
     /// Sidebar workspace groups, ordered by `sortOrder` (fallback: name).
     #[serde(default)]
     pub workspace_groups: Vec<WorkspaceGroup>,
@@ -76,6 +92,11 @@ pub struct AppSettings {
     /// Per-app Codex Fast override (`service_tier`); None preserves ~/.codex.
     #[serde(default)]
     pub codex_service_tier: Option<String>,
+    /// Load the claude.ai account's connectors in Claude Code turns. False sets
+    /// `ENABLE_CLAUDEAI_MCP_SERVERS=false` on the child only; the CLI's own
+    /// files are never touched.
+    #[serde(default = "default_true")]
+    pub claude_ai_connectors: bool,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -167,6 +188,20 @@ pub struct AppSettings {
     pub next_conversation_shortcut: Option<String>,
     #[serde(default = "default_previous_conversation_shortcut")]
     pub previous_conversation_shortcut: Option<String>,
+    #[serde(default = "default_next_tab_by_position_shortcut")]
+    pub next_tab_by_position_shortcut: Option<String>,
+    #[serde(default = "default_previous_tab_by_position_shortcut")]
+    pub previous_tab_by_position_shortcut: Option<String>,
+    #[serde(default = "default_split_right_shortcut")]
+    pub split_right_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_left_shortcut")]
+    pub move_tab_left_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_right_shortcut")]
+    pub move_tab_right_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_up_shortcut")]
+    pub move_tab_up_shortcut: Option<String>,
+    #[serde(default = "default_move_tab_down_shortcut")]
+    pub move_tab_down_shortcut: Option<String>,
     #[serde(default = "default_shortcuts_guide_shortcut")]
     pub shortcuts_guide_shortcut: Option<String>,
     /// Thinking-process row behavior once its thinking stream settles:
@@ -204,6 +239,16 @@ pub struct AppSettings {
     /// listed, drawn faded; Some(true) = hidden from the tree.
     #[serde(default)]
     pub file_tree_hide_ignored: Option<bool>,
+    /// GitHub owner avatars on sidebar workspace rows (Settings → General → Behavior, #69):
+    /// None/Some(false) = off (default), the app never contacts github.com for them and
+    /// rows keep the folder icon; Some(true) = download once into the local cache.
+    #[serde(default)]
+    pub github_avatars: Option<bool>,
+    /// App update channel (Settings → About, #121): "stable" = only versions
+    /// without a pre-release suffix, "prerelease" = rc builds too. None (or an
+    /// unknown value) follows the running build: see [`AppSettings::update_channel_for`].
+    #[serde(default)]
+    pub update_channel: Option<String>,
     /// Launch mode of MCP entries (mcp/launch.rs): key = entry id (project scope adds a
     /// `<workspace>|` prefix), value = `"onDemand"`. Absent means start with the session.
     #[serde(default)]
@@ -240,11 +285,44 @@ pub struct AppSettings {
     /// Last screen position of the pet overlay, in logical desktop pixels.
     #[serde(default)]
     pub pet_position: Option<PetPosition>,
+    /// How each engine is paid for, chosen by hand in Settings › Usage and
+    /// costs (#113): engine id → "subscription" | "api". A missing engine is
+    /// "Automatico" (the engine's own stream decides). Only these two values
+    /// are kept; anything else is dropped on read.
+    #[serde(default)]
+    pub billing_overrides: HashMap<String, String>,
+    /// Optional monthly budget in dollars on real spend only (API keys, not
+    /// the subscription equivalent). None or not positive: off (#113).
+    #[serde(default)]
+    pub monthly_budget_usd: Option<f64>,
     /// Per-engine binary overrides. flatten keeps the legacy flat shape
     /// (`"claudeBin": …`) the frontend depends on; keys stay camelCase and
     /// unknown extra fields round-trip untouched.
     #[serde(flatten)]
     pub bin_overrides: HashMap<String, Value>,
+}
+
+/// Which release manifest the app updater reads (#121).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    /// Only versions without a pre-release suffix (`0.2.0`).
+    Stable,
+    /// Every published version, release candidates included.
+    Prerelease,
+}
+
+impl UpdateChannel {
+    /// Channel of a build that has no saved choice: pre-release builds
+    /// (a `-` before any `+build` metadata) follow pre-releases.
+    pub fn default_for(current_version: &str) -> Self {
+        let without_build = current_version.split('+').next().unwrap_or_default();
+        if without_build.contains('-') {
+            Self::Prerelease
+        } else {
+            Self::Stable
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -257,6 +335,10 @@ pub struct PetPosition {
 fn default_theme() -> String {
     "system".to_string()
 }
+fn default_true() -> bool {
+    true
+}
+
 fn default_thock_theme() -> String {
     "classico".to_string()
 }
@@ -265,6 +347,43 @@ fn default_reply_font() -> String {
 }
 fn default_titlebar() -> String {
     "native".to_string()
+}
+
+/// Bounds of `window_opacity`. Below 60% text over the frame (top bar,
+/// sidebar margins) stops being readable on a busy desktop; 100% is the
+/// same as turning transparency off.
+pub const WINDOW_OPACITY_MIN: u32 = 60;
+pub const WINDOW_OPACITY_MAX: u32 = 100;
+/// The look the Linux window shipped with before the setting existed.
+pub const WINDOW_OPACITY_DEFAULT: u32 = 84;
+
+fn default_window_opacity() -> u32 {
+    WINDOW_OPACITY_DEFAULT
+}
+
+/// Keep only the two billing choices, and a budget that is a positive amount.
+fn normalize_usage_settings(settings: &mut AppSettings) {
+    settings
+        .billing_overrides
+        .retain(|engine, choice| !engine.trim().is_empty() && matches!(choice.as_str(), "subscription" | "api"));
+    settings.monthly_budget_usd = settings
+        .monthly_budget_usd
+        .filter(|budget| budget.is_finite() && *budget > 0.0);
+}
+
+impl AppSettings {
+    /// The user's billing choice for `engine`: Some("subscription" | "api"),
+    /// None for "Automatico".
+    pub fn billing_override(&self, engine: &str) -> Option<&str> {
+        self.billing_overrides.get(engine).map(String::as_str)
+    }
+}
+
+/// A hand-edited or stale value never reaches the CSS out of range.
+fn normalize_window_opacity(settings: &mut AppSettings) {
+    settings.window_opacity = settings
+        .window_opacity
+        .clamp(WINDOW_OPACITY_MIN, WINDOW_OPACITY_MAX);
 }
 fn default_ui_font_size() -> u32 {
     16
@@ -337,6 +456,27 @@ fn default_next_conversation_shortcut() -> Option<String> {
 }
 fn default_previous_conversation_shortcut() -> Option<String> {
     Some("ctrl+shift+tab".to_string())
+}
+fn default_next_tab_by_position_shortcut() -> Option<String> {
+    Some("ctrl+pagedown".to_string())
+}
+fn default_previous_tab_by_position_shortcut() -> Option<String> {
+    Some("ctrl+pageup".to_string())
+}
+fn default_split_right_shortcut() -> Option<String> {
+    Some("cmd+\\".to_string())
+}
+fn default_move_tab_left_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowleft".to_string())
+}
+fn default_move_tab_right_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowright".to_string())
+}
+fn default_move_tab_up_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowup".to_string())
+}
+fn default_move_tab_down_shortcut() -> Option<String> {
+    Some("cmd+alt+arrowdown".to_string())
 }
 fn default_shortcuts_guide_shortcut() -> Option<String> {
     Some("cmd+/".to_string())
@@ -453,6 +593,8 @@ impl Default for AppSettings {
             theme_light: default_thock_theme(),
             reply_font: default_reply_font(),
             titlebar: default_titlebar(),
+            window_transparency: false,
+            window_opacity: default_window_opacity(),
             workspace_groups: Vec::new(),
             workspace_aliases: HashMap::new(),
             workspace_default_engines: HashMap::new(),
@@ -468,6 +610,7 @@ impl Default for AppSettings {
             default_efforts,
             omp_openai_service_tier: None,
             codex_service_tier: None,
+            claude_ai_connectors: true,
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),
@@ -496,6 +639,13 @@ impl Default for AppSettings {
             toggle_changes_shortcut: default_toggle_changes_shortcut(),
             next_conversation_shortcut: default_next_conversation_shortcut(),
             previous_conversation_shortcut: default_previous_conversation_shortcut(),
+            next_tab_by_position_shortcut: default_next_tab_by_position_shortcut(),
+            previous_tab_by_position_shortcut: default_previous_tab_by_position_shortcut(),
+            split_right_shortcut: default_split_right_shortcut(),
+            move_tab_left_shortcut: default_move_tab_left_shortcut(),
+            move_tab_right_shortcut: default_move_tab_right_shortcut(),
+            move_tab_up_shortcut: default_move_tab_up_shortcut(),
+            move_tab_down_shortcut: default_move_tab_down_shortcut(),
             shortcuts_guide_shortcut: default_shortcuts_guide_shortcut(),
             thinking_auto_collapse: None,
             notifications_enabled: None,
@@ -507,6 +657,8 @@ impl Default for AppSettings {
             notify_when_unfocused_only: None,
             chat_wide_layout: None,
             file_tree_hide_ignored: None,
+            github_avatars: None,
+            update_channel: None,
             mcp_launch_modes: HashMap::new(),
             terminal_shell_path: None,
             dsh_host: None,
@@ -518,12 +670,34 @@ impl Default for AppSettings {
             pet_id: default_pet_id(),
             pet_scale: default_pet_scale(),
             pet_position: None,
+            billing_overrides: HashMap::new(),
+            monthly_budget_usd: None,
             bin_overrides: HashMap::new(),
         }
     }
 }
 
 impl AppSettings {
+    /// GitHub avatars are on unless the user turned them off (#69): a missing
+    /// field or an old settings file count as on; only `false` keeps the
+    /// network off.
+    pub fn github_avatars_enabled(&self) -> bool {
+        self.github_avatars != Some(false)
+    }
+
+    /// Update channel to check (#121). An explicit "stable" / "prerelease"
+    /// wins; otherwise the running build decides: a pre-release build
+    /// (`0.2.0-rc.4`) follows pre-releases, since that is what its user
+    /// installed and there may be no stable release newer than it yet; a
+    /// stable build follows stable releases only.
+    pub fn update_channel_for(&self, current_version: &str) -> UpdateChannel {
+        match self.update_channel.as_deref() {
+            Some("stable") => UpdateChannel::Stable,
+            Some("prerelease") => UpdateChannel::Prerelease,
+            _ => UpdateChannel::default_for(current_version),
+        }
+    }
+
     pub fn bin_override(&self, engine: &str) -> Option<&str> {
         self.bin_overrides
             .get(&bin_override_key(engine))
@@ -647,6 +821,8 @@ pub fn read_settings() -> Result<AppSettings, String> {
     migrate_web_access_bind(&raw, &mut settings);
     normalize_pet_settings(&mut settings);
     normalize_language(&mut settings);
+    normalize_window_opacity(&mut settings);
+    normalize_usage_settings(&mut settings);
     Ok(settings)
 }
 
@@ -840,6 +1016,8 @@ fn persist_settings_to(
 ) -> Result<Option<String>, String> {
     normalize_pet_settings(settings);
     normalize_language(settings);
+    normalize_window_opacity(settings);
+    normalize_usage_settings(settings);
     if settings
         .omp_openai_service_tier
         .as_deref()
@@ -1292,6 +1470,75 @@ mod tests {
             .contains("\"titlebar\":\"mac\""));
     }
 
+    /// Window transparency (issue #79): off by default, also for a settings
+    /// file that never chose it; an explicit choice is kept, and the camelCase
+    /// keys the frontend reads round-trip.
+    #[test]
+    fn window_transparency_defaults_to_off_and_round_trips() {
+        let defaults = AppSettings::default();
+        assert!(!defaults.window_transparency);
+        assert_eq!(defaults.window_opacity, WINDOW_OPACITY_DEFAULT);
+        assert_eq!(WINDOW_OPACITY_DEFAULT, 84);
+
+        let old: AppSettings = serde_json::from_str("{}").unwrap();
+        assert!(!old.window_transparency, "missing field → opaque, the default");
+        assert_eq!(old.window_opacity, 84, "missing field → 84% once turned on");
+
+        let kept: AppSettings = serde_json::from_str(r#"{"windowTransparency":true}"#).unwrap();
+        assert!(kept.window_transparency, "a saved choice to keep it on survives");
+
+        let chosen: AppSettings =
+            serde_json::from_str(r#"{"windowTransparency":false,"windowOpacity":72}"#).unwrap();
+        assert!(!chosen.window_transparency);
+        assert_eq!(chosen.window_opacity, 72);
+        let encoded = serde_json::to_string(&chosen).unwrap();
+        assert!(encoded.contains("\"windowTransparency\":false"));
+        assert!(encoded.contains("\"windowOpacity\":72"));
+    }
+
+    /// Out-of-range opacity (hand-edited file, older or newer client) is
+    /// clamped on the write path, before it reaches disk.
+    #[test]
+    fn window_opacity_is_clamped_when_persisted() {
+        let scratch = Scratch::new();
+        let path = scratch.path("settings.json");
+        for (input, expected) in [
+            (0, WINDOW_OPACITY_MIN),
+            (59, WINDOW_OPACITY_MIN),
+            (60, 60),
+            (84, 84),
+            (100, 100),
+            (101, WINDOW_OPACITY_MAX),
+            (u32::MAX, WINDOW_OPACITY_MAX),
+        ] {
+            let mut settings = AppSettings {
+                window_opacity: input,
+                ..AppSettings::default()
+            };
+            persist_settings_to(&mut settings, &path).unwrap();
+            assert_eq!(settings.window_opacity, expected, "in memory, input {input}");
+            let saved: AppSettings =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(saved.window_opacity, expected, "on disk, input {input}");
+        }
+    }
+
+    #[test]
+    fn window_opacity_normalization_clamps_both_ends() {
+        let mut low = AppSettings {
+            window_opacity: 10,
+            ..AppSettings::default()
+        };
+        normalize_window_opacity(&mut low);
+        assert_eq!(low.window_opacity, WINDOW_OPACITY_MIN);
+        let mut high = AppSettings {
+            window_opacity: 250,
+            ..AppSettings::default()
+        };
+        normalize_window_opacity(&mut high);
+        assert_eq!(high.window_opacity, WINDOW_OPACITY_MAX);
+    }
+
     /// Wide layout (Settings → General → Appearance): missing field / false both mean the default column width, only true fills the pane,
     /// and the camelCase key must round-trip (the frontend reads/writes `AppSettings.chatWideLayout` directly).
     #[test]
@@ -1326,6 +1573,43 @@ mod tests {
         assert!(serde_json::to_string(&hide)
             .unwrap()
             .contains("\"fileTreeHideIgnored\":true"));
+    }
+
+    /// GitHub avatars are on by default (#69): a settings file without the key
+    /// (every file written before the switch existed) and `true` both show
+    /// them; only `false` turns them off, and the camelCase key must round-trip.
+    /// Update channel (#121): an explicit choice wins, anything else follows
+    /// the running build, and the camelCase key round-trips.
+    #[test]
+    fn update_channel_follows_build_unless_chosen() {
+        let unset: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(unset.update_channel, None);
+        assert_eq!(unset.update_channel_for("0.2.0-rc.4"), UpdateChannel::Prerelease);
+        assert_eq!(unset.update_channel_for("0.2.0"), UpdateChannel::Stable);
+        assert_eq!(unset.update_channel_for("0.2.0+build-7"), UpdateChannel::Stable);
+        let stable: AppSettings = serde_json::from_str(r#"{"updateChannel":"stable"}"#).unwrap();
+        assert_eq!(stable.update_channel_for("0.2.0-rc.4"), UpdateChannel::Stable);
+        let pre: AppSettings = serde_json::from_str(r#"{"updateChannel":"prerelease"}"#).unwrap();
+        assert_eq!(pre.update_channel_for("0.2.0"), UpdateChannel::Prerelease);
+        let unknown: AppSettings = serde_json::from_str(r#"{"updateChannel":"nightly"}"#).unwrap();
+        assert_eq!(unknown.update_channel_for("0.2.0"), UpdateChannel::Stable);
+        assert!(serde_json::to_string(&pre).unwrap().contains("\"updateChannel\":\"prerelease\""));
+        assert_eq!(serde_json::to_string(&UpdateChannel::Prerelease).unwrap(), "\"prerelease\"");
+    }
+
+    #[test]
+    fn github_avatars_default_on_and_round_trip() {
+        assert!(AppSettings::default().github_avatars_enabled());
+        let parsed: AppSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(parsed.github_avatars, None);
+        assert!(parsed.github_avatars_enabled());
+        let off: AppSettings = serde_json::from_str(r#"{"githubAvatars":false}"#).unwrap();
+        assert!(!off.github_avatars_enabled());
+        let on: AppSettings = serde_json::from_str(r#"{"githubAvatars":true}"#).unwrap();
+        assert!(on.github_avatars_enabled());
+        assert!(serde_json::to_string(&on)
+            .unwrap()
+            .contains("\"githubAvatars\":true"));
     }
 
     #[test]
@@ -1413,6 +1697,31 @@ mod tests {
         assert_eq!(preferred_window_theme("light"), Some(tauri::Theme::Light));
         // Unknown values follow the OS instead of freezing a scheme.
         assert_eq!(preferred_window_theme(""), None);
+    }
+
+    #[test]
+    fn usage_settings_keep_only_valid_choices_and_a_positive_budget() {
+        let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
+            "billingOverrides": {"claude": "api", "codex": "subscription", "grok": "local", " ": "api"},
+            "monthlyBudgetUsd": 50.0
+        }))
+        .unwrap();
+        normalize_usage_settings(&mut settings);
+        assert_eq!(settings.billing_override("claude"), Some("api"));
+        assert_eq!(settings.billing_override("codex"), Some("subscription"));
+        assert_eq!(settings.billing_override("grok"), None);
+        assert_eq!(settings.billing_overrides.len(), 2);
+        assert_eq!(settings.monthly_budget_usd, Some(50.0));
+        // The typed fields do not leak into the flattened bin overrides.
+        assert!(!settings.bin_overrides.contains_key("billingOverrides"));
+        for bad in [0.0, -5.0] {
+            settings.monthly_budget_usd = Some(bad);
+            normalize_usage_settings(&mut settings);
+            assert_eq!(settings.monthly_budget_usd, None);
+        }
+        let json = serde_json::to_value(&settings).unwrap();
+        assert_eq!(json["billingOverrides"]["claude"], "api");
+        assert!(json["monthlyBudgetUsd"].is_null());
     }
 }
 

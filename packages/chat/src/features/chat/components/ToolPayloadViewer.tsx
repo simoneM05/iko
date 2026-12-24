@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Terminal from "lucide-react/dist/esm/icons/terminal";
@@ -114,13 +116,12 @@ function BoundedPre({
               total: preview.totalChars.toLocaleString(i18n.language),
             })}
           </span>
-          <button
-            type="button"
+          <PlainButton
             onClick={() => setShowFull(true)}
             className="cursor-pointer font-medium text-accent-500 hover:underline"
           >
             {t("chat.toolPayloadShowAll")}
-          </button>
+          </PlainButton>
         </div>
       ) : null}
     </>
@@ -189,18 +190,17 @@ const FileDiffViewer = memo(function FileDiffViewer({
             )}
           </div>
         </div>
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           aria-label={t("chat.copy")}
           onClick={() => copy(copyText)}
-          className="flex size-6 cursor-pointer items-center justify-center rounded text-foreground-icon-secondary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-primary"
         >
           {copied ? (
             <Check className="size-3.5 text-lime-500" aria-hidden />
           ) : (
             <Copy className="size-3.5" aria-hidden />
           )}
-        </button>
+        </ToolButton>
       </div>
 
       {/* Diff Content */}
@@ -251,13 +251,12 @@ const FileDiffViewer = memo(function FileDiffViewer({
                     total,
                   })}
                 </span>
-                <button
-                  type="button"
+                <PlainButton
                   onClick={() => setShowAll(true)}
                   className="cursor-pointer font-medium text-accent-500 hover:underline"
                 >
                   {t("chat.toolPayloadShowAll")}
-                </button>
+                </PlainButton>
               </div>
             ) : null}
           </>
@@ -374,18 +373,17 @@ const BashCommandViewer = memo(function BashCommandViewer({
             </span>
           )}
         </div>
-        <button
-          type="button"
+        <ToolButton
+          size="sm"
           aria-label={t("chat.copy")}
           onClick={() => copy(command)}
-          className="flex size-6 cursor-pointer items-center justify-center rounded text-foreground-icon-secondary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-primary"
         >
           {copied ? (
             <Check className="size-3.5 text-lime-500" aria-hidden />
           ) : (
             <Copy className="size-3.5" aria-hidden />
           )}
-        </button>
+        </ToolButton>
       </div>
 
       {/* Command Block */}
@@ -405,8 +403,7 @@ const BashCommandViewer = memo(function BashCommandViewer({
       {formattedResult && (
         <div className="border-t border-border-secondary bg-background-primary-default">
           <div className="flex items-center justify-between px-2.5 py-1 bg-background-secondary-default/30 text-[11px] text-text-tertiary">
-            <button
-              type="button"
+            <PlainButton
               onClick={() => setShowResult((v) => !v)}
               className="flex items-center gap-1 cursor-pointer hover:text-text-secondary transition-colors"
             >
@@ -418,7 +415,7 @@ const BashCommandViewer = memo(function BashCommandViewer({
                   {t("chat.toolFailed")}
                 </span>
               )}
-            </button>
+            </PlainButton>
           </div>
           {showResult && (
             <BoundedPre
@@ -469,14 +466,13 @@ const GenericToolViewer = memo(function GenericToolViewer({
       )}
       {formattedResult && (
         <div className="border-t border-border-secondary bg-background-primary-default p-2">
-          <button
-            type="button"
+          <PlainButton
             onClick={() => setShowResult((v) => !v)}
             className="mb-1 flex items-center gap-1 text-caption-1-medium text-text-tertiary hover:text-text-secondary cursor-pointer"
           >
             <CornerDownRight className="size-3" aria-hidden />
             <span>{t("chat.toolResult")}</span>
-          </button>
+          </PlainButton>
           {showResult && (
             <BoundedPre
               text={formattedResult.text}

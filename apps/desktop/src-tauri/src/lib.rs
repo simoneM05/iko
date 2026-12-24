@@ -1,7 +1,9 @@
 pub use thock_agents::agent_catalog;
 mod agents_host;
 pub mod app_info;
+pub mod app_update;
 pub mod app_menu;
+pub mod artifact;
 pub use thock_agents::bots;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
@@ -38,11 +40,13 @@ pub mod quit_guard;
 pub use thock_settings::settings;
 pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
+pub mod tasks;
 pub mod terminal;
 mod turn_observer;
 pub mod usage_cost;
 pub use thock_usage as usage_limits;
 pub mod web;
+pub mod window_chrome;
 pub mod window_state;
 
 use std::sync::Arc;
@@ -72,15 +76,30 @@ pub fn run() {
         }
         return;
     }
+    // Tasks from a desktop bar: `--tasks <command> [json]` (tasks.rs). Before
+    // anything of the app starts, so it is quick and has no side effects.
+    if std::env::args().nth(1).as_deref() == Some(tasks::FLAG) {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let result = db::Db::open()
+            .map_err(|e| e.to_string())
+            .and_then(|db| tasks::run_cli(&db, &args));
+        match result {
+            Ok(json) => println!("{json}"),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     // A .app launched from Finder/Launchpad gets the launchd PATH
     // (/usr/bin:/bin:…), so `which::which` can't see CLIs installed via
-    // homebrew/npm/nvm and every engine greys out. The login shell's PATH is
-    // adopted before any detection/spawn runs. The probe (`$SHELL -l -i`,
-    // 0.1–0.4 s, capped at 3 s) starts here and is joined only right before
-    // the Tauri runtime starts: the startup work below overlaps with it, and
-    // set_var still runs while no other thread can read the environment
-    // through libc (the threads started until then only use std's env lock).
-    let login_shell_path = LoginShellPath::spawn();
+    // homebrew/npm/nvm and every engine greys out. The login shell's PATH
+    // (`$SHELL -l -i`, 0.1–0.4 s, capped at 3 s) is read on a thread of its
+    // own: the window no longer waits for it (#106). The process env is not
+    // changed; CLI discovery and spawns ask login_path for it and wait,
+    // capped, if it is not there yet.
+    thock_core::process::login_path::start();
     // Turn side effects owned by the app (image store, MCP snapshot, `/`
     // catalog): installed before any engine run can start.
     turn_observer::install();
@@ -103,8 +122,7 @@ pub fn run() {
     // purpose: it must finish before any run can inject, and with no crash it
     // is one small journal read.
     mcp_inject::sweep_mcp_injections();
-    // Opened here rather than in setup so that opening and migrating the
-    // database overlaps with the shell probe.
+    // Opened here rather than in setup, before the Tauri runtime starts.
     let db = Arc::new(db::Db::open().expect("failed to open app db"));
     // v1 agents.json → bots/<id>/ (idempotent, keeps a .bak).
     match bots::migrate_agents_once(&db) {
@@ -112,7 +130,6 @@ pub fn run() {
         Ok(count) => eprintln!("[bots] migrated {count} agent(s) to bots"),
         Err(error) => eprintln!("[bots] agent→bot migration failed: {error}"),
     }
-    login_shell_path.adopt();
     // Apply the persisted network proxy to this process's env before any
     // engine/terminal spawn, so children inherit HTTP(S)_PROXY/ALL_PROXY.
     if let Ok(settings) = settings::read_settings() {
@@ -126,6 +143,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        // App updates (#121): public key from tauri.conf.json, endpoints
+        // chosen per check by app_update.rs. Its JS commands are not granted
+        // in capabilities; the app's own app_update_* commands drive it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(move |app| {
             // files.rs commands inject State<'_, Arc<db::Db>> for workspace
             // confinement, so the Arc itself must be managed alongside.
@@ -169,6 +190,8 @@ pub fn run() {
                     terminal::TERMINAL_OUTPUT_EVENT,
                 ),
             });
+            app.manage(artifact::ArtifactState(Default::default()));
+            app.manage(app_update::AppUpdateState::default());
             // Accesso in LAN (thock-remote).
             app.manage(web::WebAccessState::default());
             let scan_db = Arc::clone(&db);
@@ -240,8 +263,18 @@ pub fn run() {
             // (same as the old config). It comes after manage(state): the window invokes
             // commands as soon as it starts loading the frontend, so state must already be
             // in place. Changing the setting requires an app restart.
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
             let settings = settings::read_settings().unwrap_or_default();
+            // Linux: transparent only when the setting is on and the display
+            // composites (window_chrome.rs); the page asks for this snapshot
+            // as soon as it loads, so it is managed before the window exists.
+            #[cfg(target_os = "linux")]
+            let chrome = window_chrome::linux::initial(settings.window_transparency);
+            #[cfg(not(target_os = "linux"))]
+            let chrome = window_chrome::WindowChrome::opaque();
+            #[cfg(target_os = "linux")]
+            let build_transparent = chrome.built_transparent;
+            app.manage(window_chrome::WindowChromeState::new(chrome));
             // Window size/position/maximized/fullscreen remembered across launches
             // (issue #1381). The window is built hidden, geometry and state are applied
             // first and then it is shown, avoiding a flash of the default size.
@@ -251,7 +284,7 @@ pub fn run() {
                 "main",
                 tauri::WebviewUrl::App("index.html".into()),
             )
-            .title("Thock")
+            .title("Iko")
             .inner_size(1400.0, 900.0)
             .min_inner_size(900.0, 600.0)
             // Build hidden, set geometry, then show: maximizing must happen after the
@@ -264,6 +297,18 @@ pub fn run() {
                 window_builder = window_builder
                     .title_bar_style(tauri::TitleBarStyle::Overlay)
                     .hidden_title(true);
+            }
+            #[cfg(target_os = "linux")]
+            {
+                // Thock draws its own title bar on Linux (window-controls.tsx):
+                // the system one repeated the window title over a sheet that
+                // already has its own header. Transparent so the page can round
+                // the corners and keep the frame slightly translucent, unless
+                // the user turned that off or nothing composites (X11 without
+                // a compositor shows black there): then square and opaque.
+                window_builder = window_builder
+                    .decorations(false)
+                    .transparent(build_transparent);
             }
             #[cfg(target_os = "windows")]
             {
@@ -291,6 +336,10 @@ pub fn run() {
             let main_window = window_builder
                 .build()
                 .expect("failed to create main window");
+            // Compositor started/stopped, button layout changed in the desktop
+            // settings: GTK signals, no polling (window_chrome.rs).
+            #[cfg(target_os = "linux")]
+            window_chrome::linux::watch(app.handle());
             match window_state::apply(&main_window, &window_restore) {
                 Ok(()) => {
                     if let Some(plan) = reveal.prepared((window_restore, saved_window)) {
@@ -351,21 +400,18 @@ pub fn run() {
                 if let Some(pet) = window.app_handle().get_webview_window("pet-overlay") {
                     let _ = pet.destroy();
                 }
-                if let Some(state) = window.try_state::<engine::EngineHostState>() {
-                    state.processes.kill_all();
-                    state.dsh_host.kill_spawned();
-                    state.opencode_server.kill_spawned();
-                    state.omp_daemon.kill_spawned();
-                }
-                if let Some(terminal) = window.try_state::<terminal::TerminalState>() {
-                    tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));
-                }
+                reap_children(window.app_handle());
             }
         })
         .invoke_handler(tauri::generate_handler![
             app_info::host_app_version,
+            // app updates (#121): desktop only, never in web/dispatch.rs.
+            app_update::app_update_info,
+            app_update::app_update_check,
+            app_update::app_update_install,
             // window
             settings::restart_app,
+            window_chrome::get_window_chrome,
             // config
             config::get_cli_config,
             config::upsert_provider,
@@ -401,11 +447,19 @@ pub fn run() {
             usage_limits::consent::cli_credential_sources,
             // engine
             engine::send_message,
+            // context map: the last two change files, desktop only.
+            engine::claude_context::context_usage,
+            engine::claude_context::context_messages,
+            engine::claude_context::context_summary,
+            engine::claude_context::context_summary_cancel,
+            engine::claude_context::context_read_instructions,
+            engine::claude_context::context_set_project,
+            engine::claude_context::context_write_instructions,
             engine::interrupt_session,
             engine::prewarm_omp_session,
             engine::close_omp_session,
             engine::run_activity,
-            engine::close_idle_codebuddy,
+            engine::close_idle_process,
             engine::live_runs,
             engine::answer_question,
             engine::respond_plan_review,
@@ -463,6 +517,7 @@ pub fn run() {
             history::reader::add_workspace,
             history::reader::reorder_workspaces,
             history::reader::set_workspace_pinned,
+            history::reader::set_workspace_icon,
             history::reader::remove_workspace,
             history::reader::set_workspace_group,
             // files
@@ -518,7 +573,18 @@ pub fn run() {
             git::git_status,
             git::git_repository_summaries,
             git::git_workspace_owners,
-            thock_git::issues::git_github_issues,
+            thock_git::issues::read::git_github_issues,
+            thock_git::issues::read::git_github_issue,
+            thock_git::issues::read::git_github_issue_search,
+            // Issue edits and their choices (desktop-only: not in web/dispatch.rs).
+            thock_git::issues::edit::git_github_issue_create,
+            thock_git::issues::edit::git_github_issue_update,
+            thock_git::issues::edit::git_github_issue_comment,
+            thock_git::issues::edit::git_github_issue_relation,
+            thock_git::issues::read::git_github_choices,
+            // gh login for the Tracker (desktop-only: not in web/dispatch.rs).
+            thock_git::gh_login::gh_login_get,
+            thock_git::gh_login::gh_login_set,
             thock_git::avatar::git_workspace_avatar,
             git::git_file_colors,
             git::git_tree_status,
@@ -530,6 +596,16 @@ pub fn run() {
             git::git_commit,
             git::git_push,
             git::git_pull,
+            git::git_fetch,
+            thock_git::history::git_log,
+            thock_git::history::git_commit_files,
+            thock_git::history::git_commit_diff,
+            thock_git::history::git_commit_images,
+            thock_git::history::git_branch_at,
+            thock_git::stash::git_stash_list,
+            thock_git::stash::git_stash_save,
+            thock_git::stash::git_stash_apply,
+            thock_git::stash::git_stash_drop,
             git::git_branches,
             git::git_checkout,
             git::git_create_branch,
@@ -546,6 +622,15 @@ pub fn run() {
             open_app::get_program_icon,
             open_app::reveal_in_file_manager,
             open_app::browser::open_in_browser,
+            // publish as artifact: desktop only, never in web/dispatch.rs.
+            artifact::artifact_inspect,
+            artifact::artifact_publish,
+            artifact::artifact_cancel,
+            artifact::artifact_list,
+            artifact::artifact_track,
+            artifact::artifact_scan,
+            artifact::artifact_restore,
+            artifact::artifact_forget,
             // terminal
             terminal::terminal_host_info,
             terminal::terminal_open,
@@ -555,6 +640,12 @@ pub fn run() {
             // usage and cost (ticket #7)
             usage_cost::usage_summary,
             usage_cost::usage_session_total,
+            tasks::tasks_list,
+            tasks::tasks_add,
+            tasks::tasks_update,
+            tasks::tasks_set_done,
+            tasks::tasks_remove,
+            tasks::tasks_claim_due,
             // metrics
             metrics::app_metrics,
             metrics::performance_diagnostics,
@@ -583,17 +674,41 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                // A login shell still running (hung rc file) dies with the app,
+                // and a CLI spawn still waiting for its PATH stops waiting.
+                thock_core::process::login_path::cancel();
                 // On macOS, an idle ⌘Q / Dock quit skips the window's CloseRequested /
                 // Destroyed (see quit_guard.rs) and only reaches here: persist the last
                 // window change as a fallback. Other platforms already flushed on window
                 // close; writing the same snapshot again here is harmless.
                 window_state::flush();
+                if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
+                    artifact.0.kill_all();
+                }
                 if let Some(metrics) = app.try_state::<metrics::MetricsState>() {
                     metrics.stop();
                 }
             }
         });
 }
+/// Stop every process this app started (engine runs, DSH/opencode/omp
+/// daemons, artifact servers, terminals). Run when the main window is
+/// destroyed and before an update restarts the app.
+pub(crate) fn reap_children<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(state) = app.try_state::<engine::EngineHostState>() {
+        state.processes.kill_all();
+        state.dsh_host.kill_spawned();
+        state.opencode_server.kill_spawned();
+        state.omp_daemon.kill_spawned();
+    }
+    if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
+        artifact.0.kill_all();
+    }
+    if let Some(terminal) = app.try_state::<terminal::TerminalState>() {
+        tauri::async_runtime::block_on(terminal::kill_all(&terminal.terminals));
+    }
+}
+
 /// Restore decision for the main window, applied when it is shown.
 type RevealPlan = (window_state::Resolution, Option<window_state::SavedState>);
 
@@ -605,104 +720,6 @@ fn reveal_main_window(window: &tauri::WebviewWindow, (resolution, saved): Reveal
         eprintln!("[window] restore failed, showing default window: {error}");
         let _ = window.show();
     }
-}
-
-/// Probe the user's login+interactive shell for its PATH and install it into
-/// this process. `-l` sources .zprofile (homebrew), `-i` sources .zshrc
-/// (nvm/volta/npm-global). No-op on failure: detection simply falls back to
-/// the inherited PATH.
-///
-/// Interactive rc files can block on network fetches or keychain prompts, so
-/// the probe is capped at 3s from its spawn — a hung login shell must never
-/// stall startup.
-///
-/// Split in two so the shell runs while the rest of startup does: `spawn`
-/// starts it, `adopt` waits for what is left of the cap and sets PATH. `adopt`
-/// must run before any thread that may read the environment through libc
-/// (the Tauri runtime, GTK, tokio workers) exists.
-#[cfg(unix)]
-struct LoginShellPath {
-    probe: Option<(
-        std::process::Child,
-        std::sync::mpsc::Receiver<String>,
-        std::time::Instant,
-    )>,
-}
-
-#[cfg(unix)]
-impl LoginShellPath {
-    const MARKER: &'static str = "__OMP_GUI_PATH__";
-    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
-
-    fn spawn() -> Self {
-        let deadline = std::time::Instant::now() + Self::TIMEOUT;
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-        let script = format!("echo '{}'\"$PATH\"", Self::MARKER);
-        let Ok(mut child) = std::process::Command::new(&shell)
-            .args(["-l", "-i", "-c", &script])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-        else {
-            return Self { probe: None };
-        };
-        let Some(mut stdout) = child.stdout.take() else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Self { probe: None };
-        };
-        // read_to_string ends at pipe EOF, i.e. exactly when the shell exits
-        // (rc files backgrounding nothing sane). A helper thread keeps the
-        // read off this startup path so the deadline stays in charge. It
-        // touches no environment variable.
-        let (tx, rx) = std::sync::mpsc::channel::<String>();
-        std::thread::spawn(move || {
-            use std::io::Read;
-            let mut out = String::new();
-            let _ = stdout.read_to_string(&mut out);
-            let _ = tx.send(out);
-        });
-        Self {
-            probe: Some((child, rx, deadline)),
-        }
-    }
-
-    fn adopt(self) {
-        let Some((mut child, rx, deadline)) = self.probe else {
-            return;
-        };
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-        let Ok(stdout) = rx.recv_timeout(remaining) else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return;
-        };
-        if !child.wait().map(|s| s.success()).unwrap_or(false) {
-            return;
-        }
-        // Shell rc files may print noise; only the marked line is authoritative.
-        for line in stdout.lines().rev() {
-            if let Some(path) = line.trim().strip_prefix(Self::MARKER) {
-                if !path.is_empty() {
-                    std::env::set_var("PATH", path);
-                }
-                return;
-            }
-        }
-    }
-}
-
-#[cfg(not(unix))]
-struct LoginShellPath;
-
-#[cfg(not(unix))]
-impl LoginShellPath {
-    fn spawn() -> Self {
-        Self
-    }
-
-    fn adopt(self) {}
 }
 
 // ==================== Comandi dei crate motore: PI / OMP ====================

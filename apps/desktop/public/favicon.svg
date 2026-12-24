@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16">
+  <!-- Iko at 16-24 px: the compact mark, the accent dot of the i and the o,
+       from src-tauri/icons/iko-icon.svg. -->
+  <rect width="16" height="16" rx="3.5" fill="#141518"/>
+  <circle cx="4.6" cy="5" r="1.9" fill="#ff6b2c"/>
+  <circle cx="9.6" cy="9.4" r="3.4" fill="none" stroke="#f4f4f2" stroke-width="2.2"/>
+</svg>

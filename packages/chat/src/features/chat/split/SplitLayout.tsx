@@ -1,26 +1,22 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Columns2 from "lucide-react/dist/esm/icons/columns-2";
-import Rows2 from "lucide-react/dist/esm/icons/rows-2";
-import X from "lucide-react/dist/esm/icons/x";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
-import { EmptyState } from "@thock/ui/components/base/empty-state";
-import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import type { EngineInfo, Workspace } from "@thock/ipc";
-import { sessionTitle } from "@thock/ipc/session-title";
+import type { EngineInfo } from "@thock/ipc";
 import { cx } from "@thock/ui/utils/cx";
 import { ChatConversation } from "../components/ChatConversation";
-import { focusComposerWhenVisible } from "../focus-composer";
-import { useChatStore } from "../store";
-import { sessionKey, type ActiveSession } from "../store/persistence";
-import { PANEL_TOGGLE_CLASSES } from "../panel-toggle-classes";
+import type { ActiveSession } from "../store/persistence";
 import { McpCommandPanel } from "@thock/mcp/features/mcp/McpCommandPanel";
-import { composerBridgeRef, registerPaneComposerRef } from "./composer-bridge";
-import { useDragSource, useOptionalSplitDrag } from "./drag";
-import { installSplitSync, useSplitStore } from "./store";
+import { registerPaneComposerRef } from "./composer-bridge";
+import { useOptionalSplitDrag } from "./drag";
+import { PaneTabRow } from "./PaneTabRow";
+import { installSplitSync, setNarrowView, useSplitStore } from "./store";
 import {
+  itemKey,
+  lastSessionOf,
   layoutGeometry,
   MAX_RATIO,
+  MIN_PANE_HEIGHT,
+  MIN_PANE_WIDTH,
   MIN_RATIO,
   SOLO_PANE_ID,
   type DividerRect,
@@ -29,16 +25,22 @@ import {
 } from "./tree";
 
 /**
- * Split layout of the center area (Trellis style):
- * - `root === null` is the original single-pane chat (no pane title bar, looks unchanged);
- * - once split, every pane renders absolutely positioned; adding/removing panes only changes coordinates, not the component tree -
- *   mounted chats are never unmounted, so scroll position and input state survive;
- * - pane title bars can be dragged to reorder (drop on another pane's edge = move the whole pane, drop in the center = swap the two).
+ * Panes of the chat area (#84), each with its row of tabs:
+ * - with nothing open, the welcome conversation fills the area (no tab row);
+ * - every pane renders absolutely positioned; adding/removing panes only changes
+ *   coordinates, not the component tree - mounted conversations are never
+ *   unmounted, so scroll position and input state survive;
+ * - narrow area (below two readable panes side by side): only the active pane
+ *   shows, full size; the layout itself is untouched and comes back as it was
+ *   when the area widens again.
+ *
+ * `fileTabs` (the new window): files open as tabs and render through
+ * `renderFile`; the classic page keeps its own tab strip, so a single pane has
+ * no tab row there.
  */
 
-/** Minimum pixels each side keeps while dragging a divider (below it the ratio is clamped back). */
-const MIN_PANE_PX = 220;
-const MIN_PANE_PX_COLUMN = 140;
+/** Below this width only the active pane is shown. */
+export const NARROW_AREA_PX = MIN_PANE_WIDTH * 2;
 const KEYBOARD_RATIO_STEP = 0.02;
 
 function rectStyle(rect: Rect) {
@@ -63,67 +65,102 @@ function clampTo(ratio: number, [lo, hi]: [number, number]): number {
   return Math.min(hi, Math.max(lo, ratio));
 }
 
+const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 };
+
+/** The pane touching the area's top edge and right edge: the sheet's corner. */
+export function topRightPaneId(panes: readonly { pane: { id: string }; rect: Rect }[]): string | null {
+  const EPS = 1e-6;
+  return panes.find(({ rect }) => rect.y <= EPS && rect.x + rect.w >= 1 - EPS)?.pane.id ?? null;
+}
+
 export function SplitLayout({
   active,
   engines,
-  workspaces,
-  startNewChat,
+  fileTabs = false,
+  renderFile,
+  rowEnd,
 }: {
   active: ActiveSession | null;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
+  fileTabs?: boolean;
+  renderFile?: (path: string) => ReactNode;
+  /** Shown at the end of one tab row only: the pane in the top-right corner (or the one on screen when collapsed). */
+  rowEnd?: ReactNode;
 }) {
-  // Sync subscription between the split layout and the chat store (idempotent, not removed on unmount: the layout lives in the store).
-  useEffect(() => installSplitSync(), []);
+  // Sync between the layout and the chat/files stores (idempotent, not removed on unmount: the layout lives in the store).
+  useEffect(() => installSplitSync({ files: fileTabs }), [fileTabs]);
   const root = useSplitStore((s) => s.root);
-  const focusedPaneId = useSplitStore((s) => s.focusedPaneId);
+  const activePaneId = useSplitStore((s) => s.activePaneId);
+  const setViewport = useSplitStore((s) => s.setViewport);
   const resizing = useOptionalSplitDrag()?.resizing ?? false;
-  // Composer handle in single-pane mode: registered under SOLO_PANE_ID so the global ref bridge can resolve it.
   const soloComposerRef = useRef<ComposerInputHandle | null>(null);
   useEffect(() => registerPaneComposerRef(SOLO_PANE_ID, soloComposerRef), []);
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      if (box.width <= 0 || box.height <= 0) return;
+      setViewport({ w: Math.round(box.width), h: Math.round(box.height) });
+      setNarrow(box.width < NARROW_AREA_PX);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [setViewport, root === null]);
+
+  useEffect(() => setNarrowView(narrow), [narrow]);
+
   const geometry = useMemo(() => (root ? layoutGeometry(root) : null), [root]);
-  const fallbackWorkspacePath = active?.workspacePath ?? workspaces[0]?.path ?? "";
+  const paneCount = geometry?.panes.length ?? 0;
+  const showRows = fileTabs || paneCount > 1;
+  const collapse = narrow && paneCount > 1;
+  const cornerPaneId = geometry ? (collapse ? activePaneId : topRightPaneId(geometry.panes)) : null;
 
   const body =
     !root || !geometry ? (
       <div
         data-split-pane={SOLO_PANE_ID}
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background-primary-default"
+        className="@container relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background-primary-default"
       >
+        {rowEnd && <div className="flex h-[38px] shrink-0 items-center justify-end gap-0.5 pt-[5px] pr-1 pb-[3px]">{rowEnd}</div>}
         <ChatConversation
           active={active}
           engines={engines}
-          workspaces={workspaces}
-          startNewChat={startNewChat}
           composerInputRef={soloComposerRef}
         />
       </div>
     ) : (
-      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-        {geometry.panes.map(({ pane, rect }) => (
-          <SplitPaneView
-            key={pane.id}
-            pane={pane}
-            rect={rect}
-            focused={pane.id === focusedPaneId}
-            animate={!resizing}
-            engines={engines}
-            workspaces={workspaces}
-            startNewChat={startNewChat}
-            fallbackWorkspacePath={fallbackWorkspacePath}
-          />
-        ))}
-        {geometry.dividers.map((divider) => (
-          <SplitDivider key={divider.branchId} divider={divider} />
-        ))}
+      <div ref={areaRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        {geometry.panes.map(({ pane, rect }) => {
+          const isActive = pane.id === activePaneId;
+          return (
+            <SplitPaneView
+              key={pane.id}
+              pane={pane}
+              rect={collapse ? FULL : rect}
+              hidden={collapse && !isActive}
+              active={isActive}
+              showRow={showRows}
+              rowEnd={pane.id === cornerPaneId ? rowEnd : undefined}
+              animate={!resizing}
+              engines={engines}
+              renderFile={fileTabs ? renderFile : undefined}
+            />
+          );
+        })}
+        {!collapse && geometry.dividers.map((divider) => <SplitDivider key={divider.branchId} divider={divider} />)}
       </div>
     );
 
   return (
     <>
       {body}
-      {/* The `/mcp` panel is a global singleton (it reads the globally active engine): render it once at the split layer,
+      {/* The `/mcp` panel is a global singleton (it reads the globally active engine): render it once here,
           otherwise every pane's chat would mount its own copy and they would stack when opened. */}
       <McpCommandPanel />
     </>
@@ -133,48 +170,34 @@ export function SplitLayout({
 const SplitPaneView = memo(function SplitPaneView({
   pane,
   rect,
-  focused,
+  hidden,
+  active,
+  showRow,
+  rowEnd,
   animate,
   engines,
-  workspaces,
-  startNewChat,
-  fallbackWorkspacePath,
+  renderFile,
 }: {
   pane: PaneNode;
   rect: Rect;
-  focused: boolean;
+  hidden: boolean;
+  active: boolean;
+  showRow: boolean;
+  rowEnd?: ReactNode;
   animate: boolean;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
-  fallbackWorkspacePath: string;
+  renderFile?: (path: string) => ReactNode;
 }) {
-  const { t } = useTranslation();
-  const session = pane.session;
-  const key = session
-    ? sessionKey(session.engine, session.sessionId, session.workspacePath)
-    : "";
-  const sessions = useChatStore((s) => s.sessions);
-  const streaming = useChatStore((s) => (key ? s.streamingByKey[key] === true : false));
-  const splitPane = useSplitStore((s) => s.splitPane);
-  const closePane = useSplitStore((s) => s.closePane);
   const focusPane = useSplitStore((s) => s.focusPane);
   const composerRef = useRef<ComposerInputHandle | null>(null);
   useEffect(() => registerPaneComposerRef(pane.id, composerRef), [pane.id]);
-  const title = useMemo(() => {
-    if (!session) return "";
-    if (!session.sessionId) return t("chat.newChat");
-    const meta = sessions.find(
-      (item) => item.engine === session.engine && item.sessionId === session.sessionId,
-    );
-    return meta ? sessionTitle(meta, t("chat.untitledSession")) : t("chat.newChat");
-  }, [session, sessions, t]);
-  const dragPayload = useMemo(
-    () => ({ kind: "pane" as const, paneId: pane.id, label: title }),
-    [pane.id, title],
-  );
-  const startDrag = useDragSource(dragPayload);
-  // Clicking anywhere in a pane = focus that pane (except title bar buttons, which have their own actions).
+  const shownKey = pane.activeKey;
+  const shown = pane.tabs.find((tab) => itemKey(tab) === shownKey) ?? pane.tabs[0];
+  // The conversation stays mounted behind a file tab, so its scroll and draft survive switching.
+  const session = lastSessionOf(pane);
+  const files = renderFile ? pane.tabs.filter((tab) => tab.kind === "file") : [];
+
+  // Clicking anywhere in a pane makes it the active pane (except its row buttons, which have their own actions).
   const handlePointerDownCapture = useCallback(
     (event: React.PointerEvent) => {
       if ((event.target as HTMLElement).closest("[data-pane-action]")) return;
@@ -182,140 +205,49 @@ const SplitPaneView = memo(function SplitPaneView({
     },
     [focusPane, pane.id],
   );
-  const handleHeaderPointerDown = useCallback(
-    (event: React.PointerEvent) => {
-      // Title bar buttons only react to clicks: don't turn close/split gestures into drags.
-      if ((event.target as HTMLElement).closest("button")) return;
-      startDrag(event);
-    },
-    [startDrag],
-  );
 
   return (
     <div
       data-split-pane={pane.id}
+      data-active-pane={active ? "" : undefined}
+      aria-hidden={hidden || undefined}
       onPointerDownCapture={handlePointerDownCapture}
       style={rectStyle(rect)}
       className={cx(
         "absolute flex min-h-0 min-w-0 flex-col overflow-hidden bg-background-primary-default",
+        hidden && "invisible pointer-events-none",
         animate && "transition-[left,top,width,height] duration-150 ease-out motion-reduce:transition-none",
       )}
     >
-      <div
-        onPointerDown={handleHeaderPointerDown}
-        className={cx(
-          "group/pane flex h-8 shrink-0 cursor-grab items-center gap-1.5 border-b pr-1 pl-2 select-none",
-          focused ? "border-border-focus-ring" : "border-separator-border",
+      {showRow ? (
+        <PaneTabRow pane={pane} active={active} trailing={rowEnd} />
+      ) : (
+        rowEnd && <div className="flex h-[38px] shrink-0 items-center justify-end gap-0.5 pt-[5px] pr-1 pb-[3px]">{rowEnd}</div>
+      )}
+      <div className="@container relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {session && (
+          <div className={cx("min-h-0 flex-col", shown.kind === "chat" ? "flex flex-1" : "invisible absolute inset-0")}>
+            <ChatConversation
+              active={session}
+              engines={engines}
+              composerInputRef={composerRef}
+            />
+          </div>
         )}
-      >
-        {session ? (
-          <EngineIcon
-            engine={session.engine}
-            size={12}
-            className="size-3 shrink-0 text-foreground-icon-secondary"
-          />
-        ) : null}
-        <span
-          className="min-w-0 flex-1 truncate text-caption-1-medium text-text-secondary"
-          title={title || undefined}
-        >
-          {title || t("chat.emptyPaneNewChat")}
-        </span>
-        {streaming ? (
-          <span
-            className="size-1.5 shrink-0 animate-pulse rounded-full bg-accent-500"
-            aria-hidden
-          />
-        ) : null}
-        <span
-          data-pane-action=""
-          className={cx(
-            "flex shrink-0 items-center gap-0.5 transition-opacity",
-            focused ? "opacity-100" : "opacity-0 group-hover/pane:opacity-100",
-          )}
-        >
-          <button
-            type="button"
-            title={t("chat.splitRight")}
-            aria-label={t("chat.splitRight")}
-            onClick={() => splitPane(pane.id, "row")}
-            className={PANEL_TOGGLE_CLASSES}
-          >
-            <Columns2 className="size-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            title={t("chat.splitDown")}
-            aria-label={t("chat.splitDown")}
-            onClick={() => splitPane(pane.id, "col")}
-            className={PANEL_TOGGLE_CLASSES}
-          >
-            <Rows2 className="size-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            title={t("chat.closePane")}
-            aria-label={t("chat.closePane")}
-            onClick={() => closePane(pane.id)}
-            className={PANEL_TOGGLE_CLASSES}
-          >
-            <X className="size-3.5" aria-hidden />
-          </button>
-        </span>
-      </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {session ? (
-          <ChatConversation
-            active={session}
-            engines={engines}
-            workspaces={workspaces}
-            startNewChat={startNewChat}
-            composerInputRef={composerRef}
-          />
-        ) : (
-          <EmptyPane
-            paneId={pane.id}
-            workspacePath={fallbackWorkspacePath}
-            startNewChat={startNewChat}
-          />
+        {files.map((tab) =>
+          tab.kind === "file" ? (
+            <div
+              key={tab.path}
+              className={cx("min-h-0 flex-col", itemKey(tab) === shownKey ? "flex flex-1" : "invisible absolute inset-0")}
+            >
+              {renderFile?.(tab.path)}
+            </div>
+          ) : null,
         )}
       </div>
     </div>
   );
 });
-
-/** Empty pane: waits for a session to be dropped in, or opens a new session in place (the new session lands in this pane). */
-function EmptyPane({
-  paneId,
-  workspacePath,
-  startNewChat,
-}: {
-  paneId: string;
-  workspacePath: string;
-  startNewChat: (workspacePath: string) => void;
-}) {
-  const { t } = useTranslation();
-  const focusPane = useSplitStore((s) => s.focusPane);
-  return (
-    <EmptyState className="flex-col gap-2 px-6 text-center text-body-medium">
-      <span>{t("chat.emptyPaneHint")}</span>
-      <button
-        type="button"
-        disabled={!workspacePath}
-        onClick={() => {
-          // Focus this pane first: the new session (a pending tab) lands in the focused pane; once the composer
-          // mounts, hand it focus (focus() is ignored in a hidden surface, so the retry helper takes over).
-          focusPane(paneId);
-          startNewChat(workspacePath);
-          focusComposerWhenVisible(composerBridgeRef);
-        }}
-        className="cursor-pointer rounded-md border border-border-secondary bg-background-secondary-default px-2.5 py-1 text-caption-1-medium text-text-secondary transition-colors hover:bg-background-tertiary-hover disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {t("chat.emptyPaneNewChat")}
-      </button>
-    </EmptyState>
-  );
-}
 
 function SplitDivider({ divider }: { divider: DividerRect }) {
   const { t } = useTranslation();
@@ -323,8 +255,7 @@ function SplitDivider({ divider }: { divider: DividerRect }) {
   const drag = useOptionalSplitDrag();
   const isRow = divider.direction === "row";
 
-  const containerBox = (element: HTMLElement) =>
-    element.parentElement?.getBoundingClientRect() ?? null;
+  const containerBox = (element: HTMLElement) => element.parentElement?.getBoundingClientRect() ?? null;
 
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -334,33 +265,33 @@ function SplitDivider({ divider }: { divider: DividerRect }) {
       event.preventDefault();
       event.stopPropagation();
       drag?.setResizing(true);
-      document.body.style.userSelect = "none";
-      document.body.style.cursor = isRow ? "col-resize" : "row-resize";
+      for (const name of ["user-select", "-webkit-user-select"]) document.body.style.setProperty(name, "none");
+      document.documentElement.setAttribute("data-drag", isRow ? "col" : "row");
       const branch = divider.branchRect;
       const onMove = (moveEvent: PointerEvent) => {
         if (divider.direction === "row") {
           const left = box.left + branch.x * box.width;
           const size = branch.w * box.width;
-          const bounds = ratioBounds(size, MIN_PANE_PX);
-          setRatio(divider.branchId, clampTo((moveEvent.clientX - left) / size, bounds));
+          setRatio(divider.branchId, clampTo((moveEvent.clientX - left) / size, ratioBounds(size, MIN_PANE_WIDTH)));
           return;
         }
         const top = box.top + branch.y * box.height;
         const size = branch.h * box.height;
-        const bounds = ratioBounds(size, MIN_PANE_PX_COLUMN);
-        setRatio(divider.branchId, clampTo((moveEvent.clientY - top) / size, bounds));
+        setRatio(divider.branchId, clampTo((moveEvent.clientY - top) / size, ratioBounds(size, MIN_PANE_HEIGHT)));
       };
       const onUp = () => {
         drag?.setResizing(false);
-        document.body.style.userSelect = "";
-        document.body.style.cursor = "";
+        for (const name of ["user-select", "-webkit-user-select"]) document.body.style.removeProperty(name);
+        document.documentElement.removeAttribute("data-drag");
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onUp);
+        window.removeEventListener("blur", onUp);
       };
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onUp);
+      window.addEventListener("blur", onUp);
     },
     [divider, drag, isRow, setRatio],
   );
@@ -373,10 +304,8 @@ function SplitDivider({ divider }: { divider: DividerRect }) {
       event.preventDefault();
       const box = containerBox(event.currentTarget);
       if (!box) return;
-      const size = isRow
-        ? divider.branchRect.w * box.width
-        : divider.branchRect.h * box.height;
-      const bounds = ratioBounds(size, isRow ? MIN_PANE_PX : MIN_PANE_PX_COLUMN);
+      const size = isRow ? divider.branchRect.w * box.width : divider.branchRect.h * box.height;
+      const bounds = ratioBounds(size, isRow ? MIN_PANE_WIDTH : MIN_PANE_HEIGHT);
       const delta = event.key === forward ? KEYBOARD_RATIO_STEP : -KEYBOARD_RATIO_STEP;
       setRatio(divider.branchId, clampTo(divider.ratio + delta, bounds));
     },
@@ -399,23 +328,14 @@ function SplitDivider({ divider }: { divider: DividerRect }) {
       )}
       style={
         isRow
-          ? {
-              left: `${divider.rect.x * 100}%`,
-              top: `${divider.rect.y * 100}%`,
-              height: `${divider.rect.h * 100}%`,
-              width: 9,
-            }
-          : {
-              left: `${divider.rect.x * 100}%`,
-              top: `${divider.rect.y * 100}%`,
-              width: `${divider.rect.w * 100}%`,
-              height: 9,
-            }
+          ? { left: `${divider.rect.x * 100}%`, top: `${divider.rect.y * 100}%`, height: `${divider.rect.h * 100}%`, width: 9 }
+          : { left: `${divider.rect.x * 100}%`, top: `${divider.rect.y * 100}%`, width: `${divider.rect.w * 100}%`, height: 9 }
       }
     >
+      {/* 1px divider line that lights up on hover (#93 rule 6). */}
       <span
         className={cx(
-          "absolute bg-separator-border transition-colors duration-150 group-hover/divider:bg-border-focus-ring group-focus-visible/divider:bg-border-focus-ring",
+          "absolute bg-line transition-colors duration-(--k-dur-base) group-hover/divider:bg-accent-solid group-focus-visible/divider:bg-accent-solid",
           isRow ? "top-0 bottom-0 left-1/2 w-px -translate-x-1/2" : "left-0 right-0 top-1/2 h-px -translate-y-1/2",
         )}
       />

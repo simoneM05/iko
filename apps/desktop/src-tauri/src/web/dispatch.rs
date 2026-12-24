@@ -33,6 +33,24 @@ fn memory_ser<T: serde::Serialize>(
 }
 
 #[derive(Deserialize)]
+struct TaskAddArgs {
+    input: crate::db::tasks::TaskInput,
+}
+#[derive(Deserialize)]
+struct TaskUpdateArgs {
+    id: i64,
+    input: crate::db::tasks::TaskInput,
+}
+#[derive(Deserialize)]
+struct TaskDoneArgs {
+    id: i64,
+    done: bool,
+}
+#[derive(Deserialize)]
+struct TaskIdArgs {
+    id: i64,
+}
+#[derive(Deserialize)]
 struct UsageSummaryArgs {
     query: crate::db::usage::UsageQuery,
 }
@@ -102,6 +120,20 @@ struct SendMessageArgs {
     /// Memory tool mount (memory/mcp.rs): the default keeps old clients working.
     #[serde(default)]
     memory_bot: Option<String>,
+    /// Skills and MCP servers left out of this conversation.
+    #[serde(default)]
+    context_off: Option<crate::engine::ContextOff>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ContextTargetArgs {
+    target: crate::engine::claude_context::ContextTarget,
+    request_id: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RequestIdArgs {
+    request_id: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -302,6 +334,12 @@ struct IdArgs {
 }
 
 #[derive(Deserialize)]
+struct SetWorkspaceIconArgs {
+    id: String,
+    icon: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct SetWorkspacePinnedArgs {
     id: String,
     pinned: bool,
@@ -443,6 +481,7 @@ struct SearchMessagesArgs {
     query: String,
     limit: Option<u32>,
     offset: Option<u32>,
+    near: Option<thock_history::search::SearchNear>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -460,6 +499,48 @@ struct GitFilesArgs {
 #[derive(Deserialize)]
 struct GitTreeArgs {
     levels: Vec<crate::git::GitTreeLevel>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitLogArgs {
+    path: String,
+    limit: usize,
+    all: bool,
+    query: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitIdArgs {
+    path: String,
+    id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitCommitFileArgs {
+    path: String,
+    id: String,
+    file: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitBranchAtArgs {
+    path: String,
+    name: String,
+    id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitStashSaveArgs {
+    path: String,
+    message: String,
+    files: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GitStashApplyArgs {
+    path: String,
+    id: String,
+    drop: bool,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -530,6 +611,9 @@ fn keep_desktop_owned_settings(
     incoming.web_access_port = current.web_access_port;
     incoming.web_access_token = current.web_access_token.clone();
     incoming.web_access_bind_address = current.web_access_bind_address.clone();
+    // The app updater is desktop-only (#121): the web client neither shows
+    // nor chooses its channel.
+    incoming.update_channel = current.update_channel.clone();
     incoming
 }
 
@@ -643,12 +727,13 @@ pub(crate) async fn dispatch(
                 a.provider_id,
                 a.run_id,
                 a.memory_bot,
+                a.context_off,
             )
             .await)
         }
-        "close_idle_codebuddy" => {
+        "close_idle_process" => {
             let a: SessionIdArgs = parse_args(&raw)?;
-            ser(crate::engine::close_idle_codebuddy(app.state(), a.session_id).await)
+            ser(crate::engine::close_idle_process(app.state(), a.session_id).await)
         }
         "prewarm_omp_session" => {
             let a: PrewarmOmpArgs = parse_args(&raw)?;
@@ -667,6 +752,34 @@ pub(crate) async fn dispatch(
         "close_omp_session" => {
             let a: SessionIdArgs = parse_args(&raw)?;
             ser(crate::engine::close_omp_session(app.state(), a.session_id).await)
+        }
+        // Context map. Changing the project or its instruction files stays on
+        // the desktop: `context_set_project`, `context_write_instructions`.
+        "context_usage" => {
+            let a: ContextTargetArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_usage(app.state(), a.target).await)
+        }
+        "context_messages" => {
+            let a: SessionIdArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_messages(a.session_id).await)
+        }
+        "context_summary" => {
+            let a: ContextTargetArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_summary(
+                app.state(),
+                a.target,
+                a.request_id.unwrap_or_default(),
+            )
+            .await)
+        }
+        "context_summary_cancel" => {
+            let a: RequestIdArgs = parse_args(&raw)?;
+            crate::engine::claude_context::context_summary_cancel(a.request_id);
+            ser(Ok(()))
+        }
+        "context_read_instructions" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::context_read_instructions(a.path).await)
         }
         "interrupt_session" => {
             let a: SessionIdArgs = parse_args(&raw)?;
@@ -899,6 +1012,10 @@ pub(crate) async fn dispatch(
             )
             .await)
         }
+        "set_workspace_icon" => {
+            let a: SetWorkspaceIconArgs = parse_args(&raw)?;
+            ser(crate::history::reader::set_workspace_icon(app.state(), a.id, a.icon).await)
+        }
         "remove_workspace" => {
             let a: IdArgs = parse_args(&raw)?;
             ser(crate::history::reader::remove_workspace(app.state(), a.id).await)
@@ -980,7 +1097,7 @@ pub(crate) async fn dispatch(
         "search_messages" => {
             let a: SearchMessagesArgs = parse_args(&raw)?;
             ser(
-                crate::history::search::search_messages(app.state(), a.query, a.limit, a.offset)
+                crate::history::search::search_messages(app.state(), a.query, a.limit, a.offset, a.near)
                     .await,
             )
         }
@@ -1135,9 +1252,35 @@ pub(crate) async fn dispatch(
             let a: PathsArgs = parse_args(&raw)?;
             ser(Ok(crate::git::git_repository_summaries(a.paths).await))
         }
+        // NB: gh_login_* is intentionally absent — only the desktop user allows
+        // the Tracker to use the gh login.
         "git_github_issues" => {
-            let a: PathArgs = parse_args(&raw)?;
-            ser(thock_git::issues::git_github_issues(a.path).await)
+            #[derive(serde::Deserialize)]
+            struct A {
+                path: String,
+                #[serde(default)]
+                pages: Option<u32>,
+            }
+            let a: A = parse_args(&raw)?;
+            ser(thock_git::issues::read::git_github_issues(a.path, a.pages).await)
+        }
+        "git_github_issue_search" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                path: String,
+                text: String,
+            }
+            let a: A = parse_args(&raw)?;
+            ser(thock_git::issues::read::git_github_issue_search(a.path, a.text).await)
+        }
+        "git_github_issue" => {
+            #[derive(serde::Deserialize)]
+            struct A {
+                path: String,
+                number: u64,
+            }
+            let a: A = parse_args(&raw)?;
+            ser(thock_git::issues::read::git_github_issue(a.path, a.number).await)
         }
         "git_workspace_owners" => {
             let a: PathsArgs = parse_args(&raw)?;
@@ -1188,6 +1331,46 @@ pub(crate) async fn dispatch(
         "git_pull" => {
             let a: PathArgs = parse_args(&raw)?;
             ser(crate::git::git_pull(a.path).await)
+        }
+        "git_fetch" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(crate::git::git_fetch(a.path).await)
+        }
+        "git_log" => {
+            let a: GitLogArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_log(a.path, a.limit, a.all, a.query).await)
+        }
+        "git_commit_files" => {
+            let a: GitIdArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_commit_files(a.path, a.id).await)
+        }
+        "git_commit_diff" => {
+            let a: GitCommitFileArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_commit_diff(a.path, a.id, a.file).await)
+        }
+        "git_commit_images" => {
+            let a: GitCommitFileArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_commit_images(a.path, a.id, a.file).await)
+        }
+        "git_branch_at" => {
+            let a: GitBranchAtArgs = parse_args(&raw)?;
+            ser(thock_git::history::git_branch_at(a.path, a.name, a.id).await)
+        }
+        "git_stash_list" => {
+            let a: PathArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_list(a.path).await)
+        }
+        "git_stash_save" => {
+            let a: GitStashSaveArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_save(a.path, a.message, a.files).await)
+        }
+        "git_stash_apply" => {
+            let a: GitStashApplyArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_apply(a.path, a.id, a.drop).await)
+        }
+        "git_stash_drop" => {
+            let a: GitIdArgs = parse_args(&raw)?;
+            ser(thock_git::stash::git_stash_drop(a.path, a.id).await)
         }
         "git_branches" => {
             let a: PathArgs = parse_args(&raw)?;
@@ -1249,6 +1432,24 @@ pub(crate) async fn dispatch(
             let a: UsageSessionTotalArgs = parse_args(&raw)?;
             ser(crate::usage_cost::usage_session_total(app.state(), a.engine, a.session_id).await)
         }
+        // tasks and reminders (tasks_claim_due stays desktop-only)
+        "tasks_list" => ser(crate::tasks::tasks_list(app.state()).await),
+        "tasks_add" => {
+            let a: TaskAddArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_add(app.state(), a.input).await)
+        }
+        "tasks_update" => {
+            let a: TaskUpdateArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_update(app.state(), a.id, a.input).await)
+        }
+        "tasks_set_done" => {
+            let a: TaskDoneArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_set_done(app.state(), a.id, a.done).await)
+        }
+        "tasks_remove" => {
+            let a: TaskIdArgs = parse_args(&raw)?;
+            ser(crate::tasks::tasks_remove(app.state(), a.id).await)
+        }
         // metrics
         "app_metrics" => ser(crate::metrics::app_metrics(app.state())),
         "performance_diagnostics" => ser(crate::metrics::performance_diagnostics(app.state())),
@@ -1281,6 +1482,7 @@ mod tests {
         current.web_access_port = Some(8765);
         current.web_access_token = Some("lan-token".into());
         current.web_access_bind_address = Some("192.168.1.20".into());
+        current.update_channel = Some("stable".into());
 
         let mut incoming = crate::settings::AppSettings::default();
         incoming.language = "en".into();
@@ -1288,6 +1490,7 @@ mod tests {
         incoming.web_access_port = Some(1);
         incoming.web_access_token = Some("attacker".into());
         incoming.web_access_bind_address = Some("0.0.0.0".into());
+        incoming.update_channel = Some("prerelease".into());
 
         let merged = keep_desktop_owned_settings(incoming, &current);
         assert_eq!(merged.language, "en", "ordinary fields still follow the client");
@@ -1295,5 +1498,6 @@ mod tests {
         assert_eq!(merged.web_access_port, Some(8765));
         assert_eq!(merged.web_access_token.as_deref(), Some("lan-token"));
         assert_eq!(merged.web_access_bind_address.as_deref(), Some("192.168.1.20"));
+        assert_eq!(merged.update_channel.as_deref(), Some("stable"));
     }
 }

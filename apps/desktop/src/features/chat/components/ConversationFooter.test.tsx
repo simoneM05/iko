@@ -16,6 +16,7 @@ vi.mock("@thock/ipc", () => ({
   ipc: {
     sendMessage: vi.fn(async () => ({ runId: "run-1", sessionId: null })),
     interruptSession: vi.fn(async () => true),
+    closeIdleProcess: vi.fn(async () => {}),
     rememberSessionModel: vi.fn(async () => {}),
     rememberSessionEffort: vi.fn(async () => {}),
     listSessions: vi.fn(async () => []),
@@ -75,7 +76,6 @@ const originalCompactContext = useChatStore.getState().compactContext;
 function footerProps() {
   return {
     active: TAB_A,
-    workspaces: [],
     queue: [],
     onRemoveQueued: () => {},
     onMoveQueued: () => {},
@@ -86,6 +86,9 @@ function footerProps() {
     onDismissBranchError: () => {},
     images: [],
     previews: {},
+    texts: [],
+    onPasteText: () => false,
+    onChangeText: () => {},
     onRemoveImage: () => {},
     draft: "",
     onDraftChange: () => {},
@@ -106,7 +109,7 @@ function footerProps() {
     branches: undefined,
     branchRepoName: undefined,
     onBranchSelect: () => {},
-    startNewChat: () => {},
+    onBranchCreate: () => {},
   };
 }
 
@@ -242,57 +245,25 @@ describe("ConversationFooter compaction state is isolated per session", () => {
   });
 });
 
-describe("ConversationFooter status bar folder display", () => {
-  const ws = (id: string, path: string) => ({
-    id,
-    path,
-    name: path.split("/").pop() ?? path,
-    lastOpenedAt: null,
-    sortOrder: null,
-    groupId: null,
-  });
-
+describe("ConversationFooter tray", () => {
   beforeEach(() => {
     statusBarProps.current = null;
-    // These tests render with the armed threshold from the outer beforeEach;
-    // neutralize compaction so it can't fire async noise mid-assertion.
     useChatStore.setState({ compactContext: vi.fn(async () => {}) as never });
   });
 
-  it("folder list and current item prefer the workspace alias, falling back to the folder name", async () => {
-    const workspaces = [ws("w1", "/tmp/alpha"), ws("w2", WS)];
-    useChatStore.setState({
-      workspaces,
-      workspaceAliases: { w2: "My Project" },
-      archivedWorkspaces: [],
-    });
-
-    await act(async () => {
-      root.render(<ConversationFooter {...footerProps()} workspaces={workspaces} />);
-    });
-
-    const props = statusBarProps.current!;
-    // w1 has no alias → folder basename; w2 (the active workspace) → alias.
-    expect(props.folders).toEqual(["alpha", "My Project"]);
-    expect(props.selectedFolder).toBe("My Project");
-  });
-
-  it("same-named workspaces are selected by index, not string-matched to the first one", async () => {
-    const startNewChat = vi.fn();
-    const workspaces = [ws("w1", "/tmp/one/app"), ws("w2", "/tmp/two/app")];
-    useChatStore.setState({ workspaces, workspaceAliases: {}, archivedWorkspaces: [] });
-
+  it("the composer and its own row share one tray, with the model and the branch actions passed on", async () => {
+    const onBranchCreate = vi.fn();
     await act(async () => {
       root.render(
-        <ConversationFooter {...footerProps()} workspaces={workspaces} startNewChat={startNewChat} />,
+        <ConversationFooter {...footerProps()} model="opus" permissionMenu="PERM" onBranchCreate={onBranchCreate} />,
       );
     });
-
     const props = statusBarProps.current!;
-    expect(props.folders).toEqual(["app", "app"]);
-    act(() => {
-      (props.onFolderSelect as (index: number) => void)(1);
-    });
-    expect(startNewChat).toHaveBeenCalledWith("/tmp/two/app");
+    expect(props.model).toBe("opus");
+    expect(props.permissionMenu).toBe("PERM");
+    expect(props.onBranchCreate).toBe(onBranchCreate);
+    expect(container.querySelectorAll("[data-composer-tray]")).toHaveLength(1);
+    // The project is in the sidebar, not here.
+    expect(props).not.toHaveProperty("folders");
   });
 });

@@ -146,6 +146,22 @@
     from { opacity: 0; transform: translateY(-4px); }
     to { opacity: 1; transform: translateY(0); }
   }
+
+  /* App update overlay (UpdateProgressOverlay): a light band sweeps the bar
+   * while the size is unknown or the package is being installed, and the
+   * mark's accent dot breathes while the work goes on. Both stop under
+   * prefers-reduced-motion (motion-reduce:animate-none). Rule in the "App
+   * update" entry of docs/ui-ux-spec.md §3. */
+  --animate-update-sweep: update-sweep 1.4s ease-in-out infinite;
+  @keyframes update-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
+  }
+  --animate-update-breathe: update-breathe 1.6s ease-in-out infinite;
+  @keyframes update-breathe {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.06); opacity: 0.85; }
+  }
 }
 
 /* ---------------------------------------------------------------------------

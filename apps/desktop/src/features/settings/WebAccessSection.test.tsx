@@ -99,7 +99,7 @@ afterEach(() => {
 
 /** Select triggers in render order: listen address first, host IP last. */
 function selectTriggers() {
-  return Array.from(container.querySelectorAll("button[aria-haspopup='listbox']"));
+  return Array.from(container.querySelectorAll("button[role='combobox']"));
 }
 
 async function pickOption(trigger: Element | undefined, text: string) {
@@ -131,17 +131,17 @@ describe("WebAccessSection", () => {
     expect(container.textContent).toContain("Auto-start on launch");
 
     const autoStartSwitch = container.querySelector<HTMLInputElement>(
-      `input[role="switch"]`,
+      `[role="switch"]`,
     );
     expect(autoStartSwitch).toBeTruthy();
-    expect(autoStartSwitch?.checked).toBe(false);
+    expect(autoStartSwitch?.getAttribute("aria-checked")).toBe("false");
   });
 
   it("toggles auto-start and persists to storage and app settings", async () => {
     await render();
 
     const autoStartSwitch = container.querySelector<HTMLInputElement>(
-      `input[role="switch"]`,
+      `[role="switch"]`,
     );
     expect(autoStartSwitch).toBeTruthy();
 

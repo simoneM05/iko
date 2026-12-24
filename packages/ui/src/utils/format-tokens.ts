@@ -2,7 +2,7 @@
  * Compact token counts for a dense row of numbers: 314 → "314",
  * 96_000 → "96k", 482_800 → "482.8k", 1_000_000 → "1M", 1_111_253_443 → "1.1B".
  *
- * Shared by the usage page, the agent-limits card and the per-message readout,
+ * Shared by the usage page, the context meter and the per-message readout,
  * which used to each carry their own copy — one of them capped at "M", another
  * at "k", so a big ledger read "1111.3M" or "1503.9k": numbers wearing the
  * wrong unit. The ladder runs to T so no magnitude ever prints 1000+ of the

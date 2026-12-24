@@ -3,7 +3,8 @@
  * PR / new-branch / existing-branch source blocks, and the PR preview card.
  * All state stays in the dialog's form hook; these are presentational.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import GitBranch from "lucide-react/dist/esm/icons/git-branch";
@@ -43,13 +44,6 @@ export function BranchCombobox({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
-  // Opening the popup should hand focus to its search field (combobox
-  // pattern). Done here instead of `autoFocus` so opening a popover inside an
-  // already-focused dialog does not announce as an on-load autofocus.
-  useEffect(() => {
-    if (open) searchRef.current?.focus();
-  }, [open]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return branches.filter((b) => !q || b.name.toLowerCase().includes(q));
@@ -70,11 +64,11 @@ export function BranchCombobox({
         <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 text-foreground-icon-tertiary" />
       </DropdownTrigger>
       <DropdownPopover aria-label={ariaLabel} placement="bottom start" className="max-h-80!">
-        <div className="sticky -top-2.5 z-10 -mx-2.5 -mt-2.5 bg-background-primary-default px-2.5 pt-2.5 pb-1">
+        <div className="sticky -top-1 z-10 -mx-1 -mt-1 bg-popover p-1">
           <div className="flex h-8 items-center gap-1.5 rounded-lg border border-border-button-default px-2">
             <Search aria-hidden className="size-4 shrink-0 text-foreground-icon-secondary" />
             <input
-              ref={searchRef}
+              data-autofocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
@@ -99,9 +93,8 @@ export function BranchCombobox({
             );
           }
           return (
-            <button
+            <PlainButton
               key={`${b.isRemote ? "r" : "l"}:${b.name}`}
-              type="button"
               onClick={() => {
                 onSelect(b.name);
                 setOpen(false);
@@ -115,7 +108,7 @@ export function BranchCombobox({
                   {remoteLabel}
                 </span>
               )}
-            </button>
+            </PlainButton>
           );
         })}
       </DropdownPopover>

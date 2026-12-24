@@ -575,15 +575,13 @@ describe("PlanReviewCard timeline card & preview", () => {
     await act(async () => {
       buttonByText("View full plan")!.click();
     });
-    // Native <dialog> carries the implicit dialog role; the test looks it up
-    // by element because jsdom does not map the implicit ARIA role.
-    const dialog = document.querySelector("dialog");
+    const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).toBeTruthy();
     expect(dialog!.textContent).toContain("Step one does A");
     await act(async () => {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(vi.mocked(ipc.respondPlanReview)).not.toHaveBeenCalled();
     // Re-open and close via the button: still no IPC.
     await act(async () => {
@@ -592,7 +590,7 @@ describe("PlanReviewCard timeline card & preview", () => {
     await act(async () => {
       (document.querySelector('[aria-label="Close preview"]') as HTMLButtonElement).click();
     });
-    expect(document.querySelector("dialog")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(vi.mocked(ipc.respondPlanReview)).not.toHaveBeenCalled();
   });
 });
@@ -783,8 +781,6 @@ describe("plan awaiting on a live run", () => {
         <ChatConversation
           active={ACTIVE}
           engines={[]}
-          workspaces={[]}
-          startNewChat={vi.fn()}
           composerInputRef={composerRef as never}
         />,
       ),

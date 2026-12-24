@@ -27,6 +27,9 @@ import {
 } from "./stream";
 import { mergeUsage, parseUsage } from "../usage";
 import { moveComposerState } from "./attachments";
+import { compactCommand } from "../internal-rows";
+import { getContextOff } from "../context-off";
+import { nextQueueCheck, nextToSend } from "./scheduled-queue";
 import {
   bindRunLifecycle,
   handleEngineEvents,
@@ -65,6 +68,7 @@ import { engineSupportsMemory } from "@thock/agents/features/bots/memory";
 import { botById } from "@thock/agents/features/bots/bot-store";
 import { assembleBotPrompt, builtInBotShell } from "@thock/agents/features/bots/bot-prompt";
 import { appendCommittedRows } from "./session-utils";
+import { isWatchedElsewhere } from "./watched";
 import type { ChatStore } from "./types";
 import type {
   LoadHistoryPage,
@@ -340,6 +344,7 @@ export function createMessagingActions(
         ),
         providerId: provider,
         memoryBot: memoryToolAvailable ? pinnedBot.id : null,
+        contextOff: engine === "claude" ? getContextOff(key) : null,
       });
       // Rekey the pre-registered lifecycle to the real run id (a no-op when an
       // early event already bound it) and adopt the native session id.
@@ -544,7 +549,7 @@ export function createMessagingActions(
     const activeKey = active
       ? sessionKey(active.engine, active.sessionId, active.workspacePath)
       : null;
-    if (key === activeKey) return;
+    if (key === activeKey || isWatchedElsewhere(key)) return;
     set((s) => (s.unseen[key] ? {} : { unseen: { ...s.unseen, [key]: true } }));
   }
 
@@ -557,7 +562,9 @@ export function createMessagingActions(
       (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
     );
     if (!tab) return;
-    const [head, ...rest] = session.queue;
+    const head = nextToSend(session.queue, Date.now());
+    if (!head) return;
+    const rest = session.queue.filter((item) => item !== head);
     set((prev) => ({
       bySession: {
         ...prev.bySession,
@@ -565,6 +572,21 @@ export function createMessagingActions(
       },
     }));
     void sendPrompt(tab, head.text, head.images);
+  }
+
+  let queueTimer: ReturnType<typeof setTimeout> | undefined;
+  /** One timer for every message that waits for its moment; none waiting, no
+   *  timer. */
+  function watchScheduled() {
+    clearTimeout(queueTimer);
+    const wait = nextQueueCheck(Object.values(get().bySession).map((s) => s.queue), Date.now());
+    queueTimer = wait === null ? undefined : setTimeout(() => {
+      const now = Date.now();
+      for (const [key, session] of Object.entries(get().bySession)) {
+        if (session.queue.some((item) => item.sendAt !== undefined && item.sendAt <= now)) drainQueue(key);
+      }
+      watchScheduled();
+    }, wait);
   }
 
   function cancelPendingQuestions(messages: Message[], runId?: string): Message[] {
@@ -855,7 +877,7 @@ export function createMessagingActions(
         await sendPrompt(tab, lastUser.text, lastUser.images ?? []);
     },
 
-    queueMessage: (text, images, target) => {
+    queueMessage: (text, images, target, sendAt) => {
       const session = target === undefined ? get().active : target;
       if (!session || (!text.trim() && images.length === 0)) return;
       const key = sessionKey(
@@ -877,12 +899,14 @@ export function createMessagingActions(
                   text,
                   images,
                   queuedAt: Date.now(),
+                  ...(sendAt === undefined ? {} : { sendAt }),
                 },
               ],
             },
           },
         };
       });
+      if (sendAt !== undefined) watchScheduled();
     },
 
     removeQueued: (id, key) => {
@@ -960,7 +984,7 @@ export function createMessagingActions(
             ...s.bySession,
             [targetKey]: {
               ...prev,
-              queue: [item, ...prev.queue.filter((entry) => entry.id !== id)],
+              queue: [{ ...item, sendAt: undefined }, ...prev.queue.filter((entry) => entry.id !== id)],
               interrupted: false,
             },
           },
@@ -977,7 +1001,7 @@ export function createMessagingActions(
       await interruptByKey(key);
     },
 
-    compactContext: async (key?: string, options?: { trigger?: "manual" | "threshold" }) => {
+    compactContext: async (key?: string, options?: { trigger?: "manual" | "threshold"; keep?: string }) => {
       const { active, streamingByKey, openTabs } = get();
       const targetKey =
         key ??
@@ -1045,7 +1069,7 @@ export function createMessagingActions(
       });
 
       try {
-        await sendPrompt(targetTab, "/compact", [], { nativeCompact: true });
+        await sendPrompt(targetTab, compactCommand(options?.keep), [], { nativeCompact: true });
       } catch (error) {
         cleanup?.();
         patchSession(set, targetKey, { compaction: null });

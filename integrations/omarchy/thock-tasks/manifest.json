@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "thock.tasks",
+  "name": "Thock tasks",
+  "version": "1.0.0",
+  "author": "Thock",
+  "license": "MIT",
+  "description": "Add tasks and reminders to Thock from the bar.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "Panel.qml" },
+  "barWidget": {
+    "displayName": "Thock tasks",
+    "description": "New task or reminder with a day and a time, and what is still open.",
+    "category": "Productivity",
+    "aliases": ["thock", "tasks", "reminders", "todo"],
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": { "command": "", "language": "" },
+    "schema": [
+      { "key": "command", "type": "string", "label": "Full path of the Thock program (a version with tasks)", "defaultValue": "" },
+      { "key": "language", "type": "string", "label": "Language (en or it; blank follows the shell)", "defaultValue": "" }
+    ]
+  }
+}

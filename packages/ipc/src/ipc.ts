@@ -190,6 +190,8 @@ export interface Workspace {
   lastOpenedAt: number | null;
   sortOrder: number | null;
   pinned?: boolean;
+  /** Icon chosen for the project (see project-icons.ts); null = folder. */
+  icon?: string | null;
   /** Sidebar group id (workspace group); null = ungrouped. */
   groupId: string | null;
   /** "worktree" = git worktree child under its parent workspace row;
@@ -315,7 +317,8 @@ export interface EngineInfo {
    *  memory usage instructions (it would instruct a tool that does not exist). */
   supportsMemory?: boolean;
   /** Permission modes the engine honors at spawn ("auto" | "manual" |
-   * "plan" | "bypass"); the composer picker greys out the rest. */
+   * "acceptEdits" | "plan" | "dontAsk" | "bypass"); the composer picker greys
+   * out or hides the rest. */
   permissions: string[];
   /** Whether the engine can honor a per-call tool allowlist. */
   supportsToolConstraints?: boolean;
@@ -420,6 +423,11 @@ export interface EngineCatalog {
    * lists (claude), which may be partial.
    */
   authoritative: boolean;
+  /**
+   * The CLI has a fuller list, read only when the user opens the model picker
+   * (a forced call): asking may use the network, which startup must not do.
+   */
+  askOnOpen?: boolean;
 }
 
 /** Retry cause as the host classified the CLI's own wording
@@ -555,6 +563,13 @@ export interface AppSettings {
    *  Windows only; changes need an app restart. macOS always uses the native
    *  traffic lights. */
   titlebar: string;
+  /** Linux: build the undecorated window transparent (rounded corners,
+   *  translucent frame). Absent (older backend) = on. Turning it on needs a
+   *  restart; see features/settings/window-chrome.ts. */
+  windowTransparency?: boolean;
+  /** Linux: opacity of the translucent frame in percent, 60..100 (backend
+   *  clamps). Absent = 84. Applies live. */
+  windowOpacity?: number;
   /** Sidebar workspace groups (second-level workspace categories), ordered by sortOrder then name.
    *  The assignment lives on each workspace (`Workspace.groupId`). */
   workspaceGroups: WorkspaceGroup[];
@@ -584,6 +599,8 @@ export interface AppSettings {
   ompOpenaiServiceTier?: "default" | "priority" | null;
   /** Codex Fast override; null preserves ~/.codex/config.toml. */
   codexServiceTier?: "default" | "priority" | null;
+  /** Load the claude.ai account's connectors in Claude Code turns (default true). */
+  claudeAiConnectors?: boolean;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -625,6 +642,13 @@ export interface AppSettings {
   toggleChangesShortcut?: string | null;
   nextConversationShortcut?: string | null;
   previousConversationShortcut?: string | null;
+  nextTabByPositionShortcut?: string | null;
+  previousTabByPositionShortcut?: string | null;
+  splitRightShortcut?: string | null;
+  moveTabLeftShortcut?: string | null;
+  moveTabRightShortcut?: string | null;
+  moveTabUpShortcut?: string | null;
+  moveTabDownShortcut?: string | null;
   shortcutsGuideShortcut?: string | null;
   /** Thinking-process row behavior once its thinking settles: true/absent =
    *  auto-fold (default), false = stay expanded until the user folds it. */
@@ -648,6 +672,19 @@ export interface AppSettings {
   /** File tree entries Git ignores (Settings → General → Behavior): absent/false = listed
    *  and drawn faded, true = hidden from the tree. */
   fileTreeHideIgnored?: boolean | null;
+  /** GitHub avatars for sidebar projects and tracker people (Settings → General → Behavior, #69):
+   *  absent/false = off (default), the app never contacts github.com for them;
+   *  true = download once into the local cache. */
+  githubAvatars?: boolean | null;
+  /** App update channel (Settings → About, #121): "stable" | "prerelease";
+   *  absent = follow the running build (an rc build follows pre-releases).
+   *  Desktop-owned: a web client's write keeps the desktop value. */
+  updateChannel?: "stable" | "prerelease" | null;
+  /** How each engine is paid for, chosen in Settings › Usage and costs (#113):
+   *  engine id → "subscription" | "api". A missing engine is "Automatico". */
+  billingOverrides?: Record<string, "subscription" | "api"> | null;
+  /** Monthly budget in dollars on real spend only; null/absent = off (#113). */
+  monthlyBudgetUsd?: number | null;
   /** Terminal shell override; null/empty = auto-detect. */
   terminalShellPath: string | null;
   /** DSH host address (default "127.0.0.1"). */
@@ -747,6 +784,15 @@ export interface MessageSearchHit {
   updatedAt: number | null;
   role: string;
   snippet: SnippetPart[];
+}
+
+/** Where the user is when searching: its hits come first. */
+export interface SearchNear {
+  /** The open conversation. */
+  engine?: string;
+  sessionId?: string;
+  /** Folders of the current project (its own and its worktrees'). */
+  paths: string[];
 }
 
 export interface MessageSearchPage {
@@ -1095,6 +1141,51 @@ export interface GitStatus {
   untracked: GitFileEntry[];
 }
 
+/** A branch or a tag on a commit; `head` is the branch checked out. */
+export interface CommitRef {
+  name: string;
+  kind: "head" | "branch" | "remote" | "tag";
+}
+
+export interface CommitInfo {
+  id: string;
+  summary: string;
+  /** The message after its first line. */
+  body: string;
+  author: string;
+  email: string;
+  /** Epoch milliseconds. */
+  authoredAt: number;
+  /** Only when someone else (a rebase, GitHub) wrote the commit. */
+  committer?: string;
+  committedAt: number;
+  parents: string[];
+  refs: CommitRef[];
+  /** On the current branch and not on its upstream yet. */
+  unpushed: boolean;
+}
+
+export interface CommitLog {
+  commits: CommitInfo[];
+  /** There are older ones. */
+  more: boolean;
+  /** The repository's page on GitHub, when it is there. */
+  webUrl?: string;
+}
+
+/** What a commit or a stash changed; `total` also counts files past the cap. */
+export interface CommitFiles {
+  files: GitFileEntry[];
+  total: number;
+}
+
+export interface StashEntry {
+  id: string;
+  message: string;
+  branch?: string;
+  createdAt: number;
+}
+
 /** Both sides of an image change as data URLs; a null side means the file
  *  does not exist in that revision (added / deleted). */
 export interface GitImageDiff {
@@ -1244,6 +1335,18 @@ export interface CliUpdatePlan {
   platform: string;
 }
 
+/** Mirrors window_chrome::WindowChrome (apps/desktop/src-tauri). */
+export interface WindowChrome {
+  /** The native window was created transparent (fixed until a restart). */
+  builtTransparent: boolean;
+  /** The display can blend a transparent window right now. */
+  compositing: boolean;
+  /** The page may paint see-through: builtTransparent && compositing. */
+  transparent: boolean;
+  /** GTK gtk-decoration-layout, e.g. "appmenu:close"; null when unknown. */
+  buttonLayout: string | null;
+}
+
 // ==================== Typed invoke wrappers ====================
 // Shared in-flight/cached app-settings promise: startup, the settings page
 // and the chat store all read the same settings, so fetch once.
@@ -1335,6 +1438,85 @@ export interface PetPackage extends PetSummary {
 export interface TerminalHostInfo {
   platform: string;
   shellPath: string;
+}
+
+/** File about to be published; `path` is the real one behind a symlink. */
+export interface ArtifactFileInfo {
+  path: string;
+  name: string;
+  bytes: number;
+  /** Page this file was published to before: publishing updates it. */
+  existingUrl: string | null;
+}
+
+export interface ArtifactPublished {
+  url: string;
+  title: string | null;
+  updated: boolean;
+  /** False: the page exists but its link could not be saved for next time. */
+  remembered: boolean;
+}
+
+/** An HTML page made in a conversation (crates/thock-files/src/artifacts.rs). */
+export interface Artifact {
+  path: string;
+  name: string;
+  title: string;
+  /** Conversation that made it: `<engine>/<session id>`. */
+  session: string | null;
+  workspace: string | null;
+  createdAt: number;
+  updatedAt: number;
+  versions: Array<{ n: number; at: number }>;
+  /** The version the file holds now. */
+  current: number | null;
+  hasScripts: boolean;
+  /** A template waiting for a build (a `BUNDLE` comment marker or `{{…}}`): its code is
+   *  shown instead of the broken page. */
+  placeholder: boolean;
+  missing: boolean;
+  publishedUrl: string | null;
+}
+
+/** A page a command may have made during a turn (`artifactScan`). */
+export interface ArtifactFound {
+  path: string;
+  /** Unix ms; null where the file system keeps no creation time. */
+  created: number | null;
+  modified: number;
+  /** Inside the conversation's `artifacts/` folder. */
+  inArtifacts: boolean;
+}
+
+/** The conversation to measure, launched as its next message would be. */
+export interface ContextTarget {
+  workspacePath: string;
+  sessionId: string | null;
+  model: string | null;
+  providerId: string | null;
+}
+export interface ContextItem {
+  /** Skill or server name; the path for an instructions file. */
+  name: string;
+  tokens: number;
+  switchable: boolean;
+}
+export interface ContextUsage {
+  total: number;
+  max: number;
+  system: number;
+  messages: number;
+  mcp: ContextItem[];
+  skills: ContextItem[];
+  instructions: ContextItem[];
+  projectOff: { skills: string[]; mcp: string[] };
+  /** Servers that had not answered yet: not counted. */
+  pending: number;
+}
+export interface ContextMessages {
+  groups: Record<string, number>;
+  files: Record<string, number>;
+  grown: Record<string, number>;
 }
 
 export const ipc = {
@@ -1436,6 +1618,10 @@ export const ipc = {
     invoke<void>("set_window_theme", { theme }),
   /** Restart the app now (for settings such as titlebar style that need a restart). */
   restartApp: () => invoke<void>("restart_app"),
+  /** Main window chrome (window_chrome.rs): transparency actually in effect
+   *  and the desktop's title-bar button layout. Updates arrive as the
+   *  "window-chrome://changed" event (features/settings/window-chrome.ts). */
+  getWindowChrome: () => invoke<WindowChrome>("get_window_chrome"),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */
@@ -1464,7 +1650,25 @@ export const ipc = {
     /** Memory: mount the memory MCP tool for this session and bind it to this Bot
      *  (passed only when the Bot has memory on and the engine supports mounting). */
     memoryBot?: string | null;
+    /** Skills and MCP servers left out of this conversation (Claude only). */
+    contextOff?: { skills: string[]; mcp: string[] } | null;
   }) => invoke<SendResult>("send_message", args),
+  /** What fills a Claude conversation. Starts a short-lived CLI: only on a
+   *  click of the user (claude_context.rs). */
+  contextUsage: (target: ContextTarget) => invoke<ContextUsage>("context_usage", { target }),
+  /** Estimated weight of the stored messages, by kind and by file read. */
+  contextMessages: (sessionId: string) => invoke<ContextMessages>("context_messages", { sessionId }),
+  /** The conversation in a page, to start a new chat from. */
+  contextSummary: (target: ContextTarget, requestId: string) =>
+    invoke<string>("context_summary", { target, requestId }),
+  contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
+  /** Skill or MCP server on/off for every chat of the project (desktop only). */
+  contextSetProject: (workspacePath: string, kind: "skill" | "mcp", name: string, enabled: boolean) =>
+    invoke<void>("context_set_project", { workspacePath, kind, name, enabled }),
+  contextReadInstructions: (path: string) => invoke<string>("context_read_instructions", { path }),
+  /** Rejects with "changed" when the file is no longer `before` (desktop only). */
+  contextWriteInstructions: (path: string, before: string, content: string) =>
+    invoke<void>("context_write_instructions", { path, before, content }),
   /** Prewarm the resident OMP ACP daemon (with a sessionId it also preloads the
    *  session, without creating a user turn). */
   prewarmOmpSession: (args: {
@@ -1480,8 +1684,10 @@ export const ipc = {
    *  the daemon and other sessions are unaffected). */
   closeOmpSession: (sessionId: string) =>
     invoke<void>("close_omp_session", { sessionId }),
-  closeIdleCodeBuddy: (sessionId: string) =>
-    invoke<void>("close_idle_codebuddy", { sessionId }),
+  /** End the CLI kept for a session's next turn (its tab was closed); a running
+   *  turn is left alone. */
+  closeIdleProcess: (sessionId: string) =>
+    invoke<void>("close_idle_process", { sessionId }),
   interruptSession: (sessionId: string) =>
     invoke<boolean>("interrupt_session", { sessionId }),
   /** Which of these run ids the host still runs: the orphan sweep asks
@@ -1545,14 +1751,16 @@ export const ipc = {
    *  bounded thumbnail is generated once and cached by the backend. */
   loadSessionImage: (reference: string, full?: boolean) =>
     invoke<string>("load_session_image", { reference, full }),
-  /** Full-text search over message bodies (⌘L palette). FTS5 trigram when
-   *  every token is ≥3 chars, exact AND-substring LIKE otherwise. */
+  /** Full-text search over message bodies (command palette, session search).
+   *  FTS5 trigram when every token is ≥3 chars, exact AND-substring LIKE
+   *  otherwise. `near` lists the open conversation first, then its project. */
   searchMessages: (
     query: string,
     limit?: number,
     offset?: number,
+    near?: SearchNear,
   ) =>
-    invoke<MessageSearchPage>("search_messages", { query, limit, offset }),
+    invoke<MessageSearchPage>("search_messages", { query, limit, offset, near }),
   deleteSession: (engine: string, sessionId: string) =>
     invoke<void>("delete_session", { engine, sessionId }),
   pinSession: (engine: string, sessionId: string, pinned: boolean) =>
@@ -1608,6 +1816,7 @@ export const ipc = {
     }),
   reorderWorkspaces: (ids: string[]) => invoke<void>("reorder_workspaces", { ids }),
   setWorkspacePinned: (id: string, pinned: boolean) => invoke<void>("set_workspace_pinned", { id, pinned }),
+  setWorkspaceIcon: (id: string, icon: string | null) => invoke<void>("set_workspace_icon", { id, icon }),
   removeWorkspace: (id: string) => invoke<void>("remove_workspace", { id }),
   setWorkspaceGroup: (id: string, groupId: string | null) =>
     invoke<void>("set_workspace_group", { id, groupId }),
@@ -1799,9 +2008,34 @@ export const ipc = {
   gitStatus: (path: string) => invoke<GitStatus>("git_status", { path }),
   gitRepositorySummaries: (paths: string[]) =>
     invoke<RepositorySummary[]>("git_repository_summaries", { paths }),
-  /** Open issues of the workspace's GitHub `origin` (public API, no
-   *  credentials). Errors are `github.err.*` codes. */
-  gitGithubIssues: (path: string) => invoke<GithubIssues>("git_github_issues", { path }),
+  /** Open and recently closed issues of the workspace's GitHub `origin`, with
+   *  the gh login if allowed: `pages` pages of 100 open issues (default 3, at
+   *  most 20). Errors are `github.err.*` codes. */
+  gitGithubIssues: (path: string, pages?: number) =>
+    invoke<GithubIssues>("git_github_issues", { path, pages: pages ?? null }),
+  /** Issues GitHub's search finds in the repository for `text` (`#12` reads
+   *  issue 12), also ones the board did not load. Needs the gh login; read
+   *  only when the user asks. */
+  gitGithubIssueSearch: (path: string, text: string) =>
+    invoke<GithubIssue[]>("git_github_issue_search", { path, text }),
+  /** One issue's description and comments, read when the user opens it. */
+  gitGithubIssue: (path: string, number: number) =>
+    invoke<GithubIssueDetail>("git_github_issue", { path, number }),
+  /** Writes as the user through the gh login; desktop only. */
+  gitGithubIssueCreate: (path: string, issue: GithubNewIssue) =>
+    invoke<GithubCreatedIssue>("git_github_issue_create", { path, issue }),
+  gitGithubIssueUpdate: (path: string, number: number, update: GithubIssueUpdate) =>
+    invoke<void>("git_github_issue_update", { path, number, update }),
+  gitGithubIssueComment: (path: string, number: number, body: string) =>
+    invoke<void>("git_github_issue_comment", { path, number, body }),
+  gitGithubIssueRelation: (path: string, number: number, change: GithubRelationChange) =>
+    invoke<void>("git_github_issue_relation", { path, number, change }),
+  /** Labels, issue types and people the issue dialog can choose from. */
+  gitGithubChoices: (path: string) => invoke<GithubChoices>("git_github_choices", { path }),
+  /** Tracker through the GitHub CLI's login, desktop only. `set(true)` only
+   *  after the user agreed in the dialog that shows `command` and `host`. */
+  ghLoginGet: () => invoke<GhLogin>("gh_login_get"),
+  ghLoginSet: (enabled: boolean) => invoke<void>("gh_login_set", { enabled }),
   /** Owner avatars for sidebar rows (GitHub `origin` remote → login). */
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
@@ -1828,6 +2062,27 @@ export const ipc = {
     invoke<string>("git_commit", { path, message }),
   gitPush: (path: string) => invoke<void>("git_push", { path }),
   gitPull: (path: string) => invoke<void>("git_pull", { path }),
+  gitFetch: (path: string) => invoke<void>("git_fetch", { path }),
+  /** The newest commits of the current branch, or of every branch. `query`
+   *  looks in messages, authors and ids. */
+  gitLog: (path: string, limit: number, all: boolean, query: string) =>
+    invoke<CommitLog>("git_log", { path, limit, all, query }),
+  gitCommitFiles: (path: string, id: string) =>
+    invoke<CommitFiles>("git_commit_files", { path, id }),
+  gitCommitDiff: (path: string, id: string, file: string) =>
+    invoke<string>("git_commit_diff", { path, id, file }),
+  gitCommitImages: (path: string, id: string, file: string) =>
+    invoke<GitImageDiff>("git_commit_images", { path, id, file }),
+  /** A new branch from a commit, checked out. */
+  gitBranchAt: (path: string, name: string, id: string) =>
+    invoke<void>("git_branch_at", { path, name, id }),
+  gitStashList: (path: string) => invoke<StashEntry[]>("git_stash_list", { path }),
+  /** An empty list puts everything aside. */
+  gitStashSave: (path: string, message: string, files: string[]) =>
+    invoke<void>("git_stash_save", { path, message, files }),
+  gitStashApply: (path: string, id: string, drop: boolean) =>
+    invoke<void>("git_stash_apply", { path, id, drop }),
+  gitStashDrop: (path: string, id: string) => invoke<void>("git_stash_drop", { path, id }),
   gitBranches: (path: string) => invoke<BranchInfo[]>("git_branches", { path }),
   gitCheckout: (path: string, branch: string) =>
     invoke<void>("git_checkout", { path, branch }),
@@ -1885,6 +2140,28 @@ export const ipc = {
   /** Local .html/.htm/.xhtml in the default web browser (desktop only: the
    *  remote web bridge would open it on the host, not for the remote user). */
   openInBrowser: (path: string) => invoke<void>("open_in_browser", { path }),
+  // Publish as artifact (desktop only).
+  artifactInspect: (path: string) =>
+    withGrantRetry(() => invoke<ArtifactFileInfo>("artifact_inspect", { path })),
+  artifactPublish: (jobId: string, path: string, asNew: boolean) =>
+    invoke<ArtifactPublished>("artifact_publish", { jobId, path, asNew }),
+  artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
+  // Artifact list and versions (desktop only, like the preview protocol).
+  artifactList: () => invoke<Artifact[]>("artifact_list"),
+  artifactTrack: (path: string, session: string | null, workspace: string | null) =>
+    invoke<Artifact>("artifact_track", { path, session, workspace }),
+  /** `artifactTrack` for a page the user asked to open: offers to allow its
+   *  folder when that is outside the projects. */
+  artifactOpen: (path: string, session: string | null, workspace: string | null) =>
+    withGrantRetry(() => invoke<Artifact>("artifact_track", { path, session, workspace })),
+  /** Pages changed since `since` in the conversation's folder `root`: the
+   *  pages directly in `folders` after a command, or (`deep`) one bounded
+   *  search of the whole folder at the end of a turn. */
+  artifactScan: (root: string, folders: string[], since: number, deep: boolean) =>
+    invoke<ArtifactFound[]>("artifact_scan", { root, folders, since, deep }),
+  artifactRestore: (path: string, version: number) =>
+    invoke<Artifact>("artifact_restore", { path, version }),
+  artifactForget: (path: string) => invoke<void>("artifact_forget", { path }),
   // metrics
   appMetrics: () => invoke<AppMetrics>("app_metrics"),
   performanceDiagnostics: () => invoke<NativePerformanceDiagnostics>("performance_diagnostics"),
@@ -1916,16 +2193,95 @@ export const ipc = {
     invoke<{ ok: boolean; version: string | null }>("cli_update", { engine, runId }),
 };
 
+export interface GhLogin {
+  /** The user allowed Thock to use the `gh` login. */
+  enabled: boolean;
+  /** `gh` is installed; says nothing about its login state. */
+  available: boolean;
+  /** What runs to get the token, e.g. `gh auth token --hostname github.com`. */
+  command: string;
+  /** The only host the token is sent to. */
+  host: string;
+}
+
 export interface GithubIssue {
   number: number;
   title: string;
   url: string;
+  closed: boolean;
   labels: Array<{ name: string; color: string }>;
   assignees: string[];
   comments: number;
   updatedAt: string;
+  /** Parent issue in the same repository (GitHub sub-issues). */
+  parent: number | null;
+  /** Issues of the same repository this one is blocked by. */
+  blockedBy: number[];
+  subTotal: number;
+  subDone: number;
+  /** GitHub issue type (Bug, Feature, Task…) when the owner uses them. */
+  issueType: string | null;
+  createdAt: string;
 }
 export interface GithubIssues {
   repo: string;
   issues: GithubIssue[];
+  /** Parent, sub-issues and dependencies were read (needs a GitHub login). */
+  relations: boolean;
+  /** Open issues the repository has, when GitHub says (with the login). */
+  openTotal: number | null;
+  /** Some open issues were not read: only the most recently updated are here. */
+  openPartial: boolean;
+  /** Asking for more pages would read more open issues. */
+  openMore: boolean;
+}
+export interface GithubIssueComment {
+  author: string;
+  body: string;
+  createdAt: string;
+}
+/** What the issue dialog may change; absent fields stay as they are. */
+export interface GithubIssueUpdate {
+  title?: string;
+  body?: string;
+  state?: "open" | "closed";
+  /** The full new set of label names. */
+  labels?: string[];
+  /** The full new set of logins. */
+  assignees?: string[];
+  /** GitHub issue type by name; "" removes it. */
+  issueType?: string;
+}
+export interface GithubNewIssue {
+  title: string;
+  body: string;
+  labels: string[];
+  assignees: string[];
+  issueType: string | null;
+  parent: number | null;
+  blockedBy: number[];
+}
+export interface GithubCreatedIssue {
+  number: number;
+  /** False when the issue exists but its parent or a dependency was refused. */
+  linked: boolean;
+}
+/** `other` is an issue number of the same repository. */
+export interface GithubRelationChange {
+  kind: "setParent" | "removeParent" | "addBlocker" | "removeBlocker";
+  other: number;
+}
+export interface GithubChoices {
+  labels: { name: string; color: string }[];
+  /** Empty when the owner does not use issue types. */
+  types: string[];
+  people: string[];
+}
+export interface GithubIssueDetail {
+  number: number;
+  author: string;
+  createdAt: string;
+  /** Markdown as written on GitHub. */
+  body: string;
+  comments: GithubIssueComment[];
 }

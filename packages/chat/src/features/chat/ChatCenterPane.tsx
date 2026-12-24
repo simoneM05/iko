@@ -2,8 +2,11 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { CenteredSpinner } from "@thock/ui/components/base/empty-state";
 import { DiffView } from "@thock/git/features/git/DiffView";
 import type { DiffTarget } from "@thock/git/features/git/store";
-import type { EngineInfo, GitStatus, Workspace } from "@thock/ipc";
+import type { EngineInfo, GitStatus } from "@thock/ipc";
+import { useTranslation } from "react-i18next";
+import { IconButton } from "@thock/ui/kit/primitives";
 import { cx } from "@thock/ui/utils/cx";
+import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 import { ReleaseNotesPane } from "@thock/workbench/features/update/ReleaseNotesPane";
 import { TimelineVisibleContext } from "./components/timeline-visibility";
 import { SplitLayout } from "./split/SplitLayout";
@@ -34,6 +37,30 @@ function SurfaceItem({ active, children }: { active: boolean; children: ReactNod
     <div className={cx("min-h-0 flex-col", active ? "flex flex-1" : "invisible absolute inset-0")}>
       {children}
     </div>
+  );
+}
+
+/** Head of the release notes in the window without a tab strip: the notes cover
+ *  the panes and their tab row, so it brings the title, a way back, the drag
+ *  area and the row's end (with a folded sidebar, the window's buttons). */
+function NotesHead({ rowEnd }: { rowEnd?: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <div data-tauri-drag-region="deep" className="flex h-[38px] shrink-0 items-center gap-0.5 bg-sheet pt-[5px] pr-1 pb-[3px] pl-3">
+      <span className="min-w-0 truncate text-small font-medium text-fg-2">{t("changelog.title")}</span>
+      <IconButton icon="close" size="sm" label={t("common.close")} onClick={() => useReleaseNotesTabStore.getState().close()} />
+      <div className="flex-1" />
+      {rowEnd}
+    </div>
+  );
+}
+
+/** A file tab's content inside its pane. */
+function renderFile(path: string): ReactNode {
+  return (
+    <Suspense fallback={<CenteredSpinner />}>
+      <EditorPane path={path} />
+    </Suspense>
   );
 }
 
@@ -70,8 +97,6 @@ function centerSurfaces(input: {
 export function ChatCenterPane({
   active,
   engines,
-  workspaces,
-  startNewChat,
   openFiles,
   activeFilePath,
   notesOpen,
@@ -79,10 +104,11 @@ export function ChatCenterPane({
   diffView,
   diffStatus,
   closeDiff,
-}: {  active: ActiveSession | null;
+  fileTabs = false,
+  rowEnd,
+}: {
+  active: ActiveSession | null;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
   openFiles: string[];
   activeFilePath: string | null;
   /** Release-notes center tab: whether it is open / in view. */
@@ -91,9 +117,13 @@ export function ChatCenterPane({
   diffView: { workspacePath: string; target: DiffTarget } | null;
   diffStatus: GitStatus | undefined;
   closeDiff: () => void;
+  /** New window (#84): files open as tabs inside the panes instead of covering the chat area. */
+  fileTabs?: boolean;
+  /** Controls at the end of the tab row of the pane in the top-right corner (the shell's panel switches). */
+  rowEnd?: ReactNode;
 }) {
   const surfaces = centerSurfaces({
-    activeFilePath,
+    activeFilePath: fileTabs ? null : activeFilePath,
     notesActive,
     diffOpen: diffView !== null,
   });
@@ -104,13 +134,14 @@ export function ChatCenterPane({
           <SplitLayout
             active={active}
             engines={engines}
-            workspaces={workspaces}
-            startNewChat={startNewChat}
+            fileTabs={fileTabs}
+            renderFile={fileTabs ? renderFile : undefined}
+            rowEnd={rowEnd}
           />
         </TimelineVisibleContext.Provider>
       </Surface>
 
-      {openFiles.length > 0 && (
+      {!fileTabs && openFiles.length > 0 && (
         <Surface visible={surfaces.editor}>
           <Suspense fallback={<CenteredSpinner />}>
             {openFiles.map((path) => (
@@ -126,7 +157,10 @@ export function ChatCenterPane({
           toggled, so reading progress / scroll position survive switching away. */}
       {notesOpen && (
         <Surface visible={surfaces.notes}>
-          <ReleaseNotesPane />
+          {fileTabs && notesActive && <NotesHead rowEnd={rowEnd} />}
+          <div className="min-h-0 flex-1">
+            <ReleaseNotesPane />
+          </div>
         </Surface>
       )}
 

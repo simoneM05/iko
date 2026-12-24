@@ -1,17 +1,17 @@
-// From the shadcn/ui-compatible registry, unchanged except import paths.
+// From the shadcn/ui-compatible registry, changed: import paths, forwarded ref (React 18).
 import * as React from "react"
 import { cn } from "./utils"
 import { Switch as SwitchPrimitive } from "radix-ui"
 
-function Switch({
-  className,
-  size = "default",
-  ...props
-}: React.ComponentProps<typeof SwitchPrimitive.Root> & {
-  size?: "sm" | "default"
-}) {
+const Switch = React.forwardRef<
+  HTMLButtonElement,
+  React.ComponentPropsWithoutRef<typeof SwitchPrimitive.Root> & {
+    size?: "sm" | "default"
+  }
+>(function Switch({ className, size = "default", ...props }, ref) {
   return (
     <SwitchPrimitive.Root
+      ref={ref}
       data-slot="switch"
       data-size={size}
       className={cn(
@@ -28,6 +28,6 @@ function Switch({
       />
     </SwitchPrimitive.Root>
   )
-}
+})
 
 export { Switch }

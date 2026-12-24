@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import GripVertical from "lucide-react/dist/esm/icons/grip-vertical";
@@ -10,8 +11,6 @@ import type { WorkspaceGroup } from "@thock/ipc";
 import { Badge, ROW } from "./CliChannelRow";
 
 /** Ghost icon action button, same chrome as CliChannelRow's edit/delete. */
-export const ROW_ACTION =
-  "flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:opacity-40";
 
 /**
  * Inline name field for both create and rename. Enter / the confirm button
@@ -115,39 +114,35 @@ export function GroupRow({
   return (
     <div className={ROW}>
       {drag && (
-        <button
-          type="button"
+        <ToolButton
           aria-label={t("settings.dragGroup")}
           title={t("settings.dragGroup")}
           {...(drag.dragHandleProps ?? {})}
           onClick={(e) => e.stopPropagation()}
-          className={`${ROW_ACTION} cursor-grab touch-none`}
+          className="cursor-grab touch-none"
         >
           <GripVertical className="size-4" aria-hidden />
-        </button>
+        </ToolButton>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <p className="truncate text-body-regular text-text-primary">{group.name}</p>
         <Badge>{t("settings.groupProjectCount", { count: memberCount })}</Badge>
       </div>
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("settings.renameGroup")}
         title={t("settings.renameGroup")}
         onClick={onRenameStart}
-        className={ROW_ACTION}
       >
         <Pencil className="size-4" aria-hidden />
-      </button>
-      <button
-        type="button"
+      </ToolButton>
+      <ToolButton
         aria-label={t("common.delete")}
         title={t("common.delete")}
         onClick={onDelete}
-        className={`${ROW_ACTION} hover:text-text-error-primary`}
+        className="hover:text-text-error-primary"
       >
         <Trash2 className="size-4" aria-hidden />
-      </button>
+      </ToolButton>
     </div>
   );
 }

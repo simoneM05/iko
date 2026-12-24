@@ -22,7 +22,7 @@ import {
 /**
  * @-mention file picker, rendered above the composer while a `@` trigger is
  * active. The contentEditable keeps focus and owns the keyboard; the menu is
- * deliberately NOT a react-aria popover (those steal focus / manage their
+ * deliberately NOT a Radix popover (those steal focus / manage their
  * own trigger) — the composer forwards keys through `menuRef` instead. Thin
  * shell over ComposerPickerMenu: the store subscription, fuzzy match, and
  * row content live here.

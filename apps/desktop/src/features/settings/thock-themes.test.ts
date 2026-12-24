@@ -42,6 +42,51 @@ describe("temi JSON in src/themes", () => {
   });
 });
 
+// La mappatura deve raggiungere tutti e tre i sistemi di token che i
+// componenti leggono: quelli vecchi di theme.css, quelli shadcn/ui e quelli
+// del kit. Un token dimenticato lascia una parte dell'interfaccia sul grigio
+// della base qualunque tema si scelga (era così per shadcn e kit).
+describe("thock-mapping.css copre ogni sistema di token", () => {
+  const mapping = readFileSync(join(THEMES_DIR, "../thock-mapping.css"), "utf8");
+  const kitTokens = readFileSync(
+    join(__dirname, "../../../../../packages/ui/src/kit/tokens.css"),
+    "utf8",
+  );
+  /** Le proprietà dichiarate nel primo blocco con quel selettore. */
+  const declared = (css: string, selector: string): string[] => {
+    const start = css.indexOf(`${selector} {`);
+    if (start < 0) return [];
+    const body = css.slice(start, css.indexOf("}", start));
+    return [...body.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map((match) => match[1]);
+  };
+  const themed = new Set(declared(mapping, ":root[data-thock-theme]"));
+
+  it("ogni token shadcn/ui della base è pilotato dal tema", () => {
+    // Fuori di proposito: il rosso dell'errore e i colori dei grafici non
+    // hanno un token nei temi e devono restare leggibili su ogni sfondo.
+    const exempt = /^--(destructive|chart-\d)$/;
+    const shadcn = declared(kitTokens, ":root").filter((name) => !exempt.test(name));
+    expect(shadcn.length).toBeGreaterThan(20);
+    expect(shadcn.filter((name) => !themed.has(name))).toEqual([]);
+  });
+
+  it("i token del kit con un valore fisso (non alias di shadcn) sono pilotati dal tema", () => {
+    for (const name of ["--k-bg-frame", "--k-line-card", "--k-font-ui", "--k-font-code"]) {
+      expect(themed.has(name), name).toBe(true);
+    }
+    // .k-sidebar ridefinisce i grigi del testo sull'elemento: serve una regola
+    // sullo stesso elemento, l'eredità da <html> non basta.
+    const sidebar = declared(mapping, ":root[data-thock-theme] .k-sidebar");
+    expect(sidebar).toEqual(expect.arrayContaining(["--k-fg-2", "--k-fg-3"]));
+  });
+
+  it("legge solo token che lo schema dei temi definisce", () => {
+    const used = [...mapping.matchAll(/var\(--thock-([a-z-]+)/g)].map((match) => match[1]);
+    const known = new Set<string>([...THOCK_TOKEN_NAMES, "reply-font"]);
+    expect(used.filter((name) => !known.has(name))).toEqual([]);
+  });
+});
+
 describe("validateThockTheme", () => {
   const valid = read("grafite.json") as { tokens: Record<string, string> };
 

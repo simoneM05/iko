@@ -1,7 +1,7 @@
 //! Stdout reader of engine child processes: spawns the per-run reader task,
 //! routes each stdout line through `Engine::parse_line` into the shared turn
 //! core (`thock_engine_api::turn`), then settles the run (registry cleanup,
-//! temp-file cleanup, terminal done/error, CodeBuddy idle parking).
+//! temp-file cleanup, terminal done/error, parking between turns).
 
 use thock_engine_api::permission::ToolDenial;
 use super::events::EngineEvent;
@@ -97,6 +97,7 @@ impl Drop for RunContext {
     fn drop(&mut self) {
         // Also runs when the reader is aborted during interrupt or shutdown.
         super::activity::end(&self.core.run_id);
+        self.core.registry.forget_parking(&self.core.run_id);
         if self.core.engine_id == "claude" && self.core.sink.is_chat() {
             if let Ok(mut senders) = self.core.registry.5.lock() {
                 senders.remove(&self.core.run_id);
@@ -117,10 +118,8 @@ impl Drop for RunContext {
         self.core
             .registry
             .remove_run_if_pid(&self.core.run_id, self.pid);
-        if self.core.engine_id == "codebuddy" {
-            self.core.registry.4.lock().unwrap_or_else(|e| e.into_inner())
-                .retain(|_, idle| idle.entry.run_id != self.core.run_id || idle.entry.pid != self.pid);
-        }
+        self.core.registry.4.lock().unwrap_or_else(|e| e.into_inner())
+            .retain(|_, idle| idle.entry.run_id != self.core.run_id || idle.entry.pid != self.pid);
     }
 }
 impl RunContext {
@@ -147,17 +146,23 @@ pub fn sweep_staging_dirs() {
     }
 }
 use thock_engine_api::request::cleanup_staged_files;
-type ParkedCodeBuddy = (
+type Parked = (
     super::registry::ChildEntry,
     tokio::sync::oneshot::Receiver<super::registry::ResumeTurn>,
     tokio::sync::watch::Sender<()>,
 );
 
-fn park_codebuddy(
+/// Keep the child for the session's next turn. `None` when it must exit: a
+/// stop, an unanswered question or plan, or a session somebody else runs.
+fn park_process(
     ctx: &RunContext,
     session_id: &str,
     signature: [u8; 32],
-) -> Option<ParkedCodeBuddy> {
+) -> Option<Parked> {
+    if !ctx.engine_impl.can_take_another_turn() || !ctx.core.registry.may_park(&ctx.core.run_id) {
+        return None;
+    }
+    let history = ctx.engine_impl.history_mark(session_id).ok()?;
     let registry = &ctx.core.registry;
     let mut runs = registry.0.lock().ok()?;
     let entry = runs.get(&ctx.core.run_id)?.clone();
@@ -182,17 +187,22 @@ fn park_codebuddy(
         super::registry::IdleProcess {
             entry: entry.clone(),
             signature,
+            history,
             resume: Some(resume),
             exited: exit,
             parked_at: std::time::Instant::now(),
         },
     );
     runs.retain(|_, run| run.run_id != entry.run_id);
+    // Nobody reads this turn's approvals any more: refuse them at once.
+    if let Ok(mut senders) = registry.5.lock() {
+        senders.remove(&entry.run_id);
+    }
     Some((entry, next, exited))
 }
 
 /// None means no bytes were written and a fresh process may safely retry.
-async fn write_codebuddy_prompt(entry: &super::registry::ChildEntry, payload: String) -> Option<bool> {
+async fn write_next_prompt(entry: &super::registry::ChildEntry, payload: String) -> Option<bool> {
     let mut guard = entry.stdin.as_ref()?.lock().await;
     let stdin = guard.as_mut()?;
     let mut frame = payload.into_bytes();
@@ -268,14 +278,14 @@ pub(crate) async fn run_process_reader(
     let mut child_exited = false;
     let mut idle_exit = None;
     let mut state = begin_process_turn(&ctx);
-    let mut decisions = if ctx.core.engine_id == "claude" && ctx.core.sink.is_chat() {
+    let (decision_sender, mut decisions) = if ctx.core.engine_id == "claude" && ctx.core.sink.is_chat() {
         let (sender, receiver) = tokio::sync::mpsc::channel(8);
         if let Ok(mut senders) = ctx.core.registry.5.lock() {
-            senders.insert(ctx.core.run_id.clone(), sender);
+            senders.insert(ctx.core.run_id.clone(), sender.clone());
         }
-        Some(receiver)
+        (Some(sender), Some(receiver))
     } else {
-        None
+        (None, None)
     };
     'read: loop {
         let deadline = state
@@ -352,6 +362,12 @@ pub(crate) async fn run_process_reader(
                 && state.pending_background_tasks > 0
                 && ctx.core.followup.is_some()
             {
+                if !ctx.engine_impl.can_take_another_turn() {
+                    // It may finish its task, but takes no further message.
+                    if let Some(prefs) = &mut ctx.core.followup {
+                        prefs.context = None;
+                    }
+                }
                 while let Some(request_id) = state.permission_deadlines.keys().next().cloned() {
                     if let Err(error) = ctx
                         .core
@@ -373,7 +389,7 @@ pub(crate) async fn run_process_reader(
                     session_id
                         .as_ref()
                         .or(state.native_session_id.as_ref())
-                        .and_then(|id| park_codebuddy(&ctx, id, signature))
+                        .and_then(|id| park_process(&ctx, id, signature))
                 }
                 _ => None,
             };
@@ -392,12 +408,15 @@ pub(crate) async fn run_process_reader(
                         child_exited = true;
                         break None;
                     }
-                    next = &mut resume => break next.ok(),
                     line = read_line_capped(&mut reader, &mut line_buf) => {
-                        if !matches!(line, Ok(LineRead::Line(_))) {
+                        let Ok(LineRead::Line(line)) = line else { break None };
+                        if ctx.engine_impl.idle_line_ends_process(&String::from_utf8_lossy(&line)) {
                             break None;
                         }
                     }
+                    // After the lines: a turn the CLI just began by itself must
+                    // not be taken for the answer to the next message.
+                    next = &mut resume => break next.ok(),
                 }
             };
             if let Some(next) = next {
@@ -405,14 +424,22 @@ pub(crate) async fn run_process_reader(
                     && reset_process_diagnostics(&ctx, stderr_reset.as_ref()).await
                     && !next.killed.load(std::sync::atomic::Ordering::SeqCst)
                 {
-                    if let Some(complete) = write_codebuddy_prompt(&entry, next.payload).await {
-                        if ctx.core.registry.activate_codebuddy(&next.run_id, &next.session_id, &entry) {
+                    ctx.engine_impl.begin_turn(Some(&next.session_id));
+                    if let Some(complete) = write_next_prompt(&entry, next.payload).await {
+                        if ctx.core.registry.activate_idle(&next.run_id, &next.session_id, &entry) {
                             idle_exit = None;
                             super::activity::end(&ctx.core.run_id);
+                            ctx.core.registry.forget_parking(&ctx.core.run_id);
                             ctx.core.run_id = next.run_id;
                             ctx.killed = next.killed;
                             ctx.preassigned_session_id = Some(next.session_id);
                             ctx.comparison_model = next.comparison_model;
+                            ctx.core.followup = next.followup;
+                            if let Some(sender) = &decision_sender {
+                                if let Ok(mut senders) = ctx.core.registry.5.lock() {
+                                    senders.insert(ctx.core.run_id.clone(), sender.clone());
+                                }
+                            }
                             if let Some(handle) = entry.reader_abort.get() {
                                 let _ = next.reader_abort.set(handle.clone());
                             }

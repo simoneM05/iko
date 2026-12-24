@@ -2,7 +2,7 @@
  * Git status letter → kit token class for the Changes pane
  * (docs/ricerca/design/pannelli-palette-dialoghi.md §3.1, points 5 and 9).
  *
- * Colour lives only on the letter; file names stay fg-1 so a list of
+ * Colour lives only on the letter's badge; file names stay fg-1 so a list of
  * untracked files does not read as a list of errors. Letters, not dots, so the
  * state stays readable without colour.
  *
@@ -18,14 +18,14 @@ export function statusLetter(status: string, untracked: boolean): string {
   return raw.length > 0 ? raw : "U";
 }
 
-export const STATUS_COLOR: Record<string, string> = {
-  M: "text-warning",
-  T: "text-warning",
-  A: "text-done",
-  U: "text-done",
-  D: "text-error",
-  R: "text-accent-text",
-  C: "text-accent-text",
+export const STATUS_BADGE: Record<string, string> = {
+  M: "bg-waiting-solid/25 text-fg-1",
+  T: "bg-waiting-solid/25 text-fg-1",
+  A: "bg-diff-add text-diff-add-mark",
+  U: "bg-diff-add text-diff-add-mark",
+  D: "bg-diff-del text-diff-del-mark",
+  R: "bg-accent-soft text-accent-text",
+  C: "bg-accent-soft text-accent-text",
 };
 
 /** Deleted files keep a struck-through, quiet name; everything else is fg-1. */

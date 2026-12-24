@@ -1,4 +1,5 @@
 "use client";
+import { PlainButton } from "../../base/buttons/plain-button";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { drawFace, expressionRig } from "../agent-avatar/face";
 import { EYES, type AvatarConfig } from "../agent-avatar/model";
@@ -28,7 +29,7 @@ function Emotion({ config, eyes, index, rotation, onChange, suppressClick, label
   const counterRotation = useTransform(rotation, value => -value - angle);
   return <div className="absolute left-1/2 top-1/2 -ml-[17px] -mt-[17px] size-[34px]" style={{ transform: `rotate(${angle}deg) translateY(-116px)` }}>
     <m.div style={{ rotate: counterRotation }}>
-      <button type="button" aria-label={label} title={label} aria-pressed={config.eyes === eyes}
+      <PlainButton aria-label={label} title={label} aria-pressed={config.eyes === eyes}
         onClick={event => {
           // A pointer click right after a drag is the drag's release, not a
           // pick; keyboard activation (detail 0) must never be suppressed.
@@ -38,7 +39,7 @@ function Emotion({ config, eyes, index, rotation, onChange, suppressClick, label
         className={cx("pointer-events-auto flex size-[34px] cursor-pointer items-center justify-center overflow-hidden rounded-full border-2 outline-none transition-[border-color,box-shadow] hover:ring-2 hover:ring-border-button-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring", config.eyes === eyes ? "border-foreground-icon-secondary" : "border-transparent")}
         style={{ backgroundColor: `hsl(${config.hue} ${config.saturation}% ${config.lightness ?? 80}%)` }}>
         <Eyes config={{ ...config, eyes }} />
-      </button>
+      </PlainButton>
     </m.div>
   </div>;
 }

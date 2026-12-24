@@ -11,15 +11,14 @@
  * hoverable / focusable to read the reason; when the whole engine lacks support it takes no space. An entry already on demand can always go back to
  * launching with the session (same rule as the detail toggle and the backend `write_mode`).
  */
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import Hourglass from "lucide-react/dist/esm/icons/hourglass";
 import Power from "lucide-react/dist/esm/icons/power";
 import PowerOff from "lucide-react/dist/esm/icons/power-off";
 import Zap from "lucide-react/dist/esm/icons/zap";
 import { Switch } from "@thock/ui/components/base/switch/switch";
-import { cx } from "@thock/ui/utils/cx";
 import { readonlyReasonText, type Translate } from "./labels";
-import { ROW_ICON_BUTTON } from "./probe-ui";
 import type { McpConfigEntry, McpLaunchMode } from "./types";
 
 export function isOnDemand(entry: McpConfigEntry): boolean {
@@ -51,8 +50,8 @@ export function EnableToggle({
   const readonlyReason = entry.writable ? null : readonlyReasonText(t, entry);
   const Icon = entry.enabled ? Power : PowerOff;
   return (
-    <button
-      type="button"
+    <ToolButton
+      size="sm"
       aria-label={t("mcp.toggle", { name: entry.name })}
       aria-pressed={entry.enabled}
       // aria-disabled rather than disabled: a disabled button gets no hover, so the reason tooltip would never show.
@@ -63,14 +62,10 @@ export function EnableToggle({
       }
       disabled={pending}
       onClick={readonlyReason !== null ? undefined : () => onChange(!entry.enabled)}
-      className={cx(
-        ROW_ICON_BUTTON,
-        entry.enabled ? "text-text-primary" : "text-text-tertiary",
-        readonlyReason !== null && "cursor-not-allowed opacity-40 hover:bg-transparent",
-      )}
+      className={entry.enabled ? "text-foreground" : undefined}
     >
       <Icon className="size-3.5" aria-hidden />
-    </button>
+    </ToolButton>
   );
 }
 
@@ -93,8 +88,8 @@ export function LaunchModeToggle({
   const locked = blocked !== null && !onDemand;
   const Icon = onDemand ? Hourglass : Zap;
   return (
-    <button
-      type="button"
+    <ToolButton
+      size="sm"
       aria-label={t("mcp.launch.toggle", { name: entry.name })}
       aria-pressed={onDemand}
       // aria-disabled rather than disabled: a disabled button gets no hover, so the reason tooltip would never show.
@@ -106,14 +101,10 @@ export function LaunchModeToggle({
       }
       disabled={pending}
       onClick={locked ? undefined : () => onChange(onDemand ? "eager" : "onDemand")}
-      className={cx(
-        ROW_ICON_BUTTON,
-        onDemand ? "bg-background-tertiary-default text-text-primary" : "text-text-tertiary",
-        locked && "cursor-not-allowed opacity-40 hover:bg-transparent",
-      )}
+      active={onDemand}
     >
       <Icon className="size-3.5" aria-hidden />
-    </button>
+    </ToolButton>
   );
 }
 

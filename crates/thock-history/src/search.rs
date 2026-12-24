@@ -572,6 +572,52 @@ fn like_snippet(text: &str, needles: &[Vec<char>]) -> Vec<SnippetPart> {
     parts
 }
 
+/// Where the user is when searching: hits near it are listed first.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchNear {
+    /// The open conversation.
+    pub engine: Option<String>,
+    pub session_id: Option<String>,
+    /// Folders of the current project (its own and its worktrees').
+    #[serde(default)]
+    pub paths: Vec<String>,
+}
+
+/// First sort key of both queries: 0 the open conversation, 1 a session in
+/// the current project or below it, 2 the rest. Binds three parameters from
+/// `first`; NULLs and an empty list put every session in the last tier, so
+/// without `near` the order is the plain one. Prefix by `substr`, not LIKE:
+/// `_` is common in folder names. Separators as in session-owner.ts.
+fn near_tier(first: usize) -> String {
+    let (engine, session, paths) = (first, first + 1, first + 2);
+    format!(
+        "CASE
+             WHEN s.engine = ?{engine} AND s.session_id = ?{session} THEN 0
+             WHEN EXISTS (
+                 SELECT 1 FROM json_each(?{paths}) p
+                 WHERE substr(replace(s.workspace_path, '\\', '/') || '/', 1, length(p.value)) = p.value
+             ) THEN 1
+             ELSE 2
+         END"
+    )
+}
+
+fn near_params(near: Option<&SearchNear>) -> [rusqlite::types::Value; 3] {
+    let near = near.cloned().unwrap_or_default();
+    let paths: Vec<String> = near
+        .paths
+        .iter()
+        .filter(|p| !p.is_empty())
+        .map(|p| format!("{}/", p.replace('\\', "/").trim_end_matches('/')))
+        .collect();
+    [
+        near.engine.into(),
+        near.session_id.into(),
+        serde_json::json!(paths).to_string().into(),
+    ]
+}
+
 struct RawHit {
     engine: String,
     session_id: String,
@@ -590,6 +636,7 @@ fn fts_search(
     tokens: &[&str],
     limit: u32,
     offset: u32,
+    near: Option<&SearchNear>,
 ) -> Result<Vec<RawHit>, String> {
     let sql = format!(
         "WITH matched AS (
@@ -605,21 +652,23 @@ fn fts_search(
              FROM matched k JOIN session_messages m ON m.id = k.rowid
          )
          SELECT b.engine, b.session_id, b.role,
-                snippet(messages_fts, 0, char(1), char(2), '…', 24),
+                snippet(messages_fts, 0, char(1), char(2), '…', 64),
                 s.workspace_path, w.name, s.title, s.custom_title, s.updated_at
          FROM best b
          JOIN messages_fts ON messages_fts.rowid = b.id AND messages_fts MATCH ?1
          JOIN sessions s ON s.engine = b.engine AND s.session_id = b.session_id
          LEFT JOIN workspaces w ON w.path = s.workspace_path
          WHERE b.rn = 1
-         ORDER BY b.rank ASC, s.updated_at DESC, b.engine, b.session_id
-         LIMIT ?2 OFFSET ?3"
+         ORDER BY {}, b.rank ASC, s.updated_at DESC, b.engine, b.session_id
+         LIMIT ?2 OFFSET ?3",
+        near_tier(4),
     );
+    let [engine, session, paths] = near_params(near);
     let conn = db.read();
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map(
-            rusqlite::params![fts_query(tokens), limit as i64 + 1, offset as i64],
+            rusqlite::params![fts_query(tokens), limit as i64 + 1, offset as i64, engine, session, paths],
             |r| {
                 Ok(RawHit {
                     engine: r.get(0)?,
@@ -646,6 +695,7 @@ fn like_search(
     tokens: &[&str],
     limit: u32,
     offset: u32,
+    near: Option<&SearchNear>,
 ) -> Result<Vec<RawHit>, String> {
     let likes = (0..tokens.len())
         .map(|i| format!("m2.text LIKE ?{} ESCAPE '\\'", i + 1))
@@ -664,8 +714,9 @@ fn like_search(
          JOIN sessions s ON s.engine = m.engine AND s.session_id = m.session_id
          LEFT JOIN workspaces w ON w.path = s.workspace_path
          WHERE m.rn = 1
-         ORDER BY s.updated_at DESC, m.engine, m.session_id
+         ORDER BY {}, s.updated_at DESC, m.engine, m.session_id
          LIMIT ?{} OFFSET ?{}",
+        near_tier(tokens.len() + 3),
         tokens.len() + 1,
         tokens.len() + 2,
     );
@@ -673,6 +724,7 @@ fn like_search(
         tokens.iter().map(|t| like_pattern(t).into()).collect();
     params.push((limit as i64 + 1).into());
     params.push((offset as i64).into());
+    params.extend(near_params(near));
     let conn = db.read();
     let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
     let rows = stmt
@@ -700,11 +752,14 @@ fn like_search(
 /// snippet() for 3+-char tokens, LIKE with a Rust-side snippet otherwise.
 /// Order is fixed: bm25 relevance (recency as the tie-break) on the FTS
 /// path, recency on the LIKE path (short tokens carry no ranking signal).
+/// `near` lists the open conversation first, then its project, then the rest,
+/// each group in that order.
 pub fn search(
     db: &crate::db::Db,
     query: &str,
     limit: Option<u32>,
     offset: Option<u32>,
+    near: Option<&SearchNear>,
 ) -> Result<MessageSearchPage, String> {
     let trimmed = query.trim();
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
@@ -725,10 +780,10 @@ pub fn search(
     let tokens: Vec<&str> = trimmed.split_whitespace().collect();
     let needles: Vec<Vec<char>> = tokens.iter().map(|t| lower_chars(t)).collect();
     let raw = if fts_safe(&tokens) {
-        fts_search(db, &tokens, limit, offset)?
+        fts_search(db, &tokens, limit, offset, near)?
     } else {
         // Short tokens have no ranking signal; recency is the honest order.
-        like_search(db, &tokens, limit, offset)?
+        like_search(db, &tokens, limit, offset, near)?
     };
     let has_more = raw.len() as u32 > limit;
     let hits = raw
@@ -768,9 +823,10 @@ pub async fn search_messages(
     query: String,
     limit: Option<u32>,
     offset: Option<u32>,
+    near: Option<SearchNear>,
 ) -> Result<MessageSearchPage, String> {
     let db = Arc::clone(&state.db);
-    thock_core::process::runtime_handle().spawn_blocking(move || search(&db, &query, limit, offset))
+    thock_core::process::runtime_handle().spawn_blocking(move || search(&db, &query, limit, offset, near.as_ref()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -835,13 +891,13 @@ mod tests {
             "So do not commit; report. 已生成 v1.0.5 版本记录，详见更新日志",
         );
 
-        let page = search(&db, "已生成 v1.0.5 版本记录", None, None).unwrap();
+        let page = search(&db, "已生成 v1.0.5 版本记录", None, None, None).unwrap();
         assert_eq!(page.hits.len(), 1);
         assert_eq!(page.hits[0].session_id, "s1");
         assert_eq!(page.total_messages, 1, "corpus count the query ran against");
         assert!(marked_text(&page.hits[0]).contains("已生成"));
         // Substring across punctuation is a trigram strength.
-        let page = search(&db, "1.0.5", None, None).unwrap();
+        let page = search(&db, "1.0.5", None, None, None).unwrap();
         assert_eq!(page.hits.len(), 1);
     }
 
@@ -857,7 +913,7 @@ mod tests {
         insert_message(&db, "s3", 1, "user", "只有提交这个词");
 
         // 2-char tokens would silently match nothing in trigram FTS.
-        let page = search(&db, "提交 代码", None, None).unwrap();
+        let page = search(&db, "提交 代码", None, None, None).unwrap();
         let ids: Vec<&str> = page.hits.iter().map(|h| h.session_id.as_str()).collect();
         assert_eq!(ids, ["s2", "s1"], "recency order, both tokens required");
         assert_eq!(page.total_messages, 3);
@@ -879,13 +935,88 @@ mod tests {
 
         // All three matches score identically, so bm25 ties and the
         // updated_at tie-break decides: newest session first.
-        let page = search(&db, "搜索目标关键词", None, None).unwrap();
+        let page = search(&db, "搜索目标关键词", None, None, None).unwrap();
         let ids: Vec<&str> = page.hits.iter().map(|h| h.session_id.as_str()).collect();
         assert_eq!(
             ids,
             ["new", "old"],
             "one row per session, newest first on a tie"
         );
+    }
+
+    fn insert_session_in(db: &crate::db::Db, session_id: &str, updated_at: i64, workspace: &str) {
+        insert_session(db, session_id, updated_at);
+        db.0.lock()
+            .execute(
+                "UPDATE sessions SET workspace_path = ?2 WHERE session_id = ?1",
+                [session_id, workspace],
+            )
+            .unwrap();
+    }
+
+    /// The open conversation, then its project, then the rest: on both query
+    /// paths, against relevance and recency, and across pages.
+    #[test]
+    fn near_lists_the_open_conversation_then_its_project_then_the_rest() {
+        let scratch = Scratch::new();
+        let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
+        // Worst relevance (long text) and oldest first, so only `near` can lift them.
+        let long = format!("deploy ok {}", "filler words ".repeat(200));
+        for (id, updated_at, workspace, text) in [
+            ("open", 1, "/ws/my_app", long.as_str()),
+            ("sub", 2, "/ws/my_app/api", long.as_str()),
+            ("tree", 3, "/wt/feature/", long.as_str()),
+            ("sibling", 4, "/ws/my_app2", "deploy ok"),
+            ("wildcard", 5, "/ws/myXapp", "deploy ok"),
+            ("other", 6, "/ws/other", "deploy ok"),
+        ] {
+            insert_session_in(&db, id, updated_at, workspace);
+            insert_message(&db, id, 1, "user", text);
+        }
+        let near = SearchNear {
+            engine: Some("claude".into()),
+            session_id: Some("open".into()),
+            paths: vec!["/ws/my_app/".into(), "/wt/feature".into()],
+        };
+        let nowhere = SearchNear::default();
+        let ids = |query: &str, limit, offset, near| -> Vec<String> {
+            let page = search(&db, query, limit, offset, near).unwrap();
+            page.hits.into_iter().map(|h| h.session_id).collect()
+        };
+        for query in ["deploy", "ok"] {
+            let all = ids(query, None, None, Some(&near));
+            assert_eq!(all[0], "open", "{query}");
+            let mut project = all[1..3].to_vec();
+            project.sort();
+            assert_eq!(project, ["sub", "tree"], "{query}");
+            assert_eq!(all[3..], ["other", "wildcard", "sibling"], "{query}");
+
+            let paged: Vec<String> = (0..3)
+                .flat_map(|page| ids(query, Some(2), Some(page * 2), Some(&near)))
+                .collect();
+            assert_eq!(paged, all, "{query}: pages follow the same order");
+
+            assert_eq!(ids(query, None, None, None)[0], "other", "{query}: plain order");
+            assert_eq!(
+                ids(query, None, None, Some(&nowhere)),
+                ids(query, None, None, None),
+                "{query}: an empty place changes nothing"
+            );
+        }
+    }
+
+    #[test]
+    fn near_matches_windows_folders() {
+        let scratch = Scratch::new();
+        let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
+        insert_session_in(&db, "sub", 1, r"C:\ws\app\api");
+        insert_session_in(&db, "sibling", 2, r"C:\ws\app2");
+        for id in ["sub", "sibling"] {
+            insert_message(&db, id, 1, "user", "deploy");
+        }
+        let near = SearchNear { paths: vec![r"C:\ws\app".into()], ..Default::default() };
+        let page = search(&db, "deploy", None, None, Some(&near)).unwrap();
+        assert_eq!(page.hits[0].session_id, "sub");
     }
 
     #[test]
@@ -897,7 +1028,7 @@ mod tests {
         db.0.lock()
             .execute("DELETE FROM sessions WHERE session_id='s1'", [])
             .unwrap();
-        let page = search(&db, "删除后不可见", None, None).unwrap();
+        let page = search(&db, "删除后不可见", None, None, None).unwrap();
         assert!(page.hits.is_empty());
         assert_eq!(page.total_messages, 0, "cascade emptied the corpus too");
         let count: i64 =
@@ -958,7 +1089,7 @@ mod tests {
 
         assert_eq!(index_pending(&db).unwrap(), 1);
         assert_eq!(pending_count(&db).unwrap(), 0);
-        let page = search(&db, "索引管道", None, None).unwrap();
+        let page = search(&db, "索引管道", None, None, None).unwrap();
         assert_eq!(page.hits.len(), 1);
         assert!(page.pending == 0);
 
@@ -971,7 +1102,7 @@ mod tests {
         std::fs::write(&path, lines.join("\n") + "\n").unwrap();
         register_file_session(&db, "s1", &path);
         assert_eq!(index_pending(&db).unwrap(), 1);
-        let page = search(&db, "追加的新消息", None, None).unwrap();
+        let page = search(&db, "追加的新消息", None, None, None).unwrap();
         assert_eq!(page.hits.len(), 1);
         // Old content stays (replace-then-insert keeps one copy).
         let count: i64 =
@@ -1018,7 +1149,7 @@ mod tests {
         register_file_session(&db, "img", &path);
 
         assert_eq!(index_pending(&db).unwrap(), 1);
-        assert_eq!(search(&db, "索引里的图片", None, None).unwrap().hits.len(), 1);
+        assert_eq!(search(&db, "索引里的图片", None, None, None).unwrap().hits.len(), 1);
         assert!(!stored.exists(), "indexing wrote {}", stored.display());
     }
 
@@ -1074,7 +1205,7 @@ mod tests {
         );
         register_file_session(&db, "edit", &path);
         assert_eq!(index_pending(&db).unwrap(), 1);
-        assert_eq!(search(&db, "旧内容", None, None).unwrap().hits.len(), 1);
+        assert_eq!(search(&db, "旧内容", None, None, None).unwrap().hits.len(), 1);
 
         // Edit the middle message in place (same seq) and remove nothing yet.
         std::fs::write(
@@ -1090,10 +1221,10 @@ mod tests {
         .unwrap();
         register_file_session(&db, "edit", &path);
         assert_eq!(index_pending(&db).unwrap(), 1);
-        assert!(search(&db, "旧内容", None, None).unwrap().hits.is_empty());
-        assert_eq!(search(&db, "新内容", None, None).unwrap().hits.len(), 1);
-        assert_eq!(search(&db, "第一段保持", None, None).unwrap().hits.len(), 1);
-        assert_eq!(search(&db, "最后一段保持", None, None).unwrap().hits.len(), 1);
+        assert!(search(&db, "旧内容", None, None, None).unwrap().hits.is_empty());
+        assert_eq!(search(&db, "新内容", None, None, None).unwrap().hits.len(), 1);
+        assert_eq!(search(&db, "第一段保持", None, None, None).unwrap().hits.len(), 1);
+        assert_eq!(search(&db, "最后一段保持", None, None, None).unwrap().hits.len(), 1);
 
         // Drop the middle message: its index row must not survive a pass.
         std::fs::write(
@@ -1103,9 +1234,9 @@ mod tests {
         .unwrap();
         register_file_session(&db, "edit", &path);
         assert_eq!(index_pending(&db).unwrap(), 1);
-        assert!(search(&db, "新内容", None, None).unwrap().hits.is_empty());
-        assert_eq!(search(&db, "第一段保持", None, None).unwrap().hits.len(), 1);
-        assert_eq!(search(&db, "最后一段保持", None, None).unwrap().hits.len(), 1);
+        assert!(search(&db, "新内容", None, None, None).unwrap().hits.is_empty());
+        assert_eq!(search(&db, "第一段保持", None, None, None).unwrap().hits.len(), 1);
+        assert_eq!(search(&db, "最后一段保持", None, None, None).unwrap().hits.len(), 1);
         let count: i64 = db
             .read()
             .query_row("SELECT COUNT(*) FROM session_messages", [], |r| r.get(0))
@@ -1159,7 +1290,7 @@ mod tests {
 
         // The stale parse is refused: nothing is published, nothing is stamped.
         assert!(!write_index(&db, &row, &parsed, &accepted_signature).unwrap());
-        assert!(search(&db, "racehidden", None, None)
+        assert!(search(&db, "racehidden", None, None, None)
             .unwrap()
             .hits
             .is_empty());
@@ -1168,11 +1299,11 @@ mod tests {
         // The fresh pass reads the enlarged identity set and hides the frame.
         assert_eq!(index_pending(&db).unwrap(), 1);
         assert_eq!(pending_count(&db).unwrap(), 0);
-        assert!(search(&db, "racehidden", None, None)
+        assert!(search(&db, "racehidden", None, None, None)
             .unwrap()
             .hits
             .is_empty());
-        assert_eq!(search(&db, "可见的回复", None, None).unwrap().hits.len(), 1);
+        assert_eq!(search(&db, "可见的回复", None, None, None).unwrap().hits.len(), 1);
     }
 
     #[test]
@@ -1232,7 +1363,7 @@ mod tests {
         }
         assert_eq!(index_pending(&db).unwrap(), 4);
         assert_eq!(pending_count(&db).unwrap(), 0);
-        let page = search(&db, "可索引的正常内容", None, None).unwrap();
+        let page = search(&db, "可索引的正常内容", None, None, None).unwrap();
         assert_eq!(page.hits.len(), 4);
     }
 

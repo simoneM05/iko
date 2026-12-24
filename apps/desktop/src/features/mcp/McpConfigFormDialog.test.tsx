@@ -21,13 +21,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-// jsdom lacks CSS.escape, which react-aria's listbox calls when a Select
-// opens. Transport keys are plain words, so a minimal polyfill suffices.
-if (typeof window.CSS === "undefined" || typeof window.CSS.escape !== "function") {
-  const css = (window.CSS ?? {}) as { escape?: (value: string) => string };
-  css.escape = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
-  window.CSS = css as typeof CSS;
-}
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -270,7 +263,7 @@ describe("McpConfigFormDialog", () => {
     await render({ kind: "create", source: "claude_user" }, {
       transports: ["stdio", "http", "sse"], enabledOnCreate: false, workingDirectory: false,
     });
-    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(document.querySelector('[role=checkbox]')).toBeNull();
     await press(button("Command (stdio)"));
     expect(options().map((option) => option.textContent?.trim())).toEqual([
       "Command (stdio)", "Streamable HTTP", "SSE",
@@ -285,7 +278,7 @@ describe("McpConfigFormDialog", () => {
     await press(options().find((option) => option.textContent?.trim() === "Streamable HTTP")!);
     const [, url] = textInputs();
     await type(url, "https://example.test/mcp");
-    await act(async () => document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => document.querySelector<HTMLElement>('[role=checkbox]')!.click());
     await act(async () => button("Create").click());
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
       name: "remote", transport: "http", url: "https://example.test/mcp", command: "", enabled: false,

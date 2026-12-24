@@ -1,3 +1,4 @@
+import { ownerWorkspacePath } from "../session-owner";
 import { normalizeOmpServiceTier } from "@thock/ipc/omp-service-tier";
 import {
   AGENT_STATUS_ROLE,
@@ -913,7 +914,7 @@ export function createSessionActions(
       const syncedTabs = savedTabs.map((tab) => syncWindowsAgyTab(tab, sessions));
       const restoredTabs = dedupeTabs(syncedTabs).filter(
         (t) =>
-          workspaces.some((w) => w.path === t.workspacePath) &&
+          ownerWorkspacePath(t.workspacePath, workspaces.map((w) => w.path)) !== null &&
           (t.sessionId === null ||
             allSessions.some(
               (s) => s.engine === t.engine && s.sessionId === t.sessionId,

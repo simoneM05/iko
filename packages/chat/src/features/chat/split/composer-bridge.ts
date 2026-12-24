@@ -9,7 +9,7 @@ import { focusComposerWhenVisible } from "../focus-composer";
  * Registry of per-pane composer handles.
  *
  * When split, several composers are mounted at once: entry points like the sidebar's "focus the composer after switching session" and the file tree's "+" insert
- * @path must land in **the currently focused pane**, not in a generic "active session"
+ * @path must land in **the active pane**, not in a generic "active session"
  * (the focused pane may be empty; then there is no composer and doing nothing is correct).
  */
 
@@ -32,9 +32,9 @@ export function paneComposerHandle(paneId: string | null | undefined): ComposerI
 
 /** Composer handle of the focused pane (in single-pane mode, that pane; null for an empty pane). */
 export function focusedComposerHandle(): ComposerInputHandle | null {
-  const { root, focusedPaneId } = useSplitStore.getState();
+  const { root, activePaneId } = useSplitStore.getState();
   if (!root) return paneComposerHandle(SOLO_PANE_ID);
-  return paneComposerHandle(focusedPaneId ?? SOLO_PANE_ID);
+  return paneComposerHandle(activePaneId ?? SOLO_PANE_ID);
 }
 
 /**

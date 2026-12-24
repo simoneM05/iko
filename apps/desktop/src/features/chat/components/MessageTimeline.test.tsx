@@ -9,6 +9,8 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { useBotStore } from "@thock/agents/features/bots/bot-store";
 import type { BotConfig, Message } from "@thock/ipc";
 import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
+import { requestTimelineJump, useTimelineJump } from "@thock/chat/features/chat/timeline-jump";
+import { SessionScope } from "@thock/chat/features/chat/split/session-scope";
 import { sha256Hex } from "@thock/ipc/sha256";
 import i18n from "@thock/i18n";
 
@@ -257,6 +259,95 @@ describe("timeline search word scrolling", () => {
     await click(i18n.t("files.editorSearch.previousMatch"));
     expect(container.textContent).toContain("1/3");
     expect(searchHarness.scrollMatchIntoView).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("jump to a message picked in the search palette", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const loadEarlier = vi.fn();
+  const page = (from: number, texts: string[]): Message[] =>
+    texts.map((text, i) => ({ seq: from + i, role: i % 2 ? "assistant" : "user", text, ts: null }));
+  const snippet = (before: string, marked: string, after: string) => [
+    { text: `…${before}`, marked: false }, { text: marked, marked: true }, { text: `${after}…`, marked: false },
+  ];
+
+  beforeEach(async () => {
+    await i18n.changeLanguage("en");
+    loadEarlier.mockClear();
+    useTimelineJump.setState({ jump: null });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  const show = (state: Partial<SessionState>, visible = true) => act(async () => {
+    root.render(
+      <SessionScope session={{ engine: "claude", sessionId: "s1", workspacePath: "/ws" }}>
+        <MessageTimeline session={{ ...EMPTY_SESSION, ...state }} streaming={false} onLoadEarlier={loadEarlier} workspacePath="/ws" visible={visible} />
+      </SessionScope>,
+    );
+  });
+  const findBar = () => container.querySelector<HTMLInputElement>('[role="search"] input');
+  const recent = page(200, ["deploy now", "the deploy is done", "deploy again later"]);
+
+  it("opens the find bar on the picked message, not on the first one with the word", async () => {
+    await show({ messages: recent });
+    await act(async () => requestTimelineJump("claude/s1", "deploy", snippet("the ", "deploy", " is\n done")));
+    expect(findBar()!.value).toBe("deploy");
+    expect(container.textContent).toContain("2/3");
+    expect(useTimelineJump.getState().jump).toBeNull();
+    expect(loadEarlier).not.toHaveBeenCalled();
+  });
+
+  it("loads earlier pages until the message is there, and only then moves", async () => {
+    const jump = () => requestTimelineJump("claude/s1", "deploy", snippet("first ", "deploy", " ever"));
+    await show({ messages: recent, nextBefore: 200 });
+    await act(async () => jump());
+    expect(loadEarlier).toHaveBeenCalledTimes(1);
+    await show({ messages: recent, nextBefore: 200, loading: true });
+    expect(findBar()).toBeNull();
+    const middle = [...page(100, ["nothing", "deploy in the middle"]), ...recent];
+    await show({ messages: middle, nextBefore: 100 });
+    expect(loadEarlier).toHaveBeenCalledTimes(2);
+    expect(findBar()).toBeNull();
+    await show({ messages: [...page(1, ["the first deploy ever", "ok"]), ...middle], nextBefore: null });
+    expect(container.textContent).toContain("1/5");
+  });
+
+  it("stops when a page fails to load, instead of asking for it forever", async () => {
+    await show({ messages: recent, nextBefore: 200 });
+    await act(async () => requestTimelineJump("claude/s1", "deploy", snippet("first ", "deploy", " ever")));
+    await show({ messages: recent, nextBefore: 200, loading: true });
+    await show({ messages: recent, nextBefore: 200, loading: false });
+    expect(loadEarlier).toHaveBeenCalledTimes(1);
+    expect(findBar()!.value).toBe("deploy");
+    expect(useTimelineJump.getState().jump).toBeNull();
+  });
+
+  it("waits while hidden or empty, and forgets the jump when the user leaves mid-load", async () => {
+    await show({ messages: recent, nextBefore: 200 }, false);
+    await act(async () => requestTimelineJump("claude/s1", "deploy", snippet("first ", "deploy", " ever")));
+    expect(loadEarlier).not.toHaveBeenCalled();
+    await show({ messages: [], loading: false });
+    expect(useTimelineJump.getState().jump).not.toBeNull();
+    await show({ messages: recent, nextBefore: 200 });
+    expect(loadEarlier).toHaveBeenCalledTimes(1);
+    await show({ messages: recent, nextBefore: 200, loading: true }, false);
+    expect(useTimelineJump.getState().jump).toBeNull();
+  });
+
+  it("leaves a jump for another conversation alone, and splits words found apart", async () => {
+    await show({ messages: recent });
+    await act(async () => requestTimelineJump("claude/s2", "again deploy", [
+      { text: "deploy", marked: true }, { text: " ", marked: false }, { text: "again", marked: true },
+    ]));
+    expect(findBar()).toBeNull();
+    expect(useTimelineJump.getState().jump).toEqual({ sessionKey: "claude/s2", query: "deploy", excerpt: "deploy again" });
   });
 });
 
@@ -1318,10 +1409,10 @@ describe("scroll position preservation and modal dialog cleanup across tab switc
     await act(async () => {
       viewFullBtn!.click();
     });
-    expect(container.querySelector("dialog")).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
     // Hiding the timeline must close/unmount the modal dialog so the page never goes inert.
     await renderView(false);
-    expect(container.querySelector("dialog")).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

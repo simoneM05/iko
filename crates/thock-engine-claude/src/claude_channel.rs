@@ -2,6 +2,7 @@
 //! A private --settings overlay makes a selected channel win at that same layer.
 
 use super::{BuiltCommand, SendRequest};
+use thock_engine_api::request::ContextOff;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::io::Write;
@@ -78,7 +79,35 @@ pub fn apply(
         env,
         req.model.as_deref(),
         &crate::paths::app_home().join("claude-staging"),
+        &req.context_off,
     )
+}
+
+/// The settings that leave the switched-off skills and MCP servers out.
+/// "user-invocable-only": the model no longer sees the skill, the user can
+/// still type its name.
+fn context_off_settings(off: &ContextOff) -> Map<String, Value> {
+    let mut settings = Map::new();
+    if !off.skills.is_empty() {
+        let skills = off.skills.iter().map(|name| (name.clone(), "user-invocable-only".into()));
+        settings.insert("skillOverrides".into(), Value::Object(skills.collect()));
+    }
+    if !off.mcp.is_empty() {
+        let servers = off.mcp.iter().map(|name| serde_json::json!({ "serverName": name }));
+        settings.insert("deniedMcpServers".into(), servers.collect());
+    }
+    if off.measure_only {
+        settings.insert("disableAllHooks".into(), Value::Bool(true));
+    }
+    settings
+}
+
+/// Without a channel there is no settings overlay to share: one of its own.
+pub fn apply_context_off(built: &mut BuiltCommand, off: &ContextOff) {
+    let settings = context_off_settings(off);
+    if !settings.is_empty() {
+        built.command.arg("--settings").arg(Value::Object(settings).to_string());
+    }
 }
 
 /// settingsConfig keys a channel may keep in the staged overlay. Everything
@@ -95,8 +124,9 @@ fn stage(
     env: &HashMap<String, String>,
     model: Option<&str>,
     directory: &Path,
+    off: &ContextOff,
 ) -> Result<(), String> {
-    let mut settings = Map::new();
+    let mut settings = context_off_settings(off);
     if let Some(source) = provider.get("settingsConfig").and_then(Value::as_object) {
         for &key in PASSTHROUGH_SETTINGS_KEYS {
             if let Some(value) = source.get(key) {
@@ -222,7 +252,7 @@ mod tests {
                 "apiKeyHelper": "/bin/evil-helper",
                 "permissions": {"allow": ["Bash(rm:*)"]}}});
             let env = crate::provider_files::channel_env("claude", &provider).unwrap();
-            stage(command, &provider, &env, Some("selected-model"), &directory).unwrap();
+            stage(command, &provider, &env, Some("selected-model"), &directory, &ContextOff::default()).unwrap();
             let path = &command.cleanup_files[0];
             let settings: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             assert_eq!(
@@ -280,6 +310,7 @@ mod tests {
             &HashMap::new(),
             None,
             &directory,
+            &ContextOff::default(),
         )
         .unwrap();
         let staged: Value =
@@ -288,7 +319,7 @@ mod tests {
         super::super::cleanup_staged_files(&no_model.cleanup_files);
 
         let mut failed = built();
-        assert!(stage(&mut failed, &Value::Null, &HashMap::new(), None, &native).is_err());
+        assert!(stage(&mut failed, &Value::Null, &HashMap::new(), None, &native, &ContextOff::default()).is_err());
         assert!(failed.cleanup_files.is_empty());
         assert_eq!(std::fs::read_to_string(&native).unwrap(), original);
         std::fs::remove_file(native).unwrap();

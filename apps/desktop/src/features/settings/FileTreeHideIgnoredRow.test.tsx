@@ -44,7 +44,7 @@ async function render() {
 function toggle(): HTMLInputElement {
   const label = i18n.t("settings.fileTreeHideIgnored");
   const element = container.querySelector<HTMLInputElement>(
-    `input[role="switch"][aria-label="${label}"]`,
+    `[role="switch"][aria-label="${label}"]`,
   );
   if (!element) throw new Error("switch not rendered");
   return element;
@@ -60,14 +60,14 @@ describe("FileTreeHideIgnoredRow", () => {
   it("starts off when settings have no value (ignored entries stay listed)", async () => {
     getAppSettings.mockResolvedValue({});
     await render();
-    expect(toggle().checked).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(container.querySelector("[data-setting-anchor='fileTreeHideIgnored']")).not.toBeNull();
   });
 
   it("reflects the persisted value", async () => {
     getAppSettings.mockResolvedValue({ fileTreeHideIgnored: true });
     await render();
-    expect(toggle().checked).toBe(true);
+    expect(toggle().getAttribute("aria-checked")).toBe("true");
   });
 
   it("turning it on hides at once and persists onto the latest settings", async () => {
@@ -86,7 +86,7 @@ describe("FileTreeHideIgnoredRow", () => {
     await render();
     await click(toggle());
     expect(useFileTreePreferencesStore.getState().hideIgnored).toBe(false);
-    expect(toggle().checked).toBe(false);
+    expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(container.querySelector("[role='alert']")?.textContent).toContain("disk full");
   });
 });

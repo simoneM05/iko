@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { githubAvatarPixelSize } from "@thock/ipc/github-avatar";
 import { ipc } from "@thock/ipc";
+import {
+  githubAvatarsEnabled,
+  useGithubAvatarPreferenceStore,
+} from "./github-avatar-preference";
 
 /**
  * GitHub owner logins for sidebar workspace rows, resolved from each
@@ -11,6 +15,10 @@ import { ipc } from "@thock/ipc";
  * it is "no GitHub owner" — a local-only or GitLab repo must not be re-queried
  * on every render. Rows mounting together share one IPC round trip: effects
  * enqueue their path and a 0ms flush collects the whole commit.
+ *
+ * Everything here is behind "Show GitHub avatars" (#69, on by default):
+ * switched off, no owner is resolved, no avatar is asked for, and the hooks
+ * return null so rows keep their fallback.
  */
 
 /** path → owner login; null = resolved, nothing GitHub-shaped to show. */
@@ -45,7 +53,8 @@ async function flushOwners() {
   flushTimer = null;
   const batch = queue;
   queue = [];
-  if (batch.length === 0) return;
+  // Switched off between the request and the flush: drop the batch unresolved.
+  if (batch.length === 0 || !githubAvatarsEnabled()) return;
   for (const path of batch) pending.add(path);
   try {
     const rows = await ipc.gitWorkspaceOwners(batch);
@@ -67,6 +76,7 @@ async function flushOwners() {
 /** Queue paths for the next batch; known paths (including known-empty) and
  *  in-flight ones are skipped. */
 export function requestWorkspaceOwners(paths: Iterable<string>) {
+  if (!githubAvatarsEnabled()) return;
   for (const path of paths) {
     if (!path || owners.has(path) || pending.has(path) || queue.includes(path)) continue;
     queue.push(path);
@@ -79,6 +89,7 @@ export function requestWorkspaceOwners(paths: Iterable<string>) {
 /** Resolved GitHub owner login for one workspace path, or null when there is
  *  none / not resolved yet. */
 export function useWorkspaceOwner(path: string | undefined): string | null {
+  const enabled = useGithubAvatarPreferenceStore((state) => state.enabled);
   const subscribePath = useCallback(
     (onChange: () => void) => subscribe(path, onChange),
     [path],
@@ -86,9 +97,9 @@ export function useWorkspaceOwner(path: string | undefined): string | null {
   const readOwner = useCallback(() => (path ? owners.get(path) ?? null : null), [path]);
   const owner = useSyncExternalStore(subscribePath, readOwner, readOwner);
   useEffect(() => {
-    if (path) requestWorkspaceOwners([path]);
-  }, [path]);
-  return owner;
+    if (enabled && path) requestWorkspaceOwners([path]);
+  }, [enabled, path]);
+  return enabled ? owner : null;
 }
 
 /**
@@ -122,10 +133,14 @@ function subscribeAvatar(key: string | null, onChange: () => void): () => void {
 
 async function loadAvatar(login: string, px: number) {
   const key = avatarKey(login, px);
-  if (avatars.has(key) || avatarPending.has(key)) return;
+  if (!githubAvatarsEnabled() || avatars.has(key) || avatarPending.has(key)) return;
   avatarPending.add(key);
   try {
     const url = await ipc.gitWorkspaceAvatar(login, px);
+    // Switched off while in flight: the backend may have answered "off", which
+    // is not "this account has no avatar". Leave it unresolved for the next
+    // time the switch is turned on.
+    if (!githubAvatarsEnabled()) return;
     avatars.set(key, url ?? null);
     for (const listener of avatarListeners.get(key) ?? []) listener();
   } catch {
@@ -136,15 +151,12 @@ async function loadAvatar(login: string, px: number) {
   }
 }
 
-/** Avatar image (`data:` URL from the local cache) for a workspace row at the
- *  given CSS size; null keeps the caller's fallback glyph. */
-export function useWorkspaceAvatarUrl(
-  path: string | undefined,
-  cssSize: number,
-): string | null {
-  const owner = useWorkspaceOwner(path);
+/** A GitHub login's avatar (`data:` URL from the local cache) at the given CSS
+ *  size; null keeps the caller's fallback, always while avatars are off. */
+export function useGithubAvatarUrl(login: string | null, cssSize: number): string | null {
+  const enabled = useGithubAvatarPreferenceStore((state) => state.enabled);
   const px = githubAvatarPixelSize(cssSize);
-  const key = owner ? avatarKey(owner, px) : null;
+  const key = login ? avatarKey(login, px) : null;
   const subscribeKey = useCallback(
     (onChange: () => void) => subscribeAvatar(key, onChange),
     [key],
@@ -152,9 +164,14 @@ export function useWorkspaceAvatarUrl(
   const readAvatar = useCallback(() => (key ? avatars.get(key) ?? null : null), [key]);
   const url = useSyncExternalStore(subscribeKey, readAvatar, readAvatar);
   useEffect(() => {
-    if (owner) void loadAvatar(owner, px);
-  }, [owner, px]);
-  return url;
+    if (enabled && login) void loadAvatar(login, px);
+  }, [enabled, login, px]);
+  return enabled ? url : null;
+}
+
+/** Avatar of a workspace row's GitHub owner. */
+export function useWorkspaceAvatarUrl(path: string | undefined, cssSize: number): string | null {
+  return useGithubAvatarUrl(useWorkspaceOwner(path), cssSize);
 }
 
 /** Test hook: module-level cache must not leak between cases. */

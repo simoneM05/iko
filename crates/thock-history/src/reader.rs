@@ -1147,12 +1147,11 @@ pub async fn delete_session(
     engine: String,
     session_id: String,
 ) -> Result<(), String> {
-    // A parked CLI or resident daemon keeps the transcript in memory: retire
-    // or close the session before deleting so it cannot write the file back.
-    // Running turns are left alone, as for every other engine.
-    if engine == "codebuddy" {
-        state.processes.retire_codebuddy(&session_id).await?;
-    } else if engine == "omp" {
+    // A resident daemon keeps the transcript in memory: close the session
+    // before deleting so it cannot write the file back (parked CLIs are ended
+    // by `with_native_session_mutation`). Running turns are left alone, as
+    // for every other engine.
+    if engine == "omp" {
         state.omp_daemon.close_session(&session_id).await;
     }
     let db = Arc::clone(&state.db);
@@ -1212,6 +1211,8 @@ fn with_native_session_mutation<T>(processes: &crate::engine::ProcessRegistry, e
     let _edit = if engine == "claude" {
         Some(processes.begin_session_edit(session_id).map_err(|error| format!("THOCK_SESSION_NATIVE_BUSY: {error}"))?)
     } else { None };
+    // A CLI parked between turns holds the old conversation in memory.
+    processes.retire_idle(session_id)?;
     action().map_err(|error| {
         if engine == "claude" && !error.starts_with("THOCK_") {
             format!("THOCK_SESSION_NATIVE_UPDATE_FAILED: {error}")
@@ -1442,6 +1443,10 @@ pub struct Workspace {
     pub last_opened_at: Option<i64>,
     pub sort_order: Option<i64>,
     pub pinned: bool,
+    /// Icon chosen for the project (a name from the app's icon list); None =
+    /// the default folder.
+    #[serde(default)]
+    pub icon: Option<String>,
     /// Sidebar group (workspace group) this workspace belongs to; None = ungrouped.
     pub group_id: Option<String>,
     /// "worktree" = git worktree child hanging under its parent workspace
@@ -1461,7 +1466,7 @@ pub struct Workspace {
 fn list_workspaces_from(db: &crate::db::Db) -> Result<Vec<Workspace>, String> {
     query_rows(
         db,
-        "SELECT id, path, name, last_opened_at, sort_order, group_id, kind, parent_id, meta, pinned FROM workspaces
+        "SELECT id, path, name, last_opened_at, sort_order, group_id, kind, parent_id, meta, pinned, icon FROM workspaces
          ORDER BY sort_order IS NULL, sort_order, COALESCE(last_opened_at, 0) DESC",
         |r| {
             let meta_json: Option<String> = r.get(8)?;
@@ -1472,6 +1477,7 @@ fn list_workspaces_from(db: &crate::db::Db) -> Result<Vec<Workspace>, String> {
                 last_opened_at: r.get(3)?,
                 sort_order: r.get(4)?,
                 pinned: r.get::<_, i64>(9)? != 0,
+                icon: r.get(10)?,
                 group_id: r.get(5)?,
                 kind: r.get(6)?,
                 parent_id: r.get(7)?,
@@ -1597,6 +1603,7 @@ pub fn add_workspace_inner(
         last_opened_at: Some(now),
         sort_order: None,
         pinned: false,
+        icon: None,
         group_id: None,
         kind,
         parent_id,
@@ -1658,6 +1665,38 @@ pub async fn reorder_workspaces(
 
 /// Worktree children follow their parent row, so only top-level workspaces
 /// (parent_id IS NULL) can be pinned.
+/// A plausible icon name: lowercase letters, digits and dashes, short.
+fn valid_icon(icon: &str) -> bool {
+    (1..=32).contains(&icon.len()) && icon.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn set_workspace_icon_blocking(db: &crate::db::Db, id: &str, icon: Option<&str>) -> Result<(), String> {
+    if icon.is_some_and(|i| !valid_icon(i)) {
+        return Err("invalid icon name".into());
+    }
+    let changed = db
+        .0
+        .lock()
+        .execute("UPDATE workspaces SET icon=?2 WHERE id=?1", rusqlite::params![id, icon])
+        .map_err(|e| e.to_string())?;
+    if changed == 0 {
+        return Err("workspace not found".into());
+    }
+    Ok(())
+}
+
+pub async fn set_workspace_icon(
+    state: &crate::HistoryState,
+    id: String,
+    icon: Option<String>,
+) -> Result<(), String> {
+    let db = Arc::clone(&state.db);
+    thock_core::process::runtime_handle()
+        .spawn_blocking(move || set_workspace_icon_blocking(&db, &id, icon.as_deref()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 fn set_workspace_pinned_blocking(db: &crate::db::Db, id: &str, pinned: bool) -> Result<(), String> {
     let conn = db.0.lock();
     let changed = conn
@@ -1700,7 +1739,14 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
         .ok();
     tx.execute("DELETE FROM workspaces WHERE id=?1", rusqlite::params![id])
         .map_err(|e| e.to_string())?;
-    if let Some(path) = path {
+    let Some(removed) = path else {
+        return tx.commit().map_err(|e| e.to_string());
+    };
+    // Sessions started in a subfolder carry their own cwd; they go with the
+    // project unless another registered project still contains them.
+    let mut paths = vec![removed.clone()];
+    paths.extend(orphaned_subfolder_paths(&tx, &removed)?);
+    for path in paths {
         // Same cleanup as delete_session: these identities are scoped to
         // sessions that no longer exist. Sessions without a `sessions`
         // row are covered too: the workspace the frame was accepted in is matched directly
@@ -1732,6 +1778,32 @@ fn remove_workspace_blocking(db: &crate::db::Db, id: &str) -> Result<(), String>
         crate::engine::plan_review::delete_reviews_for_workspace(&tx, &path)?;
     }
     tx.commit().map_err(|e| e.to_string())
+}
+
+/// Session folders strictly below `removed` that no remaining workspace
+/// contains (call after the workspace row is gone).
+fn orphaned_subfolder_paths(tx: &rusqlite::Transaction<'_>, removed: &str) -> Result<Vec<String>, String> {
+    let column = |sql: &str| -> Result<Vec<String>, String> {
+        let mut stmt = tx.prepare(sql).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string());
+        rows
+    };
+    let remaining = column("SELECT path FROM workspaces")?;
+    let removed_path = Path::new(removed);
+    Ok(column("SELECT DISTINCT workspace_path FROM sessions")?
+        .into_iter()
+        .filter(|p| {
+            let candidate = Path::new(p);
+            p != removed
+                && candidate != removed_path
+                && candidate.starts_with(removed_path)
+                && !remaining.iter().any(|w| crate::same_or_child(candidate, Path::new(w)))
+        })
+        .collect())
 }
 
 pub async fn remove_workspace(
@@ -1776,6 +1848,32 @@ mod tests {
 
         remove_workspace_blocking(&db, "project").unwrap();
         assert!(db.accepted_internal_frame_index().unwrap().0.is_empty());
+        drop(db);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    /// Removing a project also drops the sessions started in its subfolders,
+    /// but not those a still-registered subfolder or another project owns.
+    #[test]
+    fn removing_workspace_drops_orphaned_subfolder_sessions() {
+        let home = super::super::scanner::tests::scratch_dir("remove-subfolders");
+        let db = crate::db::Db::open_at(&home.join("app.db")).unwrap();
+        db.0.lock().execute_batch(
+            "INSERT INTO workspaces(id,path,name) VALUES
+                ('wa','/x/wa','wa'), ('dash','/x/wa/dash','dash'), ('other','/x/wa-old','other');
+              INSERT INTO sessions(engine,session_id,workspace_path,file_path,file_size,file_mtime_ms) VALUES
+                ('claude','root','/x/wa','',0,0), ('claude','q','/x/wa/q','',0,0),
+                ('codex','deep','/x/wa/q/deep','',0,0), ('claude','dash','/x/wa/dash','',0,0),
+                ('claude','dash-sub','/x/wa/dash/src','',0,0), ('claude','old','/x/wa-old','',0,0);",
+        ).unwrap();
+
+        remove_workspace_blocking(&db, "wa").unwrap();
+        let left: Vec<String> = {
+            let conn = db.0.lock();
+            let mut stmt = conn.prepare("SELECT session_id FROM sessions ORDER BY session_id").unwrap();
+            stmt.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+        };
+        assert_eq!(left, vec!["dash", "dash-sub", "old"]);
         drop(db);
         std::fs::remove_dir_all(home).unwrap();
     }
@@ -2205,7 +2303,7 @@ mod tests {
             Some("CLI title")
         );
         assert_eq!(super::super::search::index_pending(&db).unwrap(), 1);
-        let hits = super::super::search::search(&db, "first", None, None)
+        let hits = super::super::search::search(&db, "first", None, None, None)
             .unwrap()
             .hits;
         assert_eq!(hits[0].custom_title.as_deref(), Some("CLI title"));
@@ -2226,12 +2324,12 @@ mod tests {
             0,
             "a change to the title copy does not rebuild the body search index"
         );
-        let hits = super::super::search::search(&db, "first", None, None)
+        let hits = super::super::search::search(&db, "first", None, None, None)
             .unwrap()
             .hits;
         assert_eq!(hits[0].custom_title, None);
         delete_session_blocking(&db, "claude", "sid").unwrap();
-        assert!(super::super::search::search(&db, "first", None, None)
+        assert!(super::super::search::search(&db, "first", None, None, None)
             .unwrap()
             .hits
             .is_empty());

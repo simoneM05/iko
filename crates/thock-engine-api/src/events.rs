@@ -169,6 +169,10 @@ pub enum EngineEvent {
     /// `done` usage (which feeds the context meter). Never streamed: the
     /// dispatcher keeps it for the turn's stored usage row.
     TurnTotals(crate::usage::TurnTotals),
+    /// How this run is paid for, as the engine said on its own stream (Claude
+    /// `system/init` `apiKeySource`). Never streamed: the dispatcher keeps it
+    /// for every turn of the process and hands it to the stored usage row.
+    BillingHint(crate::usage::Billing),
     /// Turn finished successfully.
     Done {
         session_id: Option<String>,
@@ -223,6 +227,17 @@ pub enum EngineEvent {
     /// still has running. While non-zero, a `Done` is deferred: the CLI starts
     /// a follow-up turn on its own when the task finishes. Not streamed.
     BackgroundTasks { pending: usize },
+    /// The next piece of a page the model is still writing, decoded from the
+    /// call's streamed input (claude `Write` arrives as `input_json_delta`).
+    /// Only for `.html` / `.htm` paths: the artifact panel shows the code as
+    /// it arrives and the page itself once the call has finished. Wire kind
+    /// `file_draft`, payload `{path, text, toolCallId?}`; engines that cannot
+    /// stream the input simply never send it.
+    FileDraft {
+        path: String,
+        text: String,
+        tool_call_id: Option<String>,
+    },
 }
 /// One todo entry carried to the frontend.
 #[derive(Debug, Clone, Serialize)]

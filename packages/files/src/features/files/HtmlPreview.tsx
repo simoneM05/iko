@@ -8,7 +8,7 @@ import { openFilePreview } from "@thock/ipc/preview-url";
  *  top-level navigation and popups stay blocked. What the page can load is
  *  bounded by the backend (only the file's own directory, served with a CSP
  *  that forbids connections out) — see src-tauri/src/preview_protocol.rs. */
-const SANDBOX = "allow-scripts allow-forms allow-modals";
+export const PREVIEW_SANDBOX = "allow-scripts allow-forms allow-modals";
 
 type PreviewState = { status: "loading" } | { status: "ready"; url: string } | { status: "error" };
 
@@ -76,7 +76,7 @@ export function HtmlPreview({
       key={reloadKey}
       src={state.url}
       title={name}
-      sandbox={SANDBOX}
+      sandbox={PREVIEW_SANDBOX}
       className="min-h-0 w-full flex-1 border-0"
     />
   );

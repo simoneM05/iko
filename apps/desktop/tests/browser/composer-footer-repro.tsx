@@ -80,7 +80,6 @@ function Fixture() {
     <div className="flex min-h-dvh flex-col justify-end bg-background-primary-default">
       <ConversationFooter
         active={ACTIVE}
-        workspaces={[]}
         queue={[]}
         onRemoveQueued={() => {}}
         onMoveQueued={() => {}}
@@ -110,7 +109,7 @@ function Fixture() {
         branch={undefined}
         branches={undefined}
         onBranchSelect={() => {}}
-        startNewChat={() => {}}
+        onBranchCreate={() => {}}
       />
     </div>
   );

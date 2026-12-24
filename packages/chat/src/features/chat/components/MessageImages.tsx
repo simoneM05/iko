@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import FileImage from "lucide-react/dist/esm/icons/file-image";
 import { ipc } from "@thock/ipc";
@@ -192,9 +193,8 @@ export function MessageImages({ images }: { images: string[] }) {
             );
           }
           return (
-            <button
+            <PlainButton
               key={ref}
-              type="button"
               onClick={(event) => open(event.currentTarget.ownerDocument, ref, url, name)}
               className="cursor-zoom-in overflow-hidden rounded-lg"
               aria-label={name}
@@ -205,7 +205,7 @@ export function MessageImages({ images }: { images: string[] }) {
                 className="max-h-48 max-w-64 rounded-lg object-cover"
                 loading="lazy"
               />
-            </button>
+            </PlainButton>
           );
         })}
       </div>

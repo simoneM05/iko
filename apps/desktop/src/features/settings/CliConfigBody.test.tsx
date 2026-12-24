@@ -2,10 +2,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const updateAppSettings = vi.hoisted(() => vi.fn(async (_settings: unknown) => {}));
 vi.mock("@thock/ipc", () => ({
   ipc: {
     // The bin-path / custom-models rows read AppSettings on mount.
     getAppSettings: () => Promise.resolve({ customModels: {} }),
+    updateAppSettings,
   },
 }));
 // The auth section owns its own ipc state; CliConfigBody only places it.
@@ -167,6 +169,27 @@ describe("CliEngineSettingsCard official edit entry", () => {
       i18n.t("settings.cliCustomHome", { name: CLI_DISPLAY_NAMES.codex }),
     );
     expect(container.textContent).not.toContain(i18n.t("settings.cliCustomPathUnset"));
+  });
+
+  it("claude: the claude.ai connectors switch is on by default and saves the choice", async () => {
+    await render(makeCli({ engine: "claude" }));
+    const label = i18n.t("settings.claudeConnectors");
+    const control = container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+    expect(control).not.toBeNull();
+    const isOn = () =>
+      control!.checked || control!.getAttribute("aria-checked") === "true";
+    expect(isOn()).toBe(true);
+    await act(async () => control!.click());
+    expect(updateAppSettings).toHaveBeenCalledExactlyOnceWith({
+      customModels: {},
+      claudeAiConnectors: false,
+    });
+    expect(isOn()).toBe(false);
+  });
+
+  it("other engines have no claude.ai connectors switch", async () => {
+    await render(makeCli({ engine: "codex" }));
+    expect(container.textContent).not.toContain(i18n.t("settings.claudeConnectors"));
   });
 
   it("claude: does not show a Codex config-home row", async () => {

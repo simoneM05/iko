@@ -59,6 +59,7 @@ Please keep the details private until the fix is out.
 
 - Build Thock from this repository, or download it only from [GitHub Releases](https://github.com/simoneM05/thock/releases) once releases exist.
 - Turn web access off when you're not using it, and rotate the access token if it was shared.
+- In-app updates (Settings › About) download only after you click "Update and restart", and a package is installed only if its signature matches the updater public key built into the app (`plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.conf.json`). At startup the app makes one request for the release manifest and nothing else.
 
 ---
 
@@ -68,7 +69,7 @@ Run from the repo root before every release, and when reviewing changes that add
 
 ```bash
 # Credential stores / other programs' credentials
-grep -rnE 'cmdkey|CredEnumerateW|CredReadW|find-generic-password|secret-tool|vaultcmd|\.credentials\.json|auth\.json' apps/desktop/src-tauri/src crates
+grep -rnE 'cmdkey|CredEnumerateW|CredReadW|find-generic-password|secret-tool|vaultcmd|\.credentials\.json|auth\.json|"auth", "token"' apps/desktop/src-tauri/src crates
 # Hidden-window child processes and scripts
 grep -rnE 'CREATE_NO_WINDOW|0x0800_0000|powershell|pwsh|EncodedCommand|-ExecutionPolicy' apps/desktop/src-tauri/src crates
 # Screenshots / input injection / cross-process access

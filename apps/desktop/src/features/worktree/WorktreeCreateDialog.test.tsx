@@ -71,18 +71,9 @@ function row(text: string): HTMLButtonElement | null {
   );
 }
 
-/** Open the dropdown with the keyboard: jsdom has no PointerEvent, so
- *  react-aria takes its test-only mouse fallback path, where synthesized mouse
- *  event sequences are flaky; the keydown/keyup path is stable. */
 async function openBaseDropdown() {
   const trigger = baseTrigger();
-  await act(async () => {
-    trigger.focus();
-    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-  });
-  await act(async () => {
-    trigger.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
-  });
+  await act(async () => trigger.click());
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
 }
 
@@ -153,7 +144,7 @@ describe("WorktreeCreateDialog default base", () => {
     expect(baseTrigger().textContent).toBe("main");
     await act(async () => pending.resolve(status("v1.0.9")));
     expect(baseTrigger().textContent).toBe("main");
-    // Let react-aria's keyboard/focus state updates settle so they don't leak outside act.
+    // Let the menu's focus state updates settle so they don't leak outside act.
     await act(async () => {});
   });
 });

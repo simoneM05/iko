@@ -7,6 +7,7 @@
   "exports": {
     "./components/application/settings/settings-shell": "./src/components/application/settings/settings-shell.tsx",
     "./features/settings/AboutSection": "./src/features/settings/AboutSection.tsx",
+    "./features/settings/AppUpdateRows": "./src/features/settings/AppUpdateRows.tsx",
     "./features/settings/ArchivedSessionsSection": "./src/features/settings/ArchivedSessionsSection.tsx",
     "./features/settings/CliChannelRow": "./src/features/settings/CliChannelRow.tsx",
     "./features/settings/CliConfigBody": "./src/features/settings/CliConfigBody.tsx",
@@ -22,6 +23,7 @@
     "./features/settings/DshHostSection": "./src/features/settings/DshHostSection.tsx",
     "./features/settings/DshHostStatusCard": "./src/features/settings/DshHostStatusCard.tsx",
     "./features/settings/FileTreeHideIgnoredRow": "./src/features/settings/FileTreeHideIgnoredRow.tsx",
+    "./features/settings/GithubAvatarsRow": "./src/features/settings/GithubAvatarsRow.tsx",
     "./features/settings/GeneralSection": "./src/features/settings/GeneralSection.tsx",
     "./features/settings/InterfacePrefsSection": "./src/features/settings/InterfacePrefsSection.tsx",
     "./features/settings/TextPrefsCard": "./src/features/settings/TextPrefsCard.tsx",

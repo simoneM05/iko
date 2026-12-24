@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "@thock/ipc/sha256";
 

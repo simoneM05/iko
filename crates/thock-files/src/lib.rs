@@ -2,10 +2,11 @@
 //! radici concesse (files), appunti di sistema (clipboard), protocollo delle
 //! anteprime (preview_protocol), "apri con" e browser (open_app), filtro
 //! .gitignore (git_ignore), lettura dei font locali (fonts).
-//! Livello 3 della matrice: può usare thock-settings; oggi gli bastano
-//! thock-db e thock-core. I comandi Tauri prendono `State<Arc<Db>>`, non
+//! Livello 3 della matrice: usa thock-settings (scrittura atomica,
+//! artifacts), thock-db e thock-core. I comandi Tauri prendono `State<Arc<Db>>`, non
 //! AppState, quindi stanno qui.
 
+pub mod artifacts;
 pub mod clipboard;
 pub mod files;
 pub mod fonts;

@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChangesPanel } from "@thock/git/features/git/ChangesPanel";
@@ -11,29 +11,7 @@ vi.mock("react-i18next", async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string, opts?: any) => key.replace("{{count}}", opts?.count ?? "") }),
 }));
 
-vi.mock("react-aria-components", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("react-aria-components")>();
-  return {
-    ...actual,
-    Checkbox: ({ children, isSelected, isIndeterminate, onChange, ...props }: any) => (
-      <label>
-        <input
-          type="checkbox"
-          data-indeterminate={isIndeterminate ? "true" : "false"}
-          checked={!!isSelected}
-          onChange={(e) => onChange?.(e.target.checked)}
-          aria-label={props["aria-label"]}
-        />
-        {typeof children === "function" ? children({ isSelected: !!isSelected, isIndeterminate: !!isIndeterminate }) : children}
-      </label>
-    ),
-  };
-});
 
-vi.mock("@thock/ui/components/base/tooltip/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => children,
-  TooltipContent: () => null,
-}));
 
 vi.mock("@thock/ui/components/dialogs", () => ({
   ConfirmDialog: ({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) => (
@@ -156,18 +134,17 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     expect(folderToggles().length).toBeGreaterThan(0);
   });
 
-  it("commits with Ctrl+Enter and names the branch on the button", async () => {
+  it("commits with Ctrl+Enter", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
     const textarea = container.querySelector<HTMLTextAreaElement>("textarea")!;
     act(() => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set?.call(textarea, "fix: thing");
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const commitBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("git.commitTo"))!;
+    const commitBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "git.commitFiles")!;
     expect(commitBtn).toBeDefined();
     expect(commitBtn.getAttribute("data-variant")).toBe("primary");
-    // Keycap hint for the shortcut.
-    expect(commitBtn.querySelector("kbd")?.textContent).toMatch(/Enter/);
+    expect(commitBtn.title).toMatch(/Enter/);
 
     // Plain Enter types a newline, it does not commit.
     await act(async () => {
@@ -185,49 +162,72 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
     // Staged file is selected by default
-    const stagedCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="staged-root.ts"]')!;
+    const stagedCheckbox = container.querySelector<HTMLElement>('[role=checkbox][aria-label="staged-root.ts"]')!;
     expect(stagedCheckbox).not.toBeNull();
-    expect(stagedCheckbox.checked).toBe(true);
+    expect(stagedCheckbox.getAttribute("aria-checked")).toBe("true");
 
     // Unstaged file is initially unchecked
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     expect(fileCheckbox).not.toBeNull();
-    expect(fileCheckbox.checked).toBe(false);
+    expect(fileCheckbox.getAttribute("aria-checked")).toBe("false");
 
     // Toggle file checkbox
     act(() => {
       fileCheckbox.click();
     });
-    expect(fileCheckbox.checked).toBe(true);
+    expect(fileCheckbox.getAttribute("aria-checked")).toBe("true");
 
     // Directory checkbox: "src/features/git" has 2 files, 1 checked -> should be indeterminate
-    const dirCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git"]',
+    const dirCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git"]',
     )!;
     expect(dirCheckbox).not.toBeNull();
-    expect(dirCheckbox.getAttribute("data-indeterminate")).toBe("true");
+    expect(dirCheckbox.getAttribute("aria-checked")).toBe("mixed");
 
     // Click dir checkbox to select all files in directory
     act(() => {
       dirCheckbox.click();
     });
 
-    const storeCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/store.ts"]',
+    const storeCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/store.ts"]',
     )!;
-    expect(storeCheckbox.checked).toBe(true);
-    expect(dirCheckbox.getAttribute("data-indeterminate")).toBe("false");
-    expect(dirCheckbox.checked).toBe(true);
+    expect(storeCheckbox.getAttribute("aria-checked")).toBe("true");
+    expect(dirCheckbox.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("the top checkbox takes every file, then none", () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const all = container.querySelector<HTMLElement>('[role=checkbox][aria-label="git.selectAll"]')!;
+    const states = () => [...container.querySelectorAll("li [role=checkbox]")].map((c) => c.getAttribute("aria-checked"));
+    expect(all.getAttribute("aria-checked")).toBe("mixed");
+    act(() => all.click());
+    expect(new Set(states())).toEqual(new Set(["true"]));
+    act(() => all.click());
+    expect(new Set(states())).toEqual(new Set(["false"]));
+  });
+
+  it("without changes there is no commit box, unless a message was being written", () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const clean = () => act(() => useGitStore.setState({ statusByWorkspace: { "/repo": { branch: "main", staged: [], unstaged: [], untracked: [] } } }));
+    const dirty = useGitStore.getState().statusByWorkspace["/repo"];
+    clean();
+    expect(container.querySelector("textarea")).toBeNull();
+    expect(container.querySelector('[aria-label="git.branch"]')!.textContent).toContain("main");
+    act(() => useGitStore.setState({ statusByWorkspace: { "/repo": dirty } }));
+    typeCommitMessage("half a message");
+    clean();
+    expect(container.querySelector("textarea")!.value).toBe("half a message");
   });
 
   it("submits selected files: auto-stages selected unstaged files before commit", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
     // Select an unstaged file
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     act(() => {
       fileCheckbox.click();
@@ -289,16 +289,74 @@ describe("ChangesPanel tree view and checkbox selection", () => {
     );
   }
 
+  const pickPush = async () => {
+    const more = container.querySelector<HTMLButtonElement>('[aria-label="git.commitOptions"]')!;
+    await act(async () => void more.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "git.commitAndPush")!;
+    await act(async () => item.click());
+  };
+
+  it("commits, then pushes; a failed push is told and does not bring the message back", async () => {
+    const order: string[] = [];
+    useGitStore.setState({
+      commit: vi.fn(async () => (order.push("commit"), "hash")),
+      push: vi.fn(async () => { order.push("push"); throw new Error("push failed"); }),
+    });
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    typeCommitMessage("feat: sent");
+    await pickPush();
+    expect(order).toEqual(["commit", "push"]);
+    expect(container.textContent).toContain("push failed");
+    expect(container.querySelector("textarea")!.value).toBe("");
+  });
+
+  it("does not push when the commit fails", async () => {
+    const push = vi.fn().mockResolvedValue(undefined);
+    useGitStore.setState({ commit: vi.fn().mockRejectedValue(new Error("hook refused")), push });
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    typeCommitMessage("feat: kept");
+    await pickPush();
+    expect(push).not.toHaveBeenCalled();
+    expect(container.querySelector("textarea")!.value).toBe("feat: kept");
+  });
+
+  it("finds files by name; the top checkbox then takes only what is shown", () => {
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const button = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    act(() => button("git.searchFiles").click());
+    const field = container.querySelector<HTMLInputElement>('input[aria-label="git.searchFiles"]')!;
+    expect(document.activeElement).toBe(field);
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "NEW-");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect([...container.querySelectorAll("li [role=checkbox]")].map((c) => c.getAttribute("aria-label"))).toEqual(["new-file.ts"]);
+    act(() => container.querySelector<HTMLElement>('[aria-label="git.selectAll"]')!.click());
+    act(() => button("git.clearSearch").click());
+    const state = (path: string) => container.querySelector(`[role=checkbox][aria-label="${path}"]`)!.getAttribute("aria-checked");
+    expect(["new-file.ts", "staged-root.ts", "docs/readme.md"].map(state)).toEqual(["true", "true", "false"]);
+  });
+
+  it("with nothing to commit offers to push what waits", async () => {
+    const push = vi.fn().mockResolvedValue(undefined);
+    useGitStore.setState({ push, statusByWorkspace: { "/repo": { branch: "main", ahead: 2, behind: 0, staged: [], unstaged: [], untracked: [] } } });
+    act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
+    const button = (text: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === text);
+    expect(button("git.pullCommits")).toBeUndefined();
+    await act(async () => button("git.pushCommits")!.click());
+    expect(push).toHaveBeenCalledWith("/repo");
+  });
+
   it("asks for confirmation before unstaging staged-but-unselected files", async () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
     // Uncheck the default-selected staged file, select an unstaged one instead
-    const stagedCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="staged-root.ts"]')!;
+    const stagedCheckbox = container.querySelector<HTMLElement>('[role=checkbox][aria-label="staged-root.ts"]')!;
     act(() => {
       stagedCheckbox.click();
     });
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     act(() => {
       fileCheckbox.click();
@@ -328,12 +386,12 @@ describe("ChangesPanel tree view and checkbox selection", () => {
   it("canceling the dialog leaves the index and worktree untouched", () => {
     act(() => root.render(<ChangesPanel workspacePath="/repo" repoPath="/repo" />));
 
-    const stagedCheckbox = container.querySelector<HTMLInputElement>('input[aria-label="staged-root.ts"]')!;
+    const stagedCheckbox = container.querySelector<HTMLElement>('[role=checkbox][aria-label="staged-root.ts"]')!;
     act(() => {
       stagedCheckbox.click();
     });
-    const fileCheckbox = container.querySelector<HTMLInputElement>(
-      'input[aria-label="src/features/git/ChangesPanel.tsx"]',
+    const fileCheckbox = container.querySelector<HTMLElement>(
+      '[role=checkbox][aria-label="src/features/git/ChangesPanel.tsx"]',
     )!;
     act(() => {
       fileCheckbox.click();

@@ -5,6 +5,9 @@
   "type": "module",
   "description": "Dominio file: albero, editor e anteprima (anche Markdown), ricerca nei file, menzioni e link ai file. Livello 4: dipende da @thock/workbench (e da ciò che sta sotto).",
   "exports": {
+    "./features/files/ArtifactPublishDialog": "./src/features/files/ArtifactPublishDialog.tsx",
+    "./features/files/artifact-publish": "./src/features/files/artifact-publish.ts",
+    "./features/files/artifact-publish-entry": "./src/features/files/artifact-publish-entry.tsx",
     "./features/files/EditorFallbackViews": "./src/features/files/EditorFallbackViews.tsx",
     "./features/files/EditorPane": "./src/features/files/EditorPane.tsx",
     "./features/files/EditorSearchPanel": "./src/features/files/EditorSearchPanel.tsx",

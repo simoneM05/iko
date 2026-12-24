@@ -1,3 +1,5 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import ChevronUp from "lucide-react/dist/esm/icons/chevron-up";
@@ -6,6 +8,10 @@ import ListOrdered from "lucide-react/dist/esm/icons/list-ordered";
 import SendHorizontal from "lucide-react/dist/esm/icons/send-horizontal";
 import X from "lucide-react/dist/esm/icons/x";
 import type { QueuedMessage, QueueMoveDirection } from "../../../features/chat/store";
+import Clock from "lucide-react/dist/esm/icons/clock";
+import FileText from "lucide-react/dist/esm/icons/file-text";
+import { splitPastedTexts } from "../../../features/chat/pasted-text";
+import { formatClock } from "../../../features/chat/usage-limit-rules";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
@@ -20,8 +26,6 @@ const PREVIEW_LIMIT = 120;
 
 /** Reorder arrows share the row-action look; the end-of-list one is disabled
  *  (cursor + dim) rather than unmounted so the control keeps its place. */
-const REORDER_BUTTON =
-  "flex size-5 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary transition-colors motion-reduce:transition-none hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-foreground-icon-tertiary";
 
 function preview(text: string): string {
   const normalized = text.replace(/\s+/g, " ").trim();
@@ -47,7 +51,7 @@ export interface MessageQueueProps {
 }
 
 export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, className }: MessageQueueProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   if (queue.length === 0) return null;
 
   return (
@@ -66,13 +70,14 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
           </span>
         </span>
         {onClear && (
-          <button
-            type="button"
+          <Button
             onClick={onClear}
-            className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-caption-1-medium text-text-tertiary transition-colors hover:bg-background-tertiary-hover hover:text-text-error-primary"
+            variant="ghost"
+            size="xs"
+            className="text-muted-foreground hover:text-text-error-primary"
           >
             {t("chat.queueClear")}
-          </button>
+          </Button>
         )}
       </div>
       <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto px-1.5 pb-1.5">
@@ -81,18 +86,23 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
           // Top row is the last queued message, bottom row the next to send.
           const canMoveUp = reversedIndex > 0;
           const canMoveDown = reversedIndex < queue.length - 1;
+          const typed = splitPastedTexts(item.text);
           return (
             <div
               key={item.id}
               className="group grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-background-tertiary-hover"
             >
-              <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-button-primary text-caption-2-medium text-text-white">
-                {position}
-              </span>
+              {item.sendAt === undefined ? (
+                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-button-primary text-caption-2-medium text-text-white">
+                  {position}
+                </span>
+              ) : (
+                <Clock className="size-[18px] shrink-0 p-px text-foreground-icon-tertiary" aria-hidden />
+              )}
               <span
                 className="min-w-0 truncate text-body-regular text-text-primary"
-                title={item.text}
-                aria-label={item.text}
+                title={typed.text}
+                aria-label={typed.text}
               >
                 {item.images.length > 0 && (
                   <span
@@ -103,52 +113,57 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
                     {item.images.length}
                   </span>
                 )}
-                {preview(item.text)}
+                {typed.texts.length > 0 && (
+                  <FileText className="mr-1.5 inline size-3.5 align-[-2px] text-foreground-icon-tertiary" aria-label={t("chat.pastedText")} />
+                )}
+                {item.sendAt !== undefined && (
+                  <span className="mr-1.5 text-text-secondary" title={t("chat.sendAtHint")}>
+                    {t("chat.sendsAt", { time: formatClock(item.sendAt, Date.now(), i18n.language) })}
+                  </span>
+                )}
+                {preview(typed.text)}
               </span>
               <span className="flex shrink-0 items-center gap-0.5">
                 {onMove && queue.length > 1 && (
                   <>
-                    <button
-                      type="button"
+                    <ToolButton
+                      size="xs"
                       aria-label={t("chat.queueMoveUp")}
                       title={t("chat.queueMoveUp")}
                       disabled={!canMoveUp}
                       onClick={() => onMove(item.id, "up")}
-                      className={REORDER_BUTTON}
                     >
                       <ChevronUp className="size-3.5" aria-hidden />
-                    </button>
-                    <button
-                      type="button"
+                    </ToolButton>
+                    <ToolButton
+                      size="xs"
                       aria-label={t("chat.queueMoveDown")}
                       title={t("chat.queueMoveDown")}
                       disabled={!canMoveDown}
                       onClick={() => onMove(item.id, "down")}
-                      className={REORDER_BUTTON}
                     >
                       <ChevronDown className="size-3.5" aria-hidden />
-                    </button>
+                    </ToolButton>
                   </>
                 )}
                 {onSendNow && (
-                  <button
-                    type="button"
+                  <ToolButton
+                    size="xs"
                     aria-label={t("chat.queueSendNow")}
                     onClick={() => onSendNow(item.id)}
-                    className="flex size-5 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
                   >
                     <SendHorizontal className="size-3.5" aria-hidden />
-                  </button>
+                  </ToolButton>
                 )}
-                <button
-                  type="button"
+                <ToolButton
+                  size="xs"
                   aria-label={t("chat.queueRemove")}
                   title={t("chat.queueRemove")}
                   onClick={() => onRemove(item.id)}
-                  className="flex size-5 cursor-pointer items-center justify-center rounded-full text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-text-error-primary"
+                  className="hover:text-text-error-primary"
                 >
                   <X className="size-3.5" aria-hidden />
-                </button>
+                </ToolButton>
               </span>
             </div>
           );

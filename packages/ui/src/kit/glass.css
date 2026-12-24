@@ -1,0 +1,126 @@
+/* The composer's tray and the glass panels that open above it
+ * (docs/ui-ux-spec.md, "Composer tray and glass panels").
+ *
+ * Not in a cascade layer: these classes sit on the shared popover and must win
+ * over its utilities. A glass panel never contains another one: a
+ * backdrop-filter cannot see through a blurred parent, so a side panel is a
+ * sibling of its list (GlassPopover, GlassSide). */
+:root {
+  --k-glass-bg: rgb(255 255 255 / 0.6);
+  --k-glass-shadow: 0 0 0 1px rgb(0 0 0 / 0.09), inset 0 0 0 1px rgb(255 255 255 / 0.75), 0 20px 50px rgb(0 0 0 / 0.16);
+  --k-glass-solid: var(--popover);
+  --k-glass-hover: rgb(0 0 0 / 0.055);
+  --k-glass-selected: rgb(255 255 255 / 0.72);
+  --k-glass-line: rgb(0 0 0 / 0.08);
+  --k-tray-bg: oklch(0.955 0 0);
+  --k-tray-shadow: 0 0 0 1px rgb(0 0 0 / 0.07), inset 0 1px 0 rgb(255 255 255 / 0.7), 0 10px 30px rgb(0 0 0 / 0.07);
+  --k-tray-field: oklch(1 0 0);
+  --k-tray-field-line: rgb(0 0 0 / 0.06);
+  --k-tray-field-focus: rgb(0 0 0 / 0.16);
+  --k-tray-hover: rgb(0 0 0 / 0.06);
+  /* Plan limits: running low, used up. Text at 4.5:1 on the glass. */
+  --k-low: #c98a12;
+  --k-low-text: #8f5300;
+  --k-out: #b3261e;
+  --k-ring-track: rgb(0 0 0 / 0.13);
+}
+.dark {
+  --k-glass-bg: rgb(44 44 44 / 0.62);
+  --k-glass-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 20px 50px rgb(0 0 0 / 0.5);
+  --k-glass-hover: rgb(255 255 255 / 0.08);
+  --k-glass-selected: rgb(255 255 255 / 0.12);
+  --k-glass-line: rgb(255 255 255 / 0.1);
+  --k-tray-bg: oklch(0.205 0 0);
+  --k-tray-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 10px 30px rgb(0 0 0 / 0.35);
+  --k-tray-field: oklch(0.255 0 0);
+  --k-tray-field-line: rgb(255 255 255 / 0.06);
+  --k-tray-field-focus: rgb(255 255 255 / 0.18);
+  --k-tray-hover: rgb(255 255 255 / 0.08);
+  --k-low: #e0a12f;
+  --k-low-text: #eab14e;
+  --k-out: #f0807a;
+  --k-ring-track: rgb(255 255 255 / 0.18);
+}
+
+.k-tray {
+  border-radius: 16px;
+  padding: 4px;
+  background: var(--k-tray-bg);
+  box-shadow: var(--k-tray-shadow);
+}
+.k-tray-field {
+  border-radius: 12px;
+  background: var(--k-tray-field);
+  box-shadow: 0 0 0 1px var(--k-tray-field-line);
+  transition: box-shadow var(--k-dur-base) var(--k-ease);
+}
+.k-tray-field:focus-within {
+  box-shadow: 0 0 0 1px var(--k-tray-field-focus);
+}
+
+/* The popover itself is only the anchor: the glass is inside it. */
+.k-glass-host {
+  position: relative;
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+/* Opacity on the anchor would switch the blur off until the end: the panels
+ * bring themselves in. */
+.k-glass-host[data-state="open"] {
+  animation: none;
+}
+.k-glass {
+  border: 0;
+  border-radius: 18px;
+  background: var(--k-glass-bg);
+  -webkit-backdrop-filter: blur(26px) saturate(200%);
+  backdrop-filter: blur(26px) saturate(200%);
+  box-shadow: var(--k-glass-shadow);
+  color: var(--popover-foreground);
+  animation: k-glass-in var(--k-dur-base) var(--k-ease);
+}
+@keyframes k-glass-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.985); }
+}
+/* A side panel changes with the row pointed at: it fades, it never moves. */
+.k-glass[data-glass-side],
+.k-glass[data-engine-flyout] {
+  animation-name: k-glass-fade;
+}
+@keyframes k-glass-fade {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-glass, .k-glass[data-glass-side], .k-glass[data-engine-flyout] { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .k-glass { background: var(--k-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .k-glass { background: var(--k-glass-solid); }
+}
+
+/* One line weight for every outline icon that did not ask for its own. */
+svg.lucide[stroke-width="2"] {
+  stroke-width: 1.6;
+}
+
+/* A level of the context map opens from the block it was clicked on. */
+.k-map-in {
+  animation: k-map-in var(--k-dur-slow) var(--k-ease);
+}
+@keyframes k-map-in {
+  from { opacity: 0; transform: scale(0.94); }
+}
+.k-thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--k-ring-track) transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-map-in { animation: none; }
+}

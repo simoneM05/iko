@@ -71,7 +71,7 @@ fn require_at(path: &Path) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "{CONSENT_REQUIRED}Thock has not been allowed to read local CLI logins"
+            "{CONSENT_REQUIRED}Iko has not been allowed to read local CLI logins"
         ))
     }
 }

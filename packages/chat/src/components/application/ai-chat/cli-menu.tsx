@@ -1,50 +1,40 @@
-import { supportsOmpFastMode, type OmpServiceTier } from "@thock/ipc/omp-service-tier";
-"use client";
-
-import { Fragment, useEffect, useRef, useState } from "react";
-import type { Ref } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
+import ChevronLeft from "lucide-react/dist/esm/icons/chevron-left";
+import { supportsOmpFastMode, type OmpServiceTier } from "@thock/ipc/omp-service-tier";
+import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import {
-  Button as AriaButton,
-  Dialog as AriaDialog,
-  DialogTrigger as AriaDialogTrigger,
-  Popover as AriaPopover,
-} from "react-aria-components";
-import { menuPopoverSurface } from "@thock/ui/components/base/dropdown/menu-styles";
-import { Tooltip, TooltipContent } from "@thock/ui/components/base/tooltip/tooltip";
+  GlassDivider,
+  GlassPopover,
+  GlassRow,
+  GlassSide,
+} from "@thock/ui/components/base/dropdown/glass-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { ModalShell } from "@thock/ui/components/dialogs";
-import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
+import { CLI_DISPLAY_NAMES, inferModelEngine } from "@thock/ui/components/foundations/icons/engine-brands";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { MOBILE_MEDIA, useMediaQuery } from "@thock/ui/hooks/use-media-query";
 import { cx } from "@thock/ui/utils/cx";
-import { usePopoverState } from "@thock/ui/utils/use-dismiss-on-outside-press";
 import { EFFORT_LEVELS, EFFORT_LABEL_KEYS, supportsEffort, type EffortLevel } from "./effort-levels";
 import { EngineFlyout, EngineModelPanel, type ChannelOption } from "./engine-model-panel";
-import { useLockedMinWidth } from "./use-locked-min-width";
+import {
+  readRecentModels,
+  rememberModel,
+  shortModelList,
+  storeRecentModels,
+  type ModelPick,
+  type ShortListRow,
+} from "./recent-models";
+import { TRAY_BUTTON } from "./tray-styles";
 
 export type { EffortLevel } from "./effort-levels";
 
 /**
- * Board UI → "ai_chat" dropdowns (nodes 4035:6313 / 4035:6925), adapted to
- * live data. Same react-aria non-modal popover recipe as the template;
- * contents are props-driven:
- * - CliMenu — CLI + model switcher opened from the composer's engine
- *   button: each engine row flies out a model + effort panel to the right
- *   (search field over a "Models" radio group over the effort slider,
- *   Board UI node 4035:6925). */
-
-/** CLI picker panel: shadcn-style menu (reference: desktop-cc-gui's
- *  ModelSelect) — 8px radius, 4px padding, hairline separators between rows,
- *  no header label. Distinct from the other ai_chat popovers above. */
-const CLI_POPOVER_CLASSES = menuPopoverSurface({
-  width: "w-64",
-  origin: "origin-bottom-left",
-  radius: "rounded-lg",
-  padding: "p-1",
-});
-
-/* ------------------------------------------------------------- engine picker */
+ * The model of the conversation, beside the send button: engine icon and model
+ * name. The menu is the short list of the models in use, with the effort in a
+ * side panel; "All models" turns it into the engine list, whose rows fly out
+ * the whole catalog (search, channels, effort, speed).
+ */
 
 export interface MenuOption {
   id: string;
@@ -59,8 +49,6 @@ export interface ModelOption {
   /** "" selects the CLI/provider default model. */
   id: string;
   label: string;
-  /** Secondary line under the label (e.g. "Custom Opus model"). */
-  description?: string;
   /** Catalog provider ("kimi-code"); derived from the "provider/model" id
    *  when the catalog entry is missing. Two or more distinct providers turn
    *  the flyout list into labeled sections. */
@@ -72,8 +60,8 @@ const HOVER_INTENT_MS = 200;
 
 /* -------------------------------------------------------------- engine row */
 
-/** One engine row in the CLI list: brand mark, name, selection dot (active
- *  engine only) and the chevron that hints at the flyout. */
+/** One engine of "All models": brand mark, name (heavier for the engine in
+ *  use) and the arrow of its flyout. */
 function EngineRow({
   option,
   selected,
@@ -100,8 +88,9 @@ function EngineRow({
   onFocusEngine?: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <GlassRow
+      active={flyoutOpen}
+      opens
       aria-disabled={option.disabled || undefined}
       title={option.disabled ? option.disabledReason : undefined}
       aria-pressed={selected}
@@ -109,46 +98,20 @@ function EngineRow({
       onMouseEnter={onHover}
       onMouseLeave={onHoverEnd}
       onFocus={onFocusEngine}
-      className={cx(
-        "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none transition-colors",
-        selected || flyoutOpen
-          ? "bg-background-primary-hover"
-          : "hover:bg-background-primary-hover focus-visible:bg-background-primary-hover",
-        option.disabled && "cursor-not-allowed opacity-40",
-      )}
     >
-      <EngineIcon
-        engine={option.id}
-        size={18}
-        className="shrink-0 text-foreground-icon-primary"
-      />
-      <span className="text-body-medium text-text-primary">
+      <EngineIcon engine={option.id} size={16} className="shrink-0" />
+      <span className={cx("min-w-0 flex-1 truncate", selected && "font-medium")}>
         {CLI_DISPLAY_NAMES[option.id] ?? option.label}
       </span>
-      <span className="ml-auto flex shrink-0 items-center gap-1.5">
-        {selected && (
-          <span
-            aria-hidden
-            className="size-1.5 rounded-full bg-notification-success-foreground"
-          />
-        )}
-        <ChevronRight
-          className="size-4 text-foreground-icon-secondary"
-          aria-hidden
-        />
-      </span>
-    </button>
+    </GlassRow>
   );
 }
 
-/** Borderless trigger carrying the whole selection at a glance:
- *  "{CLI} / {model} · {effort}" (CLI name / model / effort). The model
- *  part only drops out when the engine has no model list at all.
- *  min-w-0 lets the trigger shrink instead of pushing the send button out
- *  of the composer on narrow widths; below md it collapses to icon +
- *  truncated model (aria-label carries the full selection). */
+/** Engine icon and model name, nothing else; the tooltip and the accessible
+ *  name carry the rest (engine, effort, Fast, model id). An engine without a
+ *  model list shows its own name. min-w-0 lets it shrink instead of pushing
+ *  the send button out of the composer. */
 function CliMenuTrigger({
-  triggerRef,
   engine,
   engineName,
   model,
@@ -158,7 +121,6 @@ function CliMenuTrigger({
   modelId,
   isOpen,
 }: {
-  triggerRef: Ref<HTMLButtonElement>;
   engine: string;
   /** Display name of the active engine. */
   engineName: string;
@@ -168,106 +130,133 @@ function CliMenuTrigger({
   ompServiceTier: OmpServiceTier;
   codexServiceTier: OmpServiceTier;
   modelId: string;
-  /** While open, lock the trigger's min-width so model picks don't shrink it
-   *  and nudge the top-end popover. */
   isOpen: boolean;
 }) {
   const { t } = useTranslation();
-  const showFast =
+  const isFast =
     (engine === "omp" && supportsOmpFastMode(modelId) && ompServiceTier === "priority") ||
     (engine === "codex" && codexServiceTier === "priority");
-  // Snapshot width on open; clear on close. Shorter model labels then can't
-  // shrink the trigger mid-session and slide the popover.
-  const lockedMinWidth = useLockedMinWidth(isOpen, triggerRef);
-  const hasEffort = supportsEffort(engine);
-  const selectionLabel = `${engineName}${model ? ` / ${model.label}` : ""}${hasEffort ? ` · ${t(EFFORT_LABEL_KEYS[effort])}` : ""}`;
+  const selectionLabel = [
+    `${engineName}${model ? ` / ${model.label}` : ""}`,
+    ...(supportsEffort(engine) ? [t(EFFORT_LABEL_KEYS[effort])] : []),
+    ...(isFast ? ["Fast"] : []),
+  ].join(" · ");
   return (
-    <Tooltip isDisabled={isOpen}>
-      <AriaButton
-        ref={triggerRef}
-        aria-label={selectionLabel}
-        style={lockedMinWidth ? { minWidth: lockedMinWidth } : undefined}
-        className="group flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-      >
-        <EngineIcon engine={engine} size={16} className="shrink-0 text-foreground-icon-secondary" />
-        <span className="flex min-w-0 items-center gap-1 text-body-2-medium whitespace-nowrap text-text-secondary transition-colors duration-150 ease group-hover:text-text-primary">
-          <span className="shrink-0 max-md:hidden">{engineName}</span>
-          {model && (
-            <>
-              <span aria-hidden className="shrink-0 text-text-tertiary max-md:hidden">
-                /
-              </span>
-              <span className="max-w-44 truncate max-md:max-w-28">{model.label}</span>
-            </>
-          )}
-          {hasEffort && (
-            <>
-              <span aria-hidden className="shrink-0 text-text-tertiary max-md:hidden">
-                ·
-              </span>
-              {/* Reserve the widest localized level so the right-aligned popover stays put. */}
-              <span className="inline-grid shrink-0 max-md:hidden">
-                {EFFORT_LEVELS.map(level => (
-                  <span key={level} aria-hidden={level !== effort} className={cx("col-start-1 row-start-1", level !== effort && "invisible")}>
-                    {t(EFFORT_LABEL_KEYS[level])}
-                  </span>
-                ))}
-              </span>
-            </>
-          )}
-          {(engine === "omp" && supportsOmpFastMode(modelId)) || engine === "codex" ? (
-            <span aria-hidden={!showFast} className={cx("w-7 shrink-0 text-center text-text-primary", !showFast && "invisible")}>Fast</span>
-          ) : null}
-        </span>
-      </AriaButton>
-      <TooltipContent className="[overflow-wrap:anywhere]">
+    <Tooltip>
+      <TooltipTrigger>
+        <DropdownTrigger
+          aria-label={selectionLabel}
+          className={cx(TRAY_BUTTON, "h-[30px] gap-[7px] px-2 text-[13px] text-foreground")}
+        >
+          <EngineIcon engine={rowEngine(engine, model)} size={15} className="shrink-0" />
+          <span className="max-w-56 min-w-0 truncate font-medium @max-md/composer:max-w-36">
+            {model?.label ?? engineName}
+          </span>
+        </DropdownTrigger>
+      </TooltipTrigger>
+      {!isOpen && <TooltipContent className="[overflow-wrap:anywhere]">
         <div>{selectionLabel}</div>
         {modelId && modelId !== model?.label && <div>{modelId}</div>}
-      </TooltipContent>
+      </TooltipContent>}
     </Tooltip>
   );
 }
 
-/** Popover body: the hairline-separated engine rows and, on desktop, the
- *  hovered engine's model flyout floating to the right. Row hover opens
- *  the flyout after the parent's hover-intent delay; keyboard focus opens
- *  it immediately. */
-function EngineMenuBody({
+/** Whose mark stands for a model: its maker when the name tells (an engine can
+ *  serve several), else the engine. */
+function rowEngine(engine: string, model: { id: string; label: string } | undefined): string {
+  if (!model) return engine;
+  return inferModelEngine(model.label) ?? inferModelEngine(model.id) ?? engine;
+}
+
+/** The first view: the models in use, the effort, the way to all the others. */
+function ShortList({
+  rows,
+  value,
+  selectedModelId,
+  effort,
+  effortOpen,
+  onPick,
+  onLeaveEffort,
+  onOpenEffort,
+  onOpenAll,
+}: {
+  rows: ShortListRow[];
+  value: string;
+  selectedModelId: string;
+  /** Null when the engine in use has no effort levels. */
+  effort: EffortLevel | null;
+  effortOpen: boolean;
+  onPick: (pick: ModelPick) => void;
+  onLeaveEffort: () => void;
+  onOpenEffort: () => void;
+  onOpenAll: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <div role="radiogroup" aria-label={t("chat.modelPicker")} className="flex flex-col">
+        {rows.map((row) => {
+          const checked = row.engine === value && row.id === selectedModelId;
+          return (
+            <GlassRow
+              key={`${row.engine}/${row.id}`}
+              role="radio"
+              checked={checked}
+              aria-checked={checked}
+              title={`${CLI_DISPLAY_NAMES[row.engine] ?? row.engine} / ${row.label}`}
+              onMouseEnter={onLeaveEffort}
+              onFocus={onLeaveEffort}
+              onClick={() => onPick(row)}
+            >
+              <EngineIcon engine={rowEngine(row.engine, row)} size={16} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{row.label}</span>
+            </GlassRow>
+          );
+        })}
+      </div>
+      <GlassDivider />
+      {effort && (
+        <GlassRow
+          data-effort-row
+          opens
+          active={effortOpen}
+          aria-expanded={effortOpen}
+          onMouseEnter={onOpenEffort}
+          onFocus={onOpenEffort}
+          onClick={onOpenEffort}
+        >
+          <span className="min-w-0 flex-1 truncate">{t("chat.effort")}</span>
+          <span className="shrink-0 text-muted-foreground">{t(EFFORT_LABEL_KEYS[effort])}</span>
+        </GlassRow>
+      )}
+      <GlassRow data-all-models opens onMouseEnter={onLeaveEffort} onFocus={onLeaveEffort} onClick={onOpenAll}>
+        <span className="min-w-0 flex-1 truncate">{t("chat.allModels")}</span>
+      </GlassRow>
+    </>
+  );
+}
+
+/** The second view: every engine; the pointed one flies out its catalog. Row
+ *  hover opens it after the parent's hover-intent delay, keyboard focus
+ *  immediately. */
+function EngineList({
   options,
   value,
   openEngine,
-  modelsByEngine,
-  models,
-  efforts,
-  query,
-  onQueryChange,
   isMobile,
+  onBack,
   onSelectEngine,
   onHoverEngine,
   onHoverEngineEnd,
   onFocusEngine,
-  onPickModel,
-  onEffortChange,
-  channelsByEngine,
-  selectedChannels,
-  onPickChannel,
-  ompServiceTier,
-  onOmpServiceTierChange,
-  codexServiceTier,
-  onCodexServiceTierChange,
-  onRefreshModels,
-  loadingEngines,
 }: {
   options: MenuOption[];
   value: string;
   /** Engine whose model flyout is open, null when closed. */
   openEngine: string | null;
-  modelsByEngine: Record<string, ModelOption[]>;
-  models: Record<string, string>;
-  efforts: Record<string, EffortLevel>;
-  query: string;
-  onQueryChange: (value: string) => void;
   isMobile: boolean;
+  onBack: () => void;
   onSelectEngine: (option: MenuOption) => void;
   /** Row hover: pre-open this engine's model flyout. */
   onHoverEngine: (option: MenuOption) => void;
@@ -275,73 +264,30 @@ function EngineMenuBody({
   onHoverEngineEnd: () => void;
   /** Row keyboard focus: open this engine's flyout immediately. */
   onFocusEngine: (option: MenuOption) => void;
-  onPickModel: (engine: string, id: string) => void;
-  onEffortChange: (engine: string, level: EffortLevel) => void;
-  channelsByEngine?: Record<string, ChannelOption[]>;
-  selectedChannels?: Record<string, string>;
-  onPickChannel?: (engine: string, id: string) => void;
-  ompServiceTier: OmpServiceTier;
-  onOmpServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
-  codexServiceTier: OmpServiceTier;
-  onCodexServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
-  onRefreshModels?: () => void | Promise<void>;
-  /** Engine ids whose catalog probe has not returned yet. */
-  loadingEngines?: readonly string[];
 }) {
-  const flyoutOption = options.find((o) => o.id === openEngine);
+  const { t } = useTranslation();
   return (
-    <div className="flex w-full flex-col">
-      <div className="relative">
-        <div className="flex w-full flex-col">
-          {options.map((option, index) => (
-            <Fragment key={option.id}>
-              {index > 0 && (
-                <div
-                  aria-hidden
-                  className="-mx-1 my-1 border-t border-separator-border"
-                />
-              )}
-              {/* Not `disabled`: that attribute would swallow the click that
-                  switches the panel. */}
-              <EngineRow
-                option={option}
-                selected={option.id === value}
-                flyoutOpen={option.id === openEngine}
-                onSelect={() => onSelectEngine(option)}
-                onHover={isMobile ? undefined : () => onHoverEngine(option)}
-                onHoverEnd={isMobile ? undefined : onHoverEngineEnd}
-                onFocusEngine={isMobile ? undefined : () => onFocusEngine(option)}
-              />
-            </Fragment>
-          ))}
-        </div>
-
-        {!isMobile && flyoutOption && (
-          <EngineFlyout
-            // Remount per engine: the panel's channel filter is local state
-            // and must not leak into the next engine's flyout.
-            key={flyoutOption.id}
-            option={flyoutOption}
-            models={modelsByEngine[flyoutOption.id] ?? []}
-            selectedModelId={models[flyoutOption.id] ?? ""}
-            query={query}
-            onQueryChange={onQueryChange}
-            effort={efforts[flyoutOption.id] ?? "medium"}
-            onPickModel={onPickModel}
-            onEffortChange={onEffortChange}
-            channels={channelsByEngine?.[flyoutOption.id]}
-            selectedChannelId={selectedChannels?.[flyoutOption.id]}
-            onPickChannel={onPickChannel}
-            ompServiceTier={ompServiceTier}
-            onOmpServiceTierChange={onOmpServiceTierChange}
-            codexServiceTier={codexServiceTier}
-            onCodexServiceTierChange={onCodexServiceTierChange}
-            onRefresh={onRefreshModels}
-            loading={loadingEngines?.includes(flyoutOption.id)}
-          />
-        )}
-      </div>
-    </div>
+    <>
+      <GlassRow data-models-back onClick={onBack} className="text-muted-foreground">
+        <ChevronLeft aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{t("chat.backToRecentModels")}</span>
+      </GlassRow>
+      <GlassDivider />
+      {options.map((option) => (
+        // Not `disabled`: that attribute would swallow the click that
+        // switches the panel.
+        <EngineRow
+          key={option.id}
+          option={option}
+          selected={option.id === value}
+          flyoutOpen={option.id === openEngine}
+          onSelect={() => onSelectEngine(option)}
+          onHover={isMobile ? undefined : () => onHoverEngine(option)}
+          onHoverEnd={isMobile ? undefined : onHoverEngineEnd}
+          onFocusEngine={isMobile ? undefined : () => onFocusEngine(option)}
+        />
+      ))}
+    </>
   );
 }
 
@@ -415,12 +361,9 @@ function EngineModelDialog({
 }
 
 /**
- * CLI + model switcher, visually mirroring the reference ModelSelect
- * (desktop-cc-gui): a borderless trigger showing the full selection —
- * "{CLI} / {model} · {effort}" — hairline-separated engine rows where
- * only the active engine carries a status dot, and a per-engine flyout.
- * Picking a model in another engine's flyout switches to that engine (when
- * installed) and keeps the panel open for Fast / effort.
+ * CLI + model switcher. Picking from the short list closes the menu; picking a
+ * model in an engine's flyout switches to that engine (when installed) and
+ * keeps the panel open for Fast / effort.
  */
 export function CliMenu({
   options,
@@ -439,6 +382,7 @@ export function CliMenu({
   codexServiceTier,
   onCodexServiceTierChange,
   onRefreshModels,
+  onOpened,
   loadingEngines,
 }: {
   options: MenuOption[];
@@ -461,23 +405,36 @@ export function CliMenu({
   onCodexServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
   /** Re-probe provider configs and model catalogs (flyout refresh button). */
   onRefreshModels?: () => void | Promise<void>;
+  /** The user opened the menu (some catalogs are read only then). */
+  onOpened?: () => void;
   /** Engine ids whose catalog probe has not returned yet (loading hint). */
   loadingEngines?: readonly string[];
 }) {
   const { t } = useTranslation();
-  const { isOpen, triggerRef, popoverRef, close, setOpen } = usePopoverState();
+  const [isOpen, setOpen] = useState(false);
   const current = options.find((o) => o.id === value);
 
-  // Trigger carries the whole selection at a glance:
-  // "Claude Code / Default · High" (CLI name / model / effort). The model part
-  // only drops out when the engine has no model list at all.
   const selectedModelId = models[value] ?? "";
   const selectedModel = (modelsByEngine[value] ?? []).find((m) => m.id === selectedModelId);
   const engineName = CLI_DISPLAY_NAMES[value] ?? current?.label ?? value;
   const triggerEffort: EffortLevel = efforts[value] ?? "medium";
 
-  // Which engine's model flyout is open. Pre-opens on the active engine so
-  // the current selection is visible the moment the menu opens.
+  const [recent, setRecent] = useState(readRecentModels);
+  const rows = useMemo(
+    () => shortModelList({ recent, options, value, models, modelsByEngine }),
+    [recent, options, value, models, modelsByEngine],
+  );
+  const remember = (pick: ModelPick) => {
+    const next = rememberModel(rows, pick);
+    setRecent(next);
+    storeRecentModels(next);
+  };
+
+  // Every opening starts from the short list.
+  const [view, setView] = useState<"short" | "all">("short");
+  const [effortOpen, setEffortOpen] = useState(false);
+
+  // Which engine's model flyout is open, in the "All models" view.
   const [openEngine, setOpenEngine] = useState<string | null>(null);
   // Mobile has no hover, so the flyout never renders there; tapping an
   // engine row opens the same panel as a second-level modal instead.
@@ -492,9 +449,40 @@ export function CliMenu({
   }, [dialogEngine]);
 
   const handleOpenChange = (o: boolean) => {
-    if (!setOpen(o)) return;
+    setOpen(o);
     clearHoverTimer();
-    setOpenEngine(o ? value : null);
+    clearEffortTimer();
+    setView("short");
+    setEffortOpen(false);
+    setOpenEngine(null);
+    if (o) {
+      // Another conversation, in a split, may have added to it.
+      setRecent(readRecentModels());
+      onOpened?.();
+    }
+  };
+  const showAll = () => {
+    clearEffortTimer();
+    setEffortOpen(false);
+    setView("all");
+    // On the engine in use, so the current model is in sight.
+    setOpenEngine(isMobile || (modelsByEngine[value] ?? []).length === 0 ? null : value);
+  };
+
+  // The way from the effort row to its panel can cross the rows above: they
+  // close it only when the pointer stays.
+  const effortTimerRef = useRef<number | null>(null);
+  const clearEffortTimer = () => {
+    if (effortTimerRef.current !== null) window.clearTimeout(effortTimerRef.current);
+    effortTimerRef.current = null;
+  };
+  const leaveEffort = () => {
+    clearEffortTimer();
+    if (effortOpen) effortTimerRef.current = window.setTimeout(() => setEffortOpen(false), HOVER_INTENT_MS);
+  };
+  const openEffort = () => {
+    clearEffortTimer();
+    setEffortOpen(true);
   };
   // Every close path clears the search: outside press and close() skip
   // handleOpenChange above.
@@ -518,7 +506,13 @@ export function CliMenu({
       hoverTimerRef.current = null;
     }
   };
-  useEffect(() => clearHoverTimer, []);
+  useEffect(
+    () => () => {
+      clearHoverTimer();
+      clearEffortTimer();
+    },
+    [],
+  );
 
   const hoverEngine = (option: MenuOption) => {
     clearHoverTimer();
@@ -552,10 +546,18 @@ export function CliMenu({
   // the same panel (Codex desktop behavior). A model on another installed
   // engine still switches the active CLI; the flyout stays on that engine.
   const pickModel = (engine: string, id: string) => {
+    remember({ engine, id });
     onModelChange(engine, id);
     const target = options.find((o) => o.id === engine);
     if (engine !== value && target && !target.disabled) onChange(engine);
     if (!isMobile) setOpenEngine(engine);
+  };
+
+  const pickRecent = ({ engine, id }: ModelPick) => {
+    remember({ engine, id });
+    if (id !== (models[engine] ?? "")) onModelChange(engine, id);
+    if (engine !== value) onChange(engine);
+    handleOpenChange(false);
   };
 
   const pickChannel = (engine: string, id: string) => {
@@ -567,15 +569,15 @@ export function CliMenu({
 
   const selectEngine = (option: MenuOption) => {
     clearHoverTimer();
+    if (option.disabled) return;
     // Mobile: the row tap drills into the second-level model dialog instead
     // of switching engines outright — the engine switches when a model is
     // picked there.
     if (isMobile) {
       setDialogEngine(option.id);
-      close();
+      setOpen(false);
       return;
     }
-    if (option.disabled) return;
     // Desktop: the row switches WHICH model list is shown, nothing more. The
     // engine itself changes when a model is picked from that list (see
     // pickModel), so browsing another CLI can never switch the active engine.
@@ -583,19 +585,66 @@ export function CliMenu({
     // behaviour of switching outright.
     if ((modelsByEngine[option.id] ?? []).length === 0) {
       onChange(option.id);
-      close();
+      setOpen(false);
       return;
     }
     setOpenEngine(option.id);
   };
 
 
+  const flyoutOption = isMobile ? undefined : options.find((o) => o.id === openEngine);
+  const showEffort = effortOpen && view === "short" && supportsEffort(value);
+  const side = flyoutOption && view === "all" ? (
+    <EngineFlyout
+      // Remount per engine: the panel's channel filter is local state
+      // and must not leak into the next engine's flyout.
+      key={flyoutOption.id}
+      option={flyoutOption}
+      models={modelsByEngine[flyoutOption.id] ?? []}
+      selectedModelId={models[flyoutOption.id] ?? ""}
+      query={query}
+      onQueryChange={setQuery}
+      effort={efforts[flyoutOption.id] ?? "medium"}
+      onPickModel={pickModel}
+      onEffortChange={onEffortChange}
+      channels={channelsByEngine?.[flyoutOption.id]}
+      selectedChannelId={selectedChannels?.[flyoutOption.id]}
+      onPickChannel={pickChannel}
+      ompServiceTier={ompServiceTier}
+      onOmpServiceTierChange={onOmpServiceTierChange}
+      codexServiceTier={codexServiceTier}
+      onCodexServiceTierChange={onCodexServiceTierChange}
+      onRefresh={onRefreshModels}
+      loading={loadingEngines?.includes(flyoutOption.id)}
+    />
+  ) : showEffort ? (
+    <GlassSide
+      prefer="left"
+      width={168}
+      role="radiogroup"
+      aria-label={t("chat.effort")}
+      onMouseEnter={clearEffortTimer}
+    >
+      {EFFORT_LEVELS.map((level) => (
+        <GlassRow
+          key={level}
+          role="radio"
+          checked={level === triggerEffort}
+          aria-checked={level === triggerEffort}
+          onFocus={clearEffortTimer}
+          onClick={() => onEffortChange(value, level)}
+          className="min-h-[34px]"
+        >
+          <span className="min-w-0 flex-1 truncate first-letter:uppercase">{t(EFFORT_LABEL_KEYS[level])}</span>
+        </GlassRow>
+      ))}
+    </GlassSide>
+  ) : null;
 
   return (
     <>
-    <AriaDialogTrigger isOpen={isOpen} onOpenChange={handleOpenChange}>
+    <Dropdown isOpen={isOpen} onOpenChange={handleOpenChange}>
       <CliMenuTrigger
-        triggerRef={triggerRef}
         engine={value}
         engineName={engineName}
         model={selectedModel}
@@ -606,43 +655,38 @@ export function CliMenu({
         isOpen={isOpen}
       />
 
-      <AriaPopover
-        ref={popoverRef}
-        isNonModal
-        placement="top end"
-        offset={8}
-        className={CLI_POPOVER_CLASSES}
-      >
-        <AriaDialog aria-label={t("chat.cliPicker")} className="outline-none">
-          <EngineMenuBody
+      <GlassPopover aria-label={t("chat.cliPicker")} side={side}>
+        {view === "short" ? (
+          <ShortList
+            rows={rows}
+            value={value}
+            selectedModelId={selectedModelId}
+            effort={supportsEffort(value) ? triggerEffort : null}
+            effortOpen={showEffort}
+            onPick={pickRecent}
+            onLeaveEffort={leaveEffort}
+            onOpenEffort={openEffort}
+            onOpenAll={showAll}
+          />
+        ) : (
+          <EngineList
             options={options}
             value={value}
             openEngine={openEngine}
-            modelsByEngine={modelsByEngine}
-            models={models}
-            efforts={efforts}
-            query={query}
-            onQueryChange={setQuery}
             isMobile={isMobile}
+            onBack={() => {
+              clearHoverTimer();
+              setOpenEngine(null);
+              setView("short");
+            }}
             onSelectEngine={selectEngine}
             onHoverEngine={hoverEngine}
             onHoverEngineEnd={clearHoverTimer}
             onFocusEngine={focusEngine}
-            onPickModel={pickModel}
-            onEffortChange={onEffortChange}
-            channelsByEngine={channelsByEngine}
-            selectedChannels={selectedChannels}
-            onPickChannel={pickChannel}
-            ompServiceTier={ompServiceTier}
-            onOmpServiceTierChange={onOmpServiceTierChange}
-            codexServiceTier={codexServiceTier}
-            onCodexServiceTierChange={onCodexServiceTierChange}
-            onRefreshModels={onRefreshModels}
-            loadingEngines={loadingEngines}
           />
-        </AriaDialog>
-      </AriaPopover>
-    </AriaDialogTrigger>
+        )}
+      </GlassPopover>
+    </Dropdown>
 
     <EngineModelDialog
       option={dialogOption}

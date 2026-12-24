@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { SkillRow, SkillTargetInfo } from "@thock/agents/features/skills/types";
 import {

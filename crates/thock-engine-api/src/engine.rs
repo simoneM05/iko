@@ -29,6 +29,38 @@ pub trait Engine: Send + Sync {
     }
     /// Parse one NDJSON stdout line into zero or more events.
     fn parse_line(&self, line: &str, out: &mut Vec<EngineEvent>);
+    /// Identity of everything fixed at launch, when the process can take
+    /// further turns on stdin; `None` (default) runs one process per turn.
+    /// Two sends share a process only on equal signatures, so whatever grants
+    /// rights to the process must be part of it. `files` are the launch's
+    /// staged files: compared by content, their names are random.
+    fn launch_signature(
+        &self,
+        _req: &SendRequest,
+        _command: &Command,
+        _files: &[std::path::PathBuf],
+    ) -> Option<[u8; 32]> {
+        None
+    }
+    /// Mark of the stored session, to notice that somebody else continued or
+    /// rewrote it while the process was parked. An error means "cannot tell"
+    /// and rules reuse out. Default: the engine has no such check.
+    fn history_mark(&self, _session_id: &str) -> Result<[u8; 32], String> {
+        Ok([0; 32])
+    }
+    /// False once the process left its launch state in a way the signature
+    /// cannot show (e.g. it switched permission mode by itself).
+    fn can_take_another_turn(&self) -> bool {
+        true
+    }
+    /// A line printed while no turn runs. True ends the parked process: it
+    /// started working on its own, with no run to show or approve it.
+    fn idle_line_ends_process(&self, _line: &str) -> bool {
+        false
+    }
+    /// A turn is about to start, in a new process or in a parked one: drop the
+    /// parser state of the previous turn.
+    fn begin_turn(&self, _session_id: Option<&str>) {}
     /// Attach this run's served-model sidecar before the reader starts.
     /// Engines whose injected extension records the provider's own `model`
     /// read it back; the default is a no-op.
@@ -83,7 +115,7 @@ pub trait Engine: Send + Sync {
         false
     }
     /// Permission modes this engine can honor at spawn ("auto" | "manual" |
-    /// "plan" | "bypass"). These are one-shot headless launches that cannot
+    /// "acceptEdits" | "plan" | "dontAsk" | "bypass"). These are one-shot headless launches that cannot
     /// ask mid-turn, so most engines support only a subset; the UI greys out
     /// the rest rather than promising a mode the CLI would silently ignore.
     fn supported_permissions(&self) -> &'static [&'static str] {

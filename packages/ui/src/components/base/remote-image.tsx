@@ -1,3 +1,4 @@
+import { PlainButton } from "./buttons/plain-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import ImageIcon from "lucide-react/dist/esm/icons/image";
@@ -75,8 +76,7 @@ export function RemoteImage({
   }
   const host = remoteImageHost(src);
   return (
-    <button
-      type="button"
+    <PlainButton
       className="remote-image-gate inline-flex max-w-full items-center gap-1.5 rounded-md border border-separator-border px-2 py-1 text-left text-text-secondary hover:text-text-primary"
       title={src}
       data-remote-image={src}
@@ -90,7 +90,7 @@ export function RemoteImage({
         {t("common.loadRemoteImage", { host })}
         {alt ? ` · ${alt}` : ""}
       </span>
-    </button>
+    </PlainButton>
   );
 }
 

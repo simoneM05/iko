@@ -37,12 +37,12 @@ describe("BranchMenu branch filtering and full-name hint", () => {
     container.remove();
   });
 
-  async function open(onSelect = vi.fn()) {
+  async function open(onSelect = vi.fn(), onCreate?: (name: string) => void) {
     const nextRoot = createRoot(container);
     root = nextRoot;
     await act(async () => {
       nextRoot.render(
-        <BranchMenu branches={BRANCHES} currentName="main" onSelect={onSelect} />,
+        <BranchMenu branches={BRANCHES} currentName="main" onSelect={onSelect} onCreate={onCreate} />,
       );
     });
     await act(async () => {
@@ -155,5 +155,28 @@ describe("BranchMenu branch filtering and full-name hint", () => {
       );
     });
     expect(dialog()).toBeNull();
+  });
+
+  it("a new branch starts from what was searched in vain, and Enter creates it", async () => {
+    const onCreate = vi.fn();
+    await open(vi.fn(), onCreate);
+    await type("fix/order emails");
+    const row = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "New branch")!;
+    await act(async () => row.click());
+    const inputs = dialog()!.querySelectorAll("input");
+    const name = inputs[inputs.length - 1];
+    expect(name.value).toBe("fix/order emails");
+    expect(document.activeElement).toBe(name);
+    await act(async () => {
+      name.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    // Git refuses spaces.
+    expect(onCreate).toHaveBeenCalledWith("fix/order-emails");
+    expect(dialog()).toBeNull();
+  });
+
+  it("without a way to create one the row is not offered", async () => {
+    await open();
+    expect(dialog()!.textContent).not.toContain("New branch");
   });
 });

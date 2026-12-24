@@ -5,7 +5,8 @@ use super::{sources, McpError};
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
-pub(super) fn workspace_config_file(
+/// A config file inside the workspace, refused when a link leads elsewhere.
+pub fn workspace_config_file(
     path: &Path,
     workspace: &Path,
 ) -> Result<PathBuf, &'static str> {

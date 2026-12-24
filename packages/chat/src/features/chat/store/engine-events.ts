@@ -1,3 +1,5 @@
+import { followFileDraft, followToolResults, followTurnEnd, moveFollowedTurn } from "../artifact-panel/follow-edits";
+import { useArtifacts } from "../artifact-panel/store";
 import { ipc, type Message, type QuestionSpec, type SessionMeta } from "@thock/ipc";
 import type { PlanReview, PlanReviewStatus } from "@thock/ipc";
 import { invalidateSlashCommandCatalog } from "@thock/agents/features/skills/slash-commands";
@@ -23,6 +25,7 @@ import {
 import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice";
 import { moveComposerState } from "./attachments";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
+import { migrateContextOff } from "../context-off";
 import {
   EMPTY_SESSION,
   appendToolMessages,
@@ -724,6 +727,8 @@ function onSession(
   void reapOrphanedRuns(deps.set, routeRun(event.runId, newKey));
   // Unflushed stream chunks sit under the pre-migration key; move them too.
   migratePendingStream(fromKey, newKey);
+  useArtifacts.getState().moveKey(fromKey, newKey);
+  moveFollowedTurn(fromKey, newKey);
   // Migrate pending key -> native key.
   deps.set((s) => {
     const prev = s.bySession[fromKey];
@@ -822,6 +827,7 @@ function onSession(
     sessionKey(event.engine, null, workspacePath),
     newKey,
   );
+  migrateContextOff(sessionKey(event.engine, null, workspacePath), newKey);
   // Sidebar row + tab title pick the new session up immediately instead of
   // waiting for the post-turn rescan.
   const firstUser = (deps.get().bySession[newKey]?.messages ?? []).find(
@@ -1777,11 +1783,18 @@ export function handleEngineEvents(
   deps: EngineEventDeps,
 ) {
   let toolBatch: { event: ChatEngineEvent; key: string; tools: ToolMessageInput[] } | undefined;
+  /** The conversation's folder, for the artifact panel. */
+  const workspaceOf = (event: ChatEngineEvent, key: string) =>
+    runLifecycles.get(event.runId)?.workspacePath ||
+    deps.get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key)
+      ?.workspacePath ||
+    "";
   const flushTools = () => {
     if (!toolBatch) return;
     const { event, key, tools } = toolBatch;
     toolBatch = undefined;
     appendToolMessages(deps.set, key, tools, stampedModel(deps, event.engine, key));
+    followToolResults(key, tools, deps.get().bySession[key]?.messages ?? [], workspaceOf(event, key));
   };
   for (const event of events) {
     const data = event.kind === "message"
@@ -1937,7 +1950,13 @@ export function handleEngineEvents(
         break;
       case "error":
         if (settled === "done") onWarn(event, key, deps);
-        else onError(event, key, deps);
+        else {
+          // Read before onError: it drops the run's lifecycle.
+          const workspace = workspaceOf(event, key);
+          onError(event, key, deps);
+          // A failed or stopped turn may still have built a page.
+          void followTurnEnd(key, workspace);
+        }
         break;
       case "warn":
         onWarn(event, key, deps);
@@ -1966,9 +1985,13 @@ export function handleEngineEvents(
       case "plan_review_settled":
         onPlanReviewSettled(event, key, deps);
         break;
-      case "done":
+      case "done": {
+        // Read before onDone: it drops the run's lifecycle.
+        const workspace = workspaceOf(event, key);
         onDone(event, key, deps);
+        void followTurnEnd(key, workspace);
         break;
+      }
       case "model": {
         const reported = typeof event.data === "string" ? event.data.trim() : "";
         if (reported) applyModelDisplay(reported, key, deps);
@@ -1984,6 +2007,9 @@ export function handleEngineEvents(
         break;
       case "served":
         onServed(event, key, deps);
+        break;
+      case "file_draft":
+        followFileDraft(key, event.data, workspaceOf(event, key));
         break;
     }
   }

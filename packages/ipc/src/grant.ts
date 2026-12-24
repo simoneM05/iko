@@ -21,6 +21,12 @@ import { errorText } from "./errors";
  *  error channel carries plain strings, so detection is textual. */
 const OUTSIDE_PREFIX = "path is outside the registered workspaces: ";
 
+/** Whether a file command was refused because the path is outside every
+ *  project and allowed folder. */
+export function isOutsideError(error: unknown): boolean {
+  return errorText(error).startsWith(OUTSIDE_PREFIX);
+}
+
 interface PendingGrant {
   dir: string;
   resolve: (ok: boolean) => void;

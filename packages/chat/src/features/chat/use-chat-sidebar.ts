@@ -14,9 +14,10 @@ import { sessionTitle } from "@thock/ipc/session-title";
 import { parseDraftSessionKey, sessionKey, useChatStore, sortedWorkspaceGroups } from "./store";
 import { claudeResumeCommand } from "./claude-resume-command";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
-import { focusComposerWhenVisible } from "./focus-composer";
 import { sessionFromThreadId } from "./split/store";
-import { relativeTime } from "./time";
+import { relativeTime } from "@thock/i18n/relative-time";
+import { showNewChat } from "./new-chat-cue";
+import { ownerWorkspacePath, subfolder } from "./session-owner";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
 /** Absolute path of the file holding a session's history. OpenCode db rows carry a virtual
@@ -163,6 +164,14 @@ export function useChatSidebar({
       if (threadStreaming[i]) streamingById.set(`${s.engine}/${s.sessionId}`, true);
       if (threadRetrying[i]) retryingById.set(`${s.engine}/${s.sessionId}`, true);
     });
+    // A session started in a project's subfolder shows under that project
+    // (nearest registered ancestor); archived projects still own theirs.
+    const workspacePaths = workspaces.map((w) => w.path);
+    const ownerOf = new Map<string, string | null>();
+    const owner = (path: string) => {
+      if (!ownerOf.has(path)) ownerOf.set(path, ownerWorkspacePath(path, workspacePaths));
+      return ownerOf.get(path) ?? null;
+    };
     const buildRepo = (w: Workspace, defaultOpen: boolean): AiChatRepo => {
       // Sidebar alias: a user-set name replaces the folder name in the
       // sidebar only; the original stays on the row tooltip.
@@ -172,6 +181,7 @@ export function useChatSidebar({
       return {
         id: w.id,
         pinned: w.pinned,
+        icon: w.icon ?? null,
         path: w.path,
         // A worktree child row's main label is the branch name (mockup scenario 1);
         // the directory name goes in the tooltip.
@@ -195,13 +205,14 @@ export function useChatSidebar({
             ];
           }),
           ...sorted.flatMap((s) => {
-            if (s.workspacePath !== w.path) return [];
+            if (owner(s.workspacePath) !== w.path) return [];
             return [
               {
                 id: `${s.engine}/${s.sessionId}`,
                 label: sessionTitle(s, untitled),
                 engine: s.engine,
                 time: relativeTime(s.updatedAt),
+                folder: subfolder(s.workspacePath, w.path) || undefined,
                 pinned: s.pinned,
                 streaming: streamingById.get(`${s.engine}/${s.sessionId}`) ?? false,
                 retrying: retryingById.get(`${s.engine}/${s.sessionId}`) ?? false,
@@ -213,7 +224,7 @@ export function useChatSidebar({
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
+  }, [workspaces, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
   // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated
@@ -418,12 +429,30 @@ export function useChatSidebar({
     [setDialog],
   );
 
+  const openNewChat = useCallback(
+    (path: string) => {
+      const before = useChatStore.getState().openTabs;
+      startNewChat(path, undefined, dismissCenterSurfaces);
+      const { active: now, openTabs, unavailableNewChat } = useChatStore.getState();
+      // The engine dialog opened instead: the focus is its own.
+      if (unavailableNewChat || !now) return;
+      const reused = openTabs.length === before.length;
+      showNewChat(composerInputRef, reused ? sessionKey(now.engine, now.sessionId, now.workspacePath) : null);
+    },
+    [startNewChat, composerInputRef],
+  );
+
   // Sidebar "New chat" nav entry: new chat in the active workspace (fallback:
   // first visible workspace; archived ones never pick up new chats, and no
   // workspace yet → add one first).
   const handleNewSession = useCallback(async () => {
     const workspace =
-      workspaces.find((w) => w.path === active?.workspacePath && !archivedIds.has(w.id)) ??
+      workspaces.find(
+        (w) =>
+          active?.workspacePath != null &&
+          w.path === ownerWorkspacePath(active.workspacePath, workspaces.map((x) => x.path)) &&
+          !archivedIds.has(w.id),
+      ) ??
       visibleWorkspaces[0];
     // No workspace yet: register a directory first (the prerequisite of "New
     // chat"), then open the chat as usual. The user clicked "New chat"; showing
@@ -434,13 +463,9 @@ export function useChatSidebar({
     const targetPath = workspace?.path ?? (await handleAddWorkspace());
     if (!targetPath) return;
     // Surfaces clear only once the chat opens; cancelling the engine dialog keeps them.
-    startNewChat(targetPath, undefined, dismissCenterSurfaces);
-    // The center surface may have just switched back from elsewhere (plugin
-    // center etc.), when a direct focus() is ignored by the browser (hidden
-    // element); hand it to the wait-until-visible helper.
-    focusComposerWhenVisible(composerInputRef);
+    openNewChat(targetPath);
     collapseSidebarOnMobile();
-  }, [workspaces, visibleWorkspaces, archivedIds, active?.workspacePath, startNewChat, handleAddWorkspace, collapseSidebarOnMobile, composerInputRef]);
+  }, [workspaces, visibleWorkspaces, archivedIds, active?.workspacePath, openNewChat, handleAddWorkspace, collapseSidebarOnMobile]);
 
   // Workspace row + button: start (or re-focus) the pending new chat in that
   // workspace.
@@ -448,11 +473,10 @@ export function useChatSidebar({
     (workspaceId: string) => {
       const workspace = workspaces.find((w) => w.id === workspaceId);
       if (!workspace) return;
-      startNewChat(workspace.path, undefined, dismissCenterSurfaces);
-      focusComposerWhenVisible(composerInputRef);
+      openNewChat(workspace.path);
       collapseSidebarOnMobile();
     },
-    [workspaces, startNewChat, collapseSidebarOnMobile, composerInputRef],
+    [workspaces, openNewChat, collapseSidebarOnMobile],
   );
   const handleReorderWorkspaces = useCallback(
     (orderedIds: string[]) => void reorderWorkspaces(orderedIds),

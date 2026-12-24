@@ -2,6 +2,9 @@
  *  editor / delete with confirmation (extracted from PiFamilyAuthSection).
  *  Keys never round-trip to the frontend — rows carry only a masked display
  *  string. All state stays with the parent; this file is presentational. */
+import { Button } from "@thock/ui/components/base/buttons/button";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import Eye from "lucide-react/dist/esm/icons/eye";
@@ -17,7 +20,7 @@ import {
 } from "@thock/ipc";
 import { cx } from "@thock/ui/utils/cx";
 import type { PiFamilyAuthUiProvider } from "./piFamilyAuthCatalog";
-import { BrandIcon, ROW, StatusDot, TEXT_BTN } from "./PiFamilyAuthShared";
+import { BrandIcon, ROW, StatusDot } from "./PiFamilyAuthShared";
 
 function KeyStateBadge({ state }: { state: PiFamilyAuthState }) {
   const { t } = useTranslation();
@@ -103,9 +106,8 @@ function ApiKeyEditor({
           }
           className="h-9 min-w-0 flex-1 bg-transparent text-body-regular text-text-primary outline-none placeholder:text-text-tertiary"
         />
-        <button
-          type="button"
-          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
+        <ToolButton
+
           onClick={onToggleDraftVisible}
           title={t("settings.piAuthEdit")}
         >
@@ -114,7 +116,7 @@ function ApiKeyEditor({
           ) : (
             <Eye className="size-3.5" aria-hidden />
           )}
-        </button>
+        </ToolButton>
       </div>
       <p className="mt-1.5 text-body-2-regular text-text-tertiary">
         {t("settings.piAuthAdvancedTip")}
@@ -125,21 +127,21 @@ function ApiKeyEditor({
         </p>
       ) : null}
       <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="xs"
           disabled={saving}
           onClick={() => onSave(provider)}
-          className="rounded-lg bg-accent-500 px-3 py-1 text-body-2-medium text-white disabled:opacity-50"
         >
           {saving ? t("settings.piAuthSaving") : t("settings.piAuthSave")}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="secondary"
+          size="xs"
           onClick={onClose}
-          className="rounded-lg border border-border-button-default px-3 py-1 text-body-2-medium text-text-primary"
         >
           {t("common.cancel")}
-        </button>
+        </Button>
         <span className="min-w-0 truncate text-body-2-regular text-text-tertiary">
           {t("settings.piAuthSaveHint", { path: storePath })}
         </span>
@@ -241,29 +243,28 @@ export function PiFamilyApiKeySection({
                 ) : null}
                 {state === "configured" ? (
                   <>
-                    <button
-                      type="button"
-                      className={TEXT_BTN}
+                    <Button variant="ghost" size="xs"
+
                       onClick={() => onOpenEditor(provider.id)}
                     >
                       {expanded ? t("settings.piAuthCollapse") : t("settings.piAuthEdit")}
-                    </button>
-                    <button
-                      type="button"
-                      className={cx(TEXT_BTN, "hover:text-text-error-primary")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="hover:text-text-error-primary"
                       onClick={() => onDelete(provider)}
                     >
                       {t("settings.piAuthDelete")}
-                    </button>
+                    </Button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    className="shrink-0 rounded-lg border border-border-button-default px-2.5 py-1 text-body-2-medium text-text-primary hover:bg-background-secondary-hover"
+                  <Button variant="secondary" size="xs"
+
                     onClick={() => onOpenEditor(provider.id)}
                   >
                     {expanded ? t("settings.piAuthCollapse") : t("settings.piAuthSetKey")}
-                  </button>
+                  </Button>
                 )}
               </div>
               {expanded ? (
@@ -290,15 +291,14 @@ export function PiFamilyApiKeySection({
           </div>
         ) : null}
         {!query.trim() ? (
-          <button
-            type="button"
+          <PlainButton
             className={cx(ROW, "justify-center text-body-2-medium text-text-secondary hover:text-text-primary")}
             onClick={onToggleShowAll}
           >
             {showAll
               ? t("settings.piAuthShowLess")
               : t("settings.piAuthShowAll", { count: totalCount })}
-          </button>
+          </PlainButton>
         ) : null}
         <div className="flex items-center gap-2 px-4 py-2 text-[11px] text-text-tertiary">
           <code className="min-w-0 truncate">{storePath}</code>

@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
 import Bot from "lucide-react/dist/esm/icons/bot";
 import Copy from "lucide-react/dist/esm/icons/copy";
@@ -14,8 +16,6 @@ import { cx } from "@thock/ui/utils/cx";
 import { ROW } from "../CliChannelRow";
 
 /** Same affordance the agent rows use: bare icon, hover-revealed chrome. */
-const ICON_BUTTON =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary";
 
 /** Division filter chip (All + one per division). */
 const chipClass = (active: boolean) =>
@@ -96,25 +96,21 @@ export function BuiltInAgentRow({
           </p>
         )}
       </div>
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("settings.agentBuiltInViewPrompt")}
         title={t("settings.agentBuiltInViewPrompt")}
         onClick={() => onViewPrompt(agent)}
-        className={ICON_BUTTON}
       >
         <Eye className="size-4" aria-hidden />
-      </button>
-      <button
-        type="button"
+      </ToolButton>
+      <ToolButton
         aria-label={t("settings.agentBuiltInCopy")}
         title={t("settings.agentBuiltInCopy")}
         disabled={copying}
         onClick={() => onCopy(agent)}
-        className={cx(ICON_BUTTON, "disabled:cursor-default disabled:opacity-50")}
       >
         <Copy className="size-4" aria-hidden />
-      </button>
+      </ToolButton>
       <Switch
         size="sm"
         aria-label={t("settings.agentBuiltInToggle", { name: agent.name })}
@@ -151,8 +147,7 @@ export function DivisionFilterChips({
       className="flex flex-wrap items-center gap-1.5"
       aria-label={t("settings.agentBuiltInDivisions")}
     >
-      <button
-        type="button"
+      <PlainButton
         className={chipClass(selectedId === null)}
         onClick={() => onSelect(null)}
       >
@@ -160,11 +155,10 @@ export function DivisionFilterChips({
         <span className="text-text-tertiary">
           {enabledCount}/{totalCount}
         </span>
-      </button>
+      </PlainButton>
       {divisions.map((division) => (
-        <button
+        <PlainButton
           key={division.id}
-          type="button"
           className={chipClass(selectedId === division.id)}
           onClick={() =>
             onSelect(selectedId === division.id ? null : division.id)
@@ -179,7 +173,7 @@ export function DivisionFilterChips({
           <span className="text-text-tertiary">
             {division.enabledCount}/{division.count}
           </span>
-        </button>
+        </PlainButton>
       ))}
       {selectedId && (
         <span className="ml-auto flex items-center gap-1">

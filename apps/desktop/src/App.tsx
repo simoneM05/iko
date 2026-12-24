@@ -6,9 +6,12 @@ import { AppStatusBar } from "@/components/application/app-status-bar/app-status
 import { CommandPalette } from "@thock/chat/features/commands/CommandPalette";
 import { bindSystemThemeSync, bindThemeChangePersistence } from "@thock/themes/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
+import { UpdateNotice } from "@/features/update/UpdateNotice";
+import { UpdateProgressOverlay } from "@/features/update/UpdateProgressOverlay";
 import { CredentialConsentDialogHost, GrantAccessDialogHost } from "@/components/dialog-hosts";
 import { McpProbeConfirmHost } from "@thock/mcp/features/mcp/McpProbeConfirmHost";
 import { CloseConfirmDialogHost } from "@/components/dialog-hosts";
+import { ArtifactPublishDialog } from "@thock/files/features/files/ArtifactPublishDialog";
 import { installCloseConfirm } from "@thock/ipc/close-confirm";
 import { startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtime";
 import { ShortcutsGuideModal } from "@thock/settings/features/shortcuts/ShortcutsGuideModal";
@@ -126,10 +129,15 @@ function MainApp() {
       </HashRouter>
       <GrantAccessDialogHost />
       <CredentialConsentDialogHost />
+      <ArtifactPublishDialog />
       <McpProbeConfirmHost />
       <CloseConfirmDialogHost />
       <ShortcutsGuideModal />
       <PetRuntime />
+      {/* "Version X is available" from the startup check (#121), and the update
+          at work over the window once "Update and restart" is clicked; desktop only. */}
+      {!isWeb && <UpdateNotice />}
+      {!isWeb && <UpdateProgressOverlay />}
     </LazyMotion>
   );
 }

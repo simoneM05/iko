@@ -12,6 +12,8 @@ export interface QueuedMessage {
   text: string;
   images: string[];
   queuedAt: number;
+  /** Not before this moment (epoch ms): waits for the plan limit to reset. */
+  sendAt?: number;
 }
 
 /** One step of queue reorder. Directions are relative to the queue card,

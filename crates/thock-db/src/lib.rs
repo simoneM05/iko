@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicI64, Ordering};
 
+pub mod tasks;
 pub mod usage;
 
 static WRITE_STAMP: AtomicI64 = AtomicI64::new(0);
@@ -657,6 +658,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     // Usage and cost of every finished turn (usage.rs, ticket #7). New table,
     // unrelated to the retired usage_ledger below.
     conn.execute_batch(usage::SCHEMA)?;
+    usage::migrate(conn)?;
+    // Tasks and reminders (tasks.rs), also written by the `--tasks` command line.
+    conn.execute_batch(tasks::SCHEMA)?;
     // NB: no `cache_version` meta row — it was written but never read; cache
     // freshness is carried by the scanner's stat signature (see CACHE_VERSION).
     retire_usage_ledger(conn)?;
@@ -680,6 +684,16 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         .any(|name| name == "pinned");
     if !has_pinned {
         conn.execute("ALTER TABLE workspaces ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0", [])?;
+    }
+    // Additive migration: icon chosen for the project (a name from the app's
+    // icon list); NULL = the default folder.
+    let has_icon = conn
+        .prepare("PRAGMA table_info(workspaces)")?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .flatten()
+        .any(|name| name == "icon");
+    if !has_icon {
+        conn.execute("ALTER TABLE workspaces ADD COLUMN icon TEXT", [])?;
     }
 
     // Additive migration: sidebar group assignment (workspace groups), matching the
@@ -822,6 +836,27 @@ mod tests {
             .query_row("SELECT pinned FROM workspaces WHERE id='w1'", [], |r| r.get(0))
             .unwrap();
         assert_eq!(pinned, 1);
+    }
+
+    #[test]
+    fn workspace_icon_migration_is_additive() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE workspaces(id TEXT PRIMARY KEY, path TEXT UNIQUE NOT NULL, name TEXT NOT NULL, last_opened_at INTEGER);
+             INSERT INTO workspaces(id, path, name) VALUES('w1', '/ws', 'ws');",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let icon: Option<String> = conn
+            .query_row("SELECT icon FROM workspaces WHERE id='w1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(icon, None);
+        conn.execute("UPDATE workspaces SET icon='rocket' WHERE id='w1'", []).unwrap();
+        migrate(&conn).unwrap();
+        let icon: Option<String> = conn
+            .query_row("SELECT icon FROM workspaces WHERE id='w1'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(icon.as_deref(), Some("rocket"));
     }
 
     struct Scratch(std::path::PathBuf);

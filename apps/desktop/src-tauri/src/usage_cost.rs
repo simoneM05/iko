@@ -13,7 +13,10 @@ use crate::db::usage::{UsageQuery, UsageRow, UsageTurn};
 use crate::db::Db;
 use serde_json::Value;
 use thock_engine_api::turn::SettledTurn;
-use thock_engine_api::usage::{settle_turn, ModelPrice, PriceTable};
+use thock_engine_api::usage::{
+    apply_billing, classify_billing, default_billing, settle_turn, Billing, ModelPrice,
+    PriceTable,
+};
 
 static DB: OnceLock<Arc<Db>> = OnceLock::new();
 static PRICES_FILE: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -24,6 +27,11 @@ const PRICES_RESOURCE: &str = "pricing/model-prices.json";
 /// Connect turn recording to the app database and the bundled price list
 /// (`resource_dir` from Tauri). Once, at setup; later calls change nothing.
 pub fn attach(db: Arc<Db>, resource_dir: Option<PathBuf>) {
+    // Turns stored before #113 get their engine's usual billing, once.
+    let rule = |engine: &str| default_billing(engine).as_str();
+    if let Err(error) = db.backfill_usage_billing(&rule) {
+        eprintln!("[usage] assigning billing to stored turns failed: {error}");
+    }
     let _ = DB.set(db);
     let _ = PRICES_FILE.set(resource_dir.map(|dir| dir.join(PRICES_RESOURCE)));
 }
@@ -77,10 +85,18 @@ fn now_ms() -> i64 {
 /// A turn settled: fold the cost (reported or estimated) into the `done`
 /// usage and store the row. The insert runs off the dispatch thread: the
 /// writer connection can be held by a history index pass for a while.
-pub(crate) fn record_turn(turn: SettledTurn<'_>, usage: Option<&mut Value>) {
-    let Some(record) = settle_turn(usage, turn.totals, turn.model, price_of) else {
+pub(crate) fn record_turn(turn: SettledTurn<'_>, mut usage: Option<&mut Value>) {
+    let Some(mut record) = settle_turn(usage.as_deref_mut(), turn.totals, turn.model, price_of)
+    else {
         return;
     };
+    let billing = classify_billing(
+        turn.engine_id,
+        record.model.as_deref(),
+        turn.billing_hint,
+        user_billing_choice(turn.engine_id),
+    );
+    apply_billing(&mut record, usage, billing);
     let Some(db) = DB.get().cloned() else {
         return;
     };
@@ -97,12 +113,29 @@ pub(crate) fn record_turn(turn: SettledTurn<'_>, usage: Option<&mut Value>) {
         cost_usd: record.cost_usd,
         cost_estimated: record.cost_estimated,
         duration_ms: record.duration_ms,
+        billing: billing.as_str().to_string(),
     };
     tauri::async_runtime::spawn_blocking(move || {
         if let Err(error) = db.insert_usage_turn(&row) {
             eprintln!("[usage] storing the turn of {} failed: {error}", row.engine);
         }
     });
+}
+
+/// The engine's billing chosen by hand in Settings › Usage and costs, if any.
+/// settings.json is read once per finished turn (a small file).
+fn user_billing_choice(engine: &str) -> Option<Billing> {
+    let settings = crate::settings::read_settings().ok()?;
+    billing_of_choice(settings.billing_override(engine)?)
+}
+
+/// The Usage page's choice ("subscription" | "api") as a billing.
+fn billing_of_choice(choice: &str) -> Option<Billing> {
+    match choice {
+        "subscription" => Some(Billing::Equivalent),
+        "api" => Some(Billing::Spend),
+        _ => None,
+    }
 }
 
 /// Totals over `[fromMs, toMs)`, one row per group, largest cost first.
@@ -114,12 +147,26 @@ pub async fn usage_summary(
     db.usage_summary(&query)
 }
 
-/// Totals of one conversation, all time; null when nothing is recorded.
+/// Totals of one conversation, all time, one row per billing kind; empty when
+/// nothing is recorded.
 #[tauri::command]
 pub async fn usage_session_total(
     db: tauri::State<'_, Arc<Db>>,
     engine: String,
     session_id: String,
-) -> Result<Option<UsageRow>, String> {
+) -> Result<Vec<UsageRow>, String> {
     db.usage_session_total(&engine, &session_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_usage_page_choice_maps_to_a_billing() {
+        assert_eq!(billing_of_choice("subscription"), Some(Billing::Equivalent));
+        assert_eq!(billing_of_choice("api"), Some(Billing::Spend));
+        assert_eq!(billing_of_choice("local"), None);
+        assert_eq!(billing_of_choice(""), None);
+    }
 }

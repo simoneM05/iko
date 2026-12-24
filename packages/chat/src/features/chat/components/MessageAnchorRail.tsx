@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useId, useState, type KeyboardEvent } from "react";
 import { cx } from "@thock/ui/utils/cx";
 
@@ -27,14 +28,13 @@ const MAX_VISIBLE_ANCHOR_DASHES = 32;
 /** Edge rows flip the preview card so it never clips outside the rail. */
 const PREVIEW_EDGE_ROW_COUNT = 6;
 /**
- * Horizontal band the rail occupies, as the timeline's left padding class.
- * The rail is absolutely positioned (`left-3` = 12px offset + `w-[52px]` dash
- * width = 64px) so it claims no layout space of its own; the timeline pads its
- * scroll container by that footprint plus an 8px gutter. Without it a narrow
- * window slides the centered message column under the dashes and message text
- * renders over the quick-jump targets. Keep in sync with the `nav` classes below.
+ * Free space the rail needs on the left of the message column: it floats there
+ * (`left-3` = 12px offset + `w-[52px]` dashes, plus an 8px gutter) and claims
+ * none in the layout, so the messages stay on the composer's axis. With less
+ * than this the timeline leaves the rail out; the conversation index has the
+ * same jumps. Keep in sync with the `nav` classes below.
  */
-export const MESSAGE_ANCHOR_RAIL_BAND_CLASS = "pl-[72px]";
+export const MESSAGE_ANCHOR_RAIL_SPACE = 72;
 
 function getVisibleAnchorDashes(
   anchors: MessageAnchor[],
@@ -142,8 +142,7 @@ export const MessageAnchorRail = memo(function MessageAnchorRail({
         const label = anchor.title.trim() || getFallbackTitle(originalIndex);
         return (
           <div key={anchor.id} className="pointer-events-auto relative h-2 w-[52px] shrink-0">
-            <button
-              type="button"
+            <PlainButton
               onMouseEnter={() => setPreviewAnchorId(anchor.id)}
               onFocus={() => setPreviewAnchorId(anchor.id)}
               onBlur={() => setPreviewAnchorId(null)}
@@ -170,7 +169,7 @@ export const MessageAnchorRail = memo(function MessageAnchorRail({
                       : "bg-separator-border-strong",
                 )}
               />
-            </button>
+            </PlainButton>
             {isPreviewVisible ? (
               <div
                 id={previewId}

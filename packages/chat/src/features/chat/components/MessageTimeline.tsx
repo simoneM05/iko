@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { parseTextReferenceLocation } from "@thock/files/features/files/text-reference";
 import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
@@ -20,14 +21,16 @@ import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { sha256Hex } from "@thock/ipc/sha256";
 import { useScopedSession } from "../split/session-scope";
 import { sessionKey } from "../store/persistence";
+import { clearTimelineJump, findJumpMatch, useTimelineJump, type TimelineJump } from "../timeline-jump";
 import { RunActivityTrigger } from "./run-activity-panel";
 import { MessageImages } from "./MessageImages";
 import { GrantCard } from "./GrantCard";
 import { AuthRequiredCard, isAuthRequiredText } from "./AuthRequiredCard";
 import { QuestionRecord } from "./QuestionCard";
 import { PlanReviewCard } from "./PlanReviewCard";
-import { MESSAGE_ANCHOR_RAIL_BAND_CLASS, MessageAnchorRail } from "./MessageAnchorRail";
+import { MESSAGE_ANCHOR_RAIL_SPACE, MessageAnchorRail } from "./MessageAnchorRail";
 import { ConversationToc } from "./ConversationToc";
+import { MIN_CONVERSATION_TURNS } from "./conversation-toc";
 import { createAnchorRowsBuilder } from "./timeline-anchors";
 import { createTimelineRowsBuilder, collectToolKeys, rowKey, type TimelineRow } from "./timeline-rows";
 import { forkUnavailableReason, type ForkUnavailable } from "../fork";
@@ -39,7 +42,10 @@ import { CollapsibleMessage } from "./CollapsibleMessage";
 import { useScrollFollow, useTailPin } from "./use-scroll-follow";
 import { ScrollControl } from "./ScrollControl";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
+import { useEvenSides, useSpaceBeside } from "./use-space-beside";
 import { useLoadEarlier } from "./use-load-earlier";
+import { splitPastedTexts } from "../pasted-text";
+import { PastedTextChip } from "./PastedTextChip";
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
 import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
 import { avatarFromLegacyIcon } from "@thock/agents/features/bots/bot-avatar-model";
@@ -375,8 +381,7 @@ function CopyButton({
   const { t } = useTranslation();
   const { copied, copy } = useCopied();
   return (
-    <button
-      type="button"
+    <PlainButton
       // ui-ux-spec §4.2: copy has no other success signal, so the accessible
       // name switches to "Copied" too.
       aria-label={copied ? t("chat.copied") : t("chat.copy")}
@@ -390,7 +395,7 @@ function CopyButton({
       ) : (
         <Copy className="size-3.5" aria-hidden />
       )}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -429,8 +434,7 @@ function ForkButton({
         ? t("chat.forkUnavailableImageOnly")
         : null;
   return (
-    <button
-      type="button"
+    <PlainButton
       // Deliberately not the GitBranch icon: the status bar's git branch
       // switcher already uses that shape, and the two must not look alike in
       // the same app (design §4.3.1).
@@ -450,7 +454,7 @@ function ForkButton({
       )}
     >
       <GitFork className="size-3.5" aria-hidden />
-    </button>
+    </PlainButton>
   );
 }
 
@@ -475,7 +479,8 @@ function MessageActions({
   onFork: () => void;
 }) {
   return (
-    <div className="flex items-center gap-0.5">
+    // The glyph, not its 24px hit area, lines up with the text above.
+    <div className="-ml-[5px] flex items-center gap-0.5">
       <CopyButton text={text} disabled={live} />
       {showFork && (
         <ForkButton
@@ -556,7 +561,11 @@ function AgentBadge({
  *  CLI transcript owns it), but the bubble strips it and carries the agent
  *  identity as a small badge above, mirroring the meta row's caption type. */
 function UserMessageRow({ message, workspacePath }: { message: Message; workspacePath: string }) {
-  const stripped = useMemo(() => stripAgentBlock(message.text), [message.text]);
+  // The agent block sits after the pasted texts: take it off first.
+  const { texts, ...stripped } = useMemo(() => {
+    const agent = stripAgentBlock(message.text);
+    return { ...agent, ...splitPastedTexts(agent.text) };
+  }, [message.text]);
   const renderedText = useMemo(() => {
     const root = workspacePath;
     if (!root || !stripped.text.includes("#L")) return stripped.text;
@@ -566,13 +575,12 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
       return (
         <Fragment key={index}>
           {location ? (
-            <button
-              type="button"
+            <PlainButton
               className="max-w-full text-left underline underline-offset-2"
               onClick={() => void useFilesStore.getState().openFile(joinPath(root, location.path), { from: location.from, to: location.to })}
             >
               {line}
-            </button>
+            </PlainButton>
           ) : line}
           {index < lines.length - 1 ? "\n" : null}
         </Fragment>
@@ -580,7 +588,7 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
     });
   }, [stripped.text, workspacePath]);
   return (
-    <div className="group -mr-1.5 ml-auto flex w-full min-w-0 flex-col items-end">
+    <div className="group ml-auto flex w-full min-w-0 flex-col items-end">
       {stripped.agentName && (
         <AgentBadge
           name={stripped.agentName}
@@ -594,6 +602,13 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
             <MessageImages images={message.images} />
           )}
           {renderedText}
+          {texts.length > 0 && (
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              {texts.map((pasted) => (
+                <PastedTextChip key={pasted.id} pasted={pasted} workspacePath={workspacePath} />
+              ))}
+            </span>
+          )}
         </CollapsibleMessage>
       </div>
       {/* Copy uses the **displayed text** after stripping (`stripped.text`), as
@@ -604,7 +619,7 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
           copying the raw text would copy the agent block too, and anchoring on
           the stripped text would leave the backend unable to find the turn.
           User bubbles only have copy (on hover), no fork entry. */}
-      <UserCopyActions text={stripped.text} />
+      <UserCopyActions text={[stripped.text, ...texts.map((pasted) => pasted.text)].join("\n\n")} />
     </div>
   );
 }
@@ -740,8 +755,18 @@ function useTimelineSearch({
   atBottomRef,
   userPausedRef,
   clearTurnSelection,
+  sessionKey,
+  visible,
+  loading,
+  nextBefore,
+  onLoadEarlier,
 }: {
   rows: TimelineRow[];
+  sessionKey: string | null;
+  visible: boolean;
+  loading: boolean;
+  nextBefore: number | null;
+  onLoadEarlier: () => void;
   scrollRef: RefObject<HTMLDivElement | null>;
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   atBottomRef: MutableRefObject<boolean>;
@@ -771,6 +796,8 @@ function useTimelineSearch({
         // invisible chat (with the Markdown preview's search lighting up too).
         const el = scrollRef.current;
         if (!el || getComputedStyle(el).visibility === "hidden") return;
+        // Searching by hand takes over from a jump still loading its page.
+        dropJumpRef.current();
         if (searchOpenRef.current) {
           setSearchOpen(false);
           return;
@@ -783,6 +810,41 @@ function useTimelineSearch({
       }),
     [scrollRef],
   );
+  // A message picked in the search palette (Ctrl K): once this conversation is
+  // on screen, open the find bar on it. A message older than the loaded pages
+  // is looked for page by page; the bar opens only at the end, so the view
+  // moves once.
+  const jump = useTimelineJump((s) => (s.jump?.sessionKey === sessionKey ? s.jump : null));
+  const dropJumpRef = useRef(() => {});
+  dropJumpRef.current = () => {
+    if (jump) clearTimelineJump(jump);
+  };
+  const jumpPageRef = useRef<{ jump: TimelineJump; before: number } | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    if (!visible) {
+      // Left while its pages were loading: coming back must not jump.
+      if (jumpPageRef.current?.jump === jump) clearTimelineJump(jump);
+      return;
+    }
+    if (loading || rows.length === 0) return;
+    const found = findJumpMatch(rows, jump);
+    const tried = jumpPageRef.current;
+    // The same page asked twice means that loading it failed: stop there.
+    if (found < 0 && nextBefore && !(tried?.jump === jump && tried.before === nextBefore)) {
+      jumpPageRef.current = { jump, before: nextBefore };
+      onLoadEarlier();
+      return;
+    }
+    clearTimelineJump(jump);
+    setSearchCaseSensitive(false);
+    setSearchWholeWord(false);
+    setSearchUseRegex(false);
+    setSearchQuery(jump.query);
+    setSearchCursor(Math.max(0, found));
+    setSearchRevision((value) => value + 1);
+    setSearchOpen(true);
+  }, [jump, visible, loading, rows, nextBefore, onLoadEarlier]);
   const searchMatches = useMemo(
     () =>
       searchOpen
@@ -1021,6 +1083,9 @@ export const MessageTimeline = memo(function MessageTimeline({
     (s) => activeSessionKey !== null && s.forkingByKey[activeSessionKey] === true,
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
+  const railFits = useSpaceBeside(scrollRef, columnRef, MESSAGE_ANCHOR_RAIL_SPACE);
+  useEvenSides(scrollRef, 16);
   const buildTimeline = useMemo(createTimelineRowsBuilder, []);
   const { layout, rows: currentRows } = useMemo(
     () => buildTimeline(session.messages), [buildTimeline, session.messages],
@@ -1157,7 +1222,13 @@ export const MessageTimeline = memo(function MessageTimeline({
     gotoNextMatch,
     gotoPrevMatch,
     searchInputRef,
-  } = useTimelineSearch({ rows: currentRows, scrollRef, virtualizer, atBottomRef, userPausedRef, clearTurnSelection });
+  } = useTimelineSearch({ rows: currentRows, scrollRef, virtualizer, atBottomRef, userPausedRef, clearTurnSelection,
+    sessionKey: activeSessionKey,
+    visible,
+    loading: session.loading,
+    nextBefore: session.nextBefore,
+    onLoadEarlier,
+  });
   useTailPin({
     scrollRef,
     count,
@@ -1244,19 +1315,22 @@ export const MessageTimeline = memo(function MessageTimeline({
   return (
     <TimelineVisibleContext.Provider value={visible}>
     <div className="relative flex min-h-0 flex-1">
-      <MessageAnchorRail
-        activeAnchorId={activeAnchorId}
-        anchors={anchors}
-        navigationLabel={t("chat.anchorNavigation")}
-        getFallbackTitle={getAnchorTitle}
-        onScrollToAnchor={handleScrollToAnchor}
-      />
+      {railFits && (
+        <MessageAnchorRail
+          activeAnchorId={activeAnchorId}
+          anchors={anchors}
+          navigationLabel={t("chat.anchorNavigation")}
+          getFallbackTitle={getAnchorTitle}
+          onScrollToAnchor={handleScrollToAnchor}
+        />
+      )}
       <ConversationToc turns={anchors} activeTurnId={activeAnchorId} onJumpToTurn={handleScrollToAnchor} />
       <ScrollControl scrollRef={scrollRef} onJump={(edge) => {
         clearTurnSelection();
         scrollToEdge(edge);
       }} />
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* The index has its own line above the messages. */}
+      <div className={cx("relative flex min-h-0 min-w-0 flex-1 flex-col", anchors.length >= MIN_CONVERSATION_TURNS && "pt-12")}>
         {session.historyReloadId !== undefined && (
           <div role="status" className="flex shrink-0 items-center justify-center gap-2 py-2 text-caption-1-regular text-text-tertiary">
             <RefreshCw className="size-3.5 animate-refresh-spin motion-reduce:animate-none" aria-hidden />
@@ -1282,28 +1356,30 @@ export const MessageTimeline = memo(function MessageTimeline({
             onClose={() => setSearchOpen(false)}
           />
         )}
-        {/* The rail is absolutely positioned, so its band must be reserved here or
-            a narrow window slides the centered column under the dashes. Only when
-            the rail actually renders (anchors present) — otherwise the padding
-            would be lopsided for no reason. */}
+        {/* Messages fade out under the edge instead of being cut by it. The
+            space before the first one is the fade's height. */}
+        <div className="relative z-1 h-0 shrink-0" aria-hidden>
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-linear-to-b from-background-primary-default to-transparent" />
+        </div>
+        {/* Full width with even sides, so the column sits on the composer's
+            axis and the scrollbar on the edge: the rail and the index float
+            over the sides. The padding makes the composer's 16px with
+            whatever the scrollbar takes (useEvenSides). */}
         <div
           ref={scrollRef}
-          className={cx(
-            "min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4",
-            anchors.length > 0 && MESSAGE_ANCHOR_RAIL_BAND_CLASS,
-          )}
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 [scrollbar-gutter:stable_both-edges]"
         >
-          <div data-sentinel className="h-px" />
+          <div data-sentinel className="h-4" />
           {session.nextBefore && (
-            <button
-              type="button"
+            <PlainButton
               onClick={onLoadEarlier}
               className="mx-auto my-2 block rounded-full bg-background-tertiary-default px-3 py-1 text-caption-1-medium text-text-secondary hover:bg-background-secondary-hover"
             >
               {t("chat.loadEarlier")}
-            </button>
+            </PlainButton>
           )}
           <div
+            ref={columnRef}
             data-virtual-inner
             style={{ height: virtualizer.getTotalSize(), position: "relative" }}
             className={timelineColumnClass(wideLayout)}

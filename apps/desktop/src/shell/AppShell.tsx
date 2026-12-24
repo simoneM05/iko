@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ownerWorkspacePath } from "@thock/chat/features/chat/session-owner";
+import { focusComposerWhenVisible } from "@thock/chat/features/chat/focus-composer";
+import { sessionKey } from "@thock/chat/features/chat/store/persistence";
+import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { sessionTitle } from "@thock/ipc/session-title";
@@ -17,32 +21,56 @@ import { ErrorBanner } from "@thock/chat/features/chat/components/ErrorBanner";
 import { EngineLoginContext } from "@thock/chat/features/chat/components/AuthRequiredCard";
 import { SplitDragProvider } from "@thock/chat/features/chat/split/drag";
 import { useComposerBridge } from "@thock/chat/features/chat/split/composer-bridge";
+import {
+  sessionFromThreadId,
+  setCloseGuard,
+  setNextOpenMode,
+  useSplitStore,
+  type OpenMode,
+} from "@thock/chat/features/chat/split/store";
+import { activeKey as layoutActiveKey, locate } from "@thock/chat/features/chat/split/panes";
+import { chatItem, FILE_KEY_PREFIX } from "@thock/chat/features/chat/split/tree";
+import { fileName, useFilesStore } from "@thock/files/features/files/store";
+import { TabSwitcher } from "./TabSwitcher";
 // Registers the builtin Files/Changes panel tabs (side effect).
 import "@thock/chat/features/chat/panel-tabs";
+import { changedFiles } from "@thock/git/features/git/changed-files";
 import { useGitStore } from "@thock/git/features/git/store";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
-import { runShortcutAction } from "@thock/workbench/features/shortcuts/runtime";
-import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
-import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { IconButton } from "@thock/ui/kit/primitives";
 import { ProjectSidebar } from "./sidebar/ProjectSidebar";
 import { RAIL_WIDTH, ShellRail } from "./sidebar/ShellRail";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { kSlow } from "@thock/ui/kit/motion";
 import { HomePage } from "./home/HomePage";
 import { WipPage } from "./views/WipPage";
-import { TrackerPage } from "./views/TrackerPage";
+import { TasksPage } from "./views/tasks/TasksPage";
+import { startReminders } from "./views/tasks/reminders";
+import { useTasks } from "./views/tasks/store";
+import { TrackerPage } from "./views/tracker/TrackerPage";
 import { ArtifactsPage } from "./views/ArtifactsPage";
 import type { ShellView } from "./sidebar/SidebarGroups";
-import { PANES, RightPane } from "./pane/RightPane";
-import { useShellLayout, useShellWidth } from "./layout-state";
+import { ArtifactSplit, useArtifactSplit } from "./pane/ArtifactSplit";
+import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
+import { lastCreatedPage } from "@thock/chat/features/chat/artifact-panel/follow-edits";
+import type { Artifact } from "@thock/ipc";
+import { reportActionError } from "@thock/workbench/session";
+import { PaneSwitches, SideContent, SidePanel } from "./pane/SidePanel";
+import { ensureShell, TerminalPanel } from "./pane/TerminalPanel";
+import { usePanels } from "./pane/use-panels";
+import { useShellLayout, useShellWidth, useTightWindow, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
 import { useShellShortcuts } from "./use-shell-shortcuts";
-import { shortcutKeys, useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
-import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
+import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
+import { WindowControls } from "@thock/workbench/components/application/window-controls";
+import { isWeb } from "@thock/ipc/platform";
+import { needsWindowControls } from "@thock/workbench/features/settings/titlebar";
 
-const SIDEBAR_WIDTH = 248;
-const PANE_WIDTH = 480;
+/** The left sidebar's card, and the gap on each side of it (ui-ux-spec, new shell). */
+const SIDEBAR_WIDTH = 264;
+/** --k-dur-slow: what the card takes to fold. */
+const FOLD_MS = 240;
 
 /** Thread ids whose conversation holds a pending permission request or
  *  question; joined to a string so the selector stays referentially stable. */
@@ -66,6 +94,9 @@ function useWaitingIds(): ReadonlySet<string> {
  */
 export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const { t } = useTranslation();
+  // Linux draws its own window controls (undecorated window); the Windows
+  // custom bar keeps its own place in the old screens.
+  const windowControls = needsWindowControls("native");
   const navigate = useNavigate();
   const init = useChatStore((s) => s.init);
   const engines = useChatStore((s) => s.engines);
@@ -75,32 +106,67 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const [dialog, setDialog] = useState<ChatPageDialog | null>(null);
   const composerInputRef = useComposerBridge();
   const layout = useShellLayout();
-  const uiPrefs = useUiPrefs();
-  const shortcutValues = useShortcutsStore((s) => s.values);
   const sidebarKeys = useShortcutKeys("toggleSidebar");
   // Narrow window (#35): the sidebar turns into a drawer over the sheet.
   const width = useShellWidth();
-  const inlineSidebar = width === "wide" && !layout.sidebarCollapsed;
-  // A wide window with the sidebar closed keeps an icon rail, not nothing.
-  const showRail = width === "wide" && layout.sidebarCollapsed;
+  const panels = usePanels();
+  const closeSide = useCallback(() => {
+    panels.hide("changes");
+    panels.hide("files");
+  }, [panels.hide]);
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
-  // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
+  // Any view other than the conversation takes the sheet (Home, In progress, Tasks, Tracker, Artifacts).
   const homeOpen = view !== "conversation";
+  const activeKey = useChatStore((s) =>
+    s.active ? sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : null,
+  );
+  const artifact = useArtifactSplit({
+    sessionKey: homeOpen ? null : activeKey,
+    pane: panels.side,
+    closePane: closeSide,
+  });
+  const tight = useTightWindow() && panels.side !== null;
+  // A wide window with the sidebar closed keeps an icon rail, not nothing.
+  const showRail = width === "wide" && (layout.sidebarCollapsed || tight || artifact.foldsSidebar);
+  // While the card closes it still holds the full sidebar, cut by its edge;
+  // the icons take its place at the end, at the same point.
+  const [folded, setFolded] = useState(showRail);
+  if (!showRail && folded) setFolded(false);
+  useEffect(() => {
+    if (!showRail) return;
+    const timer = setTimeout(() => setFolded(true), FOLD_MS);
+    return () => clearTimeout(timer);
+  }, [showRail]);
+  // No left column at all: the top bar opens the drawer.
+  const bare = width !== "wide";
+  const cardWidth = showRail ? RAIL_WIDTH : SIDEBAR_WIDTH;
+  const leftWidth = cardWidth;
   const setHomeOpen = useCallback((open: boolean) => setView(open ? "home" : "conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // Reminders: this window raises them; clicking one opens the Tasks view.
+  useEffect(() => (isWeb ? undefined : startReminders()), []);
+  const taskRequests = useTasks((s) => s.openRequests);
   useEffect(() => {
-    if (width === "wide") setDrawerOpen(false);
-  }, [width]);
+    if (taskRequests === 0) return;
+    dismissCenterSurfaces();
+    setView("tasks");
+  }, [taskRequests]);
+  useEffect(() => {
+    if (width === "wide" && !tight) setDrawerOpen(false);
+  }, [width, tight]);
   const toggleSidebar = useCallback(() => {
-    if (width === "wide") layout.toggleSidebar();
-    else setDrawerOpen((open) => !open);
-  }, [width, layout.toggleSidebar]);
+    if (width !== "wide") setDrawerOpen((open) => !open);
+    else if (artifact.foldsSidebar) {
+      // Folded by the artifact: opening it is the user's word over that.
+      artifact.unfold();
+      if (layout.sidebarCollapsed) layout.toggleSidebar();
+    } else if (tight) setDrawerOpen((open) => !open);
+    else layout.toggleSidebar();
+  }, [width, tight, layout.sidebarCollapsed, layout.toggleSidebar, artifact.foldsSidebar, artifact.unfold]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const {
-    activeTabKey,
-    handleTabClose,
     sessionById,
     threadStreaming,
     threadRetrying,
@@ -130,10 +196,86 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     },
     [sidebar.handleThreadSelect],
   );
+  // Sidebar clicks (#83 decision 1): already open = go there; plain = in place of the active
+  // tab (a new tab when that one is pinned); Ctrl/middle = new tab; Ctrl+Alt = beside.
+  const openConversation = useCallback(
+    (id: string, mode: OpenMode = "replace") => {
+      setHomeOpen(false);
+      const session = sessionFromThreadId(id);
+      const layout = useSplitStore.getState();
+      if (mode === "beside" && session) {
+        const key = sessionKey(session.engine, session.sessionId, session.workspacePath);
+        if (locate(layout, key)) {
+          layout.openItem(chatItem(session), "beside");
+          return;
+        }
+      }
+      setNextOpenMode(mode);
+      sidebar.handleThreadSelect(id);
+    },
+    [sidebar.handleThreadSelect],
+  );
   const newConversation = useCallback(() => {
     setHomeOpen(false);
     void sidebar.handleNewSession();
   }, [sidebar.handleNewSession]);
+  // An artifact opens beside the conversation that made it, where it can be
+  // changed by asking; if that is gone, in a new one that mentions the file.
+  const openArtifact = useCallback(
+    (item: Artifact) => {
+      const { open } = useArtifacts.getState();
+      setHomeOpen(false);
+      if (item.session && sessionById.has(item.session)) {
+        sidebar.handleThreadSelect(item.session);
+        void open(item.session, item.path, item.workspace);
+        return;
+      }
+      const owner = item.workspace && ownerWorkspacePath(item.workspace, workspaces.map((w) => w.path));
+      const project = workspaces.find((w) => w.path === owner);
+      if (!project) {
+        reportActionError(t("views.artifacts.noProject", { path: item.path }));
+        return;
+      }
+      sidebar.handleNewSessionInWorkspace(project.id);
+      const { active: opened, requestMention } = useChatStore.getState();
+      if (!opened) return;
+      void open(sessionKey(opened.engine, opened.sessionId, opened.workspacePath), item.path, project.path);
+      requestMention(item.path);
+    },
+    [sessionById, workspaces, t, sidebar.handleThreadSelect, sidebar.handleNewSessionInWorkspace],
+  );
+  useEffect(() => void useArtifacts.getState().load(), []);
+  const artifactItems = useArtifacts((s) => s.items);
+  const activeArtifact = useMemo(() => artifactsOf(artifactItems, activeKey)[0], [artifactItems, activeKey]);
+  const activeStreaming = useChatStore((s) => activeKey !== null && s.streamingByKey[activeKey] === true);
+  // Pages from before they were followed are found in the conversation itself;
+  // not while it streams, when the rows change many times a second.
+  const settledMessages = useChatStore((s) =>
+    activeKey !== null && !s.streamingByKey[activeKey] ? s.bySession[activeKey]?.messages : undefined,
+  );
+  const artifactPath = useMemo(
+    () => activeArtifact?.path ??
+      (settledMessages && active ? lastCreatedPage(settledMessages, active.workspacePath) : null),
+    [activeArtifact, settledMessages, active?.workspacePath],
+  );
+  const newInProject = useCallback((workspaceId: string) => {
+    closeDrawer();
+    setHomeOpen(false);
+    sidebar.handleNewSessionInWorkspace(workspaceId);
+  }, [closeDrawer, sidebar.handleNewSessionInWorkspace]);
+  // An issue's text goes in the composer of a new conversation, under anything
+  // already written there; the user reads it and sends it.
+  const workOn = useCallback((path: string, text: string) => {
+    sidebar.startNewChat(path, undefined, () => {
+      dismissCenterSurfaces();
+      setHomeOpen(false);
+      // This runs just before the conversation becomes the active one.
+      queueMicrotask(() => {
+        useChatStore.getState().addToDraft(text);
+        focusComposerWhenVisible(composerInputRef);
+      });
+    });
+  }, [sidebar.startNewChat, composerInputRef]);
   const waitingIds = useWaitingIds();
   const sidebarSections = useMemo(
     () => sidebar.sections ?? [{ id: null, name: "", repos: sidebar.repos }],
@@ -142,48 +284,83 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
   const activeThreadId = active?.sessionId ? `${active.engine}/${active.sessionId}` : null;
   const activeSession = activeThreadId ? sessionById.get(activeThreadId) : undefined;
-  const project = workspaces.find((w) => w.path === active?.workspacePath);
+  // A conversation started in a subfolder belongs to the enclosing project.
+  const projectPath = active ? ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path)) : null;
   const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
-  const changeCount = gitStatus
-    ? gitStatus.staged.length + gitStatus.unstaged.length + gitStatus.untracked.length
-    : 0;
+  const changeCount = useMemo(() => (gitStatus ? changedFiles(gitStatus).length : 0), [gitStatus]);
 
+  // Ctrl+W: the shown tab of the active pane (a file with unsaved edits asks first, through the close guard).
   const closeActiveTab = useCallback(() => {
-    if (activeTabKey) handleTabClose(activeTabKey);
-  }, [activeTabKey, handleTabClose]);
-  const toggleTerminal = useCallback(() => layout.togglePane("terminal"), [layout.togglePane]);
+    const key = layoutActiveKey(useSplitStore.getState());
+    if (key) useSplitStore.getState().closeTab(key);
+  }, []);
+  useEffect(
+    () =>
+      setCloseGuard((item) => {
+        if (item.kind !== "file" || !useFilesStore.getState().dirtyPaths[item.path]) return true;
+        setDialog({ kind: "closeFile", path: item.path });
+        return false;
+      }),
+    [],
+  );
+  // The title follows the active pane: a file tab shows its name.
+  const shownFile = useSplitStore((s) => {
+    const key = layoutActiveKey(s);
+    return key?.startsWith(FILE_KEY_PREFIX) ? key.slice(FILE_KEY_PREFIX.length) : null;
+  });
+  const shownFileName = useFilesStore((s) => (shownFile ? (s.fileStates[shownFile]?.name ?? fileName(shownFile)) : null));
+  const single = width !== "wide";
+  const panePath = active?.workspacePath;
+  const showPane = useCallback((id: PaneId) => {
+    if (id === "terminal") ensureShell(panePath);
+    panels.show(id);
+  }, [panePath, panels.show]);
+  const togglePane = useCallback((id: PaneId) => {
+    if (id === "terminal" && !panels.isShown(id)) ensureShell(panePath);
+    panels.toggle(id);
+  }, [panePath, panels.isShown, panels.toggle]);
+  const toggleTerminal = () => togglePane("terminal");
 
   // The side-panel command shows the files here; Changes has its own key.
-  useLayoutCommands(() => layout.togglePane("files"), toggleSidebar);
+  useLayoutCommands(() => togglePane("files"), toggleSidebar);
   useShellShortcuts({
     sections: sidebarSections,
     activeThreadId,
     onSelectConversation: selectConversation,
-    onTogglePane: layout.togglePane,
+    onTogglePane: togglePane,
   });
   useShellCommands({
-    hasProject: Boolean(active),
+    active: active ?? null,
     sections: sidebarSections,
     onNewConversation: newConversation,
     onAddProject: () => void sidebar.handleAddWorkspace(),
-    onOpenPane: layout.openPane,
+    onOpenPane: showPane,
     onSelectConversation: selectConversation,
+    onOpenHit: (hit) => {
+      const id = `${hit.engine}/${hit.sessionId}`;
+      if (sessionById.has(id)) return selectConversation(id);
+      // Indexed but not in the loaded list (an archived project's).
+      setHomeOpen(false);
+      void useChatStore.getState().selectSession(hit.engine, hit.sessionId, hit.workspacePath);
+    },
   });
   useChatPageLifecycle(init, gitRefresh, active?.workspacePath);
-  useChatShortcutHandlers(active?.workspacePath, toggleTerminal, sidebar.handleNewSession, closeActiveTab);
+  useChatShortcutHandlers(active?.workspacePath, toggleTerminal, newConversation, closeActiveTab);
 
   // The terminal store's `open` flag is what other features flip to show a
   // shell (CLI login and install flows in settings, chat links). In this
   // shell the terminal lives in the right pane, so keep the two in step.
   const terminalOpen = useTerminalStore((s) => s.open);
+  const terminalShown = panels.isShown("terminal");
+  const showPaneNow = useRef(showPane);
+  showPaneNow.current = showPane;
   useEffect(() => {
-    if (terminalOpen) layout.openPane("terminal");
-  }, [terminalOpen, layout.openPane]);
+    // Only when the flag rises: changing project must not open a terminal.
+    if (terminalOpen) showPaneNow.current("terminal");
+  }, [terminalOpen]);
   useEffect(() => {
-    if (layout.pane !== "terminal" && useTerminalStore.getState().open) {
-      useTerminalStore.getState().closePanel();
-    }
-  }, [layout.pane]);
+    if (!terminalShown && useTerminalStore.getState().open) useTerminalStore.getState().closePanel();
+  }, [terminalShown]);
 
   // Typing with nothing focused writes in the composer (#34): no need to
   // click it first after reading or clicking around the timeline.
@@ -213,20 +390,22 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  // Esc closes the right pane when focus is inside it (one thing per level).
+  // Esc closes the right panel when focus is inside it (one thing per level).
   useEffect(() => {
-    if (!layout.pane) return;
+    if (!panels.side) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const pane = document.querySelector("[data-shell-pane]");
-      if (pane && pane.contains(document.activeElement)) layout.closePane();
+      if (panels.side && pane?.contains(document.activeElement)) panels.hide(panels.side);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [layout.pane, layout.closePane]);
+  }, [panels.side, panels.hide]);
 
   const title = homeOpen
     ? ""
+    : shownFileName
+    ? shownFileName
     : activeSession
     ? sessionTitle(activeSession, t("chat.untitledSession"))
     : active
@@ -236,12 +415,12 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const sidebarEl = (
             <ProjectSidebar
         sections={sidebarSections}
-        activeThreadId={activeThreadId}
+        // A conversation not used yet has a row too.
+        activeThreadId={activeThreadId ?? (active && sessionKey(active.engine, null, active.workspacePath))}
         waitingIds={waitingIds}
-        onThreadSelect={(...args: Parameters<typeof sidebar.handleThreadSelect>) => {
+        onThreadSelect={(id: string, mode?: OpenMode) => {
           closeDrawer();
-          setHomeOpen(false);
-          sidebar.handleThreadSelect(...args);
+          openConversation(id, mode);
         }}
         onThreadAction={sidebar.handleThreadAction}
         onCopyThreadId={sidebar.handleCopyThreadId}
@@ -255,11 +434,9 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           setView(next);
         }}
         onOpenSettingsPage={(page) => navigate(`/settings?page=${page}`)}
-        onNewInProject={sidebar.handleNewSessionInWorkspace}
+        onNewInProject={newInProject}
         onAddProject={() => void sidebar.handleAddWorkspace()}
-        onOpenPalette={() => runShortcutAction("commandPalette")}
         onOpenSettings={() => navigate("/settings")}
-        onCollapse={toggleSidebar}
         onSetProjectAlias={sidebar.handleWorkspaceAlias}
         onSetProjectArchived={sidebar.handleSetWorkspaceArchived}
         onSetProjectPinned={sidebar.handleSetWorkspacePinned}
@@ -268,43 +445,90 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
       />
   );
 
+  // One header: the tab row of the top-right pane ends with the panels of
+  // the conversation, icons only; without a full sidebar also its button and
+  // the window's buttons. Where you are (project, branch) is under the composer.
+  const rowEnd = (
+    <>
+      {bare && (
+        <IconButton icon="sidebarOpen" size="sm" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
+      )}
+      {active && activeKey && !homeOpen && (artifact.path ?? artifactPath) && (
+        <IconButton
+          icon="artifact"
+          size="sm"
+          label={t("views.artifacts.panel")}
+          active={artifact.path !== null}
+          aria-pressed={artifact.path !== null}
+          onClick={() => {
+            const { open, close } = useArtifacts.getState();
+            if (artifact.path) close(activeKey);
+            else if (artifactPath) void open(activeKey, artifactPath, active.workspacePath);
+          }}
+        />
+      )}
+      {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changeCount={changeCount} />}
+      {(bare || folded) && windowControls && <WindowControls variant="tiny" className="pl-1.5" />}
+    </>
+  );
+
   return (
     <MotionConfig reducedMotion="user">
     <SplitDragProvider>
       <EngineLoginContext.Provider value={engineLogin}>
-        <div className="k-root flex h-dvh w-full overflow-hidden">
+        <div className="k-root k-window-frame flex h-dvh w-full flex-col overflow-hidden">
+          {/* No top bar: the sidebar sits on the window's background up to the
+              top, with the window's buttons in its head and the name and plan
+              limits at its foot; the work is one card with its own title row.
+              The background around the card is the window's drag region. */}
+          <div className="flex min-h-0 flex-1" data-tauri-drag-region>
+          {/* Where you are is shown by the sidebar and the tab; the title
+              stays only for screen readers. */}
+          <h1 className="sr-only">{title}</h1>
           {width === "wide" && (
-            // One column that folds between the full sidebar and the icon
-            // rail; each content keeps its own width and the column clips it,
-            // so nothing reflows while it moves.
-            <motion.div
-              initial={false}
-              animate={{ width: showRail ? RAIL_WIDTH : SIDEBAR_WIDTH }}
-              transition={kSlow}
-              className="h-full shrink-0 overflow-hidden"
-            >
-              {showRail ? (
-                <div key="rail" className="k-fade h-full">
-            <ShellRail
-              sections={sidebarSections}
-              waitingCount={waitingIds.size}
-              homeActive={view === "home"}
-              onExpand={toggleSidebar}
-              onHome={() => setHomeOpen(true)}
-              onNewConversation={newConversation}
-              onOpenPalette={() => runShortcutAction("commandPalette")}
-              onOpenSettings={() => navigate("/settings")}
-            />
-                </div>
+            // The sidebar, on the window's background, folding between the
+            // full list and the icon rail. Its place in the layout changes at
+            // once and only the panel moves, over the sheet: the conversation is
+            // laid out once, not on every frame. Each content keeps its width.
+            <div style={{ width: leftWidth }} className="relative z-10 shrink-0">
+              <div
+                style={{ width: cardWidth }}
+                className="absolute inset-y-0 left-0 overflow-hidden bg-frame transition-[width] duration-(--k-dur-slow) ease-(--k-ease)"
+              >
+              <div style={{ width: (folded ? RAIL_WIDTH : SIDEBAR_WIDTH) - 1 }} className="flex h-full flex-col">
+              <div className={folded ? "flex h-10 shrink-0 items-center justify-center" : "flex h-10 shrink-0 items-center gap-1 pr-2 pl-3"} data-tauri-drag-region>
+                {!folded && windowControls && <WindowControls variant="tiny" closeFirst />}
+                {!folded && <div className="min-w-0 flex-1 self-stretch" data-tauri-drag-region />}
+                <IconButton
+                  icon={folded ? "sidebarOpen" : "sidebarClose"}
+                  size="sm"
+                  label={t(folded ? "shell.expandSidebar" : "shell.collapseSidebar")}
+                  shortcut={sidebarKeys ?? undefined}
+                  onClick={toggleSidebar}
+                />
+              </div>
+              <div className="min-h-0 flex-1">
+              {folded ? (
+                <ShellRail
+                  sections={sidebarSections}
+                  waitingIds={waitingIds}
+                  activeThreadId={activeThreadId}
+                  view={view}
+                  onExpand={toggleSidebar}
+                  onOpenView={setView}
+                  onNewConversation={newConversation}
+                  onOpenSettings={() => navigate("/settings")}
+                />
               ) : (
-                <div key="sidebar" style={{ width: SIDEBAR_WIDTH }} className="k-fade h-full">
-                  {sidebarEl}
-                </div>
+                sidebarEl
               )}
-            </motion.div>
+              </div>
+              </div>
+              </div>
+            </div>
           )}
           <AnimatePresence>
-            {drawerOpen && width !== "wide" && (
+            {drawerOpen && (width !== "wide" || tight) && (
               <>
                 {/* Drawer over the sheet; a click on the scrim or Esc closes it. */}
                 <motion.div
@@ -323,7 +547,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   aria-modal="true"
                   aria-label={t("shell.projects")}
                   style={{ width: SIDEBAR_WIDTH }}
-                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] shadow-dialog"
+                  className="fixed inset-y-0 left-0 z-50 max-w-[85vw] bg-sheet pt-3 shadow-dialog"
                   initial={{ x: "-100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: "-100%" }}
@@ -335,93 +559,32 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
             )}
           </AnimatePresence>
 
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            {/* Top bar on the frame, no rule under it: the sheet's edge is the line. */}
-            <header className="flex h-12 shrink-0 items-center gap-2 pr-3 pl-4" data-tauri-drag-region>
-              {!inlineSidebar && !showRail && (
-                <IconButton icon="sidebarOpen" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
+          <div className={bare ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "flex min-h-0 min-w-0 flex-1 flex-col py-2 pr-2"} data-tauri-drag-region>
+            {/* The card stands off the background by its tone alone: no edge. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
+            {/* The sheet: one surface for the conversation, the panel beside it
+                and the terminal under it, told apart by a line. */}
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {actionError && (
+                <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
               )}
-              <div className="flex min-w-0 flex-1 items-baseline gap-2" data-tauri-drag-region>
-                <h1 className="truncate text-headline text-fg-1">{title}</h1>
-                {/* Project and branch already sit under the composer; repeat them
-                    here only on request, or when that row is hidden. */}
-                {project && (uiPrefs.topBarDetails || uiPrefs.statusBar === "hidden") && (
-                  <span className="flex shrink-0 items-center gap-1 truncate text-small text-fg-3">
-                    <Icon name="project" size="inline" className="self-center" />
-                    {project.name}
-                    {gitStatus?.branch && (
-                      <>
-                        <Icon name="branch" size="inline" className="ml-1.5 self-center" />
-                        <span className="font-code">{gitStatus.branch}</span>
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-              {active && !homeOpen && (
-                <div role="tablist" aria-label={t("shell.pane.label")} className="flex items-center gap-0.5">
-                  {PANES.map((p) => {
-                    const selected = layout.pane === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={selected}
-                        title={[t(p.label), shortcutKeys(p.action, shortcutValues)].filter(Boolean).join(" · ")}
-                        onClick={() => layout.togglePane(p.id)}
-                        className={kx(
-                          "relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-ui font-medium transition-colors duration-(--k-dur-instant)",
-                          selected ? "text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
-                        )}
-                      >
-                        {/* The style's move: the active tab is a 2px line in the accent; it slides between tabs. */}
-                        {selected && (
-                          <motion.span
-                            layoutId="shell-pane-tab"
-                            transition={kSlow}
-                            className="absolute inset-x-2.5 -bottom-2 h-0.5 rounded-full bg-accent-solid"
-                          />
-                        )}
-                        <Icon name={p.icon} />
-                        {/* Narrow window: icon only, the name stays for screen readers and the tooltip. */}
-                        <span className={width === "wide" ? undefined : "sr-only"}>{t(p.label)}</span>
-                        {p.id === "changes" && changeCount > 0 && (
-                          <span className="k-tnum rounded-full bg-accent-soft px-1.5 text-caption leading-4 text-accent-text">{changeCount}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {layout.pane && (
-                    <IconButton icon="paneClose" label={t("shell.pane.close")} shortcut="Esc" className="ml-1" onClick={layout.closePane} />
-                  )}
-                </div>
-              )}
-            </header>
-
-            {actionError && (
-              <ErrorBanner className="mx-4 mt-2" message={`${t("common.error")}: ${actionError}`} onDismiss={dismissActionError} />
-            )}
-
-            {/* The sheet: the work, inset from the window's right and bottom edges. */}
-            <div
-              className={kx(
-                "relative mr-2 mb-2 flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line bg-sheet",
-                !inlineSidebar && !showRail && "ml-2",
-              )}
-            >
               <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
                 {view === "wip" ? (
                   <div key="wip" className="k-enter flex min-h-0 min-w-0 flex-1">
                     <WipPage sections={sidebarSections} waitingIds={waitingIds} onSelectConversation={selectConversation} />
                   </div>
+                ) : view === "tasks" ? (
+                  <div key="tasks" className="k-enter flex min-h-0 min-w-0 flex-1">
+                    <TasksPage />
+                  </div>
                 ) : view === "tracker" ? (
                   <div key="tracker" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <TrackerPage workspaces={workspaces} activePath={active?.workspacePath ?? null} />
+                    <TrackerPage workspaces={workspaces} activePath={projectPath ?? active?.workspacePath ?? null} onWork={workOn} />
                   </div>
                 ) : view === "artifacts" ? (
                   <div key="artifacts" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <ArtifactsPage />
+                    <ArtifactsPage onOpen={openArtifact} />
                   </div>
                 ) : homeOpen ? (
                   <div key="home" className="k-enter flex min-h-0 min-w-0 flex-1">
@@ -431,8 +594,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                     onSelectConversation={selectConversation}
                     onNewConversation={newConversation}
                     onAddProject={() => void sidebar.handleAddWorkspace()}
-                    onOpenPalette={() => runShortcutAction("commandPalette")}
                     onOpenUsage={() => navigate("/settings?page=usage")}
+                    onOpenArtifact={openArtifact}
                   />
                   </div>
                 ) : (
@@ -440,8 +603,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 <ChatCenterPane
                   active={active}
                   engines={engines}
-                  workspaces={workspaces}
-                  startNewChat={sidebar.startNewChat}
                   openFiles={openFiles}
                   activeFilePath={activeFilePath}
                   notesOpen={notesOpen}
@@ -449,38 +610,32 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   diffView={diffView}
                   diffStatus={diffStatus}
                   closeDiff={closeDiff}
+                  fileTabs
+                  rowEnd={rowEnd}
                 />
                 </div>
                 )}
-              </div>
-              <AnimatePresence initial={false}>
-                {layout.pane && active && !homeOpen && (
-                  // Wide: the pane opens by growing from the right edge (its
-                  // content keeps its width, the wrapper clips it). Narrow: it
-                  // covers the conversation; Esc or its tab brings it back.
-                  <motion.div
-                    key="pane"
-                    data-shell-pane
-                    className={width === "wide" ? "h-full shrink-0 overflow-hidden" : "absolute inset-0 z-20 flex"}
-                    initial={width === "wide" ? { width: 0 } : { opacity: 0, x: 16 }}
-                    animate={width === "wide" ? { width: PANE_WIDTH } : { opacity: 1, x: 0 }}
-                    exit={width === "wide" ? { width: 0 } : { opacity: 0, x: 16 }}
-                    transition={kSlow}
-                  >
-                    <RightPane
-                      pane={layout.pane}
-                      workspacePath={active.workspacePath}
-                      width={width === "wide" ? PANE_WIDTH : "100%"}
-                      onClose={layout.closePane}
-                    />
-                  </motion.div>
+                {artifact.path && activeKey && (
+                  <ArtifactSplit sessionKey={activeKey} path={artifact.path} workspace={active?.workspacePath ?? null} working={activeStreaming} wide={width === "wide"} />
                 )}
-              </AnimatePresence>
+                {/* Narrow window: the side panel covers the whole sheet. */}
+                {single && active && !homeOpen && panels.side && (
+                  <div data-shell-pane className="k-slide-right absolute inset-0 z-20 flex bg-sheet">
+                    <SideContent side={panels.side} workspacePath={active.workspacePath} onClose={panels.hide} />
+                  </div>
+                )}
+              </div>
+                {active && <TerminalPanel panels={panels} workspacePath={active.workspacePath} />}
+              </div>
+              {!single && active && <SidePanel panels={panels} workspacePath={active.workspacePath} leftWidth={leftWidth} />}
+            </div>
             </div>
             {statusBar}
           </div>
 
+          </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
+          <TabSwitcher />
         </div>
       </EngineLoginContext.Provider>
     </SplitDragProvider>

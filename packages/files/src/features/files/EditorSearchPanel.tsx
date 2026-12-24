@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import {
   useCallback,
   useEffect,
@@ -20,11 +21,9 @@ import { Collapsible } from "@thock/ui/components/application/collapsible/collap
 import { cx } from "@thock/ui/utils/cx";
 import {
   FIND_FIELD_CLASS,
-  FIND_ICON_BUTTON_CLASS,
   FIND_INPUT_CLASS,
   FIND_PANEL_ANIMATION_CLASS,
   FIND_PANEL_CARD_CLASS,
-  findToggleClass,
   keepFindInputFocus,
 } from "@thock/ui/components/base/find-panel/find-panel-ui";
 import {
@@ -424,9 +423,8 @@ export function EditorSearchPanel({
     >
       <div className="flex items-center gap-1">
         {!readOnly && (
-          <button
-            type="button"
-            className={FIND_ICON_BUTTON_CLASS}
+          <ToolButton size="sm"
+
             onClick={() => onShowReplaceChange(!showReplace)}
             onMouseDown={keepFindInputFocus}
             aria-expanded={showReplace}
@@ -448,7 +446,7 @@ export function EditorSearchPanel({
               )}
               aria-hidden
             />
-          </button>
+          </ToolButton>
         )}
         <div className={FIND_FIELD_CLASS}>
           <input
@@ -470,9 +468,8 @@ export function EditorSearchPanel({
             aria-label={t("files.editorSearch.find")}
             className={FIND_INPUT_CLASS}
           />
-          <button
-            type="button"
-            className={findToggleClass(caseSensitive)}
+          <ToolButton size="sm" active={caseSensitive}
+
             onClick={() => setCaseSensitive((value) => !value)}
             onMouseDown={keepFindInputFocus}
             aria-pressed={caseSensitive}
@@ -480,10 +477,9 @@ export function EditorSearchPanel({
             title={t("files.editorSearch.caseSensitive")}
           >
             Aa
-          </button>
-          <button
-            type="button"
-            className={findToggleClass(wholeWord)}
+          </ToolButton>
+          <ToolButton size="sm" active={wholeWord}
+
             onClick={() => setWholeWord((value) => !value)}
             onMouseDown={keepFindInputFocus}
             aria-pressed={wholeWord}
@@ -491,10 +487,11 @@ export function EditorSearchPanel({
             title={t("files.editorSearch.wholeWord")}
           >
             W
-          </button>
-          <button
-            type="button"
-            className={cx(findToggleClass(useRegex), "mr-1 font-mono")}
+          </ToolButton>
+          <ToolButton
+            size="sm"
+            active={useRegex}
+            className="font-mono"
             onClick={() => setUseRegex((value) => !value)}
             onMouseDown={keepFindInputFocus}
             aria-pressed={useRegex}
@@ -502,7 +499,7 @@ export function EditorSearchPanel({
             title={t("files.editorSearch.regex")}
           >
             .*
-          </button>
+          </ToolButton>
         </div>
         <span
           role="status"
@@ -514,9 +511,8 @@ export function EditorSearchPanel({
         >
           {statusText}
         </span>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        <ToolButton size="sm"
+
           onClick={selectAllMatches}
           onMouseDown={keepFindInputFocus}
           disabled={!hasQuery || matchInfo.total === 0}
@@ -524,10 +520,9 @@ export function EditorSearchPanel({
           title={t("files.editorSearch.selectAllMatches")}
         >
           <TextSelect className="size-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        </ToolButton>
+        <ToolButton size="sm"
+
           onClick={() => goToMatch("prev")}
           onMouseDown={keepFindInputFocus}
           disabled={!hasQuery || matchInfo.total === 0}
@@ -535,10 +530,9 @@ export function EditorSearchPanel({
           title={t("files.editorSearch.previousMatch")}
         >
           <ChevronUp className="size-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        </ToolButton>
+        <ToolButton size="sm"
+
           onClick={() => goToMatch("next")}
           onMouseDown={keepFindInputFocus}
           disabled={!hasQuery || matchInfo.total === 0}
@@ -546,17 +540,16 @@ export function EditorSearchPanel({
           title={t("files.editorSearch.nextMatch")}
         >
           <ChevronDown className="size-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={FIND_ICON_BUTTON_CLASS}
+        </ToolButton>
+        <ToolButton size="sm"
+
           onClick={onClose}
           onMouseDown={keepFindInputFocus}
           aria-label={t("files.editorSearch.close")}
           title={t("files.editorSearch.close")}
         >
           <X className="size-3.5" aria-hidden />
-        </button>
+        </ToolButton>
       </div>
       <Collapsible open={showReplace && !readOnly} seconds={0.15}>
         <div className="flex items-center gap-1 pt-0.5">

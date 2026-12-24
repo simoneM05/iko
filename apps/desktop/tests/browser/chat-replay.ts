@@ -18,6 +18,17 @@ if (params.has("resources") && !params.has("native")) {
     output.textContent = JSON.stringify({ status: "ERROR", error: String(error) });
     output.dataset.phase = "error";
   });
+} else if (params.has("panels")) {
+  const output = document.querySelector("output")!;
+  const native = params.has("native");
+  void import("./panels").then(async ({ runPanels }) => {
+    output.textContent = "Running…";
+    output.textContent = JSON.stringify(await runPanels());
+  }).catch(error => {
+    output.textContent = JSON.stringify({ status: "ERROR", error: String(error) });
+  }).finally(() => {
+    if (native) document.title = "replay-end:" + output.textContent;
+  });
 } else if (mode) {
   const output = document.querySelector("output")!;
   const native = params.has("native");

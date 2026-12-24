@@ -1,3 +1,4 @@
+import { Button } from "@thock/ui/components/base/buttons/button";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConversationWelcome } from "./ConversationWelcome";
 import { useTranslation } from "react-i18next";
@@ -26,14 +27,14 @@ import { MessageTimeline } from "./MessageTimeline";
 import { useTimelineVisible } from "./timeline-visibility";
 import { ConversationFooter } from "./ConversationFooter";
 import { useComposerActions } from "./use-composer-actions";
-import { filterEngineOptions, orderEngineOptions } from "./engine-options";
+import { filterEngineOptions, lockEngineOptions, orderEngineOptions } from "./engine-options";
 import { useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { ErrorBanner } from "./ErrorBanner";
 import { useBranchSwitcher } from "./use-branch-switcher";
 import { useComposerImages } from "./use-composer-images";
 import { useEngineModels } from "./use-engine-models";
 import { useTabModelDisplay } from "./use-tab-model-display";
-import type { EngineInfo, Workspace } from "@thock/ipc";
+import type { EngineInfo } from "@thock/ipc";
 import type { OmpServiceTier } from "@thock/ipc/omp-service-tier";
 import { parseUsage } from "../usage";
 import { rememberContextWindow, resolveContextMax } from "../context-window-memory";
@@ -237,6 +238,7 @@ function useConversationMenus({
   engines,
   engineInfo,
   activeEngine,
+  lockedEngine,
   onPickFiles,
   onPickSkills,
   modelsByEngine,
@@ -255,11 +257,14 @@ function useConversationMenus({
   setOmpServiceTier,
   setCodexServiceTier,
   refreshModels,
+  modelPickerOpened,
   loadingEngines,
 }: {
   engines: EngineInfo[];
   engineInfo: EngineInfo | undefined;
   activeEngine: string;
+  /** Engine of a conversation that has started: it cannot change any more. */
+  lockedEngine: string | undefined;
   onPickFiles: () => void;
   /** "Skills" add-menu row: opens the composer's `/` command picker. */
   onPickSkills: () => void;
@@ -279,6 +284,7 @@ function useConversationMenus({
   setOmpServiceTier: (tier: OmpServiceTier) => Promise<void>;
   setCodexServiceTier: (tier: OmpServiceTier) => Promise<void>;
   refreshModels: () => Promise<void>;
+  modelPickerOpened: () => void;
   loadingEngines: readonly string[];
 }) {
   const { t } = useTranslation();
@@ -289,8 +295,8 @@ function useConversationMenus({
   // change event.
   const cliNavOrder = useCliNavOrder();
   const cliOptions = useMemo(
-    () => orderEngineOptions(filterEngineOptions(engines, t), cliNavOrder),
-    [engines, t, cliNavOrder],
+    () => lockEngineOptions(orderEngineOptions(filterEngineOptions(engines, t), cliNavOrder), lockedEngine, t),
+    [engines, t, cliNavOrder, lockedEngine],
   );
   // Every CLI is switched off in settings: swap the picker for a placeholder
   // that deep-links to the CLI config page.
@@ -320,13 +326,13 @@ function useConversationMenus({
   const cliMenu = useMemo(
     () =>
       noEnabledEngines ? (
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => navigate("/settings?page=cli:claude")}
-          className="flex cursor-pointer items-center rounded-md px-1.5 py-1 text-body-2-medium whitespace-nowrap text-text-tertiary transition-colors duration-150 ease hover:text-text-primary"
         >
           {t("chat.noEngineEnabled")}
-        </button>
+        </Button>
       ) : (
         <CliMenu
           options={cliOptions}
@@ -345,6 +351,7 @@ function useConversationMenus({
           codexServiceTier={codexServiceTier}
           onCodexServiceTierChange={setCodexServiceTier}
           onRefreshModels={refreshModels}
+          onOpened={modelPickerOpened}
           loadingEngines={loadingEngines}
         />
       ),
@@ -368,6 +375,7 @@ function useConversationMenus({
       codexServiceTier,
       setCodexServiceTier,
       refreshModels,
+      modelPickerOpened,
       loadingEngines,
     ],
   );
@@ -392,14 +400,10 @@ function useConversationMenus({
 export const ChatConversation = memo(function ChatConversation({
   active,
   engines,
-  workspaces,
-  startNewChat,
   composerInputRef,
 }: {
   active: ActiveSession | null;
   engines: EngineInfo[];
-  workspaces: Workspace[];
-  startNewChat: (workspacePath: string) => void;
   composerInputRef: React.RefObject<ComposerInputHandle | null>;
 }) {
   const key = active
@@ -471,6 +475,7 @@ export const ChatConversation = memo(function ChatConversation({
     branchRepoName,
     branchError,
     handleBranchSelect,
+    handleBranchCreate,
     dismissBranchError,
   } = useBranchSwitcher(active);
   // Permission mode lives in the store (persisted) and flows into every
@@ -492,6 +497,9 @@ export const ChatConversation = memo(function ChatConversation({
     pasteImages,
     importImageFiles,
     dismissImageError,
+    texts,
+    pasteText,
+    changeText,
   } = useComposerImages(key);
 
   const { displayModels, displayEfforts, displayProviders, contextModel } = useTabModelDisplay({
@@ -508,6 +516,7 @@ export const ChatConversation = memo(function ChatConversation({
     modelsByEngine,
     channelsByEngine,
     refresh: refreshModels,
+    pickerOpened: modelPickerOpened,
     pendingEngines,
   } = useEngineModels(engines, models, pinModels, displayProviders);
   const loadingEngines = useMemo(
@@ -577,6 +586,7 @@ export const ChatConversation = memo(function ChatConversation({
     sessionKey: key,
     streaming,
     images,
+    texts,
     clearImages,
     importImageFiles,
     supportsImages,
@@ -587,6 +597,7 @@ export const ChatConversation = memo(function ChatConversation({
       engines,
       engineInfo,
       activeEngine,
+      lockedEngine: active?.sessionId ? active.engine : undefined,
       modelsByEngine,
       onPickFiles: handleAddAttachments,
       onPickSkills: handlePickSkills,
@@ -605,6 +616,7 @@ export const ChatConversation = memo(function ChatConversation({
       setOmpServiceTier,
       setCodexServiceTier,
       refreshModels,
+      modelPickerOpened,
       loadingEngines,
     });
 
@@ -621,7 +633,11 @@ export const ChatConversation = memo(function ChatConversation({
 
       <ConversationFooter
         active={active}
-        workspaces={workspaces}
+        model={displayModels[activeEngine]}
+        provider={displayProviders[activeEngine]}
+        texts={texts}
+        onPasteText={pasteText}
+        onChangeText={changeText}
         queue={queue}
         onRemoveQueued={handleRemoveQueued}
         onMoveQueued={handleMoveQueued}
@@ -656,7 +672,7 @@ export const ChatConversation = memo(function ChatConversation({
         branches={branches}
         branchRepoName={branchRepoName}
         onBranchSelect={handleBranchSelect}
-        startNewChat={startNewChat}
+        onBranchCreate={handleBranchCreate}
       />
 
     </SessionScope>

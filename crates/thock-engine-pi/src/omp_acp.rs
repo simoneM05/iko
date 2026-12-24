@@ -1076,6 +1076,7 @@ mod tests {
             service_tier: None,
             permission: Some("plan".to_string()),
             additional_dirs: Vec::new(),
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,

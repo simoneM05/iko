@@ -22,13 +22,19 @@ const RESUME_TEXTS: readonly string[] = [
   "자동 압축이 완료되었습니다. 이전 작업을 계속하세요. 남은 작업이 없으면 짧게 알려주세요.",
 ];
 
-/** True for the compaction command row. It stays visible — as one grey line —
+/** The command, with what the user asked to keep after it. */
+export function compactCommand(keep?: string): string {
+  const wanted = keep?.replace(/\s+/g, " ").trim();
+  return wanted ? `${COMPACT_COMMAND_TEXT} ${wanted}` : COMPACT_COMMAND_TEXT;
+}
+
+/** True for the compaction command row, with or without its request. It stays visible — as one grey line —
  *  so a compaction remains traceable after it finished; the bubble it used to
  *  render as is what users flagged. */
 export function isCompactCommandRow(
   message: Pick<Message, "role" | "text">,
 ): boolean {
-  return message.role === "user" && message.text.trim() === COMPACT_COMMAND_TEXT;
+  return message.role === "user" && /^\/compact(\s|$)/.test(message.text.trim());
 }
 
 /** True for the summary Claude Code writes after compacting, which a history

@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Globe from "lucide-react/dist/esm/icons/globe";
@@ -79,15 +81,14 @@ export function ChannelAvatar({
   // same reorder-grip pattern as the workspace sidebar.
   if (!dragHandle) return <span className="shrink-0">{avatar}</span>;
   return (
-    <button
-      type="button"
+    <PlainButton
       aria-label={dragHandle.label}
       title={dragHandle.label}
       {...(dragHandle.props ?? {})}
       onClick={(e) => e.stopPropagation()}
       className="shrink-0 cursor-grab touch-none">
       {avatar}
-    </button>
+    </PlainButton>
   );
 }
 
@@ -180,8 +181,7 @@ export function ChannelRow({
         className="h-4 w-px shrink-0 bg-separator-border"
         onClick={(e) => e.stopPropagation()}
       />
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("settings.cliEdit")}
         title={t("settings.cliEdit")}
         disabled={busy}
@@ -189,12 +189,10 @@ export function ChannelRow({
           e.stopPropagation();
           onEdit();
         }}
-        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-foreground-icon-primary disabled:opacity-40"
       >
         <Pencil className="size-4" aria-hidden />
-      </button>
-      <button
-        type="button"
+      </ToolButton>
+      <ToolButton
         aria-label={t("settings.cliDelete")}
         title={t("settings.cliDelete")}
         disabled={busy || current}
@@ -202,10 +200,10 @@ export function ChannelRow({
           e.stopPropagation();
           if (!current) onDelete();
         }}
-        className="flex size-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-secondary hover:bg-background-secondary-hover hover:text-text-error-primary disabled:opacity-40"
+        className="hover:text-text-error-primary"
       >
         <Trash2 className="size-4" aria-hidden />
-      </button>
+      </ToolButton>
     </div>
   );
 }

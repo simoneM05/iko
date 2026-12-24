@@ -820,6 +820,7 @@ pub async fn open_session_file_in_default_editor(state: &crate::HistoryState,
     let processes = Arc::clone(&state.processes);
     thock_core::process::runtime_handle().spawn_blocking(move || {
         let _edit = processes.begin_session_edit(&session_id)?;
+        processes.retire_idle(&session_id)?;
         // Resolve the current registered source again. Never launch a stale UI
         // path or read the oversized transcript into memory just to open it.
         let source = external_text_source(&db, &engine, &session_id)?;
@@ -847,6 +848,7 @@ pub async fn write_session_file(state: &crate::HistoryState, engine: String,
     let session_for_write = session_id.clone();
     let document = thock_core::process::runtime_handle().spawn_blocking(move || {
         let _edit = processes.begin_session_edit(&session_for_write)?;
+        processes.retire_idle(&session_for_write)?;
         // The per-session lease excludes starts without holding the global
         // process registry mutex during file I/O or database transactions.
         let result = write_local_document(&db, &engine_for_write, &session_for_write, content, &expected_version);

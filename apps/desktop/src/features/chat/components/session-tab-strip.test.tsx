@@ -223,7 +223,7 @@ it("disables Close Others when the menu target is not among the tabs", async () 
   const disabled = Object.fromEntries(
     [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].map((el) => [
       el.textContent,
-      el.disabled,
+      el.getAttribute("aria-disabled") === "true",
     ]),
   );
   expect(disabled).toEqual({

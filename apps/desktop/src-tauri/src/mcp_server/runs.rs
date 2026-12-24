@@ -272,7 +272,7 @@ impl Runs {
         let inner = self.inner.lock();
         let run = inner.runs.get(run_id).cloned().unwrap_or_default();
         let note = if run.asking {
-            "It asked the user a question in Thock and waits for the answer there. Tell the user, then call wait_session again."
+            "It asked the user a question in Iko and waits for the answer there. Tell the user, then call wait_session again."
         } else if parked {
             "It finished a turn but waits for a background task it started and will continue by itself. Call wait_session again."
         } else {
@@ -355,7 +355,7 @@ fn append_capped(text: &mut String, more: &str) {
 }
 
 fn unknown_run(run_id: &str) -> String {
-    format!("unknown run_id {run_id}: use a run_id returned by start_session or send_message since Thock last started")
+    format!("unknown run_id {run_id}: use a run_id returned by start_session or send_message since Iko last started")
 }
 
 #[cfg(test)]

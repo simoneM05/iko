@@ -35,6 +35,8 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@thock/workbench/features/chat/center-surfaces", () => ({
   dismissCenterSurfaces: h.dismissCenterSurfaces,
+  // The split store pulls in the files store, which registers its surface on import.
+  registerCenterSurface: () => {},
 }));
 
 vi.mock("@thock/ipc/platform", () => ({

@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
 import Dices from "lucide-react/dist/esm/icons/dices";
 import { AgentAvatar } from "@thock/ui/components/application/agent-avatar/agent-avatar";
@@ -89,8 +90,7 @@ export function BotAvatarStudio({
         </p>
       )}
       <div className="relative h-[360px] overflow-hidden">
-        <button
-          type="button"
+        <PlainButton
           aria-label={t("settings.botAvatarRandom")}
           title={t("settings.botAvatarRandom")}
           onClick={() => onChange(randomAvatar())}
@@ -101,7 +101,7 @@ export function BotAvatarStudio({
           )}
         >
           <Dices className="size-4" aria-hidden />
-        </button>
+        </PlainButton>
         <div className="pointer-events-none absolute left-1/2 top-[30px] z-10 -translate-x-1/2">
           <EmotionPicker
             key={seed}
@@ -149,23 +149,20 @@ export function BotAvatarStudio({
           <Dropdown>
             <DropdownTrigger
               aria-label={t("settings.botAvatarColorCustom")}
+              title={t("settings.botAvatarColorCustom")}
               className={cx(
                 "relative size-[26px] shrink-0 cursor-pointer overflow-hidden rounded-full",
                 "transition-transform hover:scale-110",
                 "outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring",
               )}
             >
-              {/* react-aria's Button does not forward `title`; the wrapper
-                  carries the pointer hint instead. */}
-              <span title={t("settings.botAvatarColorCustom")} className="contents">
-                <RainbowGlossArt />
-                {isCustomColor && <ActiveRing />}
-              </span>
+              <RainbowGlossArt />
+              {isCustomColor && <ActiveRing />}
             </DropdownTrigger>
             <DropdownPopover
               aria-label={t("settings.botAvatarColorCustom")}
               placement="bottom end"
-              className="w-[248px] rounded-3xl p-2.5"
+              className="w-[248px] p-2.5"
             >
               <CustomColorPicker
                 value={avatarHex(value, seed)}

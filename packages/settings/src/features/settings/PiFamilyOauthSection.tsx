@@ -1,6 +1,7 @@
 /** Subscription auth group — OAuth status rows plus CLI-owned login/logout actions in
  *  the built-in terminal (extracted from
  *  PiFamilyAuthSection). */
+import { Button } from "@thock/ui/components/base/buttons/button";
 import { useTranslation } from "react-i18next";
 import LogIn from "lucide-react/dist/esm/icons/log-in";
 import LogOut from "lucide-react/dist/esm/icons/log-out";
@@ -55,28 +56,28 @@ export function PiFamilyOauthSection({
                 <StatusDot on={subscribed} />
                 {subscribed ? t("settings.piAuthSubscribed") : t("settings.piAuthNotSubscribed")}
               </span>
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="xs"
                 onClick={() => onLaunchLogin(provider)}
                 title={
                   engine === "pi"
                     ? `pi /login ${provider.loginArg}`
                     : `omp auth-broker login ${provider.loginArg}`
                 }
-                className="flex shrink-0 items-center gap-1 rounded-lg border border-border-button-default px-2.5 py-1 text-body-2-medium text-text-primary hover:bg-background-secondary-hover"
               >
                 <LogIn className="size-3.5" aria-hidden />
                 {t("settings.piAuthLogin")}
-              </button>
+              </Button>
               {subscribed && (
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="xs"
                   onClick={() => onLaunchLogout(provider)}
-                  className="flex shrink-0 items-center gap-1 rounded-lg border border-border-button-default px-2.5 py-1 text-body-2-medium text-text-primary hover:bg-background-secondary-hover"
                 >
                   <LogOut className="size-3.5" aria-hidden />
                   {t(engine === "pi" ? "settings.piAuthGoToLogout" : "settings.piAuthLogout")}
-                </button>
+                </Button>
               )}
             </div>
           );

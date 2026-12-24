@@ -19,3 +19,6 @@ tokio = { workspace = true }
 regex = { workspace = true }
 uuid = { workspace = true }
 base64 = { workspace = true }
+
+[target.'cfg(windows)'.dev-dependencies]
+sysinfo = { workspace = true }

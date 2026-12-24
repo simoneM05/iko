@@ -214,3 +214,21 @@ describe("composer draft survives session-key changes", () => {
     expect(useChatStore.getState().drafts[NATIVE]).toBe("next message");
   });
 });
+
+describe("addToDraft", () => {
+  const draft = () => useChatStore.getState().drafts[PENDING];
+  beforeEach(() => useChatStore.setState({ drafts: {}, active: { engine: "claude", sessionId: null, workspacePath: WS } }));
+
+  it("goes under what is already written, and only once", () => {
+    useChatStore.getState().setDraft(PENDING, "Mine \n");
+    useChatStore.getState().addToDraft("Issue #3");
+    useChatStore.getState().addToDraft("Issue #3");
+    expect(draft()).toBe("Mine\n\nIssue #3");
+  });
+
+  it("does nothing without a conversation", () => {
+    useChatStore.setState({ active: null });
+    useChatStore.getState().addToDraft("Issue #3");
+    expect(useChatStore.getState().drafts).toEqual({});
+  });
+});

@@ -6,6 +6,16 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+/// Where pages made for the user go, so that the artifact panel can show them
+/// (packages/chat/src/features/chat/artifact-panel). The CLI records it on a
+/// conversation's first request: older conversations do not get it.
+const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standalone page, \
+    small app, diagram or visual explanation to look at, write one self-contained HTML file \
+    (inline CSS and JavaScript, nothing loaded from the network) in the artifacts/ folder of the \
+    current project, creating it if needed, unless the user names another place. This app shows \
+    the page beside the chat by itself: do not open it in a browser. To change the page, edit \
+    that same file. Do not publish it: the user does that with a button.";
+
 pub struct ClaudeEngine {
     /// Per-block partial JSON for tool_use inputs. Streamed as
     /// `input_json_delta` after a name-only `content_block_start`.
@@ -26,6 +36,9 @@ pub struct ClaudeEngine {
     /// empty zero-turn `result` before it answers the new message. That result
     /// ends nothing the user asked for.
     stopped_task_result_pending: Mutex<bool>,
+    launch_state: Mutex<crate::claude_reuse::LaunchState>,
+    /// Transcript length when the turn began (0: new session).
+    turn_start: Mutex<u64>,
 }
 
 struct PendingTool {
@@ -33,6 +46,8 @@ struct PendingTool {
     id: Option<String>,
     json: String,
     tool_call_id: Option<String>,
+    /// A `Write` call: the page it writes is shown while it arrives.
+    draft: Option<crate::file_draft::FileDraft>,
 }
 
 #[cfg(test)]
@@ -46,6 +61,8 @@ impl ClaudeEngine {
             tool_paths: Mutex::new(HashMap::new()),
             compact_post_tokens: Mutex::new(None),
             stopped_task_result_pending: Mutex::new(false),
+            launch_state: Mutex::default(),
+            turn_start: Mutex::new(0),
         }
     }
 }
@@ -84,7 +101,7 @@ impl Engine for ClaudeEngine {
         true
     }
     fn supported_permissions(&self) -> &'static [&'static str] {
-        &["auto", "manual", "plan", "bypass"]
+        &["auto", "manual", "acceptEdits", "plan", "dontAsk", "bypass"]
     }
 
     /// Read-only tool constraint: claude's plan mode rejects every edit/command, plus
@@ -152,18 +169,23 @@ impl Engine for ClaudeEngine {
                     cmd.arg("--permission-mode");
                     cmd.arg(match mode {
                         "manual" => "default",
-                        "plan" => "plan",
-                        _ => "acceptEdits",
+                        // "auto" is the CLI's own auto mode: its safety check
+                        // decides on commands, so they run without a prompt.
+                        other => other,
                     });
-                    if mode == "auto" {
-                        // acceptEdits pre-approves file edits only; WebSearch and
-                        // WebFetch still ask, and headless -p cannot prompt, so
-                        // the CLI would deny every web call outright. Pre-approve
-                        // the two read-only network tools in auto mode.
+                    if matches!(mode, "auto" | "acceptEdits") {
+                        // acceptEdits covers file edits only, and auto falls back
+                        // to asking where the account or model lacks it. A turn
+                        // with no chat UI cannot answer, so the two read-only
+                        // network tools are pre-approved.
                         preapproved.extend(["WebSearch", "WebFetch"]);
                     }
                 }
             }
+        }
+        if req.context_off.measure_only && !req.no_tools {
+            // Measuring resumes the stored session without adding to it.
+            cmd.arg("--no-session-persistence");
         }
         // App-served MCP children, one --mcp-config carrying all of them.
         // Memory: the per-bot memory tool
@@ -229,6 +251,10 @@ impl Engine for ClaudeEngine {
             cmd.arg("--add-dir");
             cmd.arg(dir);
         }
+        if !req.no_tools && req.allowed_tools.is_none() {
+            cmd.arg("--append-system-prompt");
+            cmd.arg(ARTIFACT_RULE);
+        }
         if let Some(session_id) = req.session_id.as_deref() {
             cmd.arg("--resume");
             cmd.arg(session_id);
@@ -244,10 +270,65 @@ impl Engine for ClaudeEngine {
         })
     }
 
+    fn launch_signature(
+        &self,
+        req: &SendRequest,
+        command: &tokio::process::Command,
+        files: &[std::path::PathBuf],
+    ) -> Option<[u8; 32]> {
+        crate::claude_reuse::launch_signature(req, command, files)
+    }
+
+    fn history_mark(&self, session_id: &str) -> Result<[u8; 32], String> {
+        let start = self.turn_start.lock().map(|start| *start).unwrap_or(u64::MAX);
+        if crate::claude_reuse::terminal_wrote_since(session_id, start) {
+            return Err("the session was continued elsewhere during the turn".into());
+        }
+        crate::claude_reuse::history_mark(session_id)
+    }
+
+    fn can_take_another_turn(&self) -> bool {
+        self.launch_state.lock().is_ok_and(|state| state.intact())
+    }
+
+    fn idle_line_ends_process(&self, line: &str) -> bool {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return false;
+        };
+        if let Ok(mut state) = self.launch_state.lock() {
+            state.observe(&value);
+        }
+        crate::claude_reuse::line_starts_work(&value) || !self.can_take_another_turn()
+    }
+
+    fn begin_turn(&self, session_id: Option<&str>) {
+        let start = session_id.and_then(crate::claude_reuse::transcript_length).unwrap_or(0);
+        if let Ok(mut turn_start) = self.turn_start.lock() {
+            *turn_start = start;
+        }
+        for names in [&self.tool_names, &self.tool_paths] {
+            if let Ok(mut names) = names.lock() {
+                names.clear();
+            }
+        }
+        if let Ok(mut pending) = self.pending_tool_json.lock() {
+            pending.clear();
+        }
+        if let Ok(mut tokens) = self.compact_post_tokens.lock() {
+            *tokens = None;
+        }
+        if let Ok(mut stopped) = self.stopped_task_result_pending.lock() {
+            *stopped = false;
+        }
+    }
+
     fn parse_line(&self, line: &str, out: &mut Vec<EngineEvent>) {
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             return;
         };
+        if let Ok(mut state) = self.launch_state.lock() {
+            state.observe(&value);
+        }
         let event_type = value.get("type").and_then(Value::as_str).unwrap_or("");
         match event_type {
             "system" => {
@@ -267,6 +348,13 @@ impl Engine for ClaudeEngine {
                         message: format_api_retry(&value),
                     });
                 } else if subtype == Some("init") {
+                    // Who pays (#113): "none" is the claude.ai login, any
+                    // other source an API key billed per token.
+                    if let Some(billing) = thock_engine_api::usage::billing_from_api_key_source(
+                        value.get("apiKeySource"),
+                    ) {
+                        out.push(EngineEvent::BillingHint(billing));
+                    }
                     // The CLI only expands built-in, plugin and MCP-prompt
                     // commands in this session's parser; they have no file
                     // under `commands/` or `skills/`, so the `/` picker would
@@ -651,10 +739,11 @@ impl Engine for ClaudeEngine {
                 }
             }
             // Subscription limits, sent by the CLI on its own whenever a
-            // request updates them; one window per event.
+            // request updates them.
             "rate_limit_event" => {
-                if let Some(window) = rate_limit_window(&value) {
-                    out.push(EngineEvent::RateLimits(vec![window]));
+                let windows = rate_limit_windows(&value);
+                if !windows.is_empty() {
+                    out.push(EngineEvent::RateLimits(windows));
                 }
             }
             "control_cancel_request" => {
@@ -669,18 +758,39 @@ impl Engine for ClaudeEngine {
     }
 }
 
-/// One subscription window from a `rate_limit_event`. The fields sit under
-/// `rate_limit_info` (`status`, `resetsAt`, `utilization`, `rateLimitType`);
-/// a flat line with the same keys is read too. `utilization` is a 0–1
-/// fraction, `resetsAt` unix seconds (milliseconds are tolerated). An event
-/// that names no window type cannot be attributed and is dropped.
-fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimitWindow> {
-    use thock_engine_api::usage::{percent_from_fraction, resets_at_secs, RateLimitWindow};
+/// The subscription windows of a `rate_limit_event`, read from a real
+/// Claude Code 2.1 event (#65):
+///
+/// ```json
+/// {"type":"rate_limit_event","rate_limit_info":{"status":"allowed",
+///  "resetsAt":1797533400,"rateLimitType":"five_hour",
+///  "unifiedWindows":{"five_hour":{"utilization":0.23,"resetsAt":1797533400,"status":"allowed"},
+///                    "seven_day":{"utilization":0.64,"resetsAt":1797807600,"status":"allowed"}}}}
+/// ```
+///
+/// `unifiedWindows` carries every window with its use; the top level names
+/// only the window the request counted against, without `utilization`. That
+/// top-level window is still read (also from a flat line) when
+/// `unifiedWindows` does not list it. `utilization` is a 0–1 fraction,
+/// `resetsAt` unix seconds (milliseconds are tolerated). A window with no
+/// type cannot be attributed and is dropped.
+fn rate_limit_windows(value: &Value) -> Vec<thock_engine_api::usage::RateLimitWindow> {
     let info = value
         .get("rate_limit_info")
         .or_else(|| value.get("rateLimitInfo"))
         .filter(|info| info.is_object())
         .unwrap_or(value);
+    let mut windows: Vec<_> = info
+        .get("unifiedWindows")
+        .or_else(|| info.get("unified_windows"))
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(id, window)| !id.trim().is_empty() && window.is_object())
+        .map(|(id, window)| rate_limit_window(id.trim(), |camel, snake| {
+            window.get(camel).or_else(|| window.get(snake)).filter(|v| !v.is_null())
+        }))
+        .collect();
     let field = |camel: &str, snake: &str| {
         info.get(camel)
             .or_else(|| info.get(snake))
@@ -688,13 +798,25 @@ fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimit
             .or_else(|| value.get(snake))
             .filter(|v| !v.is_null())
     };
-    let id = field("rateLimitType", "rate_limit_type")
+    let named = field("rateLimitType", "rate_limit_type")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|id| !id.is_empty())?
-        .to_string();
-    Some(RateLimitWindow {
-        id,
+        .filter(|id| !id.is_empty());
+    if let Some(id) = named {
+        if !windows.iter().any(|w| w.id == id) {
+            windows.push(rate_limit_window(id, field));
+        }
+    }
+    windows
+}
+
+fn rate_limit_window<'a>(
+    id: &str,
+    field: impl Fn(&str, &str) -> Option<&'a Value>,
+) -> thock_engine_api::usage::RateLimitWindow {
+    use thock_engine_api::usage::{percent_from_fraction, resets_at_secs, RateLimitWindow};
+    RateLimitWindow {
+        id: id.to_string(),
         used_percent: field("utilization", "utilization")
             .and_then(Value::as_f64)
             .and_then(percent_from_fraction),
@@ -704,7 +826,7 @@ fn rate_limit_window(value: &Value) -> Option<thock_engine_api::usage::RateLimit
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string),
-    })
+    }
 }
 
 /// Claude Code reports its own price for the turn (`total_cost_usd`): put it
@@ -1033,6 +1155,17 @@ fn parse_content_block_delta(
             if let Ok(mut map) = pending.lock() {
                 if let Some(tool) = map.get_mut(&index) {
                     tool.json.push_str(partial);
+                    // The page's code as it is written, for the artifact
+                    // panel (#102). Only new text is sent, never the whole.
+                    if let Some(draft) = tool.draft.as_mut() {
+                        if let Some((path, text)) = draft.next(&tool.json) {
+                            out.push(EngineEvent::FileDraft {
+                                path,
+                                text,
+                                tool_call_id: tool.tool_call_id.clone(),
+                            });
+                        }
+                    }
                 }
             }
         }
@@ -1093,6 +1226,7 @@ fn parse_content_block_start(
                     id: block.get("id").and_then(Value::as_str).map(str::to_string),
                     json: String::new(),
                     tool_call_id: tool_call_id.clone(),
+                    draft: (name == "Write").then(Default::default),
                 },
             );
         }
@@ -1137,6 +1271,27 @@ fn parse_content_block_stop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn init_event_reports_who_pays() {
+        // Shape of a real `claude -p` 2.1.352 init with the claude.ai login.
+        let hint = |source: Option<&str>| {
+            let mut line = serde_json::json!({"type": "system", "subtype": "init", "session_id": "s-b"});
+            if let Some(source) = source {
+                line["apiKeySource"] = serde_json::json!(source);
+            }
+            let mut out = Vec::new();
+            ClaudeEngine::new().parse_line(&line.to_string(), &mut out);
+            out.into_iter().find_map(|event| match event {
+                EngineEvent::BillingHint(billing) => Some(billing),
+                _ => None,
+            })
+        };
+        use thock_engine_api::usage::Billing;
+        assert_eq!(hint(Some("none")), Some(Billing::Equivalent));
+        assert_eq!(hint(Some("ANTHROPIC_API_KEY")), Some(Billing::Spend));
+        assert_eq!(hint(None), None);
+    }
 
     #[test]
     fn init_event_reports_mcp_servers_and_tools() {
@@ -1660,6 +1815,67 @@ mod tests {
             }
             _ => panic!("expected patched tool message"),
         }
+    }
+
+    /// #102: the code of a page Claude is writing reaches the artifact panel
+    /// while it arrives; other files and other tools send nothing extra.
+    #[test]
+    fn a_page_being_written_is_forwarded_piece_by_piece() {
+        let engine = ClaudeEngine::new();
+        let line = |event: serde_json::Value| {
+            serde_json::json!({ "type": "stream_event", "event": event }).to_string()
+        };
+        let start = |index: u64, name: &str| {
+            line(serde_json::json!({
+                "type": "content_block_start",
+                "index": index,
+                "content_block": { "type": "tool_use", "id": format!("toolu_{index}"), "name": name, "input": {} }
+            }))
+        };
+        let delta = |index: u64, partial: &str| {
+            line(serde_json::json!({
+                "type": "content_block_delta",
+                "index": index,
+                "delta": { "type": "input_json_delta", "partial_json": partial }
+            }))
+        };
+        let drafts = |out: &[EngineEvent]| -> Vec<(String, String, Option<String>)> {
+            out.iter()
+                .filter_map(|event| match event {
+                    EngineEvent::FileDraft { path, text, tool_call_id } => {
+                        Some((path.clone(), text.clone(), tool_call_id.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+
+        let mut out = Vec::new();
+        engine.parse_line(&start(0, "Write"), &mut out);
+        for piece in [
+            "{\"file_path\": \"/ws/src/index",
+            ".html\", \"content\": \"<p>Ca",
+            "sco\\n</p><script>/*BUN",
+            "DLE*/</script>\"}",
+        ] {
+            engine.parse_line(&delta(0, piece), &mut out);
+        }
+        let got = drafts(&out);
+        let text: String = got.iter().map(|(_, text, _)| text.as_str()).collect();
+        assert_eq!(text, "<p>Casco\n</p><script>/*BUNDLE*/</script>");
+        assert!(got.iter().all(|(path, _, id)| path == "/ws/src/index.html"
+            && id.as_deref() == Some("toolu_0")));
+        assert_eq!(got.len(), 3, "one event per piece that added text");
+
+        out.clear();
+        engine.parse_line(&start(1, "Write"), &mut out);
+        engine.parse_line(&delta(1, "{\"file_path\":\"/ws/build.mjs\",\"content\":\"x\"}"), &mut out);
+        engine.parse_line(&start(2, "Edit"), &mut out);
+        engine.parse_line(
+            &delta(2, "{\"file_path\":\"/ws/a.html\",\"old_string\":\"a\",\"new_string\":\"b\"}"),
+            &mut out,
+        );
+        assert!(drafts(&out).is_empty());
     }
 
     #[test]
@@ -2427,6 +2643,39 @@ mod tests {
         }
     }
 
+    /// The rule rides argv, through a `.cmd` shim on Windows: no quotes,
+    /// line breaks or percent signs.
+    #[test]
+    fn artifact_rule_reaches_only_turns_that_can_write() {
+        assert!(!ARTIFACT_RULE.contains(['"', '\n', '\r', '%', '^', '&', '|', '<', '>']));
+        let has_rule = |allowed_tools: Option<Vec<String>>, no_tools: bool| {
+            let request = SendRequest {
+                session_id: None,
+                prompt: "hi".into(),
+                prompt_contributions: vec![],
+                native_compact: false,
+                images: vec![],
+                workspace: std::path::PathBuf::from("/tmp"),
+                model: None,
+                effort: None,
+                service_tier: None,
+                permission: None,
+                additional_dirs: vec![],
+                context_off: Default::default(),
+                provider_id: None,
+                memory_bot: None,
+                allowed_tools,
+                no_tools,
+            };
+            let built = ClaudeEngine::new().build_command(&request, "claude").unwrap();
+            let args: Vec<_> = built.command.as_std().get_args().map(|a| a.to_owned()).collect();
+            args.windows(2).any(|w| w[0] == "--append-system-prompt" && w[1] == ARTIFACT_RULE)
+        };
+        assert!(has_rule(None, false));
+        assert!(!has_rule(Some(vec!["Read".into()]), false));
+        assert!(!has_rule(None, true));
+    }
+
     #[test]
     fn build_command_passes_effort_flag() {
         let engine = ClaudeEngine::new();
@@ -2442,6 +2691,7 @@ mod tests {
             service_tier: None,
             permission: None,
             additional_dirs: vec![],
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: None,
@@ -2494,6 +2744,7 @@ mod tests {
             service_tier: None,
             permission: Some("auto".into()),
             additional_dirs: vec![],
+            context_off: Default::default(),
             provider_id: None,
             memory_bot: None,
             allowed_tools: Some(vec!["Read".into(), "Grep".into()]),
@@ -2519,9 +2770,7 @@ mod tests {
             );
         }
         // Normal permission args must not appear at the same time (avoids a mode conflict).
-        assert!(!args
-            .windows(2)
-            .any(|w| w == ["--permission-mode", "acceptEdits"]));
+        assert_eq!(args.iter().filter(|a| *a == "--permission-mode").count(), 1);
     }
 
     fn rate_limits_of(line: serde_json::Value) -> Vec<thock_engine_api::usage::RateLimitWindow> {
@@ -2533,6 +2782,54 @@ mod tests {
                 _ => Vec::new(),
             })
             .collect()
+    }
+
+    /// A real Claude Code 2.1 subscription event (#65), ids shortened.
+    #[test]
+    fn rate_limit_event_real_cli_reports_both_windows_with_use() {
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "allowed",
+                "resetsAt": 1_797_533_400,
+                "rateLimitType": "five_hour",
+                "overageStatus": "rejected",
+                "overageDisabledReason": "out_of_credits",
+                "isUsingOverage": false,
+                "unifiedWindows": {
+                    "five_hour": { "utilization": 0.23, "resetsAt": 1_797_533_400, "status": "allowed" },
+                    "seven_day": { "utilization": 0.64, "resetsAt": 1_797_807_600, "status": "allowed" }
+                },
+                "usageScopes": {
+                    "others": { "264d05e766ec": { "utilization": 0.02, "resets_at": 1_797_807_600, "at_limit": false } }
+                }
+            },
+            "uuid": "dcbaef12",
+            "session_id": "5623cd45"
+        }));
+        assert_eq!(windows.len(), 2, "one window each, the top-level one not repeated");
+        assert_eq!(windows[0].id, "five_hour");
+        assert!((windows[0].used_percent.unwrap() - 23.0).abs() < 1e-9);
+        assert_eq!(windows[0].resets_at, Some(1_797_533_400));
+        assert_eq!(windows[0].status.as_deref(), Some("allowed"));
+        assert_eq!(windows[1].id, "seven_day");
+        assert!((windows[1].used_percent.unwrap() - 64.0).abs() < 1e-9);
+        assert_eq!(windows[1].resets_at, Some(1_797_807_600));
+    }
+
+    #[test]
+    fn rate_limit_event_keeps_a_top_level_window_unified_does_not_list() {
+        let windows = rate_limits_of(serde_json::json!({
+            "type": "rate_limit_event",
+            "rate_limit_info": {
+                "status": "rejected",
+                "rateLimitType": "seven_day_opus",
+                "unifiedWindows": { "five_hour": { "utilization": 0.5 } }
+            }
+        }));
+        let ids: Vec<_> = windows.iter().map(|w| w.id.as_str()).collect();
+        assert_eq!(ids, ["five_hour", "seven_day_opus"]);
+        assert_eq!(windows[1].status.as_deref(), Some("rejected"));
     }
 
     #[test]

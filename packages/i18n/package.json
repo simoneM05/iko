@@ -6,6 +6,7 @@
   "description": "Testi dell'interfaccia (zh, en, ko) e istanza i18next condivisa. Livello 0: nessun pacchetto @thock/*.",
   "exports": {
     ".": "./src/index.ts",
+    "./relative-time": "./src/relative-time.ts",
     "./messages/*": "./src/messages/*.ts"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import FileText from "lucide-react/dist/esm/icons/file-text";
@@ -76,15 +77,13 @@ function PromptRow({
           </p>
         )}
       </div>
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("settings.promptEdit")}
         title={t("settings.promptEdit")}
         onClick={onEdit}
-        className={ICON_BUTTON}
       >
         <Pencil className="size-4" aria-hidden />
-      </button>
+      </ToolButton>
       <Dropdown>
         <DropdownTrigger
           aria-label={t("settings.promptMove")}
@@ -107,15 +106,13 @@ function PromptRow({
           </DropdownItem>
         </DropdownPopover>
       </Dropdown>
-      <button
-        type="button"
+      <ToolButton
         aria-label={t("settings.promptDelete")}
         title={t("settings.promptDelete")}
         onClick={onDelete}
-        className={ICON_BUTTON}
       >
         <Trash2 className="size-4" aria-hidden />
-      </button>
+      </ToolButton>
     </div>
   );
 }

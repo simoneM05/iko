@@ -4,6 +4,7 @@ import { ipc } from "@thock/ipc";
 import { fileName } from "@thock/files/features/files/store";
 import { dataUrlBytes, imageDimensions } from "@thock/ui/utils/image-meta";
 import { useChatStore } from "../store";
+import { isLongPaste, newPastedText, type PastedText } from "../pasted-text";
 import {
   EMPTY_ATTACHMENTS,
   isEmptyAttachments,
@@ -47,7 +48,15 @@ export interface ComposerImages {
   pasteImages: (files: File[]) => void;
   importImageFiles: (paths: string[], supported: boolean) => void;
   dismissImageError: () => void;
+  /** Long pastes and the summary of another chat. */
+  texts: readonly PastedText[];
+  /** Keeps a long paste as a chip; false = short enough for the field. */
+  pasteText: (text: string) => boolean;
+  /** An empty text removes it. */
+  changeText: (id: string, text: string) => void;
 }
+
+const NO_TEXTS: readonly PastedText[] = [];
 
 /** An attachment dropped in from a file dialog or the OS is only a path until
  *  its thumbnail lands; the reader fills these in afterwards. */
@@ -223,6 +232,25 @@ export function useComposerImages(sessionKey: string): ComposerImages {
     [target, t, update, loadPreview],
   );
 
+  const pasteText = useCallback(
+    (text: string) =>
+      isLongPaste(text) &&
+      update((current) => ({ ...current, texts: [...(current.texts ?? []), newPastedText(text)] })),
+    [update],
+  );
+
+  const changeText = useCallback(
+    (id: string, text: string) => {
+      update((current) => ({
+        ...current,
+        texts: (current.texts ?? []).flatMap((entry) =>
+          entry.id !== id ? [entry] : text.trim() ? [{ ...entry, text }] : [],
+        ),
+      }));
+    },
+    [update],
+  );
+
   return useMemo(
     () => ({
       images: attachments.images,
@@ -233,6 +261,9 @@ export function useComposerImages(sessionKey: string): ComposerImages {
       pasteImages,
       importImageFiles,
       dismissImageError,
+      texts: attachments.texts ?? NO_TEXTS,
+      pasteText,
+      changeText,
     }),
     [
       attachments,
@@ -241,6 +272,8 @@ export function useComposerImages(sessionKey: string): ComposerImages {
       pasteImages,
       importImageFiles,
       dismissImageError,
+      pasteText,
+      changeText,
     ],
   );
 }

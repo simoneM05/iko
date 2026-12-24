@@ -42,3 +42,24 @@ if (needsPolyfill) {
     });
   }
 }
+
+if (typeof Element !== "undefined") {
+  // Radix (shadcn/ui) measures elements and captures pointers: jsdom has none
+  // of these.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  // CodeMirror measures text on a timer, after the test that mounted it.
+  Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+  Element.prototype.scrollIntoView ??= () => {};
+  Element.prototype.hasPointerCapture ??= () => false;
+  // Menus ask which elements are in the top layer; jsdom's selector engine goes
+  // round in circles on these and takes minutes. Nothing is, here.
+  const matches = Element.prototype.matches;
+  Element.prototype.matches = function (selector: string) {
+    return /^:(modal|popover-open|fullscreen)$/.test(selector) ? false : matches.call(this, selector);
+  };
+}

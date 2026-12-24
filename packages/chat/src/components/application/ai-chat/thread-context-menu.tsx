@@ -9,11 +9,12 @@ import Link2 from "lucide-react/dist/esm/icons/link-2";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import Pencil from "lucide-react/dist/esm/icons/pencil";
 import Rows2 from "lucide-react/dist/esm/icons/rows-2";
+import SquarePlus from "lucide-react/dist/esm/icons/square-plus";
 import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import type { ThreadAction } from "./sidebar-types";
-import { openSessionBeside, sessionFromThreadId } from "../../../features/chat/split/store";
+import { openSessionBeside, sessionFromThreadId, type OpenMode } from "../../../features/chat/split/store";
 import { claudeResumeCommand } from "../../../features/chat/claude-resume-command";
 import { isWeb } from "@thock/ipc/platform";
 
@@ -140,9 +141,30 @@ function buildHostSections({
 
 /** Split entry on a session row: same as dragging this session to the
  *  left/right or top/bottom of the focused pane. */
-function buildSplitEntries(threadId: string, t: TFunction): MenuEntry[] {
+function buildSplitEntries(
+  threadId: string,
+  t: TFunction,
+  onOpenWith?: (id: string, mode: OpenMode) => void,
+): MenuEntry[] {
   const session = sessionFromThreadId(threadId);
   if (!session) return [];
+  if (onOpenWith) {
+    // New window (#83): open in a new tab of the active pane, or beside it in a new pane.
+    return [
+      {
+        id: "open-tab",
+        label: t("chat.panes.openInNewTab"),
+        icon: <SquarePlus className="size-4" aria-hidden />,
+        onSelect: () => onOpenWith(threadId, "tab"),
+      },
+      {
+        id: "open-beside",
+        label: t("chat.panes.openBeside"),
+        icon: <Columns2 className="size-4" aria-hidden />,
+        onSelect: () => onOpenWith(threadId, "beside"),
+      },
+    ];
+  }
   return [
     {
       id: "split-right",
@@ -171,11 +193,14 @@ export function ThreadContextMenu({
   onClose,
   onThreadAction,
   onCopyId,
+  onOpenWith,
 }: {
   menu: ThreadMenuState;
   onClose: () => void;
   onThreadAction?: (id: string, action: ThreadAction) => void;
   onCopyId?: (id: string) => void;
+  /** Tab-aware open (new window); without it the menu offers the classic split entries. */
+  onOpenWith?: (id: string, mode: OpenMode) => void;
 }) {
   const { t } = useTranslation();
   const isDraft = menu.threadId.startsWith("new:");
@@ -188,7 +213,7 @@ export function ThreadContextMenu({
     onCopyId,
   });
   const entries = joinSections([
-    buildSplitEntries(menu.threadId, t),
+    buildSplitEntries(menu.threadId, t, onOpenWith),
     ...hostSections,
   ]);
 

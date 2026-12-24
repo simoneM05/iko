@@ -117,6 +117,67 @@
   --color-kbd-line: transparent;
   --shadow-kbd: var(--thock-kbd-edge);
   --radius-panel: var(--thock-panel-radius);
+
+  /* ----- Token shadcn/ui (kit/tokens.css) --------------------------------
+   * I componenti nuovi (shadcn, ReUI, kit) leggono questi, non i --color-*
+   * sopra: senza questo blocco restavano sul grigio neutro della base con
+   * qualsiasi tema. --destructive e --chart-* restano quelli della base. */
+  --background: var(--thock-surface);
+  --foreground: var(--thock-text);
+  --card: var(--thock-raised);
+  --card-foreground: var(--thock-text);
+  --popover: var(--thock-raised);
+  --popover-foreground: var(--thock-text);
+  --primary: var(--thock-accent);
+  --primary-foreground: var(--thock-on-accent);
+  --secondary: var(--thock-sel);
+  --secondary-foreground: var(--thock-sel-fg);
+  --muted: var(--thock-raised);
+  --muted-foreground: var(--thock-muted);
+  /* In shadcn "accent" è lo sfondo di hover/aperto dei menu, non il colore. */
+  --accent: var(--thock-sel);
+  --accent-foreground: var(--thock-sel-fg);
+  --border: var(--thock-line);
+  --input: var(--thock-line);
+  --ring: var(--thock-accent);
+  /* rounded-sm/md/lg/xl sono calc() su --radius. */
+  --radius: var(--thock-radius);
+  --sidebar: var(--thock-side);
+  --sidebar-foreground: var(--thock-text);
+  --sidebar-primary: var(--thock-accent);
+  --sidebar-primary-foreground: var(--thock-on-accent);
+  --sidebar-accent: var(--thock-sel);
+  --sidebar-accent-foreground: var(--thock-sel-fg);
+  --sidebar-border: var(--thock-divider);
+  --sidebar-ring: var(--thock-accent);
+
+  /* ----- Token del kit con valori fissi (non alias di shadcn) ------------ */
+  --k-bg-frame: var(--thock-bg);
+  --k-line-card: var(--thock-line);
+  --k-bg-selected: var(--thock-sel);
+  --k-fg-2: var(--thock-soft);
+  /* Stati: il tema li definisce (warn = in attesa di te, ok = in corso). */
+  --k-working: var(--thock-ok);
+  --k-working-bg: color-mix(in srgb, var(--thock-ok) 14%, transparent);
+  --k-waiting: var(--thock-warn);
+  --k-waiting-bg: var(--thock-warn-bg);
+  --k-waiting-solid: var(--thock-warn);
+  --k-warning: var(--thock-warn);
+  --k-warning-bg: var(--thock-warn-bg);
+  --k-done: var(--thock-ok);
+  --k-done-bg: color-mix(in srgb, var(--thock-ok) 14%, transparent);
+  --k-key-bg: var(--thock-kbd-bg);
+  --k-key-fg: var(--thock-kbd-fg);
+  /* Il carattere scelto a mano in Impostazioni vince ancora su quello del tema. */
+  --k-font-ui: var(--k-font-user, var(--thock-font-ui));
+  --k-font-code: var(--k-font-code-user, var(--thock-font-mono));
+}
+
+/* .k-sidebar ridefinisce i grigi del testo sull'elemento stesso (kit/tokens.css):
+ * l'eredità da <html> non basta, serve una regola sullo stesso elemento. */
+:root[data-thock-theme] .k-sidebar {
+  --k-fg-2: var(--thock-soft);
+  --k-fg-3: var(--thock-muted);
 }
 
 /* Testo delle risposte (utility font-read, vedi theme.css): la scelta

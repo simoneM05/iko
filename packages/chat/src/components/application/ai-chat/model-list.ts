@@ -60,7 +60,7 @@ export function orderModelGroups(
 }
 
 /**
- * Case-insensitive label/id/description/provider match; an empty query passes
+ * Case-insensitive label/id/provider match; an empty query passes
  * the catalog through untouched (identity, so memoized groups stay stable).
  * Provider is part of the match because several relays serve the same model
  * id — typing the channel is how you narrow to one of them. `sectionTitle`
@@ -78,7 +78,6 @@ export function filterModels(
     return (
       m.label.toLowerCase().includes(normalizedQuery) ||
       m.id.toLowerCase().includes(normalizedQuery) ||
-      (m.description ?? "").toLowerCase().includes(normalizedQuery) ||
       provider.toLowerCase().includes(normalizedQuery) ||
       (provider !== "" &&
         (sectionTitle?.(provider) ?? "").toLowerCase().includes(normalizedQuery))

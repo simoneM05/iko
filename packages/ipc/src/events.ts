@@ -32,7 +32,11 @@ export interface EngineEventPayload {
      *  task finished): reopen the settled run. Carries no data. */
     | "turn_resumed"
     /** Plan limits the CLI reported (#7): account-wide, keyed on data.engine. */
-    | "rate_limits";
+    | "rate_limits"
+    /** The next piece of an HTML page the model is still writing (#102):
+     *  `{path, text, toolCallId?}`, text decoded. Engines that cannot stream
+     *  a call's input never send it. */
+    | "file_draft";
   data: unknown;
   /** Emit-side timestamp (Unix ms), stamped in TurnState::push. Absent from
    *  payloads produced before SDK 0.3.8. */
@@ -94,6 +98,17 @@ export function listenTerminalOutput(
 ): Promise<UnlistenFn> {
   return listen<TerminalOutputPayload[]>("terminal://output", (e) => cb(e.payload));
 }
+export type ArtifactStage = "starting" | "reading" | "publishing";
+
+/** Progress of one "Publish as artifact" run. */
+export function listenArtifactProgress(
+  cb: (event: { jobId: string; stage: ArtifactStage }) => void,
+): Promise<UnlistenFn> {
+  return listen<{ jobId: string; stage: ArtifactStage }>("artifact://progress", (e) =>
+    cb(e.payload),
+  );
+}
+
 export interface CliUpdateProgress {
   /** Scopes events to one confirmed run; other runs are ignored. */
   runId: string;

@@ -1,3 +1,5 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getAppVersion, isWeb } from "@thock/ipc/platform";
@@ -95,16 +97,13 @@ export function AppStatusBar() {
   const triggerSync = useCallback(() => {
     void ipc.rescanSessions().catch(() => {});
   }, []);
-  const iconButton =
-    "flex size-5 cursor-pointer items-center justify-center rounded text-foreground-icon-tertiary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-secondary";
 
   return (
     <div
       className="flex h-7 shrink-0 items-center justify-end border-t border-separator-border bg-background-primary-default px-3 text-caption-1-medium text-text-tertiary select-none max-md:hidden"
     >
       <div className="flex min-w-0 items-center gap-3">
-        <button
-          type="button"
+        <PlainButton
           onClick={() => setShowDiagnostics(true)}
           aria-label={t("diagnostics.open")}
           className="flex cursor-pointer items-center gap-1 rounded transition-colors hover:bg-background-tertiary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus-ring"
@@ -122,51 +121,50 @@ export function AppStatusBar() {
             {t("statusbar.performance")}
             {metrics ? ` ${formatMb(metrics.memoryBytes)} MB` : ""}
           </span>
-        </button>
+        </PlainButton>
 
         <span className="text-text-disabled">·</span>
 
         {/* Zoom drives the native webview; browsers zoom natively. */}
         {!isWeb && (
         <span className="flex items-center gap-1">
-          <button
-            type="button"
+          <ToolButton
+            size="xs"
             aria-label={t("statusbar.zoomOut")}
             title={t("statusbar.zoomOut")}
-            className={iconButton}
+
             onClick={() => changeZoom(zoomPct - ZOOM_STEP)}
           >
             <Minus className="size-3.5" aria-hidden />
-          </button>
-          <button
-            type="button"
+          </ToolButton>
+          <PlainButton
             aria-label={t("statusbar.resetZoom")}
             title={t("statusbar.resetZoom")}
             className="min-w-9 cursor-pointer rounded text-center transition-colors hover:text-text-secondary"
             onClick={() => changeZoom(100)}
           >
             {zoomPct}%
-          </button>
-          <button
-            type="button"
+          </PlainButton>
+          <ToolButton
+            size="xs"
             aria-label={t("statusbar.zoomIn")}
             title={t("statusbar.zoomIn")}
-            className={iconButton}
+
             onClick={() => changeZoom(zoomPct + ZOOM_STEP)}
           >
             <Plus className="size-3.5" aria-hidden />
-          </button>
+          </ToolButton>
         </span>
         )}
 
         <span className="text-text-disabled">·</span>
 
-        <button
-          type="button"
+        <ToolButton
+          size="xs"
           aria-label={t("statusbar.syncNow")}
           title={t("statusbar.syncNow")}
           disabled={syncing}
-          className={cx(iconButton, syncing && "cursor-default opacity-60")}
+          className={cx(syncing && "cursor-default opacity-60")}
           onClick={triggerSync}
         >
           <ActionFeedbackIcon
@@ -175,7 +173,7 @@ export function AppStatusBar() {
             spin
             iconClassName="size-3.5"
           />
-        </button>
+        </ToolButton>
 
         {sync && (
           <>
@@ -195,8 +193,7 @@ export function AppStatusBar() {
         {version && (
           <>
             <span className="text-text-disabled">·</span>
-            <button
-              type="button"
+            <PlainButton
               aria-label={t("changelog.title")}
               title={t("commands.openReleaseNotes")}
               className="shrink-0 cursor-pointer rounded px-1 transition-colors hover:bg-background-tertiary-hover hover:text-text-secondary"
@@ -209,7 +206,7 @@ export function AppStatusBar() {
               }}
             >
               v{version}
-            </button>
+            </PlainButton>
           </>
         )}
         {showDiagnostics && <PerformanceDiagnosticsDialog onClose={() => setShowDiagnostics(false)} />}

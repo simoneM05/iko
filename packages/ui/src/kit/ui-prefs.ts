@@ -8,31 +8,46 @@ import { useSyncExternalStore } from "react";
 export interface UiPrefs {
   /** Keycaps on sidebar controls: always visible, or only on hover/focus. */
   shortcutHints: "always" | "hover";
-  /** Row under the composer (project, branch, proxy, context and plan
-   *  limits meters). "essential": proxy only when on, context and limits
-   *  meters only from CONTEXT_WARN_PCT (limits also on a warning status);
-   *  "full": everything always; "hidden": no row. */
-  statusBar: "essential" | "full" | "hidden";
-  /** Project and branch next to the conversation title in the top bar. */
-  topBarDetails: boolean;
   /** Composer placeholder lists @ / # hints instead of a plain prompt. */
   composerHints: boolean;
-  /** Icon pack for the kit's icons (icons.ts): Lucide, Phosphor (light) or Tabler. */
-  iconPack: "lucide" | "phosphor" | "tabler";
-  /** Sidebar conversations grouped by project or by AI (engine). */
-  sidebarGroupBy: "project" | "engine";
 }
 
 export const UI_PREFS_DEFAULTS: UiPrefs = {
   shortcutHints: "hover",
-  statusBar: "essential",
-  topBarDetails: false,
   composerHints: false,
-  iconPack: "lucide",
-  sidebarGroupBy: "project",
 };
 
 const KEY = "thock.ui.prefs";
+
+/**
+ * Keys that were preferences once and are dropped from storage on read.
+ * `statusBar` ("essential" | "full" | "hidden", the row under the composer)
+ * went in #110: the row is always the essential one now (proxy only when on,
+ * context and limits meters only once worth watching), and plan limits live
+ * in the top-bar icon.
+ * `iconPack` ("lucide" | "phosphor" | "tabler") went too: Thock draws one icon
+ * set, Lucide, everywhere.
+ * `sidebarGroupBy` ("project" | "engine") went as well: the sidebar lists
+ * conversations by project only.
+ */
+const RETIRED_KEYS = ["statusBar", "iconPack", "sidebarGroupBy"] as const;
+
+/** Stored JSON without the retired keys; null when nothing had to change. */
+export function migrateUiPrefs(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    if (!RETIRED_KEYS.some((key) => key in record)) return null;
+    const next = { ...record };
+    for (const key of RETIRED_KEYS) delete next[key];
+    return JSON.stringify(next);
+  } catch {
+    return null;
+  }
+}
+
 const EVENT = "thock:ui-prefs";
 
 let cache: UiPrefs | null = null;
@@ -45,11 +60,7 @@ function parse(raw: string | null): UiPrefs {
       ok(value[key]) ? (value[key] as UiPrefs[K]) : UI_PREFS_DEFAULTS[key];
     return {
       shortcutHints: pick("shortcutHints", (v) => v === "always" || v === "hover"),
-      statusBar: pick("statusBar", (v) => v === "essential" || v === "full" || v === "hidden"),
-      topBarDetails: pick("topBarDetails", (v) => typeof v === "boolean"),
       composerHints: pick("composerHints", (v) => typeof v === "boolean"),
-      iconPack: pick("iconPack", (v) => v === "lucide" || v === "phosphor" || v === "tabler"),
-      sidebarGroupBy: pick("sidebarGroupBy", (v) => v === "project" || v === "engine"),
     };
   } catch {
     return UI_PREFS_DEFAULTS;
@@ -59,7 +70,16 @@ function parse(raw: string | null): UiPrefs {
 export function readUiPrefs(): UiPrefs {
   if (cache) return cache;
   try {
-    cache = parse(window.localStorage.getItem(KEY));
+    const raw = window.localStorage.getItem(KEY);
+    const migrated = migrateUiPrefs(raw);
+    if (migrated !== null) {
+      try {
+        window.localStorage.setItem(KEY, migrated);
+      } catch {
+        // Storage full or blocked: the old key is ignored by parse anyway.
+      }
+    }
+    cache = parse(migrated ?? raw);
   } catch {
     cache = UI_PREFS_DEFAULTS;
   }

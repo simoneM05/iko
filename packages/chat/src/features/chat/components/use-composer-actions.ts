@@ -8,6 +8,7 @@ import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "..
 import { matchAppCommand } from "../../../components/application/ai-chat/app-commands";
 import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
 import { recordPrompt } from "../prompt-history";
+import { withPastedTexts, type PastedText } from "../pasted-text";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
 
 /** Composer submit/draft/attach/stop handlers plus the pending-@mention
@@ -17,6 +18,7 @@ export function useComposerActions({
   sessionKey,
   streaming,
   images,
+  texts,
   clearImages,
   importImageFiles,
   supportsImages,
@@ -25,6 +27,7 @@ export function useComposerActions({
   sessionKey: string;
   streaming: boolean;
   images: string[];
+  texts: readonly PastedText[];
   clearImages: () => void;
   importImageFiles: (paths: string[], supported: boolean) => void;
   supportsImages: boolean;
@@ -53,12 +56,13 @@ export function useComposerActions({
   );
 
   const submit = useCallback(
-    (value: string) => {
-      if (!active || (!value.trim() && images.length === 0)) return;
+    (value: string, sendAt?: number) => {
+      const attached = images.length + texts.length > 0;
+      if (!active || (!value.trim() && !attached)) return;
       const appCommand =
-        images.length === 0
-          ? matchAppCommand(value, active.workspacePath)
-          : null;
+        attached || sendAt !== undefined
+          ? null
+          : matchAppCommand(value, active.workspacePath);
       if (appCommand === "new") {
         startNewChat(active.workspacePath, undefined, () => {
           recordPrompt(value);
@@ -79,15 +83,17 @@ export function useComposerActions({
         useMcpPanel.getState().openPanel();
         return;
       }
+      const lead = t(texts.some((text) => text.summary) ? "chat.freshStart.lead" : "chat.pastedText");
+      const message = withPastedTexts(value, texts, lead);
       // A turn is in flight: park the message in the session's queue; the
       // store drains it FIFO when the turn ends.
-      if (streaming) {
-        queueMessage(value, images, active);
+      if (streaming || sendAt !== undefined) {
+        queueMessage(message, images, active, sendAt);
         return;
       }
-      void send(value, images, undefined, active);
+      void send(message, images, undefined, active);
     },
-    [active, images, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
+    [active, images, texts, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
   );
 
   // The file tree "+" pendingMention is a global signal: in split view only

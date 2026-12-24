@@ -1,7 +1,7 @@
 {
   "name": "@thock/desktop",
   "private": true,
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
@@ -10,7 +10,7 @@
     "test:invariants": "pnpm run test:node && vitest run --config vitest.invariants.config.ts",
     "bench:chat": "node scripts/bench-chat.mjs",
     "bench:chat:native": "node scripts/bench-chat.mjs --native",
-    "bench:chat-stream": "vitest run --config src/features/chat/store/chat-stream.bench.config.ts",
+    "bench:chat-stream": "vitest bench --run --config src/features/chat/store/chat-stream.bench.config.ts",
     "bench:reveal": "node --experimental-strip-types scripts/bench-stream-reveal.ts",
     "build:mac": "./scripts/build-signed-macos.sh",
     "build:mac:skip-notarize": "SKIP_NOTARIZE=1 ./scripts/build-signed-macos.sh",
@@ -19,6 +19,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.0",
+    "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6.12.3",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.2",
@@ -70,7 +72,6 @@
     "motion": "^12.43.0",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
-    "react-aria-components": "^1.21.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^15",
     "react-markdown": "^9",
@@ -89,6 +90,7 @@
     "zustand": "^5"
   },
   "devDependencies": {
+    "@codspeed/vitest-plugin": "6.1.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@tailwindcss/vite": "^4",
     "@tauri-apps/cli": "^2.12.0",

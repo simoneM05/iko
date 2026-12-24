@@ -5,6 +5,7 @@ import "@thock/ipc/engine-compat";
 import "./index.css";
 import { installClipboardPolyfill } from "@thock/ipc/clipboard";
 import { installCryptoRandomUUIDPolyfill } from "@thock/ipc/id";
+import { installWindowChrome } from "@thock/workbench/features/settings/window-chrome";
 import {
   installReactScanHook,
   isReactScanEnabled,
@@ -14,6 +15,7 @@ import {
 // Ensure crypto.randomUUID and clipboard APIs are available in non-secure HTTP contexts (e.g. LAN web bridge).
 installCryptoRandomUUIDPolyfill();
 installClipboardPolyfill();
+installWindowChrome();
 
 /**
  * react-scan must instrument React before the first `react` import runs —

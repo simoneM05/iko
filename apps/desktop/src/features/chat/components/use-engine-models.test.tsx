@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CliConfig, EngineCatalog, EngineInfo, ProviderSection } from "@thock/ipc";
 import { ipc } from "@thock/ipc";
 import "@thock/i18n";
-import i18n from "@thock/i18n";
 import { useEngineModels, type EngineModelsState } from "@thock/chat/features/chat/components/use-engine-models";
 
 vi.mock("@thock/ipc", () => ({
@@ -141,10 +140,6 @@ describe("useEngineModels channel models", () => {
     const opusLabel = () =>
       latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.label;
     expect(opusLabel()).toBe("one-opus");
-    // The remapped row carries the CLI menu's own subtitle, translated.
-    expect(
-      latest.modelsByEngine.claude?.find((model) => model.id === "opus")?.description,
-    ).toBe(i18n.t("chat.customFamilyModel", { family: "Opus" }));
 
     await show(null, { claude: "c2" });
     expect(opusLabel()).toBe("two-opus");
@@ -209,7 +204,6 @@ describe("useEngineModels channel models", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.id).toBe("deepseek-official/deepseek-v4-pro");
     expect(rows[0]?.label).toBe("DeepSeek-V4-Pro");
-    expect(rows[0]?.description).toBe("Stronger agentic coding");
   });
 });
 
@@ -313,5 +307,59 @@ describe("useEngineModels refresh", () => {
     });
     expect(ipc.listEngineModels).toHaveBeenCalledWith("omp", true);
     expect(latest.catalogs.omp?.models[0]?.id).toBe("fresh-m");
+  });
+});
+
+describe("useEngineModels lists read when the picker opens", () => {
+  const catalog = (ids: string[], authoritative: boolean): EngineCatalog => ({
+    models: ids.map((id) => ({ id, provider: "claude" })),
+    authoritative,
+    askOnOpen: true,
+  });
+
+  it("asks the CLI once, on open, never on mount", async () => {
+    vi.mocked(ipc.listEngineModels).mockImplementation(async (_engine, force) =>
+      force ? catalog(["default", "claude-opus-4-8"], true) : catalog(["default"], false),
+    );
+    await show([engineInfo("claude", true), engineInfo("grok", false), engineInfo("kimi", true, false)]);
+    expect(vi.mocked(ipc.listEngineModels).mock.calls.every(([, force]) => !force)).toBe(true);
+
+    vi.mocked(ipc.listEngineModels).mockClear();
+    await act(async () => latest.pickerOpened());
+    await act(async () => latest.pickerOpened());
+    await settle();
+    expect(vi.mocked(ipc.listEngineModels).mock.calls).toEqual([["claude", true]]);
+    expect(latest.modelsByEngine.claude.map((m) => m.id)).toEqual(["default", "claude-opus-4-8"]);
+  });
+
+  it("still asks when the picker opens before the first catalog lands", async () => {
+    const first = Promise.withResolvers<EngineCatalog>();
+    vi.mocked(ipc.listEngineModels).mockImplementation((_engine, force) =>
+      force ? Promise.resolve(catalog(["default", "claude-opus-4-8"], true)) : first.promise,
+    );
+    await show([engineInfo("claude", true)]);
+    await act(async () => latest.pickerOpened());
+    expect(ipc.listEngineModels).toHaveBeenCalledTimes(1);
+    await act(async () => first.resolve(catalog(["default"], false)));
+    await settle();
+    expect(latest.modelsByEngine.claude.map((m) => m.id)).toEqual(["default", "claude-opus-4-8"]);
+  });
+
+  it("does not ask engines whose catalog is already complete", async () => {
+    vi.mocked(ipc.listEngineModels).mockResolvedValue({ models: [], authoritative: true });
+    await show([engineInfo("codex", true)]);
+    vi.mocked(ipc.listEngineModels).mockClear();
+    await act(async () => latest.pickerOpened());
+    expect(ipc.listEngineModels).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stored version while only the aliases are known", async () => {
+    vi.mocked(ipc.listEngineModels).mockResolvedValue(catalog(["default", "opus"], false));
+    const pin = vi.fn(async () => {});
+    engines = [engineInfo("claude", true)];
+    await render({ models: { claude: "claude-opus-4-8" }, pinModels: pin });
+    await settle();
+    expect(pin).not.toHaveBeenCalled();
+    expect(latest.modelsByEngine.claude.map((m) => m.id)).toContain("claude-opus-4-8");
   });
 });

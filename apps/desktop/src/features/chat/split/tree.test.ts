@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { ActiveSession } from "@thock/chat/features/chat/store/persistence";
 import {
@@ -8,17 +9,17 @@ import {
   listPanes,
   makeBranch,
   makePane,
-  movePane,
-  parsePersistedLayout,
+  activeSessionOf,
+  canSplitPane,
+  MAX_PANES,
+  neighborPane,
   removePane,
-  serializeLayout,
   setBranchRatio,
-  solePane,
   splitPaneWith,
-  swapPaneSessions,
-  updatePaneSession,
   type LayoutNode,
 } from "@thock/chat/features/chat/split/tree";
+
+const solePane = (root: LayoutNode | null) => (root && root.kind === "pane" ? root : null);
 
 function session(id: string): ActiveSession {
   return { engine: "claude", sessionId: id, workspacePath: "/repo" };
@@ -32,7 +33,7 @@ function twoPanes(): { root: LayoutNode; a: string; b: string } {
 }
 
 function sessionsOf(root: LayoutNode | null) {
-  return listPanes(root).map((pane) => pane.session?.sessionId ?? null);
+  return listPanes(root).map((pane) => activeSessionOf(pane)?.sessionId ?? null);
 }
 
 describe("splitPaneWith", () => {
@@ -55,7 +56,7 @@ describe("splitPaneWith", () => {
   it("keeps other panes' node identity (no needless remounts)", () => {
     const { root, a } = twoPanes();
     const next = splitPaneWith(root, a, "after", "row", makePane(session("c")));
-    expect(listPanes(next)[2].session?.sessionId).toBe("b");
+    expect(activeSessionOf(listPanes(next)[2])?.sessionId).toBe("b");
     // b's node object keeps the same reference.
     expect(findPane(next, listPanes(root)[1].id)).toBe(listPanes(root)[1]);
   });
@@ -83,34 +84,7 @@ describe("removePane", () => {
   });
 });
 
-describe("movePane", () => {
-  it("re-inserts the pane next to its new target", () => {
-    const { root, a, b } = twoPanes();
-    const moved = movePane(root, a, b, "left");
-    expect(sessionsOf(moved)).toEqual(["a", "b"]);
-    const swapped = movePane(root, a, b, "bottom");
-    expect(sessionsOf(swapped)).toEqual(["b", "a"]);
-  });
-
-  it("is a no-op for self drops or unknown panes", () => {
-    const { root, a } = twoPanes();
-    expect(movePane(root, a, a, "left")).toBe(root);
-    expect(movePane(root, a, "nope", "left")).toBe(root);
-  });
-});
-
-describe("swapPaneSessions / updatePaneSession / setBranchRatio", () => {
-  it("swaps pane contents", () => {
-    const { root, a, b } = twoPanes();
-    expect(sessionsOf(swapPaneSessions(root, a, b))).toEqual(["b", "a"]);
-  });
-
-  it("keeps the tree reference when nothing changes", () => {
-    const { root, a } = twoPanes();
-    const pane = findPane(root, a)!;
-    expect(updatePaneSession(root, a, pane.session)).toBe(root);
-  });
-
+describe("setBranchRatio", () => {
   it("clamps ratios and ignores unknown branches", () => {
     const { root } = twoPanes();
     const branchId = (root as { id: string }).id;
@@ -158,26 +132,35 @@ describe("dropZoneAt", () => {
   });
 });
 
-describe("parsePersistedLayout", () => {
-  it("round-trips a valid layout", () => {
+describe("canSplitPane", () => {
+  it("refuses a split that would leave a pane below the readable minimum", () => {
     const { root, a } = twoPanes();
-    const parsed = parsePersistedLayout(JSON.parse(serializeLayout(root, a)));
-    expect(parsed).not.toBeNull();
-    expect(sessionsOf(parsed!.root)).toEqual(["a", "b"]);
-    expect(listPanes(parsed!.root).some((pane) => pane.id === parsed!.focusedPaneId)).toBe(true);
+    expect(canSplitPane(root, a, "row", { w: 2000, h: 900 })).toBe(true);
+    expect(canSplitPane(root, a, "row", { w: 1000, h: 900 })).toBe(false);
+    expect(canSplitPane(root, a, "col", { w: 1000, h: 900 })).toBe(true);
+    expect(canSplitPane(root, "nope", "row", null)).toBe(false);
   });
 
-  it("rejects a single-pane or malformed layout", () => {
-    expect(parsePersistedLayout(null)).toBeNull();
-    expect(parsePersistedLayout({ root: { kind: "pane", id: "p", session: null } })).toBeNull();
-    expect(parsePersistedLayout({ root: { kind: "split", direction: "row" } })).toBeNull();
-    expect(parsePersistedLayout({ root: { kind: "split", direction: "row", ratio: 0.5, first: { kind: "pane", id: "a", session: { engine: 1 } }, second: { kind: "pane", id: "b", session: null } } })).toBeNull();
+  it("stops at the pane ceiling", () => {
+    let root: LayoutNode = makePane(session("p0"));
+    for (let i = 1; i < MAX_PANES; i += 1) {
+      root = splitPaneWith(root, listPanes(root)[0].id, "after", "row", makePane(session(`p${i}`)));
+    }
+    expect(listPanes(root)).toHaveLength(MAX_PANES);
+    expect(canSplitPane(root, listPanes(root)[0].id, "row", null)).toBe(false);
   });
+});
 
-  it("falls back to the first pane when the focused id is unknown", () => {
-    const { root } = twoPanes();
-    const parsed = parsePersistedLayout({ root, focusedPaneId: "gone" });
-    // Parsing regenerates cell ids, so the baseline comes from the parsed tree.
-    expect(parsed!.focusedPaneId).toBe(listPanes(parsed!.root)[0].id);
+describe("neighborPane", () => {
+  it("finds the pane on each side by geometry", () => {
+    const a = makePane(session("a"));
+    const b = makePane(session("b"));
+    const c = makePane(session("c"));
+    // a | (b / c)
+    const root = makeBranch("row", a, makeBranch("col", b, c));
+    expect(neighborPane(root, a.id, "right")).toBe(b.id);
+    expect(neighborPane(root, c.id, "left")).toBe(a.id);
+    expect(neighborPane(root, b.id, "bottom")).toBe(c.id);
+    expect(neighborPane(root, a.id, "left")).toBeNull();
   });
 });

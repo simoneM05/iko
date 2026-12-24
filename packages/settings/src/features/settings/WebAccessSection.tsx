@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
@@ -566,19 +567,17 @@ function LanAccessPane({ model }: { model: ReturnType<typeof useWebAccess> }) {
               >
                 {model.displayUrl}
               </span>
-              <button
-                type="button"
+              <ToolButton
                 aria-label={t("settings.webAccessCopy")}
                 title={model.copied ? t("common.copied") : t("settings.webAccessCopy")}
                 onClick={model.copyUrl}
-                className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-foreground-icon-secondary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-primary"
               >
                 {model.copied ? (
                   <Check className="size-4 text-notification-success-foreground" aria-hidden />
                 ) : (
                   <Copy className="size-4" aria-hidden />
                 )}
-              </button>
+              </ToolButton>
             </div>
             <p className="text-body-2-regular text-text-secondary">
               {t("settings.webAccessScanHint")}

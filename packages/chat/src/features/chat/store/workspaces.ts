@@ -31,6 +31,7 @@ export function createWorkspaceActions(
   | "addWorkspaces"
   | "reorderWorkspaces"
   | "setWorkspacePinned"
+  | "setWorkspaceIcon"
   | "removeWorkspace"
   | "createWorkspaceGroup"
   | "renameWorkspaceGroup"
@@ -107,6 +108,22 @@ export function createWorkspaceActions(
         }));
         await get().refreshWorkspaces();
         set({ actionError: i18n.t("chat.pinWorkspaceFailed", { message: errorText(error) }) });
+      }
+    },
+
+    setWorkspaceIcon: async (id, icon) => {
+      const previous = get().workspaces.find((w) => w.id === id)?.icon ?? null;
+      set((s) => ({
+        workspaces: s.workspaces.map((w) => w.id === id ? { ...w, icon } : w),
+      }));
+      try {
+        await ipc.setWorkspaceIcon(id, icon);
+        set({ actionError: null });
+      } catch (error) {
+        set((s) => ({
+          workspaces: s.workspaces.map((w) => w.id === id ? { ...w, icon: previous } : w),
+        }));
+        set({ actionError: i18n.t("chat.setWorkspaceIconFailed", { message: errorText(error) }) });
       }
     },
 

@@ -1,3 +1,4 @@
+import { PlainButton } from "./buttons/plain-button";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ZoomIn from "lucide-react/dist/esm/icons/zoom-in";
@@ -185,47 +186,42 @@ export function ImageLightbox({
             </span>
           )}
         </div>
-        <button
-          type="button"
+        <PlainButton
           onClick={() => onCloseRef.current()}
           aria-label={t("chat.closePreview")}
           title={t("chat.closePreview")}
           className={`pointer-events-auto shrink-0 ${toolButton}`}
         >
           <X className="size-5" aria-hidden />
-        </button>
+        </PlainButton>
       </div>
       {/* Zoom toolbar: − / percent (click = fit) / + / 1:1. */}
       <div className="absolute bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-2 py-1">
-        <button
-          type="button"
+        <PlainButton
           onClick={() => zoomTo(viewRef.current.zoom / ZOOM_STEP)}
           aria-label={t("chat.zoomOut")}
           title={t("chat.zoomOut")}
           className={toolButton}
         >
           <ZoomOut className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </PlainButton>
+        <PlainButton
           onClick={() => setView(1, 0, 0)}
           aria-label={t("chat.resetZoom")}
           title={t("chat.resetZoom")}
           className="min-w-12 cursor-pointer rounded-full px-1 py-1.5 text-center text-caption-1-medium text-white/80 tabular-nums hover:bg-white/15 hover:text-white"
         >
           {Math.round(zoom * 100)}%
-        </button>
-        <button
-          type="button"
+        </PlainButton>
+        <PlainButton
           onClick={() => zoomTo(viewRef.current.zoom * ZOOM_STEP)}
           aria-label={t("chat.zoomIn")}
           title={t("chat.zoomIn")}
           className={toolButton}
         >
           <ZoomIn className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
+        </PlainButton>
+        <PlainButton
           onClick={() => {
             const img = imgRef.current;
             // 1:1 = one image pixel per screen pixel, undoing the fit shrink.
@@ -237,7 +233,7 @@ export function ImageLightbox({
           className={`${toolButton} text-caption-1-medium`}
         >
           1:1
-        </button>
+        </PlainButton>
       </div>
     </dialog>
   );

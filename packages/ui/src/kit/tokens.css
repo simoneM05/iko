@@ -197,8 +197,10 @@
   --k-bg-sheet: var(--background);
   --k-bg-composer: var(--background);
   --k-bg-raised: var(--muted);
-  --k-bg-hover: var(--accent);
-  --k-bg-selected: var(--accent);
+  /* Pointed at and chosen are two steps of the same grey, never the same one.
+   * Opaque: row actions cover the text under them with it. */
+  --k-bg-hover: color-mix(in oklch, var(--background), var(--foreground) 5%);
+  --k-bg-selected: color-mix(in oklch, var(--background), var(--foreground) 10%);
   --k-bg-pressed: var(--accent);
   --k-bg-control: var(--background);
   --k-bg-popover: var(--popover);
@@ -242,6 +244,41 @@
   /* shadcn/ui's own type: Geist and Geist Mono (bundled). */
   --k-font-ui: var(--k-font-user, "Geist Variable"), "Geist", ui-sans-serif, system-ui, sans-serif;
   --k-font-code: var(--k-font-code-user, "Geist Mono Variable"), "Geist Mono", ui-monospace, monospace;
+}
+
+/* Floating cards (sidebar, rail, sheet) on the window background: the
+ * background sits a clear step below the cards so they separate, and the
+ * card edge is one step stronger than an inner rule. */
+:root {
+  --k-bg-frame: oklch(0.94 0 0);
+  --k-line-card: oklch(0.885 0 0);
+  /* The work card stands off the background by tone and a soft shadow, no edge. */
+  --k-shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.06);
+}
+.dark {
+  --k-shadow-card: 0 1px 2px rgb(0 0 0 / 0.5), 0 6px 24px rgb(0 0 0 / 0.45);
+}
+.dark {
+  --k-bg-frame: oklch(0.07 0 0);
+  --k-line-card: oklch(1 0 0 / 14%);
+}
+
+/* Sidebar hierarchy: the shadcn alias maps fg-2 to full foreground, so every
+   row was as loud as the active one. Inside the sidebar rows and icons read
+   softer; fg-1 stays for the active row, project names and New conversation.
+   Pointed and open rows tint whatever is under them: the list sits on the
+   frame, and on the sheet in the drawer. */
+.k-sidebar {
+  --k-fg-2: oklch(0.145 0 0 / 0.72);
+  --k-fg-3: oklch(0.145 0 0 / 0.46);
+  --k-bg-hover: oklch(0.145 0 0 / 0.05);
+  --k-bg-selected: oklch(0.145 0 0 / 0.09);
+}
+.dark .k-sidebar {
+  --k-fg-2: oklch(0.985 0 0 / 0.72);
+  --k-fg-3: oklch(0.985 0 0 / 0.46);
+  --k-bg-hover: oklch(0.985 0 0 / 0.07);
+  --k-bg-selected: oklch(0.985 0 0 / 0.13);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -316,6 +353,7 @@
   --color-line-subtle: var(--k-line-subtle);
   --color-line: var(--k-line);
   --color-line-strong: var(--k-line-strong);
+  --color-line-card: var(--k-line-card);
   --color-fg-1: var(--k-fg-1);
   --color-fg-2: var(--k-fg-2);
   --color-fg-3: var(--k-fg-3);
@@ -394,9 +432,21 @@
 @keyframes k-enter { from { opacity: 0; transform: translateY(4px); } }
 @keyframes k-fade { from { opacity: 0; } }
 @keyframes k-slide-left { from { transform: translateX(-16px); opacity: 0; } }
-.k-enter { animation: k-enter var(--k-dur-slow) var(--k-ease) var(--k-enter-delay, 0ms) both; }
-.k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) both; }
-.k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) both; }
+/* `backwards`, never `both`: an animation of `transform` that stays applied
+ * makes its element the origin of every `position: fixed` inside it, so menus
+ * and drag previews opened in the page land off the pointer. */
+.k-enter { animation: k-enter var(--k-dur-slow) var(--k-ease) var(--k-enter-delay, 0ms) backwards; }
+.k-fade { animation: k-fade var(--k-dur-base) var(--k-ease) backwards; }
+@keyframes k-slide-right { from { transform: translateX(16px); opacity: 0; } }
+.k-slide-right { animation: k-slide-right var(--k-dur-base) var(--k-ease) backwards; }
+/* A tooltip never takes the pointer, nor does the box that places it: after a
+ * menu closes it can sit over the next control. */
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) { pointer-events: none; }
+/* Something is being dragged (shell/pointer-drag.ts): one cursor over everything. */
+[data-drag="grabbing"] * { cursor: grabbing !important; }
+[data-drag="row"] * { cursor: row-resize !important; }
+[data-drag="col"] * { cursor: col-resize !important; }
+.k-slide-left { animation: k-slide-left var(--k-dur-slow) var(--k-ease) backwards; }
 /* Pressed controls sink a little: feedback before the click lands. */
 .k-root .k-press { transition-property: color, background-color, border-color, transform; }
 .k-root .k-press:active:not(:disabled) { transform: scale(0.97); }

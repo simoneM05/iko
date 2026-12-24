@@ -9,7 +9,6 @@ import {
   mergeRateLimits,
   meterWindows,
   recordTurnCost,
-  rowCost,
   sessionCostKey,
   useUsageLimitsStore,
   windowLabel,
@@ -35,7 +34,7 @@ function payload(windows: RateLimitsPayload["windows"], receivedAt = NOW): RateL
 }
 
 beforeEach(() => {
-  useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {} });
+  useUsageLimitsStore.setState({ byEngine: {}, sessionCosts: {}, liveSpendUsd: 0 });
 });
 
 describe("rate-limits store", () => {
@@ -87,7 +86,7 @@ describe("rate-limits store", () => {
     expect(useUsageLimitsStore.getState().byEngine.claude?.windows[0]?.usedPercent).toBe(64);
   });
 
-  it("sums the done events' cost per conversation, flags estimates, skips unpriced turns", () => {
+  it("sums the done events' cost per conversation and billing, counts unpriced turns apart", () => {
     const KEY = sessionKey("codex", "s-9", "/tmp/ws");
     const runId = "cost-run-1";
     runRouting.set(runId, KEY);
@@ -110,19 +109,27 @@ describe("rate-limits store", () => {
           engine: "codex",
           seq: 5,
           kind: "done",
-          data: { usage: { input_tokens: 10, output_tokens: 2, cost_usd: 0.25, cost_estimated: true } },
+          data: {
+            usage: { input_tokens: 10, output_tokens: 2, cost_usd: 0.25, cost_estimated: true, billing: "equivalent" },
+          },
         },
       ],
       deps,
     );
-    recordTurnCost("codex", "s-9", { cost_usd: 0.5, cost_estimated: false });
-    recordTurnCost("codex", "s-9", { cost_usd: null });
+    recordTurnCost("codex", "s-9", { cost_usd: 0.5, cost_estimated: false, billing: "equivalent" });
+    // No price: a turn with an unknown cost, not a free one.
+    recordTurnCost("codex", "s-9", { input_tokens: 3, cost_usd: null, billing: "equivalent" });
+    // An API-key turn of the same conversation stays apart.
+    recordTurnCost("codex", "s-9", { input_tokens: 1, cost_usd: 0.1, billing: "spend" });
+    // Nothing stamped by the backend (no tokens billed): ignored.
     recordTurnCost("codex", "s-9", { input_tokens: 4 });
-    expect(useUsageLimitsStore.getState().sessionCosts[sessionCostKey("codex", "s-9")]).toEqual({
-      usd: 0.75,
-      estimated: true,
-      turns: 2,
-    });
+    const cost = useUsageLimitsStore.getState().sessionCosts[sessionCostKey("codex", "s-9")];
+    expect(cost?.parts.equivalent).toEqual({ usd: 0.75, estimated: true, turns: 3, tokens: 15, unpriced: 1 });
+    expect(cost?.parts.spend).toEqual({ usd: 0.1, estimated: false, turns: 1, tokens: 1, unpriced: 0 });
+    expect(cost?.parts.local.turns).toBe(0);
+    expect(cost?.last).toEqual({ billing: "spend", usd: 0.1, estimated: false, tokens: 1 });
+    // Only real spend feeds the budget's running total.
+    expect(useUsageLimitsStore.getState().liveSpendUsd).toBeCloseTo(0.1);
   });
 });
 
@@ -142,26 +149,20 @@ describe("limits meter visibility", () => {
   });
 
   it("shows nothing without data", () => {
-    expect(limitsMeterVisible([], "full", NOW)).toBe(false);
-    expect(limitsMeterVisible([], "essential", NOW)).toBe(false);
+    expect(limitsMeterVisible([], NOW)).toBe(false);
   });
 
-  it("full: always once data exists; hidden: never", () => {
-    expect(limitsMeterVisible(windows(1), "full", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(99), "hidden", NOW)).toBe(false);
+  it("only from 70%, or on a warning/rejected status (the one mode left, #110)", () => {
+    expect(limitsMeterVisible(windows(69), NOW)).toBe(false);
+    expect(limitsMeterVisible(windows(70), NOW)).toBe(true);
+    expect(limitsMeterVisible(windows(5, "allowed_warning"), NOW)).toBe(true);
+    expect(limitsMeterVisible(windows(5, "rejected"), NOW)).toBe(true);
+    expect(limitsMeterVisible(windows(5, "allowed"), NOW)).toBe(false);
   });
 
-  it("essential: from 70%, or on a warning/rejected status", () => {
-    expect(limitsMeterVisible(windows(69), "essential", NOW)).toBe(false);
-    expect(limitsMeterVisible(windows(70), "essential", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(5, "allowed_warning"), "essential", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(5, "rejected"), "essential", NOW)).toBe(true);
-    expect(limitsMeterVisible(windows(5, "allowed"), "essential", NOW)).toBe(false);
-  });
-
-  it("essential: a window past its reset time no longer counts", () => {
+  it("a window past its reset time no longer counts", () => {
     const expired = meterWindows(payload([{ id: "five_hour", usedPercent: 95, resetsAt: sec(NOW) - 60, status: "rejected" }]));
-    expect(limitsMeterVisible(expired, "essential", NOW)).toBe(false);
+    expect(limitsMeterVisible(expired, NOW)).toBe(false);
   });
 });
 
@@ -177,9 +178,12 @@ describe("formatting", () => {
     expect(formatResetTime(monday, NOW, "en", en)).toMatch(/^resets Monday 10:00/);
   });
 
-  it("reset time: unknown is empty, past says it has reset, far out shows a date", () => {
+  it("reset time: unknown is empty, past says when it reset, far out shows a date", () => {
     expect(formatResetTime(null, NOW, "it", it_)).toBe("");
-    expect(formatResetTime(sec(NOW) - 1, NOW, "it", it_)).toBe("azzerata");
+    expect(formatResetTime(sec(NOW) - 60, NOW, "it", it_)).toBe("azzerato alle 08:59");
+    expect(formatResetTime(sec(NOW) - 60, NOW, "en", en)).toMatch(/^reset at 08:59/);
+    const sunday = sec(new Date(2026, 11, 13, 22, 0).getTime());
+    expect(formatResetTime(sunday, NOW, "it", it_)).toBe("azzerato domenica 22:00");
     const far = sec(new Date(2027, 0, 10, 8, 0).getTime());
     expect(formatResetTime(far, NOW, "it", it_)).toBe("si azzera 10 gen 08:00");
   });
@@ -190,22 +194,6 @@ describe("formatting", () => {
     expect(formatUsd(0.004, true, "en")).toBe("~< $0.01");
     expect(formatUsd(0, false, "en")).toBe("$0.00");
     expect(formatUsd(2.25, true, "it")).toMatch(/^~2,25\s\$$/);
-  });
-
-  it("a summary row is estimated as soon as part of it is", () => {
-    const row = {
-      key: "claude",
-      turns: 3,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheReadTokens: 0,
-      cacheWriteTokens: 0,
-      reportedCostUsd: 1,
-      estimatedCostUsd: 0.5,
-      unpricedTurns: 0,
-    };
-    expect(rowCost(row)).toEqual({ usd: 1.5, estimated: true });
-    expect(rowCost({ ...row, estimatedCostUsd: 0 })).toEqual({ usd: 1, estimated: false });
   });
 
   it("window labels", () => {

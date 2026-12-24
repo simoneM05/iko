@@ -179,9 +179,11 @@ describe("Conversation TOC in MessageTimeline", () => {
       scroller.dispatchEvent(new Event("scroll"));
       vi.advanceTimersByTime(16);
     });
+    expect(trigger().title).toBe("Second prompt");
     expect(trigger().textContent).toBe("2/3");
     act(() => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 })));
     act(() => vi.advanceTimersByTime(16));
+    expect(trigger().title).toBe("Third prompt");
     expect(trigger().textContent).toBe("3/3");
   });
 
@@ -296,6 +298,7 @@ describe("Conversation TOC in MessageTimeline", () => {
     expect(virtualList.getVirtualItems).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(16));
     expect(currentTurn()).toBe("#2Second prompt");
+    expect(trigger().title).toBe("Second prompt");
     expect(trigger().textContent).toBe("2/3");
     expect(panel().querySelector("header")?.lastElementChild?.textContent).toBe("2/3");
 

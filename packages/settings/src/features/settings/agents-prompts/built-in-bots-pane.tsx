@@ -1,3 +1,4 @@
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link";
@@ -215,14 +216,13 @@ export function BuiltInBotsPane({
           enabled: enabledCount,
           total: catalog.agents.length,
         })}
-        <button
-          type="button"
+        <PlainButton
           onClick={() => openExternal(provider.sourceUrl)}
           className="ml-3 inline-flex cursor-pointer items-center gap-1 font-normal text-text-tertiary hover:text-text-secondary"
         >
           {provider.displayName}
           <ExternalLink aria-hidden className="size-3.5" />
-        </button>
+        </PlainButton>
         <span className="ml-2 text-body-2-regular font-normal text-text-tertiary">
           @{provider.sourceRevision.slice(0, 8)} · {provider.license}
         </span>

@@ -1,4 +1,4 @@
-import { IS_WINDOWS, isWeb } from "@thock/ipc/platform";
+import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 import { shortcutActions } from "@thock/workbench/features/shortcuts/actions";
 import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
 import type { SettingsSearchEntry } from "./settings-search";
@@ -67,6 +67,23 @@ const generalEntries: SettingsSearchEntry[] = [
         } satisfies SettingsSearchEntry,
       ]
     : []),
+  // Window transparency rows: Linux desktop only, same condition as the page.
+  ...(IS_LINUX && !isWeb
+    ? [
+        {
+          page: "general",
+          anchor: "windowTransparency",
+          labelKey: "settings.windowTransparency",
+          sectionKey: "settings.appearance",
+        } satisfies SettingsSearchEntry,
+        {
+          page: "general",
+          anchor: "windowOpacity",
+          labelKey: "settings.windowOpacity",
+          sectionKey: "settings.appearance",
+        } satisfies SettingsSearchEntry,
+      ]
+    : []),
   {
     page: "general",
     anchor: "language",
@@ -123,20 +140,6 @@ const generalEntries: SettingsSearchEntry[] = [
   },
   {
     page: "general",
-    anchor: "uiStatusBar",
-    labelKey: "settings.uiStatusBar",
-    sectionKey: "settings.interface",
-    keywords: ["status bar","context","proxy","barra di stato","contesto","minimal","minimale"],
-  },
-  {
-    page: "general",
-    anchor: "uiIconPack",
-    labelKey: "settings.uiIconPack",
-    sectionKey: "settings.interface",
-    keywords: ["icons", "icone", "lucide", "phosphor", "tabler", "pack"],
-  },
-  {
-    page: "general",
     anchor: "textUiFont",
     labelKey: "settings.textUiFont",
     sectionKey: "settings.text",
@@ -155,13 +158,6 @@ const generalEntries: SettingsSearchEntry[] = [
     labelKey: "settings.textUiSize",
     sectionKey: "settings.text",
     keywords: ["size", "dimensione", "grandezza", "zoom", "testo", "text"],
-  },
-  {
-    page: "general",
-    anchor: "uiTopBarDetails",
-    labelKey: "settings.uiTopBarDetails",
-    sectionKey: "settings.interface",
-    keywords: ["branch","project","ramo","progetto","top bar","barra in alto"],
   },
   {
     page: "general",
@@ -227,6 +223,13 @@ const generalEntries: SettingsSearchEntry[] = [
     labelKey: "settings.fileTreeHideIgnored",
     sectionKey: "settings.behavior",
     keywords: ["gitignore", ".gitignore", "ignored", "hidden", "file tree", "ignorati", "nascosti", "albero dei file"],
+  },
+  {
+    page: "general",
+    anchor: "githubAvatars",
+    labelKey: "settings.githubAvatars",
+    sectionKey: "settings.behavior",
+    keywords: ["github", "avatar", "privacy", "network", "rete", "immagine", "picture", "project", "progetti"],
   },
   // Input history: the row title carries a count (Manage history
   // ({{count}})); search results drop the count.
@@ -439,6 +442,20 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
     sectionKey: "usage.pageTitle",
     keywords: ["costi", "costo", "cost", "token", "spesa", "dollari", "usage", "uso"],
   },
+  {
+    page: "usage",
+    anchor: "usageBudget",
+    labelKey: "usage.budget",
+    sectionKey: "usage.pageTitle",
+    keywords: ["budget", "tetto", "limite di spesa", "spending", "avviso", "mensile", "monthly"],
+  },
+  {
+    page: "usage",
+    anchor: "usageBilling",
+    labelKey: "usage.billingTitle",
+    sectionKey: "usage.pageTitle",
+    keywords: ["abbonamento", "subscription", "api", "chiave", "key", "pagamento", "billing", "equivalente"],
+  },
 
   // Network proxy
   {
@@ -464,6 +481,26 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
 
 
   ...workspaceEntries,
+
+  // About → Updates (#121): desktop only, like the rows themselves.
+  ...(isWeb
+    ? []
+    : ([
+        {
+          page: "about",
+          anchor: "updateChannel",
+          labelKey: "appUpdate.channel",
+          sectionKey: "appUpdate.section",
+          keywords: ["update", "aggiornamenti", "pre-release", "prerelease", "rc", "stable", "stabile", "beta", "canale", "channel"],
+        },
+        {
+          page: "about",
+          anchor: "appUpdates",
+          labelKey: "appUpdate.status",
+          sectionKey: "appUpdate.section",
+          keywords: ["update", "updates", "aggiorna", "aggiornamento", "versione", "version", "upgrade", "download"],
+        },
+      ] satisfies SettingsSearchEntry[])),
 
   // Performance diagnostics: this switch is the page's only settings row (the
   // block that opens the diagnostics dialog is an action entry). react-scan

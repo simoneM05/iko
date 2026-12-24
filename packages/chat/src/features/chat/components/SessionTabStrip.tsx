@@ -1,3 +1,4 @@
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import Plus from "lucide-react/dist/esm/icons/plus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,15 +19,14 @@ export type { SessionTabItem };
 function NewTabButton({ onNew }: { onNew: () => void }) {
   const { t } = useTranslation();
   return (
-    <button
-      type="button"
+    <ToolButton
       aria-label={t("chat.newChat")}
       title={t("chat.newChat")}
       onClick={onNew}
-      className="ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-foreground-icon-tertiary opacity-0 transition-opacity hover:bg-background-secondary-hover hover:text-foreground-icon-primary focus-visible:opacity-100 group-hover:opacity-100"
+      className="ml-1 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
     >
       <Plus className="size-4" aria-hidden />
-    </button>
+    </ToolButton>
   );
 }
 

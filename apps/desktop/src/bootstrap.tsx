@@ -10,6 +10,7 @@ import { ipc } from "@thock/ipc";
 import { applyAppearance, readCachedAppearance } from "@thock/themes/theme";
 import { applyFontPreferences, readCachedFontPreferences } from "@thock/workbench/features/settings/font";
 import { hydrateFileTreePreferences } from "@thock/files/features/files/tree-preferences";
+import { hydrateGithubAvatarPreference } from "@thock/chat/features/chat/github-avatar-preference";
 import { initializePerformancePreference } from "@thock/ipc/performance-preference";
 import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
 import { getAppVersion } from "@thock/ipc/platform";
@@ -23,6 +24,7 @@ import {
   updateCachedNotificationPreferences,
 } from "@thock/chat/features/chat/notifications";
 import { preloadKatex } from "@thock/chat/features/chat/components/lazy-katex";
+import { runStartupUpdateCheck } from "@thock/workbench/features/update/app-update";
 import { AppCrashBoundary } from "./components/crash/AppCrashBoundary";
 
 /**
@@ -112,6 +114,8 @@ export function startApp() {
 
   // Whether the file tree hides Git-ignored entries (Settings → General → Behavior), from the same cached settings promise.
   void hydrateFileTreePreferences();
+  // Whether sidebar/tracker rows may ask for GitHub avatars (#69, off by default), same cached promise.
+  void hydrateGithubAvatarPreference();
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
@@ -120,6 +124,13 @@ export function startApp() {
       </AppCrashBoundary>
     </React.StrictMode>,
   );
+
+  // The one update check per launch (#121): a single GET of the channel
+  // manifest, in the background. It never blocks or fails the startup and
+  // downloads nothing; a newer version only opens UpdateNotice. Not on the
+  // web client, not on installs that cannot update themselves, no timer.
+  // The pet overlay window boots this same bundle: only the main window asks.
+  if (window.location.hash !== "#/pet-overlay") void runStartupUpdateCheck();
 
   // KaTeX is split out of the startup bundle (lazy-katex.ts). Warm it once
   // the first frames are done, so a reply with math rarely renders before the

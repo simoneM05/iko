@@ -150,18 +150,14 @@ function LifecycleButton({
   if (status === null || status.updateKind === null) return null;
   if (status.installed && !status.updateAvailable) return null;
   return (
-    <button
-      type="button"
-      className={cx(
-        "inline-flex cursor-pointer items-center gap-1 px-2.5 text-[13px] font-medium",
-        "bg-button-primary text-text-white",
-        "disabled:cursor-not-allowed disabled:text-button-primary-disabled-foreground",
-      )}
+    <Button
+      variant="primary"
+      size="xs"
       disabled={updating || loading}
       onClick={onBegin}
     >
       <LifecycleContent status={status} updating={updating} />
-    </button>
+    </Button>
   );
 }
 
