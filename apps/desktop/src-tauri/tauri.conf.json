@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Thock",
-  "version": "0.2.0",
-  "identifier": "io.github.simonem05.thock",
+  "productName": "Iko",
+  "mainBinaryName": "iko",
+  "version": "0.2.1",
+  "identifier": "io.github.simonem05.iko",
   "build": {
     "beforeDevCommand": "node scripts/dev-frontend.mjs",
     "devUrl": "http://localhost:1420",
@@ -23,6 +24,7 @@
             "$HOME/.ssh/**",
             "$HOME/.aws/**",
             "$HOME/.gnupg/**",
+            "$HOME/.iko/**",
             "$HOME/.thock/**"
           ]
         }
@@ -38,6 +40,10 @@
     },
     "targets": "all",
     "linux": {
+      "deb": {
+        "conflicts": ["thock"],
+        "replaces": ["thock"]
+      },
       "rpm": {
         "compression": {
           "type": "zstd",

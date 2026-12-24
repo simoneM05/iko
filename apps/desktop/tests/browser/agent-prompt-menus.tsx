@@ -79,8 +79,8 @@ usePromptStore.setState({
   byRoot: {
     [ROOT]: {
       entries: [
-        { name: "review", path: "/ws/.thock/prompts/review.md", description: "Review the current changes line by line", argumentHint: "<file path>", content: "Please review $ARGUMENTS …", scope: "workspace" },
-        { name: "standup", path: "/home/.thock/prompts/standup.md", description: "Write the daily standup report", content: "Summarize today's progress…", scope: "global" },
+        { name: "review", path: "/ws/.iko/prompts/review.md", description: "Review the current changes line by line", argumentHint: "<file path>", content: "Please review $ARGUMENTS …", scope: "workspace" },
+        { name: "standup", path: "/home/.iko/prompts/standup.md", description: "Write the daily standup report", content: "Summarize today's progress…", scope: "global" },
       ],
       status: "ready",
       fetchedAt: Date.now(),

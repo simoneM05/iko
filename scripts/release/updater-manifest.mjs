@@ -58,7 +58,7 @@ const ARCH_ALIASES = [
   [/(^|[_.-])(aarch64|arm64)([_.-]|$)/i, "aarch64"],
 ];
 
-/** Architecture named in a bundle file name (`Thock_0.2.0_amd64.deb`). */
+/** Architecture named in a bundle file name (`Iko_0.2.1_amd64.deb`). */
 export function archOf(fileName) {
   for (const [pattern, arch] of ARCH_ALIASES) {
     if (pattern.test(fileName)) return arch;

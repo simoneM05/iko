@@ -1,5 +1,5 @@
 //! Smoke: run the history scanner against the real native session files on
-//! this machine, using a temp app home so the user's ~/.thock is untouched.
+//! this machine, using a temp app home so the user's ~/.iko is untouched.
 //!
 //!   cargo run --example scan_smoke -- /path/to/workspace [/another ...]
 

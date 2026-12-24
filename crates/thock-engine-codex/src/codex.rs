@@ -97,7 +97,7 @@ pub fn apply_channel(
     if !config.contains_key("model_provider") && (base_url.is_some() || api_key.is_some()) {
         config.insert("model_provider".into(), Toml::String("thock".into()));
         let table = toml::Table::from_iter([
-            ("name".into(), Toml::String("Thock".into())),
+            ("name".into(), Toml::String("Iko".into())),
             (
                 "base_url".into(),
                 Toml::String(

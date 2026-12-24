@@ -1,7 +1,7 @@
 /**
  * Pixel size to ask GitHub for when showing an owner avatar at `cssSize`.
  * The download itself happens once in the backend (`git_workspace_avatar`,
- * cached under ~/.thock/cache/avatars), never from the webview.
+ * cached under ~/.iko/cache/avatars), never from the webview.
  */
 
 /** Largest size GitHub's `.png` endpoint accepts. */

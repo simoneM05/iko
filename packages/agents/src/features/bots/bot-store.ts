@@ -1,5 +1,5 @@
 /**
- * Bots: the app-wide cache of `~/.thock/bots` behind the `bot_*` IPC
+ * Bots: the app-wide cache of `~/.iko/bots` behind the `bot_*` IPC
  * commands, plus the bundled read-only built-in catalog whose enabled entries
  * merge into the same composer `#` menu. Every mutation goes through this
  * store, then refreshes and broadcasts BOTS_CHANGED_EVENT so non-store

@@ -52,8 +52,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: thock-windows-x64
+          name: iko-windows-x64
           path: |
-            target/release/thock.exe
+            target/release/iko.exe
             target/release/bundle/nsis/*.exe
           if-no-files-found: error

@@ -1,6 +1,6 @@
-# Contributing to Thock
+# Contributing to Iko
 
-Thanks for helping make Thock better. This page covers how a change gets into the repo. For environment setup, see the [README](README.md#build).
+Thanks for helping make Iko better. This page covers how a change gets into the repo. For environment setup, see the [README](README.md#build).
 
 Security issues: do not open a public issue, see [SECURITY.md](SECURITY.md).
 
@@ -8,7 +8,7 @@ Security issues: do not open a public issue, see [SECURITY.md](SECURITY.md).
 
 ## Before you start
 
-- **Bugs**: open an [issue](https://github.com/simoneM05/thock/issues) with the Thock commit or version, your OS, the engine involved (Claude Code, Codex, …), steps to reproduce, and what you expected. Logs and screenshots help; remove API keys and private conversation content first.
+- **Bugs**: open an [issue](https://github.com/simoneM05/thock/issues) with the Iko commit or version, your OS, the engine involved (Claude Code, Codex, …), steps to reproduce, and what you expected. Logs and screenshots help; remove API keys and private conversation content first.
 - **Large features or behavior changes**: open an issue and agree on the approach before writing code, so the work doesn't end up in a PR that can't be merged.
 - **UI changes that come down to taste** (moving controls, reworking layouts, changing default interactions): PRs that reshape the default experience are usually not merged even when the code is fine.
 

@@ -301,7 +301,7 @@ impl ClaudeReuse {
         let bin_dir = home.join("bin");
         std::fs::create_dir_all(&bin_dir).unwrap();
         std::fs::create_dir_all(home.join(".claude/projects/p")).unwrap();
-        std::fs::create_dir_all(home.join(".thock")).unwrap();
+        std::fs::create_dir_all(home.join(".iko")).unwrap();
         let cli = bin_dir.join("claude");
         std::fs::write(&cli, r#"#!/bin/sh
 sid=session-$$
@@ -780,13 +780,13 @@ fn ipc_send_message_accepts_camel_case_args() {
 #[allow(clippy::await_holding_lock)]
 async fn omp_send_uses_persisted_tier_and_model_without_touching_cli_config() {
     // On Windows `dirs::home_dir()` ignores `HOME`, so running this integration
-    // test would write into the real user's `~/.thock/settings.json`.
+    // test would write into the real user's `~/.iko/settings.json`.
     if cfg!(not(unix)) {
         return;
     }
     let _env_guard = ENV_LOCK.lock().unwrap();
     let home = temp_home("omp-tier");
-    std::fs::create_dir_all(home.join(".thock")).unwrap();
+    std::fs::create_dir_all(home.join(".iko")).unwrap();
     let bin_dir = home.join("bin");
     let log_dir = home.join("log");
     std::fs::create_dir_all(&bin_dir).unwrap();

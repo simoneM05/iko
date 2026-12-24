@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn image_payload_failure_cleans_staged_mcp_config() {
         let home = ScratchHome::new("image-cleanup");
-        let staging = home.dir.join(".thock/codebuddy-staging");
+        let staging = home.dir.join(".iko/codebuddy-staging");
         let mut req = sample_req();
         req.memory_bot = Some("bot-cleanup".to_string());
         req.images = vec!["data:image/png;base64,not-valid-base64".to_string()];

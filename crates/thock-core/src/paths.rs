@@ -17,7 +17,7 @@ fn read_portable_app_home() -> Option<PathBuf> {
         return None;
     }
     // It must also sit OUTSIDE the user's home directory: tauri.conf.json's
-    // assetProtocol scope statically denies only `$HOME/.thock`, so an
+    // assetProtocol scope statically denies only `$HOME/.iko`, so an
     // in-home portable dir (e.g. ~/portable-thock/data) would let webview JS
     // read provider API keys and session history through the asset: protocol.
     if path.starts_with(home_dir()) {
@@ -61,12 +61,12 @@ pub fn home_dir() -> PathBuf {
 #[cfg(any(test, feature = "test-env"))]
 pub static HOME_ENV_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
-/// Application home directory: ~/.thock/
+/// Application home directory: ~/.iko/
 pub fn app_home() -> PathBuf {
     if let Some(path) = PORTABLE_HOME.as_ref() {
         return path.clone();
     }
-    home_dir().join(".thock")
+    home_dir().join(".iko")
 }
 
 pub fn config_path() -> PathBuf {

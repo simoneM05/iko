@@ -4051,7 +4051,7 @@ mod tests {
         let scratch = Scratch::new();
         let db = crate::db::Db::open_at(&scratch.0.join("app.db")).unwrap();
         let transcript = scratch.0.join("2026-10-29_sid-one.jsonl");
-        let backup = scratch.0.join("2026-10-29_sid-one.jsonl.thock-backup");
+        let backup = scratch.0.join("2026-10-29_sid-one.jsonl.iko-backup");
         std::fs::write(&transcript, "{}\n").unwrap();
         std::fs::write(&backup, "previous transcript").unwrap();
         register_history_source(&db, "omp", "sid-one", &transcript);
@@ -4064,11 +4064,11 @@ mod tests {
         std::fs::create_dir_all(&project).unwrap();
         let meta = project.join("ses_gone.json");
         std::fs::write(&meta, json!({"id":"ses_gone"}).to_string()).unwrap();
-        let hidden = [project.join(".ses_gone.json.thock-backup"), project.join(".ses_gone.thock-session.json.thock-backup")];
+        let hidden = [project.join(".ses_gone.json.iko-backup"), project.join(".ses_gone.thock-session.json.iko-backup")];
         for path in &hidden {
             std::fs::write(path, "previous").unwrap();
         }
-        let unrelated = project.join(".ses_other.thock-session.json.thock-backup");
+        let unrelated = project.join(".ses_other.thock-session.json.iko-backup");
         std::fs::write(&unrelated, "other session").unwrap();
         delete_session_disk("opencode", &meta).unwrap();
         delete_session_backups("opencode", &meta).unwrap();
@@ -4077,14 +4077,14 @@ mod tests {
 
         // OpenCode SQLite: the JSON aggregate beside opencode.db.
         let address = super::super::opencode_db_session_path(&scratch.0.join("opencode.db"), "ses_db");
-        let aggregate = scratch.0.join("opencode.db.ses_db.json.thock-backup");
+        let aggregate = scratch.0.join("opencode.db.ses_db.json.iko-backup");
         std::fs::write(&aggregate, "previous").unwrap();
         delete_session_backups("opencode", &address).unwrap();
         assert!(!aggregate.exists());
 
         // A delete the layout guard refused leaves the source, so the backup stays.
         let kept = scratch.0.join("kept.jsonl");
-        let kept_backup = scratch.0.join("kept.jsonl.thock-backup");
+        let kept_backup = scratch.0.join("kept.jsonl.iko-backup");
         std::fs::write(&kept, "{}\n").unwrap();
         std::fs::write(&kept_backup, "previous").unwrap();
         delete_session_backups("omp", &kept).unwrap();

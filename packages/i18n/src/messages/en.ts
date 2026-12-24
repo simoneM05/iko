@@ -1131,7 +1131,7 @@ export const en = {
     botAvatarColor: "Colour",
     botAvatarColorCustom: "Custom colour",
     botAvatarImageHint:
-      "Drop an image into this bot's folder (~/.thock/bots/<id>/) and type its file name.",
+      "Drop an image into this bot's folder (~/.iko/bots/<id>/) and type its file name.",
     botEyes: {
       neutral: "Neutral",
       happy: "Happy",
@@ -1312,7 +1312,7 @@ export const en = {
     promptScopeWorkspace: "Workspace",
     promptScopeGlobal: "Global",
     promptEmptyTitle: "No prompts yet",
-    promptEmptyDesc: "Create Markdown prompts in the workspace .thock/prompts or the global folder.",
+    promptEmptyDesc: "Create Markdown prompts in the workspace .iko/prompts or the global folder.",
     promptNoMatches: "No matching prompts",
     promptWorkspaceRequired: "Open a workspace to manage prompts",
     promptEdit: "Edit",

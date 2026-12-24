@@ -62,7 +62,7 @@ usePromptStore.setState({
   byRoot: {
     [ROOT]: {
       entries: [
-        { name: "review", path: "/fixture-ws/.thock/prompts/review.md", description: "Line-by-line review", content: "Please review…", scope: "workspace" },
+        { name: "review", path: "/fixture-ws/.iko/prompts/review.md", description: "Line-by-line review", content: "Please review…", scope: "workspace" },
       ],
       status: "ready",
       fetchedAt: Date.now(),

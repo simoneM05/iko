@@ -2,7 +2,7 @@
 //!
 //! The webview used to point `<img>` at `https://github.com/<login>.png` on
 //! every start, so each launch told GitHub which repositories were open. Now
-//! the backend downloads each avatar once into `~/.thock/cache/avatars/` and
+//! the backend downloads each avatar once into `~/.iko/cache/avatars/` and
 //! hands the webview a `data:` URL; GitHub is contacted again only when the
 //! cached file is missing (ticket #61).
 //!
@@ -22,7 +22,7 @@ const MAX_SIZE: u32 = 460;
 const MAX_BYTES: usize = 1024 * 1024;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// `~/.thock/cache/avatars/`.
+/// `~/.iko/cache/avatars/`.
 pub fn avatar_cache_dir() -> PathBuf {
     thock_core::paths::app_home().join("cache").join("avatars")
 }

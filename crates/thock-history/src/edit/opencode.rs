@@ -414,7 +414,7 @@ fn write_tree(path: &Path, session_id: &str, edited: &Value, expected_version: &
             if let Some(bytes) = &change.replacement {
                 super::atomic_write_existing(&change.path, bytes)?;
             } else {
-                let backup = change.path.with_file_name(format!(".thock-opencode-delete-{}", uuid::Uuid::new_v4()));
+                let backup = change.path.with_file_name(format!(".iko-opencode-delete-{}", uuid::Uuid::new_v4()));
                 std::fs::rename(&change.path, &backup).map_err(|e| format!("Stage OpenCode deletion: {e}"))?;
                 change.backup = Some(backup);
             }
@@ -987,7 +987,7 @@ mod tests {
             assert_eq!(restored, original);
             assert_eq!(std::fs::read_to_string(&backup).unwrap(), saved);
         }
-        assert!(!scratch.0.join("opencode.db.thock-backup").exists());
+        assert!(!scratch.0.join("opencode.db.iko-backup").exists());
         assert!(!db_backup_path(&db_backup_source(&scratch.0.join("opencode.db"), "ses_other")).exists());
     }
 

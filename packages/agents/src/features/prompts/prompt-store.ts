@@ -2,7 +2,7 @@
  * Custom prompts: markdown files with `---` frontmatter (description,
  * argument-hint) that the composer `!` menu inserts into the input and the
  * settings page manages. Workspace scope lives under
- * `<root>/.thock/prompts/`, global scope under `~/.thock/prompts/`.
+ * `<root>/.iko/prompts/`, global scope under `~/.iko/prompts/`.
  *
  * Per-root cache modeled on create-root-cache-store (stale-while-
  * revalidate, one in-flight IPC per root) with an added forced refresh()

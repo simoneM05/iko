@@ -1,4 +1,4 @@
-//! Database SQLite dell'app (~/.thock/app.db). Livello 1: usa solo thock-core.
+//! Database SQLite dell'app (~/.iko/app.db). Livello 1: usa solo thock-core.
 use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension};
 use sha2::{Digest, Sha256};

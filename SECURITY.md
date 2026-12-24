@@ -1,12 +1,12 @@
 # Security Policy
 
-Thock is a desktop client that drives AI coding CLIs and provider APIs on your machine. It can read and write files, run terminals and git, and expose itself to other devices on your local network through web access. Any way for someone else to use those abilities without the user's knowledge and consent is a security issue.
+Iko is a desktop client that drives AI coding CLIs and provider APIs on your machine. It can read and write files, run terminals and git, and expose itself to other devices on your local network through web access. Any way for someone else to use those abilities without the user's knowledge and consent is a security issue.
 
 ---
 
 ## Supported versions
 
-Thock is in development and has no releases yet. Security fixes land on the `dev` branch. Once releases exist, only the latest one will receive security fixes; older versions will not get separate patches.
+Security fixes land on the `dev` branch. Only the latest release receives them; older versions do not get separate patches.
 
 ---
 
@@ -16,7 +16,7 @@ Thock is in development and has no releases yet. Security fixes land on the `dev
 
 Please include:
 
-- the Thock commit or version and your OS, plus the engine and CLI version if relevant
+- the Iko commit or version and your OS, plus the engine and CLI version if relevant
 - the affected area (e.g. Markdown rendering, web access)
 - steps to reproduce or a proof of concept
 - what an attacker gains and what they need first (a malicious repo, LAN access, …)
@@ -44,11 +44,11 @@ Please keep the details private until the fix is out.
 - **Files and commands**: path traversal, or command injection through crafted file names, branch names, workspace paths or engine output; reading or writing outside what the user opened.
 - **Web access** (the LAN web client): reaching sessions, terminals or files without a valid access token, leaking that token, or the service starting when the user hasn't enabled it.
 - **Credential exposure**: API keys, OAuth tokens or provider settings showing up in logs, exports or error messages; reading another program's credentials without the consent prompt.
-- **Approval bypass**: Thock running a tool call, command or file change without the approval that the selected permission mode requires.
+- **Approval bypass**: Iko running a tool call, command or file change without the approval that the selected permission mode requires.
 
 ### Out of scope
 
-- **Bugs in the engines themselves** (Claude Code, Codex, …): report them to their vendors. If Thock makes things worse, for example by passing unsafe flags or turning off a CLI's own protections, that is in scope.
+- **Bugs in the engines themselves** (Claude Code, Codex, …): report them to their vendors. If Iko makes things worse, for example by passing unsafe flags or turning off a CLI's own protections, that is in scope.
 - **What an agent does in a mode that doesn't ask first** (bypass / skip-all-approvals modes), including prompt injection that stays within that mode.
 - Attacks that need prior control of the user's account or machine, or edits to the user's own config files.
 - Scanner output or missing hardening without a demonstrated impact, and self-XSS.
@@ -57,7 +57,7 @@ Please keep the details private until the fix is out.
 
 ## Staying safe
 
-- Build Thock from this repository, or download it only from [GitHub Releases](https://github.com/simoneM05/thock/releases) once releases exist.
+- Build Iko from this repository, or download it only from [GitHub Releases](https://github.com/simoneM05/thock/releases).
 - Turn web access off when you're not using it, and rotate the access token if it was shared.
 - In-app updates (Settings › About) download only after you click "Update and restart", and a package is installed only if its signature matches the updater public key built into the app (`plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.conf.json`). At startup the app makes one request for the release manifest and nothing else.
 
@@ -82,4 +82,4 @@ grep -rnE 'useAutoProbe|addEventListener\("focus"' apps/desktop/src packages --i
 grep -rnE "script-src[^;]*https:|allow-same-origin" apps/desktop/src-tauri/tauri.conf.json apps/desktop/src packages --include='*.json' --include='*.ts' --include='*.tsx'
 ```
 
-Thank you for helping keep Thock and its users safe.
+Thank you for helping keep Iko and its users safe.
