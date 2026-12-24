@@ -32,7 +32,7 @@ import { AppUpdateRows } from "@thock/settings/features/settings/AppUpdateRows";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const INFO = { currentVersion: "0.2.0-rc.4", channel: "prerelease" as const, supported: true };
-const NEWER = { version: "0.2.0-rc.5", notes: null, notesUrl: "https://github.com/simoneM05/thock/releases/tag/v0.2.0-rc.5" };
+const NEWER = { version: "0.2.0-rc.5", notes: null, notesUrl: "https://github.com/simoneM05/iko/releases/tag/v0.2.0-rc.5" };
 
 let container: HTMLDivElement;
 let root: Root;

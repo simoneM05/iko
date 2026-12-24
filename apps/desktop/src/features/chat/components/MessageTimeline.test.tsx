@@ -968,7 +968,7 @@ describe("user bubble agent badge", () => {
     return {
       seq: 1,
       role: "user",
-      text: `https://github.com/simoneM05/thock/pull/1895\n\n${buildBotBlock({
+      text: `https://github.com/simoneM05/iko/pull/1895\n\n${buildBotBlock({
         name: input.name ?? "THOCK PR Review Engineer",
         icon: input.icon ?? "",
         botId: input.botId ?? "bot-1",

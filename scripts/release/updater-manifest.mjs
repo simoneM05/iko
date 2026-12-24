@@ -24,7 +24,7 @@
 //
 // Usage:
 //   node scripts/release/updater-manifest.mjs --version 0.2.0-rc.5 \
-//     --repo simoneM05/thock --artifacts release-artifacts \
+//     --repo simoneM05/iko --artifacts release-artifacts \
 //     --notes release-artifacts/release-notes.md \
 //     --current-dir updater-current --out-dir updater-out
 
