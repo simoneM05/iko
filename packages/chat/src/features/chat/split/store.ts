@@ -493,6 +493,10 @@ function sync(): void {
   // init marks initialized right away, but restored tabs are published only after IPC (a new array even
   // when empty). The initial placeholder array must not clear a layout restored from disk.
   if (!chat.active && chat.openTabs === useChatStore.getInitialState().openTabs) return;
+  // Between two writes of the chat store the active conversation can have no tab (closing removes the tab
+  // first). Wait for the next write: applying the layout now would put the old conversation back on screen.
+  const activeKey = keyOf(chat.active);
+  if (activeKey && !chat.openTabs.some((tab) => keyOf(tab) === activeKey)) return;
   const selectionMoved =
     keyOf(chat.active) !== keyOf(lastActive ?? null) ||
     (filesState !== null && filesState.activeFilePath !== lastActiveFile);
