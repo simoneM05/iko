@@ -1,4 +1,5 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { AppVersionButton } from "./AppVersionButton";
 import { useCallback, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -182,10 +183,12 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
       </div>
 
-      {/* Footer: Settings as an icon (Skills and MCP live there). Plan limits
-          are under the composer, their one place. */}
-      <div className="flex h-11 shrink-0 items-center px-2">
+      {/* Footer: Settings as an icon (Skills and MCP live there) and the running
+          version, which opens About. Plan limits are under the composer, their
+          one place. */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-2">
         <IconButton icon="settings" label={t("shell.settings")} shortcut={keys.settings ?? undefined} tooltipSide="top" onClick={props.onOpenSettings} />
+        <AppVersionButton onOpen={() => props.onOpenSettingsPage("about")} />
       </div>
 
       {threadMenu && (

@@ -82,6 +82,8 @@
     });
     panel.appendChild(button);
 
+    var splash = document.getElementById("boot-splash");
+    if (splash) splash.remove();
     root.textContent = "";
     root.appendChild(panel);
   }
