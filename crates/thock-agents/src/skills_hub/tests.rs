@@ -25,7 +25,7 @@ impl EnvGuard {
     fn new(vars: &[(&'static str, &Path)]) -> Self {
         let lock = crate::paths::HOME_ENV_LOCK.lock();
         let mut saved = Vec::new();
-        // The SSOT root defaults to this app's app_home (~/.thock); tests override it
+        // The SSOT root defaults to this app's app_home (~/.iko); tests override it
         // explicitly, so tests that do not (e.g. engine directory tests that only change HOME) never touch
         // real user data.
         for (key, value) in vars {

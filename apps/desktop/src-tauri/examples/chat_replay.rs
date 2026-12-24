@@ -102,7 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("unknown chat replay mode".into());
     }
     let mut context = tauri::test::mock_context(ReplayAssets::load(Path::new(&root))?);
-    context.config_mut().identifier = "io.github.simonem05.thock.chat-replay".into();
+    context.config_mut().identifier = "io.github.simonem05.iko.chat-replay".into();
     context.config_mut().app.security.csp = Some(tauri::utils::config::Csp::Policy(
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:".into(),
     ));

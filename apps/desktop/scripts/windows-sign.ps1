@@ -26,7 +26,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$Description = 'Thock'
+$Description = 'Iko'
 
 function Find-SignTool {
     $onPath = Get-Command signtool.exe -ErrorAction SilentlyContinue

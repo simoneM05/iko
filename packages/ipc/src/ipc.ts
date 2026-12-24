@@ -893,7 +893,7 @@ export interface BotMemoryConfig {
 }
 
 /** A bot (`bot_list`): identity + SOUL + AGENTS + capabilities + runtime +
- *  memory, stored as `~/.thock/bots/<id>/{bot.json,SOUL.md,AGENTS.md}`.
+ *  memory, stored as `~/.iko/bots/<id>/{bot.json,SOUL.md,AGENTS.md}`.
  *  v1 agents (name + emoji + prompt) migrate into this shape with the prompt
  *  as `soul`. */
 export interface BotConfig {
@@ -1102,8 +1102,8 @@ export interface ResolvedBuiltInAgent {
   promptHash: string;
 }
 
-/** Where a custom prompt file lives: `<root>/.thock/prompts/` or the
- *  app-home `~/.thock/prompts/`. */
+/** Where a custom prompt file lives: `<root>/.iko/prompts/` or the
+ *  app-home `~/.iko/prompts/`. */
 export type PromptScope = "workspace" | "global";
 
 /** A custom prompt (`prompts_list`): one markdown file with `---`
@@ -1887,7 +1887,7 @@ export const ipc = {
    *  distinguished by `entry.kind`. */
   listSlashCommands: (path: string) =>
     withGrantRetry(() => invoke<SlashCommandEntry[]>("list_slash_commands", { path })),
-  // bots — one directory per bot under ~/.thock/bots (app home, so no
+  // bots — one directory per bot under ~/.iko/bots (app home, so no
   // grant flow); picked via the composer `#` menu, managed in settings.
   // bot_update takes a patch; absent fields stay unchanged.
   listBots: () => invoke<BotConfig[]>("bot_list"),
@@ -1936,7 +1936,7 @@ export const ipc = {
   resolveEnabledBuiltInAgent: (agentId: string) =>
     invoke<ResolvedBuiltInAgent>("resolve_enabled_built_in_agent", { agentId }),
   // custom prompts — markdown + frontmatter files under
-  // <root>/.thock/prompts (workspace scope) or ~/.thock/prompts
+  // <root>/.iko/prompts (workspace scope) or ~/.iko/prompts
   // (global scope); picked via the composer `!` menu, managed in settings.
   listPrompts: (path: string) =>
     withGrantRetry(() => invoke<CustomPromptEntry[]>("prompts_list", { path })),
@@ -2040,7 +2040,7 @@ export const ipc = {
   gitWorkspaceOwners: (paths: string[]) =>
     invoke<WorkspaceOwner[]>("git_workspace_owners", { paths }),
   /** GitHub avatar of an owner login as a `data:` URL, downloaded once into
-   *  ~/.thock/cache/avatars and served from there afterwards; null when the
+   *  ~/.iko/cache/avatars and served from there afterwards; null when the
    *  login has none or the download failed. */
   gitWorkspaceAvatar: (login: string, size: number) =>
     invoke<string | null>("git_workspace_avatar", { login, size }),

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 /// Bots (agents v2): a long-lived assistant = identity + SOUL + AGENTS +
 /// capabilities + runtime + memory config. Storage is one directory per bot
-/// under `~/.thock/bots/<id>/`:
+/// under `~/.iko/bots/<id>/`:
 ///
 ///   bot.json    everything except the two prose fields
 ///   SOUL.md     persona (migrated from the v1 agent prompt)

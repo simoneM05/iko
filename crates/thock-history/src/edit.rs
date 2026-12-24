@@ -369,7 +369,7 @@ fn atomic_write_existing_checked(path: &Path, bytes: &[u8], original: &Metadata,
         return Err(format!("{SESSION_EDIT_CONFLICT}: native source changed before security metadata snapshot"));
     }
     let parent = path.parent().ok_or_else(|| "native source has no parent directory".to_string())?;
-    let temp = parent.join(format!(".thock-session-{}.tmp", uuid::Uuid::new_v4()));
+    let temp = parent.join(format!(".iko-session-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -405,9 +405,9 @@ fn atomic_write_existing_checked(path: &Path, bytes: &[u8], original: &Metadata,
 /// How the retained previous version is named beside its source.
 #[derive(Clone, Copy)]
 pub(super) enum BackupName {
-    /// `<name>.thock-backup`
+    /// `<name>.iko-backup`
     Beside,
-    /// `.<name>.thock-backup`, for directories the owning CLI enumerates as
+    /// `.<name>.iko-backup`, for directories the owning CLI enumerates as
     /// records: OpenCode ≤1.1 lists every non-hidden file under `storage/`,
     /// reads it back as `<name minus 5 chars>.json` and fails the whole listing.
     Hidden,
@@ -418,7 +418,7 @@ pub(super) fn backup_path(source: &Path, naming: BackupName) -> Result<PathBuf, 
     let mut name = std::ffi::OsString::new();
     if matches!(naming, BackupName::Hidden) { name.push("."); }
     name.push(native);
-    name.push(".thock-backup");
+    name.push(".iko-backup");
     Ok(source.with_file_name(name))
 }
 
@@ -473,7 +473,7 @@ fn stage_backup(backup: &Path, bytes: &[u8], secure: impl FnOnce(&File) -> Resul
         }
     };
     check_destination()?;
-    let temp = parent.join(format!(".thock-backup-{}.tmp", uuid::Uuid::new_v4()));
+    let temp = parent.join(format!(".iko-backup-{}.tmp", uuid::Uuid::new_v4()));
     let result = (|| {
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
@@ -737,7 +737,7 @@ pub(super) fn replace_existing(temp: &Path, path: &Path) -> std::io::Result<()> 
             flags: u32, exclude: *mut std::ffi::c_void, reserved: *mut std::ffi::c_void) -> i32;
     }
     let parent = path.parent().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "native source has no parent"))?;
-    let backup = parent.join(format!(".thock-original-{}.bak", uuid::Uuid::new_v4()));
+    let backup = parent.join(format!(".iko-original-{}.bak", uuid::Uuid::new_v4()));
     let backup_wide: Vec<u16> = backup.as_os_str().encode_wide().chain(Some(0)).collect();
     let replaced: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let replacement: Vec<u16> = temp.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -900,7 +900,7 @@ mod tests {
         std::fs::write(&path, &original).unwrap();
         register(&db, "omp", "sid-one", &path);
         let opened = read_local(&db, "omp", "sid-one").unwrap();
-        let backup = scratch.path("sid-one.jsonl.thock-backup");
+        let backup = scratch.path("sid-one.jsonl.iko-backup");
         std::fs::write(&backup, b"previous backup").unwrap();
         let opened_modified = std::fs::metadata(&path).unwrap().modified().unwrap();
         for current in [format!("{original}{{\"type\":\"message\"}}\n"), omp_text("sid-one", "newest")] {
@@ -926,7 +926,7 @@ mod tests {
             let opened = read_local(&db, engine, "sid-one").unwrap();
             assert_eq!(opened.version, document_version(&bytes));
             let saved = write_local_document(&db, engine, "sid-one", omp_text("sid-one", "first edit"), &opened.version).unwrap();
-            let backup = path.with_file_name(format!("{}.thock-backup", path.file_name().unwrap().to_str().unwrap()));
+            let backup = path.with_file_name(format!("{}.iko-backup", path.file_name().unwrap().to_str().unwrap()));
             assert_eq!(std::fs::read(&backup).unwrap(), bytes);
             let first_bytes = std::fs::read(&path).unwrap();
             assert_eq!(saved.version, document_version(&first_bytes));
@@ -1005,7 +1005,7 @@ mod tests {
         std::fs::write(&path, &original).unwrap();
         register(&db, "omp", "sid-one", &path);
         let opened = read_local(&db, "omp", "sid-one").unwrap();
-        std::fs::create_dir(scratch.path("sid-one.jsonl.thock-backup")).unwrap();
+        std::fs::create_dir(scratch.path("sid-one.jsonl.iko-backup")).unwrap();
         assert!(write_local_document(&db, "omp", "sid-one", omp_text("sid-one", "edit"), &opened.version).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
         assert!(validate_engine("agy").is_err());
@@ -1016,7 +1016,7 @@ mod tests {
     fn backup_security_failure_precedes_transcript_write_and_publication() {
         let scratch = Scratch::new();
         let source = scratch.path("aggregate.json");
-        let backup = scratch.path("aggregate.json.thock-backup");
+        let backup = scratch.path("aggregate.json.iko-backup");
         std::fs::write(&backup, b"previous secured backup").unwrap();
         let error = stage_backup(&backup, b"private transcript", |staged| {
             assert_eq!(staged.metadata().unwrap().len(), 0);
@@ -1037,11 +1037,11 @@ mod tests {
         let scratch = Scratch::new();
         let source = scratch.path("aggregate.json");
         preserve_private_backup(&source, b"private transcript", BackupName::Beside).unwrap();
-        let backup = scratch.path("aggregate.json.thock-backup");
+        let backup = scratch.path("aggregate.json.iko-backup");
         assert_eq!(std::fs::read(&backup).unwrap(), b"private transcript");
         assert_eq!(std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777, 0o600);
         preserve_private_backup(&source, b"next", BackupName::Hidden).unwrap();
-        assert_eq!(std::fs::read(scratch.path(".aggregate.json.thock-backup")).unwrap(), b"next");
+        assert_eq!(std::fs::read(scratch.path(".aggregate.json.iko-backup")).unwrap(), b"next");
     }
 
     #[cfg(unix)]
@@ -1053,7 +1053,7 @@ mod tests {
         std::fs::write(&source, b"private bytes").unwrap();
         std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o600)).unwrap();
         preserve_backup(&source, b"private bytes", BackupName::Beside).unwrap();
-        let backup = scratch.path("private.jsonl.thock-backup");
+        let backup = scratch.path("private.jsonl.iko-backup");
         assert_eq!(std::fs::metadata(&backup).unwrap().permissions().mode() & 0o777, 0o600);
         std::fs::remove_file(&backup).unwrap();
         let unrelated = scratch.path("unrelated");

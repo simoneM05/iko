@@ -32,6 +32,19 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.1",
+    date: "2026-12-24",
+    content: {
+      en: `# Iko, everywhere
+
+The app you install is now called Iko too: in the applications menu, in the package, in the downloaded files, as a command (\`iko\`) and in its data folder (\`~/.iko\`).
+
+## Coming from Thock
+
+Iko starts with an empty data folder. To keep your conversations and settings, close the app and copy \`~/.thock\` to \`~/.iko\` before you open it. On Windows, also remove Thock from the installed apps.`,
+    },
+  },
+  {
     version: "0.2.0",
     date: "2026-12-24",
     content: {
@@ -105,7 +118,6 @@ This page now has pictures and a layout made for reading. The pictures come with
     content: {
       en: `# A new window layout
 
-![The Iko window: the sidebar on the left, a conversation on the right, no bar on top](/release-notes/0.2.0-rc.8/hero.webp)
 
 The top bar is gone. The sidebar now runs from the top of the window, and your work sits in a card beside it.
 
@@ -115,7 +127,6 @@ The row of tabs also holds the commands of its pane and the index of the turns. 
 
 ## Limits where you write
 
-![The panel of the plan limits, open under the message box](/release-notes/0.2.0-rc.8/limits.webp)
 
 Your plan limits are now only under the composer, next to the context. The cost is separate, and hidden when you use a subscription.
 

@@ -105,7 +105,7 @@ export function useWorkspaceOwner(path: string | undefined): string | null {
 /**
  * Avatar images, keyed `login@px`. The webview never contacts GitHub: the
  * backend's `git_workspace_avatar` downloads an avatar once into the local
- * cache (~/.thock/cache/avatars) and returns it as a `data:` URL, so a
+ * cache (~/.iko/cache/avatars) and returns it as a `data:` URL, so a
  * restart reads it from disk instead of asking GitHub again (ticket #61).
  * null = resolved, no image (download failed or the account has none).
  */

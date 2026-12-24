@@ -1133,7 +1133,7 @@ export const it: Messages = {
     botAvatarColor: "Colore",
     botAvatarColorCustom: "Colore personalizzato",
     botAvatarImageHint:
-      "Trascina un'immagine nella cartella di questo bot (~/.thock/bots/<id>/) e scrivi il nome del file.",
+      "Trascina un'immagine nella cartella di questo bot (~/.iko/bots/<id>/) e scrivi il nome del file.",
     botEyes: {
       neutral: "Neutro",
       happy: "Felice",
@@ -1314,7 +1314,7 @@ export const it: Messages = {
     promptScopeWorkspace: "Progetto",
     promptScopeGlobal: "Globale",
     promptEmptyTitle: "Ancora nessun prompt",
-    promptEmptyDesc: "Crea prompt Markdown in .thock/prompts del progetto o nella cartella globale.",
+    promptEmptyDesc: "Crea prompt Markdown in .iko/prompts del progetto o nella cartella globale.",
     promptNoMatches: "Nessun prompt corrispondente",
     promptWorkspaceRequired: "Apri un progetto per gestire i prompt",
     promptEdit: "Modifica",

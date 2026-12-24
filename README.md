@@ -1,6 +1,6 @@
 <div align="center">
 
-# Thock
+# Iko
 
 **One desktop app to talk to any AI.**
 Coding CLIs like Claude Code and Codex, provider APIs and local models, side by side, with your projects, your limits and your costs in view.
@@ -10,17 +10,17 @@ Coding CLIs like Claude Code and Codex, provider APIs and local models, side by 
 ![Status](https://img.shields.io/badge/status-release%20candidate-lightgrey)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-lightgrey)
 
-<img src="docs/assets/screenshot-light.png" alt="Thock: sidebar with work, projects and tools; an empty conversation ready to start" width="860">
+<img src="docs/assets/screenshot-light.png" alt="Iko: sidebar with work, projects and tools; an empty conversation ready to start" width="860">
 
 </div>
 
 ---
 
-## Why Thock
+## Why Iko
 
-Each AI coding tool ships its own terminal, its own history and its own way of telling you how much you have left. Thock puts them in one window:
+Each AI coding tool ships its own terminal, its own history and its own way of telling you how much you have left. Iko puts them in one window:
 
-- **Every AI in one place.** Claude Code, Codex, Kimi, Grok, Pi, OpenCode, Qoder, MiniMax, CodeBuddy and more run as their official CLIs, with your own login. Thock never reads their credentials.
+- **Every AI in one place.** Claude Code, Codex, Kimi, Grok, Pi, OpenCode, Qoder, MiniMax, CodeBuddy and more run as their official CLIs, with your own login. Iko never reads their credentials.
 - **Your projects first.** Conversations are grouped by project or by AI. Each project keeps its branch, its changes and its terminal next to the chat.
 - **Limits and costs in view.** The 5-hour and weekly plan windows that Claude Code and Codex report are shown next to the composer and in the sidebar. Every turn is recorded locally, so *Settings › Usage and costs* can break spending down by day, AI, model and conversation. Engines that don't report a cost get an estimate, marked with `~`.
 - **Your work, tracked.** *In progress* shows what is running, what is waiting for you and which projects have uncommitted changes. *Tracker* lists the open GitHub issues of the project's repository.
@@ -40,7 +40,7 @@ Each AI coding tool ships its own terminal, its own history and its own way of t
 
 ## Status
 
-Thock is a **release candidate**: usable every day, still changing. There are no installers yet: build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/thock/releases) and the in-app *Release Notes* tab.
+Iko (called Thock up to 0.2.0) is usable every day and still changing. Installers for Linux and Windows are in [Releases](https://github.com/simoneM05/thock/releases); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/thock/releases) and the in-app *Release Notes* tab.
 
 ## Getting started
 
@@ -61,14 +61,14 @@ pnpm dev            # run the app in development mode
 pnpm tauri build    # build an installable bundle
 ```
 
-Thock keeps its data in `~/.thock`.
+Iko keeps its data in `~/.iko`.
 
 ## Privacy and security
 
-Thock is designed to look harmless to endpoint security software, because it is:
+Iko is designed to look harmless to endpoint security software, because it is:
 
 - It **never probes the system credential store** and never reads another program's tokens without an explicit, per-location consent dialog.
-- AI tools run as their **official CLIs** under your own login. Thock only shows what they emit, such as plan limits and costs.
+- AI tools run as their **official CLIs** under your own login. Iko only shows what they emit, such as plan limits and costs.
 - Nothing runs on a timer to collect data. Network calls happen when you act: sending a message, opening the Tracker, which uses GitHub's public API with no credentials.
 - Content from your workspaces is treated as untrusted. Previews never share an origin with anything that can reach your files.
 
@@ -101,4 +101,4 @@ Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIB
 
 ## License
 
-[MIT](LICENSE). Thock includes MIT-licensed code from earlier open-source work; the original copyright notices are kept in [LICENSE](LICENSE), and third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Iko includes MIT-licensed code from earlier open-source work; the original copyright notices are kept in [LICENSE](LICENSE), and third-party components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -196,7 +196,7 @@ export function allThemes(): readonly ThockTheme[] {
 
 /**
  * Punto d'aggancio per temi che non stanno nell'app (in futuro una cartella
- * dell'utente, ~/.thock/themes/, letta dal lato Rust): si validano e si
+ * dell'utente, ~/.iko/themes/, letta dal lato Rust): si validano e si
  * aggiungono qui. Un tema con lo stesso id e schema di uno incluso lo
  * sostituisce. Restituisce i problemi dei temi scartati.
  * Non ancora usato: i temi esterni non hanno ancora i caratteri né il pre-paint

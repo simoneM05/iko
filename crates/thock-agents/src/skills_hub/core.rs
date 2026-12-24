@@ -92,7 +92,7 @@ pub(super) fn now_ms() -> i64 {
 }
 
 /// SSOT root: env `THOCK_SKILLS_HUB_HOME` overrides it (test injection point),
-/// default `~/.thock/skills-hub` (this app's own data directory, kept apart from the reference project).
+/// default `~/.iko/skills-hub` (this app's own data directory, kept apart from the reference project).
 pub(super) fn skills_root() -> PathBuf {
     if let Some(override_dir) = std::env::var_os("THOCK_SKILLS_HUB_HOME") {
         if !override_dir.is_empty() {

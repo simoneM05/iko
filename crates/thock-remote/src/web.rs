@@ -503,14 +503,14 @@ fn read_scoped_file(path: &Path) -> Option<(Vec<u8>, &'static str)> {
     if !canon.starts_with(&home) {
         return None;
     }
-    // Portable mode can move the app home away from ~/.thock, and the
+    // Portable mode can move the app home away from ~/.iko, and the
     // static deny list below (mirroring tauri.conf.json's assetProtocol
     // scope) only knows that one name — refuse the resolved app_home() too
     // so plugins.json, provider API keys, and session history never leak.
     if canon.starts_with(crate::paths::app_home()) {
         return None;
     }
-    for denied in [".ssh", ".aws", ".gnupg", ".thock"] {
+    for denied in [".ssh", ".aws", ".gnupg", ".iko", ".thock"] {
         if canon.starts_with(home.join(denied)) {
             return None;
         }
@@ -861,14 +861,14 @@ mod tests {
         fn new() -> Self {
             let guard = crate::paths::HOME_ENV_LOCK.lock();
             let dir = std::env::temp_dir().join(format!("thock-web-token-{}", Uuid::new_v4()));
-            std::fs::create_dir_all(dir.join(".thock")).unwrap();
+            std::fs::create_dir_all(dir.join(".iko")).unwrap();
             let previous = std::env::var_os("HOME");
             std::env::set_var("HOME", &dir);
             Self { dir, previous, _guard: guard }
         }
 
         fn settings_path(&self) -> std::path::PathBuf {
-            self.dir.join(".thock/settings.json")
+            self.dir.join(".iko/settings.json")
         }
     }
 

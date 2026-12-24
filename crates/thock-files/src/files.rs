@@ -691,7 +691,7 @@ fn copy_item_into_dir_with(
     // temporary item is ever cleaned up. It does not embed the source name:
     // a long name plus the suffix would exceed the 255-unit name limit and
     // fail a copy whose real destination fits.
-    let temporary = target_dir.join(format!(".thock-copying-{}", uuid::Uuid::new_v4()));
+    let temporary = target_dir.join(format!(".iko-copying-{}", uuid::Uuid::new_v4()));
     if is_dir {
         std::fs::create_dir(&temporary)
             .map_err(|error| format!("mkdir {}: {error}", temporary.display()))?;
