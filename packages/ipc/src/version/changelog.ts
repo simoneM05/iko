@@ -31,6 +31,29 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.2.0-rc.9",
+    date: "2026-12-24",
+    content: {
+      en: `✅ **Iko: a new name and logo, the version always in sight, and a livelier update and startup**
+
+**New name: Iko**
+- Thock is now Iko: the window, the texts in English and Italian, and the messages other AI apps read over MCP all say Iko. A new minimal logo: "iko" in round white strokes on a dark tile, the dot of the i in orange.
+- The app menu entry and the installer files still say Thock for now, so this update replaces the installed app instead of adding a second one.
+
+**Version always in sight**
+- The foot of the sidebar shows the version you are running, beside Settings. Click it to open About; an orange dot appears when a newer version is available.
+
+**About**
+- A new card: the logo, the name, the version (click to copy it), the update channel, the result of the last check, the release notes and GitHub.
+
+**Updating**
+- After "Update and restart", a screen shows the update at work: a progress bar with the real download in percent and megabytes, then the install. "Continue in background" (or Esc) hides it.
+
+**Startup**
+- The logo draws itself while the app starts, with the version under it, and fades away into the app instead of disappearing at once.`,
+    },
+  },
+  {
     version: "0.2.0-rc.8",
     date: "2026-12-22",
     content: {
