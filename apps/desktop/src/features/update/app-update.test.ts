@@ -44,7 +44,7 @@ import {
   useAppUpdateStore,
 } from "@thock/workbench/features/update/app-update";
 
-const NEWER = { version: "0.2.0-rc.5", notes: "Fixes", notesUrl: "https://github.com/simoneM05/thock/releases/tag/v0.2.0-rc.5" };
+const NEWER = { version: "0.2.0-rc.5", notes: "Fixes", notesUrl: "https://github.com/simoneM05/iko/releases/tag/v0.2.0-rc.5" };
 
 function checkResult(patch: Partial<AppUpdateCheck> = {}): AppUpdateCheck {
   return {

@@ -5,7 +5,7 @@
 **One desktop app to talk to any AI.**
 Coding CLIs like Claude Code and Codex, provider APIs and local models, side by side, with your projects, your limits and your costs in view.
 
-[![CI](https://github.com/simoneM05/thock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/simoneM05/thock/actions/workflows/ci.yml)
+[![CI](https://github.com/simoneM05/iko/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/simoneM05/iko/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black.svg)](LICENSE)
 ![Status](https://img.shields.io/badge/status-release%20candidate-lightgrey)
 ![Platforms](https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-lightgrey)
@@ -40,7 +40,7 @@ Each AI coding tool ships its own terminal, its own history and its own way of t
 
 ## Status
 
-Iko (called Thock up to 0.2.0) is usable every day and still changing. Installers for Linux and Windows are in [Releases](https://github.com/simoneM05/thock/releases); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/thock/releases) and the in-app *Release Notes* tab.
+Iko (called Thock up to 0.2.0) is usable every day and still changing. Installers for Linux and Windows are in [Releases](https://github.com/simoneM05/iko/releases); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/iko/releases) and the in-app *Release Notes* tab.
 
 ## Getting started
 
@@ -54,8 +54,8 @@ Iko (called Thock up to 0.2.0) is usable every day and still changing. Installer
 ### Build and run
 
 ```bash
-git clone https://github.com/simoneM05/thock.git
-cd thock
+git clone https://github.com/simoneM05/iko.git
+cd iko
 pnpm install
 pnpm dev            # run the app in development mode
 pnpm tauri build    # build an installable bundle
@@ -97,7 +97,7 @@ Interaction rules and component visuals are documented in [docs/ui-ux-spec.md](d
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers branches, commit style and what a PR needs to be merged. Larger changes start as an [issue](https://github.com/simoneM05/thock/issues), so we can agree on the approach before code is written.
+Bug reports, ideas and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers branches, commit style and what a PR needs to be merged. Larger changes start as an [issue](https://github.com/simoneM05/iko/issues), so we can agree on the approach before code is written.
 
 ## License
 

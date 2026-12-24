@@ -7,7 +7,7 @@
  */
 
 /** Repo the release-notes tab links to for the Star banner / about page. */
-export const GITHUB_REPO_URL = "https://github.com/simoneM05/thock";
+export const GITHUB_REPO_URL = "https://github.com/simoneM05/iko";
 
 export interface ChangelogEntry {
   version: string;
@@ -31,6 +31,19 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 }
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
+  {
+    version: "0.2.2",
+    date: "2026-12-24",
+    content: {
+      en: `# A new chat stays on screen
+
+When you sent the first message of a new chat, Iko could move you to another, empty one. Now you stay in the chat you are writing in.
+
+## Fixes
+
+- **New chats:** after the first message, the chat got its real identity while its tab still had the old one, so an empty new chat took its place on screen. Both now change together.`,
+    },
+  },
   {
     version: "0.2.1",
     date: "2026-12-24",

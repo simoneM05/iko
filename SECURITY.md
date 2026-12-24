@@ -12,7 +12,7 @@ Security fixes land on the `dev` branch. Only the latest release receives them; 
 
 ## Reporting a vulnerability
 
-**Do not report security problems in public issues, discussions or PRs.** Report them privately through GitHub instead: [Report a vulnerability](https://github.com/simoneM05/thock/security/advisories/new).
+**Do not report security problems in public issues, discussions or PRs.** Report them privately through GitHub instead: [Report a vulnerability](https://github.com/simoneM05/iko/security/advisories/new).
 
 Please include:
 
@@ -57,7 +57,7 @@ Please keep the details private until the fix is out.
 
 ## Staying safe
 
-- Build Iko from this repository, or download it only from [GitHub Releases](https://github.com/simoneM05/thock/releases).
+- Build Iko from this repository, or download it only from [GitHub Releases](https://github.com/simoneM05/iko/releases).
 - Turn web access off when you're not using it, and rotate the access token if it was shared.
 - In-app updates (Settings › About) download only after you click "Update and restart", and a package is installed only if its signature matches the updater public key built into the app (`plugins.updater.pubkey` in `apps/desktop/src-tauri/tauri.conf.json`). At startup the app makes one request for the release manifest and nothing else.
 

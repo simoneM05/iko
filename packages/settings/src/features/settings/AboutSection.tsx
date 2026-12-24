@@ -110,7 +110,7 @@ export function AboutSection() {
           </KButton>
         </div>
         <p className="text-small text-fg-3">
-          {t("settings.aboutLicense")} MIT · github.com/simoneM05/thock
+          {t("settings.aboutLicense")} MIT · github.com/simoneM05/iko
         </p>
       </SettingsCard>
       {!isWeb && (

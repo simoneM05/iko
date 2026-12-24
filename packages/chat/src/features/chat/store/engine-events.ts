@@ -729,10 +729,39 @@ function onSession(
   migratePendingStream(fromKey, newKey);
   useArtifacts.getState().moveKey(fromKey, newKey);
   moveFollowedTurn(fromKey, newKey);
-  // Migrate pending key -> native key.
+  // Migrate pending key -> native key. The tab and `active` move in the same
+  // update: a subscriber that saw `active` on a session no tab holds yet (the
+  // pane layout) would put the pending chat back on screen.
   deps.set((s) => {
+    // The pending tab owning this run adopts the native id. Stamp only the
+    // first match: blanketing every pending tab of this engine+workspace
+    // would turn a second "new chat" tab into a duplicate of this session
+    // (identical React keys break the tab strip). Match by the resolved
+    // workspace, so a background tab updates itself, not the foreground tab.
+    let stamped = false;
+    const openTabs = dedupeTabs(
+      s.openTabs.map((t) => {
+        if (
+          stamped ||
+          t.engine !== event.engine ||
+          t.sessionId !== null ||
+          t.workspacePath !== workspacePath
+        ) {
+          return t;
+        }
+        stamped = true;
+        return { ...t, sessionId: nativeId, effort: undefined, provider: undefined };
+      }),
+    );
+    const activeNext =
+      s.active &&
+      s.active.engine === event.engine &&
+      s.active.sessionId === null &&
+      s.active.workspacePath === workspacePath
+        ? { ...s.active, sessionId: nativeId, effort: undefined, provider: undefined }
+        : s.active;
     const prev = s.bySession[fromKey];
-    if (!prev) return {};
+    if (!prev) return { openTabs, active: activeNext };
     const cur = s.bySession[newKey];
     const messages =
       cur && cur !== prev && cur.messages.length > 0
@@ -777,14 +806,8 @@ function onSession(
     const attachments = moveComposerState(s, fromKey, newKey);
     const streamingByKey = moveSessionFlag(s.streamingByKey, fromKey, newKey);
     const retryingByKey = moveSessionFlag(s.retryingByKey, fromKey, newKey);
-    const activeNext =
-      s.active &&
-      s.active.engine === event.engine &&
-      s.active.sessionId === null &&
-      s.active.workspacePath === workspacePath
-        ? { ...s.active, sessionId: nativeId, effort: undefined, provider: undefined }
-        : s.active;
     return {
+      openTabs,
       bySession,
       drafts,
       ...attachments,
@@ -794,30 +817,7 @@ function onSession(
       active: activeNext,
     };
   });
-  // The pending tab owning this run adopts the native id. Stamp only the
-  // first match: blanketing every pending tab of this engine+workspace
-  // would turn a second "new chat" tab into a duplicate of this session
-  // (identical React keys break the tab strip). Match by the resolved
-  // workspace, so a background tab updates itself, not the foreground tab.
-  deps.set((s) => {
-    let stamped = false;
-    const openTabs = dedupeTabs(
-      s.openTabs.map((t) => {
-        if (
-          stamped ||
-          t.engine !== event.engine ||
-          t.sessionId !== null ||
-          t.workspacePath !== workspacePath
-        ) {
-          return t;
-        }
-        stamped = true;
-        return { ...t, sessionId: nativeId, effort: undefined, provider: undefined };
-      }),
-    );
-    persistTabs(openTabs, s.active);
-    return { openTabs };
-  });
+  persistTabs(deps.get().openTabs, deps.get().active);
   // The pinned agent followed the draft key; move it onto the native id so
   // the next send in this tab injects it again.
   migrateSelectedBot(workspacePath, nativeId);

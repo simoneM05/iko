@@ -15,7 +15,7 @@ import {
   manifestsToWrite,
 } from "../../../scripts/release/updater-manifest.mjs";
 
-const REPO = "simoneM05/thock";
+const REPO = "simoneM05/iko";
 
 function releaseFiles(version: string) {
   return {

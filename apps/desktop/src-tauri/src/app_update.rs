@@ -25,13 +25,13 @@ use thock_settings::settings::UpdateChannel;
 /// Manifest of the stable channel: asset of the fixed `updater` release,
 /// replaced by release.yml only for versions without a pre-release suffix.
 pub const STABLE_MANIFEST_URL: &str =
-    "https://github.com/simoneM05/thock/releases/download/updater/latest-stable.json";
+    "https://github.com/simoneM05/iko/releases/download/updater/latest-stable.json";
 /// Manifest of the pre-release channel: replaced by every release.
 pub const PRERELEASE_MANIFEST_URL: &str =
-    "https://github.com/simoneM05/thock/releases/download/updater/latest-prerelease.json";
+    "https://github.com/simoneM05/iko/releases/download/updater/latest-prerelease.json";
 /// Release page of a version, for "Notes" and for installs that cannot
 /// update themselves.
-const RELEASE_PAGE_PREFIX: &str = "https://github.com/simoneM05/thock/releases/tag/v";
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/simoneM05/iko/releases/tag/v";
 /// A check that takes longer than this is a failed check, not a stuck startup.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -338,9 +338,9 @@ mod tests {
     fn release_page_points_at_the_tag() {
         assert_eq!(
             release_page("0.2.0-rc.5"),
-            "https://github.com/simoneM05/thock/releases/tag/v0.2.0-rc.5"
+            "https://github.com/simoneM05/iko/releases/tag/v0.2.0-rc.5"
         );
-        assert_eq!(release_page("v0.2.0"), "https://github.com/simoneM05/thock/releases/tag/v0.2.0");
+        assert_eq!(release_page("v0.2.0"), "https://github.com/simoneM05/iko/releases/tag/v0.2.0");
     }
 
     #[test]

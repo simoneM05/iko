@@ -49,7 +49,7 @@ Version: v1.0 (2026-09-28) Status: pending review
 
 Thanks to the LINUX DO users for their support and feedback.
 
-[AtomGit](https://atomgit.com/simoneM05/thock): hosts this project in China, helping users in mainland China access it and download releases faster.
+[AtomGit](https://atomgit.com/simoneM05/iko): hosts this project in China, helping users in mainland China access it and download releases faster.
 
 ---
 
