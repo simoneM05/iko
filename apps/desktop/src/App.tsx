@@ -7,6 +7,7 @@ import { CommandPalette } from "@thock/chat/features/commands/CommandPalette";
 import { bindSystemThemeSync, bindThemeChangePersistence } from "@thock/themes/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
 import { UpdateNotice } from "@/features/update/UpdateNotice";
+import { UpdateProgressOverlay } from "@/features/update/UpdateProgressOverlay";
 import { CredentialConsentDialogHost, GrantAccessDialogHost } from "@/components/dialog-hosts";
 import { McpProbeConfirmHost } from "@thock/mcp/features/mcp/McpProbeConfirmHost";
 import { CloseConfirmDialogHost } from "@/components/dialog-hosts";
@@ -133,8 +134,10 @@ function MainApp() {
       <CloseConfirmDialogHost />
       <ShortcutsGuideModal />
       <PetRuntime />
-      {/* "Version X is available" from the startup check (#121); desktop only. */}
+      {/* "Version X is available" from the startup check (#121), and the update
+          at work over the window once "Update and restart" is clicked; desktop only. */}
       {!isWeb && <UpdateNotice />}
+      {!isWeb && <UpdateProgressOverlay />}
     </LazyMotion>
   );
 }

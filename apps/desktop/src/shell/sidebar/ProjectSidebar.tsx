@@ -1,5 +1,6 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { AppVersionButton } from "./AppVersionButton";
 import { useTranslation } from "react-i18next";
 import type {
   AiChatRepo,
@@ -136,10 +137,13 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
       </div>
 
-      {/* Footer: Settings (Skills and MCP live there). Plan limits are under
-          the composer, their one place. */}
-      <div className="flex h-11 shrink-0 items-center px-2">
-        <ActionRow icon="settings" label={t("shell.settings")} kbd={keys.settings} onClick={props.onOpenSettings} />
+      {/* Footer: Settings (Skills and MCP live there) and the running version,
+          which opens About. Plan limits are under the composer, their one place. */}
+      <div className="flex h-11 shrink-0 items-center gap-1 px-2">
+        <div className="min-w-0 flex-1">
+          <ActionRow icon="settings" label={t("shell.settings")} kbd={keys.settings} onClick={props.onOpenSettings} />
+        </div>
+        <AppVersionButton onOpen={() => props.onOpenSettingsPage("about")} />
       </div>
 
       {threadMenu && (

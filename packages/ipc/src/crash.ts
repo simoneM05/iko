@@ -288,10 +288,20 @@ export function installGlobalCrashHandlers(): void {
   });
 }
 
-/** Mark the app as successfully mounted for index.html's boot watchdog. */
+/** How long the boot splash takes to fade (public/boot.css, the kit's slow step). */
+const BOOT_SPLASH_FADE_MS = 240;
+
+/** Mark the app as successfully mounted for index.html's boot watchdog, and
+ *  fade the boot splash away over the app that is now under it. */
 export function markAppMounted(): void {
   if (typeof document === "undefined") return;
   document.documentElement.dataset.appMounted = "1";
+  const splash = document.getElementById("boot-splash");
+  if (!splash || splash.classList.contains("boot-splash-out")) return;
+  splash.classList.add("boot-splash-out");
+  // Removed by a timer, not transitionend: under reduced motion (or a
+  // background window) no transition runs, and the splash must still go.
+  window.setTimeout(() => splash.remove(), BOOT_SPLASH_FADE_MS + 40);
 }
 
 export function isAppMounted(): boolean {

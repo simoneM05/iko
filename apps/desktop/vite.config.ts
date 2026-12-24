@@ -2,6 +2,18 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
+import { readFileSync } from "node:fs";
+
+/** The boot splash in index.html shows the version before any script runs:
+ *  `__APP_VERSION__` there becomes this package's version (kept equal to
+ *  tauri.conf.json's by the release bump). */
+function bootVersion(): Plugin {
+  const { version } = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string };
+  return {
+    name: "thock-boot-version",
+    transformIndexHtml: (html) => html.replaceAll("__APP_VERSION__", version),
+  };
+}
 
 /**
  * In development every response is `no-store` (#90). The port is always 1420,
@@ -27,7 +39,7 @@ function noStoreInDev(): Plugin {
 
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
-  plugins: [noStoreInDev(), react(), tailwindcss()],
+  plugins: [noStoreInDev(), bootVersion(), react(), tailwindcss()],
   // Tauri serves the files from disk: gzip sizes in the build log are only
   // extra work.
   build: { reportCompressedSize: false },
