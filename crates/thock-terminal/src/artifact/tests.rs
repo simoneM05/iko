@@ -76,9 +76,17 @@ impl Fake {
     fn assert_clean(&self) {
         for name in ["pid", "child"] {
             let Ok(pid) = self.read(name).trim().parse::<i32>() else { continue };
-            // A killed grandchild is reaped by init a moment later.
-            let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
-            assert!(state.is_empty() || state.contains(") Z "), "{name} {pid} still running");
+            // SIGKILL returns before the process is gone, and a killed
+            // grandchild is reaped by init a moment later.
+            let gone = || {
+                let state = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+                state.is_empty() || state.contains(") Z ")
+            };
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while !gone() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(gone(), "{name} {pid} still running");
         }
         let count = |dir: PathBuf| std::fs::read_dir(dir).map(|d| d.count()).unwrap_or(0);
         assert_eq!(count(self.root.0.join("projects/p")), 0, "transcript left");

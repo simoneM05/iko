@@ -125,7 +125,8 @@ describe("CliMenu", () => {
     expect(document.activeElement).toBe(dialog()!.querySelector("input"));
     await press("Escape");
     expect(dialog()).toBeNull();
-    expect(document.activeElement).toBe(model());
+    // Radix hands the focus back on a timer, after the panel is gone.
+    await vi.waitFor(() => expect(document.activeElement).toBe(model()));
   });
 
   it("switches the engine before the model, and stays open on it", async () => {
