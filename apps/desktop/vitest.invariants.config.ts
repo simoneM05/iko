@@ -14,7 +14,7 @@ const include = [
   "src/features/chat/components/ConversationFooter.test.tsx",
   "src/features/chat/components/ConversationToc.test.tsx",
   "src/features/chat/components/Markdown.test.tsx",
-  "src/features/chat/components/MessageImages.test.tsx",
+  "src/features/chat/components/MessageAttachments.test.tsx",
   "src/features/chat/components/MessageTimeline.test.tsx",
   "src/features/chat/components/ProcessDisclosure.test.tsx",
   "src/features/chat/components/RunStatusStrip.test.tsx",
