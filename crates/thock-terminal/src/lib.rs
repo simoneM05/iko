@@ -89,6 +89,53 @@ pub fn terminal_host_info() -> TerminalHostInfo {
     }
 }
 
+/// A shell the terminal can open.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct TerminalShell {
+    name: String,
+    path: String,
+}
+
+/// The usual shells found on this computer, in the order Settings lists them:
+/// a look at known paths, nothing is started.
+pub fn terminal_shells() -> Vec<TerminalShell> {
+    #[cfg(windows)]
+    let candidates = {
+        let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_string());
+        let programs = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".to_string());
+        vec![
+            ("PowerShell 7", format!(r"{programs}\PowerShell\7\pwsh.exe")),
+            ("Windows PowerShell", format!(r"{system}\System32\WindowsPowerShell\v1.0\powershell.exe")),
+            ("cmd", format!(r"{system}\System32\cmd.exe")),
+        ]
+    };
+    #[cfg(not(windows))]
+    let candidates = {
+        let mut list = Vec::new();
+        for (name, file) in [("Bash", "bash"), ("Zsh", "zsh"), ("Fish", "fish")] {
+            for dir in ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"] {
+                list.push((name, format!("{dir}/{file}")));
+            }
+        }
+        list
+    };
+    existing_shells(candidates, |path| std::path::Path::new(path).is_file())
+}
+
+/// The first path that exists for each name.
+fn existing_shells(
+    candidates: Vec<(&str, String)>,
+    exists: impl Fn(&str) -> bool,
+) -> Vec<TerminalShell> {
+    let mut found: Vec<TerminalShell> = Vec::new();
+    for (name, path) in candidates {
+        if !found.iter().any(|shell| shell.name == name) && exists(&path) {
+            found.push(TerminalShell { name: name.to_string(), path });
+        }
+    }
+    found
+}
+
 /// Force a UTF-8 locale so tools emitting non-ASCII (git, ls, CLIs) don't
 /// fall back to garbled C-locale output.
 fn resolve_locale() -> String {
@@ -368,4 +415,23 @@ pub async fn terminal_close(terminals: &TerminalRegistry, id: String) -> Result<
         kill_session(session).await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod shell_list_tests {
+    use super::existing_shells;
+
+    #[test]
+    fn lists_each_shell_once_at_the_first_path_that_exists() {
+        let candidates = vec![
+            ("Bash", "/bin/bash".to_string()),
+            ("Bash", "/usr/bin/bash".to_string()),
+            ("Zsh", "/bin/zsh".to_string()),
+            ("Fish", "/bin/fish".to_string()),
+            ("Fish", "/usr/bin/fish".to_string()),
+        ];
+        let found = existing_shells(candidates, |path| path != "/bin/zsh" && path != "/bin/fish");
+        let found: Vec<_> = found.iter().map(|s| (s.name.as_str(), s.path.as_str())).collect();
+        assert_eq!(found, [("Bash", "/bin/bash"), ("Fish", "/usr/bin/fish")]);
+    }
 }

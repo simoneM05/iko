@@ -6,7 +6,7 @@ import { GLASS_BUTTON, GLASS_FIELD, GLASS_PRIMARY, GLASS_QUIET } from "./GlassDi
 
 /** Markdown shown as it reads, written on request. `onSave` answers with an
  *  error to show, or nothing when it is saved. */
-export function TextEditor({ text, workspacePath, label, onSave, actions, readOnly = false, plain = false }: {
+export function TextEditor({ text, workspacePath, label, onSave, actions, readOnly = false, plain = false, fill = false }: {
   text: string;
   workspacePath: string;
   label: string;
@@ -16,7 +16,10 @@ export function TextEditor({ text, workspacePath, label, onSave, actions, readOn
   readOnly?: boolean;
   /** Not Markdown: shown as it was written. */
   plain?: boolean;
+  /** As tall as the column it is in, instead of its own height. */
+  fill?: boolean;
 }) {
+  const body = fill ? "mx-5 min-h-0 flex-1 bg-(--k-glass-hover)" : "mt-3 h-[392px]";
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,7 +35,7 @@ export function TextEditor({ text, workspacePath, label, onSave, actions, readOn
   return (
     <>
       {draft === null ? (
-        <div tabIndex={0} role="document" aria-label={label} className="k-thin-scroll mt-3 h-[392px] overflow-y-auto rounded-2xl bg-(--k-glass-selected) px-5 py-4 text-body-regular outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+        <div tabIndex={0} role="document" aria-label={label} className={cx("k-thin-scroll overflow-y-auto rounded-2xl bg-(--k-glass-selected) px-5 py-4 text-body-regular outline-none focus-visible:ring-2 focus-visible:ring-ring/60", body)}>
           {plain ? (
             <pre className="font-mono text-[12.5px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</pre>
           ) : (
@@ -56,10 +59,10 @@ export function TextEditor({ text, workspacePath, label, onSave, actions, readOn
               setError(null);
             }
           }}
-          className={cx(GLASS_FIELD, "k-thin-scroll mt-3 h-[392px] resize-none rounded-2xl! px-5! py-4 font-mono text-[12.5px]!")}
+          className={cx(GLASS_FIELD, "k-thin-scroll resize-none rounded-2xl! px-5! py-4 font-mono text-[12.5px]!", body)}
         />
       )}
-      <footer className="mt-3 flex h-8 shrink-0 items-center justify-end gap-2">
+      <footer className={cx("flex shrink-0 items-center justify-end gap-2", fill ? "h-14 px-5" : "mt-3 h-8")}>
         {error && <span role="alert" className="min-w-0 flex-1 truncate text-[12.5px] text-(--k-out)" title={error}>{error}</span>}
         {draft !== null ? (
           <>

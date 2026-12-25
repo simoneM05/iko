@@ -3,7 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "@thock/ipc";
 
-// GeneralSection reads settings on mount; updateAppSettings is the
+// The pages read settings on mount; updateAppSettings is the
 // persistence assertion point; readFontFile delivers the uploaded bytes.
 const { getAppSettings, updateAppSettings, readFontFile, pickFile, platform } = vi.hoisted(() => ({
   platform: { isWeb: false },
@@ -52,8 +52,10 @@ import {
   UI_SYSTEM_STACK,
   uiFontStack,
 } from "@thock/workbench/features/settings/font";
-import { GeneralSection } from "@thock/settings/features/settings/GeneralSection";
+import { AppearanceAppSection } from "@thock/settings/features/settings/AppearanceAppSection";
+import { AppearanceChatSection } from "@thock/settings/features/settings/AppearanceChatSection";
 import { themesForScheme } from "@thock/themes/theme";
+import { readChatColumnWidth } from "@thock/chat/features/chat/chat-column";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { terminalFontFamily } from "@thock/terminal/features/terminal/appearance";
 import { changeZoom, onZoomChange, readZoomPct, ZOOM_KEY } from "@thock/ipc/zoom";
@@ -98,9 +100,6 @@ const SETTINGS = {
   codeFontFile: "",
   composerSendShortcut: "enter",
   thinkingAutoCollapse: true,
-  petEnabled: false,
-  petScale: 1,
-  petId: "",
   customModels: {},
 } as unknown as AppSettings;
 
@@ -329,17 +328,17 @@ describe("interface zoom", () => {
   });
 });
 
-describe("General section rows", () => {
+describe("Appearance rows", () => {
   let container: HTMLDivElement;
   let root: Root;
 
-  async function mount(settings: Partial<AppSettings> = {}) {
+  async function mount(settings: Partial<AppSettings> = {}, Page: () => JSX.Element = AppearanceAppSection) {
     getAppSettings.mockResolvedValue({ ...structuredClone(SETTINGS), ...settings });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => {
-      root.render(<GeneralSection />);
+      root.render(<Page />);
     });
   }
 
@@ -367,21 +366,17 @@ describe("General section rows", () => {
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ uiFontSize: 18 }));
     expect(document.documentElement.style.getPropertyValue("--ui-font-scale")).toBe("1.125");
     getAppSettings.mockResolvedValue({ ...SETTINGS, uiFontSize: 18 });
-    await editSize("contentFontSize", "20");
-    expect(document.documentElement.style.getPropertyValue("--content-font-scale")).toBe(String(20 / 14));
-    getAppSettings.mockResolvedValue({ ...SETTINGS, uiFontSize: 18, contentFontSize: 20 });
     await editSize("codeFontSize", "15");
     expect(document.documentElement.style.getPropertyValue("--code-font-size")).toBe("15px");
-    getAppSettings.mockResolvedValue({ ...SETTINGS, uiFontSize: 18, contentFontSize: 20, codeFontSize: 15 });
+    getAppSettings.mockResolvedValue({ ...SETTINGS, uiFontSize: 18, codeFontSize: 15 });
     await selectOption("uiFontWeight", i18n.t("settings.uiFontWeight_medium"));
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({
-      uiFontSize: 18, contentFontSize: 20, codeFontSize: 15, uiFontWeight: "medium",
+      uiFontSize: 18, contentFontSize: 14, codeFontSize: 15, uiFontWeight: "medium",
     }));
     const cached = readCachedFontPreferences();
     document.documentElement.removeAttribute("style");
     applyFontPreferences(cached);
     expect(document.documentElement.style.getPropertyValue("--ui-font-scale")).toBe("1.125");
-    expect(document.documentElement.style.getPropertyValue("--content-font-scale")).toBe(String(20 / 14));
     expect(document.documentElement.style.getPropertyValue("--code-font-size")).toBe("15px");
     expect(document.documentElement.style.getPropertyValue("--ui-font-weight-offset")).toBe("100");
     expect(terminalFontFamily()).toBe(DEFAULT_CODE_FONT_STACK);
@@ -399,22 +394,48 @@ describe("General section rows", () => {
   it("invalid sizes keep the current value without saving", async () => {
     await press(row("typographyAdvanced"));
     for (const value of ["", "9", "33", "14.5"]) {
-      await editSize("contentFontSize", value);
-      expect(row("contentFontSize").querySelector("input")?.value).toBe("14");
+      await editSize("codeFontSize", value);
+      expect(row("codeFontSize").querySelector("input")?.value).toBe("13");
     }
     expect(updateAppSettings).not.toHaveBeenCalled();
   });
 
-  it("reset restores only typography preferences in one save", async () => {
-    const reset = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === i18n.t("settings.typographyReset"),
-    )!;
-    await press(reset);
+  const resetButton = () =>
+    [...container.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === i18n.t("prefs.look.reset"),
+    );
+
+  it("offers the way back only once something changed, and takes it in one save", async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    await mount({ theme: "system" });
+    expect(resetButton()).toBeUndefined();
+
+    await act(async () => root.unmount());
+    container.remove();
+    const saved = { theme: "dark", uiFontSize: 20, codeFontFamily: '"Consolas", monospace', codeFontFile: "/tmp/kept.ttf", contentFontSize: 18 };
+    await mount(saved);
+    await press(resetButton()!);
+    await flush();
     expect(updateAppSettings).toHaveBeenCalledTimes(1);
+    // The other tabs keep theirs, and an uploaded file stays remembered.
     expect(updateAppSettings).toHaveBeenCalledWith(expect.objectContaining({
-      uiFontSize: 16, contentFontSize: 14, codeFontSize: 13, uiFontWeight: "standard",
-      theme: "light", fontFamily: "", codeFontFamily: "",
+      theme: "system", uiFontSize: 16, codeFontSize: 13, uiFontWeight: "standard", codeFontFamily: "",
+      codeFontFile: "/tmp/kept.ttf", contentFontSize: 18,
     }));
+    expect(resetButton()).toBeUndefined();
+  });
+
+  it("a reset that cannot be saved puts everything back", async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    await mount({ theme: "dark", uiFontSize: 20 });
+    updateAppSettings.mockRejectedValueOnce(new Error("disk full"));
+    await press(resetButton()!);
+    await flush();
+    expect(document.documentElement.style.getPropertyValue("--ui-font-scale")).toBe("1.25");
+    expect(resetButton()).toBeDefined();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("disk full");
   });
 
   it("web hides upload mode but keeps custom family input available", async () => {
@@ -453,20 +474,6 @@ describe("General section rows", () => {
     await flush();
     expect(readFontFile).toHaveBeenCalledTimes(2);
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ fontFamily: "custom" }));
-  });
-
-  it("typography reset preserves a stored font-family list and uploaded path", async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    const saved = { ...SETTINGS, codeFontFamily: '"Consolas", monospace', codeFontFile: "/tmp/remembered.ttf", codeFontSize: 20 };
-    await mount(saved);
-    const reset = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === i18n.t("settings.typographyReset"),
-    )!;
-    await press(reset);
-    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({
-      codeFontFamily: saved.codeFontFamily, codeFontFile: saved.codeFontFile, codeFontSize: 13,
-    }));
   });
 
   it("Custom font family has a separate input and persists on blur without file reads", async () => {
@@ -606,34 +613,21 @@ describe("General section rows", () => {
     expect(document.documentElement.style.getPropertyValue("--font-mono-source")).toBe("");
   });
 
-  it("theme mode is a Light / Dark / System segmented control that saves the mode", async () => {
-    const group = row("theme").querySelector<HTMLElement>('[role="radiogroup"]');
-    expect(group).not.toBeNull();
-    const radios = [...group!.querySelectorAll<HTMLElement>('[role="radio"]')];
-    expect(radios.map((radio) => radio.textContent)).toEqual([
+  it("theme mode is a choice of three pictures that saves the mode", async () => {
+    const radios = () => [...row("theme").querySelectorAll<HTMLElement>('[role="radio"]')];
+    const checked = () => radios().map((radio) => radio.getAttribute("aria-checked"));
+    expect(row("theme").getAttribute("role")).toBe("radiogroup");
+    expect(radios().map((radio) => radio.getAttribute("aria-label"))).toEqual([
       i18n.t("settings.themeLight"),
       i18n.t("settings.themeDark"),
-      i18n.t("settings.themeSystem"),
+      i18n.t("prefs.asSystem"),
     ]);
-    // SETTINGS stores "light": that segment is the checked one.
-    expect(radios.map((radio) => radio.getAttribute("aria-checked"))).toEqual([
-      "true",
-      "false",
-      "false",
-    ]);
+    expect(checked()).toEqual(["true", "false", "false"]);
 
-    await press(radios[1]!);
+    await press(radios()[1]!);
     await flush();
-    // Same persistence path the old mode select used: onThemeChange →
-    // onAppearanceChange → save → updateAppSettings({ theme }).
-    expect(updateAppSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ theme: "dark" }),
-    );
-    expect(
-      [...row("theme").querySelectorAll('[role="radio"]')].map((radio) =>
-        radio.getAttribute("aria-checked"),
-      ),
-    ).toEqual(["false", "true", "false"]);
+    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
+    expect(checked()).toEqual(["false", "true", "false"]);
   });
 
   it("light and dark theme rows are selects that show the theme and save its id", async () => {
@@ -664,21 +658,28 @@ describe("General section rows", () => {
     expect(readZoomPct()).toBe(120);
   });
 
-  it("Wide canvas switch drives the chat column and persists the app setting", async () => {
-    const toggle = row("chatWideLayout").querySelector<HTMLElement>('[role=switch]');
-    expect(toggle).not.toBeNull();
-    expect(useChatStore.getState().wideLayout).toBe(false);
+  it("reply size moves by one pixel and stops at its ends", async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    await mount({ contentFontSize: 19 }, AppearanceChatSection);
+    const [smaller, bigger] = [...row("contentFontSize").querySelectorAll("button")] as HTMLButtonElement[];
+    await press(bigger!);
+    await flush();
+    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ contentFontSize: 20 }));
+    expect(document.documentElement.style.getPropertyValue("--content-font-scale")).toBe(String(20 / 14));
+    expect(bigger!.disabled).toBe(true);
+    expect(smaller!.disabled).toBe(false);
+  });
 
-    await press(toggle!);
-    expect(useChatStore.getState().wideLayout).toBe(true);
-    expect(updateAppSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ chatWideLayout: true }),
-    );
-
-    await press(toggle!);
+  it("the old wide layout reads as the full width, and another width turns it off", async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    await mount({ chatWideLayout: true }, AppearanceChatSection);
+    expect(row("chatColumnWidth").textContent).toContain(i18n.t("prefs.look.width.full"));
+    await selectOption("chatColumnWidth", i18n.t("prefs.look.width.medium"));
+    await flush();
+    expect(readChatColumnWidth()).toBe(960);
     expect(useChatStore.getState().wideLayout).toBe(false);
-    expect(updateAppSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ chatWideLayout: false }),
-    );
+    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ chatWideLayout: false }));
   });
 });

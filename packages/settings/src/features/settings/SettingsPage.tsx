@@ -5,8 +5,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   SettingsShell,
   type SettingsNavGroup,
+  type SettingsNavItem,
 } from "../../components/application/settings/settings-shell";
-import { settingsRegistry, useRegistry } from "@thock/ipc/registry";
+import type { SettingsNavTab } from "../../components/application/settings/settings-tabs";
+import { settingsRegistry, useRegistry, type SettingsSectionDef } from "@thock/ipc/registry";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
 import { CliHeaderActions } from "./CliHeaderActions";
@@ -16,53 +18,24 @@ import {
   writeCliNavOrder,
 } from "@thock/ipc/cli-nav-order";
 import { settingsSearchEntries } from "./settings-search";
+import { menuEntryOf, PAGE_ALIASES, SETTINGS_MENU } from "./menu";
 // Side-effect import: registers all builtin sections into settingsRegistry
 // (and their page-internal search rows, see ./sections).
 import "./sections";
 
-/** Rail meta for known nav groups (label + rail order). A group added
- *  later isn't listed here — it falls back to label = group id, appended
- *  after the known rails, so new groups render instead of silently
- *  vanishing (empty groups are filtered out as before). */
-/** A nav group plus its rail order, sorted before handing to the modal. */
-type RailGroup = SettingsNavGroup & { order: number };
-/** The six sections of docs/ricerca/design/impostazioni.md §3, in rail
- *  order; `cli` is "Engines and models" (the engine pages and their
- *  Not installed / Disabled buckets). */
-const GROUP_META: Record<string, { labelKey: string; order: number }> = {
-  general: { labelKey: "settings.groupGeneral", order: 0 },
-  cli: { labelKey: "settings.groupEngines", order: 1 },
-  projects: { labelKey: "settings.groupProjects", order: 2 },
-  agents: { labelKey: "settings.groupAgents", order: 3 },
-  shortcuts: { labelKey: "settings.groupShortcuts", order: 4 },
-  advanced: { labelKey: "settings.groupAdvanced", order: 5 },
-};
-
-const KNOWN_GROUP_COUNT = Object.keys(GROUP_META).length;
-
 /** One-line page descriptions under the title, only for pages that carry no
  *  intro of their own (the others open with their own description line). */
 const PAGE_DESCRIPTION_KEYS: Record<string, string> = {
-  general: "settings.pageDescGeneral",
-  pet: "settings.pageDescPet",
   usage: "usage.pageDesc",
-  shortcuts: "settings.pageDescShortcuts",
-  about: "settings.pageDescAbout",
 };
-// The rail order lives in @/lib/cli-nav-order, shared with the composer CLI
-// picker so both surfaces follow the same drag order.
 
-/** Unknown page params fall back to General. */
 const renderPage = (key: string) => {
-  const def = settingsRegistry.get(key);
-  if (!def) {
-    const fallback = settingsRegistry.get("general");
-    return fallback ? <fallback.component /> : null;
-  }
-  const Component = def.component;
-  return <Component />;
+  const Page = settingsRegistry.get(key)?.component;
+  // Keyed: two pages may share a component, and a page never inherits the
+  // state of the one before.
+  return Page ? <Page key={key} /> : null;
 };
-/** CLI management pages get the docs/version/update cluster next to the title. */
+/** Engine pages get the docs/version/update cluster next to the title. */
 const renderHeaderActions = (key: string) => {
   if (!key.startsWith("cli:")) return null;
   const engine = key.slice("cli:".length);
@@ -75,8 +48,7 @@ const renderHeaderActions = (key: string) => {
  * by App on every route, so opening and closing settings never rebuilds
  * the chat tree.
  *
- * Nav groups and pages come from settingsRegistry: builtin sections register
- * in ./sections.
+ * Pages come from settingsRegistry (./sections), the menu from ./menu.
  */
 export default function SettingsPage() {
   const { t, i18n } = useTranslation();
@@ -84,178 +56,88 @@ export default function SettingsPage() {
   const [searchParams] = useSearchParams();
   const sections = useRegistry(settingsRegistry);
   const cliNavOrder = useCliNavOrder();
-  /** Engine enable states; the chat store refreshes them on every CLI config
-   *  change, so toggling a CLI's enable switch moves its rail row live. An
-   *  empty list (probe still running or failed) means "don't split" — never
-   *  collapse the whole rail away. */
+  /** Engine states; the chat store refreshes them on every CLI config change.
+   *  An empty list (probe still running or failed) means "unknown": no engine
+   *  is grayed then. */
   const engines = useChatStore((s) => s.engines);
-  /** CLI management rail keys in display order (user order wins over registry order). */
-  const orderedCliKeys = useMemo(() => {
-    const keys = sections
-      .filter((def) => def.group === "cli")
-      .sort((a, b) => a.order - b.order)
-      .map((def) => def.key);
-    return orderByStoredKeys(
-      keys.map((key) => ({ key })),
-      cliNavOrder,
-    ).map((entry) => entry.key);
-  }, [sections, cliNavOrder]);
-  // Legacy links land on a CLI management page: ?page=cliConfig → first CLI,
-  // ?page=dsh → the DSH engine page (its host section merged there).
-  // ?page=agentsPrompts was the old combined Agents & prompts page; it opens the
-  // Agents half, which was that page's default tab.
-  const rawPage = searchParams.get("page") ?? "general";
-  const pageParam =
-    rawPage === "cliConfig"
-      ? (orderedCliKeys[0] ?? "general")
-      : rawPage === "dsh"
-        ? "cli:dsh"
-        : rawPage === "agentsPrompts"
-          ? "agents"
-          : rawPage;
 
-  const groups = useMemo<RailGroup[]>(() => {
-    const sorted = [...sections].sort((a, b) => a.order - b.order);
-    // Bucket by group in first-seen order; unknown groups (new group
-    // values) keep their own rail instead of joining nothing.
-    const byGroup = new Map<string, SettingsNavGroup["items"]>();
-    for (const def of sorted) {
-      const item = {
-        key: def.key,
-        label: def.label(),
-        icon: def.icon ?? LayoutGrid,
-      };
-      const bucket = byGroup.get(def.group);
-      if (bucket) bucket.push(item);
-      else byGroup.set(def.group, [item]);
-    }
-    /** Enabled engine ids; empty when the engine probe hasn't landed, in
-     *  which case every CLI stays in the main rail. */
-    const enabledEngines = new Set(
-      engines.flatMap((engine) => (engine.enabled ? [engine.id] : [])),
+  /** Engine tabs: the usable ones first in the user's own order, then the
+   *  ones turned off, then the ones not installed. */
+  const engineTabs = useMemo<SettingsNavTab[]>(() => {
+    const defs = sections.filter((def) => def.key.startsWith("cli:")).sort((a, b) => a.order - b.order);
+    const ordered = orderByStoredKeys(defs, cliNavOrder);
+    if (engines.length === 0) return ordered.map(tabOf);
+    const byId = new Map(engines.map((engine) => [`cli:${engine.id}`, engine]));
+    const rank = (def: SettingsSectionDef) => {
+      const engine = byId.get(def.key);
+      return !engine?.available ? 2 : engine.enabled ? 0 : 1;
+    };
+    return [0, 1, 2].flatMap((wanted) =>
+      ordered.flatMap((def) =>
+        rank(def) !== wanted
+          ? []
+          : [
+              wanted === 0
+                ? tabOf(def)
+                : {
+                    ...tabOf(def),
+                    disabled: true,
+                    hint: t(wanted === 1 ? "settings.cliDisabledGroup" : "settings.cliNotInstalledGroup"),
+                  },
+            ],
+      ),
     );
-    /** Installed engine ids; empty while the probe is out, in which case
-     *  every CLI stays in the main rail. */
-    const availableEngines = new Set(
-      engines.flatMap((engine) => (engine.available ? [engine.id] : [])),
-    );
-    // Re-render the rail on language flips: labels are functions of i18n.
-    return [...byGroup.entries()]
-      .flatMap(([group, items], index) => {
-        const meta = GROUP_META[group];
-        const order = meta?.order ?? KNOWN_GROUP_COUNT + index;
-        if (group !== "cli") {
-          // The other non-CLI groups keep a static heading and always-visible
-          // items. A single-page group drops its heading: it would only
-          // repeat the page's own name (Shortcuts › Shortcuts).
-          return [
-            {
-              id: group,
-              label: items.length > 1 ? (meta ? t(meta.labelKey) : group) : undefined,
-              order,
-              items,
-            },
-          ];
-        }
-        const ordered = orderByStoredKeys(items, orderedCliKeys);
-        // CLIs whose binary isn't installed drop into a Not installed bucket with
-        // grayed icons, CLIs the user turned off into the Disabled bucket.
-        // Both buckets only exist once the engine
-        // probe has landed and at least one CLI qualifies.
-        // Sections in this rail without a `cli:` key have no engine state:
-        // they always stay in the main group.
-        const uninstalledItems =
-          engines.length > 0
-            ? ordered.flatMap((item) =>
-                item.key.startsWith("cli:") &&
-                !availableEngines.has(item.key.slice("cli:".length))
-                  ? [{ ...item, disabled: true }]
-                  : [],
-              )
-            : [];
-        const installedItems =
-          uninstalledItems.length > 0
-            ? ordered.filter(
-                (item) => !uninstalledItems.some((u) => u.key === item.key),
-              )
-            : ordered;
-        const disabledItems =
-          engines.length > 0
-            ? installedItems.flatMap((item) =>
-                item.key.startsWith("cli:") &&
-                !enabledEngines.has(item.key.slice("cli:".length))
-                  ? [{ ...item, disabled: true }]
-                  : [],
-              )
-            : [];
-        const enabledItems =
-          disabledItems.length > 0
-            ? installedItems.filter(
-                (item) => !disabledItems.some((d) => d.key === item.key),
-              )
-            : installedItems;
-        const rail: RailGroup[] = [
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sections, cliNavOrder, engines, t, i18n.language]);
+
+  const groups = useMemo<SettingsNavGroup[]>(() => {
+    const byKey = new Map(sections.map((def) => [def.key, def]));
+    const menu = SETTINGS_MENU.map((entries, index) => ({
+      id: `menu-${index}`,
+      items: entries.flatMap((entry): SettingsNavItem[] => {
+        const tabs =
+          entry.id === "engines"
+            ? engineTabs
+            : entry.pages.flatMap((page) => {
+                const def = byKey.get(page);
+                return def ? [tabOf(def)] : [];
+              });
+        const first = tabs[0];
+        if (!first) return [];
+        const item = { label: t(entry.labelKey), icon: entry.icon };
+        // A single page is the entry itself: no tab bar.
+        if (tabs.length === 1) return [{ ...item, key: first.key }];
+        return [
           {
-            id: "cli",
-            label: meta ? t(meta.labelKey) : group,
-            order,
-            items: enabledItems,
-            // The rail, the Not installed bucket and the Disabled bucket fold; the two
-            // buckets start folded so the installed-and-enabled CLIs stay in
-            // view, while the main rail starts open.
-            collapsible: true,
-            defaultExpanded: true,
-            // The CLI management rail is drag-sortable; the order persists across
-            // sessions (localStorage) and new engines append at the end. A
-            // reorder only covers the enabled rows — the stored list keeps
-            // the bucketed keys trailing in their current relative order.
-            onReorderItems: (orderedKeys: string[]) => {
-              const next = [
-                ...orderedKeys,
-                ...disabledItems.map((item) => item.key),
-                ...uninstalledItems.map((item) => item.key),
-              ];
-              writeCliNavOrder(next);
-            },
-            dragHandleLabel: t("settings.cliDrag"),
+            ...item,
+            key: entry.id,
+            tabs,
+            ...(entry.id === "engines" ? { onReorderTabs: writeCliNavOrder } : {}),
           },
         ];
-        // Bucket order: Not installed sorts before Disabled; both are folded buckets
-        // that unfold on click (and stay visible on the mobile rail, which
-        // has no headings to toggle). `nested` tucks each bucket under the
-        // CLI management rail with a tighter gap than a full section gets.
-        if (uninstalledItems.length > 0) {
-          rail.push({
-            id: "cli-missing",
-            label: t("settings.cliNotInstalledGroup"),
-            order: order + 0.5,
-            items: uninstalledItems,
-            collapsible: true,
-            nested: true,
-          });
-        }
-        if (disabledItems.length > 0) {
-          rail.push({
-            id: "cli-disabled",
-            label: t("settings.cliDisabledGroup"),
-            order: order + 0.6,
-            items: disabledItems,
-            collapsible: true,
-            nested: true,
-          });
-        }
-        return rail;
-      })
-      .sort((a, b) => a.order - b.order);
+      }),
+    }));
+    // A page registered by nobody's entry still shows, after the known ones.
+    const known = new Set(SETTINGS_MENU.flat().map((entry) => entry.id));
+    const others = sections
+      .filter((def) => !known.has(menuEntryOf(def.key)))
+      .sort((a, b) => a.order - b.order)
+      .map((def) => ({ key: def.key, label: def.label(), icon: def.icon ?? LayoutGrid }));
+    return others.length > 0 ? [...menu, { id: "others", items: others }] : menu;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, t, i18n.language, cliNavOrder, orderedCliKeys, engines]);
+  }, [sections, engineTabs, t, i18n.language]);
 
+  /** Page names as the search shows them: "General › Notifications". */
   const titles = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const def of sections) map[def.key] = def.label();
+    for (const group of groups) {
+      for (const item of group.items) {
+        for (const tab of item.tabs ?? []) map[tab.key] = `${item.label} › ${tab.label}`;
+        if (!item.tabs) map[item.key] = item.label;
+      }
+    }
     return map;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sections, i18n.language]);
+  }, [groups]);
 
   const descriptions = useMemo(() => {
     const map: Record<string, string> = {};
@@ -266,11 +148,22 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t, i18n.language]);
 
+  // `?page=cliConfig` and `?page=engines` name no engine: the first one opens.
+  // Unknown pages fall back to General.
+  const rawPage = searchParams.get("page") ?? "general";
+  const wanted =
+    rawPage === "cliConfig" || rawPage === "engines"
+      ? (engineTabs[0]?.key ?? "general")
+      : (PAGE_ALIASES[rawPage] ?? rawPage);
+  const page = sections.some((def) => def.key === wanted) ? wanted : "general";
   return (
     <SettingsShell
-      key={pageParam}
+      // A new link remounts the shell on its page; keyed by the link and not
+      // by the page it resolves to, because the first engine may change when
+      // the engine probe lands and that must not move the page under the user.
+      key={rawPage}
       onClose={() => navigate("/")}
-      defaultPage={pageParam}
+      defaultPage={page}
       ariaLabel={t("settings.title")}
       groups={groups}
       titles={titles}
@@ -281,3 +174,9 @@ export default function SettingsPage() {
     />
   );
 }
+
+const tabOf = (def: SettingsSectionDef): SettingsNavTab => ({
+  key: def.key,
+  label: def.label(),
+  icon: def.icon,
+});

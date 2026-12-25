@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
+import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import {
   ContextMeter,
   type AutoCompactControl,
@@ -16,6 +17,8 @@ describe("ContextMeter", () => {
 
   beforeEach(async () => {
     await i18n.changeLanguage("en");
+    localStorage.clear();
+    resetUiPrefsCache();
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -62,6 +65,22 @@ describe("ContextMeter", () => {
     await click(at("refresh-usage-btn"));
     expect(onCompact).toHaveBeenCalledTimes(1);
     expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the chosen icon, and keeps the figure for a screen reader without it", async () => {
+    await render({ pct: 30 });
+    const icon = () => trigger()!.querySelector("[data-context-icon]")!;
+    expect(icon().getAttribute("data-context-icon")).toBe("lines");
+    expect(icon().querySelectorAll("rect[opacity='1']")).toHaveLength(1);
+    await render({ pct: 90 });
+    expect(icon().querySelectorAll("rect[opacity='1']")).toHaveLength(4);
+    for (const look of ["box", "bar"] as const) {
+      await act(async () => setUiPref("contextStyle", look));
+      expect(icon().getAttribute("data-context-icon")).toBe(look);
+    }
+    await act(async () => setUiPref("contextPercent", false));
+    expect(trigger()!.textContent).toBe("");
+    expect(trigger()!.getAttribute("aria-label")).toContain("90%");
   });
 
   it("types the threshold in place and switches auto-compact", async () => {

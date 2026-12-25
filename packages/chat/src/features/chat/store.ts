@@ -21,8 +21,10 @@ import { createSessionActions } from "./store/sessions";
 import { createWorkspaceActions } from "./store/workspaces";
 import { createPreferenceActions } from "./store/preferences";
 import { createComposerActions } from "./store/composer";
+import { createDraftSaver, readSavedDrafts } from "./store/saved-drafts";
 import { NO_ATTACHMENT_MOVES, NO_COMPOSER_ATTACHMENTS } from "./store/attachments";
 import type { ChatStore } from "./store/types";
+import { subscribeUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { bindActionErrorReporter, bindWorkbenchSession } from "@thock/workbench/session";
 
 // Facade re-exports: callers keep importing everything from "../store".
@@ -122,13 +124,14 @@ export const useChatStore = create<ChatStore>((set, get, api) => {
     ...tabActions
   } = createTabActions({ set, get, sessionEnded });
   eventTeardowns.push(api.subscribe(onClosedTabChange));
-  const { drainQueue, markUnseenIfBackground, ...messagingActions } =
+  const { drainQueue, resumeAfterLimit, markUnseenIfBackground, onTurnsChange, onLimitsChange, ...messagingActions } =
     createMessagingActions({
       set,
       get,
       loadHistoryPage,
       subscribe: (listener) => useChatStore.subscribe(listener),
     });
+  eventTeardowns.push(api.subscribe(onTurnsChange), subscribeUiPrefs(onLimitsChange));
   const sessionActions = createSessionActions({
     set,
     get,
@@ -138,6 +141,7 @@ export const useChatStore = create<ChatStore>((set, get, api) => {
     removeTab,
     forgetClosedTab,
     drainQueue,
+    resumeAfterLimit,
     markUnseenIfBackground,
     turnSettled,
   });
@@ -153,6 +157,13 @@ export const useChatStore = create<ChatStore>((set, get, api) => {
     stampActiveTab,
   });
   const composerActions = createComposerActions({ set });
+  const draftSaver = createDraftSaver(() => get().drafts);
+  window.addEventListener("pagehide", draftSaver.flush);
+  eventTeardowns.push(
+    api.subscribe(draftSaver.onStoreChange),
+    subscribeUiPrefs(draftSaver.onPrefChange),
+    () => window.removeEventListener("pagehide", draftSaver.flush),
+  );
 
   return {
     workspaces: [],
@@ -184,7 +195,7 @@ export const useChatStore = create<ChatStore>((set, get, api) => {
     retryingByKey: {},
     forkingByKey: {},
     unseen: {},
-    drafts: {},
+    drafts: readSavedDrafts(),
     composerAttachments: NO_COMPOSER_ATTACHMENTS,
     composerAttachmentMoves: NO_ATTACHMENT_MOVES,
     pendingMention: null,

@@ -1,4 +1,6 @@
 import type { Message } from "@thock/ipc";
+import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
+import { readPrompt } from "../attachment-refs.ts";
 import type { MessageAnchor } from "./MessageAnchorRail";
 import type { TimelineRow } from "./timeline-rows";
 
@@ -8,7 +10,8 @@ const TITLE_LIMIT = 60;
 const DESCRIPTION_LIMIT = 160;
 
 function preview(message: Message): AnchorPreview {
-  const lines = message.text.split("\n")
+  // What was typed: not the pastes nor the list of what is attached.
+  const lines = readPrompt(stripAgentBlock(message.text).text).text.split("\n")
     .map((line) => line.trim().replace(/\s+/g, " ")).filter(Boolean);
   const first = lines[0] ?? "";
   const description = lines.length > 1 ? lines.slice(1).join(" ") : first.slice(TITLE_LIMIT).trim();

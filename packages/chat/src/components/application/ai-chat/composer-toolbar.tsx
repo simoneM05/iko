@@ -1,6 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import AtSign from "lucide-react/dist/esm/icons/at-sign";
 import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
 import Clock from "lucide-react/dist/esm/icons/clock";
 import Square from "lucide-react/dist/esm/icons/square";
@@ -8,11 +9,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/ba
 import { cx } from "@thock/ui/utils/cx";
 
 /**
- * ComposerToolbar — the composer's bottom row: add on the left; on the right
+ * ComposerToolbar — the composer's bottom row: add and cite on the left; on the right
  * the model and the send button, which becomes stop while a turn streams.
  */
 export function ComposerToolbar({
   addMenu,
+  onCite,
   cliMenu,
   streaming = false,
   disabled = false,
@@ -23,6 +25,8 @@ export function ComposerToolbar({
 }: {
   /** Slot for the add-attachment menu (template AddMenu). */
   addMenu?: ReactNode;
+  /** Opens the `@` picker; only while something is attached. */
+  onCite?: () => void;
   /** Slot for the CLI + model switcher (CliMenu). */
   cliMenu?: ReactNode;
   /** A turn is in flight: send becomes stop. */
@@ -45,6 +49,18 @@ export function ComposerToolbar({
   return (
     <div className="@container/composer flex items-center gap-2 select-none">
       {addMenu}
+      {onCite && (
+        <PlainButton
+          aria-label={t("chat.citeAttachment")}
+          title={t("chat.citeAttachment")}
+          // The caret stays where the reference goes.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onCite}
+          className="-ml-1.5 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-(--k-dur-fast) hover:bg-(--k-tray-hover) hover:text-foreground"
+        >
+          <AtSign className="size-4" aria-hidden />
+        </PlainButton>
+      )}
 
       <div aria-hidden className="min-w-0 flex-1" />
 

@@ -1,33 +1,27 @@
 "use client";
 
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { useMemo, useId, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Check from "lucide-react/dist/esm/icons/check";
+import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import Search from "lucide-react/dist/esm/icons/search";
-import X from "lucide-react/dist/esm/icons/x";
-import { m } from "motion/react";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
-import { CLI_DISPLAY_NAMES, inferModelEngine } from "@thock/ui/components/foundations/icons/engine-brands";
-import { ChevronDownSmall } from "@thock/ui/components/foundations/icons/chevrons";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { GlassRow } from "@thock/ui/components/base/dropdown/glass-menu";
+import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { supportsOmpFastMode, type OmpServiceTier } from "@thock/ipc/omp-service-tier";
 import { cx } from "@thock/ui/utils/cx";
-import { OmpSpeedSection } from "./omp-speed-section";
 import {
   filterModels,
   groupModelsByProvider,
   isEnterpriseGroup,
+  mixesProviders,
   orderModelGroups,
   type ModelGroup,
 } from "./model-list";
-import { EFFORT_LABEL_KEYS, supportsEffort, type EffortLevel } from "./effort-levels";
-import { EffortSlider } from "./effort-slider";
-import { useLockedMinWidth } from "./use-locked-min-width";
 import type { MenuOption, ModelOption } from "./cli-menu";
 
 export interface ChannelOption {
@@ -35,266 +29,60 @@ export interface ChannelOption {
   label: string;
 }
 
-/** Bottom-aligned model flyout; its available side determines the width. */
-const FLYOUT_CLASSES = cx(
-  "absolute bottom-0 z-10 w-max min-w-[min(320px,var(--flyout-max-width))] max-w-[var(--flyout-max-width)]",
-  "k-glass p-2",
-);
-const FLYOUT_MAX_WIDTH = 480;
-/** 16px viewport margin plus the 8px gap beside the CLI popover. */
-const FLYOUT_EDGE_SPACE = 24;
+const NO_MODELS: ModelOption[] = [];
+const NO_CHANNELS: ChannelOption[] = [];
 
-/* ------------------------------------------------------------------ flyout */
-
-/** One checkmark channel row. Shown only when the engine has in-app channels. */
-function ChannelRow({
-  option,
-  selected,
-  engineId,
-  onPick,
-}: {
-  option: ChannelOption;
-  selected: boolean;
-  engineId: string;
-  onPick: (engine: string, id: string) => void;
-}) {
-  return (
-    <PlainButton
-      role="radio"
-      aria-checked={selected}
-      onClick={() => onPick(engineId, option.id)}
-      className={cx(
-        "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors",
-        selected
-          ? "bg-(--k-glass-selected)"
-          : "hover:bg-(--k-glass-hover) focus-visible:bg-(--k-glass-hover)",
-      )}
-    >
-      <span className="min-w-0 text-[13.5px] leading-5 whitespace-normal text-text-primary [overflow-wrap:anywhere]">
-        {option.label}
-      </span>
-      {selected && (
-        <Check
-          className="ml-auto size-4 shrink-0 text-foreground-icon-primary"
-          aria-hidden
-        />
-      )}
-    </PlainButton>
-  );
-}
-
-/** Header field narrowing the channel list. While it holds text the dropdown
- *  stays open, so the matches are visible without a second click. */
-function ChannelFilterField({
-  query,
-  onQueryChange,
-}: {
-  query: string;
-  onQueryChange: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <input
-      value={query}
-      onChange={(event) => onQueryChange(event.target.value)}
-      placeholder={t("chat.channelFilterPlaceholder")}
-      aria-label={t("chat.channelFilterPlaceholder")}
-      className="h-6 w-[104px] shrink-0 rounded-md bg-(--k-glass-hover) px-1.5 text-caption-1-regular text-text-primary outline-none placeholder:text-text-tertiary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-    />
-  );
-}
-
-/** Provider dropdown: collapsed to the current channel until opened, then a
- *  height-bounded scroll list. The old inline list rendered every channel at
- *  once, so a machine with a dozen relays pushed the model list — the part
- *  the panel exists for — off the flyout. */
-function ChannelPicker({
-  channels,
-  selectedChannelId,
-  engineId,
-  onPickChannel,
-  query,
-  onQueryChange,
-}: {
+/** One engine with what is left of it after the search. */
+interface EngineGroupView {
+  option: MenuOption;
+  name: string;
+  /** Sections of the models to show; a keyless one has no title. */
+  sections: ModelGroup[];
   channels: ChannelOption[];
-  selectedChannelId: string;
-  engineId: string;
-  onPickChannel: (engine: string, id: string) => void;
-  /** Header filter text; a non-empty filter also holds the list open. */
-  query: string;
-  onQueryChange: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  if (channels.length === 0) return null;
-  const needle = query.trim().toLowerCase();
-  // Match the id too: the visible label is the channel's name, but people
-  // search by the slug they pasted into the provider dialog.
-  const visible = needle
-    ? channels.filter((channel) =>
-        `${channel.label} ${channel.id}`.toLowerCase().includes(needle),
-      )
-    : channels;
-  const expanded = open || needle.length > 0;
-  const selected = channels.find((channel) => channel.id === selectedChannelId);
-  return (
-    <div className="flex w-full flex-col">
-      <PlainButton
-        ref={triggerRef}
-        aria-expanded={expanded}
-        aria-controls={listId}
-        onClick={() => {
-          // Filtered? The arrow clears the filter instead of hiding the list
-          // the text is still narrowing.
-          if (needle) {
-            onQueryChange("");
-            setOpen(false);
-            return;
-          }
-          setOpen((prev) => !prev);
-        }}
-        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-(--k-glass-hover) focus-visible:bg-(--k-glass-hover)"
-      >
-        <span className="shrink-0 text-body-2-medium text-text-tertiary">
-          {t("chat.channelPicker")}
-        </span>
-        {/* w-0 + flex-1: picking a long channel must not widen the flyout. The
-            row stays one line; the title and the opened list show the full name. */}
-        <span title={selected?.label} className="w-0 flex-1 truncate text-body-medium text-text-primary">
-          {selected?.label ?? t("chat.channelUnselected")}
-        </span>
-        <ChevronDownSmall
-          className={cx(
-            "ml-auto size-4 shrink-0 text-foreground-icon-secondary transition-transform duration-200 ease",
-            expanded && "rotate-180",
-          )}
-        />
-      </PlainButton>
-      {expanded && (
-        // w-0 + min-w-full: fills the panel but adds nothing to its max-content
-        // width, so opening the list can't make the flyout jump.
-        <div
-          id={listId}
-          role="radiogroup"
-          aria-label={t("chat.channelPicker")}
-          className="flex max-h-[200px] w-0 min-w-full flex-col overflow-y-auto"
-        >
-          {visible.map((channel) => (
-            <ChannelRow
-              key={channel.id}
-              option={channel}
-              selected={channel.id === selectedChannelId}
-              engineId={engineId}
-              onPick={(engine, id) => {
-                // Restore focus before this row unmounts; otherwise the overlay
-                // focuses the first engine row and switches away from this panel.
-                triggerRef.current?.focus({ preventScroll: true });
-                onPickChannel(engine, id);
-                onQueryChange("");
-                setOpen(false);
-              }}
-            />
-          ))}
-          {visible.length === 0 && (
-            <span className="px-2 py-1.5 text-body-2-regular text-text-tertiary">
-              {t("chat.noMatchingChannels")}
-            </span>
-          )}
-        </div>
-      )}
-      <div aria-hidden className="-mx-1 mt-1 mb-1 h-px bg-(--k-glass-line)" />
-    </div>
-  );
+  /** The search found these channels by name: they stay in sight. */
+  channelsFound: boolean;
+  /** The whole catalog is empty, whatever the search. */
+  bare: boolean;
 }
 
-/** One checkmark model row inside the flyout's radio group. */
-function ModelRow({
-  option,
-  selected,
-  engineId,
-  onPick,
-}: {
-  option: ModelOption;
-  selected: boolean;
-  engineId: string;
-  onPick: (engine: string, id: string) => void;
-}) {
-  return (
-    <PlainButton
-      role="radio"
-      aria-checked={selected}
-      onClick={() => onPick(engineId, option.id)}
-      className={cx(
-        "flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors",
-        selected
-          ? "bg-(--k-glass-selected)"
-          : "hover:bg-(--k-glass-hover) focus-visible:bg-(--k-glass-hover)",
-      )}
-    >
-      <EngineIcon
-        engine={inferModelEngine(option.label) ?? inferModelEngine(option.id) ?? engineId}
-        size={16}
-        className="shrink-0 text-foreground-icon-primary"
-      />
-      <span className="min-w-0 text-[13.5px] leading-5 whitespace-normal text-text-primary [overflow-wrap:anywhere]">
-        {option.label}
-      </span>
-      {selected && (
-        <Check
-          className="ml-auto size-4 shrink-0 text-foreground-icon-primary"
-          aria-hidden
-        />
-      )}
-    </PlainButton>
-  );
+/** What a section header reads: the provider key, except CodeBuddy's
+ *  enterprise section, which is titled through i18n. */
+function sectionTitle(engineId: string, key: string, t: TFunction): string {
+  return isEnterpriseGroup(engineId, key) ? t("chat.modelGroupEnterprise") : key;
 }
 
-/** The flyout's effort section: label with a keyed blur-in value, the
- *  faster/smarter captions, and the five-stop slider. */
-function FlyoutEffortSection({
-  effort,
-  onChange,
-  header,
-}: {
-  effort: EffortLevel;
-  onChange: (level: EffortLevel) => void;
-  header?: ReactNode;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex w-full flex-col">
-      {header ?? <span className="pl-2 text-body-medium text-text-secondary">
-        {t("chat.effort")}{" "}
-        {/* Keyed on the value so each change remounts and blurs in. */}
-        <m.span
-          key={effort}
-          initial={{ opacity: 0, filter: "blur(4px)" }}
-          animate={{ opacity: 1, filter: "blur(0px)" }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-          className="inline-block text-text-primary"
-        >
-          {t(EFFORT_LABEL_KEYS[effort])}
-        </m.span>
-      </span>}
-      <div className={cx("flex w-full items-center justify-between px-2 pb-[3px]", header ? "pt-0" : "pt-2")}>
-        <span className="text-body-2-medium whitespace-nowrap text-text-secondary">
-          {t("chat.effortFaster")}
-        </span>
-        <span className="text-body-2-medium whitespace-nowrap text-text-secondary">
-          {t("chat.effortSmarter")}
-        </span>
-      </div>
-      <div className="w-full px-2 pb-2">
-        <EffortSlider value={effort} onChange={onChange} />
-      </div>
-    </div>
-  );
+/** The engines to show for a search. It looks at every catalog: a model by
+ *  name, id or provider, a channel by name or id, and an engine by the
+ *  beginning of its name, which keeps all its models. */
+function searchEngines(
+  options: MenuOption[],
+  modelsByEngine: Record<string, ModelOption[]>,
+  channelsByEngine: Record<string, ChannelOption[]> | undefined,
+  needle: string,
+  t: TFunction,
+): EngineGroupView[] {
+  return options.flatMap((option) => {
+    const name = CLI_DISPLAY_NAMES[option.id] ?? option.label;
+    const all = modelsByEngine[option.id] ?? NO_MODELS;
+    const allChannels = channelsByEngine?.[option.id] ?? NO_CHANNELS;
+    const whole = !needle || name.toLowerCase().startsWith(needle);
+    const models = whole
+      ? all
+      : filterModels(all, needle, (provider) => sectionTitle(option.id, provider, t));
+    const channels = whole
+      ? allChannels
+      : allChannels.filter((channel) => `${channel.label} ${channel.id}`.toLowerCase().includes(needle));
+    if (!whole && models.length === 0 && channels.length === 0) return [];
+    // Titles follow the whole catalog: narrowed to one relay, its rows must
+    // still say where they come from.
+    const sections = mixesProviders(all)
+      ? orderModelGroups(groupModelsByProvider(models), option.id)
+      : [{ key: "", rows: models }];
+    return [{ option, name, sections, channels, channelsFound: !whole, bare: all.length === 0 }];
+  });
 }
 
-/** Header refresh button: re-probes provider configs and model catalogs,
- * spinning until the probe settles and checking once it does. */
+/** Re-reads provider configs and catalogs: spins until they answer. */
 function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> }) {
   const { t } = useTranslation();
   const refreshAction = useActionFeedback({ spin: true });
@@ -309,399 +97,419 @@ function RefreshButton({ onRefresh }: { onRefresh: () => void | Promise<void> })
         void refreshAction.start(() => Promise.resolve(onRefresh()));
       }}
     >
-      <ActionFeedbackIcon
-        icon={RefreshCw}
-        feedback={refreshAction.feedback}
-        spin
-        iconClassName="size-3.5"
-      />
+      <ActionFeedbackIcon icon={RefreshCw} feedback={refreshAction.feedback} spin iconClassName="size-3.5" />
     </ToolButton>
   );
 }
 
-/** Optional header actions: catalog refresh (flyout + dialog) and/or the
- * dialog's dismiss button. Renders nothing when neither applies. */
-function PanelActions({
-  onRefresh,
-  onClose,
-}: {
-  onRefresh?: () => void | Promise<void>;
-  onClose?: () => void;
-}) {
-  const { t } = useTranslation();
-  if (!onRefresh && !onClose) return null;
-  return (
-    <span className="mr-1 flex shrink-0 items-center">
-      {onRefresh && <RefreshButton onRefresh={onRefresh} />}
-      {onClose && (
-        <ToolButton
-          aria-label={t("common.close")}
-          onClick={onClose}
-        >
-          <X className="size-4" aria-hidden />
-        </ToolButton>
-      )}
-    </span>
-  );
-}
-
-/** The scrollable radio-group model list: provider-sectioned (search
- * included) when the catalog mixes sources, flat otherwise; an exhausted
- * search shows the no-match hint. */
-function ModelGroupList({
-  groups,
-  empty,
-  loading,
-  selectedModelId,
-  engineId,
-  onPickModel,
-}: {
-  groups: ModelGroup[];
-  empty: boolean;
-  /** Catalog probe still running: the list on screen may be incomplete. */
-  loading?: boolean;
-  selectedModelId: string;
-  engineId: string;
-  onPickModel: (engine: string, id: string) => void;
-}) {
-  const { t } = useTranslation();
+/** Opens and closes in height. The rows exist from the first opening on: a
+ *  catalog can hold hundreds of them. */
+function Fold({ open, onOpened, children }: { open: boolean; onOpened: () => void; children: ReactNode }) {
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
   return (
     <div
-      className="flex max-h-[240px] w-full flex-col overflow-y-auto"
-      role="radiogroup"
-      aria-label={t("chat.modelPicker")}
+      data-fold={open ? "open" : "closed"}
+      onTransitionEnd={(event) => {
+        if (open && event.target === event.currentTarget) onOpened();
+      }}
+      className={cx(
+        "grid transition-[grid-template-rows] duration-(--k-dur-slow) ease-(--k-ease) motion-reduce:transition-none",
+        open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+      )}
     >
-      {groups.map((group) => (
-        <div key={group.key || "__flat__"} className="flex w-full flex-col">
-          {group.key && (
-            <span className="px-2 pt-1.5 pb-0.5 text-body-2-medium text-text-tertiary">
-              {sectionTitle(engineId, group.key, t)}
-            </span>
-          )}
-          {group.rows.map((model) => (
-            <ModelRow
-              key={model.id || "__default__"}
-              option={model}
-              selected={model.id === selectedModelId}
-              engineId={engineId}
-              onPick={onPickModel}
-            />
+      {/* Hidden once closed, so Tab skips what is folded away. */}
+      <div
+        className={cx(
+          "min-h-0 overflow-hidden transition-[visibility] duration-(--k-dur-slow) motion-reduce:transition-none",
+          open ? "visible" : "invisible",
+        )}
+      >
+        {seen && children}
+      </div>
+    </div>
+  );
+}
+
+/** Rows under an engine line up with its name, past the icon. */
+const UNDER_ENGINE = "min-h-9 pl-10";
+const NOTE = "pr-3 pl-10 text-[12.5px] leading-[18px] text-muted-foreground";
+
+/** The channel an engine goes through: one quiet row with the current one,
+ *  which opens the others below it. */
+function ChannelRows({ engineId, channels, selectedId, found, locked, onPick }: {
+  engineId: string;
+  channels: ChannelOption[];
+  selectedId: string;
+  /** Results of the search: listed without having to open them. */
+  found: boolean;
+  /** Why nothing here can be picked now; undefined when it can. */
+  locked: string | undefined;
+  onPick: (engine: string, id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  if (channels.length === 0) return null;
+  const selected = channels.find((channel) => channel.id === selectedId);
+  const pick = (id: string) => {
+    if (locked) return;
+    // Before the row under the focus goes away, or the focus leaves the panel.
+    ref.current?.querySelector<HTMLElement>("[data-channel-toggle]")?.focus({ preventScroll: true });
+    onPick(engineId, id);
+    setOpen(false);
+  };
+  return (
+    <div ref={ref}>
+      {found ? (
+        <div className={cx(NOTE, "pt-1.5 pb-0.5")}>{t("chat.channelPicker")}</div>
+      ) : (
+        <GlassRow
+          data-nav
+          data-channel-toggle
+          aria-expanded={open}
+          title={selected?.label}
+          onClick={() => setOpen(!open)}
+          className={cx(UNDER_ENGINE, "text-[12.5px]")}
+        >
+          <span className="shrink-0 text-muted-foreground">{t("chat.channelPicker")}</span>
+          <span className="min-w-0 flex-1 truncate text-right">{selected?.label ?? t("chat.channelUnselected")}</span>
+          <ChevronRight
+            aria-hidden
+            className={cx("size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--k-dur-slow)", open && "rotate-90")}
+          />
+        </GlassRow>
+      )}
+      {(found || open) && (
+        <div role="radiogroup" aria-label={t("chat.channelPicker")}>
+          {channels.map((channel) => (
+            <GlassRow
+              key={channel.id}
+              data-nav
+              role="radio"
+              checked={channel.id === selectedId}
+              aria-checked={channel.id === selectedId}
+              aria-disabled={locked ? true : undefined}
+              title={locked}
+              onClick={() => pick(channel.id)}
+              className={cx(UNDER_ENGINE, !found && "pl-[52px]")}
+            >
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{channel.label}</span>
+            </GlassRow>
           ))}
         </div>
-      ))}
-      {loading && !empty && (
-        <span className="px-2 pt-1 pb-2 text-body-2-regular text-text-tertiary">
-          {t("chat.modelsLoading")}
-        </span>
-      )}
-      {empty && (
-        <span className="p-2 text-body-medium text-text-tertiary">
-          {t("chat.noMatchingModels")}
-        </span>
       )}
     </div>
   );
 }
 
-/** What a section header reads: the provider key, except CodeBuddy's
- *  enterprise section, which is titled through i18n. */
-function sectionTitle(engineId: string, key: string, t: TFunction): string {
-  return isEnterpriseGroup(engineId, key) ? t("chat.modelGroupEnterprise") : key;
-}
-
-/** Filters the catalog by the search query and shapes the rows for
- *  ModelGroupList: provider sections layer the list whenever the engine's
- *  catalog mixes sources (OMP serving several relays) — including while
- *  filtering, so the results keep naming their origin instead of collapsing
- *  into identical rows. Pinning the active row to the top would tear it out
- *  of its section, so a grouped list keeps the catalog order and marks the
- *  pick in place; only a flat single-source list reorders to surface the
- *  pick. Section order comes from `orderModelGroups`: the section holding the
- *  pick leads so the selection is never scrolled out of view, and CodeBuddy's
- *  enterprise section otherwise sits last. The search also matches what a
- *  header reads, so typing "Enterprise models" finds that section. */
-function useOrderedModelGroups(
-  models: ModelOption[],
-  query: string,
-  selectedModelId: string,
-  engineId: string,
-): { groups: ModelGroup[]; empty: boolean } {
-  const { t } = useTranslation();
-  return useMemo(() => {
-    const filtered = filterModels(models, query.trim().toLowerCase(), (provider) =>
-      sectionTitle(engineId, provider, t),
-    );
-    const groups = groupModelsByProvider(filtered);
-    // Sectioned whenever the grouping carried keys — a single provider
-    // still gets its header (the group is keyless only when no provider is
-    // known).
-    const layered = groups.length > 0 && groups[0].key !== "";
-    if (layered) {
-      const ordered = orderModelGroups(groups, engineId, selectedModelId);
-      return { groups: ordered, empty: filtered.length === 0 };
-    }
-    const flat = [...filtered].sort(
-      (a, b) =>
-        Number(b.id === selectedModelId) - Number(a.id === selectedModelId),
-    );
-    return { groups: [{ key: "", rows: flat }], empty: flat.length === 0 };
-  }, [models, query, selectedModelId, engineId, t]);
-}
-
-/** The search field filtering the model list. */
-function ModelSearchField({
-  query,
-  onQueryChange,
-}: {
-  query: string;
-  onQueryChange: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="relative mx-1 -mt-1.5 pb-1">
-      <Search
-        className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-[calc(50%+2px)] text-foreground-icon-secondary"
-        aria-hidden
-      />
-      <input
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        placeholder={t("chat.modelSearchPlaceholder")}
-        aria-label={t("chat.modelSearchPlaceholder")}
-        className="h-8 w-full rounded-md bg-(--k-glass-hover) pr-2 pl-7 text-body-regular text-text-primary outline-none placeholder:text-text-tertiary focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-      />
-    </div>
-  );
-}
-
-/** Panel footer: full-bleed divider (like the reference submenu) over the
- *  effort section. For OMP models supporting Fast mode and for Codex the
- *  effort header additionally carries the speed-tier picker. */
-function EffortFooter({
-  engineId,
+/** An engine: its mark and name, and under them its models and its channel. */
+function EngineGroup({
+  view,
+  current,
+  open,
+  loading,
   selectedModelId,
-  effort,
-  onEffortChange,
-  ompServiceTier,
-  onOmpServiceTierChange,
-  codexServiceTier,
-  onCodexServiceTierChange,
+  selectedChannelId,
+  onToggle,
+  onPickModel,
+  onPickEngine,
+  onPickChannel,
 }: {
-  engineId: string;
+  view: EngineGroupView;
+  /** The engine in use. */
+  current: boolean;
+  open: boolean;
+  /** Its catalog is still being read: the list may be incomplete. */
+  loading: boolean;
+  /** What this engine is set to. */
   selectedModelId: string;
-  effort: EffortLevel;
-  onEffortChange: (engine: string, level: EffortLevel) => void;
-  ompServiceTier: OmpServiceTier;
-  onOmpServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
-  codexServiceTier: OmpServiceTier;
-  onCodexServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
+  selectedChannelId: string;
+  onToggle: () => void;
+  onPickModel: (engine: string, id: string) => void;
+  onPickEngine: (engine: string) => void;
+  onPickChannel?: (engine: string, id: string) => void;
 }) {
   const { t } = useTranslation();
-  const ompFast = engineId === "omp" && supportsOmpFastMode(selectedModelId);
-  const codexFast = engineId === "codex";
-  const showFast = ompFast || codexFast;
-  const fastTier = codexFast ? codexServiceTier : ompServiceTier;
-  const onFastChange = codexFast ? onCodexServiceTierChange : onOmpServiceTierChange;
-  const header = showFast ? (
-    <OmpSpeedSection
-      model={selectedModelId}
-      supported={codexFast || undefined}
-      value={fastTier}
-      onChange={onFastChange}
-    >
-      <span className="text-body-medium text-text-primary">{t(EFFORT_LABEL_KEYS[effort])}</span>
-    </OmpSpeedSection>
-  ) : undefined;
+  const { option, name, sections, channels, channelsFound, bare } = view;
+  const ref = useRef<HTMLElement>(null);
+  const locked = option.disabled ? (option.disabledReason ?? name) : undefined;
+  const withChannels = channels.length > 0 && onPickChannel !== undefined;
+  // No catalog to choose from: the engine itself is the choice.
+  const pickable = bare && !loading;
+  const opens = !pickable || withChannels;
+  const shown = open && opens;
+  const selectedLabel = sections.flatMap((section) => section.rows).find((model) => model.id === selectedModelId)?.label;
+
+  // Closing the group above moves this one: bring it back in sight.
+  const reveal = () => {
+    const group = ref.current;
+    const list = group?.closest<HTMLElement>("[data-model-list]");
+    if (!group || !list) return;
+    const top = group.offsetTop;
+    const bottom = top + group.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = Math.min(top, bottom - list.clientHeight);
+  };
+  // For reduced motion, where no transition ends. Not at mount: the panel
+  // scrolls to the model in use by itself.
+  const wasShown = useRef(shown);
+  useLayoutEffect(() => {
+    if (shown && !wasShown.current) reveal();
+    wasShown.current = shown;
+  }, [shown]);
+
   return (
-    <>
-      <div aria-hidden className={cx("-mx-1 mt-[7px] h-px bg-(--k-glass-line)", showFast ? "mb-1" : "mb-3")} />
-      <FlyoutEffortSection
-        header={header}
-        effort={effort}
-        onChange={(level) => onEffortChange(engineId, level)}
-      />
-    </>
+    <section ref={ref} data-engine={option.id}>
+      <GlassRow
+        data-nav
+        data-engine-row
+        aria-expanded={opens ? shown : undefined}
+        aria-pressed={opens ? undefined : current}
+        aria-disabled={locked ? true : undefined}
+        title={locked}
+        onClick={() => {
+          if (locked) return;
+          if (pickable) onPickEngine(option.id);
+          if (opens) onToggle();
+        }}
+        className="min-h-10 font-medium"
+      >
+        <EngineIcon engine={option.id} size={17} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        {current && !shown && selectedLabel && (
+          <span className="max-w-[50%] shrink-0 truncate text-[12.5px] font-normal text-muted-foreground">{selectedLabel}</span>
+        )}
+        {current && pickable && <Check aria-hidden className="size-4 shrink-0" />}
+        {opens && (
+          <ChevronRight
+            aria-hidden
+            className={cx("size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--k-dur-slow)", shown && "rotate-90")}
+          />
+        )}
+      </GlassRow>
+      <Fold open={shown} onOpened={reveal}>
+        <div className="pb-1.5">
+          <div role="radiogroup" aria-label={name}>
+            {sections.map((section) => (
+              <div key={section.key || "__flat__"}>
+                {section.key && section.rows.length > 0 && (
+                  <div data-section-title className={cx(NOTE, "pt-1.5 pb-0.5")}>{sectionTitle(option.id, section.key, t)}</div>
+                )}
+                {section.rows.map((model) => {
+                  const checked = current && model.id === selectedModelId;
+                  return (
+                    <GlassRow
+                      key={model.id || "__default__"}
+                      data-nav
+                      data-model={model.id}
+                      role="radio"
+                      checked={checked}
+                      aria-checked={checked}
+                      aria-disabled={locked ? true : undefined}
+                      title={locked}
+                      onClick={() => {
+                        if (!locked) onPickModel(option.id, model.id);
+                      }}
+                      className={cx(UNDER_ENGINE, checked ? "font-medium" : "text-foreground/80 hover:text-foreground")}
+                    >
+                      {/* Whole names, on more lines when long: relay models
+                          often differ only at the end. */}
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{model.label}</span>
+                    </GlassRow>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          {loading && <div role="status" className={cx(NOTE, "py-1.5")}>{t("chat.modelsLoading")}</div>}
+          {withChannels && onPickChannel && (
+            <ChannelRows
+              engineId={option.id}
+              channels={channels}
+              selectedId={selectedChannelId}
+              found={channelsFound}
+              locked={locked}
+              onPick={onPickChannel}
+            />
+          )}
+        </div>
+      </Fold>
+    </section>
   );
 }
 
 /**
- * Engine model panel content: "{name} engine" header over a search field over
- * checkmark model rows over the effort slider. Shared by the desktop flyout
- * (EngineFlyout) and the mobile second-level dialog; `onClose` adds a
- * dismiss button to the header, which only the dialog passes. Model picks
- * stay in-panel so Fast / effort can follow without reopening.
+ * The model panel: a search over every engine, then one group per engine, the
+ * one in use open. A click picks and leaves the panel open; Enter picks and
+ * closes it. Mounted while the panel is open, so each opening starts clean.
  */
-export function EngineModelPanel({
-  option,
+export function ModelPanel({
+  options,
+  value,
+  modelsByEngine,
   models,
-  selectedModelId,
-  query,
-  onQueryChange,
-  effort,
   onPickModel,
-  onEffortChange,
-  channels,
-  selectedChannelId,
+  onPickEngine,
+  channelsByEngine,
+  selectedChannels,
   onPickChannel,
-  ompServiceTier,
-  onOmpServiceTierChange,
-  codexServiceTier,
-  onCodexServiceTierChange,
   onRefresh,
+  loadingEngines,
   onClose,
-  loading,
 }: {
-  option: MenuOption;
-  models: ModelOption[];
-  selectedModelId: string;
-  query: string;
-  onQueryChange: (value: string) => void;
-  effort: EffortLevel;
+  options: MenuOption[];
+  /** The engine in use. */
+  value: string;
+  modelsByEngine: Record<string, ModelOption[]>;
+  /** Selected model id per engine. */
+  models: Record<string, string>;
   onPickModel: (engine: string, id: string) => void;
-  onEffortChange: (engine: string, level: EffortLevel) => void;
-  channels?: ChannelOption[];
-  selectedChannelId?: string;
+  /** An engine without a catalog was chosen. */
+  onPickEngine: (engine: string) => void;
+  channelsByEngine?: Record<string, ChannelOption[]>;
+  selectedChannels?: Record<string, string>;
   onPickChannel?: (engine: string, id: string) => void;
-  ompServiceTier: OmpServiceTier;
-  onOmpServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
-  codexServiceTier: OmpServiceTier;
-  onCodexServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
-  /** Re-probe provider configs and model catalogs without an app restart. */
   onRefresh?: () => void | Promise<void>;
-  onClose?: () => void;
-  /** This engine's catalog probe is still running. */
-  loading?: boolean;
+  loadingEngines?: readonly string[];
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { groups, empty } = useOrderedModelGroups(
-    models,
-    query,
-    selectedModelId,
-    option.id,
-  );
-  // Header channel filter (empty = the full channel list). Engines without
-  // channels (omp until one is added in settings) get no channel UI at all —
-  // an empty-array channels prop is still truthy, and a filter box that
-  // narrows nothing is worse than none.
-  const [channelQuery, setChannelQuery] = useState("");
-  const engineChannels = channels ?? [];
-  const hasChannels = engineChannels.length > 0;
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  // One group at a time; null when the open one was closed by hand.
+  const [openEngine, setOpenEngine] = useState<string | null>(value);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  return (
-    <div className="flex w-full flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-1">
-        <span className="min-w-0 flex-1 truncate px-2 py-1.5 text-body-medium text-text-secondary">
-          {t("chat.engineHeader", {
-            name: CLI_DISPLAY_NAMES[option.id] ?? option.label,
-          })}
-        </span>
-        {hasChannels && onPickChannel && (
-          <ChannelFilterField query={channelQuery} onQueryChange={setChannelQuery} />
-        )}
-        <PanelActions onRefresh={onRefresh} onClose={onClose} />
-      </div>
-      {hasChannels && onPickChannel && (
-        <ChannelPicker
-          channels={engineChannels}
-          selectedChannelId={selectedChannelId ?? ""}
-          engineId={option.id}
-          onPickChannel={onPickChannel}
-          query={channelQuery}
-          onQueryChange={setChannelQuery}
-        />
-      )}
-      <ModelSearchField query={query} onQueryChange={onQueryChange} />
-      <ModelGroupList
-        groups={groups}
-        empty={empty}
-        loading={loading}
-        selectedModelId={selectedModelId}
-        engineId={option.id}
-        onPickModel={onPickModel}
-      />
-      {supportsEffort(option.id) && (
-        <EffortFooter
-          engineId={option.id}
-          selectedModelId={selectedModelId}
-          effort={effort}
-          onEffortChange={onEffortChange}
-          ompServiceTier={ompServiceTier}
-          onOmpServiceTierChange={onOmpServiceTierChange}
-          codexServiceTier={codexServiceTier}
-          onCodexServiceTierChange={onCodexServiceTierChange}
-        />
-      )}
-    </div>
-  );
-}
+  // A pick on another engine makes it the one in use: its group stays open.
+  const [lastValue, setLastValue] = useState(value);
+  if (lastValue !== value) {
+    setLastValue(value);
+    setOpenEngine(value);
+  }
 
-/** Which side of the CLI popover the flyout opens on and how wide it may get,
- *  re-measured whenever the popover can have moved or settled. */
-function useFlyoutLayout(ref: RefObject<HTMLDivElement | null>) {
-  const [layout, setLayout] = useState({ left: false, maxWidth: FLYOUT_MAX_WIDTH });
+  const groups = useMemo(
+    () => searchEngines(options, modelsByEngine, channelsByEngine, needle, t),
+    [options, modelsByEngine, channelsByEngine, needle, t],
+  );
+
+  // The model in use is in sight when the panel opens and when the search is
+  // cleared; results start from the top.
   useLayoutEffect(() => {
-    const panel = ref.current;
-    const anchor = panel?.parentElement;
-    if (!panel || !anchor) return;
-    const update = () => {
-      const bounds = anchor.getBoundingClientRect();
-      const rightSpace = window.innerWidth - bounds.right - FLYOUT_EDGE_SPACE;
-      const leftSpace = bounds.left - FLYOUT_EDGE_SPACE;
-      const left = rightSpace < Math.min(FLYOUT_MAX_WIDTH, leftSpace);
-      const maxWidth = Math.max(0, Math.min(FLYOUT_MAX_WIDTH, left ? leftSpace : rightSpace));
-      setLayout((current) => current.left === left && current.maxWidth === maxWidth
-        ? current : { left, maxWidth });
-    };
-    update();
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
-    observer?.observe(anchor);
-    observer?.observe(panel);
-    // When the entry gets wider the outer popover shifts, while the flyout's own
-    // size may not change.
-    const popover = anchor.closest('[role="dialog"]')?.parentElement;
-    const positionObserver = new MutationObserver(update);
-    if (popover) positionObserver.observe(popover, { attributes: true, attributeFilter: ["style"] });
-    // During the enter animation the outer popover is only at 95% size, so the
-    // bounds read above are too small: measure again when the animation ends.
-    // Transitions bubbling up from children (row hover etc.) don't count.
-    const onPopoverTransitionEnd = (event: Event) => {
-      if (event.target === popover) update();
-    };
-    popover?.addEventListener("transitionend", onPopoverTransitionEnd);
-    window.addEventListener("resize", update);
-    return () => {
-      observer?.disconnect();
-      positionObserver.disconnect();
-      popover?.removeEventListener("transitionend", onPopoverTransitionEnd);
-      window.removeEventListener("resize", update);
-    };
-  }, [ref]);
-  return layout;
-}
+    const list = listRef.current;
+    if (!list) return;
+    const row = needle
+      ? null
+      : list.querySelector<HTMLElement>('[data-fold="open"] [data-model][aria-checked="true"]');
+    list.scrollTop = row ? Math.max(0, row.offsetTop - (list.clientHeight - row.offsetHeight) / 2) : 0;
+  }, [needle]);
 
-/** Desktop-only wrapper: the model panel flies out on the roomier side of
- *  the CLI popover. On mobile CliMenu renders the same panel in a modal
- *  dialog instead (hover flyouts don't work on touch). */
-export function EngineFlyout(props: Parameters<typeof EngineModelPanel>[0]) {
-  const ref = useRef<HTMLDivElement>(null);
-  const layout = useFlyoutLayout(ref);
-  // Keep the pre-search width while searching: once the longest names are
-  // filtered out the flyout does not shrink and the input does not shift sideways.
-  const searchMinWidth = useLockedMinWidth(Boolean(props.query), ref);
-  // data-engine-flyout: CliMenu's hover-intent guard checks focus against
-  // this marker so hovering a row never swaps the panel while the user is
-  // typing in its search / channel filter.
+  // Escape clears the search first, then closes. On the window, ahead of the
+  // popover's own listener on the document.
+  const searching = query !== "";
+  useEffect(() => {
+    if (!searching) return;
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setQuery("");
+      inputRef.current?.focus();
+    };
+    window.addEventListener("keydown", onEscape, true);
+    return () => window.removeEventListener("keydown", onEscape, true);
+  }, [searching]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target as HTMLElement;
+    const inField = target === inputRef.current;
+    const rows = [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-nav]") ?? [])].filter(
+      (row) => row.getAttribute("aria-disabled") !== "true" && !row.closest('[data-fold="closed"]'),
+    );
+    const at = rows.indexOf(target);
+    const focus = (row: HTMLElement | undefined) => {
+      event.preventDefault();
+      row?.focus();
+    };
+
+    if (event.key === "ArrowDown") {
+      // From the field, straight to the model in use.
+      const inUse = needle ? undefined : rows.find((row) => row.dataset.model !== undefined && row.getAttribute("aria-checked") === "true");
+      focus(at < 0 ? (inUse ?? rows[0]) : rows[at + 1]);
+    } else if (event.key === "ArrowUp") {
+      focus(at < 0 ? rows[rows.length - 1] : (rows[at - 1] ?? inputRef.current ?? undefined));
+    } else if (event.key === "Enter") {
+      const isModel = (row: HTMLElement) => row.dataset.model !== undefined;
+      const row = inField ? (needle ? rows.find(isModel) : undefined) : isModel(target) && at >= 0 ? target : undefined;
+      if (!row) return;
+      event.preventDefault();
+      row.click();
+      onClose();
+    } else if (inField) {
+      return;
+    } else if (event.key === "Home") {
+      focus(rows[0]);
+    } else if (event.key === "End") {
+      focus(rows[rows.length - 1]);
+    } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const closed = event.key === "ArrowRight" ? "false" : "true";
+      if (needle || target.getAttribute("aria-expanded") !== closed) return;
+      event.preventDefault();
+      target.click();
+    } else if (event.key.length === 1 && event.key !== " ") {
+      // Typing on a row goes on with the search.
+      inputRef.current?.focus();
+    }
+  };
+
   return (
-    <div
-      ref={ref}
-      data-engine-flyout
-      className={cx(FLYOUT_CLASSES, layout.left ? "right-full mr-2" : "left-full ml-2")}
-      style={{
-        "--flyout-max-width": `${layout.maxWidth}px`,
-        minWidth: searchMinWidth === undefined ? undefined : Math.min(searchMinWidth, layout.maxWidth),
-      } as CSSProperties}
-    >
-      <EngineModelPanel {...props} />
+    <div ref={rootRef} onKeyDown={onKeyDown} className="flex min-h-0 flex-col">
+      <div className="flex h-[38px] shrink-0 items-center gap-[11px] pr-1.5 pl-3">
+        <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <input
+          ref={inputRef}
+          data-autofocus
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={t("chat.modelSearchPlaceholder")}
+          aria-label={t("chat.modelSearchPlaceholder")}
+          className="min-w-0 flex-1 bg-transparent text-[13.5px] leading-5 text-foreground outline-none placeholder:text-muted-foreground"
+        />
+        {onRefresh && <RefreshButton onRefresh={onRefresh} />}
+      </div>
+      <div ref={listRef} data-model-list className="k-thin-scroll relative max-h-[380px] min-h-0 overflow-y-auto">
+        {groups.map((view) => {
+          const id = view.option.id;
+          return (
+            <EngineGroup
+              key={id}
+              view={view}
+              current={id === value}
+              open={needle !== "" || (openEngine === id && !view.option.disabled)}
+              loading={loadingEngines?.includes(id) ?? false}
+              selectedModelId={models[id] ?? ""}
+              selectedChannelId={selectedChannels?.[id] ?? ""}
+              onToggle={() => {
+                // Every group is open while searching: its header leaves the
+                // search for that engine's whole list.
+                setOpenEngine(needle === "" && openEngine === id ? null : id);
+                setQuery("");
+              }}
+              onPickModel={onPickModel}
+              onPickEngine={onPickEngine}
+              onPickChannel={onPickChannel}
+            />
+          );
+        })}
+        {groups.length === 0 && (
+          <div role="status" className="px-3 pt-2 pb-3 text-[13.5px] leading-5 text-muted-foreground">
+            {t("chat.noMatchingModels")}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

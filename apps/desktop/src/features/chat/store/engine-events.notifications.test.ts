@@ -14,6 +14,7 @@ vi.mock("@thock/chat/features/chat/notifications", () => ({
   notifyQuestion: vi.fn(),
   notifyPlanReview: vi.fn(),
   notifyPermissionRequest: vi.fn(),
+  notifyLimits: vi.fn(),
 }));
 
 vi.mock("@thock/ipc", () => ({
@@ -23,6 +24,10 @@ vi.mock("@thock/ipc", () => ({
     grantScope: vi.fn(async (path: string) => path),
   },
 }));
+
+/** Session, summary and "waits for the user" of each completed notice; how
+ *  long the turn lasted has its own test. */
+const completed = () => vi.mocked(notifications.notifyTurnComplete).mock.calls.map((call) => call.slice(0, 3));
 
 describe("engine-events notifications", () => {
   const KEY = "claude:s-1:/ws";
@@ -76,9 +81,21 @@ describe("engine-events notifications", () => {
       [{ runId: "r-1", sessionId: "s-1", engine: "claude", seq: 3, kind: "done", data: { usage: null } }],
       deps,
     );
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, "hello world", false);
+    expect(completed()).toContainEqual([KEY, "hello world", false]);
     expect(notifications.notifyInterrupted).not.toHaveBeenCalled();
     expect(notifications.notifyTurnError).not.toHaveBeenCalled();
+  });
+
+  it("says how long the turn lasted, so quick replies can be left out", () => {
+    const { state, deps } = createDeps(false);
+    state.bySession[KEY] = { ...state.bySession[KEY]!, turnStartedAt: Date.now() - 45_000 };
+    handleEngineEvents(
+      [{ runId: "r-1", sessionId: "s-1", engine: "claude", seq: 3, kind: "done", data: { usage: null } }],
+      deps,
+    );
+    const lasted = vi.mocked(notifications.notifyTurnComplete).mock.calls[0]?.[3];
+    expect(lasted).toBeGreaterThanOrEqual(45_000);
+    expect(lasted).toBeLessThan(60_000);
   });
 
   it.each(["answered", "dismissed"] as const)("clears an observer's OMP permission with the reported status %s", (status) => {
@@ -488,7 +505,7 @@ describe("engine-events notifications", () => {
     };
     handleEngineEvents([doneEvent(9)], deps);
     // "" lets notifyTurnComplete fall back to its generic body.
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, "", false);
+    expect(completed()).toContainEqual([KEY, "", false]);
   });
 
   // Whether the card's own notice actually went out is settled inside
@@ -504,7 +521,7 @@ describe("engine-events notifications", () => {
       deps,
     );
     expect(notifications.notifyPlanReview).toHaveBeenCalledTimes(1);
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, expect.any(String), true);
+    expect(completed()).toContainEqual([KEY, expect.any(String), true]);
   });
 
   it("a grant card the turn worked around does not hold back the completed notice", () => {
@@ -519,7 +536,7 @@ describe("engine-events notifications", () => {
       deps,
     );
     expect(notifications.notifyPermissionRequest).toHaveBeenCalledTimes(1);
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, "Worked around it", false);
+    expect(completed()).toContainEqual([KEY, "Worked around it", false]);
   });
 
   it("a turn that ends on a denial reports its grant card to the completed notice", () => {
@@ -534,7 +551,7 @@ describe("engine-events notifications", () => {
       deps,
     );
     expect(notifications.notifyPermissionRequest).toHaveBeenCalledWith(KEY, "", "Bash");
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, expect.any(String), true);
+    expect(completed()).toContainEqual([KEY, expect.any(String), true]);
   });
 
   it("matches the result line's copy of a denial to its mid-turn card by tool call id", () => {
@@ -557,7 +574,7 @@ describe("engine-events notifications", () => {
     const grants = state.bySession[KEY].messages.filter((m) => m.role === "grant");
     expect(grants).toHaveLength(1);
     expect(notifications.notifyPermissionRequest).toHaveBeenCalledTimes(1);
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, "Listed it another way", false);
+    expect(completed()).toContainEqual([KEY, "Listed it another way", false]);
   });
 
   it("does not bring back a card the user declined when the result line repeats its call", () => {
@@ -594,7 +611,7 @@ describe("engine-events notifications", () => {
       ],
     };
     handleEngineEvents([doneEvent(9)], deps);
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, "done now", false);
+    expect(completed()).toContainEqual([KEY, "done now", false]);
   });
 
   it("a grant card left pending by an earlier turn does not silence this turn", () => {
@@ -609,7 +626,7 @@ describe("engine-events notifications", () => {
       ],
     };
     handleEngineEvents([doneEvent(9)], deps);
-    expect(notifications.notifyTurnComplete).toHaveBeenCalledWith(KEY, "answer 2", false);
+    expect(completed()).toContainEqual([KEY, "answer 2", false]);
   });
 
   it("notifies a plan revision once, even when the same revision is broadcast again", () => {

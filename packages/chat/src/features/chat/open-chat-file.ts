@@ -2,7 +2,11 @@ import { useMemo } from "react";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { resolveFilePath } from "@thock/ipc/fileLinks";
 import { resolveChatFileLink } from "@thock/files/features/files/file-link-resolution";
-import { sessionKey, workbenchSession } from "@thock/workbench/session";
+import { reportActionError, sessionKey, workbenchSession } from "@thock/workbench/session";
+import { OPEN_APP_TARGETS, openPathInTarget } from "@thock/terminal/features/open-app/open-app";
+import { errorText } from "@thock/ipc/errors";
+import { isWeb } from "@thock/ipc/transport";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { isArtifactPage, useArtifacts } from "./artifact-panel/store";
 
 /**
@@ -25,8 +29,24 @@ export function openChatFilePath(rawPath: string, workspacePath: string): void {
       void useArtifacts.getState().open(key, path, active.workspacePath);
       return;
     }
+    if (openInEditorApp(path)) return;
     void useFilesStore.getState().openFile(path);
   });
+}
+
+/** The editor chosen in Settings › General opens the file instead of Iko.
+ *  Desktop only: from the browser it would open on the computer that runs Iko.
+ *  False = Iko opens it. */
+function openInEditorApp(path: string): boolean {
+  const { openFilesWith } = readUiPrefs();
+  const target = isWeb ? undefined : OPEN_APP_TARGETS.find((app) => app.id === openFilesWith);
+  if (!target) return false;
+  // Not installed: say so and open it here, so the click is not lost.
+  void openPathInTarget(path, target).catch((error: unknown) => {
+    reportActionError(errorText(error));
+    void useFilesStore.getState().openFile(path);
+  });
+  return true;
 }
 
 /** Opener bound to one session workspace, handed down to the tool chips. */

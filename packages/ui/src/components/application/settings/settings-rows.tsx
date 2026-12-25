@@ -21,6 +21,9 @@ import { kx } from "../../../kit/primitives";
  *          fg-1, description 12/16 fg-2 that wraps (never truncated), one
  *          control on the right. Clicking the row's background toggles the
  *          row's switch, so the whole row is the target.
+ *   flat   the card of General and Appearance: raised fill, 4px inner padding,
+ *          rows without separators; with an `icon` the row is 60px high and
+ *          opens with a 34px tile.
  *   anchor optional `anchor` for the settings search: the shell scrolls the
  *          row into view and flashes it after a search hit opens the page
  *          (`settings-shell.tsx`), so the row carries `data-setting-anchor`
@@ -66,12 +69,24 @@ export function useSettingsAnchorFlash(anchor?: string): boolean {
   return anchor !== undefined && anchor === flashingAnchor;
 }
 
-/** Grouped card: rows divide themselves with inset separators. */
-export function SettingsCard({ className, children }: { className?: string; children: ReactNode }) {
+/** Grouped card: rows divide themselves with inset separators, or not at all
+ *  when `flat`. */
+export function SettingsCard({
+  flat = false,
+  className,
+  children,
+}: {
+  flat?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <div
       className={kx(
-        "flex w-full flex-col overflow-hidden rounded-xl border border-line bg-sheet",
+        "flex w-full flex-col overflow-hidden rounded-xl border border-line",
+        flat
+          ? "bg-raised p-1 [&_[data-settings-row]]:rounded-lg [&_[data-settings-row]]:after:hidden"
+          : "bg-sheet",
         className,
       )}
     >
@@ -124,12 +139,15 @@ function rowSwitch(row: HTMLElement): HTMLButtonElement | null {
 
 /** One label + control row. Rows separate themselves; the last has no rule. */
 export function SettingsRow({
+  icon: RowIcon,
   label,
   labelAdornment,
   description,
   anchor,
   children,
 }: {
+  /** Mark of the setting, in a tile before the label. */
+  icon?: IconComponent;
   label: string;
   /** Rendered right after the label text (hint icon, badge, …). */
   labelAdornment?: ReactNode;
@@ -159,11 +177,12 @@ export function SettingsRow({
   return (
     <div
       ref={rowRef}
+      data-settings-row=""
       data-setting-anchor={anchor}
       onClick={onRowClick}
       className={kx(
-        "relative flex w-full items-center justify-between gap-4 px-4 py-2.5",
-        description ? "min-h-14" : "min-h-12",
+        "relative flex w-full items-center justify-between gap-4 py-2.5",
+        RowIcon ? "min-h-15 px-3" : description ? "min-h-14 px-4" : "min-h-12 px-4",
         // Separator inset 16px from the left, drawn under every row but the last.
         "after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-line-subtle last:after:hidden",
         toggles && "cursor-pointer transition-colors duration-(--k-dur-instant) hover:bg-hover",
@@ -172,6 +191,11 @@ export function SettingsRow({
         flashing && "ring-2 ring-inset ring-border-focus-ring",
       )}
     >
+      {RowIcon && (
+        <span className="-mr-0.5 flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-hover text-fg-1">
+          <RowIcon className="size-4" aria-hidden />
+        </span>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex items-center gap-1.5">
           <p className="text-ui text-fg-1">{label}</p>

@@ -17,9 +17,11 @@ import { DropdownPopover } from "./dropdown";
  *     </GlassPopover>
  *   </Dropdown>
  */
-export function GlassPopover({ placement = "top end", width = 236, className, side, children, ...aria }: {
+export function GlassPopover({ placement = "top end", over = "tray", width = 236, className, side, children, ...aria }: {
   "aria-label": string;
   placement?: "top end" | "top start";
+  /** Opens above the whole tray, or right above its own button. */
+  over?: "tray" | "trigger";
   width?: number;
   className?: string;
   /** A GlassSide, or another panel that places itself beside this one. */
@@ -33,6 +35,7 @@ export function GlassPopover({ placement = "top end", width = 236, className, si
     getBoundingClientRect: () => {
       const mark = markRef.current;
       const trigger = mark?.previousElementSibling?.getBoundingClientRect() ?? new DOMRect();
+      if (over === "trigger") return trigger;
       const tray = mark?.closest("[data-composer-tray]")?.getBoundingClientRect();
       if (!tray) return trigger;
       // Never past the tray's own edges.
@@ -44,7 +47,7 @@ export function GlassPopover({ placement = "top end", width = 236, className, si
     <>
     <span ref={markRef} hidden />
     <PopoverAnchor virtualRef={anchorRef} />
-    <DropdownPopover {...aria} placement={placement} offset={8} className="k-glass-host">
+    <DropdownPopover {...aria} placement={placement} offset={over === "trigger" ? 6 : 8} className="k-glass-host">
       <div
         data-glass-panel
         style={{ width }}

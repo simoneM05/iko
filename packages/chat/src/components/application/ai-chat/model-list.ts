@@ -42,21 +42,19 @@ export function isEnterpriseGroup(engineId: string, key: string): boolean {
 }
 
 /**
- * Section order for a layered list. The section holding the current pick
- * leads so the selection is never scrolled out of view; otherwise CodeBuddy's
- * enterprise section sinks below the vendor sections. Everything else keeps
- * catalog order (the sort is stable).
+ * Section order: catalog order, with CodeBuddy's enterprise section below the
+ * vendor ones (the sort is stable). It does not depend on the pick: the panel
+ * stays open after one, and rows must not move under the pointer.
  */
-export function orderModelGroups(
-  groups: ModelGroup[],
-  engineId: string,
-  selectedModelId: string,
-): ModelGroup[] {
-  const rank = (group: ModelGroup) => {
-    if (group.rows.some((m) => m.id === selectedModelId)) return 0;
-    return isEnterpriseGroup(engineId, group.key) ? 2 : 1;
-  };
+export function orderModelGroups(groups: ModelGroup[], engineId: string): ModelGroup[] {
+  const rank = (group: ModelGroup) => Number(isEnterpriseGroup(engineId, group.key));
   return [...groups].sort((a, b) => rank(a) - rank(b));
+}
+
+/** More than one named source in the whole catalog: only then does a section
+ *  title say something the engine's own name does not. */
+export function mixesProviders(models: ModelOption[]): boolean {
+  return new Set(models.map((model) => model.provider).filter(Boolean)).size > 1;
 }
 
 /**

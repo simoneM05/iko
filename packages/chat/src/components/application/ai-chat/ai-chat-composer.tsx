@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useLayoutEffect,
   type MutableRefObject,
   type ReactNode,
 } from "react";
@@ -26,6 +27,7 @@ import { ComposerResizeHandle } from "./composer-resize-handle";
 import { ComposerEditable } from "./composer-editable";
 import { ComposerToolbar } from "./composer-toolbar";
 import { ComposerPickerMenus } from "./composer-picker-menus";
+import type { ComposerReference } from "./file-mention-menu";
 import { SelectedBotChip } from "./composer-bot-chip";
 import { useComposerPickers } from "./use-composer-pickers";
 import { useComposerInputHandle } from "./use-composer-input-handle";
@@ -34,10 +36,10 @@ import { getProxyQuickToggleAction, type ProxyQuickToggleState } from "./proxy-t
 import {
   FILE_TAG_CLASS,
   extractText,
-  htmlFromText,
   renderFileTags,
-  sanitizeEditableHtml,
   setCaretOffset,
+  setEditableContent,
+  setReferences,
 } from "./file-tags";
 import { ipc } from "@thock/ipc";
 import { listenSettingsChanged } from "@thock/ipc/events";
@@ -66,6 +68,10 @@ export interface ComposerInputHandle {
   focus: () => void;
   /** Insert plain text at the caret; `@/abs/path` mentions render as chips. */
   insertText: (text: string) => void;
+  /** Cite attachments at the caret; false when the field is not on screen. */
+  insertReferences: (tokens: string[]) => boolean;
+  /** Type `@` at the caret and open its picker. */
+  openMentionPicker: () => void;
   /** Focus the field and open the `/` picker, appending a line-start `/`
    *  when the caret is not already inside a slash trigger. */
   openSlashPicker: () => void;
@@ -105,6 +111,14 @@ export interface ComposerProps {
   onPastePaths?: (paths: string[]) => void;
   /** A long paste: true when the host keeps it beside the field. */
   onPasteText?: (text: string) => boolean;
+  /** What is attached: cited in the text as chips, offered first by `@`. */
+  references?: readonly ComposerReference[];
+  /** The pile of attachments, on the left of the text. */
+  pile?: ReactNode;
+  /** A chip was clicked. */
+  onReferenceOpen?: (token: string, chip: HTMLElement) => void;
+  /** The attachment pointed at in the text or in the `@` picker. */
+  onReferenceHover?: (token: string | null) => void;
   /** Send later instead of now, worded with its time; beside the send button. */
   sendLater?: { label: string; onSend: (value: string) => void };
   /** Active workspace root: enables the `@` file-mention picker. */
@@ -117,6 +131,8 @@ export interface ComposerProps {
    *  swallowed in that state. */
   placeholder?: string;
 }
+
+const NO_REFERENCES: readonly ComposerReference[] = [];
 
 export function Composer({
   className,
@@ -134,6 +150,10 @@ export function Composer({
   onPasteImages,
   onPastePaths,
   onPasteText,
+  references = NO_REFERENCES,
+  pile,
+  onReferenceOpen,
+  onReferenceHover,
   sendLater,
   workspacePath,
   engine,
@@ -151,6 +171,11 @@ export function Composer({
   // at an explicit height; without a manual size the field keeps auto-growing.
   const { isResizing, isCollapsed, manualHeightPx, getHandleProps, nudge } =
     useResizableComposer({ editableRef });
+
+  // Before the effects that build the field's content.
+  useLayoutEffect(() => {
+    if (editableRef.current) setReferences(editableRef.current, references);
+  }, [references, isCollapsed]);
 
   /** Last text we emitted upward; the value-sync effect skips our own echoes. */
   const lastEmittedRef = useRef("");
@@ -210,7 +235,7 @@ export function Composer({
   const replaceEditableText = useCallback((text: string) => {
     const el = editableRef.current;
     if (!el) return;
-    el.innerHTML = sanitizeEditableHtml(htmlFromText(text));
+    setEditableContent(el, text);
     setCaretOffset(el, text.length);
   }, []);
 
@@ -245,10 +270,17 @@ export function Composer({
   // Landing at the end of the text lets the user keep typing their request.
   useEffect(() => {
     const v = value ?? "";
-    if (v === lastEmittedRef.current) return;
+    const el = editableRef.current;
+    // Opened again after being collapsed, the field is new and empty.
+    const blank = v !== "" && el !== null && el.childNodes.length === 0;
+    if (v === lastEmittedRef.current && !blank) return;
     lastEmittedRef.current = v;
     replaceEditableText(v);
-  }, [value, replaceEditableText]);
+  }, [value, isCollapsed, replaceEditableText]);
+
+  // An attachment that comes or goes turns its references into chips or back
+  // into text. Its name may already be in the field: the store sets both.
+  useEffect(() => syncTags(), [references, syncTags]);
 
   // Expose the field handle (focus + mention insertion from the file tree).
   useComposerInputHandle({
@@ -257,23 +289,37 @@ export function Composer({
     emitChange,
     syncTags,
     updateSlashTrigger,
+    updateTriggers,
   });
 
-  // Chip × removal via delegation (chips are raw DOM, not React).
+  // Chips are raw DOM, not React: one listener on the field serves them all.
   useEffect(() => {
     const el = editableRef.current;
     if (!el) return;
+    const chipOf = (event: Event) => (event.target as HTMLElement).closest?.<HTMLElement>(`.${FILE_TAG_CLASS}`) ?? null;
+    const tokenOf = (chip: HTMLElement | null) => chip?.getAttribute("data-mention") ?? null;
     const onClick = (event: MouseEvent) => {
-      const close = (event.target as HTMLElement).closest?.(`.${FILE_TAG_CLASS}-close`);
-      if (!close) return;
+      const chip = chipOf(event);
+      const token = tokenOf(chip);
+      if (!chip || token === null) return;
       event.preventDefault();
-      event.stopPropagation();
-      close.closest(`.${FILE_TAG_CLASS}`)?.remove();
-      emitChange();
+      onReferenceOpen?.(token, chip);
     };
+    const onOver = (event: MouseEvent) => onReferenceHover?.(tokenOf(chipOf(event)));
+    const onLeave = () => onReferenceHover?.(null);
     el.addEventListener("click", onClick);
-    return () => el.removeEventListener("click", onClick);
-  }, [emitChange]);
+    el.addEventListener("mouseover", onOver);
+    el.addEventListener("mouseleave", onLeave);
+    return () => {
+      el.removeEventListener("click", onClick);
+      el.removeEventListener("mouseover", onOver);
+      el.removeEventListener("mouseleave", onLeave);
+    };
+  }, [onReferenceOpen, onReferenceHover, isCollapsed]);
+  const hoverReference = useCallback(
+    (ref: ComposerReference | null) => onReferenceHover?.(ref?.token ?? null),
+    [onReferenceHover],
+  );
 
   return (
     <div
@@ -298,6 +344,8 @@ export function Composer({
         workspacePath={workspacePath}
         engine={engine}
         pickers={pickers}
+        references={references}
+        onReferenceHover={hoverReference}
       />
 
       {/* Pinned-bot chip above the input, styled after the attachment
@@ -307,6 +355,8 @@ export function Composer({
       )}
 
       {!isCollapsed && (
+        <div className="flex min-w-0 items-start">
+        {pile}
         <ComposerEditable
           editableRef={editableRef}
           sendShortcut={sendShortcut}
@@ -337,11 +387,13 @@ export function Composer({
           manualHeightPx={manualHeightPx}
           placeholder={placeholder}
         />
+        </div>
       )}
 
       {!isCollapsed && (
         <ComposerToolbar
           addMenu={addMenu}
+          onCite={references.length > 0 && workspacePath && inputRef ? () => inputRef.current?.openMentionPicker() : undefined}
           cliMenu={cliMenu}
           streaming={streaming}
           disabled={disabled}

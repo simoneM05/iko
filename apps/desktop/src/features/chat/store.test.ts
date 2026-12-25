@@ -116,6 +116,73 @@ describe("per-session composer selection", () => {
     });
   });
 
+  it("every model brings back its own effort in a new chat", async () => {
+    useChatStore.setState({ activeEngine: "omp" });
+    useChatStore.getState().startNewChat(WS);
+    const { setModel, setEffort } = useChatStore.getState();
+    await setModel("omp", "a");
+    await setEffort("omp", "max");
+    await setModel("omp", "b");
+    // Never used before: it goes on with the current level.
+    expect(useChatStore.getState().active?.effort).toBe("max");
+    await setEffort("omp", "low");
+    vi.mocked(ipc.updateAppSettings).mockClear();
+    await setModel("omp", "a");
+    expect(useChatStore.getState().active).toMatchObject({ model: "a", effort: "max" });
+    expect(useChatStore.getState().efforts.omp).toBe("max");
+    // Together: two writes of the whole settings would overwrite each other.
+    expect(ipc.updateAppSettings).toHaveBeenCalledTimes(1);
+    expect(ipc.updateAppSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultModels: expect.objectContaining({ omp: "a" }),
+        defaultEfforts: expect.objectContaining({ omp: "max" }),
+      }),
+    );
+    await setModel("omp", "b");
+    expect(useChatStore.getState().active?.effort).toBe("low");
+  });
+
+  it("a model never given an effort gets back the one it showed", async () => {
+    useChatStore.setState({ activeEngine: "omp" });
+    useChatStore.getState().startNewChat(WS);
+    const { setModel, setEffort } = useChatStore.getState();
+    await setModel("omp", "other");
+    await setEffort("omp", "high");
+    await setModel("omp", "kimi-k3");
+    expect(useChatStore.getState().active?.effort).toBe("medium");
+  });
+
+  it("the effort of a model comes back inside its session only", async () => {
+    localStorage.setItem("thock.chat.model-efforts:v1", JSON.stringify({ omp: { a: "high" } }));
+    const tab = { engine: "omp", sessionId: "s-1", workspacePath: WS };
+    useChatStore.setState({
+      activeEngine: "omp",
+      active: tab,
+      openTabs: [tab],
+      efforts: { omp: "medium" },
+      bySession: { "omp/s-1": { ...EMPTY_SESSION, requestedModel: "b", activeEffort: "low" } },
+    });
+    vi.mocked(ipc.rememberSessionEffort).mockClear();
+    await useChatStore.getState().setModel("omp", "a");
+    const s = useChatStore.getState();
+    expect(s.bySession["omp/s-1"].activeEffort).toBe("high");
+    expect(s.active).toMatchObject({ model: "a" });
+    expect(s.active?.effort).toBeUndefined();
+    expect(s.efforts.omp).toBe("medium");
+    expect(ipc.rememberSessionEffort).toHaveBeenCalledWith("omp", "s-1", "high");
+    await useChatStore.getState().setModel("omp", "b");
+    expect(useChatStore.getState().bySession["omp/s-1"].activeEffort).toBe("low");
+  });
+
+  it("damaged effort memory is ignored", async () => {
+    for (const stored of ["{", "[]", '{"omp":{"a":"loud"}}', '{"omp":7}']) {
+      localStorage.setItem("thock.chat.model-efforts:v1", stored);
+      useChatStore.setState({ active: null, efforts: { omp: "high" }, models: { omp: "b" } });
+      await useChatStore.getState().setModel("omp", "a");
+      expect(useChatStore.getState().efforts.omp).toBe("high");
+    }
+  });
+
   it("re-selecting a session keeps its stamped overrides", async () => {
     useChatStore.setState({ activeEngine: "omp" });
     useChatStore.getState().startNewChat(WS);

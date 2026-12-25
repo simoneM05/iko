@@ -1,6 +1,7 @@
 import { ipc, type Message } from "@thock/ipc";
 import { filterEngineOptions } from "../components/engine-options";
 import { writeStored } from "@thock/ipc/storage";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import {
   ENGINE_PREF_KEY,
   UNBOUND_DRAFT_KEY,
@@ -372,7 +373,11 @@ export function createTabActions(
         }
         return;
       }
-      const engine = engineOverride ?? (preferred || state.activeEngine);
+      // Settings › General: every new chat starts with the same engine, unless
+      // the project has its own or the user just picked another one.
+      const favourite = pickedForSource ? "" : readUiPrefs().newChatEngine;
+      const usable = favourite && filterEngineOptions(state.engines, (key) => key).some((option) => option.id === favourite);
+      const engine = engineOverride ?? (preferred || (usable ? favourite : state.activeEngine));
       if (engine !== state.activeEngine) writeStored(ENGINE_PREF_KEY, engine);
       // Before activation: callers clear center surfaces and the /new draft here.
       onOpened?.();

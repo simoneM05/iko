@@ -57,14 +57,18 @@ pub struct ContextItem {
     /// Skill or server name; the path for an instructions file.
     pub name: String,
     pub tokens: u64,
-    /// The CLI can leave it out by name.
+    /// It can be left out by name.
     pub switchable: bool,
+    /// Id of the plugin it comes from, which can go off as a whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, PartialEq)]
 pub struct ProjectOff {
     pub skills: Vec<String>,
     pub mcp: Vec<String>,
+    pub plugins: Vec<String>,
 }
 
 /// The CLI reports tools under a normalized server name.
@@ -91,7 +95,22 @@ fn text(value: &Value) -> String {
     value.as_str().unwrap_or_default().to_string()
 }
 
-fn usage_from(usage: &Value, servers: &Value, skills_off: Vec<String>) -> ContextUsage {
+/// Skills of an installed plugin: the CLI has no switch for them.
+fn plugin_skills(usage: &Value) -> Vec<String> {
+    list(&usage["skills"]["skillFrontmatter"])
+        .filter(|skill| skill["source"] == "plugin")
+        .map(|skill| text(&skill["name"]))
+        .collect()
+}
+
+/// `removable`: the plugin skills a conversation can leave out.
+/// `off`: skills and plugins off for the project.
+fn usage_from(
+    usage: &Value,
+    servers: &Value,
+    removable: &HashSet<String>,
+    off: ProjectOff,
+) -> ContextUsage {
     let category = |id: &str| {
         list(&usage["categories"]).filter(|c| c["id"] == id).map(tokens).sum::<u64>()
     };
@@ -126,13 +145,22 @@ fn usage_from(usage: &Value, servers: &Value, skills_off: Vec<String>) -> Contex
             switchable: shown.contains_key(&name),
             name: shown.get(&name).cloned().unwrap_or(name),
             tokens,
+            plugin: None,
         })
         .collect();
     let skills: Vec<ContextItem> = list(&usage["skills"]["skillFrontmatter"])
         .map(|skill| {
             let name = text(&skill["name"]);
-            // A plugin's skills follow the plugin.
-            ContextItem { switchable: !name.contains(':'), name, tokens: tokens(skill) }
+            ContextItem {
+                switchable: skill["source"] != "plugin" || removable.contains(&name),
+                // Installed ones only: the rest has no entry in the settings.
+                plugin: skill["pluginId"]
+                    .as_str()
+                    .filter(|id| !id.ends_with("@inline") && !id.ends_with("@builtin"))
+                    .map(str::to_string),
+                name,
+                tokens: tokens(skill),
+            }
         })
         .collect();
     let instructions: Vec<ContextItem> = list(&usage["memoryFiles"])
@@ -140,6 +168,7 @@ fn usage_from(usage: &Value, servers: &Value, skills_off: Vec<String>) -> Contex
             name: text(&file["path"]),
             tokens: tokens(file),
             switchable: false,
+            plugin: None,
         })
         .collect();
     let messages = category("messages");
@@ -158,7 +187,7 @@ fn usage_from(usage: &Value, servers: &Value, skills_off: Vec<String>) -> Contex
         mcp,
         skills,
         instructions,
-        project_off: ProjectOff { skills: skills_off, mcp: with_status("disabled") },
+        project_off: ProjectOff { mcp: with_status("disabled"), ..off },
         pending: with_status("pending").len(),
     }
 }
@@ -339,7 +368,16 @@ async fn measure(db: Arc<crate::db::Db>, target: ContextTarget) -> Result<Contex
     .await
     .map_err(|_| "the CLI did not answer in time".to_string())??;
     tauri::async_runtime::spawn(session.finish());
-    let usage = usage_from(&measured.0, &measured.1, project_skills_off(&workspace));
+    let (usage, servers) = measured;
+    let from_plugins = plugin_skills(&usage);
+    // Reads the plugin folders: off the async threads.
+    let (removable, off) = tauri::async_runtime::spawn_blocking(move || {
+        let removable = thock_engine_claude::claude_plugins::removable(&from_plugins, &workspace);
+        (removable, project_off(&workspace))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let usage = usage_from(&usage, &servers, &removable, off);
     if let Ok(mut known) = INSTRUCTIONS.lock() {
         known.extend(usage.instructions.iter().map(|file| PathBuf::from(&file.name)));
     }
@@ -561,33 +599,42 @@ fn read_settings(file: &Path) -> Result<Map<String, Value>, String> {
     }
 }
 
-fn project_skills_off(workspace: &Path) -> Vec<String> {
+/// Skills and plugins the project's private settings switch off.
+fn project_off(workspace: &Path) -> ProjectOff {
     let settings =
         project_settings_file(workspace).and_then(|file| read_settings(&file)).unwrap_or_default();
-    let overrides = settings.get("skillOverrides").and_then(Value::as_object);
-    overrides
-        .into_iter()
-        .flatten()
-        .filter(|(_, state)| *state == "off" || *state == "user-invocable-only")
-        .map(|(name, _)| name.clone())
-        .collect()
+    let names = |key: &str, off: fn(&Value) -> bool| {
+        let entries = settings.get(key).and_then(Value::as_object);
+        entries
+            .into_iter()
+            .flatten()
+            .filter(|(_, state)| off(state))
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>()
+    };
+    ProjectOff {
+        skills: names("skillOverrides", |s| *s == "off" || *s == "user-invocable-only"),
+        plugins: names("enabledPlugins", |s| *s == false),
+        mcp: Vec::new(),
+    }
 }
 
-fn set_project_skill(workspace: &Path, name: &str, enabled: bool) -> Result<(), String> {
+/// Changes one map of the project's private settings and nothing else.
+fn edit_project_settings(
+    workspace: &Path,
+    key: &str,
+    change: impl FnOnce(&mut Map<String, Value>),
+) -> Result<(), String> {
     let file = project_settings_file(workspace)?;
     let mut settings = read_settings(&file)?;
-    let mut overrides = match settings.remove("skillOverrides") {
+    let mut entries = match settings.remove(key) {
         None => Map::new(),
-        Some(Value::Object(overrides)) => overrides,
-        Some(_) => return Err(format!("{}: unexpected skillOverrides", file.display())),
+        Some(Value::Object(entries)) => entries,
+        Some(_) => return Err(format!("{}: unexpected {key}", file.display())),
     };
-    if enabled {
-        overrides.remove(name);
-    } else {
-        overrides.insert(name.into(), "user-invocable-only".into());
-    }
-    if !overrides.is_empty() {
-        settings.insert("skillOverrides".into(), Value::Object(overrides));
+    change(&mut entries);
+    if !entries.is_empty() {
+        settings.insert(key.into(), Value::Object(entries));
     }
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -597,8 +644,35 @@ fn set_project_skill(workspace: &Path, name: &str, enabled: bool) -> Result<(), 
     crate::settings::atomic_replace(&file, &content)
 }
 
-/// Switches a skill or an MCP server for every chat of the project: skills in
-/// `.claude/settings.local.json`, servers through the CLI, which keeps that
+fn set_project_skill(workspace: &Path, name: &str, enabled: bool) -> Result<(), String> {
+    edit_project_settings(workspace, "skillOverrides", |overrides| {
+        if enabled {
+            overrides.remove(name);
+        } else {
+            overrides.insert(name.into(), "user-invocable-only".into());
+        }
+    })
+}
+
+/// `on_elsewhere`: the other settings already switch the plugin on, so back
+/// on means having nothing to say here.
+fn set_project_plugin(
+    workspace: &Path,
+    id: &str,
+    enabled: bool,
+    on_elsewhere: bool,
+) -> Result<(), String> {
+    edit_project_settings(workspace, "enabledPlugins", |plugins| {
+        if enabled && on_elsewhere {
+            plugins.remove(id);
+        } else {
+            plugins.insert(id.into(), enabled.into());
+        }
+    })
+}
+
+/// Switches a skill, a plugin or an MCP server for every chat of the project:
+/// the first two in `.claude/settings.local.json`, servers through the CLI, which keeps that
 /// list itself.
 #[tauri::command]
 pub async fn context_set_project(
@@ -620,6 +694,12 @@ async fn set_project(
 ) -> Result<(), String> {
     match kind {
         "skill" => set_project_skill(Path::new(&workspace_path), &name, enabled),
+        "plugin" => {
+            let workspace = Path::new(&workspace_path);
+            let elsewhere =
+                thock_engine_claude::claude_plugins::enabled_without_local(&name, workspace);
+            set_project_plugin(workspace, &name, enabled, elsewhere)
+        }
         "mcp" => {
             let target = ContextTarget {
                 workspace_path,
@@ -711,7 +791,10 @@ mod tests {
             ],
             "mcpInstructions": [{ "serverName": "github", "tokens": 100 }],
             "skills": { "skillFrontmatter": [
-                { "name": "pdf", "tokens": 200 }, { "name": "pack:tdd", "tokens": 80 },
+                { "name": "pdf", "source": "userSettings", "tokens": 200 },
+                { "name": "pack:tdd", "source": "plugin", "pluginId": "pack@mkt", "tokens": 80 },
+                { "name": "pack:pr", "source": "plugin", "pluginId": "pack@mkt", "tokens": 20 },
+                { "name": "synced:docs", "source": "syncedSkills", "tokens": 10 },
             ] },
             "memoryFiles": [{ "path": "/w/CLAUDE.md", "tokens": 600 }],
         });
@@ -721,12 +804,16 @@ mod tests {
             { "name": "notion", "status": "disabled" },
             { "name": "slow", "status": "pending" },
         ] });
-        let read = usage_from(&usage, &servers, vec!["docx".into()]);
+        assert_eq!(plugin_skills(&usage), ["pack:tdd", "pack:pr"]);
+        let off = ProjectOff { skills: vec!["docx".into()], ..Default::default() };
+        let read = usage_from(&usage, &servers, &HashSet::from(["pack:tdd".to_string()]), off);
         let weights: Vec<_> = read.mcp.iter().map(|s| (s.name.as_str(), s.tokens)).collect();
         // 1,000 unassigned tokens: a third each tool.
         assert_eq!(weights, [("claude.ai Media  Pi", 1_666), ("github", 1_433)]);
         assert!(read.mcp.iter().all(|s| s.switchable));
-        assert_eq!(read.skills.iter().map(|s| s.switchable).collect::<Vec<_>>(), [true, false]);
+        assert_eq!(read.skills.iter().map(|s| s.switchable).collect::<Vec<_>>(), [true, true, false, true]);
+        let plugins: Vec<_> = read.skills.iter().map(|s| s.plugin.as_deref()).collect();
+        assert_eq!(plugins, [None, Some("pack@mkt"), Some("pack@mkt"), None]);
         let items = [&read.mcp, &read.skills, &read.instructions];
         let sum: u64 = items.into_iter().flatten().map(|i| i.tokens).sum();
         assert_eq!(sum + read.messages + read.system, read.total);
@@ -841,7 +928,7 @@ mod tests {
     fn a_project_skill_goes_off_and_back_without_touching_other_settings() {
         let dir = workspace();
         set_project_skill(&dir, "pdf", false).unwrap();
-        assert_eq!(project_skills_off(&dir), ["pdf"]);
+        assert_eq!(project_off(&dir).skills, ["pdf"]);
         let file = dir.join(".claude/settings.local.json");
         std::fs::write(&file, r#"{"permissions":{"allow":["x"]},"skillOverrides":{"pdf":"off"}}"#)
             .unwrap();
@@ -852,6 +939,22 @@ mod tests {
         std::fs::write(&file, "{").unwrap();
         assert!(set_project_skill(&dir, "pdf", false).is_err());
         assert_eq!(read_text(&file).unwrap(), "{");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_project_plugin_comes_back_as_it_was() {
+        let dir = workspace();
+        set_project_plugin(&dir, "pack@mkt", false, true).unwrap();
+        assert_eq!(project_off(&dir).plugins, ["pack@mkt"]);
+        set_project_plugin(&dir, "pack@mkt", true, true).unwrap();
+        let file = dir.join(".claude/settings.local.json");
+        let read = || serde_json::from_str::<Value>(&read_text(&file).unwrap()).unwrap();
+        assert_eq!(read(), json!({}));
+        // On only through these settings: it has to be said here.
+        set_project_plugin(&dir, "pack@mkt", false, false).unwrap();
+        set_project_plugin(&dir, "pack@mkt", true, false).unwrap();
+        assert_eq!(read(), json!({ "enabledPlugins": { "pack@mkt": true } }));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

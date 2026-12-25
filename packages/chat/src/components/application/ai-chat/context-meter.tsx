@@ -1,15 +1,15 @@
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Blocks from "lucide-react/dist/esm/icons/blocks";
 import Feather from "lucide-react/dist/esm/icons/feather";
-import Gauge from "lucide-react/dist/esm/icons/gauge";
 import Layers from "lucide-react/dist/esm/icons/layers";
 import Minimize2 from "lucide-react/dist/esm/icons/minimize-2";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
 import Repeat from "lucide-react/dist/esm/icons/repeat";
+import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal";
 import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { GlassDivider, GlassPopover, GlassRow, GlassSide } from "@thock/ui/components/base/dropdown/glass-menu";
+import { useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
 import { Switch } from "@thock/ui/shadcn/switch";
 import { cx } from "@thock/ui/utils/cx";
 import { formatTokens } from "@thock/ui/utils/format-tokens";
@@ -18,7 +18,7 @@ import { CONTEXT_FULL_PCT, CONTEXT_WARN_PCT } from "../../../features/chat/usage
 import { TRAY_BUTTON } from "./tray-styles";
 
 /**
- * How full the conversation is: "32%" in the tray and its panel, the same
+ * How full the conversation is: an icon and "32%" in the tray, and its panel, the same
  * glass list as the other menus. The panel says how much is used, compacts
  * now, and sets when to compact by itself; what fills the window, and what a
  * row does, show beside the list for the row pointed at.
@@ -76,6 +76,37 @@ export interface ContextMeterProps {
   onOpen?: () => void;
   /** What the last reply added, already worded. */
   grown?: string | null;
+}
+
+const LINES = [12.4, 8.8, 5.2, 1.6];
+
+/** Fills with the conversation. Never round: the round one beside it is the
+ *  plan. The shape is a preference (Settings › Appearance). */
+function ContextLevelIcon({ pct, look }: { pct: number; look: UiPrefs["contextStyle"] }) {
+  const share = Math.max(0, Math.min(100, pct)) / 100;
+  // Something is something: the first step shows from the start.
+  const lines = share > 0 ? Math.max(1, Math.round(share * LINES.length)) : 0;
+  const height = share > 0 ? Math.max(1.5, share * 7.5) : 0;
+  return (
+    <svg data-context-icon={look} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden className="shrink-0">
+      {look === "lines" &&
+        LINES.map((y, index) => (
+          <rect key={y} x="2" y={y} width="12" height="2" rx="1" fill="currentColor" opacity={index < lines ? 1 : 0.22} />
+        ))}
+      {look === "box" && (
+        <>
+          <rect x="2.25" y="2.25" width="11.5" height="11.5" rx="3.25" stroke="currentColor" strokeWidth="1.5" />
+          <rect x="4.25" y={11.75 - height} width="7.5" height={height} rx="1" fill="currentColor" />
+        </>
+      )}
+      {look === "bar" && (
+        <>
+          <rect x="1" y="4.75" width="14" height="6.5" rx="3.25" fill="currentColor" opacity="0.2" />
+          {share > 0 && <rect x="1" y="4.75" width={Math.max(6.5, share * 14)} height="6.5" rx="3.25" fill="currentColor" />}
+        </>
+      )}
+    </svg>
+  );
 }
 
 function RefreshButton({ refreshing, onRefresh }: { refreshing: boolean; onRefresh: () => void }) {
@@ -148,6 +179,7 @@ export function ContextMeter({
   grown,
 }: ContextMeterProps) {
   const { t } = useTranslation();
+  const { contextStyle, contextPercent } = useUiPrefs();
   const [open, setOpen] = useState(false);
   const [pointed, setPointed] = useState<{ id: PointedRow; row: HTMLElement } | null>(null);
   const switchId = useId();
@@ -186,8 +218,8 @@ export function ContextMeter({
     >
       <DropdownTrigger aria-label={label} title={open ? undefined : label} className={cx(TRAY_BUTTON, "shrink-0")}>
         <span className={cx("flex items-center gap-1.5 whitespace-nowrap tabular-nums", LEVEL_TEXT[level])}>
-          <Gauge aria-hidden className="size-3.5 shrink-0" />
-          {pct > 0 && `${pct}%`}
+          <ContextLevelIcon pct={pct} look={contextStyle} />
+          {contextPercent && `${pct}%`}
         </span>
       </DropdownTrigger>
       <GlassPopover
@@ -245,7 +277,7 @@ export function ContextMeter({
               onManage();
             }}
           >
-            <Blocks className="size-4 shrink-0" aria-hidden />
+            <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 truncate">{t("chat.contextMap.manage")}</span>
           </GlassRow>
         ) : (

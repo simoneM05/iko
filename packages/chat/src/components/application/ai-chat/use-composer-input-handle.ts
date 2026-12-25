@@ -1,11 +1,21 @@
 import { useEffect, type MutableRefObject, type RefObject } from "react";
 import {
   extractText,
+  getCaretOffset,
   insertTextAtCaret,
   setCaretOffset,
 } from "./file-tags";
 import { findSlashTrigger } from "@thock/agents/features/skills/slash-commands";
 import { type ComposerInputHandle } from "./ai-chat-composer";
+
+/** A space, when what goes in at the caret would touch the word before it. */
+function gapBefore(el: HTMLElement, afterBracket: boolean): string {
+  const text = extractText(el);
+  const caret = getCaretOffset(el);
+  // A caret elsewhere means the end of the field: insertTextAtCaret.
+  const before = caret < 0 ? text : text.slice(0, caret);
+  return before === "" || (afterBracket ? /[\s([{"'«“]$/ : /\s$/).test(before) ? "" : " ";
+}
 
 /**
  * Publishes the composer's imperative input handle (focus + mention insertion
@@ -18,6 +28,7 @@ export function useComposerInputHandle({
   emitChange,
   syncTags,
   updateSlashTrigger,
+  updateTriggers,
 }: {
   inputRef?: MutableRefObject<ComposerInputHandle | null>;
   editableRef: RefObject<HTMLDivElement | null>;
@@ -25,6 +36,8 @@ export function useComposerInputHandle({
   syncTags: () => void;
   /** Re-derive the `/` trigger from the DOM after programmatic insertion. */
   updateSlashTrigger: () => boolean;
+  /** Same for every picker. */
+  updateTriggers: () => void;
 }) {
   useEffect(() => {
     if (!inputRef) return;
@@ -36,6 +49,25 @@ export function useComposerInputHandle({
         insertTextAtCaret(el, text);
         emitChange();
         syncTags();
+      },
+      insertReferences: (tokens) => {
+        const el = editableRef.current;
+        if (!el) return false;
+        insertTextAtCaret(el, `${gapBefore(el, true)}${tokens.join(" ")} `);
+        emitChange();
+        syncTags();
+        return true;
+      },
+      openMentionPicker: () => {
+        const el = editableRef.current;
+        if (!el) return;
+        // Only after a space does `@` open the picker.
+        const gap = gapBefore(el, false);
+        el.focus();
+        insertTextAtCaret(el, `${gap}@`);
+        emitChange();
+        syncTags();
+        updateTriggers();
       },
       openSlashPicker: () => {
         const el = editableRef.current;
@@ -62,5 +94,5 @@ export function useComposerInputHandle({
     return () => {
       if (inputRef.current === handle) inputRef.current = null;
     };
-  }, [inputRef, emitChange, syncTags, updateSlashTrigger, editableRef]);
+  }, [inputRef, emitChange, syncTags, updateSlashTrigger, updateTriggers, editableRef]);
 }

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import CodeMirror from "@uiw/react-codemirror";
 import "../../src/index.css";
 import "@thock/i18n";
-import { GeneralSection } from "@thock/settings/features/settings/GeneralSection";
+import { AppearanceAppSection } from "@thock/settings/features/settings/AppearanceAppSection";
 import { applyFontPreferences } from "@thock/workbench/features/settings/font";
 import { TerminalView } from "@thock/terminal/features/terminal/TerminalView";
 
@@ -34,7 +34,7 @@ createRoot(document.getElementById("fixture")!).render(
     <h1 className="text-title-3-semibold">Font and size preview</h1>
     <p className="my-4 text-body-regular">Real settings and editor; saving only applies inside this preview.</p>
     <div className="grid gap-6 lg:grid-cols-2">
-      <GeneralSection />
+      <AppearanceAppSection />
       <section className="rounded-xl border border-separator-border p-6">
         <h2 id="heading" className="text-title-3-semibold">Headings and body keep their hierarchy</h2>
         <p id="body" className="prose-chat my-4 text-body-regular">CJK 中文 and emoji: cache strategy done ✅</p>

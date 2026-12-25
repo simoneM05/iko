@@ -22,55 +22,55 @@ function entry(
 ): SettingsSearchEntry {
   return {
     page: over.page ?? "demo",
-    anchor: over.anchor ?? "petCharacter",
-    labelKey: over.labelKey ?? "settings.petCharacter",
-    sectionKey: over.sectionKey ?? "settings.pet",
+    anchor: over.anchor ?? "companionWhen",
+    labelKey: over.labelKey ?? "companion.when.title",
+    sectionKey: over.sectionKey ?? "prefs.menu.companion",
     ...(over.keywords ? { keywords: over.keywords } : {}),
   };
 }
 
 describe("matchSettingsSearch", () => {
   it("matches the row label", () => {
-    const hits = matchSettingsSearch([entry()], "Character", translate);
+    const hits = matchSettingsSearch([entry()], "When it", translate);
     expect(hits).toEqual([
       {
         entry: entry(),
-        label: i18n.t("settings.petCharacter"),
-        section: i18n.t("settings.pet"),
+        label: i18n.t("companion.when.title"),
+        section: i18n.t("prefs.menu.companion"),
       },
     ]);
   });
 
-  it("matches the card heading, so \"Desktop pet\" finds that card's rows", () => {
-    const other = entry({ anchor: "petScale", labelKey: "settings.petScale" });
-    const hits = matchSettingsSearch([entry(), other], "Desktop pet", translate);
+  it("matches the card heading, so \"Companion\" finds that card's rows", () => {
+    const other = entry({ anchor: "companionSize", labelKey: "companion.size.title" });
+    const hits = matchSettingsSearch([entry(), other], "Companion", translate);
     expect(hits.map((hit) => hit.entry.anchor)).toEqual([
-      "petCharacter",
-      "petScale",
+      "companionWhen",
+      "companionSize",
     ]);
   });
 
   it("matches aliases case-insensitively without rendering them", () => {
     const hits = matchSettingsSearch(
-      [entry({ keywords: ["pet", "spritesheet"] })],
-      "PET",
+      [entry({ keywords: ["mascot", "buddy"] })],
+      "MASCOT",
       translate,
     );
-    expect(hits.map((hit) => hit.label)).toEqual([i18n.t("settings.petCharacter")]);
-    expect(hits[0].label.toLowerCase()).not.toContain("pet");
+    expect(hits.map((hit) => hit.label)).toEqual([i18n.t("companion.when.title")]);
+    expect(hits[0].label.toLowerCase()).not.toContain("mascot");
   });
 
   it("keeps declaration order and drops rows that do not match", () => {
     const hits = matchSettingsSearch(
       [
-        entry({ anchor: "theme", labelKey: "settings.theme" }),
-        entry({ anchor: "petEnabled", labelKey: "settings.petEnabled" }),
-        entry({ anchor: "petScale", labelKey: "settings.petScale" }),
+        entry({ anchor: "theme", labelKey: "prefs.look.theme" }),
+        entry({ anchor: "companionEnabled", labelKey: "companion.enable" }),
+        entry({ anchor: "companionSize", labelKey: "companion.size.title" }),
       ],
-      "Pet size",
+      "Size",
       translate,
     );
-    expect(hits.map((hit) => hit.entry.anchor)).toEqual(["petScale"]);
+    expect(hits.map((hit) => hit.entry.anchor)).toEqual(["companionSize"]);
   });
 
   it("returns nothing for a blank or unmatched query", () => {
@@ -79,18 +79,11 @@ describe("matchSettingsSearch", () => {
   });
 
   it("strips i18next placeholders from the result label", () => {
-    // "Manage history ({{count}})" — a result row names the setting, not the
-    // count of records behind it.
+    // A result row names the setting, not the count of what is behind it.
     const hits = matchSettingsSearch(
-      [
-        entry({
-          anchor: "promptHistoryManage",
-          labelKey: "settings.promptHistoryManageTitle",
-          sectionKey: "settings.promptHistoryManage",
-        }),
-      ],
+      [entry({ anchor: "history", labelKey: "demo.history" })],
       "Manage",
-      translate,
+      (key) => (key === "demo.history" ? "Manage history ({{count}})" : translate(key)),
     );
     expect(hits[0].label).toBe("Manage history");
   });

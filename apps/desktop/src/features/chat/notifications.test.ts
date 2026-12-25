@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import {
   formatNotificationBody,
   getNotificationPreferences,
@@ -16,6 +16,8 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useChatStore } from "@thock/chat/features/chat/store";
+import { playNoticeSound } from "@thock/chat/features/chat/notice-sound";
+import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import i18n from "@thock/i18n";
 
 // Shared across `vi.resetModules()`: the mock factories re-run for a fresh
@@ -43,6 +45,8 @@ vi.mock("@thock/ipc/platform", () => ({
   isWeb: false,
   get IS_WINDOWS() { return h.isWindows; },
 }));
+
+vi.mock("@thock/chat/features/chat/notice-sound", () => ({ playNoticeSound: vi.fn() }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
@@ -212,24 +216,24 @@ describe("notifications", () => {
     });
 
     it.each([
-      { windows: true, enabled: true, sound: "Default" },
-      { windows: true, enabled: false, sound: undefined },
-      { windows: true, enabled: null, sound: undefined },
-      { windows: false, enabled: true, sound: undefined },
-    ])("uses the Windows default sound only when enabled (%j)", async ({ windows, enabled, sound }) => {
-      h.isWindows = windows;
+      { enabled: true, played: 1 },
+      { enabled: false, played: 0 },
+      { enabled: null, played: 0 },
+    ])("plays the chosen sound only when enabled (%j)", async ({ enabled, played }) => {
       updateCachedNotificationPreferences({ notificationSoundEnabled: enabled });
 
       await expect(sendOSNotification({ title: "Test Title" })).resolves.toBe(true);
+      // The sound is the app's own: the system is never asked for one.
       expect(postedNotices()).toEqual([
-        {
-          id: expect.any(Number),
-          title: "Test Title",
-          body: undefined,
-          extra: undefined,
-          ...(sound ? { sound } : {}),
-        },
+        { id: expect.any(Number), title: "Test Title", body: undefined, extra: undefined },
       ]);
+      expect(playNoticeSound).toHaveBeenCalledTimes(played);
+    });
+
+    it("stays silent when the notice did not go out", async () => {
+      updateCachedNotificationPreferences({ notificationSoundEnabled: true, notificationsEnabled: false });
+      await expect(sendOSNotification({ title: "Test Title" })).resolves.toBe(false);
+      expect(playNoticeSound).not.toHaveBeenCalled();
     });
 
     it("does not post when notifications are disabled", async () => {
@@ -258,12 +262,61 @@ describe("notifications", () => {
     });
   });
 
+  describe("when a notice goes out", () => {
+    const forget = () => {
+      localStorage.clear();
+      resetUiPrefsCache();
+    };
+    beforeEach(forget);
+    afterEach(() => {
+      vi.useRealTimers();
+      forget();
+    });
+
+    it("leaves quick replies out, never a turn that waits for the user", async () => {
+      setUiPref("notifyMinSeconds", 30);
+      await notifyTurnComplete(KEY, "quick", false, 5_000);
+      expect(postedNotices()).toHaveLength(0);
+      await notifyTurnComplete(KEY, "slow", false, 31_000);
+      await notifyTurnComplete(KEY, "asks", true, 5_000);
+      expect(postedNotices().map((notice) => notice.body)).toEqual(["slow", "asks"]);
+    });
+
+    it("is silent at night", async () => {
+      vi.useFakeTimers({ now: new Date(2026, 0, 1, 23, 0) });
+      setUiPref("notifyQuietHours", "22-8");
+      await notifyTurnComplete(KEY, "done", false);
+      expect(postedNotices()).toHaveLength(0);
+    });
+
+    it("asks once more while the request is still open", async () => {
+      vi.useFakeTimers();
+      setUiPref("notifyAgainAfter", 5);
+      const pending = [{ role: "question", text: "Which?", question: { status: "pending" } }];
+      h.store = { ...h.store, bySession: { [KEY]: { messages: pending } } };
+      await notifyQuestion(KEY, "Which?");
+      expect(postedNotices()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(postedNotices()).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(postedNotices()).toHaveLength(2);
+    });
+
+    it("does not ask again once answered", async () => {
+      vi.useFakeTimers();
+      setUiPref("notifyAgainAfter", 5);
+      await notifyQuestion(KEY, "Which?");
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(postedNotices()).toHaveLength(1);
+    });
+  });
+
   describe("click handling", () => {
     it("installs the click listener only in the main window", async () => {
-      // The pet overlay loads the same page and runs the same bootstrap; the
+      // The companion overlay loads the same page and runs the same bootstrap; the
       // plugin hands every click to every listener, so a listener there would
       // pull the overlay to the front on each click.
-      h.win.label = "pet-overlay";
+      h.win.label = "companion";
       vi.resetModules();
       const plugin = await import("@tauri-apps/plugin-notification");
       const fresh = await import("@thock/chat/features/chat/notifications");

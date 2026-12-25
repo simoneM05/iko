@@ -272,10 +272,6 @@
   --color-bubble-user-foreground: var(--color-text-white);
   /* Modal/dialog scrim. Dark mode deepens it rather than flipping it. */
   --color-overlay-backdrop: rgb(0 0 0 / 0.4);
-  /* Max-effort flame overlay (effort-flame): deep-space wash behind the
-   * white starfield. Deliberately identical in both themes — the WebGL flame
-   * shader's palette is fixed, so the scene it sits in is fixed too. */
-  --color-effort-flame-wash: rgb(16 24 40 / 0.62);
 
   /* Sidebar session status dots (globals.css .sidebar-thread-status-*). */
   --color-status-streaming: #2f80ed;
@@ -443,8 +439,6 @@
   /* Chat bubble + scrim dark variants (see :root for the contract). */
   --color-bubble-user:      var(--color-accent-600);
   --color-overlay-backdrop: rgb(0 0 0 / 0.6);
-  /* Fixed-palette effect backdrop: same value as light, on purpose. */
-  --color-effort-flame-wash: rgb(16 24 40 / 0.62);
 
   /* Sidebar status dots read brighter against the dark canvas. */
   --color-status-streaming: var(--color-blue-400);
@@ -645,7 +639,6 @@
   --color-bubble-user:      var(--color-bubble-user);
   --color-bubble-user-foreground: var(--color-bubble-user-foreground);
   --color-overlay-backdrop: var(--color-overlay-backdrop);
-  --color-effort-flame-wash: var(--color-effort-flame-wash);
 
   --color-border-button-default:   var(--color-border-button-default);
   --color-border-button-hover:     var(--color-border-button-hover);

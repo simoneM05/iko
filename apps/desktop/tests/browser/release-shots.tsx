@@ -5,7 +5,8 @@
 // viewport), ?lang=it, ?notes opens the release notes tab, ?limits the panel of
 // the plan limits, ?new a conversation that has not started, ?context the
 // panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
-// a used-up limit with a message that waits, ?paste a long paste attached.
+// a used-up limit with a message that waits, ?paste a long paste attached,
+// ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
 localStorage.setItem("thock.language", q.get("lang") ?? "en");
@@ -14,20 +15,26 @@ if (q.has("dark")) document.documentElement.classList.add("dark");
 const HOUR = 3600_000;
 const now = Date.now();
 const answers: Record<string, unknown> = {
-  get_app_settings: {},
+  get_app_settings: { theme: q.has("dark") ? "dark" : "light", language: "system", sidebarThreadLimit: 5, composerSendShortcut: "enter", terminalShellPath: null, customModels: {} },
+  terminal_shells: [{ name: "zsh", path: "/bin/zsh" }, { name: "bash", path: "/bin/bash" }],
+  autostart_get: false,
   git_status: { branch: "feat/checkout", staged: [], unstaged: [], untracked: [], ahead: 0, behind: 0 },
   git_branches: [{ name: "main", isRemote: false }, { name: "feat/checkout", isRemote: false }],
   memory_list: { memory: null, user: null, pending: [] },
   list_built_in_agents: { agents: [], divisions: [] },
   git_log: { more: false, webUrl: null, commits: [] },
 };
-const item = (name: string, tokens: number, switchable = true) => ({ name, tokens, switchable });
+const item = (name: string, tokens: number, switchable = true, plugin?: string) => ({ name, tokens, switchable, plugin });
 answers.context_usage = {
   total: 64_200, max: 200_000, system: 13_600, messages: 41_000,
   mcp: [item("GitHub", 3100), item("Notion", 2200), item("Figma", 1600), item("Sentry", 900)],
-  skills: [["dataviz", 482], ["claude-api", 395], ["google-workspace", 330], ["pptx", 328], ["frontend-design", 324], ["xlsx", 324], ["docx", 320], ["browser", 285], ["update-config", 236], ["pdf", 228], ["code-review", 190], ["deep-research", 176], ["skill-creator", 160], ["playground", 152], ["schedule", 148], ["web-testing", 136], ["changelog", 128]].map(([name, tokens]) => item(name as string, tokens as number)),
+  skills: [["dataviz", 482], ["claude-api", 395], ["google-workspace", 330], ["pptx", 328], ["frontend-design", 324], ["xlsx", 324], ["docx", 320], ["browser", 285], ["update-config", 236], ["pdf", 228], ["code-review", 190], ["deep-research", 176], ["skill-creator", 160], ["playground", 152], ["schedule", 148], ["web-testing", 136], ["changelog", 128]].map(([name, tokens]) => item(name as string, tokens as number)).concat(
+    ["tdd", "code-review", "research", "prototype", "grilling", "wizard", "pr"].map((name, i) => item(`engineering:${name}`, 210 - i * 14, true, "engineering@team")),
+    ["docx", "xlsx", "pptx", "pdf", "docs"].map((name, i) => item(`office:${name}`, 340 - i * 22, true, "office@team")),
+    ["ask", "triage", "handoff", "teach", "to-spec", "to-tickets", "wait-what", "wayfinder", "loop", "schedule-run", "verify", "simplify", "init", "run", "security", "graphs", "maps", "seo", "copy-edit", "translate", "transcribe", "diagrams", "release", "migrate", "bench", "profile", "lint-fix", "types", "a11y", "i18n", "email", "invoice", "contracts", "hiring", "roadmap", "retro"].map((name, i) => item(name, 124 - i * 3)),
+  ),
   instructions: [item("/home/ada/storefront/AGENTS.md", 2100, false), item("/home/ada/storefront/CLAUDE.md", 600, false)],
-  projectOff: { skills: ["brand-voice"], mcp: [] }, pending: 0,
+  projectOff: { skills: ["brand-voice"], mcp: [], plugins: [] }, pending: 0,
 };
 answers.context_messages = {
   groups: { files: 17_000, commands: 11_000, replies: 8_000, images: 3_000, mine: 1_200 },
@@ -124,6 +131,20 @@ const messages = [
   message(4, "assistant", "Yes. After 30 days the page asks for the email address and sends a new link. The old one stays invalid."),
 ];
 
+// ?files a reply that read and edited files, ?long forty more exchanges.
+if (q.has("files")) {
+  const tool = (seq: number, text: string, path: string, args: object, result = "ok") => ({ ...message(seq, "tool", text), kind: "tool", path, args, result });
+  messages.push(
+    message(5, "user", "Show the order number on the expired link page"),
+    tool(6, "Read", "/home/ada/storefront/src/checkout/ExpiredLink.tsx", { file_path: "/home/ada/storefront/src/checkout/ExpiredLink.tsx" }),
+    tool(7, "Read", "/home/ada/storefront/src/orders/confirm-order.ts", { file_path: "/home/ada/storefront/src/orders/confirm-order.ts" }),
+    tool(8, "Edit", "/home/ada/storefront/src/checkout/ExpiredLink.tsx", { file_path: "/home/ada/storefront/src/checkout/ExpiredLink.tsx", old_string: "return <Notice title=\"Expired\" />;", new_string: "return (\n  <Notice title=\"Expired\">\n    Order {order.number}\n  </Notice>\n);" }),
+    tool(9, "Write", "/home/ada/storefront/src/orders/orders.test.ts", { file_path: "/home/ada/storefront/src/orders/orders.test.ts", content: "test(1)\ntest(2)\n" }),
+    message(10, "assistant", "The page now shows the order number. The change is in `src/checkout/ExpiredLink.tsx`, and [orders.test.ts](src/orders/orders.test.ts:12) covers the old orders without an email.\n\nThe text comes from `src/orders/confirm-order.ts`, which I did not change."),
+  );
+}
+if (q.has("long")) for (let i = 0; i < 40; i++) messages.push(message(20 + i * 2, "user", `Question ${i}`), message(21 + i * 2, "assistant", `Answer ${i}. ${"The order keeps its number and the page asks for the address again. ".repeat(12)}`));
+
 // ?css=<url> adds a stylesheet after the app's own (design proposals).
 if (q.get("css")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = q.get("css")!; document.head.append(l); }
 useChatStore.setState({ init: async () => {} } as never);
@@ -186,6 +207,13 @@ setTimeout(() => {
       setTimeout(() => document.querySelector<HTMLElement>(q.has("map") ? "[data-testid=context-manage]" : q.has("fresh") ? "[data-testid=fresh-start]" : "none")?.click(), 400);
     }, 600);
   }
+  q.get("click")?.split("|").forEach((name, i) => {
+    setTimeout(() => {
+      const buttons = [...document.querySelectorAll<HTMLElement>("button, [role=tab], [role=radio]")];
+      const named = (b: HTMLElement) => [b.getAttribute("aria-label"), b.title, b.textContent].some((text) => text?.trim().startsWith(name));
+      buttons.find(named)?.click();
+    }, 700 + i * 500);
+  });
   if (q.has("limits")) {
     setTimeout(() => document.querySelector<HTMLElement>('[data-limits-meter]')?.click(), 600);
   }

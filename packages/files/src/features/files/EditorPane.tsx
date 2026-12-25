@@ -6,9 +6,10 @@ import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import ExternalLink from "lucide-react/dist/esm/icons/external-link";
 import { useTranslation } from "react-i18next";
-import type { FileContent } from "@thock/ipc";
+import { ipc, type FileContent } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { Button } from "@thock/ui/components/base/buttons/button";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
 import { IS_MAC, isWeb } from "@thock/ipc/platform";
@@ -44,6 +45,9 @@ import { FONT_CHANGE_EVENT } from "@thock/workbench/features/settings/font";
 import { TYPOGRAPHY_CHANGE_EVENT } from "@thock/workbench/features/settings/interface-typography";
 import { sessionKey, useWorkbenchSession, workbenchSession, focusWorkbenchComposer } from "@thock/workbench/session";
 
+const AUTO_SAVE_DELAY_MS = 1000;
+/** Same text apart from the line endings, which the editor does not keep. */
+const sameText = (a: string, b: string) => a.replace(/\r\n?/g, "\n") === b.replace(/\r\n?/g, "\n");
 const CM_BASIC_SETUP = { foldGutter: false, highlightActiveLine: true };
 const CM_LINE_SELECTION = lineNumbers({
   domEventHandlers: {
@@ -487,6 +491,36 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
     savingRef.current = saving;
     activeRef.current = isActiveTab;
   });
+  // Settings › General: save by itself shortly after the last keystroke. Not
+  // the file of a conversation, and never over a file that changed on disk
+  // meanwhile (an agent may be writing it): that choice stays with the user.
+  const { autoSaveFiles } = useUiPrefs();
+  const autoSave = autoSaveFiles && dirty && !saving && !entry?.session;
+  const triedRef = useRef<string | null>(null);
+  useEffect(() => {
+    // One try per text: a failure must not repeat every second.
+    if (!autoSave || triedRef.current === draft) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void ipc
+        .readFile(path, content.encoding ?? undefined)
+        .then((disk) => {
+          if (!live) return;
+          triedRef.current = draft;
+          if (sameText(disk.text ?? "", savedText)) return saveRef.current();
+          setSaveError(t("files.autoSaveStopped"));
+        })
+        .catch((e: unknown) => {
+          if (!live) return;
+          triedRef.current = draft;
+          setSaveError(errorText(e));
+        });
+    }, AUTO_SAVE_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [autoSave, draft, savedText, path, content.encoding, t]);
   // Save key lives in the shortcut runtime (default ⌘S, configurable in
   // Settings → Shortcuts). Refs keep the handler reading the latest
   // save/dirty/saving so it isn't re-registered on every keystroke.

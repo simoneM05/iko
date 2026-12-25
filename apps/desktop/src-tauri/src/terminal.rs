@@ -5,13 +5,19 @@
 use tauri::State;
 
 pub use thock_terminal::{
-    kill_all, resolve_shell_path, TerminalHostInfo, TerminalRegistry, TerminalState,
+    kill_all, resolve_shell_path, TerminalHostInfo, TerminalRegistry, TerminalShell, TerminalState,
     TERMINAL_OUTPUT_EVENT,
 };
 
 #[tauri::command]
 pub fn terminal_host_info() -> TerminalHostInfo {
     thock_terminal::terminal_host_info()
+}
+
+/// The shells Settings › General offers for the terminal.
+#[tauri::command]
+pub fn terminal_shells() -> Vec<TerminalShell> {
+    thock_terminal::terminal_shells()
 }
 
 #[tauri::command]

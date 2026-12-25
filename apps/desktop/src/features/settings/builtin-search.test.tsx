@@ -4,14 +4,16 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "@thock/ipc";
 
-// Pages read their settings (and the pet page its package list) on mount; the
+// Pages read their settings (and the companion page its files) on mount; the
 // proxy keeps every other method inert for the module tree they pull in.
-const { getAppSettings, listPets, dshHostStatus, listGrantedRoots } =
+const { getAppSettings, listCompanions, dshHostStatus, listGrantedRoots, autostartGet, terminalShells } =
   vi.hoisted(() => ({
     getAppSettings: vi.fn(),
-    listPets: vi.fn(async () => []),
-    // Workspaces keeps a section (Authorized folders) that only renders with data.
+    listCompanions: vi.fn(async () => []),
     listGrantedRoots: vi.fn(async () => ["/tmp/granted-root"]),
+    // General › App: a row that only exists where the system can do it.
+    autostartGet: vi.fn(async () => false),
+    terminalShells: vi.fn(async () => [{ name: "bash", path: "/bin/bash" }]),
     // Local host probes the host on mount (dsh page only).
     dshHostStatus: vi.fn(async () => ({
       installed: false,
@@ -27,7 +29,7 @@ const { getAppSettings, listPets, dshHostStatus, listGrantedRoots } =
   }));
 vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
-    { getAppSettings, listPets, listGrantedRoots, dshHostStatus },
+    { getAppSettings, listCompanions, listGrantedRoots, dshHostStatus, autostartGet, terminalShells },
     {
       get: (target, prop) =>
         prop in target ? Reflect.get(target, prop) : async () => null,
@@ -55,7 +57,7 @@ vi.mock("@thock/ipc/app-update", async (importOriginal) => ({
 }));
 
 // The app is a desktop client; jsdom looks like the web bridge (no Tauri
-// internals), which hides native-only surfaces (Skills' tabs, Authorized folders).
+// internals), which hides native-only surfaces (Authorized folders, autostart).
 // Render as native so the guard covers what desktop users actually see.
 vi.mock("@thock/ipc/transport", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@thock/ipc/transport")>()),
@@ -68,9 +70,16 @@ import { BotsPane } from "@thock/settings/features/settings/agents-prompts/BotsP
 import { PromptsPane } from "@thock/settings/features/settings/agents-prompts/PromptsPane";
 import { builtinSearchEntries } from "@thock/settings/features/settings/builtin-search";
 import { CliConfigBody } from "@thock/settings/features/settings/CliConfigBody";
-import { GeneralSection } from "@thock/settings/features/settings/GeneralSection";
+import { AgentsWorkSection } from "@thock/settings/features/settings/AgentsWorkSection";
+import { AppearanceAppSection } from "@thock/settings/features/settings/AppearanceAppSection";
+import { AppearanceChatSection } from "@thock/settings/features/settings/AppearanceChatSection";
+import { AppearanceComposerSection } from "@thock/settings/features/settings/AppearanceComposerSection";
+import { ChatWritingSection } from "@thock/settings/features/settings/ChatWritingSection";
+import { GeneralAppSection } from "@thock/settings/features/settings/GeneralAppSection";
+import { GrantedRootsSection } from "@thock/settings/features/settings/GrantedRootsSection";
+import { NotificationsSection } from "@thock/settings/features/settings/NotificationsSection";
 import { PerformanceDiagnosticsSection } from "@thock/settings/features/settings/PerformanceDiagnostics";
-import { PetSection } from "@thock/settings/features/settings/PetSection";
+import { CompanionSection } from "@thock/settings/features/settings/CompanionSection";
 import { ProxySection } from "@thock/settings/features/settings/ProxySection";
 import { ENGINE_IDS, type EngineId } from "@thock/workbench/features/settings/providers";
 import type { CliConfigState } from "@thock/settings/features/settings/useCliConfig";
@@ -102,9 +111,6 @@ const SETTINGS = {
   sidebarThreadLimit: 5,
   composerSendShortcut: "enter",
   thinkingAutoCollapse: true,
-  petEnabled: false,
-  petScale: 1,
-  petId: "",
   customModels: {},
 } as unknown as AppSettings;
 
@@ -144,8 +150,19 @@ function makeCli(engine: EngineId): CliConfigState {
 }
 
 const PAGES: PageSpec[] = [
-  { page: "general", render: () => <GeneralSection /> },
-  { page: "pet", render: () => <PetSection /> },
+  { page: "general", render: () => <GeneralAppSection /> },
+  { page: "chat", render: () => <ChatWritingSection /> },
+  { page: "work", render: () => <AgentsWorkSection /> },
+  { page: "notifications", render: () => <NotificationsSection /> },
+  { page: "appearance", render: () => <AppearanceAppSection /> },
+  { page: "appearanceChat", render: () => <AppearanceChatSection /> },
+  { page: "appearanceComposer", render: () => <AppearanceComposerSection /> },
+  { page: "grantedRoots", render: () => <GrantedRootsSection /> },
+  {
+    page: "companion",
+    render: () => <CompanionSection />,
+    activate: (container) => clickAnchor(container, "companionBehavior"),
+  },
   { page: "usage", render: () => <UsageSection /> },
   { page: "proxy", render: () => <ProxySection /> },
   { page: "shortcuts", render: () => <ShortcutsSection /> },

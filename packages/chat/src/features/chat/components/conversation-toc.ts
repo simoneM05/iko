@@ -1,4 +1,5 @@
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
+import { readPrompt } from "../attachment-refs";
 
 export const MIN_CONVERSATION_TURNS = 3;
 
@@ -9,7 +10,7 @@ const USER_QUERY = /^<user_query>([\s\S]*)<\/user_query>$/;
 /** The one-line TOC preview. Only recognized transcript envelopes at the
  * edges are stripped so typed markup inside the prompt remains readable. */
 export function conversationTurnSummary(text: string): string {
-  let body = stripAgentBlock(text).text.replace(INTERNAL_TAIL, "").trim();
+  let body = readPrompt(stripAgentBlock(text).text).text.replace(INTERNAL_TAIL, "").trim();
   let context = LEADING_CONTEXT.exec(body);
   while (context) {
     body = body.slice(context[0].length);

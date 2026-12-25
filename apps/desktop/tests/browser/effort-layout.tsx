@@ -13,7 +13,7 @@ function Test() {
     let cancelled = false;
     async function run() {
       await document.fonts.ready;
-      const button = document.querySelector<HTMLButtonElement>("[data-trigger] button")!;
+      const button = document.querySelector<HTMLButtonElement>("[data-trigger] [data-effort-trigger]")!;
       button.click();
       // Let the popover entrance animation settle before measuring layout.
       await new Promise(resolve => setTimeout(resolve, 500));

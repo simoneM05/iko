@@ -1,4 +1,4 @@
-import { FileMentionMenu } from "./file-mention-menu";
+import { FileMentionMenu, type ComposerReference } from "./file-mention-menu";
 import { SlashCommandMenu } from "./slash-command-menu";
 import { BotMenu } from "./bot-menu";
 import { PromptMenu } from "./prompt-menu";
@@ -14,12 +14,17 @@ export function ComposerPickerMenus({
   workspacePath,
   engine,
   pickers,
+  references,
+  onReferenceHover,
 }: {
   isCollapsed: boolean;
   workspacePath?: string;
   /** Active engine, forwarded to the `/` picker's engine-specific rows. */
   engine?: string;
   pickers: ComposerPickers;
+  /** What is attached: the `@` picker offers it first. */
+  references: readonly ComposerReference[];
+  onReferenceHover?: (ref: ComposerReference | null) => void;
 }) {
   if (isCollapsed || !workspacePath) return null;
   const {
@@ -27,6 +32,7 @@ export function ComposerPickerMenus({
     setMention,
     mentionMenuRef,
     handleMentionSelect,
+    handleReferenceSelect,
     slash,
     setSlash,
     slashMenuRef,
@@ -47,7 +53,10 @@ export function ComposerPickerMenus({
           root={workspacePath}
           query={mention.query}
           left={mention.left}
+          references={references}
           onSelect={handleMentionSelect}
+          onSelectReference={handleReferenceSelect}
+          onReferenceHover={onReferenceHover}
           onClose={() => setMention(null)}
           menuRef={mentionMenuRef}
         />

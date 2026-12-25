@@ -7,6 +7,7 @@ import { useReducedMotion } from "motion/react";
 import Brain from "lucide-react/dist/esm/icons/brain";
 import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
 import { cx } from "@thock/ui/utils/cx";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { StepRow, type TaskListChip } from "@thock/ui/components/application/task-list/task-list";
 import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
 import { useChatFileOpener, type ChatFileOpener } from "../open-chat-file";
@@ -305,6 +306,9 @@ function useProcessExpansion(
   answered: boolean,
   thinkingAutoCollapse: boolean,
   searchRequest?: string,
+  /** The reader wants commands and files in sight: open until a click says
+   *  otherwise, whatever the turn does. */
+  alwaysOpen = false,
 ) {
   // Mount in the state the transitions below would have reached: a row that
   // remounts (virtualized scroll, keep-alive eviction, revealed after its turn
@@ -316,6 +320,7 @@ function useProcessExpansion(
   // Once the user clicks the header, their choice wins over the auto
   // expand/collapse driven by streaming state.
   const [overridden, setOverridden] = useState(searchRequest !== undefined);
+  const [clicked, setClicked] = useState(false);
   // React-blessed adjust-during-render: previous prop values live in state,
   // so a prop change settles in the same commit that observed it — no
   // one-frame paint of the stale expanded value.
@@ -337,11 +342,13 @@ function useProcessExpansion(
     setOverridden(settled.overridden);
     setExpanded(settled.expanded);
   }
+  const shown = expanded || (alwaysOpen && !clicked);
   const toggleExpanded = () => {
     setOverridden(true);
-    setExpanded((v) => !v);
+    setClicked(true);
+    setExpanded(!shown);
   };
-  return { expanded, toggleExpanded };
+  return { expanded: shown, toggleExpanded };
 }
 
 /** Count the first `limit` tool calls the entrance animation has not played for
@@ -524,6 +531,7 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
 }) {
   const { t } = useTranslation();
   const fileOpener = useChatFileOpener(workspacePath);
+  const { toolRows } = useUiPrefs();
   const hasLiveThinking = items.some((item) => item.type === "thinking" && item.live);
   const { expanded, toggleExpanded } = useProcessExpansion(
     autoExpand,
@@ -532,6 +540,7 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
     answered,
     thinkingAutoCollapse,
     searchTarget?.requestKey,
+    toolRows === "open" && items.some((item) => item.type !== "thinking"),
   );
   const reduceMotion = useReducedMotion() ?? false;
   const largeProcess = items.length > PROCESS_PAGE_SIZE;

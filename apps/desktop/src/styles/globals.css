@@ -61,8 +61,7 @@
   }
 }
 
-/* Composer rich-text field (contentEditable) + inline file tags ("chips").
- * Ported from desktop-cc-gui's .file-tag styles, mapped to our tokens. */
+/* Composer rich-text field (contentEditable) + inline chips. */
 .composer-editable {
   white-space: pre-wrap;
   word-break: break-word;
@@ -80,53 +79,162 @@
   opacity: 0.6;
   pointer-events: none;
 }
-.composer-file-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  margin: 0 2px;
-  background: var(--color-background-tertiary-default);
-  border: 1px solid var(--color-separator-border);
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--color-text-secondary);
-  user-select: none;
-  vertical-align: middle;
+/* What the text cites: an attachment or a file, in the field and in the sent
+ * message alike. */
+.k-ref {
+  display: inline;
+  margin: 0 1px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  padding: 1px 6px 2px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background var(--k-dur-fast);
 }
-.composer-file-tag-icon {
-  display: inline-flex;
+.k-ref:hover {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+.composer-file-tag {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The pile of attachments beside the text (AttachmentPile). Closed, each
+ * sheet covers most of the one before it; open, they lie side by side. */
+.k-pile {
+  position: relative;
+  flex: none;
+  max-width: min(60%, 400px);
+}
+.k-pile-sheets {
+  display: flex;
+  padding: 2px;
+}
+.k-pile[data-open] .k-pile-sheets {
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.k-sheet {
+  position: relative;
+  width: 68px;
+  height: 78px;
+  flex: none;
+  transition: margin var(--k-dur-slow) var(--k-ease), transform var(--k-dur-slow) var(--k-ease), opacity var(--k-dur-base);
+}
+.k-pile:not([data-open]) .k-sheet:not(:first-child) { margin-left: -50px; }
+.k-pile:not([data-open]):hover .k-sheet:not(:first-child) { margin-left: -44px; }
+.k-pile:not([data-open]) .k-sheet:nth-child(4n + 1) { transform: rotate(-4deg); }
+.k-pile:not([data-open]) .k-sheet:nth-child(4n + 3) { transform: rotate(4deg); }
+/* Beyond a few sheets the pile stops growing. */
+.k-pile:not([data-open]) .k-sheet:nth-last-child(n + 6) { display: none; }
+.k-pile:not([data-open]) .k-pile-sheets .k-sheet:nth-last-child(5) { margin-left: 0; }
+.k-pile:not([data-open]) .k-sheet:not(:last-child):not([data-lit]) .k-sheet-name { color: transparent; }
+.k-pile[data-looking] .k-sheet:not([data-lit]) { opacity: 0.45; }
+.k-pile .k-sheet[data-lit] {
+  z-index: 2;
+  opacity: 1;
+  transform: translateY(-7px);
+}
+.k-sheet-face {
+  display: flex;
+  width: 68px;
+  height: 78px;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--popover) 88%, var(--foreground));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 16%, transparent), 0 3px 10px rgb(0 0 0 / 0.18);
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.k-sheet-face:focus-visible, .k-pile-cover:focus-visible, .k-sheet-remove:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.k-sheet-body {
+  display: block;
+  width: 68px;
+  height: 58px;
+  overflow: hidden;
+}
+.k-sheet-text {
+  display: block;
+  padding: 7px 7px 0;
+  font-family: var(--font-mono);
+  font-size: 5.6px;
+  line-height: 8.6px;
+  white-space: pre;
+  opacity: 0.8;
+}
+.k-sheet-icon {
+  display: flex;
+  height: 100%;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  color: var(--color-foreground-icon-tertiary);
 }
-.composer-file-tag-icon svg {
-  width: 100%;
-  height: 100%;
+.k-sheet-icon svg {
+  width: 22px;
+  height: 22px;
 }
-.composer-file-tag-text {
-  max-width: 200px;
+.k-sheet-name {
+  display: block;
+  width: 68px;
+  height: 20px;
   overflow: hidden;
+  padding: 0 7px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 19px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.composer-file-tag-close {
-  display: inline-flex;
+.k-sheet-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  z-index: 3;
+  display: flex;
+  width: 18px;
+  height: 18px;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  margin-left: 2px;
-  border-radius: 2px;
+  border-radius: 9px;
+  background: var(--foreground);
+  color: var(--background);
   cursor: pointer;
-  color: var(--color-text-tertiary);
-  transition: color 150ms;
+  opacity: 0;
+  pointer-events: none;
 }
-.composer-file-tag-close:hover {
-  color: var(--color-text-primary);
+.k-pile[data-open] .k-sheet:hover .k-sheet-remove, .k-pile[data-open] .k-sheet:focus-within .k-sheet-remove {
+  opacity: 1;
+  pointer-events: auto;
+}
+.k-pile-cover {
+  position: absolute;
+  inset: -4px;
+  z-index: 4;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.k-sheet-preview {
+  max-height: 166px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 18px;
+  white-space: pre;
+  -webkit-mask: linear-gradient(#000 75%, transparent);
+  mask: linear-gradient(#000 75%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-sheet { transition: none; }
 }
 
 /* Reset + base */

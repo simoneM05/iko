@@ -7,6 +7,7 @@ import GitBranch from "lucide-react/dist/esm/icons/git-branch";
 import Tag from "lucide-react/dist/esm/icons/tag";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { Button, kx } from "@thock/ui/kit/primitives";
+import { clockOptions } from "@thock/ui/kit/clock";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { ipc, type CommitInfo, type CommitLog, type CommitRef, type GitStatus } from "@thock/ipc";
 import { copyText } from "@thock/ipc/clipboard";
@@ -195,7 +196,7 @@ function CommitDetail({ repoPath, commit, webUrl, busy, run }: {
 }) {
   const { t, i18n } = useTranslation();
   const [branchName, setBranchName] = useState<string | null>(null);
-  const when = (ms: number) => new Date(ms).toLocaleString(i18n.language, { dateStyle: "long", timeStyle: "short" });
+  const when = (ms: number) => new Date(ms).toLocaleString(i18n.language, { dateStyle: "long", timeStyle: "short", ...clockOptions() });
   const facts: [string, string][] = [
     [t("git.author"), `${commit.author} <${commit.email}>`],
     [t("git.date"), when(commit.authoredAt)],

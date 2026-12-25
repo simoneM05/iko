@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import EyeOff from "lucide-react/dist/esm/icons/eye-off";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { errorText } from "@thock/ipc/errors";
@@ -8,7 +9,7 @@ import {
   useFileTreePreferencesStore,
 } from "@thock/files/features/files/tree-preferences";
 
-/** Settings → General → Behavior: hide Git-ignored entries from the file tree. Off by
+/** Settings › General › App: hide Git-ignored entries from the file tree. Off by
  *  default — they stay listed, drawn faded. The tree re-filters at once. */
 export function FileTreeHideIgnoredRow() {
   const { t } = useTranslation();
@@ -32,6 +33,7 @@ export function FileTreeHideIgnoredRow() {
   return (
     <SettingsRow
       anchor="fileTreeHideIgnored"
+      icon={EyeOff}
       label={t("settings.fileTreeHideIgnored")}
       description={t("settings.fileTreeHideIgnoredDesc")}
     >

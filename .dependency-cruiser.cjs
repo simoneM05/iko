@@ -50,7 +50,7 @@ const PACKAGES = [
   [`^${A}features/mcp/`, "mcp"],
   [`^${A}features/(chat|commands)/`, "chat"],
   [`^${A}components/application/(ai-chat|agent-limits)/`, "chat"],
-  [`^${A}features/pet/`, "pet"],
+  [`^${A}features/companion/`, "pet"],
   [`^${A}features/(settings|shortcuts)/`, "settings"],
   [`^${A}components/application/settings/`, "settings"],
   [`^${A}`, "app"], // App.tsx, main, bootstrap, crash, app-status-bar, mcp-server, update

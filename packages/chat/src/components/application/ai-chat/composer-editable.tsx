@@ -9,6 +9,7 @@ import {
   COMPOSER_INSERTING_ATTR,
   extractText,
   insertTextAtCaret,
+  selectedReferenceText,
 } from "./file-tags";
 import { readClipboardFiles } from "./clipboard-files";
 import { ipc } from "@thock/ipc";
@@ -225,6 +226,20 @@ export function ComposerEditable({
         // active turn instead of dropping it.
         const el = editableRef.current;
         if (!disabled && el) onSubmit?.(extractText(el));
+      }}
+      onCopy={(event) => {
+        const text = editableRef.current && selectedReferenceText(editableRef.current);
+        if (!text) return;
+        event.preventDefault();
+        event.clipboardData.setData("text/plain", text);
+      }}
+      onCut={(event) => {
+        const text = editableRef.current && selectedReferenceText(editableRef.current);
+        if (!text) return;
+        event.preventDefault();
+        event.clipboardData.setData("text/plain", text);
+        // Fires `input`, which emits the change.
+        document.execCommand("delete");
       }}
       onPaste={(event) => {
         const { imageFiles, otherFiles, uriPaths } = readClipboardFiles(

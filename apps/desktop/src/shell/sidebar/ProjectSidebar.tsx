@@ -388,7 +388,7 @@ function ThreadRow({
           // Same columns as every row: 8px padding, the 16px icon column (the
           // status, empty when idle), 8px gap, the title, then the logo of
           // the AI, in colour only on the open or pointed row.
-          "group flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant)",
+          "group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
           selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
         )}
       >

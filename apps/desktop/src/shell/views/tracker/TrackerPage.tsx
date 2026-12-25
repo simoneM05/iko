@@ -14,6 +14,7 @@ import { ipc, type GithubIssue, type Workspace } from "@thock/ipc/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
+import { clockOptions } from "@thock/ui/kit/clock";
 import { Button } from "@thock/ui/shadcn/button";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@thock/ui/shadcn/select";
 import { Skeleton } from "@thock/ui/shadcn/skeleton";
@@ -286,7 +287,7 @@ function ProjectTracker(props: {
                 ? t("views.tracker.saving")
                 : loading
                 ? t("views.tracker.refreshing")
-                : t("views.tracker.updatedAt", { time: issues.at?.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }) })}
+                : t("views.tracker.updatedAt", { time: issues.at?.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit", ...clockOptions() }) })}
             </span>
           </span>
         ) : (

@@ -1,113 +1,105 @@
 import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
-import { GlassPopover, GlassRow, GlassSide } from "@thock/ui/components/base/dropdown/glass-menu";
+import { GlassDivider, GlassPopover } from "@thock/ui/components/base/dropdown/glass-menu";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { cx } from "@thock/ui/utils/cx";
 import {
   engineLeft,
+  formatClock,
   formatResetTime,
+  isFiveHours,
   limitsOverview,
+  mainWindow,
+  pressingWindow,
+  timeToReset,
   useUsageLimitsStore,
   windowLabel,
   windowLeft,
   type EngineLimits,
-  type Left,
   type LeftLevel,
+  type LimitRow,
 } from "../../../features/chat/usage-limits";
 import { TRAY_BUTTON } from "./tray-styles";
 
 /**
- * Plan limits: a small ring in the tray that empties with the plan of the
- * engine in use, and the list of every engine that sent its limits; the row
- * pointed at shows its windows beside the list. Data comes only from the
- * `rate_limits` engine event (useUsageLimitsStore): nothing is fetched here.
+ * Plan limits: a small ring in the tray that fills with the 5 hours of the
+ * engine in use, and its panel: one large ring at a time, or a row of figures
+ * per engine (a preference). Another window that is running out colours the
+ * ring and is named. Data comes only from the `rate_limits` engine event
+ * (useUsageLimitsStore): nothing is fetched here.
  */
 
-const RING = 2 * Math.PI * 6;
+/** Engines whose protocol carries the limits of the plan. */
+const SENDS_LIMITS = new Set(["claude", "codex"]);
+
 const RING_COLOR: Record<LeftLevel, string> = {
   normal: "currentColor",
   low: "var(--k-low)",
   out: "var(--k-out)",
 };
-const LEFT_TEXT: Record<LeftLevel, string> = {
-  normal: "text-foreground",
+const TEXT: Record<LeftLevel, string> = {
+  normal: "",
   low: "text-(--k-low-text)",
   out: "text-(--k-out)",
 };
 
-function LeftRing({ left }: { left: Left }) {
-  const color = RING_COLOR[left.level];
+function Ring({ percent, level, size, box, width }: {
+  /** Used; null = not known yet. */
+  percent: number | null;
+  level: LeftLevel;
+  size: number;
+  /** Side and stroke of the drawing. */
+  box: number;
+  width: number;
+}) {
+  const radius = box / 2 - width / 2 - (box > 16 ? 1.5 : 0.75);
+  const length = 2 * Math.PI * radius;
+  const circle = { cx: box / 2, cy: box / 2, r: radius };
   return (
     <svg
-      data-left-ring={left.level}
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
+      data-limit-ring={level}
+      width={size}
+      height={size}
+      viewBox={`0 0 ${box} ${box}`}
       fill="none"
-      strokeWidth="2.5"
+      strokeWidth={width}
       aria-hidden
       className="shrink-0 -rotate-90 text-foreground"
     >
-      <circle cx="8" cy="8" r="6" stroke={left.level === "out" ? color : "var(--k-ring-track)"} />
-      {left.percent !== null && left.percent > 0 && (
+      {/* A warning with nothing used yet still has to be seen. */}
+      <circle {...circle} stroke={level !== "normal" && !percent ? RING_COLOR[level] : "var(--k-ring-track)"} />
+      {percent !== null && percent > 0 && (
         <circle
-          cx="8"
-          cy="8"
-          r="6"
-          stroke={color}
-          strokeDasharray={`${(RING * left.percent) / 100} ${RING}`}
-          className="transition-[stroke-dasharray] duration-(--k-dur-slow)"
+          {...circle}
+          stroke={RING_COLOR[level]}
+          strokeLinecap={box > 16 ? "round" : undefined}
+          strokeDasharray={`${(length * percent) / 100} ${length * 2}`}
+          className="transition-[stroke-dasharray] duration-(--k-dur-slow) motion-reduce:transition-none"
         />
       )}
     </svg>
   );
 }
 
-/** "42% left", the number standing out; "used up" at zero. */
-function LeftText({ left }: { left: Left }) {
-  const { t } = useTranslation();
-  if (left.percent === null) return <span className="text-muted-foreground">—</span>;
-  if (left.level === "out") return <span className={LEFT_TEXT.out}>{t("usage.usedUp")}</span>;
-  return (
-    <span className="whitespace-nowrap text-muted-foreground tabular-nums">
-      <Trans
-        t={t}
-        i18nKey="usage.remaining"
-        values={{ percent: left.percent }}
-        components={{ b: <span className={cx("font-medium", LEFT_TEXT[left.level])} /> }}
-      />
-    </span>
-  );
-}
-
 const engineName = (engine: string) => CLI_DISPLAY_NAMES[engine] ?? engine;
 
-function EngineWindows({ engine, now }: { engine: EngineLimits; now: number }) {
-  const { t, i18n } = useTranslation();
-  return (
-    <div className="flex flex-col gap-4">
-      {engine.rows.map((row) => {
-        const left = windowLeft(row);
-        const reset = formatResetTime(row.window.resetsAt, now, i18n.language, t);
-        return (
-          <div key={row.window.id}>
-            <div className="flex justify-between gap-3">
-              <span className="min-w-0 font-medium">{windowLabel(row.window.id, t)}</span>
-              <span className={cx("shrink-0 font-medium tabular-nums", LEFT_TEXT[left.level])}>
-                {left.percent === null ? "—" : left.level === "out" ? t("usage.usedUp") : `${left.percent}%`}
-              </span>
-            </div>
-            {reset && (
-              <div className="text-[12.5px] leading-[18px] text-muted-foreground first-letter:uppercase">{reset}</div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
+/** What one engine shows: its main window, and another one if it presses. */
+interface Shown {
+  engine: string;
+  main: LimitRow | null;
+  /** Used of the main window; null = no figure. */
+  percent: number | null;
+  level: LeftLevel;
+  pressing: LimitRow | null;
 }
+
+const usedOf = (row: LimitRow | null): number | null => {
+  const left = row && windowLeft(row).percent;
+  return left === null ? null : 100 - left;
+};
 
 export function LimitsMenu({ engine, model }: {
   /** Engine of the conversation: the ring is its plan. */
@@ -115,34 +107,59 @@ export function LimitsMenu({ engine, model }: {
   /** Its model: some plans reserve a week to one model. */
   model?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const { limitsStyle } = useUiPrefs();
   const [open, setOpen] = useState(false);
-  const [pointed, setPointed] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const byEngine = useUsageLimitsStore((s) => s.byEngine);
   // Render time is "now": figures and reset times follow the row's renders,
   // never a timer.
   const now = Date.now();
   const { engines } = limitsOverview(byEngine, now);
-  if (engines.length === 0) return null;
+  const show = (id: string, limits: EngineLimits | undefined): Shown => {
+    const own = id === engine ? model : undefined;
+    const main = mainWindow(limits);
+    return {
+      engine: id,
+      main,
+      percent: usedOf(main),
+      level: main ? windowLeft(main).level : "normal",
+      pressing: pressingWindow(limits, own),
+    };
+  };
+  // Always there, with a dash until the first answer brings the figures: a
+  // ring that comes and goes left only the context gauge, taken for the limits.
+  const currentLimits = engines.find((limits) => limits.engine === engine);
+  const current = show(engine ?? "", currentLimits);
+  const list = [
+    ...(engine ? [current] : []),
+    ...engines.filter((limits) => limits.engine !== engine).map((limits) => show(limits.engine, limits)),
+  ];
+  const shown = list.find((entry) => entry.engine === picked) ?? list[0] ?? current;
 
-  const leftOf = (limits: EngineLimits) => engineLeft(limits, limits.engine === engine ? model : undefined);
-  const current = engines.find((e) => e.engine === engine);
-  const left: Left = current ? leftOf(current) : { percent: null, level: "normal" };
-  const detail = engines.find((e) => e.engine === pointed);
-  const value =
-    left.percent === null
-      ? t("usage.limitsNone")
-      : left.level === "out"
-        ? t("usage.usedUp")
-        : t("usage.remainingShort", { percent: left.percent });
-  const label = `${t("usage.planLimits")}: ${value}`;
+  const pressingText = (row: LimitRow) => {
+    const used = usedOf(row);
+    return `${windowLabel(row.window.id, t)} ${used === null || used >= 100 ? t("usage.usedUp") : `${used}%`}`;
+  };
+  const missing = (id: string) => t(!id || SENDS_LIMITS.has(id) ? "usage.limitsFirst" : "usage.limitsNever");
+  const resets = ({ window }: LimitRow) => {
+    const time = timeToReset(window.resetsAt, now);
+    return time ? t("usage.resetsIn", { time }) : formatResetTime(window.resetsAt, now, i18n.language, t);
+  };
+  const titleOf = (row: LimitRow | null) =>
+    !row || isFiveHours(row.window.id) ? t("usage.limit5h") : windowLabel(row.window.id, t);
+
+  const label = [
+    `${t("usage.planLimits")}: ${current.percent === null ? missing(current.engine) : t("usage.usedShort", { percent: current.percent })}`,
+    current.pressing && pressingText(current.pressing),
+  ].filter(Boolean).join(", ");
 
   return (
     <Dropdown
       isOpen={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setPointed(null);
+        setPicked(null);
       }}
     >
       <DropdownTrigger
@@ -151,43 +168,98 @@ export function LimitsMenu({ engine, model }: {
         title={open ? undefined : label}
         className={cx(TRAY_BUTTON, "shrink-0")}
       >
-        <LeftRing left={left} />
+        <Ring
+          percent={current.percent}
+          // The tray has one colour for the whole plan.
+          level={currentLimits ? engineLeft(currentLimits, model).level : "normal"}
+          size={16}
+          box={16}
+          width={2.5}
+        />
       </DropdownTrigger>
-      <GlassPopover
-        aria-label={t("usage.planLimits")}
-        width={264}
-        side={detail && (
-          <GlassSide
-            prefer="left"
-            width={236}
-            role="group"
-            aria-label={t("usage.limitsOf", { name: engineName(detail.engine) })}
-            className="p-4"
-          >
-            <EngineWindows engine={detail} now={now} />
-          </GlassSide>
+      <GlassPopover aria-label={t("usage.planLimits")} width={280}>
+        {limitsStyle === "ring" ? (
+          <>
+            <div className="flex h-[34px] shrink-0 items-center px-3 text-[13.5px] font-semibold">{titleOf(shown.main)}</div>
+            <div data-limits-shown={shown.engine} className="flex flex-col items-center px-3 pt-2.5 pb-3 text-center text-[13.5px] leading-5">
+              <div className="relative size-[120px]">
+                <Ring percent={shown.percent} level={shown.level} size={120} box={128} width={9} />
+                <span className={cx("absolute inset-0 flex items-center justify-center text-[30px] leading-[34px] font-semibold tracking-[-.02em] tabular-nums", TEXT[shown.level])}>
+                  {shown.percent === null ? "—" : `${shown.percent}%`}
+                </span>
+              </div>
+              {shown.engine && <div className="mt-3 font-medium">{engineName(shown.engine)}</div>}
+              <div className="text-[12.5px] leading-[18px] text-muted-foreground first-letter:uppercase">
+                {shown.main ? resets(shown.main) : missing(shown.engine)}
+              </div>
+              {shown.pressing && (
+                <div className={cx("text-[12.5px] leading-[18px] tabular-nums", TEXT[windowLeft(shown.pressing).level])}>{pressingText(shown.pressing)}</div>
+              )}
+            </div>
+            {list.length > 1 && (
+              <>
+                <GlassDivider />
+                <div className="flex flex-wrap">
+                  {list.map((entry) => {
+                    const figure = entry.percent === null ? "—" : `${entry.percent}%`;
+                    return (
+                      <button
+                        key={entry.engine}
+                        type="button"
+                        data-limits-engine={entry.engine}
+                        aria-pressed={entry.engine === shown.engine}
+                        aria-label={`${engineName(entry.engine)}, ${figure}`}
+                        onClick={() => setPicked(entry.engine)}
+                        className={cx(
+                          "flex h-[38px] min-w-[72px] flex-1 cursor-pointer items-center justify-center gap-[7px] rounded-xl text-[13.5px] leading-5 tabular-nums outline-none transition-colors duration-(--k-dur-fast) focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
+                          entry.engine === shown.engine ? "bg-(--k-glass-selected)" : "hover:bg-(--k-glass-hover)",
+                        )}
+                      >
+                        <EngineIcon engine={entry.engine} size={15} className="shrink-0" />
+                        <span className={TEXT[entry.level]}>{figure}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="flex h-[34px] shrink-0 items-center px-3 text-[13.5px] font-semibold">
+              {titleOf(list.find((entry) => entry.main && isFiveHours(entry.main.window.id))?.main ?? list[0]?.main ?? null)}
+            </div>
+            {list.some((entry) => entry.main?.window.resetsAt) ? (
+              <div className="px-3 text-right text-[12px] leading-4 text-muted-foreground">{t("usage.resetsColumn")}</div>
+            ) : (
+              <div className="px-3 pb-2 text-[12.5px] leading-[18px] text-muted-foreground">{missing(current.engine)}</div>
+            )}
+            {list.map((entry) => {
+              const { main, pressing } = entry;
+              const at = main && !main.expired ? main.window.resetsAt : null;
+              return (
+                <div key={entry.engine} data-limits-engine={entry.engine} className="flex min-h-10 shrink-0 items-center gap-2.5 px-3 text-[13.5px] leading-5">
+                  <EngineIcon engine={entry.engine} size={16} className="shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{engineName(entry.engine)}</span>
+                    {main && !isFiveHours(main.window.id) && (
+                      <span className="block truncate text-[12px] leading-4 text-muted-foreground">{windowLabel(main.window.id, t)}</span>
+                    )}
+                    {pressing && (
+                      <span className={cx("block truncate text-[12px] leading-4 tabular-nums", TEXT[windowLeft(pressing).level])}>{pressingText(pressing)}</span>
+                    )}
+                  </span>
+                  <span className={cx("shrink-0 text-[17px] font-semibold tabular-nums", TEXT[entry.level])}>
+                    {entry.percent === null ? "—" : `${entry.percent}%`}
+                  </span>
+                  <span className="min-w-[62px] shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                    {at ? formatClock(at * 1000, now, i18n.language) : "—"}
+                  </span>
+                </div>
+              );
+            })}
+          </>
         )}
-      >
-        {engines.map((limits) => {
-          const show = () => setPointed(limits.engine);
-          const rowLeft = leftOf(limits);
-          return (
-            <GlassRow
-              key={limits.engine}
-              data-limits-engine={limits.engine}
-              active={pointed === limits.engine}
-              aria-expanded={pointed === limits.engine}
-              onMouseEnter={show}
-              onFocus={show}
-              onClick={show}
-            >
-              <EngineIcon engine={limits.engine} size={16} className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{engineName(limits.engine)}</span>
-              <LeftText left={rowLeft} />
-              <LeftRing left={rowLeft} />
-            </GlassRow>
-          );
-        })}
       </GlassPopover>
     </Dropdown>
   );

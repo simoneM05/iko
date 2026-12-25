@@ -4,7 +4,11 @@ import { HashRouter, Route, Routes } from "react-router-dom";
 import ChatPage from "@thock/chat/features/chat/ChatPage";
 import { AppStatusBar } from "@/components/application/app-status-bar/app-status-bar";
 import { CommandPalette } from "@thock/chat/features/commands/CommandPalette";
-import { bindSystemThemeSync, bindThemeChangePersistence } from "@thock/themes/theme";
+import {
+  applyAppearance,
+  bindSystemThemeSync,
+  bindThemeChangePersistence,
+} from "@thock/themes/theme";
 import { announceReleaseAfterUpgrade } from "@/features/update/upgrade-announcement";
 import { UpdateNotice } from "@/features/update/UpdateNotice";
 import { UpdateProgressOverlay } from "@/features/update/UpdateProgressOverlay";
@@ -15,10 +19,11 @@ import { ArtifactPublishDialog } from "@thock/files/features/files/ArtifactPubli
 import { installCloseConfirm } from "@thock/ipc/close-confirm";
 import { startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtime";
 import { ShortcutsGuideModal } from "@thock/settings/features/shortcuts/ShortcutsGuideModal";
-import PetOverlayApp from "@thock/pet/features/pet/PetOverlayApp";
-import { PetRuntime } from "@thock/pet/features/pet/PetRuntime";
+import CompanionOverlayApp from "@thock/pet/features/companion/CompanionOverlayApp";
+import { CompanionRuntime } from "@thock/pet/features/companion/CompanionRuntime";
 import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
+import { listen } from "@thock/ipc/transport";
 import { startMcpServerRequests } from "@/features/mcp-server/desktop-requests";
 import { readStoredBool } from "@thock/ipc/storage";
 import { WEB_ACCESS_AUTO_START_KEY } from "@thock/settings/features/settings/web-access-keys";
@@ -36,18 +41,38 @@ const loadSettingsPage = () => import("@thock/settings/features/settings/Setting
 const SettingsPage = lazy(loadSettingsPage);
 
 export default function App() {
-  const [overlay, setOverlay] = useState(() => window.location.hash === "#/pet-overlay");
+  const [overlay, setOverlay] = useState(() => window.location.hash === "#/companion");
   useEffect(() => {
-    const update = () => setOverlay(window.location.hash === "#/pet-overlay");
+    const update = () => setOverlay(window.location.hash === "#/companion");
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
   return (
     <>
-      {overlay ? <PetOverlayApp /> : <MainApp />}
+      {overlay ? <CompanionWindow /> : <MainApp />}
       <NativeTitleTooltip />
     </>
   );
+}
+
+/** The companion's own window. The theme is chosen in the main one: here it is
+ *  only painted again, without a word to the native windows. */
+function CompanionWindow() {
+  useEffect(() => {
+    const follow = () =>
+      void ipc
+        .refreshAppSettings()
+        .then((settings) => applyAppearance(settings, { syncNative: false }))
+        .catch(() => {});
+    const saved = listen("settings://changed", follow);
+    const system = window.matchMedia("(prefers-color-scheme: dark)");
+    system.addEventListener("change", follow);
+    return () => {
+      system.removeEventListener("change", follow);
+      void saved.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
+  return <CompanionOverlayApp />;
 }
 
 function MainApp() {
@@ -133,7 +158,7 @@ function MainApp() {
       <McpProbeConfirmHost />
       <CloseConfirmDialogHost />
       <ShortcutsGuideModal />
-      <PetRuntime />
+      <CompanionRuntime />
       {/* "Version X is available" from the startup check (#121), and the update
           at work over the window once "Update and restart" is clicked; desktop only. */}
       {!isWeb && <UpdateNotice />}

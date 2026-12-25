@@ -1,0 +1,226 @@
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AppSettings } from "@thock/ipc";
+
+const mocks = vi.hoisted(() => ({
+  getAppSettings: vi.fn(),
+  updateAppSettings: vi.fn(),
+  autostartGet: vi.fn(),
+  autostartSet: vi.fn(),
+  terminalShells: vi.fn(),
+  playNoticeSound: vi.fn(),
+  sendTestNotification: vi.fn(),
+}));
+vi.mock("@thock/ipc", () => ({
+  ipc: new Proxy(
+    {
+      getAppSettings: mocks.getAppSettings,
+      updateAppSettings: mocks.updateAppSettings,
+      autostartGet: mocks.autostartGet,
+      autostartSet: mocks.autostartSet,
+      terminalShells: mocks.terminalShells,
+    },
+    { get: (target, prop) => (prop in target ? Reflect.get(target, prop) : async () => null) },
+  ),
+}));
+vi.mock("@thock/ipc/transport", async (original) => ({
+  ...(await original<typeof import("@thock/ipc/transport")>()),
+  isWeb: false,
+}));
+vi.mock("@thock/chat/features/chat/notice-sound", () => ({ playNoticeSound: mocks.playNoticeSound }));
+vi.mock("@thock/chat/features/chat/notifications", async (original) => ({
+  ...(await original<typeof import("@thock/chat/features/chat/notifications")>()),
+  sendTestNotification: mocks.sendTestNotification,
+}));
+
+import i18n from "@thock/i18n";
+import { recordPrompt } from "@thock/chat/features/chat/prompt-history";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { AgentsWorkSection } from "@thock/settings/features/settings/AgentsWorkSection";
+import { ChatWritingSection } from "@thock/settings/features/settings/ChatWritingSection";
+import { GeneralAppSection } from "@thock/settings/features/settings/GeneralAppSection";
+import { NotificationsSection } from "@thock/settings/features/settings/NotificationsSection";
+import { readUiPrefs, resetUiPrefsCache } from "@thock/ui/kit/ui-prefs";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let stored: AppSettings;
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  localStorage.clear();
+  resetUiPrefsCache();
+  vi.clearAllMocks();
+  stored = {
+    theme: "light", titlebar: "native", language: "system", sidebarThreadLimit: 5, composerSendShortcut: "enter",
+    terminalShellPath: null, customModels: {},
+  } as unknown as AppSettings;
+  // A field left out of a save comes back with the backend's default.
+  mocks.getAppSettings.mockImplementation(async () => ({ ...({ sidebarThreadLimit: 5, theme: "system" } as Partial<AppSettings>), ...stored }));
+  mocks.updateAppSettings.mockImplementation(async (next: AppSettings) => {
+    stored = next;
+  });
+  mocks.autostartGet.mockResolvedValue(false);
+  mocks.autostartSet.mockResolvedValue(undefined);
+  mocks.terminalShells.mockResolvedValue([{ name: "zsh", path: "/bin/zsh" }]);
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  localStorage.clear();
+  resetUiPrefsCache();
+});
+
+const render = (ui: ReactNode) => act(async () => root.render(ui));
+const row = (anchor: string) => container.querySelector<HTMLElement>(`[data-setting-anchor="${anchor}"]`);
+const click = (el: Element | null | undefined) => {
+  if (!el) throw new Error("nothing to click");
+  return act(async () => (el as HTMLElement).click());
+};
+const toggle = (anchor: string) => row(anchor)!.querySelector<HTMLElement>('[role="switch"]')!;
+const button = (label: string, scope: ParentNode = container) =>
+  [...scope.querySelectorAll("button")].find((el) => el.textContent?.trim() === label);
+
+async function pick(anchor: string, label: string) {
+  const trigger = row(anchor)!.querySelector("button")!;
+  const press = (el: Element) =>
+    act(async () => {
+      for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
+        el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+      }
+    });
+  await press(trigger);
+  const option = [...document.body.querySelectorAll('[role="option"]')].find((el) => el.textContent?.trim() === label);
+  if (!option) throw new Error(`option not rendered: ${label}`);
+  await press(option);
+}
+
+describe("General › App", () => {
+  it("shows opening at login only where the system can do it", async () => {
+    mocks.autostartGet.mockResolvedValue(null);
+    await render(<GeneralAppSection />);
+    expect(row("language")).not.toBeNull();
+    expect(row("autostart")).toBeNull();
+  });
+
+  it("puts the switch back and says why when the system refuses", async () => {
+    mocks.autostartSet.mockRejectedValue(new Error("read-only home"));
+    await render(<GeneralAppSection />);
+    await click(toggle("autostart"));
+    expect(mocks.autostartSet).toHaveBeenCalledWith(true);
+    expect(toggle("autostart").getAttribute("aria-checked")).toBe("false");
+    expect(row("autostart")!.textContent).toContain("read-only home");
+  });
+
+  it("keeps a shell and a number of chats it does not know on their lists", async () => {
+    stored = { ...stored, terminalShellPath: "/opt/nu", sidebarThreadLimit: 7 };
+    await render(<GeneralAppSection />);
+    expect(row("terminalShell")!.textContent).toContain("/opt/nu");
+    expect(row("sidebarThreadLimit")!.textContent).toContain("7");
+    await pick("terminalShell", i18n.t("prefs.app.terminalSystem"));
+    expect(stored.terminalShellPath).toBeNull();
+  });
+
+  it("asks twice before putting everything back", async () => {
+    stored = { ...stored, sidebarThreadLimit: 20 };
+    await render(<GeneralAppSection />);
+    await click(button(i18n.t("prefs.app.resetDo")));
+    expect(mocks.updateAppSettings).not.toHaveBeenCalled();
+    await click(button(i18n.t("prefs.app.resetSure")));
+    await vi.waitFor(() => expect(mocks.updateAppSettings).toHaveBeenCalled());
+    expect("sidebarThreadLimit" in mocks.updateAppSettings.mock.calls[0]![0]).toBe(false);
+  });
+});
+
+describe("General › Chat and writing", () => {
+  it("chooses how a message is sent by picking its keys", async () => {
+    await render(<ChatWritingSection />);
+    const cards = row("sendShortcut")!.querySelectorAll('[role="radio"]');
+    expect(cards[0]!.getAttribute("aria-checked")).toBe("true");
+    await click(cards[1]);
+    expect(stored.composerSendShortcut).toBe("cmdEnter");
+    expect(useChatStore.getState().sendShortcut).toBe("cmdEnter");
+  });
+
+  it("finds, deletes and clears the past messages in place", async () => {
+    for (const text of ["fix the login page", "write the tests"]) recordPrompt(text);
+    await render(<ChatWritingSection />);
+    const items = () => [...container.querySelectorAll("li")].map((el) => el.textContent);
+    expect(items()).toEqual([]);
+    const opener = row("promptHistoryManage")!.querySelector("button")!;
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
+    await click(opener);
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+    expect(items()).toHaveLength(2);
+
+    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t("prefs.chat.find")}"]`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "LOGIN");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(items()).toEqual(["fix the login page"]);
+    await click(container.querySelector("li button"));
+    expect(items()).toEqual([]);
+    expect(container.textContent).toContain(i18n.t("prefs.chat.noneFound"));
+
+    await click(button(i18n.t("prefs.chat.clearDo")));
+    await click(button(i18n.t("prefs.chat.clearSure")));
+    expect(container.textContent).toContain(i18n.t("prefs.chat.none"));
+  });
+});
+
+describe("General › Agents at work", () => {
+  it("changes the permission of the chats and explains the one chosen", async () => {
+    useChatStore.setState({ permission: "auto" });
+    await render(<AgentsWorkSection />);
+    expect(row("permission")!.textContent).toContain(i18n.t("prefs.work.permissionDesc.auto"));
+    await pick("permission", i18n.t("chat.permissionManual"));
+    expect(useChatStore.getState().permission).toBe("manual");
+    expect(row("permission")!.textContent).toContain(i18n.t("prefs.work.permissionDesc.manual"));
+  });
+
+  it("stores the number of agents as a number", async () => {
+    await render(<AgentsWorkSection />);
+    await pick("maxRunning", i18n.t("prefs.work.noLimit"));
+    expect(readUiPrefs().maxRunning).toBe(0);
+  });
+});
+
+describe("General › Notifications", () => {
+  it("leaves only the main switch when they are off", async () => {
+    stored = { ...stored, notificationsEnabled: false };
+    await render(<NotificationsSection />);
+    expect(row("notifications")!.textContent).toContain(i18n.t("prefs.notify.off"));
+    expect(container.querySelectorAll('[role="switch"]')).toHaveLength(1);
+  });
+
+  it("writes errors and interruptions with one switch", async () => {
+    await render(<NotificationsSection />);
+    await click(toggle("notifyOnError"));
+    expect(stored).toMatchObject({ notifyOnError: false, notifyOnInterrupted: false });
+  });
+
+  it("lets the sound be heard when it is turned on and when it is changed", async () => {
+    await render(<NotificationsSection />);
+    expect(row("notifySound")).toBeNull();
+    await click(toggle("notificationSoundEnabled"));
+    expect(mocks.playNoticeSound).toHaveBeenLastCalledWith("drop");
+    await pick("notifySound", i18n.t("prefs.notify.sounds.bell"));
+    expect(readUiPrefs().notifySound).toBe("bell");
+    expect(mocks.playNoticeSound).toHaveBeenLastCalledWith("bell");
+  });
+
+  it("says when the system did not take the test notice", async () => {
+    mocks.sendTestNotification.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await render(<NotificationsSection />);
+    await click(button(i18n.t("prefs.notify.testDo")));
+    expect(row("notifyTest")!.textContent).toContain(i18n.t("prefs.notify.testFailed"));
+    await click(button(i18n.t("prefs.notify.testDo")));
+    expect(row("notifyTest")!.textContent).not.toContain(i18n.t("prefs.notify.testFailed"));
+  });
+});

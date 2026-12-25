@@ -10,6 +10,7 @@
  * list as if nothing were configured. A vendor's runtime that this app cannot
  * query states that rather than pretending there are no servers.
  */
+import { clockOptions } from "@thock/ui/kit/clock";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -245,6 +246,7 @@ export function RuntimeBlock({
       new Intl.DateTimeFormat(i18n.language, {
         hour: "2-digit",
         minute: "2-digit",
+        ...clockOptions(),
       }),
     [i18n.language],
   );
@@ -444,6 +446,7 @@ function KindFilterBar({
       new Intl.DateTimeFormat(i18n.language, {
         hour: "2-digit",
         minute: "2-digit",
+        ...clockOptions(),
       }),
     [i18n.language],
   );

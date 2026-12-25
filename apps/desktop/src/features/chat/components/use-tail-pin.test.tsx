@@ -1,6 +1,8 @@
 import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Message } from "@thock/ipc";
+import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import { useTailPin } from "@thock/chat/features/chat/components/use-scroll-follow";
 
 const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -19,8 +21,11 @@ describe("tail pin paint ordering", () => {
   const scrollToBottom = () => { top = height - 400; };
   const disconnect = vi.fn();
 
-  function Probe({ count, revision = 0 }: { count: number; revision?: number }) {
-    useTailPin({ scrollRef, count, items: [], streaming: true, isFollowing, scrollToBottom });
+  const release = () => { following = false; };
+
+  // Without `items`, a new array on every render: what each flush of a stream does.
+  function Probe({ count, revision = 0, items = [] }: { count: number; revision?: number; items?: Message[] }) {
+    useTailPin({ scrollRef, count, items, streaming: true, isFollowing, release, scrollToBottom });
     useLayoutEffect(() => { paintedTops.push(top); }, [count, revision]);
     return null;
   }
@@ -47,6 +52,8 @@ describe("tail pin paint ordering", () => {
   afterEach(() => {
     act(() => root.unmount());
     vi.unstubAllGlobals();
+    localStorage.clear();
+    resetUiPrefsCache();
   });
 
   it("pins appended rows before downstream layout effects see the viewport", () => {
@@ -82,5 +89,20 @@ describe("tail pin paint ordering", () => {
     expect(top).toBe(200);
     act(() => root.unmount());
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("with following off, shows the message sent and then lets the reply grow below", () => {
+    setUiPref("followReply", false);
+    const ask = { role: "user", text: "go" } as Message;
+    const reply = { role: "assistant", text: "a" } as Message;
+    act(() => root.render(createElement(Probe, { count: 1, items: [reply] })));
+    height = 1200;
+    act(() => root.render(createElement(Probe, { count: 2, items: [reply, ask] })));
+    expect(top).toBe(800);
+    height = 1600;
+    act(() => root.render(createElement(Probe, { count: 3, items: [reply, ask, reply] })));
+    act(() => resize());
+    expect(top).toBe(800);
+    expect(following).toBe(false);
   });
 });

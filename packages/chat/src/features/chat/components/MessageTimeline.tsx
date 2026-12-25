@@ -1,7 +1,5 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { parseTextReferenceLocation } from "@thock/files/features/files/text-reference";
-import { joinPath, useFilesStore } from "@thock/files/features/files/store";
-import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import Copy from "lucide-react/dist/esm/icons/copy";
@@ -14,6 +12,9 @@ import type { SessionState } from "../store";
 import { useChatStore } from "../store";
 import { timelineColumnClass } from "../chat-column";
 import { parseUsage } from "../usage";
+import { addTurn, emptyParts, formatPart } from "../cost-counter";
+import { clockTime } from "@thock/ui/kit/clock";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { formatTokens } from "@thock/ui/utils/format-tokens";
 import { cx } from "@thock/ui/utils/cx";
 import { AgentThinking } from "@thock/ui/components/application/agent-thinking/agent-thinking";
@@ -23,7 +24,7 @@ import { useScopedSession } from "../split/session-scope";
 import { sessionKey } from "../store/persistence";
 import { clearTimelineJump, findJumpMatch, useTimelineJump, type TimelineJump } from "../timeline-jump";
 import { RunActivityTrigger } from "./run-activity-panel";
-import { MessageImages } from "./MessageImages";
+import { MessageAttachments } from "./MessageAttachments";
 import { GrantCard } from "./GrantCard";
 import { AuthRequiredCard, isAuthRequiredText } from "./AuthRequiredCard";
 import { QuestionRecord } from "./QuestionCard";
@@ -38,14 +39,12 @@ import { formatDuration } from "./format-duration";
 import { modelDisplayName } from "../model-display-name";
 import { ProcessDisclosure, type ProcessSearchTarget } from "./ProcessDisclosure";
 import { ResponseCheckBadge } from "./response-check-badge";
-import { CollapsibleMessage } from "./CollapsibleMessage";
 import { useScrollFollow, useTailPin } from "./use-scroll-follow";
 import { ScrollControl } from "./ScrollControl";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
 import { useEvenSides, useSpaceBeside } from "./use-space-beside";
 import { useLoadEarlier } from "./use-load-earlier";
-import { splitPastedTexts } from "../pasted-text";
-import { PastedTextChip } from "./PastedTextChip";
+import { readPrompt } from "../attachment-refs";
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
 import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
 import { avatarFromLegacyIcon } from "@thock/agents/features/bots/bot-avatar-model";
@@ -276,7 +275,7 @@ function formatMessageTime(ts: string | null | undefined): string | null {
   const d = new Date(ms);
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const hm = clockTime(d);
   if (d.toDateString() === now.toDateString()) return hm;
   if (d.getFullYear() === now.getFullYear())
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
@@ -299,7 +298,7 @@ function formatUsage(usage: unknown): string | null {
 
 /** Passive per-message facts, revealed on message hover: time · duration · token usage · model · effort. */
 function MessageMeta({ message }: { message: Message }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const effortText = useMemo(() => {
     if (!message.effort) return null;
     const key = `chat.effort${message.effort.charAt(0).toUpperCase() + message.effort.slice(1).toLowerCase()}`;
@@ -319,16 +318,26 @@ function MessageMeta({ message }: { message: Message }) {
       : null;
   }, [message.model, t]);
 
+  // What Settings › General wants in sight stays; the rest waits for the hover.
+  const { messageTime, messageCost } = useUiPrefs();
+  const time = formatMessageTime(message.ts);
+  const turn = messageCost ? message.cost : null;
+  const cost = turn ? formatPart(turn.billing, addTurn(emptyParts(), turn)[turn.billing], i18n.language, t) : null;
+  const pinned = [messageTime ? time : null, cost].filter((p): p is string => Boolean(p));
   const parts = [
-    formatMessageTime(message.ts),
+    messageTime ? null : time,
     durationFormatted,
     formatUsage(message.usage),
     modelFormatted,
     effortText,
   ].filter((p): p is string => Boolean(p));
   const check = message.responseCheck ?? null;
-  if (parts.length === 0 && !check) return null;
+  if (parts.length === 0 && pinned.length === 0 && !check) return null;
   return (
+    <>
+    {pinned.length > 0 && (
+      <span className="text-caption-1-regular tabular-nums text-text-tertiary">{pinned.join(" · ")}</span>
+    )}
     <span className="text-caption-1-regular tabular-nums text-text-tertiary opacity-0 transition-opacity duration-150 group-hover:opacity-100">
       {parts.join(" · ")}
       {/* Recorded at settle: the response check outlives the tail indicator. */}
@@ -338,6 +347,7 @@ function MessageMeta({ message }: { message: Message }) {
         </span>
       )}
     </span>
+    </>
   );
 }
 
@@ -561,32 +571,11 @@ function AgentBadge({
  *  CLI transcript owns it), but the bubble strips it and carries the agent
  *  identity as a small badge above, mirroring the meta row's caption type. */
 function UserMessageRow({ message, workspacePath }: { message: Message; workspacePath: string }) {
-  // The agent block sits after the pasted texts: take it off first.
-  const { texts, ...stripped } = useMemo(() => {
+  // The agent block sits after the attachments: take it off first.
+  const { agent: stripped, sent } = useMemo(() => {
     const agent = stripAgentBlock(message.text);
-    return { ...agent, ...splitPastedTexts(agent.text) };
+    return { agent, sent: readPrompt(agent.text) };
   }, [message.text]);
-  const renderedText = useMemo(() => {
-    const root = workspacePath;
-    if (!root || !stripped.text.includes("#L")) return stripped.text;
-    const lines = stripped.text.split("\n");
-    return lines.map((line, index) => {
-      const location = lines[index + 1]?.startsWith("> ") ? parseTextReferenceLocation(line) : null;
-      return (
-        <Fragment key={index}>
-          {location ? (
-            <PlainButton
-              className="max-w-full text-left underline underline-offset-2"
-              onClick={() => void useFilesStore.getState().openFile(joinPath(root, location.path), { from: location.from, to: location.to })}
-            >
-              {line}
-            </PlainButton>
-          ) : line}
-          {index < lines.length - 1 ? "\n" : null}
-        </Fragment>
-      );
-    });
-  }, [stripped.text, workspacePath]);
   return (
     <div className="group ml-auto flex w-full min-w-0 flex-col items-end">
       {stripped.agentName && (
@@ -597,21 +586,9 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
         />
       )}
       <div className="flex w-fit min-w-0 max-w-[80%] flex-col rounded-2xl bg-bubble-user px-4 py-2.5 text-left text-body-regular whitespace-pre-wrap [overflow-wrap:anywhere] text-bubble-user-foreground max-md:max-w-[85%]">
-        <CollapsibleMessage>
-          {message.images && message.images.length > 0 && (
-            <MessageImages images={message.images} />
-          )}
-          {renderedText}
-          {texts.length > 0 && (
-            <span className="mt-2 flex flex-wrap gap-1.5">
-              {texts.map((pasted) => (
-                <PastedTextChip key={pasted.id} pasted={pasted} workspacePath={workspacePath} />
-              ))}
-            </span>
-          )}
-        </CollapsibleMessage>
+        <MessageAttachments sent={sent} images={message.images} workspacePath={workspacePath} />
       </div>
-      {/* Copy uses the **displayed text** after stripping (`stripped.text`), as
+      {/* Copy uses the **displayed text** after stripping (`sent.text`), as
           the old UserMessageCopy did; the fork anchor uses the raw
           `message.text`, because the backend hashes it (sha256) to match the
           transcript, which contains the agent block appended by sendPrompt.
@@ -619,7 +596,7 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
           copying the raw text would copy the agent block too, and anchoring on
           the stripped text would leave the backend unable to find the turn.
           User bubbles only have copy (on hover), no fork entry. */}
-      <UserCopyActions text={[stripped.text, ...texts.map((pasted) => pasted.text)].join("\n\n")} />
+      <UserCopyActions text={[sent.text, ...sent.texts.map((pasted) => pasted.text)].join("\n\n")} />
     </div>
   );
 }
@@ -1229,12 +1206,16 @@ export const MessageTimeline = memo(function MessageTimeline({
     nextBefore: session.nextBefore,
     onLoadEarlier,
   });
+  const releaseFollow = useCallback(() => {
+    atBottomRef.current = false;
+  }, [atBottomRef]);
   useTailPin({
     scrollRef,
     count,
     items: session.messages,
     streaming,
     isFollowing,
+    release: releaseFollow,
     scrollToBottom,
   });
 

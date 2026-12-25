@@ -38,6 +38,8 @@ import {
   withoutPendingPlanReviews,
 } from "./plan-review";
 import { dropComposerState } from "./attachments";
+import { idleChats } from "./idle-chats";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import i18n from "@thock/i18n";
 import {
   preserveUnscannedSessions,
@@ -511,6 +513,7 @@ export interface SessionDeps {
   ) => void;
   forgetClosedTab: (key: string) => void;
   drainQueue: (key: string) => void;
+  resumeAfterLimit: (key: string, engine: string) => boolean;
   markUnseenIfBackground: (key: string) => void;
   /** Review-count hook after a turn ends (store.ts wires it to the memory module). */
   turnSettled: (key: string) => void;
@@ -543,10 +546,27 @@ export function createSessionActions(
     removeTab,
     forgetClosedTab,
     drainQueue,
+    resumeAfterLimit,
     markUnseenIfBackground,
     turnSettled,
   } = deps;
   let historyReloadId = 0;
+
+  /** Settings › General: put away the chats nobody touched for a while, once
+   *  per launch. One failure ends the round: the next launch tries again. */
+  async function archiveIdleChats() {
+    const days = readUiPrefs().archiveAfterDays;
+    const { sessions, openTabs } = get();
+    const isRunning = (s: SessionMeta) =>
+      get().streamingByKey[sessionKey(s.engine, s.sessionId, s.workspacePath)] === true;
+    for (const session of idleChats(sessions, days, { openTabs, isRunning }, Date.now())) {
+      const key = sessionKey(session.engine, session.sessionId, session.workspacePath);
+      // Opened or started while the round was going.
+      if (isRunning(session) || get().openTabs.some((t) => t.sessionId === session.sessionId)) continue;
+      await get().archiveSession(session);
+      if (!get().archivedSessionKeys[key]) return;
+    }
+  }
 
   const ownsRead = (key: string, id: number) =>
     get().bySession[key]?.historyReadId === id && !get().archivedSessionKeys[key];
@@ -859,6 +879,7 @@ export function createSessionActions(
               set,
               get,
               drainQueue,
+              resumeAfterLimit,
               markUnseenIfBackground,
               upsertSessionMeta: (meta) => upsertSessionMetaInto(set, meta),
               refreshSessionUsage: (k) => get().refreshSessionUsage(k),
@@ -910,7 +931,7 @@ export function createSessionActions(
       changedPlans = null;
       ensureUsableEngine(engines);
       // Restore persisted tabs; drop ones whose workspace/session is gone.
-      const savedTabs = readPersistedTabs();
+      const savedTabs = readUiPrefs().reopenTabs ? readPersistedTabs() : [];
       const syncedTabs = savedTabs.map((tab) => syncWindowsAgyTab(tab, sessions));
       const restoredTabs = dedupeTabs(syncedTabs).filter(
         (t) =>
@@ -968,6 +989,7 @@ export function createSessionActions(
         })
         .catch(() => {});
       if (activeTab) activateTab(activeTab);
+      void archiveIdleChats();
     },
 
     refreshSessions: async () => {

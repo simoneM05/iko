@@ -2,8 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@thock/i18n";
-import type { AppSettings } from "@thock/ipc/ipc";
-import { TextPrefsCard, familyOf } from "@thock/settings/features/settings/TextPrefsCard";
+import { BUNDLED_UI_FONTS, familyOf, FontRow } from "@thock/settings/features/settings/FontRow";
 
 describe("text preferences", () => {
   let container: HTMLDivElement;
@@ -28,16 +27,34 @@ describe("text preferences", () => {
     expect(familyOf("'Fira Code', monospace")).toBe("Fira Code");
   });
 
-  it("shows the saved fonts and size without asking for installed fonts", async () => {
-    const settings = { fontFamily: '"Geist Variable"', codeFontFamily: "", uiFontSize: 18 } as AppSettings;
-    const onFontModeChange = vi.fn(async () => true);
+  async function render(value: string) {
+    const onWantInstalled = vi.fn();
     await act(async () =>
       root.render(
-        <TextPrefsCard settings={settings} busy={false} onFontModeChange={onFontModeChange} onTypographyChange={vi.fn()} />,
+        <FontRow
+          anchor="font"
+          label="Font"
+          value={value}
+          bundled={BUNDLED_UI_FONTS}
+          installed={null}
+          busy={false}
+          onWantInstalled={onWantInstalled}
+          onChange={vi.fn()}
+        />,
       ),
     );
-    const triggers = Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim());
-    expect(triggers).toEqual(["Geist", expect.stringMatching(/Predefinito|Default/), expect.stringContaining("113%")]);
-    expect(onFontModeChange).not.toHaveBeenCalled();
+    return onWantInstalled;
+  }
+  const shown = () => container.querySelector("button")?.textContent?.trim();
+
+  it("shows the saved font without asking for the installed ones", async () => {
+    const onWantInstalled = await render('"Geist Variable"');
+    expect(shown()).toBe("Geist");
+    expect(onWantInstalled).not.toHaveBeenCalled();
+  });
+
+  it("keeps a font typed by hand on the list", async () => {
+    await render("'Maple Mono', monospace");
+    expect(shown()).toBe("Maple Mono");
   });
 });

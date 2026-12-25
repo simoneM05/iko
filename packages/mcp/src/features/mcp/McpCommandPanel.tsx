@@ -6,6 +6,7 @@
  * always agree on "enabled in config / connected at runtime"; the panel has no search or filters and only answers
  * "which MCP servers does this CLI have right now, and in what state".
  */
+import { clockOptions } from "@thock/ui/kit/clock";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
@@ -230,6 +231,7 @@ function PanelConfigSection({
       new Intl.DateTimeFormat(i18n.language, {
         hour: "2-digit",
         minute: "2-digit",
+        ...clockOptions(),
       }),
     [i18n.language],
   );

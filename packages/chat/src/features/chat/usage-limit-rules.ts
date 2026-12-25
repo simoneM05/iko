@@ -1,4 +1,5 @@
 import type { RateLimitsPayload, RateLimitWindow } from "@thock/ipc/usage";
+import { clockOptions } from "@thock/ui/kit/clock";
 
 /**
  * Plan-limit rules (ticket #7, top-bar icon #110): colour levels, which
@@ -132,15 +133,46 @@ export function windowLeft(row: LimitRow): Left {
   return { percent, level: "normal" };
 }
 
-/** The engine in one figure: its tightest window. The extra usage never
- *  counts, a week reserved to one model only while that model is in use. */
+/** The extra usage never counts, a week reserved to one model only while
+ *  that model is in use. */
+function counts({ window: { id } }: LimitRow, model: string): boolean {
+  if (id === "overage") return false;
+  return !id.startsWith("seven_day_") || model.toLowerCase().includes(id.slice("seven_day_".length));
+}
+
+export const isFiveHours = (id: string) => id === "five_hour" || /^codex:.*:300$/.test(id);
+
+/** The window the tray and its panel are about: the 5 hours, else the
+ *  shortest the plan has. */
+export function mainWindow(engine: EngineLimits | undefined): LimitRow | null {
+  const rows = engine?.rows.filter((row) => row.window.id !== "overage") ?? [];
+  return rows.find((row) => isFiveHours(row.window.id)) ?? rows[0] ?? null;
+}
+
+/** Another window that is about to stop the plan, or already does: the main
+ *  one alone would say there is room. */
+export function pressingWindow(engine: EngineLimits | undefined, model = ""): LimitRow | null {
+  const main = mainWindow(engine);
+  const others = (engine?.rows ?? []).filter((row) => row !== main && counts(row, model));
+  return (
+    others.find((row) => windowLeft(row).level === "out") ?? others.find((row) => windowLeft(row).level === "low") ?? null
+  );
+}
+
+/** "2 h 24 min" to the reset within a day; null further away or once past. */
+export function timeToReset(resetsAt: number | null, nowMs: number): string | null {
+  if (resetsAt === null) return null;
+  const minutes = Math.ceil((resetsAt * 1000 - nowMs) / 60_000);
+  if (minutes <= 0 || minutes >= 24 * 60) return null;
+  const hours = Math.floor(minutes / 60);
+  return [hours ? `${hours} h` : "", minutes % 60 ? `${minutes % 60} min` : ""].filter(Boolean).join(" ");
+}
+
+/** The engine in one figure: its tightest window. */
 export function engineLeft(engine: EngineLimits, model = ""): Left {
   let tightest: Left = { percent: null, level: "normal" };
   const rank: Record<LeftLevel, number> = { normal: 0, low: 1, out: 2 };
-  for (const row of engine.rows) {
-    const { id } = row.window;
-    if (id === "overage") continue;
-    if (id.startsWith("seven_day_") && !model.toLowerCase().includes(id.slice("seven_day_".length))) continue;
+  for (const row of engine.rows.filter((candidate) => counts(candidate, model))) {
     const left = windowLeft(row);
     if (rank[left.level] > rank[tightest.level]) tightest = { ...left, percent: min(left.percent, tightest.percent) };
     else tightest = { ...tightest, percent: min(left.percent, tightest.percent) };
@@ -181,6 +213,7 @@ export function formatClock(atMs: number, nowMs: number, locale: string): string
     ...(today ? {} : { weekday: "short" }),
     hour: "2-digit",
     minute: "2-digit",
+    ...clockOptions(),
   }).format(at);
 }
 
@@ -253,7 +286,7 @@ export function formatResetTime(
   const at = new Date(resetsAt * 1000);
   const now = new Date(nowMs);
   const past = at.getTime() <= nowMs;
-  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
+  const time = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", ...clockOptions() }).format(at);
   if (sameLocalDay(at, now)) return t(past ? "usage.resetDoneAt" : "usage.resetsAt", { time });
   const withinWeek = Math.abs(at.getTime() - nowMs) < 6.5 * 24 * 3600 * 1000;
   const day = new Intl.DateTimeFormat(

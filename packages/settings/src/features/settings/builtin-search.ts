@@ -26,298 +26,518 @@ import type { SettingsSearchEntry } from "./settings-search";
  * Agents & prompts pane tabs.
  */
 
-/** General (`GeneralSection.tsx` + `PromptHistorySettings.tsx`): every row of the
- *  page, in the order the page renders them, so results read in page order. */
+/** Rows a platform does not draw are not searched there either. */
+const only = (shown: boolean, rows: SettingsSearchEntry[]): SettingsSearchEntry[] => (shown ? rows : []);
+
+/** General, one block per tab (`GeneralAppSection.tsx`, `ChatWritingSection.tsx`,
+ *  `AgentsWorkSection.tsx`, `NotificationsSection.tsx`). */
 const generalEntries: SettingsSearchEntry[] = [
-  // Appearance
-  {
-    page: "general",
-    anchor: "theme",
-    labelKey: "settings.themeMode",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "themeDark",
-    labelKey: "settings.themeForDark",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "themeLight",
-    labelKey: "settings.themeForLight",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "replyFont",
-    labelKey: "settings.replyFont",
-    sectionKey: "settings.appearance",
-  },
-  // The titlebar style row only renders on Windows (`IS_WINDOWS`); other
-  // platforms do not index it, so search never
-  // hits a row this platform does not render at all.
-  ...(IS_WINDOWS
-    ? [
-        {
-          page: "general",
-          anchor: "titlebar",
-          labelKey: "settings.titlebar",
-          sectionKey: "settings.appearance",
-        } satisfies SettingsSearchEntry,
-      ]
-    : []),
-  // Window transparency rows: Linux desktop only, same condition as the page.
-  ...(IS_LINUX && !isWeb
-    ? [
-        {
-          page: "general",
-          anchor: "windowTransparency",
-          labelKey: "settings.windowTransparency",
-          sectionKey: "settings.appearance",
-        } satisfies SettingsSearchEntry,
-        {
-          page: "general",
-          anchor: "windowOpacity",
-          labelKey: "settings.windowOpacity",
-          sectionKey: "settings.appearance",
-        } satisfies SettingsSearchEntry,
-      ]
-    : []),
+  // App
   {
     page: "general",
     anchor: "language",
-    labelKey: "settings.language",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "uiZoom",
-    labelKey: "settings.uiZoom",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "typographyAdvanced",
-    labelKey: "settings.typographyAdvanced",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "uiFontSize",
-    labelKey: "settings.uiFontSize",
-    sectionKey: "settings.appearance",
-    activatorAnchor: "typographyAdvanced",
-  },
-  {
-    page: "general",
-    anchor: "contentFontSize",
-    labelKey: "settings.contentFontSize",
-    sectionKey: "settings.appearance",
-    activatorAnchor: "typographyAdvanced",
-  },
-  {
-    page: "general",
-    anchor: "codeFontSize",
-    labelKey: "settings.codeFontSize",
-    sectionKey: "settings.appearance",
-    activatorAnchor: "typographyAdvanced",
-  },
-  {
-    page: "general",
-    anchor: "uiFontWeight",
-    labelKey: "settings.uiFontWeight",
-    sectionKey: "settings.appearance",
-    activatorAnchor: "typographyAdvanced",
-  },
-  {
-    page: "general",
-    anchor: "chatWideLayout",
-    labelKey: "settings.chatWideLayout",
-    sectionKey: "settings.appearance",
-    // "Wide canvas" is our own name; add the usual ways people search for width.
-    keywords: ["wide", "width", "layout", "full width", "larghezza", "colonna larga", "margini"],
-  },
-  {
-    page: "general",
-    anchor: "textUiFont",
-    labelKey: "settings.textUiFont",
-    sectionKey: "settings.text",
-    keywords: ["font", "carattere", "typeface", "installati", "installed"],
-  },
-  {
-    page: "general",
-    anchor: "textCodeFont",
-    labelKey: "settings.textCodeFont",
-    sectionKey: "settings.text",
-    keywords: ["font", "mono", "monospace", "codice", "code"],
-  },
-  {
-    page: "general",
-    anchor: "textUiSize",
-    labelKey: "settings.textUiSize",
-    sectionKey: "settings.text",
-    keywords: ["size", "dimensione", "grandezza", "zoom", "testo", "text"],
-  },
-  {
-    page: "general",
-    anchor: "uiShortcutHints",
-    labelKey: "settings.uiShortcutHints",
-    sectionKey: "settings.interface",
-    keywords: ["shortcuts","keys","scorciatoie","tasti","keycaps"],
-  },
-  {
-    page: "general",
-    anchor: "uiComposerHints",
-    labelKey: "settings.uiComposerHints",
-    sectionKey: "settings.interface",
-    keywords: ["placeholder","hints","suggerimenti","composer"],
-  },
-  {
-    page: "general",
-    anchor: "chatColumnWidth",
-    labelKey: "settings.chatColumnWidth",
-    sectionKey: "settings.appearance",
-    keywords: ["column", "width", "reading", "margini", "larghezza", "lettura", "750", "960", "1200"],
-  },
-  {
-    page: "general",
-    anchor: "fontFamily",
-    labelKey: "settings.fontFamily",
-    sectionKey: "settings.appearance",
-  },
-  {
-    page: "general",
-    anchor: "codeFontFamily",
-    labelKey: "settings.codeFontFamily",
-    sectionKey: "settings.appearance",
+    labelKey: "prefs.app.language",
+    keywords: ["italiano", "english", "inglese", "language"],
   },
   {
     page: "general",
     anchor: "sidebarThreadLimit",
-    labelKey: "settings.sidebarThreadLimit",
-    sectionKey: "settings.appearance",
-  },
-  // Behavior
-  {
-    page: "general",
-    anchor: "sendShortcut",
-    labelKey: "settings.sendShortcut",
-    sectionKey: "settings.behavior",
-  },
-  {
-    page: "general",
-    anchor: "thinkingAutoCollapse",
-    labelKey: "settings.thinkingAutoCollapse",
-    sectionKey: "settings.behavior",
-  },
-  {
-    page: "general",
-    anchor: "promptHistory",
-    labelKey: "settings.promptHistory",
-    sectionKey: "settings.behavior",
+    labelKey: "prefs.app.threads",
+    keywords: ["sidebar", "barra laterale", "conversazioni", "conversations"],
   },
   {
     page: "general",
     anchor: "fileTreeHideIgnored",
     labelKey: "settings.fileTreeHideIgnored",
-    sectionKey: "settings.behavior",
     keywords: ["gitignore", ".gitignore", "ignored", "hidden", "file tree", "ignorati", "nascosti", "albero dei file"],
   },
   {
     page: "general",
     anchor: "githubAvatars",
     labelKey: "settings.githubAvatars",
-    sectionKey: "settings.behavior",
     keywords: ["github", "avatar", "privacy", "network", "rete", "immagine", "picture", "project", "progetti"],
   },
-  // Input history: the row title carries a count (Manage history
-  // ({{count}})); search results drop the count.
+  ...only(!isWeb && (IS_LINUX || IS_WINDOWS), [
+    {
+      page: "general",
+      anchor: "autostart",
+      labelKey: "prefs.app.autostart",
+      sectionKey: "prefs.app.openClose",
+      keywords: ["avvio", "startup", "autostart", "login", "accensione"],
+    },
+  ]),
   {
     page: "general",
+    anchor: "reopenTabs",
+    labelKey: "prefs.app.reopen",
+    sectionKey: "prefs.app.openClose",
+    keywords: ["schede", "tabs", "sessione", "session", "restore", "ripristina"],
+  },
+  {
+    page: "general",
+    anchor: "archiveAfterDays",
+    labelKey: "prefs.app.archive",
+    sectionKey: "prefs.app.chatsFiles",
+    keywords: ["archivio", "archive", "vecchie", "old"],
+  },
+  {
+    page: "general",
+    anchor: "confirmDelete",
+    labelKey: "prefs.app.confirmDelete",
+    sectionKey: "prefs.app.chatsFiles",
+    keywords: ["conferma", "confirm", "delete", "elimina"],
+  },
+  ...only(!isWeb, [
+    {
+      page: "general",
+      anchor: "openFilesWith",
+      labelKey: "prefs.app.openFiles",
+      sectionKey: "prefs.app.chatsFiles",
+      keywords: ["editor", "vs code", "vscode", "cursor", "ide"],
+    },
+  ]),
+  {
+    page: "general",
+    anchor: "autoSaveFiles",
+    labelKey: "prefs.app.autoSave",
+    sectionKey: "prefs.app.chatsFiles",
+    keywords: ["autosave", "salvataggio", "salva"],
+  },
+  {
+    page: "general",
+    anchor: "terminalShell",
+    labelKey: "prefs.app.terminal",
+    sectionKey: "prefs.app.chatsFiles",
+    keywords: ["shell", "bash", "zsh", "fish", "powershell", "console"],
+  },
+  {
+    page: "general",
+    anchor: "clock",
+    labelKey: "prefs.app.clock",
+    sectionKey: "prefs.app.timeTitle",
+    keywords: ["ora", "orologio", "time", "24", "12", "am", "pm"],
+  },
+  {
+    page: "general",
+    anchor: "moveSettings",
+    labelKey: "prefs.app.move",
+    sectionKey: "prefs.app.yours",
+    keywords: ["esporta", "importa", "export", "import", "backup", "trasferisci"],
+  },
+  {
+    page: "general",
+    anchor: "resetSettings",
+    labelKey: "prefs.app.reset",
+    sectionKey: "prefs.app.yours",
+    keywords: ["ripristina", "reset", "default", "predefiniti"],
+  },
+  // Chat and writing
+  {
+    page: "chat",
+    anchor: "sendShortcut",
+    labelKey: "prefs.chat.send",
+    keywords: ["invio", "enter", "ctrl", "cmd", "scorciatoia", "shortcut"],
+  },
+  {
+    page: "chat",
+    anchor: "newChatEngine",
+    labelKey: "prefs.chat.startWith",
+    sectionKey: "prefs.chat.newChats",
+    keywords: ["motore", "engine", "predefinito", "default"],
+  },
+  {
+    page: "chat",
+    anchor: "keepDrafts",
+    labelKey: "prefs.chat.drafts",
+    sectionKey: "prefs.chat.typing",
+    keywords: ["bozza", "bozze", "draft", "drafts"],
+  },
+  {
+    page: "chat",
+    anchor: "foldPastedText",
+    labelKey: "prefs.chat.fold",
+    sectionKey: "prefs.chat.typing",
+    keywords: ["incolla", "paste", "testo lungo"],
+  },
+  {
+    page: "chat",
+    anchor: "promptHistory",
+    labelKey: "prefs.chat.complete",
+    sectionKey: "prefs.chat.typing",
+    keywords: ["cronologia", "history", "completamento", "suggerimenti", "completion", "tab"],
+  },
+  {
+    page: "chat",
     anchor: "promptHistoryManage",
-    labelKey: "settings.promptHistoryManageTitle",
-    sectionKey: "settings.promptHistoryManage",
+    labelKey: "prefs.chat.past",
+    sectionKey: "prefs.chat.typing",
+    keywords: ["cronologia", "history", "cancella", "clear", "privacy"],
   },
   {
-    page: "general",
+    page: "chat",
+    anchor: "toolRows",
+    labelKey: "prefs.chat.tools",
+    sectionKey: "prefs.chat.replies",
+    keywords: ["comandi", "tool", "strumenti", "log", "dettagli"],
+  },
+  {
+    page: "chat",
+    anchor: "messageTime",
+    labelKey: "prefs.chat.time",
+    sectionKey: "prefs.chat.replies",
+    keywords: ["orario", "timestamp", "time"],
+  },
+  {
+    page: "chat",
+    anchor: "messageCost",
+    labelKey: "prefs.chat.cost",
+    sectionKey: "prefs.chat.replies",
+    keywords: ["costo", "prezzo", "spesa", "price", "dollari", "token"],
+  },
+  {
+    page: "chat",
+    anchor: "followReply",
+    labelKey: "prefs.chat.follow",
+    sectionKey: "prefs.chat.replies",
+    keywords: ["scroll", "scorrimento", "autoscroll"],
+  },
+  {
+    page: "chat",
+    anchor: "thinkingAutoCollapse",
+    labelKey: "prefs.chat.thinking",
+    sectionKey: "prefs.chat.replies",
+    keywords: ["ragionamento", "thinking", "reasoning", "pensiero"],
+  },
+  // Agents at work
+  {
+    page: "work",
+    anchor: "permission",
+    labelKey: "prefs.work.permission",
+    sectionKey: "prefs.work.freedom",
+    keywords: ["permessi", "permission", "approvazione", "approval", "bypass", "autonomia"],
+  },
+  {
+    page: "work",
+    anchor: "maxRunning",
+    labelKey: "prefs.work.together",
+    sectionKey: "prefs.work.freedom",
+    keywords: ["parallelo", "parallel", "insieme", "contemporanei", "coda"],
+  },
+  {
+    page: "work",
+    anchor: "chatSpendCap",
+    labelKey: "prefs.work.spend",
+    sectionKey: "prefs.work.freedom",
+    keywords: ["budget", "tetto", "spesa", "limite di spesa", "costo", "cap"],
+  },
+  {
+    page: "work",
+    anchor: "whileRunning",
+    labelKey: "prefs.work.typing",
+    sectionKey: "prefs.work.during",
+    keywords: ["coda", "queue", "interrompi", "interrupt"],
+  },
+  ...only(!isWeb && (IS_LINUX || IS_WINDOWS), [
+    {
+      page: "work",
+      anchor: "keepAwake",
+      labelKey: "prefs.work.awake",
+      sectionKey: "prefs.work.during",
+      keywords: ["sospensione", "sleep", "standby", "schermo", "energia"],
+    },
+  ]),
+  {
+    page: "work",
+    anchor: "resumeAtLimit",
+    labelKey: "prefs.work.resume",
+    sectionKey: "prefs.work.stuck",
+    keywords: ["limite", "limit", "riprendi", "resume", "retry"],
+  },
+  {
+    page: "work",
+    anchor: "autoCompact",
+    labelKey: "prefs.work.compact",
+    sectionKey: "prefs.work.stuck",
+    keywords: ["contesto", "context", "memoria", "compact", "compatta", "riassunto"],
+  },
+  // Notifications: with them off the page shows only the switch, so a hit on
+  // another row lands there.
+  {
+    page: "notifications",
     anchor: "notifications",
-    labelKey: "settings.notificationsEnabled",
-    sectionKey: "settings.behavior",
-    keywords: ["notifiche", "notifica di sistema", "avvisi", "notification", "notify"],
+    labelKey: "prefs.notify.on",
+    keywords: ["avvisi", "notification", "notify", "notifica di sistema"],
   },
-  ...(IS_WINDOWS && !isWeb
-    ? [
-        {
-          page: "general",
-          anchor: "notificationSoundEnabled",
-          labelKey: "settings.notificationSoundEnabled",
-          sectionKey: "settings.behavior",
-          keywords: ["suono notifica", "suono", "notification sound"],
-        } satisfies SettingsSearchEntry,
-      ]
-    : []),
   {
-    page: "general",
+    page: "notifications",
     anchor: "notifyOnCompletion",
-    labelKey: "settings.notifyOnCompletion",
-    sectionKey: "settings.behavior",
-    keywords: ["risposta completata", "completamento", "completion notification"],
+    labelKey: "prefs.notify.done",
+    sectionKey: "prefs.notify.what",
+    keywords: ["risposta", "completata", "completion", "finito"],
   },
   {
-    page: "general",
+    page: "notifications",
     anchor: "notifyOnQuestion",
-    labelKey: "settings.notifyOnQuestion",
-    sectionKey: "settings.behavior",
-    keywords: ["domanda", "approvazione", "risposta richiesta", "question notification"],
+    labelKey: "prefs.notify.needs",
+    sectionKey: "prefs.notify.what",
+    keywords: ["domanda", "approvazione", "permesso", "question"],
   },
   {
-    page: "general",
-    anchor: "notifyOnInterrupted",
-    labelKey: "settings.notifyOnInterrupted",
-    sectionKey: "settings.behavior",
-    keywords: ["interruzione", "connessione interrotta", "interrupted notification"],
-  },
-  {
-    page: "general",
+    page: "notifications",
     anchor: "notifyOnError",
-    labelKey: "settings.notifyOnError",
-    sectionKey: "settings.behavior",
-    keywords: ["errore", "errori", "error notification"],
+    labelKey: "prefs.notify.wrong",
+    sectionKey: "prefs.notify.what",
+    keywords: ["errore", "interruzione", "error", "interrupted", "connessione"],
   },
   {
-    page: "general",
+    page: "notifications",
+    anchor: "notifyLimits",
+    labelKey: "prefs.notify.limit",
+    sectionKey: "prefs.notify.what",
+    keywords: ["limiti", "limits", "piano", "abbonamento", "80", "95"],
+  },
+  {
+    page: "notifications",
     anchor: "notifyWhenUnfocusedOnly",
-    labelKey: "settings.notifyWhenUnfocusedOnly",
-    sectionKey: "settings.behavior",
-    keywords: ["in background", "finestra non attiva", "unfocused"],
+    labelKey: "prefs.notify.away",
+    sectionKey: "prefs.notify.how",
+    keywords: ["background", "sfondo", "finestra", "unfocused"],
+  },
+  {
+    page: "notifications",
+    anchor: "notificationSoundEnabled",
+    labelKey: "prefs.notify.sound",
+    sectionKey: "prefs.notify.how",
+    keywords: ["suono", "audio", "sound", "goccia", "campanella", "tocco"],
+  },
+  {
+    page: "notifications",
+    anchor: "notifyAgainAfter",
+    labelKey: "prefs.notify.again",
+    sectionKey: "prefs.notify.how",
+    keywords: ["promemoria", "reminder", "ripeti"],
+  },
+  ...only(!isWeb && !IS_WINDOWS, [
+    {
+      page: "notifications",
+      anchor: "notifyBadge",
+      labelKey: "prefs.notify.badge",
+      sectionKey: "prefs.notify.how",
+      keywords: ["badge", "icona", "contatore", "count"],
+    },
+  ]),
+  {
+    page: "notifications",
+    anchor: "notifyMinSeconds",
+    labelKey: "prefs.notify.long",
+    sectionKey: "prefs.notify.how",
+    keywords: ["durata", "secondi", "breve", "duration"],
+  },
+  {
+    page: "notifications",
+    anchor: "notifyQuietHours",
+    labelKey: "prefs.notify.quiet",
+    sectionKey: "prefs.notify.how",
+    keywords: ["notte", "silenzio", "non disturbare", "do not disturb", "night"],
+  },
+  {
+    page: "notifications",
+    anchor: "notifyTest",
+    labelKey: "prefs.notify.test",
+    sectionKey: "prefs.notify.how",
+    keywords: ["test", "prova"],
   },
 ];
 
-/** Desktop pet (`PetSection.tsx`): row labels are Show desktop pet /
- *  Character / Pet size;
- *  the page title is itself Desktop pet, so the page-title lane finds the name a
- *  user remembers, and the `pet` aliases cover English searches. */
-const petEntries: SettingsSearchEntry[] = [
+/** Appearance, one block per tab (`AppearanceAppSection.tsx`,
+ *  `AppearanceChatSection.tsx`, `AppearanceComposerSection.tsx`). */
+const appearanceEntries: SettingsSearchEntry[] = [
+  // App
   {
-    page: "pet",
-    anchor: "petEnabled",
-    labelKey: "settings.petEnabled",
-    keywords: ["pet", "spritesheet"],
+    page: "appearance",
+    anchor: "theme",
+    labelKey: "prefs.look.theme",
+    keywords: ["tema", "theme", "chiaro", "scuro", "dark", "light", "colori"],
   },
   {
-    page: "pet",
-    anchor: "petCharacter",
-    labelKey: "settings.petCharacter",
-    keywords: ["pet"],
+    page: "appearance",
+    anchor: "themeLight",
+    labelKey: "prefs.look.whenLight",
+    sectionKey: "prefs.look.theme",
+    keywords: ["tema chiaro", "light theme"],
   },
   {
-    page: "pet",
-    anchor: "petScale",
-    labelKey: "settings.petScale",
-    keywords: ["pet"],
+    page: "appearance",
+    anchor: "themeDark",
+    labelKey: "prefs.look.whenDark",
+    sectionKey: "prefs.look.theme",
+    keywords: ["tema scuro", "dark theme"],
+  },
+  {
+    page: "appearance",
+    anchor: "textUiFont",
+    labelKey: "prefs.look.font",
+    sectionKey: "prefs.look.window",
+    keywords: ["font", "carattere", "typeface", "installati", "installed"],
+  },
+  {
+    page: "appearance",
+    anchor: "uiZoom",
+    labelKey: "prefs.look.zoom",
+    sectionKey: "prefs.look.window",
+    keywords: ["size", "dimensione", "grandezza", "ingrandisci", "testo", "text"],
+  },
+  {
+    page: "appearance",
+    anchor: "sidebarDensity",
+    labelKey: "prefs.look.density",
+    sectionKey: "prefs.look.window",
+    keywords: ["sidebar", "compatto", "compact", "densità", "density"],
+  },
+  // The title bar choice exists on Windows only, transparency on the Linux
+  // desktop only: the same conditions as the rows.
+  ...only(IS_WINDOWS && !isWeb, [
+    { page: "appearance", anchor: "titlebar", labelKey: "settings.titlebar", sectionKey: "prefs.look.window" },
+  ]),
+  ...only(IS_LINUX && !isWeb, [
+    {
+      page: "appearance",
+      anchor: "windowTransparency",
+      labelKey: "settings.windowTransparency",
+      sectionKey: "prefs.look.window",
+    },
+    {
+      page: "appearance",
+      anchor: "windowOpacity",
+      labelKey: "settings.windowOpacity",
+      sectionKey: "prefs.look.window",
+    },
+  ]),
+  { page: "appearance", anchor: "typographyAdvanced", labelKey: "settings.typographyAdvanced" },
+  {
+    page: "appearance",
+    anchor: "uiFontSize",
+    labelKey: "settings.uiFontSize",
+    sectionKey: "settings.typographyAdvanced",
+    activatorAnchor: "typographyAdvanced",
+  },
+  {
+    page: "appearance",
+    anchor: "codeFontSize",
+    labelKey: "settings.codeFontSize",
+    sectionKey: "settings.typographyAdvanced",
+    activatorAnchor: "typographyAdvanced",
+  },
+  {
+    page: "appearance",
+    anchor: "fontFamily",
+    labelKey: "settings.fontFamily",
+    sectionKey: "settings.typographyAdvanced",
+    activatorAnchor: "typographyAdvanced",
+  },
+  {
+    page: "appearance",
+    anchor: "codeFontFamily",
+    labelKey: "settings.codeFontFamily",
+    sectionKey: "settings.typographyAdvanced",
+    activatorAnchor: "typographyAdvanced",
+  },
+  {
+    page: "appearance",
+    anchor: "uiFontWeight",
+    labelKey: "settings.uiFontWeight",
+    sectionKey: "settings.typographyAdvanced",
+    activatorAnchor: "typographyAdvanced",
+  },
+  // Chat
+  {
+    page: "appearanceChat",
+    anchor: "replyFont",
+    labelKey: "settings.replyFont",
+    keywords: ["font", "carattere", "serif", "risposte"],
+  },
+  {
+    page: "appearanceChat",
+    anchor: "textCodeFont",
+    labelKey: "settings.textCodeFont",
+    keywords: ["font", "mono", "monospace", "codice", "code"],
+  },
+  {
+    page: "appearanceChat",
+    anchor: "contentFontSize",
+    labelKey: "prefs.look.size",
+    keywords: ["size", "grandezza", "testo", "text", "font"],
+  },
+  {
+    page: "appearanceChat",
+    anchor: "chatColumnWidth",
+    labelKey: "prefs.look.chatWidth",
+    sectionKey: "prefs.look.space",
+    keywords: ["column", "colonna", "width", "reading", "margini", "lettura", "wide", "layout", "full width"],
+  },
+  // Message box
+  {
+    page: "appearanceComposer",
+    anchor: "contextStyle",
+    labelKey: "prefs.look.context",
+    keywords: ["contesto", "context", "memoria", "token"],
+  },
+  {
+    page: "appearanceComposer",
+    anchor: "contextPercent",
+    labelKey: "prefs.look.percent",
+    sectionKey: "prefs.look.context",
+    keywords: ["percentuale", "percent", "contesto", "context"],
+  },
+  {
+    page: "appearanceComposer",
+    anchor: "limitsStyle",
+    labelKey: "prefs.look.limits",
+    keywords: ["limiti", "limits", "anello", "ring", "abbonamento"],
+  },
+  {
+    page: "appearanceComposer",
+    anchor: "modelLabel",
+    labelKey: "prefs.look.model",
+    sectionKey: "prefs.look.modelAndHints",
+    keywords: ["modello", "model", "icona", "nome"],
+  },
+  {
+    page: "appearanceComposer",
+    anchor: "uiShortcutHints",
+    labelKey: "prefs.look.shortcutHints",
+    sectionKey: "prefs.look.modelAndHints",
+    keywords: ["shortcuts", "keys", "scorciatoie", "tasti", "keycaps"],
+  },
+  {
+    page: "appearanceComposer",
+    anchor: "uiComposerHints",
+    labelKey: "prefs.look.composerHints",
+    sectionKey: "prefs.look.modelAndHints",
+    keywords: ["placeholder", "hints", "suggerimenti", "composer"],
   },
 ];
+
+/** Companion (`CompanionSection.tsx`), desktop only like its page. Its rows
+ *  live in the Behaviour tab; the gallery and the editor are the user's own
+ *  companions. `pet` stays as the word people used for it. */
+const companionEntries: SettingsSearchEntry[] = only(!isWeb, [
+  {
+    page: "companion",
+    anchor: "companionEnabled",
+    labelKey: "companion.enable",
+    keywords: ["pet", "mascotte", "mascot", "desktop"],
+  },
+  { page: "companion", anchor: "companionBehavior", labelKey: "companion.tabs.behavior", activatorAnchor: "companionBehavior" },
+  ...(["when", "answer", "size", "motion"] as const).map((name) => ({
+    page: "companion",
+    anchor: `companion${name[0]!.toUpperCase()}${name.slice(1)}`,
+    labelKey: `companion.${name}.title`,
+    sectionKey: "companion.tabs.behavior",
+    activatorAnchor: "companionBehavior",
+    keywords: ["pet"],
+  })),
+]);
 
 /** Shortcuts (`ShortcutsSection.tsx`): one row per action in the metadata table,
  *  breadcrumbed by its group (Session / App / Panel …). The page's own filter box
@@ -401,14 +621,11 @@ const agentsEntries: SettingsSearchEntry[] = [
   },
 ];
 
-/** Workspaces & data → Workspaces (`WorkspacesSection.tsx`): its three
- *  sections (Groups /
- *  Projects / Authorized folders); their rows are the user's own workspaces.
- *  Projects and
- *  Authorized folders only render once there is something to show — a hit then still
- *  opens the page, it just has nothing to flash. Authorized folders is native-only:
- *  the web bridge never routes `grant_root` (`GrantedRootsCard` skips the
- *  section), so indexing it there would point at a row that cannot exist. */
+/** Projects: the Groups and Projects sections (`WorkspacesSection.tsx`) and
+ *  the authorized folders of the third tab; their rows are the user's own.
+ *  Projects only renders once there is something to show — a hit then still
+ *  opens the page, it just has nothing to flash. The web bridge never routes
+ *  `grant_root`, so that page and its entry do not exist there. */
 const workspaceEntries: SettingsSearchEntry[] = [
   {
     page: "workspaces",
@@ -416,22 +633,13 @@ const workspaceEntries: SettingsSearchEntry[] = [
     labelKey: "settings.workspaceGroups",
   },
   { page: "workspaces", anchor: "projects", labelKey: "settings.projects" },
-  ...(isWeb
-    ? []
-    : [
-        {
-          page: "workspaces",
-          anchor: "grantedRoots",
-          labelKey: "settings.grantedRoots",
-        } satisfies SettingsSearchEntry,
-      ]),
+  ...only(!isWeb, [{ page: "grantedRoots", anchor: "grantedRoots", labelKey: "settings.grantedRoots" }]),
 ];
 
 export const builtinSearchEntries: SettingsSearchEntry[] = [
   ...generalEntries,
-
-  // Desktop pet (Other)
-  ...petEntries,
+  ...appearanceEntries,
+  ...companionEntries,
 
   // Usage and costs: the tables are user data; only the period selector is a
   // setting, and it carries the words people search for.
@@ -473,12 +681,9 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
 
   ...shortcutEntries,
 
-
-
   ...ENGINE_IDS.flatMap(cliPageEntries),
 
   ...agentsEntries,
-
 
   ...workspaceEntries,
 

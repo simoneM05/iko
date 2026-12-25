@@ -2,14 +2,16 @@ import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
-import { mentionToken } from "../../../components/application/ai-chat/file-tags";
 import { pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
 import { matchAppCommand } from "../../../components/application/ai-chat/app-commands";
 import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
 import { recordPrompt } from "../prompt-history";
-import { withPastedTexts, type PastedText } from "../pasted-text";
+import { composePrompt, historyText, mentionToken, type AttachmentRef } from "../attachment-refs";
+import type { PastedText } from "../pasted-text";
 import { IMAGE_EXTENSIONS } from "./use-composer-images";
+
+const NO_REFS: readonly AttachmentRef[] = [];
 
 /** Composer submit/draft/attach/stop handlers plus the pending-@mention
  * bridge, so ChatConversation stays a composition layer. */
@@ -19,8 +21,10 @@ export function useComposerActions({
   streaming,
   images,
   texts,
+  refs = NO_REFS,
   clearImages,
   importImageFiles,
+  addFiles,
   supportsImages,
   composerInputRef,
 }: {  active: ActiveSession | null;
@@ -28,8 +32,12 @@ export function useComposerActions({
   streaming: boolean;
   images: string[];
   texts: readonly PastedText[];
+  /** Everything attached, named. */
+  refs?: readonly AttachmentRef[];
   clearImages: () => void;
   importImageFiles: (paths: string[], supported: boolean) => void;
+  /** Attach files and folders by path. */
+  addFiles?: (paths: string[]) => void;
   supportsImages: boolean;
   composerInputRef: React.RefObject<ComposerInputHandle | null>;
 }) {
@@ -57,7 +65,7 @@ export function useComposerActions({
 
   const submit = useCallback(
     (value: string, sendAt?: number) => {
-      const attached = images.length + texts.length > 0;
+      const attached = refs.length > 0;
       if (!active || (!value.trim() && !attached)) return;
       const appCommand =
         attached || sendAt !== undefined
@@ -71,7 +79,7 @@ export function useComposerActions({
         });
         return;
       }
-      recordPrompt(value);
+      recordPrompt(historyText(value, refs));
       setDraft(sessionKey, "");
       clearImages();
       // App commands are handled locally; catalog commands take precedence.
@@ -83,8 +91,8 @@ export function useComposerActions({
         useMcpPanel.getState().openPanel();
         return;
       }
-      const lead = t(texts.some((text) => text.summary) ? "chat.freshStart.lead" : "chat.pastedText");
-      const message = withPastedTexts(value, texts, lead);
+      const lead = texts.some((text) => text.summary) ? t("chat.freshStart.lead") : undefined;
+      const message = composePrompt(value, refs, texts, lead);
       // A turn is in flight: park the message in the session's queue; the
       // store drains it FIFO when the turn ends.
       if (streaming || sendAt !== undefined) {
@@ -93,7 +101,7 @@ export function useComposerActions({
       }
       void send(message, images, undefined, active);
     },
-    [active, images, texts, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
+    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
   );
 
   // The file tree "+" pendingMention is a global signal: in split view only
@@ -126,28 +134,25 @@ export function useComposerActions({
   );
 
   // Shared partition for the file picker, OS drops, and clipboard file
-  // pastes: images flow through the sandboxed image pipeline (chips); every
-  // other file becomes an @mention at the caret — same as the file tree's
-  // "+" — so its content stays live instead of a frozen sandbox copy.
+  // pastes: images flow through the sandboxed image pipeline; every other file
+  // is attached by its path and cited with an @mention, so its content stays
+  // live instead of a frozen sandbox copy.
   const routeIncomingPaths = useCallback(
     (paths: string[]) => {
       if (paths.length === 0) return;
       const imagePaths: string[] = [];
-      const mentionPaths: string[] = [];
+      const filePaths: string[] = [];
       for (const path of paths) {
         const ext = path.split(".").pop()?.toLowerCase() ?? "";
-        (IMAGE_EXTENSIONS.includes(ext) ? imagePaths : mentionPaths).push(path);
+        (IMAGE_EXTENSIONS.includes(ext) ? imagePaths : filePaths).push(path);
       }
-      if (mentionPaths.length > 0) {
-        const input = composerInputRef.current;
-        if (input) {
-          input.focus();
-          input.insertText(`${mentionPaths.map(mentionToken).join(" ")} `);
-        }
+      if (filePaths.length > 0) {
+        composerInputRef.current?.focus();
+        addFiles?.(filePaths);
       }
       if (imagePaths.length > 0) importImageFiles(imagePaths, supportsImages);
     },
-    [composerInputRef, importImageFiles, supportsImages],
+    [composerInputRef, importImageFiles, addFiles, supportsImages],
   );
 
   // "Add → Files and folders": native multi-picker.

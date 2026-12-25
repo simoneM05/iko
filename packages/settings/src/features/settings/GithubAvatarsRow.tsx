@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import CircleUserRound from "lucide-react/dist/esm/icons/circle-user-round";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { errorText } from "@thock/ipc/errors";
@@ -8,7 +9,7 @@ import {
   useGithubAvatarPreferenceStore,
 } from "@thock/chat/features/chat/github-avatar-preference";
 
-/** Settings → General → Behavior: GitHub avatars for sidebar projects and
+/** Settings › General › App: GitHub avatars for sidebar projects and
  *  tracker people (#69). On by default; switched off, the app does not contact
  *  GitHub for them and rows keep the folder icon / initial. */
 export function GithubAvatarsRow() {
@@ -33,6 +34,7 @@ export function GithubAvatarsRow() {
   return (
     <SettingsRow
       anchor="githubAvatars"
+      icon={CircleUserRound}
       label={t("settings.githubAvatars")}
       description={t("settings.githubAvatarsDesc")}
     >

@@ -1,3 +1,4 @@
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -357,6 +358,10 @@ export function useChatSidebar({
         } else if (action === "archive") {
           void archiveSession(session);
         } else if (action === "delete") {
+          if (!readUiPrefs().confirmDelete) {
+            void useChatStore.getState().deleteSession(session.engine, session.sessionId);
+            return;
+          }
           setDialog({ kind: "delete", session, anchor: recentPointerAnchor() ?? undefined });
         }
         return;

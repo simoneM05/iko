@@ -1,3 +1,4 @@
+import { clockOptions } from "@thock/ui/kit/clock";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Key } from "react";
 import { useTranslation } from "react-i18next";
@@ -59,6 +60,7 @@ export function ArchivedSessionsSection() {
       new Intl.DateTimeFormat(i18n.language, {
         dateStyle: "medium",
         timeStyle: "short",
+        ...clockOptions(),
       }),
     [i18n.language],
   );

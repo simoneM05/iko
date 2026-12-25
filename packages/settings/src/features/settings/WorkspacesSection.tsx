@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Key } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -13,7 +13,6 @@ import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import type { WorkspaceGroup } from "@thock/ipc";
 import { useChatStore, sortedWorkspaceGroups } from "@thock/chat/features/chat/store";
 import { ROW } from "./CliChannelRow";
-import { GrantedRootsCard } from "./GrantedRootsCard";
 import { GroupNameEditor, GroupRow } from "./WorkspaceGroupRow";
 import { WorkspaceProjectsCard } from "./WorkspaceProjectsCard";
 
@@ -22,8 +21,8 @@ import { WorkspaceProjectsCard } from "./WorkspaceProjectsCard";
  * delete) plus per-project group assignment. State lives in the chat store
  * so the sidebar tree reflects edits immediately. Rows reuse the CLI config
  * page's chrome: drag grip (WorkspaceSortableList), inline name editing,
- * ghost icon actions. Row/card rendering lives in WorkspaceGroupRow,
- * WorkspaceProjectsCard, and GrantedRootsCard.
+ * ghost icon actions. Row/card rendering lives in WorkspaceGroupRow and
+ * WorkspaceProjectsCard.
  */
 export function WorkspacesSection() {
   const { t } = useTranslation();
@@ -73,12 +72,7 @@ export function WorkspacesSection() {
     return null;
   };
 
-  // Stable identities: GrantedRootsCard's load effect depends on these.
-  const reportFailure = useCallback(
-    (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
-    [],
-  );
-  const clearError = useCallback(() => setError(null), []);
+  const reportFailure = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
   const commitCreate = (name: string): string | null => {
     const invalid = validateName(name);
@@ -200,8 +194,6 @@ export function WorkspacesSection() {
           }}
         />
       )}
-
-      <GrantedRootsCard onError={reportFailure} onClearError={clearError} />
     </div>
   );
 }

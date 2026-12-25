@@ -436,8 +436,7 @@ fn prepare_launch(
             claude_channel::apply(&mut built, provider, &channel_env, &req)
         }
         ("claude", None) => {
-            claude_channel::apply_context_off(&mut built, &req.context_off);
-            Ok(())
+            claude_channel::apply_context_off(&mut built, &req.context_off, &req.workspace)
         }
         ("codebuddy", Some(_)) => codebuddy::apply_channel(
             &mut built,

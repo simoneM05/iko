@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import i18n from "@thock/i18n";
-import { InterfacePrefsSection } from "@thock/settings/features/settings/InterfacePrefsSection";
+import { AppearanceComposerSection } from "@thock/settings/features/settings/AppearanceComposerSection";
 import { UI_PREFS_DEFAULTS, migrateUiPrefs, readUiPrefs, resetUiPrefsCache } from "@thock/ui/kit/ui-prefs";
 
 describe("interface preferences", () => {
@@ -71,23 +71,17 @@ describe("interface preferences", () => {
     expect(migrateUiPrefs(JSON.stringify({ statusBar: "full" }))).toBe("{}");
   });
 
-  it("the interface section no longer offers a row mode", async () => {
-    await act(async () => root.render(<InterfacePrefsSection />));
-    expect(container.textContent).not.toContain("Row under the composer");
-    expect(container.querySelector('[data-setting-anchor="uiStatusBar"]')).toBeNull();
-  });
-
   it("each switch stores its preference and updates the root attribute for keycaps", async () => {
-    await act(async () => root.render(<InterfacePrefsSection />));
+    await act(async () => root.render(<AppearanceComposerSection />));
     const toggle = (label: string) =>
       container.querySelector<HTMLElement>(`[role=switch][aria-label="${i18n.t(label)}"]`)!;
 
     expect(document.documentElement.dataset.kShortcuts).toBe("hover");
-    await act(async () => toggle("settings.uiShortcutHints").click());
+    await act(async () => toggle("prefs.look.shortcutHints").click());
     expect(readUiPrefs().shortcutHints).toBe("always");
     expect(document.documentElement.dataset.kShortcuts).toBe("always");
 
-    await act(async () => toggle("settings.uiComposerHints").click());
+    await act(async () => toggle("prefs.look.composerHints").click());
     expect(JSON.parse(localStorage.getItem("thock.ui.prefs")!).composerHints).toBe(true);
   });
 });

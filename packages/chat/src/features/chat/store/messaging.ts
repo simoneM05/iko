@@ -21,6 +21,7 @@ import {
   rememberSettledRun,
   runRouting,
   settledRuns,
+  type QueuedMessage,
   setSessionFlag,
   settleLiveRows,
   untrackRun,
@@ -30,6 +31,10 @@ import { moveComposerState } from "./attachments";
 import { compactCommand } from "../internal-rows";
 import { getContextOff } from "../context-off";
 import { nextQueueCheck, nextToSend } from "./scheduled-queue";
+import { hasFreeSlot, nextInLine, type WaitingChat } from "./turn-gate";
+import { overSpendCap } from "./spend-cap";
+import { limitBackAt, useUsageLimitsStore } from "../usage-limits";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import {
   bindRunLifecycle,
   handleEngineEvents,
@@ -136,6 +141,12 @@ export function createMessagingActions(
 > & {
   /** After a turn ends, send the oldest queued message for that session. */
   drainQueue: (key: string) => void;
+  /** After a turn failed on the plan limit: start again when it resets. */
+  resumeAfterLimit: (key: string, engine: string) => boolean;
+  /** Store listener: a turn ended somewhere, whoever waits for a place goes. */
+  onTurnsChange: () => void;
+  /** Preference listener: the number of agents or the spending cap changed. */
+  onLimitsChange: () => void;
   /** Flag a finished background session for the sidebar's unseen dot. */
   markUnseenIfBackground: (key: string) => void;
 } {
@@ -143,6 +154,9 @@ export function createMessagingActions(
   // A replacement turn can reset the session's shared interrupted flag.
   // Keep cancellation attached to the send waiting on hooks or its ACK.
   const pendingSends = new Map<string, { cancelled: boolean; runId: string }>();
+  /** Chats whose send has begun but does not stream yet (a bot's prompt is
+   *  still being read): they already hold their place. */
+  const launching = new Set<string>();
 
   /**
    * Send a prompt to a specific tab. Unlike the public `send` action this is
@@ -282,6 +296,7 @@ export function createMessagingActions(
     set((s) => ({
       streamingByKey: setSessionFlag(s.streamingByKey, key, true),
     }));
+    launching.delete(key);
     appendCommittedRows(
       set,
       key,
@@ -493,6 +508,7 @@ export function createMessagingActions(
         set,
         get,
         drainQueue,
+        resumeAfterLimit,
         markUnseenIfBackground,
         upsertSessionMeta: (meta) => upsertSessionMetaInto(set, meta),
         refreshSessionUsage: (sessionKey) => get().refreshSessionUsage(sessionKey),
@@ -564,14 +580,160 @@ export function createMessagingActions(
     if (!tab) return;
     const head = nextToSend(session.queue, Date.now());
     if (!head) return;
-    const rest = session.queue.filter((item) => item !== head);
-    set((prev) => ({
-      bySession: {
-        ...prev.bySession,
-        [key]: { ...(prev.bySession[key] ?? EMPTY_SESSION), queue: rest },
-      },
-    }));
-    void sendPrompt(tab, head.text, head.images);
+    const cap = readUiPrefs().chatSpendCap;
+    if (cap > 0 && tab.sessionId) {
+      void overSpendCap(tab.engine, tab.sessionId, cap).then((over) => {
+        if (over) holdForSpend(key, head.id, cap);
+        else sendInTurn(key, head);
+      });
+      return;
+    }
+    sendInTurn(key, head);
+  }
+
+  const patchQueue = (key: string, change: (queue: QueuedMessage[]) => QueuedMessage[]) =>
+    set((s) => {
+      const prev = s.bySession[key] ?? EMPTY_SESSION;
+      const queue = change(prev.queue);
+      return queue === prev.queue ? {} : { bySession: { ...s.bySession, [key]: { ...prev, queue } } };
+    });
+
+  const enqueue = (key: string, item: Omit<QueuedMessage, "id" | "queuedAt">): string => {
+    const id = newId();
+    patchQueue(key, (queue) => [...queue, { ...item, id, queuedAt: Date.now() }]);
+    return id;
+  };
+
+  /** Send one queued message now, whoever else is working. False when it is
+   *  gone, its chat is busy or its tab closed. */
+  function sendQueued(key: string, id: string): boolean {
+    const s = get();
+    const session = s.bySession[key];
+    const item = session?.queue.find((entry) => entry.id === id);
+    const tab = s.openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
+    if (!session || session.streaming || !item || !tab) return false;
+    patchQueue(key, (queue) => queue.filter((entry) => entry !== item));
+    void start(tab, item.text, item.images);
+    return true;
+  }
+
+  /** `sendPrompt`, holding a place from the first instant. */
+  async function start(tab: ActiveSession, prompt: string, images: string[]) {
+    const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+    launching.add(key);
+    try {
+      await sendPrompt(tab, prompt, images);
+    } finally {
+      if (launching.delete(key)) startWaiting();
+    }
+  }
+
+  const runningCount = () => new Set([...Object.keys(get().streamingByKey), ...launching]).size;
+
+  function* waitingChats(): Generator<WaitingChat> {
+    const { openTabs, bySession } = get();
+    for (const tab of openTabs) {
+      const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+      const session = bySession[key];
+      if (session && !session.streaming && !launching.has(key)) yield { key, queue: session.queue };
+    }
+  }
+
+  /** No free place, or someone was here first. */
+  const mustWait = () => {
+    const max = readUiPrefs().maxRunning;
+    return max > 0 && (!hasFreeSlot(runningCount(), max) || nextInLine(waitingChats(), Date.now()) !== null);
+  };
+
+  function sendInTurn(key: string, item: QueuedMessage) {
+    if (!mustWait()) {
+      sendQueued(key, item.id);
+      return;
+    }
+    patchQueue(key, (queue) => queue.map((entry) => (entry.id === item.id ? { ...entry, waits: "slot" } : entry)));
+    startWaiting();
+  }
+
+  /** Let the waiting messages go, the oldest first, while there is room. */
+  function startWaiting() {
+    while (hasFreeSlot(runningCount(), readUiPrefs().maxRunning)) {
+      const next = nextInLine(waitingChats(), Date.now());
+      if (!next || !sendQueued(next.key, next.item.id)) return;
+    }
+  }
+
+  function holdForSpend(key: string, id: string, cap: number) {
+    patchQueue(key, (queue) => queue.map((entry) => (entry.id === id ? { ...entry, waits: "spend" } : entry)));
+    patchSession(set, key, { error: i18n.t("chat.spendCapReached", { amount: `$${cap}` }) });
+  }
+
+  /** A message typed by the user, or a resend: it leaves at once when the
+   *  spending cap and the number of agents at work allow it, else it waits in
+   *  the chat's queue. Turns the app itself drives (compaction, MCP) are
+   *  awaited by their caller and always leave. */
+  async function launch(tab: ActiveSession, prompt: string, images: string[], options?: SendOptions) {
+    if (options?.onStarted || options?.nativeCompact || (!prompt.trim() && images.length === 0)) {
+      return sendPrompt(tab, prompt, images, options);
+    }
+    const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+    const cap = readUiPrefs().chatSpendCap;
+    if (cap > 0 && tab.sessionId) {
+      const over = await overSpendCap(tab.engine, tab.sessionId, cap);
+      if (over) {
+        holdForSpend(key, enqueue(key, { text: prompt, images }), cap);
+        return;
+      }
+      // A second message sent during the read above: one turn at a time.
+      if (get().streamingByKey[key]) {
+        enqueue(key, { text: prompt, images });
+        return;
+      }
+    }
+    if (!get().streamingByKey[key] && mustWait()) {
+      enqueue(key, { text: prompt, images, waits: "slot" });
+      startWaiting();
+      return;
+    }
+    await start(tab, prompt, images);
+  }
+
+  let seenTurns: unknown;
+  function onTurnsChange() {
+    const turns = get().streamingByKey;
+    if (turns === seenTurns) return;
+    seenTurns = turns;
+    // After the settle that is running now: a chat's own queue is looked at
+    // first, and takes its place in the line.
+    queueMicrotask(startWaiting);
+  }
+
+  let seenCap = readUiPrefs().chatSpendCap;
+  function onLimitsChange() {
+    const cap = readUiPrefs().chatSpendCap;
+    if (cap !== seenCap) {
+      seenCap = cap;
+      for (const [key, session] of Object.entries(get().bySession)) {
+        if (!session.queue.some((item) => item.waits === "spend")) continue;
+        patchQueue(key, (queue) => queue.map((item) => (item.waits === "spend" ? { ...item, waits: undefined } : item)));
+        patchSession(set, key, { error: null });
+        drainQueue(key);
+      }
+    }
+    startWaiting();
+  }
+
+  function resumeAfterLimit(key: string, engine: string): boolean {
+    if (!readUiPrefs().resumeAtLimit) return false;
+    const session = get().bySession[key];
+    const model = session?.activeModel ?? get().models[engine] ?? "";
+    const backAt = limitBackAt(useUsageLimitsStore.getState().byEngine[engine], model, Date.now());
+    if (!session || backAt === null) return false;
+    patchQueue(key, (queue) => [
+      { id: newId(), text: i18n.t("chat.resumePrompt"), images: [], queuedAt: Date.now(), sendAt: backAt },
+      ...queue.map((item) => ({ ...item, sendAt: Math.max(item.sendAt ?? 0, backAt) })),
+    ]);
+    watchScheduled();
+    return true;
   }
 
   let queueTimer: ReturnType<typeof setTimeout> | undefined;
@@ -627,6 +789,10 @@ export function createMessagingActions(
             interrupted: true,
             turnStartedAt: null,
             retry: null,
+            // Stopped: what waited for a free place is parked like the rest.
+            queue: cur.queue.some((item) => item.waits === "slot")
+              ? cur.queue.map((item) => (item.waits === "slot" ? { ...item, waits: undefined } : item))
+              : cur.queue,
           },
         },
         streamingByKey: setSessionFlag(s.streamingByKey, key, false),
@@ -678,6 +844,7 @@ export function createMessagingActions(
           set,
           get,
           drainQueue,
+          resumeAfterLimit,
           markUnseenIfBackground,
           upsertSessionMeta: (meta) => upsertSessionMetaInto(set, meta),
           refreshSessionUsage: (key) => get().refreshSessionUsage(key),
@@ -724,11 +891,14 @@ export function createMessagingActions(
 
   return {
     drainQueue,
+    resumeAfterLimit,
+    onTurnsChange,
+    onLimitsChange,
     markUnseenIfBackground,
 
     send: async (prompt, images, options, target) => {
       const session = target === undefined ? get().active : target;
-      if (session) await sendPrompt(session, prompt, images, options);
+      if (session) await launch(session, prompt, images, options);
     },
 
     respondToGrant: async (key, seq, accept) => {
@@ -874,7 +1044,7 @@ export function createMessagingActions(
           (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
         ) ?? s.active;
       if (tab)
-        await sendPrompt(tab, lastUser.text, lastUser.images ?? []);
+        await launch(tab, lastUser.text, lastUser.images ?? []);
     },
 
     queueMessage: (text, images, target, sendAt) => {
@@ -885,28 +1055,12 @@ export function createMessagingActions(
         session.sessionId,
         session.workspacePath,
       );
-      set((s) => {
-        const prev = s.bySession[key] ?? EMPTY_SESSION;
-        return {
-          bySession: {
-            ...s.bySession,
-            [key]: {
-              ...prev,
-              queue: [
-                ...prev.queue,
-                {
-                  id: newId(),
-                  text,
-                  images,
-                  queuedAt: Date.now(),
-                  ...(sendAt === undefined ? {} : { sendAt }),
-                },
-              ],
-            },
-          },
-        };
-      });
+      const id = enqueue(key, { text, images, ...(sendAt === undefined ? {} : { sendAt }) });
       if (sendAt !== undefined) watchScheduled();
+      // "Interrupt" instead of "wait its turn": stop the reply, read this now.
+      else if (readUiPrefs().whileRunning === "interrupt" && get().streamingByKey[key]) {
+        void get().sendQueuedNow(id, key);
+      }
     },
 
     removeQueued: (id, key) => {
@@ -984,14 +1138,15 @@ export function createMessagingActions(
             ...s.bySession,
             [targetKey]: {
               ...prev,
-              queue: [{ ...item, sendAt: undefined }, ...prev.queue.filter((entry) => entry.id !== id)],
+              queue: [{ ...item, sendAt: undefined, waits: undefined }, ...prev.queue.filter((entry) => entry.id !== id)],
               interrupted: false,
             },
           },
         };
       });
       if (running) await interruptByKey(targetKey);
-      drainQueue(targetKey);
+      // Asked for by hand: neither the line nor the spending cap holds it.
+      sendQueued(targetKey, id);
     },
 
     interrupt: async (target, runId) => {

@@ -21,7 +21,6 @@ vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 const GROUPS: SettingsNavGroup[] = [
   {
     id: "system",
-    label: "System",
     items: [{ key: "demo", label: "Demo page", icon: Settings }],
   },
 ];
@@ -29,9 +28,9 @@ const TITLES = { demo: "Demo page" };
 const ENTRIES: SettingsSearchEntry[] = [
   {
     page: "demo",
-    anchor: "petCharacter",
-    labelKey: "settings.petCharacter",
-    sectionKey: "settings.pet",
+    anchor: "companionWhen",
+    labelKey: "companion.when.title",
+    sectionKey: "prefs.menu.companion",
   },
 ];
 
@@ -52,8 +51,8 @@ function LatePage() {
   }, []);
   return ready ? (
     <SettingsRow
-      anchor="petCharacter"
-      label={i18n.t("settings.petCharacter")}
+      anchor="companionWhen"
+      label={i18n.t("companion.when.title")}
     />
   ) : (
     <p>Loading…</p>
@@ -113,7 +112,7 @@ async function paintLatePage() {
 }
 
 /** Rail button whose text contains every fragment — a hit row reads
- *  "Character" over its card heading "Desktop pet". */
+ *  "When it shows" over its heading "Companion". */
 function railButton(...fragments: string[]): HTMLButtonElement | null {
   return (
     [...document.querySelectorAll<HTMLButtonElement>("nav button")].find(
@@ -140,9 +139,9 @@ async function click(element: HTMLElement) {
 describe("SettingsShell search", () => {
   it("lists rows inside the page under the page title, as a path", async () => {
     await render();
-    await typeQuery("pet");
+    await typeQuery("companion");
     expect(
-      railButton(i18n.t("settings.petCharacter"), i18n.t("settings.pet")),
+      railButton(i18n.t("companion.when.title"), i18n.t("prefs.menu.companion")),
     ).not.toBeNull();
     // The page-title lane stays empty for a query no page name contains; the
     // page name still heads the hit lane.
@@ -158,22 +157,22 @@ describe("SettingsShell search", () => {
     await render();
     await typeQuery("Demo");
     expect(railButton("Demo page")).not.toBeNull();
-    expect(railButton(i18n.t("settings.petCharacter"))).toBeNull();
+    expect(railButton(i18n.t("companion.when.title"))).toBeNull();
   });
 
   it("reveals the hit once the page paints it, and flashes the row", async () => {
     await render();
-    await typeQuery("pet");
+    await typeQuery("companion");
     const hit = railButton(
-      i18n.t("settings.petCharacter"),
-      i18n.t("settings.pet"),
+      i18n.t("companion.when.title"),
+      i18n.t("prefs.menu.companion"),
     );
     expect(hit).not.toBeNull();
     await click(hit!);
     // General's rows arrive with its settings read: nothing to scroll to yet.
-    expect(anchoredRow("petCharacter")).toBeNull();
+    expect(anchoredRow("companionWhen")).toBeNull();
     await paintLatePage();
-    const row = anchoredRow("petCharacter");
+    const row = anchoredRow("companionWhen");
     expect(row).not.toBeNull();
     expect(row!.className).toContain("ring-border-focus-ring");
   });
@@ -181,25 +180,25 @@ describe("SettingsShell search", () => {
   it("drops the reveal ring after the flash window", async () => {
     vi.useFakeTimers();
     await render();
-    await typeQuery("pet");
+    await typeQuery("companion");
     await click(
-      railButton(i18n.t("settings.petCharacter"), i18n.t("settings.pet"))!,
+      railButton(i18n.t("companion.when.title"), i18n.t("prefs.menu.companion"))!,
     );
     await paintLatePage();
-    expect(anchoredRow("petCharacter")!.className).toContain(
+    expect(anchoredRow("companionWhen")!.className).toContain(
       "ring-border-focus-ring",
     );
     await act(async () => {
       vi.advanceTimersByTime(1200);
     });
-    expect(anchoredRow("petCharacter")!.className).not.toContain(
+    expect(anchoredRow("companionWhen")!.className).not.toContain(
       "ring-border-focus-ring",
     );
   });
 
   it("opens the top hit on Enter", async () => {
     await render();
-    await typeQuery("pet");
+    await typeQuery("companion");
     const input = document.querySelector<HTMLInputElement>("nav input")!;
     await act(async () => {
       input.dispatchEvent(
@@ -207,7 +206,7 @@ describe("SettingsShell search", () => {
       );
     });
     await paintLatePage();
-    expect(anchoredRow("petCharacter")).not.toBeNull();
+    expect(anchoredRow("companionWhen")).not.toBeNull();
   });
 
   it("shows the empty line when neither lane matches", async () => {
@@ -223,7 +222,6 @@ describe("SettingsShell search behind a pane tab", () => {
   const PANE_GROUPS: SettingsNavGroup[] = [
     {
       id: "system",
-      label: "System",
       items: [{ key: "pane", label: "Pane page", icon: Settings }],
     },
   ];
@@ -231,8 +229,8 @@ describe("SettingsShell search behind a pane tab", () => {
     {
       page: "pane",
       anchor: "paneRow",
-      labelKey: "settings.petScale",
-      sectionKey: "settings.pet",
+      labelKey: "companion.size.title",
+      sectionKey: "prefs.menu.companion",
       activatorAnchor: "paneTab",
     },
   ];
@@ -251,7 +249,7 @@ describe("SettingsShell search behind a pane tab", () => {
           Remote
         </button>
         {open && (
-          <SettingsRow anchor="paneRow" label={i18n.t("settings.petScale")} />
+          <SettingsRow anchor="paneRow" label={i18n.t("companion.size.title")} />
         )}
       </>
     );
@@ -271,9 +269,9 @@ describe("SettingsShell search behind a pane tab", () => {
         />,
       );
     });
-    await typeQuery("Pet size");
+    await typeQuery("Size");
     await click(
-      railButton(i18n.t("settings.petScale"), i18n.t("settings.pet"))!,
+      railButton(i18n.t("companion.size.title"), i18n.t("prefs.menu.companion"))!,
     );
     const row = anchoredRow("paneRow");
     expect(row).not.toBeNull();
@@ -353,5 +351,84 @@ describe("SettingsShell chrome", () => {
     root = createRoot(container);
     await render();
     expect(container.querySelector("h1")!.closest("header")!.querySelectorAll("p").length).toBe(0);
+  });
+});
+
+describe("SettingsShell tabs", () => {
+  const TAB_GROUPS: SettingsNavGroup[] = [
+    {
+      id: "one",
+      items: [
+        {
+          key: "network",
+          label: "Network",
+          icon: Settings,
+          tabs: [
+            { key: "web", label: "Remote" },
+            { key: "proxy", label: "Proxy" },
+          ],
+        },
+        { key: "about", label: "About", icon: Settings },
+      ],
+    },
+  ];
+  const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const selected = () => tabs().find((tab) => tab.getAttribute("aria-selected") === "true")?.textContent;
+
+  async function renderTabs(defaultPage: string) {
+    await act(async () => {
+      root.render(
+        <SettingsShell
+          onClose={() => {}}
+          defaultPage={defaultPage}
+          ariaLabel="Settings"
+          groups={TAB_GROUPS}
+          titles={{}}
+          renderPage={(key) => <p data-page={key}>{key}</p>}
+        />,
+      );
+    });
+  }
+  const openPage = () => container.querySelector<HTMLElement>("[data-page]")?.dataset.page;
+
+  it("opens a deep-linked page on its tab, under the entry's name", async () => {
+    await renderTabs("proxy");
+    expect(selected()).toBe("Proxy");
+    expect(openPage()).toBe("proxy");
+    expect(container.querySelector("h1")!.textContent).toBe("Network");
+    expect(railButton("Network")!.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("keeps the open tab when its own entry is clicked, and starts another entry from its first", async () => {
+    await renderTabs("proxy");
+    await click(railButton("Network")!);
+    expect(openPage()).toBe("proxy");
+    await click(railButton("About")!);
+    expect(tabs()).toEqual([]);
+    await click(railButton("Network")!);
+    expect(openPage()).toBe("web");
+  });
+
+  it("moves with the arrow keys, wrapping at the ends", async () => {
+    await renderTabs("web");
+    const press = (key: string) =>
+      act(async () => {
+        tabs()
+          .find((tab) => tab.tabIndex === 0)!
+          .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      });
+    await press("ArrowRight");
+    expect(openPage()).toBe("proxy");
+    await press("ArrowRight");
+    expect(openPage()).toBe("web");
+    await press("ArrowLeft");
+    expect(openPage()).toBe("proxy");
+  });
+
+  it("finds a tab by its name", async () => {
+    await renderTabs("about");
+    await typeQuery("prox");
+    await click(railButton("Proxy")!);
+    expect(openPage()).toBe("proxy");
   });
 });

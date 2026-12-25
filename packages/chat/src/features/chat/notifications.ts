@@ -5,7 +5,7 @@ import {
   requestPermission,
   onAction,
 } from "@tauri-apps/plugin-notification";
-import { IS_WINDOWS, isWeb } from "@thock/ipc/platform";
+import { isWeb } from "@thock/ipc/platform";
 import { ipc, type AppSettings } from "@thock/ipc";
 import { sessionKey, useChatStore } from "./store";
 import { useSplitStore } from "./split/store";
@@ -13,6 +13,14 @@ import { listPanes } from "./split/tree";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
 import i18n from "@thock/i18n";
 import { sessionTitle } from "@thock/ipc/session-title";
+import type { RateLimitsPayload } from "@thock/ipc/usage";
+import { readStoredJson, writeStored } from "@thock/ipc/storage";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
+import { hasPendingUserInput } from "./auto-compact-context";
+import { inQuietHours, limitsToAnnounce, type AnnouncedLimits } from "./notice-rules";
+import { playNoticeSound } from "./notice-sound";
+import { formatResetTime, windowLabel } from "./usage-limit-rules";
 
 /**
  * Cached notification settings: avoids awaiting IPC on every session event.
@@ -76,7 +84,7 @@ function* characters(text: string): Generator<string> {
  * Make sure the global desktop notification click listener is installed
  * (desktop onAction).
  *
- * Only the main window listens. Every webview runs bootstrap (the pet
+ * Only the main window listens. Every webview runs bootstrap (the companion
  * overlay loads the same page), and the plugin hands each click to every
  * listener: a listener in the overlay would pull it to the front and race
  * the main window for focus on every click.
@@ -273,10 +281,10 @@ export function getSessionDisplayTitle(key: string): string {
 }
 
 /**
- * Navigate to the session after a notification click (the caller focuses the
- * window).
+ * Navigate to the session after a click outside the window: a notification or
+ * the companion (the caller focuses the window).
  */
-function navigateToSession(key: string): void {
+export function navigateToSession(key: string): void {
   const state = useChatStore.getState();
   const tab = state.openTabs.find(
     (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
@@ -346,6 +354,7 @@ export async function sendOSNotification(options: SendSystemNotificationOptions)
           e.preventDefault();
           handleClick();
         };
+        if (prefs.soundEnabled) playNoticeSound(readUiPrefs().notifySound);
         return true;
       } catch {}
     }
@@ -371,10 +380,10 @@ export async function sendOSNotification(options: SendSystemNotificationOptions)
         id: notifId,
         title: options.title,
         body: options.body,
-        ...(IS_WINDOWS && prefs.soundEnabled ? { sound: "Default" } : {}),
         extra: options.sessionKey ? { sessionKey: options.sessionKey } : undefined,
       },
     });
+    if (prefs.soundEnabled) playNoticeSound(readUiPrefs().notifySound);
     return true;
   } catch (error) {
     activeNotifications.delete(notifId);
@@ -407,6 +416,8 @@ async function postSessionNotice(
   try {
     const prefs = await getNotificationPreferences();
     if (!prefs.enabled || !prefs[gate]) return false;
+    // At night nothing rings: the chat keeps its mark in the sidebar.
+    if (inQuietHours(readUiPrefs().notifyQuietHours, new Date())) return false;
     if (prefs.unfocusedOnly && !(await isSessionUnfocused(key))) return false;
     const { event, body, tag } = compose();
     return await sendOSNotification({
@@ -429,6 +440,7 @@ async function postSessionNotice(
 const cardNotices = new Map<string, Promise<boolean>>();
 
 function trackCardNotice(key: string, posted: Promise<boolean>): Promise<void> {
+  remindLater(key);
   cardNotices.set(key, posted);
   return posted.then(() => {});
 }
@@ -444,12 +456,15 @@ export async function notifyTurnComplete(
   key: string,
   summary?: string,
   awaitsUser = false,
+  lastedMs?: number,
 ): Promise<void> {
   // Read and clear synchronously: the card notice may still be in flight
   // (same event batch), and a slow completion must not clear the next turn's.
   const cardNotice = cardNotices.get(key);
   cardNotices.delete(key);
   if (awaitsUser && cardNotice && (await cardNotice)) return;
+  // Quick replies can be left out; a turn that waits for the user never is.
+  if (!awaitsUser && lastedMs !== undefined && lastedMs < readUiPrefs().notifyMinSeconds * 1000) return;
   await postSessionNotice(key, "onCompletion", () => {
     const fallback = i18n.t("chat.notifyTurnCompleteBodyFallback");
     return {
@@ -489,6 +504,83 @@ export async function notifyTurnError(key: string, errorText?: string): Promise<
       body: formatNotificationBody(errorText?.trim() || fallback, 160, fallback),
       tag: `error-${key}`,
     };
+  });
+}
+
+const REMIND_TAG = "reminder";
+const reminders = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Say it once more if the request is still open after the chosen minutes.
+ *  A newer request of the same chat takes the place of the older one. */
+function remindLater(key: string): void {
+  clearTimeout(reminders.get(key));
+  reminders.delete(key);
+  const minutes = readUiPrefs().notifyAgainAfter;
+  if (minutes === 0) return;
+  reminders.set(
+    key,
+    setTimeout(() => {
+      reminders.delete(key);
+      if (!hasPendingUserInput(useChatStore.getState().bySession[key]?.messages ?? [])) return;
+      void postSessionNotice(key, "onQuestion", () => ({
+        event: i18n.t("chat.notifyReminderTitle"),
+        body: i18n.t("chat.notifyReminderBody", { count: minutes }),
+        tag: `${REMIND_TAG}-${key}`,
+      }));
+    }, minutes * 60_000),
+  );
+}
+
+const LIMITS_KEY = "thock.notifiedLimits:v1";
+
+const readAnnounced = (): AnnouncedLimits =>
+  readStoredJson<AnnouncedLimits>(LIMITS_KEY, (value) =>
+    value && typeof value === "object" && !Array.isArray(value) ? (value as AnnouncedLimits) : null,
+  ) ?? {};
+
+/** Notify when a plan limit passes 80 and then 95 per cent, each once until
+ *  the window resets. It is about the account, not about one chat. */
+export async function notifyLimits(payload: RateLimitsPayload): Promise<void> {
+  try {
+    if (!readUiPrefs().notifyLimits) return;
+    const due = limitsToAnnounce(payload, readAnnounced(), Date.now());
+    const t = (key: string, options?: Record<string, unknown>): string => i18n.t(key, options);
+    if (due.length === 0) return;
+    const prefs = await getNotificationPreferences();
+    if (!prefs.enabled || inQuietHours(readUiPrefs().notifyQuietHours, new Date())) return;
+    // The figure is already on screen for someone looking at the app.
+    if (prefs.unfocusedOnly && document.hasFocus()) return;
+    for (const { window, step } of due) {
+      const key = `${payload.engine}/${window.id}`;
+      // Noted before posting: two events may arrive together.
+      const announced = readAnnounced();
+      if (limitsToAnnounce({ ...payload, windows: [window] }, announced, Date.now()).length === 0) continue;
+      writeStored(LIMITS_KEY, JSON.stringify({ ...announced, [key]: { resetsAt: window.resetsAt, step } }));
+      await sendOSNotification({
+        title: i18n.t("chat.notifyLimitTitle", {
+          engine: CLI_DISPLAY_NAMES[payload.engine] ?? payload.engine,
+          percent: Math.round(window.usedPercent ?? step),
+        }),
+        body: [
+          windowLabel(window.id, t),
+          formatResetTime(window.resetsAt, Date.now(), i18n.language, t),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        tag: `limit-${key}`,
+      });
+    }
+  } catch (error) {
+    console.warn("[notifications] failed to raise a plan-limit notice:", error);
+  }
+}
+
+/** The "try it" of Settings: as a real one, whatever the hour or the focus. */
+export function sendTestNotification(): Promise<boolean> {
+  return sendOSNotification({
+    title: i18n.t("chat.notifyTestTitle"),
+    body: i18n.t("chat.notifyTestBody"),
+    tag: "test",
   });
 }
 

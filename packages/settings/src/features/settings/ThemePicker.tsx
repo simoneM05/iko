@@ -34,7 +34,7 @@ function ThemeSwatch({ theme }: { theme: ThockTheme }) {
 }
 
 /**
- * Scelta del tema per uno schema (Impostazioni › Generali › Aspetto): un menu
+ * Scelta del tema per uno schema (Impostazioni › Aspetto › App): un menu
  * con Classico più i temi disegnati per quello schema. Il pulsante mostra il
  * campione e il nome del tema scelto; ogni voce aggiunge il carattere del tema.
  */

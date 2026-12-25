@@ -1,4 +1,3 @@
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -18,10 +17,11 @@ import { newPastedText, type PastedText } from "../pasted-text";
 import { EMPTY_ATTACHMENTS } from "../store/attachments";
 import { formatClock, limitBackAt, useUsageLimitsStore } from "../usage-limits";
 import { formatTokens } from "@thock/ui/utils/format-tokens";
-import { PastedTextChip } from "./PastedTextChip";
-import { ImageLightbox } from "@thock/ui/components/base/image-lightbox";
-import { imageMetaText } from "@thock/ui/utils/image-meta";
-import type { AttachmentPreview } from "./use-composer-images";
+import type { AttachmentRef } from "../attachment-refs";
+import { describeRefs } from "./attachment-items";
+import { AttachmentPile, type AttachmentItem } from "./AttachmentPile";
+import { AttachmentPreview } from "./AttachmentPreview";
+import type { AttachmentPreview as Thumbnail } from "./use-composer-images";
 import { RunStatusStrip } from "./RunStatusStrip";
 import { QuestionDock, usePendingQuestion } from "./QuestionDock";
 import { PlanReviewDock, usePendingPlanReview } from "./PlanReviewDock";
@@ -39,116 +39,6 @@ import {
   useAutoCompactSettings,
 } from "../auto-compact-context";
 
-/** Path → trailing name (folder or file) for status-bar and chip labels.
- *  Both separators: workspace/attachment paths are native — backslashes on
- *  Windows — matching fileName in features/files/store. */
-function baseName(path: string): string {
-  const trimmed = path.replace(/[/\\]+$/, "");
-  const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-  return idx < 0 ? trimmed : trimmed.slice(idx + 1);
-}
-
-/** Composer attachment chip lightbox target: preview URL + display name. */
-type ZoomImage = { src: string; name: string } | null;
-
-
-/** One attachment chip: thumbnail + name button zooms the preview, × removes. */
-function AttachmentChip({
-  path,
-  preview,
-  onRemove,
-  onZoom,
-}: {
-  path: string;
-  preview: AttachmentPreview | undefined;
-  onRemove: (path: string) => void;
-  onZoom: (zoom: NonNullable<ZoomImage>) => void;
-}) {
-  const { t } = useTranslation();
-  const name = preview?.name ?? baseName(path);
-  const meta = preview ? imageMetaText(preview) : "";
-  return (
-    <span
-      className="inline-flex items-center rounded-full bg-background-tertiary-default text-caption-1-medium text-text-secondary"
-    >
-      <PlainButton
-        onClick={() =>
-          preview && onZoom({ src: preview.url, name: preview.name })
-        }
-        className="inline-flex cursor-pointer items-center gap-1.5 rounded-l-full py-0.5 pl-0.5"
-        aria-label={name}
-      >
-        {preview && (
-          <img
-            src={preview.url}
-            alt=""
-            className="size-6 shrink-0 rounded-full object-cover"
-          />
-        )}
-        <span className="max-w-48 truncate">{name}</span>
-        {meta && (
-          <span className="shrink-0 whitespace-nowrap text-text-tertiary">
-            {meta}
-          </span>
-        )}
-      </PlainButton>
-      <PlainButton
-        aria-label={t("common.close")}
-        onClick={() => onRemove(path)}
-        className="cursor-pointer rounded-r-full py-0.5 pr-2 pl-1 hover:text-text-primary"
-      >
-        ×
-      </PlainButton>
-    </span>
-  );
-}
-
-/** Attachment chip row above the composer; hidden with no attachments. */
-function AttachmentChips({
-  images,
-  previews,
-  texts,
-  workspacePath,
-  onChangeText,
-  onRemoveImage,
-  onZoomImage,
-}: {
-  images: string[];
-  previews: Record<string, AttachmentPreview>;
-  texts: readonly PastedText[];
-  workspacePath: string;
-  onChangeText: (id: string, text: string) => void;
-  onRemoveImage: (path: string) => void;
-  onZoomImage: (zoom: NonNullable<ZoomImage>) => void;
-}) {
-  const wide = useChatStore((s) => s.wideLayout);
-  if (images.length + texts.length === 0) return null;
-  return (
-    <div className={centerColumnClass(wide)}>
-      <div className="flex flex-wrap gap-1.5">
-        {images.map((path) => (
-          <AttachmentChip
-            key={path}
-            path={path}
-            preview={previews[path]}
-            onRemove={onRemoveImage}
-            onZoom={onZoomImage}
-          />
-        ))}
-        {texts.map((pasted) => (
-          <PastedTextChip
-            key={pasted.id}
-            pasted={pasted}
-            workspacePath={workspacePath}
-            onChange={(text) => onChangeText(pasted.id, text)}
-            onRemove={() => onChangeText(pasted.id, "")}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** Active session's run status; renders idle placeholders with no session. */
 function ActiveRunStatus({ active }: { active: ActiveSession | null }) {
   const wide = useChatStore((s) => s.wideLayout);
@@ -163,6 +53,72 @@ function ActiveRunStatus({ active }: { active: ActiveSession | null }) {
   );
 }
 
+/** What is attached to the message being written: the pile, the chips that
+ *  cite it and the preview either of them opens. */
+function useComposerAttachments({ sessionKey: key, refs, texts, previews, workspacePath, onChangeText, onRemove }: {
+  sessionKey: string;
+  refs: readonly AttachmentRef[];
+  texts: readonly PastedText[];
+  previews: Record<string, Thumbnail>;
+  workspacePath: string;
+  onChangeText: (id: string, text: string) => void;
+  onRemove: (ref: AttachmentRef) => void;
+}) {
+  const { t } = useTranslation();
+  const items = useMemo(
+    () =>
+      describeRefs(refs, {
+        texts,
+        workspacePath,
+        t,
+        // A thumbnail that never comes is a file that cannot be read.
+        urlOf: (id) => previews[id]?.url ?? null,
+        previewOf: (id) => previews[id],
+      }),
+    [refs, texts, previews, workspacePath, t],
+  );
+  const [lit, setLit] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ item: AttachmentItem; anchor: HTMLElement } | null>(null);
+  // The footer serves the next tab too: a preview stays with its own.
+  const [shownKey, setShownKey] = useState(key);
+  if (shownKey !== key) {
+    setShownKey(key);
+    setOpened(null);
+    setLit(null);
+  }
+  const openReference = useCallback(
+    (token: string, anchor: HTMLElement) => {
+      const item = items.find((entry) => entry.token === token);
+      const path = anchor.getAttribute("data-file-path");
+      // A file mentioned without being attached opens the same way.
+      if (item) setOpened({ item, anchor });
+      else if (path) setOpened({ item: { kind: "file", id: path, name: anchor.textContent ?? path, token, detail: "" }, anchor });
+    },
+    [items],
+  );
+  const current = opened && (items.find((item) => item.token === opened.item.token) ?? opened.item);
+  const preview = current && opened && (
+    <AttachmentPreview
+      key={current.token}
+      item={current}
+      anchor={opened.anchor}
+      workspacePath={workspacePath}
+      onClose={() => setOpened(null)}
+      onChangeText={onChangeText}
+    />
+  );
+  const pile = items.length > 0 && (
+    <AttachmentPile
+      items={items}
+      lit={lit}
+      onOpen={(item, anchor) => setOpened({ item, anchor })}
+      onRemove={onRemove}
+      className="mr-2.5 ml-1"
+    />
+  );
+  return { items, pile, preview, openReference, setLit };
+}
+
 /** Composer with its slot menus, disabled state, and image-paste wiring. */
 function FooterComposer({
   active,
@@ -173,7 +129,11 @@ function FooterComposer({
   onStop,
   streaming,
   noEnabledEngines,
-  hasAttachments,
+  references,
+  texts,
+  previews,
+  onChangeText,
+  onRemoveAttachment,
   model,
   official,
   onPasteText,
@@ -192,7 +152,11 @@ function FooterComposer({
   onStop: () => void;
   streaming: boolean;
   noEnabledEngines: boolean;
-  hasAttachments: boolean;
+  references: readonly AttachmentRef[];
+  texts: readonly PastedText[];
+  previews: Record<string, Thumbnail>;
+  onChangeText: (id: string, text: string) => void;
+  onRemoveAttachment: (ref: AttachmentRef) => void;
   model: string | undefined;
   official: boolean;
   onPasteText: (text: string) => boolean;
@@ -204,6 +168,15 @@ function FooterComposer({
   onPastePaths?: (paths: string[]) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const attached = useComposerAttachments({
+    sessionKey: active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "",
+    refs: references,
+    texts,
+    previews,
+    workspacePath: active?.workspacePath ?? "",
+    onChangeText,
+    onRemove: onRemoveAttachment,
+  });
   const limits = useUsageLimitsStore((s) => (active ? s.byEngine[active.engine] : undefined));
   // Render time is "now", as in LimitsMenu. A channel has its own limits, and
   // this app does not know them.
@@ -224,6 +197,7 @@ function FooterComposer({
   // reuse the send button's reason.
   const blockedPlaceholder = !active ? t("chat.inputBlockedNoSession") : blockedReason;
   return (
+    <>
     <Composer
       value={draft}
       onValueChange={onDraftChange}
@@ -231,7 +205,7 @@ function FooterComposer({
       sendShortcut={sendShortcut === "cmdEnter" ? "cmdEnter" : "enter"}
       onStop={onStop}
       streaming={streaming}
-      disabled={!active || noEnabledEngines || (!draft.trim() && !hasAttachments)}
+      disabled={!active || noEnabledEngines || (!draft.trim() && references.length === 0)}
       disabledReason={blockedReason}
       placeholder={blockedPlaceholder}
       inputRef={composerInputRef}
@@ -240,6 +214,10 @@ function FooterComposer({
       onPasteImages={supportsImages ? onPasteImages : undefined}
       onPastePaths={onPastePaths}
       onPasteText={onPasteText}
+      references={attached.items}
+      pile={attached.pile}
+      onReferenceOpen={attached.openReference}
+      onReferenceHover={attached.setLit}
       sendLater={
         backAt === null
           ? undefined
@@ -251,6 +229,8 @@ function FooterComposer({
       workspacePath={active?.workspacePath}
       engine={active?.engine}
     />
+    {attached.preview}
+    </>
   );
 }
 
@@ -537,20 +517,8 @@ function FooterStatusBar({
   );
 }
 
-/** Attachment preview lightbox; hidden until a chip is clicked. */
-function AttachmentLightbox({
-  zoom,
-  onClose,
-}: {
-  zoom: ZoomImage;
-  onClose: () => void;
-}) {
-  if (!zoom) return null;
-  return <ImageLightbox src={zoom.src} name={zoom.name} onClose={onClose} />;
-}
-
 /** Bottom column of the conversation: the message queue, error banners,
- * attachment chips, then the tray with the composer and its own row. */
+ * then the tray with the composer and its own row. */
 export function ConversationFooter({
   active,
   model,
@@ -567,9 +535,9 @@ export function ConversationFooter({
   branchError,
   onDismissImageError,
   onDismissBranchError,
-  images,
   previews,
-  onRemoveImage,
+  references,
+  onRemoveAttachment,
   draft,
   onDraftChange,
   onSubmit,
@@ -599,7 +567,7 @@ export function ConversationFooter({
   model?: string;
   /** Its channel; none, or the local one, is the CLI's own account. */
   provider?: string;
-  /** Long pastes shown as chips. */
+  /** Long pastes attached to the message. */
   texts: readonly PastedText[];
   onPasteText: (text: string) => boolean;
   onChangeText: (id: string, text: string) => void;
@@ -612,9 +580,10 @@ export function ConversationFooter({
   branchError: string | null;
   onDismissImageError: () => void;
   onDismissBranchError: () => void;
-  images: string[];
-  previews: Record<string, AttachmentPreview>;
-  onRemoveImage: (path: string) => void;
+  previews: Record<string, Thumbnail>;
+  /** Everything attached to the message being written, named. */
+  references: readonly AttachmentRef[];
+  onRemoveAttachment: (ref: AttachmentRef) => void;
   draft: string;
   onDraftChange: (value: string) => void;
   onSubmit: (value: string, sendAt?: number) => void;
@@ -644,8 +613,6 @@ export function ConversationFooter({
   branchRepoName: string | undefined;
   onBranchCreate: (name: string) => void;
 }) {
-  /** Composer attachment chip lightbox: preview URL + display name. */
-  const [zoomImage, setZoomImage] = useState<ZoomImage>(null);
   // Wide layout: the queue follows the same track as the composer below it.
   const wideLayout = useChatStore((s) => s.wideLayout);
   // While the CLI waits on an AskUserQuestion the panel takes the composer's
@@ -656,8 +623,8 @@ export function ConversationFooter({
   const pendingPlan = usePendingPlanReview();
 
   const { t } = useTranslation();
-  // OS file drop target: the whole footer column (chips + composer + status
-  // bar). Images become attachments, other files @mentions at the caret.
+  // OS file drop target: the whole footer column (composer + status bar).
+  // What is dropped is attached and cited at the caret.
   const { dropRef, isDragOver } = useComposerFileDrop({
     disabled: !onDropPaths,
     onDropPaths,
@@ -665,7 +632,6 @@ export function ConversationFooter({
   });
 
   return (
-    <>
       <div
         ref={dropRef}
         className="relative flex w-full flex-col gap-2.5 bg-background-primary-default px-4 pt-2.5 pb-2"
@@ -680,15 +646,6 @@ export function ConversationFooter({
         <MessageQueue queue={queue} onRemove={onRemoveQueued} onMove={onMoveQueued} onSendNow={onSendQueuedNow} onClear={onClearQueued} className={centerColumnClass(wideLayout)} />
         <ErrorBanner message={imageError} onDismiss={onDismissImageError} />
         <ErrorBanner message={branchError} onDismiss={onDismissBranchError} />
-        <AttachmentChips
-          images={images}
-          previews={previews}
-          texts={texts}
-          workspacePath={active?.workspacePath ?? ""}
-          onChangeText={onChangeText}
-          onRemoveImage={onRemoveImage}
-          onZoomImage={setZoomImage}
-        />
         <ActiveRunStatus active={active} />
         <div className={centerColumnClass(wideLayout)}>
           <div data-composer-tray className="k-tray">
@@ -706,7 +663,11 @@ export function ConversationFooter({
                 onStop={onStop}
                 streaming={streaming}
                 noEnabledEngines={noEnabledEngines}
-                hasAttachments={images.length + texts.length > 0}
+                references={references}
+                texts={texts}
+                previews={previews}
+                onChangeText={onChangeText}
+                onRemoveAttachment={onRemoveAttachment}
                 model={model}
                 official={!provider || provider.startsWith("__local")}
                 onPasteText={onPasteText}
@@ -736,7 +697,5 @@ export function ConversationFooter({
           </div>
         </div>
       </div>
-      <AttachmentLightbox zoom={zoomImage} onClose={() => setZoomImage(null)} />
-    </>
   );
 }
