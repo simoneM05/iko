@@ -3,6 +3,7 @@ import {
   filterModels,
   groupModelsByProvider,
   isEnterpriseGroup,
+  mixesProviders,
   orderModelGroups,
 } from "@thock/chat/components/application/ai-chat/model-list";
 import type { ModelOption } from "@thock/chat/components/application/ai-chat/cli-menu";
@@ -53,7 +54,7 @@ describe("filterModels", () => {
   });
 
   it("matches provider alongside label and id", () => {
-    // The panel lowercases the query before calling in (see EngineModelPanel).
+    // The panel lowercases the query before calling in (see ModelPanel).
     expect(filterModels(RELAYS, "agentrouter").map((m) => m.id)).toEqual([
       "agentrouter/deepseek-v4-flash",
       "agentrouter/deepseek-v4-pro",
@@ -72,25 +73,14 @@ const CODEBUDDY: ModelOption[] = [
   model("glm-5.3", "GLM 5.3", "chatglm"),
   model("custom:kimi-k3.1-pro", "Kimi K3.1 Pro", "enterprise"),
 ];
-const keys = (engineId: string, selected: string, rows = CODEBUDDY) =>
-  orderModelGroups(groupModelsByProvider(rows), engineId, selected).map((g) => g.key);
+const keys = (engineId: string, rows = CODEBUDDY) =>
+  orderModelGroups(groupModelsByProvider(rows), engineId).map((g) => g.key);
 
 describe("orderModelGroups", () => {
   it("sinks CodeBuddy's enterprise section below the vendor sections", () => {
-    // Catalog order leads with the enterprise default; the panel still files
-    // that section last while the pick lives elsewhere.
-    expect(keys("codebuddy", "glm-5.3")).toEqual(["chatglm", "hunyuan", "enterprise"]);
-    expect(keys("codebuddy", "")).toEqual(["hunyuan", "chatglm", "enterprise"]);
-  });
-
-  it("lets the section holding the pick lead, enterprise included", () => {
-    // A 240px list with the picked enterprise row sunk to the bottom opened
-    // with the selection scrolled out of view.
-    expect(keys("codebuddy", "custom:kimi-k3.1-pro")).toEqual([
-      "enterprise",
-      "hunyuan",
-      "chatglm",
-    ]);
+    // Catalog order leads with the enterprise default; the panel files that
+    // section last, wherever the pick is.
+    expect(keys("codebuddy")).toEqual(["hunyuan", "chatglm", "enterprise"]);
   });
 
   it("leaves another engine's relay named enterprise in catalog order", () => {
@@ -98,10 +88,19 @@ describe("orderModelGroups", () => {
       model("enterprise/gpt-5.4", "gpt-5.4", "enterprise"),
       model("openai/gpt-5.4", "gpt-5.4", "openai"),
     ];
-    expect(keys("omp", "", relays)).toEqual(["enterprise", "openai"]);
+    expect(keys("omp", relays)).toEqual(["enterprise", "openai"]);
     expect(isEnterpriseGroup("omp", "enterprise")).toBe(false);
     expect(isEnterpriseGroup("codebuddy", "enterprise")).toBe(true);
     expect(isEnterpriseGroup("codebuddy", "custom")).toBe(false);
+  });
+});
+
+describe("mixesProviders", () => {
+  it("needs two named sources: one, or one plus unnamed rows, says nothing", () => {
+    expect(mixesProviders(RELAYS)).toBe(true);
+    expect(mixesProviders([RELAYS[0], RELAYS[2]])).toBe(false);
+    expect(mixesProviders([RELAYS[0], model("mine", "mine")])).toBe(false);
+    expect(mixesProviders([])).toBe(false);
   });
 });
 

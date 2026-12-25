@@ -3,7 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
-import { Composer, StatusBar } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
+import { Composer, StatusBar, type ComposerInputHandle } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
+import type { ComposerReference } from "@thock/chat/components/application/ai-chat/file-mention-menu";
 import { getProxyQuickToggleAction } from "@thock/chat/components/application/ai-chat/proxy-toggle";
 import { ipc, type AppSettings } from "@thock/ipc";
 import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
@@ -84,6 +85,64 @@ describe("Composer draft restore", () => {
     const el = await render(PREFILL);
     expect(extractText(el)).toBe(PREFILL);
     expect(getCaretOffset(el)).toBe(PREFILL.length);
+  });
+});
+
+describe("Composer references", () => {
+  const PHOTO = { kind: "image" as const, id: "/tmp/a.png", name: "Photo 1", token: "[Photo 1]", detail: "" };
+  let container: HTMLDivElement;
+  let root: Root;
+  let text = "";
+  const inputRef: { current: ComposerInputHandle | null } = { current: null };
+  const onReferenceOpen = vi.fn();
+
+  function Field({ references }: { references: ComposerReference[] }) {
+    const [value, setValue] = useState("see [Photo 1] and [Photo 2]");
+    text = value;
+    return (
+      <Composer value={value} onValueChange={setValue} references={references} inputRef={inputRef} onReferenceOpen={onReferenceOpen} />
+    );
+  }
+  const render = (references: ComposerReference[]) =>
+    act(async () => root.render(<HashRouter><Field references={references} /></HashRouter>));
+  const chips = () => [...container.querySelectorAll<HTMLElement>(".composer-editable .k-ref")];
+
+  beforeEach(() => {
+    onReferenceOpen.mockClear();
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("only what is attached is a chip, and follows it as it comes and goes", async () => {
+    await render([]);
+    expect(chips()).toHaveLength(0);
+    await render([PHOTO]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Photo 1"]);
+    await render([]);
+    expect(chips()).toHaveLength(0);
+    expect(text).toBe("see [Photo 1] and [Photo 2]");
+    expect(extractText(container.querySelector<HTMLElement>(".composer-editable")!)).toBe(text);
+  });
+
+  it("a chip opens its attachment and keeps the text", async () => {
+    await render([PHOTO]);
+    await act(async () => chips()[0].click());
+    expect(onReferenceOpen).toHaveBeenCalledWith("[Photo 1]", chips()[0]);
+    expect(text).toBe("see [Photo 1] and [Photo 2]");
+  });
+
+  it("a reference goes in at the caret, apart from the word before it", async () => {
+    await render([PHOTO]);
+    await act(async () => {
+      expect(inputRef.current?.insertReferences(["[Photo 1]"])).toBe(true);
+    });
+    expect(text).toBe("see [Photo 1] and [Photo 2] [Photo 1] ");
+    expect(chips()).toHaveLength(2);
   });
 });
 
@@ -553,26 +612,27 @@ describe("plan limits meter in the status row", () => {
     });
   }
   const meter = () => container.querySelector<HTMLElement>("[data-limits-meter]");
-  const ring = () => meter()?.querySelector<SVGElement>("[data-left-ring]")?.dataset.leftRing;
+  const ring = () => meter()?.querySelector<SVGElement>("[data-limit-ring]")?.dataset.limitRing;
   const label = () => meter()?.getAttribute("aria-label");
 
-  it("shows nothing without data", async () => {
+  it("stays in place without data and says when it comes", async () => {
     await renderBar();
-    expect(meter()).toBeNull();
+    expect(label()).toBe("Plan limits: Appears after the first message");
+    expect(ring()).toBe("normal");
   });
 
-  it("the ring is what is left of the tightest window, on its own control", async () => {
+  it("the ring is what is used of the 5 hours, on its own control", async () => {
     limits(40);
     await renderBar();
-    expect(label()).toBe("Plan limits: 60% left");
+    expect(label()).toBe("Plan limits: 40% used");
     expect(ring()).toBe("normal");
     limits(82);
     await renderBar();
-    expect(label()).toBe("Plan limits: 18% left");
+    expect(label()).toBe("Plan limits: 82% used");
     expect(ring()).toBe("low");
     limits(100);
     await renderBar();
-    expect(label()).toBe("Plan limits: used up");
+    expect(label()).toBe("Plan limits: 100% used");
     expect(ring()).toBe("out");
     // No figure in the row, and the context (10%) has its own control.
     expect(meter()?.textContent).toBe("");
@@ -588,15 +648,15 @@ describe("plan limits meter in the status row", () => {
     limits(90);
     await renderBar("codex");
     // Claude's figure is never passed off as Codex's.
-    expect(label()).toBe("Plan limits: No limits received yet");
+    expect(label()).toBe("Plan limits: Appears after the first message");
     expect(ring()).toBe("normal");
     await act(async () => meter()!.click());
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-limits-engine]")];
-    expect(rows.map((row) => row.textContent)).toEqual(["Claude Code10% left"]);
-    await act(async () => rows[0].focus());
-    const detail = document.querySelector("[data-glass-side]")!.textContent!;
-    expect(detail).toContain("5-hour window10%");
-    expect(detail).toContain("Week88%");
+    const entries = [...document.querySelectorAll<HTMLElement>("[data-limits-engine]")];
+    expect(entries.map((entry) => entry.getAttribute("aria-label"))).toEqual(["Codex CLI, —", "Claude Code, 90%"]);
+    await act(async () => entries[1].click());
+    const shown = document.querySelector<HTMLElement>("[data-limits-shown]")!;
+    expect(shown.dataset.limitsShown).toBe("claude");
+    expect(shown.textContent).toContain("90%");
   });
 });
 

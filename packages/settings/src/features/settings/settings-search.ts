@@ -9,8 +9,8 @@
  * half of the fix (the shell renders the hits).
  *
  * The index is *declared*, never scraped: pre-rendering every page to read its
- * DOM would fire real side effects (GeneralSection reads app settings on
- * mount, PetSection also lists pet packages, plugin pages run arbitrary
+ * DOM would fire real side effects (General reads app settings on
+ * mount, Companion its own files, plugin pages run arbitrary
  * code). Every builtin page's
  * list lives in one file (`builtin-search.ts`, one block per page, in rail
  * order) and is registered from `sections.tsx` where the pages register, so
@@ -95,7 +95,7 @@ function resultLabel(text: string): string {
  * Case-insensitive substring match over the row label, the card heading and
  * the aliases. Matching the card heading is deliberate: "Appearance"/"Behavior" are
  * the names users remember, and every hit of that section then reads as a
- * path (`General › Appearance › Theme`) explaining why it matched. Hits keep declaration
+ * path (`Appearance › App › Theme`) explaining why it matched. Hits keep declaration
  * order, so a page's results are in that page's own row order.
  */
 export function matchSettingsSearch(

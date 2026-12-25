@@ -5,9 +5,9 @@ import type { QueuedMessage } from "./stream";
 export const MAX_QUEUE_WAIT_MS = 5 * 60_000;
 
 /** The oldest message that may leave now: one that waits for its moment does
- *  not hold back those behind it. */
+ *  not hold back those behind it, nor does one stopped by the spending cap. */
 export function nextToSend(queue: readonly QueuedMessage[], now: number): QueuedMessage | undefined {
-  return queue.find((item) => item.sendAt === undefined || item.sendAt <= now);
+  return queue.find((item) => item.waits !== "spend" && (item.sendAt === undefined || item.sendAt <= now));
 }
 
 /** How long until a waiting message needs a look; null when none waits. */

@@ -1,6 +1,7 @@
 // Transport picks Tauri IPC natively and the web-access WS bridge in browsers.
 import { invoke, listen } from "./transport";
 import type { NativePerformanceDiagnostics } from "./performance-types";
+import type { Billing } from "./usage";
 import { withGrantRetry } from "./grant";
 
 // Async Tauri commands can start out of call order. Preserve the caller's
@@ -131,6 +132,9 @@ export interface Message {
   } | null;
   /** Turn duration in milliseconds (measured from prompt send to turn completion) */
   durationMs?: number | null;
+  /** What the turn cost, as it ended. Runtime-only: the CLI transcript does
+   *  not carry it, so a reloaded session shows no figure per reply. */
+  cost?: { billing: Billing; usd: number | null; estimated: boolean; tokens: number };
   /** True while the row belongs to the in-flight stream and may still grow. */
   live?: boolean;
   /** Stable callback identity if a live question or grant moved after history was loaded. */
@@ -157,6 +161,9 @@ export interface Message {
     questions: QuestionSpec[];
     /** Approval choices presented through the regular question controls. */
     kind?: "permission";
+    /** What each choice of a "permission" means, by label: "allow_once",
+     *  "allow_always", "reject_once", "reject_always". */
+    kinds?: Record<string, string>;
     permission?: { toolName: string; input?: Record<string, unknown> };
     status: "pending" | "answered" | "dismissed" | "cancelled";
     answers?: Record<string, string | string[]>;
@@ -698,14 +705,8 @@ export interface AppSettings {
   systemProxyEnabled: boolean;
   /** Proxy URL (http/https/socks5); null = unset. */
   systemProxyUrl: string | null;
-  /** Always-on-top desktop pet switch; off by default. */
-  petEnabled?: boolean;
-  /** Selected pet package id. */
-  petId?: string;
-  /** Display scale of the desktop pet. */
-  petScale?: number;
-  /** Last desktop-pet position in logical desktop pixels. */
-  petPosition?: { x: number; y: number } | null;
+  /** Desktop companion; written only through `updateCompanion`. */
+  companion?: CompanionSettings;
   /** LAN web access auto-start on app launch (Settings → Remote access → LAN access: start with the app). */
   webAccessAutoStart?: boolean | null;
   /** LAN web access fixed port (null/0 = auto). */
@@ -1351,8 +1352,8 @@ export interface WindowChrome {
 // Shared in-flight/cached app-settings promise: startup, the settings page
 // and the chat store all read the same settings, so fetch once.
 let settingsPromise: Promise<AppSettings> | null = null;
-// Backend writes that bypass update_app_settings (pet scale / position /
-// visibility) broadcast this event; drop the shared cache in every window so
+// Backend writes that bypass update_app_settings (the companion's
+// settings) broadcast this event; drop the shared cache in every window so
 // a later read-modify-write save cannot resurrect the pre-write values.
 void listen("settings://changed", () => {
   settingsPromise = null;
@@ -1419,18 +1420,31 @@ export interface OfficialConfigDraft {
   content: string;
 }
 
-export interface PetSummary {
-  id: string;
-  displayName: string;
-  description: string;
-  spriteVersionNumber: number;
-  builtIn: boolean;
+/** Choice and behaviour of the desktop companion (settings.rs). */
+export interface CompanionSettings {
+  enabled: boolean;
+  /** Id of a built-in model or of a companion file. */
+  selected: string;
+  /** When it shows: only when it has something to say, also while an agent
+   *  works, or always. */
+  when: "needed" | "working" | "always";
+  /** Permissions can be answered from its card. */
+  answer: boolean;
+  size: "small" | "medium" | "large";
+  motion: "lively" | "calm";
+  position?: { x: number; y: number } | null;
 }
 
-export interface PetPackage extends PetSummary {
-  spritesheetPath: string;
-  spritesheetDataUrl: string;
-  frameCounts?: number[];
+/** One companion file; the text is checked by `checkCompanion` (@thock/pet). */
+export interface CompanionFile {
+  id: string;
+  text: string;
+}
+
+/** Room on each side of the companion on its screen, in CSS pixels. */
+export interface CompanionPlace {
+  left: number;
+  right: number;
 }
 
 /** Native host and resolved shell behind a terminal PTY. Web-access clients
@@ -1500,6 +1514,8 @@ export interface ContextItem {
   name: string;
   tokens: number;
   switchable: boolean;
+  /** Id of the installed plugin a skill comes from. */
+  plugin?: string;
 }
 export interface ContextUsage {
   total: number;
@@ -1509,7 +1525,7 @@ export interface ContextUsage {
   mcp: ContextItem[];
   skills: ContextItem[];
   instructions: ContextItem[];
-  projectOff: { skills: string[]; mcp: string[] };
+  projectOff: { skills: string[]; mcp: string[]; plugins: string[] };
   /** Servers that had not answered yet: not counted. */
   pending: number;
 }
@@ -1580,39 +1596,33 @@ export const ipc = {
     // not answer — one bad value here blanks every settings page.
     settingsPromise = null;
   },
-  listPets: () => invoke<PetSummary[]>("pet_list"),
   /** Raw bytes of an uploaded font file, base64-encoded (Settings → Appearance): the
    *  webview cannot read the native dialog's file itself. */
   readFontFile: (path: string) => invoke<string>("read_font_file", { path }),
   /** Font families installed on this computer (Settings › Interface font
    *  pickers); read in process by the backend, desktop only. */
   listSystemFonts: () => invoke<Array<{ family: string; monospace: boolean }>>("list_system_fonts"),
-  importPet: (path: string) => invoke<PetSummary>("pet_import", { path }),
-  removePet: (id: string) => invoke<void>("pet_remove", { id }),
-  getPetPackage: (id: string) => invoke<PetPackage>("pet_get_package", { id }),
-  setPetVisible: (visible: boolean) => invoke<void>("pet_set_visible", { visible }),
-  setPetScale: async (scale: number) => {
-    const applied = await invoke<number>("pet_set_scale", { scale });
-    // pet_set_scale persists the value outside update_app_settings; invalidate
-    // the shared read cache so reopening Settings cannot show the old scale.
+  // Desktop companion (companion.rs, companion_overlay.rs): desktop only.
+  listCompanions: () => invoke<CompanionFile[]>("companion_list"),
+  saveCompanion: (id: string, text: string) => invoke<void>("companion_save", { id, text }),
+  deleteCompanion: (id: string) => invoke<void>("companion_delete", { id }),
+  /** Text of a file picked in the native dialog: small `.json` files only. */
+  importCompanion: (path: string) => invoke<string>("companion_import", { path }),
+  exportCompanion: (path: string, text: string) => invoke<void>("companion_export", { path, text }),
+  /** Saves the named fields and applies them to the window at once. */
+  updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {
+    const saved = await invoke<CompanionSettings>("companion_update", { patch });
     settingsPromise = null;
-    return applied;
+    return saved;
   },
-  setPetState: (state: {
-    sessionKey: string | null;
-    sessionName: string | null;
-    status: string;
-    lookDirection: number;
-    activity: "idle" | "thinking" | "tool" | "command" | "waiting" | "failed" | "completed";
-    changedAt: number;
-  }) =>
-    invoke<void>("pet_set_state", { next: state }),
-  savePetPosition: async (position: { x: number; y: number }) => {
-    await invoke<void>("pet_save_position", { position });
-    // pet_save_position persists outside update_app_settings (same bypass as
-    // setPetScale above); invalidate this window's shared read cache too.
-    settingsPromise = null;
-  },
+  setCompanionShown: (shown: boolean) => invoke<void>("companion_set_shown", { shown }),
+  /** The only areas of the companion's window that take clicks. */
+  setCompanionHitAreas: (areas: { x: number; y: number; width: number; height: number }[]) =>
+    invoke<void>("companion_set_hit_areas", { areas }),
+  /** null where the system does not tell a window its place (Wayland). */
+  companionPlace: () => invoke<CompanionPlace | null>("companion_place"),
+  /** The user dropped it somewhere: remembered, and its new surroundings. */
+  companionMoved: () => invoke<CompanionPlace | null>("companion_moved"),
   /** "system" clears the native override so the window follows the OS. */
   setWindowTheme: (theme: "system" | "light" | "dark") =>
     invoke<void>("set_window_theme", { theme }),
@@ -1622,6 +1632,12 @@ export const ipc = {
    *  and the desktop's title-bar button layout. Updates arrive as the
    *  "window-chrome://changed" event (features/settings/window-chrome.ts). */
   getWindowChrome: () => invoke<WindowChrome>("get_window_chrome"),
+  // This computer (desktop only: the web bridge does not route them)
+  /** "Open Iko at login"; null where the system offers no way. */
+  autostartGet: () => invoke<boolean | null>("autostart_get"),
+  autostartSet: (enabled: boolean) => invoke<void>("autostart_set", { enabled }),
+  /** Ask the system not to sleep, or let it again. False = it cannot. */
+  keepAwake: (on: boolean) => invoke<boolean>("keep_awake", { on }),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */
@@ -1651,7 +1667,7 @@ export const ipc = {
      *  (passed only when the Bot has memory on and the engine supports mounting). */
     memoryBot?: string | null;
     /** Skills and MCP servers left out of this conversation (Claude only). */
-    contextOff?: { skills: string[]; mcp: string[] } | null;
+    contextOff?: { skills: string[]; mcp: string[]; plugins: string[] } | null;
   }) => invoke<SendResult>("send_message", args),
   /** What fills a Claude conversation. Starts a short-lived CLI: only on a
    *  click of the user (claude_context.rs). */
@@ -1662,8 +1678,8 @@ export const ipc = {
   contextSummary: (target: ContextTarget, requestId: string) =>
     invoke<string>("context_summary", { target, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
-  /** Skill or MCP server on/off for every chat of the project (desktop only). */
-  contextSetProject: (workspacePath: string, kind: "skill" | "mcp", name: string, enabled: boolean) =>
+  /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
+  contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>
     invoke<void>("context_set_project", { workspacePath, kind, name, enabled }),
   contextReadInstructions: (path: string) => invoke<string>("context_read_instructions", { path }),
   /** Rejects with "changed" when the file is no longer `before` (desktop only). */
@@ -1822,6 +1838,8 @@ export const ipc = {
     invoke<void>("set_workspace_group", { id, groupId }),
   // terminal
   terminalHostInfo: () => invoke<TerminalHostInfo>("terminal_host_info"),
+  /** Shells installed in the usual places, for Settings › General. */
+  terminalShells: () => invoke<{ name: string; path: string }[]>("terminal_shells"),
   /** Idempotent: re-opening a live session id is a no-op on the backend. */
   terminalOpen: (args: { id: string; cwd: string; cols: number; rows: number }) =>
     invoke<void>("terminal_open", args),

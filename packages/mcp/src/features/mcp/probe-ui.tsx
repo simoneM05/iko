@@ -4,6 +4,7 @@
  * State shows in two places: the badge on the entry row (overview at a glance), and the detail section with the error reason, the server's
  * self-reported name, the tool list and timing. The settings page and the `/mcp` panel share the same results (`useMcpProbeStore`).
  */
+import { clockOptions } from "@thock/ui/kit/clock";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo } from "react";
@@ -121,6 +122,7 @@ export function ProbeDetail({
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
+        ...clockOptions(),
       }),
     [i18n.language],
   );

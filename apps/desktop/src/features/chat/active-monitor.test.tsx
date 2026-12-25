@@ -194,6 +194,10 @@ describe("sidebar active monitor", () => {
 
     expect(row("OMP permission").textContent).toContain("Awaiting approval");
     expect(row("OMP question").textContent).toContain("Awaiting answer");
+    // What each choice means travels with the request: the companion's card
+    // offers its buttons from it.
+    const asked = useChatStore.getState().bySession["omp/omp-permission"]!.messages.at(-1)!.question!;
+    expect(asked).toMatchObject({ kind: "permission", kinds: { Allow: "allow_once", Reject: "reject_once" } });
     runRouting.delete("omp-permission-run");
     runRouting.delete("omp-question-run");
   });

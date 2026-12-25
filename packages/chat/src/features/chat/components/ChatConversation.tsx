@@ -492,7 +492,6 @@ export const ChatConversation = memo(function ChatConversation({
     images,
     previews,
     imageError,
-    removeImage,
     clearImages,
     pasteImages,
     importImageFiles,
@@ -500,7 +499,10 @@ export const ChatConversation = memo(function ChatConversation({
     texts,
     pasteText,
     changeText,
-  } = useComposerImages(key);
+    addFiles,
+    refs,
+    removeAttachment,
+  } = useComposerImages(key, composerInputRef);
 
   const { displayModels, displayEfforts, displayProviders, contextModel } = useTabModelDisplay({
     active,
@@ -587,8 +589,10 @@ export const ChatConversation = memo(function ChatConversation({
     streaming,
     images,
     texts,
+    refs,
     clearImages,
     importImageFiles,
+    addFiles,
     supportsImages,
     composerInputRef,
   });
@@ -647,9 +651,9 @@ export const ChatConversation = memo(function ChatConversation({
         branchError={branchError}
         onDismissImageError={dismissImageError}
         onDismissBranchError={dismissBranchError}
-        images={images}
         previews={previews}
-        onRemoveImage={removeImage}
+        references={refs}
+        onRemoveAttachment={removeAttachment}
         draft={draft}
         onDraftChange={handleDraftChange}
         onSubmit={submit}

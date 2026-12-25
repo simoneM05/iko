@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { readStoredJson, writeStored } from "@thock/ipc/storage";
+import { readUiPrefs, subscribeUiPrefs } from "@thock/ui/kit/ui-prefs";
 
 export const AUTO_COMPACT_STORAGE_KEY = "thock.chat.autoCompactBySession";
 const AUTO_COMPACT_CHANGED_EVENT = "thock:auto-compact-changed";
@@ -14,6 +15,12 @@ const DEFAULT_SETTINGS: AutoCompactSettings = Object.freeze({
   enabled: false,
   threshold: DEFAULT_AUTO_COMPACT_THRESHOLD,
 });
+
+const DEFAULT_ON: AutoCompactSettings = Object.freeze({ ...DEFAULT_SETTINGS, enabled: true });
+
+/** A chat without a choice of its own follows Settings › General. Always one
+ *  of the same two objects: the hook compares snapshots by reference. */
+const defaultSettings = () => (readUiPrefs().autoCompact ? DEFAULT_ON : DEFAULT_SETTINGS);
 
 type StoredSettings = Record<string, AutoCompactSettings>;
 
@@ -59,6 +66,9 @@ function refreshSettingsSnapshot(): void {
 if (typeof window !== "undefined") {
   window.addEventListener(AUTO_COMPACT_CHANGED_EVENT, refreshSettingsSnapshot);
   window.addEventListener("storage", refreshSettingsSnapshot);
+  subscribeUiPrefs(() => {
+    for (const listener of listeners) listener();
+  });
 }
 
 export function subscribeAutoCompactSettings(listener: () => void): () => void {
@@ -68,13 +78,13 @@ export function subscribeAutoCompactSettings(listener: () => void): () => void {
 
 export function getAutoCompactSettings(sessionKey: string): AutoCompactSettings {
   if (!sessionKey) return DEFAULT_SETTINGS;
-  return settingsSnapshot[sessionKey] ?? DEFAULT_SETTINGS;
+  return settingsSnapshot[sessionKey] ?? defaultSettings();
 }
 
 function updateSettings(sessionKey: string, patch: Partial<AutoCompactSettings>): void {
   if (!sessionKey) return;
   const current = readStoredSettings();
-  const previous = current[sessionKey] ?? DEFAULT_SETTINGS;
+  const previous = current[sessionKey] ?? defaultSettings();
   const next = {
     ...current,
     [sessionKey]: {

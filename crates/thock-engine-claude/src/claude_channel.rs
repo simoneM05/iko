@@ -73,6 +73,7 @@ pub fn apply(
     env: &HashMap<String, String>,
     req: &SendRequest,
 ) -> Result<(), String> {
+    replace_plugins(built, &req.context_off, &req.workspace)?;
     stage(
         built,
         provider,
@@ -96,18 +97,41 @@ fn context_off_settings(off: &ContextOff) -> Map<String, Value> {
         let servers = off.mcp.iter().map(|name| serde_json::json!({ "serverName": name }));
         settings.insert("deniedMcpServers".into(), servers.collect());
     }
+    if !off.plugins.is_empty() {
+        let plugins = off.plugins.iter().map(|id| (id.clone(), Value::Bool(false)));
+        settings.insert("enabledPlugins".into(), Value::Object(plugins.collect()));
+    }
     if off.measure_only {
         settings.insert("disableAllHooks".into(), Value::Bool(true));
     }
     settings
 }
 
+/// `skillOverrides` skips the skills of a plugin: a copy of the plugin that
+/// hides them takes its place.
+fn replace_plugins(
+    built: &mut BuiltCommand,
+    off: &ContextOff,
+    workspace: &Path,
+) -> Result<(), String> {
+    for dir in super::claude_plugins::replacements(&off.skills, &off.plugins, workspace)? {
+        built.command.arg("--plugin-dir").arg(dir);
+    }
+    Ok(())
+}
+
 /// Without a channel there is no settings overlay to share: one of its own.
-pub fn apply_context_off(built: &mut BuiltCommand, off: &ContextOff) {
+pub fn apply_context_off(
+    built: &mut BuiltCommand,
+    off: &ContextOff,
+    workspace: &Path,
+) -> Result<(), String> {
+    replace_plugins(built, off, workspace)?;
     let settings = context_off_settings(off);
     if !settings.is_empty() {
         built.command.arg("--settings").arg(Value::Object(settings).to_string());
     }
+    Ok(())
 }
 
 /// settingsConfig keys a channel may keep in the staged overlay. Everything
@@ -196,6 +220,25 @@ mod tests {
             mcp_restore: None,
             preassigned_session_id: None,
         }
+    }
+
+    #[test]
+    fn what_is_off_becomes_one_settings_overlay() {
+        assert!(context_off_settings(&ContextOff::default()).is_empty());
+        let off = ContextOff {
+            skills: vec!["pdf".into()],
+            mcp: vec!["github".into()],
+            plugins: vec!["pack@mkt".into()],
+            measure_only: false,
+        };
+        assert_eq!(
+            Value::Object(context_off_settings(&off)),
+            serde_json::json!({
+                "skillOverrides": { "pdf": "user-invocable-only" },
+                "deniedMcpServers": [{ "serverName": "github" }],
+                "enabledPlugins": { "pack@mkt": false },
+            })
+        );
     }
 
     #[test]

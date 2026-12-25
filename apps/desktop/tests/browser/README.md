@@ -275,8 +275,8 @@ and the page reports `PASS`. Before this fixture's behavior was fixed the
 panel rendered each burst in one commit, which read as flashing text. No
 model, no IPC, no saved conversation.
 
-Open `/tests/browser/effort-layout.html` to verify the actual model menu keeps
-its trigger width and popover position while cycling all five reasoning levels.
+Open `/tests/browser/effort-layout.html` to verify the effort button keeps its
+width and its panel its position while cycling all the effort levels.
 The fixture waits for fonts and the entrance animation before measuring; it
 uses local React state and never changes app settings or sends a model request.
 
@@ -407,17 +407,6 @@ inside a 412px row (a stub panel tab stands in for files/changes, so no IPC):
 its right edge must sit on the row's right edge with its left edge inside the
 row, and the document must not scroll horizontally. No app, no backend.
 
-Open `/tests/browser/cli-channel-dropdown.html` to check the composer's
-provider picker with a dozen relays. The flyout must show the current channel
-as one dropdown row — no provider names in the DOM until it is opened — and
-the opened list must be height-capped (clientHeight ≤ 200 with a taller
-scrollHeight). The header's channel filter must narrow that list to the
-matching rows while holding it open, and a pick must clear the filter and
-close the list. With Claude first and Codex active, a focused channel pick
-must leave the Codex panel mounted and return focus to its channel trigger.
-The fixture drives the real CliMenu with controlled selection state and reports
-PASS/FAIL with measured heights and focus. No app, no backend.
-
 Open `/tests/browser/branch-picker.html` to check the changes-panel branch
 dropdown: filtering to `1.0.6` and clicking the `v1.0.6` row must run the
 store's checkout for `v1.0.6` while the panel displays
@@ -527,15 +516,8 @@ thresholds.
 ## CLI long model names
 
 Open `/tests/browser/cli-model-names.html` to verify #1477 with the real `CliMenu` and a synthetic model catalog.
-On load the page opens the menu for a self-check and writes PASS/FAIL plus the measured values to `#result`: model rows and the expanded channel rows are not clipped,
-the flyout stays at least 16px from the window's left and right edges, filtering out the longest name keeps the flyout width and the search field's horizontal position unchanged
-(the flyout is bottom-aligned, so the field moves down when fewer results remain; this is expected), expanding the channel list or picking the overlong channel does not change the flyout width,
-and after a pick the collapsed row provides the full name via `title`. The edge margin only has testing power when the space on the right is short:
-open `?side=left` in a window about 800px wide, otherwise the flyout sits far from the window edge and this check always passes.
-Below 768px there is no flyout and the self-check reports SKIP. After the self-check the menu closes; check the following by hand:
-the default selection is an overlong name mixing CJK, emoji and continuous Latin text; names and descriptions must wrap and the model list must scroll;
-after choosing `deepseek-v4-pro` / `deepseek-v4.1-flash` the page output must be the matching full ID.
-Toggle the trigger side to check the flyout opens to the left and right, the desktop width cap is 480px, and it stays in bounds when the window is resized.
-Hovering or keyboard-focusing the bottom trigger must show the full name and ID, and the tooltip disappears once the menu opens.
-On a 390px narrow screen, clicking an engine row opens the model dialog; long names must not overflow horizontally and the Send button must stay visible.
+On load the page opens the model panel and writes PASS/FAIL plus the measured values to `#result`: model and channel names wrap instead of being
+clipped, the panel sits 6px above its button and inside the window, the selected model (the last of a long list) is scrolled into sight, and
+opening the channels, one with an overlong name, does not change the panel's width. The panel stays open for checks by hand: picking a model
+must show its full ID in the page output, and at 390px wide the Send button must stay visible.
 This page reads no real configuration, never calls a CLI, and is not a native WebView verification.

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
 import { MessageQueue } from "@thock/chat/components/application/ai-chat/message-queue";
+import { attachmentLabels, attachmentRefs, composePrompt } from "@thock/chat/features/chat/attachment-refs";
 
 // React's act() environment flag — a well-known global the runtime can't
 // validate, so a named cast with no narrowing is the right boundary.
@@ -90,5 +91,16 @@ describe("MessageQueue", () => {
 
     expect(container.querySelectorAll("button[aria-label='Send']")).toHaveLength(0);
     expect(container.querySelectorAll("button[aria-label='Remove from queue']")).toHaveLength(2);
+  });
+
+  it("reads as a sentence: names for the references, no prompt block", async () => {
+    const texts = [{ id: "aa", text: "log line" }];
+    const refs = attachmentRefs({ images: ["/tmp/a.png"], texts, files: ["/ws/b.ts"] }, attachmentLabels(i18n.t));
+    const text = composePrompt("Compare [Photo 1] with [Text 1]", refs, texts);
+    await render({ queue: [{ id: "q-3", text, images: ["/tmp/a.png"], queuedAt: 2 }] });
+
+    expect(container.querySelector("[title='Compare Photo 1 with Text 1']")).not.toBeNull();
+    expect(container.textContent).not.toContain("attachments id");
+    expect(container.querySelector("[aria-label='2 attachments']")).not.toBeNull();
   });
 });

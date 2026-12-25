@@ -56,7 +56,7 @@ export function ProxySection() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // Read-modify-write onto a fresh read (same funnel as GeneralSection) so a
+  // Read-modify-write onto a fresh read (same as use-app-settings) so a
   // whole-object persist never clobbers concurrent edits from other pages.
   // Returns false on failure after rolling the drafts back to `rollback`.
   const persist = useCallback(

@@ -1,6 +1,8 @@
 import DOMPurify from "dompurify";
-import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
-import i18n from "@thock/i18n";
+import { mentionToken, pathName, splitReferences, type AttachmentRef, type TextPiece } from "../../../features/chat/attachment-refs";
+
+export { mentionToken };
+
 /** An active `@` autocomplete trigger at the caret: `start` is the offset
  * of the `@` itself, `query` is the text typed after it. */
 export interface MentionTrigger {
@@ -37,10 +39,10 @@ export function findMentionTrigger(text: string, caret: number): MentionTrigger 
  * ported from desktop-cc-gui's useFileTags.
  *
  * Model: the field's text is the source of truth. A mention is the plain
- * text `@<absolute-path>`; renderFileTags re-renders each mention as a
- * non-editable chip span (icon + name + ×), and extractText flattens the DOM
- * back to text (chips become their `@path` mention again), so what the user
- * sees and what gets sent never diverge.
+ * text `@<absolute-path>`, an attachment is cited as `[Photo 1]`;
+ * renderFileTags re-renders each as a non-editable chip span with the name,
+ * and extractText flattens the DOM back to text, so what the user sees and
+ * what gets sent never diverge.
  */
 
 export const FILE_TAG_CLASS = "composer-file-tag";
@@ -54,26 +56,6 @@ export const FILE_TAG_CLASS = "composer-file-tag";
  */
 export const COMPOSER_INSERTING_ATTR = "data-composer-inserting";
 
-/** Absolute-path mention: `@/plain/path` or `@"quoted/path with spaces"`. */
-const MENTION_RE = /@(?:"(\/[^"]+)"|(\/[^\s@]+))/g;
-
-/**
- * Mention token for a path: quoted when it contains whitespace.
- *
- * The mention grammar (MENTION_RE) and `resolveFilePath` speak one canonical
- * form: a `/`-rooted, forward-slash absolute path — Windows `C:\Users\x`
- * becomes `/C:/Users/x` (the MSYS-style prefix `resolveFilePath` strips on
- * the way back to the filesystem). Without the leading `/` the token is not
- * a mention at all: it never renders as a chip and never round-trips through
- * extractText — which is exactly what happened to tree-inserted
- * `@S:\…\path` tokens on Windows.
- */
-export function mentionToken(path: string): string {
-  const slashed = path.trim().replace(/\\/g, "/");
-  const mentionPath = slashed.startsWith("/") ? slashed : `/${slashed}`;
-  return /\s/.test(mentionPath) ? `@"${mentionPath}"` : `@${mentionPath}`;
-}
-
 function escapeHtmlText(str: string): string {
   return str
     .replace(/&/g, "&amp;")
@@ -82,9 +64,17 @@ function escapeHtmlText(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function baseName(path: string): string {
-  const idx = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return idx >= 0 ? path.slice(idx + 1) : path;
+/** What is attached to the message written in each field: decides which
+ *  `[name]` is a chip. On the element, so every rebuild of it agrees. */
+const references = new WeakMap<HTMLElement, readonly AttachmentRef[]>();
+
+export function setReferences(el: HTMLElement, refs: readonly AttachmentRef[]): void {
+  references.set(el, refs);
+}
+
+/** Replace the field's content with a text, chips included. */
+export function setEditableContent(el: HTMLElement, text: string): void {
+  el.innerHTML = sanitizeEditableHtml(htmlFromText(text, references.get(el)));
 }
 
 /**
@@ -223,41 +213,28 @@ export function setCaretOffset(el: HTMLElement, target: number) {
   }
 }
 
-function chipHtml(path: string): string {
-  const name = baseName(path);
-  // Same heuristic as desktop-cc-gui: an extension-less name is a folder.
-  const isDir = !name.includes(".");
-  const icon = getFileTreeIconSvg(name, isDir);
-  const escapedPath = escapeHtmlText(path);
-  const escapedMention = escapeHtmlText(mentionToken(path));
+function chipHtml(piece: TextPiece): string {
+  const { ref, path } = piece;
+  const name = ref?.name ?? pathName(path ?? "");
+  const token = escapeHtmlText(piece.text);
   return (
-    `<span class="${FILE_TAG_CLASS}" contenteditable="false" data-file-path="${escapedPath}" data-mention="${escapedMention}" title="${escapedPath}">` +
-    `<span class="${FILE_TAG_CLASS}-icon">${icon}</span>` +
-    `<span class="${FILE_TAG_CLASS}-text">${escapeHtmlText(name)}</span>` +
-    `<span class="${FILE_TAG_CLASS}-close" role="button" aria-label="${escapeHtmlText(i18n.t("chat.removeTag", { name }))}">&times;</span>` +
-    `</span>`
+    `<span class="${FILE_TAG_CLASS} k-ref" contenteditable="false" data-mention="${token}"` +
+    (ref ? ` data-ref="${token}"` : "") +
+    (path ? ` data-file-path="${escapeHtmlText(path)}" title="${escapeHtmlText(path)}"` : "") +
+    `>${escapeHtmlText(name)}</span>`
   );
 }
 
-/** Build the editable's innerHTML from plain text (mentions → chips). */
-export function htmlFromText(text: string): string {
-  const parts: string[] = [];
-  let lastIndex = 0;
-  MENTION_RE.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = MENTION_RE.exec(text)) !== null) {
-    const before = text.slice(lastIndex, match.index);
-    parts.push(escapeHtmlText(before).replace(/\n/g, "<br>"));
-    parts.push(chipHtml(match[1] ?? match[2]));
-    lastIndex = match.index + match[0].length;
-  }
-  parts.push(escapeHtmlText(text.slice(lastIndex)).replace(/\n/g, "<br>"));
-  return parts.join("");
+/** Build the editable's innerHTML from plain text (references → chips). */
+export function htmlFromText(text: string, refs: readonly AttachmentRef[] = []): string {
+  return splitReferences(text, refs)
+    .map((piece) => (piece.ref || piece.path ? chipHtml(piece) : escapeHtmlText(piece.text).replace(/\n/g, "<br>")))
+    .join("");
 }
 
 /**
  * Sanitize chip HTML at the innerHTML trust boundary. Everything
- * htmlFromText interpolates is already escaped or static icon markup; this
+ * htmlFromText interpolates is already escaped; this
  * makes the invariant provable at each sink. `contenteditable` is
  * allowlisted because DOMPurify's default profile strips it and the chips
  * must stay non-editable.
@@ -267,52 +244,66 @@ export function sanitizeEditableHtml(html: string): string {
 }
 
 /**
- * Convert every unrendered mention in the editable into a chip, preserving
- * the caret. No-op when no text node contains a full mention token (so
- * typing `@` or a partial path never rebuilds the DOM).
+ * Convert every unrendered reference in the editable into a chip, and a chip
+ * whose attachment is gone back into text, preserving the caret. No-op when
+ * nothing changes (so typing `@` or a partial path never rebuilds the DOM).
  */
 export function renderFileTags(el: HTMLElement): void {
-  let hasUnrendered = false;
+  const refs = references.get(el) ?? [];
+  const tokens = new Set(refs.map((ref) => ref.token));
+  let stale = false;
   const walk = (node: Node) => {
-    if (hasUnrendered) return;
+    if (stale) return;
     if (node.nodeType === Node.TEXT_NODE) {
-      const data = node.textContent ?? "";
-      if (data.includes("@")) {
-        MENTION_RE.lastIndex = 0;
-        if (MENTION_RE.test(data)) hasUnrendered = true;
-      }
+      stale = splitReferences(node.textContent ?? "", refs).some((piece) => piece.ref || piece.path);
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-    if ((node as HTMLElement).classList.contains(FILE_TAG_CLASS)) return;
+    const element = node as HTMLElement;
+    if (element.classList.contains(FILE_TAG_CLASS)) {
+      const cited = element.getAttribute("data-ref");
+      stale = cited !== null && !tokens.has(cited);
+      return;
+    }
     node.childNodes.forEach(walk);
   };
   el.childNodes.forEach(walk);
-  if (!hasUnrendered) return;
+  if (!stale) return;
 
   const caret = getCaretOffset(el);
-  const text = extractText(el);
-  el.innerHTML = sanitizeEditableHtml(htmlFromText(text));
+  setEditableContent(el, extractText(el));
   if (caret >= 0) setCaretOffset(el, caret);
+}
+
+/** The selected part of the field as text, when it holds a chip: the browser
+ *  would copy the name alone. Null leaves the copy to it. */
+export function selectedReferenceText(el: HTMLElement): string | null {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null;
+  const range = selection.getRangeAt(0);
+  if (!el.contains(range.commonAncestorContainer)) return null;
+  const part = range.cloneContents();
+  return part.querySelector(`.${FILE_TAG_CLASS}`) ? flatten(part) : null;
 }
 
 /**
  * Put the caret where an editing command will insert: the current caret when
  * it already sits inside `el`, otherwise the end. Focus first when needed —
  * execCommand no-ops on an unfocused editing host — then re-pin the caret,
- * because focusing an element whose selection was outside can park it at 0.
+ * because focusing can park it at 0, wherever it was before.
  */
 function ensureCaretIn(el: HTMLElement) {
   const selection = window.getSelection();
-  const alreadyInside =
-    !!selection &&
-    selection.rangeCount > 0 &&
-    el.contains(selection.getRangeAt(0).startContainer);
-  if (document.activeElement !== el) el.focus({ preventScroll: true });
-  if (alreadyInside) return;
-  const range = document.createRange();
-  range.selectNodeContents(el);
-  range.collapse(false);
+  const current = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+  const inside = current && el.contains(current.startContainer) ? current.cloneRange() : null;
+  const focused = document.activeElement === el;
+  if (inside && focused) return;
+  if (!focused) el.focus({ preventScroll: true });
+  const range = inside ?? document.createRange();
+  if (!inside) {
+    range.selectNodeContents(el);
+    range.collapse(false);
+  }
   const sel = window.getSelection();
   sel?.removeAllRanges();
   sel?.addRange(range);

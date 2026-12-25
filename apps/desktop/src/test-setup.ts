@@ -44,6 +44,15 @@ if (needsPolyfill) {
 }
 
 if (typeof Element !== "undefined") {
+  // Outside Tauri the bridge dials the page's own server and keeps retrying,
+  // even after the test environment is gone. No test has a server to reach.
+  globalThis.WebSocket = class {
+    static readonly CONNECTING = 0;
+    static readonly OPEN = 1;
+    readyState = 0;
+    send() {}
+    close() {}
+  } as unknown as typeof WebSocket;
   // Radix (shadcn/ui) measures elements and captures pointers: jsdom has none
   // of these.
   globalThis.ResizeObserver ??= class {

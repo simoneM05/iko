@@ -32,6 +32,48 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.3.0",
+    date: "2026-12-25",
+    content: {
+      en: `# A companion that tells you how it is going
+
+![The Companion page of the settings: a round companion with a ring, and the panel to change its shape, parts and colors](/release-notes/0.3.0/companion.webp)
+
+A small companion can now stay on your screen while the agents work. It tells you when one is done, asks you something or gets stuck, even when you are in another window, and lets you allow or refuse a request without opening Iko. Pick a ready one, change it piece by piece, or write it as JSON. It is off until you turn it on in Settings › Companion.
+
+## Model and effort, apart
+
+![The message box with the effort scale open above it, set to Medium](/release-notes/0.3.0/effort.webp)
+
+The model by name opens a short list with a search. The effort has its own small scale next to it: slide it and go back to writing.
+
+## Attachments you can recognize
+
+![The message box with a long pasted text shown as a small sheet](/release-notes/0.3.0/attachments.webp)
+
+Images, files and long pastes are small previews in the message box and in the messages you sent. Click one to open it, or refer to it in the middle of a sentence.
+
+## The context, block by block
+
+![The context map: messages, Claude Code, skills, MCP and instructions as blocks of different sizes](/release-notes/0.3.0/map.webp)
+
+The map is redrawn: the bigger a block, the more room it takes. Open one to see what is inside and turn off what this chat does not need.
+
+## Improvements
+
+- **Settings:** a shorter menu, and new General and Appearance pages with a preview of what you change.
+- **Agents at once:** at most 4 agents work together and the others wait their turn. Change it in Settings › General › Agents at work.
+- **Agents at work:** stop a chat above a cost you choose, keep the computer awake while an agent works, start again when the limit resets.
+- **Notifications:** choose what to be told about, with a sound if you like.
+- **Plan limits:** a ring next to the message box shows how much you have used, with every engine one click away.
+- **Drafts:** what you have not sent is still there after you close Iko.
+
+## Fixes
+
+- **References:** a reference to an attachment could land at the start of the sentence instead of at the cursor.`,
+    },
+  },
+  {
     version: "0.2.2",
     date: "2026-12-24",
     content: {

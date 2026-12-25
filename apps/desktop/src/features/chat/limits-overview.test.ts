@@ -6,6 +6,9 @@ import {
   formatResetTime,
   limitLevel,
   limitsOverview,
+  mainWindow,
+  pressingWindow,
+  timeToReset,
   worseLevel,
 } from "@thock/chat/features/chat/usage-limit-rules";
 
@@ -175,5 +178,34 @@ describe("engineLeft", () => {
       percent: 90,
       level: "normal",
     });
+  });
+});
+
+describe("the window the panel is about", () => {
+  const limits = (engine: string, windows: RateLimitWindow[]) => limitsOverview({ [engine]: snap(engine, windows) }, NOW).engines[0];
+
+  it("is the 5 hours, else the shortest one the plan has", () => {
+    expect(mainWindow(limits("claude", [win("seven_day", 58), win("five_hour", 34)]))?.window.id).toBe("five_hour");
+    expect(mainWindow(limits("codex", [win("codex:codex:10080", 83), win("codex:codex:300", 12)]))?.window.id).toBe("codex:codex:300");
+    expect(mainWindow(limits("claude", [win("overage", 0), win("seven_day", 58)]))?.window.id).toBe("seven_day");
+    expect(mainWindow(limits("claude", [win("overage", 0)]))).toBeNull();
+    expect(mainWindow(undefined)).toBeNull();
+  });
+
+  it("does not hide another window that stops the plan", () => {
+    const windows = [win("five_hour", 34), win("seven_day", 85), win("seven_day_opus", 100)];
+    expect(pressingWindow(limits("claude", windows), "claude-opus-5-6")?.window.id).toBe("seven_day_opus");
+    expect(pressingWindow(limits("claude", windows), "claude-sonnet-5-6")?.window.id).toBe("seven_day");
+    expect(pressingWindow(limits("claude", [win("five_hour", 95), win("seven_day", 20)]))).toBeNull();
+    expect(pressingWindow(undefined)).toBeNull();
+  });
+
+  it("says how long to the reset only within a day", () => {
+    expect(timeToReset(sec(NOW) + 144 * 60, NOW)).toBe("2 h 24 min");
+    expect(timeToReset(sec(NOW) + 2 * 3600, NOW)).toBe("2 h");
+    expect(timeToReset(sec(NOW) + 30, NOW)).toBe("1 min");
+    expect(timeToReset(sec(NOW) - 1, NOW)).toBeNull();
+    expect(timeToReset(sec(NOW) + 30 * 3600, NOW)).toBeNull();
+    expect(timeToReset(null, NOW)).toBeNull();
   });
 });

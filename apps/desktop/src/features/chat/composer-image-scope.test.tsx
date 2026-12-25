@@ -70,15 +70,15 @@ const footerState = vi.hoisted(() => ({
 }));
 vi.mock("@thock/chat/features/chat/components/ConversationFooter", () => ({
   ConversationFooter: ({
-    images,
+    references,
     draft,
     onPasteImages,
   }: {
-    images: string[];
+    references: { id: string }[];
     draft: string;
     onPasteImages: (files: File[]) => void;
   }) => {
-    footerState.images = images;
+    footerState.images = references.map((ref) => ref.id);
     footerState.draft = draft;
     footerState.onPasteImages = onPasteImages;
     return <div data-testid="footer" />;
@@ -170,6 +170,10 @@ describe("composer attachments are scoped to their session", () => {
 
     render(B);
     expect(footerState.images).toEqual([]);
+    // Cited in the sentence it was attached to, nowhere else.
+    expect(footerState.draft).toBe("");
+    render(A);
+    expect(footerState.draft).toMatch(/^\[\S+ 1\] $/);
   });
 
   it("keeps each session's own attachments when switching back and forth", async () => {

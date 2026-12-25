@@ -26,11 +26,10 @@ import {
   extractText,
   findMentionTrigger,
   getCaretOffset,
-  htmlFromText,
   insertTextAtCaret,
   mentionToken,
-  sanitizeEditableHtml,
   setCaretOffset,
+  setEditableContent,
 } from "./file-tags";
 import { findSlashTrigger } from "@thock/agents/features/skills/slash-commands";
 import { type FileMentionMenuHandle } from "./file-mention-menu";
@@ -52,6 +51,7 @@ import { type MentionEntry } from "@thock/files/features/files/mention-files";
 import { type CustomPromptEntry, type SlashCommandEntry } from "@thock/ipc";
 import { useSelectedBot, type SelectedBot } from "@thock/agents/features/bots/selected-bot";
 import { useChatStore } from "../../../features/chat/store";
+import type { AttachmentRef } from "../../../features/chat/attachment-refs";
 import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
 import { joinPath } from "@thock/files/features/files/store";
 
@@ -92,6 +92,8 @@ export interface ComposerPickers {
   /** One detection pass per input, priority `/` > `@` > `#` > `!`. */
   updateTriggers: () => void;
   handleMentionSelect: (entry: MentionEntry) => void;
+  /** An attachment cited again from the `@` picker. */
+  handleReferenceSelect: (ref: AttachmentRef) => void;
   handleSlashSelect: (entry: SlashCommandEntry) => void;
   handleBotSelect: (entry: BotMenuEntry) => void;
   handlePromptSelect: (entry: CustomPromptEntry) => void;
@@ -184,14 +186,14 @@ export function useComposerPickers({
     editableRef,
   ]);
 
-  /** Replace the active `@query` trigger with the picked file's mention
-   *  token (+ trailing space) and render it as a chip. */
-  const handleMentionSelect = useCallback(
-    (entry: MentionEntry) => {
+  /** Replace the active `@query` trigger with a reference (+ trailing space)
+   *  and render it as a chip. */
+  const insertMention = useCallback(
+    (reference: string) => {
       const el = editableRef.current;
-      if (!el || !workspacePath) return;
+      if (!el) return;
       setMention(null);
-      const token = mentionToken(joinPath(workspacePath, entry.rel)) + " ";
+      const token = `${reference} `;
       const caret = getCaretOffset(el);
       const text = extractText(el);
       // Recompute the trigger at select time — the caret may have moved
@@ -205,14 +207,21 @@ export function useComposerPickers({
           text.slice(0, trigger.start) +
           token +
           text.slice(trigger.start + 1 + trigger.query.length);
-        el.innerHTML = sanitizeEditableHtml(htmlFromText(next));
+        setEditableContent(el, next);
         setCaretOffset(el, trigger.start + token.length);
       }
       emitChange();
       syncTags();
     },
-    [workspacePath, emitChange, syncTags, setMention, editableRef],
+    [emitChange, syncTags, setMention, editableRef],
   );
+  const handleMentionSelect = useCallback(
+    (entry: MentionEntry) => {
+      if (workspacePath) insertMention(mentionToken(joinPath(workspacePath, entry.rel)));
+    },
+    [workspacePath, insertMention],
+  );
+  const handleReferenceSelect = useCallback((ref: AttachmentRef) => insertMention(ref.token), [insertMention]);
   /** Replace the active `/query` trigger with the picked command
    *  (+ trailing space). Plain text, no chip: the CLI expands `/name args`
    *  itself when the prompt is sent. The `/mcp` app command acts on the
@@ -242,7 +251,7 @@ export function useComposerPickers({
           text.slice(0, trigger.start) +
           token +
           text.slice(trigger.start + 1 + trigger.query.length);
-        el.innerHTML = sanitizeEditableHtml(htmlFromText(next));
+        setEditableContent(el, next);
         setCaretOffset(el, trigger.start + token.length);
       }
       emitChange();
@@ -273,7 +282,7 @@ export function useComposerPickers({
         const next =
           text.slice(0, trigger.start) +
           text.slice(trigger.start + 1 + trigger.query.length);
-        el.innerHTML = sanitizeEditableHtml(htmlFromText(next));
+        setEditableContent(el, next);
         setCaretOffset(el, trigger.start);
       }
       emitChange();
@@ -306,7 +315,7 @@ export function useComposerPickers({
           text.slice(0, trigger.start) +
           entry.content +
           text.slice(trigger.start + 1 + trigger.query.length);
-        el.innerHTML = sanitizeEditableHtml(htmlFromText(next));
+        setEditableContent(el, next);
         setCaretOffset(el, trigger.start + entry.content.length);
       }
       emitChange();
@@ -334,6 +343,7 @@ export function useComposerPickers({
     updateTriggers,
     // Menu select actions.
     handleMentionSelect,
+    handleReferenceSelect,
     handleSlashSelect,
     handleBotSelect,
     handlePromptSelect,

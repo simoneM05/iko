@@ -1,3 +1,4 @@
+import { clockOptions } from "@thock/ui/kit/clock";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverTrigger } from "@thock/ui/shadcn/popover";
@@ -88,6 +89,7 @@ function clock(ms: number): string {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    ...clockOptions(),
   });
 }
 

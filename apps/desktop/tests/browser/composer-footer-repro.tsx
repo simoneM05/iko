@@ -88,9 +88,12 @@ function Fixture() {
         branchError={null}
         onDismissImageError={() => {}}
         onDismissBranchError={() => {}}
-        images={[]}
+        texts={[]}
+        onPasteText={() => false}
+        onChangeText={() => {}}
         previews={{}}
-        onRemoveImage={() => {}}
+        references={[]}
+        onRemoveAttachment={() => {}}
         draft={draft}
         onDraftChange={setDraft}
         onSubmit={() => {}}

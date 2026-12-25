@@ -88,15 +88,14 @@
   from { opacity: 0; transform: translateY(4px) scale(0.985); }
 }
 /* A side panel changes with the row pointed at: it fades, it never moves. */
-.k-glass[data-glass-side],
-.k-glass[data-engine-flyout] {
+.k-glass[data-glass-side] {
   animation-name: k-glass-fade;
 }
 @keyframes k-glass-fade {
   from { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .k-glass, .k-glass[data-glass-side], .k-glass[data-engine-flyout] { animation: none; }
+  .k-glass, .k-glass[data-glass-side] { animation: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .k-glass { background: var(--k-glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -110,7 +109,7 @@ svg.lucide[stroke-width="2"] {
   stroke-width: 1.6;
 }
 
-/* A level of the context map opens from the block it was clicked on. */
+/* A level of the context map comes in. */
 .k-map-in {
   animation: k-map-in var(--k-dur-slow) var(--k-ease);
 }

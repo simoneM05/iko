@@ -6,7 +6,9 @@ import {
   sessionKey,
   type ActiveSession,
 } from "./persistence";
-import { patchSession } from "./stream";
+import { patchSession, resolveLaunchModel, resolveSessionEffort } from "./stream";
+import { readModelEffort, rememberModelEffort } from "./model-efforts";
+import { DEFAULT_EFFORT } from "../../../components/application/ai-chat/effort-levels";
 import { notifyCliConfigChanged } from "@thock/workbench/features/settings/providers";
 import { persistSettings } from "./settings-persist";
 import type { ChatStore } from "./types";
@@ -42,6 +44,19 @@ export function createPreferenceActions(
 > {
   const { set, get, stampActiveTab } = deps;
 
+  /** The model and effort the next message to this engine would use. */
+  const inUse = (engine: string) => {
+    const { active, bySession, models, efforts } = get();
+    const tab = active?.engine === engine ? active : null;
+    const session = tab
+      ? bySession[sessionKey(engine, tab.sessionId, tab.workspacePath)]
+      : undefined;
+    return {
+      model: resolveLaunchModel(tab, session, models[engine]) ?? "",
+      effort: resolveSessionEffort(tab, session, efforts[engine]),
+    };
+  };
+
   return {
     setPermission: (permission) => {
       writeStored(PERMISSION_PREF_KEY, permission);
@@ -59,6 +74,7 @@ export function createPreferenceActions(
     },
     setEffort: async (engine, effort) => {
       const active = get().active;
+      rememberModelEffort(engine, inUse(engine).model, effort);
       if (active?.engine === engine && active.sessionId) {
         const key = sessionKey(engine, active.sessionId, active.workspacePath);
         patchSession(set, key, { activeEffort: effort });
@@ -73,6 +89,26 @@ export function createPreferenceActions(
     },
     setModel: async (engine, model) => {
       const active = get().active;
+      // The model being left keeps the effort it had, the chosen one brings
+      // back its own. A model never used before goes on with the current one.
+      const before = inUse(engine);
+      const shownEffort = before.effort ?? DEFAULT_EFFORT;
+      if (before.model !== model) rememberModelEffort(engine, before.model, shownEffort);
+      const known = readModelEffort(engine, model);
+      const recalled = known !== undefined && known !== shownEffort ? known : undefined;
+      const tab = active?.engine === engine ? active : null;
+      if (recalled && tab?.sessionId) {
+        patchSession(set, sessionKey(engine, tab.sessionId, tab.workspacePath), { activeEffort: recalled });
+        void ipc.rememberSessionEffort(engine, tab.sessionId, recalled).catch(() => {});
+      }
+      // Empty = "CLI default": clear the tab override so the session falls
+      // back to its own history/model default again.
+      if (tab) {
+        stampActiveTab({
+          model: model || undefined,
+          ...(recalled && tab.sessionId === null ? { effort: recalled } : {}),
+        });
+      }
       // Model choice is a property of the CONVERSATION: picking one inside a
       // session must not rewrite the engine-wide default, or a second session
       // of the same CLI would silently switch models with it. Only a pending
@@ -82,18 +118,20 @@ export function createPreferenceActions(
         const models = { ...get().models };
         if (model) models[engine] = model;
         else delete models[engine];
-        set({ models });
+        set({
+          models,
+          ...(recalled ? { efforts: { ...get().efforts, [engine]: recalled } } : {}),
+        });
+        // One write for both: two at once would overwrite each other.
         await persistSettings((settings) => {
           const defaultModels = { ...settings.defaultModels };
           if (model) defaultModels[engine] = model;
           else delete defaultModels[engine];
-          return { defaultModels };
+          return {
+            defaultModels,
+            ...(recalled ? { defaultEfforts: { ...settings.defaultEfforts, [engine]: recalled } } : {}),
+          };
         });
-      }
-      if (active?.engine === engine) {
-        // Empty = "CLI default": clear the tab override so the session falls
-        // back to its own history/model default again.
-        stampActiveTab({ model: model || undefined });
       }
     },
     setProvider: async (engine, providerId) => {

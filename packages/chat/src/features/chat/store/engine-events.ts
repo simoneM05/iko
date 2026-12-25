@@ -15,6 +15,7 @@ import { errorText } from "@thock/ipc/errors";
 import i18n from "@thock/i18n";
 import { pendingWorkspaceOfKey, dedupeTabs, persistTabs, sessionKey } from "./persistence";
 import {
+  notifyLimits,
   notifyTurnComplete,
   notifyInterrupted,
   notifyTurnError,
@@ -69,6 +70,7 @@ import {
 } from "../usage";
 import { migrateSelectedBot } from "@thock/agents/features/bots/selected-bot";
 import { applyRateLimitsEvent, recordTurnCost } from "../usage-limits";
+import { liveTurnFromUsage } from "../cost-counter";
 /** A send in flight: which engine/session/workspace its events belong to. */
 interface RunLifecycle {
   engine: string;
@@ -231,6 +233,10 @@ export interface EngineEventDeps {
    *  (features/bots/memory-review.ts). Optional so tests can drive the router
    *  without the memory feature. */
   turnSettled?: (key: string) => void;
+  /** The turn failed because the plan limit ran out and the user wants it to
+   *  start again by itself: true when the restart is set, and the queue must
+   *  not leave now. */
+  resumeAfterLimit?: (key: string, engine: string) => boolean;
 }
 
 /** Collapse whitespace and cap a prompt for use as a session title. */
@@ -1046,7 +1052,7 @@ function onError(
   // behind it are the user's next step, and parking them here left the queue
   // stuck until it was sent or cleared by hand. A stop is still the user's
   // own call: that queue stays parked.
-  if (!prev.interrupted) deps.drainQueue(key);
+  if (!prev.interrupted && !deps.resumeAfterLimit?.(key, event.engine)) deps.drainQueue(key);
   deps.refreshSubagentStatus?.(key);
 }
 
@@ -1348,7 +1354,7 @@ function onQuestion(
         requestId,
         runId: event.runId,
         toolUseId: data.toolUseId ?? null,
-        ...(ompPermission && { kind: "permission" as const }),
+        ...(ompPermission && { kind: "permission" as const, kinds: ompPermission.kinds ?? {} }),
         // The CLI's runtime rows (free-form Other, done) are not the
         // question's options: the card answers through the round.
         questions: rpc && questions.length === 1
@@ -1632,6 +1638,7 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
     // The response check rides along so the settled row keeps the record
     // after the tail indicator (and its badge) unmounts.
     const settledCheck = cur.responseCheck ?? null;
+    const cost = liveTurnFromUsage(data.usage);
     for (let i = messages.length - 1; i >= 0; i--) {
       if (messages[i].role === "assistant") {
         messages = [
@@ -1643,6 +1650,7 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
             ...(effort ? { effort } : {}),
             ...(model ? { model } : {}),
             ...(settledCheck ? { responseCheck: settledCheck } : {}),
+            ...(cost ? { cost } : {}),
           },
           ...messages.slice(i + 1),
         ];
@@ -1684,7 +1692,8 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
     const finalMessages = deps.get().bySession[key]?.messages ?? [];
     // A card this turn ended on (question, plan review, trailing grant) may
     // have raised its own notice already; notifyTurnComplete skips the second.
-    void notifyTurnComplete(key, turnReplyText(finalMessages), turnAwaitsUser(finalMessages));
+    const lasted = prev.turnStartedAt ? Date.now() - prev.turnStartedAt : undefined;
+    void notifyTurnComplete(key, turnReplyText(finalMessages), turnAwaitsUser(finalMessages), lasted);
     deps.drainQueue(key);
     // Claude's result line and OMP ACP's prompt result report the turn's
     // summed usage (every request of the turn added up), and OMP's ACP
@@ -1811,7 +1820,8 @@ export function handleEngineEvents(
     }
     // Plan limits belong to the account: no run, no session to route to.
     if (event.kind === "rate_limits") {
-      applyRateLimitsEvent(event.data, event.engine);
+      const limits = applyRateLimitsEvent(event.data, event.engine);
+      if (limits) void notifyLimits(limits);
       continue;
     }
     const stopping = interruptingRunTerminals.get(event.runId);

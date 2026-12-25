@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import type { Message } from "@thock/ipc";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 
 /** Distance from the scroll tail within which the user counts as "at bottom". */
 const BOTTOM_THRESHOLD_PX = 100;
@@ -319,6 +320,7 @@ export function useTailPin({
   items,
   streaming,
   isFollowing,
+  release,
   scrollToBottom,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -326,8 +328,14 @@ export function useTailPin({
   items: Message[];
   streaming: boolean;
   isFollowing: () => boolean;
+  /** Stop following, as if the reader had scrolled away. */
+  release?: () => void;
   scrollToBottom: () => void;
 }) {
+  // "Follow the reply while it arrives" off: a message just sent still comes
+  // into view, the reply then grows below it and the view stays put.
+  const holds = streaming && !readUiPrefs().followReply;
+  const sent = items[items.length - 1]?.role === "user";
   // Scroll to bottom when switching sessions (new page loaded) or when a new
   // message is appended while following the tail.
   const lastCountRef = useRef(0);
@@ -335,18 +343,22 @@ export function useTailPin({
     if (!scrollRef.current || count === 0) return;
     const grew = count > lastCountRef.current;
     const switched = lastCountRef.current === 0;
-    if (switched || (grew && isFollowing())) {
+    if (switched || (grew && (holds ? sent : isFollowing()))) {
       scrollToBottom();
     }
     lastCountRef.current = count;
-  }, [count, isFollowing, scrollToBottom, scrollRef]);
+  }, [count, holds, sent, isFollowing, scrollToBottom, scrollRef]);
   // Keep the tail pinned while stream rows grow, if the user is at bottom.
   // `items` changes identity on every flush, so this tracks both thinking
   // and text growth.
   useLayoutEffect(() => {
-    if (!scrollRef.current || !streaming || !isFollowing()) return;
-    scrollToBottom();
-  }, [items, streaming, count, isFollowing, scrollToBottom, scrollRef]);
+    if (!scrollRef.current || !streaming) return;
+    if (holds) {
+      if (!sent) release?.();
+      return;
+    }
+    if (isFollowing()) scrollToBottom();
+  }, [items, streaming, count, holds, sent, isFollowing, release, scrollToBottom, scrollRef]);
 
   // Rows re-measure after mount (tool calls render taller than the 72px
   // estimate); each measurement grows the virtual total height after the

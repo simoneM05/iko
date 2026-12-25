@@ -1407,6 +1407,7 @@ pub(crate) async fn dispatch(
         }
         // terminal
         "terminal_host_info" => ser(Ok(crate::terminal::terminal_host_info())),
+        "terminal_shells" => ser(Ok(crate::terminal::terminal_shells())),
         "terminal_open" => {
             let a: TerminalOpenArgs = parse_args(&raw)?;
             ser(crate::terminal::terminal_open(a.id, a.cwd, a.cols, a.rows, app.state()).await)

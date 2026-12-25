@@ -1,19 +1,16 @@
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
+import History from "lucide-react/dist/esm/icons/history";
+import Search from "lucide-react/dist/esm/icons/search";
 import Trash2 from "lucide-react/dist/esm/icons/trash-2";
-import X from "lucide-react/dist/esm/icons/x";
-import { Switch } from "@thock/ui/components/base/switch/switch";
-import { ConfirmDialog } from "@thock/ui/components/dialogs";
-import {
-  SettingsCard,
-  SettingsRow,
-  SettingsSectionLabel,
-} from "@thock/ui/components/application/settings/settings-rows";
+import WandSparkles from "lucide-react/dist/esm/icons/wand-sparkles";
+import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { Input } from "@thock/ui/components/base/input/input";
+import { Collapsible } from "@thock/ui/components/application/collapsible/collapsible";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { kx } from "@thock/ui/kit/primitives";
 import {
   clearPromptHistory,
   deletePrompt,
@@ -22,135 +19,116 @@ import {
   setPromptHistoryEnabled,
   subscribePromptHistory,
 } from "@thock/chat/features/chat/prompt-history";
-import { cx } from "@thock/ui/utils/cx";
+import { ConfirmButton } from "./ConfirmButton";
+import { SwitchRow } from "./pref-rows";
 
-/**
- * Settings entries for composer prompt history (ghost completion + ↑↓
- * recall): a toggle row for the behavior card, and a collapsible manager
- * section listing every recorded prompt with its usage count.
- */
-
-/** Behavior-card row: master switch for completion and history recall. */
+/** Settings › General › Chat: whether the message box completes from the past
+ *  messages, and the messages themselves. */
 export function PromptHistoryToggleRow() {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(isPromptHistoryEnabled);
   return (
-    <SettingsRow
+    <SwitchRow
       anchor="promptHistory"
-      label={t("settings.promptHistory")}
-      description={t("settings.promptHistoryDesc")}
-    >
-      <Switch
-        size="sm"
-        aria-label={t("settings.promptHistory")}
-        isSelected={enabled}
-        onChange={(next) => {
-          setPromptHistoryEnabled(next);
-          setEnabled(next);
-        }}
-      />
-    </SettingsRow>
+      icon={WandSparkles}
+      label={t("prefs.chat.complete")}
+      description={t("prefs.chat.completeDesc")}
+      isSelected={enabled}
+      onChange={(next) => {
+        setPromptHistoryEnabled(next);
+        setEnabled(next);
+      }}
+    />
   );
 }
 
-/** Standalone section: collapsible list, per-item delete, clear all. */
-export function PromptHistoryManager() {
+/** Row with the count that opens, in place, on the list: find, delete one,
+ *  delete all. */
+export function PastMessagesRow() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // The list is drawn from the first opening on, then kept so closing can animate.
+  const [seen, setSeen] = useState(false);
+  const [query, setQuery] = useState("");
   const [entries, setEntries] = useState(getPromptHistoryWithCounts);
-  const [confirmingClear, setConfirmingClear] = useState(false);
+  // A message sent while the page is open is recorded at once: follow it.
+  useEffect(() => subscribePromptHistory(() => setEntries(getPromptHistoryWithCounts())), []);
 
-  // Records land on every submit, so the list must track the store live.
-  useEffect(
-    () => subscribePromptHistory(() => setEntries(getPromptHistoryWithCounts())),
-    [],
-  );
+  const wanted = query.trim().toLowerCase();
+  const shown = wanted ? entries.filter((entry) => entry.text.toLowerCase().includes(wanted)) : entries;
 
   return (
-    <div className="flex w-full flex-col gap-2">
-      <SettingsSectionLabel>{t("settings.promptHistoryManage")}</SettingsSectionLabel>
-      <SettingsCard>
-        <div
-          data-setting-anchor="promptHistoryManage"
-          className={cx(
-            "flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-4 px-4 py-2.5",
-            open && entries.length > 0 && "border-b border-separator-border",
-          )}
-        >
-          {/* The toggle is its own button so the clear-all action stays a
-              sibling control instead of nesting inside it. */}
-          <PlainButton
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
-            className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left"
-          >
-            {open ? (
-              <ChevronDown className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-            ) : (
-              <ChevronRight className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-            )}
-            <span className="text-body-regular text-text-primary">
-              {t("settings.promptHistoryManageTitle", { count: entries.length })}
-            </span>
-          </PlainButton>
-          {entries.length > 0 && (
-            <Button
-              onClick={(e) => {
-                e.stopPropagation();
-                setConfirmingClear(true);
-              }}
-              variant="ghost"
-              size="xs"
-              className="text-text-error-primary hover:text-text-error-primary"
-            >
-              <Trash2 className="size-3.5" aria-hidden />
-              {t("settings.promptHistoryClearAll")}
-            </Button>
-          )}
-        </div>
-
-        {open && entries.length === 0 && (
-          <p className="px-4 py-2.5 text-body-2-regular text-text-tertiary">
-            {t("settings.promptHistoryEmpty")}
-          </p>
-        )}
-        {open &&
-          entries.map((entry) => (
-            <div
-              key={entry.text}
-              className="flex items-center gap-2 border-b border-separator-border px-4 py-2.5 last:border-b-0"
-            >
-              <span className="shrink-0 rounded-md bg-background-tertiary-default px-1.5 py-0.5 text-body-2-regular text-text-secondary">
-                [{entry.count}]
-              </span>
-              <span
-                title={entry.text}
-                className="min-w-0 flex-1 truncate text-body-regular text-text-primary"
-              >
-                {entry.text}
-              </span>
-              <ToolButton
-                aria-label={t("settings.promptHistoryDelete")}
-                onClick={() => deletePrompt(entry.text)}
-                size="sm"
-              >
-                <X className="size-4" aria-hidden />
-              </ToolButton>
-            </div>
-          ))}
-      </SettingsCard>
-
-      {confirmingClear && (
-        <ConfirmDialog
-          danger
-          message={t("settings.promptHistoryClearConfirm")}
-          onConfirm={() => {
-            clearPromptHistory();
-            setConfirmingClear(false);
+    <>
+      <SettingsRow
+        anchor="promptHistoryManage"
+        icon={History}
+        label={t("prefs.chat.past")}
+        description={t("prefs.chat.pastDesc")}
+      >
+        <PlainButton
+          aria-expanded={open}
+          aria-label={`${t("prefs.chat.past")}, ${entries.length}`}
+          onClick={() => {
+            setSeen(true);
+            setOpen(!open);
           }}
-          onCancel={() => setConfirmingClear(false)}
-        />
-      )}
-    </div>
+          className="flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-ui text-fg-1 hover:bg-hover"
+        >
+          {entries.length}
+          <ChevronDown
+            aria-hidden
+            className={kx("size-4 text-fg-2 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")}
+          />
+        </PlainButton>
+      </SettingsRow>
+      <Collapsible open={open} seconds={0.2}>
+        {seen && <div className="flex flex-col gap-2 px-3 pt-1 pb-3">
+          {entries.length === 0 ? (
+            <p className="py-2 text-ui text-fg-2">{t("prefs.chat.none")}</p>
+          ) : (
+            <>
+              <Input
+                aria-label={t("prefs.chat.find")}
+                placeholder={t("prefs.chat.find")}
+                leadingIcon={Search}
+                value={query}
+                onChange={setQuery}
+              />
+              {shown.length === 0 && <p className="py-2 text-ui text-fg-2">{t("prefs.chat.noneFound")}</p>}
+              <ul className="flex max-h-72 flex-col overflow-y-auto">
+                {shown.map((entry) => (
+                  <li key={entry.text} className="flex items-center gap-2 rounded-lg py-1 pr-1 pl-2 hover:bg-hover">
+                    <span title={entry.text} className="min-w-0 flex-1 truncate text-ui text-fg-1">
+                      {entry.text}
+                    </span>
+                    <ToolButton
+                      aria-label={`${t("prefs.chat.remove")}: ${entry.text.slice(0, 80)}`}
+                      title={t("prefs.chat.remove")}
+                      onClick={() => deletePrompt(entry.text)}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </ToolButton>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex items-center justify-between gap-4 border-t border-line pt-3 pl-2">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <p className="text-ui text-fg-1">{t("prefs.chat.clear")}</p>
+                  <p className="text-small text-fg-2">{t("prefs.chat.clearDesc")}</p>
+                </div>
+                <ConfirmButton
+                  label={t("prefs.chat.clearDo")}
+                  sure={t("prefs.chat.clearSure")}
+                  onConfirm={() => {
+                    clearPromptHistory();
+                    setQuery("");
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </div>}
+      </Collapsible>
+    </>
   );
 }

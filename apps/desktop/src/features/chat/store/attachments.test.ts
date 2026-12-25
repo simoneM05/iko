@@ -52,6 +52,20 @@ describe("moveComposerAttachments", () => {
     ]);
   });
 
+  it("carries files and names along; a name already taken is given up", () => {
+    const next = moveComposerAttachments(
+      {
+        from: { ...slice(["/a", "/b"]), names: { "/a": "Photo 1", "/b": "Photo 2" }, texts: [{ id: "x", text: "x", name: "Text 1" }], files: ["/f", "/g"] },
+        to: { ...slice(["/c"]), names: { "/c": "Photo 1" }, texts: [{ id: "y", text: "y", name: "Text 1" }], files: ["/f"] },
+      },
+      "from",
+      "to",
+    );
+    expect(next.to?.names).toEqual({ "/c": "Photo 1", "/b": "Photo 2" });
+    expect(next.to?.texts?.map((text) => text.name)).toEqual(["Text 1", undefined]);
+    expect(next.to?.files).toEqual(["/f", "/g"]);
+  });
+
   it("is a no-op for a same-key migration and for an empty source", () => {
     const rec: ComposerAttachmentsByKey = { "claude/s-1": slice(["/tmp/a.png"]) };
     expect(moveComposerAttachments(rec, "claude/s-1", "claude/s-1")).toBe(rec);

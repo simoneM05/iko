@@ -38,6 +38,10 @@ export interface ComposerAttachments {
   error: string | null;
   /** Long pastes kept beside the typed text. */
   texts?: PastedText[];
+  /** Path of an image → its short name ("Photo 1"). */
+  names?: Record<string, string>;
+  /** Paths of the attached files and folders: read in place, never copied. */
+  files?: string[];
 }
 
 /** Path → attachments for every session that has attached (or failed to
@@ -66,7 +70,8 @@ export function isEmptyAttachments(value: ComposerAttachments | undefined): bool
     (value.images.length === 0 &&
       Object.keys(value.previews).length === 0 &&
       value.error === null &&
-      !value.texts?.length)
+      !value.texts?.length &&
+      !value.files?.length)
   );
 }
 
@@ -98,11 +103,18 @@ export function moveComposerAttachments(
     seen.add(path);
     images.push(path);
   }
+  // The sentence on screen cites the destination's names: a moved item that
+  // has the same one is numbered again.
+  const taken = new Set([...Object.values(to.names ?? {}), ...(to.texts ?? []).map((text) => text.name)]);
+  const names = Object.fromEntries(Object.entries(from.names ?? {}).filter(([, name]) => !taken.has(name)));
+  const movedTexts = (from.texts ?? []).map((text) => (text.name && taken.has(text.name) ? { ...text, name: undefined } : text));
   next[toKey] = {
     images,
     previews: { ...from.previews, ...to.previews },
     error: to.error ?? from.error,
-    ...(from.texts || to.texts ? { texts: [...(to.texts ?? []), ...(from.texts ?? [])] } : {}),
+    ...(from.texts || to.texts ? { texts: [...(to.texts ?? []), ...movedTexts] } : {}),
+    ...(from.names || to.names ? { names: { ...names, ...to.names } } : {}),
+    ...(from.files || to.files ? { files: [...new Set([...(to.files ?? []), ...(from.files ?? [])])] } : {}),
   };
   return next;
 }

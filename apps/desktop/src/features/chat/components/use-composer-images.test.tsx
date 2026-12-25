@@ -5,6 +5,7 @@ import "@thock/i18n";
 import { ipc } from "@thock/ipc";
 
 import { useComposerImages, type ComposerImages } from "@thock/chat/features/chat/components/use-composer-images";
+import type { ComposerInputHandle } from "@thock/chat/components/application/ai-chat/ai-chat-composer";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { NO_ATTACHMENT_MOVES, moveComposerState } from "@thock/chat/features/chat/store/attachments";
 
@@ -28,8 +29,11 @@ const KEY = "claude/s-1";
 
 let latest: ComposerImages;
 
-function Harness({ sessionKey = KEY }: { sessionKey?: string }) {
-  latest = useComposerImages(sessionKey);
+const insertReferences = vi.fn((_tokens: string[]) => true);
+const field = { current: { insertReferences } as unknown as ComposerInputHandle | null };
+
+function Harness({ sessionKey = KEY, withField = false }: { sessionKey?: string; withField?: boolean }) {
+  latest = useComposerImages(sessionKey, withField ? field : undefined);
   return null;
 }
 
@@ -40,6 +44,7 @@ function reset() {
     workspaces: [],
     openTabs: [],
     active: null,
+    drafts: {},
   });
 }
 
@@ -154,6 +159,78 @@ describe("useComposerImages.importImageFiles", () => {
     // An empty slice is stored as absent, so nothing (least of all a preview
     // for the removed path) survives the late resolve.
     expect(useChatStore.getState().composerAttachments[KEY]).toBeUndefined();
+  });
+});
+
+describe("useComposerImages references", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  const render = (props: { sessionKey?: string; withField?: boolean }) =>
+    act(async () => root.render(<Harness {...props} />));
+  const draft = (key = KEY) => useChatStore.getState().drafts[key];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    reset();
+    container = document.createElement("div");
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    reset();
+  });
+
+  it("cites what is attached at the caret of the field on screen", async () => {
+    await render({ withField: true });
+    await act(async () => latest.importImageFiles(["/tmp/a.png", "/tmp/b.png"], true));
+    const tokens = latest.refs.map((ref) => ref.token);
+    expect(new Set(tokens).size).toBe(2);
+    expect(insertReferences.mock.calls).toEqual([[tokens]]);
+    await act(async () => latest.addFiles(["/ws/src/a b.ts", "/ws/src/a b.ts", "/ws/bad\nname"]));
+    expect(insertReferences).toHaveBeenLastCalledWith(['@"/ws/src/a b.ts"']);
+    expect(latest.files).toEqual(["/ws/src/a b.ts"]);
+  });
+
+  it("joins the draft of a conversation no longer on screen", async () => {
+    const upload = Promise.withResolvers<string[]>();
+    vi.mocked(ipc.importAttachments).mockReturnValueOnce(upload.promise);
+    useChatStore.setState({ drafts: { [KEY]: "look at" } });
+    await render({ withField: true });
+    act(() => latest.importImageFiles(["/tmp/a.png"], true));
+    await render({ withField: true, sessionKey: "claude/s-2" });
+    await act(async () => upload.resolve(["/sandbox/a.png"]));
+    expect(insertReferences).not.toHaveBeenCalled();
+    expect(draft("claude/s-2")).toBeUndefined();
+    await render({ withField: true });
+    expect(draft()).toBe(`look at ${latest.refs[0].token} `);
+  });
+
+  it("removes the references with the attachment, not the other way round", async () => {
+    await render({});
+    await act(async () => {
+      expect(latest.pasteText("x\n".repeat(50))).toBe(true);
+    });
+    await act(async () => latest.addFiles(["/ws/a.ts"]));
+    const [text, file] = latest.refs;
+    act(() => useChatStore.getState().setDraft(KEY, `with ${text.token} and ${file.token} twice ${text.token}.`));
+    expect(latest.refs).toHaveLength(2);
+    await act(async () => latest.removeAttachment(text));
+    expect(draft()).toBe(`with and ${file.token} twice.`);
+    act(() => useChatStore.getState().setDraft(KEY, "no chips"));
+    expect(latest.refs.map((ref) => ref.name)).toEqual(["a.ts"]);
+    await act(async () => latest.removeAttachment(file));
+    expect(latest.refs).toEqual([]);
+  });
+
+  it("keeps the names of the others when one goes", async () => {
+    await render({});
+    await act(async () => latest.importImageFiles(["/tmp/a.png", "/tmp/b.png"], true));
+    const second = latest.refs[1];
+    await act(async () => latest.removeAttachment(latest.refs[0]));
+    expect(latest.refs).toEqual([second]);
+    await act(async () => latest.importImageFiles(["/tmp/c.png"], true));
+    expect(latest.refs[0]).toEqual(second);
+    expect(latest.refs[1].name).not.toBe(second.name);
   });
 });
 

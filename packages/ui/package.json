@@ -68,6 +68,7 @@
     "./utils/modal-dialog": "./src/utils/modal-dialog.ts",
     "./assets/*": "./src/assets/*",
     "./styles/*": "./src/styles/*",
+    "./kit/clock": "./src/kit/clock.ts",
     "./kit/icons": "./src/kit/icons.ts",
     "./kit/motion": "./src/kit/motion.ts",
     "./kit/pane-header": "./src/kit/pane-header.tsx",

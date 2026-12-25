@@ -14,6 +14,9 @@ export interface QueuedMessage {
   queuedAt: number;
   /** Not before this moment (epoch ms): waits for the plan limit to reset. */
   sendAt?: number;
+  /** Held back: "slot", until another agent finishes; "spend", because the
+   *  chat reached its spending cap (only "send now" lets it go). */
+  waits?: "slot" | "spend";
 }
 
 /** One step of queue reorder. Directions are relative to the queue card,

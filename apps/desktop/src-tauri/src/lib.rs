@@ -4,9 +4,12 @@ pub mod app_info;
 pub mod app_update;
 pub mod app_menu;
 pub mod artifact;
+mod autostart;
 pub use thock_agents::bots;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
+mod companion;
+mod companion_overlay;
 pub use thock_settings::config;
 pub use thock_agents::creator_skill;
 pub use thock_db as db;
@@ -22,6 +25,7 @@ pub use thock_files::git_ignore;
 pub mod git_worktree;
 pub mod history;
 pub mod mcp;
+mod keep_awake;
 mod mcp_host;
 pub mod mcp_server;
 pub use thock_agents::memory;
@@ -29,8 +33,6 @@ pub mod metrics;
 pub use thock_files::open_app;
 pub use thock_core::mcp_inject;
 pub use thock_core::paths;
-pub mod pet_overlay;
-pub mod pets;
 pub use thock_files::preview_protocol;
 pub use thock_agents::prompts;
 pub use thock_settings::provider_files;
@@ -384,21 +386,21 @@ pub fn run() {
             // this hook one stray quit kills every live engine run with no
             // dialog (see quit_guard.rs).
             quit_guard::install(app.handle());
-            // The pet is a separate transparent native window. It is created
-            // only when the persisted setting is enabled; the default is off.
-            pet_overlay::init(app.handle());
+            // The companion is a separate transparent native window. It is
+            // created only when its setting is on; the default is off.
+            companion_overlay::init(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
-                // The pet is a secondary window.  It must not run the main
+                // The companion is a secondary window.  It must not run the main
                 // window's process/terminal teardown, and the main window
                 // must destroy it before the app can exit.
                 if window.label() != "main" {
                     return;
                 }
-                if let Some(pet) = window.app_handle().get_webview_window("pet-overlay") {
-                    let _ = pet.destroy();
+                if let Some(companion) = window.app_handle().get_webview_window(companion_overlay::LABEL) {
+                    let _ = companion.destroy();
                 }
                 reap_children(window.app_handle());
             }
@@ -412,6 +414,10 @@ pub fn run() {
             // window
             settings::restart_app,
             window_chrome::get_window_chrome,
+            // Desktop only, never in web/dispatch.rs: they are about this computer.
+            autostart::autostart_get,
+            autostart::autostart_set,
+            keep_awake::keep_awake,
             // config
             config::get_cli_config,
             config::upsert_provider,
@@ -431,15 +437,17 @@ pub fn run() {
             // uploaded font files (Settings → Appearance font row)
             fonts::read_font_file,
             fonts::list_system_fonts,
-            // desktop pet
-            pets::pet_list,
-            pets::pet_import,
-            pets::pet_remove,
-            pets::pet_get_package,
-            pet_overlay::pet_set_visible,
-            pet_overlay::pet_set_scale,
-            pet_overlay::pet_set_state,
-            pet_overlay::pet_save_position,
+            // desktop companion: desktop only, never in web/dispatch.rs
+            companion::companion_list,
+            companion::companion_save,
+            companion::companion_delete,
+            companion::companion_import,
+            companion::companion_export,
+            companion_overlay::companion_update,
+            companion_overlay::companion_set_shown,
+            companion_overlay::companion_set_hit_areas,
+            companion_overlay::companion_place,
+            companion_overlay::companion_moved,
             history::reader::record_accepted_internal_frame,
             history::reader::record_accepted_internal_frames,
             usage_limits::consent::cli_credential_consent_get,
@@ -633,6 +641,7 @@ pub fn run() {
             artifact::artifact_forget,
             // terminal
             terminal::terminal_host_info,
+            terminal::terminal_shells,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

@@ -64,6 +64,7 @@ function setup(messages: Message[] = [dispatch()], subagentHistory: Message[] = 
     removeTab: tabs.removeTab,
     forgetClosedTab: tabs.forgetClosedTab,
     drainQueue: vi.fn(),
+    resumeAfterLimit: vi.fn(() => false),
     markUnseenIfBackground: vi.fn(),
     turnSettled: vi.fn(),
   });

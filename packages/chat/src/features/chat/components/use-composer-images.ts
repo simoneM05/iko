@@ -1,9 +1,20 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { ipc } from "@thock/ipc";
 import { fileName } from "@thock/files/features/files/store";
 import { dataUrlBytes, imageDimensions } from "@thock/ui/utils/image-meta";
 import { useChatStore } from "../store";
+import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
+import {
+  attachmentLabels,
+  attachmentRefs,
+  freeName,
+  mentionToken,
+  withoutReference,
+  type AttachmentLabels,
+  type AttachmentRef,
+} from "../attachment-refs";
+import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { isLongPaste, newPastedText, type PastedText } from "../pasted-text";
 import {
   EMPTY_ATTACHMENTS,
@@ -14,13 +25,14 @@ import {
 } from "../store/attachments";
 
 /** Extensions routed through the path-based image pipeline; anything else a
- *  user picks becomes an @mention instead of an attachment. */
+ *  user picks is attached by its path and read in place. */
 export const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp"];
 
 export type { AttachmentPreview };
 
-/** Composer image attachments: the attached image paths, their chip
- *  thumbnails, and clipboard-paste handling.
+/** Composer attachments: images with their thumbnails, long pastes, files,
+ *  and the clipboard-paste handling. Whatever is attached is also cited in
+ *  the sentence, at the caret; removing it removes what cites it.
  *
  * The state lives in the chat store, keyed by sessionKey — NOT in local
  * useState. One ChatConversation instance serves every session the tab strip
@@ -32,15 +44,15 @@ export type { AttachmentPreview };
  *
  * Thumbnail URLs are data URLs from the backend's readFile — the asset
  * protocol scope denies ~/.iko (app home holds secrets), so asset://
- * thumbnails of pasted images would be blocked. Same pipeline MessageImages
- * uses.
+ * thumbnails of pasted images would be blocked. Same pipeline as the
+ * file paths of a sent message.
  *
  * Clipboard images are blobs without a path: persist them via the backend
  * so they flow through the same path-based pipeline every engine consumes
  * (codex -i, kimi path injection, pi/omp @file, claude/grok base64). */
 export interface ComposerImages {
   images: string[];
-  /** path → { preview-url, display name } for attachment chip thumbnails. */
+  /** path → { preview-url, display name } for the thumbnails. */
   previews: Record<string, AttachmentPreview>;
   imageError: string | null;
   removeImage: (path: string) => void;
@@ -50,28 +62,57 @@ export interface ComposerImages {
   dismissImageError: () => void;
   /** Long pastes and the summary of another chat. */
   texts: readonly PastedText[];
-  /** Keeps a long paste as a chip; false = short enough for the field. */
+  /** Attaches a long paste; false = short enough for the field. */
   pasteText: (text: string) => boolean;
   /** An empty text removes it. */
   changeText: (id: string, text: string) => void;
+  files: readonly string[];
+  /** Attach files and folders by path. */
+  addFiles: (paths: string[]) => void;
+  /** Everything attached, named, in the order of the pile. */
+  refs: readonly AttachmentRef[];
+  removeAttachment: (ref: AttachmentRef) => void;
 }
 
 const NO_TEXTS: readonly PastedText[] = [];
+const NO_FILES: readonly string[] = [];
+
+function refsOf(value: ComposerAttachments, labels: AttachmentLabels): AttachmentRef[] {
+  return attachmentRefs(
+    {
+      images: value.images,
+      names: value.images.map((path) => value.names?.[path]),
+      texts: value.texts ?? NO_TEXTS,
+      files: value.files ?? NO_FILES,
+    },
+    labels,
+  );
+}
 
 /** An attachment dropped in from a file dialog or the OS is only a path until
  *  its thumbnail lands; the reader fills these in afterwards. */
 function withImages(
   current: ComposerAttachments,
   paths: string[],
+  label: (n: number) => string,
 ): ComposerAttachments {
   if (paths.length === 0) return current;
   const images = new Set([...current.images, ...paths]);
   if (images.size === current.images.length && current.error === null) return current;
-  return { ...current, images: [...images], error: null };
+  const names = { ...current.names };
+  for (const path of images) {
+    names[path] ??= freeName(label, new Set(Object.values(names)), current.images.length);
+  }
+  return { ...current, images: [...images], names, error: null };
 }
 
-export function useComposerImages(sessionKey: string): ComposerImages {
+export function useComposerImages(
+  sessionKey: string,
+  /** The field on screen for this key: references go in at its caret. */
+  inputRef?: RefObject<ComposerInputHandle | null>,
+): ComposerImages {
   const { t } = useTranslation();
+  const labels = useMemo(() => attachmentLabels(t), [t]);
   const attachments = useChatStore(
     (s) => s.composerAttachments[sessionKey] ?? EMPTY_ATTACHMENTS,
   );
@@ -104,21 +145,68 @@ export function useComposerImages(sessionKey: string): ComposerImages {
     [target, setComposerAttachments],
   );
 
+  const shownKey = useRef(sessionKey);
+  useLayoutEffect(() => {
+    shownKey.current = sessionKey;
+  }, [sessionKey]);
+  /** Cite what was just attached. An upload can land when its conversation is
+   *  no longer on screen: then the reference joins the end of its draft. */
+  const cite = useCallback(
+    (tokens: string[]) => {
+      const key = target();
+      if (key === null || tokens.length === 0) return;
+      if (shownKey.current === key && inputRef?.current?.insertReferences(tokens)) return;
+      const { drafts, setDraft } = useChatStore.getState();
+      const draft = drafts[key] ?? "";
+      setDraft(key, `${draft}${draft === "" || /\s$/.test(draft) ? "" : " "}${tokens.join(" ")} `);
+    },
+    [target, inputRef],
+  );
+  const uncite = useCallback(
+    (ref: AttachmentRef | undefined) => {
+      const key = target();
+      if (key === null || !ref) return;
+      const { drafts, setDraft } = useChatStore.getState();
+      const draft = drafts[key] ?? "";
+      const next = withoutReference(draft, ref);
+      if (next !== draft) setDraft(key, next);
+    },
+    [target],
+  );
+  const currentRefs = useCallback(() => {
+    const key = target();
+    return key === null ? [] : refsOf(useChatStore.getState().composerAttachments[key] ?? EMPTY_ATTACHMENTS, labels);
+  }, [target, labels]);
+
+  const attachImages = useCallback(
+    (paths: string[]) => {
+      const before = new Set(currentRefs().map((ref) => ref.id));
+      if (!update((current) => withImages(current, paths, labels.image))) return false;
+      cite(currentRefs().filter((ref) => ref.kind === "image" && !before.has(ref.id)).map((ref) => ref.token));
+      return true;
+    },
+    [currentRefs, update, labels, cite],
+  );
+
   /** Drop one attachment and its preview. */
   const removeImage = useCallback((path: string) => {
+    uncite(currentRefs().find((ref) => ref.kind === "image" && ref.id === path));
     update((current) => {
       if (!current.images.includes(path) && !(path in current.previews)) {
         return current;
       }
       const previews = { ...current.previews };
       delete previews[path];
+      const names = { ...current.names };
+      delete names[path];
       return {
         ...current,
+        names,
         images: current.images.filter((p) => p !== path),
         previews,
       };
     });
-  }, [update]);
+  }, [update, uncite, currentRefs]);
 
   /** Clear all attachments (on submit). */
   const clearImages = useCallback(() => {
@@ -130,10 +218,10 @@ export function useComposerImages(sessionKey: string): ComposerImages {
     update((current) => (current.error === null ? current : { ...current, error: null }));
   }, [update]);
 
-  /** Resolve one attachment's chip thumbnail through readFile (data URL),
+  /** Resolve one attachment's thumbnail through readFile (data URL),
    * then fill in size (from the data URL payload) and pixel dimensions (from
    * decoding the image). Unreadable/oversized files simply get no thumbnail —
-   * the chip falls back to a plain filename. */
+   * the sheet falls back to an icon. */
   const loadPreview = useCallback((path: string, name: string) => {
     ipc
       .readFile(path)
@@ -145,7 +233,7 @@ export function useComposerImages(sessionKey: string): ComposerImages {
           (current) =>
             // The attachment may have been removed (or the session cleared)
             // while the read was in flight: a preview for a gone path would
-            // resurrect it in the map and keep the chip alive in the lightbox.
+            // resurrect it in the map and keep it alive in the lightbox.
             current.images.includes(path)
               ? {
                   ...current,
@@ -181,7 +269,7 @@ export function useComposerImages(sessionKey: string): ComposerImages {
           ipc
             .savePastedImage(base64, ext)
             .then((path) => {
-              if (update((current) => withImages(current, [path]))) loadPreview(path, name);
+              if (attachImages([path])) loadPreview(path, name);
             })
             .catch((err) =>
               update(
@@ -195,12 +283,12 @@ export function useComposerImages(sessionKey: string): ComposerImages {
         reader.readAsDataURL(file);
       }
     },
-    [target, t, update, loadPreview],
+    [target, t, update, attachImages, loadPreview],
   );
 
   /** Import user-picked image files: copy them into the app sandbox (picked
    * paths live outside it, so the engines' path-based pipeline cannot read
-   * them in place), then attach with chip previews. `supported` gates engines
+   * them in place), then attach with thumbnails. `supported` gates engines
    * without image input. */
   const importImageFiles = useCallback(
     (paths: string[], supported: boolean) => {
@@ -215,7 +303,7 @@ export function useComposerImages(sessionKey: string): ComposerImages {
       ipc
         .importAttachments([...new Set(paths)])
         .then((imported) => {
-          if (!update((current) => withImages(current, imported))) return;
+          if (!attachImages(imported)) return;
           for (const path of new Set(imported)) {
             loadPreview(path, fileName(path));
           }
@@ -229,18 +317,25 @@ export function useComposerImages(sessionKey: string): ComposerImages {
           ),
         );
     },
-    [target, t, update, loadPreview],
+    [target, t, update, attachImages, loadPreview],
   );
 
   const pasteText = useCallback(
-    (text: string) =>
-      isLongPaste(text) &&
-      update((current) => ({ ...current, texts: [...(current.texts ?? []), newPastedText(text)] })),
-    [update],
+    (text: string) => {
+      if (!readUiPrefs().foldPastedText || !isLongPaste(text)) return false;
+      const taken = new Set(currentRefs().map((ref) => ref.name));
+      const count = currentRefs().filter((ref) => ref.kind === "text").length;
+      const pasted: PastedText = { ...newPastedText(text), name: freeName(labels.text, taken, count) };
+      if (!update((current) => ({ ...current, texts: [...(current.texts ?? []), pasted] }))) return false;
+      cite([`[${pasted.name}]`]);
+      return true;
+    },
+    [currentRefs, labels, update, cite],
   );
 
   const changeText = useCallback(
     (id: string, text: string) => {
+      if (!text.trim()) uncite(currentRefs().find((ref) => ref.kind === "text" && ref.id === id));
       update((current) => ({
         ...current,
         texts: (current.texts ?? []).flatMap((entry) =>
@@ -248,8 +343,34 @@ export function useComposerImages(sessionKey: string): ComposerImages {
         ),
       }));
     },
-    [update],
+    [update, uncite, currentRefs],
   );
+
+  const addFiles = useCallback(
+    (paths: string[]) => {
+      const before = new Set(currentRefs().map((ref) => ref.id));
+      // The prompt names one file per line.
+      const added = [...new Set(paths)].filter((path) => !before.has(path) && !/[\r\n]/.test(path));
+      if (added.length === 0) return;
+      if (!update((current) => ({ ...current, files: [...(current.files ?? []), ...added] }))) return;
+      cite(added.map(mentionToken));
+    },
+    [currentRefs, update, cite],
+  );
+
+  const removeAttachment = useCallback(
+    (ref: AttachmentRef) => {
+      if (ref.kind === "image") removeImage(ref.id);
+      else if (ref.kind === "text") changeText(ref.id, "");
+      else {
+        uncite(ref);
+        update((current) => ({ ...current, files: (current.files ?? []).filter((path) => path !== ref.id) }));
+      }
+    },
+    [removeImage, changeText, uncite, update],
+  );
+
+  const refs = useMemo(() => refsOf(attachments, labels), [attachments, labels]);
 
   return useMemo(
     () => ({
@@ -264,6 +385,10 @@ export function useComposerImages(sessionKey: string): ComposerImages {
       texts: attachments.texts ?? NO_TEXTS,
       pasteText,
       changeText,
+      files: attachments.files ?? NO_FILES,
+      addFiles,
+      refs,
+      removeAttachment,
     }),
     [
       attachments,
@@ -274,6 +399,9 @@ export function useComposerImages(sessionKey: string): ComposerImages {
       dismissImageError,
       pasteText,
       changeText,
+      addFiles,
+      refs,
+      removeAttachment,
     ],
   );
 }

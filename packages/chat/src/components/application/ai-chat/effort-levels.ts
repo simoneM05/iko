@@ -1,6 +1,6 @@
 export type EffortLevel = "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
 
-/** The six effort stops, in slider order (Codex Astra catalog order). */
+/** Every effort level, from the lightest (Codex Astra catalog order). */
 export const EFFORT_LEVELS: readonly EffortLevel[] = [
   "low",
   "medium",
@@ -10,7 +10,10 @@ export const EFFORT_LEVELS: readonly EffortLevel[] = [
   "ultra",
 ];
 
-/** i18n label key per effort stop. */
+/** Shown while nothing was chosen yet. */
+export const DEFAULT_EFFORT: EffortLevel = "medium";
+
+/** i18n label key per effort level. */
 export const EFFORT_LABEL_KEYS: Record<EffortLevel, string> = {
   low: "chat.effortLow",
   medium: "chat.effortMedium",
@@ -20,30 +23,30 @@ export const EFFORT_LABEL_KEYS: Record<EffortLevel, string> = {
   ultra: "chat.effortUltra",
 };
 
-/** Engines known to support reasoning effort configuration (all supported engines). */
-export const EFFORT_SUPPORTED_ENGINES: Record<string, true> = {
-  claude: true,
-  codex: true,
-  omp: true,
-  pi: true,
-  agy: true,
-  qoder: true,
-  "qoder-cn": true,
-  grok: true,
-  opencode: true,
-  kimi: true,
-  dsh: true,
-  minimax: true,
-  codebuddy: true,
-};
+const UP_TO_MAX = EFFORT_LEVELS.filter((level) => level !== "ultra");
+const NONE: readonly EffortLevel[] = [];
 
-export function supportsEffort(
-  engineId: string,
-  engines?: { id: string; supportsEffort?: boolean }[],
-): boolean {
-  const found = engines?.find((e) => e.id === engineId);
-  if (found && typeof found.supportsEffort === "boolean") {
-    return found.supportsEffort;
-  }
-  return Boolean(EFFORT_SUPPORTED_ENGINES[engineId] ?? true);
+/**
+ * The levels that change something for this engine and model; empty when there
+ * is nothing to choose. Mirrors what the engine adapters do with the value:
+ * - MiniMax only knows thinking on or off, whatever the level;
+ * - Antigravity ignores it when the model id already names one
+ *   (`gemini-3.8-flash-high`);
+ * - Qoder and CodeBuddy stop at "max" ("ultra" would be sent as "max").
+ */
+export function effortLevels(engine: string, model: string): readonly EffortLevel[] {
+  if (engine === "minimax") return NONE;
+  if (engine === "agy" && /-(low|medium|high|xhigh|max)$/i.test(model)) return NONE;
+  if (engine === "qoder" || engine === "qoder-cn" || engine === "codebuddy") return UP_TO_MAX;
+  return EFFORT_LEVELS;
+}
+
+/** Where a level sits among those offered: itself, or the closest one below. */
+export function effortIndex(levels: readonly EffortLevel[], value: EffortLevel): number {
+  const rank = EFFORT_LEVELS.indexOf(value);
+  let index = 0;
+  levels.forEach((level, i) => {
+    if (EFFORT_LEVELS.indexOf(level) <= rank) index = i;
+  });
+  return index;
 }

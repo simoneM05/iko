@@ -63,6 +63,12 @@ Please keep the details private until the fix is out.
 
 ---
 
+## What Iko writes outside its own folder
+
+"Open Iko when the computer starts" (Settings › General) is off by default. Only that switch writes it, for the current user: `~/.config/autostart/iko.desktop` on Linux, the `Iko` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows. Turning it off deletes it. No process runs to read or write it.
+
+"Keep the computer awake" asks the system not to sleep while an agent works (D-Bus on Linux, `SetThreadExecutionState` on Windows) and lets go when the last one ends.
+
 ## Pre-release self-check
 
 Run from the repo root before every release, and when reviewing changes that add child processes, credential reads, hidden windows, cross-process access or system-level I/O. A hit is not automatically a problem, but for every hit you must be able to say why it is needed, who triggers it and when, and whether it runs in a hidden window. The rules behind these checks are in [AGENTS.md](AGENTS.md) ("Security-sensitive behavior").

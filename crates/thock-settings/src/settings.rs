@@ -273,18 +273,10 @@ pub struct AppSettings {
     /// Proxy URL (http/https/socks5); None/empty = unset.
     #[serde(default)]
     pub system_proxy_url: Option<String>,
-    /// Whether the always-on-top desktop pet is visible at startup.
+    /// The desktop companion (Settings › Companion). Written only by the
+    /// companion's own commands: a whole-object save keeps the stored copy.
     #[serde(default)]
-    pub pet_enabled: bool,
-    /// Selected pet package id.
-    #[serde(default = "default_pet_id")]
-    pub pet_id: String,
-    /// Display scale of the pet overlay; changed by right-clicking the pet.
-    #[serde(default = "default_pet_scale")]
-    pub pet_scale: f64,
-    /// Last screen position of the pet overlay, in logical desktop pixels.
-    #[serde(default)]
-    pub pet_position: Option<PetPosition>,
+    pub companion: CompanionSettings,
     /// How each engine is paid for, chosen by hand in Settings › Usage and
     /// costs (#113): engine id → "subscription" | "api". A missing engine is
     /// "Automatico" (the engine's own stream decides). Only these two values
@@ -325,11 +317,68 @@ impl UpdateChannel {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PetPosition {
+/// Choice and behaviour of the desktop companion. Its look lives in small
+/// files of its own (the app's companion.rs), not here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CompanionSettings {
+    pub enabled: bool,
+    /// Id of a built-in model or of a companion file.
+    pub selected: String,
+    /// "needed" | "working" | "always".
+    pub when: String,
+    /// Whether a permission can be answered from its card.
+    pub answer: bool,
+    /// "small" | "medium" | "large".
+    pub size: String,
+    /// "lively" | "calm".
+    pub motion: String,
+    /// Where its feet stand, in physical desktop pixels. None: never moved.
+    pub position: Option<CompanionPosition>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CompanionPosition {
     pub x: f64,
     pub y: f64,
+}
+
+pub const DEFAULT_COMPANION: &str = "core";
+
+impl Default for CompanionSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            selected: DEFAULT_COMPANION.to_string(),
+            when: "working".to_string(),
+            answer: true,
+            size: "medium".to_string(),
+            motion: "lively".to_string(),
+            position: None,
+        }
+    }
+}
+
+impl CompanionSettings {
+    /// A value this build does not know goes back to its default.
+    fn normalize(&mut self) {
+        let fallback = Self::default();
+        if !valid_companion_id(&self.selected) {
+            self.selected = fallback.selected;
+        }
+        if !matches!(self.when.as_str(), "needed" | "working" | "always") {
+            self.when = fallback.when;
+        }
+        if !matches!(self.size.as_str(), "small" | "medium" | "large") {
+            self.size = fallback.size;
+        }
+        if !matches!(self.motion.as_str(), "lively" | "calm") {
+            self.motion = fallback.motion;
+        }
+        if self.position.is_some_and(|p| !p.x.is_finite() || !p.y.is_finite()) {
+            self.position = None;
+        }
+    }
 }
 
 fn default_theme() -> String {
@@ -536,46 +585,6 @@ fn normalize_web_access_bind(settings: &mut AppSettings) -> Result<(), String> {
     }
 }
 
-fn default_pet_id() -> String {
-    String::new()
-}
-
-fn default_pet_scale() -> f64 {
-    1.0
-}
-
-/// Migrate settings written by the earlier built-in-pet implementation.
-/// Only packages under the user pet directory are valid now; a stale bundled
-/// id must not make startup create a transparent overlay that can never load.
-fn normalize_pet_settings(settings: &mut AppSettings) {
-    if !settings.pet_scale.is_finite() {
-        settings.pet_scale = default_pet_scale();
-    } else {
-        settings.pet_scale = settings.pet_scale.clamp(0.5, 1.5);
-    }
-    let id = settings.pet_id.trim().to_string();
-    if id.is_empty() {
-        settings.pet_id.clear();
-        settings.pet_enabled = false;
-        return;
-    }
-    // Validate the id with the same rule the pet loader enforces: a raw
-    // is_dir check would follow ".." segments in hand-edited settings and
-    // leave pet_enabled=true behind a window that can never load a package.
-    if !valid_pet_id(&id) {
-        settings.pet_id.clear();
-        settings.pet_enabled = false;
-        return;
-    }
-    let imported = crate::paths::app_home().join("pets").join(&id);
-    if !imported.is_dir() {
-        settings.pet_id.clear();
-        settings.pet_enabled = false;
-    } else {
-        settings.pet_id = id;
-    }
-}
-
 impl Default for AppSettings {
     fn default() -> Self {
         let mut default_efforts = HashMap::new();
@@ -666,10 +675,7 @@ impl Default for AppSettings {
             dsh_auto_start: None,
             system_proxy_enabled: false,
             system_proxy_url: None,
-            pet_enabled: false,
-            pet_id: default_pet_id(),
-            pet_scale: default_pet_scale(),
-            pet_position: None,
+            companion: CompanionSettings::default(),
             billing_overrides: HashMap::new(),
             monthly_budget_usd: None,
             bin_overrides: HashMap::new(),
@@ -819,7 +825,7 @@ pub fn read_settings() -> Result<AppSettings, String> {
     let mut settings: AppSettings =
         serde_json::from_value(raw.clone()).map_err(|e| format!("parse {}: {e}", path.display()))?;
     migrate_web_access_bind(&raw, &mut settings);
-    normalize_pet_settings(&mut settings);
+    settings.companion.normalize();
     normalize_language(&mut settings);
     normalize_window_opacity(&mut settings);
     normalize_usage_settings(&mut settings);
@@ -967,6 +973,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
         let prev_home = current.as_ref().and_then(|s| s.codex_home.clone());
         if let Some(current) = current.as_ref() {
             settings.workspace_default_engines = current.workspace_default_engines.clone();
+            settings.companion = current.companion.clone();
         }
         let result = match persist_settings_committed(&mut settings) {
             Ok(Some(warning)) => Err(warning),
@@ -1014,7 +1021,7 @@ fn persist_settings_to(
     settings: &mut AppSettings,
     path: &std::path::Path,
 ) -> Result<Option<String>, String> {
-    normalize_pet_settings(settings);
+    settings.companion.normalize();
     normalize_language(settings);
     normalize_window_opacity(settings);
     normalize_usage_settings(settings);
@@ -1035,7 +1042,7 @@ fn persist_settings_to(
     // Fields of removed features land in the flattened extras map (they are
     // not known fields any more) and would round-trip forever, so drop them
     // before writing: the internet relay with its pairing key (the relay key
-    // is a secret) and the beta features page.
+    // is a secret), the beta features page and the sprite pet.
     for retired in [
         "webRelayOn",
         "webRelayUrl",
@@ -1044,6 +1051,10 @@ fn persist_settings_to(
         "webAuthEnabled",
         "webAuthKey",
         "betaFeatures",
+        "petEnabled",
+        "petId",
+        "petScale",
+        "petPosition",
     ] {
         settings.bin_overrides.remove(retired);
     }
@@ -1144,8 +1155,9 @@ pub fn on_codex_home_changed(hook: impl Fn() + Send + Sync + 'static) {
     let _ = CODEX_HOME_CHANGED.set(Box::new(hook));
 }
 
-/// Stessa regola del caricatore degli animaletti (pets.rs).
-pub fn valid_pet_id(id: &str) -> bool {
+/// Id of a companion, also its file name: no dots and no separators, so it can
+/// never name anything outside its folder (the app's companion.rs).
+pub fn valid_companion_id(id: &str) -> bool {
     let mut chars = id.chars();
     let Some(first) = chars.next() else { return false };
     (first.is_ascii_lowercase() || first.is_ascii_digit())
@@ -1209,6 +1221,31 @@ mod tests {
             normalize_language(&mut settings);
             assert_eq!(settings.language, expected, "saved {saved:?}");
         }
+    }
+
+    #[test]
+    fn companion_values_this_build_does_not_know_go_back_to_the_default() {
+        let read = |raw: Value| {
+            let mut settings: AppSettings =
+                serde_json::from_value(serde_json::json!({ "companion": raw })).unwrap();
+            settings.companion.normalize();
+            settings.companion
+        };
+        assert_eq!(AppSettings::default().companion, CompanionSettings::default());
+        assert!(!CompanionSettings::default().enabled, "off until the user turns it on");
+        assert_eq!(
+            read(serde_json::json!({
+                "selected": "../settings", "when": "never", "size": "huge", "motion": "", "extra": 1
+            })),
+            CompanionSettings::default()
+        );
+        let kept = read(serde_json::json!({
+            "enabled": true, "selected": "c-1", "when": "always", "answer": false,
+            "size": "small", "motion": "calm", "position": { "x": -12.5, "y": 40.0 }
+        }));
+        assert_eq!(kept.selected, "c-1");
+        assert_eq!(kept.position, Some(CompanionPosition { x: -12.5, y: 40.0 }));
+        assert_eq!((kept.when.as_str(), kept.answer, kept.size.as_str()), ("always", false, "small"));
     }
 
     #[test]
@@ -1369,7 +1406,7 @@ mod tests {
     }
 
     #[test]
-    fn retired_relay_and_beta_fields_are_discarded_when_settings_are_saved() {
+    fn retired_fields_are_discarded_when_settings_are_saved() {
         let scratch = Scratch::new();
         let path = scratch.path("settings.json");
         let mut settings: AppSettings = serde_json::from_value(serde_json::json!({
@@ -1380,6 +1417,10 @@ mod tests {
             "webAuthEnabled": true,
             "webAuthKey": "BCDF2345",
             "betaFeatures": { "newBrowser": true },
+            "petEnabled": true,
+            "petId": "robot",
+            "petScale": 1.0,
+            "petPosition": { "x": 1.0, "y": 2.0 },
             "customExtra": { "keep": true }
         }))
         .unwrap();
@@ -1395,6 +1436,10 @@ mod tests {
             "webAuthEnabled",
             "webAuthKey",
             "betaFeatures",
+            "petEnabled",
+            "petId",
+            "petScale",
+            "petPosition",
         ] {
             assert!(saved.get(retired).is_none(), "{retired} must be dropped");
         }

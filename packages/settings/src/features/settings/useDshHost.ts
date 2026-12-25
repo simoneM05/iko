@@ -152,7 +152,7 @@ function useDshHostProbe() {
 
 /**
  * App-settings snapshot + save funnel. Read-modify-write (same funnel as
- * GeneralSection): the local snapshot descends from a mount-time read, so
+ * use-app-settings): the local snapshot descends from a mount-time read, so
  * apply each patch onto a fresh read instead of persisting the whole object.
  */
 function useDshSettings() {

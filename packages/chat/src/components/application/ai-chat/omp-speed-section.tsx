@@ -1,13 +1,14 @@
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Zap from "lucide-react/dist/esm/icons/zap";
 import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
 import { supportsOmpFastMode, type OmpServiceTier } from "@thock/ipc/omp-service-tier";
+import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { GlassRow } from "@thock/ui/components/base/dropdown/glass-menu";
 
-export function OmpSpeedSection({ model, value, onChange, children, supported: supportedProp }: {
+/** The faster service tier: on, off, or back to what the CLI is set to. */
+export function OmpSpeedSection({ model, value, onChange, supported: supportedProp }: {
   model: string;
-  children?: ReactNode;
   value: OmpServiceTier;
   onChange: (tier: OmpServiceTier) => Promise<void>;
   /** When set, bypasses the openai-codex model gate (Codex engine Fast). */
@@ -17,40 +18,43 @@ export function OmpSpeedSection({ model, value, onChange, children, supported: s
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const supported = supportedProp ?? supportsOmpFastMode(model);
-  const enabled = supported && value === "priority";
   if (!supported) return null;
+  const enabled = value === "priority";
   const change = async (tier: OmpServiceTier) => {
-    if (saving || !supported) return;
+    if (saving) return;
     setSaving(true);
     setError(false);
     try { await onChange(tier); }
     catch { setError(true); }
     finally { setSaving(false); }
   };
-  const buttonClass = "flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors disabled:cursor-default disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2";
-  return <div className="px-2 pb-1">
-    <div className="flex items-center justify-between gap-2">
-      <PlainButton
-        aria-label={t("chat.ompFastToggle")}
-        aria-pressed={enabled}
-        title={!supported ? t("chat.ompSpeedUnsupported") : value === null ? t("chat.ompSpeedInherit") : t(enabled ? "chat.ompFastDisable" : "chat.ompFastEnable")}
-        disabled={!supported || saving}
-        className={`${buttonClass} ${enabled ? "bg-background-tertiary-hover text-text-primary" : "bg-background-secondary-default text-text-tertiary hover:text-text-primary"}`}
-        onClick={() => void change(enabled ? "default" : "priority")}
-      >
-        <Zap className="size-4" fill={enabled ? "currentColor" : "none"} aria-hidden />
-      </PlainButton>
-      <div className="min-w-0 flex-1 truncate text-center">{children}</div>
-      <PlainButton
-        aria-label={t("chat.ompSpeedReset")}
-        title={t("chat.ompSpeedReset")}
-        disabled={!supported || saving || value === null}
-        className={`${buttonClass} text-text-tertiary hover:bg-background-secondary-default hover:text-text-primary`}
-        onClick={() => void change(null)}
-      >
-        <RotateCcw className="size-4" aria-hidden />
-      </PlainButton>
+  return (
+    <div>
+      <div className="flex items-center gap-1">
+        <GlassRow
+          aria-pressed={enabled}
+          title={value === null ? t("chat.ompSpeedInherit") : t(enabled ? "chat.ompFastDisable" : "chat.ompFastEnable")}
+          disabled={saving}
+          checked={enabled}
+          onClick={() => void change(enabled ? "default" : "priority")}
+          className="min-w-0 flex-1"
+        >
+          <Zap className="size-4 shrink-0" fill={enabled ? "currentColor" : "none"} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{t("chat.ompFastToggle")}</span>
+        </GlassRow>
+        {/* Nothing to reset while it already follows the CLI. */}
+        {value !== null && (
+          <ToolButton
+            aria-label={t("chat.ompSpeedReset")}
+            title={t("chat.ompSpeedReset")}
+            disabled={saving}
+            onClick={() => void change(null)}
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+          </ToolButton>
+        )}
+      </div>
+      {error && <p role="alert" className="px-3 py-1 text-[12.5px] leading-[18px]">{t("chat.ompSpeedSaveError")}</p>}
     </div>
-    {error && <p role="alert" className="mt-1 text-body-2-regular text-text-primary">{t("chat.ompSpeedSaveError")}</p>}
-  </div>;
+  );
 }

@@ -93,15 +93,16 @@ export function parseRateLimitsPayload(
 }
 
 /** Engine-event entry point for kind "rate_limits". */
-export function applyRateLimitsEvent(data: unknown, engine: string): void {
+export function applyRateLimitsEvent(data: unknown, engine: string): RateLimitsPayload | null {
   const payload = parseRateLimitsPayload(data, engine);
-  if (!payload) return;
+  if (!payload) return null;
   useUsageLimitsStore.setState((s) => ({
     byEngine: {
       ...s.byEngine,
       [payload.engine]: mergeRateLimits(s.byEngine[payload.engine], payload),
     },
   }));
+  return payload;
 }
 
 export function sessionCostKey(engine: string, sessionId: string): string {

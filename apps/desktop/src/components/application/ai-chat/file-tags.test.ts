@@ -4,7 +4,11 @@ import {
   FILE_TAG_CLASS,
   insertTextAtCaret,
   mentionToken,
+  extractText,
   renderFileTags,
+  selectedReferenceText,
+  setEditableContent,
+  setReferences,
 } from "@thock/chat/components/application/ai-chat/file-tags";
 
 describe("mentionToken", () => {
@@ -37,6 +41,47 @@ describe("renderFileTags", () => {
     expect(chip?.getAttribute("data-file-path")).toBe(
       "/S:/AIWorker/thock/tests",
     );
+  });
+});
+
+describe("references to attachments", () => {
+  const photo = { kind: "image" as const, id: "/p/a.png", name: "Photo 1", token: "[Photo 1]" };
+  const chips = (el: HTMLElement) => Array.from(el.querySelectorAll(`.${FILE_TAG_CLASS}`), (chip) => chip.textContent);
+
+  it("are chips only while the attachment is there, and never change the text", () => {
+    const text = "see [Photo 1], not [Photo 2]\nor <b> [x]";
+    const el = document.createElement("div");
+    setEditableContent(el, text);
+    expect(chips(el)).toEqual([]);
+    setReferences(el, [photo]);
+    renderFileTags(el);
+    expect(chips(el)).toEqual(["Photo 1"]);
+    expect(extractText(el)).toBe(text);
+    setReferences(el, []);
+    renderFileTags(el);
+    expect(chips(el)).toEqual([]);
+    expect(extractText(el)).toBe(text);
+  });
+
+  it("copy as they are written, not as they look", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    try {
+      setReferences(el, [photo]);
+      setEditableContent(el, "see [Photo 1] and more");
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      expect(selectedReferenceText(el)).toBe("see [Photo 1] and more");
+      setEditableContent(el, "plain");
+      range.selectNodeContents(el);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      expect(selectedReferenceText(el)).toBeNull();
+    } finally {
+      el.remove();
+    }
   });
 });
 

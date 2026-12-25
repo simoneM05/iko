@@ -1,3 +1,4 @@
+import { clockOptions } from "@thock/ui/kit/clock";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -195,6 +196,7 @@ function SaveIndicator({ save }: { save: SaveState }) {
               time: new Date(save.at).toLocaleTimeString(undefined, {
                 hour: "2-digit",
                 minute: "2-digit",
+                ...clockOptions(),
               }),
             })
           : t("settings.botSavedIdle");

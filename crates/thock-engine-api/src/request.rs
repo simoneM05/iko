@@ -54,6 +54,8 @@ pub fn effective_prompt(prompt: &str, contributions: Vec<PromptContribution>) ->
 pub struct ContextOff {
     pub skills: Vec<String>,
     pub mcp: Vec<String>,
+    /// Whole plugins, by id (`name@marketplace`).
+    pub plugins: Vec<String>,
     /// Launch that only measures (never a turn): the user's hooks stay out.
     #[serde(skip)]
     pub measure_only: bool,
