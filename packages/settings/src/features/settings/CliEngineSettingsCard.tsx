@@ -22,8 +22,8 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
-import X from "lucide-react/dist/esm/icons/x";
+import ChevronRight from "@thock/ui/icons/chevron-right";
+import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Switch } from "@thock/ui/components/base/switch/switch";

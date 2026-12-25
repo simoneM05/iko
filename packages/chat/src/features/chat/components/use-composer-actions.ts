@@ -27,6 +27,7 @@ export function useComposerActions({
   addFiles,
   supportsImages,
   composerInputRef,
+  followText,
 }: {  active: ActiveSession | null;
   sessionKey: string;
   streaming: boolean;
@@ -40,6 +41,8 @@ export function useComposerActions({
   addFiles?: (paths: string[]) => void;
   supportsImages: boolean;
   composerInputRef: React.RefObject<ComposerInputHandle | null>;
+  /** Attachments follow the text that cites them. */
+  followText?: (before: string, after: string) => void;
 }) {
   const { t } = useTranslation();
   const pendingMention = useChatStore((s) => s.pendingMention);
@@ -129,8 +132,12 @@ export function useComposerActions({
   ]);
 
   const handleDraftChange = useCallback(
-    (v: string) => setDraft(sessionKey, v),
-    [sessionKey, setDraft],
+    (v: string) => {
+      const before = useChatStore.getState().drafts[sessionKey] ?? "";
+      setDraft(sessionKey, v);
+      followText?.(before, v);
+    },
+    [sessionKey, setDraft, followText],
   );
 
   // Shared partition for the file picker, OS drops, and clipboard file

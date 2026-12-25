@@ -1,0 +1,4 @@
+// Written by scripts/icons/build-icons.mjs.
+import { icon } from "./icon";
+
+export default icon("maximize-2", {"d":"M12.4 3c.33 0 .6.27.6.6v4.9a.5.5 0 0 1-1 0V4.7L4.7 12h3.8a.5.5 0 0 1 0 1H3.6a.6.6 0 0 1-.6-.6V7.5a.5.5 0 0 1 1 0v3.8L11.3 4H7.5a.5.5 0 0 1 0-1z"});

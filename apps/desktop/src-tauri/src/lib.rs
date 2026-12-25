@@ -8,7 +8,6 @@ mod autostart;
 pub use thock_agents::bots;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
-mod companion;
 mod companion_overlay;
 pub use thock_settings::config;
 pub use thock_agents::creator_skill;
@@ -38,12 +37,14 @@ pub use thock_agents::prompts;
 pub use thock_settings::provider_files;
 pub use thock_settings::provider_models;
 pub use thock_settings::proxy;
+pub use thock_files::search;
 pub mod quit_guard;
 pub use thock_settings::settings;
 pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
 pub mod tasks;
 pub mod terminal;
+mod tray;
 mod turn_observer;
 pub mod usage_cost;
 pub use thock_usage as usage_limits;
@@ -78,7 +79,7 @@ pub fn run() {
         }
         return;
     }
-    // Tasks from a desktop bar: `--tasks <command> [json]` (tasks.rs). Before
+    // Tasks from outside the app: `--tasks <command> [json]` (tasks.rs). Before
     // anything of the app starts, so it is quick and has no side effects.
     if std::env::args().nth(1).as_deref() == Some(tasks::FLAG) {
         let args: Vec<String> = std::env::args().skip(2).collect();
@@ -393,15 +394,16 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
-                // The companion is a secondary window.  It must not run the main
-                // window's process/terminal teardown, and the main window
-                // must destroy it before the app can exit.
+                // The companion and the tasks are secondary windows. They must
+                // not run the main window's process/terminal teardown, and the
+                // main window must destroy them before the app can exit.
                 if window.label() != "main" {
                     return;
                 }
                 if let Some(companion) = window.app_handle().get_webview_window(companion_overlay::LABEL) {
                     let _ = companion.destroy();
                 }
+                tray::destroy_window(window.app_handle());
                 reap_children(window.app_handle());
             }
         })
@@ -418,6 +420,11 @@ pub fn run() {
             autostart::autostart_get,
             autostart::autostart_set,
             keep_awake::keep_awake,
+            tray::tray_available,
+            tray::tray_show,
+            tray::tray_hide,
+            tray::tasks_window_hide,
+            tray::main_window_show,
             // config
             config::get_cli_config,
             config::upsert_provider,
@@ -438,11 +445,6 @@ pub fn run() {
             fonts::read_font_file,
             fonts::list_system_fonts,
             // desktop companion: desktop only, never in web/dispatch.rs
-            companion::companion_list,
-            companion::companion_save,
-            companion::companion_delete,
-            companion::companion_import,
-            companion::companion_export,
             companion_overlay::companion_update,
             companion_overlay::companion_set_shown,
             companion_overlay::companion_set_hit_areas,
@@ -460,6 +462,7 @@ pub fn run() {
             engine::claude_context::context_messages,
             engine::claude_context::context_summary,
             engine::claude_context::context_summary_cancel,
+            engine::claude_context::commit_message,
             engine::claude_context::context_read_instructions,
             engine::claude_context::context_set_project,
             engine::claude_context::context_write_instructions,
@@ -541,7 +544,8 @@ pub fn run() {
             files::paste_item,
             files::paste_clipboard_items,
             files::create_file,
-            files::search_text,
+            search::search_text,
+            search::search_names,
             files::list_file_index,
             // composer `/` slash-command picker
             slash_commands::list_slash_commands,
@@ -643,6 +647,7 @@ pub fn run() {
             terminal::terminal_host_info,
             terminal::terminal_shells,
             terminal::terminal_open,
+            terminal::terminal_input_mode,
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,

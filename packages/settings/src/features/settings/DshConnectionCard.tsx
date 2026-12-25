@@ -1,6 +1,6 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import type { KeyboardEvent } from "react";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
+import ChevronDown from "@thock/ui/icons/chevron-down";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Switch } from "@thock/ui/components/base/switch/switch";

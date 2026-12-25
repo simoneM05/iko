@@ -2,7 +2,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@thock/i18n";
-import { CliMenu, type EffortLevel } from "@thock/chat/components/application/ai-chat/cli-menu";
+import { CliMenu } from "@thock/chat/components/application/ai-chat/cli-menu";
 import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,12 +21,10 @@ const CHANNELS = { codex: [{ id: "c1", label: "one" }, { id: "c2", label: "two" 
 
 const calls: string[] = [];
 const onOpened = vi.fn();
-const onTier = vi.fn(async () => {});
 
 function Harness({ start = "claude" }: { start?: string }) {
   const [engine, setEngine] = useState(start);
   const [models, setModels] = useState<Record<string, string>>({ claude: "opus", codex: "sol", minimax: "m3" });
-  const [efforts, setEfforts] = useState<Record<string, EffortLevel>>({ claude: "high" });
   return (
     <CliMenu
       options={OPTIONS}
@@ -35,15 +33,9 @@ function Harness({ start = "claude" }: { start?: string }) {
       modelsByEngine={MODELS}
       models={models}
       onModelChange={(e, id) => { calls.push(`model ${e}/${id}`); setModels((m) => ({ ...m, [e]: id })); }}
-      efforts={efforts}
-      onEffortChange={(e, level) => { calls.push(`effort ${e}/${level}`); setEfforts((all) => ({ ...all, [e]: level })); }}
       channelsByEngine={CHANNELS}
       selectedChannels={{ codex: "c1" }}
       onChannelChange={(e, id) => calls.push(`channel ${e}/${id}`)}
-      ompServiceTier={null}
-      onOmpServiceTierChange={async () => {}}
-      codexServiceTier="priority"
-      onCodexServiceTierChange={onTier}
       onOpened={onOpened}
     />
   );
@@ -69,7 +61,6 @@ describe("CliMenu", () => {
 
   const render = (start?: string) => act(() => root.render(<Harness start={start} />));
   const model = () => container.querySelector<HTMLButtonElement>("[data-model-trigger]")!;
-  const effort = () => container.querySelector<HTMLButtonElement>("[data-effort-trigger]");
   const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
   const click = async (element: Element) => {
     await act(async () => (element as HTMLElement).click());
@@ -150,33 +141,5 @@ describe("CliMenu", () => {
     await click(dialog()!.querySelector("[data-channel-toggle]")!);
     await click([...dialog()!.querySelectorAll('[role="radio"]')].find((r) => r.textContent === "two")!);
     expect(calls).toEqual(["channel codex/c2", "engine codex"]);
-  });
-
-  it("the effort has its own button and ruler", async () => {
-    render();
-    expect(effort()!.getAttribute("aria-label")).toBe("Effort: high");
-    await click(effort()!);
-    const slider = dialog()!.querySelector<HTMLElement>('[role="slider"]')!;
-    expect(document.activeElement).toBe(slider);
-    await press("ArrowRight");
-    expect(calls).toEqual(["effort claude/xhigh"]);
-    expect(effort()!.getAttribute("aria-label")).toBe("Effort: xhigh");
-    // No speed tier for Claude.
-    expect(dialog()!.querySelector("[aria-pressed]")).toBeNull();
-  });
-
-  it("no effort button when there is nothing to choose", () => {
-    render("minimax");
-    expect(effort()).toBeNull();
-  });
-
-  it("the speed tier of Codex is in the effort panel", async () => {
-    render("codex");
-    expect(effort()!.getAttribute("aria-label")).toBe("Effort: medium · Fast");
-    await click(effort()!);
-    const fast = dialog()!.querySelector("[aria-pressed]")!;
-    expect(fast.getAttribute("aria-pressed")).toBe("true");
-    await click(fast);
-    expect(onTier).toHaveBeenCalledWith("default");
   });
 });

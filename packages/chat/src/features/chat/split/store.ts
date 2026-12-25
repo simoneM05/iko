@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { readStoredJson, writeStored } from "@thock/ipc/storage";
 import { useFilesStore } from "@thock/files/features/files/store";
+import { terminalBusy } from "@thock/terminal/features/terminal/blocks/session";
+import { useTerminalStore } from "@thock/terminal/features/terminal/store";
+import { registerCenterSurface } from "@thock/workbench/features/chat/center-surfaces";
 import { useChatStore } from "../store";
 import { parseDraftSessionKey, sessionKey, type ActiveSession } from "../store/persistence";
 import { setWatchedPredicate } from "../store/watched";
@@ -25,6 +28,8 @@ import {
   listPanes,
   setBranchRatio,
   SOLO_PANE_ID,
+  terminalItem,
+  TERMINAL_KEY_PREFIX,
   type DropZone,
   type LayoutNode,
   type SplitDirection,
@@ -35,7 +40,7 @@ export { SPLIT_LAYOUT_KEY };
 
 /**
  * Panes and tabs of the chat area (#84). The pure rules live in `panes.ts`;
- * this store holds the layout, saves it, and keeps it in step with the two
+ * this store holds the layout, saves it, and keeps it in step with the
  * stores that own what a tab shows:
  *
  * - the chat store owns which conversations are open (`openTabs`) and the
@@ -44,7 +49,10 @@ export { SPLIT_LAYOUT_KEY };
  *   response, `store/tabs.ts`), and showing a conversation tab activates it;
  * - the files store owns open files (`openFiles`, `activeFilePath`), in the
  *   new window only (`installSplitSync({ files: true })`): the classic page
- *   still shows files over the whole chat area.
+ *   still shows files over the whole chat area;
+ * - the terminal store owns the terminals moved here from their panel
+ *   (`mainTabs`), in the new window only: one always opens in a tab of its own,
+ *   and closing its tab ends it, asking first while a command runs.
  *
  * Changes made elsewhere (the sidebar selects a conversation, the Files panel
  * opens a file, a draft gets its real id, a conversation is deleted) reach the
@@ -56,6 +64,8 @@ export { SPLIT_LAYOUT_KEY };
 export interface SplitState extends P.Layout {
   /** Pixel size of the pane area, measured by the view; null until measured. */
   viewport: { w: number; h: number } | null;
+  /** Key of a terminal asked to close while a command runs in it: the view asks the user. */
+  closeAsk: string | null;
 }
 
 /** A guard the shell installs: return false to keep a tab open (a file with unsaved edits asks first). */
@@ -66,6 +76,8 @@ interface SplitActions {
   activateTab: (key: string) => void;
   focusPane: (paneId: string) => void;
   closeTab: (key: string) => void;
+  /** The user's answer to `closeAsk`. */
+  answerClose: (close: boolean) => void;
   closePane: (paneId: string) => void;
   closeOthers: (paneId: string, key: string) => void;
   setPinned: (key: string, pinned: boolean) => void;
@@ -134,6 +146,7 @@ let lastActive: ActiveSession | null | undefined;
 let lastOpenTabs: ActiveSession[] | null = null;
 let lastActiveFile: string | null = null;
 let lastOpenFiles: string[] | null = null;
+let lastTerminals: Record<string, string> | null = null;
 
 /** The next conversation or file that shows up without a tab opens this way (Ctrl+click = "tab", Ctrl+Alt+click = "beside"). */
 export function setNextOpenMode(mode: P.OpenMode | null): void {
@@ -177,6 +190,7 @@ function snapshot(): void {
     const files = useFilesStore.getState();
     lastActiveFile = files.activeFilePath;
     lastOpenFiles = files.openFiles;
+    lastTerminals = useTerminalStore.getState().mainTabs;
   }
 }
 
@@ -209,6 +223,8 @@ function apply(next: P.Layout, removed: TabItem[] = []): void {
       const files = useFilesStore.getState();
       if (!files.fileStates[shown.path]) void files.openFile(shown.path);
       else if (files.activeFilePath !== shown.path) files.activateFile(shown.path);
+    } else if (shown?.kind === "terminal") {
+      useFilesStore.getState().clearActiveFile();
     }
     for (const item of removed) {
       if (P.locate(next, itemKey(item))) continue;
@@ -218,6 +234,8 @@ function apply(next: P.Layout, removed: TabItem[] = []): void {
         if (state.openTabs.some((tab) => keyOf(tab) === itemKey(item))) {
           state.closeTab(session.engine, session.sessionId, session.workspacePath);
         }
+      } else if (item.kind === "terminal") {
+        useTerminalStore.getState().closeMain(item.id);
       } else if (filesMode) {
         useFilesStore.getState().closeFile(item.path);
       }
@@ -245,7 +263,13 @@ function layoutOf(state: P.Layout): P.Layout {
 
 /** Tabs the close guard lets go; the others stay. */
 function closable(items: TabItem[]): TabItem[] {
-  return items.filter((item) => closeGuard?.(item) ?? true);
+  return items.filter((item) => {
+    if (item.kind === "terminal" && terminalBusy(item.id)) {
+      useSplitStore.setState({ closeAsk: itemKey(item) });
+      return false;
+    }
+    return closeGuard?.(item) ?? true;
+  });
 }
 
 export const useSplitStore = create<SplitStore>((set, get) => {
@@ -254,6 +278,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
   return {
     ...readSaved(),
     viewport: null,
+    closeAsk: null,
 
     openItem: (item, mode) => {
       const layout = layoutOf(get());
@@ -269,6 +294,12 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       const found = P.locate(layout, key);
       if (!found || closable([found.item]).length === 0) return;
       run(P.close(layout, key));
+    },
+
+    answerClose: (close) => {
+      const key = get().closeAsk;
+      set({ closeAsk: null });
+      if (close && key) run(P.close(layoutOf(get()), key));
     },
 
     closePane: (paneId) => {
@@ -314,7 +345,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       const shown = activeItem(pane);
       const chat = useChatStore.getState();
       const workspacePath =
-        (shown.kind === "chat" ? shown.session.workspacePath : null) ??
+        (shown.kind === "chat" ? shown.session.workspacePath : shown.kind === "terminal" ? shown.workspacePath : null) ??
         lastSessionOf(pane)?.workspacePath ??
         (shown.kind === "file" ? ownerWorkspacePath(shown.path, chat.workspaces.map((w) => w.path)) : null) ??
         chat.active?.workspacePath ??
@@ -362,6 +393,8 @@ export interface ReconcileInput {
   chat: { active: ActiveSession | null; openTabs: ActiveSession[] };
   /** null outside the new window: files are not tabs there. */
   files: { activeFilePath: string | null; openFiles: string[] } | null;
+  /** Terminals of the main window, id → workspace; none outside the new window. */
+  terminals?: Record<string, string>;
   previous: {
     /** undefined = first run: the active conversation counts as changed. */
     active: ActiveSession | null | undefined;
@@ -400,10 +433,11 @@ function promotedDraft(
  * - the active conversation changed: its tab is shown; with no tab it opens
  *   by `modeFor`;
  * - open conversations without a tab (restored lists, other entry points) join the active pane;
- * - files the same way, when `files` is given.
+ * - files the same way, when `files` is given;
+ * - a terminal that left the store loses its tab; a new one opens in its own.
  */
 export function reconcile(input: ReconcileInput): P.LayoutChange {
-  const { chat, files, previous } = input;
+  const { chat, files, terminals = {}, previous } = input;
   let layout = input.layout;
   const removed: TabItem[] = [];
   const activeKey = keyOf(chat.active);
@@ -435,6 +469,7 @@ export function reconcile(input: ReconcileInput): P.LayoutChange {
   } else {
     layout = P.retain(layout, (item) => item.kind !== "file").layout;
   }
+  layout = P.retain(layout, (item) => item.kind !== "terminal" || terminals[item.id] !== undefined).layout;
 
   // A conversation and a file can both become active in one snapshot (startup, or two writes batched
   // together): the second never replaces a tab the first one just opened.
@@ -471,6 +506,11 @@ export function reconcile(input: ReconcileInput): P.LayoutChange {
       if (!gone.has(key) && !P.locate(layout, key)) layout = P.adopt(layout, fileItem(path));
     }
   }
+  for (const [id, workspacePath] of Object.entries(terminals)) {
+    const item = terminalItem(id, workspacePath);
+    // Just moved here by the user: shown, and in place of nothing.
+    if (!P.locate(layout, itemKey(item))) layout = P.open(layout, item, "tab", input.canSplit).layout;
+  }
   return { layout, removed };
 }
 
@@ -484,9 +524,11 @@ function sync(): void {
   if (applying > 0) return;
   const chat = useChatStore.getState();
   const filesState = filesMode ? useFilesStore.getState() : null;
+  const terminals = filesMode ? useTerminalStore.getState().mainTabs : undefined;
   const unchanged =
     chat.active === lastActive &&
     chat.openTabs === lastOpenTabs &&
+    (!terminals || terminals === lastTerminals) &&
     (!filesState ||
       (filesState.activeFilePath === lastActiveFile && filesState.openFiles === lastOpenFiles));
   if (unchanged) return;
@@ -504,6 +546,7 @@ function sync(): void {
     layout: layoutOf(useSplitStore.getState()),
     chat,
     files: filesState ? { activeFilePath: filesState.activeFilePath, openFiles: filesState.openFiles } : null,
+    terminals,
     previous: { active: lastActive, openTabs: lastOpenTabs, activeFilePath: lastActiveFile },
     modeFor: (item) => safeMode(layoutOf(useSplitStore.getState()), takeOpenMode(item)),
     canSplit: canSplitNow,
@@ -512,6 +555,19 @@ function sync(): void {
   if (selectionMoved) nextOpenMode = null;
   snapshot();
   apply(change.layout, change.removed);
+}
+
+/** Somebody asks for the conversation back (a click on it in the sidebar). When
+ *  it was already the active one, behind the terminal on screen, nothing else
+ *  would change: its tab is shown once the caller is done. */
+function leaveTerminal(): void {
+  const shown = () => P.activePane(layoutOf(useSplitStore.getState()))?.activeKey;
+  const key = shown();
+  if (!key?.startsWith(TERMINAL_KEY_PREFIX)) return;
+  queueMicrotask(() => {
+    const chat = keyOf(useChatStore.getState().active);
+    if (chat && shown() === key) useSplitStore.getState().activateTab(chat);
+  });
 }
 
 /** Files saved with the layout are opened again at start; one that cannot be read any more goes in silence. */
@@ -569,9 +625,16 @@ export function installSplitSync(options: { files?: boolean } = {}): void {
   lastOpenTabs = null;
   lastActiveFile = null;
   lastOpenFiles = null;
+  lastTerminals = null;
   if (filesMode) reopenFiles();
   unsubscribers.push(useChatStore.subscribe(sync));
-  if (filesMode) unsubscribers.push(useFilesStore.subscribe(sync));
+  if (filesMode) {
+    unsubscribers.push(
+      useFilesStore.subscribe(sync),
+      useTerminalStore.subscribe(sync),
+      registerCenterSurface("split-terminal", leaveTerminal),
+    );
+  }
   sync();
 }
 
@@ -590,6 +653,7 @@ export function resetSplitSyncForTests(): void {
   lastOpenTabs = null;
   lastActiveFile = null;
   lastOpenFiles = null;
+  lastTerminals = null;
   narrowView = false;
 }
 

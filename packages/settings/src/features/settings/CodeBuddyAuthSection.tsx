@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import LogIn from "lucide-react/dist/esm/icons/log-in";
+import LogIn from "@thock/ui/icons/log-in";
 import {
   SettingsCard,
   SettingsSectionLabel,

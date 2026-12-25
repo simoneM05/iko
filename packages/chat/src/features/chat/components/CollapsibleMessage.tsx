@@ -2,8 +2,8 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useReducedMotion } from "motion/react";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import ChevronUp from "lucide-react/dist/esm/icons/chevron-up";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import ChevronUp from "@thock/ui/icons/chevron-up";
 import { cx } from "@thock/ui/utils/cx";
 
 /** Taller than this and the message is offered collapsed. */

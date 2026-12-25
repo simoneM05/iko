@@ -26,23 +26,20 @@ const item: Artifact = {
 let root: Root;
 let container: HTMLDivElement;
 let split: ReturnType<typeof useArtifactSplit>;
-const closePane = vi.fn();
 
-function Probe({ sessionKey, pane }: { sessionKey: string | null; pane: string | null }) {
-  split = useArtifactSplit({ sessionKey, pane, closePane });
+function Probe({ sessionKey }: { sessionKey: string | null }) {
+  split = useArtifactSplit(sessionKey);
   return split.path && sessionKey
     ? <ArtifactSplit sessionKey={sessionKey} path={split.path} workspace="/ws" working={false} wide />
     : null;
 }
-const render = (sessionKey: string | null, pane: string | null = null) =>
-  act(async () => root.render(<Probe sessionKey={sessionKey} pane={pane} />));
+const render = (sessionKey: string | null) => act(async () => root.render(<Probe sessionKey={sessionKey} />));
 const show = () => act(async () => useArtifacts.setState({ items: { [PATH]: item }, openByKey: { [KEY]: PATH } }));
 const frame = () => container.querySelector("iframe");
 
 beforeEach(() => {
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
-  closePane.mockReset();
   useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {}, drafts: {}, declined: {} });
 });
 afterEach(() => {
@@ -51,12 +48,11 @@ afterEach(() => {
 });
 
 describe("artifact beside the conversation", () => {
-  it("folds the sidebar and closes the pane, and gives the sidebar back on close", async () => {
-    await render(KEY, "files");
+  it("folds the sidebar and gives the sidebar back on close", async () => {
+    await render(KEY);
     expect(split.foldsSidebar).toBe(false);
     await show();
     expect(split.foldsSidebar).toBe(true);
-    expect(closePane).toHaveBeenCalled();
     await act(async () => useArtifacts.getState().close(KEY));
     expect(split.foldsSidebar).toBe(false);
   });
@@ -75,13 +71,6 @@ describe("artifact beside the conversation", () => {
     expect([split.path, split.foldsSidebar]).toEqual([null, false]);
     await render(KEY);
     expect([split.path, split.foldsSidebar]).toEqual([PATH, true]);
-  });
-
-  it("makes room for a pane the user opens", async () => {
-    await render(KEY);
-    await show();
-    await render(KEY, "terminal");
-    expect(split.path).toBeNull();
   });
 
   it("runs no script until the user says so, and never shares the app's origin", async () => {

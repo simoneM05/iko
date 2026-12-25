@@ -5,7 +5,7 @@
 use tauri::State;
 
 pub use thock_terminal::{
-    kill_all, resolve_shell_path, TerminalHostInfo, TerminalRegistry, TerminalShell, TerminalState,
+    kill_all, resolve_shell_path, TerminalHostInfo, TerminalInputMode, TerminalRegistry, TerminalShell, TerminalState,
     TERMINAL_OUTPUT_EVENT,
 };
 
@@ -26,9 +26,19 @@ pub async fn terminal_open(
     cwd: String,
     cols: u16,
     rows: u16,
+    nonce: Option<String>,
     state: State<'_, TerminalState>,
-) -> Result<(), String> {
-    thock_terminal::terminal_open(&state.terminals, &state.output, id, cwd, cols, rows).await
+) -> Result<bool, String> {
+    thock_terminal::terminal_open(&state.terminals, &state.output, id, cwd, cols, rows, nonce).await
+}
+
+/// Whether the running program shows what is typed and reads it by lines.
+#[tauri::command]
+pub async fn terminal_input_mode(
+    id: String,
+    state: State<'_, TerminalState>,
+) -> Result<TerminalInputMode, String> {
+    thock_terminal::terminal_input_mode(&state.terminals, id).await
 }
 
 #[tauri::command]

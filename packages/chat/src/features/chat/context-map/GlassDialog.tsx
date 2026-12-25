@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@thock/ui/shadcn/dialog";
 import { cx } from "@thock/ui/utils/cx";
 

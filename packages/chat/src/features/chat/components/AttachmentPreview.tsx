@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Maximize2 from "lucide-react/dist/esm/icons/maximize-2";
+import Maximize2 from "@thock/ui/icons/maximize-2";
 import { Dropdown, DropdownPopover } from "@thock/ui/components/base/dropdown/dropdown";
 import { ImageLightbox } from "@thock/ui/components/base/image-lightbox";
 import { PopoverAnchor } from "@thock/ui/shadcn/popover";

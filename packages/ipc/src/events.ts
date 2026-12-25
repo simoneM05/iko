@@ -90,6 +90,8 @@ export function listenScanProgress(cb: (p: ScanProgress) => void): Promise<Unlis
 export interface TerminalOutputPayload {
   id: string;
   data: string;
+  /** The shell ended by itself; nothing more comes from this session. */
+  exited?: boolean;
 }
 
 /** Batched PTY output: arrays of chunks flushed at 32ms / 64KB by the sink. */

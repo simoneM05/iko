@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import X from "lucide-react/dist/esm/icons/x";
+import Plus from "@thock/ui/icons/plus";
+import X from "@thock/ui/icons/x";
 import { ipc, type GithubChoices, type GithubIssue, type GithubRelationChange } from "@thock/ipc/ipc";
 import { Button } from "@thock/ui/shadcn/button";
 import { Progress } from "@thock/ui/shadcn/progress";

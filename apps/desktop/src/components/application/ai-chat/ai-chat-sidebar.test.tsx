@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { describe, afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { AiChatSidebar } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
 import type { AiChatRepo } from "@thock/chat/components/application/ai-chat/ai-chat-sidebar";
@@ -257,6 +257,14 @@ function menuItem(menu: HTMLElement, label: string): HTMLElement {
   return item;
 }
 
+/** What is used less often is under "More", in a menu beside the first. */
+async function moreMenu(): Promise<HTMLElement> {
+  await act(async () => menuItem(openMenu(), "chat.moreActions").click());
+  const menus = document.body.querySelectorAll<HTMLElement>("[role='menu']");
+  if (menus.length < 2) throw new Error("the side menu did not open");
+  return menus[menus.length - 1]!;
+}
+
 async function rightClick(row: HTMLElement) {
   await act(async () => {
     row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 10, clientY: 10 }));
@@ -375,7 +383,7 @@ it("hides agy editing but keeps Refresh rendering actionable", async () => {
     />,
   ));
   await rightClick(threadRow("agy session"));
-  const menu = openMenu();
+  const menu = await moreMenu();
   expect(menu.textContent).not.toContain("chat.editSession");
   await act(async () => menuItem(menu, "chat.refreshSessionRendering").click());
   expect(onThreadAction).toHaveBeenCalledWith("agy/one", "refresh");
@@ -402,18 +410,18 @@ it("opens the thread context menu on right-click and dispatches its entries", as
   expect(document.body.querySelector("[role='menu']")).toBeNull();
 
   await rightClick(threadRow("Tidy up the release script"));
-  menu = openMenu();
+  menu = await moreMenu();
   await act(async () => menuItem(menu, "chat.copySessionId").click());
   expect(onCopyThreadId).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc");
 
   await rightClick(threadRow("Tidy up the release script"));
-  menu = openMenu();
+  menu = await moreMenu();
   expect(menuItem(menu, "chat.copyClaudeResume").title).toBe("chat.copyClaudeResumeHint");
   await act(async () => menuItem(menu, "chat.copyClaudeResume").click());
   expect(onThreadAction).toHaveBeenCalledWith(thread.id, "copyClaudeResume");
 
   await rightClick(threadRow("Tidy up the release script"));
-  menu = openMenu();
+  menu = await moreMenu();
   await act(async () => menuItem(menu, "chat.copySessionPath").click());
   expect(onThreadAction).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc", "copyPath");
 
@@ -428,26 +436,34 @@ it("opens the thread context menu on right-click and dispatches its entries", as
   expect(onThreadAction).toHaveBeenCalledWith("claude/12345678-abcd-4000-9000-123456789abc", "delete");
 });
 
-it("\"Reveal session file\" only appears on desktop: from web access it would open a file manager on the host", async () => {
-  const onThreadAction = vi.fn();
+describe("\"Reveal session file\" only appears on desktop: from web access it would open a file manager on the host", () => {
   // Codex IDs are UUIDs too, so only the engine check can hide the Claude command.
   const codexId = "codex/019a0000-0000-7000-8000-000000000001";
   const repos = [{ id: "a", label: "a", defaultOpen: true, threads: [{ id: codexId, label: "Locate session", time: "1m" }] }];
-  await act(async () => root.render(<AiChatSidebar repos={repos} onThreadAction={onThreadAction} />));
-  await rightClick(threadRow("Locate session"));
-  expect(openMenu().textContent).not.toContain("chat.copyClaudeResume");
-  expect(openMenu().textContent).not.toContain("chat.revealSessionFile");
-  expect(openMenu().textContent).toContain("chat.copySessionPath");
-  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
-
-  platform.isWeb = false;
-  try {
+  const onThreadAction = vi.fn();
+  async function open() {
+    await act(async () => root.render(<AiChatSidebar repos={repos} onThreadAction={onThreadAction} />));
     await rightClick(threadRow("Locate session"));
-    await act(async () => menuItem(openMenu(), "chat.revealSessionFile").click());
-    expect(onThreadAction).toHaveBeenCalledWith(codexId, "reveal");
-  } finally {
-    platform.isWeb = true;
+    return moreMenu();
   }
+
+  it("web", async () => {
+    const more = await open();
+    expect(more.textContent).not.toContain("chat.copyClaudeResume");
+    expect(more.textContent).not.toContain("chat.revealSessionFile");
+    expect(more.textContent).toContain("chat.copySessionPath");
+  });
+
+  it("desktop", async () => {
+    platform.isWeb = false;
+    try {
+      const more = await open();
+      await act(async () => menuItem(more, "chat.revealSessionFile").click());
+      expect(onThreadAction).toHaveBeenCalledWith(codexId, "reveal");
+    } finally {
+      platform.isWeb = true;
+    }
+  });
 });
 
 it("the workspace context menu still opens when only the pin callback is wired", async () => {
@@ -476,8 +492,8 @@ it("within a group, pinned and regular workspaces sort in separate segments and 
   expect(lists.map((list) => [...list.querySelectorAll<HTMLElement>("[data-workspace-id]")].map((row) => row.dataset.workspaceId))).toEqual([
     ["p1", "p2"], ["r1", "r2"],
   ]);
-  expect(rowFor("p1").querySelector(".lucide-pin")).not.toBeNull();
-  expect(rowFor("r1").querySelector(".lucide-pin")).toBeNull();
+  expect(rowFor("p1").querySelector(".icon-pin")).not.toBeNull();
+  expect(rowFor("r1").querySelector(".icon-pin")).toBeNull();
   // The glyph is aria-hidden; the pinned state reaches screen readers as
   // visually hidden text inside the row button.
   expect(rowFor("p1").querySelector(".sr-only")?.textContent).toBe("chat.workspacePinned");

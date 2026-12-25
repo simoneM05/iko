@@ -1,12 +1,12 @@
 //! Tasks and reminders: the `tasks` table, written by the app and by the
-//! `--tasks` command line (a desktop bar) through separate connections.
+//! `--tasks` command line through separate connections.
 //!
 //! A task may have a day; a reminder always has a day and a time and raises
 //! one notification. Dates are the user's LOCAL calendar date and clock, kept
 //! as text, so "Friday at 9" stays at 9 across a clock change.
 //!
 //! Invariant: whoever finds a due reminder first claims it in one statement
-//! (`claim_due_reminders`), so two processes never notify the same one twice.
+//! (`claim_due_reminders`), so two windows or processes never notify the same one twice.
 
 use super::Db;
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -207,7 +207,7 @@ impl Db {
         if changed == 0 { Err("TASK_NOT_FOUND".into()) } else { Ok(()) }
     }
 
-    /// Idempotent: the row may already be gone, removed from the other side.
+    /// Idempotent: the row may already be gone, removed from another window.
     pub fn remove_task(&self, id: i64) -> Result<(), String> {
         self.0
             .lock()
@@ -365,7 +365,7 @@ mod tests {
             let db = temp.open();
             (0..20).map(|n| { let r = future_reminder(&db, &n.to_string()); make_due(&db, r.id); r.id }).collect()
         };
-        // Four connections, as the app and the bar would hold, all at once.
+        // Four connections, as separate processes would hold, all at once.
         let mut claimed: Vec<i64> = std::thread::scope(|scope| {
             let workers: Vec<_> = (0..4)
                 .map(|_| {

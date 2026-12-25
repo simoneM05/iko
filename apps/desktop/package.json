@@ -1,7 +1,7 @@
 {
   "name": "@thock/desktop",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
@@ -68,7 +68,6 @@
     "i18next": "^24",
     "katex": "^0.16.47",
     "lowlight": "3.3.0",
-    "lucide-react": "^0.562.0",
     "motion": "^12.43.0",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",

@@ -1,18 +1,33 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { kx } from "@thock/ui/kit/primitives";
-import { diffLineKind, type AnnotatedLine } from "./diff-lines";
+import { lineKind, type AnnotatedLine } from "./diff-lines";
 
 /** Code lines (added, removed, context) in fg-1; hunk headers fg-2; file
  *  headers (`diff --git`, `index`, `---`/`+++`) recede to fg-3. */
-function diffTextColor(kind: ReturnType<typeof diffLineKind>, text: string): string {
+function diffTextColor(kind: ReturnType<typeof lineKind>, text: string): string {
   if (kind === "add" || kind === "del") return "text-fg-1";
   if (kind === "hunk") return "text-fg-2";
   return text.startsWith(" ") ? "text-fg-1" : "text-fg-3";
 }
 
+/** The text between two places, in its syntax colours. */
+function colored({ text, colors = [] }: AnnotatedLine, from: number, to: number): ReactNode[] {
+  const out: ReactNode[] = [];
+  let at = from;
+  for (const [start, end, name] of colors) {
+    const [first, last] = [Math.max(start, at), Math.min(end, to)];
+    if (first >= last) continue;
+    if (first > at) out.push(text.slice(at, first));
+    out.push(<span key={first} className={name}>{text.slice(first, last)}</span>);
+    at = last;
+  }
+  if (at < to) out.push(text.slice(at, to));
+  return out;
+}
+
 /**
  * One diff line. Colour sits only in the background (GitHub Primer's rule):
- * the text stays fg-1 so added and removed code reads like the rest; a 2px
+ * the text keeps its own colours so added and removed code reads like the rest; a 2px
  * mark next to the line numbers carries the side for a quick scan.
  */
 export const DiffLine = memo(function DiffLine({ line, compact = false }: {
@@ -22,7 +37,7 @@ export const DiffLine = memo(function DiffLine({ line, compact = false }: {
   compact?: boolean;
 }) {
   const text = line.text;
-  const kind = diffLineKind(text);
+  const kind = lineKind(line);
   const word = line.word;
   return (
     <div
@@ -64,17 +79,17 @@ export const DiffLine = memo(function DiffLine({ line, compact = false }: {
           " "
         ) : word ? (
           <>
-            {text.slice(0, word[0])}
+            {colored(line, 0, word[0])}
             <span
               data-diff-word
               className={kx("rounded-[2px]", kind === "add" ? "bg-diff-add-word" : "bg-diff-del-word")}
             >
-              {text.slice(word[0], word[1])}
+              {colored(line, word[0], word[1])}
             </span>
-            {text.slice(word[1])}
+            {colored(line, word[1], text.length)}
           </>
         ) : (
-          text
+          colored(line, 0, text.length)
         )}
       </span>
     </div>

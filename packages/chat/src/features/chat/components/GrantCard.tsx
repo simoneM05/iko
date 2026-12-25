@@ -1,9 +1,9 @@
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { useTranslation } from "react-i18next";
-import FolderLock from "lucide-react/dist/esm/icons/folder-lock";
-import Check from "lucide-react/dist/esm/icons/check";
-import X from "lucide-react/dist/esm/icons/x";
-import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
+import FolderLock from "@thock/ui/icons/folder-lock";
+import Check from "@thock/ui/icons/check";
+import X from "@thock/ui/icons/x";
+import RotateCcw from "@thock/ui/icons/rotate-ccw";
 import type { Message } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
 import { useChatStore } from "../store";

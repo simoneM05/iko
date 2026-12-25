@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import ExternalLink from "@thock/ui/icons/external-link";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { TextArea } from "@thock/ui/components/base/input/textarea";

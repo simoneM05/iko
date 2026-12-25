@@ -16,16 +16,14 @@ const mocks = vi.hoisted(() => ({
   openSessionFileInDefaultEditor: vi.fn(),
 }));
 const platform = vi.hoisted(() => ({ isWeb: false }));
-const focusComposer = vi.hoisted(() => vi.fn());
 vi.mock("@thock/ipc", () => ({ ipc: mocks }));
-vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
 vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...await importOriginal<typeof Platform>(),
   get isWeb() { return platform.isWeb; },
 }));
 
-import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
-import { composerBridgeRef } from "@thock/chat/features/chat/split/composer-bridge";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { closeHandoff, useHandoff } from "@thock/workbench/handoff";
 import { useFilesStore } from "@thock/files/features/files/store";
 import { EditorPane } from "@thock/files/features/files/EditorPane";
 
@@ -63,7 +61,7 @@ describe("session editor recovery and wrapping", () => {
     vi.resetAllMocks();
     platform.isWeb = false;
     await i18n.changeLanguage("it");
-    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, dirtyPaths: {}, externalEditorLaunches: {} });
+    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, drafts: {}, dirtyPaths: {}, glassFile: null, externalEditorLaunches: {} });
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -72,7 +70,7 @@ describe("session editor recovery and wrapping", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, dirtyPaths: {}, externalEditorLaunches: {} });
+    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, drafts: {}, dirtyPaths: {}, glassFile: null, externalEditorLaunches: {} });
   });
 
   const button = (key: string) =>
@@ -333,14 +331,16 @@ describe("session editor recovery and wrapping", () => {
     expect(searchPanelOpen(view.state)).toBe(false);
   });
 
-  it("appends the unsaved selection to the active draft and can locate it again", async () => {
-    const path = "/repo/file.ts";
-    const active = { engine: "claude", sessionId: "target", workspacePath: "/repo" };
-    const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
-    const previous = useChatStore.getState();
+  const passButton = () => [...document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')]
+    .find((button) => button.textContent === i18n.t("handoff.pass"));
+  /** The bar is placed in the next frame, when the editor can be measured. */
+  const nextFrame = () => act(async () => void await new Promise((resolve) => requestAnimationFrame(resolve)));
+
+  it("passes the selected lines, unsaved text included, and can locate them again", async () => {
+    const path = "/repo/src/file.ts";
+    const previous = useChatStore.getState().active;
     const content: FileContent = { kind: "text", text: "one\ntwo\nthree", dataUrl: null, truncated: false };
-    useChatStore.setState({ active, drafts: { [key]: "existing", other: "separate draft" } });
-    focusComposer.mockClear();
+    useChatStore.setState({ active: { engine: "claude", sessionId: "target", workspacePath: "/repo" } });
     try {
       useFilesStore.setState({
         openFiles: [path],
@@ -349,49 +349,40 @@ describe("session editor recovery and wrapping", () => {
       });
       await act(async () => root.render(<EditorPane path={path} />));
       const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
-      const quote = () => Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === i18n.t("files.quoteSelection"))!;
-      // Unmet precondition: hoverable with the reason, and the click is guarded.
-      expect(quote().getAttribute("aria-disabled")).toBe("true");
-      expect(quote().disabled).toBe(false);
-      expect(quote().title).toBe(i18n.t("files.quoteSelectionEmpty"));
-      await act(async () => quote().click());
-      expect(useChatStore.getState().drafts[key]).toBe("existing");
-      expect(useFilesStore.getState().activeFilePath).toBe(path);
+      await act(async () => view.dispatch({ changes: { from: 4, to: 7, insert: "unsaved" } }));
+      await nextFrame();
+      expect(passButton()).toBeUndefined();
 
-      await act(async () => view.dispatch({
-        changes: { from: 4, to: 7, insert: "unsaved" },
-        selection: { anchor: 4, head: 11 },
-      }));
-      expect(quote().getAttribute("aria-disabled")).toBeNull();
-      expect(quote().title).toBe("");
-      await act(async () => quote().click());
-      expect(useChatStore.getState().drafts).toEqual({
-        [key]: "existing\n\n./file.ts#L2\n> unsaved\n\n",
-        other: "separate draft",
+      await act(async () => view.dispatch({ selection: { anchor: 11, head: 4 }, userEvent: "select.pointer" }));
+      await nextFrame();
+      await act(async () => passButton()!.click());
+      expect(useHandoff.getState().request?.item).toEqual({
+        kind: "text", name: "file.ts:2", text: "src/file.ts:2\n\nunsaved",
       });
-      // The file tab hid the composer: quoting switches back to the chat and focuses it.
-      expect(useFilesStore.getState().activeFilePath).toBeNull();
-      expect(focusComposer).toHaveBeenCalledExactlyOnceWith(composerBridgeRef);
+      // The file stays open: the agent is chosen in a list over it.
+      expect(useFilesStore.getState().activeFilePath).toBe(path);
+      expect(passButton()).toBeUndefined();
 
       await act(async () => view.dispatch({ selection: { anchor: 0 } }));
       await act(async () => useFilesStore.getState().openFile(path, { from: 2, to: 2 }));
       expect(view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to)).toBe("unsaved");
       expect(useFilesStore.getState().lineLocation).toBeNull();
+      // A selection the app made asks for nothing.
+      await nextFrame();
+      expect(passButton()).toBeUndefined();
     } finally {
-      await act(async () => useChatStore.setState({ active: previous.active, drafts: previous.drafts }));
+      closeHandoff();
+      await act(async () => useChatStore.setState({ active: previous }));
     }
   });
 
   it.each([
-    ["no session", null, "files.quoteSelectionNoSession"],
-    ["another workspace", { engine: "claude", sessionId: "other", workspacePath: "/elsewhere" }, "files.quoteSelectionOutsideWorkspace"],
-  ])("keeps the quote entry visible and explains it with %s", async (_label, active, reason) => {
-    const path = "/repo/blocked.ts";
-    const previous = useChatStore.getState();
+    ["outside the project of the conversation", "/elsewhere", "/repo/blocked.ts"],
+    ["with a name a reference cannot carry", "/repo", "/repo/a\nb.ts"],
+  ])("offers nothing for a file %s", async (_label, workspacePath, path) => {
+    const previous = useChatStore.getState().active;
     const content: FileContent = { kind: "text", text: "one\ntwo", dataUrl: null, truncated: false };
-    useChatStore.setState({ active, drafts: {} });
-    focusComposer.mockClear();
+    useChatStore.setState({ active: { engine: "claude", sessionId: "other", workspacePath } });
     try {
       useFilesStore.setState({
         openFiles: [path],
@@ -400,17 +391,11 @@ describe("session editor recovery and wrapping", () => {
       });
       await act(async () => root.render(<EditorPane path={path} />));
       const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
-      await act(async () => view.dispatch({ selection: { anchor: 0, head: 3 } }));
-      const quote = Array.from(container.querySelectorAll("button"))
-        .find((button) => button.textContent === i18n.t("files.quoteSelection"))!;
-      expect(quote.getAttribute("aria-disabled")).toBe("true");
-      expect(quote.title).toBe(i18n.t(reason));
-      await act(async () => quote.click());
-      expect(useChatStore.getState().drafts).toEqual({});
-      expect(useFilesStore.getState().activeFilePath).toBe(path);
-      expect(focusComposer).not.toHaveBeenCalled();
+      await act(async () => view.dispatch({ selection: { anchor: 0, head: 3 }, userEvent: "select.pointer" }));
+      await nextFrame();
+      expect(document.querySelector('[role="toolbar"]')).toBeNull();
     } finally {
-      await act(async () => useChatStore.setState({ active: previous.active, drafts: previous.drafts }));
+      await act(async () => useChatStore.setState({ active: previous }));
     }
   });
 

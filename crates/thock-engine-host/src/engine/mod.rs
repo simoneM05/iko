@@ -2184,6 +2184,28 @@ mod permission_tests {
         assert!(pi_family::omp().build_command(&request, "omp").is_err());
     }
 
+    /// A stored conversation that tells itself keeps the tools listed, or its
+    /// cache is lost; without a conversation there is nothing to keep.
+    #[test]
+    fn claude_summary_launch_keeps_the_cache_of_the_conversation() {
+        let mut request = req(Some("bypass"));
+        request.no_tools = true;
+        request.context_off.measure_only = true;
+        request.session_id = Some("s-1".into());
+        let told = argv(&claude::ClaudeEngine::new(), &request);
+        assert!(!told.contains(&"--tools".to_string()));
+        assert!(told.contains(&"--append-system-prompt".to_string()));
+        assert!(told.contains(&"--strict-mcp-config".to_string()));
+        assert!(told.contains(&"--no-session-persistence".to_string()));
+        assert!(told.windows(2).any(|w| w == ["--permission-mode", "default"]));
+        assert!(!told.contains(&"--dangerously-skip-permissions".to_string()));
+        assert!(!told.contains(&"--allowedTools".to_string()));
+
+        request.session_id = None;
+        let alone = argv(&claude::ClaudeEngine::new(), &request);
+        assert!(alone.windows(2).any(|w| w == ["--tools", ""]));
+    }
+
     /// Plain-text turn (plugin description translation): claude must drop all built-in tools, connect no MCP,
     /// pre-approve no tools and persist no session.
     #[test]

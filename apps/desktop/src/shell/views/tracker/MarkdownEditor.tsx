@@ -4,20 +4,20 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
-import type { LucideIcon } from "lucide-react";
-import Bold from "lucide-react/dist/esm/icons/bold";
-import Code from "lucide-react/dist/esm/icons/code";
-import Heading from "lucide-react/dist/esm/icons/heading";
-import Italic from "lucide-react/dist/esm/icons/italic";
-import Link from "lucide-react/dist/esm/icons/link";
-import List from "lucide-react/dist/esm/icons/list";
-import ListChecks from "lucide-react/dist/esm/icons/list-checks";
+import type { IconType } from "@thock/ui/icons/icon";
+import Bold from "@thock/ui/icons/bold";
+import Code from "@thock/ui/icons/code";
+import Heading from "@thock/ui/icons/heading";
+import Italic from "@thock/ui/icons/italic";
+import Link from "@thock/ui/icons/link";
+import List from "@thock/ui/icons/list";
+import ListChecks from "@thock/ui/icons/list-checks";
 import { Button } from "@thock/ui/shadcn/button";
 import { cn } from "@thock/ui/shadcn/utils";
 import { liveMarkdown } from "./live-markdown";
 import { FORMATS, formatted, type Format } from "./markdown-edit";
 
-const ICON: Record<Format, LucideIcon> = { bold: Bold, italic: Italic, code: Code, heading: Heading, list: List, tasks: ListChecks, link: Link };
+const ICON: Record<Format, IconType> = { bold: Bold, italic: Italic, code: Code, heading: Heading, list: List, tasks: ListChecks, link: Link };
 const KEYS = { "Mod-b": "bold", "Mod-i": "italic", "Mod-k": "link" } as const;
 
 function apply(view: EditorView, format: Format) {

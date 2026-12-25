@@ -124,14 +124,14 @@ describe("ChangesPanelHeader refresh feedback", () => {
 
   function visibleCheck() {
     // The check stays mounted and cross-fades; visibility is its classes.
-    return container.querySelector(".lucide-check.opacity-100");
+    return container.querySelector(".icon-check.opacity-100");
   }
 
   /** After the feedback cycle the "…" glyph is back on the menu button. */
   function arrowRestored() {
     return (
-      moreButton().querySelector(".lucide-refresh-cw") === null &&
-      moreButton().querySelector(".lucide-ellipsis") !== null
+      moreButton().querySelector(".icon-refresh-cw") === null &&
+      moreButton().querySelector(".icon-ellipsis") !== null
     );
   }
 
@@ -254,15 +254,15 @@ describe("ChangesPanelHeader refresh feedback", () => {
     act(() => button.click());
     // No spin for cloud icons: the cloud stays put while the pull runs.
     expect(container.querySelector(".animate-refresh-spin")).toBeNull();
-    expect(button.querySelector(".lucide-check.opacity-100")).toBeNull();
+    expect(button.querySelector(".icon-check.opacity-100")).toBeNull();
 
     await act(async () => pending.resolve());
     // Without a spin lap to finish, the check lands immediately.
     act(() => vi.advanceTimersByTime(0));
-    expect(button.querySelector(".lucide-check.opacity-100")).not.toBeNull();
+    expect(button.querySelector(".icon-check.opacity-100")).not.toBeNull();
 
     act(() => vi.advanceTimersByTime(1000));
-    expect(button.querySelector(".lucide-check.opacity-100")).toBeNull();
+    expect(button.querySelector(".icon-check.opacity-100")).toBeNull();
   });
 
   it("shows no check on the push button when the push fails", async () => {
@@ -274,6 +274,6 @@ describe("ChangesPanelHeader refresh feedback", () => {
     )!;
     await act(async () => button.click());
     act(() => vi.advanceTimersByTime(2000));
-    expect(button.querySelector(".lucide-check.opacity-100")).toBeNull();
+    expect(button.querySelector(".icon-check.opacity-100")).toBeNull();
   });
 });

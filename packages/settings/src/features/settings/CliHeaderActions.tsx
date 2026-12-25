@@ -1,8 +1,8 @@
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import BookOpen from "lucide-react/dist/esm/icons/book-open";
-import Download from "lucide-react/dist/esm/icons/download";
-import Check from "lucide-react/dist/esm/icons/check";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import ArrowUp from "@thock/ui/icons/arrow-up";
+import BookOpen from "@thock/ui/icons/book-open";
+import Download from "@thock/ui/icons/download";
+import Check from "@thock/ui/icons/check";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { useTranslation } from "react-i18next";
 import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
 import { Button } from "@thock/ui/components/base/buttons/button";

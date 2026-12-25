@@ -5,6 +5,14 @@
   "type": "module",
   "description": "Dominio versionamento: stato e diff del repository, pannello delle modifiche, commit, worktree (creazione, eliminazione, PR). Livello 5: dipende da @thock/files (e da ciò che sta sotto).",
   "exports": {
+    "./features/git/panel/GitPanel": "./src/features/git/panel/GitPanel.tsx",
+    "./features/git/panel/AuthorAvatar": "./src/features/git/panel/AuthorAvatar.tsx",
+    "./features/git/panel/commit-drafts": "./src/features/git/panel/commit-drafts.ts",
+    "./features/git/panel/color-rows": "./src/features/git/panel/color-rows.ts",
+    "./features/git/panel/diff-layout": "./src/features/git/panel/diff-layout.ts",
+    "./features/git/panel/diff-rows": "./src/features/git/panel/diff-rows.ts",
+    "./features/git/panel/rail": "./src/features/git/panel/rail.ts",
+    "./features/git/panel/rows": "./src/features/git/panel/rows.ts",
     "./features/git/BranchControl": "./src/features/git/BranchControl.tsx",
     "./features/git/commit-graph": "./src/features/git/commit-graph.ts",
     "./features/git/GitBar": "./src/features/git/GitBar.tsx",
@@ -35,7 +43,6 @@
     "@thock/ui": "workspace:*",
     "@thock/workbench": "workspace:*",
     "i18next": "^24",
-    "lucide-react": "^0.562.0",
     "react": "^18.3.1",
     "react-i18next": "^15",
     "zustand": "^5"

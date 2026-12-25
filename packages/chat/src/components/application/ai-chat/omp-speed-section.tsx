@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import Zap from "lucide-react/dist/esm/icons/zap";
-import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
+import Zap from "@thock/ui/icons/zap";
+import RotateCcw from "@thock/ui/icons/rotate-ccw";
 import { supportsOmpFastMode, type OmpServiceTier } from "@thock/ipc/omp-service-tier";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { GlassRow } from "@thock/ui/components/base/dropdown/glass-menu";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Plus from "lucide-react/dist/esm/icons/plus";
+import Plus from "@thock/ui/icons/plus";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import {
   SettingsCard,

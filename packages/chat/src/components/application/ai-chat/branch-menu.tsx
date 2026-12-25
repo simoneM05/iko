@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Search from "lucide-react/dist/esm/icons/search";
+import GitBranch from "@thock/ui/icons/git-branch";
+import Plus from "@thock/ui/icons/plus";
+import Search from "@thock/ui/icons/search";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { GlassDivider, GlassPopover, GlassRow } from "@thock/ui/components/base/dropdown/glass-menu";
 import { cx } from "@thock/ui/utils/cx";

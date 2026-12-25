@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import ArrowDownToLine from "lucide-react/dist/esm/icons/arrow-down-to-line";
-import Brain from "lucide-react/dist/esm/icons/brain";
-import Clock from "lucide-react/dist/esm/icons/clock";
-import ListTree from "lucide-react/dist/esm/icons/list-tree";
-import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
-import PencilLine from "lucide-react/dist/esm/icons/pencil-line";
-import Receipt from "lucide-react/dist/esm/icons/receipt";
-import StickyNote from "lucide-react/dist/esm/icons/sticky-note";
+import Download from "@thock/ui/icons/download";
+import Brain from "@thock/ui/icons/brain";
+import Clock from "@thock/ui/icons/clock";
+import ListTree from "@thock/ui/icons/list-tree";
+import MessageSquarePlus from "@thock/ui/icons/message-square-plus";
+import PencilLine from "@thock/ui/icons/pencil-line";
+import Receipt from "@thock/ui/icons/receipt";
+import StickyNote from "@thock/ui/icons/sticky-note";
 import { IS_MAC } from "@thock/ipc/platform";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
@@ -126,7 +126,7 @@ export function ChatWritingSection() {
           />
           <SwitchRow
             anchor="followReply"
-            icon={ArrowDownToLine}
+            icon={Download}
             label={t("prefs.chat.follow")}
             description={t("prefs.chat.followDesc")}
             isSelected={prefs.followReply}

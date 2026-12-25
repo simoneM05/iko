@@ -32,6 +32,50 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.4.0",
+    date: "2026-12-25",
+    content: {
+      en: `# Git, files, terminal and tasks, one click away
+
+![An Iko window with the Git panel open over the conversation: a commit message, the changed files and the history](/release-notes/0.4.0/panels.webp)
+
+Four icons at the top right open a panel over the conversation; click elsewhere and it closes, with nothing lost. Commit and read the history, search and edit files, run commands and see each one with its result. Selected code, a diff or an output can be passed to the agent in one click.
+
+## Tasks in your computer's bar
+
+![The tasks panel, with the offer to add Iko to the computer's bar](/release-notes/0.4.0/tasks.webp)
+
+The tasks have their own panel, with dates and reminders. Iko can also add its icon to your computer's bar, so you can write a task from any program. It asks once; change your mind in Settings › General. Reminders arrive while Iko is open.
+
+## Start again, without paying for it
+
+![A new conversation with a small chip above the message, carrying what the previous one did](/release-notes/0.4.0/start-again.webp)
+
+When a conversation gets long, "Start again" opens a new one that already knows where you got. Preparing it uses no tokens. If you want more detail, Claude can write a summary instead.
+
+## A companion made of light
+
+![The Companion page of the settings: Net, Iko and Visor, in four colors](/release-notes/0.4.0/companion.webp)
+
+The companion is drawn from scratch: Net, Iko or Visor, in four colors. Click it with the right button to open the chat, or to make it go away. The piece-by-piece editor and the JSON are gone.
+
+## Improvements
+
+- **Sidebar:** only your projects, each with its icon. The right button opens a menu to rename, pin, change the icon or archive.
+- **Panels:** context, limits, permissions and commands open next to what you click.
+- **Plan limits:** the weekly limit is shown under the 5-hour one.
+- **Context:** the panel shows only what fills the conversation and what you can do about it.
+- **Effort:** its scale is now under the message box, next to context and limits.
+- **Icons:** one new set, sharp at every size.
+
+## Fixes
+
+- **Attachments:** removing a file from the message box also removes its reference from the text.
+- **Models:** the list shows the version of each Claude model, not just its name.
+- **Undo and redo:** they work again in the message box.`,
+    },
+  },
+  {
     version: "0.3.0",
     date: "2026-12-25",
     content: {
@@ -105,19 +149,13 @@ Iko starts with an empty data folder. To keep your conversations and settings, c
     content: {
       en: `# The first stable Iko
 
-![An Iko window: a conversation, with the new message box at the bottom](/release-notes/0.2.0/hero.webp)
-
 After nine pre-releases, this is the first stable version. It brings a new message box, and shows what fills a conversation so you can make room in it.
 
 ## A quieter message box
 
-![The panel of the plan limits, with what is left for each engine](/release-notes/0.2.0/limits.webp)
-
 Only what you use while writing is in sight: the model by name, and small icons for permissions, context and plan limits. Each opens its own glass panel. The ring empties with your plan; click it to see what is left for every engine and when it resets.
 
 ## See what fills the context
-
-![The context map: messages, Claude Code, MCP servers, skills and instructions as blocks of different sizes](/release-notes/0.2.0/map.webp)
 
 With Claude Code on your own account, click the context figure, then "Manage". The bigger a block, the more room it takes. Open one to see which files weigh most, turn off skills and MCP servers for this chat or the whole project, or read and edit your instruction files.
 
@@ -139,8 +177,6 @@ With Claude Code on your own account, click the context figure, then "Manage". T
     date: "2026-12-24",
     content: {
       en: `# Thock is now Iko
-
-![The Iko window: the new sidebar on the left, a conversation on the right](/release-notes/0.2.0-rc.9/hero.webp)
 
 The app has a new name and a new, simpler logo. Your conversations and settings stay where they are, and updates keep working as before. The downloaded files are still called Thock.
 

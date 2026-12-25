@@ -9,7 +9,7 @@
  */
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useState } from "react";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { TextArea } from "@thock/ui/components/base/input/textarea";
 import { ModalShell } from "@thock/ui/components/dialogs";

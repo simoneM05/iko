@@ -66,6 +66,15 @@ const generalEntries: SettingsSearchEntry[] = [
       keywords: ["avvio", "startup", "autostart", "login", "accensione"],
     },
   ]),
+  ...only(!isWeb, [
+    {
+      page: "general",
+      anchor: "trayIcon",
+      labelKey: "prefs.app.tray",
+      sectionKey: "prefs.app.openClose",
+      keywords: ["tray", "menu bar", "barra dei menu", "icona", "attività", "tasks"],
+    },
+  ]),
   {
     page: "general",
     anchor: "reopenTabs",
@@ -518,9 +527,8 @@ const appearanceEntries: SettingsSearchEntry[] = [
   },
 ];
 
-/** Companion (`CompanionSection.tsx`), desktop only like its page. Its rows
- *  live in the Behaviour tab; the gallery and the editor are the user's own
- *  companions. `pet` stays as the word people used for it. */
+/** Companion (`CompanionSection.tsx`), desktop only like its page. `pet`
+ *  stays as the word people used for it. */
 const companionEntries: SettingsSearchEntry[] = only(!isWeb, [
   {
     page: "companion",
@@ -528,13 +536,10 @@ const companionEntries: SettingsSearchEntry[] = only(!isWeb, [
     labelKey: "companion.enable",
     keywords: ["pet", "mascotte", "mascot", "desktop"],
   },
-  { page: "companion", anchor: "companionBehavior", labelKey: "companion.tabs.behavior", activatorAnchor: "companionBehavior" },
   ...(["when", "answer", "size", "motion"] as const).map((name) => ({
     page: "companion",
     anchor: `companion${name[0]!.toUpperCase()}${name.slice(1)}`,
     labelKey: `companion.${name}.title`,
-    sectionKey: "companion.tabs.behavior",
-    activatorAnchor: "companionBehavior",
     keywords: ["pet"],
   })),
 ]);

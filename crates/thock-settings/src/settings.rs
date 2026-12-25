@@ -317,13 +317,12 @@ impl UpdateChannel {
     }
 }
 
-/// Choice and behaviour of the desktop companion. Its look lives in small
-/// files of its own (the app's companion.rs), not here.
+/// Choice and behaviour of the desktop companion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CompanionSettings {
     pub enabled: bool,
-    /// Id of a built-in model or of a companion file.
+    /// Id of one of the companions; the frontend knows which there are.
     pub selected: String,
     /// "needed" | "working" | "always".
     pub when: String,
@@ -343,7 +342,7 @@ pub struct CompanionPosition {
     pub y: f64,
 }
 
-pub const DEFAULT_COMPANION: &str = "core";
+pub const DEFAULT_COMPANION: &str = "net-orange";
 
 impl Default for CompanionSettings {
     fn default() -> Self {
@@ -1155,9 +1154,8 @@ pub fn on_codex_home_changed(hook: impl Fn() + Send + Sync + 'static) {
     let _ = CODEX_HOME_CHANGED.set(Box::new(hook));
 }
 
-/// Id of a companion, also its file name: no dots and no separators, so it can
-/// never name anything outside its folder (the app's companion.rs).
-pub fn valid_companion_id(id: &str) -> bool {
+/// Shape of the id of a companion.
+fn valid_companion_id(id: &str) -> bool {
     let mut chars = id.chars();
     let Some(first) = chars.next() else { return false };
     (first.is_ascii_lowercase() || first.is_ascii_digit())

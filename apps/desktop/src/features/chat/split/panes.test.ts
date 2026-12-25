@@ -12,13 +12,14 @@ import {
   type LayoutNode,
   type SplitDirection,
   type TabItem,
+  terminalItem,
 } from "@thock/chat/features/chat/split/tree";
 
 /**
  * The rules of panes and tabs (#83, CONTEXT.md), checked against random
  * sequences of every layout operation:
- * - never two tabs of the same conversation or file;
- * - a plain open never replaces a pinned tab;
+ * - never two tabs of the same conversation, file or terminal;
+ * - a plain open never replaces a pinned tab, nor a terminal;
  * - the last tab closed closes its pane (no empty pane exists);
  * - exactly one active pane whenever a pane exists;
  * - no tab is lost: what an operation takes out it reports in `removed`.
@@ -38,6 +39,8 @@ const POOL: TabItem[] = [
   fileItem("/repo/src/main.ts"),
   fileItem("/repo/README.md"),
   fileItem("/other/notes.md"),
+  terminalItem("t1", "/repo"),
+  terminalItem("t2", "/other"),
 ];
 const KEYS = POOL.map(itemKey);
 
@@ -183,6 +186,8 @@ describe("pane and tab rules (property)", () => {
             expect(P.activeKey(next)).toBe(KEYS[op.item]);
             // A plain open never replaces a pinned tab.
             for (const key of pinnedBefore) expect(after).toContain(key);
+            // Nor a terminal: its program would end.
+            expect(removed.some((tab) => tab.kind === "terminal")).toBe(false);
           }
           if (op.op === "closeOthers") for (const key of pinnedBefore) expect(after).toContain(key);
           layout = next;

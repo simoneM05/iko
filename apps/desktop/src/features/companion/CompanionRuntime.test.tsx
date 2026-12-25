@@ -39,7 +39,7 @@ vi.mock("@thock/ipc", async (importOriginal) => {
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 import { CompanionRuntime } from "@thock/pet/features/companion/CompanionRuntime";
-import { loadCompanions, updatePrefs } from "@thock/pet/features/companion/companion-store";
+import { companionState, loadCompanions, updatePrefs } from "@thock/pet/features/companion/companion-store";
 import { ACTION_EVENT, READY_EVENT, VIEW_EVENT, type OverlayView } from "@thock/pet/features/companion/overlay-view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -136,5 +136,13 @@ describe("the main window's side of the companion", () => {
     expect(navigateToSession).toHaveBeenCalledWith("a");
     await fire(ACTION_EVENT, { kind: "open", chat: null });
     expect(navigateToSession).toHaveBeenCalledOnce();
+  });
+
+  it("turns it off when it was killed", async () => {
+    await turnOn();
+    await fire(ACTION_EVENT, { kind: "kill" });
+    expect(companionState().prefs.enabled).toBe(false);
+    expect(handlers.size).toBe(0);
+    expect(focusAppWindow).not.toHaveBeenCalled();
   });
 });

@@ -1,14 +1,14 @@
 import type { TFunction } from "i18next";
 import type { CompanionSettings, Message } from "@thock/ipc";
 import { workingOn, type ChatActivity } from "./activity";
-import type { Companion } from "./format";
 import type { PermissionAsk } from "./permission";
 import type { CompanionState } from "./physics";
 
 /** All the overlay window shows, worked out in the main window: the overlay
  *  has no chats, no settings and no texts of its own. */
 export interface OverlayView {
-  companion: Companion;
+  /** Id of the design. */
+  companion: string;
   size: CompanionSettings["size"];
   lively: boolean;
   shown: boolean;
@@ -16,6 +16,8 @@ export interface OverlayView {
   /** For who cannot see it. */
   label: string;
   card: OverlayCard | null;
+  /** The two entries of its right-click menu. */
+  menu: { open: string; kill: string };
 }
 
 export interface OverlayCard {
@@ -34,6 +36,8 @@ export const ACTION_EVENT = "companion://action";
 
 export type OverlayAction =
   | { kind: "open"; chat: string | null }
+  /** Off until it is turned on again in the settings. */
+  | { kind: "kill" }
   | { kind: "answer"; ask: string; decision: PermissionAsk["decisions"][number] };
 
 const MAX_LINE = 90;
@@ -44,7 +48,6 @@ const oneLine = (text: string) => {
 
 export interface ViewInput {
   prefs: CompanionSettings;
-  companion: Companion;
   activities: readonly ChatActivity[];
   /** Reads of the chat, for the one that is shown. */
   titleOf: (key: string) => string;
@@ -66,17 +69,18 @@ function lineOf(kind: ChatActivity["kind"], key: string, { messagesOf, errorOf, 
 }
 
 export function buildView(input: ViewInput): OverlayView {
-  const { prefs, companion, activities, t } = input;
+  const { prefs, activities, t } = input;
   // "Only when needed" leaves plain work out, of the count too.
   const told = prefs.when === "needed" ? activities.filter(({ kind }) => kind !== "working") : activities;
   const first = told[0];
   const state = first?.kind ?? "resting";
   const base = {
-    companion,
+    companion: prefs.selected,
     size: prefs.size,
     lively: prefs.motion === "lively",
     shown: prefs.enabled && (first !== undefined || prefs.when === "always"),
     state,
+    menu: { open: t(first ? "companion.menu.chat" : "companion.menu.app"), kill: t("companion.menu.kill") },
   } as const;
   const stateName = t(`companion.states.${state}`);
   if (!first) return { ...base, label: stateName, card: null };

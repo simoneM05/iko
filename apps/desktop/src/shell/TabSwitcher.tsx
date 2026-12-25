@@ -6,6 +6,7 @@ import { recentKeys, locate } from "@thock/chat/features/chat/split/panes";
 import { FILE_KEY_PREFIX } from "@thock/chat/features/chat/split/tree";
 import { sessionTitle } from "@thock/ipc/session-title";
 import { fileName } from "@thock/files/features/files/store";
+import { terminalTitle } from "@thock/terminal/features/terminal/blocks/title";
 import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/runtime";
 import { kx } from "@thock/ui/kit/primitives";
 
@@ -92,6 +93,7 @@ function SwitcherRow({ itemKey_, selected }: { itemKey_: string; selected: boole
   const label = useChatStore((s) => {
     if (itemKey_.startsWith(FILE_KEY_PREFIX)) return fileName(itemKey_.slice(FILE_KEY_PREFIX.length));
     const found = locate(useSplitStore.getState(), itemKey_);
+    if (found?.item.kind === "terminal") return terminalTitle(found.item.id, found.item.workspacePath);
     if (found?.item.kind !== "chat") return "";
     const { session } = found.item;
     const meta = session.sessionId

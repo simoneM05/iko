@@ -10,7 +10,7 @@ import {
 import { isWatchedElsewhere } from "@thock/chat/features/chat/store/watched";
 import { isWeb } from "@thock/ipc/platform";
 import { ActivityTracker } from "./activity";
-import { companionState, entryOf, loadCompanions, subscribeCompanions, useCompanions } from "./companion-store";
+import { companionState, loadCompanions, subscribeCompanions, updatePrefs, useCompanions } from "./companion-store";
 import { ACTION_EVENT, buildView, READY_EVENT, VIEW_EVENT, type OverlayAction } from "./overlay-view";
 import { answerPermission, permissionAsk } from "./permission";
 
@@ -63,7 +63,6 @@ function Publisher() {
       const messagesOf = (key: string) => chat.bySession[key]?.messages ?? [];
       const view = buildView({
         prefs: companions.prefs,
-        companion: entryOf(companions, companions.prefs.selected).companion,
         activities,
         titleOf: getSessionDisplayTitle,
         messagesOf,
@@ -87,6 +86,10 @@ function Publisher() {
       if (action.kind === "answer") {
         // The card may be a moment old: the setting counts as it is now.
         if (companionState().prefs.answer) void answerPermission(action.ask, action.decision);
+        return;
+      }
+      if (action.kind === "kill") {
+        void updatePrefs({ enabled: false });
         return;
       }
       void focusAppWindow();

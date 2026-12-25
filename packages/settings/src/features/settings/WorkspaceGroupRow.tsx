@@ -1,9 +1,9 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import GripVertical from "lucide-react/dist/esm/icons/grip-vertical";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import GripVertical from "@thock/ui/icons/grip-vertical";
+import Pencil from "@thock/ui/icons/pencil";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import type { RepoDragChrome } from "@thock/ui/components/application/ai-chat/workspace-sortable-list";

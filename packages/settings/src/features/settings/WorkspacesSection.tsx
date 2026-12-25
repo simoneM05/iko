@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Key } from "react";
 import { useShallow } from "zustand/react/shallow";
-import Plus from "lucide-react/dist/esm/icons/plus";
+import Plus from "@thock/ui/icons/plus";
 import {
   SettingsCard,
   SettingsSectionLabel,

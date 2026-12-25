@@ -5,10 +5,13 @@ import type { EngineInfo } from "@thock/ipc";
 import { cx } from "@thock/ui/utils/cx";
 import { ChatConversation } from "../components/ChatConversation";
 import type { ActiveSession } from "../store/persistence";
+import { CloseTerminalDialog } from "@thock/terminal/features/terminal/blocks/TerminalGlass";
+import { TerminalBlocks } from "@thock/terminal/features/terminal/blocks/TerminalBlocks";
 import { McpCommandPanel } from "@thock/mcp/features/mcp/McpCommandPanel";
 import { registerPaneComposerRef } from "./composer-bridge";
 import { useOptionalSplitDrag } from "./drag";
 import { PaneTabRow } from "./PaneTabRow";
+import { locate } from "./panes";
 import { installSplitSync, setNarrowView, useSplitStore } from "./store";
 import {
   itemKey,
@@ -163,7 +166,24 @@ export function SplitLayout({
       {/* The `/mcp` panel is a global singleton (it reads the globally active engine): render it once here,
           otherwise every pane's chat would mount its own copy and they would stack when opened. */}
       <McpCommandPanel />
+      <TerminalCloseQuestion />
     </>
+  );
+}
+
+/** A terminal tab was closed while a command runs in it. */
+function TerminalCloseQuestion() {
+  const key = useSplitStore((s) => s.closeAsk);
+  const answer = useSplitStore((s) => s.answerClose);
+  const item = key ? locate(useSplitStore.getState(), key)?.item : undefined;
+  if (item?.kind !== "terminal") return null;
+  return (
+    <CloseTerminalDialog
+      id={item.id}
+      workspacePath={item.workspacePath}
+      onConfirm={() => answer(true)}
+      onCancel={() => answer(false)}
+    />
   );
 }
 
@@ -243,6 +263,10 @@ const SplitPaneView = memo(function SplitPaneView({
               {renderFile?.(tab.path)}
             </div>
           ) : null,
+        )}
+        {/* Only while on screen: its commands live in its session (blocks/session.ts). */}
+        {shown.kind === "terminal" && !hidden && (
+          <TerminalBlocks key={shown.id} id={shown.id} workspacePath={shown.workspacePath} place="tab" autoFocus={active} />
         )}
       </div>
     </div>

@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Compagno sul desktop: catalogo dei modelli, formato JSON, fisica e disegno, stato derivato dalle chat, finestra sovrapposta. Livello 7: dipende da @thock/chat (e da ciò che sta sotto).",
+  "description": "Compagno sul desktop: modelli e colori, luce, fisica e disegno, stato derivato dalle chat, finestra sovrapposta. Livello 7: dipende da @thock/chat (e da ciò che sta sotto).",
   "exports": {
     "./features/companion/CompanionCanvas": "./src/features/companion/CompanionCanvas.tsx",
     "./features/companion/CompanionCard": "./src/features/companion/CompanionCard.tsx",
@@ -11,21 +11,21 @@
     "./features/companion/CompanionRuntime": "./src/features/companion/CompanionRuntime.tsx",
     "./features/companion/activity": "./src/features/companion/activity.ts",
     "./features/companion/companion-store": "./src/features/companion/companion-store.ts",
-    "./features/companion/expand": "./src/features/companion/expand.ts",
-    "./features/companion/format": "./src/features/companion/format.ts",
-    "./features/companion/json-scan": "./src/features/companion/json-scan.ts",
     "./features/companion/models": "./src/features/companion/models.ts",
+    "./features/companion/net": "./src/features/companion/net.ts",
     "./features/companion/overlay-layout": "./src/features/companion/overlay-layout.ts",
     "./features/companion/overlay-view": "./src/features/companion/overlay-view.ts",
     "./features/companion/painter": "./src/features/companion/painter.ts",
     "./features/companion/permission": "./src/features/companion/permission.ts",
     "./features/companion/physics": "./src/features/companion/physics.ts",
-    "./features/companion/player": "./src/features/companion/player.ts"
+    "./features/companion/player": "./src/features/companion/player.ts",
+    "./features/companion/shading": "./src/features/companion/shading.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.0",
     "@thock/chat": "workspace:*",
     "@thock/ipc": "workspace:*",
+    "@thock/ui": "workspace:*",
     "i18next": "^24",
     "react": "^18.3.1",
     "react-i18next": "^15"

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import Activity from "lucide-react/dist/esm/icons/activity";
-import Check from "lucide-react/dist/esm/icons/check";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Download from "lucide-react/dist/esm/icons/download";
-import X from "lucide-react/dist/esm/icons/x";
+import Activity from "@thock/ui/icons/activity";
+import Check from "@thock/ui/icons/check";
+import Copy from "@thock/ui/icons/copy";
+import Download from "@thock/ui/icons/download";
+import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { ipc } from "@thock/ipc";

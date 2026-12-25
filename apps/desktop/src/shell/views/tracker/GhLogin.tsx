@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import KeyRound from "lucide-react/dist/esm/icons/key-round";
-import X from "lucide-react/dist/esm/icons/x";
+import KeyRound from "@thock/ui/icons/key-round";
+import X from "@thock/ui/icons/x";
 import { ipc, type GhLogin } from "@thock/ipc/ipc";
 import { Alert, AlertDescription, AlertTitle } from "@thock/ui/shadcn/alert";
 import { Button } from "@thock/ui/shadcn/button";

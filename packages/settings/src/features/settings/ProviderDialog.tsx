@@ -1,6 +1,6 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import type { EngineId } from "@thock/workbench/features/settings/providers";

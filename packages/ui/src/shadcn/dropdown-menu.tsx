@@ -1,9 +1,9 @@
 // From the shadcn/ui-compatible registry, changed: import paths, z-index (see dialog.tsx).
 import * as React from "react"
 import { cn } from "./utils"
-import CheckIcon from "lucide-react/dist/esm/icons/check"
-import ChevronRightIcon from "lucide-react/dist/esm/icons/chevron-right"
-import CircleIcon from "lucide-react/dist/esm/icons/circle"
+import CheckIcon from "../icons/check"
+import ChevronRightIcon from "../icons/chevron-right"
+import CircleIcon from "../icons/dot"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
 function DropdownMenu({
@@ -135,7 +135,7 @@ function DropdownMenuRadioItem({
     >
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
         <DropdownMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current" />
+          <CircleIcon className="size-2" />
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}

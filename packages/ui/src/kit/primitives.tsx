@@ -33,7 +33,6 @@ export function Icon({
     <Glyph
       width={s.size}
       height={s.size}
-      strokeWidth={s.strokeWidth}
       className={kx("shrink-0", s.className, className)}
       aria-hidden={label ? undefined : true}
       aria-label={label}

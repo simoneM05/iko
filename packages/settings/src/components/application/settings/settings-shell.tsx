@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
-import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left";
+import ArrowLeft from "@thock/ui/icons/arrow-left";
 import { SettingsAnchorFlashProvider } from "@thock/ui/components/application/settings/settings-rows";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
 import { needsWindowControls, useTitlebarStyle } from "@thock/workbench/features/settings/titlebar";

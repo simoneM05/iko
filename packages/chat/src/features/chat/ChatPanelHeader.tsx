@@ -1,7 +1,7 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
-import PanelRightClose from "lucide-react/dist/esm/icons/panel-right-close";
-import PanelRightOpen from "lucide-react/dist/esm/icons/panel-right-open";
+import PanelRightClose from "@thock/ui/icons/panel-right-close";
+import PanelRightOpen from "@thock/ui/icons/panel-right-open";
 import { PillTab, PillTabList } from "@thock/ui/components/base/tabs/pill-tab";
 import { HeaderOpenActions } from "@thock/terminal/features/open-app/HeaderOpenActions";
 import { LaunchScriptActions } from "@thock/terminal/features/launch-script/LaunchScriptActions";

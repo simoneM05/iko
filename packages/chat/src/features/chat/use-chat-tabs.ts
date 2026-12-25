@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import type { LucideIcon } from "lucide-react";
+import FileText from "@thock/ui/icons/file-text";
+import GitBranch from "@thock/ui/icons/git-branch";
+import Sparkles from "@thock/ui/icons/sparkles";
+import type { IconType } from "@thock/ui/icons/icon";
 import { RELEASE_NOTES_TAB_KEY, useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 import { fileName, useFilesStore } from "@thock/files/features/files/store";
 import { useGitStore, type DiffTarget } from "@thock/git/features/git/store";
@@ -24,7 +24,7 @@ export interface UseChatTabsResult {
     key: string;
     label: string;
     title?: string;
-    icon?: LucideIcon;
+    icon?: IconType;
     engine?: string;
     streaming: boolean;
     retrying?: boolean;
@@ -189,7 +189,7 @@ export function useChatTabs({
               key: RELEASE_NOTES_TAB_KEY,
               label: t("changelog.title"),
               title: t("changelog.title"),
-              icon: Sparkles as LucideIcon,
+              icon: Sparkles,
               streaming: false,
               // Unread mark on the first launch after an upgrade: the tab shows an
               // accent dot, which goes away when the tab is closed.

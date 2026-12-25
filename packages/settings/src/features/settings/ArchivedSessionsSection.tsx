@@ -2,8 +2,8 @@ import { clockOptions } from "@thock/ui/kit/clock";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Key } from "react";
 import { useTranslation } from "react-i18next";
-import ArchiveRestore from "lucide-react/dist/esm/icons/archive-restore";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import ArchiveRestore from "@thock/ui/icons/archive-restore";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import {

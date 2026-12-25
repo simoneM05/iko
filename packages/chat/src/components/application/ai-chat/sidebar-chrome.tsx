@@ -4,10 +4,10 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
-import PanelLeft from "lucide-react/dist/esm/icons/panel-left";
-import ScanSearch from "lucide-react/dist/esm/icons/scan-search";
-import Settings from "lucide-react/dist/esm/icons/settings";
+import MessageSquarePlus from "@thock/ui/icons/message-square-plus";
+import PanelLeft from "@thock/ui/icons/panel-left";
+import ScanSearch from "@thock/ui/icons/scan-search";
+import Settings from "@thock/ui/icons/settings";
 import {
   WorkspaceBlankContextMenu,
   WorkspaceContextMenu,

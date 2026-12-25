@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
@@ -137,7 +137,7 @@ function AppUpdateStatusLine({
   return (
     <div className="flex w-full flex-col gap-2 px-4 py-2.5" aria-live="polite">
       <div className="flex min-w-0 items-center gap-2">
-        {progress && <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-fg-3" />}
+        {progress && <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin text-fg-3" />}
         <span
           role={tone === "error" ? "alert" : undefined}
           className={

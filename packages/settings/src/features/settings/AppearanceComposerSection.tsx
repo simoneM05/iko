@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check";
+import ArrowUp from "@thock/ui/icons/arrow-up";
+import ShieldCheck from "@thock/ui/icons/shield-check";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { setUiPref, UI_PREFS_DEFAULTS, useUiPrefs, writeUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";

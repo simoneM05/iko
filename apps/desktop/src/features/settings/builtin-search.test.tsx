@@ -4,15 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppSettings } from "@thock/ipc";
 
-// Pages read their settings (and the companion page its files) on mount; the
+// Pages read their settings on mount; the
 // proxy keeps every other method inert for the module tree they pull in.
-const { getAppSettings, listCompanions, dshHostStatus, listGrantedRoots, autostartGet, terminalShells } =
+const { getAppSettings, dshHostStatus, listGrantedRoots, autostartGet, trayAvailable, terminalShells } =
   vi.hoisted(() => ({
     getAppSettings: vi.fn(),
-    listCompanions: vi.fn(async () => []),
     listGrantedRoots: vi.fn(async () => ["/tmp/granted-root"]),
     // General › App: a row that only exists where the system can do it.
     autostartGet: vi.fn(async () => false),
+    trayAvailable: vi.fn(async () => true),
     terminalShells: vi.fn(async () => [{ name: "bash", path: "/bin/bash" }]),
     // Local host probes the host on mount (dsh page only).
     dshHostStatus: vi.fn(async () => ({
@@ -29,7 +29,7 @@ const { getAppSettings, listCompanions, dshHostStatus, listGrantedRoots, autosta
   }));
 vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(
-    { getAppSettings, listCompanions, listGrantedRoots, dshHostStatus, autostartGet, terminalShells },
+    { getAppSettings, listGrantedRoots, dshHostStatus, autostartGet, trayAvailable, terminalShells },
     {
       get: (target, prop) =>
         prop in target ? Reflect.get(target, prop) : async () => null,
@@ -161,7 +161,6 @@ const PAGES: PageSpec[] = [
   {
     page: "companion",
     render: () => <CompanionSection />,
-    activate: (container) => clickAnchor(container, "companionBehavior"),
   },
   { page: "usage", render: () => <UsageSection /> },
   { page: "proxy", render: () => <ProxySection /> },

@@ -104,9 +104,14 @@
   .k-glass { background: var(--k-glass-solid); }
 }
 
-/* One line weight for every outline icon that did not ask for its own. */
-svg.lucide[stroke-width="2"] {
-  stroke-width: 1.6;
+/* The icons are drawn on a grid of 16. On a screen of density 1 a 14px one
+ * would fall between the pixels and look blurred: it is drawn at 16, out of
+ * its box, so nothing moves. */
+@media (max-resolution: 1.01dppx) {
+  svg.icon:is(.size-3\.5, [width="14"]:not([class*="size-"])) {
+    overflow: visible;
+    scale: 1.142857;
+  }
 }
 
 /* A level of the context map comes in. */

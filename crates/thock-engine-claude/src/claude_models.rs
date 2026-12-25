@@ -468,9 +468,17 @@ pub fn parse_probe(stdout: &str) -> Result<Vec<EngineModel>, String> {
         .iter()
         .filter_map(|row| {
             let id = text(row, "value")?;
+            let display = text(row, "displayName");
+            let resolved = text(row, "resolvedModel").and_then(|model| name_of_id(&model));
+            let name = match resolved {
+                Some(version) if !display.as_deref().is_some_and(has_version) => {
+                    Some(named(&id, version))
+                }
+                _ => display,
+            };
             seen.insert(id.clone()).then(|| EngineModel {
                 id,
-                name: text(row, "displayName"),
+                name,
                 description: text(row, "description"),
                 provider: "claude".to_string(),
                 context_window: None,
@@ -481,6 +489,48 @@ pub fn parse_probe(stdout: &str) -> Result<Vec<EngineModel>, String> {
         return Err("claude initialize answered with an empty model list".to_string());
     }
     Ok(models)
+}
+
+fn has_version(name: &str) -> bool {
+    name.bytes().any(|b| b.is_ascii_digit())
+}
+
+/// "claude-opus-5-6[1m]" → "Opus 5.6"; None for an id of another shape.
+fn name_of_id(id: &str) -> Option<String> {
+    let bare = id.split('[').next()?.strip_prefix("claude-")?;
+    let mut parts = bare.split('-');
+    let family = parts.next().filter(|part| part.bytes().all(|b| b.is_ascii_lowercase()))?;
+    // A release date closes some ids: it is no part of the version.
+    let version: Vec<&str> = parts
+        .take_while(|part| part.len() < 3 && !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        .collect();
+    let (first, rest) = family.split_at_checked(1)?;
+    (!version.is_empty()).then(|| format!("{}{rest} {}", first.to_uppercase(), version.join(".")))
+}
+
+/// The version at the head of a description ("Opus 5.6 · For complex work").
+fn name_of_description(description: &str) -> Option<String> {
+    let (head, _) = description.split_once(" · ")?;
+    let known = CLI_ALIASES.iter().any(|(_, family)| head.starts_with(family));
+    (known && has_version(head) && head.len() < 40).then(|| head.trim().to_string())
+}
+
+/// How the picker calls a row that runs `version`.
+fn named(id: &str, version: String) -> String {
+    if id == "default" { format!("Default · {version}") } else { version }
+}
+
+/// Aliases say only a family ("Opus"): the version they run now goes in the
+/// name, or nobody could tell which model that is.
+fn name_versions(models: &mut [EngineModel]) {
+    for model in models.iter_mut().filter(|model| is_alias(&model.id)) {
+        if model.name.as_deref().is_some_and(has_version) {
+            continue;
+        }
+        if let Some(version) = model.description.as_deref().and_then(name_of_description) {
+            model.name = Some(named(&model.id, version));
+        }
+    }
 }
 
 fn is_alias(id: &str) -> bool {
@@ -502,7 +552,9 @@ pub fn catalog_with_probe(
 ) -> Vec<EngineModel> {
     let config = read_cli_config();
     let aliases = claude_models_from(&config, bin.and_then(embedded_registry).as_ref());
-    merge_probe(&config, aliases, probed)
+    let mut models = merge_probe(&config, aliases, probed);
+    name_versions(&mut models);
+    models
 }
 
 fn merge_probe(
@@ -614,6 +666,50 @@ mod tests {
             models[0].description.as_deref(),
             Some("Use the default model (currently Opus 4.8)")
         );
+    }
+
+    #[test]
+    fn every_alias_says_which_version_it_runs() {
+        // What Claude Code 2.1.358 answers: names without a version.
+        let stdout = r#"{"type":"control_response","response":{"subtype":"success","response":{"models":[
+            {"value":"default","displayName":"Default (recommended)","description":"Opus 5.6 · For complex work","resolvedModel":"claude-opus-5-6[1m]"},
+            {"value":"opus","displayName":"Opus","description":"Opus 5.6 · For complex work","resolvedModel":"claude-opus-5-6"},
+            {"value":"haiku","displayName":"Haiku","description":"Fast","resolvedModel":"claude-haiku-5-5-20260901"},
+            {"value":"claude-opus-4-8","displayName":"Opus 4.8","resolvedModel":"claude-opus-4-8"},
+            {"value":"relay","displayName":"Relay","resolvedModel":"some/other"}
+        ]}}}"#;
+        let models = parse_probe(&stdout.replace('\n', "")).unwrap();
+        let names: Vec<_> = models.iter().map(|m| m.name.as_deref().unwrap()).collect();
+        assert_eq!(names, ["Default · Opus 5.6", "Opus 5.6", "Haiku 5.5", "Opus 4.8", "Relay"]);
+    }
+
+    #[test]
+    fn a_saved_answer_without_versions_takes_them_from_the_description() {
+        let row = |id: &str, name: &str, description: &str| EngineModel {
+            id: id.into(),
+            name: Some(name.into()),
+            description: Some(description.into()),
+            provider: "claude".into(),
+            context_window: None,
+        };
+        let mut models = vec![
+            row("opus", "Opus", "Opus 5.6 · For complex work"),
+            row("sonnet", "Sonnet", "Runs up to 3 times faster · cheaper"),
+            row("mine", "Mine", "Opus 5.6 · custom"),
+        ];
+        name_versions(&mut models);
+        let names: Vec<_> = models.iter().map(|m| m.name.as_deref().unwrap()).collect();
+        assert_eq!(names, ["Opus 5.6", "Sonnet", "Mine"]);
+    }
+
+    #[test]
+    fn a_model_id_reads_as_a_name() {
+        assert_eq!(name_of_id("claude-opus-5-6[1m]").as_deref(), Some("Opus 5.6"));
+        assert_eq!(name_of_id("claude-opus-5").as_deref(), Some("Opus 5"));
+        assert_eq!(name_of_id("claude-sonnet-4-20250514").as_deref(), Some("Sonnet 4"));
+        for odd in ["claude-", "claude-opus", "claude-3-opus-20240229", "gpt-5", ""] {
+            assert_eq!(name_of_id(odd), None, "{odd}");
+        }
     }
 
     #[test]

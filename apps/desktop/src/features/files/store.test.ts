@@ -487,7 +487,7 @@ describe("native session editor tabs", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.writeSessionFile.mockImplementation(async (_engine: string, id: string, text: string) => ({ path: session.filePath, name: `${id}.json`, text, version: "saved" }));
-    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, dirtyPaths: {} });
+    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, drafts: {}, dirtyPaths: {}, glassFile: null });
   });
 
   it("opens a complete large source and keeps an unsaved draft when opened again", async () => {
@@ -499,7 +499,7 @@ describe("native session editor tabs", () => {
     expect(entry.content).toMatchObject({ text, truncated: false, kind: "text" });
     expect(entry.sourcePath).toBe(session.filePath);
     expect(entry.name).toBe("timestamp_edited.jsonl");
-    useFilesStore.getState().setFileDirty(key, true);
+    useFilesStore.getState().setDraft(key, "draft");
     mocks.readSessionFile.mockResolvedValue({ path: session.filePath, name: "timestamp_edited.jsonl", text: "Externally changed", version: "B" });
     await useFilesStore.getState().openSessionFile(session);
     expect(useFilesStore.getState().fileStates[key]).toBe(entry);
@@ -551,7 +551,7 @@ describe("native session editor tabs", () => {
     mocks.readSessionFile.mockResolvedValue(document("A"));
     await useFilesStore.getState().openSessionFile(session);
     const key = useFilesStore.getState().activeFilePath!;
-    useFilesStore.getState().setFileDirty(key, true);
+    useFilesStore.getState().setDraft(key, "draft");
     mocks.writeSessionFile.mockRejectedValueOnce(new Error("SESSION_EDIT_CONFLICT"));
     await expect(useFilesStore.getState().saveFile(key, "draft")).rejects.toThrow();
     expect(useFilesStore.getState().fileStates[key]).toMatchObject({ content: { text: "A" }, version: "A" });

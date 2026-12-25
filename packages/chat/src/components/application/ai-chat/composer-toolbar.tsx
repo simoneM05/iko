@@ -1,10 +1,10 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import AtSign from "lucide-react/dist/esm/icons/at-sign";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import Clock from "lucide-react/dist/esm/icons/clock";
-import Square from "lucide-react/dist/esm/icons/square";
+import AtSign from "@thock/ui/icons/at-sign";
+import ArrowUp from "@thock/ui/icons/arrow-up";
+import Clock from "@thock/ui/icons/clock";
+import Stop from "@thock/ui/icons/stop";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { cx } from "@thock/ui/utils/cx";
 
@@ -84,7 +84,7 @@ export function ComposerToolbar({
           onClick={() => onStop?.()}
           className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary-solid p-1.5 hover:bg-primary-hover transition-opacity duration-200 ease"
         >
-          <Square className="size-3 text-on-primary" fill="currentColor" aria-hidden />
+          <Stop className="size-3 text-on-primary" aria-hidden />
         </PlainButton>
       ) : disabledReason ? (
         // Precondition not met (no session / no workspace): stay hoverable and
@@ -110,7 +110,7 @@ export function ComposerToolbar({
                 disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
               )}
             >
-              <ArrowUp className="size-4 text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
+              <ArrowUp className="size-4 text-[var(--k-on-accent)]" aria-hidden />
             </PlainButton>
           </TooltipTrigger>
           <TooltipContent>{disabledReason}</TooltipContent>
@@ -128,7 +128,7 @@ export function ComposerToolbar({
             disabled && "cursor-not-allowed opacity-50",
           )}
         >
-          <ArrowUp className="size-4 text-[var(--k-on-accent)]" strokeWidth={2.25} aria-hidden />
+          <ArrowUp className="size-4 text-[var(--k-on-accent)]" aria-hidden />
         </PlainButton>
       )}
     </div>

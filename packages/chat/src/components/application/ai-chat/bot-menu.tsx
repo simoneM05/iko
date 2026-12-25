@@ -2,9 +2,10 @@
 
 import { memo, useEffect, useMemo, type MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
+import Plus from "@thock/ui/icons/plus";
 import {
   ComposerPickerMenu,
+  PICKER_HEADER,
   PickerOption,
   type ComposerPickerMenuHandle,
 } from "./composer-picker-menu";
@@ -39,9 +40,6 @@ export const CREATE_NEW_BOT_ID = "__create_new__";
 /** Section header between groups; keyboard navigation skips it (headers
  *  are not options — row indices stay contiguous). Same chrome as the `/`
  *  picker's kind headers. */
-const GROUP_HEADER =
-  "px-2 pb-1 pt-1.5 text-caption-1-medium text-text-tertiary select-none";
-
 /** Runtime badge of a bot row: where this pick will actually run. Shown for
  *  every kind — a user who has not changed it still gets to learn that the
  *  default exists, and the CLI kinds are what change the pick's meaning
@@ -209,12 +207,12 @@ export function BotMenu({
         // as a non-selectable header above it.
         if (!hasMatches) {
           return i === 0 ? (
-            <div className={GROUP_HEADER}>{t("chat.agentsEmpty")}</div>
+            <div className={PICKER_HEADER}>{t("chat.agentsEmpty")}</div>
           ) : null;
         }
         const group = groups[i];
         return group && (i === 0 || groups[i - 1] !== group) ? (
-          <div className={GROUP_HEADER}>{group}</div>
+          <div className={PICKER_HEADER}>{group}</div>
         ) : null;
       }}
       renderRow={(entry, i, active, { onHover }) => (

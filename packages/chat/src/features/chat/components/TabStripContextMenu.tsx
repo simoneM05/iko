@@ -1,12 +1,12 @@
-import X from "lucide-react/dist/esm/icons/x";
-import CircleX from "lucide-react/dist/esm/icons/circle-x";
-import Columns2 from "lucide-react/dist/esm/icons/columns-2";
-import Rows2 from "lucide-react/dist/esm/icons/rows-2";
-import ArrowLeftToLine from "lucide-react/dist/esm/icons/arrow-left-to-line";
-import ArrowRightToLine from "lucide-react/dist/esm/icons/arrow-right-to-line";
-import Link2 from "lucide-react/dist/esm/icons/link-2";
-import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
+import X from "@thock/ui/icons/x";
+import CircleX from "@thock/ui/icons/circle-x";
+import Columns2 from "@thock/ui/icons/columns-2";
+import Rows2 from "@thock/ui/icons/rows-2";
+import ArrowLeftToLine from "@thock/ui/icons/arrow-left-to-line";
+import ArrowRightToLine from "@thock/ui/icons/arrow-right-to-line";
+import Link from "@thock/ui/icons/link";
+import MessageSquarePlus from "@thock/ui/icons/message-square-plus";
+import FolderOpen from "@thock/ui/icons/folder-open";
 import { useTranslation } from "react-i18next";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { useSplitStore, openSessionBeside } from "../split/store";
@@ -130,7 +130,7 @@ export function TabStripContextMenu({
       {
         id: "copy-path",
         label: t("files.copyPath"),
-        icon: <Link2 className="size-4" aria-hidden />,
+        icon: <Link className="size-4" aria-hidden />,
         onSelect: () => {
           void copyText(filePath);
         },

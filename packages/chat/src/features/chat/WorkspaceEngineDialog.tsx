@@ -4,35 +4,32 @@ import { useTranslation } from "react-i18next";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { Button, Icon, kx } from "@thock/ui/kit/primitives";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
-import type { Workspace } from "@thock/ipc";
 import { useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { filterEngineOptions, orderEngineOptions } from "./components/engine-options";
 import { useChatStore } from "./store";
 
-type Props = { onClose: () => void } & (
-  | { workspace: Workspace; unavailable?: never }
-  | { workspace?: never; unavailable: { workspacePath: string; engine: string; onOpened?: () => void } }
-);
-
-export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props) {
+/** The project's default AI is off or gone: picks one for this conversation. */
+export function WorkspaceEngineDialog({ unavailable, onClose }: {
+  unavailable: { workspacePath: string; engine: string; onOpened?: () => void };
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const engines = useChatStore((s) => s.engines);
-  const configured = useChatStore((s) => workspace ? s.workspaceDefaultEngines[workspace.id] ?? "" : "");
-  const [selected, setSelected] = useState(configured);
+  const [selected, setSelected] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [makeDefault, setMakeDefault] = useState(false);
-  const path = workspace?.path ?? unavailable?.workspacePath ?? "";
+  const path = unavailable.workspacePath;
   const options = orderEngineOptions(filterEngineOptions(engines, t), useCliNavOrder());
-  const valid = (workspace != null && selected === "") || options.some((option) => option.id === selected);
+  const valid = options.some((option) => option.id === selected);
   const label = (id: string) => t(`settings.engines.${id}`, { defaultValue: id });
 
   async function confirm() {
     if (!valid || saving) return;
     const store = useChatStore.getState();
-    if (!workspace && !filterEngineOptions(store.engines, t).some((option) => option.id === selected)) return;
+    if (!filterEngineOptions(store.engines, t).some((option) => option.id === selected)) return;
     // Picking for one chat saves nothing unless the user also makes it the default.
-    const target = workspace ?? (makeDefault ? store.workspaces.find((w) => w.path === path) : undefined);
+    const target = makeDefault ? store.workspaces.find((w) => w.path === path) : undefined;
     if (target) {
       setSaving(true);
       setError(false);
@@ -45,22 +42,16 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
         setSaving(false);
       }
     }
-    if (workspace) onClose();
-    else useChatStore.getState().startNewChat(path, selected, unavailable?.onOpened);
+    useChatStore.getState().startNewChat(path, selected, unavailable.onOpened);
   }
 
-  // One radio card per engine: the selectable ones (options), the configured
-  // default when it is gone, and enabled engines that are not installed —
-  // the last two shown but disabled, so the user sees why they are missing.
+  // One radio card per engine: the selectable ones, then the enabled ones that
+  // are not installed, disabled so the user sees why they are missing.
   const cards: EngineCard[] = [
-    ...(workspace ? [{ id: "", name: t("chat.workspaceFollowEngine"), icon: "refresh" as const, state: "follow" as const }] : []),
-    ...(configured && !options.some((option) => option.id === configured)
-      ? [{ id: configured, name: label(configured), icon: "agent" as const, state: "unavailable" as const }]
-      : []),
-    ...options.map((option) => ({ id: option.id, name: option.label, icon: "agent" as const, state: "installed" as const })),
+    ...options.map((option) => ({ id: option.id, name: option.label, state: "installed" as const })),
     ...engines
-      .filter((e) => e.enabled && !e.available && e.id !== configured)
-      .map((e) => ({ id: e.id, name: label(e.id), icon: "agent" as const, state: "missing" as const })),
+      .filter((e) => e.enabled && !e.available)
+      .map((e) => ({ id: e.id, name: label(e.id), state: "missing" as const })),
   ];
 
   return (
@@ -69,16 +60,12 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
       onClose={() => { if (!saving) onClose(); }}
       size="lg"
       title={t("chat.workspaceDefaultEngine")}
-      description={
-        unavailable
-          ? t("chat.workspaceEngineUnavailable", { engine: label(unavailable.engine) })
-          : t("chat.workspaceEngineHint")
-      }
+      description={t("chat.workspaceEngineUnavailable", { engine: label(unavailable.engine) })}
       footer={
         <>
           <Button variant="secondary" size="lg" disabled={saving} onClick={onClose}>{t("common.cancel")}</Button>
           <Button variant="primary" size="lg" disabled={!valid || saving} onClick={() => void confirm()}>
-            {workspace ? t("common.save") : t("chat.workspaceEngineStart")}
+            {t("chat.workspaceEngineStart")}
           </Button>
         </>
       }
@@ -86,11 +73,11 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
       <RadioGroup value={selected} onValueChange={setSelected} aria-label={t("chat.workspaceDefaultEngine")} className="gap-2">
         {cards.map((card) => {
           const checked = selected === card.id;
-          const unusable = card.state === "missing" || card.state === "unavailable";
+          const unusable = card.state === "missing";
           const disabled = saving || unusable;
           return (
             <label
-              key={card.id || "follow"}
+              key={card.id}
               className={kx(
                 "flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 transition-colors duration-(--k-dur-instant)",
                 checked ? "border-accent-solid bg-accent-soft" : "border-line",
@@ -98,7 +85,7 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
                 !checked && !disabled && "hover:bg-hover",
               )}
             >
-              <Icon name={card.icon} className="text-fg-2" />
+              <Icon name="agent" className="text-fg-2" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-ui font-semibold text-fg-1">{card.name}</span>
                 {card.state === "installed" && (
@@ -108,20 +95,17 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
                   </span>
                 )}
                 {card.state === "missing" && <span className="text-small text-fg-3">{t("chat.engineNotInstalled")}</span>}
-                {card.state === "unavailable" && <span className="text-small text-fg-3">{t("chat.workspaceEngineGone")}</span>}
               </span>
               <RadioGroupItem value={card.id} disabled={disabled} />
             </label>
           );
         })}
       </RadioGroup>
-      {unavailable && (
-        <div className="mt-4">
-          <Checkbox size="sm" isSelected={makeDefault} onChange={setMakeDefault} isDisabled={saving}>
-            {t("chat.workspaceEngineMakeDefault")}
-          </Checkbox>
-        </div>
-      )}
+      <div className="mt-4">
+        <Checkbox size="sm" isSelected={makeDefault} onChange={setMakeDefault} isDisabled={saving}>
+          {t("chat.workspaceEngineMakeDefault")}
+        </Checkbox>
+      </div>
       {options.length === 0 && <p className="mt-3 text-ui text-fg-2">{t("chat.workspaceNoEngine")}</p>}
       {error && <p role="alert" className="mt-3 text-ui text-error">{t("chat.workspaceEngineSaveFailed")}</p>}
     </ModalShell>
@@ -129,11 +113,9 @@ export function WorkspaceEngineDialog({ workspace, unavailable, onClose }: Props
 }
 
 interface EngineCard {
-  /** Engine id; "" is "follow the current selection" (workspace mode). */
+  /** Engine id. */
   id: string;
   name: string;
-  icon: "agent" | "refresh";
-  /** missing: enabled but not installed; unavailable: the configured
-   *  default is disabled or gone. Both are shown but not selectable. */
-  state: "follow" | "installed" | "missing" | "unavailable";
+  /** missing: enabled but not installed, shown and not selectable. */
+  state: "installed" | "missing";
 }

@@ -10,9 +10,11 @@ import {
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ipc, type CompanionPlace } from "@thock/ipc";
+import { useTransparentPage } from "@thock/ui/hooks/use-transparent-page";
 import { CompanionCanvas } from "./CompanionCanvas";
 import { CompanionCard } from "./CompanionCard";
-import { designTop, expandCompanion } from "./expand";
+import { CompanionMenu } from "./CompanionMenu";
+import { designOf } from "./models";
 import { cardSide, stageOf, type CardSide, type OverlayStage } from "./overlay-layout";
 import { ACTION_EVENT, READY_EVENT, VIEW_EVENT, type OverlayAction, type OverlayView } from "./overlay-view";
 import { BODY_HALF, GROUND_MARGIN } from "./physics";
@@ -20,20 +22,11 @@ import type { CompanionPlayer } from "./player";
 
 /** The window stands still for this long: its place is worth saving. */
 const DROP_MS = 200;
+/** The pointer may cross the gap between the body and its menu. */
+const MENU_LEAVE_MS = 700;
 
 const report = (what: string) => (error: unknown) => console.warn(`[companion] ${what} failed`, error);
 const send = (action: OverlayAction) => void emitTo("main", ACTION_EVENT, action).catch(report("action"));
-
-/** The page inherits the app's themed ground; only the companion may show. */
-function useTransparentPage() {
-  useLayoutEffect(() => {
-    const { documentElement: root, body } = document;
-    root.style.background = "transparent";
-    body.style.background = "transparent";
-    body.style.border = "0";
-    body.style.overflow = "hidden";
-  }, []);
-}
 
 /** The view the main window sends; announces itself when it is asked. */
 function useView(): OverlayView | null {
@@ -110,13 +103,13 @@ export default function CompanionOverlayApp() {
 
 function Overlay({ view }: { view: OverlayView }) {
   const { shown, card, companion, size } = view;
-  // Every view brings a fresh copy of the companion, almost always the same.
-  const look = JSON.stringify(companion);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const design = useMemo(() => expandCompanion(companion), [look]);
+  const design = designOf(companion);
   const stage = useMemo(() => stageOf(size), [size]);
   const player = useRef<CompanionPlayer | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState(false);
+  const leaving = useRef(0);
+  const dead = useRef(false);
   const [place, setPlace] = useState<CompanionPlace | null>(null);
 
   const drag = useWindowDrag(player, () => {
@@ -130,12 +123,22 @@ function Overlay({ view }: { view: OverlayView }) {
       .catch(report("show"));
   }, [shown, size]);
 
+  // Killed, and yet the main window goes on: turning it off did not get
+  // through, or it is on again. It is back.
+  useEffect(() => {
+    if (!dead.current) return;
+    dead.current = false;
+    player.current?.revive();
+  }, [view]);
+  useEffect(() => () => window.clearTimeout(leaving.current), []);
+
   // The only areas that take clicks: the body, with some room, and the card.
   // Measured again for anything that moves or resizes them.
   const side = cardSide(place, stage);
-  const top = Math.ceil(designTop(design) * stage.scale);
-  const halfWidth = Math.ceil(BODY_HALF * 1.15 * design.width * stage.scale);
-  const visibleCard = shown ? card : null;
+  const top = Math.ceil(design.height * stage.scale);
+  const halfWidth = Math.ceil(BODY_HALF * 1.15 * stage.scale);
+  const visibleMenu = shown && menu;
+  const visibleCard = shown && !menu ? card : null;
   useLayoutEffect(() => {
     const failed = report("click areas");
     const measure = () => {
@@ -160,12 +163,34 @@ function Overlay({ view }: { view: OverlayView }) {
       window.removeEventListener("resize", measure);
       observer.disconnect();
     };
-  }, [shown, visibleCard, side, top, halfWidth, stage, design.character.floats]);
+  }, [shown, visibleCard, visibleMenu, side, top, halfWidth, stage, design.character.floats]);
 
-  const open = () => send({ kind: "open", chat: card?.chat ?? null });
+  const open = () => {
+    setMenu(false);
+    send({ kind: "open", chat: card?.chat ?? null });
+  };
+  const kill = () => {
+    setMenu(false);
+    player.current?.die(() => {
+      dead.current = true;
+      send({ kind: "kill" });
+    });
+  };
   return (
     // Inline: `k-root` paints the frame, and here the desktop must show through.
-    <div className="k-root relative h-screen w-screen overflow-hidden select-none" style={{ background: "transparent" }}>
+    <div
+      className="k-root relative h-screen w-screen overflow-hidden select-none"
+      style={{ background: "transparent" }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLCanvasElement) setMenu(true);
+      }}
+      onPointerEnter={() => window.clearTimeout(leaving.current)}
+      onPointerLeave={() => {
+        window.clearTimeout(leaving.current);
+        leaving.current = window.setTimeout(() => setMenu(false), MENU_LEAVE_MS);
+      }}
+    >
       <CompanionCanvas
         design={design}
         state={view.state}
@@ -176,9 +201,12 @@ function Overlay({ view }: { view: OverlayView }) {
         className="absolute bottom-0 left-1/2 -translate-x-1/2"
         style={stage.canvas}
         onCarry={drag}
-        onPress={open}
+        onPress={() => (menu ? setMenu(false) : open())}
         onPlayer={(created) => (player.current = created)}
       />
+      {visibleMenu && (
+        <CompanionMenu boxRef={cardRef} texts={view.menu} style={cardPosition(side, stage, top)} onOpen={open} onKill={kill} />
+      )}
       {visibleCard && (
         <CompanionCard
           boxRef={cardRef}

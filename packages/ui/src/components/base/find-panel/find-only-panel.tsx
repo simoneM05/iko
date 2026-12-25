@@ -1,9 +1,9 @@
 import { ToolButton } from "../buttons/tool-button";
 import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import ChevronUp from "lucide-react/dist/esm/icons/chevron-up";
-import X from "lucide-react/dist/esm/icons/x";
+import ChevronDown from "../../../icons/chevron-down";
+import ChevronUp from "../../../icons/chevron-up";
+import X from "../../../icons/x";
 import { cx } from "../../../utils/cx";
 import {
   FIND_FIELD_CLASS,

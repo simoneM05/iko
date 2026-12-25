@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
-import Activity from "lucide-react/dist/esm/icons/activity";
-import Eye from "lucide-react/dist/esm/icons/eye";
-import Maximize2 from "lucide-react/dist/esm/icons/maximize-2";
-import MessageCircleReply from "lucide-react/dist/esm/icons/message-circle-reply";
+import Activity from "@thock/ui/icons/activity";
+import Eye from "@thock/ui/icons/eye";
+import Maximize2 from "@thock/ui/icons/maximize-2";
+import MessageCircleReply from "@thock/ui/icons/message-circle-reply";
 import type { CompanionSettings } from "@thock/ipc";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
@@ -47,7 +47,7 @@ const WHEN = ["needed", "working", "always"] as const;
 const SIZES = ["small", "medium", "large"] as const;
 const MOTIONS = ["lively", "calm"] as const;
 
-/** Behaviour tab: when it shows, what can be done from it, how it moves. */
+/** When it shows, what can be done from it, how it moves. */
 export function CompanionBehavior({ prefs }: { prefs: CompanionSettings }) {
   const { t } = useTranslation();
   const choices = <T extends string>(name: string, ids: readonly T[]) =>

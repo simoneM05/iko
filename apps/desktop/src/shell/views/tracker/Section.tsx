@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
+import ChevronRight from "@thock/ui/icons/chevron-right";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@thock/ui/shadcn/collapsible";
 import { cn } from "@thock/ui/shadcn/utils";
 

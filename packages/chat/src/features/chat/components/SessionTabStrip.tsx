@@ -1,5 +1,5 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import Plus from "lucide-react/dist/esm/icons/plus";
+import Plus from "@thock/ui/icons/plus";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";

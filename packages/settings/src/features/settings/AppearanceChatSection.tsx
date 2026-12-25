@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import Minus from "lucide-react/dist/esm/icons/minus";
-import Plus from "lucide-react/dist/esm/icons/plus";
+import Minus from "@thock/ui/icons/minus";
+import Plus from "@thock/ui/icons/plus";
 import type { AppSettings } from "@thock/ipc";
 import {
   applyChatColumnWidth,

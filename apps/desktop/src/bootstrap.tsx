@@ -27,6 +27,7 @@ import { startAppPresence } from "@thock/chat/features/chat/app-presence";
 import { preloadKatex } from "@thock/chat/features/chat/components/lazy-katex";
 import { runStartupUpdateCheck } from "@thock/workbench/features/update/app-update";
 import { AppCrashBoundary } from "./components/crash/AppCrashBoundary";
+import { windowKind } from "./window-kind";
 
 /**
  * Mount the app. Loaded from ./main only after the react-scan overlay (when
@@ -131,8 +132,8 @@ export function startApp() {
   // manifest, in the background. It never blocks or fails the startup and
   // downloads nothing; a newer version only opens UpdateNotice. Not on the
   // web client, not on installs that cannot update themselves, no timer.
-  // The companion's window boots this same bundle: only the main window asks.
-  if (window.location.hash !== "#/companion") void runStartupUpdateCheck();
+  // The other windows boot this same bundle: only the main one asks.
+  if (windowKind() === "main") void runStartupUpdateCheck();
 
   // KaTeX is split out of the startup bundle (lazy-katex.ts). Warm it once
   // the first frames are done, so a reply with math rarely renders before the

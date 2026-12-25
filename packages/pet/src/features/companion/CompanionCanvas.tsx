@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import type { Design } from "./expand";
-import { drawPiece, drawPortrait } from "./painter";
+import type { Design } from "./models";
+import { drawPortrait } from "./painter";
 import { CompanionPlayer, type PlayerHooks, type PlayerOptions } from "./player";
-import type { ModelId, Slot } from "./models";
 
 /** Follows `prefers-reduced-motion` while mounted. */
 export function useReducedMotion(): boolean {
@@ -77,31 +76,7 @@ export function CompanionPortrait({ design, className }: { design: Design; class
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const context = canvas.current?.getContext("2d");
-    if (context) drawPortrait(context, design, 232, 176);
+    if (context) drawPortrait(context, design, 400, 300);
   }, [design]);
-  return <canvas ref={canvas} width={232} height={176} aria-hidden className={className} />;
-}
-
-/** One piece of the catalogue, for the tiles of the panel. */
-export function CompanionPiece({
-  slot,
-  model,
-  design,
-  className,
-}: {
-  slot: Slot;
-  model: ModelId;
-  design: Design;
-  className?: string;
-}) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const { palette } = design;
-  useLayoutEffect(() => {
-    const element = canvas.current;
-    const context = element?.getContext("2d");
-    if (element && context) drawPiece(context, slot, model, design, 96, getComputedStyle(element).color);
-    // A piece only depends on the colours, not on the rest of the companion.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot, model, palette.body, palette.dark, palette.light, palette.glow]);
-  return <canvas ref={canvas} width={96} height={96} aria-hidden className={className} />;
+  return <canvas ref={canvas} width={400} height={300} aria-hidden className={className} />;
 }

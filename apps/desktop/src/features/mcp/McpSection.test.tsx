@@ -376,7 +376,7 @@ describe("McpSection", () => {
     expect(toggle?.getAttribute("aria-pressed")).toBe("true");
     expect(toggle?.getAttribute("aria-disabled")).toBe("true");
     expect(toggle?.getAttribute("title")).toContain("shown read-only");
-    expect(alphaRow?.querySelector("svg.lucide-lock")).toBeNull();
+    expect(alphaRow?.querySelector("svg.icon-lock")).toBeNull();
     await act(async () => {
       toggle?.click();
     });

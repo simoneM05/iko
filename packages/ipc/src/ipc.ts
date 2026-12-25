@@ -762,10 +762,27 @@ export interface ClipboardFileSnapshot {
   changeCount: number | null;
 }
 
+/** A line that contains the searched text (`search_text`). `rel` is relative
+ *  to the folder searched, "/" separated; `matches` are `[from, to)` ranges
+ *  of `text`. */
 export interface SearchHit {
-  path: string;
+  rel: string;
   line: number;
   text: string;
+  matches: [number, number][];
+}
+
+export interface TextSearch {
+  hits: SearchHit[];
+  /** There are more lines than the ones listed. */
+  more: boolean;
+}
+
+/** A file whose name matches (`search_names`), the best first. */
+export interface NameHit {
+  rel: string;
+  /** `[from, to)` ranges of `rel`. */
+  matches: [number, number][];
 }
 /** One render-safe snippet segment (`search_messages`): `marked` spans are
  *  the query match, everything else is plain message text. */
@@ -1057,8 +1074,8 @@ export interface BuiltInAgentProviderView {
   license: string;
 }
 
-/** One division (section) of the built-in catalog. `icon` is a lucide
- *  name, `color` a hex swatch used for badges. */
+/** One division (section) of the built-in catalog. `icon` is an icon
+ *  name of the catalog, `color` a hex swatch used for badges. */
 export interface BuiltInAgentDivisionView {
   id: string;
   order: number;
@@ -1423,7 +1440,7 @@ export interface OfficialConfigDraft {
 /** Choice and behaviour of the desktop companion (settings.rs). */
 export interface CompanionSettings {
   enabled: boolean;
-  /** Id of a built-in model or of a companion file. */
+  /** Id of one of the companions (models.ts in @thock/pet). */
   selected: string;
   /** When it shows: only when it has something to say, also while an agent
    *  works, or always. */
@@ -1433,12 +1450,6 @@ export interface CompanionSettings {
   size: "small" | "medium" | "large";
   motion: "lively" | "calm";
   position?: { x: number; y: number } | null;
-}
-
-/** One companion file; the text is checked by `checkCompanion` (@thock/pet). */
-export interface CompanionFile {
-  id: string;
-  text: string;
 }
 
 /** Room on each side of the companion on its screen, in CSS pixels. */
@@ -1602,14 +1613,7 @@ export const ipc = {
   /** Font families installed on this computer (Settings › Interface font
    *  pickers); read in process by the backend, desktop only. */
   listSystemFonts: () => invoke<Array<{ family: string; monospace: boolean }>>("list_system_fonts"),
-  // Desktop companion (companion.rs, companion_overlay.rs): desktop only.
-  listCompanions: () => invoke<CompanionFile[]>("companion_list"),
-  saveCompanion: (id: string, text: string) => invoke<void>("companion_save", { id, text }),
-  deleteCompanion: (id: string) => invoke<void>("companion_delete", { id }),
-  /** Text of a file picked in the native dialog: small `.json` files only. */
-  importCompanion: (path: string) => invoke<string>("companion_import", { path }),
-  exportCompanion: (path: string, text: string) => invoke<void>("companion_export", { path, text }),
-  /** Saves the named fields and applies them to the window at once. */
+  // Desktop companion (companion_overlay.rs): desktop only.
   updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {
     const saved = await invoke<CompanionSettings>("companion_update", { patch });
     settingsPromise = null;
@@ -1638,6 +1642,14 @@ export const ipc = {
   autostartSet: (enabled: boolean) => invoke<void>("autostart_set", { enabled }),
   /** Ask the system not to sleep, or let it again. False = it cannot. */
   keepAwake: (on: boolean) => invoke<boolean>("keep_awake", { on }),
+  /** Icon in the computer's own bar (tray.rs); false where the desktop has no
+   *  place for it. Use features/tray of workbench, which remembers the choice. */
+  trayAvailable: () => invoke<boolean>("tray_available"),
+  trayShow: (labels: { tasks: string; app: string }) => invoke<void>("tray_show", { labels }),
+  trayHide: () => invoke<void>("tray_hide"),
+  /** The small window the icon opens. */
+  tasksWindowHide: () => invoke<void>("tasks_window_hide"),
+  mainWindowShow: () => invoke<void>("main_window_show"),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */
@@ -1677,6 +1689,11 @@ export const ipc = {
   /** The conversation in a page, to start a new chat from. */
   contextSummary: (target: ContextTarget, requestId: string) =>
     invoke<string>("context_summary", { target, requestId }),
+  /** The message of a commit written from `material` (recent titles and the
+   *  diff), by the default Claude model without tools; only on a click.
+   *  `contextSummaryCancel` stops it. */
+  commitMessage: (material: string, requestId: string) =>
+    invoke<string>("commit_message", { material, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>
@@ -1841,8 +1858,14 @@ export const ipc = {
   /** Shells installed in the usual places, for Settings › General. */
   terminalShells: () => invoke<{ name: string; path: string }[]>("terminal_shells"),
   /** Idempotent: re-opening a live session id is a no-op on the backend. */
-  terminalOpen: (args: { id: string; cwd: string; cols: number; rows: number }) =>
-    invoke<void>("terminal_open", args),
+  /** With a `nonce` (lowercase hex) a shell we know prints the marks of its
+   *  commands, each with that word; true when it does. */
+  terminalOpen: (args: { id: string; cwd: string; cols: number; rows: number; nonce?: string }) =>
+    invoke<boolean>("terminal_open", args),
+  /** Whether the running program shows what is typed (`echo`) and reads it by
+   *  lines (`canonical`). */
+  terminalInputMode: (id: string) =>
+    invoke<{ echo: boolean; canonical: boolean }>("terminal_input_mode", { id }),
   terminalWrite: (id: string, data: string) =>
     invoke<void>("terminal_write", { id, data }),
   terminalResize: (id: string, cols: number, rows: number) =>
@@ -1890,8 +1913,14 @@ export const ipc = {
     withGrantRetry(() =>
       invoke<PasteClipboardResult>("paste_clipboard_items", { targetDir }),
     ),
-  searchText: (path: string, query: string) =>
-    withGrantRetry(() => invoke<SearchHit[]>("search_text", { path, query })),
+  /** Lines that contain `query` as it is written. A client runs one search at
+   *  a time: a higher `turn` stops the running one, which then rejects, and an
+   *  empty query only stops it. */
+  searchText: (path: string, query: string, client: string, turn: number) =>
+    withGrantRetry(() => invoke<TextSearch>("search_text", { path, query, client, turn })),
+  /** Files whose name (or path) matches `query`, the best first. */
+  searchNames: (path: string, query: string) =>
+    withGrantRetry(() => invoke<NameHit[]>("search_names", { path, query })),
   /** Whole-tree file index for the composer @-mention picker (relative
    * paths; backend caps at 20k entries). */
   listFileIndex: (path: string, includeIgnored = false) =>
@@ -2066,8 +2095,9 @@ export const ipc = {
     invoke<Record<string, FileTreeColor>>("git_file_colors", { path, files }),
   gitTreeStatus: (levels: GitTreeLevel[]) =>
     invoke<GitTreeStatus>("git_tree_status", { levels }),
-  gitDiff: (path: string, file: string, staged: boolean) =>
-    invoke<string>("git_diff", { path, file, staged }),
+  /** `context`: unchanged lines around each change, 3 when absent. */
+  gitDiff: (path: string, file: string, staged: boolean, context?: number) =>
+    invoke<string>("git_diff", { path, file, staged, context }),
   /** Image files diff as bytes, not patch text. */
   gitDiffImages: (path: string, file: string, staged: boolean) =>
     invoke<GitImageDiff>("git_diff_images", { path, file, staged }),
@@ -2081,14 +2111,15 @@ export const ipc = {
   gitPush: (path: string) => invoke<void>("git_push", { path }),
   gitPull: (path: string) => invoke<void>("git_pull", { path }),
   gitFetch: (path: string) => invoke<void>("git_fetch", { path }),
-  /** The newest commits of the current branch, or of every branch. `query`
-   *  looks in messages, authors and ids. */
-  gitLog: (path: string, limit: number, all: boolean, query: string) =>
-    invoke<CommitLog>("git_log", { path, limit, all, query }),
+  /** The newest commits of the current branch, or of every branch, after the
+   *  first `skip`. `query` looks in messages, authors and ids. */
+  gitLog: (path: string, limit: number, all: boolean, query: string, skip?: number) =>
+    invoke<CommitLog>("git_log", { path, limit, all, query, skip }),
   gitCommitFiles: (path: string, id: string) =>
     invoke<CommitFiles>("git_commit_files", { path, id }),
-  gitCommitDiff: (path: string, id: string, file: string) =>
-    invoke<string>("git_commit_diff", { path, id, file }),
+  /** `context`: unchanged lines around each change, 3 when absent. */
+  gitCommitDiff: (path: string, id: string, file: string, context?: number) =>
+    invoke<string>("git_commit_diff", { path, id, file, context }),
   gitCommitImages: (path: string, id: string, file: string) =>
     invoke<GitImageDiff>("git_commit_images", { path, id, file }),
   /** A new branch from a commit, checked out. */

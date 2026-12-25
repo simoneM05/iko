@@ -1,5 +1,5 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { EmptyState } from "@thock/ui/components/base/empty-state";
 import { ImageLightbox } from "@thock/ui/components/base/image-lightbox";
@@ -18,7 +18,8 @@ function EditorHeader({ name, meta }: { name: string; meta?: string }) {
   );
 }
 
-export function ImageFileView({ name, dataUrl }: { name: string; dataUrl: string | null }) {
+/** `header` takes the place of the name row. */
+export function ImageFileView({ name, dataUrl, header }: { name: string; dataUrl: string | null; header?: ReactNode }) {
   const { t } = useTranslation();
   // Tagged with the URL so a stale decode never leaks into the next file
   // when the view switches without remounting.
@@ -33,7 +34,7 @@ export function ImageFileView({ name, dataUrl }: { name: string; dataUrl: string
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <EditorHeader name={name} meta={meta} />
+      {header ?? <EditorHeader name={name} meta={meta} />}
       <EmptyState className="overflow-auto bg-background-secondary-default p-4">
         {dataUrl ? (
           <PlainButton
@@ -66,12 +67,12 @@ export function ImageFileView({ name, dataUrl }: { name: string; dataUrl: string
   );
 }
 
-export function BinaryFileView({ name }: { name: string }) {
+export function BinaryFileView({ name, header }: { name: string; header?: ReactNode }) {
   const { t } = useTranslation();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <EditorHeader name={name} />
+      {header ?? <EditorHeader name={name} />}
       <EmptyState className="p-6">
         <p className="text-body-medium text-text-tertiary">{t("files.binaryFile")}</p>
       </EmptyState>

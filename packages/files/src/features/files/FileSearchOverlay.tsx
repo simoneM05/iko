@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Search from "lucide-react/dist/esm/icons/search";
+import Search from "@thock/ui/icons/search";
 import { cx } from "@thock/ui/utils/cx";
 import {
   MENU_ITEM,

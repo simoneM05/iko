@@ -1,10 +1,10 @@
 import { memo, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Tag from "lucide-react/dist/esm/icons/tag";
+import ArrowUp from "@thock/ui/icons/arrow-up";
+import Copy from "@thock/ui/icons/copy";
+import ExternalLink from "@thock/ui/icons/external-link";
+import GitBranch from "@thock/ui/icons/git-branch";
+import Tag from "@thock/ui/icons/tag";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { Button, kx } from "@thock/ui/kit/primitives";
 import { clockOptions } from "@thock/ui/kit/clock";

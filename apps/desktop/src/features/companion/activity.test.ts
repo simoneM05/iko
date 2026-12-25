@@ -12,8 +12,6 @@ import {
   type ChatActivity,
 } from "@thock/pet/features/companion/activity";
 import { DEFAULT_PREFS } from "@thock/pet/features/companion/companion-store";
-import { companionOf } from "@thock/pet/features/companion/format";
-import { modelById } from "@thock/pet/features/companion/models";
 import { buildView, type ViewInput } from "@thock/pet/features/companion/overlay-view";
 import { answerPermission, permissionAsk } from "@thock/pet/features/companion/permission";
 
@@ -243,7 +241,6 @@ describe("what the window shows", () => {
   const view = (prefs: Partial<CompanionSettings>, activities: ChatActivity[], over: Partial<ViewInput> = {}) =>
     buildView({
       prefs: { ...DEFAULT_PREFS, enabled: true, ...prefs },
-      companion: companionOf(modelById("core"), ""),
       activities,
       titleOf: (key) => `Chat ${key}`,
       messagesOf: () => [],

@@ -7,12 +7,10 @@ import {
   type MutableRefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import Command from "lucide-react/dist/esm/icons/command";
-import Terminal from "lucide-react/dist/esm/icons/terminal";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import Zap from "lucide-react/dist/esm/icons/zap";
+import CornerDownLeft from "@thock/ui/icons/corner-down-left";
 import {
   ComposerPickerMenu,
+  PICKER_HEADER,
   PickerOption,
   type ComposerPickerMenuHandle,
 } from "./composer-picker-menu";
@@ -25,8 +23,8 @@ import { type SlashCommandEntry } from "@thock/ipc";
 
 /**
  * `/` picker, rendered above the composer while a `/` trigger is active.
- * Lists two distinct entry kinds — slash commands and skills — grouped by
- * kind with per-kind icons/badges. Same interaction model as
+ * As wide as the composer; app commands, slash commands, skills and the CLI's
+ * own are told apart by the header of their group. Same interaction model as
  * FileMentionMenu (both are thin shells over ComposerPickerMenu): the
  * contentEditable keeps focus and owns the keyboard; the menu is
  * deliberately NOT a Radix popover (those steal focus / manage their
@@ -36,58 +34,34 @@ import { type SlashCommandEntry } from "@thock/ipc";
 /** Imperative key handling for the composer's keydown handler. */
 export type SlashCommandMenuHandle = ComposerPickerMenuHandle;
 
-/** Section header between kind groups; keyboard navigation skips it
- *  (headers are not options — Row indices stay contiguous). */
-const GROUP_HEADER =
-  "px-2 pb-1 pt-1.5 text-caption-1-medium text-text-tertiary select-none";
-
 const Row = memo(function Row({
   entry,
   index,
   active,
-  kindLabel,
   onSelect,
   onHover,
 }: {
   entry: SlashCommandEntry;
   index: number;
   active: boolean;
-  /** Short kind badge ("Command" / "Skill"); keeps commands and skills
-   *  visually distinct even when their icons scroll past. */
-  kindLabel: string;
   onSelect: (entry: SlashCommandEntry) => void;
   onHover: (index: number) => void;
 }) {
   const description = entry.description ?? "";
-  const Icon =
-    entry.kind === "skill"
-      ? Sparkles
-      : entry.kind === "app"
-        ? Zap
-        : entry.kind === "cli"
-          ? Command
-          : Terminal;
   return (
     <PickerOption
       active={active}
       onSelect={() => onSelect(entry)}
       onHover={() => onHover(index)}
     >
-      <Icon
-        aria-hidden
-        className="size-4 shrink-0 text-foreground-icon-secondary"
-      />
-      <span className="shrink-0 font-mono text-body-regular text-text-primary">
-        /{entry.name}
-      </span>
+      {/* Names in a column: what each one does starts at the same place. */}
+      <span className="min-w-[150px] shrink-0 font-medium text-foreground">/{entry.name}</span>
       {description && (
-        <span className="truncate text-body-regular text-text-tertiary" title={description}>
+        <span className="min-w-0 truncate text-muted-foreground" title={description}>
           {description}
         </span>
       )}
-      <span className="ml-auto shrink-0 text-caption-1-regular text-text-tertiary">
-        {kindLabel}
-      </span>
+      {active && <CornerDownLeft aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" />}
     </PickerOption>
   );
 });
@@ -96,8 +70,6 @@ export function SlashCommandMenu({
   root,
   engine,
   query,
-  /** Horizontal offset (px) of the `/` caret inside the composer wrapper. */
-  left,
   onSelect,
   onClose,
   menuRef,
@@ -106,7 +78,6 @@ export function SlashCommandMenu({
   /** Active session's engine; only Claude advertises `kind: "cli"` rows. */
   engine?: string;
   query: string;
-  left: number;
   onSelect: (entry: SlashCommandEntry) => void;
   onClose: () => void;
   menuRef?: MutableRefObject<SlashCommandMenuHandle | null>;
@@ -134,14 +105,15 @@ export function SlashCommandMenu({
   const items = useMemo(
     // Built-in app commands lead the list; a catalog command of the same
     // name shadows its app row (precedence parity with submit interception).
-    () => [...matchAppCommands(entries, query), ...catalogItems],
+    // `/clear` does what `/new` does: it shows only when someone looks for it.
+    () => [...matchAppCommands(entries, query).filter((e) => query || e.name !== "clear"), ...catalogItems],
     [entries, query, catalogItems],
   );
 
   return (
     <ComposerPickerMenu
-      left={left}
-      width="w-[420px]"
+      left={0}
+      width="w-full"
       ariaLabel={t("chat.slashCommands")}
       scope={`${root}\n${query}`}
       loading={catalog?.status === "loading" && items.length === 0}
@@ -156,7 +128,7 @@ export function SlashCommandMenu({
         // Group header at each kind boundary (app rows lead, then the
         // catalog's commands-then-skills).
         i === 0 || items[i - 1].kind !== entry.kind ? (
-          <div className={GROUP_HEADER}>
+          <div className={PICKER_HEADER}>
             {entry.kind === "app"
               ? t("chat.slashGroupApp")
               : entry.kind === "cli"
@@ -172,15 +144,6 @@ export function SlashCommandMenu({
           entry={entry}
           index={i}
           active={active}
-          kindLabel={
-            entry.kind === "app"
-              ? t("chat.slashKindApp")
-              : entry.kind === "cli"
-                ? t("chat.slashKindCli")
-                : entry.kind === "skill"
-                  ? t("chat.slashKindSkill")
-                  : t("chat.slashKindCommand")
-          }
           onSelect={onSelect}
           onHover={onHover}
         />

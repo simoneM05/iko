@@ -2,12 +2,12 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Terminal from "lucide-react/dist/esm/icons/terminal";
-import FileDiff from "lucide-react/dist/esm/icons/file-diff";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Check from "lucide-react/dist/esm/icons/check";
-import AlertCircle from "lucide-react/dist/esm/icons/alert-circle";
-import CornerDownRight from "lucide-react/dist/esm/icons/corner-down-right";
+import Terminal from "@thock/ui/icons/terminal";
+import FileDiff from "@thock/ui/icons/file-diff";
+import Copy from "@thock/ui/icons/copy";
+import Check from "@thock/ui/icons/check";
+import CircleAlert from "@thock/ui/icons/circle-alert";
+import CornerDownRight from "@thock/ui/icons/corner-down-right";
 import { cx } from "@thock/ui/utils/cx";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import {
@@ -411,7 +411,7 @@ const BashCommandViewer = memo(function BashCommandViewer({
               <span>{t("chat.toolResult")}</span>
               {formattedResult.isError && (
                 <span className="flex items-center gap-0.5 text-red-600 dark:text-red-400 font-semibold">
-                  <AlertCircle className="size-3" aria-hidden />
+                  <CircleAlert className="size-3" aria-hidden />
                   {t("chat.toolFailed")}
                 </span>
               )}

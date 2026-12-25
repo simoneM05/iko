@@ -9,13 +9,13 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import claudeIcon from "@lobehub/icons-static-svg/icons/claude-color.svg";
 import openaiIcon from "@lobehub/icons-static-svg/icons/openai.svg";
-import Boxes from "lucide-react/dist/esm/icons/boxes";
-import Webhook from "lucide-react/dist/esm/icons/webhook";
-import KeyRound from "lucide-react/dist/esm/icons/key-round";
-import Search from "lucide-react/dist/esm/icons/search";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Check from "lucide-react/dist/esm/icons/check";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import Boxes from "@thock/ui/icons/boxes";
+import Webhook from "@thock/ui/icons/webhook";
+import KeyRound from "@thock/ui/icons/key-round";
+import Search from "@thock/ui/icons/search";
+import Pencil from "@thock/ui/icons/pencil";
+import Check from "@thock/ui/icons/check";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { Input } from "@thock/ui/components/base/input/input";
 import {
   SettingsCard,

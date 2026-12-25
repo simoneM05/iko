@@ -11,14 +11,16 @@ export function isTextReferencePath(path: string): boolean {
     path.split("/").every((part) => part !== "" && !/^[. ]+$/.test(part));
 }
 
-export function formatTextReference(path: string, state: EditorState): string | null {
+/** The selected text and its lines; a selection that ends at the start of a
+ *  line does not include that line. Null when nothing is selected. */
+export function selectedLines(state: EditorState): (FileLineRange & { text: string }) | null {
   const { from, to, empty } = state.selection.main;
-  if (empty || !isTextReferencePath(path)) return null;
-  const first = state.doc.lineAt(from).number;
-  const last = state.doc.lineAt(to - 1).number;
-  const text = state.sliceDoc(from, to);
-  const lines = first === last ? `#L${first}` : `#L${first}-L${last}`;
-  return `./${path}${lines}\n${text.split("\n").map((line) => `> ${line}`).join("\n")}`;
+  if (empty) return null;
+  return {
+    from: state.doc.lineAt(from).number,
+    to: state.doc.lineAt(to - 1).number,
+    text: state.sliceDoc(from, to),
+  };
 }
 
 export function parseTextReferenceLocation(line: string) {

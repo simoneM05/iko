@@ -5,9 +5,9 @@ import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
-import FolderPlus from "lucide-react/dist/esm/icons/folder-plus";
-import FolderSymlink from "lucide-react/dist/esm/icons/folder-symlink";
+import ChevronRight from "@thock/ui/icons/chevron-right";
+import FolderPlus from "@thock/ui/icons/folder-plus";
+import FolderSymlink from "@thock/ui/icons/folder-symlink";
 import {
   WORKSPACE_DROP_TARGET_ATTR,
   WorkspaceSortableList,

@@ -150,6 +150,32 @@ fn terminal_session_roundtrip() {
     );
 }
 
+/// A shell that ends by itself says so, once; one closed from the app does not.
+#[cfg(unix)]
+#[test]
+fn a_shell_that_ends_is_reported() {
+    let home = temp_home("exited");
+    let app = build_app(&home);
+    let ended: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured = Arc::clone(&ended);
+    app.handle().listen_any(TERMINAL_OUTPUT_EVENT, move |event| {
+        let batch = serde_json::from_str::<Vec<Value>>(event.payload()).unwrap_or_default();
+        let ids = batch.iter().filter(|p| p["exited"] == true).map(|p| p["id"].as_str().unwrap_or("").to_string());
+        captured.lock().unwrap().extend(ids);
+    });
+    for id in ["closed", "ends"] {
+        let body = serde_json::json!({ "id": id, "cwd": home, "cols": 80, "rows": 24 });
+        invoke(&app, "terminal_open", body).unwrap();
+    }
+    invoke(&app, "terminal_close", serde_json::json!({ "id": "closed" })).unwrap();
+    invoke(&app, "terminal_write", serde_json::json!({ "id": "ends", "data": "exit\n" })).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while ended.lock().unwrap().is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(*ended.lock().unwrap(), ["ends"]);
+}
+
 #[cfg(unix)]
 #[test]
 fn terminal_open_rejects_missing_cwd() {

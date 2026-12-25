@@ -13,6 +13,7 @@ import {
   isFiveHours,
   limitsOverview,
   mainWindow,
+  otherWindows,
   pressingWindow,
   timeToReset,
   useUsageLimitsStore,
@@ -27,9 +28,10 @@ import { TRAY_BUTTON } from "./tray-styles";
 /**
  * Plan limits: a small ring in the tray that fills with the 5 hours of the
  * engine in use, and its panel: one large ring at a time, or a row of figures
- * per engine (a preference). Another window that is running out colours the
- * ring and is named. Data comes only from the `rate_limits` engine event
- * (useUsageLimitsStore): nothing is fetched here.
+ * per engine (a preference), always with the week below. Another window that
+ * is running out colours the ring and is named in its label. Data comes only
+ * from the `rate_limits` engine event (useUsageLimitsStore): nothing is
+ * fetched here.
  */
 
 /** Engines whose protocol carries the limits of the plan. */
@@ -94,12 +96,37 @@ interface Shown {
   percent: number | null;
   level: LeftLevel;
   pressing: LimitRow | null;
+  /** Its other windows, first of all the week. */
+  others: LimitRow[];
 }
 
 const usedOf = (row: LimitRow | null): number | null => {
   const left = row && windowLeft(row).percent;
   return left === null ? null : 100 - left;
 };
+
+const resetClock = ({ window, expired }: LimitRow, now: number, language: string) =>
+  window.resetsAt && !expired ? formatClock(window.resetsAt * 1000, now, language) : "—";
+
+/** One of the other windows, in a line: name, used, when it starts again. */
+function WindowLine({ row, now, className }: { row: LimitRow; now: number; className?: string }) {
+  const { t, i18n } = useTranslation();
+  const used = usedOf(row);
+  return (
+    <div data-limits-window={row.window.id} className={cx("flex items-center gap-2.5 text-[12.5px] leading-[18px] tabular-nums", className)}>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">{windowLabel(row.window.id, t)}</span>
+      <span className={cx("shrink-0 font-medium", TEXT[windowLeft(row).level])}>
+        {used === null ? "—" : used >= 100 ? t("usage.usedUp") : `${used}%`}
+      </span>
+      <span
+        className="min-w-[62px] shrink-0 text-right whitespace-nowrap text-muted-foreground"
+        title={formatResetTime(row.window.resetsAt, now, i18n.language, t) || undefined}
+      >
+        {resetClock(row, now, i18n.language)}
+      </span>
+    </div>
+  );
+}
 
 export function LimitsMenu({ engine, model }: {
   /** Engine of the conversation: the ring is its plan. */
@@ -125,6 +152,7 @@ export function LimitsMenu({ engine, model }: {
       percent: usedOf(main),
       level: main ? windowLeft(main).level : "normal",
       pressing: pressingWindow(limits, own),
+      others: otherWindows(limits),
     };
   };
   // Always there, with a dash until the first answer brings the figures: a
@@ -192,10 +220,12 @@ export function LimitsMenu({ engine, model }: {
               <div className="text-[12.5px] leading-[18px] text-muted-foreground first-letter:uppercase">
                 {shown.main ? resets(shown.main) : missing(shown.engine)}
               </div>
-              {shown.pressing && (
-                <div className={cx("text-[12.5px] leading-[18px] tabular-nums", TEXT[windowLeft(shown.pressing).level])}>{pressingText(shown.pressing)}</div>
-              )}
             </div>
+            {shown.others.length > 0 && (
+              <div className="flex flex-col gap-1.5 px-3 pb-3">
+                {shown.others.map((row) => <WindowLine key={row.window.id} row={row} now={now} />)}
+              </div>
+            )}
             {list.length > 1 && (
               <>
                 <GlassDivider />
@@ -235,26 +265,25 @@ export function LimitsMenu({ engine, model }: {
               <div className="px-3 pb-2 text-[12.5px] leading-[18px] text-muted-foreground">{missing(current.engine)}</div>
             )}
             {list.map((entry) => {
-              const { main, pressing } = entry;
-              const at = main && !main.expired ? main.window.resetsAt : null;
+              const { main } = entry;
               return (
-                <div key={entry.engine} data-limits-engine={entry.engine} className="flex min-h-10 shrink-0 items-center gap-2.5 px-3 text-[13.5px] leading-5">
-                  <EngineIcon engine={entry.engine} size={16} className="shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{engineName(entry.engine)}</span>
-                    {main && !isFiveHours(main.window.id) && (
-                      <span className="block truncate text-[12px] leading-4 text-muted-foreground">{windowLabel(main.window.id, t)}</span>
-                    )}
-                    {pressing && (
-                      <span className={cx("block truncate text-[12px] leading-4 tabular-nums", TEXT[windowLeft(pressing).level])}>{pressingText(pressing)}</span>
-                    )}
-                  </span>
-                  <span className={cx("shrink-0 text-[17px] font-semibold tabular-nums", TEXT[entry.level])}>
-                    {entry.percent === null ? "—" : `${entry.percent}%`}
-                  </span>
-                  <span className="min-w-[62px] shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums">
-                    {at ? formatClock(at * 1000, now, i18n.language) : "—"}
-                  </span>
+                <div key={entry.engine} data-limits-engine={entry.engine} className="shrink-0 pb-1.5">
+                  <div className="flex min-h-9 items-center gap-2.5 px-3 text-[13.5px] leading-5">
+                    <EngineIcon engine={entry.engine} size={16} className="shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{engineName(entry.engine)}</span>
+                      {main && !isFiveHours(main.window.id) && (
+                        <span className="block truncate text-[12px] leading-4 text-muted-foreground">{windowLabel(main.window.id, t)}</span>
+                      )}
+                    </span>
+                    <span className={cx("shrink-0 text-[17px] font-semibold tabular-nums", TEXT[entry.level])}>
+                      {entry.percent === null ? "—" : `${entry.percent}%`}
+                    </span>
+                    <span className="min-w-[62px] shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                      {main ? resetClock(main, now, i18n.language) : "—"}
+                    </span>
+                  </div>
+                  {entry.others.map((row) => <WindowLine key={row.window.id} row={row} now={now} className="pr-3 pl-[38px]" />)}
                 </div>
               );
             })}

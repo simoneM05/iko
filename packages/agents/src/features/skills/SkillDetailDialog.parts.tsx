@@ -6,9 +6,9 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import ExternalLink from "@thock/ui/icons/external-link";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
@@ -149,7 +149,7 @@ export function SkillTargetsSection({
                 </span>
               </Checkbox>
               <span className="ml-auto flex items-center gap-1.5 text-caption-1-regular text-text-tertiary">
-                {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+                {busy ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : null}
                 {t(`skills.targetStateShort.${state}`)}
               </span>
             </label>
@@ -193,7 +193,7 @@ export function SkillContentSection({
     <div className="min-h-[6rem] max-h-[20rem] shrink-0 overflow-y-auto rounded-2lg border border-separator-border p-3">
       {loading ? (
         <p className="flex items-center gap-2 text-body-2-regular text-text-secondary">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
+          <LoaderCircle className="size-4 animate-spin" aria-hidden />
           {t("skills.detail.contentLoading")}
         </p>
       ) : contentError ? (

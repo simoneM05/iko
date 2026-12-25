@@ -17,6 +17,7 @@ import {
   hasTerminalSession,
   markTerminalClosed,
   markTerminalOpened,
+  noteTerminalSize,
   setTerminalWriter,
   terminalBacklog,
 } from "./sessions";
@@ -44,6 +45,21 @@ function waitForFontLoad(family: string, size: number): Promise<void> {
   }
 }
 
+/** Leaves the questions of a program ("where is the cursor?", "which terminal
+ *  are you?") to whoever else follows the session: two answers, or an old one
+ *  given while the backlog replays, would reach the program as typed text. */
+function muteReplies(term: Terminal): void {
+  const handled = () => true;
+  for (const id of [
+    { final: "c" }, { prefix: ">", final: "c" }, { prefix: "=", final: "c" }, { prefix: ">", final: "q" },
+    { final: "n" }, { prefix: "?", final: "n" }, { prefix: "?", final: "u" },
+    { intermediates: "$", final: "p" }, { prefix: "?", intermediates: "$", final: "p" },
+  ]) term.parser.registerCsiHandler(id, handled);
+  term.parser.registerDcsHandler({ intermediates: "$", final: "q" }, handled);
+  // These also set the colours: only a question is left out.
+  for (const code of [4, 10, 11, 12]) term.parser.registerOscHandler(code, (data) => data.includes("?"));
+}
+
 /**
  * One xterm instance for the active tab; remounts per tab (key = tab id).
  * The backend PTY session persists across mounts and buffered output replays
@@ -51,7 +67,14 @@ function waitForFontLoad(family: string, size: number): Promise<void> {
  * Memoized: the dock re-renders per animation frame during height drags, and
  * an xterm re-render per frame would jank the drag.
  */
-export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string; cwd: string }) {
+export const TerminalView = memo(function TerminalView({ id, cwd, replies = true, autoFocus = false }: {
+  id: string;
+  cwd: string;
+  /** False when the block session answers the program (blocks/session.ts). */
+  replies?: boolean;
+  /** Takes the keyboard once ready, unless the user is writing elsewhere. */
+  autoFocus?: boolean;
+}) {
   const { t } = useTranslation();
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +83,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
   // The live xterm instance, for the contextmenu handler outside the
   // setup effect's closure.
   const liveTermRef = useRef<Terminal | null>(null);
+  const autoFocusRef = useRef(autoFocus);
 
   // xterm loads lazily on mount; the module-level promise caches the load,
   // so this resolves immediately for every tab after the first.
@@ -111,6 +135,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
         resizeTimer = undefined;
         if (termRef && hasTerminalSession(id)) {
           void ipc.terminalResize(id, termRef.cols, termRef.rows).catch(() => {});
+          noteTerminalSize(id, termRef.cols, termRef.rows);
         }
       }, PTY_RESIZE_DEBOUNCE_MS);
     };
@@ -193,6 +218,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
       });
       termRef = term;
       liveTermRef.current = term;
+      if (!replies) muteReplies(term);
       const fit = new FitAddon();
       fitRef = fit;
       term.loadAddon(fit);
@@ -205,6 +231,9 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
       } catch {
         // Canvas renderer remains active.
       }
+
+      const focused = document.activeElement;
+      if (autoFocusRef.current && (!focused || focused === document.body || focused.contains(host))) term.focus();
 
       const backlog = terminalBacklog(id);
       if (backlog) term.write(backlog);
@@ -298,7 +327,7 @@ export const TerminalView = memo(function TerminalView({ id, cwd }: { id: string
         liveTermRef.current = null;
       }
     };
-  }, [xterm, id, cwd]);
+  }, [xterm, id, cwd, replies]);
 
   return (
     <div

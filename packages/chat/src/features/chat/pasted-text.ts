@@ -5,6 +5,8 @@
  * text that contains the closing tag of another block cannot end this one.
  */
 
+import type { Handover } from "./handover";
+
 export interface PastedText {
   id: string;
   text: string;
@@ -12,6 +14,8 @@ export interface PastedText {
   name?: string;
   /** The handover of another chat, not something the user pasted. */
   summary?: boolean;
+  /** What the handover is made of, until it is sent. */
+  handover?: Handover;
 }
 
 /** From here (and unless Settings says to leave long texts in the field) a

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import FileImage from "lucide-react/dist/esm/icons/file-image";
-import X from "lucide-react/dist/esm/icons/x";
+import FileImage from "@thock/ui/icons/file-image";
+import X from "@thock/ui/icons/x";
 import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
 import type { AttachmentRef } from "../attachment-refs";
 import { useFileHead } from "./use-file-head";

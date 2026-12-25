@@ -6,6 +6,8 @@ import { useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
 import { AddMenu } from "../../../components/application/ai-chat/add-menu";
+import { EffortMenu } from "../../../components/application/ai-chat/effort-menu";
+import { DEFAULT_EFFORT } from "../../../components/application/ai-chat/effort-levels";
 import { PermissionMenu } from "../../../components/application/ai-chat/permission-menu";
 import type { ComposerPermission } from "../../../components/application/ai-chat/permission-menu";
 import {
@@ -341,15 +343,9 @@ function useConversationMenus({
           modelsByEngine={modelsByEngine}
           models={displayModels}
           onModelChange={handleModelChange}
-          efforts={displayEfforts}
-          onEffortChange={handleEffortChange}
           channelsByEngine={channelsByEngine}
           selectedChannels={displayProviders}
           onChannelChange={handleChannelChange}
-          ompServiceTier={ompServiceTier}
-          onOmpServiceTierChange={setOmpServiceTier}
-          codexServiceTier={codexServiceTier}
-          onCodexServiceTierChange={setCodexServiceTier}
           onRefreshModels={refreshModels}
           onOpened={modelPickerOpened}
           loadingEngines={loadingEngines}
@@ -365,19 +361,27 @@ function useConversationMenus({
       modelsByEngine,
       displayModels,
       handleModelChange,
-      displayEfforts,
-      handleEffortChange,
       channelsByEngine,
       displayProviders,
       handleChannelChange,
-      ompServiceTier,
-      setOmpServiceTier,
-      codexServiceTier,
-      setCodexServiceTier,
       refreshModels,
       modelPickerOpened,
       loadingEngines,
     ],
+  );
+  const effortMenu = useMemo(
+    () =>
+      noEnabledEngines ? undefined : (
+        <EffortMenu
+          engine={activeEngine}
+          model={displayModels[activeEngine] ?? ""}
+          value={displayEfforts[activeEngine] ?? DEFAULT_EFFORT}
+          onChange={(level) => handleEffortChange(activeEngine, level)}
+          serviceTier={activeEngine === "codex" ? codexServiceTier : ompServiceTier}
+          onServiceTierChange={activeEngine === "codex" ? setCodexServiceTier : setOmpServiceTier}
+        />
+      ),
+    [noEnabledEngines, activeEngine, displayModels, displayEfforts, handleEffortChange, codexServiceTier, setCodexServiceTier, ompServiceTier, setOmpServiceTier],
   );
   const permissionMenu = useMemo(
     () => (
@@ -390,7 +394,7 @@ function useConversationMenus({
     [engines, activeEngine, permission, setPermission, engineInfo],
   );
 
-  return { addMenu, cliMenu, permissionMenu, noEnabledEngines };
+  return { addMenu, cliMenu, effortMenu, permissionMenu, noEnabledEngines };
 }
 
 /** Conversation column: timeline, message queue, composer, status bar. The
@@ -502,6 +506,7 @@ export const ChatConversation = memo(function ChatConversation({
     addFiles,
     refs,
     removeAttachment,
+    followText,
   } = useComposerImages(key, composerInputRef);
 
   const { displayModels, displayEfforts, displayProviders, contextModel } = useTabModelDisplay({
@@ -595,8 +600,9 @@ export const ChatConversation = memo(function ChatConversation({
     addFiles,
     supportsImages,
     composerInputRef,
+    followText,
   });
-  const { addMenu, cliMenu, permissionMenu, noEnabledEngines } =
+  const { addMenu, cliMenu, effortMenu, permissionMenu, noEnabledEngines } =
     useConversationMenus({
       engines,
       engineInfo,
@@ -664,6 +670,7 @@ export const ChatConversation = memo(function ChatConversation({
         composerInputRef={composerInputRef}
         addMenu={addMenu}
         cliMenu={cliMenu}
+        effortMenu={effortMenu}
         permissionMenu={permissionMenu}
         supportsImages={supportsImages}
         onPasteImages={pasteImages}

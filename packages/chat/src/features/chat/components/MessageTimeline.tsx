@@ -2,10 +2,10 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Check from "lucide-react/dist/esm/icons/check";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import GitFork from "lucide-react/dist/esm/icons/git-fork";
+import Copy from "@thock/ui/icons/copy";
+import Check from "@thock/ui/icons/check";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import GitFork from "@thock/ui/icons/git-fork";
 import type { Message } from "@thock/ipc";
 
 import type { SessionState } from "../store";

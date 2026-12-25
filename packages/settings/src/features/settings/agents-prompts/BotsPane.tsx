@@ -2,12 +2,12 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Bot from "lucide-react/dist/esm/icons/bot";
-import Library from "lucide-react/dist/esm/icons/library";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Pin from "lucide-react/dist/esm/icons/pin";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import Bot from "@thock/ui/icons/bot";
+import Library from "@thock/ui/icons/library";
+import Pencil from "@thock/ui/icons/pencil";
+import Pin from "@thock/ui/icons/pin";
+import Plus from "@thock/ui/icons/plus";
+import Trash2 from "@thock/ui/icons/trash-2";
 import {
   SettingsCard,
   SettingsSectionLabel,

@@ -12,9 +12,9 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Globe from "lucide-react/dist/esm/icons/globe";
-import Coins from "lucide-react/dist/esm/icons/coins";
+import GitBranch from "@thock/ui/icons/git-branch";
+import Globe from "@thock/ui/icons/globe";
+import Coins from "@thock/ui/icons/coins";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { GlassPopover } from "@thock/ui/components/base/dropdown/glass-menu";
 import { ContextMeter, type ContextSegment } from "./context-meter";
@@ -25,6 +25,7 @@ import {
 } from "./branch-menu";
 import { ComposerResizeHandle } from "./composer-resize-handle";
 import { ComposerEditable } from "./composer-editable";
+import { ComposerUndo } from "./composer-undo";
 import { ComposerToolbar } from "./composer-toolbar";
 import { ComposerPickerMenus } from "./composer-picker-menus";
 import type { ComposerReference } from "./file-mention-menu";
@@ -36,6 +37,7 @@ import { getProxyQuickToggleAction, type ProxyQuickToggleState } from "./proxy-t
 import {
   FILE_TAG_CLASS,
   extractText,
+  getCaretOffset,
   renderFileTags,
   setCaretOffset,
   setEditableContent,
@@ -79,6 +81,8 @@ export interface ComposerInputHandle {
 
 export interface ComposerProps {
   className?: string;
+  /** Conversation being written in: each has its own undo history. */
+  conversationKey?: string;
   /** Controlled field value. */
   value?: string;
   onValueChange?: (value: string) => void;
@@ -115,6 +119,8 @@ export interface ComposerProps {
   references?: readonly ComposerReference[];
   /** The pile of attachments, on the left of the text. */
   pile?: ReactNode;
+  /** What the message takes from another chat, above the text. */
+  chips?: ReactNode;
   /** A chip was clicked. */
   onReferenceOpen?: (token: string, chip: HTMLElement) => void;
   /** The attachment pointed at in the text or in the `@` picker. */
@@ -132,10 +138,14 @@ export interface ComposerProps {
   placeholder?: string;
 }
 
+/** Survives a composer that unmounts: a tab closed beside, a question answered. */
+const undoHistory = new ComposerUndo();
+
 const NO_REFERENCES: readonly ComposerReference[] = [];
 
 export function Composer({
   className,
+  conversationKey = "",
   value,
   onValueChange,
   onSubmit,
@@ -152,6 +162,7 @@ export function Composer({
   onPasteText,
   references = NO_REFERENCES,
   pile,
+  chips,
   onReferenceOpen,
   onReferenceHover,
   sendLater,
@@ -180,6 +191,14 @@ export function Composer({
   /** Last text we emitted upward; the value-sync effect skips our own echoes. */
   const lastEmittedRef = useRef("");
 
+  const conversation = useRef(conversationKey);
+  const shownValue = useRef(value);
+  shownValue.current = value;
+  useLayoutEffect(() => {
+    conversation.current = conversationKey;
+    undoHistory.show(conversationKey, shownValue.current ?? "");
+  }, [conversationKey]);
+
   const emitChange = useCallback(() => {
     const el = editableRef.current;
     if (!el) return;
@@ -188,6 +207,8 @@ export function Composer({
     const text = extractText(el);
     if (text === "" && el.innerHTML !== "") el.innerHTML = "";
     lastEmittedRef.current = text;
+    // Never half a composed character; compositionend comes here again.
+    if (!isComposingRef.current) undoHistory.edit(conversation.current, text, getCaretOffset(el));
     onValueChange?.(text);
   }, [onValueChange]);
 
@@ -249,6 +270,32 @@ export function Composer({
     [replaceEditableText, emitChange, syncTags],
   );
 
+  const travel = useCallback(
+    (direction: "undo" | "redo") => {
+      const el = editableRef.current;
+      const step = el && undoHistory[direction](conversation.current);
+      if (!el || !step) return;
+      setEditableContent(el, step.text);
+      setCaretOffset(el, step.caret);
+      emitChange();
+      syncTags();
+      updateTriggers();
+    },
+    [emitChange, syncTags, updateTriggers],
+  );
+  // The menus of the system ask for the same two through the browser.
+  useEffect(() => {
+    const el = editableRef.current;
+    if (!el) return;
+    const onBeforeInput = (event: InputEvent) => {
+      if (event.inputType !== "historyUndo" && event.inputType !== "historyRedo") return;
+      event.preventDefault();
+      travel(event.inputType === "historyUndo" ? "undo" : "redo");
+    };
+    el.addEventListener("beforeinput", onBeforeInput);
+    return () => el.removeEventListener("beforeinput", onBeforeInput);
+  }, [travel, isCollapsed]);
+
   // ArrowUp/ArrowDown recall of previously submitted prompts.
   const {
     handleKeyDown: handleHistoryKeyDown,
@@ -275,8 +322,9 @@ export function Composer({
     const blank = v !== "" && el !== null && el.childNodes.length === 0;
     if (v === lastEmittedRef.current && !blank) return;
     lastEmittedRef.current = v;
+    undoHistory.show(conversationKey, v);
     replaceEditableText(v);
-  }, [value, isCollapsed, replaceEditableText]);
+  }, [value, conversationKey, isCollapsed, replaceEditableText]);
 
   // An attachment that comes or goes turns its references into chips or back
   // into text. Its name may already be in the field: the store sets both.
@@ -354,6 +402,8 @@ export function Composer({
         <SelectedBotChip bot={selectedBot} onClear={clearSelectedBot} />
       )}
 
+      {!isCollapsed && chips}
+
       {!isCollapsed && (
         <div className="flex min-w-0 items-start">
         {pile}
@@ -368,6 +418,7 @@ export function Composer({
           completionSuffix={completion.suffix}
           acceptCompletion={completion.accept}
           setEditableText={setEditableText}
+          onTravel={travel}
           handleHistoryKeyDown={handleHistoryKeyDown}
           resetHistoryNavigation={resetHistoryNavigation}
           mentionMenuRef={mentionMenuRef}
@@ -485,6 +536,7 @@ export function StatusBar({
   onBranchSelect,
   onBranchCreate,
   permissionMenu,
+  effortMenu,
   usagePct,
   contextMax,
   contextSegments,
@@ -499,8 +551,6 @@ export function StatusBar({
   onAutoCompactThresholdChange,
   onManageContext,
   onFreshStart,
-  onContextOpen,
-  contextGrown,
   engine,
   model,
   sessionId,
@@ -512,6 +562,8 @@ export function StatusBar({
   onBranchCreate?: (name: string) => void;
   /** Slot for the permission-mode picker (PermissionMenu). */
   permissionMenu?: ReactNode;
+  /** Slot for the effort of the model (EffortMenu). */
+  effortMenu?: ReactNode;
   usagePct?: number;
   contextMax?: number;
   contextSegments?: ContextSegment[];
@@ -525,11 +577,9 @@ export function StatusBar({
   autoCompactDisabled?: boolean;
   onAutoCompactEnabledChange?: (enabled: boolean) => void;
   onAutoCompactThresholdChange?: (threshold: number) => void;
-  /** Context map, fresh start and last growth: see ContextMeter. */
+  /** Context map and fresh start: see ContextMeter. */
   onManageContext?: () => void;
   onFreshStart?: () => void;
-  onContextOpen?: () => void;
-  contextGrown?: string | null;
   /** Engine of the conversation in this cell: picks its plan limits. */
   engine?: string;
   /** Its model: some plans reserve a week to one model. */
@@ -592,6 +642,7 @@ export function StatusBar({
             </GlassPopover>
           </Dropdown>
         )}
+        {effortMenu}
         <ContextMeter
           pct={usagePct ?? 0}
           max={contextMax ?? ASSUMED_CONTEXT_WINDOW}
@@ -603,8 +654,6 @@ export function StatusBar({
           canCompact={canCompact}
           onManage={onManageContext}
           onFreshStart={onFreshStart}
-          onOpen={onContextOpen}
-          grown={contextGrown}
           autoCompact={
             autoCompact && {
               ...autoCompact,

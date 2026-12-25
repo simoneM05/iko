@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import CloudDownload from "lucide-react/dist/esm/icons/cloud-download";
-import CloudUpload from "lucide-react/dist/esm/icons/cloud-upload";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import CloudDownload from "@thock/ui/icons/cloud-download";
+import CloudUpload from "@thock/ui/icons/cloud-upload";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { ActionFeedbackIcon, useActionFeedback, type ActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import type { BranchInfo, GitStatus } from "@thock/ipc";

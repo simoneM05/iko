@@ -57,14 +57,14 @@ async fn git_smoke() {
     assert_eq!(status.unstaged.len(), 1);
     assert_eq!(status.untracked.len(), 1);
 
-    let diff = git::git_diff(path.clone(), "a.txt".into(), false)
+    let diff = git::git_diff(path.clone(), "a.txt".into(), false, None)
         .await
         .unwrap();
     assert!(diff.contains("+world"), "diff shows added line: {diff}");
     println!("diff: ok ({} bytes)", diff.len());
     // Untracked files must produce a real patch for preview (regression:
     // worktree diffs used to return empty for them).
-    let diff = git::git_diff(path.clone(), "b.txt".into(), false)
+    let diff = git::git_diff(path.clone(), "b.txt".into(), false, None)
         .await
         .unwrap();
     assert!(

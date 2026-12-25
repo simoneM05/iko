@@ -146,6 +146,80 @@ describe("Composer references", () => {
   });
 });
 
+describe("Composer undo", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  let text = "";
+  let send: () => void;
+
+  function Field({ conversation }: { conversation: string }) {
+    const [drafts, setDrafts] = useState<Record<string, string>>({});
+    text = drafts[conversation] ?? "";
+    const set = (value: string) => setDrafts((all) => ({ ...all, [conversation]: value }));
+    send = () => set("");
+    return <Composer conversationKey={conversation} value={text} onValueChange={set} />;
+  }
+  const show = (conversation: string) =>
+    act(async () => root.render(<HashRouter><Field conversation={conversation} /></HashRouter>));
+  const field = () => container.querySelector<HTMLElement>(".composer-editable")!;
+  const write = (value: string) =>
+    act(async () => {
+      field().textContent = value;
+      field().dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+  const press = (key: string, shiftKey = false) =>
+    act(async () => {
+      field().dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, shiftKey, bubbles: true, cancelable: true }));
+    });
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it("Ctrl+Z takes back and Ctrl+Shift+Z gives back, in the field and in the draft", async () => {
+    await show("undo/a");
+    await write("first");
+    await write("first second");
+    await press("z");
+    expect(text).toBe("first");
+    expect(extractText(field())).toBe("first");
+    expect(getCaretOffset(field())).toBe(5);
+    await press("Z", true);
+    expect(text).toBe("first second");
+    await press("z");
+    await press("y");
+    expect(text).toBe("first second");
+  });
+
+  it("the menu of the system does the same", async () => {
+    await show("undo/menu");
+    await write("words");
+    const event = new InputEvent("beforeinput", { inputType: "historyUndo", bubbles: true, cancelable: true });
+    await act(async () => void field().dispatchEvent(event));
+    expect(event.defaultPrevented).toBe(true);
+    expect(text).toBe("");
+  });
+
+  it("never brings the text of another conversation, nor what was sent", async () => {
+    await show("undo/b");
+    await write("only here");
+    await show("undo/c");
+    await press("z");
+    expect(text).toBe("");
+    await show("undo/b");
+    expect(text).toBe("only here");
+    await act(async () => send());
+    await press("z");
+    expect(text).toBe("");
+  });
+});
+
 describe("Composer Chinese IME editing and history recall", () => {
   let container: HTMLDivElement;
   let root: Root;

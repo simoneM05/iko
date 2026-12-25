@@ -1,12 +1,12 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
-import Eye from "lucide-react/dist/esm/icons/eye";
-import PencilLine from "lucide-react/dist/esm/icons/pencil-line";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Save from "lucide-react/dist/esm/icons/save";
-import Search from "lucide-react/dist/esm/icons/search";
+import Eye from "@thock/ui/icons/eye";
+import PencilLine from "@thock/ui/icons/pencil-line";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Save from "@thock/ui/icons/save";
+import Search from "@thock/ui/icons/search";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
-import WrapText from "lucide-react/dist/esm/icons/wrap-text";
+import WrapText from "@thock/ui/icons/wrap-text";
 import { ActionFeedbackIcon, type ActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import type { EditorViewMode } from "./editor-view-mode";
@@ -35,8 +35,6 @@ export function FileEditorHeader({
   onToggleSearch,
   wordWrap,
   onToggleWordWrap,
-  onQuoteSelection,
-  quoteBlockedReason,
 }: {
   path: string;
   name: string;
@@ -65,9 +63,6 @@ export function FileEditorHeader({
   onToggleSearch: () => void;
   wordWrap: boolean;
   onToggleWordWrap: () => void;
-  onQuoteSelection?: () => void;
-  /** Why quoting is unavailable right now; the button stays hoverable to show it. */
-  quoteBlockedReason?: string;
 }) {
   const { t } = useTranslation();
 
@@ -107,17 +102,6 @@ export function FileEditorHeader({
         <SelectItem id="utf-8">UTF-8</SelectItem>
         <SelectItem id="gbk">GBK</SelectItem>
       </Select>
-      {onQuoteSelection && (
-        <Button
-          variant="secondary"
-          size="xs"
-          onClick={quoteBlockedReason ? undefined : onQuoteSelection}
-          aria-disabled={quoteBlockedReason ? true : undefined}
-          title={quoteBlockedReason}
-        >
-          {t("files.quoteSelection")}
-        </Button>
-      )}
       {isHtml && viewMode === "preview" && (
         <Button
           variant="secondary"

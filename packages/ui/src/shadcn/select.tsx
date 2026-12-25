@@ -1,9 +1,9 @@
 // From the shadcn/ui-compatible registry, changed: import paths, z-index (see dialog.tsx).
 import * as React from "react"
 import { cn } from "./utils"
-import CheckIcon from "lucide-react/dist/esm/icons/check"
-import ChevronDownIcon from "lucide-react/dist/esm/icons/chevron-down"
-import ChevronUpIcon from "lucide-react/dist/esm/icons/chevron-up"
+import CheckIcon from "../icons/check"
+import ChevronDownIcon from "../icons/chevron-down"
+import ChevronUpIcon from "../icons/chevron-up"
 import { Select as SelectPrimitive } from "radix-ui"
 
 function Select({

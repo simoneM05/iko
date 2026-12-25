@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Archive from "lucide-react/dist/esm/icons/archive";
-import ArrowLeftRight from "lucide-react/dist/esm/icons/arrow-left-right";
-import Clock from "lucide-react/dist/esm/icons/clock";
-import FilePenLine from "lucide-react/dist/esm/icons/file-pen-line";
-import Languages from "lucide-react/dist/esm/icons/languages";
-import MonitorUp from "lucide-react/dist/esm/icons/monitor-up";
-import PanelLeft from "lucide-react/dist/esm/icons/panel-left";
-import Power from "lucide-react/dist/esm/icons/power";
-import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
-import Save from "lucide-react/dist/esm/icons/save";
-import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import Archive from "@thock/ui/icons/archive";
+import ArrowLeftRight from "@thock/ui/icons/arrow-left-right";
+import Clock from "@thock/ui/icons/clock";
+import FilePenLine from "@thock/ui/icons/file-pen-line";
+import Languages from "@thock/ui/icons/languages";
+import MonitorUp from "@thock/ui/icons/monitor-up";
+import PanelLeft from "@thock/ui/icons/panel-left";
+import PanelTopOpen from "@thock/ui/icons/panel-top-open";
+import Power from "@thock/ui/icons/power";
+import RotateCcw from "@thock/ui/icons/rotate-ccw";
+import Save from "@thock/ui/icons/save";
+import SquareTerminal from "@thock/ui/icons/square-terminal";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { ipc } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { isWeb } from "@thock/ipc/platform";
@@ -19,6 +20,7 @@ import { normalizeLanguagePreference } from "@thock/i18n";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { Button } from "@thock/ui/kit/primitives";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
+import { setTray, useTrayAvailable } from "@thock/workbench/features/tray/tray";
 import { ConfirmButton } from "./ConfirmButton";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
 import { GithubAvatarsRow } from "./GithubAvatarsRow";
@@ -93,6 +95,7 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
       <PrefGroup title={t("prefs.app.openClose")}>
         <PrefCard>
           <AutostartRow />
+          <TrayRow />
           <SwitchRow
             anchor="reopenTabs"
             icon={Power}
@@ -211,6 +214,28 @@ function AutostartRow() {
           setOn(!next);
           setError(errorText(e));
         });
+      }}
+    />
+  );
+}
+
+/** Only where the desktop has a place for the icon. */
+function TrayRow() {
+  const { t } = useTranslation();
+  const available = useTrayAvailable();
+  const { trayIcon } = useUiPrefs();
+  const [error, setError] = useState<string | null>(null);
+  if (!available) return null;
+  return (
+    <SwitchRow
+      anchor="trayIcon"
+      icon={PanelTopOpen}
+      label={t("prefs.app.tray")}
+      description={error ?? t("prefs.app.trayDesc")}
+      isSelected={trayIcon === "on"}
+      onChange={(next) => {
+        setError(null);
+        setTray(next).catch((e: unknown) => setError(errorText(e)));
       }}
     />
   );

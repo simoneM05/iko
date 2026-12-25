@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
 import {
   ActionFeedbackIcon,
   useActionFeedback,
@@ -69,7 +69,7 @@ describe("action feedback", () => {
   }
 
   const spinning = () => container.querySelector(".animate-refresh-spin");
-  const visibleCheck = () => container.querySelector(".lucide-check.opacity-100");
+  const visibleCheck = () => container.querySelector(".icon-check.opacity-100");
   const click = () => act(() => container.querySelector("button")!.click());
 
   function deferred() {
@@ -102,7 +102,7 @@ describe("action feedback", () => {
 
     act(() => vi.advanceTimersByTime(1000));
     expect(visibleCheck()).toBeNull();
-    expect(container.querySelector(".lucide-refresh-cw")).not.toBeNull();
+    expect(container.querySelector(".icon-refresh-cw")).not.toBeNull();
   });
 
   it("skips the check when the action rejects", async () => {
@@ -114,7 +114,7 @@ describe("action feedback", () => {
     act(() => vi.advanceTimersByTime(2000));
     expect(visibleCheck()).toBeNull();
     expect(spinning()).toBeNull();
-    expect(container.querySelector(".lucide-refresh-cw")).not.toBeNull();
+    expect(container.querySelector(".icon-refresh-cw")).not.toBeNull();
   });
 
   it("lets a non-throwing action report failure through isFailure", async () => {

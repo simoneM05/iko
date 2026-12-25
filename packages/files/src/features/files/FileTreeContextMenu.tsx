@@ -1,16 +1,16 @@
 import { useTranslation } from "react-i18next";
-import FilePlus from "lucide-react/dist/esm/icons/file-plus";
-import FolderPlus from "lucide-react/dist/esm/icons/folder-plus";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import ClipboardPaste from "lucide-react/dist/esm/icons/clipboard-paste";
-import CopyPlus from "lucide-react/dist/esm/icons/copy-plus";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Link2 from "lucide-react/dist/esm/icons/link-2";
-import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import Globe from "lucide-react/dist/esm/icons/globe";
-import Search from "lucide-react/dist/esm/icons/search";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import FilePlus from "@thock/ui/icons/file-plus";
+import FolderPlus from "@thock/ui/icons/folder-plus";
+import Copy from "@thock/ui/icons/copy";
+import ClipboardPaste from "@thock/ui/icons/clipboard-paste";
+import CopyPlus from "@thock/ui/icons/copy-plus";
+import Pencil from "@thock/ui/icons/pencil";
+import Link from "@thock/ui/icons/link";
+import MessageSquarePlus from "@thock/ui/icons/message-square-plus";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import Globe from "@thock/ui/icons/globe";
+import Search from "@thock/ui/icons/search";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { isWeb } from "@thock/ipc/platform";
 import { artifactPublishEntries } from "./artifact-publish-entry";
@@ -22,6 +22,8 @@ export interface FileTreeMenuState {
   y: number;
   path: string;
   isDir: boolean;
+  /** Ids of the entries to offer; all of them when absent. */
+  only?: readonly string[];
 }
 
 /**
@@ -52,13 +54,13 @@ export function FileTreeContextMenu({
   onNewFile: (parentDir: string) => void;
   onNewFolder: (parentDir: string) => void;
   /** Open the workspace file search scoped to `dir`. */
-  onSearchFiles: (dir: string) => void;
+  onSearchFiles?: (dir: string) => void;
   onCopy: () => void;
   onPaste: (targetDir: string) => void;
   onDuplicate: () => void;
   onRename: () => void;
   onCopyPath: () => void;
-  onSendPath: () => void;
+  onSendPath?: () => void;
   /** Offered only for HTML file rows on desktop (see canOpenInBrowser). */
   onOpenInBrowser: () => void;
   onReveal: () => void;
@@ -83,13 +85,17 @@ export function FileTreeContextMenu({
     { id: "new-folder", label: t("files.newFolder"), icon: <FolderPlus className="size-4" aria-hidden />, onSelect: () => onNewFolder(targetDir) },
     // Offered for file rows too: `targetDir` is then the containing folder,
     // and "search the folder this file lives in" is the useful action there.
-    { id: "search-files", label: t("files.searchFiles"), icon: <Search className="size-4" aria-hidden />, onSelect: () => onSearchFiles(targetDir) },
+    ...(onSearchFiles
+      ? [{ id: "search-files", label: t("files.searchFiles"), icon: <Search className="size-4" aria-hidden />, onSelect: () => onSearchFiles(targetDir) }]
+      : []),
     { id: "copy", label: t("files.copyItem"), icon: <Copy className="size-4" aria-hidden />, onSelect: onCopy },
     { id: "paste", label: t("files.pasteItem"), icon: <ClipboardPaste className="size-4" aria-hidden />, disabled: pasteDisabled, onSelect: () => onPaste(targetDir) },
     { id: "duplicate", label: t("files.duplicateItem"), icon: <CopyPlus className="size-4" aria-hidden />, onSelect: onDuplicate },
     { id: "rename", label: t("files.renameItem"), icon: <Pencil className="size-4" aria-hidden />, onSelect: onRename },
-    { id: "copy-path", label: t("files.copyPath"), icon: <Link2 className="size-4" aria-hidden />, onSelect: onCopyPath },
-    { id: "send-path", label: t("files.sendPathToComposer"), icon: <MessageSquarePlus className="size-4" aria-hidden />, onSelect: onSendPath },
+    { id: "copy-path", label: t("files.copyPath"), icon: <Link className="size-4" aria-hidden />, onSelect: onCopyPath },
+    ...(onSendPath
+      ? [{ id: "send-path", label: t("files.sendPathToComposer"), icon: <MessageSquarePlus className="size-4" aria-hidden />, onSelect: onSendPath }]
+      : []),
     ...(!menu.isDir && canOpenInBrowser(menu.path, !isWeb)
       ? [{ id: "open-in-browser", label: t("files.openInBrowser"), icon: <Globe className="size-4" aria-hidden />, onSelect: onOpenInBrowser }]
       : []),
@@ -99,7 +105,11 @@ export function FileTreeContextMenu({
     { id: "trash", label: t("files.deleteItem"), icon: <Trash2 className="size-4" aria-hidden />, danger: true, onSelect: onTrash },
   ];
 
+  const { only } = menu;
+  const offered = only
+    ? entries.filter((entry) => (entry === "separator" ? only.includes("trash") : only.includes(entry.id)))
+    : entries;
   return (
-    <ContextMenu x={menu.x} y={menu.y} ariaLabel={menu.path} entries={entries} onClose={onClose} />
+    <ContextMenu x={menu.x} y={menu.y} ariaLabel={menu.path} entries={offered} onClose={onClose} />
   );
 }

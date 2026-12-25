@@ -1,8 +1,8 @@
 // From the shadcn/ui-compatible registry, changed: import paths, stronger empty border, filled mixed state.
 import * as React from "react"
 import { cn } from "./utils"
-import CheckIcon from "lucide-react/dist/esm/icons/check"
-import MinusIcon from "lucide-react/dist/esm/icons/minus"
+import CheckIcon from "../icons/check"
+import MinusIcon from "../icons/minus"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 const Checkbox = React.forwardRef<
@@ -23,8 +23,8 @@ const Checkbox = React.forwardRef<
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current"
       >
-        <CheckIcon className="size-3 group-data-[state=indeterminate]/checkbox:hidden" strokeWidth={3} />
-        <MinusIcon className="hidden size-3 group-data-[state=indeterminate]/checkbox:block" strokeWidth={3} />
+        <CheckIcon className="size-3 group-data-[state=indeterminate]/checkbox:hidden" />
+        <MinusIcon className="hidden size-3 group-data-[state=indeterminate]/checkbox:block" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

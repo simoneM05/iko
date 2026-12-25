@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Paperclip from "lucide-react/dist/esm/icons/paperclip";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
+import Plus from "@thock/ui/icons/plus";
+import Paperclip from "@thock/ui/icons/paperclip";
+import Sparkles from "@thock/ui/icons/sparkles";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { GlassPopover, GlassRow } from "@thock/ui/components/base/dropdown/glass-menu";
 import { cx } from "@thock/ui/utils/cx";

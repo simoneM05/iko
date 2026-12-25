@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Check from "lucide-react/dist/esm/icons/check";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import ExternalLinkIcon from "lucide-react/dist/esm/icons/external-link";
-import ScrollText from "lucide-react/dist/esm/icons/scroll-text";
+import Check from "@thock/ui/icons/check";
+import Copy from "@thock/ui/icons/copy";
+import ExternalLinkIcon from "@thock/ui/icons/external-link";
+import ScrollText from "@thock/ui/icons/scroll-text";
 import { SettingsCard, SettingsSectionLabel } from "@thock/ui/components/application/settings/settings-rows";
 import { Button as KButton, ThockMark } from "@thock/ui/kit/primitives";
 import { getAppVersion, isWeb, openExternal } from "@thock/ipc/platform";

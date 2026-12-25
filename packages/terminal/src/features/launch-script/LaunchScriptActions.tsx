@@ -1,7 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useSyncExternalStore, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Play from "lucide-react/dist/esm/icons/play";
+import Play from "@thock/ui/icons/play";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Input } from "@thock/ui/components/base/input/input";
 import { TextArea } from "@thock/ui/components/base/input/textarea";

@@ -1,13 +1,13 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import FolderInput from "lucide-react/dist/esm/icons/folder-input";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Search from "lucide-react/dist/esm/icons/search";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import FileText from "@thock/ui/icons/file-text";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import FolderInput from "@thock/ui/icons/folder-input";
+import Pencil from "@thock/ui/icons/pencil";
+import Plus from "@thock/ui/icons/plus";
+import Search from "@thock/ui/icons/search";
+import Trash2 from "@thock/ui/icons/trash-2";
 import {
   SettingsCard,
   SettingsSectionLabel,

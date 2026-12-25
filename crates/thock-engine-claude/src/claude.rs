@@ -133,7 +133,17 @@ impl Engine for ClaudeEngine {
         cmd.arg("stdio");
         // Explicit tool allowlists are applied before any host approval prompt.
         let mut preapproved: Vec<&str> = Vec::new();
-        if req.no_tools {
+        // A stored conversation asked to tell itself (claude_context.rs). The
+        // tools come first in what the model reads: without them nothing of the
+        // conversation is found in the cache, and all of it is paid again. They
+        // stay listed, and the caller ends the run if one is called.
+        let tells_itself = req.no_tools && req.context_off.measure_only && req.session_id.is_some();
+        if tells_itself {
+            cmd.arg("--strict-mcp-config");
+            cmd.arg("--permission-mode");
+            cmd.arg("default");
+            cmd.arg("--no-session-persistence");
+        } else if req.no_tools {
             // Plain-text turn (plugin description translation): the input is untrusted third-party text, the model
             // must have no tools. prepare_launch already guarantees no allowlist/computer use/memory,
             // so --mcp-config / --allowedTools below never appear. The session is not persisted:
@@ -251,7 +261,7 @@ impl Engine for ClaudeEngine {
             cmd.arg("--add-dir");
             cmd.arg(dir);
         }
-        if !req.no_tools && req.allowed_tools.is_none() {
+        if (!req.no_tools || tells_itself) && req.allowed_tools.is_none() {
             cmd.arg("--append-system-prompt");
             cmd.arg(ARTIFACT_RULE);
         }

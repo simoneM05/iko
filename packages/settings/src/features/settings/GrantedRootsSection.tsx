@@ -1,7 +1,7 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import Trash2 from "@thock/ui/icons/trash-2";
 import {
   SettingsCard,
   SettingsRow,

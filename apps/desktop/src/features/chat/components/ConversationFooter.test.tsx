@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
 import { ipc } from "@thock/ipc";
+import { showNewChat } from "@thock/chat/features/chat/new-chat-cue";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
@@ -57,6 +58,7 @@ vi.mock("@thock/chat/features/chat/components/PlanReviewDock", () => ({
   PlanReviewDock: () => null,
   usePendingPlanReview: () => null,
 }));
+vi.mock("@thock/chat/features/chat/new-chat-cue", () => ({ showNewChat: vi.fn() }));
 vi.mock("@thock/chat/features/chat/components/use-composer-file-drop", () => ({
   useComposerFileDrop: () => ({ dropRef: { current: null }, isDragOver: false }),
 }));
@@ -265,5 +267,29 @@ describe("ConversationFooter tray", () => {
     expect(container.querySelectorAll("[data-composer-tray]")).toHaveLength(1);
     // The project is in the sidebar, not here.
     expect(props).not.toHaveProperty("folders");
+  });
+
+  it("Start again opens a new chat with what the old one knew, and asks no model", async () => {
+    const said = (seq: number, role: string, text: string) => ({ seq, role, text, ts: null });
+    useChatStore.setState({
+      active: TAB_A,
+      openTabs: [TAB_A],
+      composerAttachments: {},
+      bySession: { [KEY_A]: { ...EMPTY_SESSION, messages: [said(1, "user", "the goal"), said(2, "assistant", "half done")] } },
+    });
+    await act(async () => root.render(<ConversationFooter {...footerProps()} />));
+    vi.mocked(ipc.sendMessage).mockClear(); // the compactions above
+    const again = statusBarProps.current!.onFreshStart as () => void;
+    await act(async () => again());
+    await act(async () => again());
+
+    const state = useChatStore.getState();
+    expect(state.active).toMatchObject({ engine: "claude", sessionId: null, workspacePath: WS });
+    const texts = state.composerAttachments[sessionKey("claude", null, WS)].texts!;
+    expect(texts).toHaveLength(1);
+    expect(texts[0].text).toContain("the goal");
+    expect(texts[0].text).toContain("half done");
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
+    expect(showNewChat).toHaveBeenCalledTimes(2); // the cursor goes to the message
   });
 });

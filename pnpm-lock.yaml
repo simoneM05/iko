@@ -172,9 +172,6 @@ importers:
       lowlight:
         specifier: 3.3.0
         version: 3.3.0
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       motion:
         specifier: ^12.43.0
         version: 12.43.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -293,9 +290,6 @@ importers:
       i18next:
         specifier: ^24
         version: 24.2.3(typescript@5.9.3)
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -356,9 +350,6 @@ importers:
       lowlight:
         specifier: 3.3.0
         version: 3.3.0
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       motion:
         specifier: ^12.43.0
         version: 12.43.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -410,6 +401,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.10
         version: 6.43.11
+      '@lezer/highlight':
+        specifier: ^1.2.3
+        version: 1.2.3
       '@streamdown/cjk':
         specifier: ^1.0.3
         version: 1.0.3(@types/mdast@4.0.4)(micromark-util-types@2.0.2)(micromark@4.0.2)(react@18.3.1)(unified@11.0.5)
@@ -443,9 +437,6 @@ importers:
       katex:
         specifier: ^0.16.47
         version: 0.16.47
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -482,9 +473,6 @@ importers:
       i18next:
         specifier: ^24
         version: 24.2.3(typescript@5.9.3)
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -539,9 +527,6 @@ importers:
       '@thock/workbench':
         specifier: workspace:*
         version: link:../workbench
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -563,6 +548,9 @@ importers:
       '@thock/ipc':
         specifier: workspace:*
         version: link:../ipc
+      '@thock/ui':
+        specifier: workspace:*
+        version: link:../ui
       i18next:
         specifier: ^24
         version: 24.2.3(typescript@5.9.3)
@@ -617,9 +605,6 @@ importers:
       i18next:
         specifier: ^24
         version: 24.2.3(typescript@5.9.3)
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       qrcode.react:
         specifier: ^4.2.0
         version: 4.2.0(react@18.3.1)
@@ -659,9 +644,6 @@ importers:
       '@xterm/xterm':
         specifier: ^6.0.0
         version: 6.0.0
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
@@ -686,9 +668,6 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       motion:
         specifier: ^12.43.0
         version: 12.43.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -716,18 +695,21 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.12.0
         version: 2.12.4
+      '@thock/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@thock/ipc':
         specifier: workspace:*
         version: link:../ipc
       '@thock/ui':
         specifier: workspace:*
         version: link:../ui
-      lucide-react:
-        specifier: ^0.562.0
-        version: 0.562.0(react@18.3.1)
       react:
         specifier: ^18.3.1
         version: 18.3.1
+      react-dom:
+        specifier: ^18.3.1
+        version: 18.3.1(react@18.3.1)
       react-i18next:
         specifier: ^15
         version: 15.7.4(i18next@24.2.3(typescript@5.9.3))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(typescript@5.9.3)
@@ -4276,11 +4258,6 @@ packages:
 
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
-
-  lucide-react@0.562.0:
-    resolution: {integrity: sha512-82hOAu7y0dbVuFfmO4bYF1XEwYk/mEbM5E+b1jgci/udUBEE/R7LF5Ip0CCEmXe8AybRM8L+04eP+LGZeDvkiw==}
-    peerDependencies:
-      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -9052,10 +9029,6 @@ snapshots:
   lru-cache@5.1.1:
     dependencies:
       yallist: 3.1.1
-
-  lucide-react@0.562.0(react@18.3.1):
-    dependencies:
-      react: 18.3.1
 
   magic-string@0.30.21:
     dependencies:

@@ -4,8 +4,8 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useReducedMotion } from "motion/react";
-import Brain from "lucide-react/dist/esm/icons/brain";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
+import Brain from "@thock/ui/icons/brain";
+import ChevronRight from "@thock/ui/icons/chevron-right";
 import { cx } from "@thock/ui/utils/cx";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { StepRow, type TaskListChip } from "@thock/ui/components/application/task-list/task-list";

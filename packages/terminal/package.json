@@ -5,6 +5,15 @@
   "type": "module",
   "description": "Dominio terminale: terminali integrati (xterm), script di avvio, apertura del workspace in app esterne. Livello 5: dipende da @thock/files (e da ciò che sta sotto).",
   "exports": {
+    "./features/terminal/blocks/CommandBlockRow": "./src/features/terminal/blocks/CommandBlockRow.tsx",
+    "./features/terminal/blocks/TerminalBlocks": "./src/features/terminal/blocks/TerminalBlocks.tsx",
+    "./features/terminal/blocks/TerminalGlass": "./src/features/terminal/blocks/TerminalGlass.tsx",
+    "./features/terminal/blocks/history": "./src/features/terminal/blocks/history.ts",
+    "./features/terminal/blocks/marks": "./src/features/terminal/blocks/marks.ts",
+    "./features/terminal/blocks/pass": "./src/features/terminal/blocks/pass.ts",
+    "./features/terminal/blocks/screen": "./src/features/terminal/blocks/screen.ts",
+    "./features/terminal/blocks/session": "./src/features/terminal/blocks/session.ts",
+    "./features/terminal/blocks/title": "./src/features/terminal/blocks/title.ts",
     "./features/launch-script/LaunchScriptActions": "./src/features/launch-script/LaunchScriptActions.tsx",
     "./features/launch-script/launch-script": "./src/features/launch-script/launch-script.ts",
     "./features/launch-script/run": "./src/features/launch-script/run.ts",
@@ -29,7 +38,6 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
-    "lucide-react": "^0.562.0",
     "react": "^18.3.1",
     "react-i18next": "^15",
     "zustand": "^5"

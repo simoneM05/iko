@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ipc, type CommitFiles } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { DiffPeek } from "./DiffPeek";
+import { commitSource } from "./diff-source";
 import { FileRow } from "./GitTreeRow";
 import { useGitStore } from "./store";
 
@@ -50,12 +51,7 @@ export function CommitFileList({ repoPath, id }: { repoPath: string; id: string 
             peek={
               unfolded.has(file.path) ? (
                 <DiffPeek
-                  source={{
-                    path: file.path,
-                    key: `${id}:${file.path}`,
-                    patches: async () => [await ipc.gitCommitDiff(repoPath, id, file.path)],
-                    images: () => ipc.gitCommitImages(repoPath, id, file.path),
-                  }}
+                  source={commitSource(repoPath, id, file.path)}
                   onOpenDiff={() => useGitStore.getState().openDiff(repoPath, { file: file.path, staged: false, commit: id })}
                 />
               ) : undefined

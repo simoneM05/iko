@@ -20,6 +20,8 @@ import {
  * none). A v1 value is migrated once: every pane with a conversation becomes a
  * pane with that one tab, empty panes go. Anything unreadable is dropped
  * whole, never half-applied.
+ *
+ * Terminals are not saved: their programs end with the app.
  */
 
 export const SPLIT_LAYOUT_KEY = "thock.splitLayout:v2";
@@ -181,31 +183,34 @@ export function migrateV1Layout(raw: unknown): Layout | null {
   return root ? parseSavedLayout({ version: 2, root }) : null;
 }
 
-function saveNode(node: LayoutNode, activePaneId: string | null): SavedNode {
+/** Null for a pane that holds only terminals: it is not there at the next start. */
+function saveNode(node: LayoutNode, activePaneId: string | null): SavedNode | null {
   if (node.kind === "pane") {
-    const keys = node.tabs.map(itemKey);
+    const tabs = node.tabs.filter((tab) => tab.kind !== "terminal");
+    if (tabs.length === 0) return null;
+    const keys = tabs.map(itemKey);
+    // Behind a terminal, the tab used before it.
+    const shown = [node.activeKey, ...node.recent].find((key) => keys.includes(key));
     const saved: SavedPane = {
       kind: "pane",
-      tabs: node.tabs.map((tab) => (tab.kind === "chat" ? { kind: "chat", session: cleanSession(tab.session) } : tab)),
-      active: Math.max(0, keys.indexOf(node.activeKey)),
+      tabs: tabs.map((tab) => (tab.kind === "chat" ? { kind: "chat", session: cleanSession(tab.session) } : tab)),
+      active: Math.max(0, keys.indexOf(shown ?? "")),
       pinned: node.pinned.map((key) => keys.indexOf(key)).filter((i) => i >= 0),
     };
     if (node.id === activePaneId) saved.focus = true;
     return saved;
   }
-  return {
-    kind: "split",
-    direction: node.direction,
-    ratio: node.ratio,
-    first: saveNode(node.first, activePaneId),
-    second: saveNode(node.second, activePaneId),
-  };
+  const first = saveNode(node.first, activePaneId);
+  const second = saveNode(node.second, activePaneId);
+  if (!first || !second) return first ?? second;
+  return { kind: "split", direction: node.direction, ratio: node.ratio, first, second };
 }
 
-/** The saved form; null when nothing is open (the key is then removed). */
+/** The saved form; null when nothing that lasts is open (the key is then removed). */
 export function serializeLayout(layout: Layout): string | null {
   if (!layout.root) return null;
-  return JSON.stringify({ version: 2, root: saveNode(layout.root, layout.activePaneId) });
+  const root = saveNode(layout.root, layout.activePaneId);
+  return root && JSON.stringify({ version: 2, root });
 }
 
 export { EMPTY_LAYOUT };

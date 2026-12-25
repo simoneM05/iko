@@ -3,7 +3,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ListFilter from "lucide-react/dist/esm/icons/list-filter";
+import ListFilter from "@thock/ui/icons/list-filter";
 import {
   Dropdown,
   DropdownDivider,
@@ -13,7 +13,7 @@ import {
   DropdownTrigger,
 } from "@thock/ui/components/base/dropdown/dropdown";
 import { MENU_ITEM, MENU_ITEM_INTERACTIVE } from "@thock/ui/components/base/dropdown/menu-styles";
-import Check from "lucide-react/dist/esm/icons/check";
+import Check from "@thock/ui/icons/check";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { cx } from "@thock/ui/utils/cx";
 import type { AiChatRepo } from "./sidebar-types";
@@ -75,7 +75,7 @@ function EngineFilterRow({
             locked && "opacity-50",
           )}
         >
-          {checked && <Check className="size-3" strokeWidth={3} />}
+          {checked && <Check className="size-3" />}
         </span>
         <EngineIcon engine={engine} size={14} className="size-3.5 shrink-0 text-foreground-icon-secondary" />
         <span className="min-w-0 flex-1 truncate text-body-medium text-text-primary">{name}</span>

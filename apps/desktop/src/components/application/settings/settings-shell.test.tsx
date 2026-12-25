@@ -1,7 +1,7 @@
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import Settings from "lucide-react/dist/esm/icons/settings";
+import Settings from "@thock/ui/icons/settings";
 import i18n from "@thock/i18n";
 import type { SettingsSearchEntry } from "@thock/settings/features/settings/settings-search";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";

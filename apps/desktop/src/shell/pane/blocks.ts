@@ -1,24 +1,30 @@
+import type { ComponentType } from "react";
 import type { IconName } from "@thock/ui/kit/icons";
+import type { GlassPanelContent } from "@thock/ui/kit/glass-panel";
+import { FilesGlass } from "@thock/files/features/files/panel/FilesGlass";
+import { GitPanel } from "@thock/git/features/git/panel/GitPanel";
+import { TerminalGlass } from "@thock/terminal/features/terminal/blocks/TerminalGlass";
+import { TasksGlass } from "@/features/tasks/TasksGlass";
 import type { PaneId } from "../layout-state";
 
-/** What stands around the conversation: one side panel at a time on the
- *  right, the terminal under it. `action`: the shortcut that toggles it (its
- *  keys are read from the live bindings, never written here). */
-export type SidePaneId = Exclude<PaneId, "terminal">;
-interface Pane<Id extends PaneId> {
-  id: Id;
+export interface Pane {
+  id: PaneId;
   icon: IconName;
   label: string;
-  action: string;
-  /** The panel's tabs already say what it is. */
-  ownTitle?: boolean;
+  /** The shortcut that toggles it, if it has one: its keys are read from the
+   *  live bindings, never written here. */
+  action?: string;
+  /** About the open project: without one there is no such panel. */
+  ofProject: boolean;
+  component: ComponentType<GlassPanelContent>;
 }
-export const SIDE_PANES: Pane<SidePaneId>[] = [
-  { id: "changes", icon: "changes", label: "shell.pane.changes", action: "toggleChanges", ownTitle: true },
-  { id: "files", icon: "files", label: "shell.pane.files", action: "toggleSidePanel" },
+
+/** The top-right panels, in the order of their buttons. */
+const PANES: Pane[] = [
+  { id: "tasks", icon: "tasks", label: "shell.pane.tasks", ofProject: false, component: TasksGlass },
+  { id: "changes", icon: "branch", label: "shell.pane.changes", action: "toggleChanges", ofProject: true, component: GitPanel },
+  { id: "terminal", icon: "terminal", label: "shell.pane.terminal", action: "toggleTerminal", ofProject: true, component: TerminalGlass },
+  { id: "files", icon: "files", label: "shell.pane.files", action: "toggleSidePanel", ofProject: true, component: FilesGlass },
 ];
-export const PANES: Pane<PaneId>[] = [
-  SIDE_PANES[0],
-  { id: "terminal", icon: "terminal", label: "shell.pane.terminal", action: "toggleTerminal" },
-  SIDE_PANES[1],
-];
+
+export const panesFor = (hasProject: boolean) => PANES.filter((pane) => hasProject || !pane.ofProject);

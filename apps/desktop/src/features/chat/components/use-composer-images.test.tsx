@@ -222,6 +222,39 @@ describe("useComposerImages references", () => {
     expect(latest.refs).toEqual([]);
   });
 
+  it("follows the text the user edits: gone with its last citation, back with an undo", async () => {
+    await render({});
+    await act(async () => latest.importImageFiles(["/tmp/a.png", "/tmp/b.png"], true));
+    await act(async () => {
+      latest.pasteText("x\n".repeat(50));
+      latest.addFiles(["/ws/a.ts"]);
+    });
+    const all = latest.refs;
+    expect(all).toHaveLength(4);
+    for (const ref of all) {
+      const twice = `${ref.token} and ${ref.token} `;
+      await act(async () => latest.followText(twice, `${ref.token} and `));
+      expect(latest.refs).toHaveLength(4);
+      await act(async () => latest.followText(`${ref.token} and `, "and "));
+      expect(latest.refs.map((other) => other.token)).not.toContain(ref.token);
+      expect(latest.refs).toHaveLength(3);
+      await act(async () => latest.followText("and ", `${ref.token} and `));
+      expect(latest.refs).toContainEqual(ref);
+      expect(latest.refs).toHaveLength(4);
+    }
+    expect(latest.texts[0].text).toBe("x\n".repeat(50));
+  });
+
+  it("what was sent does not come back with its name", async () => {
+    await render({});
+    await act(async () => latest.importImageFiles(["/tmp/a.png"], true));
+    const [{ token }] = latest.refs;
+    await act(async () => latest.followText(`${token} `, ""));
+    act(() => latest.clearImages());
+    await act(async () => latest.followText("", `${token} `));
+    expect(latest.refs).toEqual([]);
+  });
+
   it("keeps the names of the others when one goes", async () => {
     await render({});
     await act(async () => latest.importImageFiles(["/tmp/a.png", "/tmp/b.png"], true));

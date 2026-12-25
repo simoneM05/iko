@@ -9,8 +9,8 @@
 import { clockOptions } from "@thock/ui/kit/clock";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Settings from "lucide-react/dist/esm/icons/settings";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Settings from "@thock/ui/icons/settings";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
 import {

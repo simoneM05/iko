@@ -1,0 +1,4 @@
+// Written by scripts/icons/build-icons.mjs.
+import { icon } from "./icon";
+
+export default icon("gamepad-2", {"d":"M3.5 7.5c0-.28.23-.5.5-.5h1V6a.5.5 0 0 1 1 0v1h1a.5.5 0 0 1 0 1H6v1a.5.5 0 1 1-1 0V8H4a.5.5 0 0 1-.5-.5M11 9a1 1 0 1 1-2 0 1 1 0 0 1 2 0m0-2a1 1 0 1 0 0-2 1 1 0 0 0 0 2M1 7.5A4.5 4.5 0 0 1 5.5 3h5a4.5 4.5 0 1 1 0 9h-5A4.5 4.5 0 0 1 1 7.5M5.5 4a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 0 0-7z"});

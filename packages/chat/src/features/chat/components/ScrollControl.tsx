@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import ArrowDown from "lucide-react/dist/esm/icons/arrow-down";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
+import ArrowDown from "@thock/ui/icons/arrow-down";
+import ArrowUp from "@thock/ui/icons/arrow-up";
 import { IconButton } from "@thock/ui/components/base/buttons/icon-button";
 import type { ScrollEdge } from "./use-scroll-follow";
 

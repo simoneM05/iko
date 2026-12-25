@@ -4,7 +4,7 @@ import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
+import RotateCcw from "@thock/ui/icons/rotate-ccw";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Kbd } from "@thock/ui/components/base/kbd";
 import {
