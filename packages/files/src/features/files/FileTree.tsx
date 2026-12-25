@@ -1,19 +1,28 @@
+import type { ReactNode } from "react";
 import {
   isEditableShortcutTarget,
   matchesShortcutForPlatform,
 } from "@thock/workbench/features/shortcuts/shortcuts";
 import { useFilesStore } from "./store";
 import { useFileTreeVirtualList } from "./useFileTreeVirtualList";
-import { useFileTreeOperations } from "./useFileTreeOperations";
+import { useFileTreeOperations, type FileTreeOperations } from "./useFileTreeOperations";
+import type { VisibleNode } from "./FileTreeRow";
 import { FileTreeBody } from "./FileTreeBody";
 import { FileTreeOverlays } from "./FileTreeOverlays";
 import { COLLAPSE_ALL_SHORTCUT, EXPAND_LOADED_SHORTCUT } from "./tree-shortcuts";
 
+/** What the glass of the Files panel draws in place of the ordinary rows. */
+export type RenderTreeRow = (node: VisibleNode, openMenu: FileTreeOperations["openContextMenu"]) => ReactNode;
+
+/** Entries of the menu on the empty part of the glass: they act on the root. */
+const ROOT_MENU = ["new-file", "new-folder", "paste"];
+
 /** The tree itself carries no chrome: its bulk actions (refresh / expand
  *  loaded / collapse all) live on the synthetic root row, revealed on that
- *  row's hover, so the list starts directly under the panel's tab strip. */
-export function FileTree() {
-  const { parentRef, virtualizer, visible } = useFileTreeVirtualList();
+ *  row's hover, so the list starts directly under the panel's tab strip.
+ *  With `renderRow` (the glass) there is no root row. */
+export function FileTree({ renderRow }: { renderRow?: RenderTreeRow }) {
+  const { parentRef, virtualizer, visible, rootNode } = useFileTreeVirtualList(renderRow !== undefined);
   const ops = useFileTreeOperations();
   const expandLoadedDirs = useFilesStore((s) => s.expandLoadedDirs);
   const collapseAllDirs = useFilesStore((s) => s.collapseAllDirs);
@@ -33,13 +42,21 @@ export function FileTree() {
         event.preventDefault();
       }}
     >
-      <div ref={parentRef} className="min-h-0 flex-1 overflow-auto py-1">
+      <div
+        ref={parentRef}
+        className={renderRow ? "k-thin-scroll min-h-0 flex-1 overflow-auto pb-1.5" : "min-h-0 flex-1 overflow-auto py-1"}
+        onContextMenu={renderRow && ((event) => {
+          // A row already opened its own.
+          if (!event.defaultPrevented && rootNode) ops.openContextMenu(event, rootNode, ROOT_MENU);
+        })}
+      >
         <FileTreeBody
           virtualizer={virtualizer}
           visible={visible}
           onContextMenu={ops.openContextMenu}
+          renderRow={renderRow}
         />
-        <FileTreeOverlays ops={ops} />
+        <FileTreeOverlays ops={ops} glass={renderRow !== undefined} />
       </div>
     </div>
   );

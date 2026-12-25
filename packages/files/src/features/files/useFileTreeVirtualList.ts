@@ -9,9 +9,11 @@ import { buildVisibleNodes } from "./visible-nodes";
  * Derives the visible row list from the store (`visible-nodes.ts`, honoring
  * the hide-Git-ignored preference) and owns the virtualizer that renders it,
  * including the root-load effect and the hidden-panel scroll/measure
- * safeguards.
+ * safeguards. In the glass of the Files panel rows are taller and there is no
+ * row for the root.
  */
-export function useFileTreeVirtualList() {
+export function useFileTreeVirtualList(glass = false) {
+  const rowHeight = glass ? 32 : 28;
   const root = useFilesStore((s) => s.root);
   const children = useFilesStore((s) => s.children);
   const expanded = useFilesStore((s) => s.expanded);
@@ -46,7 +48,7 @@ export function useFileTreeVirtualList() {
     visit(root);
   }, [root, expanded, children, loadingDirs, dirErrors, hideIgnored, ensureDir]);
 
-  const visible = useMemo<VisibleNode[]>(
+  const nodes = useMemo<VisibleNode[]>(
     () =>
       buildVisibleNodes({
         root,
@@ -61,11 +63,13 @@ export function useFileTreeVirtualList() {
     [children, expanded, loadingDirs, dirErrors, repositories, fileColors, root, hideIgnored],
   );
 
+  const visible = useMemo(() => (glass ? nodes.slice(1) : nodes), [glass, nodes]);
+
   const parentRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: visible.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 28,
+    estimateSize: () => rowHeight,
     overscan: 10,
     // Rows are recreated on every store update; key measurements by path so
     // expand/collapse/refresh never reassigns a cached size to the wrong row.
@@ -82,7 +86,7 @@ export function useFileTreeVirtualList() {
       if (size > 0) return size;
       const index = instance.indexFromElement(el);
       return (
-        instance.itemSizeCache.get(instance.options.getItemKey(index)) ?? 28
+        instance.itemSizeCache.get(instance.options.getItemKey(index)) ?? rowHeight
       );
     },
   });
@@ -105,5 +109,5 @@ export function useFileTreeVirtualList() {
     return () => ro.disconnect();
   }, []);
 
-  return { parentRef, virtualizer, visible };
+  return { parentRef, virtualizer, visible, rootNode: nodes[0] as VisibleNode | undefined };
 }

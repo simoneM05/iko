@@ -1,22 +1,25 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useCallback, type MouseEvent } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { useFilesStore } from "./store";
 import { TreeRow, type VisibleNode } from "./FileTreeRow";
+import type { RenderTreeRow } from "./FileTree";
+import type { FileTreeOperations } from "./useFileTreeOperations";
 import { workbenchSession } from "@thock/workbench/session";
 
 interface FileTreeBodyProps {
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   visible: VisibleNode[];
-  onContextMenu: (event: MouseEvent<HTMLElement>, node: VisibleNode) => void;
+  onContextMenu: FileTreeOperations["openContextMenu"];
+  renderRow?: RenderTreeRow;
 }
 
 /**
  * Tree body: the root error / loading / empty states, or the virtualized
  * rows once a root listing is available.
  */
-export function FileTreeBody({ virtualizer, visible, onContextMenu }: FileTreeBodyProps) {
+export function FileTreeBody({ virtualizer, visible, onContextMenu, renderRow }: FileTreeBodyProps) {
   const { t } = useTranslation();
   const root = useFilesStore((s) => s.root);
   const dirErrors = useFilesStore((s) => s.dirErrors);
@@ -35,7 +38,9 @@ export function FileTreeBody({ virtualizer, visible, onContextMenu }: FileTreeBo
   );
 
   const rootError = root ? dirErrors[root] : undefined;
-  const rootLoading = root ? !!loadingDirs[root] : false;
+  // Without a root row the list is empty until the first listing lands.
+  const rootLoaded = useFilesStore((s) => s.children[s.root] !== undefined);
+  const rootLoading = root ? !!loadingDirs[root] || !rootLoaded : false;
 
   if (rootError) {
     return (
@@ -78,7 +83,7 @@ export function FileTreeBody({ virtualizer, visible, onContextMenu }: FileTreeBo
             }}
             className="px-1"
           >
-            <TreeRow
+            {renderRow ? renderRow(node, onContextMenu) : <TreeRow
               node={node}
               selected={selectedPath === node.path}
               isRoot={node.path === root}
@@ -88,7 +93,7 @@ export function FileTreeBody({ virtualizer, visible, onContextMenu }: FileTreeBo
               onContextMenu={onContextMenu}
               onMention={handleMention}
               mentionLabel={t("files.addToChat")}
-            />
+            />}
           </div>
         );
       })}

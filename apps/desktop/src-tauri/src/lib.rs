@@ -38,6 +38,7 @@ pub use thock_agents::prompts;
 pub use thock_settings::provider_files;
 pub use thock_settings::provider_models;
 pub use thock_settings::proxy;
+pub use thock_files::search;
 pub mod quit_guard;
 pub use thock_settings::settings;
 pub use thock_agents::skills_hub;
@@ -460,6 +461,7 @@ pub fn run() {
             engine::claude_context::context_messages,
             engine::claude_context::context_summary,
             engine::claude_context::context_summary_cancel,
+            engine::claude_context::commit_message,
             engine::claude_context::context_read_instructions,
             engine::claude_context::context_set_project,
             engine::claude_context::context_write_instructions,
@@ -541,7 +543,8 @@ pub fn run() {
             files::paste_item,
             files::paste_clipboard_items,
             files::create_file,
-            files::search_text,
+            search::search_text,
+            search::search_names,
             files::list_file_index,
             // composer `/` slash-command picker
             slash_commands::list_slash_commands,
@@ -643,6 +646,7 @@ pub fn run() {
             terminal::terminal_host_info,
             terminal::terminal_shells,
             terminal::terminal_open,
+            terminal::terminal_input_mode,
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,

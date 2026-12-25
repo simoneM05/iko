@@ -80,6 +80,7 @@ import SquareKanban from "lucide-react/dist/esm/icons/square-kanban";
 import Shapes from "lucide-react/dist/esm/icons/shapes";
 import Server from "lucide-react/dist/esm/icons/server";
 import Sparkles from "lucide-react/dist/esm/icons/sparkles";
+import Maximize2 from "lucide-react/dist/esm/icons/maximize-2";
 import Receipt from "lucide-react/dist/esm/icons/receipt";
 
 export type { LucideIcon };
@@ -172,6 +173,8 @@ export const lucideIcons = {
   close: X,
   more: Ellipsis,
   login: LogIn,
+  popOut: Maximize2,
+  preview: Eye,
   install: Download,
   refresh: RefreshCw,
 } satisfies Record<string, LucideIcon>;

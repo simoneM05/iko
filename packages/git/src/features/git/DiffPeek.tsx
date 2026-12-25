@@ -2,22 +2,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import FileText from "lucide-react/dist/esm/icons/file-text";
 import Maximize2 from "lucide-react/dist/esm/icons/maximize-2";
-import type { GitImageDiff } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { Button } from "@thock/ui/kit/primitives";
-import { annotateDiff, markChangedWords, type AnnotatedLine } from "./diff-lines";
+import { annotateDiff, hunksOf, markChangedWords, type AnnotatedLine } from "./diff-lines";
+import type { DiffSource } from "./diff-source";
 import { DiffLine } from "./DiffLine";
 import { IMAGE_FILE_RE } from "./DiffView";
-
-/** Where the changes of one file are read from. */
-export interface DiffSource {
-  path: string;
-  /** Changes when the file does: they are read again only then. */
-  key: string;
-  /** One patch, or two for a file staged in part. */
-  patches: () => Promise<string[]>;
-  images: () => Promise<GitImageDiff>;
-}
 
 /** Lines drawn at most: past them the whole diff is one click away. */
 const MAX_LINES = 300;
@@ -33,13 +23,6 @@ type Content =
   | { kind: "lines"; lines: AnnotatedLine[]; cut: boolean }
   | { kind: "images"; sources: string[] }
   | { kind: "error"; message: string };
-
-/** The hunks alone: the row already names the file. */
-function hunksOf(diff: string): string[] {
-  const lines = diff.replace(/\n$/, "").split("\n");
-  const start = lines.findIndex((line) => line.startsWith("@@"));
-  return start < 0 ? [] : lines.slice(start);
-}
 
 async function load(source: DiffSource): Promise<Content> {
   if (IMAGE_FILE_RE.test(source.path)) {

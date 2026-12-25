@@ -8,6 +8,7 @@
 //! 8KB read.
 
 pub mod artifact;
+mod integration;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -25,6 +26,8 @@ pub struct TerminalSession {
     pub master: Mutex<Box<dyn portable_pty::MasterPty + Send>>,
     pub writer: Mutex<Box<dyn Write + Send>>,
     pub child: Mutex<Box<dyn portable_pty::Child + Send>>,
+    /// Whether the shell was started with our marks (integration.rs).
+    pub integrated: bool,
 }
 
 /// Sessions keyed by frontend-generated terminal id (globally unique).
@@ -42,6 +45,19 @@ pub struct TerminalState {
 struct TerminalOutput {
     id: String,
     data: String,
+    /// The shell ended by itself; nothing more comes from this session.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    exited: bool,
+}
+
+/// How the program in the foreground reads what is typed.
+#[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalInputMode {
+    /// Off while a program asks for a password.
+    pub echo: bool,
+    /// Line by line; off when it wants every key (an editor, a menu).
+    pub canonical: bool,
 }
 
 fn default_shell_path() -> String {
@@ -173,6 +189,7 @@ fn spawn_reader(
             let payload = serde_json::to_value(TerminalOutput {
                 id: id.clone(),
                 data,
+                exited: false,
             })
             .unwrap_or(serde_json::Value::Null);
             sink.push(payload);
@@ -222,18 +239,24 @@ fn spawn_reader(
         // fails with "not found" and the frontend respawns on demand. A read
         // FAILURE with the shell still alive is different from a clean EOF:
         // kill the shell too, or it leaks as an ownerless process.
-        runtime.block_on(async move {
+        let ended = runtime.block_on(async {
             if read_failed {
                 kill_session(Arc::clone(&session)).await;
             }
             let mut sessions = registry.lock().await;
-            if sessions
+            let ours = sessions
                 .get(&id)
-                .is_some_and(|current| Arc::ptr_eq(current, &session))
-            {
+                .is_some_and(|current| Arc::ptr_eq(current, &session));
+            if ours {
                 sessions.remove(&id);
             }
+            ours
         });
+        // Not for a session closed or replaced from the app: it knows already.
+        if ended {
+            let last = TerminalOutput { id: id.clone(), data: String::new(), exited: true };
+            sink.push(serde_json::to_value(last).unwrap_or(serde_json::Value::Null));
+        }
     });
 }
 
@@ -257,6 +280,8 @@ pub async fn kill_all(registry: &TerminalRegistry) {
 /// reader thread, so unbounded tabs would leak real resources.
 const MAX_TERMINAL_SESSIONS: usize = 32;
 
+/// Starts a shell, or finds the one already open under `id`. With a `nonce` a
+/// shell we know prints the marks of its commands; true when it does.
 pub async fn terminal_open(
     terminals: &TerminalRegistry,
     sink: &Arc<EventSink>,
@@ -264,14 +289,15 @@ pub async fn terminal_open(
     cwd: String,
     cols: u16,
     rows: u16,
-) -> Result<(), String> {
+    nonce: Option<String>,
+) -> Result<bool, String> {
     if id.is_empty() {
         return Err("terminal id is required".to_string());
     }
     {
         let sessions = terminals.lock().await;
-        if sessions.contains_key(&id) {
-            return Ok(());
+        if let Some(session) = sessions.get(&id) {
+            return Ok(session.integrated);
         }
         if sessions.len() >= MAX_TERMINAL_SESSIONS {
             return Err(format!(
@@ -297,12 +323,21 @@ pub async fn terminal_open(
         })
         .map_err(|e| format!("failed to open pty: {e}"))?;
 
-    let mut cmd = CommandBuilder::new(resolve_shell_path());
+    let shell_path = resolve_shell_path();
+    let integration = nonce.and_then(|nonce| integration::prepare(&shell_path, &nonce));
+    let integrated = integration.is_some();
+    let mut cmd = CommandBuilder::new(shell_path);
     cmd.cwd(cwd_path);
     // The shell is interactive but not a login shell: without this it would
     // miss the PATH the login rc files add (homebrew's .zprofile).
     if let Some(path) = login_path {
         cmd.env("PATH", path);
+    }
+    if let Some(integration) = integration {
+        cmd.args(integration.args);
+        for (key, value) in integration.env {
+            cmd.env(key, value);
+        }
     }
     // `-i` for an interactive shell (aliases, prompt). N/A for cmd.exe.
     #[cfg(not(windows))]
@@ -331,15 +366,16 @@ pub async fn terminal_open(
         master: Mutex::new(pair.master),
         writer: Mutex::new(writer),
         child: Mutex::new(child),
+        integrated,
     });
 
     {
         let mut sessions = terminals.lock().await;
         // Lost a concurrent open race: keep the existing session.
-        if sessions.contains_key(&id) {
+        if let Some(integrated) = sessions.get(&id).map(|current| current.integrated) {
             drop(sessions);
             kill_session(session).await;
-            return Ok(());
+            return Ok(integrated);
         }
         sessions.insert(id.clone(), Arc::clone(&session));
     }
@@ -350,7 +386,41 @@ pub async fn terminal_open(
         session,
         reader,
     );
-    Ok(())
+    Ok(integrated)
+}
+
+/// Read from our own pseudo-terminal; nothing is asked to the program.
+pub async fn terminal_input_mode(
+    terminals: &TerminalRegistry,
+    id: String,
+) -> Result<TerminalInputMode, String> {
+    let session = {
+        let sessions = terminals.lock().await;
+        sessions
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| "Terminal session not found".to_string())?
+    };
+    let master = session.master.lock().await;
+    Ok(input_mode(&**master))
+}
+
+#[cfg(unix)]
+fn input_mode(master: &(dyn portable_pty::MasterPty + Send)) -> TerminalInputMode {
+    let Some(termios) = master.get_termios() else {
+        return TerminalInputMode { echo: true, canonical: true };
+    };
+    let flags = termios.local_flags.bits();
+    TerminalInputMode {
+        echo: flags & libc::ECHO != 0,
+        canonical: flags & libc::ICANON != 0,
+    }
+}
+
+/// The Windows console does not tell; its shells keep the plain terminal.
+#[cfg(not(unix))]
+fn input_mode(_master: &(dyn portable_pty::MasterPty + Send)) -> TerminalInputMode {
+    TerminalInputMode { echo: true, canonical: true }
 }
 
 pub async fn terminal_write(
@@ -415,6 +485,28 @@ pub async fn terminal_close(terminals: &TerminalRegistry, id: String) -> Result<
         kill_session(session).await;
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod input_mode_tests {
+    use super::*;
+
+    /// A program that hides what is typed is seen from our side of the terminal.
+    #[test]
+    fn sees_echo_and_raw_mode_from_the_master() {
+        let pair = native_pty_system()
+            .openpty(PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 })
+            .unwrap();
+        let mode_after = |args: &[&str]| {
+            let mut cmd = CommandBuilder::new("stty");
+            cmd.args(args);
+            pair.slave.spawn_command(cmd).unwrap().wait().unwrap();
+            input_mode(&*pair.master)
+        };
+        assert_eq!(mode_after(&["sane"]), TerminalInputMode { echo: true, canonical: true });
+        assert_eq!(mode_after(&["-echo"]), TerminalInputMode { echo: false, canonical: true });
+        assert_eq!(mode_after(&["raw"]), TerminalInputMode { echo: false, canonical: false });
+    }
 }
 
 #[cfg(test)]

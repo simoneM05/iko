@@ -5,6 +5,9 @@
   "type": "module",
   "description": "Dominio chat: store delle sessioni, eventi del motore, conversazione, composer, sidebar, split, palette comandi, limiti degli agenti, notifiche di sessione. Livello 6: dipende da @thock/git, @thock/terminal, @thock/agents, @thock/mcp (e da ciò che sta sotto).",
   "exports": {
+    "./features/chat/handoff/HandoffHost": "./src/features/chat/handoff/HandoffHost.tsx",
+    "./features/chat/handoff/deliver": "./src/features/chat/handoff/deliver.ts",
+    "./features/chat/handoff/targets": "./src/features/chat/handoff/targets.ts",
     "./features/chat/context-map/ContextMapDialog": "./src/features/chat/context-map/ContextMapDialog.tsx",
     "./features/chat/context-map/FreshStartDialog": "./src/features/chat/context-map/FreshStartDialog.tsx",
     "./features/chat/context-map/levels": "./src/features/chat/context-map/levels.ts",

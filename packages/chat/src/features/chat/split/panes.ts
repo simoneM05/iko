@@ -23,7 +23,7 @@ import {
  * - a conversation or file is in at most one tab across all panes;
  * - a pane holds at least one tab: closing its last tab closes the pane;
  * - exactly one pane is active whenever a pane exists;
- * - a plain open never replaces a pinned tab;
+ * - a plain open never replaces a pinned tab, nor a terminal (its program would end);
  * - pinned tabs sit at the start of their row;
  * - at most MAX_PANES panes.
  *
@@ -46,7 +46,7 @@ export interface LayoutChange {
 
 /**
  * How an item opens (Obsidian style, #83 decision 1):
- * - `replace` (plain click): takes the place of the active tab of the active pane, unless that tab is pinned;
+ * - `replace` (plain click): takes the place of the active tab of the active pane, unless that tab is pinned or a terminal;
  * - `tab` (Ctrl+click, middle click, new conversation): a new tab next to the active one;
  * - `beside` (Ctrl+Alt+click, "Open beside"): a new pane to the right of the active one.
  * In every mode an item already open somewhere is shown where it is, never duplicated.
@@ -229,7 +229,8 @@ export function open(
     };
   }
   const index = pane.tabs.findIndex((tab) => itemKey(tab) === pane.activeKey);
-  if (mode === "replace" && !pane.pinned.includes(pane.activeKey) && index >= 0) {
+  const replaceable = index >= 0 && !pane.pinned.includes(pane.activeKey) && pane.tabs[index].kind !== "terminal";
+  if (mode === "replace" && replaceable) {
     const replaced = pane.tabs[index];
     const tabs = pane.tabs.map((tab, i) => (i === index ? item : tab));
     const recent = [key, ...pane.recent.filter((k) => k !== pane.activeKey)];

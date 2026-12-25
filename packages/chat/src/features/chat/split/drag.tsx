@@ -133,7 +133,7 @@ function DragGhost({ payload, x, y }: { payload: SplitDragPayload; x: number; y:
       {item.kind === "chat" ? (
         <EngineIcon engine={item.session.engine} size={14} className="size-3.5 shrink-0" />
       ) : (
-        <Icon name="toolRead" size="inline" />
+        <Icon name={item.kind === "terminal" ? "terminal" : "toolRead"} size="inline" />
       )}
       <span className="min-w-0 truncate">{payload.label}</span>
     </div>

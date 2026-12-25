@@ -3,7 +3,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import * as P from "@thock/chat/features/chat/split/panes";
 import { migrateV1Layout, parseSavedLayout, serializeLayout } from "@thock/chat/features/chat/split/persist";
-import { chatItem, fileItem, itemKey, listPanes, type LayoutNode } from "@thock/chat/features/chat/split/tree";
+import { chatItem, fileItem, itemKey, listPanes, terminalItem, type LayoutNode } from "@thock/chat/features/chat/split/tree";
 
 /** What a restart has to bring back (#84 "Riavvio"): panes, ratios, tabs (order, pinned, shown) and the active pane. */
 function shape(layout: P.Layout) {
@@ -38,6 +38,19 @@ describe("saved layout v2", () => {
     expect(back).not.toBeNull();
     expect(shape(back!)).toEqual(shape(layout));
     expect(P.layoutProblems(back!)).toEqual([]);
+  });
+
+  it("leaves the terminals out: the tab behind one is shown, a pane of terminals goes", () => {
+    let layout = P.open(P.EMPTY_LAYOUT, chat("a"), "tab").layout;
+    layout = P.open(layout, chat("b"), "tab").layout;
+    layout = P.open(layout, terminalItem("t1", "/repo"), "tab").layout;
+    layout = P.open(layout, terminalItem("t2", "/repo"), "beside").layout;
+    const back = parseSavedLayout(JSON.parse(serializeLayout(layout)!))!;
+    const panes = listPanes(back.root);
+    expect(panes.map((pane) => pane.tabs.map(itemKey))).toEqual([["claude/a", "claude/b"]]);
+    expect(panes[0].activeKey).toBe("claude/b");
+    expect(P.layoutProblems(back)).toEqual([]);
+    expect(serializeLayout(P.open(P.EMPTY_LAYOUT, terminalItem("t1", "/repo"), "tab").layout)).toBeNull();
   });
 
   it("round-trips any layout the rules can build", () => {

@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from "react";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
 import CloudUpload from "lucide-react/dist/esm/icons/cloud-upload";
 import { Button } from "@thock/ui/kit/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
+import { COMMIT_SHORTCUT, useGrowingText } from "./message-box";
 
 interface CommitFooterProps {
   /** Without changes there is nothing to write. */
@@ -18,14 +19,8 @@ interface CommitFooterProps {
   onCommitMsgChange: (msg: string) => void;
 }
 
-/** The message box grows with its text from two lines up to this many. */
-const MAX_LINES = 6;
-/** text-ui line height and the box's vertical padding + border, in px. */
-const LINE_HEIGHT = 20;
+/** The box's vertical padding + border, in px. */
 const BOX_CHROME = 14;
-
-const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
-const COMMIT_SHORTCUT = isMac ? "⌘ Enter" : "Ctrl Enter";
 
 /** Where the commit is written, shaped like the conversation's composer: the
  *  message, then the button. The branch it goes to is named in the git bar. */
@@ -41,14 +36,7 @@ export function CommitFooter({
   const { t } = useTranslation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Grow from 1 to MAX_LINES lines, then scroll inside the box.
-  useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    const max = MAX_LINES * LINE_HEIGHT + BOX_CHROME;
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 2 * LINE_HEIGHT + BOX_CHROME), max)}px`;
-  }, [commitMsg, hasChanges]);
+  useGrowingText(textareaRef, `${hasChanges}:${commitMsg}`, 2, BOX_CHROME);
 
   // A message already written is never hidden.
   if (!hasChanges && commitMsg.trim().length === 0) return null;

@@ -201,7 +201,7 @@ function DiffContent({
 
 /** Before / after image preview. Sides that do not exist in a revision are
  *  dropped, so a newly added image shows one pane, not an empty compare. */
-function ImageDiffBody({
+export function ImageDiffBody({
   file,
   sides,
   error,

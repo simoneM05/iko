@@ -180,7 +180,7 @@ fn commit_info(
     }
 }
 
-fn log_blocking(path: &str, limit: usize, all: bool, query: &str) -> Result<CommitLog, String> {
+fn log_blocking(path: &str, skip: usize, limit: usize, all: bool, query: &str) -> Result<CommitLog, String> {
     let repo = open_repo(path)?;
     let mut log = CommitLog { commits: Vec::new(), more: false, web_url: github_page(&repo) };
     let mut walk = repo.revwalk().map_err(text)?;
@@ -197,13 +197,22 @@ fn log_blocking(path: &str, limit: usize, all: bool, query: &str) -> Result<Comm
     let (mut refs, unpushed) = (refs_by_commit(&repo), unpushed(&repo));
     let limit = limit.clamp(1, MAX_PAGE);
     let query = query.trim().to_lowercase();
+    let mut skipped = 0;
     for (read, id) in walk.enumerate() {
-        let commit = repo.find_commit(id.map_err(text)?).map_err(text)?;
+        let id = id.map_err(text)?;
+        if query.is_empty() && read < skip {
+            continue;
+        }
+        let commit = repo.find_commit(id).map_err(text)?;
         if !query.is_empty() {
             if read >= MAX_SEARCHED {
                 break;
             }
             if !matches(&commit, &query) {
+                continue;
+            }
+            if skipped < skip {
+                skipped += 1;
                 continue;
             }
         }
@@ -230,6 +239,7 @@ fn commit_diffs<'r>(
     repo: &'r Repository,
     commit: &Commit<'r>,
     only: Option<&str>,
+    context: Option<u32>,
 ) -> Result<Vec<Diff<'r>>, String> {
     let tree = commit.tree().map_err(text)?;
     let parent = match commit.parent_count() {
@@ -247,6 +257,9 @@ fn commit_diffs<'r>(
                 Some(delta) => {
                     let mut opts = DiffOptions::new();
                     opts.disable_pathspec_match(true);
+                    if let Some(lines) = context {
+                        opts.context_lines(lines);
+                    }
                     for side in [delta.old_file().path(), delta.new_file().path()].into_iter().flatten() {
                         opts.pathspec(side);
                     }
@@ -274,7 +287,7 @@ fn files_blocking(path: &str, id: &str) -> Result<CommitFiles, String> {
     let commit = find_commit(&repo, id)?;
     let mut files = Vec::new();
     let mut total = 0;
-    for mut diff in commit_diffs(&repo, &commit, None)? {
+    for mut diff in commit_diffs(&repo, &commit, None, None)? {
         let counts = diff_line_counts(&mut diff);
         for delta in diff.deltas() {
             total += 1;
@@ -303,10 +316,10 @@ fn files_blocking(path: &str, id: &str) -> Result<CommitFiles, String> {
     Ok(CommitFiles { files, total })
 }
 
-fn diff_blocking(path: &str, id: &str, file: &str) -> Result<String, String> {
+fn diff_blocking(path: &str, id: &str, file: &str, context: Option<u32>) -> Result<String, String> {
     let repo = open_repo(path)?;
     let commit = find_commit(&repo, id)?;
-    let diffs = commit_diffs(&repo, &commit, Some(file))?;
+    let diffs = commit_diffs(&repo, &commit, Some(file), context)?;
     diffs.iter().map(diff_patch_text).collect()
 }
 
@@ -325,7 +338,7 @@ fn images_blocking(path: &str, id: &str, file: &str) -> Result<GitImageDiff, Str
         Ok(Some(image_data_url(file, blob.content())))
     };
     let mut sides = GitImageDiff { old: None, new: None };
-    let diffs = commit_diffs(&repo, &commit, Some(file))?;
+    let diffs = commit_diffs(&repo, &commit, Some(file), None)?;
     for diff in &diffs {
         if let Some(delta) = diff.deltas().next() {
             sides = GitImageDiff { old: read(delta.old_file().id())?, new: read(delta.new_file().id())? };
@@ -359,12 +372,19 @@ async fn blocking<T: Send + 'static>(
     thock_core::process::runtime_handle().spawn_blocking(work).await.map_err(|e| e.to_string())?
 }
 
-/// The newest `limit` commits of the current branch, or of every branch.
+/// The newest `limit` commits of the current branch, or of every branch, after
+/// the first `skip`: a long history is read a page at a time.
 /// `query` keeps those with the text in the message or the author, or whose id
 /// starts with it.
 #[cfg_attr(feature = "tauri", tauri::command)]
-pub async fn git_log(path: String, limit: usize, all: bool, query: String) -> Result<CommitLog, String> {
-    blocking(move || log_blocking(&path, limit, all, &query)).await
+pub async fn git_log(
+    path: String,
+    limit: usize,
+    all: bool,
+    query: String,
+    skip: Option<usize>,
+) -> Result<CommitLog, String> {
+    blocking(move || log_blocking(&path, skip.unwrap_or(0), limit, all, &query)).await
 }
 
 #[cfg_attr(feature = "tauri", tauri::command)]
@@ -372,9 +392,15 @@ pub async fn git_commit_files(path: String, id: String) -> Result<CommitFiles, S
     blocking(move || files_blocking(&path, &id)).await
 }
 
+/// `context` as in `git_diff`.
 #[cfg_attr(feature = "tauri", tauri::command)]
-pub async fn git_commit_diff(path: String, id: String, file: String) -> Result<String, String> {
-    blocking(move || diff_blocking(&path, &id, &file)).await
+pub async fn git_commit_diff(
+    path: String,
+    id: String,
+    file: String,
+    context: Option<u32>,
+) -> Result<String, String> {
+    blocking(move || diff_blocking(&path, &id, &file, context)).await
 }
 
 #[cfg_attr(feature = "tauri", tauri::command)]
@@ -450,7 +476,7 @@ pub(crate) mod tests {
     fn a_repository_without_commits_has_an_empty_log() {
         let s = Scratch::new();
         for all in [false, true] {
-            let log = log_blocking(s.path(), 10, all, "").unwrap();
+            let log = log_blocking(s.path(), 0, 10, all, "").unwrap();
             assert!(log.commits.is_empty() && !log.more);
         }
     }
@@ -465,7 +491,7 @@ pub(crate) mod tests {
         s.repo.tag_lightweight("v1", &s.repo.find_object(first, None).unwrap(), false).unwrap();
         s.repo.branch("side", &s.repo.find_commit(first).unwrap(), false).unwrap();
 
-        let log = log_blocking(s.path(), 10, false, "").unwrap();
+        let log = log_blocking(s.path(), 0, 10, false, "").unwrap();
         assert_eq!(names(&log), ["second: è", "first"]);
         assert!(!log.more && log.web_url.is_none());
         let top = &log.commits[0];
@@ -478,13 +504,45 @@ pub(crate) mod tests {
         older.sort_by_key(|r| r.kind);
         assert_eq!(older, [CommitRef { name: "side".into(), kind: "branch" }, CommitRef { name: "v1".into(), kind: "tag" }]);
 
-        let page = log_blocking(s.path(), 1, false, "").unwrap();
+        let page = log_blocking(s.path(), 0, 1, false, "").unwrap();
         assert_eq!((names(&page), page.more), (vec!["second: è"], true));
         // By message, by author, by the start of the id.
-        assert_eq!(names(&log_blocking(s.path(), 10, false, " WHY ").unwrap()), ["second: è"]);
-        assert_eq!(log_blocking(s.path(), 10, false, "ada").unwrap().commits.len(), 2);
-        assert_eq!(names(&log_blocking(s.path(), 10, false, &second.to_string()[..8]).unwrap()), ["second: è"]);
-        assert!(log_blocking(s.path(), 10, false, "nothing like it").unwrap().commits.is_empty());
+        assert_eq!(names(&log_blocking(s.path(), 0, 10, false, " WHY ").unwrap()), ["second: è"]);
+        assert_eq!(log_blocking(s.path(), 0, 10, false, "ada").unwrap().commits.len(), 2);
+        assert_eq!(names(&log_blocking(s.path(), 0, 10, false, &second.to_string()[..8]).unwrap()), ["second: è"]);
+        assert!(log_blocking(s.path(), 0, 10, false, "nothing like it").unwrap().commits.is_empty());
+    }
+
+    #[test]
+    fn pages_follow_one_another_also_in_a_search() {
+        let s = Scratch::new();
+        for n in 0..5 {
+            s.write("a.txt", &format!("{n}\n"));
+            s.commit(&format!("{} {n}", if n % 2 == 0 { "even" } else { "odd" }), 100 + n, &[]);
+        }
+        let page = |skip, query| {
+            let log = log_blocking(s.path(), skip, 2, true, query).unwrap();
+            (names(&log).join(","), log.more)
+        };
+        assert_eq!(page(0, ""), ("even 4,odd 3".into(), true));
+        assert_eq!(page(2, ""), ("even 2,odd 1".into(), true));
+        assert_eq!(page(4, ""), ("even 0".into(), false));
+        assert_eq!(page(9, ""), (String::new(), false));
+        assert_eq!(page(2, "even"), ("even 0".into(), false));
+    }
+
+    #[test]
+    fn a_diff_gives_the_lines_around_when_asked() {
+        let s = Scratch::new();
+        let text = |changed: &str| (1..=20).map(|n| if n == 10 { format!("{changed}\n") } else { format!("line {n}\n") }).collect::<String>();
+        s.write("a.txt", &text("old"));
+        s.commit("first", 100, &[]);
+        s.write("a.txt", &text("new"));
+        let second = s.commit("second", 200, &[]).to_string();
+        let near = diff_blocking(s.path(), &second, "a.txt", None).unwrap();
+        assert!(near.contains("@@ -7,7 +7,7 @@") && !near.contains("line 1\n"));
+        let whole = diff_blocking(s.path(), &second, "a.txt", Some(1_000_000)).unwrap();
+        assert!(whole.contains("@@ -1,20 +1,20 @@") && whole.contains(" line 1\n") && whole.contains(" line 20\n"));
     }
 
     #[test]
@@ -496,8 +554,8 @@ pub(crate) mod tests {
         s.write("b.txt", "b\n");
         s.commit("on side", 200, &[]);
         crate::git::git_checkout_blocking(s.path(), "main").unwrap();
-        assert_eq!(names(&log_blocking(s.path(), 10, false, "").unwrap()), ["first"]);
-        assert_eq!(names(&log_blocking(s.path(), 10, true, "").unwrap()), ["on side", "first"]);
+        assert_eq!(names(&log_blocking(s.path(), 0, 10, false, "").unwrap()), ["first"]);
+        assert_eq!(names(&log_blocking(s.path(), 0, 10, true, "").unwrap()), ["on side", "first"]);
     }
 
     #[test]
@@ -505,13 +563,13 @@ pub(crate) mod tests {
         let s = Scratch::new();
         s.write("a.txt", "1\n");
         let first = s.commit("first", 100, &[]);
-        assert!(!log_blocking(s.path(), 10, false, "").unwrap().commits[0].unpushed, "no upstream, nothing to tell");
+        assert!(!log_blocking(s.path(), 0, 10, false, "").unwrap().commits[0].unpushed, "no upstream, nothing to tell");
         s.repo.remote("origin", "git@github.com:o/r.git").unwrap();
         s.repo.reference("refs/remotes/origin/main", first, true, "").unwrap();
         s.repo.find_branch("main", git2::BranchType::Local).unwrap().set_upstream(Some("origin/main")).unwrap();
         s.write("a.txt", "2\n");
         s.commit("second", 200, &[]);
-        let log = log_blocking(s.path(), 10, false, "").unwrap();
+        let log = log_blocking(s.path(), 0, 10, false, "").unwrap();
         assert_eq!(log.commits.iter().map(|c| c.unpushed).collect::<Vec<_>>(), [true, false]);
         assert_eq!(log.web_url.as_deref(), Some("https://github.com/o/r"));
     }
@@ -556,13 +614,13 @@ pub(crate) mod tests {
             ("keep.txt", "modified", Some(1), Some(0)),
             ("new.txt", "renamed", Some(0), Some(0)),
         ]);
-        let keep = diff_blocking(s.path(), &second, "keep.txt").unwrap();
+        let keep = diff_blocking(s.path(), &second, "keep.txt", None).unwrap();
         assert!(keep.contains("\n+2\n") && !keep.contains("gone"));
-        assert!(diff_blocking(s.path(), &second, "new.txt").unwrap().contains("rename from old name.txt"));
+        assert!(diff_blocking(s.path(), &second, "new.txt", None).unwrap().contains("rename from old name.txt"));
         // A name that reads as a pattern is only a name.
-        assert!(diff_blocking(s.path(), &second, "[a].txt").unwrap().contains("\n+x\n"));
-        assert_eq!(diff_blocking(s.path(), &second, "absent.txt").unwrap(), "");
-        assert!(diff_blocking(s.path(), "not an id", "keep.txt").is_err());
+        assert!(diff_blocking(s.path(), &second, "[a].txt", None).unwrap().contains("\n+x\n"));
+        assert_eq!(diff_blocking(s.path(), &second, "absent.txt", None).unwrap(), "");
+        assert!(diff_blocking(s.path(), "not an id", "keep.txt", None).is_err());
     }
 
     #[test]
@@ -576,7 +634,7 @@ pub(crate) mod tests {
         crate::git::git_checkout_blocking(s.path(), "main").unwrap();
         s.write("b.txt", "b\n");
         let merge = s.commit("merge", 300, &[side]);
-        let log = log_blocking(s.path(), 10, false, "").unwrap();
+        let log = log_blocking(s.path(), 0, 10, false, "").unwrap();
         assert_eq!(names(&log), ["merge", "side", "first"]);
         assert_eq!(log.commits[0].parents, [first.to_string(), side.to_string()]);
         let files = files_blocking(s.path(), &merge.to_string()).unwrap().files;

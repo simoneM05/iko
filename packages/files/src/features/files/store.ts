@@ -21,6 +21,22 @@ export const FILES_ROOT_KEY = "thock.filesRoot";
 export const fileTreeWorkspaceKey = (root: string) =>
   `thock.fileTreeWorkspace:${encodeURIComponent(root)}`;
 let treeGeneration = 0;
+/** One number per read of a file: only the newest read of an entry may land. */
+let reads = 0;
+/** The write in flight per file. A second save (from another editor of the
+ *  same file) waits for it, or the older text could land last. */
+const writes = new Map<string, Promise<void>>();
+
+async function writeInTurn(path: string, write: () => Promise<void>): Promise<void> {
+  const before = writes.get(path);
+  const mine = before ? before.then(write, write) : write();
+  writes.set(path, mine);
+  try {
+    await mine;
+  } finally {
+    if (writes.get(path) === mine) writes.delete(path);
+  }
+}
 
 /** `root` and every folder from it down to `path`, or null when `path` is
  *  outside the tree. Tree paths are built with joinPath, so below the root
@@ -133,6 +149,8 @@ export interface OpenFileState {
   /** null while the first read is in flight. */
   content: FileContent | null;
   loading: boolean;
+  /** The read in flight, or the last one. */
+  readId?: number;
   error: string | null;
   /** Bumped on every successful (re)load so the editor resets its draft. */
   loadNonce: number;
@@ -195,8 +213,16 @@ interface FilesStore {
   /** File tab shown in the center area; null = a chat tab is active. */
   activeFilePath: string | null;
   lineLocation: (FileLineRange & { path: string }) | null;
-  /** Paths with unsaved editor drafts (reported by EditorPane). */
+  /** Unsaved text by path, only where it differs from the file. It lives here
+   *  and not in an editor, so every editor of a file shows the same text and
+   *  the text outlives any of them. Changed through `setDraft` and `saveFile`,
+   *  dropped by `closeFile` and by a reload. */
+  drafts: Record<string, string>;
+  /** The paths in `drafts`. */
   dirtyPaths: Record<string, true>;
+  /** The file open in the glass of the Files panel. It is a tab too only when
+   *  it is in `openFiles`. */
+  glassFile: string | null;
   /** Session-identity launch state survives reloads and pending tab reopens. */
   externalEditorLaunches: Record<string, ExternalEditorLaunch>;
   /** Tree item staged by the context menu's Copy; consumed by Paste. */
@@ -229,6 +255,13 @@ interface FilesStore {
   /** Ask the host's default text editor to open a stopped, local transcript. */
   openSessionFileExternally: (path: string) => Promise<void>;
   saveFile: (path: string, content: string) => Promise<string>;
+  /** Open a file in the glass of the Files panel, in place of the one there. */
+  openInGlass: (path: string, range?: FileLineRange) => Promise<void>;
+  /** Close the glass. A file with unsaved text becomes a tab (behind the one
+   *  on screen); a clean one that is not a tab is closed. */
+  releaseGlass: () => void;
+  /** Move the file of the glass to a tab, unsaved text included. */
+  moveGlassToTab: () => void;
   /** Switch the center area to an already-open file tab. */
   activateFile: (path: string) => void;
   /** Return the center area to the chat (a chat tab was selected). */
@@ -248,7 +281,8 @@ interface FilesStore {
   remapTreePath: (from: string, to: string) => void;
   /** Close every tab at or under a removed path. */
   closeFilesUnder: (path: string) => void;
-  setFileDirty: (path: string, dirty: boolean) => void;
+  /** What an editor shows now. The same text as the file is no draft. */
+  setDraft: (path: string, text: string) => void;
   /** Open the workspace file search scoped to `searchRoot` (absolute dir). */
   openSearch: (searchRoot: string) => void;
   /** Close the workspace file search overlay. */
@@ -263,6 +297,29 @@ const FILES_EDITOR_SURFACE = "files-editor";
 
 function dismissNonFileSurfaces() {
   dismissCenterSurfaces({ except: FILES_EDITOR_SURFACE });
+}
+
+type Documents = Pick<FilesStore, "drafts" | "dirtyPaths" | "fileStates">;
+
+/** `path` edited to `text`, compared with what the file holds. */
+function withDraft(s: Documents, path: string, text: string): Pick<FilesStore, "drafts" | "dirtyPaths"> {
+  const drafts = { ...s.drafts };
+  const dirtyPaths = { ...s.dirtyPaths };
+  if (text === (s.fileStates[path]?.content?.text ?? "")) {
+    delete drafts[path];
+    delete dirtyPaths[path];
+  } else {
+    drafts[path] = text;
+    dirtyPaths[path] = true;
+  }
+  return { drafts, dirtyPaths };
+}
+
+/** After `sent` was written: text typed meanwhile stays unsaved. */
+function afterSave(s: Documents, path: string, sent: string): Partial<FilesStore> {
+  const draft = s.drafts[path];
+  if (draft === undefined && !s.dirtyPaths[path]) return {};
+  return withDraft(s, path, draft === undefined || draft === sent ? s.fileStates[path]?.content?.text ?? "" : draft);
 }
 
 /** Levels a refresh re-reads: the root, every loaded level reachable through
@@ -307,7 +364,9 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
   fileStates: {},
   activeFilePath: null,
   lineLocation: null,
+  drafts: {},
   dirtyPaths: {},
+  glassFile: null,
   externalEditorLaunches: {},
   clipboard: null,
   searchRoot: null,
@@ -550,7 +609,14 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     dismissNonFileSurfaces();
     const existing = get().fileStates[path];
     if (existing) {
-      set({ activeFilePath: path, selectedPath: path, selectedIsDir: false, lineLocation });
+      set((s) => ({
+        // Open only in the glass until now.
+        openFiles: s.openFiles.includes(path) ? s.openFiles : [...s.openFiles, path],
+        activeFilePath: path,
+        selectedPath: path,
+        selectedIsDir: false,
+        lineLocation,
+      }));
       if (range && existing.error && !existing.loading) await get().reloadFile(path);
       return;
     }
@@ -566,6 +632,42 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       selectedIsDir: false,
     }));
     await get().reloadFile(path);
+  },
+
+  openInGlass: async (path, range) => {
+    const shown = get().glassFile === path;
+    if (!shown) get().releaseGlass();
+    const existing = get().fileStates[path];
+    set((s) => ({
+      glassFile: path,
+      selectedPath: path,
+      selectedIsDir: false,
+      lineLocation: range ? { path, ...range } : null,
+      ...(existing ? {} : {
+        fileStates: { ...s.fileStates, [path]: { path, content: null, loading: true, error: null, loadNonce: 0 } },
+      }),
+    }));
+    // A tab may have been read long ago: without unsaved text, show the file
+    // as it is now.
+    const stale = existing && !existing.loading && (existing.error || (!shown && !get().dirtyPaths[path]));
+    if (!existing || stale) await get().reloadFile(path);
+  },
+
+  releaseGlass: () => {
+    const { glassFile: path, openFiles, dirtyPaths } = get();
+    if (path === null) return;
+    if (openFiles.includes(path)) set({ glassFile: null });
+    else if (dirtyPaths[path]) set({ glassFile: null, openFiles: [...openFiles, path] });
+    else get().closeFile(path);
+  },
+
+  moveGlassToTab: () => {
+    const { glassFile: path, openFiles } = get();
+    if (path === null) return;
+    // In two steps: a file already among the tabs is only shown, one that
+    // appears as the active file would take the place of the shown tab.
+    set({ glassFile: null, openFiles: openFiles.includes(path) ? openFiles : [...openFiles, path] });
+    get().activateFile(path);
   },
 
   openSessionFile: async (session) => {
@@ -656,7 +758,10 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
         if (get().fileStates[path] !== pending) throw new Error("The session editor changed while saving; reopen it to read the current file");
         savedText = savedDocument.text;
         const savedContent = { ...entry.content, text: savedText };
-        set((s) => ({ fileStates: { ...s.fileStates, [path]: { ...pending, saving: false, sourcePath: savedDocument.path, name: savedDocument.name, version: savedDocument.version, content: savedContent } } }));
+        set((s) => {
+          const fileStates = { ...s.fileStates, [path]: { ...pending, saving: false, sourcePath: savedDocument.path, name: savedDocument.name, version: savedDocument.version, content: savedContent } };
+          return { fileStates, ...afterSave({ ...s, fileStates }, path, content) };
+        });
       } catch (error) {
         set((s) => s.fileStates[path] === pending
           ? { fileStates: { ...s.fileStates, [path]: { ...pending, saving: false } } }
@@ -665,24 +770,25 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
         throw error;
       }
     } else {
-      await ipc.writeFile(
-        path,
-        content,
-        entry.content.encoding ?? "utf-8",
-        entry.content.bom ?? false,
-        entry.content.lineEnding ?? "lf",
-      );
+      const { encoding, bom, lineEnding } = entry.content;
+      await writeInTurn(path, () => ipc.writeFile(path, content, encoding ?? "utf-8", bom ?? false, lineEnding ?? "lf"));
       set((s) => {
         const current = s.fileStates[path];
         if (!current?.content || current.session) return s;
-        return { fileStates: { ...s.fileStates, [path]: { ...current, content: { ...current.content, text: savedText } } } };
+        const fileStates = { ...s.fileStates, [path]: { ...current, content: { ...current.content, text: savedText } } };
+        return { fileStates, ...afterSave({ ...s, fileStates }, path, content) };
       });
     }
     return savedText;
   },
 
   activateFile: (path) => {
-    if (get().fileStates[path]) set({ activeFilePath: path });
+    if (get().fileStates[path]) {
+      set((s) => ({
+        activeFilePath: path,
+        openFiles: s.openFiles.includes(path) ? s.openFiles : [...s.openFiles, path],
+      }));
+    }
     // A file taking the center dismisses every other surface in view
     // (mutual exclusion enforced here so file-tree opens cover it too).
     dismissNonFileSurfaces();
@@ -697,11 +803,12 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     const entry = get().fileStates[path];
     if (!entry || (entry.session && entry.saving)) return;
     const target = entry.session;
+    const readId = ++reads;
     set((s) => {
       const st = s.fileStates[path];
       if (!st) return s;
       return {
-        fileStates: { ...s.fileStates, [path]: { ...st, loading: true, error: null } },
+        fileStates: { ...s.fileStates, [path]: { ...st, loading: true, error: null, readId } },
       };
     });
     const pending = get().fileStates[path];
@@ -716,8 +823,14 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
           : await ipc.readFile(path);
       set((s) => {
         const st = s.fileStates[path];
-        if (!st || (target ? st !== pending : st.session !== target)) return s;
+        if (!st || (target ? st !== pending : st.readId !== readId)) return s;
+        const drafts = { ...s.drafts };
+        const dirtyPaths = { ...s.dirtyPaths };
+        delete drafts[path];
+        delete dirtyPaths[path];
         return {
+          drafts,
+          dirtyPaths,
           fileStates: {
             ...s.fileStates,
             [path]: { ...st, ...(document ? { sourcePath: document.path, name: document.name, version: document.version } : {}), content, loading: false, loadNonce: st.loadNonce + 1 },
@@ -728,7 +841,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       const message = errorText(e);
       set((s) => {
         const st = s.fileStates[path];
-        if (!st || (target ? st !== pending : st.session !== target)) return s;
+        if (!st || (target ? st !== pending : st.readId !== readId)) return s;
         return {
           fileStates: { ...s.fileStates, [path]: { ...st, loading: false, error: message } },
         };
@@ -744,6 +857,8 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       delete fileStates[path];
       const dirtyPaths = { ...s.dirtyPaths };
       delete dirtyPaths[path];
+      const drafts = { ...s.drafts };
+      delete drafts[path];
       const externalEditorLaunches = { ...s.externalEditorLaunches };
       if (externalEditorLaunches[path]?.status !== "opening") delete externalEditorLaunches[path];
       let activeFilePath = s.activeFilePath;
@@ -752,7 +867,8 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
         // Focus the tab that slid into the closed one's slot (or the last).
         activeFilePath = openFiles[Math.min(idx, openFiles.length - 1)] ?? null;
       }
-      return { openFiles, fileStates, dirtyPaths, activeFilePath, externalEditorLaunches };
+      const glassFile = s.glassFile === path ? null : s.glassFile;
+      return { openFiles, fileStates, drafts, dirtyPaths, glassFile, activeFilePath, externalEditorLaunches };
     }),
   moveOpenFile: (path, toIndex) =>
     set((s) => {
@@ -768,7 +884,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     set((s) => {
       const mapPath = (p: string) =>
         p === from ? to : p.startsWith(from + "/") ? to + p.slice(from.length) : p;
-      if (!s.openFiles.some((p) => mapPath(p) !== p)) return s;
+      if (![...s.openFiles, ...Object.keys(s.fileStates)].some((p) => mapPath(p) !== p)) return s;
       const fileStates: Record<string, OpenFileState> = {};
       for (const [p, st] of Object.entries(s.fileStates)) {
         const np = mapPath(p);
@@ -776,16 +892,20 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
       }
       const dirtyPaths: Record<string, true> = {};
       for (const p of Object.keys(s.dirtyPaths)) dirtyPaths[mapPath(p)] = true;
+      const drafts: Record<string, string> = {};
+      for (const [p, text] of Object.entries(s.drafts)) drafts[mapPath(p)] = text;
       return {
         openFiles: s.openFiles.map(mapPath),
         fileStates,
+        drafts,
         dirtyPaths,
+        glassFile: s.glassFile ? mapPath(s.glassFile) : null,
         activeFilePath: s.activeFilePath ? mapPath(s.activeFilePath) : null,
       };
     }),
 
   closeFilesUnder: (path) => {
-    for (const p of [...get().openFiles]) {
+    for (const p of Object.keys(get().fileStates)) {
       if (p === path || p.startsWith(path + "/")) get().closeFile(p);
     }
   },
@@ -844,15 +964,7 @@ export const useFilesStore = create<FilesStore>((set, get) => ({
     get().remapOpenFiles(from, to);
   },
 
-  setFileDirty: (path, dirty) =>
-    set((s) => {
-      const has = !!s.dirtyPaths[path];
-      if (dirty === has) return s;
-      const dirtyPaths = { ...s.dirtyPaths };
-      if (dirty) dirtyPaths[path] = true;
-      else delete dirtyPaths[path];
-      return { dirtyPaths };
-    }),
+  setDraft: (path, text) => set((s) => (s.fileStates[path]?.content ? withDraft(s, path, text) : s)),
 
   openSearch: (searchRoot) => set({ searchRoot }),
 

@@ -9,6 +9,7 @@ import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { Icon, kx } from "@thock/ui/kit/primitives";
 import { sessionTitle } from "@thock/ipc/session-title";
 import { fileName, useFilesStore } from "@thock/files/features/files/store";
+import { folderName, useTerminalTitle } from "@thock/terminal/features/terminal/blocks/title";
 import { useChatStore } from "../store";
 import { pendingInteractions } from "../pending-interactions";
 import { ownerWorkspacePath } from "../session-owner";
@@ -50,13 +51,15 @@ function useTabStatus(item: TabItem): TabStatus {
   });
 }
 
-function useTabLabel(item: TabItem): { label: string; project: string | null } {
+function useTabLabel(item: TabItem): { label: string; project: string | null; busy?: boolean } {
   const { t } = useTranslation();
   const sessions = useChatStore((s) => s.sessions);
   const workspaces = useChatStore((s) => s.workspaces);
+  const terminal = useTerminalTitle(item.kind === "terminal" ? item.id : null, item.kind === "terminal" ? item.workspacePath : "");
   const fileName_ = useFilesStore((s) => (item.kind === "file" ? s.fileStates[item.path]?.name : undefined));
   return useMemo(() => {
     if (item.kind === "file") return { label: fileName_ ?? fileName(item.path), project: null };
+    if (item.kind === "terminal") return { label: terminal.title, project: folderName(item.workspacePath), busy: terminal.busy };
     const { session } = item;
     const meta = session.sessionId
       ? sessions.find((x) => x.engine === session.engine && x.sessionId === session.sessionId)
@@ -66,7 +69,7 @@ function useTabLabel(item: TabItem): { label: string; project: string | null } {
     const workspace = workspaces.find((w) => w.path === owner);
     const project = workspace?.name ?? session.workspacePath.split(/[\\/]/).filter(Boolean).pop() ?? null;
     return { label, project };
-  }, [item, sessions, workspaces, fileName_, t]);
+  }, [item, sessions, workspaces, fileName_, terminal.title, terminal.busy, t]);
 }
 
 /** The pane's one header: its tabs, then `trailing` (controls owned by the
@@ -222,7 +225,7 @@ const PaneTab = memo(function PaneTab({
   const { t } = useTranslation();
   const key = itemKey(item);
   const status = useTabStatus(item);
-  const { label, project } = useTabLabel(item);
+  const { label, project, busy } = useTabLabel(item);
   const dirty = useFilesStore((s) => (item.kind === "file" ? Boolean(s.dirtyPaths[item.path]) : false));
   const activateTab = useSplitStore((s) => s.activateTab);
   const closeTab = useSplitStore((s) => s.closeTab);
@@ -239,8 +242,8 @@ const PaneTab = memo(function PaneTab({
           : null;
   const tooltip = [
     item.kind === "file" ? item.path : project,
-    item.kind === "chat" ? label : null,
-    statusText,
+    item.kind === "file" ? null : label,
+    busy ? t("termPanel.status.running") : statusText,
     dirty ? t("chat.panes.unsaved") : null,
     pinned ? t("chat.panes.pinned") : null,
   ]
@@ -297,11 +300,14 @@ const PaneTab = memo(function PaneTab({
           />
         ) : item.kind === "chat" ? (
           <EngineIcon engine={item.session.engine} size={14} className="size-3.5" />
+        ) : item.kind === "terminal" ? (
+          <Icon name="terminal" size="inline" />
         ) : (
           <FileText className="size-3.5" aria-hidden />
         )}
       </span>
       <span className={kx("min-w-0", pinned ? "" : "truncate")}>{label}</span>
+      {busy && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-diff-add-mark" />}
       {status === "waiting" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-waiting-solid" />}
       {status === "unseen" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-accent-solid" />}
       {pinned ? (
@@ -387,6 +393,8 @@ function PaneMenu({
         icon:
           item.kind === "chat" ? (
             <EngineIcon engine={item.session.engine} size={14} className="size-3.5 shrink-0" />
+          ) : item.kind === "terminal" ? (
+            <Icon name="terminal" size="inline" />
           ) : (
             <FileText className="size-3.5 shrink-0" aria-hidden />
           ),

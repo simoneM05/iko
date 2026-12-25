@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import CodeMirror from "@uiw/react-codemirror";
 import { EditorSelection, type Extension } from "@codemirror/state";
 import { closeSearchPanel, openSearchPanel } from "@codemirror/search";
@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ipc, type FileContent } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { Button } from "@thock/ui/components/base/buttons/button";
+import { cx } from "@thock/ui/utils/cx";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
@@ -26,9 +27,11 @@ import {
   createEditorSearchExtensions,
   type EditorSearchKeymapActions,
 } from "./editor-search";
-import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
+import { SelectionBar } from "@thock/workbench/components/application/selection-bar";
+import { linesItem } from "@thock/workbench/handoff";
+import { useEditorSelectionBox } from "./editor-selection";
 import { workspaceRelativePrefix } from "./file-search";
-import { formatTextReference, isTextReferencePath } from "./text-reference";
+import { isTextReferencePath, selectedLines } from "./text-reference";
 import { FileEditorHeader } from "./FileEditorHeader";
 import { HtmlPreview } from "./HtmlPreview";
 import { MarkdownPreview } from "./MarkdownPreview";
@@ -40,10 +43,10 @@ import {
   type EditorViewMode,
 } from "./editor-view-mode";
 import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/runtime";
-import { EditorView, lineNumbers, type ViewUpdate } from "@codemirror/view";
+import { EditorView, lineNumbers } from "@codemirror/view";
 import { FONT_CHANGE_EVENT } from "@thock/workbench/features/settings/font";
 import { TYPOGRAPHY_CHANGE_EVENT } from "@thock/workbench/features/settings/interface-typography";
-import { sessionKey, useWorkbenchSession, workbenchSession, focusWorkbenchComposer } from "@thock/workbench/session";
+import { useWorkbenchSession } from "@thock/workbench/session";
 
 const AUTO_SAVE_DELAY_MS = 1000;
 /** Same text apart from the line endings, which the editor does not keep. */
@@ -80,7 +83,23 @@ function useIsDark(): boolean {
   return dark;
 }
 
-export function EditorPane({ path }: { path: string }) {
+/** What a header can do with the file; null while there is no text to edit. */
+export interface EditorControls {
+  dirty: boolean;
+  saving: boolean;
+  save: () => void;
+  /** Only for the files that have a preview. */
+  preview: { on: boolean; toggle: () => void } | null;
+}
+export type EditorHeaderSlot = (editor: EditorControls | null) => ReactNode;
+
+/**
+ * The editor of an open file. Its unsaved text is in the files store, so the
+ * same file shown twice (a tab and the glass of the Files panel) is one
+ * document. `header` is the glass: it draws its own first row, and that editor
+ * is the one in use while it is there.
+ */
+export function EditorPane({ path, header }: { path: string; header?: EditorHeaderSlot }) {
   const entry = useFilesStore((s) => s.fileStates[path]);
   const [wordWrap, setWordWrap] = useState(false);
   const [viewMode, setViewMode] = useState<EditorViewMode | null>(null);
@@ -91,20 +110,27 @@ export function EditorPane({ path }: { path: string }) {
     if (entry?.content) setViewMode((current) => current ?? defaultViewMode);
   }, [entry?.content, defaultViewMode]);
 
+  const framed = (body: ReactNode) => header ? (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {header(null)}
+      {body}
+    </div>
+  ) : body;
   if (!entry || entry.loading) {
-    return <CenteredSpinner />;
+    return framed(<CenteredSpinner />);
   }
   if (entry.error) {
-    return <FileLoadError key={`${path}:${entry.error}`} path={path} entry={entry} />;
+    return framed(<FileLoadError key={`${path}:${entry.error}`} path={path} entry={entry} />);
   }
   if (!entry.content) {
-    return <CenteredSpinner />;
+    return framed(<CenteredSpinner />);
   }
   // Remount the editor draft on reload while keeping the view mode above it.
   return (
     <FileEditor
       key={`${path}:${entry.loadNonce}`}
       path={path}
+      header={header}
       content={entry.content}
       viewMode={viewMode ?? defaultViewMode}
       onViewModeChange={setViewMode}
@@ -187,8 +213,9 @@ function FileLoadError({ path, entry }: { path: string; entry: OpenFileState }) 
   );
 }
 
-function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onToggleWordWrap }: {
+function FileEditor({ path, header, content, viewMode, onViewModeChange, wordWrap, onToggleWordWrap }: {
   path: string;
+  header?: EditorHeaderSlot;
   content: FileContent;
   viewMode: EditorViewMode;
   onViewModeChange: (mode: EditorViewMode) => void;
@@ -196,13 +223,14 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   onToggleWordWrap: () => void;
 }) {
   const { t } = useTranslation();
-  const setFileDirty = useFilesStore((s) => s.setFileDirty);
   const reloadFile = useFilesStore((s) => s.reloadFile);
   const entry = useFilesStore((s) => s.fileStates[path]);
   const saveFile = useFilesStore((s) => s.saveFile);
   // Inactive (invisible) editors stay mounted; only the visible tab may
-  // answer Cmd/Ctrl+S, or every open file would save at once.
-  const isActiveTab = useFilesStore((s) => s.activeFilePath === path);
+  // answer Cmd/Ctrl+S, or every open file would save at once. The glass comes
+  // before the tab of the same file.
+  const underGlass = useFilesStore((s) => header === undefined && s.glassFile === path);
+  const isActiveTab = useFilesStore((s) => header !== undefined || s.activeFilePath === path) && !underGlass;
   const dark = useIsDark();
   const editorRef = useRef<EditorView | null>(null);
   useEffect(() => {
@@ -227,8 +255,9 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   // waits for an explicit click (see editor-view-mode.ts).
   const canPreview = canPreviewFile(name, !isWeb);
 
-  const [draft, setDraft] = useState(content.text ?? "");
-  const [savedText, setSavedText] = useState(content.text ?? "");
+  const savedText = content.text ?? "";
+  const draft = useFilesStore((s) => s.drafts[path] ?? savedText);
+  const editDraft = useCallback((text: string) => useFilesStore.getState().setDraft(path, text), [path]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // HTML preview reload: bumped to remount the iframe (the frame reads the
@@ -246,23 +275,13 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   // search state, match highlighting and navigation commands. The native
   // panel is replaced by a hidden element (see editor-search.ts).
   const [editorView, setEditorView] = useState<EditorView | null>(null);
-  const [hasSelection, setHasSelection] = useState(false);
-  const updateSelection = useCallback((update: ViewUpdate) => {
-    if (update.startState.selection.main.empty !== update.state.selection.main.empty) {
-      setHasSelection(!update.state.selection.main.empty);
-    }
-  }, []);
-  const activeWorkspace = useWorkbenchSession((s) => s.active?.workspacePath);
-  const referencePath = activeWorkspace ? workspaceRelativePrefix(activeWorkspace, path) : null;
-  // Transcripts and names the reference syntax cannot carry get no entry;
-  // other unmet preconditions stay visible with the reason (ui-ux-spec §3).
-  const showQuote = viewMode === "edit" && !entry?.session &&
-    (referencePath === null || isTextReferencePath(referencePath));
-  const quoteBlockedReason = !activeWorkspace
-    ? t("files.quoteSelectionNoSession")
-    : referencePath === null
-      ? t("files.quoteSelectionOutsideWorkspace")
-      : hasSelection ? undefined : t("files.quoteSelectionEmpty");
+  // Selected lines can go to an agent when their file has a path in the
+  // project: not transcripts, files elsewhere, or names a reference cannot carry.
+  const treeRoot = useFilesStore((s) => s.root);
+  const activeWorkspace = useWorkbenchSession((s) => s.active?.workspacePath) ?? treeRoot;
+  const referencePath = entry?.session ? null : workspaceRelativePrefix(activeWorkspace, path);
+  const canPass = isActiveTab && viewMode === "edit" && referencePath !== null && isTextReferencePath(referencePath);
+  const selection = useEditorSelectionBox(editorView, canPass);
   const lineLocation = useFilesStore((s) => s.lineLocation?.path === path ? s.lineLocation : null);
 
   useEffect(() => {
@@ -282,21 +301,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
     useFilesStore.setState((s) => s.lineLocation === lineLocation ? { lineLocation: null } : s);
   }, [editorView, isActiveTab, lineLocation, onViewModeChange, viewMode]);
 
-  const quoteSelection = () => {
-    const { active, drafts, setDraft } = workbenchSession();
-    const view = editorRef.current;
-    if (!active || !view || entry?.session) return;
-    const relativePath = workspaceRelativePrefix(active.workspacePath, path);
-    if (!relativePath) return;
-    const reference = formatTextReference(relativePath, view.state);
-    if (!reference) return;
-    const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
-    const previous = drafts[key] ?? "";
-    setDraft(key, previous ? `${previous}\n\n${reference}\n\n` : `${reference}\n\n`);
-    // The file tab hides the composer; bring it back so the quote is visible.
-    dismissCenterSurfaces();
-    focusWorkbenchComposer();
-  };
+  const selected = () => (editorRef.current ? selectedLines(editorRef.current.state) : null);
   const [editorSearchOpen, setEditorSearchOpen] = useState(false);
   const [editorSearchReplace, setEditorSearchReplace] = useState(false);
   const [editorSearchFocus, setEditorSearchFocus] = useState<EditorSearchFocusRequest>({
@@ -413,12 +418,6 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   );
   const dirty = !readOnly && draft !== savedText;
 
-  // Publish dirty state so the tab strip can dot the tab and confirm closes.
-  useEffect(() => {
-    setFileDirty(path, dirty);
-    return () => setFileDirty(path, false);
-  }, [dirty, path, setFileDirty]);
-
   const handleViewModeChange = useCallback((mode: EditorViewMode) => {
     setPreviewSearchOpen(false);
     // Close before the CodeMirror view unmounts, otherwise the open-panel
@@ -455,9 +454,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
     setSaving(true);
     setSaveError(null);
     try {
-      const committed = await saveFile(path, draft);
-      setSavedText(committed);
-      setDraft((current) => current === draft ? committed : current);
+      await saveFile(path, draft);
     } catch (e) {
       const message = errorText(e);
       setSaveError(
@@ -495,7 +492,7 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   // the file of a conversation, and never over a file that changed on disk
   // meanwhile (an agent may be writing it): that choice stays with the user.
   const { autoSaveFiles } = useUiPrefs();
-  const autoSave = autoSaveFiles && dirty && !saving && !entry?.session;
+  const autoSave = autoSaveFiles && dirty && !saving && !underGlass && !entry?.session;
   const triedRef = useRef<string | null>(null);
   useEffect(() => {
     // One try per text: a failure must not repeat every second.
@@ -533,16 +530,23 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
   }, [readOnly]);
 
   if (content.kind === "image") {
-    return <ImageFileView name={name} dataUrl={content.dataUrl} />;
+    return <ImageFileView name={name} dataUrl={content.dataUrl} header={header?.(null)} />;
   }
 
   if (content.kind === "binary") {
-    return <BinaryFileView name={name} />;
+    return <BinaryFileView name={name} header={header?.(null)} />;
   }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <FileEditorHeader
+      {header ? header({
+        dirty,
+        saving,
+        save: () => void save(),
+        preview: canPreview
+          ? { on: viewMode === "preview", toggle: () => handleViewModeChange(viewMode === "preview" ? "edit" : "preview") }
+          : null,
+      }) : <FileEditorHeader
         path={entry?.sourcePath ?? path}
         name={name}
         encoding={content.encoding ?? "utf-8"}
@@ -565,9 +569,12 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
         onToggleSearch={() => setPreviewSearchOpen((open) => !open)}
         wordWrap={wordWrap}
         onToggleWordWrap={onToggleWordWrap}
-        onQuoteSelection={showQuote ? quoteSelection : undefined}
-        quoteBlockedReason={quoteBlockedReason}
-      />
+      />}
+      {header && (content.truncated || content.decodeError) && (
+        <p className="shrink-0 px-4 pb-2 text-[12.5px] text-muted-foreground">
+          {t(content.decodeError ? "files.encodingDecodeError" : "files.fileTruncated")}
+        </p>
+      )}
       {saveError && (
         <p className="shrink-0 break-all border-b border-border-button-default px-3 py-1.5 text-caption-1-regular text-text-error-primary">
           {saveError}
@@ -594,16 +601,19 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
       ) : (
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <CodeMirror
-            className="min-h-0 flex-1 overflow-hidden [&_.cm-editor]:h-full"
+            className={cx(
+              "min-h-0 flex-1 overflow-hidden [&_.cm-editor]:h-full",
+              // On glass the editor has no ground of its own.
+              header && "[&_.cm-editor]:bg-transparent! [&_.cm-gutters]:border-transparent! [&_.cm-gutters]:bg-transparent!",
+            )}
             height="100%"
             value={draft}
             onCreateEditor={(view) => {
               editorRef.current = view;
               setEditorView(view);
-              setHasSelection(!view.state.selection.main.empty);
             }}
-            onUpdate={updateSelection}
-            onChange={setDraft}
+            onUpdate={selection.onUpdate}
+            onChange={editDraft}
             extensions={extensions}
             theme={dark ? "dark" : "light"}
             readOnly={readOnly || (entry?.session !== undefined && saving)}
@@ -620,6 +630,15 @@ function FileEditor({ path, content, viewMode, onViewModeChange, wordWrap, onTog
             onShowReplaceChange={setEditorSearchReplace}
             onClose={closeEditorSearch}
             navigateRef={editorSearchNavigateRef}
+          />
+          <SelectionBar
+            at={selection.box}
+            text={() => selected()?.text ?? ""}
+            item={() => {
+              const lines = selected();
+              return lines && referencePath ? linesItem(referencePath, lines.from, lines.to, lines.text) : null;
+            }}
+            onDone={selection.clear}
           />
         </div>
       )}

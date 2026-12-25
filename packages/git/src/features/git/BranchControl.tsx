@@ -22,17 +22,19 @@ interface BranchControlProps {
   run: (key: string, action: () => Promise<unknown>) => void;
   creating: boolean;
   onCreatingChange: (creating: boolean) => void;
+  /** Its button heads a glass panel instead of being a chip in the git bar. */
+  heading?: boolean;
 }
 
 /** The branch a commit goes to: names it, switches it, makes a new one. */
-export function BranchControl({ workspacePath, branch, branches, busy, run, creating, onCreatingChange }: BranchControlProps) {
+export function BranchControl({ workspacePath, branch, branches, busy, run, creating, onCreatingChange, heading }: BranchControlProps) {
   const [name, setName] = useState("");
   const done = () => {
     onCreatingChange(false);
     setName("");
   };
   if (!creating) {
-    return <BranchPicker workspacePath={workspacePath} branch={branch} branches={branches} run={run} onCreateBranch={() => onCreatingChange(true)} />;
+    return <BranchPicker workspacePath={workspacePath} branch={branch} branches={branches} run={run} onCreateBranch={() => onCreatingChange(true)} heading={heading} />;
   }
   return (
     <NewBranchForm
@@ -57,12 +59,14 @@ function BranchPicker({
   branches,
   run,
   onCreateBranch,
+  heading = false,
 }: {
   workspacePath: string;
   branch: string | undefined;
   branches: BranchInfo[] | undefined;
   run: (key: string, action: () => Promise<unknown>) => void;
   onCreateBranch: () => void;
+  heading?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -94,10 +98,13 @@ function BranchPicker({
           class merge does not know the kit's text-* sizes. */}
       <DropdownTrigger
         aria-label={t("git.branch")}
-        className="flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-fg-1 hover:bg-hover"
+        className={kx(
+          "flex min-w-0 items-center text-fg-1",
+          heading ? "h-7.5 gap-1.5 rounded-lg px-2 hover:bg-(--k-glass-hover)" : "h-6 gap-1 rounded-md px-1.5 hover:bg-hover",
+        )}
       >
         <Icon name="branch" size="inline" className="text-fg-3" />
-        <span className="truncate font-code text-small">{branch ?? "…"}</span>
+        <span className={kx("truncate", heading ? "text-[13.5px] font-medium" : "font-code text-small")}>{branch ?? "…"}</span>
         <Icon name="collapse" size="inline" className="text-fg-3" />
       </DropdownTrigger>
       <DropdownPopover aria-label={t("git.branch")} placement="bottom start" className="max-h-80!">

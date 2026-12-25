@@ -5,6 +5,15 @@ export interface AnnotatedLine {
   /** Changed span of a paired removed/added line, as [start, end) indices
    *  into `text`; drawn in the stronger word shade. */
   word?: [number, number];
+  /** Syntax colours, in order: [start, end) into `text` and a class. */
+  colors?: [number, number, string][];
+}
+
+/** The hunks alone: what comes before them only names the file. */
+export function hunksOf(diff: string): string[] {
+  const lines = diff.replace(/\n$/, "").split("\n");
+  const start = lines.findIndex((line) => line.startsWith("@@"));
+  return start < 0 ? [] : lines.slice(start);
 }
 
 /** Assign old/new line numbers from @@ hunk headers (unified diff). */
@@ -20,6 +29,7 @@ export function annotateDiff(lines: string[]): AnnotatedLine[] {
       inHunk = true;
       return { text, oldNo: null, newNo: null };
     }
+    if (text.startsWith("diff --git")) inHunk = false;
     if (!inHunk) return { text, oldNo: null, newNo: null };
     if (text.startsWith("+")) return { text, oldNo: null, newNo: newLine++ };
     if (text.startsWith("-")) return { text, oldNo: oldLine++, newNo: null };
@@ -36,14 +46,14 @@ export function annotateDiff(lines: string[]): AnnotatedLine[] {
 export function markChangedWords(lines: AnnotatedLine[]): AnnotatedLine[] {
   let i = 0;
   while (i < lines.length) {
-    if (diffLineKind(lines[i].text) !== "del") {
+    if (lineKind(lines[i]) !== "del") {
       i++;
       continue;
     }
     let delEnd = i;
-    while (delEnd < lines.length && diffLineKind(lines[delEnd].text) === "del") delEnd++;
+    while (delEnd < lines.length && lineKind(lines[delEnd]) === "del") delEnd++;
     let addEnd = delEnd;
-    while (addEnd < lines.length && diffLineKind(lines[addEnd].text) === "add") addEnd++;
+    while (addEnd < lines.length && lineKind(lines[addEnd]) === "add") addEnd++;
     if (delEnd - i === addEnd - delEnd) {
       for (let k = 0; k < delEnd - i; k++) pairWords(lines[i + k], lines[delEnd + k]);
     }
@@ -80,4 +90,12 @@ export function diffLineKind(text: string): "add" | "del" | "hunk" | null {
   if (text.startsWith("-") && !text.startsWith("---")) return "del";
   if (text.startsWith("@@")) return "hunk";
   return null;
+}
+
+/** The same for a line with its numbers: they tell a removed `-- comment`
+ *  from a file header. */
+export function lineKind(line: AnnotatedLine): "add" | "del" | "hunk" | null {
+  if (line.oldNo === null && line.newNo !== null) return "add";
+  if (line.newNo === null && line.oldNo !== null) return "del";
+  return line.oldNo === null ? diffLineKind(line.text) : null;
 }

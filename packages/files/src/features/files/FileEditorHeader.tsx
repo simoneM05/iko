@@ -35,8 +35,6 @@ export function FileEditorHeader({
   onToggleSearch,
   wordWrap,
   onToggleWordWrap,
-  onQuoteSelection,
-  quoteBlockedReason,
 }: {
   path: string;
   name: string;
@@ -65,9 +63,6 @@ export function FileEditorHeader({
   onToggleSearch: () => void;
   wordWrap: boolean;
   onToggleWordWrap: () => void;
-  onQuoteSelection?: () => void;
-  /** Why quoting is unavailable right now; the button stays hoverable to show it. */
-  quoteBlockedReason?: string;
 }) {
   const { t } = useTranslation();
 
@@ -107,17 +102,6 @@ export function FileEditorHeader({
         <SelectItem id="utf-8">UTF-8</SelectItem>
         <SelectItem id="gbk">GBK</SelectItem>
       </Select>
-      {onQuoteSelection && (
-        <Button
-          variant="secondary"
-          size="xs"
-          onClick={quoteBlockedReason ? undefined : onQuoteSelection}
-          aria-disabled={quoteBlockedReason ? true : undefined}
-          title={quoteBlockedReason}
-        >
-          {t("files.quoteSelection")}
-        </Button>
-      )}
       {isHtml && viewMode === "preview" && (
         <Button
           variant="secondary"

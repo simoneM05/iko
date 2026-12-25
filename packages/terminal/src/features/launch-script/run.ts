@@ -6,6 +6,7 @@ import {
   hasTerminalSession,
   markTerminalClosed,
   markTerminalOpened,
+  openTerminalSession,
 } from "../terminal/sessions";
 
 /**
@@ -55,7 +56,7 @@ export async function runLaunchScript(workspacePath: string, script: string): Pr
   // terminal_open is idempotent per id, and TerminalView reopens with the
   // real cols/rows on mount and refits the PTY, so this placeholder size is
   // transient when the dock is visible.
-  await ipc.terminalOpen({ id, cwd: workspacePath, cols: 120, rows: 30 });
+  await openTerminalSession({ id, cwd: workspacePath, cols: 120, rows: 30 });
   markTerminalOpened(id);
   await ipc.terminalWrite(id, `${script}\n`);
 }

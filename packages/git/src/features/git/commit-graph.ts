@@ -21,13 +21,17 @@ export interface GraphRow {
  * Which lane each commit and each line of history takes, newest first. A lane
  * waits for one commit: the commit takes the first lane waiting for it, the
  * others end there, and its first parent goes on in the same lane.
+ *
+ * `trunk`: the commit whose first parents keep the first lane for themselves,
+ * so the branch it is on runs straight; every other line stays beside it.
  */
-export function commitGraph(commits: Pick<CommitInfo, "id" | "parents">[]): GraphRow[] {
-  const lanes: (string | null)[] = [];
+export function commitGraph(commits: Pick<CommitInfo, "id" | "parents">[], trunk?: string): GraphRow[] {
+  const kept = trunk === undefined ? 0 : 1;
+  const lanes: (string | null)[] = trunk === undefined ? [] : [trunk];
   const seen = new Set<string>();
   const free = () => {
-    const index = lanes.indexOf(null);
-    return index < 0 ? lanes.length : index;
+    const index = lanes.indexOf(null, kept);
+    return index < 0 ? Math.max(lanes.length, kept) : index;
   };
   return commits.map(({ id, parents }) => {
     seen.add(id);
@@ -44,14 +48,16 @@ export function commitGraph(commits: Pick<CommitInfo, "id" | "parents">[]): Grap
     // Clocks can put a parent before its child: its line would never end.
     for (const parent of new Set(parents)) {
       if (seen.has(parent)) continue;
-      let target = lanes.indexOf(parent);
-      if (target < 0) {
+      const goesOn = kept === 1 && lane === 0 && parent === parents[0];
+      let target = goesOn ? 0 : lanes.indexOf(parent);
+      if (goesOn) lanes[0] = parent;
+      else if (target < 0) {
         target = lanes[lane] == null ? lane : free();
         lanes[target] = parent;
       }
       below.push({ from: lane, to: target, lane: target });
     }
-    while (lanes.length > 0 && lanes[lanes.length - 1] === null) lanes.pop();
+    while (lanes.length > kept && lanes[lanes.length - 1] === null) lanes.pop();
     return { lane, above, below, open: lanes.flatMap((wanted, index) => (wanted === null ? [] : [index])) };
   });
 }

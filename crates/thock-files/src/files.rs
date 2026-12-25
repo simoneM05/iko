@@ -7,7 +7,6 @@ use std::sync::Arc;
 
 const MAX_READ_BYTES: usize = 1024 * 1024;
 pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
-const MAX_SEARCH_RESULTS: usize = 200;
 /// @-mention file index: bounds the walk on monster trees (the gitignore
 /// filter drops build output, the cap is the last line of defense).
 const MAX_INDEX_ENTRIES: usize = 20_000;
@@ -174,13 +173,6 @@ pub fn encode_text(
     Ok(bytes)
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchHit {
-    pub path: String,
-    pub line: usize,
-    pub text: String,
-}
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileIndexEntry {
@@ -1114,96 +1106,6 @@ pub async fn paste_clipboard_items(
         .map_err(|e| e.to_string())
 }
 
-/// Case-insensitive substring check. ASCII haystack+needle take an
-/// allocation-free fast path; Unicode input falls back to `to_lowercase`
-/// to preserve the old case-folding semantics exactly.
-fn contains_case_insensitive(line: &str, needle_lower: &str) -> bool {
-    if line.is_ascii() && needle_lower.is_ascii() {
-        line.as_bytes()
-            .windows(needle_lower.len())
-            .any(|w| w.eq_ignore_ascii_case(needle_lower.as_bytes()))
-    } else {
-        line.to_lowercase().contains(needle_lower)
-    }
-}
-
-/// Sync body of `search_text` (recursive grep is far too heavy for the main
-/// thread on large trees).
-pub fn search_text_blocking(
-    db: &crate::db::Db,
-    path: &str,
-    query: &str,
-) -> Result<Vec<SearchHit>, String> {
-    use std::io::BufRead;
-    let root = ensure_allowed(path, db)?;
-    let needle = query.trim().to_string();
-    if needle.is_empty() {
-        return Ok(Vec::new());
-    }
-    let needle_lower = needle.to_lowercase();
-    let mut hits = Vec::new();
-    let mut stack = vec![root];
-    while let Some(dir) = stack.pop() {
-        if hits.len() >= MAX_SEARCH_RESULTS {
-            break;
-        }
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            if hits.len() >= MAX_SEARCH_RESULTS {
-                break;
-            }
-            let p = entry.path();
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with('.') || name == "node_modules" || name == "target" {
-                continue;
-            }
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if meta.is_dir() {
-                stack.push(p);
-                continue;
-            }
-            if meta.len() > MAX_READ_BYTES as u64 * 4 {
-                continue;
-            }
-            let Ok(file) = std::fs::File::open(&p) else {
-                continue;
-            };
-            let reader = std::io::BufReader::new(file);
-            for (index, line) in reader.lines().enumerate() {
-                let Ok(line) = line else { break };
-                if contains_case_insensitive(&line, &needle_lower) {
-                    hits.push(SearchHit {
-                        path: p.to_string_lossy().to_string(),
-                        line: index + 1,
-                        text: line.trim().chars().take(200).collect(),
-                    });
-                    if hits.len() >= MAX_SEARCH_RESULTS {
-                        break;
-                    }
-                }
-            }
-        }
-    }
-    Ok(hits)
-}
-
-#[cfg(feature = "tauri")]
-#[tauri::command]
-pub async fn search_text(
-    db: tauri::State<'_, Arc<crate::db::Db>>,
-    path: String,
-    query: String,
-) -> Result<Vec<SearchHit>, String> {
-    let db = Arc::clone(db.inner());
-    thock_core::process::runtime_handle().spawn_blocking(move || search_text_blocking(&db, &path, &query))
-        .await
-        .map_err(|e| e.to_string())?
-}
 /// Sync body of `list_file_index`: full-tree walk for the composer's
 /// @-mention picker. Gitignore-aware via the `ignore` crate (ripgrep's
 /// walker): .gitignore/.git/info/exclude/global excludes are honored even

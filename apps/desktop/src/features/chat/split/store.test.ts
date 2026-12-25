@@ -1,8 +1,12 @@
 import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useChatStore } from "@thock/chat/features/chat/store";
+import { ipc } from "@thock/ipc";
 import { sessionKey, type ActiveSession } from "@thock/chat/features/chat/store/persistence";
 import { useFilesStore } from "@thock/files/features/files/store";
+import { terminalBusy } from "@thock/terminal/features/terminal/blocks/session";
+import { useTerminalStore } from "@thock/terminal/features/terminal/store";
+import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
 import {
   installSplitSync,
   openSessionBeside,
@@ -14,7 +18,12 @@ import {
   useSplitStore,
 } from "@thock/chat/features/chat/split/store";
 import * as P from "@thock/chat/features/chat/split/panes";
-import { chatItem, fileItem, itemKey, listPanes } from "@thock/chat/features/chat/split/tree";
+import { chatItem, fileItem, itemKey, listPanes, terminalItem } from "@thock/chat/features/chat/split/tree";
+
+vi.mock("@thock/terminal/features/terminal/blocks/session", async (original) => ({
+  ...(await original<typeof import("@thock/terminal/features/terminal/blocks/session")>()),
+  terminalBusy: vi.fn(() => false),
+}));
 
 function session(id: string | null, workspacePath = "/repo", engine = "claude"): ActiveSession {
   return { engine, sessionId: id, workspacePath };
@@ -24,7 +33,7 @@ const key = (s: ActiveSession) => sessionKey(s.engine, s.sessionId, s.workspaceP
 /** Tabs per pane, by session id (files by path). */
 function panes() {
   return listPanes(useSplitStore.getState().root).map((pane) =>
-    pane.tabs.map((tab) => (tab.kind === "chat" ? (tab.session.sessionId ?? "draft") : tab.path)),
+    pane.tabs.map((tab) => (tab.kind === "chat" ? (tab.session.sessionId ?? "draft") : tab.kind === "file" ? tab.path : tab.id)),
   );
 }
 
@@ -67,7 +76,8 @@ beforeEach(() => {
   localStorage.clear();
   useFilesStore.setState({ openFiles: [], activeFilePath: null, fileStates: {}, dirtyPaths: {} });
   resetSplitSyncForTests();
-  useSplitStore.setState({ root: null, activePaneId: null, viewport: null });
+  useTerminalStore.setState({ tabsByWorkspace: {}, activeByWorkspace: {}, mainTabs: {} });
+  useSplitStore.setState({ root: null, activePaneId: null, viewport: null, closeAsk: null });
 });
 
 afterEach(() => {
@@ -310,6 +320,57 @@ describe("installed sync", () => {
       }),
       { numRuns: 150 },
     );
+  });
+});
+
+describe("terminals", () => {
+  const T1 = itemKey(terminalItem("t1", "/repo"));
+  function start() {
+    vi.spyOn(ipc, "terminalClose").mockResolvedValue(undefined);
+    fakeChat([session("a"), session("b")], session("a"));
+    useTerminalStore.setState({ tabsByWorkspace: { "/repo": [{ id: "t1" }] }, activeByWorkspace: { "/repo": "t1" } });
+    installSplitSync({ files: true });
+    useTerminalStore.getState().moveToMain("/repo", "t1");
+  }
+
+  it("one moved from its panel gets a tab of its own, and is in one place only", () => {
+    start();
+    expect(panes()).toEqual([["a", "t1", "b"]]);
+    expect(P.activeKey(useSplitStore.getState())).toBe(T1);
+    expect(useTerminalStore.getState().tabsByWorkspace["/repo"]).toEqual([]);
+    // The conversation stays open behind it, and a plain open does not end the terminal.
+    useChatStore.getState().focusTab("claude", "c", "/repo");
+    expect(panes()[0]).toEqual(expect.arrayContaining(["a", "b", "c", "t1"]));
+    expect(calls.close).toEqual([]);
+  });
+
+  it("asking for the conversation behind it shows that conversation", async () => {
+    start();
+    dismissCenterSurfaces();
+    await Promise.resolve();
+    expect(P.activeKey(useSplitStore.getState())).toBe(key(session("a")));
+    expect(useTerminalStore.getState().mainTabs).toEqual({ t1: "/repo" });
+  });
+
+  it("closing its tab ends it, after asking while a command runs", () => {
+    start();
+    vi.mocked(terminalBusy).mockReturnValue(true);
+    const split = useSplitStore.getState();
+    split.closeTab(T1);
+    expect(useSplitStore.getState().closeAsk).toBe(T1);
+    split.answerClose(false);
+    expect(useTerminalStore.getState().mainTabs).toEqual({ t1: "/repo" });
+    split.closeTab(T1);
+    split.answerClose(true);
+    expect(useTerminalStore.getState().mainTabs).toEqual({});
+    expect(panes()).toEqual([["a", "b"]]);
+    vi.mocked(terminalBusy).mockReturnValue(false);
+  });
+
+  it("one that ended elsewhere (its project was removed) loses its tab", () => {
+    start();
+    useTerminalStore.getState().removeWorkspace("/repo");
+    expect(panes()).toEqual([["a", "b"]]);
   });
 });
 

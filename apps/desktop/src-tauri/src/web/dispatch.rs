@@ -137,6 +137,12 @@ struct RequestIdArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct CommitMessageArgs {
+    material: String,
+    request_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SessionIdArgs {
     session_id: String,
 }
@@ -474,6 +480,14 @@ struct PasteItemArgs {
 struct SearchTextArgs {
     path: String,
     query: String,
+    client: String,
+    turn: u64,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchNamesArgs {
+    path: String,
+    query: String,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -489,6 +503,7 @@ struct GitDiffArgs {
     path: String,
     file: String,
     staged: bool,
+    context: Option<u32>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -507,6 +522,7 @@ struct GitLogArgs {
     limit: usize,
     all: bool,
     query: String,
+    skip: Option<usize>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -520,6 +536,7 @@ struct GitCommitFileArgs {
     path: String,
     id: String,
     file: String,
+    context: Option<u32>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -586,6 +603,7 @@ struct TerminalOpenArgs {
     cwd: String,
     cols: u16,
     rows: u16,
+    nonce: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -771,6 +789,11 @@ pub(crate) async fn dispatch(
                 a.request_id.unwrap_or_default(),
             )
             .await)
+        }
+        "commit_message" => {
+            let a: CommitMessageArgs = parse_args(&raw)?;
+            ser(crate::engine::claude_context::commit_message(app.state(), a.material, a.request_id)
+                .await)
         }
         "context_summary_cancel" => {
             let a: RequestIdArgs = parse_args(&raw)?;
@@ -1092,7 +1115,11 @@ pub(crate) async fn dispatch(
         )),
         "search_text" => {
             let a: SearchTextArgs = parse_args(&raw)?;
-            ser(crate::files::search_text(app.state(), a.path, a.query).await)
+            ser(crate::search::search_text(app.state(), a.path, a.query, a.client, a.turn).await)
+        }
+        "search_names" => {
+            let a: SearchNamesArgs = parse_args(&raw)?;
+            ser(crate::search::search_names(app.state(), a.path, a.query).await)
         }
         "search_messages" => {
             let a: SearchMessagesArgs = parse_args(&raw)?;
@@ -1300,7 +1327,7 @@ pub(crate) async fn dispatch(
         }
         "git_diff" => {
             let a: GitDiffArgs = parse_args(&raw)?;
-            ser(crate::git::git_diff(a.path, a.file, a.staged).await)
+            ser(crate::git::git_diff(a.path, a.file, a.staged, a.context).await)
         }
         "git_diff_images" => {
             let a: GitDiffArgs = parse_args(&raw)?;
@@ -1338,7 +1365,7 @@ pub(crate) async fn dispatch(
         }
         "git_log" => {
             let a: GitLogArgs = parse_args(&raw)?;
-            ser(thock_git::history::git_log(a.path, a.limit, a.all, a.query).await)
+            ser(thock_git::history::git_log(a.path, a.limit, a.all, a.query, a.skip).await)
         }
         "git_commit_files" => {
             let a: GitIdArgs = parse_args(&raw)?;
@@ -1346,7 +1373,7 @@ pub(crate) async fn dispatch(
         }
         "git_commit_diff" => {
             let a: GitCommitFileArgs = parse_args(&raw)?;
-            ser(thock_git::history::git_commit_diff(a.path, a.id, a.file).await)
+            ser(thock_git::history::git_commit_diff(a.path, a.id, a.file, a.context).await)
         }
         "git_commit_images" => {
             let a: GitCommitFileArgs = parse_args(&raw)?;
@@ -1410,7 +1437,11 @@ pub(crate) async fn dispatch(
         "terminal_shells" => ser(Ok(crate::terminal::terminal_shells())),
         "terminal_open" => {
             let a: TerminalOpenArgs = parse_args(&raw)?;
-            ser(crate::terminal::terminal_open(a.id, a.cwd, a.cols, a.rows, app.state()).await)
+            ser(crate::terminal::terminal_open(a.id, a.cwd, a.cols, a.rows, a.nonce, app.state()).await)
+        }
+        "terminal_input_mode" => {
+            let a: IdArgs = parse_args(&raw)?;
+            ser(crate::terminal::terminal_input_mode(a.id, app.state()).await)
         }
         "terminal_write" => {
             let a: TerminalWriteArgs = parse_args(&raw)?;

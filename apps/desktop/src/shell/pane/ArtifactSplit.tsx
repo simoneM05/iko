@@ -12,34 +12,20 @@ const clamp = (share: number) => Math.min(MAX_SHARE, Math.max(MIN_SHARE, share))
 
 /**
  * The artifact beside the active conversation, and what it does to the rest
- * of the window: opening it folds the sidebar and closes the right pane, so
- * chat and page share the room. The sidebar's own setting is not touched: it
+ * of the window: opening it folds the sidebar, so chat and page share the
+ * room. The sidebar's own setting is not touched: it
  * comes back as it was when the artifact closes, or as soon as the user opens
  * it.
  */
-export function useArtifactSplit(input: {
+export function useArtifactSplit(
   /** Key of the conversation on screen; null when another view is. */
-  sessionKey: string | null;
-  pane: string | null;
-  closePane: () => void;
-}) {
-  const { sessionKey, pane, closePane } = input;
+  sessionKey: string | null,
+) {
   const path = useArtifacts((s) => (sessionKey === null ? null : s.openByKey[sessionKey] ?? null));
   const shown = path !== null;
   const [folded, setFolded] = useState(false);
 
-  useEffect(() => {
-    setFolded(shown);
-    if (shown) closePane();
-  }, [shown, closePane]);
-
-  // The other way round: a pane the user opens takes the artifact's place.
-  const lastPane = useRef(pane);
-  useEffect(() => {
-    const opened = pane !== null && lastPane.current === null;
-    lastPane.current = pane;
-    if (opened && sessionKey !== null) useArtifacts.getState().close(sessionKey);
-  }, [pane, sessionKey]);
+  useEffect(() => setFolded(shown), [shown]);
 
   useEffect(() => {
     if (!shown || sessionKey === null) return;

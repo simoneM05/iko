@@ -14,8 +14,10 @@ import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 import { MessageRow } from "@thock/chat/features/chat/components/MessageTimeline";
 import { useComposerActions } from "@thock/chat/features/chat/components/use-composer-actions";
-// Collega il fuoco del compositore a @thock/workbench (lo fa la chat nell'app).
-import "@thock/chat/features/chat/split/composer-bridge";
+import { deliver } from "@thock/chat/features/chat/handoff/deliver";
+import { attachmentLabels, attachmentRefs } from "@thock/chat/features/chat/attachment-refs";
+import { EMPTY_ATTACHMENTS } from "@thock/chat/features/chat/store/attachments";
+import { closeHandoff, useHandoff } from "@thock/workbench/handoff";
 
 const transport = vi.hoisted(() => ({
   deliver: null as ((events: EngineEventPayload[]) => void) | null,
@@ -23,8 +25,6 @@ const transport = vi.hoisted(() => ({
   sendMessage: vi.fn(),
   loadSessionPage: vi.fn(),
 }));
-const focusComposer = vi.hoisted(() => vi.fn());
-vi.mock("@thock/chat/features/chat/focus-composer", () => ({ focusComposerWhenVisible: focusComposer }));
 
 vi.mock("@thock/ipc", () => ({
   ipc: {
@@ -58,6 +58,9 @@ const KEY_B = keyOf(B);
 const FILE = "/repo/源 文件.md";
 const HEADER = "./源 文件.md#L2-L3";
 const QUOTE = `${HEADER}\n>   中文🙂\n>     unsaved\n> `;
+/** What the agent reads of a passed selection, and how the message cites it. */
+const PASSED = "源 文件.md:2-3\n\n  中文🙂\n    unsaved\n";
+const CHIP = "[源 文件.md:2-3]";
 const noop = () => {};
 const file = (text: string): FileContent => ({ kind: "text", text, dataUrl: null, truncated: false });
 
@@ -70,8 +73,11 @@ function Fixture() {
   const openFiles = useFilesStore((s) => s.openFiles);
   const inputRef = useRef<ComposerInputHandle>(null);
   const streaming = session?.streaming ?? false;
+  const { images, texts = [], files = [] } = useChatStore((s) => s.composerAttachments[key] ?? EMPTY_ATTACHMENTS);
   const actions = useComposerActions({
-    active, sessionKey: key, streaming, images: [], texts: [], clearImages: noop,
+    active, sessionKey: key, streaming, images, texts,
+    refs: attachmentRefs({ images, texts, files }, attachmentLabels(i18n.t)),
+    clearImages: () => useChatStore.getState().setComposerAttachments(key, EMPTY_ATTACHMENTS),
     importImageFiles: noop, supportsImages: false, composerInputRef: inputRef,
   });
   return <>
@@ -105,9 +111,9 @@ describe("#1521 text reference acceptance", () => {
     useChatStore.setState({
       active: A, openTabs: [A, B], drafts: { [KEY_A]: "first draft", [KEY_B]: "second draft" },
       bySession: { [KEY_A]: { ...EMPTY_SESSION }, [KEY_B]: { ...EMPTY_SESSION } },
-      streamingByKey: {}, models: { claude: "claude-sonnet-4" },
+      composerAttachments: {}, streamingByKey: {}, models: { claude: "claude-sonnet-4" },
     });
-    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, lineLocation: null, dirtyPaths: {} });
+    useFilesStore.setState({ openFiles: [], fileStates: {}, activeFilePath: null, lineLocation: null, drafts: {}, dirtyPaths: {}, glassFile: null });
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -117,12 +123,16 @@ describe("#1521 text reference acceptance", () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    closeHandoff();
     vi.restoreAllMocks();
   });
 
   const button = (label: string) => Array.from(container.querySelectorAll("button"))
     .find((element) => element.textContent === label || element.getAttribute("aria-label") === label);
-  const quoteButton = () => button(i18n.t("files.quoteSelection"));
+  const passButton = () => [...document.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')]
+    .find((element) => element.textContent === i18n.t("handoff.pass"));
+  /** The bar is placed in the next frame, when the editor can be measured. */
+  const nextFrame = () => act(async () => void await new Promise((resolve) => requestAnimationFrame(resolve)));
   const box = () => container.querySelector<HTMLElement>("[data-placeholder]")!;
   const editor = () => EditorView.findFromDOM(container.querySelector<HTMLElement>(".cm-editor")!)!;
   const selectedText = () => {
@@ -130,22 +140,35 @@ describe("#1521 text reference acceptance", () => {
     return state.sliceDoc(state.selection.main.from, state.selection.main.to);
   };
 
-  async function quote() {
+  async function selectLines() {
+    const view = editor();
+    await act(async () => view.dispatch({
+      selection: { anchor: view.state.doc.line(4).from, head: view.state.doc.line(2).from },
+      userEvent: "select.pointer",
+    }));
+    await nextFrame();
+  }
+
+  /** Selects two lines, one with unsaved text, and gives them to A. */
+  async function pass() {
     await act(async () => useFilesStore.getState().openFile(FILE));
     await act(async () => button(i18n.t("files.editMode"))?.click());
     const view = editor();
-    expect(quoteButton()?.getAttribute("aria-disabled")).toBe("true");
-    expect(quoteButton()?.title).toBe(i18n.t("files.quoteSelectionEmpty"));
     const third = view.state.doc.line(3);
-    await act(async () => view.dispatch({
-      changes: { from: third.from + 4, to: third.to, insert: "unsaved" },
-      selection: { anchor: third.to + 3, head: view.state.doc.line(2).from },
-    }));
+    await act(async () => view.dispatch({ changes: { from: third.from + 4, to: third.to, insert: "unsaved" } }));
+    expect(passButton()).toBeUndefined();
+    await selectLines();
     expect(selectedText()).toBe("  中文🙂\n    unsaved\n");
-    await act(async () => quoteButton()!.click());
-    expect(extractText(box())).toBe(`first draft\n\n${QUOTE}\n\n`);
-    expect(useFilesStore.getState().activeFilePath).toBeNull();
-    expect(focusComposer).toHaveBeenCalledOnce();
+    await act(async () => passButton()!.click());
+    const { item } = useHandoff.getState().request!;
+    expect(item).toEqual({ kind: "text", name: "源 文件.md:2-3", text: PASSED });
+    // Nothing is written until a conversation is chosen.
+    expect(useChatStore.getState().drafts[KEY_A]).toBe("first draft");
+    await act(async () => {
+      deliver(KEY_A, item);
+      closeHandoff();
+    });
+    expect(extractText(box())).toContain(`first draft ${CHIP}`);
   }
 
   async function send() {
@@ -154,16 +177,15 @@ describe("#1521 text reference acceptance", () => {
     })));
   }
 
-  it("quotes the unsaved reverse selection, isolates drafts and allows editing after switching back", async () => {
-    await quote();
+  it("passes the unsaved reverse selection, isolates drafts and allows editing after switching back", async () => {
+    await pass();
     await act(async () => useChatStore.setState({ active: B }));
     expect(extractText(box())).toBe("second draft");
-    expect(quoteButton()?.getAttribute("aria-disabled")).toBe("true");
-    expect(quoteButton()?.title).toBe(i18n.t("files.quoteSelectionOutsideWorkspace"));
-    await act(async () => quoteButton()!.click());
-    expect(extractText(box())).toBe("second draft");
+    // The file is in another project than this conversation.
+    await selectLines();
+    expect(passButton()).toBeUndefined();
     await act(async () => useChatStore.setState({ active: A }));
-    expect(extractText(box())).toContain(QUOTE);
+    expect(extractText(box())).toContain(CHIP);
     await act(async () => {
       box().append(document.createTextNode("revision"));
       box().dispatchEvent(new Event("input", { bubbles: true }));
@@ -172,24 +194,27 @@ describe("#1521 text reference acceptance", () => {
     expect(useChatStore.getState().drafts[KEY_B]).toBe("second draft");
   });
 
-  it("sends the visible quote through the composer and IPC", async () => {
-    await quote();
-    const visible = extractText(box());
+  it("sends the passed lines through the composer and IPC", async () => {
+    await pass();
     await send();
     expect(transport.sendMessage).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ sessionId: A.sessionId, workspacePath: A.workspacePath, prompt: visible }),
+      expect.objectContaining({ sessionId: A.sessionId, workspacePath: A.workspacePath }),
     );
+    const { prompt } = transport.sendMessage.mock.calls[0][0];
+    expect(prompt).toContain(`first draft ${CHIP}`);
+    expect(prompt).toContain(PASSED);
   });
 
-  it("drains the queued quote once to its original session after editing and switching away", async () => {
-    await quote();
-    const visible = extractText(box());
+  it("drains the queued lines once to their original session after editing and switching away", async () => {
+    await pass();
     await act(async () => useChatStore.setState((s) => ({
       bySession: { ...s.bySession, [KEY_A]: { ...s.bySession[KEY_A], streaming: true } },
     })));
     await send();
     expect(transport.sendMessage).not.toHaveBeenCalled();
-    expect(useChatStore.getState().bySession[KEY_A].queue.map(({ text }) => text)).toEqual([visible]);
+    const [queued, ...others] = useChatStore.getState().bySession[KEY_A].queue.map(({ text }) => text);
+    expect(others).toEqual([]);
+    expect(queued).toContain(PASSED);
     await act(async () => {
       const view = editor();
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "changed" } });
@@ -204,7 +229,7 @@ describe("#1521 text reference acceptance", () => {
       transport.deliver!([done]);
     });
     expect(transport.sendMessage).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ sessionId: A.sessionId, workspacePath: A.workspacePath, prompt: visible }),
+      expect.objectContaining({ sessionId: A.sessionId, workspacePath: A.workspacePath, prompt: queued }),
     );
     expect(useChatStore.getState().bySession[KEY_A].queue).toHaveLength(0);
     expect(extractText(box())).toBe("second draft");

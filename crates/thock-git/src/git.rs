@@ -729,10 +729,18 @@ const DIFF_TRUNCATED_MARKER: &str = "[... diff truncated: file too large to prev
 /// Sync body of `git_diff` — with untracked content included, a large new
 /// file turns into a full-content patch; far too heavy for the IPC main
 /// thread, same rationale as `git_status_blocking`.
-fn git_diff_blocking(path: &str, file: &str, staged: bool) -> Result<String, String> {
+fn git_diff_blocking(
+    path: &str,
+    file: &str,
+    staged: bool,
+    context: Option<u32>,
+) -> Result<String, String> {
     let repo = open_repo(path)?;
     let mut opts = git2::DiffOptions::new();
     opts.pathspec(file);
+    if let Some(lines) = context {
+        opts.context_lines(lines);
+    }
     if !staged {
         // Worktree diffs exclude untracked files by default. Include their
         // content so a newly created file produces a real patch for preview.
@@ -782,9 +790,17 @@ pub(crate) fn diff_patch_text(diff: &git2::Diff) -> Result<String, String> {
     Ok(text)
 }
 
+/// `context`: unchanged lines around each change (3 when absent); a large
+/// number gives the whole file, to open what the diff leaves out.
 #[cfg_attr(feature = "tauri", tauri::command)]
-pub async fn git_diff(path: String, file: String, staged: bool) -> Result<String, String> {
-    thock_core::process::runtime_handle().spawn_blocking(move || git_diff_blocking(&path, &file, staged))
+pub async fn git_diff(
+    path: String,
+    file: String,
+    staged: bool,
+    context: Option<u32>,
+) -> Result<String, String> {
+    thock_core::process::runtime_handle()
+        .spawn_blocking(move || git_diff_blocking(&path, &file, staged, context))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -2041,9 +2057,9 @@ mod tests {
         Repository::init(&scratch.0).unwrap();
         std::fs::write(scratch.0.join("new.txt"), "hello\n").unwrap();
         // Regression: worktree diffs used to return empty for untracked files.
-        let unstaged = git_diff_blocking(scratch.0.to_str().unwrap(), "new.txt", false).unwrap();
+        let unstaged = git_diff_blocking(scratch.0.to_str().unwrap(), "new.txt", false, None).unwrap();
         assert!(unstaged.contains("+hello"), "unstaged patch: {unstaged}");
-        let staged = git_diff_blocking(scratch.0.to_str().unwrap(), "new.txt", true).unwrap();
+        let staged = git_diff_blocking(scratch.0.to_str().unwrap(), "new.txt", true, None).unwrap();
         assert!(
             !staged.contains("+hello"),
             "staged must not leak untracked: {staged}"
@@ -2057,7 +2073,7 @@ mod tests {
         let mut data = vec![0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0xff, 0xfe];
         data.extend(std::iter::repeat(0u8).take(64));
         std::fs::write(scratch.0.join("bin.dat"), &data).unwrap();
-        let text = git_diff_blocking(scratch.0.to_str().unwrap(), "bin.dat", false).unwrap();
+        let text = git_diff_blocking(scratch.0.to_str().unwrap(), "bin.dat", false, None).unwrap();
         assert!(
             text.contains("Binary files /dev/null and b/bin.dat differ"),
             "binary patch shows libgit2 marker: {text}"
@@ -2134,7 +2150,7 @@ mod tests {
             content.push('\n');
         }
         std::fs::write(scratch.0.join("big.log"), &content).unwrap();
-        let text = git_diff_blocking(scratch.0.to_str().unwrap(), "big.log", false).unwrap();
+        let text = git_diff_blocking(scratch.0.to_str().unwrap(), "big.log", false, None).unwrap();
         assert!(
             text.contains(DIFF_TRUNCATED_MARKER),
             "marker in: {} bytes",

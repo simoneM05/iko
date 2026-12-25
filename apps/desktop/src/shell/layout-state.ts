@@ -42,27 +42,9 @@ export function setUiMode(mode: "new" | "classic") {
   window.location.reload();
 }
 
-/** Below this an open side panel leaves the conversation too little room
- *  beside the full sidebar: the sidebar shows its icons until it closes. */
-const TIGHT_MAX = 1180;
-export function useTightWindow(): boolean {
-  const query = `(max-width: ${TIGHT_MAX}px)`;
-  const [tight, setTight] = useState(() => typeof window !== "undefined" && Boolean(window.matchMedia?.(query).matches));
-  useEffect(() => {
-    const media = window.matchMedia?.(query);
-    if (!media) return;
-    const onChange = () => setTight(media.matches);
-    onChange();
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
-  }, [query]);
-  return tight;
-}
-
 /** Window width classes for the narrow-window layout (ticket #35). Below
- *  NARROW_MAX the sidebar becomes a drawer over the conversation and the pane
- *  tabs show icons only; below COMPACT_MAX only the conversation is left and
- *  an open pane covers the whole sheet. */
+ *  NARROW_MAX the sidebar becomes a drawer over the conversation; below
+ *  COMPACT_MAX only the conversation is left. */
 export const NARROW_MAX = 859;
 export const COMPACT_MAX = 519;
 export type ShellWidth = "wide" | "narrow" | "compact";

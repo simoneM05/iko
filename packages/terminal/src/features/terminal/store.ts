@@ -21,11 +21,18 @@ interface TerminalState {
   /** Tabs per workspace; each workspace's shells run in its own cwd. */
   tabsByWorkspace: Record<string, TerminalTab[]>;
   activeByWorkspace: Record<string, string>;
+  /** Terminals moved to a tab of the main window (id → workspace): the panel
+   *  no longer lists them, the chat's layout shows them (chat/split/store.ts). */
+  mainTabs: Record<string, string>;
   toggle: (workspacePath: string) => void;
   closePanel: () => void;
   newTab: (workspacePath: string) => void;
   selectTab: (workspacePath: string, id: string) => void;
   closeTab: (workspacePath: string, id: string) => void;
+  /** From the panel to the main window; the shell goes on. */
+  moveToMain: (workspacePath: string, id: string) => void;
+  /** Ends a terminal of the main window. */
+  closeMain: (id: string) => void;
   removeWorkspace: (workspacePath: string) => void;
   setHeight: (height: number) => void;
 }
@@ -43,11 +50,24 @@ function clampHeight(height: number): number {
 // the drag to settle so storage isn't touched 60+ times per second.
 let heightWriteTimer: number | undefined;
 
+/** The state without the tab `id` of a workspace; the last tab is shown next. */
+function withoutTab(s: TerminalState, workspacePath: string, id: string) {
+  const tabs = (s.tabsByWorkspace[workspacePath] ?? []).filter((tab) => tab.id !== id);
+  const active = s.activeByWorkspace[workspacePath];
+  return {
+    tabsByWorkspace: { ...s.tabsByWorkspace, [workspacePath]: tabs },
+    activeByWorkspace: { ...s.activeByWorkspace, [workspacePath]: active === id ? (tabs[tabs.length - 1]?.id ?? "") : active },
+    // Closing the last tab closes the panel; sessions stay per workspace.
+    open: tabs.length > 0 ? s.open : false,
+  };
+}
+
 export const useTerminalStore = create<TerminalState>((set, get) => ({
   open: false,
   height: clampHeight(readStoredNumber(HEIGHT_KEY, TERMINAL_DEFAULT_HEIGHT)),
   tabsByWorkspace: {},
   activeByWorkspace: {},
+  mainTabs: {},
 
   toggle: (workspacePath) => {
     const { open } = get();
@@ -84,18 +104,20 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
 
   closeTab: (workspacePath, id) => {
     destroySession(id);
+    set((s) => withoutTab(s, workspacePath, id));
+  },
+
+  moveToMain: (workspacePath, id) => {
+    if (!get().tabsByWorkspace[workspacePath]?.some((tab) => tab.id === id)) return;
+    set((s) => ({ ...withoutTab(s, workspacePath, id), mainTabs: { ...s.mainTabs, [id]: workspacePath } }));
+  },
+
+  closeMain: (id) => {
+    if (get().mainTabs[id] === undefined) return;
+    destroySession(id);
     set((s) => {
-      const tabs = (s.tabsByWorkspace[workspacePath] ?? []).filter((tab) => tab.id !== id);
-      const nextActive =
-        s.activeByWorkspace[workspacePath] === id
-          ? (tabs[tabs.length - 1]?.id ?? "")
-          : s.activeByWorkspace[workspacePath];
-      return {
-        tabsByWorkspace: { ...s.tabsByWorkspace, [workspacePath]: tabs },
-        activeByWorkspace: { ...s.activeByWorkspace, [workspacePath]: nextActive },
-        // Closing the last tab closes the panel; sessions stay per workspace.
-        open: tabs.length > 0 ? s.open : false,
-      };
+      const { [id]: _closed, ...mainTabs } = s.mainTabs;
+      return { mainTabs };
     });
   },
 
@@ -103,12 +125,20 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     for (const tab of get().tabsByWorkspace[workspacePath] ?? []) {
       destroySession(tab.id);
     }
+    const mainTabs = Object.entries(get().mainTabs);
+    for (const [id, workspace] of mainTabs) {
+      if (workspace === workspacePath) destroySession(id);
+    }
     set((s) => {
       const tabsByWorkspace = { ...s.tabsByWorkspace };
       const activeByWorkspace = { ...s.activeByWorkspace };
       delete tabsByWorkspace[workspacePath];
       delete activeByWorkspace[workspacePath];
-      return { tabsByWorkspace, activeByWorkspace };
+      return {
+        tabsByWorkspace,
+        activeByWorkspace,
+        mainTabs: Object.fromEntries(mainTabs.filter(([, workspace]) => workspace !== workspacePath)),
+      };
     });
   },
 
@@ -125,7 +155,10 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
 
 // I terminali di un workspace, visti da git/worktree tramite @thock/workbench.
 bindWorkspaceTerminals({
-  hasTerminals: (workspacePath) => (useTerminalStore.getState().tabsByWorkspace[workspacePath] ?? []).length > 0,
+  hasTerminals: (workspacePath) => {
+    const { tabsByWorkspace, mainTabs } = useTerminalStore.getState();
+    return (tabsByWorkspace[workspacePath] ?? []).length > 0 || Object.values(mainTabs).includes(workspacePath);
+  },
   subscribe: (listener) => useTerminalStore.subscribe(listener),
   removeWorkspace: (workspacePath) => useTerminalStore.getState().removeWorkspace(workspacePath),
 });

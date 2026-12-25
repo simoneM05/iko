@@ -48,7 +48,7 @@ function deps(): EngineEventDeps {
   };
 }
 
-const name = (item: TabItem | null) => (item?.kind === "chat" ? (item.session.sessionId ?? "draft") : (item?.path ?? null));
+const name = (item: TabItem | null) => (item?.kind === "chat" ? (item.session.sessionId ?? "draft") : item?.kind === "file" ? item.path : null);
 function view() {
   const chatState = useChatStore.getState();
   const { root, activePaneId } = useSplitStore.getState();

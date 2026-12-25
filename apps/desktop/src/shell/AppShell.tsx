@@ -55,16 +55,19 @@ import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-pa
 import { lastCreatedPage } from "@thock/chat/features/chat/artifact-panel/follow-edits";
 import type { Artifact } from "@thock/ipc";
 import { reportActionError } from "@thock/workbench/session";
-import { PaneSwitches, SideContent, SidePanel } from "./pane/SidePanel";
-import { ensureShell, TerminalPanel } from "./pane/TerminalPanel";
+import { PaneSwitches } from "./pane/PaneSwitches";
+import { PanelHost } from "./pane/PanelHost";
+import { ensureShell } from "./pane/ensure-shell";
+import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
 import { usePanels } from "./pane/use-panels";
-import { useShellLayout, useShellWidth, useTightWindow, type PaneId } from "./layout-state";
+import { useShellLayout, useShellWidth, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
 import { useShellShortcuts } from "./use-shell-shortcuts";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
 import { isWeb } from "@thock/ipc/platform";
+import { useCommandRunning, useTerminalTitle } from "@thock/terminal/features/terminal/blocks/title";
 import { needsWindowControls } from "@thock/workbench/features/settings/titlebar";
 
 /** The left sidebar's card, and the gap on each side of it (ui-ux-spec, new shell). */
@@ -110,10 +113,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // Narrow window (#35): the sidebar turns into a drawer over the sheet.
   const width = useShellWidth();
   const panels = usePanels();
-  const closeSide = useCallback(() => {
-    panels.hide("changes");
-    panels.hide("files");
-  }, [panels.hide]);
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
   // Any view other than the conversation takes the sheet (Home, In progress, Tasks, Tracker, Artifacts).
@@ -121,14 +120,9 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const activeKey = useChatStore((s) =>
     s.active ? sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : null,
   );
-  const artifact = useArtifactSplit({
-    sessionKey: homeOpen ? null : activeKey,
-    pane: panels.side,
-    closePane: closeSide,
-  });
-  const tight = useTightWindow() && panels.side !== null;
+  const artifact = useArtifactSplit(homeOpen ? null : activeKey);
   // A wide window with the sidebar closed keeps an icon rail, not nothing.
-  const showRail = width === "wide" && (layout.sidebarCollapsed || tight || artifact.foldsSidebar);
+  const showRail = width === "wide" && (layout.sidebarCollapsed || artifact.foldsSidebar);
   // While the card closes it still holds the full sidebar, cut by its edge;
   // the icons take its place at the end, at the same point.
   const [folded, setFolded] = useState(showRail);
@@ -153,17 +147,16 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     setView("tasks");
   }, [taskRequests]);
   useEffect(() => {
-    if (width === "wide" && !tight) setDrawerOpen(false);
-  }, [width, tight]);
+    if (width === "wide") setDrawerOpen(false);
+  }, [width]);
   const toggleSidebar = useCallback(() => {
     if (width !== "wide") setDrawerOpen((open) => !open);
     else if (artifact.foldsSidebar) {
       // Folded by the artifact: opening it is the user's word over that.
       artifact.unfold();
       if (layout.sidebarCollapsed) layout.toggleSidebar();
-    } else if (tight) setDrawerOpen((open) => !open);
-    else layout.toggleSidebar();
-  }, [width, tight, layout.sidebarCollapsed, layout.toggleSidebar, artifact.foldsSidebar, artifact.unfold]);
+    } else layout.toggleSidebar();
+  }, [width, layout.sidebarCollapsed, layout.toggleSidebar, artifact.foldsSidebar, artifact.unfold]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const {
@@ -215,6 +208,10 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     },
     [sidebar.handleThreadSelect],
   );
+  const showConversation = useCallback(() => {
+    dismissCenterSurfaces();
+    setHomeOpen(false);
+  }, [setHomeOpen]);
   const newConversation = useCallback(() => {
     setHomeOpen(false);
     void sidebar.handleNewSession();
@@ -287,7 +284,11 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // A conversation started in a subfolder belongs to the enclosing project.
   const projectPath = active ? ownerWorkspacePath(active.workspacePath, workspaces.map((w) => w.path)) : null;
   const gitStatus = useGitStore((s) => (active ? s.statusByWorkspace[active.workspacePath] : undefined));
-  const changeCount = useMemo(() => (gitStatus ? changedFiles(gitStatus).length : 0), [gitStatus]);
+  const changes = useMemo(() => {
+    const files = gitStatus ? changedFiles(gitStatus) : [];
+    const sum = (of: "additions" | "deletions") => files.reduce((n, file) => n + (file[of] ?? 0), 0);
+    return { files: files.length, additions: sum("additions"), deletions: sum("deletions") };
+  }, [gitStatus]);
 
   // Ctrl+W: the shown tab of the active pane (a file with unsaved edits asks first, through the close guard).
   const closeActiveTab = useCallback(() => {
@@ -309,8 +310,14 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     return key?.startsWith(FILE_KEY_PREFIX) ? key.slice(FILE_KEY_PREFIX.length) : null;
   });
   const shownFileName = useFilesStore((s) => (shownFile ? (s.fileStates[shownFile]?.name ?? fileName(shownFile)) : null));
-  const single = width !== "wide";
+  const shownTerminal = useSplitStore((s) => {
+    const key = layoutActiveKey(s);
+    const item = key ? locate(s, key)?.item : undefined;
+    return item?.kind === "terminal" ? item : null;
+  });
+  const terminalName = useTerminalTitle(shownTerminal?.id ?? null, shownTerminal?.workspacePath ?? "").title;
   const panePath = active?.workspacePath;
+  const commandRunning = useCommandRunning(panePath);
   const showPane = useCallback((id: PaneId) => {
     if (id === "terminal") ensureShell(panePath);
     panels.show(id);
@@ -349,7 +356,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
   // The terminal store's `open` flag is what other features flip to show a
   // shell (CLI login and install flows in settings, chat links). In this
-  // shell the terminal lives in the right pane, so keep the two in step.
+  // shell the terminal is a top-right panel, so keep the two in step.
   const terminalOpen = useTerminalStore((s) => s.open);
   const terminalShown = panels.isShown("terminal");
   const showPaneNow = useRef(showPane);
@@ -390,22 +397,12 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  // Esc closes the right panel when focus is inside it (one thing per level).
-  useEffect(() => {
-    if (!panels.side) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      const pane = document.querySelector("[data-shell-pane]");
-      if (panels.side && pane?.contains(document.activeElement)) panels.hide(panels.side);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [panels.side, panels.hide]);
-
   const title = homeOpen
     ? ""
     : shownFileName
     ? shownFileName
+    : shownTerminal
+    ? terminalName
     : activeSession
     ? sessionTitle(activeSession, t("chat.untitledSession"))
     : active
@@ -467,7 +464,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           }}
         />
       )}
-      {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changeCount={changeCount} />}
+      {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changes={changes} running={commandRunning} />}
       {(bare || folded) && windowControls && <WindowControls variant="tiny" className="pl-1.5" />}
     </>
   );
@@ -528,7 +525,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
             </div>
           )}
           <AnimatePresence>
-            {drawerOpen && (width !== "wide" || tight) && (
+            {drawerOpen && width !== "wide" && (
               <>
                 {/* Drawer over the sheet; a click on the scrim or Esc closes it. */}
                 <motion.div
@@ -562,8 +559,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           <div className={bare ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "flex min-h-0 min-w-0 flex-1 flex-col py-2 pr-2"} data-tauri-drag-region>
             {/* The card stands off the background by its tone alone: no edge. */}
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
-            {/* The sheet: one surface for the conversation, the panel beside it
-                and the terminal under it, told apart by a line. */}
+            {/* The sheet: the conversation. The panels are glass over it (PanelHost). */}
             <div className="flex min-h-0 flex-1 overflow-hidden">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {actionError && (
@@ -618,16 +614,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 {artifact.path && activeKey && (
                   <ArtifactSplit sessionKey={activeKey} path={artifact.path} workspace={active?.workspacePath ?? null} working={activeStreaming} wide={width === "wide"} />
                 )}
-                {/* Narrow window: the side panel covers the whole sheet. */}
-                {single && active && !homeOpen && panels.side && (
-                  <div data-shell-pane className="k-slide-right absolute inset-0 z-20 flex bg-sheet">
-                    <SideContent side={panels.side} workspacePath={active.workspacePath} onClose={panels.hide} />
-                  </div>
-                )}
               </div>
-                {active && <TerminalPanel panels={panels} workspacePath={active.workspacePath} />}
               </div>
-              {!single && active && <SidePanel panels={panels} workspacePath={active.workspacePath} leftWidth={leftWidth} />}
             </div>
             </div>
             {statusBar}
@@ -635,6 +623,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
+          {active && <PanelHost panels={panels} workspacePath={active.workspacePath} />}
+          <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
         </div>
       </EngineLoginContext.Provider>

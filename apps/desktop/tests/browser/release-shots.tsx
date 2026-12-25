@@ -6,6 +6,7 @@
 // the plan limits, ?new a conversation that has not started, ?context the
 // panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
 // a used-up limit with a message that waits, ?paste a long paste attached,
+// ?panels a project with files and changes for the top-right panels,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
@@ -58,12 +59,22 @@ const catalog = (engine: string) => ({
   authoritative: true,
   models: (catalogs[engine] ?? []).map((name) => ({ id: name.toLowerCase().replaceAll(" ", "-"), name, provider: engine })),
 });
-let callbacks = 0;
+const callbacks = new Map<number, (event: unknown) => void>();
+const listeners = new Map<string, number[]>();
+answers["plugin:event|listen"] = ({ event, handler }: { event: string; handler: number }) => {
+  listeners.set(event, [...(listeners.get(event) ?? []), handler]);
+  return handler;
+};
+if (q.has("panels")) Object.assign(answers, (await import("./panels-data")).panelAnswers(now, (event, payload) => listeners.get(event)?.forEach((id) => callbacks.get(id)?.({ event, id, payload }))));
+let lastCallback = 0;
 Object.assign(window, {
   __TAURI_INTERNALS__: {
     // Lists answer empty, anything else null: no command reaches a system.
-    invoke: async (cmd: string, args?: { engine?: string }) => (cmd === "list_engines" ? engines : cmd === "list_engine_models" ? catalog(args?.engine ?? "") : cmd in answers ? answers[cmd] : /list|detect|branches/.test(cmd) ? [] : null),
-    transformCallback: () => ++callbacks,
+    invoke: async (cmd: string, args?: { engine?: string }) => (cmd === "list_engines" ? engines : cmd === "list_engine_models" ? catalog(args?.engine ?? "") : cmd in answers ? (typeof answers[cmd] === "function" ? (answers[cmd] as (args: unknown) => unknown)(args) : answers[cmd]) : /list|detect|branches/.test(cmd) ? [] : null),
+    transformCallback: (callback: (event: unknown) => void) => {
+      callbacks.set(++lastCallback, callback);
+      return lastCallback;
+    },
     unregisterCallback: () => {},
     metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
     convertFileSrc: (path: string) => path,

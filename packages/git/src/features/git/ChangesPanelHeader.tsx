@@ -8,9 +8,10 @@ import {
 } from "@thock/ui/components/base/action-feedback";
 import type { ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { PaneHeader } from "@thock/ui/kit/pane-header";
-import { Icon, IconButton } from "@thock/ui/kit/primitives";
+import { Icon } from "@thock/ui/kit/primitives";
 import { Tabs, TabsList, TabsTrigger } from "@thock/ui/shadcn/tabs";
 import { ChangesMoreMenu } from "./ChangesMoreMenu";
+import { HeaderError } from "./HeaderError";
 import { useGitStore } from "./store";
 
 export type GitTab = "changes" | "history" | "stash";
@@ -161,26 +162,5 @@ function GitTabs({ tab, onTabChange, changeCount }: { tab: GitTab; onTabChange: 
         ))}
       </TabsList>
     </Tabs>
-  );
-}
-
-/** Inline dismissible error line under the header. */
-function HeaderError({
-  message,
-  onDismiss,
-}: {
-  message: string;
-  onDismiss: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      role="alert"
-      className="mx-3 mb-2 flex items-start gap-2 rounded-md bg-error-bg py-1 pr-1 pl-2"
-    >
-      <Icon name="error" size="inline" className="mt-px text-error" />
-      <p className="min-w-0 flex-1 break-words text-small text-fg-1">{message}</p>
-      <IconButton icon="close" size="sm" label={t("common.close")} onClick={onDismiss} />
-    </div>
   );
 }

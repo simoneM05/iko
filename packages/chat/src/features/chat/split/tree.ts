@@ -21,10 +21,11 @@ export type DropZone = "left" | "right" | "top" | "bottom" | "center";
 /** With no tab open there is no pane node: the welcome view registers its composer under this id. */
 export const SOLO_PANE_ID = "solo";
 
-/** What a tab stands for: one conversation or one file. */
+/** What a tab stands for: one conversation, one file, or one terminal moved here from its panel. */
 export type TabItem =
   | { kind: "chat"; session: ActiveSession }
-  | { kind: "file"; path: string };
+  | { kind: "file"; path: string }
+  | { kind: "terminal"; id: string; workspacePath: string };
 
 export interface PaneNode {
   kind: "pane";
@@ -61,12 +62,18 @@ export function clampRatio(ratio: number): number {
 }
 
 export const FILE_KEY_PREFIX = "file:";
+export const TERMINAL_KEY_PREFIX = "terminal:";
 
-/** One key per conversation or file: the "never two tabs of the same item" rule compares these. */
+/** One key per conversation, file or terminal: the "never two tabs of the same item" rule compares these. */
 export function itemKey(item: TabItem): string {
-  return item.kind === "chat"
-    ? sessionKey(item.session.engine, item.session.sessionId, item.session.workspacePath)
-    : FILE_KEY_PREFIX + item.path;
+  switch (item.kind) {
+    case "chat":
+      return sessionKey(item.session.engine, item.session.sessionId, item.session.workspacePath);
+    case "file":
+      return FILE_KEY_PREFIX + item.path;
+    case "terminal":
+      return TERMINAL_KEY_PREFIX + item.id;
+  }
 }
 
 export function chatItem(session: ActiveSession): TabItem {
@@ -75,6 +82,10 @@ export function chatItem(session: ActiveSession): TabItem {
 
 export function fileItem(path: string): TabItem {
   return { kind: "file", path };
+}
+
+export function terminalItem(id: string, workspacePath: string): TabItem {
+  return { kind: "terminal", id, workspacePath };
 }
 
 let idCounter = 0;
@@ -136,14 +147,14 @@ export function activeItem(pane: PaneNode): TabItem {
   return pane.tabs.find((tab) => itemKey(tab) === pane.activeKey) ?? pane.tabs[0];
 }
 
-/** The conversation a pane shows; null when its active tab is a file. */
+/** The conversation a pane shows; null when its active tab is a file or a terminal. */
 export function activeSessionOf(pane: PaneNode | null | undefined): ActiveSession | null {
   if (!pane) return null;
   const item = activeItem(pane);
   return item.kind === "chat" ? item.session : null;
 }
 
-/** The conversation a pane last showed (the active one, or the most recent chat tab behind a file). */
+/** The conversation a pane last showed (the active one, or the most recent chat tab behind another). */
 export function lastSessionOf(pane: PaneNode): ActiveSession | null {
   for (const key of [pane.activeKey, ...pane.recent]) {
     const item = pane.tabs.find((tab) => itemKey(tab) === key);

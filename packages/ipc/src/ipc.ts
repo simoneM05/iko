@@ -762,10 +762,27 @@ export interface ClipboardFileSnapshot {
   changeCount: number | null;
 }
 
+/** A line that contains the searched text (`search_text`). `rel` is relative
+ *  to the folder searched, "/" separated; `matches` are `[from, to)` ranges
+ *  of `text`. */
 export interface SearchHit {
-  path: string;
+  rel: string;
   line: number;
   text: string;
+  matches: [number, number][];
+}
+
+export interface TextSearch {
+  hits: SearchHit[];
+  /** There are more lines than the ones listed. */
+  more: boolean;
+}
+
+/** A file whose name matches (`search_names`), the best first. */
+export interface NameHit {
+  rel: string;
+  /** `[from, to)` ranges of `rel`. */
+  matches: [number, number][];
 }
 /** One render-safe snippet segment (`search_messages`): `marked` spans are
  *  the query match, everything else is plain message text. */
@@ -1677,6 +1694,11 @@ export const ipc = {
   /** The conversation in a page, to start a new chat from. */
   contextSummary: (target: ContextTarget, requestId: string) =>
     invoke<string>("context_summary", { target, requestId }),
+  /** The message of a commit written from `material` (recent titles and the
+   *  diff), by the default Claude model without tools; only on a click.
+   *  `contextSummaryCancel` stops it. */
+  commitMessage: (material: string, requestId: string) =>
+    invoke<string>("commit_message", { material, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>
@@ -1841,8 +1863,14 @@ export const ipc = {
   /** Shells installed in the usual places, for Settings › General. */
   terminalShells: () => invoke<{ name: string; path: string }[]>("terminal_shells"),
   /** Idempotent: re-opening a live session id is a no-op on the backend. */
-  terminalOpen: (args: { id: string; cwd: string; cols: number; rows: number }) =>
-    invoke<void>("terminal_open", args),
+  /** With a `nonce` (lowercase hex) a shell we know prints the marks of its
+   *  commands, each with that word; true when it does. */
+  terminalOpen: (args: { id: string; cwd: string; cols: number; rows: number; nonce?: string }) =>
+    invoke<boolean>("terminal_open", args),
+  /** Whether the running program shows what is typed (`echo`) and reads it by
+   *  lines (`canonical`). */
+  terminalInputMode: (id: string) =>
+    invoke<{ echo: boolean; canonical: boolean }>("terminal_input_mode", { id }),
   terminalWrite: (id: string, data: string) =>
     invoke<void>("terminal_write", { id, data }),
   terminalResize: (id: string, cols: number, rows: number) =>
@@ -1890,8 +1918,14 @@ export const ipc = {
     withGrantRetry(() =>
       invoke<PasteClipboardResult>("paste_clipboard_items", { targetDir }),
     ),
-  searchText: (path: string, query: string) =>
-    withGrantRetry(() => invoke<SearchHit[]>("search_text", { path, query })),
+  /** Lines that contain `query` as it is written. A client runs one search at
+   *  a time: a higher `turn` stops the running one, which then rejects, and an
+   *  empty query only stops it. */
+  searchText: (path: string, query: string, client: string, turn: number) =>
+    withGrantRetry(() => invoke<TextSearch>("search_text", { path, query, client, turn })),
+  /** Files whose name (or path) matches `query`, the best first. */
+  searchNames: (path: string, query: string) =>
+    withGrantRetry(() => invoke<NameHit[]>("search_names", { path, query })),
   /** Whole-tree file index for the composer @-mention picker (relative
    * paths; backend caps at 20k entries). */
   listFileIndex: (path: string, includeIgnored = false) =>
@@ -2066,8 +2100,9 @@ export const ipc = {
     invoke<Record<string, FileTreeColor>>("git_file_colors", { path, files }),
   gitTreeStatus: (levels: GitTreeLevel[]) =>
     invoke<GitTreeStatus>("git_tree_status", { levels }),
-  gitDiff: (path: string, file: string, staged: boolean) =>
-    invoke<string>("git_diff", { path, file, staged }),
+  /** `context`: unchanged lines around each change, 3 when absent. */
+  gitDiff: (path: string, file: string, staged: boolean, context?: number) =>
+    invoke<string>("git_diff", { path, file, staged, context }),
   /** Image files diff as bytes, not patch text. */
   gitDiffImages: (path: string, file: string, staged: boolean) =>
     invoke<GitImageDiff>("git_diff_images", { path, file, staged }),
@@ -2081,14 +2116,15 @@ export const ipc = {
   gitPush: (path: string) => invoke<void>("git_push", { path }),
   gitPull: (path: string) => invoke<void>("git_pull", { path }),
   gitFetch: (path: string) => invoke<void>("git_fetch", { path }),
-  /** The newest commits of the current branch, or of every branch. `query`
-   *  looks in messages, authors and ids. */
-  gitLog: (path: string, limit: number, all: boolean, query: string) =>
-    invoke<CommitLog>("git_log", { path, limit, all, query }),
+  /** The newest commits of the current branch, or of every branch, after the
+   *  first `skip`. `query` looks in messages, authors and ids. */
+  gitLog: (path: string, limit: number, all: boolean, query: string, skip?: number) =>
+    invoke<CommitLog>("git_log", { path, limit, all, query, skip }),
   gitCommitFiles: (path: string, id: string) =>
     invoke<CommitFiles>("git_commit_files", { path, id }),
-  gitCommitDiff: (path: string, id: string, file: string) =>
-    invoke<string>("git_commit_diff", { path, id, file }),
+  /** `context`: unchanged lines around each change, 3 when absent. */
+  gitCommitDiff: (path: string, id: string, file: string, context?: number) =>
+    invoke<string>("git_commit_diff", { path, id, file, context }),
   gitCommitImages: (path: string, id: string, file: string) =>
     invoke<GitImageDiff>("git_commit_images", { path, id, file }),
   /** A new branch from a commit, checked out. */

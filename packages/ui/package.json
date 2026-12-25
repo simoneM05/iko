@@ -69,6 +69,7 @@
     "./assets/*": "./src/assets/*",
     "./styles/*": "./src/styles/*",
     "./kit/clock": "./src/kit/clock.ts",
+    "./kit/glass-panel": "./src/kit/glass-panel.tsx",
     "./kit/icons": "./src/kit/icons.ts",
     "./kit/motion": "./src/kit/motion.ts",
     "./kit/pane-header": "./src/kit/pane-header.tsx",

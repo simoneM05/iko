@@ -32,7 +32,9 @@ export interface FileTreeOperations {
   prompt: PromptState | null;
   trashTarget: TrashTarget | null;
   notice: string | null;
-  openContextMenu: (event: MouseEvent<HTMLElement>, node: VisibleNode) => void;
+  /** `only`: the entries to offer (see FileTreeMenuState). A click (the row's
+   *  "…") opens the menu under the button, a right click at the pointer. */
+  openContextMenu: (event: MouseEvent<HTMLElement>, node: VisibleNode, only?: readonly string[]) => void;
   closeMenu: () => void;
   startNewFile: (dir: string) => void;
   startNewFolder: (dir: string) => void;
@@ -118,10 +120,17 @@ export function useFileTreeOperations(): FileTreeOperations {
   );
 
   const openContextMenu = useCallback(
-    (event: MouseEvent<HTMLElement>, node: VisibleNode) => {
+    (event: MouseEvent<HTMLElement>, node: VisibleNode, only?: readonly string[]) => {
       event.preventDefault();
       selectPath(node.path, node.isDir);
-      setMenu({ x: event.clientX, y: event.clientY, path: node.path, isDir: node.isDir });
+      const button = event.type === "click" ? event.currentTarget.getBoundingClientRect() : null;
+      setMenu({
+        x: button ? button.left : event.clientX,
+        y: button ? button.bottom : event.clientY,
+        path: node.path,
+        isDir: node.isDir,
+        only,
+      });
       // Only the latest open may update Paste; closing invalidates the probe.
       const probeId = ++clipboardProbeRef.current;
       setMenuSnapshot(null);

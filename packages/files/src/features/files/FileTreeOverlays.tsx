@@ -10,7 +10,11 @@ import type { FileTreeOperations } from "./useFileTreeOperations";
  * notice, the right-click context menu, and the prompt/confirm dialogs for
  * file operations.
  */
-export function FileTreeOverlays({ ops }: { ops: FileTreeOperations }) {
+export function FileTreeOverlays({ ops, glass = false }: {
+  ops: FileTreeOperations;
+  /** The glass of the Files panel: it has its own search and "Pass to agent". */
+  glass?: boolean;
+}) {
   const { t } = useTranslation();
   const { menu, prompt, trashTarget, notice } = ops;
 
@@ -39,13 +43,13 @@ export function FileTreeOverlays({ ops }: { ops: FileTreeOperations }) {
           onClose={ops.closeMenu}
           onNewFile={ops.startNewFile}
           onNewFolder={ops.startNewFolder}
-          onSearchFiles={(dir) => useFilesStore.getState().openSearch(dir)}
+          onSearchFiles={glass ? undefined : (dir) => useFilesStore.getState().openSearch(dir)}
           onCopy={ops.copyItem}
           onPaste={ops.paste}
           onDuplicate={ops.duplicate}
           onRename={ops.startRename}
           onCopyPath={ops.copyPath}
-          onSendPath={ops.sendPath}
+          onSendPath={glass ? undefined : ops.sendPath}
           onOpenInBrowser={ops.openInBrowser}
           onReveal={ops.revealInFileManager}
           onTrash={ops.startTrash}
