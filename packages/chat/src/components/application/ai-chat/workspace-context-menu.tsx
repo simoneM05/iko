@@ -1,20 +1,24 @@
-import { WorkspaceEngineDialog } from "../../../features/chat/WorkspaceEngineDialog";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import Archive from "lucide-react/dist/esm/icons/archive";
-import ArchiveRestore from "lucide-react/dist/esm/icons/archive-restore";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import FolderPlus from "lucide-react/dist/esm/icons/folder-plus";
-import GitBranchPlus from "lucide-react/dist/esm/icons/git-branch-plus";
-import Link2 from "lucide-react/dist/esm/icons/link-2";
-import Cpu from "lucide-react/dist/esm/icons/cpu";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Smile from "lucide-react/dist/esm/icons/smile-plus";
-import Pin from "lucide-react/dist/esm/icons/pin";
-import PinOff from "lucide-react/dist/esm/icons/pin-off";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
-import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
+import Archive from "@thock/ui/icons/archive";
+import ArchiveRestore from "@thock/ui/icons/archive-restore";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import FolderPlus from "@thock/ui/icons/folder-plus";
+import GitBranchPlus from "@thock/ui/icons/git-branch-plus";
+import Link from "@thock/ui/icons/link";
+import Cpu from "@thock/ui/icons/cpu";
+import Pencil from "@thock/ui/icons/pencil";
+import Smile from "@thock/ui/icons/smile-plus";
+import Pin from "@thock/ui/icons/pin";
+import PinOff from "@thock/ui/icons/pin-off";
+import Trash2 from "@thock/ui/icons/trash-2";
+import { ContextMenu, type ContextMenuEntry, type ContextMenuItems } from "@thock/ui/components/context-menu";
+import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
+import { PROJECT_ICON_NAMES, ProjectIcon } from "@thock/ui/kit/project-icons";
+import { useCliNavOrder } from "@thock/ipc/cli-nav-order";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import { filterEngineOptions, orderEngineOptions } from "../../../features/chat/components/engine-options";
 import { useChatStore } from "../../../features/chat/store";
 import { useWorktreeStore } from "@thock/git/features/worktree/store";
 import { ipc, worktreeMetaOf, type Workspace } from "@thock/ipc";
@@ -47,23 +51,25 @@ interface WorkspaceMenuEntriesOptions {
   isWorktree: boolean;
   /** git-level lock reason; `undefined` = deletable, `""` = locked, no reason. */
   lockReason: string | undefined;
+  /** The AIs new conversations can start with; empty = not offered. */
+  engines: ContextMenuItems;
   t: TFunction;
   onSetAlias?: (workspaceId: string) => void;
   onSetArchived?: (workspaceId: string, archived: boolean) => void;
   onSetPinned?: (workspaceId: string, pinned: boolean) => void;
-  onSetIcon?: (workspaceId: string) => void;
+  onSetIcon?: (workspaceId: string, icon: string | null) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
 }
 
-/** Builds the row menu: worktree rows get reveal/delete, plain rows get the
- *  archive toggle; copy-path shows for every known workspace; alias and
- *  new-worktree entries show whenever enabled. */
+/** The row menu in three groups: how the project looks and starts, its
+ *  folder, and the way out (archive, or delete for a worktree). */
 function buildWorkspaceMenuEntries({
   menu,
   workspace,
   isWorktree,
   lockReason,
+  engines,
   t,
   onSetAlias,
   onSetArchived,
@@ -71,58 +77,78 @@ function buildWorkspaceMenuEntries({
   onSetIcon,
   onNewWorktree,
   onDeleteWorktree,
-}: WorkspaceMenuEntriesOptions): (ContextMenuEntry | "separator")[] {
-  const entries: (ContextMenuEntry | "separator")[] = [];
-  if (onNewWorktree && workspace) {
-    entries.push({
-      id: "new-worktree",
-      label: t("worktree.newWorktree"),
-      icon: <GitBranchPlus className="size-4" aria-hidden />,
-      onSelect: () => onNewWorktree(menu.workspaceId),
-    });
-  }
+}: WorkspaceMenuEntriesOptions): ContextMenuItems {
+  const id = menu.workspaceId;
+  const project: ContextMenuEntry[] = [];
+  const folder: ContextMenuEntry[] = [];
+  const last: ContextMenuEntry[] = [];
   if (onSetAlias) {
-    entries.push({
+    project.push({
       id: "set-alias",
       label: t("chat.setWorkspaceAlias"),
       icon: <Pencil className="size-4" aria-hidden />,
-      onSelect: () => onSetAlias(menu.workspaceId),
+      onSelect: () => onSetAlias(id),
     });
   }
   if (onSetIcon && workspace && !isWorktree) {
-    entries.push({
+    const current = workspace.icon ?? "folder";
+    project.push({
       id: "set-icon",
       label: t("chat.setWorkspaceIcon"),
       icon: <Smile className="size-4" aria-hidden />,
-      onSelect: () => onSetIcon(menu.workspaceId),
+      submenu: {
+        as: "icons",
+        items: PROJECT_ICON_NAMES.map((name) => ({
+          id: name,
+          label: t(`projectIcon.names.${name}`),
+          icon: <ProjectIcon icon={name} size={18} className="text-current" />,
+          checked: name === current,
+          onSelect: () => onSetIcon(id, name === "folder" ? null : name),
+        })),
+      },
     });
   }
   if (onSetPinned && workspace && !isWorktree && !menu.archived) {
-    entries.push({
+    project.push({
       id: "toggle-pin",
       label: t(workspace.pinned ? "chat.unpinWorkspace" : "chat.pinWorkspace"),
       icon: workspace.pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />,
-      onSelect: () => onSetPinned(menu.workspaceId, !workspace.pinned),
+      onSelect: () => onSetPinned(id, !workspace.pinned),
+    });
+  }
+  if (workspace && !menu.archived && engines.length > 0) {
+    project.push({
+      id: "workspace-default-engine",
+      label: t("chat.workspaceDefaultEngine"),
+      icon: <Cpu className="size-4" aria-hidden />,
+      submenu: { items: engines },
+    });
+  }
+  if (onNewWorktree && workspace) {
+    folder.push({
+      id: "new-worktree",
+      label: t("worktree.newWorktree"),
+      icon: <GitBranchPlus className="size-4" aria-hidden />,
+      onSelect: () => onNewWorktree(id),
     });
   }
   if (workspace) {
-    entries.push({
+    folder.push({
       id: "copy-path",
       label: t("files.copyPath"),
-      icon: <Link2 className="size-4" aria-hidden />,
+      icon: <Link className="size-4" aria-hidden />,
       onSelect: () => void copyText(workspace.path),
     });
   }
   if (isWorktree && workspace) {
-    entries.push({
+    folder.push({
       id: "reveal-worktree",
       label: revealLabel(t),
       icon: <FolderOpen className="size-4" aria-hidden />,
       onSelect: () => void ipc.revealInFileManager(workspace.path).catch(() => undefined),
     });
     if (onDeleteWorktree) {
-      entries.push("separator");
-      entries.push({
+      last.push({
         id: "delete-worktree",
         label: t("worktree.deleteWorktree"),
         icon: <Trash2 className="size-4" aria-hidden />,
@@ -132,12 +158,12 @@ function buildWorkspaceMenuEntries({
           lockReason !== undefined
             ? lockReason || t("worktree.lockedDeleteDisabled")
             : undefined,
-        onSelect: () => onDeleteWorktree(menu.workspaceId),
+        onSelect: () => onDeleteWorktree(id),
       });
     }
   }
   if (onSetArchived && !isWorktree) {
-    entries.push({
+    last.push({
       id: "toggle-archive",
       label: menu.archived ? t("chat.unarchiveWorkspace") : t("chat.archiveWorkspace"),
       icon: menu.archived ? (
@@ -145,10 +171,41 @@ function buildWorkspaceMenuEntries({
       ) : (
         <Archive className="size-4" aria-hidden />
       ),
-      onSelect: () => onSetArchived(menu.workspaceId, !menu.archived),
+      onSelect: () => onSetArchived(id, !menu.archived),
     });
   }
-  return entries;
+  return [project, folder, last]
+    .filter((group) => group.length > 0)
+    .flatMap((group, i): ContextMenuItems => (i === 0 ? group : ["separator", ...group]));
+}
+
+/** The AIs a project's new conversations can start with. */
+function useEngineItems(workspaceId: string): ContextMenuItems {
+  const { t } = useTranslation();
+  const engines = useChatStore((s) => s.engines);
+  const configured = useChatStore((s) => s.workspaceDefaultEngines[workspaceId] ?? "");
+  const options = orderEngineOptions(filterEngineOptions(engines, t), useCliNavOrder());
+  const choose = (engine: string) =>
+    void useChatStore
+      .getState()
+      .setWorkspaceDefaultEngine(workspaceId, engine)
+      .catch(() => useChatStore.setState({ actionError: t("chat.workspaceEngineSaveFailed") }));
+  const item = (id: string, label: string): ContextMenuEntry => ({
+    id: id || "follow",
+    label,
+    icon: id ? <EngineIcon engine={id} size={16} /> : <RefreshCw className="size-4" aria-hidden />,
+    checked: configured === id,
+    onSelect: () => choose(id),
+  });
+  const gone = configured !== "" && !options.some((option) => option.id === configured);
+  return [
+    item("", t("chat.workspaceFollowEngine")),
+    // The one chosen before is off or no longer installed: shown, not offered.
+    ...(gone
+      ? [{ ...item(configured, t(`settings.engines.${configured}`, { defaultValue: configured })), disabled: true, title: t("chat.workspaceEngineGone") }]
+      : []),
+    ...options.map((option) => item(option.id, option.label)),
+  ];
 }
 
 /**
@@ -171,8 +228,8 @@ export function WorkspaceContextMenu({
   onSetAlias?: (workspaceId: string) => void;
   onSetArchived?: (workspaceId: string, archived: boolean) => void;
   onSetPinned?: (workspaceId: string, pinned: boolean) => void;
-  /** Opens the project icon picker. */
-  onSetIcon?: (workspaceId: string) => void;
+  /** null = the plain folder. */
+  onSetIcon?: (workspaceId: string, icon: string | null) => void;
   onNewWorktree?: (workspaceId: string) => void;
   onDeleteWorktree?: (workspaceId: string) => void;
 }) {
@@ -188,11 +245,12 @@ export function WorkspaceContextMenu({
     workspace ? s.lockedPaths[workspace.path] : undefined,
   );
 
-  const builtins = buildWorkspaceMenuEntries({
+  const entries = buildWorkspaceMenuEntries({
     menu,
     workspace,
     isWorktree,
     lockReason,
+    engines: useEngineItems(menu.workspaceId),
     t,
     onSetAlias,
     onSetArchived,
@@ -201,29 +259,12 @@ export function WorkspaceContextMenu({
     onNewWorktree,
     onDeleteWorktree,
   });
-  const [choosingEngine, setChoosingEngine] = useState(false);
-  if (workspace && !menu.archived) {
-    const destructiveIndex = builtins.findIndex((entry) =>
-      entry === "separator" || entry.id === "toggle-archive",
-    );
-    builtins.splice(destructiveIndex < 0 ? builtins.length : destructiveIndex, 0, {
-      id: "workspace-default-engine",
-      label: t("chat.workspaceDefaultEngine"),
-      icon: <Cpu className="size-4" aria-hidden />,
-      onSelect: () => setChoosingEngine(true),
-      keepOpen: true,
-    });
-  }
-  const entries: (ContextMenuEntry | "separator")[] = builtins;
   // Nothing to show: close instead of leaving an empty popover.
   useEffect(() => {
     if (entries.length === 0) onClose();
   }, [entries.length, onClose]);
   if (entries.length === 0) return null;
 
-  if (choosingEngine && workspace) {
-    return <WorkspaceEngineDialog workspace={workspace} onClose={onClose} />;
-  }
   return (
     <ContextMenu
       x={menu.x}

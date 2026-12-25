@@ -1,6 +1,6 @@
 /** Shared row chrome for the pi/omp "Provider auth" sections (extracted from
  *  PiFamilyAuthSection so each section component can live in its own file). */
-import Globe from "lucide-react/dist/esm/icons/globe";
+import Globe from "@thock/ui/icons/globe";
 import { cx } from "@thock/ui/utils/cx";
 
 /** Same row chrome as CliConfigSection. */

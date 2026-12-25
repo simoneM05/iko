@@ -5,9 +5,9 @@
  */
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Search from "lucide-react/dist/esm/icons/search";
+import Plus from "@thock/ui/icons/plus";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Search from "@thock/ui/icons/search";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Input } from "@thock/ui/components/base/input/input";
 import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";

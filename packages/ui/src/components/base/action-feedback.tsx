@@ -5,7 +5,7 @@ import {
   useState,
   type ComponentType,
 } from "react";
-import Check from "lucide-react/dist/esm/icons/check";
+import Check from "../../icons/check";
 import { cx } from "../../utils/cx";
 
 /**

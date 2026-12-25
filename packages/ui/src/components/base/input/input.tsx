@@ -1,8 +1,8 @@
 import { PlainButton } from "../buttons/plain-button";
 import { forwardRef, useState, type ComponentPropsWithoutRef, type ComponentType } from "react";
 import { useTranslation } from "react-i18next";
-import Eye from "lucide-react/dist/esm/icons/eye";
-import EyeOff from "lucide-react/dist/esm/icons/eye-off";
+import Eye from "../../../icons/eye";
+import EyeOff from "../../../icons/eye-off";
 import { Input as ShadcnInput } from "../../../shadcn/input";
 import { cn } from "../../../shadcn/utils";
 import { Field, type FieldProps } from "./field";

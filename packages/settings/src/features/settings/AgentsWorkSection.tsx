@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
-import Ban from "lucide-react/dist/esm/icons/ban";
-import Coffee from "lucide-react/dist/esm/icons/coffee";
-import Hourglass from "lucide-react/dist/esm/icons/hourglass";
-import ListPlus from "lucide-react/dist/esm/icons/list-plus";
-import Minimize2 from "lucide-react/dist/esm/icons/minimize-2";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check";
-import Users from "lucide-react/dist/esm/icons/users";
+import Ban from "@thock/ui/icons/ban";
+import Coffee from "@thock/ui/icons/coffee";
+import Hourglass from "@thock/ui/icons/hourglass";
+import ListPlus from "@thock/ui/icons/list-plus";
+import Minimize2 from "@thock/ui/icons/minimize-2";
+import ShieldCheck from "@thock/ui/icons/shield-check";
+import Users from "@thock/ui/icons/users";
 import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
 import { COMPOSER_PERMISSIONS } from "@thock/chat/components/application/ai-chat/composer-permissions";

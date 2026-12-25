@@ -11,6 +11,7 @@ import {
   insertTextAtCaret,
   selectedReferenceText,
 } from "./file-tags";
+import { undoKey } from "./composer-undo";
 import { readClipboardFiles } from "./clipboard-files";
 import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/transport";
@@ -41,6 +42,7 @@ export function ComposerEditable({
   completionSuffix,
   acceptCompletion,
   setEditableText,
+  onTravel,
   handleHistoryKeyDown,
   resetHistoryNavigation,
   mentionMenuRef,
@@ -77,6 +79,8 @@ export function ComposerEditable({
   /** Accept the ghost suggestion: returns the full text, or null. */
   acceptCompletion: () => string | null;
   setEditableText: (text: string) => void;
+  /** Undo or redo of the message. */
+  onTravel?: (direction: "undo" | "redo") => void;
   handleHistoryKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => boolean;
   /** Editing a recalled prompt ends history navigation without changing text. */
   resetHistoryNavigation: () => void;
@@ -179,6 +183,13 @@ export function ComposerEditable({
         // independent Enter send immediately.
         if (event.nativeEvent.isComposing || isComposingRef.current) return;
         if (event.nativeEvent.keyCode === 229) return;
+        const travel = undoKey(event);
+        if (travel && onTravel) {
+          event.preventDefault();
+          resetHistoryNavigation();
+          onTravel(travel);
+          return;
+        }
         // An open mention picker owns arrows/Enter/Tab/Escape (never
         // mid-IME: those keys belong to the candidate window).
         if (mentionOpen && mentionMenuRef.current?.handleKey(event.key)) {

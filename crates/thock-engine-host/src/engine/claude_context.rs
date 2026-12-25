@@ -527,10 +527,10 @@ new chat that knows nothing about it. Use the language the user writes in. Keep 
 can be without losing anything needed to go on: the goal, the decisions taken and why, what is \
 done, what is still open, the files and commands that matter, and the next step. Leave out your own instructions and \
 personal details that the work does not need. Plain Markdown, \
-no preamble and no closing remark.";
+no preamble and no closing remark. Answer right away: no tool can be used.";
 
 /// The conversation told in a page, written by the model that had it. The
-/// stored session is left as it is, and the run has no tools.
+/// stored session is left as it is, and no tool runs.
 #[tauri::command]
 pub async fn context_summary(
     db: tauri::State<'_, Arc<crate::db::Db>>,
@@ -565,7 +565,15 @@ async fn cancellable(
     result
 }
 
-/// One message, one answer, no tools.
+/// Whether the model started to call a tool. The first partial line of the
+/// call says it, before its arguments: nothing has run yet.
+fn calls_tool(line: &Value) -> bool {
+    let block = &line["event"]["content_block"]["type"];
+    let called = |kind: &Value| kind.as_str().is_some_and(|kind| kind.ends_with("tool_use"));
+    called(block) || list(&line["message"]["content"]).any(|part| called(&part["type"]))
+}
+
+/// One message, one answer. A run that calls a tool ends there.
 async fn one_answer(
     db: Arc<crate::db::Db>,
     target: ContextTarget,
@@ -575,6 +583,11 @@ async fn one_answer(
     session.write(payload.as_deref().ok_or("nothing to send")?.trim_end()).await?;
     loop {
         let line = session.next().await?;
+        if calls_tool(&line) {
+            // Dropped, not finished: its whole process group goes at once.
+            drop(session);
+            return Err("the model tried to use a tool instead of answering".into());
+        }
         if line["type"] != "result" {
             continue;
         }
@@ -948,6 +961,17 @@ mod tests {
             assert_eq!(length(), before);
         }
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_tool_call_is_seen_from_its_first_line() {
+        let start = |kind: &str| json!({ "type": "stream_event", "event": { "type": "content_block_start", "content_block": { "type": kind } } });
+        assert!(calls_tool(&start("tool_use")));
+        assert!(calls_tool(&start("server_tool_use")));
+        assert!(!calls_tool(&start("text")));
+        assert!(calls_tool(&json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use" }] } })));
+        assert!(!calls_tool(&json!({ "type": "assistant", "message": { "content": [{ "type": "text", "text": "tool_use" }] } })));
+        assert!(!calls_tool(&json!({ "type": "result", "result": "tool_use" })));
     }
 
     fn lines(entries: &[Value]) -> impl Iterator<Item = String> + '_ {

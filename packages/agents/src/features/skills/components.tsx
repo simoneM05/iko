@@ -4,9 +4,9 @@
  */
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import Check from "lucide-react/dist/esm/icons/check";
-import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import Check from "@thock/ui/icons/check";
+import TriangleAlert from "@thock/ui/icons/triangle-alert";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { cx } from "@thock/ui/utils/cx";
 import type { SkillRow, SkillSourceKind, SkillTargetId, SkillTargetInfo } from "./types";
@@ -76,7 +76,7 @@ function TargetEngineButton({
       className="relative"
     >
       {busy ? (
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
       ) : (
         <span className="flex size-4 items-center justify-center" aria-hidden>
           <EngineIcon engine={target.id} size={16} />
@@ -143,7 +143,7 @@ export type Feedback = { tone: "success" | "error" | "pending"; text: string } |
 export function FeedbackLine({ feedback }: { feedback: Feedback }) {
   if (!feedback) return null;
   const Icon =
-    feedback.tone === "pending" ? Loader2 : feedback.tone === "success" ? Check : TriangleAlert;
+    feedback.tone === "pending" ? LoaderCircle : feedback.tone === "success" ? Check : TriangleAlert;
   return (
     <p
       role={feedback.tone === "error" ? "alert" : "status"}

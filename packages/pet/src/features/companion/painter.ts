@@ -1,156 +1,186 @@
-import type { Design } from "./expand";
-import type { CompanionState, Scene } from "./physics";
-import { modelById, type ModelId, type Paint, type Palette, type Part, type Slot } from "./models";
+import type { Design } from "./models";
+import { NET, signalAt } from "./net";
+import { DEATH, type CompanionState, type Scene } from "./physics";
+import { BALL, blend, clamp01, rgbOf, shadeBall, shadeBody, type Picture } from "./shading";
 
-/** Draws a companion on a 2D canvas from its data. No state of its own but a
- *  bounded cache of parsed paths. */
+/** Draws a companion on a 2D canvas: the shaded pictures of its body, and over
+ *  them what moves. No state of its own but a bounded cache of pictures. */
 
-export interface Pose {
+interface Pose {
   gazeX: number;
   gazeY: number;
   eyesOpen: number;
   smile: number;
+  /** 0 to 1: something went wrong, its light turns red. */
+  alarm: number;
   state: CompanionState;
-  /** Seconds, 0 = no part moves by itself. */
+  /** Seconds, 0 = nothing moves by itself. */
   time: number;
-  sway: number;
-  /** Device pixels per unit: canvas shadows ignore the transform. */
+  /** The same at the pace of the state. */
+  flow: number;
+  /** Device pixels per unit. */
   pixels: number;
 }
 
-const AT_EASE: Pose = { gazeX: 0, gazeY: 0, eyesOpen: 1, smile: 0, state: "working", time: 0, sway: 0, pixels: 1 };
+const AT_EASE: Pose = { gazeX: 0, gazeY: 0, eyesOpen: 1, smile: 0, alarm: 0, state: "working", time: 0, flow: 0, pixels: 1 };
+const RED = "#f0424a";
 
-const paths = new Map<string, Path2D>();
-function pathOf(d: string): Path2D {
-  let path = paths.get(d);
-  if (!path) {
-    if (paths.size > 200) paths.clear();
-    path = new Path2D(d);
-    paths.set(d, path);
-  }
-  return path;
+const MAX_PICTURES = 40;
+const pictures = new Map<string, HTMLCanvasElement>();
+
+/** A shaded picture, made the first time it is needed. */
+function pictureOf(key: string, make: () => Picture): HTMLCanvasElement | null {
+  const known = pictures.get(key);
+  if (known) return known;
+  const picture = make();
+  const canvas = document.createElement("canvas");
+  canvas.width = picture.width;
+  canvas.height = picture.height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const image = context.createImageData(picture.width, picture.height);
+  image.data.set(picture.data);
+  context.putImageData(image, 0, 0);
+  if (pictures.size >= MAX_PICTURES) pictures.delete(pictures.keys().next().value!);
+  pictures.set(key, canvas);
+  return canvas;
 }
 
-const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+const rgba = (hex: string, alpha: number) =>
+  `rgba(${rgbOf(hex).map((v) => Math.round(v * 255)).join(",")},${alpha})`;
 
-function mix(from: string, to: string, share: number): string {
-  const b = channels(to);
-  return `rgb(${channels(from).map((v, i) => Math.round(v + (b[i]! - v) * share)).join(",")})`;
+function disc(x: CanvasRenderingContext2D, cx: number, cy: number, radius: number, color: string): void {
+  x.fillStyle = color;
+  x.beginPath();
+  x.arc(cx, cy, radius, 0, Math.PI * 2);
+  x.fill();
 }
 
-function isDark(palette: Palette): boolean {
-  return channels(palette.body).reduce((sum, v) => sum + v, 0) < 300;
+function ring(x: CanvasRenderingContext2D, radius: number, width: number, color: string): void {
+  x.strokeStyle = color;
+  x.lineWidth = width;
+  x.beginPath();
+  x.arc(0, 0, radius, 0, Math.PI * 2);
+  x.stroke();
 }
 
-function paintOf(paint: Paint, palette: Palette): string {
-  if (paint === "auto") return isDark(palette) ? "#f4f2ec" : "#17181c";
-  if (paint === "body" || paint === "dark" || paint === "light" || paint === "glow") return palette[paint];
-  return paint;
+/** A round light that fades to nothing. */
+function lightAt(x: CanvasRenderingContext2D, cx: number, cy: number, radius: number, color: string, alpha: number): void {
+  if (alpha <= 0.004) return;
+  const fade = x.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  fade.addColorStop(0, rgba(color, alpha));
+  fade.addColorStop(0.35, rgba(color, alpha * 0.62));
+  fade.addColorStop(0.7, rgba(color, alpha * 0.16));
+  fade.addColorStop(1, rgba(color, 0));
+  x.fillStyle = fade;
+  x.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 }
 
-const RHYTHM: Record<CompanionState, number> = { working: 4.2, asking: 6, done: 7, error: 1.4, resting: 1.2 };
-
-function drawPart(x: CanvasRenderingContext2D, part: Part, palette: Palette, pose: Pose): void {
-  const beat = pose.time * RHYTHM[pose.state];
-  const amount = part.amount ?? 0.3;
-  const color = paintOf(part.color, palette);
-  for (const side of part.mirror ? [1, -1] : [1]) {
-    x.save();
-    if (part.shift) x.translate(0, part.shift);
-    if (part.onFace) x.translate(pose.gazeX * 13, pose.gazeY * 7);
-    x.scale(side, 1);
-    if (part.move) {
-      const [px, py] = part.pivot ?? [0, 0];
-      x.translate(px, py);
-      if (part.move === "wave") x.rotate(Math.sin(beat + px * 0.06 + (side < 0 ? 0.7 : 0)) * amount + pose.sway * 0.3 * side);
-      else if (part.move === "spring") x.rotate(pose.sway * amount * side);
-      else if (part.move === "spin") x.rotate(pose.time * amount);
-      else if (part.move === "pulse") {
-        const size = 1 + Math.sin(beat) * amount;
-        x.scale(size, size);
-      } else if (part.move === "voice") {
-        x.scale(1, pose.state === "resting" ? 0.25 : 0.45 + 0.75 * Math.abs(Math.sin(beat * 1.3 + px * 0.5)));
-      }
-      x.translate(-px, -py);
-    }
-    x.globalAlpha *= (part.opacity ?? 1) * (part.move === "blink" && (pose.time * 1.4) % 1 > 0.55 ? 0 : 1);
-    if (part.glow) {
-      x.shadowBlur = part.glow * pose.pixels;
-      x.shadowColor = color;
-    }
-    if (part.stroke) {
-      x.strokeStyle = color;
-      x.lineWidth = part.stroke;
-      x.lineCap = "round";
-      x.lineJoin = "round";
-      x.stroke(pathOf(part.d));
-    } else {
-      x.fillStyle = color;
-      x.fill(pathOf(part.d));
-    }
-    x.restore();
-  }
+/** A point of the net on the canvas. */
+interface Knot {
+  x: number;
+  y: number;
+  /** 0 at the back of the sphere, 1 at the front. */
+  front: number;
 }
 
-function drawBody(x: CanvasRenderingContext2D, design: Design, pose: Pose): void {
-  const { body, palette } = design;
-  const dark = isDark(palette);
-  const outline = pathOf(body.d);
-  if (body.glass) {
-    x.save();
-    x.globalAlpha = 0.26;
-    x.fillStyle = palette.body;
-    x.fill(outline);
-    x.globalAlpha = 0.7;
-    x.strokeStyle = palette.light;
-    x.lineWidth = 2;
-    x.stroke(outline);
-    x.restore();
-  } else {
-    const fill = x.createLinearGradient(0, -body.height, 0, 0);
-    fill.addColorStop(0, mix(palette.body, "#ffffff", dark ? 0.1 : 0.16));
-    fill.addColorStop(0.4, palette.body);
-    fill.addColorStop(1, mix(palette.body, "#1a1c2a", dark ? 0.3 : 0.16));
-    x.fillStyle = fill;
-    x.fill(outline);
-  }
+/** The net turned towards what it looks at, in perspective. */
+function turnNet(pose: Pose, radius: number): Knot[] {
+  const yaw = pose.flow * 0.32 + pose.gazeX * 0.55;
+  const tilt = 0.32 - pose.gazeY * 0.4;
+  const [cosY, sinY, cosT, sinT] = [Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)];
+  return NET.points.map(([px, py, pz]) => {
+    const side = px * cosY + pz * sinY;
+    const deep = pz * cosY - px * sinY;
+    const z = py * sinT + deep * cosT;
+    const size = (radius * 0.94 * 4.4) / (4.4 - z);
+    return { x: side * size, y: (py * cosT - deep * sinT) * size, front: clamp01((z + 1) / 2) };
+  });
+}
+
+/** A net of lit points that turns slowly, with signals running through it. */
+function drawNet(x: CanvasRenderingContext2D, { palette, solid }: Design, pose: Pose): void {
+  const radius = solid.halfWidth;
+  const strong = Math.min(1, 0.4 + 0.6 * Math.min(1, pose.eyesOpen) + pose.smile * 0.25);
+  const glow = blend(palette.glow, RED, pose.alarm);
+  const line = blend(palette.body, RED, pose.alarm);
+  const light = blend(palette.light, "#ffc9c9", pose.alarm);
+  const knots = turnNet(pose, radius);
+  const signals = NET.rounds.map((round, i) => signalAt(round, pose.flow, i * 7.3));
+
   x.save();
-  x.clip(outline);
-  for (const part of design.parts) if (part.inside) drawPart(x, part, palette, pose);
-  if (!body.glass) {
-    const shade = x.createLinearGradient(0, -body.height * 0.4, 0, 0);
-    shade.addColorStop(0, "rgba(20,20,40,0)");
-    shade.addColorStop(1, "rgba(20,20,40,.16)");
-    x.fillStyle = shade;
-    x.fillRect(-140, -body.height * 0.4, 280, body.height * 0.4 + 10);
+  x.translate(0, -solid.y);
+  // A dark ball behind it, or a light desktop would swallow the lines.
+  const night = x.createRadialGradient(0, 0, 0, 0, 0, radius * 1.2);
+  night.addColorStop(0, "rgba(17,16,20,.86)");
+  night.addColorStop(0.96, "rgba(17,16,20,.86)");
+  night.addColorStop(1, "rgba(17,16,20,0)");
+  x.fillStyle = night;
+  x.fillRect(-radius * 1.2, -radius * 1.2, radius * 2.4, radius * 2.4);
+  lightAt(x, 0, 0, radius * 0.95, glow, 0.34 * strong);
+
+  x.lineCap = "round";
+  NET.links.forEach(([a, b], i) => {
+    const [from, to] = [knots[a]!, knots[b]!];
+    const front = (from.front + to.front) / 2;
+    // On an error a part of the net lets go.
+    const held = i % 3 === 0 ? 1 - pose.alarm * 0.85 : 1;
+    x.strokeStyle = rgba(line, (0.16 + 0.7 * front) * strong * held);
+    x.lineWidth = 1 + 1.3 * front;
+    x.beginPath();
+    x.moveTo(from.x, from.y);
+    x.lineTo(to.x, to.y);
+    x.stroke();
+  });
+
+  // How lit each point is by the signals that leave it or reach it.
+  const lit = knots.map(() => pose.smile * 0.8);
+  for (const { from, to, share } of signals) {
+    lit[from] = Math.max(lit[from]!, 1 - share);
+    lit[to] = Math.max(lit[to]!, share);
+  }
+  const backToFront = knots.map((knot, i) => ({ ...knot, lit: lit[i]! })).sort((a, b) => a.front - b.front);
+  for (const knot of backToFront) {
+    const size = 2.3 + 2.7 * knot.front + knot.lit * 1.2;
+    lightAt(x, knot.x, knot.y, size * 3.2, glow, (0.12 + 0.3 * knot.front + 0.35 * knot.lit) * strong);
+    disc(x, knot.x, knot.y, size, rgba(blend(line, light, 0.35 + 0.65 * knot.lit), (0.35 + 0.65 * knot.front) * strong));
+  }
+
+  if (pose.time > 0 && pose.state !== "resting") {
+    for (const { from, to, share } of signals) {
+      const [a, b] = [knots[from]!, knots[to]!];
+      const front = a.front + (b.front - a.front) * share;
+      const [cx, cy] = [a.x + (b.x - a.x) * share, a.y + (b.y - a.y) * share];
+      lightAt(x, cx, cy, 11, light, 0.35 + 0.55 * front);
+      disc(x, cx, cy, 1.5 + front, rgba("#ffffff", 0.4 + 0.6 * front));
+    }
+  }
+  // It calls: rings that leave it, one after the other.
+  if (pose.state === "asking") {
+    for (const offset of pose.time > 0 ? [0, 0.5] : [0.3]) {
+      const wave = (pose.time * 0.7 + offset) % 1;
+      ring(x, radius * (1.2 + wave * 0.35), 2.4 - wave, rgba(glow, (1 - wave) * 0.75));
+    }
   }
   x.restore();
-  if (dark) {
-    x.strokeStyle = "rgba(255,255,255,.16)";
-    x.lineWidth = 1.2;
-    x.stroke(outline);
-  }
 }
 
 function drawEyes(x: CanvasRenderingContext2D, design: Design, pose: Pose): void {
-  const { eyes, palette } = design;
-  const color = paintOf(eyes.color, palette);
-  const width = eyes.width * design.eyeScale;
-  const height = eyes.height * design.eyeScale;
+  const { eyes } = design;
+  if (!eyes) return;
+  const lit = eyes.glow > 0;
+  const color = lit ? blend(eyes.color, RED, pose.alarm) : eyes.color;
   x.save();
-  if (eyes.glow) {
-    x.shadowBlur = eyes.glow * pose.pixels;
-    x.shadowColor = color;
-  }
-  x.fillStyle = color;
-  x.strokeStyle = color;
   x.lineCap = "round";
   for (const side of [-1, 1]) {
-    const cx = side * eyes.x + pose.gazeX * 15;
-    const cy = eyes.y + pose.gazeY * 9;
-    const radius = width * 1.45;
+    const cx = side * eyes.x + pose.gazeX * 13;
+    const cy = eyes.y + pose.gazeY * 8;
+    const radius = eyes.width * 1.5;
+    if (lit) lightAt(x, cx, cy, eyes.height + eyes.glow, color, 0.42 * (0.35 + 0.65 * Math.min(1, pose.eyesOpen)));
+    x.fillStyle = color;
+    x.strokeStyle = color;
+    x.lineWidth = Math.max(3, eyes.width * 0.72);
     x.beginPath();
-    x.lineWidth = Math.max(3, width * 0.62);
     if (pose.smile > 0.5) {
       x.arc(cx, cy + radius * 0.5, radius, Math.PI * 1.13, Math.PI * 1.87);
       x.stroke();
@@ -162,96 +192,129 @@ function drawEyes(x: CanvasRenderingContext2D, design: Design, pose: Pose): void
       continue;
     }
     // The far eye narrows when the head turns.
-    const half = width * (1 - Math.max(0, side * pose.gazeX) * 0.22);
-    const tall = Math.max(1.4, height * Math.max(0.03, pose.eyesOpen));
-    if (eyes.square) x.roundRect(cx - half, cy - tall, half * 2, tall * 2, Math.min(2.5, tall));
-    else x.ellipse(cx, cy, half, tall, 0, 0, Math.PI * 2);
+    const half = eyes.width * (1 - Math.max(0, side * pose.gazeX) * 0.22);
+    const tall = Math.max(1.6, eyes.height * Math.max(0.03, pose.eyesOpen));
+    x.save();
+    // Sad: the outer end of each eye drops.
+    if (pose.alarm > 0.05) {
+      x.translate(cx, cy);
+      x.rotate(side * pose.alarm * 0.28);
+      x.translate(-cx, -cy);
+    }
+    x.roundRect(cx - half, cy - tall, half * 2, tall * 2, Math.min(half, tall));
     x.fill();
-    if (eyes.shine && pose.eyesOpen > 0.4) {
-      x.fillStyle = isDark(palette) ? palette.body : "#ffffff";
-      x.beginPath();
-      x.arc(cx + width * 0.28, cy - tall * 0.36, width * 0.32, 0, Math.PI * 2);
-      x.fill();
-      x.fillStyle = color;
+    if (!lit && pose.eyesOpen > 0.4) {
+      disc(x, cx - half * 0.22, cy - tall * 0.48, half * 0.4, "rgba(255,255,255,.92)");
+      disc(x, cx + half * 0.25, cy + tall * 0.45, half * 0.26, "rgba(255,255,255,.3)");
     }
-    if (pose.state === "error") {
-      x.lineWidth = 3.4;
-      x.beginPath();
-      x.moveTo(cx - side * width, cy - height - 8);
-      x.lineTo(cx + side * width * 1.1, cy - height - 2);
-      x.stroke();
-    }
+    x.restore();
   }
   x.restore();
 }
 
 /** The companion alone, feet at the origin. */
-export function drawCompanion(x: CanvasRenderingContext2D, design: Design, pose: Pose = AT_EASE): void {
+function drawCompanion(x: CanvasRenderingContext2D, design: Design, pose: Pose = AT_EASE): void {
+  if (design.model === "net") {
+    drawNet(x, design, pose);
+    return;
+  }
+  const { solid, palette } = design;
   x.save();
-  x.scale(design.width, design.height);
-  for (const part of design.parts) if (part.behind) drawPart(x, part, design.palette, pose);
-  drawBody(x, design, pose);
-  for (const part of design.parts) {
-    if (!part.behind && !part.inside && !part.over) drawPart(x, part, design.palette, pose);
+  x.imageSmoothingQuality = "high";
+  if (design.model === "visor") {
+    // The jet that keeps it up.
+    const jet = 0.62 + Math.sin(pose.time * 9) * 0.08;
+    x.save();
+    x.scale(1, 0.34);
+    lightAt(x, 0, -14, 44, blend(palette.glow, RED, pose.alarm), jet * Math.min(1, 0.3 + pose.eyesOpen));
+    lightAt(x, 0, -14, 20, "#ffffff", jet * 0.6);
+    x.restore();
+  }
+  const picture = pictureOf(`${design.id} ${pose.pixels}`, () => shadeBody(design, pose.pixels));
+  if (picture) {
+    // One pixel of margin on every side, for the soft outline.
+    const pixel = 1 / pose.pixels;
+    x.drawImage(picture, -solid.halfWidth - pixel, -solid.y - solid.above - pixel, picture.width * pixel, picture.height * pixel);
   }
   drawEyes(x, design, pose);
-  for (const part of design.parts) if (part.over) drawPart(x, part, design.palette, pose);
   x.restore();
 }
 
-function drawBuddyShape(x: CanvasRenderingContext2D, design: Design, color: string): void {
-  x.fillStyle = color;
-  x.fill(pathOf(design.buddy.d));
-  if (design.buddy.sign) {
-    x.strokeStyle = "rgba(255,255,255,.55)";
-    x.lineWidth = 1.7;
-    x.lineCap = "round";
-    x.stroke(pathOf(design.buddy.sign));
-  }
-}
-
-function drawBuddy(x: CanvasRenderingContext2D, design: Design, scene: Scene, alive: boolean): void {
+function drawBuddy(x: CanvasRenderingContext2D, design: Design, scene: Scene, alive: boolean, pixels: number): void {
   const { buddy, state, time } = scene;
-  const color = mix(paintOf(design.buddy.color, design.palette), "#e5484d", Math.max(0, Math.min(1, buddy.alarm.v)));
+  const { palette } = design;
+  const alarm = clamp01(buddy.alarm.v);
   x.save();
   x.translate(buddy.x.v, buddy.y.v);
   if (state === "asking" && alive) {
     const wave = (time * 0.9) % 1;
-    x.globalAlpha = (1 - wave) * 0.7;
-    x.strokeStyle = color;
-    x.lineWidth = 2;
-    x.beginPath();
-    x.arc(0, 0, 14 + wave * 22, 0, Math.PI * 2);
-    x.stroke();
+    ring(x, 14 + wave * 22, 2, rgba(palette.glow, (1 - wave) * 0.7));
   }
-  x.globalAlpha = state === "resting" ? 0.6 : 1;
-  const size = Math.max(0.2, buddy.size.v / 11);
+  const size = Math.max(0.2, buddy.size.v / BALL) * 0.82;
   x.scale(size, size);
-  if (state === "working" && alive) x.rotate(Math.sin(time * 2.5) * 0.35);
-  drawBuddyShape(x, design, color);
+  x.globalAlpha = state === "resting" ? 0.75 : 1;
+  lightAt(x, 0, 0, BALL * 2.1, blend(palette.glow, RED, alarm), state === "resting" ? 0.12 : 0.36);
+  const ball = (color: string, alpha: number) => {
+    const picture = alpha > 0.01 ? pictureOf(`ball ${color} ${pixels}`, () => shadeBall(color, pixels)) : null;
+    if (!picture) return;
+    x.globalAlpha *= alpha;
+    x.drawImage(picture, -BALL - 1 / pixels, -BALL - 1 / pixels, picture.width / pixels, picture.height / pixels);
+  };
+  ball(palette.glow, 1);
+  ball(RED, alarm);
   x.restore();
 }
 
+/** Seconds in which it shrinks to a point; the point then has the rest. */
+const SHRINK = 0.55;
+
+interface SceneOptions {
+  ambient: boolean;
+  still: boolean;
+  /** Device pixels per unit. */
+  pixels: number;
+}
+
 /** The whole scene in its own units; the caller has set scale and cleared. */
-export function drawScene(
-  x: CanvasRenderingContext2D,
-  design: Design,
-  scene: Scene,
-  options: { ambient: boolean; still: boolean; pixels: number },
-): void {
+export function drawScene(x: CanvasRenderingContext2D, design: Design, scene: Scene, options: SceneOptions): void {
+  const { dying } = scene;
+  if (dying === null) {
+    drawAlive(x, design, scene, options);
+    return;
+  }
+  const middle = scene.y - scene.lift - design.height / 2;
+  if (dying < SHRINK) {
+    const size = 1 - (dying / SHRINK) ** 2;
+    x.save();
+    x.translate(scene.x, middle);
+    x.scale(size, size);
+    x.translate(-scene.x, -middle);
+    drawAlive(x, design, scene, options);
+    x.restore();
+  }
+  const spark = clamp01(dying / SHRINK) * clamp01(1 - (dying - SHRINK) / (DEATH - SHRINK));
+  lightAt(x, scene.x, middle, 6 + 30 * spark, design.palette.light, spark);
+  disc(x, scene.x, middle, 4 * spark, rgba("#ffffff", spark));
+}
+
+function drawAlive(x: CanvasRenderingContext2D, design: Design, scene: Scene, options: SceneOptions): void {
   const alive = options.ambient && !options.still;
   const squash = scene.squash.v;
   const feet = scene.y - scene.lift;
-  const tall = design.body.height * design.height * squash;
+  const tall = design.height * squash;
 
-  // Shadows on the ground, smaller the higher it is.
-  const up = Math.min(1, (scene.ground - feet) / 260);
-  x.fillStyle = `rgba(0,0,0,${0.34 * (1 - up * 0.75)})`;
-  x.beginPath();
-  x.ellipse(scene.x, scene.ground + 3, (68 / Math.sqrt(squash)) * (1 - up * 0.45), 7 * (1 - up * 0.5), 0, 0, Math.PI * 2);
-  x.fill();
+  // Shadow on the ground: smaller, lighter and softer the higher it is.
+  const up = clamp01((scene.ground - feet) / 260);
+  x.save();
+  x.translate(scene.x, scene.ground + 4);
+  x.scale(1, 0.14);
+  const wide = ((design.solid.halfWidth * 1.15) / Math.sqrt(squash)) * (1 - up * 0.35);
+  lightAt(x, 0, 0, wide, "#000000", 0.62 * (1 - up * 0.8));
+  if (design.character.floats) lightAt(x, 0, 0, wide * 0.9, design.palette.glow, 0.2 * (1 - up));
+  x.restore();
 
-  if (scene.buddy.behind) drawBuddy(x, design, scene, alive);
+  const { buddy } = design.character;
+  if (buddy && scene.buddy.behind) drawBuddy(x, design, scene, alive, options.pixels);
   x.save();
   x.translate(scene.x, feet);
   if (scene.turn) {
@@ -266,13 +329,14 @@ export function drawScene(
     gazeY: scene.gazeY.v,
     eyesOpen: scene.eyesOpen.v,
     smile: scene.smile.v,
+    alarm: clamp01(scene.buddy.alarm.v),
     state: scene.state,
     time: alive ? scene.time : 0,
-    sway: options.still ? 0 : scene.sway.v,
+    flow: alive ? scene.flow : 0,
     pixels: options.pixels,
   });
   x.restore();
-  if (!scene.buddy.behind) drawBuddy(x, design, scene, alive);
+  if (buddy && !scene.buddy.behind) drawBuddy(x, design, scene, alive, options.pixels);
 
   if (scene.state === "resting" && alive) {
     for (const offset of [0, 0.5]) {
@@ -281,11 +345,7 @@ export function drawScene(
       x.globalAlpha = Math.sin(rise * Math.PI) * 0.7;
       x.fillStyle = "#b9bcc4";
       x.font = `600 ${12 + rise * 8}px system-ui, sans-serif`;
-      x.fillText(
-        "z",
-        scene.x + 50 + rise * 22 + Math.sin(rise * 7) * 4,
-        feet - design.body.top * design.height * squash - rise * 46,
-      );
+      x.fillText("z", scene.x + 50 + rise * 22 + Math.sin(rise * 7) * 4, feet - tall - rise * 46);
       x.restore();
     }
   }
@@ -295,61 +355,8 @@ export function drawScene(
 export function drawPortrait(x: CanvasRenderingContext2D, design: Design, width: number, height: number): void {
   x.setTransform(1, 0, 0, 1, 0, 0);
   x.clearRect(0, 0, width, height);
-  const size = height / 176;
-  x.translate(width / 2, height - 18 * size);
-  x.scale(size * 0.9, size * 0.9);
-  drawCompanion(x, design, { ...AT_EASE, pixels: size });
-}
-
-/** Where each kind of piece sits in a 96px tile: feet at (x, y), and scale. */
-const TILE: Record<Exclude<Slot, "buddy">, readonly [number, number, number]> = {
-  body: [48, 86, 0.6],
-  head: [48, 104, 0.66],
-  face: [48, 92, 0.72],
-  sides: [48, 74, 0.46],
-  details: [48, 82, 0.58],
-  base: [48, 74, 0.78],
-  mouth: [48, 100, 1.4],
-};
-
-/** One piece of the catalogue in the colours of `design`, over the outline of
- *  the model it comes from. `ink` draws that outline: it follows the theme. */
-export function drawPiece(
-  x: CanvasRenderingContext2D,
-  slot: Slot,
-  id: ModelId,
-  design: Design,
-  size: number,
-  ink: string,
-): void {
-  const model = modelById(id);
-  x.setTransform(1, 0, 0, 1, 0, 0);
-  x.clearRect(0, 0, size, size);
-  x.scale(size / 96, size / 96);
-  if (slot === "buddy") {
-    x.translate(48, 48);
-    x.scale(2, 2);
-    drawBuddyShape(x, { ...design, buddy: model.buddy }, paintOf(model.buddy.color, design.palette));
-    return;
-  }
-  const [left, bottom, scale] = TILE[slot];
-  x.translate(left, bottom);
-  x.scale(scale, scale);
-  const pose = { ...AT_EASE, pixels: size / 96 };
-  const { palette } = design;
-  if (slot === "body") {
-    const parts = model.parts.filter((part) => part.group === "details");
-    for (const part of parts) if (part.behind) drawPart(x, part, palette, pose);
-    drawBody(x, { ...design, body: model.body, parts }, pose);
-    for (const part of parts) if (!part.behind && !part.inside) drawPart(x, part, palette, pose);
-    return;
-  }
-  const onFace = slot === "mouth" || slot === "face";
-  x.save();
-  x.globalAlpha = onFace ? 1 : 0.22;
-  x.fillStyle = onFace ? "#565c6c" : ink;
-  x.fill(pathOf(model.body.d));
-  x.restore();
-  for (const part of model.parts) if (part.group === slot) drawPart(x, part, palette, pose);
-  if (slot === "face") drawEyes(x, { ...design, eyes: model.eyes, eyeScale: 1 }, pose);
+  const pixels = height / 150;
+  x.translate(width / 2, height - 18 * pixels);
+  x.scale(pixels, pixels);
+  drawCompanion(x, design, { ...AT_EASE, pixels });
 }

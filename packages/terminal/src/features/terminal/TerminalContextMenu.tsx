@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
+import Copy from "@thock/ui/icons/copy";
+import FolderOpen from "@thock/ui/icons/folder-open";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { copyText } from "@thock/ipc/clipboard";
 import { isPathUnder, pathExistsOnDisk } from "@thock/files/features/files/file-link-resolution";

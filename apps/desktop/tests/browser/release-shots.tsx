@@ -6,7 +6,7 @@
 // the plan limits, ?new a conversation that has not started, ?context the
 // panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
 // a used-up limit with a message that waits, ?paste a long paste attached,
-// ?panels a project with files and changes for the top-right panels,
+// ?bar the small window of the icon in the computer's bar, ?panels a project with files and changes for the top-right panels,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
@@ -45,6 +45,14 @@ answers.context_messages = {
 answers.context_read_instructions = "# Storefront\n\nThe site is **Next.js**. Orders live in `src/orders`, emails in `src/emails`.\n\n## How to work\n- Read `orders.test.ts` before changing the checkout.\n- Texts for customers are short and polite.\n\n## Before you finish\n- Run `pnpm test` and `pnpm build`.\n";
 answers.context_summary = "## Goal\nLet people check out **without an account**, and keep the order history for those who have one.\n\n## Done\n- `Order.userId` can be empty, with a migration.\n- The confirmation link opens without a login for 30 days.\n\n## Open\n- The text of the *expired link* page.\n\n## Next step\nWrite the page in `src/checkout/ExpiredLink.tsx`.";
 const permissions = ["auto", "manual", "plan", "bypass"];
+const day = (add: number) => new Date(now + add * 24 * HOUR).toLocaleDateString("sv");
+const task = (id: number, text: string, dueDay: string | null, dueTime: string | null = null, doneAt: number | null = null) =>
+  ({ id, kind: dueTime ? "reminder" : "task", text, dueDay, dueTime, createdAt: now, doneAt, notifiedAt: null });
+answers.tasks_list = [
+  task(1, "Answer Ada about the refund", day(-1)), task(2, "Try the checkout as a guest", day(0), "23:30"),
+  task(3, "Read the order emails again", day(1)), task(4, "New icon for mobile-app", null), task(5, "Move the backups", null, null, now),
+];
+answers.tray_available = true;
 const engines = [
   { id: "claude", available: true, enabled: true, supportsImages: true, supportsEffort: true, permissions: [...permissions, "acceptEdits", "dontAsk"] },
   { id: "codex", available: true, enabled: true, supportsImages: true, supportsEffort: true, permissions },
@@ -82,7 +90,7 @@ Object.assign(window, {
   __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
 });
 
-const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { sessionKey }, { useUsageLimitsStore }, { useReleaseNotesTabStore }, { AppShell }, settingsModule] =
+const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { sessionKey }, { useUsageLimitsStore }, { useReleaseNotesTabStore }, { AppShell }, { TasksWindow }, settingsModule] =
   await Promise.all([
     import("react-dom/client"),
     import("react-router-dom"),
@@ -92,6 +100,7 @@ const [{ createRoot }, { MemoryRouter }, { useChatStore }, { EMPTY_SESSION }, { 
     import("@thock/chat/features/chat/usage-limits"),
     import("@thock/workbench/features/update/notes-tab"),
     import("../../src/shell/AppShell"),
+    import("../../src/features/tasks/TasksWindow"),
     import("@thock/settings/features/settings/SettingsPage"),
     import("../../src/index.css"),
     import("@thock/i18n"),
@@ -102,10 +111,10 @@ const workspace = (id: string, name: string, extra: object = {}) => ({
   id, name, path: `/home/ada/${name}`, lastOpenedAt: now, sortOrder: null, groupId: null, ...extra,
 });
 const workspaces = [
-  workspace("w1", "storefront"),
-  workspace("w2", "mobile-app"),
-  workspace("w3", "infrastructure"),
-  workspace("w4", "design-system"),
+  workspace("w1", "storefront", { icon: "shopping-cart" }),
+  workspace("w2", "mobile-app", { icon: "smartphone" }),
+  workspace("w3", "infrastructure", { icon: "server" }),
+  workspace("w4", "design-system", { icon: "palette" }),
 ];
 const session = (engine: string, sessionId: string, project: string, title: string, hoursAgo: number, extra: object = {}) => ({
   engine, sessionId, workspacePath: `/home/ada/${project}`, filePath: "", fileSize: 1, fileMtimeMs: 0, title, preview: title,
@@ -161,7 +170,7 @@ if (q.get("css")) { const l = document.createElement("link"); l.rel = "styleshee
 useChatStore.setState({ init: async () => {} } as never);
 createRoot(document.getElementById("root")!).render(
   <MemoryRouter initialEntries={[q.get("route") ?? "/"]}>
-    <AppShell />
+    {q.has("bar") ? <TasksWindow /> : <AppShell />}
     {q.get("route")?.startsWith("/settings") && <settingsModule.default />}
   </MemoryRouter>,
 );

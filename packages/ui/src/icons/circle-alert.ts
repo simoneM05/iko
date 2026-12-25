@@ -1,0 +1,4 @@
+// Written by scripts/icons/build-icons.mjs.
+import { icon } from "./icon";
+
+export default icon("circle-alert", {"d":"M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1m0 1a6 6 0 1 0 0 12A6 6 0 0 0 8 2m0 8a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5m0-5.5a.5.5 0 0 1 .5.41V8.5a.5.5 0 0 1-1 .09V5c0-.28.22-.5.5-.5"});

@@ -1,9 +1,9 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import Upload from "lucide-react/dist/esm/icons/upload";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import Sparkles from "@thock/ui/icons/sparkles";
+import Upload from "@thock/ui/icons/upload";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { Button, kx } from "@thock/ui/kit/primitives";

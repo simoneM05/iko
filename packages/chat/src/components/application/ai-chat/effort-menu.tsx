@@ -11,7 +11,7 @@ import { OmpSpeedSection } from "./omp-speed-section";
 import { TRAY_BUTTON } from "./tray-styles";
 
 /**
- * The effort of the model in use, beside the model button: little bars filled
+ * The effort of the model in use, in the tray beside the context: little bars filled
  * up to the level, and a ruler to change it. The faster service tier lives in
  * the same panel, for the models that have one. Nothing to choose, no button.
  */
@@ -41,7 +41,7 @@ export function EffortMenu({ engine, model, value, onChange, serviceTier, onServ
           <DropdownTrigger
             data-effort-trigger
             aria-label={label}
-            className={cx(TRAY_BUTTON, "-ml-1 h-[30px] w-[30px] shrink-0 justify-center px-0 text-foreground")}
+            className={cx(TRAY_BUTTON, "w-[30px] shrink-0 justify-center px-0")}
           >
             <span aria-hidden className="flex h-3.5 items-end gap-[1.5px]">
               {levels.map((level, i) => (
@@ -57,7 +57,7 @@ export function EffortMenu({ engine, model, value, onChange, serviceTier, onServ
         {!isOpen && <TooltipContent>{label}</TooltipContent>}
       </Tooltip>
 
-      <GlassPopover aria-label={t("chat.effort")} over="trigger" width={264}>
+      <GlassPopover aria-label={t("chat.effort")} width={264}>
         <div className="px-2.5 pt-[7px] pb-[3px] text-[13.5px] leading-5">
           <div className="flex justify-between gap-3">
             <span className="text-muted-foreground">{t("chat.effort")}</span>

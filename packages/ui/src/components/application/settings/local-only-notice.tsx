@@ -4,7 +4,7 @@
  * render controls that cannot work. Shared by Skills and MCP.
  */
 import { useTranslation } from "react-i18next";
-import MonitorDown from "lucide-react/dist/esm/icons/monitor-down";
+import MonitorDown from "../../../icons/monitor-down";
 
 export function LocalOnlyNotice({ message }: { message: string }) {
   const { t } = useTranslation();

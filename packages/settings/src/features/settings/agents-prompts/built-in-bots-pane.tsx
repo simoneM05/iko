@@ -1,7 +1,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import ExternalLink from "@thock/ui/icons/external-link";
 import {
   SettingsCard,
   SettingsSectionLabel,

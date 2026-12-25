@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import LayoutGrid from "lucide-react/dist/esm/icons/layout-grid";
+import LayoutGrid from "@thock/ui/icons/layout-grid";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {

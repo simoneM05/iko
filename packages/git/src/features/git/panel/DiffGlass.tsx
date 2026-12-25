@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import type { GitFileEntry } from "@thock/ipc";
 import { joinPath } from "@thock/files/features/files/store";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";

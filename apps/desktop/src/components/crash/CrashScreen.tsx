@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
-import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Check from "lucide-react/dist/esm/icons/check";
-import Power from "lucide-react/dist/esm/icons/power";
+import TriangleAlert from "@thock/ui/icons/triangle-alert";
+import RotateCcw from "@thock/ui/icons/rotate-ccw";
+import Copy from "@thock/ui/icons/copy";
+import Check from "@thock/ui/icons/check";
+import Power from "@thock/ui/icons/power";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { isWeb } from "@thock/ipc/transport";

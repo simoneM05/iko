@@ -1,8 +1,8 @@
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Check from "lucide-react/dist/esm/icons/check";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import Search from "lucide-react/dist/esm/icons/search";
+import Check from "@thock/ui/icons/check";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import Search from "@thock/ui/icons/search";
 import { Popover, PopoverContent, PopoverTrigger } from "@thock/ui/shadcn/popover";
 import { Skeleton } from "@thock/ui/shadcn/skeleton";
 import { cn } from "@thock/ui/shadcn/utils";

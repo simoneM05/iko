@@ -1,4 +1,4 @@
-import CloudUpload from "lucide-react/dist/esm/icons/cloud-upload";
+import CloudUpload from "@thock/ui/icons/cloud-upload";
 import type { ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { isWeb } from "@thock/ipc/platform";
 import { canPublishArtifact, useArtifactPublish } from "./artifact-publish";

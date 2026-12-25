@@ -6,28 +6,15 @@ import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local
 import { useSettingsAnchorFlash } from "@thock/ui/components/application/settings/settings-rows";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { kx } from "@thock/ui/kit/primitives";
-import {
-  editCompanion,
-  entriesOf,
-  entryOf,
-  flushCompanions,
-  loadCompanions,
-  updatePrefs,
-  useCompanions,
-} from "@thock/pet/features/companion/companion-store";
-import type { Companion } from "@thock/pet/features/companion/format";
+import { loadCompanions, updatePrefs, useCompanions } from "@thock/pet/features/companion/companion-store";
+import { designOf } from "@thock/pet/features/companion/models";
 import type { CompanionState } from "@thock/pet/features/companion/physics";
-import { SettingsTabs } from "../../components/application/settings/settings-tabs";
 import { CompanionBehavior } from "./companion/CompanionBehavior";
-import { CompanionGallery } from "./companion/CompanionGallery";
-import { CompanionPanel } from "./companion/CompanionPanel";
-import { CompanionStage, CompanionStageBar } from "./companion/CompanionStage";
+import { CompanionPicker } from "./companion/CompanionPicker";
+import { CompanionStage, CompanionStates } from "./companion/CompanionStage";
 import { PrefPage } from "./pref-rows";
 
-type Tab = "choose" | "customize" | "behavior";
-const TABS: readonly Tab[] = ["choose", "customize", "behavior"];
-
-/** The desktop companion: which one, how it looks, how it behaves. */
+/** The desktop companion: which one, and how it behaves. */
 export function CompanionSection() {
   const { t } = useTranslation();
   if (isWeb) return <LocalOnlyNotice message={t("companion.localOnly")} />;
@@ -42,73 +29,22 @@ function hiddenNow(prefs: CompanionSettings, state: CompanionState): boolean {
 
 function Companions() {
   const { t } = useTranslation();
-  const current = useCompanions();
-  const { loaded, prefs, error } = current;
-  const [tab, setTab] = useState<Tab>("choose");
+  const { loaded, prefs, error } = useCompanions();
   const [state, setState] = useState<CompanionState>("working");
   useEffect(() => void loadCompanions(), []);
-  // The last change of a slider must not wait for a page that is gone.
-  useEffect(() => {
-    window.addEventListener("pagehide", flushCompanions);
-    return () => {
-      window.removeEventListener("pagehide", flushCompanions);
-      flushCompanions();
-    };
-  }, []);
 
   if (!loaded) return <PrefPage error={error}>{null}</PrefPage>;
 
-  const selected = entryOf(current, prefs.selected);
-  const onEdit = (companion: Companion) => editCompanion(selected.id, companion);
-  // Off, it can still be looked at and changed; here its visibility is the point.
-  const note =
-    tab !== "behavior" ? null : !prefs.enabled ? t("companion.isOff") : hiddenNow(prefs, state) ? t("companion.notNow") : null;
-  const stage = (className: string) => (
-    <CompanionStage
-      entry={selected}
-      prefs={prefs}
-      state={state}
-      cardAbove={tab === "customize"}
-      note={note}
-      onState={setState}
-      className={className}
-    />
-  );
-  const bar = <CompanionStageBar companion={selected.companion} state={state} onState={setState} onEdit={onEdit} />;
-
+  const design = designOf(prefs.selected);
+  const note = prefs.enabled && hiddenNow(prefs, state) ? t("companion.notNow") : null;
   return (
     <PrefPage error={error}>
-      <div className="@container flex w-full flex-col gap-4">
+      <div className="flex w-full flex-col gap-4">
         <EnabledRow enabled={prefs.enabled} />
-        <SettingsTabs
-          label={t("prefs.menu.companion")}
-          selected={tab}
-          onSelect={(key) => setTab(key as Tab)}
-          tabs={TABS.map((key) => ({
-            key,
-            label: t(`companion.tabs.${key}`),
-            ...(key === "behavior" && { anchor: "companionBehavior" }),
-          }))}
-        />
-        {tab === "customize" ? (
-          <div className="grid items-start gap-4 @min-[620px]:grid-cols-[minmax(0,1fr)_352px]">
-            <div className="flex min-w-0 flex-col gap-4">
-              {stage("h-80 @min-[620px]:h-[560px]")}
-              {bar}
-            </div>
-            <CompanionPanel key={selected.id} entry={selected} onEdit={onEdit} className="h-[560px]" />
-          </div>
-        ) : (
-          <>
-            {stage(tab === "choose" ? "h-[340px]" : "h-[290px]")}
-            {bar}
-            {tab === "choose" ? (
-              <CompanionGallery entries={entriesOf(current)} selected={selected} onCustomize={() => setTab("customize")} />
-            ) : (
-              <CompanionBehavior prefs={prefs} />
-            )}
-          </>
-        )}
+        <CompanionStage design={design} prefs={prefs} state={state} note={note} onState={setState} className="h-[320px]" />
+        <CompanionStates state={state} onState={setState} />
+        <CompanionPicker design={design} />
+        <CompanionBehavior prefs={prefs} />
       </div>
     </PrefPage>
   );

@@ -1,17 +1,17 @@
 import type { ComponentType } from "react";
-import Settings from "lucide-react/dist/esm/icons/settings";
-import Palette from "lucide-react/dist/esm/icons/palette";
-import Smile from "lucide-react/dist/esm/icons/smile";
-import Receipt from "lucide-react/dist/esm/icons/receipt";
-import Cpu from "lucide-react/dist/esm/icons/cpu";
-import Bot from "lucide-react/dist/esm/icons/bot";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import Plug from "lucide-react/dist/esm/icons/plug";
-import Folder from "lucide-react/dist/esm/icons/folder";
-import Keyboard from "lucide-react/dist/esm/icons/keyboard";
-import Globe from "lucide-react/dist/esm/icons/globe";
-import Info from "lucide-react/dist/esm/icons/info";
+import Settings from "@thock/ui/icons/settings";
+import Palette from "@thock/ui/icons/palette";
+import Smile from "@thock/ui/icons/smile";
+import Receipt from "@thock/ui/icons/receipt";
+import Cpu from "@thock/ui/icons/cpu";
+import Bot from "@thock/ui/icons/bot";
+import FileText from "@thock/ui/icons/file-text";
+import Sparkles from "@thock/ui/icons/sparkles";
+import Plug from "@thock/ui/icons/plug";
+import Folder from "@thock/ui/icons/folder";
+import Keyboard from "@thock/ui/icons/keyboard";
+import Globe from "@thock/ui/icons/globe";
+import Info from "@thock/ui/icons/info";
 
 /** One entry of the settings menu. */
 export interface MenuEntry {

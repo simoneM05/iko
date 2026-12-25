@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Search from "lucide-react/dist/esm/icons/search";
+import Plus from "@thock/ui/icons/plus";
+import Search from "@thock/ui/icons/search";
 import {
   Dropdown,
   DropdownDivider,

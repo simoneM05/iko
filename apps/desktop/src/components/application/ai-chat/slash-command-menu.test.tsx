@@ -22,6 +22,19 @@ const ENTRIES: SlashCommandEntry[] = [
 const optionTexts = (node: HTMLElement) =>
   [...node.querySelectorAll('[role="option"]')].map((el) => el.textContent);
 
+const names = (node: HTMLElement) => optionTexts(node).map((text) => /^\/[\w:-]+?(?=chat\.|[A-Z]|$)/.exec(text ?? "")?.[0]);
+/** The rows under a group's header, up to the next one. */
+function group(node: HTMLElement, header: string): string[] {
+  const found: string[] = [];
+  let inside = false;
+  for (const box of node.querySelectorAll('[role="listbox"] > div > div')) {
+    const own = [...box.children].find((el) => el.getAttribute("role") !== "option")?.textContent;
+    if (own) inside = own === header;
+    if (inside) found.push(box.querySelector('[role="option"]')!.textContent!);
+  }
+  return found;
+}
+
 describe("SlashCommandMenu", () => {
   let node: HTMLDivElement, root: Root;
   beforeEach(() => {
@@ -38,28 +51,23 @@ describe("SlashCommandMenu", () => {
     node.remove();
   });
 
-  it("groups commands and skills under kind headers with per-row badges", async () => {
+  it("groups commands and skills under kind headers, without /clear", async () => {
     await act(async () =>
       root.render(
-        <SlashCommandMenu root="/ws" query="" left={0} onSelect={vi.fn()} onClose={vi.fn()} />,
+        <SlashCommandMenu root="/ws" query="" onSelect={vi.fn()} onClose={vi.fn()} />,
       ),
     );
     const headers = [...node.querySelectorAll('[role="listbox"] > div > div > div:first-child')]
       .map((el) => el.textContent)
       .filter((text) => text?.startsWith("chat.slashGroup"));
     expect(headers).toEqual(["chat.slashGroupApp", "chat.slashGroupCommands", "chat.slashGroupSkills"]);
-    // Built-in app rows lead, then commands (backend catalog order), then
-    // skills; each row ends with its kind badge.
-    const rows = optionTexts(node);
-    expect(rows).toHaveLength(7);
-    expect(rows[0]).toContain("/new");
-    expect(rows[0]).toContain("chat.slashKindApp");
-    expect(rows[1]).toContain("/clear");
-    expect(rows[3]).toContain("/mcp");
-    expect(rows[4]).toContain("/commit");
-    expect(rows[4]).toContain("chat.slashKindCommand");
-    expect(rows[6]).toContain("/code-review");
-    expect(rows[6]).toContain("chat.slashKindSkill");
+    // Built-in app rows lead, then commands (backend catalog order), then skills.
+    expect(names(node)).toEqual(["/new", "/compact", "/mcp", "/commit", "/ccg:review", "/code-review"]);
+  });
+
+  it("offers /clear, the same as /new, only to who looks for it", async () => {
+    await act(async () => root.render(<SlashCommandMenu root="/ws" query="cle" onSelect={vi.fn()} onClose={vi.fn()} />));
+    expect(names(node)).toEqual(["/clear"]);
   });
 
   it("groups engine-advertised CLI commands after the disk catalog and hides app-owned names", async () => {
@@ -84,7 +92,7 @@ describe("SlashCommandMenu", () => {
           root="/ws"
           engine="claude"
           query=""
-          left={0}
+
           onSelect={vi.fn()}
           onClose={vi.fn()}
         />,
@@ -100,9 +108,9 @@ describe("SlashCommandMenu", () => {
       "chat.slashGroupCli",
     ]);
     const rows = optionTexts(node);
-    expect(rows.find((text) => text?.includes("/loop"))).toContain("chat.slashKindCli");
+    expect(group(node, "chat.slashGroupCli")).toEqual([expect.stringContaining("/loop")]);
     expect(rows.filter((text) => text?.includes("/compact"))).toHaveLength(1);
-    expect(rows.find((text) => text?.includes("/compact"))).toContain("chat.slashKindApp");
+    expect(group(node, "chat.slashGroupApp").some((text) => text.includes("/compact"))).toBe(true);
   });
 
   it("hides engine-advertised CLI rows in other engines' sessions", async () => {
@@ -124,7 +132,7 @@ describe("SlashCommandMenu", () => {
           root="/ws"
           engine="codex"
           query=""
-          left={0}
+
           onSelect={vi.fn()}
           onClose={vi.fn()}
         />,
@@ -154,15 +162,15 @@ describe("SlashCommandMenu", () => {
     });
     await act(async () =>
       root.render(
-        <SlashCommandMenu root="/ws" query="" left={0} onSelect={vi.fn()} onClose={vi.fn()} />,
+        <SlashCommandMenu root="/ws" query="" onSelect={vi.fn()} onClose={vi.fn()} />,
       ),
     );
     const rows = optionTexts(node);
-    // /clear, /compact, /mcp remain in the app group; the user's /new
+    // /compact and /mcp remain in the app group; the user's /new
     // renders as a command row instead.
-    expect(rows.filter((text) => text?.includes("chat.slashKindApp"))).toHaveLength(3);
+    expect(group(node, "chat.slashGroupApp")).toHaveLength(2);
     expect(rows.filter((text) => text?.includes("/new"))).toHaveLength(1);
-    expect(rows.find((text) => text?.includes("/new"))).toContain("chat.slashKindCommand");
+    expect(group(node, "chat.slashGroupCommands").some((text) => text.includes("/new"))).toBe(true);
   });
 
   it("keyboard navigation crosses the kind boundary and Enter selects", async () => {
@@ -173,7 +181,7 @@ describe("SlashCommandMenu", () => {
         <SlashCommandMenu
           root="/ws"
           query=""
-          left={0}
+
           onSelect={onSelect}
           onClose={vi.fn()}
           menuRef={menuRef}
@@ -181,9 +189,9 @@ describe("SlashCommandMenu", () => {
       ),
     );
     // The ref is re-registered as activeIndex changes; read it fresh per
-    // keypress (a cached handle closes over a stale `active`). Rows: four
-    // app entries, then commands, then the skill — six downs reach it.
-    for (let i = 0; i < 6; i++) {
+    // keypress (a cached handle closes over a stale `active`). Rows: three
+    // app entries, then commands, then the skill — five downs reach it.
+    for (let i = 0; i < 5; i++) {
       act(() => {
         expect(menuRef.current!.handleKey("ArrowDown")).toBe(true);
       });
@@ -198,7 +206,7 @@ describe("SlashCommandMenu", () => {
   it("query filters across both kinds and keeps kind grouping intact", async () => {
     await act(async () =>
       root.render(
-        <SlashCommandMenu root="/ws" query="review" left={0} onSelect={vi.fn()} onClose={vi.fn()} />,
+        <SlashCommandMenu root="/ws" query="review" onSelect={vi.fn()} onClose={vi.fn()} />,
       ),
     );
     const rows = optionTexts(node);

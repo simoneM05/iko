@@ -1,7 +1,7 @@
 import { PlainButton } from "./buttons/plain-button";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import ImageIcon from "lucide-react/dist/esm/icons/image";
+import ImageIcon from "../../icons/image";
 
 /**
  * Click-to-load gate for remote images inside rendered Markdown (chat replies,

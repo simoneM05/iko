@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import Check from "lucide-react/dist/esm/icons/check";
-import CloudDownload from "lucide-react/dist/esm/icons/cloud-download";
-import CloudUpload from "lucide-react/dist/esm/icons/cloud-upload";
+import Check from "@thock/ui/icons/check";
+import CloudDownload from "@thock/ui/icons/cloud-download";
+import CloudUpload from "@thock/ui/icons/cloud-upload";
 import { Button } from "@thock/ui/kit/primitives";
 
 interface CleanStateProps {

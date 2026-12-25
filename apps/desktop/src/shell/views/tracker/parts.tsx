@@ -1,20 +1,20 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
-import type { LucideIcon } from "lucide-react";
-import BookOpen from "lucide-react/dist/esm/icons/book-open";
-import Bug from "lucide-react/dist/esm/icons/bug";
-import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
-import Circle from "lucide-react/dist/esm/icons/circle";
-import CircleSlash from "lucide-react/dist/esm/icons/circle-slash";
-import Contrast from "lucide-react/dist/esm/icons/contrast";
-import FlaskConical from "lucide-react/dist/esm/icons/flask-conical";
-import MapIcon from "lucide-react/dist/esm/icons/map";
-import MessageCircleQuestion from "lucide-react/dist/esm/icons/message-circle-question-mark";
-import Scale from "lucide-react/dist/esm/icons/scale";
-import Search from "lucide-react/dist/esm/icons/search";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import SquareCheckBig from "lucide-react/dist/esm/icons/square-check-big";
-import StickyNote from "lucide-react/dist/esm/icons/sticky-note";
+import type { IconType } from "@thock/ui/icons/icon";
+import BookOpen from "@thock/ui/icons/book-open";
+import Bug from "@thock/ui/icons/bug";
+import CircleCheck from "@thock/ui/icons/circle-check";
+import Circle from "@thock/ui/icons/circle";
+import CircleSlash from "@thock/ui/icons/circle-slash";
+import Contrast from "@thock/ui/icons/contrast";
+import FlaskConical from "@thock/ui/icons/flask-conical";
+import MapIcon from "@thock/ui/icons/map";
+import MessageCircleQuestion from "@thock/ui/icons/message-circle-question-mark";
+import Scale from "@thock/ui/icons/scale";
+import Search from "@thock/ui/icons/search";
+import Sparkles from "@thock/ui/icons/sparkles";
+import SquareCheckBig from "@thock/ui/icons/square-check-big";
+import StickyNote from "@thock/ui/icons/sticky-note";
 import type { GithubIssue } from "@thock/ipc/ipc";
 import { useGithubAvatarUrl } from "@thock/chat/features/chat/workspace-avatars";
 import { Avatar, AvatarFallback, AvatarImage } from "@thock/ui/shadcn/avatar";
@@ -28,7 +28,7 @@ import { areaName, customType, kindOf, type Kind, type Status } from "./kind";
  */
 
 /** Change a kind's look here and nowhere else. */
-const KIND_LOOK: Record<Kind, { icon: LucideIcon; tone: string }> = {
+const KIND_LOOK: Record<Kind, { icon: IconType; tone: string }> = {
   bug: { icon: Bug, tone: "bg-red-500/15 text-red-600 dark:text-red-400" },
   feature: { icon: Sparkles, tone: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
   task: { icon: SquareCheckBig, tone: "bg-blue-500/15 text-blue-600 dark:text-blue-400" },
@@ -41,7 +41,7 @@ const KIND_LOOK: Record<Kind, { icon: LucideIcon; tone: string }> = {
   other: { icon: StickyNote, tone: "bg-muted text-muted-foreground" },
 };
 
-const STATUS_LOOK: Record<Status, { icon: LucideIcon; tone: string }> = {
+const STATUS_LOOK: Record<Status, { icon: IconType; tone: string }> = {
   doing: { icon: Contrast, tone: "text-amber-600 dark:text-amber-400" },
   ready: { icon: Circle, tone: "text-emerald-600 dark:text-emerald-400" },
   blocked: { icon: CircleSlash, tone: "text-red-600 dark:text-red-400" },
@@ -53,7 +53,7 @@ export function KindTile({ kind }: { kind: Kind }) {
   const { icon: Glyph, tone } = KIND_LOOK[kind];
   return (
     <span aria-hidden className={cn("inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px]", tone)}>
-      <Glyph className="size-3" strokeWidth={2.25} />
+      <Glyph className="size-3" />
     </span>
   );
 }

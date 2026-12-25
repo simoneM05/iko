@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
-import Columns2 from "lucide-react/dist/esm/icons/columns-2";
-import Rows2 from "lucide-react/dist/esm/icons/rows-2";
-import FileText from "lucide-react/dist/esm/icons/file-text";
+import Columns2 from "@thock/ui/icons/columns-2";
+import Rows2 from "@thock/ui/icons/rows-2";
+import FileText from "@thock/ui/icons/file-text";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";

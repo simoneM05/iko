@@ -6,7 +6,7 @@ import { SessionTabStrip } from "./components/SessionTabStrip";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { isWeb } from "@thock/ipc/platform";
 import { useTitlebarStyle } from "@thock/workbench/features/settings/titlebar";
-import PanelLeft from "lucide-react/dist/esm/icons/panel-left";
+import PanelLeft from "@thock/ui/icons/panel-left";
 import { TerminalDock } from "@thock/terminal/features/terminal/TerminalDock";
 import { useTerminalStore } from "@thock/terminal/features/terminal/store";
 import { useGitStore } from "@thock/git/features/git/store";

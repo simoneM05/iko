@@ -1,8 +1,8 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import Upload from "lucide-react/dist/esm/icons/upload";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import Upload from "@thock/ui/icons/upload";
 
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import { Input } from "@thock/ui/components/base/input/input";

@@ -7,26 +7,28 @@ import {
 } from "../../../components/application/ai-chat/ai-chat-composer";
 import { MessageQueue } from "../../../components/application/ai-chat/message-queue";
 import type { ContextSegment } from "../../../components/application/ai-chat/context-meter";
-import { ipc, type BranchInfo, type ContextMessages, type ContextTarget } from "@thock/ipc";
+import { type BranchInfo, type ContextTarget } from "@thock/ipc";
 import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
 import { useChatStore } from "../store";
 import { ContextMapDialog } from "../context-map/ContextMapDialog";
-import { FreshStartDialog } from "../context-map/FreshStartDialog";
-import { growth } from "../context-map/levels";
+import { showNewChat } from "../new-chat-cue";
+import { composerBridgeRef } from "../split/composer-bridge";
+import { handoverName, handoverParts, handoverText } from "../handover";
 import { newPastedText, type PastedText } from "../pasted-text";
 import { EMPTY_ATTACHMENTS } from "../store/attachments";
 import { formatClock, limitBackAt, useUsageLimitsStore } from "../usage-limits";
-import { formatTokens } from "@thock/ui/utils/format-tokens";
 import type { AttachmentRef } from "../attachment-refs";
 import { describeRefs } from "./attachment-items";
 import { AttachmentPile, type AttachmentItem } from "./AttachmentPile";
 import { AttachmentPreview } from "./AttachmentPreview";
+import { HandoverChip } from "./HandoverChip";
 import type { AttachmentPreview as Thumbnail } from "./use-composer-images";
 import { RunStatusStrip } from "./RunStatusStrip";
 import { QuestionDock, usePendingQuestion } from "./QuestionDock";
 import { PlanReviewDock, usePendingPlanReview } from "./PlanReviewDock";
 import { ErrorBanner } from "./ErrorBanner";
 import { sessionKey } from "../store";
+import { sessionTitle } from "@thock/ipc/session-title";
 import { centerColumnClass } from "../chat-column";
 import { USAGE_PART_LABEL_KEYS, usageBreakdown } from "./usage-breakdown";
 import { useComposerFileDrop } from "./use-composer-file-drop";
@@ -107,16 +109,23 @@ function useComposerAttachments({ sessionKey: key, refs, texts, previews, worksp
       onChangeText={onChangeText}
     />
   );
-  const pile = items.length > 0 && (
+  // What comes from another chat is not a sheet of the pile: it has its chip.
+  const chips = texts.flatMap((text) => {
+    const ref = refs.find((entry) => entry.id === text.id);
+    if (!text.handover || !ref) return [];
+    return <HandoverChip key={text.id} sessionKey={key} pasted={text} handover={text.handover} name={ref.name} onRemove={() => onRemove(ref)} />;
+  });
+  const sheets = items.filter((item) => !texts.some((text) => text.handover && text.id === item.id));
+  const pile = sheets.length > 0 && (
     <AttachmentPile
-      items={items}
+      items={sheets}
       lit={lit}
       onOpen={(item, anchor) => setOpened({ item, anchor })}
       onRemove={onRemove}
       className="mr-2.5 ml-1"
     />
   );
-  return { items, pile, preview, openReference, setLit };
+  return { items, pile, chips, preview, openReference, setLit };
 }
 
 /** Composer with its slot menus, disabled state, and image-paste wiring. */
@@ -199,6 +208,7 @@ function FooterComposer({
   return (
     <>
     <Composer
+      conversationKey={active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : ""}
       value={draft}
       onValueChange={onDraftChange}
       onSubmit={onSubmit}
@@ -216,6 +226,7 @@ function FooterComposer({
       onPasteText={onPasteText}
       references={attached.items}
       pile={attached.pile}
+      chips={attached.chips}
       onReferenceOpen={attached.openReference}
       onReferenceHover={attached.setLit}
       sendLater={
@@ -234,14 +245,34 @@ function FooterComposer({
   );
 }
 
-/** A new chat of the same project with the summary attached: it leaves with
- *  the first message, or by itself. */
-function startFrom(workspacePath: string, summary: string) {
+/** Tokens the context of a conversation holds now. */
+const usedTokens = (segments: readonly ContextSegment[] | undefined) =>
+  (segments ?? []).reduce((sum, segment) => sum + segment.tokens, 0);
+
+/** A new chat of the same project that knows where this one got: what it
+ *  takes is attached, and leaves with the first message. No model is asked. */
+function startAgain(from: ActiveSession, source: ContextTarget | null, sourceTokens: number) {
   const store = useChatStore.getState();
-  store.startNewChat(workspacePath, "claude");
-  const key = sessionKey("claude", null, workspacePath);
+  const { messages, nextBefore } = store.bySession[sessionKey(from.engine, from.sessionId, from.workspacePath)] ?? {};
+  const meta = store.sessions.find((s) => s.engine === from.engine && s.sessionId === from.sessionId);
+  const parts = handoverParts(messages ?? [], {
+    workspacePath: from.workspacePath,
+    // Only the last pages are loaded: the first request comes from the list.
+    firstRequest: nextBefore == null ? undefined : meta?.preview,
+  });
+  store.startNewChat(from.workspacePath, from.engine);
+  showNewChat(composerBridgeRef, null);
+  if (parts.length === 0) return;
+  const key = sessionKey(from.engine, null, from.workspacePath);
   const current = useChatStore.getState().composerAttachments[key] ?? EMPTY_ATTACHMENTS;
-  store.setComposerAttachments(key, { ...current, texts: [...(current.texts ?? []), newPastedText(summary, true)] });
+  const attached: PastedText = {
+    ...newPastedText(handoverText(parts), true),
+    name: handoverName(meta ? sessionTitle(meta, "") : "") || undefined,
+    handover: { parts, source, sourceTokens },
+  };
+  // A new chat still empty may have one from an earlier click: the last wins.
+  const others = (current.texts ?? []).filter((text) => !text.handover);
+  store.setComposerAttachments(key, { ...current, texts: [...others, attached] });
 }
 
 /** The tray's own row, under the composer: permissions, branch, meters. */
@@ -251,6 +282,7 @@ function FooterStatusBar({
   model,
   provider,
   permissionMenu,
+  effortMenu,
   sessionUsage,
   contextMax,
   branch,
@@ -266,6 +298,7 @@ function FooterStatusBar({
   provider: string | undefined;
   /** Absent while a question or a plan takes the composer's place. */
   permissionMenu?: ReactNode;
+  effortMenu?: ReactNode;
   sessionUsage: unknown;
   contextMax: number;
   branch: string | undefined;
@@ -452,25 +485,14 @@ function FooterStatusBar({
   );
   // The dialog keeps the conversation it was opened on: this footer also
   // serves the next tab.
-  const [dialog, setDialog] = useState<{ kind: "map" | "fresh"; target: ContextTarget; key: string } | null>(null);
-  const openDialog = (kind: "map" | "fresh") =>
-    target ? () => setDialog({ kind, target, key: sessionKeyValue }) : undefined;
-  const [talk, setTalk] = useState<{ sessionId: string; messages: ContextMessages } | null>(null);
-  const readGrowth = () => {
-    const sessionId = target?.sessionId;
-    if (!sessionId) return;
-    ipc.contextMessages(sessionId).then(
-      (messages) => setTalk({ sessionId, messages }),
-      () => setTalk(null),
-    );
-  };
-  const grown = talk && talk.sessionId === target?.sessionId ? growth(talk.messages) : null;
+  const [dialog, setDialog] = useState<{ target: ContextTarget; key: string } | null>(null);
   const canCompact = Boolean(active) && !streaming && !compacting;
 
   return (
     <>
     <StatusBar
       permissionMenu={permissionMenu}
+      effortMenu={effortMenu}
       branch={branch}
       branches={branches}
       branchRepoName={branchRepoName}
@@ -480,12 +502,8 @@ function FooterStatusBar({
       contextMax={contextMax}
       contextSegments={contextSegments}
       onCompactContext={() => handleCompact()}
-      onManageContext={openDialog("map")}
-      onFreshStart={active?.sessionId ? openDialog("fresh") : undefined}
-      onContextOpen={readGrowth}
-      contextGrown={
-        grown && t("chat.contextMap.grown", { tokens: formatTokens(grown.tokens), most: t(`chat.contextMap.kind.${grown.most}`) })
-      }
+      onManageContext={target ? () => setDialog({ target, key: sessionKeyValue }) : undefined}
+      onFreshStart={active?.sessionId ? () => startAgain(active, target, usedTokens(contextSegments)) : undefined}
       onRefreshUsage={handleRefresh}
       compacting={compacting}
       refreshing={refreshing}
@@ -498,18 +516,11 @@ function FooterStatusBar({
       model={model}
       sessionId={active?.sessionId}
     />
-    {dialog?.kind === "map" && (
+    {dialog && (
       <ContextMapDialog
         target={dialog.target}
         sessionKey={dialog.key}
         onCompact={dialog.target.sessionId && dialog.key === sessionKeyValue && canCompact ? handleCompact : undefined}
-        onClose={() => setDialog(null)}
-      />
-    )}
-    {dialog?.kind === "fresh" && (
-      <FreshStartDialog
-        target={dialog.target}
-        onStart={(summary) => startFrom(dialog.target.workspacePath, summary)}
         onClose={() => setDialog(null)}
       />
     )}
@@ -549,6 +560,7 @@ export function ConversationFooter({
   addMenu,
   cliMenu,
   permissionMenu,
+  effortMenu,
   supportsImages,
   onPasteImages,
   onPastePaths,
@@ -595,6 +607,7 @@ export function ConversationFooter({
   addMenu: ReactNode;
   cliMenu: ReactNode;
   permissionMenu: ReactNode;
+  effortMenu?: ReactNode;
   supportsImages: boolean;
   onPasteImages: (files: File[]) => void;
   /** Files pasted from the OS clipboard, resolved to absolute paths by the
@@ -686,6 +699,7 @@ export function ConversationFooter({
               provider={provider}
               // A question or a plan has its own answer to give first.
               permissionMenu={pendingPlan || pendingQuestion ? undefined : permissionMenu}
+              effortMenu={pendingPlan || pendingQuestion ? undefined : effortMenu}
               sessionUsage={sessionUsage}
               contextMax={contextMax}
               branch={branch}

@@ -9,12 +9,6 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
-import {
-  MENU_ITEM,
-  MENU_ITEM_ACTIVE,
-  MENU_ITEMS_CONTAINER,
-  MENU_SURFACE,
-} from "@thock/ui/components/base/dropdown/menu-styles";
 import { cx } from "@thock/ui/utils/cx";
 
 /**
@@ -26,6 +20,10 @@ import { cx } from "@thock/ui/utils/cx";
  * `menuRef` instead. Each picker supplies its own row content via
  * `renderRow` and optional group headers via `groupHeaderAt`.
  */
+
+/** Section header between groups; keyboard navigation skips it. */
+export const PICKER_HEADER = "px-2.5 pt-2 pb-1 text-[12.5px] leading-5 text-muted-foreground select-none";
+const PICKER_NOTE = "px-2.5 py-2 text-[13.5px] leading-5 text-muted-foreground select-none";
 
 /** Imperative key handling for the composer's keydown handler. */
 export interface ComposerPickerMenuHandle {
@@ -71,7 +69,10 @@ export function PickerOption({
           onSelect();
         }
       }}
-      className={cx(MENU_ITEM, active && MENU_ITEM_ACTIVE)}
+      className={cx(
+        "flex min-h-9 w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1 text-left text-[13.5px] leading-5 outline-none",
+        active && "bg-(--k-glass-selected)",
+      )}
     >
       {children}
     </div>
@@ -186,20 +187,20 @@ export function ComposerPickerMenu<T>({
       role="listbox"
       aria-label={ariaLabel}
       className={cx(
-        MENU_SURFACE,
+        "k-glass p-1.5",
         width,
         "max-w-[calc(100vw-32px)]",
         "absolute bottom-full z-20 mb-2",
       )}
       style={{ left }}
     >
-      <div ref={listRef} className={cx(MENU_ITEMS_CONTAINER, "max-h-[300px] overflow-y-auto")}>
+      <div ref={listRef} className="k-thin-scroll flex max-h-[320px] w-full flex-col overflow-y-auto">
         {loading ? (
-          <div className="p-2 text-body-regular text-text-tertiary select-none">
+          <div className={PICKER_NOTE}>
             {loadingText}
           </div>
         ) : items.length === 0 ? (
-          <div className="p-2 text-body-regular text-text-tertiary select-none">
+          <div className={PICKER_NOTE}>
             {emptyText}
           </div>
         ) : (

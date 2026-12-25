@@ -1,94 +1,96 @@
 /**
  * The one place the new UI takes its icons from (docs/ricerca/design/
  * fondamenta-visive.md §8). One concept = one icon across the app: never
- * import lucide directly in new shell code, add the concept here instead.
+ * import an icon file directly in new shell code, add the concept here instead.
  *
  * Deep imports keep the bundle to the icons actually used.
  */
 import type { ComponentType } from "react";
-import type { LucideIcon } from "lucide-react";
-import Folder from "lucide-react/dist/esm/icons/folder";
-import FolderGit2 from "lucide-react/dist/esm/icons/folder-git-2";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import MessageSquare from "lucide-react/dist/esm/icons/message-square";
-import SquarePen from "lucide-react/dist/esm/icons/square-pen";
-import Search from "lucide-react/dist/esm/icons/search";
-import Command from "lucide-react/dist/esm/icons/command";
-import Settings from "lucide-react/dist/esm/icons/settings";
-import Archive from "lucide-react/dist/esm/icons/archive";
-import History from "lucide-react/dist/esm/icons/history";
-import Bot from "lucide-react/dist/esm/icons/bot";
-import Cloud from "lucide-react/dist/esm/icons/cloud";
-import Cpu from "lucide-react/dist/esm/icons/cpu";
-import Gauge from "lucide-react/dist/esm/icons/gauge";
-import Eye from "lucide-react/dist/esm/icons/eye";
-import Shield from "lucide-react/dist/esm/icons/shield";
-import FileCheck from "lucide-react/dist/esm/icons/file-check";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check";
-import ShieldOff from "lucide-react/dist/esm/icons/shield-off";
-import ShieldQuestion from "lucide-react/dist/esm/icons/shield-question";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import FilePenLine from "lucide-react/dist/esm/icons/file-pen-line";
-import FilePlus from "lucide-react/dist/esm/icons/file-plus";
-import FileX from "lucide-react/dist/esm/icons/file-x";
-import Terminal from "lucide-react/dist/esm/icons/terminal";
-import TextSearch from "lucide-react/dist/esm/icons/text-search";
-import FileSearch from "lucide-react/dist/esm/icons/file-search";
-import Globe from "lucide-react/dist/esm/icons/globe";
-import Plug from "lucide-react/dist/esm/icons/plug";
-import ListTodo from "lucide-react/dist/esm/icons/list-todo";
-import Bell from "lucide-react/dist/esm/icons/bell";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
-import Brain from "lucide-react/dist/esm/icons/brain";
-import LoaderCircle from "lucide-react/dist/esm/icons/loader-circle";
-import Hand from "lucide-react/dist/esm/icons/hand";
-import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
-import CircleX from "lucide-react/dist/esm/icons/circle-x";
-import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
-import Clock from "lucide-react/dist/esm/icons/clock";
-import FileDiff from "lucide-react/dist/esm/icons/file-diff";
-import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
-import PanelRightOpen from "lucide-react/dist/esm/icons/panel-right-open";
-import PanelRightClose from "lucide-react/dist/esm/icons/panel-right-close";
-import PanelLeft from "lucide-react/dist/esm/icons/panel-left";
-import Files from "lucide-react/dist/esm/icons/files";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import Minus from "lucide-react/dist/esm/icons/minus";
-import Undo2 from "lucide-react/dist/esm/icons/undo-2";
-import GitCommitHorizontal from "lucide-react/dist/esm/icons/git-commit-horizontal";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import RotateCcw from "lucide-react/dist/esm/icons/rotate-ccw";
-import GitFork from "lucide-react/dist/esm/icons/git-fork";
-import Square from "lucide-react/dist/esm/icons/square";
-import Paperclip from "lucide-react/dist/esm/icons/paperclip";
-import AtSign from "lucide-react/dist/esm/icons/at-sign";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import ArrowDown from "lucide-react/dist/esm/icons/arrow-down";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import X from "lucide-react/dist/esm/icons/x";
-import Ellipsis from "lucide-react/dist/esm/icons/ellipsis";
-import Pin from "lucide-react/dist/esm/icons/pin";
-import LogIn from "lucide-react/dist/esm/icons/log-in";
-import Download from "lucide-react/dist/esm/icons/download";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import House from "lucide-react/dist/esm/icons/house";
-import Activity from "lucide-react/dist/esm/icons/activity";
-import SquareKanban from "lucide-react/dist/esm/icons/square-kanban";
-import Shapes from "lucide-react/dist/esm/icons/shapes";
-import Server from "lucide-react/dist/esm/icons/server";
-import Sparkles from "lucide-react/dist/esm/icons/sparkles";
-import Maximize2 from "lucide-react/dist/esm/icons/maximize-2";
-import Receipt from "lucide-react/dist/esm/icons/receipt";
+import type { IconType } from "../icons/icon";
+import Folder from "../icons/folder";
+import FolderPlus from "../icons/folder-plus";
+import FolderGit2 from "../icons/folder-git-2";
+import FolderOpen from "../icons/folder-open";
+import MessageSquare from "../icons/message-square";
+import SquarePen from "../icons/square-pen";
+import Search from "../icons/search";
+import Command from "../icons/command";
+import Settings from "../icons/settings";
+import Archive from "../icons/archive";
+import History from "../icons/history";
+import Bot from "../icons/bot";
+import Cloud from "../icons/cloud";
+import Cpu from "../icons/cpu";
+import Gauge from "../icons/gauge";
+import Eye from "../icons/eye";
+import Shield from "../icons/shield";
+import FileCheck from "../icons/file-check";
+import ShieldCheck from "../icons/shield-check";
+import ShieldOff from "../icons/shield-off";
+import ShieldQuestion from "../icons/shield-question";
+import FileText from "../icons/file-text";
+import FilePenLine from "../icons/file-pen-line";
+import FilePlus from "../icons/file-plus";
+import FileX from "../icons/file-x";
+import Terminal from "../icons/terminal";
+import TextSearch from "../icons/text-search";
+import FileSearch from "../icons/file-search";
+import Globe from "../icons/globe";
+import Plug from "../icons/plug";
+import ListChecks from "../icons/list-checks";
+import Bell from "../icons/bell";
+import Pencil from "../icons/pencil";
+import Trash2 from "../icons/trash-2";
+import Brain from "../icons/brain";
+import LoaderCircle from "../icons/loader-circle";
+import Hand from "../icons/hand";
+import CircleCheck from "../icons/circle-check";
+import CircleX from "../icons/circle-x";
+import TriangleAlert from "../icons/triangle-alert";
+import Clock from "../icons/clock";
+import FileDiff from "../icons/file-diff";
+import SquareTerminal from "../icons/square-terminal";
+import PanelRightOpen from "../icons/panel-right-open";
+import PanelRightClose from "../icons/panel-right-close";
+import PanelLeft from "../icons/panel-left";
+import Files from "../icons/files";
+import Plus from "../icons/plus";
+import Minus from "../icons/minus";
+import Undo2 from "../icons/undo-2";
+import GitCommitHorizontal from "../icons/git-commit-horizontal";
+import GitBranch from "../icons/git-branch";
+import Copy from "../icons/copy";
+import RotateCcw from "../icons/rotate-ccw";
+import GitFork from "../icons/git-fork";
+import Square from "../icons/square";
+import Paperclip from "../icons/paperclip";
+import AtSign from "../icons/at-sign";
+import ArrowUp from "../icons/arrow-up";
+import ArrowDown from "../icons/arrow-down";
+import ChevronRight from "../icons/chevron-right";
+import ChevronDown from "../icons/chevron-down";
+import X from "../icons/x";
+import Ellipsis from "../icons/ellipsis";
+import Pin from "../icons/pin";
+import LogIn from "../icons/log-in";
+import Download from "../icons/download";
+import RefreshCw from "../icons/refresh-cw";
+import House from "../icons/house";
+import Activity from "../icons/activity";
+import SquareKanban from "../icons/square-kanban";
+import Shapes from "../icons/shapes";
+import Server from "../icons/server";
+import Sparkles from "../icons/sparkles";
+import Maximize2 from "../icons/maximize-2";
+import Skull from "../icons/skull";
+import Receipt from "../icons/receipt";
 
-export type { LucideIcon };
+export type { IconType };
 
-/** The concepts drawn with Lucide (the default pack). */
-export const lucideIcons = {
+const drawnIcons = {
   // Navigation
   project: Folder,
+  addProject: FolderPlus,
   projectGit: FolderGit2,
   projectOpen: FolderOpen,
   conversation: MessageSquare,
@@ -104,8 +106,9 @@ export const lucideIcons = {
   usage: Receipt,
   wip: Activity,
   tracker: SquareKanban,
-  tasks: ListTodo,
+  tasks: ListChecks,
   reminder: Bell,
+  kill: Skull,
   edit: Pencil,
   remove: Trash2,
   skill: Sparkles,
@@ -133,7 +136,7 @@ export const lucideIcons = {
   toolWeb: Globe,
   toolMcp: Plug,
   toolTask: Bot,
-  toolTodo: ListTodo,
+  toolTodo: ListChecks,
   thinking: Brain,
   // Statuses
   working: LoaderCircle,
@@ -177,31 +180,29 @@ export const lucideIcons = {
   preview: Eye,
   install: Download,
   refresh: RefreshCw,
-} satisfies Record<string, LucideIcon>;
+} satisfies Record<string, IconType>;
 
-export type IconName = keyof typeof lucideIcons;
+export type IconName = keyof typeof drawnIcons;
 
-/** Props every kit glyph accepts (the subset of Lucide's the app uses). */
+/** Props every kit glyph accepts (the subset of an icon's the app uses). */
 export interface GlyphProps {
   className?: string;
   width?: number | string;
   height?: number | string;
-  strokeWidth?: number | string;
   "aria-hidden"?: boolean | "true" | "false";
   "aria-label"?: string;
   role?: string;
 }
 export type Glyph = ComponentType<GlyphProps>;
 
-/** Kit icons by concept: Lucide, the one icon set Thock draws. */
-export const icons: Record<IconName, Glyph> = lucideIcons;
+/** Kit icons by concept. */
+export const icons: Record<IconName, Glyph> = drawnIcons;
 
-/** Size and stroke per context: Lucide's own stroke 2 at 16px (Simone,
- *  2026-12: 1.5 read faded, 20px looked cartoonish). The size class matters: shadcn's
- *  buttons force `size-3`/`size-4` on any svg without a `size-` class. */
+/** Size per context. The size class matters: shadcn's buttons force
+ *  `size-3`/`size-4` on any svg without a `size-` class. */
 export const iconSizes = {
-  ui: { size: 16, strokeWidth: 2, className: "size-4" },
-  inline: { size: 14, strokeWidth: 2, className: "size-3.5" },
-  empty: { size: 32, strokeWidth: 1.5, className: "size-8" },
+  ui: { size: 16, className: "size-4" },
+  inline: { size: 14, className: "size-3.5" },
+  empty: { size: 32, className: "size-8" },
 } as const;
 export type IconSize = keyof typeof iconSizes;

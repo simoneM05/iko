@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IS_LINUX, isWeb } from "@thock/ipc/platform";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Minus from "lucide-react/dist/esm/icons/minus";
-import Square from "lucide-react/dist/esm/icons/square";
-import X from "lucide-react/dist/esm/icons/x";
+import Copy from "@thock/ui/icons/copy";
+import Minus from "@thock/ui/icons/minus";
+import Square from "@thock/ui/icons/square";
+import X from "@thock/ui/icons/x";
 
 import { cx } from "@thock/ui/utils/cx";
 import { useWindowButtonLayout, type WindowButton } from "../../features/settings/window-chrome";
@@ -137,7 +137,7 @@ function LinuxControls({
         if (kind === "minimize") {
           return (
             <button key={kind} type="button" aria-label={t("common.minimize")} title={t("common.minimize")} onClick={() => void getCurrentWindow().minimize()} className={button}>
-              <Minus className="size-3.5" strokeWidth={2} />
+              <Minus className="size-3.5" />
             </button>
           );
         }
@@ -151,13 +151,13 @@ function LinuxControls({
               onClick={() => void getCurrentWindow().toggleMaximize()}
               className={button}
             >
-              {maximized ? <Copy className="size-3" strokeWidth={2} /> : <Square className="size-3" strokeWidth={2} />}
+              {maximized ? <Copy className="size-3" /> : <Square className="size-3" />}
             </button>
           );
         }
         return (
           <button key={kind} type="button" aria-label={t("common.close")} title={t("common.close")} onClick={() => void getCurrentWindow().close()} className={closeButton}>
-            <X className="size-3.5" strokeWidth={2} />
+            <X className="size-3.5" />
           </button>
         );
       })}

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PaneId } from "../layout-state";
-import { PANES } from "./blocks";
+import { panesFor } from "./blocks";
 import type { Panels } from "./use-panels";
 
 /** What a press outside the glass must not close: the buttons that open the
@@ -15,12 +15,12 @@ export function pressedAway(target: EventTarget | null, root: Element | null): b
 }
 
 /**
- * The top-right panels (Git, Terminal, Files): glass over the conversation,
+ * The top-right panels (Tasks, Git, Terminal, Files): glass over the conversation,
  * under their buttons, one at a time. A press anywhere else puts them away.
  * One opened before stays mounted while hidden: it is told so and does no work,
  * so a running terminal or a half-written commit message is still there.
  */
-export function PanelHost({ panels, workspacePath }: { panels: Panels; workspacePath: string }) {
+export function PanelHost({ panels, workspacePath }: { panels: Panels; workspacePath: string | null }) {
   const { t } = useTranslation();
   const { open, hide } = panels;
   const host = useRef<HTMLDivElement>(null);
@@ -51,7 +51,7 @@ export function PanelHost({ panels, workspacePath }: { panels: Panels; workspace
 
   return (
     <div ref={host} className="contents">
-      {PANES.filter((pane) => seen.includes(pane.id)).map((pane) => {
+      {panesFor(workspacePath !== null).filter((pane) => seen.includes(pane.id)).map((pane) => {
         const Panel = pane.component;
         const visible = open === pane.id;
         return (
@@ -63,7 +63,7 @@ export function PanelHost({ panels, workspacePath }: { panels: Panels; workspace
             data-shell-panel={pane.id}
             className={visible ? "pointer-events-none fixed top-[52px] right-4 bottom-4 left-4 z-30 flex flex-row-reverse items-start gap-2" : undefined}
           >
-            <Panel workspacePath={workspacePath} visible={visible} onClose={() => hide(pane.id)} />
+            <Panel workspacePath={workspacePath ?? ""} visible={visible} onClose={() => hide(pane.id)} />
           </div>
         );
       })}

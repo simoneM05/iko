@@ -84,7 +84,7 @@ describe("ContextMeter", () => {
   });
 
   it("types the threshold in place and switches auto-compact", async () => {
-    const control = autoCompact();
+    const control = autoCompact({ enabled: true });
     await open({ autoCompact: control });
     const input = at<HTMLInputElement>("auto-compact-threshold")!;
     expect(input.value).toBe("80");
@@ -96,11 +96,23 @@ describe("ContextMeter", () => {
     });
     expect(control.onThresholdChange).toHaveBeenCalledWith(95);
     await click(at("auto-compact-toggle"));
-    expect(control.onEnabledChange).toHaveBeenCalledWith(true);
+    expect(control.onEnabledChange).toHaveBeenCalledWith(false);
+    await open({ autoCompact: autoCompact() });
+    expect(at("auto-compact-threshold")).toBeNull();
+  });
+
+  it("marks on the bar where it will compact by itself, only when it will", async () => {
+    const mark = () => document.querySelector<HTMLElement>("[data-context-threshold]");
+    await open({ autoCompact: autoCompact() });
+    expect(mark()).toBeNull();
+    await open({ autoCompact: autoCompact({ enabled: true, threshold: 65 }) });
+    expect(mark()!.style.left).toBe("65%");
+    await open({ autoCompact: autoCompact({ enabled: true, disabled: true }) });
+    expect(mark()).toBeNull();
   });
 
   it("clamps the threshold to one through one hundred", async () => {
-    const control = autoCompact();
+    const control = autoCompact({ enabled: true });
     await open({ autoCompact: control });
     const input = at<HTMLInputElement>("auto-compact-threshold")!;
     await act(async () => {
@@ -112,7 +124,7 @@ describe("ContextMeter", () => {
   });
 
   it("keeps the auto-compact row inert without a session, and says why", async () => {
-    const control = autoCompact({ disabled: true });
+    const control = autoCompact({ enabled: true, disabled: true });
     await open({ autoCompact: control });
     expect(at<HTMLInputElement>("auto-compact-threshold")!.disabled).toBe(true);
     const toggle = at("auto-compact-toggle")!;
@@ -145,11 +157,8 @@ describe("ContextMeter", () => {
     await render({ pct: 0 });
     expect(trigger()).toBeNull();
     const onManage = vi.fn();
-    const onOpen = vi.fn();
-    await open({ pct: 0, onManage, onOpen, grown: "Last reply: +12k" });
-    expect(onOpen).toHaveBeenCalledTimes(1);
+    await open({ pct: 0, onManage });
     expect(at("context-detail")).toBeNull();
-    expect(document.body.textContent).toContain("Last reply: +12k");
     await click(at("context-manage"));
     expect(onManage).toHaveBeenCalledTimes(1);
   });

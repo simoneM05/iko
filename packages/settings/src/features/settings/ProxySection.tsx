@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Save from "lucide-react/dist/esm/icons/save";
+import Save from "@thock/ui/icons/save";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Input } from "@thock/ui/components/base/input/input";
 import { Switch } from "@thock/ui/components/base/switch/switch";

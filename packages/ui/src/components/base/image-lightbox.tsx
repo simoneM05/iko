@@ -1,9 +1,9 @@
 import { PlainButton } from "./buttons/plain-button";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ZoomIn from "lucide-react/dist/esm/icons/zoom-in";
-import ZoomOut from "lucide-react/dist/esm/icons/zoom-out";
-import X from "lucide-react/dist/esm/icons/x";
+import ZoomIn from "../../icons/zoom-in";
+import ZoomOut from "../../icons/zoom-out";
+import X from "../../icons/x";
 import { dataUrlBytes, imageMetaText } from "../../utils/image-meta";
 import { isModalDialogOpen, showModalDialog } from "../../utils/modal-dialog";
 

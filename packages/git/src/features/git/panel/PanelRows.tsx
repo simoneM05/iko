@@ -1,15 +1,15 @@
 import { memo, useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import AtSign from "lucide-react/dist/esm/icons/at-sign";
-import Check from "lucide-react/dist/esm/icons/check";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Folder from "lucide-react/dist/esm/icons/folder";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Minus from "lucide-react/dist/esm/icons/minus";
-import Tag from "lucide-react/dist/esm/icons/tag";
-import Undo2 from "lucide-react/dist/esm/icons/undo-2";
+import ArrowUp from "@thock/ui/icons/arrow-up";
+import AtSign from "@thock/ui/icons/at-sign";
+import Check from "@thock/ui/icons/check";
+import Copy from "@thock/ui/icons/copy";
+import Folder from "@thock/ui/icons/folder";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import GitBranch from "@thock/ui/icons/git-branch";
+import Minus from "@thock/ui/icons/minus";
+import Tag from "@thock/ui/icons/tag";
+import Undo2 from "@thock/ui/icons/undo-2";
 import type { CommitInfo, CommitRef, GitFileEntry } from "@thock/ipc";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
@@ -64,7 +64,7 @@ function IncludeMark({ state, name, onToggle, children }: { state: "all" | "some
         <>
           <span className={kx("flex", OFF_HOVER)}>{children}</span>
           <span aria-hidden className={kx("size-4 items-center justify-center rounded-full bg-foreground text-background", ON_HOVER)}>
-            <Sign className="size-3" strokeWidth={2.6} />
+            <Sign className="size-3" />
           </span>
         </>
       )}

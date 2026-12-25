@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import Maximize2 from "lucide-react/dist/esm/icons/maximize-2";
+import FileText from "@thock/ui/icons/file-text";
+import Maximize2 from "@thock/ui/icons/maximize-2";
 import { errorText } from "@thock/ipc/errors";
 import { Button } from "@thock/ui/kit/primitives";
 import { annotateDiff, hunksOf, markChangedWords, type AnnotatedLine } from "./diff-lines";

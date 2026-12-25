@@ -237,7 +237,7 @@ export function CommandPalette() {
                     )}
                   >
                     {match.def.icon ? (
-                      <match.def.icon width={16} height={16} strokeWidth={2} className="shrink-0 text-fg-2" />
+                      <match.def.icon width={16} height={16} className="shrink-0 text-fg-2" />
                     ) : (
                       <span aria-hidden className="size-4 shrink-0" />
                     )}
@@ -312,7 +312,7 @@ function MessageRow({ hit, place, isActive, onHover, onPick }: {
         isActive && "bg-selected",
       )}
     >
-      <icons.conversation width={16} height={16} strokeWidth={1.5} className="mt-0.5 shrink-0 text-fg-2" />
+      <icons.conversation width={16} height={16} className="mt-0.5 shrink-0 text-fg-2" />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2.5">
           <span className="min-w-0 flex-1 truncate text-ui text-fg-1">{sessionTitle(hit, t("chat.untitledSession"))}</span>

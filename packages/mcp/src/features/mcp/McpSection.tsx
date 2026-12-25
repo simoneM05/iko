@@ -14,10 +14,10 @@ import { clockOptions } from "@thock/ui/kit/clock";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Activity from "lucide-react/dist/esm/icons/activity";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Search from "lucide-react/dist/esm/icons/search";
+import Activity from "@thock/ui/icons/activity";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Search from "@thock/ui/icons/search";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import {
   Dropdown,

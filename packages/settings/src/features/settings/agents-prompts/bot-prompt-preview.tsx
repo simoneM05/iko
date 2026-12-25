@@ -1,7 +1,7 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { cx } from "@thock/ui/utils/cx";
 import type { BotConfig } from "@thock/ipc";

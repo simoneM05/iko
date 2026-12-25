@@ -1,6 +1,6 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useTranslation } from "react-i18next";
-import Dices from "lucide-react/dist/esm/icons/dices";
+import Dices from "@thock/ui/icons/dices";
 import { AgentAvatar } from "@thock/ui/components/application/agent-avatar/agent-avatar";
 import {
   Dropdown,

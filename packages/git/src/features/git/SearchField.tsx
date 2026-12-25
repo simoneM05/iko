@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 import { useTranslation } from "react-i18next";
-import Search from "lucide-react/dist/esm/icons/search";
-import X from "lucide-react/dist/esm/icons/x";
+import Search from "@thock/ui/icons/search";
+import X from "@thock/ui/icons/x";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 
 interface SearchFieldProps {

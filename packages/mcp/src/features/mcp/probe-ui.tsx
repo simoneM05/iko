@@ -9,11 +9,11 @@ import { Button } from "@thock/ui/components/base/buttons/button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import Activity from "lucide-react/dist/esm/icons/activity";
-import Check from "lucide-react/dist/esm/icons/check";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import TriangleAlert from "lucide-react/dist/esm/icons/triangle-alert";
-import X from "lucide-react/dist/esm/icons/x";
+import Activity from "@thock/ui/icons/activity";
+import Check from "@thock/ui/icons/check";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import TriangleAlert from "@thock/ui/icons/triangle-alert";
+import X from "@thock/ui/icons/x";
 import { cx } from "@thock/ui/utils/cx";
 import { probeStateFor, useMcpProbeStore } from "./probe-store";
 import type { McpConfigEntry } from "./types";
@@ -41,7 +41,7 @@ export function ProbeStatusChip({ entry }: { entry: McpConfigEntry }) {
   if (pending) {
     return (
       <span className={cx(BADGE, TONE.pending)}>
-        <Loader2 className="size-3 animate-spin" aria-hidden />
+        <LoaderCircle className="size-3 animate-spin" aria-hidden />
         {t("mcp.probe.pending")}
       </span>
     );
@@ -95,7 +95,7 @@ export function ProbeActionButton({
       onClick={() => void probe(entry, workspacePath)}
     >
       {pending ? (
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
       ) : (
         <Activity className="size-3.5" aria-hidden />
       )}

@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.3.0"
+version = "0.4.0"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
@@ -40,7 +40,8 @@ thock-usage = { workspace = true, features = ["tauri"] }
 thock-remote = { workspace = true }
 thock-engine-host = { workspace = true }
 thock-git = { workspace = true, features = ["tauri"] }
-tauri = { version = "2", features = ["protocol-asset", "macos-private-api"] }
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon"] }
+# tray-icon: the icon in the computer's bar (src/tray.rs).
 # macos-private-api: WebviewWindowBuilder::transparent on macOS (companion
 # window, src/companion_overlay.rs) is gated behind it.
 tauri-plugin-opener = "2"

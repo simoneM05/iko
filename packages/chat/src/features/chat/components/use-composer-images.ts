@@ -10,6 +10,7 @@ import {
   attachmentRefs,
   freeName,
   mentionToken,
+  splitReferences,
   withoutReference,
   type AttachmentLabels,
   type AttachmentRef,
@@ -72,7 +73,36 @@ export interface ComposerImages {
   /** Everything attached, named, in the order of the pile. */
   refs: readonly AttachmentRef[];
   removeAttachment: (ref: AttachmentRef) => void;
+  /** The user changed the text: an attachment lives as long as the text that
+   *  cites it, and comes back with it (undo, cut and paste). */
+  followText: (before: string, after: string) => void;
 }
+
+/** An attachment taken away, kept while its text can still come back. */
+type SetAside = Pick<ComposerAttachments, "images" | "texts" | "files" | "names" | "previews">;
+const setAside = new Map<string, Map<string, SetAside>>();
+const MAX_SET_ASIDE = 30;
+
+/** One attachment out of the others; what it was, to put it back. */
+function without(current: ComposerAttachments, ref: AttachmentRef): { rest: ComposerAttachments; taken: SetAside } {
+  const taken: SetAside = { images: [], previews: {} };
+  if (ref.kind === "text") {
+    taken.texts = (current.texts ?? []).filter((text) => text.id === ref.id).map((text) => ({ ...text, name: ref.name }));
+    return { rest: { ...current, texts: (current.texts ?? []).filter((text) => text.id !== ref.id) }, taken };
+  }
+  if (ref.kind === "file") {
+    taken.files = [ref.id];
+    return { rest: { ...current, files: (current.files ?? []).filter((path) => path !== ref.id) }, taken };
+  }
+  const { [ref.id]: preview, ...previews } = current.previews;
+  const { [ref.id]: _name, ...names } = current.names ?? {};
+  taken.images = [ref.id];
+  taken.names = { [ref.id]: ref.name };
+  if (preview) taken.previews = { [ref.id]: preview };
+  return { rest: { ...current, images: current.images.filter((path) => path !== ref.id), previews, names }, taken };
+}
+
+const cites = (text: string, ref: AttachmentRef) => splitReferences(text, [ref]).some((piece) => piece.ref);
 
 const NO_TEXTS: readonly PastedText[] = [];
 const NO_FILES: readonly string[] = [];
@@ -188,30 +218,45 @@ export function useComposerImages(
     [currentRefs, update, labels, cite],
   );
 
-  /** Drop one attachment and its preview. */
-  const removeImage = useCallback((path: string) => {
-    uncite(currentRefs().find((ref) => ref.kind === "image" && ref.id === path));
-    update((current) => {
-      if (!current.images.includes(path) && !(path in current.previews)) {
-        return current;
-      }
-      const previews = { ...current.previews };
-      delete previews[path];
-      const names = { ...current.names };
-      delete names[path];
-      return {
-        ...current,
-        names,
-        images: current.images.filter((p) => p !== path),
-        previews,
-      };
-    });
-  }, [update, uncite, currentRefs]);
+  /** Take one attachment away, keeping it aside for an undo. */
+  const detach = useCallback(
+    (ref: AttachmentRef) => {
+      const key = target();
+      if (key === null) return;
+      update((current) => {
+        const { rest, taken } = without(current, ref);
+        const aside = setAside.get(key) ?? new Map<string, SetAside>();
+        aside.set(ref.token, taken);
+        if (aside.size > MAX_SET_ASIDE) aside.delete(aside.keys().next().value!);
+        setAside.set(key, aside);
+        return rest;
+      });
+    },
+    [target, update],
+  );
+
+  const removeAttachment = useCallback(
+    (ref: AttachmentRef) => {
+      uncite(ref);
+      detach(ref);
+    },
+    [uncite, detach],
+  );
+
+  const removeImage = useCallback(
+    (path: string) => {
+      const ref = currentRefs().find((other) => other.kind === "image" && other.id === path);
+      if (ref) removeAttachment(ref);
+    },
+    [currentRefs, removeAttachment],
+  );
 
   /** Clear all attachments (on submit). */
   const clearImages = useCallback(() => {
+    const key = target();
+    if (key !== null) setAside.delete(key);
     update((current) => (isEmptyAttachments(current) ? current : EMPTY_ATTACHMENTS));
-  }, [update]);
+  }, [target, update]);
 
   /** Dismiss the paste-error banner without clearing attachments. */
   const dismissImageError = useCallback(() => {
@@ -335,15 +380,17 @@ export function useComposerImages(
 
   const changeText = useCallback(
     (id: string, text: string) => {
-      if (!text.trim()) uncite(currentRefs().find((ref) => ref.kind === "text" && ref.id === id));
+      if (!text.trim()) {
+        const ref = currentRefs().find((other) => other.kind === "text" && other.id === id);
+        if (ref) removeAttachment(ref);
+        return;
+      }
       update((current) => ({
         ...current,
-        texts: (current.texts ?? []).flatMap((entry) =>
-          entry.id !== id ? [entry] : text.trim() ? [{ ...entry, text }] : [],
-        ),
+        texts: (current.texts ?? []).map((entry) => (entry.id === id ? { ...entry, text } : entry)),
       }));
     },
-    [update, uncite, currentRefs],
+    [update, removeAttachment, currentRefs],
   );
 
   const addFiles = useCallback(
@@ -358,16 +405,33 @@ export function useComposerImages(
     [currentRefs, update, cite],
   );
 
-  const removeAttachment = useCallback(
-    (ref: AttachmentRef) => {
-      if (ref.kind === "image") removeImage(ref.id);
-      else if (ref.kind === "text") changeText(ref.id, "");
-      else {
-        uncite(ref);
-        update((current) => ({ ...current, files: (current.files ?? []).filter((path) => path !== ref.id) }));
+  const followText = useCallback(
+    (before: string, after: string) => {
+      const key = target();
+      if (key === null) return;
+      const attached = currentRefs();
+      for (const ref of attached) {
+        if (cites(before, ref) && !cites(after, ref)) detach(ref);
+      }
+      const aside = setAside.get(key);
+      if (!aside) return;
+      for (const [token, taken] of aside) {
+        if (!after.includes(token)) continue;
+        aside.delete(token);
+        // Something new may have taken its name.
+        if (currentRefs().some((ref) => ref.token === token)) continue;
+        update((current) => ({
+          ...current,
+          images: [...current.images, ...taken.images],
+          previews: { ...current.previews, ...taken.previews },
+          names: { ...current.names, ...taken.names },
+          texts: [...(current.texts ?? []), ...(taken.texts ?? [])],
+          files: [...(current.files ?? []), ...(taken.files ?? [])],
+        }));
+        for (const path of taken.images) if (!taken.previews[path]) loadPreview(path, fileName(path));
       }
     },
-    [removeImage, changeText, uncite, update],
+    [target, currentRefs, detach, update, loadPreview],
   );
 
   const refs = useMemo(() => refsOf(attachments, labels), [attachments, labels]);
@@ -389,6 +453,7 @@ export function useComposerImages(
       addFiles,
       refs,
       removeAttachment,
+      followText,
     }),
     [
       attachments,
@@ -402,6 +467,7 @@ export function useComposerImages(
       addFiles,
       refs,
       removeAttachment,
+      followText,
     ],
   );
 }

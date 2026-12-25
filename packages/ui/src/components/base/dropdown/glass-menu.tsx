@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import Check from "lucide-react/dist/esm/icons/check";
-import ChevronRight from "lucide-react/dist/esm/icons/chevron-right";
+import Check from "../../../icons/check";
+import ChevronRight from "../../../icons/chevron-right";
 import { cn } from "../../../shadcn/utils";
 import { PopoverAnchor } from "../../../shadcn/popover";
 import { DropdownPopover } from "./dropdown";
@@ -17,37 +17,25 @@ import { DropdownPopover } from "./dropdown";
  *     </GlassPopover>
  *   </Dropdown>
  */
-export function GlassPopover({ placement = "top end", over = "tray", width = 236, className, side, children, ...aria }: {
+export function GlassPopover({ placement = "top end", width = 236, className, side, children, ...aria }: {
   "aria-label": string;
   placement?: "top end" | "top start";
-  /** Opens above the whole tray, or right above its own button. */
-  over?: "tray" | "trigger";
   width?: number;
   className?: string;
   /** A GlassSide, or another panel that places itself beside this one. */
   side?: ReactNode;
   children: ReactNode;
 }) {
-  // Beside the trigger, but above the whole tray: the text being written and
-  // the row that opened the panel stay in sight.
+  // Right above its own button, wherever the trigger is wrapped.
   const markRef = useRef<HTMLSpanElement>(null);
   const anchorRef = useRef({
-    getBoundingClientRect: () => {
-      const mark = markRef.current;
-      const trigger = mark?.previousElementSibling?.getBoundingClientRect() ?? new DOMRect();
-      if (over === "trigger") return trigger;
-      const tray = mark?.closest("[data-composer-tray]")?.getBoundingClientRect();
-      if (!tray) return trigger;
-      // Never past the tray's own edges.
-      const left = placement === "top start" ? Math.max(trigger.left, tray.left) : trigger.left;
-      return new DOMRect(left, tray.top, trigger.right - left, tray.height);
-    },
+    getBoundingClientRect: () => markRef.current?.previousElementSibling?.getBoundingClientRect() ?? new DOMRect(),
   });
   return (
     <>
     <span ref={markRef} hidden />
     <PopoverAnchor virtualRef={anchorRef} />
-    <DropdownPopover {...aria} placement={placement} offset={over === "trigger" ? 6 : 8} className="k-glass-host">
+    <DropdownPopover {...aria} placement={placement} offset={6} className="k-glass-host">
       <div
         data-glass-panel
         style={{ width }}

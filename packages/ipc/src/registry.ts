@@ -45,7 +45,7 @@ export interface CommandDef {
   keywords?: () => string[];
   run: () => void;
   /** Leading glyph; one concept = one icon (packages/ui/src/kit/icons.ts). */
-  icon?: ComponentType<{ className?: string; width?: number | string; height?: number | string; strokeWidth?: number | string }>;
+  icon?: ComponentType<{ className?: string; width?: number | string; height?: number | string }>;
   /** Right-hand context text, e.g. the project a conversation belongs to. */
   hint?: () => string | undefined;
   /** Keyboard shortcut drawn as keycaps on the right ("Ctrl Shift G"). */

@@ -3,8 +3,8 @@ import { invoke } from "./transport";
 
 /**
  * Tasks and reminders: commands in src-tauri/src/tasks.rs, storage and rules
- * in crates/thock-db/src/tasks.rs. A desktop bar writes the same table through
- * `thock --tasks`, so a list read earlier can be behind.
+ * in crates/thock-db/src/tasks.rs. `iko --tasks` writes the same table from
+ * outside the app, so a list read earlier can be behind.
  */
 
 export type TaskKind = "task" | "reminder";

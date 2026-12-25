@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
-import Info from "lucide-react/dist/esm/icons/info";
+import Info from "../../../icons/info";
 import {
   Tooltip as ShadcnTooltip,
   TooltipContent as ShadcnContent,

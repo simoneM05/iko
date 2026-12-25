@@ -4,7 +4,7 @@ import { EditorSelection, type Extension } from "@codemirror/state";
 import { closeSearchPanel, openSearchPanel } from "@codemirror/search";
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import ExternalLink from "@thock/ui/icons/external-link";
 import { useTranslation } from "react-i18next";
 import { ipc, type FileContent } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";

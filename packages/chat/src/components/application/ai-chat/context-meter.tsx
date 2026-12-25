@@ -1,14 +1,9 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Feather from "lucide-react/dist/esm/icons/feather";
-import Layers from "lucide-react/dist/esm/icons/layers";
-import Minimize2 from "lucide-react/dist/esm/icons/minimize-2";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Repeat from "lucide-react/dist/esm/icons/repeat";
-import SlidersHorizontal from "lucide-react/dist/esm/icons/sliders-horizontal";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
-import { GlassDivider, GlassPopover, GlassRow, GlassSide } from "@thock/ui/components/base/dropdown/glass-menu";
+import { GlassPopover, GlassSide } from "@thock/ui/components/base/dropdown/glass-menu";
 import { useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
 import { Switch } from "@thock/ui/shadcn/switch";
 import { cx } from "@thock/ui/utils/cx";
@@ -19,9 +14,9 @@ import { TRAY_BUTTON } from "./tray-styles";
 
 /**
  * How full the conversation is: an icon and "32%" in the tray, and its panel, the same
- * glass list as the other menus. The panel says how much is used, compacts
- * now, and sets when to compact by itself; what fills the window, and what a
- * row does, show beside the list for the row pointed at.
+ * glass list as the other menus. The panel says how much is used, has the
+ * few things to do about it side by side, and sets when to compact by itself;
+ * what each one does shows beside the panel for the one pointed at.
  */
 
 export type ContextSegment = { label: string; tokens: number };
@@ -72,10 +67,6 @@ export interface ContextMeterProps {
   onManage?: () => void;
   /** Opens a new chat with a summary of this one. */
   onFreshStart?: () => void;
-  /** The panel opened: the moment to read what the last reply added. */
-  onOpen?: () => void;
-  /** What the last reply added, already worded. */
-  grown?: string | null;
 }
 
 const LINES = [12.4, 8.8, 5.2, 1.6];
@@ -161,6 +152,24 @@ function ThresholdInput({ settings }: { settings: AutoCompactControl }) {
   );
 }
 
+/** One of the few things to do here: a word, all of the same width. */
+function ActionButton({ label, ...props }: {
+  label: string;
+} & Omit<ComponentPropsWithoutRef<"button">, "type" | "className" | "children">) {
+  return (
+    <button
+      type="button"
+      className={cx(
+        "h-8 min-w-0 flex-1 truncate rounded-lg bg-(--k-glass-hover) px-2 text-[13px] outline-none transition-colors duration-(--k-dur-fast) focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset",
+        props["aria-disabled"] ? "cursor-not-allowed opacity-45" : "cursor-pointer hover:bg-(--k-glass-selected)",
+      )}
+      {...props}
+    >
+      {label}
+    </button>
+  );
+}
+
 type PointedRow = "detail" | "compact" | "fresh" | "auto";
 
 export function ContextMeter({
@@ -175,8 +184,6 @@ export function ContextMeter({
   autoCompact,
   onManage,
   onFreshStart,
-  onOpen,
-  grown,
 }: ContextMeterProps) {
   const { t } = useTranslation();
   const { contextStyle, contextPercent } = useUiPrefs();
@@ -213,7 +220,6 @@ export function ContextMeter({
       onOpenChange={(next) => {
         setOpen(next);
         setPointed(null);
-        if (next) onOpen?.();
       }}
     >
       <DropdownTrigger aria-label={label} title={open ? undefined : label} className={cx(TRAY_BUTTON, "shrink-0")}>
@@ -224,7 +230,7 @@ export function ContextMeter({
       </DropdownTrigger>
       <GlassPopover
         aria-label={t("chat.contextWindow")}
-        width={296}
+        width={272}
         side={pointed && (
           <GlassSide
             prefer="left"
@@ -247,98 +253,94 @@ export function ContextMeter({
           </GlassSide>
         )}
       >
-        <div className="flex flex-col gap-2.5 px-3 pt-2 pb-2.5 text-[13.5px] leading-5">
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-medium">{t("chat.contextTitle")}</span>
+        <div className="flex flex-col gap-2 px-3 pt-2 pb-3">
+          <div className="flex items-center gap-2 text-[12.5px] leading-6 text-muted-foreground tabular-nums">
+            <span className={cx("text-[17px] font-semibold", LEVEL_TEXT[level] || "text-foreground")}>{pct}%</span>
+            <span className="min-w-0 flex-1 truncate">
+              {t("chat.contextUsedOf", { used: formatTokens(used), max: formatTokens(max) })}
+            </span>
             {onRefresh && <RefreshButton refreshing={refreshing} onRefresh={onRefresh} />}
           </div>
-          <div className="h-1 overflow-hidden rounded-full bg-(--k-ring-track)">
+          <div className="relative h-1 rounded-full bg-(--k-ring-track)">
             <div
               data-context-bar={level}
               className={cx("h-full rounded-full transition-[width] duration-(--k-dur-slow)", LEVEL_BAR[level])}
-              style={{ width: `${pct}%` }}
+              // Something is something: at least a dot.
+              style={{ width: pct > 0 ? `max(4px, ${Math.min(100, pct)}%)` : 0 }}
             />
+            {autoCompact?.enabled && !autoCompact.disabled && (
+              <span
+                data-context-threshold
+                aria-hidden
+                className="absolute -inset-y-[3px] w-0.5 -translate-x-1/2 rounded-full bg-muted-foreground"
+                style={{ left: `${autoCompact.threshold}%` }}
+              />
+            )}
           </div>
-          <div className="flex justify-between gap-3 tabular-nums">
-            <span className="text-muted-foreground">
-              {t("chat.contextUsedOf", { used: formatTokens(used), max: formatTokens(max) })}
-            </span>
-            <span className={cx("font-medium", LEVEL_TEXT[level])}>{pct}%</span>
-          </div>
-          {grown && <div className="text-[12.5px] leading-[18px] text-muted-foreground">{grown}</div>}
         </div>
-        <GlassDivider />
-        {onManage ? (
-          <GlassRow
-            data-testid="context-manage"
-            onMouseEnter={() => setPointed(null)}
-            onClick={() => {
-              setOpen(false);
-              onManage();
-            }}
-          >
-            <SlidersHorizontal className="size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{t("chat.contextMap.manage")}</span>
-          </GlassRow>
-        ) : (
-        <GlassRow
-          opens
-          data-testid="context-detail"
-          active={pointed?.id === "detail"}
-          aria-expanded={pointed?.id === "detail"}
-          {...pointAt("detail")}
-          onClick={(event) => setPointed({ id: "detail", row: event.currentTarget })}
-        >
-          <Layers className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 truncate">{t("chat.contextDetail")}</span>
-        </GlassRow>
-        )}
-        {onCompact && (
-          <GlassRow
-            data-testid="compact-context-btn"
-            aria-disabled={compactInert || undefined}
-            aria-description={compactHint}
-            {...pointAt("compact")}
-            onClick={() => !compactInert && onCompact()}
-          >
-            <Minimize2 className={cx("size-4 shrink-0", compacting && "animate-pulse")} aria-hidden />
-            <span className="min-w-0 flex-1 truncate">
-              {t(compacting ? "chat.compacting" : "chat.compactNow")}
-            </span>
-          </GlassRow>
-        )}
-        {onFreshStart && (
-          <GlassRow
-            data-testid="fresh-start"
-            aria-disabled={!canCompact || undefined}
-            aria-description={freshHint}
-            {...pointAt("fresh")}
-            onClick={() => {
-              if (!canCompact) return;
-              setOpen(false);
-              onFreshStart();
-            }}
-          >
-            <Feather className="size-4 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">{t("chat.freshStart.title")}</span>
-          </GlassRow>
-        )}
+        <div className="flex gap-1 px-1.5">
+          {onManage ? (
+            <ActionButton
+              data-testid="context-manage"
+              label={t("chat.contextMap.manage")}
+              onMouseEnter={() => setPointed(null)}
+              onFocus={() => setPointed(null)}
+              onClick={() => {
+                setOpen(false);
+                onManage();
+              }}
+            />
+          ) : (
+            <ActionButton
+              data-testid="context-detail"
+              label={t("chat.contextActions.detail")}
+              aria-label={t("chat.contextDetail")}
+              aria-expanded={pointed?.id === "detail"}
+              {...pointAt("detail")}
+              onClick={(event) => setPointed({ id: "detail", row: event.currentTarget })}
+            />
+          )}
+          {onCompact && (
+            <ActionButton
+              data-testid="compact-context-btn"
+              label={t(compacting ? "chat.compacting" : "chat.contextActions.compact")}
+              aria-disabled={compactInert || undefined}
+              aria-description={compactHint}
+              {...pointAt("compact")}
+              onClick={() => !compactInert && onCompact()}
+            />
+          )}
+          {onFreshStart && (
+            <ActionButton
+              data-testid="fresh-start"
+              label={t("chat.contextActions.fresh")}
+              aria-label={t("chat.freshStart.title")}
+              aria-disabled={!canCompact || undefined}
+              aria-description={freshHint}
+              {...pointAt("fresh")}
+              onClick={() => {
+                if (!canCompact) return;
+                setOpen(false);
+                onFreshStart();
+              }}
+            />
+          )}
+        </div>
         {autoCompact && (
           <div
             {...pointAt("auto")}
             className={cx(
-              "flex min-h-[38px] shrink-0 items-center gap-[11px] rounded-xl px-3 text-[13.5px] leading-5",
+              "flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl px-3 pt-1 text-[13px] leading-5 text-muted-foreground",
               autoCompact.disabled && "opacity-45",
             )}
           >
-            <Repeat className="size-4 shrink-0" aria-hidden />
             <label
               htmlFor={switchId}
               className={cx("min-w-0 flex-1 truncate", autoCompact.disabled ? "cursor-not-allowed" : "cursor-pointer")}
             >
               {t("chat.autoCompactLabel")}
             </label>
-            <ThresholdInput key={autoCompact.threshold} settings={autoCompact} />
+            {autoCompact.enabled && <ThresholdInput key={autoCompact.threshold} settings={autoCompact} />}
             {/* aria-disabled, not disabled: it must take focus, or the reason
                 shown beside the list could never be read. */}
             <Switch

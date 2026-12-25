@@ -1,9 +1,9 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
-import Bot from "lucide-react/dist/esm/icons/bot";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import Eye from "lucide-react/dist/esm/icons/eye";
+import Bot from "@thock/ui/icons/bot";
+import Copy from "@thock/ui/icons/copy";
+import Eye from "@thock/ui/icons/eye";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { ModalShell } from "@thock/ui/components/dialogs";

@@ -31,6 +31,8 @@ export interface UiPrefs {
   /** What a click on a file in the chat opens. */
   openFilesWith: "iko" | "vscode" | "cursor";
   autoSaveFiles: boolean;
+  /** Icon in the computer's bar; "ask" until the user has answered. */
+  trayIcon: "ask" | "on" | "off";
 
   /** Engine of a new chat; "" = the last one used. */
   newChatEngine: string;
@@ -84,6 +86,7 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   confirmDelete: true,
   openFilesWith: "iko",
   autoSaveFiles: false,
+  trayIcon: "ask",
 
   newChatEngine: "",
   keepDrafts: true,
@@ -118,6 +121,7 @@ const CHOICES: { [K in keyof UiPrefs]?: readonly UiPrefs[K][] } = {
   clock: ["auto", "24", "12"],
   archiveAfterDays: [0, 30, 90],
   openFilesWith: ["iko", "vscode", "cursor"],
+  trayIcon: ["ask", "on", "off"],
   toolRows: ["folded", "open"],
   maxRunning: [0, 2, 4, 8],
   chatSpendCap: [0, 2, 5, 10],
@@ -137,7 +141,7 @@ const KEY = "thock.ui.prefs";
  * context and limits meters only once worth watching), and plan limits live
  * in the top-bar icon.
  * `iconPack` ("lucide" | "phosphor" | "tabler") went too: Thock draws one icon
- * set, Lucide, everywhere.
+ * set everywhere.
  * `sidebarGroupBy` ("project" | "engine") went as well: the sidebar lists
  * conversations by project only.
  */

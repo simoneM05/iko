@@ -60,7 +60,6 @@
     "@thock/workbench": "workspace:*",
     "@uiw/react-codemirror": "^4",
     "katex": "^0.16.47",
-    "lucide-react": "^0.562.0",
     "react": "^18.3.1",
     "react-i18next": "^15",
     "streamdown": "^2.6.0",

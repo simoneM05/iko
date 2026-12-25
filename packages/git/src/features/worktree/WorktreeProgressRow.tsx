@@ -1,8 +1,8 @@
 import { Button } from "@thock/ui/components/base/buttons/button";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import X from "lucide-react/dist/esm/icons/x";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import X from "@thock/ui/icons/x";
 import { IconButton } from "@thock/ui/components/base/buttons/icon-button";
 import { errorText } from "@thock/ipc/errors";
 import { useWorktreeStore, type PendingCreation } from "./store";
@@ -79,7 +79,7 @@ export function WorktreeProgressRow({ pending }: { pending: PendingCreation }) {
 
   return (
     <div className="flex h-8 items-center gap-1.5 rounded-lg px-2">
-      <Loader2
+      <LoaderCircle
         aria-hidden
         className="size-3.5 shrink-0 animate-spin text-foreground-icon-secondary motion-reduce:animate-none"
       />

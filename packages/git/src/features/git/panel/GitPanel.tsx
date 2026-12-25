@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import ExternalLink from "lucide-react/dist/esm/icons/external-link";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
+import Copy from "@thock/ui/icons/copy";
+import ExternalLink from "@thock/ui/icons/external-link";
+import GitBranch from "@thock/ui/icons/git-branch";
 import type { CommitInfo } from "@thock/ipc";
 import { copyText } from "@thock/ipc/clipboard";
 import { openExternal } from "@thock/ipc/platform";

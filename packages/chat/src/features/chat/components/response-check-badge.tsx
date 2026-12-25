@@ -1,8 +1,8 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo } from "react";
-import CircleAlert from "lucide-react/dist/esm/icons/circle-alert";
-import CircleHelp from "lucide-react/dist/esm/icons/circle-help";
-import CircleCheck from "lucide-react/dist/esm/icons/circle-check";
+import CircleAlert from "@thock/ui/icons/circle-alert";
+import CircleHelp from "@thock/ui/icons/circle-help";
+import CircleCheck from "@thock/ui/icons/circle-check";
 import { useTranslation } from "react-i18next";
 import { Tooltip, TooltipPanel, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
 import { cx } from "@thock/ui/utils/cx";

@@ -4,7 +4,7 @@ import { Icon, kx } from "@thock/ui/kit/primitives";
 import { shortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
 import type { PaneId } from "../layout-state";
-import { PANES } from "./blocks";
+import { panesFor, type Pane } from "./blocks";
 
 export interface ChangeSum {
   files: number;
@@ -18,18 +18,18 @@ interface SwitchesProps {
 }
 
 /** A switch per panel, in the top bar, pressed while it is on screen. */
-export function PaneSwitches({ changes, running, ...switches }: SwitchesProps & { changes: ChangeSum; running: boolean }) {
+export function PaneSwitches({ hasProject, changes, running, ...switches }: SwitchesProps & { hasProject: boolean; changes: ChangeSum; running: boolean }) {
   const { t } = useTranslation();
   return (
     <div role="group" aria-label={t("shell.pane.label")} className="flex shrink-0 items-center gap-1.5">
-      {PANES.map((p) => (
+      {panesFor(hasProject).map((p) => (
         <PaneSwitch key={p.id} pane={p} changes={p.id === "changes" ? changes : null} running={p.id === "terminal" && running} {...switches} />
       ))}
     </div>
   );
 }
 
-function PaneSwitch({ pane, changes, running, isShown, onToggle }: SwitchesProps & { pane: (typeof PANES)[number]; changes: ChangeSum | null; running: boolean }) {
+function PaneSwitch({ pane, changes, running, isShown, onToggle }: SwitchesProps & { pane: Pane; changes: ChangeSum | null; running: boolean }) {
   const { t } = useTranslation();
   const values = useShortcutsStore((s) => s.values);
   const selected = isShown(pane.id);
@@ -40,7 +40,7 @@ function PaneSwitch({ pane, changes, running, isShown, onToggle }: SwitchesProps
       data-pane-switch
       aria-pressed={selected}
       aria-label={count > 0 ? `${t(pane.label)} (${count})` : running ? `${t(pane.label)} (${t("shell.pane.running")})` : t(pane.label)}
-      title={[t(pane.label), shortcutKeys(pane.action, values)].filter(Boolean).join(" · ")}
+      title={[t(pane.label), pane.action && shortcutKeys(pane.action, values)].filter(Boolean).join(" · ")}
       onClick={() => onToggle(pane.id)}
       className={kx(
         "k-press inline-flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1.5 text-small transition-colors duration-(--k-dur-instant)",

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import CircleUserRound from "lucide-react/dist/esm/icons/circle-user-round";
+import CircleUserRound from "@thock/ui/icons/circle-user-round";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { errorText } from "@thock/ipc/errors";

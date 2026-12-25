@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import History from "lucide-react/dist/esm/icons/history";
-import Search from "lucide-react/dist/esm/icons/search";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
-import WandSparkles from "lucide-react/dist/esm/icons/wand-sparkles";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import History from "@thock/ui/icons/history";
+import Search from "@thock/ui/icons/search";
+import Trash2 from "@thock/ui/icons/trash-2";
+import WandSparkles from "@thock/ui/icons/wand-sparkles";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { Input } from "@thock/ui/components/base/input/input";

@@ -3,7 +3,7 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import Search from "lucide-react/dist/esm/icons/search";
+import Search from "@thock/ui/icons/search";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import type { AiChatRepo } from "./sidebar-types";
 import { cx } from "@thock/ui/utils/cx";

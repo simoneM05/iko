@@ -9,9 +9,9 @@
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import Pencil from "@thock/ui/icons/pencil";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { Input } from "@thock/ui/components/base/input/input";
@@ -208,7 +208,7 @@ export function McpConfigFormDialog({
       </p>
       {loading ? (
         <div className="flex items-center gap-2 py-6 text-text-secondary">
-          <Loader2 className="size-4 animate-spin" />
+          <LoaderCircle className="size-4 animate-spin" />
           <span className="text-body-2-regular">{t("mcp.form.loading")}</span>
         </div>
       ) : consentPath ? (

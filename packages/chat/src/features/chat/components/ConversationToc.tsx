@@ -2,7 +2,7 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import List from "lucide-react/dist/esm/icons/list";
+import List from "@thock/ui/icons/list";
 import { cx } from "@thock/ui/utils/cx";
 import { conversationTurnSummary, MIN_CONVERSATION_TURNS } from "./conversation-toc";
 import type { AnchorRow } from "./timeline-anchors";

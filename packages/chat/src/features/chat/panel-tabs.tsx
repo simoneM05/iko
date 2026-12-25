@@ -1,5 +1,5 @@
-import FolderSymlink from "lucide-react/dist/esm/icons/folder-symlink";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
+import FolderSymlink from "@thock/ui/icons/folder-symlink";
+import GitBranch from "@thock/ui/icons/git-branch";
 import i18n from "@thock/i18n";
 import { panelTabRegistry } from "@thock/ipc/registry";
 import { FilesPanel } from "@thock/files/features/files/FilesPanel";

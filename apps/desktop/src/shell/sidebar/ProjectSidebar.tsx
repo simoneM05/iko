@@ -20,12 +20,9 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
 import { useDragSource } from "@thock/chat/features/chat/split/drag";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
-import { ProjectIconDialog } from "./ProjectIconDialog";
 import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
-import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import type { IconName } from "@thock/ui/kit/icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
-import { GroupLabel, NavItem, type ShellView, VIEWS } from "./SidebarGroups";
 
 export interface ProjectSidebarProps {
   sections: AiChatRepoSection[];
@@ -39,10 +36,6 @@ export interface ProjectSidebarProps {
   onNewConversation: () => void;
   onNewInProject: (workspaceId: string) => void;
   onAddProject: () => void;
-  /** What the sheet shows; the Home, In progress, Tasks, Tracker and Artifacts
-   *  rows open their view there. */
-  view: ShellView;
-  onOpenView: (view: Exclude<ShellView, "conversation">) => void;
   /** Opens a Settings page (Skills, MCP). */
   onOpenSettingsPage: (page: string) => void;
   onOpenSettings: () => void;
@@ -61,7 +54,7 @@ function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
 }
 
 /**
- * Left zone of the shell: the views on top, then every project with its
+ * Left zone of the shell: "New conversation", then every project with its
  * conversations (docs/ricerca/design/shell-e-tastiera.md §2). Data and
  * actions come from useChatSidebar; this component only draws them.
  */
@@ -77,8 +70,6 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
   }, []);
   const [threadMenu, setThreadMenu] = useState<ThreadMenuState | null>(null);
   const [projectMenu, setProjectMenu] = useState<WorkspaceMenuState | null>(null);
-  const [iconFor, setIconFor] = useState<string | null>(null);
-  const iconWorkspace = useChatStore((s) => (iconFor ? s.workspaces.find((w) => w.id === iconFor) : undefined));
   const setWorkspaceIcon = useChatStore((s) => s.setWorkspaceIcon);
 
   const openThreadMenu = (e: MouseEvent, threadId: string) => {
@@ -99,25 +90,16 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
 
   return (
     <nav aria-label={t("shell.projects")} className="k-sidebar flex h-full min-h-0 flex-col">
-      {/* The one main action, on a raised surface, then the views as plain
-          rows: one icon column shared with every row below. */}
-      <div className="flex shrink-0 flex-col gap-4 px-2 pt-2 pb-3">
-        <ActionRow icon="newConversation" label={t("shell.newConversation")} kbd={keys.newConversation} raised ariaKeys="Control+N" onClick={props.onNewConversation} />
-        <ul role="list" aria-label={t("shell.views")} className="flex flex-col gap-0.5">
-          {VIEWS.map(([view, icon, labelKey]) => (
-            <li key={view}>
-              <NavItem icon={icon} label={t(labelKey)} active={props.view === view} onClick={() => props.onOpenView(view)} />
-            </li>
-          ))}
-        </ul>
+      {/* The one main action, with "add project" beside it: one icon column
+          shared with every row below. */}
+      <div className="flex shrink-0 items-center gap-1 px-2 pt-2 pb-3">
+        <div className="min-w-0 flex-1">
+          <ActionRow icon="newConversation" label={t("shell.newConversation")} kbd={keys.newConversation} main ariaKeys="Control+N" onClick={props.onNewConversation} />
+        </div>
+        <IconButton icon="addProject" size="sm" label={t("shell.addProject")} className="mr-1" onClick={props.onAddProject} />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" onKeyDown={onListKeyDown}>
-
-        <GroupLabel action={<IconButton icon="add" size="sm" label={t("shell.addProject")} onClick={props.onAddProject} />}>
-          {t("shell.projects")}
-        </GroupLabel>
-
         {props.sections.map((section) => (
           <div key={section.id ?? "ungrouped"}>
             {section.id !== null && (
@@ -162,30 +144,22 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
           onSetAlias={props.onSetProjectAlias}
           onSetArchived={props.onSetProjectArchived}
           onSetPinned={props.onSetProjectPinned}
-          onSetIcon={setIconFor}
+          onSetIcon={(id, icon) => void setWorkspaceIcon(id, icon)}
           onNewWorktree={props.onNewWorktree}
           onDeleteWorktree={props.onDeleteWorktree}
-        />
-      )}
-      {iconWorkspace && (
-        <ProjectIconDialog
-          project={iconWorkspace.name}
-          icon={iconWorkspace.icon ?? null}
-          onPick={(icon) => void setWorkspaceIcon(iconWorkspace.id, icon)}
-          onClose={() => setIconFor(null)}
         />
       )}
     </nav>
   );
 }
 
-/** An action row (New conversation, Settings): NavItem anatomy plus a keycap
- *  hint. `raised` puts the main action on a surface of its own. */
+/** An action row (New conversation, Settings): icon, label and a keycap
+ *  hint. `main` is the one that stands out. */
 function ActionRow(props: {
   icon: IconName;
   label: string;
   kbd?: string | null;
-  raised?: boolean;
+  main?: boolean;
   ariaKeys?: string;
   onClick: () => void;
 }) {
@@ -195,12 +169,12 @@ function ActionRow(props: {
       onClick={props.onClick}
       className={kx(
         "k-press group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-ui transition-colors duration-(--k-dur-instant)",
-        props.raised
-          ? "bg-control font-medium text-fg-1 shadow-[inset_0_0_0_1px_var(--k-line),var(--k-shadow-composer)] hover:bg-[color-mix(in_oklch,var(--k-bg-control),var(--k-fg-1)_5%)]"
+        props.main
+          ? "font-medium text-fg-1 hover:bg-hover"
           : "text-fg-2 hover:bg-hover hover:text-fg-1",
       )}
     >
-      <Icon name={props.icon} className={props.raised ? undefined : "text-fg-3 group-hover:text-fg-1"} />
+      <Icon name={props.icon} className={props.main ? undefined : "text-fg-3 group-hover:text-fg-1"} />
       <span className="min-w-0 flex-1 truncate text-left">{props.label}</span>
       {/* Keycaps follow the shortcut-hint preference (ui-prefs.ts). */}
       {props.kbd && <Kbd className="k-hint">{props.kbd}</Kbd>}
@@ -224,6 +198,9 @@ function foldedStatus(repo: AiChatRepo, waitingIds: ReadonlySet<string>): RunSta
   return best;
 }
 
+const conversationCount = (repo: AiChatRepo): number =>
+  (repo.worktrees ?? []).reduce((sum, wt) => sum + conversationCount(wt), repo.threads.length);
+
 interface RowCommon {
   activeThreadId: string | null;
   waitingIds: ReadonlySet<string>;
@@ -245,20 +222,22 @@ function ProjectGroup({
 }) {
   const { t } = useTranslation();
   const hasActive = repo.threads.some((th) => th.id === row.activeThreadId);
-  const [open, setOpen] = useState(Boolean(repo.defaultOpen) || hasActive);
+  const [open, setOpen] = useState(repo.threads.length > 0 || hasActive || Boolean(repo.defaultOpen));
   const [showAll, setShowAll] = useState(false);
-  const limit = repo.threadLimit ?? 8;
+  const limit = repo.threadLimit ?? 5;
   const visible = showAll ? repo.threads : repo.threads.slice(0, limit);
   const hidden = repo.threads.length - visible.length;
-  const projectIcon = repo.worktree ? "worktree" : open ? "projectOpen" : "project";
-  const customIcon = !repo.worktree && repo.icon;
   // A folded project still says when one of its conversations needs you or
-  // is working: the top "waiting" list is gone, so this is the only cue.
+  // is working: the top "waiting" list is gone, so this is the only cue. With
+  // nothing to say it tells how many it holds.
   const folded = open ? "idle" : foldedStatus(repo, row.waitingIds);
+  const count = open ? 0 : conversationCount(repo);
 
   return (
-    <div>
-      {/* Project row: icon column, name, chevron and "new" only on hover. */}
+    <div data-project-open={open || undefined} className={depth === 0 ? "mb-3" : "mt-1"}>
+      {/* Project row: a title. Its icon, the name, the chevron while pointed
+          at, and at the end what its folded conversations are doing or how
+          many they are, which gives way to "new". */}
       <div
         className="group flex h-8 items-center rounded-md text-ui text-fg-1 transition-colors duration-(--k-dur-instant) hover:bg-hover"
         onContextMenu={repo.id ? (e) => onProjectMenu(e, repo.id!) : undefined}
@@ -268,31 +247,45 @@ function ProjectGroup({
           data-nav-row="project"
           onClick={() => setOpen((v) => !v)}
           title={repo.originalLabel ?? repo.path}
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2 text-left font-medium"
+          className={kx(
+            "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-2 text-left font-semibold",
+            // Nothing in it yet: there, but quiet.
+            repo.threads.length === 0 && !repo.worktrees?.length && "text-fg-3 group-hover:text-fg-1",
+          )}
         >
-          {customIcon ? (
-            <ProjectIcon icon={customIcon} className="shrink-0 text-fg-3 group-hover:text-fg-1" />
+          {repo.icon && !repo.worktree ? (
+            <ProjectIcon icon={repo.icon} className="shrink-0" />
           ) : (
-            <Icon name={projectIcon} className="shrink-0 text-fg-3 group-hover:text-fg-1" />
+            <Icon name={repo.worktree ? "worktree" : open ? "projectOpen" : "project"} className="shrink-0" />
           )}
           <span className="truncate">{repo.label}</span>
           {repo.pinned && <Icon name="pin" size="inline" className="shrink-0 text-fg-3" />}
-          {folded !== "idle" && <StatusMark status={folded} label={t(`shell.status.${folded}`)} />}
           <Icon
             name="expand"
             size="inline"
             className={kx(
-              "shrink-0 text-fg-3 opacity-0 transition-[transform,opacity] duration-(--k-dur-base) ease-(--k-ease) group-hover:opacity-100 group-focus-within:opacity-100",
+              "shrink-0 text-fg-3 opacity-0 transition-[transform,opacity] duration-(--k-dur-base) ease-(--k-ease) group-focus-within:opacity-100 group-hover:opacity-100",
               open && "rotate-90",
             )}
           />
         </PlainButton>
+        {(folded !== "idle" || count > 0) && (
+          <span
+            data-project-end
+            className={kx(
+              "flex h-full shrink-0 items-center pr-2.5 pl-2 text-small text-fg-3 tabular-nums",
+              repo.id && "group-focus-within:hidden group-hover:hidden",
+            )}
+          >
+            {folded !== "idle" ? <StatusMark status={folded} label={t(`shell.status.${folded}`)} /> : count}
+          </span>
+        )}
         {repo.id && (
           <IconButton
             icon="newConversation"
             size="sm"
             label={t("shell.newInProject", { project: repo.label })}
-            className="mr-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            className="mr-1 w-0 overflow-hidden opacity-0 group-focus-within:w-auto group-focus-within:opacity-100 group-hover:w-auto group-hover:opacity-100"
             onClick={() => onNew(repo.id!)}
           />
         )}
@@ -307,10 +300,9 @@ function ProjectGroup({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-        {/* Conversations: titles line up with the project name and the icon
-            column holds only their status, so what needs you reads down one
-            edge and the folders stand out as headings. */}
-        <ul role="list" className={kx("flex min-w-0 flex-col pb-2", depth > 0 && "pl-6")}>
+        {/* Conversations: only words, under the project's name, so the
+            icons are the projects; the status is at the end. */}
+        <ul role="list" className={kx("flex min-w-0 flex-col", depth > 0 && "pl-6")}>
           {visible.map((thread) => (
             <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />
           ))}
@@ -385,28 +377,14 @@ function ThreadRow({
           e.currentTarget.title = cut ? thread.label : "";
         }}
         className={kx(
-          // Same columns as every row: 8px padding, the 16px icon column (the
-          // status, empty when idle), 8px gap, the title, then the logo of
-          // the AI, in colour only on the open or pointed row.
-          "group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
+          // The title starts under the project's name (8px, the 16px icon
+          // column, 8px); the status, when there is one, closes the row.
+          "group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-8 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
           selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
         )}
       >
-        <span className="flex size-4 shrink-0 items-center justify-center">
-          {status !== "idle" && <StatusMark status={status} label={statusLabel} />}
-        </span>
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
-        {thread.engine && (
-          <span
-            aria-hidden
-            className={kx(
-              "flex size-4 shrink-0 items-center justify-center transition-[filter,opacity] duration-(--k-dur-fast) group-hover:opacity-100 group-hover:grayscale-0 group-focus-visible:opacity-100 group-focus-visible:grayscale-0",
-              !selected && "opacity-45 grayscale",
-            )}
-          >
-            <EngineIcon engine={thread.engine as never} size={14} />
-          </span>
-        )}
+        {status !== "idle" && <StatusMark status={status} label={statusLabel} />}
       </PlainButton>
     </li>
   );

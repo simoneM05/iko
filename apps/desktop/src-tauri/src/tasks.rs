@@ -1,8 +1,9 @@
 //! Tasks and reminders, app side: the IPC commands of packages/ipc/src/tasks.ts
-//! and the `--tasks` command line a desktop bar uses to write the same table
-//! while Thock is open or closed. Storage and rules: thock-db `tasks`.
+//! and the `--tasks` command line, the same on every system, for whatever wants
+//! to add to the list from outside: a bar, a launcher, a script. It works with
+//! the app open or closed. Storage and rules: thock-db `tasks`.
 //!
-//! `thock --tasks <list|add|update|done|remove|claim> [json]` prints JSON on
+//! `iko --tasks <list|add|update|done|remove|claim> [json]` prints JSON on
 //! stdout. A failure prints its code on stderr and exits 1. `claim` takes the
 //! reminders that are due: the caller must raise their notifications.
 

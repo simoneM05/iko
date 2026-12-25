@@ -2,7 +2,7 @@ import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import type { CliUpdatePlan } from "@thock/ipc";

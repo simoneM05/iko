@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import Globe from "lucide-react/dist/esm/icons/globe";
-import Link2 from "lucide-react/dist/esm/icons/link-2";
+import FileText from "@thock/ui/icons/file-text";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import Globe from "@thock/ui/icons/globe";
+import Link from "@thock/ui/icons/link";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { copyText } from "@thock/ipc/clipboard";
 import { ipc, type GitFileEntry } from "@thock/ipc";
@@ -99,7 +99,7 @@ export function ChangesFileContextMenu({
     {
       id: "copy-path",
       label: t("files.copyPath"),
-      icon: <Link2 className="size-4" aria-hidden />,
+      icon: <Link className="size-4" aria-hidden />,
       onSelect: () =>
         run("copy-path", async () => {
           if (!(await copyText(path))) {

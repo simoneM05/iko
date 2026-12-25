@@ -6,10 +6,10 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "lucide-react/dist/esm/icons/chevron-down";
-import GitBranch from "lucide-react/dist/esm/icons/git-branch";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import Search from "lucide-react/dist/esm/icons/search";
+import ChevronDown from "@thock/ui/icons/chevron-down";
+import GitBranch from "@thock/ui/icons/git-branch";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import Search from "@thock/ui/icons/search";
 import { Input } from "@thock/ui/components/base/input/input";
 import {
   Dropdown,
@@ -221,7 +221,7 @@ export function PrSourceFields({
       )}
       {resolving && (
         <div className="flex items-center gap-1.5 text-caption-1-regular text-text-tertiary">
-          <Loader2 aria-hidden className="size-3.5 animate-spin" />
+          <LoaderCircle aria-hidden className="size-3.5 animate-spin" />
           {t("worktree.resolving")}
         </div>
       )}

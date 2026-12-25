@@ -13,10 +13,10 @@
  */
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useTranslation } from "react-i18next";
-import Hourglass from "lucide-react/dist/esm/icons/hourglass";
-import Power from "lucide-react/dist/esm/icons/power";
-import PowerOff from "lucide-react/dist/esm/icons/power-off";
-import Zap from "lucide-react/dist/esm/icons/zap";
+import Hourglass from "@thock/ui/icons/hourglass";
+import Power from "@thock/ui/icons/power";
+import PowerOff from "@thock/ui/icons/power-off";
+import Zap from "@thock/ui/icons/zap";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { readonlyReasonText, type Translate } from "./labels";
 import type { McpConfigEntry, McpLaunchMode } from "./types";

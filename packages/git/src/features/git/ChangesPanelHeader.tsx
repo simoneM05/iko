@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import FolderTree from "lucide-react/dist/esm/icons/folder-tree";
-import List from "lucide-react/dist/esm/icons/list";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import FolderTree from "@thock/ui/icons/folder-tree";
+import List from "@thock/ui/icons/list";
 import {
   ActionFeedbackIcon,
   useActionFeedback,

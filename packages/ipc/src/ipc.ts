@@ -1074,8 +1074,8 @@ export interface BuiltInAgentProviderView {
   license: string;
 }
 
-/** One division (section) of the built-in catalog. `icon` is a lucide
- *  name, `color` a hex swatch used for badges. */
+/** One division (section) of the built-in catalog. `icon` is an icon
+ *  name of the catalog, `color` a hex swatch used for badges. */
 export interface BuiltInAgentDivisionView {
   id: string;
   order: number;
@@ -1440,7 +1440,7 @@ export interface OfficialConfigDraft {
 /** Choice and behaviour of the desktop companion (settings.rs). */
 export interface CompanionSettings {
   enabled: boolean;
-  /** Id of a built-in model or of a companion file. */
+  /** Id of one of the companions (models.ts in @thock/pet). */
   selected: string;
   /** When it shows: only when it has something to say, also while an agent
    *  works, or always. */
@@ -1450,12 +1450,6 @@ export interface CompanionSettings {
   size: "small" | "medium" | "large";
   motion: "lively" | "calm";
   position?: { x: number; y: number } | null;
-}
-
-/** One companion file; the text is checked by `checkCompanion` (@thock/pet). */
-export interface CompanionFile {
-  id: string;
-  text: string;
 }
 
 /** Room on each side of the companion on its screen, in CSS pixels. */
@@ -1619,14 +1613,7 @@ export const ipc = {
   /** Font families installed on this computer (Settings › Interface font
    *  pickers); read in process by the backend, desktop only. */
   listSystemFonts: () => invoke<Array<{ family: string; monospace: boolean }>>("list_system_fonts"),
-  // Desktop companion (companion.rs, companion_overlay.rs): desktop only.
-  listCompanions: () => invoke<CompanionFile[]>("companion_list"),
-  saveCompanion: (id: string, text: string) => invoke<void>("companion_save", { id, text }),
-  deleteCompanion: (id: string) => invoke<void>("companion_delete", { id }),
-  /** Text of a file picked in the native dialog: small `.json` files only. */
-  importCompanion: (path: string) => invoke<string>("companion_import", { path }),
-  exportCompanion: (path: string, text: string) => invoke<void>("companion_export", { path, text }),
-  /** Saves the named fields and applies them to the window at once. */
+  // Desktop companion (companion_overlay.rs): desktop only.
   updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {
     const saved = await invoke<CompanionSettings>("companion_update", { patch });
     settingsPromise = null;
@@ -1655,6 +1642,14 @@ export const ipc = {
   autostartSet: (enabled: boolean) => invoke<void>("autostart_set", { enabled }),
   /** Ask the system not to sleep, or let it again. False = it cannot. */
   keepAwake: (on: boolean) => invoke<boolean>("keep_awake", { on }),
+  /** Icon in the computer's own bar (tray.rs); false where the desktop has no
+   *  place for it. Use features/tray of workbench, which remembers the choice. */
+  trayAvailable: () => invoke<boolean>("tray_available"),
+  trayShow: (labels: { tasks: string; app: string }) => invoke<void>("tray_show", { labels }),
+  trayHide: () => invoke<void>("tray_hide"),
+  /** The small window the icon opens. */
+  tasksWindowHide: () => invoke<void>("tasks_window_hide"),
+  mainWindowShow: () => invoke<void>("main_window_show"),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */

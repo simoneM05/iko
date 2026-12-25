@@ -3,8 +3,8 @@
  *  PiFamilyAuthSection). */
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { useTranslation } from "react-i18next";
-import LogIn from "lucide-react/dist/esm/icons/log-in";
-import LogOut from "lucide-react/dist/esm/icons/log-out";
+import LogIn from "@thock/ui/icons/log-in";
+import LogOut from "@thock/ui/icons/log-out";
 import {
   SettingsCard,
   SettingsSectionLabel,

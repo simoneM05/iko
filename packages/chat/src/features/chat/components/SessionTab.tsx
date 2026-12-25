@@ -1,8 +1,8 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import X from "lucide-react/dist/esm/icons/x";
+import X from "@thock/ui/icons/x";
 import { useTranslation } from "react-i18next";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { IconType } from "@thock/ui/icons/icon";
 import { cx } from "@thock/ui/utils/cx";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import type { ActiveSession } from "../store/persistence";
@@ -20,7 +20,7 @@ export interface SessionTabItem {
   /** Engine (CLI) id, shown as a brand mark before the label. */
   engine?: string;
   /** Icon for non-session tabs (e.g. files); takes precedence over engine. */
-  icon?: LucideIcon;
+  icon?: IconType;
   /** Finished activity the user has not opened yet — solid green dot. */
   unseen?: boolean;
   /** Unread non-session notice (e.g. "New version" after an update): an
@@ -37,7 +37,7 @@ function TabLeadingIcon({
   icon: Icon,
   engine,
 }: {
-  icon?: LucideIcon;
+  icon?: IconType;
   engine?: string;
 }) {
   if (Icon) {

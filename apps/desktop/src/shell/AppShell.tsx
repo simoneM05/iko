@@ -44,12 +44,11 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { kSlow } from "@thock/ui/kit/motion";
 import { HomePage } from "./home/HomePage";
 import { WipPage } from "./views/WipPage";
-import { TasksPage } from "./views/tasks/TasksPage";
-import { startReminders } from "./views/tasks/reminders";
-import { useTasks } from "./views/tasks/store";
+import { startReminders } from "@/features/tasks/reminders";
+import { useTasks } from "@/features/tasks/store";
 import { TrackerPage } from "./views/tracker/TrackerPage";
 import { ArtifactsPage } from "./views/ArtifactsPage";
-import type { ShellView } from "./sidebar/SidebarGroups";
+import type { ShellView } from "./shell-view";
 import { ArtifactSplit, useArtifactSplit } from "./pane/ArtifactSplit";
 import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import { lastCreatedPage } from "@thock/chat/features/chat/artifact-panel/follow-edits";
@@ -115,7 +114,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const panels = usePanels();
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
-  // Any view other than the conversation takes the sheet (Home, In progress, Tasks, Tracker, Artifacts).
+  // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
   const homeOpen = view !== "conversation";
   const activeKey = useChatStore((s) =>
     s.active ? sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : null,
@@ -136,16 +135,14 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const bare = width !== "wide";
   const cardWidth = showRail ? RAIL_WIDTH : SIDEBAR_WIDTH;
   const leftWidth = cardWidth;
-  const setHomeOpen = useCallback((open: boolean) => setView(open ? "home" : "conversation"), []);
+  const leaveView = useCallback(() => setView("conversation"), []);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  // Reminders: this window raises them; clicking one opens the Tasks view.
+  // Reminders: this window raises them; clicking one opens the Tasks panel.
   useEffect(() => (isWeb ? undefined : startReminders()), []);
   const taskRequests = useTasks((s) => s.openRequests);
   useEffect(() => {
-    if (taskRequests === 0) return;
-    dismissCenterSurfaces();
-    setView("tasks");
-  }, [taskRequests]);
+    if (taskRequests > 0) panels.show("tasks");
+  }, [taskRequests, panels.show]);
   useEffect(() => {
     if (width === "wide") setDrawerOpen(false);
   }, [width]);
@@ -184,7 +181,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const { active, workspaces } = sidebar;
   const selectConversation = useCallback(
     (id: string) => {
-      setHomeOpen(false);
+      leaveView();
       sidebar.handleThreadSelect(id);
     },
     [sidebar.handleThreadSelect],
@@ -193,7 +190,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // tab (a new tab when that one is pinned); Ctrl/middle = new tab; Ctrl+Alt = beside.
   const openConversation = useCallback(
     (id: string, mode: OpenMode = "replace") => {
-      setHomeOpen(false);
+      leaveView();
       const session = sessionFromThreadId(id);
       const layout = useSplitStore.getState();
       if (mode === "beside" && session) {
@@ -210,10 +207,10 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   );
   const showConversation = useCallback(() => {
     dismissCenterSurfaces();
-    setHomeOpen(false);
-  }, [setHomeOpen]);
+    leaveView();
+  }, [leaveView]);
   const newConversation = useCallback(() => {
-    setHomeOpen(false);
+    leaveView();
     void sidebar.handleNewSession();
   }, [sidebar.handleNewSession]);
   // An artifact opens beside the conversation that made it, where it can be
@@ -221,7 +218,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const openArtifact = useCallback(
     (item: Artifact) => {
       const { open } = useArtifacts.getState();
-      setHomeOpen(false);
+      leaveView();
       if (item.session && sessionById.has(item.session)) {
         sidebar.handleThreadSelect(item.session);
         void open(item.session, item.path, item.workspace);
@@ -257,7 +254,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   );
   const newInProject = useCallback((workspaceId: string) => {
     closeDrawer();
-    setHomeOpen(false);
+    leaveView();
     sidebar.handleNewSessionInWorkspace(workspaceId);
   }, [closeDrawer, sidebar.handleNewSessionInWorkspace]);
   // An issue's text goes in the composer of a new conversation, under anything
@@ -265,7 +262,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   const workOn = useCallback((path: string, text: string) => {
     sidebar.startNewChat(path, undefined, () => {
       dismissCenterSurfaces();
-      setHomeOpen(false);
+      leaveView();
       // This runs just before the conversation becomes the active one.
       queueMicrotask(() => {
         useChatStore.getState().addToDraft(text);
@@ -347,7 +344,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
       const id = `${hit.engine}/${hit.sessionId}`;
       if (sessionById.has(id)) return selectConversation(id);
       // Indexed but not in the loaded list (an archived project's).
-      setHomeOpen(false);
+      leaveView();
       void useChatStore.getState().selectSession(hit.engine, hit.sessionId, hit.workspacePath);
     },
   });
@@ -425,11 +422,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           closeDrawer();
           newConversation();
         }}
-        view={view}
-        onOpenView={(next) => {
-          closeDrawer();
-          setView(next);
-        }}
         onOpenSettingsPage={(page) => navigate(`/settings?page=${page}`)}
         onNewInProject={newInProject}
         onAddProject={() => void sidebar.handleAddWorkspace()}
@@ -464,7 +456,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
           }}
         />
       )}
-      {active && <PaneSwitches isShown={panels.isShown} onToggle={togglePane} changes={changes} running={commandRunning} />}
+      <PaneSwitches hasProject={active !== null} isShown={panels.isShown} onToggle={togglePane} changes={changes} running={commandRunning} />
       {(bare || folded) && windowControls && <WindowControls variant="tiny" className="pl-1.5" />}
     </>
   );
@@ -512,7 +504,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   activeThreadId={activeThreadId}
                   view={view}
                   onExpand={toggleSidebar}
-                  onOpenView={setView}
                   onNewConversation={newConversation}
                   onOpenSettings={() => navigate("/settings")}
                 />
@@ -570,10 +561,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                   <div key="wip" className="k-enter flex min-h-0 min-w-0 flex-1">
                     <WipPage sections={sidebarSections} waitingIds={waitingIds} onSelectConversation={selectConversation} />
                   </div>
-                ) : view === "tasks" ? (
-                  <div key="tasks" className="k-enter flex min-h-0 min-w-0 flex-1">
-                    <TasksPage />
-                  </div>
                 ) : view === "tracker" ? (
                   <div key="tracker" className="k-enter flex min-h-0 min-w-0 flex-1">
                     <TrackerPage workspaces={workspaces} activePath={projectPath ?? active?.workspacePath ?? null} onWork={workOn} />
@@ -623,7 +610,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
-          {active && <PanelHost panels={panels} workspacePath={active.workspacePath} />}
+          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} />
           <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
         </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Archive from "lucide-react/dist/esm/icons/archive";
+import Archive from "@thock/ui/icons/archive";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";

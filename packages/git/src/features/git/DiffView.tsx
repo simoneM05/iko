@@ -3,7 +3,7 @@ import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer, type ReactVirtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
-import ArrowLeft from "lucide-react/dist/esm/icons/arrow-left";
+import ArrowLeft from "@thock/ui/icons/arrow-left";
 import { ImageLightbox } from "@thock/ui/components/base/image-lightbox";
 import {
   ipc,
@@ -131,7 +131,7 @@ function DiffViewHeader({ target, onBack }: { target: DiffTarget; onBack: () => 
         title={t("git.back")}
         onClick={onBack}
       >
-        <ArrowLeft aria-hidden className="size-4" strokeWidth={2} />
+        <ArrowLeft aria-hidden className="size-4" />
       </ToolButton>
       <span className="min-w-0 flex-1 truncate font-code text-small text-fg-1" title={file}>
         {file}

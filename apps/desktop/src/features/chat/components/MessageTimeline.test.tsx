@@ -538,11 +538,8 @@ describe("assistant message actions", () => {
     expect(fork!.className).toContain("opacity-0");
     expect(fork!.className).toContain("group-hover:opacity-100");
     expect(fork!.className).toContain("focus-visible:opacity-100");
-    // GitFork is "two top nodes + a joining line + one bottom node"; GitBranch is a
-    // vertical line + an arc. The assertion relies on the GitFork-only path being
-    // present, so swapping the two icons cannot slip past the test.
-    expect(fork!.querySelector('path[d="M12 12v3"]')).not.toBeNull();
-    expect(fork!.querySelector("line")).toBeNull();
+    expect(fork!.querySelector(".icon-git-fork")).not.toBeNull();
+    expect(fork!.querySelector(".icon-git-branch")).toBeNull();
   });
 
   it("keeps history actions usable while only the current turn streams", async () => {

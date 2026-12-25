@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { expandCompanion } from "@thock/pet/features/companion/expand";
-import { companionOf, withPiece } from "@thock/pet/features/companion/format";
-import { modelById, MODELS } from "@thock/pet/features/companion/models";
+import { companionId, DEFAULT_COMPANION, designOf, MODEL_IDS, TINT_IDS } from "@thock/pet/features/companion/models";
+import { NET, signalAt } from "@thock/pet/features/companion/net";
+import { shadeBall, shadeBody, type Picture } from "@thock/pet/features/companion/shading";
 import { cardSide, stageOf } from "@thock/pet/features/companion/overlay-layout";
 import {
   createScene,
+  DEATH,
   enterState,
   nextFrameIn,
   resizeScene,
@@ -16,10 +17,9 @@ import {
 } from "@thock/pet/features/companion/physics";
 
 const STATES: CompanionState[] = ["working", "asking", "done", "error", "resting"];
-const designOf = (id: string) => expandCompanion(companionOf(modelById(id), ""));
 
 function input(over: Partial<SceneInput> = {}): SceneInput {
-  return { design: designOf("core"), ambient: true, still: false, pointer: null, held: null, random: () => 0.5, ...over };
+  return { design: designOf(DEFAULT_COMPANION), ambient: true, still: false, pointer: null, held: null, random: () => 0.5, ...over };
 }
 function run(scene: Scene, over: SceneInput, seconds: number, each?: () => void) {
   for (let time = 0; time < seconds; time += 0.016) {
@@ -28,42 +28,86 @@ function run(scene: Scene, over: SceneInput, seconds: number, each?: () => void)
   }
 }
 
-describe("putting pieces together", () => {
-  it("leaves a model's own pieces where they were drawn", () => {
-    for (const model of MODELS) {
-      const design = expandCompanion(companionOf(model, ""));
-      expect(design.parts).toHaveLength(model.parts.length);
-      for (const part of design.parts) expect(Math.abs(part.shift ?? 0)).toBe(0);
-      expect(design.eyes).toMatchObject({ x: model.eyes.x, y: model.eyes.y });
+describe("the catalogue", () => {
+  it("has every companion in every colour, and the default for an unknown id", () => {
+    for (const model of MODEL_IDS) {
+      for (const tint of TINT_IDS) {
+        const design = designOf(companionId(model, tint));
+        expect(design).toMatchObject({ model, tint });
+        expect(designOf(design.id)).toBe(design);
+      }
+    }
+    // A companion made with the old editor.
+    expect(designOf("c-my2x7cli-vua4pl").id).toBe(DEFAULT_COMPANION);
+  });
+});
+
+describe("the light on a body", () => {
+  const alphaAt = ({ data, width }: Picture, x: number, y: number) => data[(Math.round(y) * width + Math.round(x)) * 4 + 3]!;
+  const brightness = ({ data, width }: Picture, x: number, y: number) => {
+    const at = (Math.round(y) * width + Math.round(x)) * 4;
+    return data[at]! + data[at + 1]! + data[at + 2]!;
+  };
+
+  it("fills the body, leaves the corners empty and draws a soft outline", () => {
+    for (const model of ["iko", "visor"] as const) {
+      const body = shadeBody(designOf(companionId(model, "white")), 1);
+      expect(alphaAt(body, body.width / 2, body.height / 2)).toBeGreaterThan(230);
+      for (const x of [0, body.width - 1]) for (const y of [0, body.height - 1]) expect(alphaAt(body, x, y)).toBe(0);
+      const soft = new Set(body.data.filter((_, i) => i % 4 === 3));
+      expect(soft.size).toBeGreaterThan(20);
     }
   });
 
-  it("moves pieces with the body they stand on, and keeps the feet on the ground", () => {
-    const tall = withPiece(withPiece(companionOf(modelById("cube"), ""), "head", "robot"), "base", "robot");
-    const { parts } = expandCompanion(tall);
-    const raised = modelById("robot").body.height - modelById("cube").body.height;
-    expect(parts.filter((part) => part.group === "head").map((part) => part.shift)).toEqual([raised, raised]);
-    expect(parts.filter((part) => part.group === "base").every((part) => part.shift === 0)).toBe(true);
+  it("comes from above on the left", () => {
+    const body = shadeBody(designOf("iko-white"), 1);
+    const { width, height } = body;
+    expect(brightness(body, width * 0.25, height * 0.3)).toBeGreaterThan(brightness(body, width * 0.8, height * 0.85));
+    const ball = shadeBall("#ff6a24", 2);
+    expect(brightness(ball, ball.width * 0.33, ball.height * 0.3)).toBeGreaterThan(brightness(ball, ball.width * 0.7, ball.height * 0.75));
+  });
+});
+
+describe("the net", () => {
+  it("is all one piece, and signals only travel along its links, without a jump", () => {
+    const tied = new Set(NET.links.flatMap(([a, b]) => [`${a} ${b}`, `${b} ${a}`]));
+    const reached = new Set([0]);
+    for (const at of reached) for (const [a, b] of NET.links) if (a === at || b === at) reached.add(a === at ? b : a);
+    expect(reached.size).toBe(NET.points.length);
+    for (const round of NET.rounds) {
+      round.forEach((from, i) => expect(tied.has(`${from} ${round[(i + 1) % round.length]}`)).toBe(true));
+      for (const flow of [0, 3.3, 1e5]) {
+        const { from, to, share } = signalAt(round, flow, 7.3);
+        expect(tied.has(`${from} ${to}`)).toBe(true);
+        expect(share >= 0 && share < 1).toBe(true);
+      }
+    }
   });
 
-  it("draws eyes that can be read on the body they are on", () => {
-    // Light eyes made for a screen, on a body without one.
-    expect(expandCompanion(withPiece(companionOf(modelById("terminal"), ""), "face", "iko")).eyes.color).toBe("auto");
-    expect(expandCompanion(withPiece(companionOf(modelById("core"), ""), "face", "iko")).eyes.color).toBe("#ffffff");
-    expect(expandCompanion(withPiece(companionOf(modelById("iko"), ""), "face", "visor")).eyes.color).toBe("glow");
+  it("changes pace with the state, never its place", () => {
+    const over = input();
+    const scene = createScene(400, 340, "working");
+    run(scene, over, 60);
+    const before = scene.flow;
+    enterState(scene, over, "resting");
+    stepScene(scene, over, 0.016);
+    expect(scene.flow - before).toBeGreaterThan(0);
+    expect(scene.flow - before).toBeLessThan(0.02);
+    run(scene, over, 5);
+    expect(scene.pace).toBeCloseTo(0.25, 2);
   });
 });
 
 describe("movement", () => {
   it("comes to rest in every state when it does not move by itself", () => {
-    for (const model of MODELS) {
+    for (const model of MODEL_IDS) {
       for (const state of STATES) {
-        const over = input({ design: designOf(model.id), ambient: false });
+        const over = input({ design: designOf(companionId(model, "orange")), ambient: false });
         const scene = createScene(400, 340, "resting");
         enterState(scene, over, state);
         expect(nextFrameIn(scene, false, false)).toBe(16);
         run(scene, over, 20);
-        expect(`${model.id} ${state} ${nextFrameIn(scene, false, false)}`).toBe(`${model.id} ${state} 0`);
+        expect(`${model} ${state} ${nextFrameIn(scene, false, false)}`).toBe(`${model} ${state} 0`);
         expect(scene.y).toBe(scene.ground);
         expect(scene.turn).toBe(0);
       }
@@ -143,5 +187,19 @@ describe("the window on the desktop", () => {
     const [small, medium, large] = (["small", "medium", "large"] as const).map((size) => stageOf(size).canvas.height);
     expect(small).toBeLessThan(medium!);
     expect(medium).toBeLessThan(large!);
+  });
+});
+
+describe("a killed companion", () => {
+  it("asks for pictures until it has gone out, then for none", () => {
+    for (const state of STATES) {
+      const scene = createScene(280, 380, state);
+      run(scene, input(), 0.5);
+      scene.dying = 0;
+      expect(nextFrameIn(scene, true, false)).toBe(16);
+      run(scene, input(), DEATH + 0.1);
+      expect(nextFrameIn(scene, true, false)).toBe(0);
+      expect(nextFrameIn(scene, false, true)).toBe(0);
+    }
   });
 });

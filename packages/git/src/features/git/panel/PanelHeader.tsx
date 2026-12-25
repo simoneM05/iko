@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Archive from "lucide-react/dist/esm/icons/archive";
-import ArrowDown from "lucide-react/dist/esm/icons/arrow-down";
-import ArrowUp from "lucide-react/dist/esm/icons/arrow-up";
-import CheckCheck from "lucide-react/dist/esm/icons/check-check";
-import Ellipsis from "lucide-react/dist/esm/icons/ellipsis";
-import List from "lucide-react/dist/esm/icons/list";
-import ListTree from "lucide-react/dist/esm/icons/list-tree";
-import ListX from "lucide-react/dist/esm/icons/list-x";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Search from "lucide-react/dist/esm/icons/search";
-import Undo2 from "lucide-react/dist/esm/icons/undo-2";
+import Archive from "@thock/ui/icons/archive";
+import ArrowDown from "@thock/ui/icons/arrow-down";
+import ArrowUp from "@thock/ui/icons/arrow-up";
+import CircleCheck from "@thock/ui/icons/circle-check";
+import Ellipsis from "@thock/ui/icons/ellipsis";
+import List from "@thock/ui/icons/list";
+import ListTree from "@thock/ui/icons/list-tree";
+import ListX from "@thock/ui/icons/list-x";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Search from "@thock/ui/icons/search";
+import Undo2 from "@thock/ui/icons/undo-2";
 import type { BranchInfo, GitStatus } from "@thock/ipc";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
@@ -108,7 +108,7 @@ export function PanelHeader(props: PanelHeaderProps) {
             <DropdownMenuContent align="end">
               <Item icon={<RefreshCw aria-hidden />} disabled={pending.fetch} onSelect={() => run("fetch", () => fetched.start(() => git().fetch(repoPath)))}>{t("git.fetch")}</Item>
               <DropdownMenuSeparator />
-              <Item icon={<CheckCheck aria-hidden />} disabled={!props.onSelectAll} onSelect={props.onSelectAll}>{t("gitPanel.selectAll")}</Item>
+              <Item icon={<CircleCheck aria-hidden />} disabled={!props.onSelectAll} onSelect={props.onSelectAll}>{t("gitPanel.selectAll")}</Item>
               <Item icon={<ListX aria-hidden />} disabled={!props.onDeselectAll} onSelect={props.onDeselectAll}>{t("gitPanel.deselectAll")}</Item>
               <DropdownMenuSeparator />
               <Item icon={<Archive aria-hidden />} onSelect={props.onOpenStash}>{t("gitPanel.stash")}</Item>

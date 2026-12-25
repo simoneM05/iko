@@ -68,20 +68,61 @@ describe("workspace menu", () => {
     vi.unstubAllGlobals();
   });
 
-  it("opens the default engine picker for the right-clicked workspace", () => {
+  const row = { id: menu.workspaceId, path: "/ws", name: "ws", lastOpenedAt: null, sortOrder: 0, groupId: null };
+  const engine = (id: string) => ({ id, enabled: true, available: true, supportsImages: true, permissions: [] });
+  const item = (key: string) => menuItems().find((button) => (button.textContent || button.getAttribute("aria-label")) === i18n.t(key))!;
+  async function openSide(key: string) {
+    await act(async () => item(key).click());
+  }
+
+  it("picks the default AI beside the menu, the one in use checked", async () => {
+    const setWorkspaceDefaultEngine = vi.fn().mockResolvedValue(undefined);
     useChatStore.setState({
-      workspaces: [{ id: menu.workspaceId, path: "/ws", name: "ws", lastOpenedAt: null, sortOrder: 0, groupId: null }],
+      workspaces: [row],
       workspaceDefaultEngines: { [menu.workspaceId]: "codex" },
-      engines: [{ id: "codex", enabled: true, available: true, supportsImages: true, permissions: [] }],
+      engines: [engine("claude"), engine("codex")],
+      setWorkspaceDefaultEngine,
     });
-    act(() => root.render(<WorkspaceContextMenu menu={menu} onClose={() => {}} onSetArchived={() => {}} />));
-    const item = menuItems().find((button) => button.textContent === i18n.t("chat.workspaceDefaultEngine"));
-    expect(item).toBeDefined();
-    expect(menuItems()[0]?.textContent).toBe(i18n.t("files.copyPath"));
-    expect(menuItems()[1]).toBe(item);
-    expect(menuItems()[2]?.textContent).toBe(i18n.t("chat.archiveWorkspace"));
-    act(() => item!.click());
-    expect(document.querySelector('[role="dialog"] [role="radio"][aria-checked="true"]')?.closest("label")?.textContent).toContain(i18n.t("settings.engines.codex"));
+    const onClose = vi.fn();
+    act(() => root.render(<WorkspaceContextMenu menu={menu} onClose={onClose} onSetArchived={() => {}} />));
+    expect(menuItems().map((el) => el.textContent)).toEqual(
+      ["chat.workspaceDefaultEngine", "files.copyPath", "chat.archiveWorkspace"].map((key) => i18n.t(key)),
+    );
+    await openSide("chat.workspaceDefaultEngine");
+    expect(item("settings.engines.codex").getAttribute("aria-current")).toBe("true");
+    expect(item("settings.engines.claude").hasAttribute("aria-current")).toBe(false);
+    await act(async () => item("settings.engines.claude").click());
+    expect(setWorkspaceDefaultEngine).toHaveBeenCalledWith(menu.workspaceId, "claude");
+    expect(onClose).toHaveBeenCalled();
   });
 
+  it("shows a default AI that is gone, and says when the choice was not saved", async () => {
+    useChatStore.setState({
+      workspaces: [row],
+      workspaceDefaultEngines: { [menu.workspaceId]: "codex" },
+      engines: [engine("claude")],
+      setWorkspaceDefaultEngine: vi.fn().mockRejectedValue(new Error("disk full")),
+      actionError: null,
+    });
+    act(() => root.render(<WorkspaceContextMenu menu={menu} onClose={() => {}} />));
+    await openSide("chat.workspaceDefaultEngine");
+    expect(item("settings.engines.codex").getAttribute("aria-disabled")).toBe("true");
+    await act(async () => item("settings.engines.claude").click());
+    expect(useChatStore.getState().actionError).toBe(i18n.t("chat.workspaceEngineSaveFailed"));
+  });
+
+  it("changes the icon from the menu; the folder means no icon", async () => {
+    useChatStore.setState({ workspaces: [{ ...row, icon: "rocket" }] });
+    const onSetIcon = vi.fn();
+    const show = (key: number) => act(() => root.render(<WorkspaceContextMenu key={key} menu={menu} onClose={() => {}} onSetIcon={onSetIcon} />));
+    show(1);
+    await openSide("chat.setWorkspaceIcon");
+    expect(item("projectIcon.names.rocket").getAttribute("aria-current")).toBe("true");
+    await act(async () => item("projectIcon.names.globe").click());
+    expect(onSetIcon).toHaveBeenLastCalledWith(menu.workspaceId, "globe");
+    show(2);
+    await openSide("chat.setWorkspaceIcon");
+    await act(async () => item("projectIcon.names.folder").click());
+    expect(onSetIcon).toHaveBeenLastCalledWith(menu.workspaceId, null);
+  });
 });

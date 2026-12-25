@@ -5,7 +5,7 @@ import type { IconName } from "@thock/ui/kit/icons";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
-import { VIEWS, type ShellView } from "./SidebarGroups";
+import type { ShellView } from "../shell-view";
 
 /** 8px, a 32px button, 8px and the card's border. */
 export const RAIL_WIDTH = 50;
@@ -23,7 +23,6 @@ export function ShellRail(props: {
   activeThreadId: string | null;
   view: ShellView;
   onExpand: () => void;
-  onOpenView: (view: ShellView) => void;
   onNewConversation: () => void;
   onOpenSettings: () => void;
 }) {
@@ -33,19 +32,8 @@ export function ShellRail(props: {
   const projects = props.sections.flatMap((section) => section.repos).filter((repo) => repo.id);
   return (
     <nav aria-label={t("shell.rail")} className="k-sidebar flex h-full min-h-0 w-full flex-col items-center">
-      <div className="flex shrink-0 flex-col items-center gap-4 pt-2 pb-3">
-        <RailButton icon="newConversation" label={t("shell.newConversation")} shortcut={newKeys} strong onClick={props.onNewConversation} />
-        <ul role="list" aria-label={t("shell.views")} className="flex flex-col gap-0.5">
-          {VIEWS.map(([view, icon, label]) => (
-            <li key={view}>
-              <RailButton icon={icon} label={t(label)} active={props.view === view} onClick={() => props.onOpenView(view)} />
-            </li>
-          ))}
-        </ul>
-      </div>
-      {/* As tall as the sidebar's "Projects" title, so the icons below match. */}
-      <div aria-hidden className="flex h-8 shrink-0 items-center">
-        <div className="h-px w-5 bg-line" />
+      <div className="shrink-0 pt-2 pb-3">
+        <RailButton icon="newConversation" label={t("shell.newConversation")} shortcut={newKeys} onClick={props.onNewConversation} />
       </div>
       <ul role="list" aria-label={t("shell.projects")} className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto [scrollbar-width:none]">
         {projects.map((repo) => {
@@ -81,15 +69,14 @@ export function ShellRail(props: {
   );
 }
 
-function RailButton(props: { icon: IconName; label: string; shortcut?: string | null; active?: boolean; strong?: boolean; onClick: () => void }) {
+function RailButton(props: { icon: IconName; label: string; shortcut?: string | null; onClick: () => void }) {
   return (
     <IconButton
       icon={props.icon}
       label={props.label}
       shortcut={props.shortcut ?? undefined}
-      aria-current={props.active ? "page" : undefined}
       onClick={props.onClick}
-      className={kx("size-8", props.active ? "bg-selected text-fg-1" : !props.strong && "text-fg-1")}
+      className="size-8 text-fg-1"
     />
   );
 }

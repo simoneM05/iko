@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type PaneId = "changes" | "terminal" | "files";
+export type PaneId = "tasks" | "changes" | "terminal" | "files";
 
 const SIDEBAR_KEY = "thock.shell.sidebarCollapsed";
 

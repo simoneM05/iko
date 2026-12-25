@@ -78,7 +78,18 @@ describe("LimitsMenu", () => {
     await open("claude");
     expect(trigger().querySelector("[data-limit-ring]")!.getAttribute("data-limit-ring")).toBe("out");
     expect(trigger().getAttribute("aria-label")).toContain("Week used up");
-    expect(panel().textContent).toContain("Week used up");
+    expect(panel().querySelector("[data-limits-window=seven_day]")!.textContent).toMatch(/^Week.*used up/);
+  });
+
+  it("always shows the week too, with room left, in both looks", async () => {
+    limits(41);
+    await open("claude");
+    const week = () => panel().querySelector("[data-limits-window=seven_day]")!.textContent;
+    expect(week()).toMatch(/^Week41%.*\d\d:\d\d/);
+    await act(async () => setUiPref("limitsStyle", "numbers"));
+    expect(week()).toMatch(/^Week41%.*\d\d:\d\d/);
+    // An engine without a week invents none.
+    expect(entry("codex")!.querySelector("[data-limits-window]")).toBeNull();
   });
 
   it("lists every engine as figures when that is the choice", async () => {

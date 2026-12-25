@@ -1,17 +1,18 @@
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import Archive from "lucide-react/dist/esm/icons/archive";
-import Columns2 from "lucide-react/dist/esm/icons/columns-2";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import FilePenLine from "lucide-react/dist/esm/icons/file-pen-line";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import Link2 from "lucide-react/dist/esm/icons/link-2";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Rows2 from "lucide-react/dist/esm/icons/rows-2";
-import SquarePlus from "lucide-react/dist/esm/icons/square-plus";
-import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import Archive from "@thock/ui/icons/archive";
+import Columns2 from "@thock/ui/icons/columns-2";
+import Ellipsis from "@thock/ui/icons/ellipsis";
+import Copy from "@thock/ui/icons/copy";
+import FilePenLine from "@thock/ui/icons/file-pen-line";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import Link from "@thock/ui/icons/link";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Pencil from "@thock/ui/icons/pencil";
+import Rows2 from "@thock/ui/icons/rows-2";
+import SquarePlus from "@thock/ui/icons/square-plus";
+import SquareTerminal from "@thock/ui/icons/square-terminal";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import type { ThreadAction } from "./sidebar-types";
 import { openSessionBeside, sessionFromThreadId, type OpenMode } from "../../../features/chat/split/store";
@@ -46,7 +47,7 @@ function parseThreadTarget(threadId: string): { engine: string; sessionId: strin
     : null;
 }
 
-/** Host session actions in one group; destructive deletion stays separate. */
+/** What is used every day, the rest under "More", and deletion apart. */
 function buildHostSections({
   threadId,
   isDraft,
@@ -61,6 +62,7 @@ function buildHostSections({
   onCopyId?: (id: string) => void;
 }): MenuEntry[][] {
   const actions: MenuEntry[] = [];
+  const more: MenuEntry[] = [];
   if (onThreadAction && !isDraft) {
     actions.push({
       id: "rename",
@@ -69,8 +71,16 @@ function buildHostSections({
       onSelect: () => onThreadAction(threadId, "rename"),
     });
   }
-  if (onCopyId && !isDraft) {
+  if (onThreadAction && !isDraft) {
     actions.push({
+      id: "archive",
+      label: t("chat.archiveSession"),
+      icon: <Archive className="size-4" aria-hidden />,
+      onSelect: () => onThreadAction(threadId, "archive"),
+    });
+  }
+  if (onCopyId && !isDraft) {
+    more.push({
       id: "copy-id",
       label: t("chat.copySessionId"),
       icon: <Copy className="size-4" aria-hidden />,
@@ -80,7 +90,7 @@ function buildHostSections({
   if (onThreadAction && !isDraft) {
     const target = parseThreadTarget(threadId);
     if (target && claudeResumeCommand(target.engine, target.sessionId)) {
-      actions.push({
+      more.push({
         id: "copy-claude-resume",
         label: t("chat.copyClaudeResume"),
         icon: <SquareTerminal className="size-4" aria-hidden />,
@@ -89,15 +99,15 @@ function buildHostSections({
         onSelect: () => onThreadAction(threadId, "copyClaudeResume"),
       });
     }
-    actions.push({
+    more.push({
       id: "copy-path",
       label: t("chat.copySessionPath"),
-      icon: <Link2 className="size-4" aria-hidden />,
+      icon: <Link className="size-4" aria-hidden />,
       onSelect: () => onThreadAction(threadId, "copyPath"),
     });
     // Web access would open the file manager on the host, out of the remote user's sight.
     if (!isWeb) {
-      actions.push({
+      more.push({
         id: "reveal",
         label: t("chat.revealSessionFile"),
         icon: <FolderOpen className="size-4" aria-hidden />,
@@ -105,24 +115,26 @@ function buildHostSections({
       });
     }
     if (parseThreadTarget(threadId)?.engine !== "agy") {
-      actions.push({
+      more.push({
         id: "edit-session",
         label: t("chat.editSession"),
         icon: <FilePenLine className="size-4" aria-hidden />,
         onSelect: () => onThreadAction(threadId, "edit"),
       });
     }
-    actions.push({
+    more.push({
       id: "refresh-rendering",
       label: t("chat.refreshSessionRendering"),
       icon: <RefreshCw className="size-4" aria-hidden />,
       onSelect: () => onThreadAction(threadId, "refresh"),
     });
+  }
+  if (more.length > 0) {
     actions.push({
-      id: "archive",
-      label: t("chat.archiveSession"),
-      icon: <Archive className="size-4" aria-hidden />,
-      onSelect: () => onThreadAction(threadId, "archive"),
+      id: "more",
+      label: t("chat.moreActions"),
+      icon: <Ellipsis className="size-4" aria-hidden />,
+      submenu: { items: more },
     });
   }
   const danger: MenuEntry[] = onThreadAction

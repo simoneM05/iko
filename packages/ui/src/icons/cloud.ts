@@ -1,0 +1,4 @@
+// Written by scripts/icons/build-icons.mjs.
+import { icon } from "./icon";
+
+export default icon("cloud", {"d":"M8 3a3 3 0 0 0-3 3 .5.5 0 0 1-.5.5h-.25a2.25 2.25 0 0 0 0 4.5h7.5a2.25 2.25 0 0 0 0-4.5h-.25A.5.5 0 0 1 11 6a3 3 0 0 0-3-3M4.03 5.5a4 4 0 0 1 7.94 0 3.25 3.25 0 0 1-.22 6.5h-7.5a3.25 3.25 0 0 1-.22-6.5"});

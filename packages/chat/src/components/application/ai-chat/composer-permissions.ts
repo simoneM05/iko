@@ -1,9 +1,9 @@
-import Hand from "lucide-react/dist/esm/icons/hand";
-import ListChecks from "lucide-react/dist/esm/icons/list-checks";
-import Lock from "lucide-react/dist/esm/icons/lock";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import ShieldCheck from "lucide-react/dist/esm/icons/shield-check";
-import ShieldOff from "lucide-react/dist/esm/icons/shield-off";
+import Hand from "@thock/ui/icons/hand";
+import ListChecks from "@thock/ui/icons/list-checks";
+import Lock from "@thock/ui/icons/lock";
+import Pencil from "@thock/ui/icons/pencil";
+import ShieldCheck from "@thock/ui/icons/shield-check";
+import ShieldOff from "@thock/ui/icons/shield-off";
 import type { ComposerPermissionOption } from "./permission-menu";
 
 /** The permission modes, from the most careful to the freest. The one that

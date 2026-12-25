@@ -1,13 +1,13 @@
 import { useTranslation } from "react-i18next";
-import type { LucideIcon } from "lucide-react";
-import ArrowRight from "lucide-react/dist/esm/icons/arrow-right";
-import CornerDownRight from "lucide-react/dist/esm/icons/corner-down-right";
-import Unlink from "lucide-react/dist/esm/icons/unlink";
+import type { IconType } from "@thock/ui/icons/icon";
+import ArrowRight from "@thock/ui/icons/arrow-right";
+import CornerDownRight from "@thock/ui/icons/corner-down-right";
+import Unlink from "@thock/ui/icons/unlink";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
 import { linkChoices, type IssueIndex, type LinkChoice } from "./map";
 import type { LinkDrop } from "./use-link-drag";
 
-const ICON: Record<LinkChoice["kind"], LucideIcon> = { before: ArrowRight, after: ArrowRight, part: CornerDownRight, unlink: Unlink };
+const ICON: Record<LinkChoice["kind"], IconType> = { before: ArrowRight, after: ArrowRight, part: CornerDownRight, unlink: Unlink };
 
 /** What dropping one issue on another means: asked where it was dropped, as a
  *  drag alone does not say which comes first. Nothing is sent before a pick. */

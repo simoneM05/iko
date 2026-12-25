@@ -149,6 +149,12 @@ export function mainWindow(engine: EngineLimits | undefined): LimitRow | null {
   return rows.find((row) => isFiveHours(row.window.id)) ?? rows[0] ?? null;
 }
 
+/** The windows beside the main one (the weeks): always worth a look. */
+export function otherWindows(engine: EngineLimits | undefined): LimitRow[] {
+  const main = mainWindow(engine);
+  return engine?.rows.filter((row) => row !== main && row.window.id !== "overage") ?? [];
+}
+
 /** Another window that is about to stop the plan, or already does: the main
  *  one alone would say there is room. */
 export function pressingWindow(engine: EngineLimits | undefined, model = ""): LimitRow | null {

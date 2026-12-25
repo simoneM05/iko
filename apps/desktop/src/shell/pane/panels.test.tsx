@@ -14,6 +14,7 @@ const stub = vi.hoisted(() => (id: string, use: (fn: () => void, deps: []) => vo
 vi.mock("@thock/git/features/git/panel/GitPanel", () => ({ GitPanel: stub("git", (fn, deps) => useEffect(fn, deps)) }));
 vi.mock("@thock/files/features/files/panel/FilesGlass", () => ({ FilesGlass: stub("files", (fn, deps) => useEffect(fn, deps)) }));
 vi.mock("@thock/terminal/features/terminal/blocks/TerminalGlass", () => ({ TerminalGlass: stub("terminal", (fn, deps) => useEffect(fn, deps)) }));
+vi.mock("@/features/tasks/TasksGlass", () => ({ TasksGlass: stub("tasks", (fn, deps) => useEffect(fn, deps)) }));
 import { PanelHost } from "./PanelHost";
 import { PaneSwitches } from "./PaneSwitches";
 import { usePanels, type Panels } from "./use-panels";
@@ -22,18 +23,18 @@ import { usePanels, type Panels } from "./use-panels";
 let root: Root;
 let host: HTMLDivElement;
 let panels: Panels;
-function Shell({ path }: { path: string }) {
+function Shell({ path }: { path: string | null }) {
   panels = usePanels();
   return (
     <div className="k-root">
       <textarea aria-label="chat" />
-      <PaneSwitches isShown={panels.isShown} onToggle={panels.toggle} changes={{ files: 2, additions: 12, deletions: 3 }} running={false} />
+      <PaneSwitches hasProject={path !== null} isShown={panels.isShown} onToggle={panels.toggle} changes={{ files: 2, additions: 12, deletions: 3 }} running={false} />
       <PanelHost panels={panels} workspacePath={path} />
       <div role="dialog">inline dialog</div>
     </div>
   );
 }
-const render = (path = "/a") => act(async () => root.render(<Shell path={path} />));
+const render = (path: string | null = "/a") => act(async () => root.render(<Shell path={path} />));
 const button = (label: string) => host.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!;
 /** A real click: the press closes panels before the click is handled. */
 const click = (el: Element) =>
@@ -93,4 +94,11 @@ it("Esc closes it, but not from the message being written", async () => {
   button("Files").focus();
   await escape();
   expect(panels.open).toBeNull();
+});
+
+it("without a project only the tasks are there", async () => {
+  await render(null);
+  expect([...host.querySelectorAll("[data-pane-switch]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Tasks"]);
+  await click(button("Tasks"));
+  expect([panels.open, log]).toEqual(["tasks", ["mount tasks"]]);
 });

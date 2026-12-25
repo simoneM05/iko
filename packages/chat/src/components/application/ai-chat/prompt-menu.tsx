@@ -2,9 +2,10 @@
 
 import { memo, useEffect, useMemo, type MutableRefObject } from "react";
 import { useTranslation } from "react-i18next";
-import Plus from "lucide-react/dist/esm/icons/plus";
+import Plus from "@thock/ui/icons/plus";
 import {
   ComposerPickerMenu,
+  PICKER_HEADER,
   PickerOption,
   type ComposerPickerMenuHandle,
 } from "./composer-picker-menu";
@@ -136,7 +137,7 @@ export function PromptMenu({
         // No prompt rows (the create row sits alone): paint the empty hint
         // as a non-selectable header above it.
         i === 0 && matched.length === 0 ? (
-          <div className="px-2 pb-1 pt-1.5 text-caption-1-medium text-text-tertiary select-none">
+          <div className={PICKER_HEADER}>
             {t("chat.promptsEmpty")}
           </div>
         ) : null

@@ -8,13 +8,14 @@ import { ownerOf } from "@thock/chat/features/chat/session-owner";
 import { requestTimelineJump } from "@thock/chat/features/chat/timeline-jump";
 import type { MessageSearchHit, SearchNear } from "@thock/ipc";
 import { icons } from "@thock/ui/kit/icons";
-import { PANES } from "./pane/blocks";
+import { panesFor } from "./pane/blocks";
 import { setUiMode, type PaneId } from "./layout-state";
 import { shortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 import { useShortcutsStore } from "@thock/workbench/features/shortcuts/store";
 
 /** Palette label key for each pane command. */
 const PANE_TITLE: Record<PaneId, string> = {
+  tasks: "commands.openTasks",
   changes: "commands.openChanges",
   terminal: "commands.openTerminal",
   files: "commands.openFiles",
@@ -115,15 +116,13 @@ export function useShellCommands(input: {
         icon: icons.project,
         run: () => latest.current.onAddProject(),
       },
-      ...(hasProject
-        ? PANES.map((pane): CommandDef => ({
-            id: `shell:pane:${pane.id}`,
-            title: () => t(PANE_TITLE[pane.id]),
-            icon: icons[pane.icon],
-            shortcut: shortcutKeys(pane.action, shortcutValues) ?? undefined,
-            run: () => latest.current.onOpenPane(pane.id),
-          }))
-        : []),
+      ...panesFor(hasProject).map((pane): CommandDef => ({
+        id: `shell:pane:${pane.id}`,
+        title: () => t(PANE_TITLE[pane.id]),
+        icon: icons[pane.icon],
+        shortcut: (pane.action && shortcutKeys(pane.action, shortcutValues)) || undefined,
+        run: () => latest.current.onOpenPane(pane.id),
+      })),
       {
         id: "shell:classicUi",
         title: () => t("commands.classicUi"),

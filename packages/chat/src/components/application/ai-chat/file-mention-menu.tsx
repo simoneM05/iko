@@ -7,9 +7,9 @@ import {
   type MutableRefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import FileCode from "lucide-react/dist/esm/icons/file-code";
-import FileText from "lucide-react/dist/esm/icons/file-text";
-import ImageIcon from "lucide-react/dist/esm/icons/image";
+import FileCode from "@thock/ui/icons/file-code";
+import FileText from "@thock/ui/icons/file-text";
+import ImageIcon from "@thock/ui/icons/image";
 import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
 import { joinPath } from "@thock/files/features/files/store";
 import type { AttachmentRef } from "../../../features/chat/attachment-refs";

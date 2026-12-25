@@ -57,7 +57,7 @@ let root: Root;
 // "New branch" tab.
 function baseTrigger(): HTMLButtonElement {
   const trigger = [...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => b.querySelector(".lucide-git-branch") != null,
+    (b) => b.querySelector(".icon-git-branch") != null,
   );
   expect(trigger).toBeTruthy();
   return trigger!;

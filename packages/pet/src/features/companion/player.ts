@@ -1,8 +1,9 @@
-import { designTop, type Design } from "./expand";
+import type { Design } from "./models";
 import { drawScene } from "./painter";
 import {
   BODY_HALF,
   createScene,
+  DEATH,
   enterState,
   jump,
   nextFrameIn,
@@ -52,6 +53,7 @@ export class CompanionPlayer {
   private carried: { vx: number } | null = null;
   private press: { id: number; clientX: number; clientY: number; dx: number; dy: number; moved: boolean } | null = null;
   private trail: { x: number; y: number; at: number }[] = [];
+  private onDead: (() => void) | null = null;
   private cssWidth = 0;
   private cssHeight = 0;
 
@@ -85,6 +87,7 @@ export class CompanionPlayer {
     if (next.scale !== before.scale) this.fit();
     if (next.state !== before.state) enterState(this.scene, this.input(), next.state);
     this.wake();
+    if (this.onDead) this.bury();
   }
 
   /** The window started or stopped moving under the pointer. */
@@ -97,6 +100,31 @@ export class CompanionPlayer {
   hop(speed = 260): void {
     jump(this.scene, this.input(), speed);
     this.wake();
+  }
+
+  /** It goes out, then `done` is called, once. At once when nothing may move. */
+  die(done: () => void): void {
+    if (this.scene.dying !== null) return;
+    this.drop();
+    this.onDead = done;
+    this.scene.dying = this.options.still || !this.context ? DEATH : 0;
+    this.wake();
+    this.bury();
+  }
+
+  revive(): void {
+    if (this.scene.dying === null) return;
+    this.scene.dying = null;
+    this.onDead = null;
+    this.wake();
+  }
+
+  /** Tells that it is over: gone out, or out of sight before the end. */
+  private bury(): void {
+    if ((this.scene.dying ?? 0) < DEATH && this.options.visible) return;
+    const done = this.onDead;
+    this.onDead = null;
+    done?.();
   }
 
   destroy(): void {
@@ -158,6 +186,7 @@ export class CompanionPlayer {
     this.last = now;
     stepScene(this.scene, this.input(), seconds);
     this.draw();
+    if (this.onDead) this.bury();
     const wait = this.held ? 16 : nextFrameIn(this.scene, lively, still);
     if (wait === 0) {
       this.last = 0;
@@ -175,7 +204,8 @@ export class CompanionPlayer {
     const x = this.context;
     if (!x) return;
     const { design, lively, still, scale } = this.options;
-    const density = Math.min(2, window.devicePixelRatio || 1);
+    // Drawn finer than the screen and scaled down: smooth edges at any density.
+    const density = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
     const width = Math.round(this.cssWidth * density);
     const height = Math.round(this.cssHeight * density);
     if (this.canvas.width !== width || this.canvas.height !== height) {
@@ -189,7 +219,7 @@ export class CompanionPlayer {
     this.hooks.onPlace?.({
       x: this.scene.x * scale,
       feet: feet * scale,
-      head: (feet - designTop(design)) * scale,
+      head: (feet - design.height) * scale,
       width: this.cssWidth,
       height: this.cssHeight,
     });
@@ -201,9 +231,10 @@ export class CompanionPlayer {
   }
 
   private over(point: { x: number; y: number }): boolean {
+    if (this.scene.dying !== null) return false;
     const feet = this.scene.y - this.scene.lift;
-    const half = BODY_HALF * 1.15 * this.options.design.width;
-    return Math.abs(point.x - this.scene.x) < half && point.y > feet - designTop(this.options.design) - 6 && point.y < feet + 14;
+    const half = BODY_HALF * 1.15;
+    return Math.abs(point.x - this.scene.x) < half && point.y > feet - this.options.design.height - 6 && point.y < feet + 14;
   }
 
   private onDown(event: PointerEvent): void {

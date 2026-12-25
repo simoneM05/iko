@@ -1,5 +1,5 @@
 import { useId, type CSSProperties } from "react";
-import SquareTerminal from "lucide-react/dist/esm/icons/square-terminal";
+import SquareTerminal from "../../../icons/square-terminal";
 import claudeIcon from "../../../assets/model-icons/claude.svg";
 import deepseekIcon from "../../../assets/model-icons/deepseek.svg";
 import chatglmIcon from "../../../assets/model-icons/chatglm.svg";

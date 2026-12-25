@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LucideIcon } from "lucide-react";
+import type { IconType } from "@thock/ui/icons/icon";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import {
   GlassDivider,
@@ -27,7 +27,7 @@ export interface ComposerPermissionOption {
   /** i18n keys under `chat.` for label and description. */
   labelKey: string;
   descriptionKey: string;
-  icon: LucideIcon;
+  icon: IconType;
   /** Only some engines have it: hidden, not greyed out, for the others. */
   optional?: boolean;
   /** Runs without any check. */

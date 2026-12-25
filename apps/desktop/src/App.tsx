@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { LazyMotion, domAnimation } from "motion/react";
 import { HashRouter, Route, Routes } from "react-router-dom";
 import ChatPage from "@thock/chat/features/chat/ChatPage";
@@ -21,6 +21,7 @@ import { startShortcutRuntime } from "@thock/workbench/features/shortcuts/runtim
 import { ShortcutsGuideModal } from "@thock/settings/features/shortcuts/ShortcutsGuideModal";
 import CompanionOverlayApp from "@thock/pet/features/companion/CompanionOverlayApp";
 import { CompanionRuntime } from "@thock/pet/features/companion/CompanionRuntime";
+import i18n, { normalizeLanguagePreference, resolveLanguage } from "@thock/i18n";
 import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
 import { listen } from "@thock/ipc/transport";
@@ -30,6 +31,9 @@ import { WEB_ACCESS_AUTO_START_KEY } from "@thock/settings/features/settings/web
 import { NativeTitleTooltip } from "@thock/ui/components/base/tooltip/native-title-tooltip";
 import { AppShell } from "@/shell/AppShell";
 import { readUiMode } from "@/shell/layout-state";
+import { TasksWindow } from "@/features/tasks/TasksWindow";
+import { startTray } from "@thock/workbench/features/tray/tray";
+import { windowKind } from "@/window-kind";
 
 // New three-zone shell (refactor/ui-rewrite); localStorage "thock.ui" =
 // "classic" mounts the old ChatPage while the new UI is being completed.
@@ -41,28 +45,32 @@ const loadSettingsPage = () => import("@thock/settings/features/settings/Setting
 const SettingsPage = lazy(loadSettingsPage);
 
 export default function App() {
-  const [overlay, setOverlay] = useState(() => window.location.hash === "#/companion");
+  const [kind, setKind] = useState(windowKind);
   useEffect(() => {
-    const update = () => setOverlay(window.location.hash === "#/companion");
+    const update = () => setKind(windowKind());
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
   return (
     <>
-      {overlay ? <CompanionWindow /> : <MainApp />}
+      {kind === "main" ? <MainApp /> : <SmallWindow>{kind === "companion" ? <CompanionOverlayApp /> : <TasksWindow />}</SmallWindow>}
       <NativeTitleTooltip />
     </>
   );
 }
 
-/** The companion's own window. The theme is chosen in the main one: here it is
- *  only painted again, without a word to the native windows. */
-function CompanionWindow() {
+/** The companion's window and the one of the computer's bar. Theme and language
+ *  are chosen in the main window: here they are only followed, without a word to
+ *  the native windows. */
+function SmallWindow({ children }: { children: ReactNode }) {
   useEffect(() => {
     const follow = () =>
       void ipc
         .refreshAppSettings()
-        .then((settings) => applyAppearance(settings, { syncNative: false }))
+        .then((settings) => {
+          applyAppearance(settings, { syncNative: false });
+          return i18n.changeLanguage(resolveLanguage(normalizeLanguagePreference(settings.language)));
+        })
         .catch(() => {});
     const saved = listen("settings://changed", follow);
     const system = window.matchMedia("(prefers-color-scheme: dark)");
@@ -72,7 +80,7 @@ function CompanionWindow() {
       void saved.then((stop) => stop()).catch(() => {});
     };
   }, []);
-  return <CompanionOverlayApp />;
+  return children;
 }
 
 function MainApp() {
@@ -96,6 +104,8 @@ function MainApp() {
   // Settings → MCP server: the backend hands worktree and session requests to this
   // window only; the LAN web client never receives them.
   useEffect(() => (isWeb ? undefined : startMcpServerRequests()), []);
+  // The icon in the computer's bar, if the user added it.
+  useEffect(() => (isWeb ? undefined : startTray()), []);
   // First launch after an upgrade: if the version really moved forward, open this
   // release's notes as a center tab ("New version" badge until the user closes the tab; each version is announced once, see upgrade-announcement.ts).
   useEffect(() => {

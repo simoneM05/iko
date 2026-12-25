@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
 import { Button as KButton } from "@thock/ui/kit/primitives";
 import { IS_LINUX, openExternal } from "@thock/ipc/platform";
 import {
@@ -66,7 +66,7 @@ export function UpdateNotice() {
       </div>
       {detail && (
         <div className="flex min-w-0 items-center gap-2 text-small text-fg-2">
-          <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-fg-3" />
+          <LoaderCircle aria-hidden className="size-3.5 shrink-0 animate-spin text-fg-3" />
           <span className="min-w-0">{detail}</span>
         </div>
       )}

@@ -1,16 +1,16 @@
 import { useTranslation } from "react-i18next";
-import FilePlus from "lucide-react/dist/esm/icons/file-plus";
-import FolderPlus from "lucide-react/dist/esm/icons/folder-plus";
-import Copy from "lucide-react/dist/esm/icons/copy";
-import ClipboardPaste from "lucide-react/dist/esm/icons/clipboard-paste";
-import CopyPlus from "lucide-react/dist/esm/icons/copy-plus";
-import Pencil from "lucide-react/dist/esm/icons/pencil";
-import Link2 from "lucide-react/dist/esm/icons/link-2";
-import MessageSquarePlus from "lucide-react/dist/esm/icons/message-square-plus";
-import FolderOpen from "lucide-react/dist/esm/icons/folder-open";
-import Globe from "lucide-react/dist/esm/icons/globe";
-import Search from "lucide-react/dist/esm/icons/search";
-import Trash2 from "lucide-react/dist/esm/icons/trash-2";
+import FilePlus from "@thock/ui/icons/file-plus";
+import FolderPlus from "@thock/ui/icons/folder-plus";
+import Copy from "@thock/ui/icons/copy";
+import ClipboardPaste from "@thock/ui/icons/clipboard-paste";
+import CopyPlus from "@thock/ui/icons/copy-plus";
+import Pencil from "@thock/ui/icons/pencil";
+import Link from "@thock/ui/icons/link";
+import MessageSquarePlus from "@thock/ui/icons/message-square-plus";
+import FolderOpen from "@thock/ui/icons/folder-open";
+import Globe from "@thock/ui/icons/globe";
+import Search from "@thock/ui/icons/search";
+import Trash2 from "@thock/ui/icons/trash-2";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { isWeb } from "@thock/ipc/platform";
 import { artifactPublishEntries } from "./artifact-publish-entry";
@@ -92,7 +92,7 @@ export function FileTreeContextMenu({
     { id: "paste", label: t("files.pasteItem"), icon: <ClipboardPaste className="size-4" aria-hidden />, disabled: pasteDisabled, onSelect: () => onPaste(targetDir) },
     { id: "duplicate", label: t("files.duplicateItem"), icon: <CopyPlus className="size-4" aria-hidden />, onSelect: onDuplicate },
     { id: "rename", label: t("files.renameItem"), icon: <Pencil className="size-4" aria-hidden />, onSelect: onRename },
-    { id: "copy-path", label: t("files.copyPath"), icon: <Link2 className="size-4" aria-hidden />, onSelect: onCopyPath },
+    { id: "copy-path", label: t("files.copyPath"), icon: <Link className="size-4" aria-hidden />, onSelect: onCopyPath },
     ...(onSendPath
       ? [{ id: "send-path", label: t("files.sendPathToComposer"), icon: <MessageSquarePlus className="size-4" aria-hidden />, onSelect: onSendPath }]
       : []),

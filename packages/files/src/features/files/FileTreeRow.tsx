@@ -2,11 +2,11 @@ import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useCallback, useMemo, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronsDown from "lucide-react/dist/esm/icons/chevrons-down";
-import ChevronsUp from "lucide-react/dist/esm/icons/chevrons-up";
-import Loader2 from "lucide-react/dist/esm/icons/loader-2";
-import Plus from "lucide-react/dist/esm/icons/plus";
-import RefreshCw from "lucide-react/dist/esm/icons/refresh-cw";
+import ChevronsDown from "@thock/ui/icons/chevrons-down";
+import ChevronsUp from "@thock/ui/icons/chevrons-up";
+import LoaderCircle from "@thock/ui/icons/loader-circle";
+import Plus from "@thock/ui/icons/plus";
+import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
 import { formatShortcutForPlatform } from "@thock/workbench/features/shortcuts/shortcuts";
 import { kx as cx } from "@thock/ui/kit/primitives";
@@ -173,7 +173,7 @@ export const TreeRow = memo(function TreeRow({
         title={node.path}
       >
         {node.loading ? (
-          <Loader2 className="size-4 shrink-0 animate-spin text-foreground-icon-tertiary" aria-hidden />
+          <LoaderCircle className="size-4 shrink-0 animate-spin text-foreground-icon-tertiary" aria-hidden />
         ) : (
           <span
             className={cx(

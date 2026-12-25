@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { OmpServiceTier } from "@thock/ipc/omp-service-tier";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
 import { GlassPopover } from "@thock/ui/components/base/dropdown/glass-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@thock/ui/components/base/tooltip/tooltip";
@@ -8,8 +7,6 @@ import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { cx } from "@thock/ui/utils/cx";
-import { DEFAULT_EFFORT, type EffortLevel } from "./effort-levels";
-import { EffortMenu } from "./effort-menu";
 import { ModelPanel, type ChannelOption } from "./engine-model-panel";
 import { TRAY_BUTTON } from "./tray-styles";
 
@@ -74,10 +71,7 @@ function ModelTrigger({ engine, engineName, model, modelId, isOpen }: {
   );
 }
 
-/**
- * The model of the conversation, beside the send button, and its effort: two
- * buttons, each with its panel right above it.
- */
+/** The model of the conversation, beside the send button; its panel opens right above it. */
 export function CliMenu({
   options,
   value,
@@ -85,15 +79,9 @@ export function CliMenu({
   modelsByEngine,
   models,
   onModelChange,
-  efforts,
-  onEffortChange,
   channelsByEngine,
   selectedChannels,
   onChannelChange,
-  ompServiceTier,
-  onOmpServiceTierChange,
-  codexServiceTier,
-  onCodexServiceTierChange,
   onRefreshModels,
   onOpened,
   loadingEngines,
@@ -106,16 +94,9 @@ export function CliMenu({
   /** Selected model id per engine. */
   models: Record<string, string>;
   onModelChange: (engine: string, id: string) => void;
-  /** Reasoning effort per engine. */
-  efforts: Record<string, EffortLevel>;
-  onEffortChange: (engine: string, level: EffortLevel) => void;
   channelsByEngine?: Record<string, ChannelOption[]>;
   selectedChannels?: Record<string, string>;
   onChannelChange?: (engine: string, id: string) => void;
-  ompServiceTier: OmpServiceTier;
-  onOmpServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
-  codexServiceTier: OmpServiceTier;
-  onCodexServiceTierChange: (tier: OmpServiceTier) => Promise<void>;
   /** Re-probe provider configs and model catalogs (refresh button). */
   onRefreshModels?: () => void | Promise<void>;
   /** The user opened the menu (some catalogs are read only then). */
@@ -145,46 +126,36 @@ export function CliMenu({
   };
 
   return (
-    <>
-      <Dropdown
-        isOpen={isOpen}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (next) onOpened?.();
-        }}
-      >
-        <ModelTrigger
-          engine={value}
-          engineName={engineName}
-          model={selectedModel}
-          modelId={selectedModelId}
-          isOpen={isOpen}
-        />
-        <GlassPopover aria-label={t("chat.modelPicker")} over="trigger" width={288}>
-          <ModelPanel
-            options={options}
-            value={value}
-            modelsByEngine={modelsByEngine}
-            models={models}
-            onPickModel={pickModel}
-            onPickEngine={pickEngine}
-            channelsByEngine={channelsByEngine}
-            selectedChannels={selectedChannels}
-            onPickChannel={onChannelChange ? pickChannel : undefined}
-            onRefresh={onRefreshModels}
-            loadingEngines={loadingEngines}
-            onClose={() => setOpen(false)}
-          />
-        </GlassPopover>
-      </Dropdown>
-      <EffortMenu
+    <Dropdown
+      isOpen={isOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) onOpened?.();
+      }}
+    >
+      <ModelTrigger
         engine={value}
-        model={selectedModelId}
-        value={efforts[value] ?? DEFAULT_EFFORT}
-        onChange={(level) => onEffortChange(value, level)}
-        serviceTier={value === "codex" ? codexServiceTier : ompServiceTier}
-        onServiceTierChange={value === "codex" ? onCodexServiceTierChange : onOmpServiceTierChange}
+        engineName={engineName}
+        model={selectedModel}
+        modelId={selectedModelId}
+        isOpen={isOpen}
       />
-    </>
+      <GlassPopover aria-label={t("chat.modelPicker")} width={288}>
+        <ModelPanel
+          options={options}
+          value={value}
+          modelsByEngine={modelsByEngine}
+          models={models}
+          onPickModel={pickModel}
+          onPickEngine={pickEngine}
+          channelsByEngine={channelsByEngine}
+          selectedChannels={selectedChannels}
+          onPickChannel={onChannelChange ? pickChannel : undefined}
+          onRefresh={onRefreshModels}
+          loadingEngines={loadingEngines}
+          onClose={() => setOpen(false)}
+        />
+      </GlassPopover>
+    </Dropdown>
   );
 }

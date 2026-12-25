@@ -66,7 +66,6 @@ export function ComposerPickerMenus({
           root={workspacePath}
           engine={engine}
           query={slash.query}
-          left={slash.left}
           onSelect={handleSlashSelect}
           onClose={() => setSlash(null)}
           menuRef={slashMenuRef}

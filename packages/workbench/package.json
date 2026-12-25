@@ -17,6 +17,7 @@
     "./features/shortcuts/runtime": "./src/features/shortcuts/runtime.ts",
     "./features/shortcuts/shortcuts": "./src/features/shortcuts/shortcuts.ts",
     "./features/shortcuts/store": "./src/features/shortcuts/store.ts",
+    "./features/tray/tray": "./src/features/tray/tray.ts",
     "./features/update/app-update": "./src/features/update/app-update.ts",
     "./features/update/notes-tab": "./src/features/update/notes-tab.ts",
     "./handoff": "./src/handoff.ts",
@@ -28,9 +29,9 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.12.0",
+    "@thock/i18n": "workspace:*",
     "@thock/ipc": "workspace:*",
     "@thock/ui": "workspace:*",
-    "lucide-react": "^0.562.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^15",
