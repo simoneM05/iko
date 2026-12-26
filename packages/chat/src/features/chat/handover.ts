@@ -90,7 +90,7 @@ export function handoverParts(
 }
 
 /** What the model reads; empty when nothing is left. */
-export function handoverText(parts: readonly HandoverPart[]): string {
+export function handoverText(parts: readonly HandoverPart[], intro = INTRO): string {
   if (parts.length === 0) return "";
   const sections = parts.map(({ kind, items }) => {
     const list = kind === "asked" || kind === "files";
@@ -98,7 +98,7 @@ export function handoverText(parts: readonly HandoverPart[]): string {
     const body = list ? items.map((item) => `- ${item.replace(/\n/g, "\n  ")}`).join("\n") : items.join("\n\n");
     return `${HEADINGS[kind]}\n${body}`;
   });
-  return [INTRO, ...sections].join("\n\n");
+  return [intro, ...sections].join("\n\n");
 }
 
 /** Close enough to say "1.2k". */

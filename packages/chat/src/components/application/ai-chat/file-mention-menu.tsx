@@ -12,9 +12,14 @@ import FileText from "@thock/ui/icons/file-text";
 import ImageIcon from "@thock/ui/icons/image";
 import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
 import { joinPath } from "@thock/files/features/files/store";
-import type { AttachmentRef } from "../../../features/chat/attachment-refs";
+import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
+import { pathName, type AttachmentRef } from "../../../features/chat/attachment-refs";
+import { citableChats } from "../../../features/chat/handoff/cite-chat";
+import type { HandoffTarget } from "../../../features/chat/handoff/targets";
+import { useChatStore } from "../../../features/chat/store";
 import {
   ComposerPickerMenu,
+  PICKER_HEADER,
   PickerOption,
   type ComposerPickerMenuHandle,
 } from "./composer-picker-menu";
@@ -32,15 +37,18 @@ export interface ComposerReference extends AttachmentRef {
 
 const REFERENCE_ICONS = { text: FileText, image: ImageIcon, file: FileCode } as const;
 
-type Item = { ref: ComposerReference } | { entry: MentionEntry };
+type Item = { ref: ComposerReference } | { chat: HandoffTarget } | { entry: MentionEntry };
+
+/** Files kept above the chats that match too, so those stay in reach. */
+const FILES_BEFORE_CHATS = 8;
 
 function matches(ref: ComposerReference, query: string): boolean {
   return ref.name.toLowerCase().replace(/\s+/g, "").includes(query.toLowerCase());
 }
 
 /**
- * @-mention picker: what is attached to the message first, then the files of
- * the project. Rendered above the composer while a `@` trigger is
+ * @-mention picker: what is attached to the message first, then the other
+ * chats and the files of the project. Rendered above the composer while a `@` trigger is
  * active. The contentEditable keeps focus and owns the keyboard; the menu is
  * deliberately NOT a Radix popover (those steal focus / manage their
  * own trigger) — the composer forwards keys through `menuRef` instead. Thin
@@ -97,8 +105,10 @@ export function FileMentionMenu({
   /** Horizontal offset (px) of the `@` caret inside the composer wrapper. */
   left,
   references,
+  conversationKey,
   onSelect,
   onSelectReference,
+  onSelectChat,
   onReferenceHover,
   onClose,
   menuRef,
@@ -107,7 +117,10 @@ export function FileMentionMenu({
   query: string;
   left: number;
   references: readonly ComposerReference[];
+  /** The conversation being written: it does not cite itself. */
+  conversationKey?: string;
   onSelect: (entry: MentionEntry) => void;
+  onSelectChat: (chat: HandoffTarget) => void;
   onSelectReference: (ref: ComposerReference) => void;
   /** The attachment under the pointer: its sheet stands out. */
   onReferenceHover?: (ref: ComposerReference | null) => void;
@@ -121,18 +134,36 @@ export function FileMentionMenu({
   }, [root]);
 
   const entries = index?.entries;
+  const active = useChatStore((s) => s.active);
+  const sessions = useChatStore((s) => s.sessions);
+  const workspaces = useChatStore((s) => s.workspaces);
+  const archived = useChatStore((s) => s.archivedWorkspaces);
+  const streaming = useChatStore((s) => s.streamingByKey);
+  const chats = useMemo(
+    () =>
+      conversationKey
+        ? citableChats({ active, openTabs: [], sessions, workspaces, archived, streaming }, conversationKey, query, t("chat.untitledSession"))
+        : [],
+    [conversationKey, active, sessions, workspaces, archived, streaming, query, t],
+  );
   const items = useMemo((): Item[] => {
     const attached = new Set(references.map((ref) => ref.id));
-    return [
-      ...references.filter((ref) => matches(ref, query)).map((ref) => ({ ref })),
-      ...matchMentionEntries(entries ?? [], root, query)
-        .filter((entry) => !attached.has(joinPath(root, entry.rel)))
-        .map((entry) => ({ entry })),
-    ];
-  }, [references, entries, root, query]);
+    const cited = references.filter((ref) => matches(ref, query)).map((ref) => ({ ref }));
+    const files = matchMentionEntries(entries ?? [], root, query)
+      .filter((entry) => !attached.has(joinPath(root, entry.rel)))
+      .map((entry) => ({ entry }));
+    const others = chats.map((chat) => ({ chat }));
+    // Typing a name is mostly for a file: Enter keeps taking the best one.
+    if (query && others.length > 0) return [...cited, ...files.slice(0, FILES_BEFORE_CHATS), ...others];
+    return [...cited, ...others, ...files];
+  }, [references, entries, chats, root, query]);
   // A row removed from under the pointer never says it was left.
   useEffect(() => () => onReferenceHover?.(null), [onReferenceHover]);
-  const select = (item: Item) => ("ref" in item ? onSelectReference(item.ref) : onSelect(item.entry));
+  const select = (item: Item) => {
+    if ("ref" in item) onSelectReference(item.ref);
+    else if ("chat" in item) onSelectChat(item.chat);
+    else onSelect(item.entry);
+  };
 
   return (
     <ComposerPickerMenu
@@ -144,13 +175,34 @@ export function FileMentionMenu({
       loadingText={t("chat.mentionIndexing")}
       emptyText={t("chat.mentionNoMatches")}
       items={items}
-      rowKey={(item) => ("ref" in item ? item.ref.token : item.entry.rel)}
+      rowKey={(item) => ("ref" in item ? item.ref.token : "chat" in item ? `chat:${item.chat.key}` : item.entry.rel)}
       onSelect={select}
       onClose={onClose}
       menuRef={menuRef}
+      groupHeaderAt={(item, i, all) => {
+        if (chats.length === 0 || "ref" in item) return null;
+        const chat = "chat" in item;
+        const before = all[i - 1];
+        if (before && !("ref" in before) && "chat" in before === chat) return null;
+        return <div className={PICKER_HEADER}>{t(chat ? "chat.mentionGroupChats" : "chat.mentionGroupFiles")}</div>;
+      }}
       renderRow={(item, i, active, { onHover }) => {
         if ("entry" in item) {
           return <Row entry={item.entry} index={i} active={active} onSelect={onSelect} onHover={onHover} />;
+        }
+        if ("chat" in item) {
+          const { chat } = item;
+          return (
+            <PickerOption active={active} onSelect={() => onSelectChat(chat)} onHover={() => onHover(i)}>
+              <EngineIcon engine={chat.engine} className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{chat.title}</span>
+              {streaming[chat.key] ? (
+                <span className="shrink-0 text-[12px] text-muted-foreground">{t("handoff.working")}</span>
+              ) : chat.workspacePath !== root ? (
+                <span className="max-w-[40%] shrink-0 truncate text-[12px] text-muted-foreground" title={chat.workspacePath}>{pathName(chat.workspacePath)}</span>
+              ) : null}
+            </PickerOption>
+          );
         }
         const { ref } = item;
         const Icon = REFERENCE_ICONS[ref.kind];
