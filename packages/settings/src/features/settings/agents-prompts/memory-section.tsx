@@ -4,11 +4,9 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Download from "@thock/ui/icons/download";
 import Pencil from "@thock/ui/icons/pencil";
-import Trash2 from "@thock/ui/icons/trash-2";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { TextArea } from "@thock/ui/components/base/input/textarea";
 import { Switch } from "@thock/ui/components/base/switch/switch";
-import { ConfirmDialog } from "@thock/ui/components/dialogs";
 import { cx } from "@thock/ui/utils/cx";
 import {
   exportMemoryLedger,
@@ -24,6 +22,7 @@ import {
   type MemoryReviewOutcome,
   type PendingMemoryWrite,
 } from "@thock/ipc";
+import { SureButton } from "./sure-button";
 import { UsageBar } from "./usage-bar";
 
 
@@ -36,8 +35,6 @@ function EntryRow({
   /** true = persisted; false = rejected by the gate (the parent already shows
    *  the error), stay in edit mode. */
   onSave: (content: string) => Promise<boolean>;
-  /** Only requests deletion (opens the confirm dialog); the parent persists it
-   *  after confirmation. */
   onDelete: () => void;
 }) {
   const { t } = useTranslation();
@@ -85,7 +82,7 @@ function EntryRow({
   }
 
   return (
-    <div className="group flex items-start gap-3 border-b border-separator-border px-3.5 py-2.5 last:border-b-0">
+    <div className="group flex items-start gap-3 border-b border-border/60 px-3.5 py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
         <p className="whitespace-pre-wrap break-words text-body-2-regular text-text-primary">
           {entry.content}
@@ -108,13 +105,7 @@ function EntryRow({
         >
           <Pencil className="size-4" aria-hidden />
         </ToolButton>
-        <ToolButton
-          aria-label={t("settings.memoryDelete")}
-          title={t("settings.memoryDelete")}
-          onClick={onDelete}
-        >
-          <Trash2 className="size-4" aria-hidden />
-        </ToolButton>
+        <SureButton label={t("settings.memoryDelete")} sure={t("pages.agents.confirmDelete")} title={t("settings.memoryDeleteConfirm")} onConfirm={onDelete} />
       </div>
     </div>
   );
@@ -142,8 +133,6 @@ function LedgerCard({
   const { t } = useTranslation();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<MemoryEntry | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const add = () => {
@@ -159,12 +148,12 @@ function LedgerCard({
   };
 
   return (
-    <div className="rounded-xl border border-separator-border bg-background-secondary-default">
-      <div className="flex flex-col gap-3 border-b border-separator-border px-3.5 py-3">
+    <div className="rounded-[18px] bg-muted dark:bg-[oklch(0.185_0_0)]">
+      <div className="flex flex-col gap-3 border-b border-border/60 px-3.5 py-3">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-body-regular text-text-primary">{title}</p>
-            <p className="text-caption-1-regular text-text-tertiary">{desc}</p>
+            <p className="text-ui font-medium text-foreground">{title}</p>
+            <p className="text-small text-muted-foreground">{desc}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <ToolButton
@@ -180,14 +169,13 @@ function LedgerCard({
             >
               <Download className="size-4" aria-hidden />
             </ToolButton>
-            <ToolButton
-              aria-label={t("settings.memoryClear")}
-              title={t("settings.memoryClear")}
+            <SureButton
+              label={t("pages.agents.clear")}
+              sure={t("pages.agents.confirmDelete")}
+              title={t("settings.memoryClearConfirm", { title })}
               disabled={ledger.entries.length === 0}
-              onClick={() => setConfirming(true)}
-            >
-              <Trash2 className="size-4" aria-hidden />
-            </ToolButton>
+              onConfirm={() => void onClear()}
+            />
           </div>
         </div>
         <UsageBar
@@ -198,7 +186,7 @@ function LedgerCard({
       </div>
 
       {ledger.entries.length === 0 ? (
-        <p className="px-3.5 py-4 text-body-2-regular text-text-tertiary">
+        <p className="px-3.5 py-4 text-ui text-muted-foreground">
           {t("settings.memoryEmpty")}
         </p>
       ) : (
@@ -207,12 +195,12 @@ function LedgerCard({
             key={entry.id}
             entry={entry}
             onSave={(content) => onSave(entry.id, content)}
-            onDelete={() => setPendingDelete(entry)}
+            onDelete={() => void onDelete(entry.id)}
           />
         ))
       )}
 
-      <div className="flex flex-col gap-2 border-t border-separator-border px-3.5 py-3">
+      <div className="flex flex-col gap-2 border-t border-border/60 px-3.5 py-3">
         <TextArea
           value={draft}
           onChange={setDraft}
@@ -231,36 +219,12 @@ function LedgerCard({
             {t("settings.memoryAdd")}
           </Button>
           {notice && (
-            <span role="status" className="min-w-0 flex-1 truncate text-caption-1-regular text-text-tertiary">
+            <span role="status" className="min-w-0 flex-1 truncate text-small text-muted-foreground">
               {notice}
             </span>
           )}
         </div>
       </div>
-
-      {confirming && (
-        <ConfirmDialog
-          danger
-          message={t("settings.memoryClearConfirm", { title })}
-          onConfirm={() => {
-            setConfirming(false);
-            void onClear();
-          }}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
-      {pendingDelete && (
-        <ConfirmDialog
-          danger
-          message={t("settings.memoryDeleteConfirm")}
-          onConfirm={() => {
-            const entry = pendingDelete;
-            setPendingDelete(null);
-            void onDelete(entry.id);
-          }}
-          onCancel={() => setPendingDelete(null)}
-        />
-      )}
     </div>
   );
 }
@@ -332,13 +296,13 @@ function PendingCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="rounded-xl border border-separator-border bg-background-secondary-default">
-      <div className="flex items-center gap-3 border-b border-separator-border px-3.5 py-3">
+    <div className="rounded-[18px] bg-muted dark:bg-[oklch(0.185_0_0)]">
+      <div className="flex items-center gap-3 border-b border-border/60 px-3.5 py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-body-regular text-text-primary">
+          <p className="text-ui font-medium text-foreground">
             {t("settings.memoryPendingTitle", { count: pending.length })}
           </p>
-          <p className="text-caption-1-regular text-text-tertiary">
+          <p className="text-small text-muted-foreground">
             {t("settings.memoryPendingHint")}
           </p>
         </div>
@@ -354,13 +318,13 @@ function PendingCard({
       {pending.map((item) => (
         <div
           key={item.id}
-          className="flex flex-col gap-2 border-b border-separator-border px-3.5 py-3 last:border-b-0"
+          className="flex flex-col gap-2 border-b border-border/60 px-3.5 py-3 last:border-b-0"
         >
           <div className="flex items-center gap-2">
             <span className="shrink-0 rounded-md bg-background-tertiary-default px-1.5 py-0.5 text-caption-1-regular text-text-secondary">
               {t(OP_LABEL[item.op])}
             </span>
-            <span className="shrink-0 text-caption-1-regular text-text-tertiary">
+            <span className="shrink-0 text-small text-muted-foreground">
               {item.target === "user"
                 ? t("settings.memoryPendingTargetUser")
                 : t("settings.memoryPendingTargetMemory")}
@@ -372,7 +336,7 @@ function PendingCard({
             </span>
           </div>
           {item.op !== "add" && item.targetSnapshot && (
-            <p className="whitespace-pre-wrap break-words text-body-2-regular text-text-tertiary">
+            <p className="whitespace-pre-wrap break-words text-ui text-muted-foreground">
               <span className="line-through">{item.targetSnapshot}</span>
             </p>
           )}
@@ -477,13 +441,13 @@ export function MemorySection({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-body-medium text-text-primary">{t("settings.botTabMemory")}</p>
-        <p className="mt-1 text-body-2-regular text-text-secondary">
+        <p className="text-ui font-semibold text-foreground">{t("settings.botTabMemory")}</p>
+        <p className="mt-1 text-ui text-muted-foreground">
           {t("settings.botMemoryDesc")}
         </p>
       </div>
 
-      <div className="rounded-xl border border-separator-border bg-background-secondary-default">
+      <div className="rounded-[18px] bg-muted dark:bg-[oklch(0.185_0_0)]">
         {[
           {
             id: "enable",
@@ -517,11 +481,11 @@ export function MemorySection({
         ].map((row) => (
           <div
             key={row.id}
-            className="flex items-center gap-3 border-b border-separator-border px-3.5 py-3 last:border-b-0"
+            className="flex items-center gap-3 border-b border-border/60 px-3.5 py-3 last:border-b-0"
           >
             <div className="min-w-0 flex-1">
-              <p className="text-body-regular text-text-primary">{row.label}</p>
-              <p className="text-caption-1-regular text-text-tertiary">{row.hint}</p>
+              <p className="text-ui font-medium text-foreground">{row.label}</p>
+              <p className="text-small text-muted-foreground">{row.hint}</p>
             </div>
             <Switch
               size="sm"
@@ -559,7 +523,7 @@ export function MemorySection({
       )}
 
       {enginesLoaded && (
-        <p className="text-caption-1-regular text-text-tertiary">
+        <p className="text-small text-muted-foreground">
           {anyToolEngine ? t("settings.memoryEngineHint") : t("settings.memoryEngineHintNone")}
         </p>
       )}
@@ -571,7 +535,7 @@ export function MemorySection({
       )}
 
       {loading && !view ? (
-        <p className="text-body-2-regular text-text-tertiary">{t("common.loading")}</p>
+        <p className="text-ui text-muted-foreground">{t("common.loading")}</p>
       ) : loadError && !view ? (
         <p role="alert" className="text-body-2-regular text-text-error-primary">
           {loadError}

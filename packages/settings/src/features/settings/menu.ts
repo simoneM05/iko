@@ -19,7 +19,7 @@ export interface MenuEntry {
   labelKey: string;
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
   /** Page keys it holds, in tab order; more than one shows a tab bar. The
-   *  engines are not listed: every `cli:` page belongs to their entry. */
+   *  page of each engine (`cli:<engine>`) is behind the engines' own. */
   pages: readonly string[];
 }
 
@@ -32,7 +32,7 @@ export const SETTINGS_MENU: readonly (readonly MenuEntry[])[] = [
     { id: "usage", labelKey: "prefs.menu.usage", icon: Receipt, pages: ["usage"] },
   ],
   [
-    { id: "engines", labelKey: "prefs.menu.engines", icon: Cpu, pages: [] },
+    { id: "engines", labelKey: "prefs.menu.engines", icon: Cpu, pages: ["engines"] },
     { id: "agents", labelKey: "settings.agents", icon: Bot, pages: ["agents"] },
     { id: "prompts", labelKey: "settings.prompts", icon: FileText, pages: ["prompts"] },
     { id: "skills", labelKey: "settings.skills", icon: Sparkles, pages: ["skills"] },
@@ -60,4 +60,5 @@ export const PAGE_ALIASES: Readonly<Record<string, string>> = {
   dsh: "cli:dsh",
   agentsPrompts: "agents",
   pet: "companion",
+  cliConfig: "engines",
 };

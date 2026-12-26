@@ -1,7 +1,5 @@
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { cx } from "@thock/ui/utils/cx";
 import type { BotConfig } from "@thock/ipc";
@@ -34,11 +32,9 @@ function limitLabel(block: PromptBlock): string | null {
  */
 export function BotPromptPreview({
   bot,
-  onClose,
   onRefreshContext,
 }: {
   bot: BotConfig;
-  onClose: () => void;
   /** Drops the frozen block of this bot's open sessions (reassembled on the next send). */
   onRefreshContext?: () => void;
 }) {
@@ -92,30 +88,9 @@ export function BotPromptPreview({
     .reduce((sum, block) => sum + block.chars, 0);
 
   return (
-    <aside
-      aria-label={t("settings.botPreviewTitle")}
-      className={cx(
-        "absolute inset-y-0 right-0 z-20 flex w-full flex-col border-l border-border-button-default",
-        "bg-background-secondary-default shadow-[-18px_0_40px_rgba(0,0,0,0.25)] sm:w-[400px]",
-      )}
-    >
-      <div className="flex items-center gap-2 border-b border-separator-border px-4 py-3">
-        <span aria-hidden>👁</span>
-        <p className="text-body-medium text-text-primary">{t("settings.botPreviewTitle")}</p>
-        <span className="ml-auto rounded-md bg-background-tertiary-default px-2 py-0.5 text-caption-1-regular text-text-tertiary">
-          {t("settings.botPreviewFrozen")}
-        </span>
-        <ToolButton
-          size="sm"
-          aria-label={t("common.close")}
-          title={t("common.close")}
-          onClick={onClose}
-        >
-          <X className="size-4" aria-hidden />
-        </ToolButton>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3">
+    <section aria-label={t("settings.botPreviewTitle")} className="flex flex-col">
+      <p className="mb-3 text-ui text-muted-foreground">{t("settings.botPreviewFrozen")}</p>
+      <div className="flex flex-col gap-2">
         {assembled.blocks.map((block, index) => {
           const over = block.id === "soul" || block.id === "instructions"
             ? proseChars > PROSE_LIMIT
@@ -126,10 +101,8 @@ export function BotPromptPreview({
             <div
               key={block.id}
               className={cx(
-                "rounded-2lg border p-2.5",
-                block.omitted
-                  ? "border-dashed border-separator-border bg-background-primary-default"
-                  : "border-separator-border bg-background-primary-default",
+                "rounded-[14px] px-4 py-3",
+                block.omitted ? "ring-1 ring-border ring-inset" : "bg-muted dark:bg-[oklch(0.185_0_0)]",
               )}
             >
               <div className="flex items-center gap-2">
@@ -173,7 +146,7 @@ export function BotPromptPreview({
             </div>
           );
         })}
-        <div className="rounded-2lg border border-separator-border bg-background-primary-default p-2.5">
+        <div className="rounded-[14px] bg-muted px-4 py-3 dark:bg-[oklch(0.185_0_0)]">
           <div className="flex items-center gap-2 text-caption-1-regular text-text-secondary">
             <span>{t("settings.botPreviewTotal")}</span>
             <span className="ml-auto font-mono text-text-tertiary">
@@ -198,7 +171,7 @@ export function BotPromptPreview({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-separator-border px-4 py-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button
           size="small"
           variant="secondary"
@@ -226,6 +199,6 @@ export function BotPromptPreview({
             : t("settings.botPreviewRefreshHint")}
         </span>
       </div>
-    </aside>
+    </section>
   );
 }

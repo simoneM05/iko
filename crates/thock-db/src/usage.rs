@@ -85,6 +85,10 @@ pub struct UsageQuery {
     pub from_ms: i64,
     pub to_ms: i64,
     pub group_by: UsageGroupBy,
+    /// One row per local day, engine and group instead of one per group; the
+    /// rows then carry `day` and `engine`.
+    #[serde(default)]
+    pub per_day: bool,
 }
 
 /// Totals of one group (`UsageRow` in usage.ts).
@@ -102,6 +106,11 @@ pub struct UsageRow {
     pub reported_cost_usd: f64,
     pub estimated_cost_usd: f64,
     pub unpriced_turns: i64,
+    /// Local date and engine of the row, only when the query asks `per_day`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub day: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
 }
 
 /// SQL key of each grouping. Days are the user's LOCAL calendar date
@@ -146,6 +155,8 @@ fn row_from(
         reported_cost_usd: row.get(offset + 5)?,
         estimated_cost_usd: row.get(offset + 6)?,
         unpriced_turns: row.get(offset + 7)?,
+        day: None,
+        engine: None,
     })
 }
 
@@ -179,17 +190,26 @@ pub(crate) fn insert(conn: &Connection, turn: &UsageTurn) -> rusqlite::Result<()
 }
 
 pub(crate) fn summary(conn: &Connection, query: &UsageQuery) -> rusqlite::Result<Vec<UsageRow>> {
+    let (day, engine) = if query.per_day {
+        (group_key(UsageGroupBy::Day), group_key(UsageGroupBy::Engine))
+    } else {
+        ("NULL", "NULL")
+    };
     let sql = format!(
-        "SELECT {key} AS k, {BILLING} AS b, {AGGREGATES}
+        "SELECT {key} AS k, {BILLING} AS b, {day} AS d, {engine} AS e, {AGGREGATES}
          FROM usage_turns
          WHERE ts_ms >= ?1 AND ts_ms < ?2
-         GROUP BY k, b",
+         GROUP BY k, b, d, e",
         key = group_key(query.group_by),
     );
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt
         .query_map(params![query.from_ms, query.to_ms], |row| {
-            row_from(row.get(0)?, row.get(1)?, row, 2)
+            Ok(UsageRow {
+                day: row.get(2)?,
+                engine: row.get(3)?,
+                ..row_from(row.get(0)?, row.get(1)?, row, 4)?
+            })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     sort_rows(&mut rows);
@@ -205,6 +225,8 @@ fn sort_rows(rows: &mut [UsageRow]) {
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.key.cmp(&b.key))
             .then_with(|| a.billing.cmp(&b.billing))
+            .then_with(|| a.day.cmp(&b.day))
+            .then_with(|| a.engine.cmp(&b.engine))
     });
 }
 
@@ -340,6 +362,7 @@ mod tests {
             from_ms: noon(0) - 1,
             to_ms: noon(2) + 1,
             group_by,
+            per_day: false,
         }
     }
 
@@ -380,7 +403,7 @@ mod tests {
         // to_ms is exclusive.
         let rows = summary(
             &seeded(),
-            &UsageQuery { from_ms: noon(0), to_ms: noon(1), group_by: UsageGroupBy::Day },
+            &UsageQuery { from_ms: noon(0), to_ms: noon(1), group_by: UsageGroupBy::Day, per_day: false },
         )
         .unwrap();
         assert_eq!(rows.len(), 1);
@@ -395,6 +418,29 @@ mod tests {
         let rows = summary(&seeded(), &query(UsageGroupBy::Session)).unwrap();
         let keys: Vec<&str> = rows.iter().map(|r| r.key.as_str()).collect();
         assert_eq!(keys, ["claude/s1", "codex/t1", "pi/p1"]);
+    }
+
+    #[test]
+    fn per_day_splits_every_group_by_date_and_engine_and_loses_nothing() {
+        let c = seeded();
+        // The same model through another engine stays a row of its own.
+        insert(&c, &turn("pi", "p1", "claude-opus-4-8", 1, None, false)).unwrap();
+        for group_by in [UsageGroupBy::Engine, UsageGroupBy::Model, UsageGroupBy::Session] {
+            let whole = summary(&c, &query(group_by)).unwrap();
+            let split = summary(&c, &UsageQuery { per_day: true, ..query(group_by) }).unwrap();
+            assert!(whole.iter().all(|r| r.day.is_none() && r.engine.is_none()));
+            assert!(split.iter().all(|r| r.day.is_some() && r.engine.is_some()));
+            let turns = |rows: &[UsageRow]| rows.iter().map(|r| r.turns).sum::<i64>();
+            assert_eq!(turns(&whole), turns(&split));
+        }
+        let rows =
+            summary(&c, &UsageQuery { per_day: true, ..query(UsageGroupBy::Model) }).unwrap();
+        let opus: Vec<(&str, &str, i64)> = rows
+            .iter()
+            .filter(|r| r.key == "claude-opus-4-8")
+            .map(|r| (r.day.as_deref().unwrap(), r.engine.as_deref().unwrap(), r.turns))
+            .collect();
+        assert_eq!(opus, [("2026-12-01", "claude", 1), ("2026-12-02", "claude", 1), ("2026-12-02", "pi", 1)]);
     }
 
     #[test]
@@ -416,6 +462,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({"fromMs": 1, "toMs": 2, "groupBy": "day"}))
                 .unwrap();
         assert_eq!(q.group_by, UsageGroupBy::Day);
+        assert!(!q.per_day, "older clients do not send it");
         let row = serde_json::to_value(UsageRow {
             key: "k".into(),
             billing: "spend".into(),
@@ -427,6 +474,8 @@ mod tests {
             reported_cost_usd: 0.5,
             estimated_cost_usd: 0.25,
             unpriced_turns: 0,
+            day: None,
+            engine: None,
         })
         .unwrap();
         assert_eq!(

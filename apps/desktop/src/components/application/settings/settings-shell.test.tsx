@@ -331,26 +331,28 @@ describe("SettingsShell chrome", () => {
     expect(gutter!.className).toContain("h-2");
   });
 
-  it("shows the page description under the title only when one is given", async () => {
+  it("opens a page behind another under the same entry, with its own title and the way back", async () => {
     await act(async () => {
       root.render(
         <SettingsShell
           onClose={() => {}}
-          defaultPage="demo"
+          defaultPage="inner"
           ariaLabel="Settings"
-          groups={GROUPS}
+          groups={[{ id: "g", items: [{ key: "demo", label: "Demo", icon: Settings, subpages: [{ key: "inner", label: "Inner" }] }] }]}
           titles={TITLES}
-          descriptions={{ demo: "What this page is for." }}
-          renderPage={() => <p>page</p>}
+          renderPage={(key) => <p>{`page ${key}`}</p>}
         />,
       );
     });
-    const header = container.querySelector("h1")!.closest("header")!;
-    expect(header.textContent).toContain("What this page is for.");
-    act(() => root.unmount());
-    root = createRoot(container);
-    await render();
-    expect(container.querySelector("h1")!.closest("header")!.querySelectorAll("p").length).toBe(0);
+    const title = () => container.querySelector("h1")!.textContent;
+    const back = () => container.querySelector("h1")!.closest("header")!.querySelector<HTMLButtonElement>("button");
+    expect(title()).toBe("Inner");
+    expect(container.textContent).toContain("page inner");
+    expect(container.querySelector('nav [aria-current="page"]')?.textContent).toBe("Demo");
+    await act(async () => back()!.click());
+    expect(title()).toBe("Demo");
+    expect(container.textContent).toContain("page demo");
+    expect(back()).toBeNull();
   });
 });
 

@@ -7,6 +7,7 @@ import {
   type CostParts,
   type LiveTurn,
 } from "./cost-counter";
+import { recordLimitReading } from "./limit-samples";
 
 export { formatUsd } from "./cost-counter";
 
@@ -17,6 +18,8 @@ export { formatUsd } from "./cost-counter";
  * latest snapshot per engine, fed only by the `rate_limits` engine event
  * (no fetch, no polling: limits arrive with turns). Claude sends one window
  * per event, so a payload merges into the previous snapshot by window id.
+ * Each reading also joins the limit's history (limit-samples.ts), which
+ * Settings › Usage draws.
  *
  * Turn costs are summed per conversation (`<engine>/<sessionId>`, the same
  * key `usage_summary` uses for groupBy "session") from the `cost_usd` and
@@ -96,6 +99,7 @@ export function parseRateLimitsPayload(
 export function applyRateLimitsEvent(data: unknown, engine: string): RateLimitsPayload | null {
   const payload = parseRateLimitsPayload(data, engine);
   if (!payload) return null;
+  recordLimitReading(payload);
   useUsageLimitsStore.setState((s) => ({
     byEngine: {
       ...s.byEngine,

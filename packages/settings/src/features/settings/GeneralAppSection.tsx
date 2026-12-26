@@ -1,30 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Archive from "@thock/ui/icons/archive";
-import ArrowLeftRight from "@thock/ui/icons/arrow-left-right";
-import Clock from "@thock/ui/icons/clock";
-import FilePenLine from "@thock/ui/icons/file-pen-line";
-import Languages from "@thock/ui/icons/languages";
-import MonitorUp from "@thock/ui/icons/monitor-up";
-import PanelLeft from "@thock/ui/icons/panel-left";
-import PanelTopOpen from "@thock/ui/icons/panel-top-open";
-import Power from "@thock/ui/icons/power";
-import RotateCcw from "@thock/ui/icons/rotate-ccw";
-import Save from "@thock/ui/icons/save";
-import SquareTerminal from "@thock/ui/icons/square-terminal";
-import Trash2 from "@thock/ui/icons/trash-2";
 import { ipc } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { isWeb } from "@thock/ipc/platform";
 import { normalizeLanguagePreference } from "@thock/i18n";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
-import { Button } from "@thock/ui/kit/primitives";
+import { PILL } from "@thock/ui/components/application/settings/page-kit";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
 import { setTray, useTrayAvailable } from "@thock/workbench/features/tray/tray";
 import { ConfirmButton } from "./ConfirmButton";
 import { FileTreeHideIgnoredRow } from "./FileTreeHideIgnoredRow";
 import { GithubAvatarsRow } from "./GithubAvatarsRow";
-import { PrefCard, PrefGroup, PrefPage, SelectRow, SwitchRow } from "./pref-rows";
+import { PrefCard, PrefGroup, PrefPage, SegmentRow, SelectRow, SwitchRow } from "./pref-rows";
 import { exportSettings, importSettings, resetSettings } from "./settings-transfer";
 import { useAppSettings } from "./use-app-settings";
 
@@ -65,9 +52,7 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
       <PrefCard>
         <SelectRow
           anchor="language"
-          icon={Languages}
           label={t("prefs.app.language")}
-          description={t("prefs.app.languageDesc")}
           value={normalizeLanguagePreference(settings.language)}
           options={[
             { id: "system", label: t("prefs.asSystem") },
@@ -76,9 +61,19 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
           ]}
           onChange={app.onLanguageChange}
         />
+        <SegmentRow
+          anchor="clock"
+          label={t("prefs.app.clock")}
+          value={prefs.clock}
+          options={[
+            { id: "auto", label: t("prefs.asSystem") },
+            { id: "24", label: t("prefs.app.clock24") },
+            { id: "12", label: t("prefs.app.clock12") },
+          ]}
+          onChange={(clock) => setUiPref("clock", clock)}
+        />
         <SelectRow
           anchor="sidebarThreadLimit"
-          icon={PanelLeft}
           label={t("prefs.app.threads")}
           description={t("prefs.app.threadsDesc")}
           value={String(Math.min(threads, ALL_THREADS))}
@@ -88,7 +83,6 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
           ]}
           onChange={(id) => app.onThreadLimitChange(Number(id))}
         />
-        <FileTreeHideIgnoredRow />
         <GithubAvatarsRow />
       </PrefCard>
 
@@ -98,7 +92,6 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
           <TrayRow />
           <SwitchRow
             anchor="reopenTabs"
-            icon={Power}
             label={t("prefs.app.reopen")}
             description={t("prefs.app.reopenDesc")}
             isSelected={prefs.reopenTabs}
@@ -111,7 +104,6 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
         <PrefCard>
           <SelectRow
             anchor="archiveAfterDays"
-            icon={Archive}
             label={t("prefs.app.archive")}
             description={t("prefs.app.archiveDesc")}
             value={String(prefs.archiveAfterDays)}
@@ -123,16 +115,14 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
           />
           <SwitchRow
             anchor="confirmDelete"
-            icon={Trash2}
             label={t("prefs.app.confirmDelete")}
             description={t("prefs.app.confirmDeleteDesc")}
             isSelected={prefs.confirmDelete}
             onChange={(on) => setUiPref("confirmDelete", on)}
           />
           {!isWeb && (
-            <SelectRow
+            <SegmentRow
               anchor="openFilesWith"
-              icon={FilePenLine}
               label={t("prefs.app.openFiles")}
               description={t("prefs.app.openFilesDesc")}
               value={prefs.openFilesWith}
@@ -141,37 +131,20 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
                 { id: "vscode", label: "VS Code" },
                 { id: "cursor", label: "Cursor" },
               ]}
-              onChange={(id) => setUiPref("openFilesWith", id as UiPrefs["openFilesWith"])}
+              onChange={(id) => setUiPref("openFilesWith", id)}
             />
           )}
           <SwitchRow
             anchor="autoSaveFiles"
-            icon={Save}
             label={t("prefs.app.autoSave")}
             description={t("prefs.app.autoSaveDesc")}
             isSelected={prefs.autoSaveFiles}
             onChange={(on) => setUiPref("autoSaveFiles", on)}
           />
+          <FileTreeHideIgnoredRow />
           <TerminalRow
             path={settings.terminalShellPath}
             onChange={(terminalShellPath) => app.onPatch({ terminalShellPath })}
-          />
-        </PrefCard>
-      </PrefGroup>
-
-      <PrefGroup title={t("prefs.app.timeTitle")}>
-        <PrefCard>
-          <SelectRow
-            anchor="clock"
-            icon={Clock}
-            label={t("prefs.app.clock")}
-            value={prefs.clock}
-            options={[
-              { id: "auto", label: t("prefs.asSystem") },
-              { id: "24", label: t("prefs.app.clock24") },
-              { id: "12", label: t("prefs.app.clock12") },
-            ]}
-            onChange={(id) => setUiPref("clock", id as UiPrefs["clock"])}
           />
         </PrefCard>
       </PrefGroup>
@@ -203,7 +176,6 @@ function AutostartRow() {
   return (
     <SwitchRow
       anchor="autostart"
-      icon={MonitorUp}
       label={t("prefs.app.autostart")}
       description={error ?? undefined}
       isSelected={on}
@@ -229,7 +201,6 @@ function TrayRow() {
   return (
     <SwitchRow
       anchor="trayIcon"
-      icon={PanelTopOpen}
       label={t("prefs.app.tray")}
       description={error ?? t("prefs.app.trayDesc")}
       isSelected={trayIcon === "on"}
@@ -262,7 +233,6 @@ function TerminalRow({ path, onChange }: { path: string | null; onChange: (path:
   return (
     <SelectRow
       anchor="terminalShell"
-      icon={SquareTerminal}
       label={t("prefs.app.terminal")}
       value={path ?? ""}
       options={[
@@ -296,12 +266,13 @@ function TransferRows({ note, onReplaced }: { note: string | null; onReplaced: (
       <PrefCard>
         <SettingsRow
           anchor="moveSettings"
-          icon={ArrowLeftRight}
           label={t("prefs.app.move")}
           description={t("prefs.app.moveDesc")}
         >
           <div className="flex shrink-0 items-center gap-2">
-            <Button
+            <button
+              type="button"
+              className={PILL}
               disabled={busy}
               onClick={() =>
                 run(async () => {
@@ -310,10 +281,12 @@ function TransferRows({ note, onReplaced }: { note: string | null; onReplaced: (
               }
             >
               {t("prefs.app.save")}
-            </Button>
+            </button>
             {/* The browser cannot read a file of the computer that runs Iko. */}
             {!isWeb && (
-              <Button
+              <button
+                type="button"
+                className={PILL}
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
@@ -322,13 +295,12 @@ function TransferRows({ note, onReplaced }: { note: string | null; onReplaced: (
                 }
               >
                 {t("prefs.app.load")}
-              </Button>
+              </button>
             )}
           </div>
         </SettingsRow>
         <SettingsRow
           anchor="resetSettings"
-          icon={RotateCcw}
           label={t("prefs.app.reset")}
           description={t("prefs.app.resetDesc")}
         >
@@ -345,7 +317,7 @@ function TransferRows({ note, onReplaced }: { note: string | null; onReplaced: (
           />
         </SettingsRow>
       </PrefCard>
-      <p role={message?.failed ? "alert" : "status"} className={message?.failed ? "px-1 text-ui text-error" : "px-1 text-ui text-fg-2 empty:hidden"}>
+      <p role={message?.failed ? "alert" : "status"} className={message?.failed ? "text-ui text-error" : "text-ui text-fg-2 empty:hidden"}>
         {message?.text}
       </p>
     </PrefGroup>

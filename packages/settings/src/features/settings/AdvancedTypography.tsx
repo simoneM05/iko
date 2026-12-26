@@ -24,9 +24,7 @@ import {
   normalizeFontMode,
   type FontField,
 } from "@thock/workbench/features/settings/font";
-
-/** Width of the quiet row select (`variant="row"` draws the rest). */
-const SELECT_TRIGGER = "w-auto";
+import { ROW_SELECT } from "./pref-rows";
 
 /**
  * Appearance › App › Advanced: sizes in pixels, the weight of the interface
@@ -56,7 +54,7 @@ export function AdvancedTypography({
           aria-expanded={open}
           aria-controls="typography-advanced-panel"
           onClick={() => setOpen(!open)}
-          className="flex cursor-pointer items-center gap-1 rounded-md px-1 text-heading text-fg-1"
+          className="flex cursor-pointer items-center gap-1 rounded-md text-heading text-fg-1"
         >
           {t("settings.typographyAdvanced")}
           <ChevronDown
@@ -67,7 +65,7 @@ export function AdvancedTypography({
       </div>
       <Collapsible open={open} seconds={0.2}>
         <div id="typography-advanced-panel">
-          <SettingsCard flat>
+          <SettingsCard>
             {(["uiFontSize", "codeFontSize"] as const).map((field) => (
               <TypographySizeRow
                 key={field}
@@ -110,7 +108,7 @@ export function AdvancedTypography({
                   }
                 }}
                 variant="row"
-                triggerClassName={SELECT_TRIGGER}
+                triggerClassName={ROW_SELECT}
               >
                 {UI_FONT_WEIGHTS.map((value) => (
                   <SelectItem key={value} id={value}>
@@ -254,7 +252,7 @@ function FontFamilyRow({
             }
           }}
           variant="row"
-          triggerClassName={SELECT_TRIGGER}
+          triggerClassName={ROW_SELECT}
         >
           <SelectItem id="default">{t("settings.fontDefault")}</SelectItem>
           {(!isWeb || uploaded) && (

@@ -7,6 +7,8 @@
 import { invoke } from "@thock/ipc/transport";
 import { invalidateSlashCommandCatalog } from "./slash-commands";
 import type {
+  ClaudeSkills,
+  ClaudeSwitch,
   DiscoveredSkill,
   SkillContentResult,
   SkillErrorCode,
@@ -112,8 +114,11 @@ export const skillsHubApi = {
   installed: () => query<SkillsInstalledResult>("installed"),
   updates: (force?: boolean) =>
     query<SkillUpdateResult>("updates", forceParam(force)),
-  content: (directory: string) =>
-    query<SkillContentResult>("skill_content", { directory }),
+  /** `plugin`: id of the Claude Code plugin the skill comes with. */
+  content: (directory: string, plugin?: string) =>
+    query<SkillContentResult>("skill_content", plugin ? { directory, plugin } : { directory }),
+  arriving: () => query<ClaudeSkills>("arriving"),
+  setClaude: (change: ClaudeSwitch) => mutate<{ ok: boolean }>({ action: "set_claude", ...change }),
   install: (skill: DiscoveredSkill, targets: SkillTargetId[], force = false) =>
     mutate({
       action: "install",

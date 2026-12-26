@@ -1,22 +1,16 @@
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type HTMLAttributes } from "react";
 import { useTranslation } from "react-i18next";
 import { QRCodeSVG } from "qrcode.react";
-import Copy from "@thock/ui/icons/copy";
-import Check from "@thock/ui/icons/check";
 import RefreshCw from "@thock/ui/icons/refresh-cw";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { useCopied } from "@thock/ipc/hooks/use-copied";
-import { Input } from "@thock/ui/components/base/input/input";
+import Smartphone from "@thock/ui/icons/smartphone";
+import TriangleAlert from "@thock/ui/icons/triangle-alert";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
-import {
-  SettingsCard,
-  SettingsRow,
-} from "@thock/ui/components/application/settings/settings-rows";
+import { INK, Lead, LIT, OFF, PILL, PILL_PRIMARY, PILL_QUIET, Quiet, toneStyle } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { cn } from "@thock/ui/shadcn/utils";
 import { ipc, type WebAccessBindOptions, type WebAccessInfo } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
-import { cx } from "@thock/ui/utils/cx";
 import { readStoredBool, writeStored } from "@thock/ipc/storage";
 import {
   WEB_ACCESS_ALL_INTERFACES,
@@ -24,9 +18,10 @@ import {
   WEB_ACCESS_BIND_AUTO,
   WEB_ACCESS_SELECTED_IP_KEY,
 } from "./web-access-keys";
+import { CopyField, PrefCard, PrefGroup, PrefPage, ROW_FIELD, ROW_SELECT, SteadyText } from "./pref-rows";
 
-/** Width of the quiet row select (`variant="row"` draws the rest). */
-const SELECT_TRIGGER = "w-auto min-w-[200px]";
+/** The addresses keep one width, whichever is chosen. */
+const SELECT_TRIGGER = `${ROW_SELECT} w-56`;
 
 /** Shortest accepted custom access token — generated tokens are 64 hex chars. */
 const MIN_CUSTOM_TOKEN_LENGTH = 16;
@@ -37,20 +32,21 @@ const MIN_CUSTOM_TOKEN_LENGTH = 16;
  * the bridge does not route them, so on web this page is a read-only status.
  *
  * The page is a thin composition: `useWebAccess` owns state and IPC,
- * `LanAccessPane` the bridge card.
+ * `LinkCard` the switch and the link, `ConnectionCard` how it connects.
  */
 export function WebAccessSection() {
   const { t } = useTranslation();
   const model = useWebAccess();
   return (
-    <div className="flex w-full flex-col gap-2">
-      {model.error && (
-        <p role="alert" className="text-body-regular text-text-error-primary">
-          {t("common.error")}: {model.error}
-        </p>
-      )}
-      <LanAccessPane model={model} />
-    </div>
+    <PrefPage error={model.error && `${t("common.error")}: ${model.error}`}>
+      <div>
+        <Lead>
+          {t("pages.simple.network.web")} <Quiet>{t("pages.simple.network.webMore")}</Quiet>
+        </Lead>
+        <LinkCard model={model} />
+      </div>
+      <ConnectionCard model={model} />
+    </PrefPage>
   );
 }
 
@@ -61,7 +57,6 @@ function useWebAccess() {
   const [info, setInfo] = useState<WebAccessInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { copied, copy } = useCopied();
   const [autoStart, setAutoStart] = useState(() =>
     readStoredBool(WEB_ACCESS_AUTO_START_KEY, false),
   );
@@ -343,11 +338,6 @@ function useWebAccess() {
     return `http://${activeIp}:${info.port}/?token=${info.token}`;
   }, [info, activeIp]);
 
-  const copyUrl = useCallback(() => {
-    if (!displayUrl) return;
-    copy(displayUrl);
-  }, [copy, displayUrl]);
-
   const handleIpChange = useCallback((key: unknown) => {
     if (key === null || key === undefined) return;
     const nextIp = String(key);
@@ -359,7 +349,6 @@ function useWebAccess() {
     info,
     busy,
     error,
-    copied,
     autoStart,
     handleAutoStartChange,
     portDraft,
@@ -384,110 +373,119 @@ function useWebAccess() {
     handleBindChange,
     listensEverywhere,
     displayUrl,
-    copyUrl,
   };
 }
 
-/** Bridge controls: start/stop, autostart, port, token, restart notice. */
-function LanBridgeRows({ model }: { model: ReturnType<typeof useWebAccess> }) {
+type WebAccessModel = ReturnType<typeof useWebAccess>;
+
+/** On or off, and once on: the link, its code for the phone, and what whoever
+ *  has it can do. */
+function LinkCard({ model }: { model: WebAccessModel }) {
+  const { t } = useTranslation();
+  const { info } = model;
+  const labels = [t("settings.webAccessStart"), t("settings.webAccessStop")];
+  return (
+    <section style={toneStyle("#4aa564")} className={cn("rounded-[18px] p-5 transition-colors duration-200", info ? LIT : OFF)}>
+      <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-3">
+        <span className={cn("shrink-0", info ? INK : "text-muted-foreground")}>
+          <Smartphone className="size-6" aria-hidden />
+        </span>
+        <p role="status" className="min-w-0 flex-1 text-[15px] font-medium">
+          {info ? t("settings.webAccessRunning") : t("settings.webAccessStopped")}
+        </p>
+        {!isWeb && (
+          <button
+            type="button"
+            disabled={model.busy}
+            onClick={() => void (info ? model.stop() : model.start())}
+            className={cn(PILL, "h-9 px-4 text-ui", !info && PILL_PRIMARY)}
+          >
+            <SteadyText all={labels}>{labels[info ? 1 : 0]!}</SteadyText>
+          </button>
+        )}
+      </div>
+      {info && (
+        <div className="mt-5 flex items-center gap-6 max-sm:flex-col-reverse max-sm:items-stretch">
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+            <p className="text-ui font-medium">{t("settings.webAccessUrl")}</p>
+            <CopyField value={model.displayUrl} label={t("settings.webAccessCopy")} />
+            <p className="text-small text-foreground/78">{t("settings.webAccessScanHint")}</p>
+            <p className="flex gap-2 text-small font-medium">
+              <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden />
+              {t("settings.webAccessWarning")}
+            </p>
+          </div>
+          <div className="shrink-0 self-center rounded-[14px] bg-white p-3">
+            <QRCodeSVG value={model.displayUrl} size={156} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Where the bridge listens and which key opens it. */
+function ConnectionRows({ model }: { model: WebAccessModel }) {
   const { t } = useTranslation();
   return (
     <>
-      <SettingsRow
-        label={model.info ? t("settings.webAccessRunning") : t("settings.webAccessStopped")}
-        description={t("settings.webAccessDesc")}
-      >
-        {!isWeb && (
-          <Button
-            size="small"
-            variant={model.info ? "secondary" : "primary"}
-            disabled={model.busy}
-            onClick={() => void (model.info ? model.stop() : model.start())}
-          >
-            {model.info ? t("settings.webAccessStop") : t("settings.webAccessStart")}
-          </Button>
-        )}
+      <SettingsRow label={t("settings.webAccessAutoStart")} description={t("settings.webAccessAutoStartDesc")}>
+        <Switch
+          aria-label={t("settings.webAccessAutoStart")}
+          isSelected={model.autoStart}
+          onChange={model.handleAutoStartChange}
+        />
       </SettingsRow>
-      {!isWeb && (
-        <SettingsRow
-          label={t("settings.webAccessAutoStart")}
-          description={t("settings.webAccessAutoStartDesc")}
-        >
-          <Switch
-            size="sm"
-            aria-label={t("settings.webAccessAutoStart")}
-            isSelected={model.autoStart}
-            onChange={model.handleAutoStartChange}
+      <SettingsRow label={t("settings.webAccessPort")} description={t("settings.webAccessPortDesc")}>
+        <div data-wide className="flex items-center gap-2">
+          {Boolean(model.portDraft) && (
+            <button type="button" onClick={model.resetPort} className={cn(PILL, PILL_QUIET)}>
+              {t("settings.webAccessPortReset")}
+            </button>
+          )}
+          <input
+            aria-label={t("settings.webAccessPort")}
+            className={cn(ROW_FIELD, "w-44 text-center tabular-nums max-sm:w-56")}
+            inputMode="numeric"
+            placeholder={t("settings.webAccessPortAuto")}
+            value={model.portDraft}
+            onChange={(event) => model.setPortDraft(event.target.value.replace(/\D/g, ""))}
+            onBlur={model.commitPort}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") model.commitPort();
+            }}
           />
-        </SettingsRow>
-      )}
-      {!isWeb && (
-        <SettingsRow
-          label={t("settings.webAccessPort")}
-          description={t("settings.webAccessPortDesc")}
-        >
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label={t("settings.webAccessPort")}
-              size="small"
-              className="w-28"
-              inputClassName="text-center"
-              inputMode="numeric"
-              placeholder={t("settings.webAccessPortAuto")}
-              value={model.portDraft}
-              onChange={(v) => model.setPortDraft(v.replace(/\D/g, ""))}
-              onBlur={model.commitPort}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") model.commitPort();
-              }}
-            />
-            {Boolean(model.portDraft) && (
-              <Button size="small" variant="ghost" onClick={model.resetPort}>
-                {t("settings.webAccessPortReset")}
-              </Button>
-            )}
-          </div>
-        </SettingsRow>
-      )}
-      {!isWeb && (
-        <SettingsRow
-          label={t("settings.webAccessToken")}
-          description={t("settings.webAccessTokenDesc")}
-        >
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label={t("settings.webAccessToken")}
-              size="small"
-              className="w-56"
-              inputClassName="font-mono text-xs"
-              value={model.tokenDraft || (model.info?.token ?? "")}
-              onChange={model.setTokenDraft}
-              onBlur={model.commitToken}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Enter") model.commitToken();
-              }}
-            />
-            <Button
-              size="small"
-              variant="secondary"
-              disabled={model.rotatingToken}
-              onClick={() => void model.rotateToken()}
-              title={t("settings.webAccessRotateToken")}
-            >
-              <RefreshCw
-                className={cx("size-3.5", model.rotatingToken && "animate-spin")}
-              />
-              {t("settings.webAccessRotateTokenBtn")}
-            </Button>
-          </div>
-        </SettingsRow>
-      )}
-      {!isWeb && (
-        <SettingsRow
-          label={t("settings.webAccessBindAddress")}
-          description={t("settings.webAccessBindAddressDesc")}
-        >
+        </div>
+      </SettingsRow>
+      <SettingsRow label={t("settings.webAccessToken")} description={t("settings.webAccessTokenDesc")}>
+        <div data-wide className="flex min-w-0 items-center gap-2">
+          <input
+            aria-label={t("settings.webAccessToken")}
+            className={cn(ROW_FIELD, "w-44 font-mono")}
+            autoComplete="off"
+            spellCheck={false}
+            value={model.tokenDraft || (model.info?.token ?? "")}
+            onChange={(event) => model.setTokenDraft(event.target.value)}
+            onBlur={model.commitToken}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Enter") model.commitToken();
+            }}
+          />
+          <button
+            type="button"
+            disabled={model.rotatingToken}
+            onClick={() => void model.rotateToken()}
+            title={t("settings.webAccessRotateToken")}
+            className={PILL}
+          >
+            <RefreshCw className={cn("size-3.5", model.rotatingToken && "animate-spin motion-reduce:animate-none")} aria-hidden />
+            {t("settings.webAccessRotateTokenBtn")}
+          </button>
+        </div>
+      </SettingsRow>
+      <SettingsRow label={t("settings.webAccessBindAddress")} description={t("settings.webAccessBindAddressDesc")}>
+        <div data-wide>
           <Select
             aria-label={t("settings.webAccessBindAddress")}
             selectedKey={model.bindKey}
@@ -500,101 +498,58 @@ function LanBridgeRows({ model }: { model: ReturnType<typeof useWebAccess> }) {
                 {entry.label}
               </SelectItem>
             ))}
-          </Select>
-        </SettingsRow>
-      )}
-      {model.listensEverywhere && (
-        <div
-          role="alert"
-          className="mx-3 my-1 rounded-lg bg-background-tertiary-warning p-2.5 text-body-2-medium text-text-warning-primary"
-        >
-          {t("settings.webAccessBindAllWarning")}
+        </Select>
         </div>
-      )}
-      {model.needsRestart && (
-        <div className="mx-3 my-1 flex items-center justify-between gap-3 rounded-lg bg-background-tertiary-warning p-2.5">
-          <span className="text-body-2-medium text-text-warning-primary">
-            {t("settings.webAccessRestartNotice")}
-          </span>
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => void model.restart()}
-            disabled={model.busy}
-          >
-            {t("settings.webAccessRestartBtn")}
-          </Button>
-        </div>
-      )}
+      </SettingsRow>
     </>
   );
 }
 
-/** LAN pane: bridge card (host-IP picker included) plus the URL and QR. */
-function LanAccessPane({ model }: { model: ReturnType<typeof useWebAccess> }) {
+/** A plain note inside the card, with a sign before it. */
+const Note = ({ children, ...props }: HTMLAttributes<HTMLDivElement>) => (
+  <div {...props} className="relative flex items-start gap-3 px-4 py-3 text-small font-medium after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-line-subtle last:after:hidden">
+    <TriangleAlert className="mt-px size-4 shrink-0" aria-hidden />
+    {children}
+  </div>
+);
+
+function ConnectionCard({ model }: { model: WebAccessModel }) {
   const { t } = useTranslation();
+  // The web client only reads: without a choice of address there is no card.
+  if (isWeb && !model.hostIpSelectable && !model.listensEverywhere && !model.needsRestart) return null;
   return (
-    <>
-      <SettingsCard>
-        <LanBridgeRows model={model} />
+    <PrefGroup title={t("pages.simple.network.webHow")}>
+      <PrefCard>
+        {!isWeb && <ConnectionRows model={model} />}
+        {model.listensEverywhere && <Note role="alert">{t("settings.webAccessBindAllWarning")}</Note>}
+        {model.needsRestart && (
+          <Note>
+            <span className="min-w-0 flex-1">{t("settings.webAccessRestartNotice")}</span>
+            <button type="button" onClick={() => void model.restart()} disabled={model.busy} className={PILL}>
+              {t("settings.webAccessRestartBtn")}
+            </button>
+          </Note>
+        )}
         {model.hostIpSelectable && (
-          <SettingsRow
-            label={t("settings.webAccessHostIp")}
-            description={t("settings.webAccessHostIpDesc")}
-          >
-            <Select
-              aria-label={t("settings.webAccessHostIp")}
-              selectedKey={model.activeIp}
-              onSelectionChange={model.handleIpChange}
-              variant="row"
-              triggerClassName={SELECT_TRIGGER}
-            >
-              {model.availableIps.map((entry) => (
-                <SelectItem key={entry.ip} id={entry.ip} textValue={entry.label}>
-                  {entry.label}
-                </SelectItem>
-              ))}
+          <SettingsRow label={t("settings.webAccessHostIp")} description={t("settings.webAccessHostIpDesc")}>
+            <div data-wide>
+              <Select
+                aria-label={t("settings.webAccessHostIp")}
+                selectedKey={model.activeIp}
+                onSelectionChange={model.handleIpChange}
+                variant="row"
+                triggerClassName={SELECT_TRIGGER}
+              >
+                {model.availableIps.map((entry) => (
+                  <SelectItem key={entry.ip} id={entry.ip} textValue={entry.label}>
+                    {entry.label}
+                  </SelectItem>
+                ))}
             </Select>
+            </div>
           </SettingsRow>
         )}
-        {model.info && (
-          <div className="flex w-full flex-col gap-2 px-4 py-3">
-            <p className="text-body-regular text-text-primary">{t("settings.webAccessUrl")}</p>
-            <div className="flex h-8 w-full items-center gap-1 rounded-2lg bg-background-tertiary-default pr-1 pl-2">
-              <span
-                className="min-w-0 flex-1 truncate text-body-regular text-text-primary"
-                title={model.displayUrl}
-              >
-                {model.displayUrl}
-              </span>
-              <ToolButton
-                aria-label={t("settings.webAccessCopy")}
-                title={model.copied ? t("common.copied") : t("settings.webAccessCopy")}
-                onClick={model.copyUrl}
-              >
-                {model.copied ? (
-                  <Check className="size-4 text-notification-success-foreground" aria-hidden />
-                ) : (
-                  <Copy className="size-4" aria-hidden />
-                )}
-              </ToolButton>
-            </div>
-            <p className="text-body-2-regular text-text-secondary">
-              {t("settings.webAccessScanHint")}
-            </p>
-          </div>
-        )}
-      </SettingsCard>
-      {model.info && (
-        <div className="flex w-full flex-col items-center gap-3 py-2">
-          <div className="rounded-xl border border-separator-border bg-white p-3 shadow-sm">
-            <QRCodeSVG value={model.displayUrl} size={180} />
-          </div>
-          <p className="max-w-[420px] text-center text-body-2-regular text-text-error-primary">
-            {t("settings.webAccessWarning")}
-          </p>
-        </div>
-      )}
-    </>
+      </PrefCard>
+    </PrefGroup>
   );
 }

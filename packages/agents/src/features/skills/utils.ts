@@ -4,6 +4,7 @@
  * unit-testable.
  */
 import type {
+  ClaudeSkills,
   SkillRow,
   SkillSourceKind,
   SkillTargetId,
@@ -48,19 +49,6 @@ export function sortSkills(skills: SkillRow[]): SkillRow[] {
     if (aManaged !== bManaged) return aManaged - bManaged;
     return a.name.localeCompare(b.name);
   });
-}
-
-/** Engines the row icon strip shows: only the ones that actually hold a copy
- *  (or lost one). Adding an engine happens in the detail panel — a row stays a
- *  state readout, instead of painting 13 faded icons on every one of hundreds
- *  of rows. */
-export function copiedTargets(
-  skill: SkillRow,
-  targets: SkillTargetInfo[],
-): SkillTargetInfo[] {
-  return targets.filter(
-    (target) => (skill.targetStates?.[target.id] ?? "off") !== "off",
-  );
 }
 
 /** Engines the detail panel's "Sync to" list offers: installed CLIs plus any
@@ -120,17 +108,6 @@ export function summarizeTargetResults(
   return { allOk: failed.length === 0, failed };
 }
 
-/** Which engine copies exist right now (`synced` only). */
-export function syncedTargets(skill: SkillRow): SkillTargetId[] {
-  return (skill.targets ?? []).filter(
-    (target) => (skill.targetStates?.[target] ?? "synced") === "synced",
-  );
-}
-
-export function hasOrphanCopy(skill: SkillRow): boolean {
-  return Object.values(skill.targetStates ?? {}).some((state) => state === "orphan");
-}
-
 /** Longest matching root wins, so a nested root never shadows its parent.
  *  Moves an absolute directory picked by the user onto a known skills root. */
 export function relativeToRoot(
@@ -165,3 +142,36 @@ export function defaultTargets(offered: SkillTargetInfo[]): SkillTargetId[] {
   return offered.slice(0, 1).map((target) => target.id as SkillTargetId);
 }
 
+// ---- Claude Code's own switches
+
+/** The names a skill answers to in Claude Code: its own and its folder's. */
+export function claudeNames(skill: Pick<SkillRow, "name" | "directory">): string[] {
+  const folder = skill.directory.split("/").pop() ?? skill.directory;
+  return [...new Set([skill.name, folder])];
+}
+
+/** The copy an engine reads is the user's own folder: never deleted from here. */
+export function isOwnCopy(skill: SkillRow, target: Pick<SkillTargetInfo, "id" | "path">): boolean {
+  if ((skill.targetStates?.[target.id] ?? "off") !== "synced") return false;
+  if (!skill.managed) return true;
+  const slashes = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "");
+  return Boolean(skill.sourcePath) && slashes(skill.sourcePath!).startsWith(`${slashes(target.path)}/`);
+}
+
+/** The engine can use the skill: it has it, and it is not switched off there. */
+export function isOnFor(skill: SkillRow, targetId: string, claude: Pick<ClaudeSkills, "off"> | null): boolean {
+  if ((skill.targetStates?.[targetId] ?? "off") !== "synced") return false;
+  return targetId !== "claude" || !claudeNames(skill).some((name) => claude?.off.includes(name));
+}
+
+export function usageOf(names: string[], claude: Pick<ClaudeSkills, "usage"> | null): { count: number; lastUsedAt: number | null } | null {
+  const found = names.map((name) => claude?.usage?.[name]).find(Boolean);
+  if (found) return found;
+  return claude?.usage ? { count: 0, lastUsedAt: null } : null;
+}
+
+/** Most used first; without a count, by name. */
+export function byUse(skills: SkillRow[], claude: Pick<ClaudeSkills, "usage"> | null): SkillRow[] {
+  const count = (skill: SkillRow) => usageOf(claudeNames(skill), claude)?.count ?? 0;
+  return [...skills].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name));
+}

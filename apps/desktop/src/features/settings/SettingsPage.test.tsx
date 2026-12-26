@@ -159,7 +159,7 @@ describe("SettingsPage menu", () => {
   });
 });
 
-describe("SettingsPage engine tabs", () => {
+describe("SettingsPage engine pages", () => {
   // An engine page with an unknown id: it stands among the engines with a
   // stub body instead of a real config page.
   let dispose: () => void;
@@ -178,32 +178,35 @@ describe("SettingsPage engine tabs", () => {
     await act(async () => dispose());
   });
 
-  it("puts the usable engines first, then the ones off, then the ones not installed", async () => {
-    await render(
-      [
-        engine("claude", true, true),
-        engine("codex", true, false),
-        engine("qoder", false, true),
-        engine("agy", false, false),
-      ],
-      "cli:stubcli",
-    );
-    const labels = tabLabels();
-    expect(labels[0]).toBe("Claude Code");
-    expect(labels[1]).toBe("Codex CLI");
-    expect(labels.slice(2)).toEqual(expect.arrayContaining(["Qoder CLI", "Antigravity CLI", "Stub CLI"]));
+  const heading = () => document.querySelector("h1")?.textContent;
+  const enginesRow = () => railRow(i18n.t("prefs.menu.engines"));
 
-    const hint = (label: string) => tabs().find((tab) => tab.textContent?.trim() === label)?.title;
-    expect(hint("Claude Code")).toBe("");
-    expect(hint("Codex CLI")).toBe(i18n.t("settings.cliDisabledGroup"));
-    expect(hint("Qoder CLI")).toBe(i18n.t("settings.cliNotInstalledGroup"));
-    expect(openTab()).toBe("Stub CLI");
+  it("opens one engine under Engines, with a way back and no tab bar", async () => {
+    await render([engine("claude", true, true)], "cli:stubcli");
+    expect(document.body.textContent).toContain("stub cli page");
+    expect(heading()).toBe("Stub CLI");
+    expect(enginesRow()?.getAttribute("aria-current")).toBe("page");
+    expect(tabs()).toEqual([]);
+
+    const back = document.querySelector<HTMLButtonElement>(
+      `button[aria-label="${i18n.t("pages.engines.backTo", { name: i18n.t("prefs.menu.engines") })}"]`,
+    );
+    expect(back).not.toBeNull();
+    await act(async () => back!.click());
+    expect(document.body.textContent).not.toContain("stub cli page");
+    expect(heading()).toBe(i18n.t("prefs.menu.engines"));
   });
 
-  it("grays nothing while the engine probe is out (empty list = unknown)", async () => {
-    await render([], "cli:stubcli");
-    expect(tabLabels()).toEqual(expect.arrayContaining(["Claude Code", "Qoder CLI", "Antigravity CLI"]));
-    expect(tabs().every((tab) => !tab.title)).toBe(true);
+  it("takes both names of the Engines page to it", async () => {
+    expect(PAGE_ALIASES.cliConfig).toBe("engines");
+    for (const name of ["engines", "cliConfig"]) {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await render([], name);
+      expect(enginesRow()?.getAttribute("aria-current")).toBe("page");
+      expect(heading()).toBe(i18n.t("prefs.menu.engines"));
+      expect(tabs()).toEqual([]);
+    }
   });
 });
 

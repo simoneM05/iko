@@ -5,6 +5,7 @@ import Check from "@thock/ui/icons/check";
 import RefreshCw from "@thock/ui/icons/refresh-cw";
 import { useTranslation } from "react-i18next";
 import { ActionFeedbackIcon, useRunningFeedback } from "@thock/ui/components/base/action-feedback";
+import { PILL, PILL_PRIMARY } from "@thock/ui/components/application/settings/page-kit";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import type { CliVersionStatus } from "@thock/ipc";
 import { openExternal } from "@thock/ipc/platform";
@@ -59,7 +60,7 @@ export function CliHeaderActions({ engine }: { engine: EngineId }) {
           iconClassName="size-[18px]"
         />
       </Button>
-      <span className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-border-button-default bg-background-primary-default">
+      <span className="inline-flex h-[34px] min-w-0 items-center gap-1 rounded-full bg-foreground/6 p-[3px]">
         <VersionStatusSegment status={status} error={error} />
         <LifecycleButton
           status={status}
@@ -84,10 +85,10 @@ function VersionStatusSegment({
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 px-2.5 text-[13px]",
+        "inline-flex h-full min-w-0 items-center gap-1.5 truncate rounded-full px-2.5 text-small",
         status === null && error
           ? "bg-background-tertiary-warning text-text-warning-primary"
-          : "bg-background-tertiary-default text-text-secondary",
+          : "text-muted-foreground",
       )}
     >
       <VersionStatusLabel status={status} error={error} />
@@ -150,14 +151,14 @@ function LifecycleButton({
   if (status === null || status.updateKind === null) return null;
   if (status.installed && !status.updateAvailable) return null;
   return (
-    <Button
-      variant="primary"
-      size="xs"
+    <button
+      type="button"
+      className={cx(PILL, PILL_PRIMARY, "flex h-7 shrink-0 items-center gap-1")}
       disabled={updating || loading}
       onClick={onBegin}
     >
       <LifecycleContent status={status} updating={updating} />
-    </Button>
+    </button>
   );
 }
 

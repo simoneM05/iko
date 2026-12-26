@@ -3,15 +3,17 @@ import i18n from "@thock/i18n";
 import { ipc, type CliVersionStatus } from "@thock/ipc";
 import { hasTerminalSession, terminalBacklog } from "@thock/terminal/features/terminal/sessions";
 import { terminalInstallOutcome } from "./cliInstallMarker";
-import type { EngineId } from "@thock/workbench/features/settings/providers";
+import { notifyCliConfigChanged, type EngineId } from "@thock/workbench/features/settings/providers";
 
 /**
  * Session-local store for managed-CLI version status, one entry per engine.
  * The CLI management header and the DSH host card both read it, so probes are
  * deduped: switching engine pages repaints from cache instantly and only
  * soft-refreshes in the background, and concurrent consumers share one
- * in-flight probe. No polling — refresh happens on page mount and explicit
- * user action only (each probe spawns `<bin> --version` + `npm view`).
+ * in-flight probe. No polling — refresh happens when one engine is opened
+ * (its page, its card) and on explicit user action only (each probe spawns
+ * `<bin> --version` + `npm view`). The Engines page shows what is already
+ * known (`useKnownCliVersions`) and probes nothing.
  */
 
 interface Entry {
@@ -31,11 +33,12 @@ const EMPTY: Entry = {
   inflight: null,
 };
 
-const entries = new Map<string, Entry>();
+/** Replaced, never changed: it is also the snapshot of useKnownCliVersions. */
+let entries: ReadonlyMap<string, Entry> = new Map();
 const listeners = new Set<() => void>();
 
 function patch(engine: EngineId, partial: Partial<Entry>) {
-  entries.set(engine, { ...(entries.get(engine) ?? EMPTY), ...partial });
+  entries = new Map(entries).set(engine, { ...(entries.get(engine) ?? EMPTY), ...partial });
   for (const listener of listeners) listener();
 }
 
@@ -77,6 +80,8 @@ async function update(engine: EngineId, runId: string): Promise<void> {
     throw e;
   }
   patch(engine, { updating: false });
+  // It may have just appeared on this computer: whoever lists engines rereads.
+  notifyCliConfigChanged();
   await refresh(engine);
 }
 
@@ -101,6 +106,7 @@ function watchTerminal(engine: EngineId, terminalId: string): void {
     clearInterval(timer);
     if (terminalWatches.get(engine) === timer) terminalWatches.delete(engine);
     patch(engine, { updating: false, error });
+    notifyCliConfigChanged();
     void refresh(engine).then(() => {
       // A successful probe clears the error; keep the failed run's.
       if (error) patch(engine, { error });
@@ -129,10 +135,15 @@ export interface CliVersionStatusView {
   watchTerminal: (terminalId: string) => void;
 }
 
-export function useCliVersionStatus(engine: EngineId): CliVersionStatusView {
+/** What this session already knows of every engine; starts no probe. */
+export const useKnownCliVersions = (): ReadonlyMap<string, Pick<Entry, "status" | "updating">> =>
+  useSyncExternalStore(subscribe, () => entries);
+
+/** `probe: false` only follows the store; somebody else opened the engine. */
+export function useCliVersionStatus(engine: EngineId, { probe = true } = {}): CliVersionStatusView {
   useEffect(() => {
-    void refresh(engine);
-  }, [engine]);
+    if (probe) void refresh(engine);
+  }, [engine, probe]);
   const entry = useSyncExternalStore(subscribe, () => entries.get(engine) ?? EMPTY);
   return {
     status: entry.status,

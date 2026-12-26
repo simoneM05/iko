@@ -112,68 +112,143 @@ fn move_file(src: &Path, dest: &Path) -> Result<(), String> {
     }
 }
 
-/// `---`-fenced frontmatter + body, parsed with the same meta-line rules the
-/// `/` picker uses (quote stripping, `argument-hint` aliases). Unterminated
+/// The lines between the `---` fences and the body after them. Unterminated
 /// frontmatter means the file has none and everything is body.
-fn parse_frontmatter(content: &str) -> (Option<String>, Option<String>, String) {
+fn split_frontmatter(content: &str) -> Option<(Vec<&str>, &str)> {
     let mut segments = content.split_inclusive('\n');
-    let Some(first_segment) = segments.next() else {
-        return (None, None, String::new());
-    };
-    if first_segment.trim_end_matches(['\r', '\n']).trim() != "---" {
-        return (None, None, content.to_string());
+    let first = segments.next()?;
+    if first.trim() != "---" {
+        return None;
     }
-    let mut description: Option<String> = None;
-    let mut argument_hint: Option<String> = None;
-    let mut consumed = first_segment.len();
+    let mut lines = Vec::new();
+    let mut consumed = first.len();
     for segment in segments {
-        let line = segment.trim_end_matches(['\r', '\n']);
-        let trimmed = line.trim();
         consumed += segment.len();
-        if trimmed == "---" {
-            let body = if consumed >= content.len() {
-                String::new()
-            } else {
-                content[consumed..].to_string()
-            };
-            return (description, argument_hint, body);
+        if segment.trim() == "---" {
+            return Some((lines, &content[consumed..]));
         }
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        crate::slash_commands::parse_meta_line(trimmed, &mut description, &mut argument_hint);
+        lines.push(segment.trim_end_matches(['\r', '\n']));
     }
-    (None, None, content.to_string())
+    None
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Meta {
+    Description,
+    ArgumentHint,
+}
+
+/// Same keys and quote stripping as the `/` picker, plus the `\"` that
+/// `meta_line` writes: without undoing it, every save would add a backslash.
+fn read_meta(line: &str) -> Option<(Meta, Option<String>)> {
+    let trimmed = line.trim();
+    if trimmed.starts_with('#') {
+        return None;
+    }
+    let (key, raw) = trimmed.split_once(':')?;
+    let key = match key.trim().to_ascii_lowercase().as_str() {
+        "description" => Meta::Description,
+        "argument-hint" | "argument_hint" | "argumenthint" => Meta::ArgumentHint,
+        _ => return None,
+    };
+    let value = crate::slash_commands::sanitize_meta_value(raw);
+    let quoted = raw.trim().starts_with('"');
+    Some((key, value.map(|value| if quoted { value.replace("\\\"", "\"") } else { value })))
+}
+
+fn meta_line(key: Meta, value: &str) -> String {
+    let name = match key {
+        Meta::Description => "description",
+        Meta::ArgumentHint => "argument-hint",
+    };
+    format!("{name}: \"{}\"", value.replace('"', "\\\""))
+}
+
+/// The last non-empty value of a key wins, as in the `/` picker.
+fn meta_value(lines: &[&str], wanted: Meta) -> Option<String> {
+    lines
+        .iter()
+        .filter_map(|line| read_meta(line))
+        .filter(|(key, _)| *key == wanted)
+        .filter_map(|(_, value)| value)
+        .next_back()
+}
+
+fn parse_frontmatter(content: &str) -> (Option<String>, Option<String>, String) {
+    match split_frontmatter(content) {
+        Some((lines, body)) => (
+            meta_value(&lines, Meta::Description),
+            meta_value(&lines, Meta::ArgumentHint),
+            body.to_string(),
+        ),
+        None => (None, None, content.to_string()),
+    }
+}
+
+/// One line, trimmed; empty means absent.
+fn clean_meta(value: Option<&str>) -> Option<String> {
+    let value = value?.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!value.is_empty()).then_some(value)
+}
+
+/// The file's text. `existing` are the frontmatter lines already there: a line
+/// is touched only when its value changed, so keys and comments this app does
+/// not know stay in the file.
 fn build_prompt_contents(
+    existing: &[&str],
     description: Option<&str>,
     argument_hint: Option<&str>,
     content: &str,
 ) -> String {
-    let description = description.map(str::trim).filter(|value| !value.is_empty());
-    let argument_hint = argument_hint
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    if description.is_none() && argument_hint.is_none() {
+    let mut lines: Vec<String> = existing.iter().map(|line| line.to_string()).collect();
+    for (key, value) in [(Meta::Description, description), (Meta::ArgumentHint, argument_hint)] {
+        let value = clean_meta(value);
+        if meta_value(existing, key) == value {
+            continue;
+        }
+        let is_key = |line: &String| read_meta(line).is_some_and(|(found, _)| found == key);
+        let at = lines.iter().position(is_key).unwrap_or(match key {
+            Meta::Description => 0,
+            Meta::ArgumentHint => lines
+                .iter()
+                .position(|line| read_meta(line).is_some_and(|(found, _)| found == Meta::Description))
+                .map_or(0, |index| index + 1),
+        });
+        lines.retain(|line| !is_key(line));
+        if let Some(value) = value {
+            lines.insert(at.min(lines.len()), meta_line(key, &value));
+        }
+    }
+    // A body that opens with its own `---` block would be read back as
+    // frontmatter and lost: it gets an empty one in front.
+    if lines.is_empty() && split_frontmatter(content).is_none() {
         return content.to_string();
     }
     let mut output = String::from("---\n");
-    if let Some(description) = description {
-        output.push_str(&format!(
-            "description: \"{}\"\n",
-            description.replace('"', "\\\"")
-        ));
-    }
-    if let Some(argument_hint) = argument_hint {
-        output.push_str(&format!(
-            "argument-hint: \"{}\"\n",
-            argument_hint.replace('"', "\\\"")
-        ));
+    for line in &lines {
+        output.push_str(line);
+        output.push('\n');
     }
     output.push_str("---\n");
     output.push_str(content);
     output
+}
+
+/// Write-then-rename, so a crash or a full disk never leaves half a prompt.
+/// The file keeps its permissions: a project's prompts may be shared.
+fn write_prompt(target: &Path, text: &str) -> Result<(), String> {
+    let dir = target.parent().ok_or("Unable to resolve prompt directory.".to_string())?;
+    let staged = dir.join(format!(".{}.tmp", uuid::Uuid::new_v4().simple()));
+    let result = fs::write(&staged, text)
+        .and_then(|()| match fs::metadata(target) {
+            Ok(meta) => fs::set_permissions(&staged, meta.permissions()),
+            Err(_) => Ok(()),
+        })
+        .and_then(|()| fs::rename(&staged, target));
+    if result.is_err() {
+        let _ = fs::remove_file(&staged);
+    }
+    result.map_err(|err| err.to_string())
 }
 
 /// Prompt names become file stems, so whitespace and path separators are
@@ -188,6 +263,10 @@ fn sanitize_prompt_name(name: &str) -> Result<String, String> {
     }
     if trimmed.contains('/') || trimmed.contains('\\') {
         return Err("Prompt name cannot include path separators.".to_string());
+    }
+    // Windows would refuse them, or hide the text in an alternate stream.
+    if cfg!(windows) && trimmed.contains([':', '*', '?', '"', '<', '>', '|']) {
+        return Err("Prompt name has characters a file cannot have.".to_string());
     }
     Ok(trimmed.to_string())
 }
@@ -235,7 +314,7 @@ pub fn prompts_list_blocking(db: &crate::db::Db, path: &str) -> Result<Vec<Custo
     let roots = prompt_roots(path, db)?;
     let mut out = Vec::new();
     for (dir, scope) in &roots {
-        let _ = fs::create_dir_all(dir);
+        // Reading never creates the folder: Settings lists every project.
         // Workspace entries come first; both lists are name-sorted.
         out.extend(discover_prompts_in(dir, scope));
     }
@@ -273,17 +352,13 @@ pub fn prompts_create_blocking(
     if target.exists() {
         return Err("Prompt already exists.".to_string());
     }
-    let body = build_prompt_contents(description.as_deref(), argument_hint.as_deref(), &content);
-    fs::write(&target, body).map_err(|err| err.to_string())?;
+    let body = build_prompt_contents(&[], description.as_deref(), argument_hint.as_deref(), &content);
+    write_prompt(&target, &body)?;
     Ok(CustomPromptEntry {
         name,
         path: target.to_string_lossy().to_string(),
-        description: description
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty()),
-        argument_hint: argument_hint
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty()),
+        description: clean_meta(description.as_deref()),
+        argument_hint: clean_meta(argument_hint.as_deref()),
         content,
         scope: scope.to_string(),
     })
@@ -301,51 +376,59 @@ pub fn prompts_update_blocking(
         return Err("Prompt not found.".to_string());
     }
     ensure_within_roots(&target, &roots)?;
-    let raw = fs::read_to_string(&target).map_err(|err| err.to_string())?;
-    let (old_description, old_argument_hint, old_body) = parse_frontmatter(&raw);
+    let scope = scope_of(&target, &roots)
+        .ok_or("Prompt path is not within allowed directories.".to_string())?;
+    update_prompt_file(&target, scope, updates)
+}
+
+/// Absent keys keep the stored value; `Some("")` clears a meta field. The text
+/// is saved under the old name first and only then renamed, so a rename that
+/// fails never costs an edit and never leaves two files.
+fn update_prompt_file(
+    target: &Path,
+    scope: &str,
+    updates: PromptUpdates,
+) -> Result<CustomPromptEntry, String> {
+    let raw = fs::read_to_string(target).map_err(|err| err.to_string())?;
+    let (lines, old_body) = split_frontmatter(&raw).unwrap_or((Vec::new(), raw.as_str()));
     let old_name = target
         .file_stem()
         .and_then(|value| value.to_str())
         .ok_or("Invalid prompt path.".to_string())?
         .to_string();
-
-    // Absent keys keep the stored value; Some("") on the meta fields clears
-    // them through the trim-to-empty normalization below.
     let name = match updates.name {
         Some(name) => sanitize_prompt_name(&name)?,
-        None => old_name,
+        None => old_name.clone(),
     };
-    let merge_meta = |update: Option<String>, old: Option<String>| -> Option<String> {
-        match update {
-            Some(value) => {
-                let trimmed = value.trim().to_string();
-                if trimmed.is_empty() {
-                    None
-                } else {
-                    Some(trimmed)
-                }
-            }
-            None => old,
-        }
+    let description = match updates.description {
+        Some(value) => clean_meta(Some(&value)),
+        None => meta_value(&lines, Meta::Description),
     };
-    let description = merge_meta(updates.description, old_description);
-    let argument_hint = merge_meta(updates.argument_hint, old_argument_hint);
-    let content = updates.content.unwrap_or(old_body);
+    let argument_hint = match updates.argument_hint {
+        Some(value) => clean_meta(Some(&value)),
+        None => meta_value(&lines, Meta::ArgumentHint),
+    };
+    let content = updates.content.unwrap_or_else(|| old_body.to_string());
 
-    let dir = target
-        .parent()
-        .ok_or("Unable to resolve prompt directory.".to_string())?;
-    let next_path = dir.join(format!("{name}.md"));
+    let next_path = if name == old_name {
+        target.to_path_buf()
+    } else {
+        target.with_file_name(format!("{name}.md"))
+    };
     if next_path != target && next_path.exists() {
-        return Err("Prompt with that name already exists.".to_string());
+        // Where case does not count, "Plan" -> "plan" finds the file itself.
+        let same = next_path.canonicalize().ok() == target.canonicalize().ok();
+        if !same {
+            return Err("Prompt with that name already exists.".to_string());
+        }
     }
-    let body = build_prompt_contents(description.as_deref(), argument_hint.as_deref(), &content);
-    fs::write(&next_path, body).map_err(|err| err.to_string())?;
+    let text = build_prompt_contents(&lines, description.as_deref(), argument_hint.as_deref(), &content);
+    if text != raw {
+        write_prompt(target, &text)?;
+    }
     if next_path != target {
-        fs::remove_file(&target).map_err(|err| err.to_string())?;
+        fs::rename(target, &next_path).map_err(|err| err.to_string())?;
     }
-    let scope = scope_of(&next_path, &roots)
-        .ok_or("Prompt path is not within allowed directories.".to_string())?;
     Ok(CustomPromptEntry {
         name,
         path: next_path.to_string_lossy().to_string(),
@@ -564,7 +647,7 @@ mod tests {
         // create (through the same helpers the command uses)
         let name = sanitize_prompt_name("plan").unwrap();
         let target = workspace_dir.join(format!("{name}.md"));
-        let body = build_prompt_contents(Some("Plan"), Some("[t]"), "Body\n");
+        let body = build_prompt_contents(&[], Some("Plan"), Some("[t]"), "Body\n");
         fs::write(&target, body).unwrap();
 
         let entries = discover_prompts_in(&workspace_dir, "workspace");
@@ -574,11 +657,20 @@ mod tests {
         assert_eq!(entries[0].argument_hint.as_deref(), Some("[t]"));
         assert_eq!(entries[0].content, "Body\n");
 
-        // update = rewrite with merged meta + rename
+        let entry = update_prompt_file(
+            &target,
+            "workspace",
+            PromptUpdates {
+                name: Some("plan-v2".into()),
+                description: Some(String::new()),
+                argument_hint: Some(String::new()),
+                content: Some("New body\n".into()),
+            },
+        )
+        .unwrap();
+        assert!(!target.exists());
         let renamed = workspace_dir.join("plan-v2.md");
-        let body = build_prompt_contents(None, None, "New body\n");
-        fs::write(&renamed, body).unwrap();
-        fs::remove_file(&target).unwrap();
+        assert_eq!(PathBuf::from(&entry.path), renamed);
         let entry = read_prompt_entry(&renamed, "workspace").unwrap();
         assert_eq!(entry.name, "plan-v2");
         assert_eq!(entry.description, None);
@@ -595,6 +687,105 @@ mod tests {
         // delete
         fs::remove_file(&dest).unwrap();
         assert!(discover_prompts_in(&global_dir, "global").is_empty());
+    }
+
+    fn updates() -> PromptUpdates {
+        PromptUpdates { name: None, description: None, argument_hint: None, content: None }
+    }
+
+    #[test]
+    fn what_is_written_is_what_is_read_back() {
+        let dir = scratch_dir("roundtrip-text");
+        let file = dir.join("p.md");
+        let metas = [None, Some("plain"), Some("say \"hi\""), Some("\"all quoted\""), Some("ends with \\"), Some("a: b # c")];
+        let bodies = ["", "Body\n", "no newline", "---\nnot: ours\n---\nrest", "---\nnever closed", "\r\nwin\r\n"];
+        for description in metas {
+            for hint in metas {
+                for body in bodies {
+                    fs::write(&file, build_prompt_contents(&[], description, hint, body)).unwrap();
+                    // Twice: a save of what was read must not change it.
+                    for _ in 0..2 {
+                        let entry = read_prompt_entry(&file, "global").unwrap();
+                        assert_eq!(entry.description.as_deref(), description);
+                        assert_eq!(entry.argument_hint.as_deref(), hint);
+                        assert_eq!(entry.content, body);
+                        update_prompt_file(
+                            &file,
+                            "global",
+                            PromptUpdates {
+                                description: Some(entry.description.unwrap_or_default()),
+                                argument_hint: Some(entry.argument_hint.unwrap_or_default()),
+                                content: Some(entry.content),
+                                name: None,
+                            },
+                        )
+                        .unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_frontmatter_and_the_text_survive_edits_and_renames() {
+        let dir = scratch_dir("keep");
+        let file = dir.join("old.md");
+        let raw = "---\n# mine\nmodel: opus\ndescription: Old\ntags:\n  - a\n---\nBody\n";
+        fs::write(&file, raw).unwrap();
+        let entry = update_prompt_file(&file, "global", PromptUpdates { name: Some("new".into()), ..updates() }).unwrap();
+        assert_eq!(fs::read_to_string(&entry.path).unwrap(), raw);
+        assert!(!file.exists());
+
+        let file = PathBuf::from(entry.path);
+        update_prompt_file(
+            &file,
+            "global",
+            PromptUpdates { description: Some("New".into()), argument_hint: Some("[x]".into()), ..updates() },
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            "---\n# mine\nmodel: opus\ndescription: \"New\"\nargument-hint: \"[x]\"\ntags:\n  - a\n---\nBody\n"
+        );
+    }
+
+    #[test]
+    fn a_taken_name_changes_neither_file() {
+        let dir = scratch_dir("taken");
+        fs::write(dir.join("a.md"), "A").unwrap();
+        fs::write(dir.join("b.md"), "B").unwrap();
+        let taken = update_prompt_file(
+            &dir.join("a.md"),
+            "global",
+            PromptUpdates { name: Some("b".into()), content: Some("A2".into()), ..updates() },
+        );
+        assert!(taken.is_err_and(|err| err.contains("already exists")));
+        assert_eq!(fs::read_to_string(dir.join("a.md")).unwrap(), "A");
+        assert_eq!(fs::read_to_string(dir.join("b.md")).unwrap(), "B");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_save_keeps_the_permissions_and_a_failed_one_keeps_the_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("perms");
+        let file = dir.join("p.md");
+        fs::write(&file, "one").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o664)).unwrap();
+        update_prompt_file(&file, "global", PromptUpdates { content: Some("two".into()), ..updates() }).unwrap();
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o664);
+
+        // The name is too long for the file system: the text is saved anyway.
+        let long = "x".repeat(300);
+        assert!(update_prompt_file(
+            &file,
+            "global",
+            PromptUpdates { name: Some(long), content: Some("three".into()), ..updates() },
+        )
+        .is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), "three");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
     }
 
     #[test]

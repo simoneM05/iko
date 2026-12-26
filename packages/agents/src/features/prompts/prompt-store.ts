@@ -52,13 +52,23 @@ interface PromptStore {
 
 /** In-flight fetches keyed by root: ensure/refresh share one IPC. */
 const inFlight = new Map<string, Promise<void>>();
+/** Grows with every mutation. A list asked for before one may still carry the
+ *  old text, so it is thrown away and asked again. */
+let mutations = 0;
 
 export const usePromptStore = create<PromptStore>()((set, get) => {
   const load = (root: string): Promise<void> => {
     const existing = inFlight.get(root);
     if (existing) return existing;
-    const p = ipc
-      .listPrompts(root)
+    const fetchFresh = async (): Promise<CustomPromptEntry[]> => {
+      for (;;) {
+        const asked = mutations;
+        // oxlint-disable-next-line react-doctor/async-await-in-loop -- each round replaces the one before
+        const entries = await ipc.listPrompts(root);
+        if (asked === mutations) return entries ?? [];
+      }
+    };
+    const p = fetchFresh()
       .then((entries) => {
         set((s) => {
           // Pruned while the fetch was in flight (workspace removed): stay gone.
@@ -138,8 +148,28 @@ export interface PromptInput {
 }
 export type PromptUpdates = Partial<PromptInput>;
 
-// CRUD helpers — dispatch before refreshing so subscribers' refreshes join
-// the in-flight fetch below instead of firing a second one.
+const scopeRank = (entry: CustomPromptEntry) => (entry.scope === "workspace" ? 0 : 1);
+/** Same order as the backend: the project's first, then by name. */
+const listOrder = (a: CustomPromptEntry, b: CustomPromptEntry) =>
+  scopeRank(a) - scopeRank(b) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+/** Put the outcome of a mutation in every cached list it belongs to (a global
+ *  prompt is in all of them), then ask the backend again for this root. */
+function settle(root: string, oldPath: string | null, entry: CustomPromptEntry | null): void {
+  mutations += 1;
+  usePromptStore.setState((s) => ({
+    byRoot: Object.fromEntries(
+      Object.entries(s.byRoot).map(([key, cache]) => {
+        const mine = entry !== null && (entry.scope === "global" || key === root);
+        if (!mine && !cache.entries.some((item) => item.path === oldPath)) return [key, cache];
+        const rest = cache.entries.filter((item) => item.path !== oldPath && item.path !== entry?.path);
+        return [key, { ...cache, entries: mine ? [...rest, entry].sort(listOrder) : rest }];
+      }),
+    ),
+  }));
+  // The listener below refreshes the root.
+  notifyPromptsChanged(root);
+}
 
 export async function createPrompt(
   root: string,
@@ -147,8 +177,7 @@ export async function createPrompt(
   input: PromptInput,
 ): Promise<CustomPromptEntry> {
   const entry = await ipc.createPrompt(root, scope, input);
-  notifyPromptsChanged(root);
-  await usePromptStore.getState().refresh(root);
+  settle(root, null, entry);
   return entry;
 }
 
@@ -158,15 +187,13 @@ export async function updatePrompt(
   updates: PromptUpdates,
 ): Promise<CustomPromptEntry> {
   const entry = await ipc.updatePrompt(root, promptPath, updates);
-  notifyPromptsChanged(root);
-  await usePromptStore.getState().refresh(root);
+  settle(root, promptPath, entry);
   return entry;
 }
 
 export async function deletePrompt(root: string, promptPath: string): Promise<void> {
   await ipc.deletePrompt(root, promptPath);
-  notifyPromptsChanged(root);
-  await usePromptStore.getState().refresh(root);
+  settle(root, promptPath, null);
 }
 
 export async function movePrompt(
@@ -175,8 +202,7 @@ export async function movePrompt(
   scope: PromptScope,
 ): Promise<CustomPromptEntry> {
   const entry = await ipc.movePrompt(root, promptPath, scope);
-  notifyPromptsChanged(root);
-  await usePromptStore.getState().refresh(root);
+  settle(root, promptPath, entry);
   return entry;
 }
 

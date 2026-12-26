@@ -1,20 +1,28 @@
 import { useTranslation } from "react-i18next";
 import Ban from "@thock/ui/icons/ban";
-import Coffee from "@thock/ui/icons/coffee";
-import Hourglass from "@thock/ui/icons/hourglass";
-import ListPlus from "@thock/ui/icons/list-plus";
-import Minimize2 from "@thock/ui/icons/minimize-2";
-import ShieldCheck from "@thock/ui/icons/shield-check";
-import Users from "@thock/ui/icons/users";
+import Brain from "@thock/ui/icons/brain";
+import Hand from "@thock/ui/icons/hand";
+import ListChecks from "@thock/ui/icons/list-checks";
+import Pencil from "@thock/ui/icons/pencil";
+import Zap from "@thock/ui/icons/zap";
+import { INK } from "@thock/ui/components/application/settings/page-kit";
+import { cn } from "@thock/ui/shadcn/utils";
 import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 import { setUiPref, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
+import type { ComposerPermission } from "@thock/chat/components/application/ai-chat/permission-menu";
 import { COMPOSER_PERMISSIONS } from "@thock/chat/components/application/ai-chat/composer-permissions";
 import { useChatStore } from "@thock/chat/features/chat/store";
-import { PrefCard, PrefGroup, PrefPage, SelectRow, SwitchRow } from "./pref-rows";
+import { ChoiceCards, ChoiceText, PrefCard, PrefGroup, PrefPage, SegmentRow, SelectRow, SwitchRow } from "./pref-rows";
 
-/** The everyday modes; plan and "only what is allowed" are picked in the
- *  message box and listed here only while one of them is the current one. */
-const EVERYDAY = ["manual", "acceptEdits", "auto", "bypass"];
+/** How each permission mode is drawn, from the most careful to the freest. */
+const LOOKS: Record<ComposerPermission, { icon: typeof Hand; color: string }> = {
+  plan: { icon: ListChecks, color: "#a58bf0" },
+  manual: { icon: Hand, color: "#4c8dff" },
+  acceptEdits: { icon: Pencil, color: "#3fb27f" },
+  auto: { icon: Brain, color: "#22b8cd" },
+  dontAsk: { icon: Ban, color: "#8e98a6" },
+  bypass: { icon: Zap, color: "#d9635b" },
+};
 
 /** General › Agents at work. */
 export function AgentsWorkSection() {
@@ -22,27 +30,54 @@ export function AgentsWorkSection() {
   const prefs = useUiPrefs();
   const permission = useChatStore((s) => s.permission);
   const setPermission = useChatStore((s) => s.setPermission);
-  const modes = COMPOSER_PERMISSIONS.filter((mode) => EVERYDAY.includes(mode.id) || mode.id === permission);
 
   return (
     <PrefPage>
       <PrefGroup title={t("prefs.work.freedom")}>
+        <ChoiceCards
+          anchor="permission"
+          label={t("prefs.work.freedom")}
+          value={permission}
+          className="grid-cols-1 min-[480px]:grid-cols-2 min-[900px]:grid-cols-3"
+          cardClassName="min-h-[132px] max-[480px]:min-h-0"
+          cards={COMPOSER_PERMISSIONS.map(({ id }) => {
+            const { icon: Mark, color } = LOOKS[id];
+            const name = t(`pages.simple.work.mode.${id}.name`);
+            const line = t(`pages.simple.work.mode.${id}.desc`);
+            return {
+              value: id,
+              name,
+              line,
+              color,
+              content: (
+                <>
+                  <Mark className={cn("size-[26px]", id === permission ? INK : "text-muted-foreground")} aria-hidden />
+                  <span className="mt-auto flex flex-col pt-5">
+                    <ChoiceText name={name} line={line} />
+                  </span>
+                </>
+              ),
+            };
+          })}
+          onChange={setPermission}
+        />
+      </PrefGroup>
+
+      <PrefGroup title={t("prefs.work.during")}>
         <PrefCard>
-          <SelectRow
-            anchor="permission"
-            icon={ShieldCheck}
-            label={t("prefs.work.permission")}
-            description={t(`prefs.work.permissionDesc.${permission}`)}
-            value={permission}
-            options={modes.map((mode) => ({ id: mode.id, label: t(`chat.${mode.labelKey}`) }))}
-            onChange={(id) => {
-              const mode = modes.find((candidate) => candidate.id === id);
-              if (mode) setPermission(mode.id);
-            }}
+          <SegmentRow
+            anchor="whileRunning"
+            label={t("prefs.work.typing")}
+            description={t(prefs.whileRunning === "interrupt" ? "prefs.work.typingInterrupt" : "prefs.work.typingQueue")}
+            value={prefs.whileRunning}
+            options={[
+              { id: "queue", label: t("prefs.work.queue") },
+              { id: "interrupt", label: t("prefs.work.interrupt") },
+            ]}
+            onChange={(id) => setUiPref("whileRunning", id)}
           />
           <SelectRow
             anchor="maxRunning"
-            icon={Users}
             label={t("prefs.work.together")}
             description={t("prefs.work.togetherDesc")}
             value={String(prefs.maxRunning)}
@@ -54,7 +89,6 @@ export function AgentsWorkSection() {
           />
           <SelectRow
             anchor="chatSpendCap"
-            icon={Ban}
             label={t("prefs.work.spend")}
             description={t("prefs.work.spendDesc")}
             value={String(prefs.chatSpendCap)}
@@ -64,27 +98,9 @@ export function AgentsWorkSection() {
             ]}
             onChange={(id) => setUiPref("chatSpendCap", Number(id) as UiPrefs["chatSpendCap"])}
           />
-        </PrefCard>
-      </PrefGroup>
-
-      <PrefGroup title={t("prefs.work.during")}>
-        <PrefCard>
-          <SelectRow
-            anchor="whileRunning"
-            icon={ListPlus}
-            label={t("prefs.work.typing")}
-            description={t(prefs.whileRunning === "interrupt" ? "prefs.work.typingInterrupt" : "prefs.work.typingQueue")}
-            value={prefs.whileRunning}
-            options={[
-              { id: "queue", label: t("prefs.work.queue") },
-              { id: "interrupt", label: t("prefs.work.interrupt") },
-            ]}
-            onChange={(id) => setUiPref("whileRunning", id as UiPrefs["whileRunning"])}
-          />
           {!isWeb && (IS_LINUX || IS_WINDOWS) && (
             <SwitchRow
               anchor="keepAwake"
-              icon={Coffee}
               label={t("prefs.work.awake")}
               description={t("prefs.work.awakeDesc")}
               isSelected={prefs.keepAwake}
@@ -98,21 +114,19 @@ export function AgentsWorkSection() {
         <PrefCard>
           <SwitchRow
             anchor="resumeAtLimit"
-            icon={Hourglass}
             label={t("prefs.work.resume")}
-            description={t("prefs.work.resumeDesc")}
+            description={t("pages.simple.work.resumeDesc")}
             isSelected={prefs.resumeAtLimit}
             onChange={(on) => setUiPref("resumeAtLimit", on)}
           />
-          <SelectRow
+          <SegmentRow
             anchor="autoCompact"
-            icon={Minimize2}
             label={t("prefs.work.compact")}
-            description={t("prefs.work.compactDesc")}
+            description={t("pages.simple.work.compactDesc")}
             value={prefs.autoCompact ? "self" : "engine"}
             options={[
-              { id: "self", label: t("prefs.work.compactSelf") },
-              { id: "engine", label: t("prefs.work.compactEngine") },
+              { id: "self", label: t("pages.simple.work.compactSelf") },
+              { id: "engine", label: t("pages.simple.work.compactEngine") },
             ]}
             onChange={(id) => setUiPref("autoCompact", id === "self")}
           />

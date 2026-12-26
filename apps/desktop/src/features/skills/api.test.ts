@@ -69,6 +69,21 @@ describe("skills hub invoke args", () => {
     });
   });
 
+  it("reads what arrives with Claude, and a plugin's skill from its plugin", async () => {
+    await skillsHubApi.arriving();
+    expect(invoke).toHaveBeenLastCalledWith("skills_hub_query", { mode: "arriving", params: {} });
+    await skillsHubApi.content("charts", "site@market");
+    expect(invoke).toHaveBeenLastCalledWith("skills_hub_query", { mode: "skill_content", params: { directory: "charts", plugin: "site@market" } });
+  });
+
+  it("keeps the kind of a Claude Code switch inside the payload", async () => {
+    await skillsHubApi.setClaude({ kind: "skill", names: ["beta"], enabled: false });
+    expect(invoke).toHaveBeenCalledWith("skills_hub_mutate", {
+      action: "set_claude",
+      payload: { kind: "skill", names: ["beta"], enabled: false },
+    });
+  });
+
   it("normalizes backend { code, message } errors for callers that branch on code", async () => {
     invoke.mockRejectedValueOnce({ code: "conflict", message: "already managed" });
     const error = await skillsHubApi.uninstall("x").catch((caught: unknown) => caught);

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import ArrowLeft from "@thock/ui/icons/arrow-left";
+import { FOCUS, HeaderSlotsProvider } from "@thock/ui/components/application/settings/page-kit";
 import { SettingsAnchorFlashProvider } from "@thock/ui/components/application/settings/settings-rows";
 import { WindowControls } from "@thock/workbench/components/application/window-controls";
 import { needsWindowControls, useTitlebarStyle } from "@thock/workbench/features/settings/titlebar";
@@ -23,6 +24,7 @@ import {
   type SettingsSearchEntry,
   type SettingsSearchHit,
 } from "../../../features/settings/settings-search";
+import { OpenSettingsPageProvider } from "./settings-nav";
 import { SettingsTabs, type SettingsNavTab } from "./settings-tabs";
 
 /**
@@ -47,14 +49,15 @@ import { SettingsTabs, type SettingsNavTab } from "./settings-tabs";
  *   content   an 8px drag gutter on the frame, then the sheet: bg-sheet
  *             inset 8px from the top, right and bottom window edges, 1px
  *             line, 16px corners, no shadow. The page scrolls inside the
- *             sheet on a centred 700px column: the entry's title (text-hero),
- *             an optional one-line fg-3 description, the tab bar of an entry
- *             that gathers several pages, the page itself.
+ *             sheet on a centred 764px column: the entry's title (text-hero),
+ *             the tab bar of an entry that gathers several pages, the page
+ *             itself. A page behind another (`subpages`) has its own name as
+ *             title, after the arrow that goes back.
  *
  * `page` is always a page key, never an entry: every tab of an entry is a page
  * of its own, so `?page=` links and search hits name the tab directly and the
  * rail lights up the entry that holds it. A click on an entry opens its first
- * tab.
+ * page, unless one of its tabs is open.
  *
  * Search renders two lanes. The hit-row lane (`searchEntries`, see
  * `settings-search.ts`) lists the rows *inside* the pages, grouped under the
@@ -75,7 +78,7 @@ const RAIL_ROW = "flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 text-left
 
 /** Rail row fill: neutral pill when selected, one tone step on hover. */
 const railRowFill = (selected: boolean) =>
-  selected ? "bg-selected font-medium text-fg-1" : "text-fg-1 hover:bg-hover";
+  selected ? "bg-selected font-medium text-fg-1" : "text-fg-1 hover:bg-fg-1/4";
 
 /** Rail icon tone: quiet fg-2, full fg-1 on the selected row. */
 const railIconTone = (selected: boolean) => (selected ? "text-fg-1" : "text-fg-2");
@@ -86,7 +89,7 @@ const RAIL_HEADING = "h-6 items-center truncate px-2.5 text-small text-fg-3";
 /** Reading column shared by the content title row and every page body:
  *  centered in the pane so wide windows keep rows compact (label left,
  *  control right) instead of stretching them edge to edge. */
-const CONTENT_COLUMN = "mx-auto w-full max-w-[700px]";
+const CONTENT_COLUMN = "mx-auto w-full max-w-[764px]";
 
 /** Search-hit reveal: how long the target row keeps its ring once it is on
  *  screen, and how long the shell waits for a page to paint it — General only
@@ -114,8 +117,9 @@ export interface SettingsNavItem {
   /** Pages the entry gathers, shown as tabs at the top; `key` is then the
    *  entry's own id and the pages are the tabs'. */
   tabs?: SettingsNavTab[];
-  /** Lets the user reorder the tabs by dragging them. */
-  onReorderTabs?: (keys: string[]) => void;
+  /** Pages behind the entry's own one, reached from it, from links and from
+   *  the search: no tab, but a way back on the title row. */
+  subpages?: SettingsNavTab[];
 }
 
 export interface SettingsNavGroup {
@@ -126,6 +130,8 @@ export interface SettingsNavGroup {
 /** Pages of one entry: its tabs, or the entry itself. */
 const pagesOf = (item: SettingsNavItem): SettingsNavTab[] =>
   item.tabs && item.tabs.length > 0 ? item.tabs : [item];
+/** The same, with the ones behind them. */
+const allPagesOf = (item: SettingsNavItem): SettingsNavTab[] => [...pagesOf(item), ...(item.subpages ?? [])];
 
 export interface SettingsShellProps {
   /** Called by the rail's "Back to app" row and the Escape key. */
@@ -141,11 +147,7 @@ export interface SettingsShellProps {
   renderPage: (key: string) => ReactNode;
   /** Optional per-page action cluster rendered next to the title (e.g. the
    *  CLI management docs/version/update controls). */
-  /** Pages that draw their own title row. */
-  ownHeader?: (key: string) => boolean;
   renderHeaderActions?: (key: string) => ReactNode;
-  /** Optional one-line grey description under a page title, by page key. */
-  descriptions?: Record<string, string>;
   /** Declarative index of the rows inside the pages (`settings-search.ts`).
    *  The shell owns the matching and the rendering so the index stays plain
    *  data; a page without entries is searchable by title only. */
@@ -403,11 +405,12 @@ function SettingsRail({
               >
                 {group.items.map((item) => {
                   const pages = pagesOf(item);
+                  const held = allPagesOf(item);
                   return (
                     <NavButton
                       key={item.key}
                       item={item}
-                      selected={pages.some((entry) => entry.key === page)}
+                      selected={held.some((entry) => entry.key === page)}
                       // The open entry keeps its tab; another opens on its first.
                       onSelect={() => {
                         if (!pages.some((entry) => entry.key === page)) onSelect(pages[0]!.key);
@@ -435,15 +438,13 @@ function SettingsRail({
 }
 
 /** The content pane: an 8px drag gutter on the frame, then the sheet with
- *  the page header (title + optional one-line description) and the
- *  scrollable page body on the shared reading column. */
+ *  the page header and the scrollable page body on the shared reading
+ *  column. */
 function SettingsContent({
   page,
   entry,
-  onSelectTab,
+  onSelectPage,
   titles,
-  descriptions,
-  ownHeader,
   renderHeaderActions,
   renderPage,
   anchorRequest,
@@ -457,11 +458,9 @@ function SettingsContent({
   page: string;
   /** Menu entry the page belongs to; undefined for a page outside the menu. */
   entry?: SettingsNavItem;
-  onSelectTab: (key: string) => void;
+  onSelectPage: (key: string) => void;
   titles: Record<string, string>;
-  descriptions?: Record<string, string>;
   renderHeaderActions?: (key: string) => ReactNode;
-  ownHeader?: (key: string) => boolean;
   renderPage: (key: string) => ReactNode;
   /** Search hit to reveal: object identity is the request token, so choosing
    *  the same hit twice scrolls (and flashes) again. */
@@ -469,8 +468,15 @@ function SettingsContent({
   contentScrolled: boolean;
   onContentScrolled: (scrolled: boolean) => void;
 }) {
+  const { t } = useTranslation();
+  /** Set on a page behind the entry's own one. */
+  const subpage = entry?.subpages?.find((candidate) => candidate.key === page);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  /** Places on the title row the page itself fills. */
+  const [subtitle, setSubtitle] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const slots = useMemo(() => ({ subtitle, actions }), [subtitle, actions]);
   // Another page starts at its top (before the reveal below scrolls it).
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
@@ -560,35 +566,49 @@ function SettingsContent({
       <div className="relative mr-2 mb-2 ml-2 min-h-0 flex-1 overflow-hidden rounded-[var(--k-radius-sheet)] border border-line bg-sheet md:ml-0">
         <div
           ref={scrollRef}
-          className="h-full overflow-y-auto px-4 pb-10 md:px-8"
+          className="h-full overflow-y-auto px-4 pb-14 [scrollbar-gutter:stable] md:px-7"
           onScroll={(e) => onContentScrolled(e.currentTarget.scrollTop > 0)}
         >
-          {!ownHeader?.(page) && (
-            <header className={kx(CONTENT_COLUMN, "flex min-w-0 flex-col gap-1 pt-6 pb-[18px]")}>
-              <div className="flex min-w-0 items-center gap-3">
-                <h1 className="min-w-0 truncate text-hero text-fg-1">{entry?.label ?? titles[page] ?? page}</h1>
-                {renderHeaderActions?.(page)}
-              </div>
-              {descriptions?.[page] && (
-                <p className="text-ui text-fg-3">{descriptions[page]}</p>
-              )}
-              {entry?.tabs && entry.tabs.length > 1 && (
-                <div className="pt-4">
-                  <SettingsTabs
-                    label={entry.label}
-                    tabs={entry.tabs}
-                    selected={page}
-                    onSelect={onSelectTab}
-                    onReorder={entry.onReorderTabs}
-                  />
+          <header className={kx(CONTENT_COLUMN, "pt-7 pb-7")}>
+            {/* The page fills the two slots (page-kit.tsx). They sit before
+                the tabs: what comes and goes never moves the tabs. */}
+            <div className="flex min-h-10 min-w-0 flex-wrap items-center gap-x-4 gap-y-3">
+              <div className="mr-auto flex min-w-0 items-center">
+                {entry && subpage && (
+                  <PlainButton
+                    aria-label={t("pages.engines.backTo", { name: entry.label })}
+                    title={t("pages.engines.backTo", { name: entry.label })}
+                    onClick={() => onSelectPage(pagesOf(entry)[0]!.key)}
+                    className={kx("mr-2 -ml-2 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full text-fg-2 transition-colors hover:bg-hover hover:text-fg-1", FOCUS)}
+                  >
+                    <ArrowLeft className="size-[18px]" aria-hidden />
+                  </PlainButton>
+                )}
+                <div className="flex min-w-0 items-baseline gap-2.5">
+                  <h1 className="min-w-0 truncate text-hero text-fg-1">{subpage?.label ?? entry?.label ?? titles[page] ?? page}</h1>
+                  <span ref={setSubtitle} className="shrink-0" />
                 </div>
+              </div>
+              {renderHeaderActions?.(page)}
+              <div ref={setActions} className="contents" />
+              {entry?.tabs && entry.tabs.length > 1 && !subpage && (
+                <SettingsTabs
+                  label={entry.label}
+                  tabs={entry.tabs}
+                  selected={page}
+                  onSelect={onSelectPage}
+                />
               )}
-            </header>
-          )}
+            </div>
+          </header>
           <div className={CONTENT_COLUMN} ref={bodyRef}>
-            <SettingsAnchorFlashProvider anchor={flashOn ? anchorRequest?.anchor ?? null : null}>
-              {renderPage(page)}
-            </SettingsAnchorFlashProvider>
+            <OpenSettingsPageProvider value={onSelectPage}>
+              <HeaderSlotsProvider value={slots}>
+                <SettingsAnchorFlashProvider anchor={flashOn ? anchorRequest?.anchor ?? null : null}>
+                  {renderPage(page)}
+                </SettingsAnchorFlashProvider>
+              </HeaderSlotsProvider>
+            </OpenSettingsPageProvider>
           </div>
         </div>
         {/* Top fade once the page is scrolled, so content dissolves under the
@@ -614,8 +634,6 @@ export function SettingsShell({
   titles,
   renderPage,
   renderHeaderActions,
-  ownHeader,
-  descriptions,
   searchEntries = NO_SEARCH_ENTRIES,
 }: SettingsShellProps) {
   // macOS Overlay titlebar: the system traffic lights float over the
@@ -665,7 +683,7 @@ export function SettingsShell({
    *  now that the list scrolls on its own under the fixed header. */
   const [railScrolled, setRailScrolled] = useState(false);
   const items = useMemo(() => groups.flatMap((group) => group.items), [groups]);
-  const entry = items.find((item) => pagesOf(item).some((tab) => tab.key === page));
+  const entry = items.find((item) => allPagesOf(item).some((tab) => tab.key === page));
 
   const titleHits = useMemo<SettingsNavItem[]>(() => {
     const needle = query.trim().toLowerCase();
@@ -677,7 +695,7 @@ export function SettingsShell({
       const own = matches(item.label)
         ? [{ key: pagesOf(item)[0]!.key, label: item.label, icon: item.icon }]
         : [];
-      const tabs = (item.tabs ?? [])
+      const tabs = [...(item.tabs ?? []), ...(item.subpages ?? [])]
         .filter((tab) => matches(tab.label) && tab.key !== own[0]?.key)
         .map((tab) => ({ key: tab.key, label: tab.label, icon: tab.icon ?? item.icon }));
       return [...own, ...tabs];
@@ -701,7 +719,7 @@ export function SettingsShell({
     }
     const ordered: SearchResultGroup[] = [];
     for (const item of items) {
-      for (const tab of pagesOf(item)) {
+      for (const tab of allPagesOf(item)) {
         const pageHits = byPage.get(tab.key);
         if (!pageHits) continue;
         ordered.push({
@@ -771,11 +789,9 @@ export function SettingsShell({
       <SettingsContent
         page={page}
         entry={entry}
-        onSelectTab={selectPage}
+        onSelectPage={selectPage}
         titles={titles}
-        descriptions={descriptions}
         renderHeaderActions={renderHeaderActions}
-        ownHeader={ownHeader}
         renderPage={renderPage}
         anchorRequest={anchorRequest}
         contentScrolled={contentScrolled}

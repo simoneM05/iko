@@ -55,12 +55,34 @@ When the agent starts a site on your computer, its address appears above the mes
 
 Tasks, Git, Terminal and Files stay open while you click elsewhere. Drag them by the header, resize them from any side, or put them beside the chat. Each one remembers its place.
 
+## Settings, redrawn
+
+![Usage: when Claude's five hours run out, drawn as a curve, with a tile for each limit](/release-notes/0.6.0/usage.webp)
+
+Every settings page has a new look: tiles you can read at a glance, which open into their details. Usage now tells you when a limit runs out at the pace you are going, and how long you would wait.
+
+## Your engines and agents at a glance
+
+![Engines: the one new chats start with on top, the others below with what is left of their plan](/release-notes/0.6.0/engines.webp)
+
+Each engine shows what is left of its plan, or what it cost this month. Your agents have a page with their faces: open one to talk to it, change its look or see what it remembers.
+
 ## Improvements
 
 - **Earlier answers:** they keep a card with the version of the page they made.
 - **Page out of sight:** a small tile above the message box takes you back to it.
 - **Page scripts:** pages the agent wrote start by themselves, in isolation and without network. Any other page still waits for "Run".
-- **Terminal:** the address of a local site opens in the new Browser panel.`,
+- **Terminal:** the address of a local site opens in the new Browser panel.
+- **Skills:** the ones that come with Claude Code can be switched off from here, without a terminal.
+- **Prompts:** you write them straight on the page and they save on their own.
+- **Projects:** they are coloured folders you can drag from one group to another.
+- **Appearance:** a small copy of the app shows each choice, and pointing at a theme previews it there.
+- **Settings controls:** buttons and tabs stay where they are when you click them.
+
+## Fixes
+
+- **Shortcuts:** on Linux and Windows, Iko now tells you when a combination such as Ctrl W is already in use.
+- **Skills:** the ones synced from claude.ai can no longer be deleted by mistake as if they were your own.`,
     },
   },
   {

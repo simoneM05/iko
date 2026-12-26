@@ -3,8 +3,9 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import X from "@thock/ui/icons/x";
-import { Button } from "@thock/ui/components/base/buttons/button";
+import { PILL, PILL_PRIMARY } from "@thock/ui/components/application/settings/page-kit";
 import { ModalShell } from "@thock/ui/components/dialogs";
+import { cn } from "@thock/ui/shadcn/utils";
 import type { CliUpdatePlan } from "@thock/ipc";
 import type { EngineId } from "@thock/workbench/features/settings/providers";
 import type { CliUpdateFlow, CliUpdateFlowState } from "./useCliUpdateFlow";
@@ -38,10 +39,21 @@ export function CliUpdateDialog({ engine, flow }: { engine: EngineId; flow: CliU
       <p className="mt-1.5 text-body-2-regular text-text-secondary">
         {t("settings.cliUpdateDialogDesc")}
       </p>
+      <CliUpdateSteps engine={engine} flow={flow} />
+    </ModalShell>
+  );
+}
 
+/** The plan to confirm, then what the installer says; also inside the open
+ *  card of an engine. */
+export function CliUpdateSteps({ engine, flow }: { engine: EngineId; flow: CliUpdateFlow }) {
+  const { t } = useTranslation();
+  const { state } = flow;
+  return (
+    <>
       <div className="mt-4 flex flex-col gap-3">
         {state.status === "planning" && (
-          <p className="text-body-2-regular text-text-secondary">
+          <p className="text-small text-foreground/70">
             {t("settings.cliUpdatePlanning")}
           </p>
         )}
@@ -49,9 +61,8 @@ export function CliUpdateDialog({ engine, flow }: { engine: EngineId; flow: CliU
         <LiveLog state={state} />
         <StatusNotice state={state} />
       </div>
-
       <DialogFooter state={state} flow={flow} />
-    </ModalShell>
+    </>
   );
 }
 
@@ -93,7 +104,7 @@ function PlanSummary({ engine, plan }: { engine: EngineId; plan: CliUpdatePlan }
       {plan.blockers.length > 0 && (
         <div className="flex flex-col gap-1">
           {plan.blockers.map((blocker) => (
-            <p key={blocker} className="text-body-2-regular text-text-error-primary">
+            <p key={blocker} className="text-small wrap-anywhere text-text-error-primary">
               {blocker}
             </p>
           ))}
@@ -102,7 +113,7 @@ function PlanSummary({ engine, plan }: { engine: EngineId; plan: CliUpdatePlan }
 
       {plan.terminalCommand ? (
         <>
-          <p className="text-body-2-regular text-text-secondary">
+          <p className="text-small text-foreground/70">
             {t("settings.cliUpdateTerminalHint")}
           </p>
           <PlanCommand
@@ -149,12 +160,12 @@ function LiveLog({ state }: { state: CliUpdateFlowState }) {
 
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-body-2-medium text-text-secondary">
+      <p className="text-small font-medium text-foreground/70">
         {t("settings.cliUpdateLiveLog")}
       </p>
       <pre
         ref={logRef}
-        className="max-h-56 overflow-y-auto rounded-lg bg-background-secondary-default p-2 font-mono text-xs whitespace-pre-wrap break-all text-text-primary"
+        className="max-h-56 overflow-y-auto rounded-xl bg-foreground/7 px-3 py-2.5 font-mono text-xs whitespace-pre-wrap break-all text-foreground"
       >
         {state.logs.length > 0
           ? state.logs.map((line) => `[${line.stream}] ${line.text}`).join("\n")
@@ -176,14 +187,14 @@ function StatusNotice({ state }: { state: CliUpdateFlowState }) {
   }
   if (state.status === "terminal") {
     return (
-      <p role="status" className="text-body-2-medium text-text-primary">
+      <p role="status" className="text-small font-medium">
         {t("settings.cliUpdateInTerminal")}
       </p>
     );
   }
   if (state.status === "error" && state.notice) {
     return (
-      <p role="alert" className="text-body-2-regular text-text-error-primary">
+      <p role="alert" className="text-small wrap-anywhere text-text-error-primary">
         {t(
           state.notice === "no-workspace"
             ? "settings.cliUpdateNoWorkspace"
@@ -194,7 +205,7 @@ function StatusNotice({ state }: { state: CliUpdateFlowState }) {
   }
   if (state.status === "error" && state.error) {
     return (
-      <p role="alert" className="text-body-2-regular text-text-error-primary">
+      <p role="alert" className="text-small wrap-anywhere text-text-error-primary">
         {state.error}
       </p>
     );
@@ -207,36 +218,36 @@ function DialogFooter({ state, flow }: { state: CliUpdateFlowState; flow: CliUpd
   if (state.status === "running") {
     return (
       <div className="mt-5 flex justify-end gap-2">
-        <Button size="small" disabled>
+        <button type="button" className={PILL} disabled>
           {t("settings.cliUpdateRunning")}
-        </Button>
+        </button>
       </div>
     );
   }
   if (state.status === "done") {
     return (
       <div className="mt-5 flex justify-end gap-2">
-        <Button size="small" autoFocus onClick={flow.close}>
+        <button type="button" className={cn(PILL, PILL_PRIMARY)} autoFocus onClick={flow.close}>
           {t("settings.cliUpdateClose")}
-        </Button>
+        </button>
       </div>
     );
   }
   if (state.status === "terminal") {
     return (
       <div className="mt-5 flex justify-end gap-2">
-        <Button variant="secondary" size="small" onClick={flow.close}>
+        <button type="button" className={PILL} onClick={flow.close}>
           {t("settings.cliUpdateClose")}
-        </Button>
+        </button>
         <GoToTerminalButton onDone={flow.close} />
       </div>
     );
   }
   return (
     <div className="mt-5 flex justify-end gap-2">
-      <Button variant="secondary" size="small" onClick={flow.close}>
+      <button type="button" className={PILL} onClick={flow.close}>
         {t("common.cancel")}
-      </Button>
+      </button>
       <FooterPrimaryButton state={state} flow={flow} />
     </div>
   );
@@ -254,18 +265,20 @@ function FooterPrimaryButton({
   const plan = state.plan;
   if (state.status === "error") {
     return (
-      <Button
-        size="small"
+      <button
+        type="button"
+        className={cn(PILL, PILL_PRIMARY)}
         autoFocus
         onClick={() => void (plan ? flow.confirm() : flow.begin())}
       >
         {t("settings.cliUpdateRetry")}
-      </Button>
+      </button>
     );
   }
   return (
-    <Button
-      size="small"
+    <button
+      type="button"
+      className={cn(PILL, PILL_PRIMARY)}
       autoFocus
       disabled={state.status !== "ready" || !plan?.canRun}
       onClick={() => void flow.confirm()}
@@ -273,7 +286,7 @@ function FooterPrimaryButton({
       {plan?.terminalCommand
         ? t("settings.cliUpdateRunInTerminal")
         : t("settings.cliUpdateConfirm")}
-    </Button>
+    </button>
   );
 }
 
@@ -284,8 +297,9 @@ function GoToTerminalButton({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
-    <Button
-      size="small"
+    <button
+      type="button"
+      className={cn(PILL, PILL_PRIMARY)}
       autoFocus
       onClick={() => {
         onDone();
@@ -293,13 +307,13 @@ function GoToTerminalButton({ onDone }: { onDone: () => void }) {
       }}
     >
       {t("settings.cliUpdateGoToTerminal")}
-    </Button>
+    </button>
   );
 }
 
 function PlanPill({ label }: { label: string }) {
   return (
-    <span className="rounded-full bg-background-tertiary-default px-2 py-0.5 text-caption-1-medium text-text-secondary">
+    <span className="rounded-full bg-foreground/8 px-2.5 py-0.5 text-small text-foreground/78">
       {label}
     </span>
   );
@@ -308,8 +322,8 @@ function PlanPill({ label }: { label: string }) {
 function PlanCommand({ label, command }: { label: string; command: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-body-2-medium text-text-secondary">{label}</p>
-      <pre className="rounded-lg bg-background-secondary-default p-2 font-mono text-xs whitespace-pre-wrap break-all text-text-primary">
+      <p className="text-small font-medium text-foreground/70">{label}</p>
+      <pre className="rounded-xl bg-foreground/7 px-3 py-2.5 font-mono text-xs whitespace-pre-wrap break-all text-foreground">
         {command}
       </pre>
     </div>

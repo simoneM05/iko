@@ -1,8 +1,9 @@
 /**
- * Agent list and editor regressions: a row shows "who / what it does", search
- * hits the title and the @handle, renaming in the opened editor is persisted
- * (the debounced bot_update), and the assembled preview marks empty blocks as
- * "Omitted" instead of pretending they have content.
+ * Agents page regressions: a tile shows "who / what it does", search hits the
+ * title and the handle, an edit made in the card or in the full editor is
+ * persisted (the debounced bot_update) and survives a failed write, and the
+ * assembled preview marks empty blocks as "Omitted" instead of pretending they
+ * have content.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -52,7 +53,10 @@ const ipcMock = vi.hoisted(() => ({
     failed: 0,
     at: Date.now(),
   })),
-  listBuiltInAgents: vi.fn(async () => ({
+  setBuiltInAgentEnabled: vi.fn(),
+  setBuiltInAgentDivisionEnabled: vi.fn(),
+  getBuiltInAgentPrompt: vi.fn(),
+  listBuiltInAgents: vi.fn(async (): Promise<unknown> => ({
     provider: {
       id: "p",
       displayName: "catalog",
@@ -103,6 +107,9 @@ vi.mock("@thock/agents/features/skills/api", async (importOriginal) => {
 import "@thock/i18n";
 import { useBotStore } from "@thock/agents/features/bots/bot-store";
 import { useMemoryStore } from "@thock/agents/features/bots/memory";
+import { bindWorkbenchSession, workbenchSession } from "@thock/workbench/session";
+import { useChatStore } from "@thock/chat/features/chat/store";
+import { getSelectedBot } from "@thock/agents/features/bots/selected-bot";
 import { BotsPane } from "@thock/settings/features/settings/agents-prompts/BotsPane";
 import { PlannedSection } from "@thock/settings/features/settings/agents-prompts/bot-editor-sections";
 
@@ -197,7 +204,9 @@ let root: Root;
 
 beforeEach(() => {
   ipcMock.listBots.mockClear();
-  ipcMock.updateBot.mockClear();
+  ipcMock.updateBot.mockReset().mockImplementation(async () => bots.list[0] ?? null);
+  ipcMock.createBot.mockReset();
+  ipcMock.deleteBot.mockClear();
   ipcMock.memoryAdd.mockClear();
   memory.added = [];
   memory.view = {
@@ -238,7 +247,7 @@ async function render() {
   await act(async () => {});
 }
 
-/** The editor is a modal (portal), so assertions read the body. */
+/** The card is a dialog (portal), so assertions read the body. */
 function text(): string {
   return document.body.textContent ?? "";
 }
@@ -284,16 +293,37 @@ async function openTab(label: string) {
   await act(async () => {});
 }
 
-function firstRow(): HTMLElement {
-  return document.querySelector('[data-testid="bot-row"]') as HTMLElement;
-}
+/** A button by what it is called: its aria-label, or its text. */
+const button = (name: string) =>
+  findButton((el) => (el.getAttribute("aria-label") ?? el.textContent?.trim()) === name) as HTMLButtonElement | undefined;
 
-async function openEditor() {
+async function press(name: string) {
+  const found = button(name);
+  expect(found, name).toBeTruthy();
   await act(async () => {
-    firstRow().click();
+    found!.click();
   });
   await act(async () => {});
 }
+
+async function openCard(name = "Granny") {
+  const tile = [...document.querySelectorAll<HTMLElement>('[data-testid="bot-tile"]')].find((el) => el.textContent?.includes(name));
+  expect(tile, name).toBeTruthy();
+  await act(async () => {
+    tile!.click();
+  });
+  await act(async () => {});
+}
+
+async function openEditor() {
+  await openCard();
+  await press("Edit");
+  await press("Personality, rules, memory");
+}
+
+const field = (label: string) => document.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+const card = () => document.querySelector('[role="dialog"]');
+const patches = () => ipcMock.updateBot.mock.calls.map((call) => (call as unknown as [string, Partial<BotConfig>])[1]);
 
 describe("BotsPane", () => {
   it("lists each bot with its identity and filters by search", async () => {
@@ -314,7 +344,7 @@ describe("BotsPane", () => {
     expect(text()).not.toContain("Code Reviewer");
   });
 
-  it("opens the editor on a row and autosaves an edit", async () => {
+  it("opens the full editor from the card and autosaves an edit", async () => {
     await render();
     await openEditor();
     // The editor's identity column and the section tabs are up.
@@ -529,5 +559,257 @@ describe("BotsPane", () => {
     expect(
       diagram!.querySelectorAll("input, textarea, button, [role='switch']"),
     ).toHaveLength(0);
+  });
+
+  it("carries what was typed in the card over to the full editor", async () => {
+    await render();
+    await openCard();
+    await press("Edit");
+    await typeInto(field("Name"), "Nonna");
+    await press("Personality, rules, memory");
+    expect(card()).toBeNull();
+    expect((document.querySelector("#bot-name") as HTMLInputElement).value).toBe("Nonna");
+    await press("All agents");
+    await vi.waitFor(() => expect(patches().at(-1)?.name).toBe("Nonna"));
+    // One draft, one write: nothing puts the old name back.
+    expect(patches().every((patch) => patch.name === "Nonna")).toBe(true);
+  });
+
+  it("goes back to the agents with Escape", async () => {
+    await render();
+    await openEditor();
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await act(async () => {
+      document.body.dispatchEvent(escape);
+    });
+    // Handled here, so the settings themselves stay open.
+    expect(escape.defaultPrevented).toBe(true);
+    expect(document.querySelectorAll('[data-testid="bot-tile"]')).toHaveLength(2);
+  });
+
+  it("says a failed save and writes the same text on retry", async () => {
+    ipcMock.updateBot.mockRejectedValueOnce("disk full");
+    await render();
+    await openCard();
+    await press("Edit");
+    await typeInto(field("Name"), "Nonna");
+    await vi.waitFor(() => expect(text()).toContain("disk full"));
+    expect(field("Name").value).toBe("Nonna");
+    await press("Try again");
+    await vi.waitFor(() => expect(ipcMock.updateBot).toHaveBeenCalledTimes(2));
+    expect(patches()[1].name).toBe("Nonna");
+    await vi.waitFor(() => expect(text()).not.toContain("disk full"));
+  });
+
+  it("keeps the edits when the save fails after the card was closed", async () => {
+    ipcMock.updateBot.mockRejectedValueOnce("disk full");
+    await render();
+    await openCard();
+    await press("Edit");
+    await typeInto(field("Name"), "Nonna");
+    await press("Close");
+    await vi.waitFor(() => expect(text()).toContain("disk full"));
+    expect(card()).toBeNull();
+    await openCard();
+    await press("Edit");
+    expect(field("Name").value).toBe("Nonna");
+    await press("Close");
+    await vi.waitFor(() => expect(patches().at(-1)?.name).toBe("Nonna"));
+    expect(ipcMock.updateBot).toHaveBeenCalledTimes(2);
+  });
+
+  it("never sends an empty name, and still saves the rest", async () => {
+    await render();
+    await openCard();
+    await press("Edit");
+    await typeInto(field("Name"), "");
+    await typeInto(field("What it can do"), "Tells stories");
+    expect(text()).toContain("It needs a name");
+    await vi.waitFor(() => expect(ipcMock.updateBot).toHaveBeenCalled());
+    expect(patches()[0]).toMatchObject({ name: undefined, title: "Tells stories" });
+  });
+
+  it("keeps a slow save and what is typed meanwhile in order", async () => {
+    let finish!: () => void;
+    ipcMock.updateBot.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(bots.list[0] as never); }));
+    await render();
+    await openCard();
+    await press("Edit");
+    await typeInto(field("Name"), "One");
+    await vi.waitFor(() => expect(ipcMock.updateBot).toHaveBeenCalledTimes(1));
+    await typeInto(field("Name"), "Two");
+    await press("Close");
+    // The second write waits for the first one.
+    expect(ipcMock.updateBot).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    await vi.waitFor(() => expect(patches().map((patch) => patch.name)).toEqual(["One", "Two"]));
+  });
+
+  it("deletes on the second press only", async () => {
+    await render();
+    await openCard();
+    await press("Delete");
+    expect(ipcMock.deleteBot).not.toHaveBeenCalled();
+    // Leaving the button takes the first press back.
+    await act(async () => {
+      button("Sure?")!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
+    });
+    await press("Delete");
+    expect(ipcMock.deleteBot).not.toHaveBeenCalled();
+    await press("Sure?");
+    expect(ipcMock.deleteBot).toHaveBeenCalledWith("bot-1");
+    expect(ipcMock.updateBot).not.toHaveBeenCalled();
+    expect(card()).toBeNull();
+  });
+
+  it("writes a new agent only on Create, and keeps it when that fails", async () => {
+    await render();
+    await press("New agent");
+    expect(button("Create")!.disabled).toBe(true);
+    await typeInto(field("Name"), "Zoe");
+    await press("Close");
+    expect(ipcMock.createBot).not.toHaveBeenCalled();
+
+    await press("New agent");
+    await typeInto(field("Name"), "Zoe");
+    ipcMock.createBot.mockRejectedValueOnce("disk full");
+    await press("Create");
+    expect(text()).toContain("disk full");
+    expect(field("Name").value).toBe("Zoe");
+    const zoe = makeBot({ id: "bot-3", slug: "zoe", name: "Zoe", description: "I find the errors" });
+    ipcMock.createBot.mockImplementationOnce(async () => {
+      bots.list = [...bots.list, zoe];
+      return zoe;
+    });
+    await press("Create");
+    await vi.waitFor(() => expect(card()?.textContent).toContain("I find the errors"));
+    expect(ipcMock.createBot).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Zoe" }));
+  });
+
+  it("keeps hidden agents out of sight but reachable", async () => {
+    bots.list = [makeBot(), makeBot({ id: "bot-2", slug: "notes", name: "Notes", hidden: true })];
+    await render();
+    expect(text()).not.toContain("Notes");
+    await press("Hidden: 1");
+    await openCard("Notes");
+    expect(card()?.textContent).toContain("#notes");
+  });
+
+  it("starts a chat with the agent, on the engine it asks for", async () => {
+    bots.list = [makeBot({ runtime: { ...makeBot().runtime, kind: "codex" } })];
+    const before = useChatStore.getState();
+    const session = workbenchSession();
+    const startNewChat = vi.fn((_root: string, _engine?: string, opened?: () => void) => opened?.());
+    bindWorkbenchSession({ getState: () => ({ ...session, startNewChat }), subscribe: () => () => {} });
+    useChatStore.setState({ workspaces: [{ id: "w", path: "/p", name: "p" }] as never, active: null });
+    try {
+      await render();
+      await openCard();
+      await press("Talk to it");
+      expect(startNewChat).toHaveBeenCalledWith("/p", "codex", expect.any(Function));
+      expect(getSelectedBot("/p", null)?.id).toBe("bot-1");
+      expect(window.location.hash).toBe("#/");
+    } finally {
+      useChatStore.setState(before, true);
+    }
+  });
+});
+
+describe("ready-made agents", () => {
+  const on = new Set<string>();
+  const NAMES = { a1: "Systems architect", a2: "Code reviewer", b1: "Copy writer" } as Record<string, string>;
+  const agent = (id: string) => ({ id, divisionId: id.startsWith("a") ? "engineering" : "marketing", name: NAMES[id], description: `About ${id}`, icon: "🏛", enabled: on.has(id) });
+  const mini = (id: string) => document.querySelector(`[data-tile="division:${id}"]`) as HTMLElement | null;
+  const open = async (id: string) => {
+    await act(async () => mini(id)!.click());
+    await act(async () => {});
+  };
+  const toggle = (name: string) => document.querySelector(`[role="switch"][aria-label*="${name}"]`) as HTMLElement;
+
+  beforeEach(() => {
+    on.clear();
+    on.add("a1");
+    bots.list = [];
+    ipcMock.listBuiltInAgents.mockReset().mockImplementation(async () => {
+      const agents = Object.keys(NAMES).map(agent);
+      const division = (id: string, label: string, order: number) => {
+        const own = agents.filter((item) => item.divisionId === id);
+        return { id, label, order, icon: "x", color: "#3b82f6", count: own.length, enabledCount: own.filter((item) => item.enabled).length };
+      };
+      return { provider: { id: "p", displayName: "catalog", sourceUrl: "https://example.com", sourceRevision: "0123456789ab", license: "MIT" }, divisions: [division("engineering", "Engineering", 0), division("marketing", "Marketing", 1)], agents };
+    });
+    ipcMock.setBuiltInAgentEnabled.mockReset().mockImplementation(async (id: string, enabled: boolean) => void (enabled ? on.add(id) : on.delete(id)));
+    ipcMock.setBuiltInAgentDivisionEnabled.mockReset().mockImplementation(async (id: string, enabled: boolean) => {
+      for (const key of Object.keys(NAMES)) if (agent(key).divisionId === id) if (enabled) on.add(key); else on.delete(key);
+    });
+    ipcMock.getBuiltInAgentPrompt.mockReset().mockImplementation(async (id: string) => ({ id, prompt: "You review code.", promptHash: "x" }));
+  });
+
+  it("shows trades, and only the open one's agents with their switch", async () => {
+    await render();
+    expect(text()).not.toContain("Systems architect");
+    await open("engineering");
+    expect(card()?.textContent).toContain("Systems architect");
+    expect(card()?.textContent).not.toContain("Copy writer");
+    await act(async () => toggle("Code reviewer").click());
+    await vi.waitFor(() => expect(ipcMock.setBuiltInAgentEnabled).toHaveBeenCalledWith("a2", true));
+    await vi.waitFor(() => expect(toggle("Code reviewer").getAttribute("aria-checked")).toBe("true"));
+  });
+
+  it("switches a whole trade off", async () => {
+    await render();
+    await open("engineering");
+    await press("All off");
+    expect(ipcMock.setBuiltInAgentDivisionEnabled).toHaveBeenCalledWith("engineering", false);
+    await vi.waitFor(() => expect(button("All off")!.disabled).toBe(true));
+  });
+
+  it("says a switch that failed and leaves it as it was", async () => {
+    ipcMock.setBuiltInAgentEnabled.mockRejectedValueOnce("read only");
+    await render();
+    await open("marketing");
+    await act(async () => toggle("Copy writer").click());
+    await vi.waitFor(() => expect(card()?.textContent).toContain("read only"));
+    expect(toggle("Copy writer").getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("finds a trade by one of its agents", async () => {
+    await render();
+    await typeInto(document.querySelector("input") as HTMLInputElement, "copy writer");
+    expect(mini("marketing")).toBeTruthy();
+    expect(mini("engineering")).toBeNull();
+  });
+
+  it("shows what an agent is told and makes a copy of it", async () => {
+    const copy = makeBot({ id: "bot-9", slug: "copy", name: "Code reviewer", soul: "You review code.", source: "builtin" });
+    ipcMock.createBot.mockImplementationOnce(async () => {
+      bots.list = [copy];
+      return copy;
+    });
+    await render();
+    await open("engineering");
+    await press("What Code reviewer has been told");
+    expect(card()?.textContent).toContain("You review code.");
+    await press("Make it yours");
+    expect(ipcMock.createBot).toHaveBeenCalledWith(expect.objectContaining({ name: "Code reviewer", description: "About a2", soul: "You review code.", source: "builtin", builtinId: "a2" }));
+    // It opens in the full editor.
+    await vi.waitFor(() => expect((document.querySelector("#bot-name") as HTMLInputElement | null)?.value).toBe("Code reviewer"));
+  });
+
+  it("cannot copy an agent whose text did not arrive", async () => {
+    ipcMock.getBuiltInAgentPrompt.mockRejectedValueOnce("not found");
+    await render();
+    await open("engineering");
+    await press("What Code reviewer has been told");
+    expect(card()?.textContent).toContain("not found");
+    expect(button("Make it yours")!.disabled).toBe(true);
+  });
+
+  it("offers to read the catalog again when it did not load", async () => {
+    ipcMock.listBuiltInAgents.mockRejectedValueOnce("broken");
+    await render();
+    expect(text()).toContain("broken");
+    await press("Try again");
+    await vi.waitFor(() => expect(mini("engineering")).toBeTruthy());
   });
 });

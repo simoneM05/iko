@@ -1,7 +1,7 @@
 /**
  * Settings → MCP, also what `/mcp` opens: the servers of one engine as tiles,
- * lit when on, and the services that can be connected from here. The page
- * draws its own title row, because the engine and the search belong to it.
+ * lit when on, and the services that can be connected from here. The
+ * engine and the search go on the title row.
  *
  * What is on is what the config file says; what works is what a check or a
  * session said (blocks.ts). An engine without MCP says so instead of showing
@@ -11,9 +11,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "@thock/ui/icons/chevron-down";
 import Globe from "@thock/ui/icons/globe";
-import Search from "@thock/ui/icons/search";
 import Terminal from "@thock/ui/icons/terminal";
 import { CenteredSpinner } from "@thock/ui/components/base/empty-state";
+import { HeaderActions, HeaderSubtitle, PILL, PILL_PRIMARY, SearchField } from "@thock/ui/components/application/settings/page-kit";
 import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local-only-notice";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
 import { cn } from "@thock/ui/shadcn/utils";
@@ -27,7 +27,7 @@ import { configErrorText, engineIdFromHash, engineLabel } from "./labels";
 import { McpConfigFormDialog, type McpConfigFormMode } from "./McpConfigFormDialog";
 import { useAutoProbe, useMcpProbeStore } from "./probe-store";
 import { ServiceCard } from "./ServiceCard";
-import { CatalogTile, lineOf, PILL, PILL_PRIMARY, ServiceTile, type BlockActions } from "./ServiceTile";
+import { CatalogTile, lineOf, ServiceTile, type BlockActions } from "./ServiceTile";
 import { CONNECTABLE, SERVICES, serviceOf, type ServiceId } from "./services";
 import { useSignInStore } from "./sign-in-store";
 import type { McpConfigEntry, McpEngineId, McpEngineInventory, McpServerInput, McpSourceInfo } from "./types";
@@ -270,15 +270,9 @@ export function McpSection() {
       signIns.forget(entry.id);
     });
 
-  const title = <h1 className="mr-auto text-hero text-fg-1">MCP</h1>;
   // Desktop only: the web bridge does not dispatch these commands.
   if (isWeb) {
-    return (
-      <>
-        <header className="pt-6 pb-[18px]">{title}</header>
-        <LocalOnlyNotice message={t("mcp.desktopOnly")} />
-      </>
-    );
+    return <LocalOnlyNotice message={t("mcp.desktopOnly")} />;
   }
 
   const open = openId?.startsWith("catalog:") ? null : blocks.find((block) => block.id === openId) ?? null;
@@ -296,8 +290,15 @@ export function McpSection() {
 
   return (
     <div className="pb-14">
-      <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 pt-6 pb-7">
-        {title}
+      <HeaderSubtitle>
+        {/* Every name is laid out, so the bar keeps its place whichever is chosen. */}
+        <span className="grid">
+          {engines.map((item) => (
+            <span key={item.id} aria-hidden={item.id !== engine?.id} className={cn("col-start-1 row-start-1", item.id !== engine?.id && "invisible")}>{engineLabel(item.id)}</span>
+          ))}
+        </span>
+      </HeaderSubtitle>
+      <HeaderActions>
         <EngineBar
           engines={engines}
           active={engine?.id ?? null}
@@ -308,27 +309,14 @@ export function McpSection() {
             setProblem(null);
           }}
         />
-        <label className="flex h-10 min-w-48 flex-[0_1_270px] cursor-text items-center gap-2.5 rounded-xl bg-muted px-3.5 focus-within:ring-[3px] focus-within:ring-ring/50 max-sm:flex-[1_1_100%] dark:bg-card">
-          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <input
-            value={query}
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={t("mcp.page.searchLabel")}
-            placeholder={t("mcp.page.search")}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing && canManage && store.pendingId === null) void add();
-              if (event.key === "Escape" && query) {
-                event.preventDefault();
-                event.stopPropagation();
-                setQuery("");
-              }
-            }}
-            className="h-full min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground"
-          />
-        </label>
-      </header>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t("mcp.page.searchLabel")}
+          placeholder={t("mcp.page.search")}
+          onEnter={() => { if (canManage && store.pendingId === null) void add(); }}
+        />
+      </HeaderActions>
 
       {pageError ? (
         <div role="alert" className="mb-6 flex items-center gap-3 text-ui">

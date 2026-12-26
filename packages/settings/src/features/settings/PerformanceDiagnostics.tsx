@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import Activity from "@thock/ui/icons/activity";
 import Check from "@thock/ui/icons/check";
 import Copy from "@thock/ui/icons/copy";
 import Download from "@thock/ui/icons/download";
 import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { ModalShell } from "@thock/ui/components/dialogs";
+import { Lead, PILL, Quiet } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { ipc } from "@thock/ipc";
 import { getAppVersion } from "@thock/ipc/platform";
 import { collectPerformanceReport } from "@thock/ipc/performance-report";
@@ -17,6 +18,7 @@ import { summarizePerformanceReport, type PerformanceReport } from "@thock/ipc/p
 import { exportPerformanceReport } from "@thock/ipc/performance-export";
 import { getPerformancePreference, subscribePerformancePreference, setPerformanceEnabled, synchronizePerformancePreference } from "@thock/ipc/performance-preference";
 import { isReactScanAvailable, isReactScanEnabled, setReactScanEnabled } from "@thock/ipc/react-scan";
+import { PrefCard, PrefPage } from "./pref-rows";
 
 function DiagnosticsHeader({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -250,9 +252,8 @@ export function PerformanceDiagnosticsDialog({ onClose }: { onClose: () => void 
   );
 }
 
-/** Performance diagnostics page (Settings → Other): the settings entry to the diagnostics dialog.
- *  The page title row already names the section, so the body carries the
- *  description and the open button without a second section label. */
+/** Performance diagnostics page (Settings → About): what it is for, and the
+ *  way into the dialog. */
 export function PerformanceDiagnosticsSection() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -262,28 +263,33 @@ export function PerformanceDiagnosticsSection() {
     void setReactScanEnabled(enabled);
   };
   return (
-    <div className="flex w-full flex-col gap-8">
-      <div className="flex flex-col items-start gap-3 rounded-xl border border-separator-border p-3">
-        <p className="text-body-regular text-text-secondary">{t("diagnostics.description")}</p>
-        <Button size="small" variant="secondary" leadingIcon={Activity} onClick={() => setOpen(true)}>{t("diagnostics.open")}</Button>
+    <PrefPage>
+      <div>
+        <Lead>
+          {t("pages.simple.about.diagnostics")} <Quiet>{t("pages.simple.about.diagnosticsMore")}</Quiet>
+        </Lead>
+        <PrefCard>
+          <SettingsRow label={t("pages.simple.about.diagnosticsRow")} description={t("pages.simple.about.diagnosticsDesc")}>
+            <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={PILL}>
+              {t("diagnostics.open")}
+            </button>
+          </SettingsRow>
+          {isReactScanAvailable() && (
+            <SettingsRow
+              anchor="renderScan"
+              label={t("diagnostics.renderPanelTitle")}
+              description={`${t("diagnostics.renderPanelDescription")} ${t("diagnostics.renderPanelDetail")}`}
+            >
+              <Switch
+                aria-label={t("diagnostics.renderPanelTitle")}
+                isSelected={renderScanOn}
+                onChange={toggleRenderScan}
+              />
+            </SettingsRow>
+          )}
+        </PrefCard>
       </div>
-      {isReactScanAvailable() && <div
-        data-setting-anchor="renderScan"
-        className="flex items-center justify-between gap-4 rounded-xl border border-separator-border p-3"
-      >
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <p className="text-body-regular text-text-primary">{t("diagnostics.renderPanelTitle")}</p>
-          <p className="text-body-2-regular text-text-secondary">{t("diagnostics.renderPanelDescription")}</p>
-          <p className="text-caption-1-regular text-text-tertiary">{t("diagnostics.renderPanelDetail")}</p>
-        </div>
-        <Switch
-          size="sm"
-          aria-label={t("diagnostics.renderPanelTitle")}
-          isSelected={renderScanOn}
-          onChange={toggleRenderScan}
-        />
-      </div>}
       {open && <PerformanceDiagnosticsDialog onClose={() => setOpen(false)} />}
-    </div>
+    </PrefPage>
   );
 }
