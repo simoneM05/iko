@@ -1,4 +1,5 @@
 // Transport picks Tauri IPC natively and the web-access WS bridge in browsers.
+import type { PreviewTarget } from "./preview-url";
 import { invoke, listen } from "./transport";
 import type { NativePerformanceDiagnostics } from "./performance-types";
 import type { Billing } from "./usage";
@@ -1496,6 +1497,8 @@ export interface Artifact {
   /** The version the file holds now. */
   current: number | null;
   hasScripts: boolean;
+  /** An agent wrote it in the chat: its scripts start by themselves. */
+  made: boolean;
   /** A template waiting for a build (a `BUNDLE` comment marker or `{{…}}`): its code is
    *  shown instead of the broken page. */
   placeholder: boolean;
@@ -2218,8 +2221,9 @@ export const ipc = {
   artifactCancel: (jobId: string) => invoke<void>("artifact_cancel", { jobId }),
   // Artifact list and versions (desktop only, like the preview protocol).
   artifactList: () => invoke<Artifact[]>("artifact_list"),
-  artifactTrack: (path: string, session: string | null, workspace: string | null) =>
-    invoke<Artifact>("artifact_track", { path, session, workspace }),
+  /** `made`: an agent wrote the whole page in the chat. */
+  artifactTrack: (path: string, session: string | null, workspace: string | null, made = false) =>
+    invoke<Artifact>("artifact_track", { path, session, workspace, made }),
   /** `artifactTrack` for a page the user asked to open: offers to allow its
    *  folder when that is outside the projects. */
   artifactOpen: (path: string, session: string | null, workspace: string | null) =>
@@ -2231,6 +2235,9 @@ export const ipc = {
     invoke<ArtifactFound[]>("artifact_scan", { root, folders, since, deep }),
   artifactRestore: (path: string, version: number) =>
     invoke<Artifact>("artifact_restore", { path, version }),
+  /** A saved version, to look at it: the file is not touched. */
+  artifactVersionOpen: (path: string, version: number) =>
+    invoke<PreviewTarget>("artifact_version_open", { path, version }),
   artifactForget: (path: string) => invoke<void>("artifact_forget", { path }),
   // metrics
   appMetrics: () => invoke<AppMetrics>("app_metrics"),

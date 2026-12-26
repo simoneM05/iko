@@ -15,6 +15,7 @@ function shown(view: ThreadView, rows: ReturnType<typeof buildRows>): string[] {
   return view.rows.map((entry) => {
     if (entry.kind === "head") return entry.folded ? "head-closed" : "head";
     if (entry.kind === "earlier") return `earlier ${entry.hidden}`;
+    if (entry.kind === "page") return "page";
     const row = rows[entry.index];
     return row.kind === "msg" ? row.message.text : row.kind;
   });

@@ -41,10 +41,12 @@ const ROW =
  * dropdown menu on glass, opened at the pointer. Feature menus own their entries; they
  * mount this with the pointer position and unmount it on `onClose`.
  */
-export function ContextMenu({ x, y, ariaLabel, entries, onClose }: {
+export function ContextMenu({ x, y, ariaLabel, entries, width, onClose }: {
   x: number;
   y: number;
   ariaLabel: string;
+  /** For entries that need more room than a name. */
+  width?: number;
   entries: ContextMenuItems;
   onClose: () => void;
 }) {
@@ -74,7 +76,8 @@ export function ContextMenu({ x, y, ariaLabel, entries, onClose }: {
         align="start"
         sideOffset={2}
         collisionPadding={8}
-        className={cn(GLASS, "w-[210px]")}
+        style={{ width: width ?? 210 }}
+        className={cn(GLASS, "max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto")}
         onContextMenu={(e) => e.preventDefault()}
         // The anchor is not a control, and an entry may have opened a field.
         onCloseAutoFocus={(e) => e.preventDefault()}

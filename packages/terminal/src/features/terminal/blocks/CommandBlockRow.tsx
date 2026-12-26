@@ -1,7 +1,8 @@
 import { memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "@thock/ipc/clipboard";
-import { openExternal } from "@thock/ipc/platform";
+import { isWeb, openExternal } from "@thock/ipc/platform";
+import { useSites } from "@thock/workbench/features/site/store";
 import { Button, IconButton, kx } from "@thock/ui/kit/primitives";
 import { passToAgent } from "@thock/workbench/handoff";
 import { spanStyle } from "./colors";
@@ -93,7 +94,9 @@ export const CommandBlockRow = memo(function CommandBlockRow({ block, canRun, on
             </div>
           )}
           {running && block.url && (
-            <Button size="sm" icon="toolWeb" className="mt-1.5" title={block.url} onClick={() => openExternal(block.url!)}>
+            <Button size="sm" icon="toolWeb" className="mt-1.5" title={block.url} onClick={() => {
+              if (isWeb || !useSites.getState().open(block.url!)) openExternal(block.url!);
+            }}>
               {block.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
             </Button>
           )}

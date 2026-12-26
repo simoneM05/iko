@@ -16,7 +16,13 @@ import {
 } from "./agent-task-steps";
 import { createEditLineStatsBuilder, type EditLineStat } from "./edit-line-stats";
 import Terminal from "@thock/ui/icons/terminal";
+import Globe from "@thock/ui/icons/globe";
+import { isWeb } from "@thock/ipc/platform";
+import { siteName } from "@thock/workbench/features/site/local-site";
+import { useSites } from "@thock/workbench/features/site/store";
+import { siteInChat } from "../site-in-chat";
 import { useAgentPanel, useDismiss } from "../agent-panel";
+import { PageTile, useAwayPages } from "../artifact-panel/PageBar";
 import { taskList, type TaskRun } from "../store/tasks";
 import { AgentList } from "./AgentPanel";
 import { ShellList } from "./ShellList";
@@ -820,6 +826,7 @@ export const RunStatusStrip = memo(function RunStatusStrip({
   engine: string;
   workspacePath: string;
 }) {
+  const { t } = useTranslation();
   const liveMessages = useChatStore((s) =>
     sessionKey ? (s.bySession[sessionKey]?.messages ?? EMPTY_MESSAGES) : EMPTY_MESSAGES,
   );
@@ -859,6 +866,11 @@ export const RunStatusStrip = memo(function RunStatusStrip({
   const agents = useMemo(() => taskList(tasks, "agent"), [tasks]);
   const shells = useMemo(() => taskList(tasks, "shell"), [tasks]);
   const todos = useMemo(() => deriveTodoList(allHistory), [allHistory]);
+  const site = useMemo(() => (isWeb ? null : siteInChat(messages)), [messages]);
+  // On screen already: nothing to open.
+  const siteShown = useSites((s) => s.shown === workspacePath);
+  const siteChip = site !== null && !siteShown ? site : null;
+  const awayPages = useAwayPages(sessionKey, messages, workspacePath);
   const buildEditLineStats = useMemo(createEditLineStatsBuilder, [sessionKey]);
   const sessionStats = useMemo(() => buildEditLineStats(messages), [buildEditLineStats, messages]);
 
@@ -904,7 +916,7 @@ export const RunStatusStrip = memo(function RunStatusStrip({
     if (agentOpen) setSection(null);
   }, [agentOpen]);
 
-  if (steps.length + files.length + todos.length + agents.length + shells.length === 0) return null;
+  if (steps.length + files.length + todos.length + agents.length + shells.length + awayPages.length === 0 && !siteChip) return null;
 
   const toggleSection = (id: SectionId) =>
     setSection((current) => (current === id ? null : id));
@@ -930,6 +942,17 @@ export const RunStatusStrip = memo(function RunStatusStrip({
         live={streaming}
       />
       <div className="flex min-h-7 items-center gap-1.5">
+        {awayPages.map((page) => <PageTile key={page.path} sessionKey={sessionKey} page={page} />)}
+        {siteChip && (
+          <PlainButton
+            title={t("site.open", { site: siteName(siteChip) })}
+            onClick={() => useSites.getState().open(siteChip, workspacePath)}
+            className="k-fade mr-1 flex h-8 max-w-[260px] shrink-0 cursor-pointer items-center gap-2 rounded-[10px] bg-background-tertiary-default px-2.5 text-[13.5px] text-text-primary transition-colors hover:bg-background-secondary-hover"
+          >
+            <Globe aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{siteName(siteChip)}</span>
+          </PlainButton>
+        )}
         {chromeOpen ? (
           <RunStatusPills
             section={section}

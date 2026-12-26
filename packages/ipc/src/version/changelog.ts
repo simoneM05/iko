@@ -32,6 +32,38 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.6.0",
+    date: "2026-12-27",
+    content: {
+      en: `# Artifacts live in the chat
+
+![A page drawn inside the answer, with its three versions in a row under it](/release-notes/0.6.0/hero.webp)
+
+Ask for a page and you see it being drawn in the answer, live from the first lines. Click it and it fills the conversation, with the message box still there to ask for changes. Ask about something else and it goes back to its place, so you can read the reply.
+
+Its versions are in a row under it, each named by what you asked. Pick one to go back to it.
+
+## Your site, beside the chat
+
+![A shop running on this computer, open next to the conversation that works on it](/release-notes/0.6.0/browser.webp)
+
+When the agent starts a site on your computer, its address appears above the message box. Click it and the site opens beside the chat, with reload and a phone-width view. Only sites of this computer open here.
+
+## Panels you can place
+
+![The Git panel moved and resized over the conversation](/release-notes/0.6.0/panels.webp)
+
+Tasks, Git, Terminal and Files stay open while you click elsewhere. Drag them by the header, resize them from any side, or put them beside the chat. Each one remembers its place.
+
+## Improvements
+
+- **Earlier answers:** they keep a card with the version of the page they made.
+- **Page out of sight:** a small tile above the message box takes you back to it.
+- **Page scripts:** pages the agent wrote start by themselves, in isolation and without network. Any other page still waits for "Run".
+- **Terminal:** the address of a local site opens in the new Browser panel.`,
+    },
+  },
+  {
     version: "0.5.1",
     date: "2026-12-26",
     content: {
@@ -146,25 +178,17 @@ The companion is drawn from scratch: Net, Iko or Visor, in four colors. Click it
     content: {
       en: `# A companion that tells you how it is going
 
-![The Companion page of the settings: a round companion with a ring, and the panel to change its shape, parts and colors](/release-notes/0.3.0/companion.webp)
-
 A small companion can now stay on your screen while the agents work. It tells you when one is done, asks you something or gets stuck, even when you are in another window, and lets you allow or refuse a request without opening Iko. Pick a ready one, change it piece by piece, or write it as JSON. It is off until you turn it on in Settings › Companion.
 
 ## Model and effort, apart
-
-![The message box with the effort scale open above it, set to Medium](/release-notes/0.3.0/effort.webp)
 
 The model by name opens a short list with a search. The effort has its own small scale next to it: slide it and go back to writing.
 
 ## Attachments you can recognize
 
-![The message box with a long pasted text shown as a small sheet](/release-notes/0.3.0/attachments.webp)
-
 Images, files and long pastes are small previews in the message box and in the messages you sent. Click one to open it, or refer to it in the middle of a sentence.
 
 ## The context, block by block
-
-![The context map: messages, Claude Code, skills, MCP and instructions as blocks of different sizes](/release-notes/0.3.0/map.webp)
 
 The map is redrawn: the bigger a block, the more room it takes. Open one to see what is inside and turn off what this chat does not need.
 

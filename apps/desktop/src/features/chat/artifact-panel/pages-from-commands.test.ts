@@ -13,6 +13,7 @@ const backend = vi.hoisted(() => ({
   versions: new Map<string, string[]>(),
   added: new Map<string, number>(),
   sessions: new Map<string, string | null>(),
+  made: new Map<string, boolean>(),
   forgotten: [] as string[],
   scans: [] as Array<{ root: string; folders: string[]; deep: boolean }>,
 }));
@@ -30,15 +31,16 @@ vi.mock("@thock/ipc", async (load) => {
       createdAt: backend.added.get(path)!, updatedAt: backend.added.get(path)!,
       versions: versions.map((_, i) => ({ n: i + 1, at: 1 })),
       current: versions.indexOf(text) + 1 || null,
-      hasScripts: text.includes("<script"), placeholder: text.includes("/*BUNDLE*/"), missing: false, publishedUrl: null,
+      hasScripts: text.includes("<script"), made: backend.made.get(path) ?? false, placeholder: text.includes("/*BUNDLE*/"), missing: false, publishedUrl: null,
     };
   };
-  const track = async (path: string, session: string | null) => {
+  const track = async (path: string, session: string | null, _workspace?: string | null, made?: boolean) => {
     const text = backend.files.get(path);
     if (text === undefined) throw new Error("not found");
     const versions = backend.versions.get(path) ?? [];
     if (!versions.includes(text)) backend.versions.set(path, [...versions, text]);
     backend.sessions.set(path, backend.sessions.get(path) ?? session);
+    backend.made.set(path, made || (backend.made.get(path) ?? false));
     if (!backend.added.has(path)) backend.added.set(path, Date.now());
     return view(path);
   };
@@ -77,7 +79,7 @@ import {
 } from "@thock/chat/features/chat/artifact-panel/follow-edits";
 import { handleEngineEvents, type ChatEngineEvent, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { useChatStore } from "@thock/chat/features/chat/store";
-import { DRAFT_TAIL, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
+import { artifactsOf, DRAFT_LIMIT, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 
 const KEY = "claude/s1";
 const WS = "/casco";
@@ -101,24 +103,26 @@ const settled = async (rows: Message[], key = KEY) => {
   await flush();
 };
 const state = () => useArtifacts.getState();
-const open = () => state().openByKey[KEY];
+/** The pages the conversation shows in its answers. */
+const pages = () => artifactsOf(state(), KEY).map(({ path }) => path).sort();
+const drawn = () => state().drafts[KEY]?.path;
 
 beforeEach(async () => {
   // Ends what a previous test left running.
   await followTurnEnd(KEY);
-  for (const map of [backend.files, backend.born, backend.changed, backend.versions, backend.added, backend.sessions]) map.clear();
+  for (const map of [backend.files, backend.born, backend.changed, backend.versions, backend.added, backend.sessions, backend.made]) map.clear();
   backend.forgotten.length = 0;
   backend.scans.length = 0;
-  useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {}, drafts: {}, declined: {} });
+  useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {}, drafts: {}, unsaved: {}, blocked: {}, inView: {}, reveal: null, asked: {} });
 });
 
 describe("the casco: a template written by the AI, then built by a command", () => {
-  it("shows the code as it is written, then moves to the built page and drops the template", async () => {
+  it("draws the page as it is written, then moves to the built page and drops the template", async () => {
     // The Write call opens: the turn starts, nothing is shown yet.
     followToolResults(KEY, [{ text: "Write" }], [user, row("Write", "src/index.html")], WS);
     followFileDraft(KEY, { path: "src/index.html", text: "<!doctype html><script>/*BUN" }, WS);
     followFileDraft(KEY, { path: "src/index.html", text: "DLE*/</script>" }, WS);
-    expect(open()).toBe(TEMPLATE);
+    expect(drawn()).toBe(TEMPLATE);
     expect(state().drafts[KEY].text).toBe("<!doctype html><script>/*BUNDLE*/</script>");
     expect(state().items[TEMPLATE]).toBeUndefined();
 
@@ -126,7 +130,7 @@ describe("the casco: a template written by the AI, then built by a command", () 
     write(TEMPLATE, "<!doctype html><script>/*BUNDLE*/</script>");
     const rows = [row("Write", "src/index.html")];
     await settled(rows);
-    expect(open()).toBe(TEMPLATE);
+    expect(pages()).toEqual([TEMPLATE]);
     expect(state().drafts[KEY]).toBeUndefined();
     expect(state().items[TEMPLATE].placeholder).toBe(true);
 
@@ -139,8 +143,9 @@ describe("the casco: a template written by the AI, then built by a command", () 
       folders: [WS, `${WS}/artifacts`, `${WS}/dist`, `${WS}/build`, `${WS}/out`, `${WS}/src`],
       deep: false,
     }]);
-    expect(open()).toBe(PAGE);
-    expect(state().items[PAGE].placeholder).toBe(false);
+    expect(pages()).toEqual([PAGE]);
+    // Built from what the agent wrote: its own page, like the template was.
+    expect(state().items[PAGE]).toMatchObject({ placeholder: false, made: true });
     // The template leaves the list with its versions; its file stays.
     expect(backend.forgotten).toEqual([TEMPLATE]);
     expect(state().items[TEMPLATE]).toBeUndefined();
@@ -150,7 +155,6 @@ describe("the casco: a template written by the AI, then built by a command", () 
     // take the template back.
     await followTurnEnd(KEY, WS);
     expect(backend.scans.at(-1)).toMatchObject({ root: WS, deep: true });
-    expect(open()).toBe(PAGE);
     expect(state().items[TEMPLATE]).toBeUndefined();
     expect(Object.keys(state().items)).toEqual([PAGE]);
   });
@@ -162,7 +166,7 @@ describe("the casco: a template written by the AI, then built by a command", () 
     // Built by a sub-task, in a folder no quick look covers.
     write(`${WS}/site/public/casco.html`, "<p>built</p>");
     await followTurnEnd(KEY, WS);
-    expect(open()).toBe(`${WS}/site/public/casco.html`);
+    expect(pages()).toEqual([`${WS}/site/public/casco.html`]);
     expect(backend.forgotten).toEqual([TEMPLATE]);
   });
 
@@ -172,7 +176,6 @@ describe("the casco: a template written by the AI, then built by a command", () 
     write(PAGE, "<p>v1</p>");
     await settled([row("Write", TEMPLATE), row("Bash")]);
     await followTurnEnd(KEY, WS);
-    state().close(KEY);
 
     // Next message: the AI edits the template and builds again.
     write(TEMPLATE, "<script>/*BUNDLE*/ red</script>");
@@ -182,13 +185,12 @@ describe("the casco: a template written by the AI, then built by a command", () 
     await followTurnEnd(KEY, WS);
     expect(state().items[PAGE].versions).toHaveLength(2);
     expect(state().items[TEMPLATE]).toBeUndefined();
-    // The user closed it: a change does not reopen it.
-    expect(open()).toBeUndefined();
+    expect(pages()).toEqual([PAGE]);
   });
 });
 
 describe("which pages made by commands count", () => {
-  it("a plain vite build opens nothing", async () => {
+  it("a plain vite build shows nothing", async () => {
     write(`${WS}/src/main.tsx`, "export {}");
     write(`${WS}/index.html`, "<div id=root></div>", Date.now() - HOUR);
     const rows = [row("Edit", `${WS}/src/main.tsx`), row("Bash")];
@@ -196,19 +198,18 @@ describe("which pages made by commands count", () => {
     write(`${WS}/dist/index.html`, "<div id=root></div><script src=/assets/a.js></script>");
     await settled(rows);
     await followTurnEnd(KEY, WS);
-    expect(open()).toBeUndefined();
     expect(state().items).toEqual({});
   });
 
-  it("a page a command makes in artifacts/ opens, an older one changed there does not", async () => {
+  it("a page a command makes in artifacts/ shows with its scripts waiting for a click, an older one changed there does not", async () => {
     write(`${WS}/artifacts/old.html`, "<p>old</p>", Date.now() - HOUR);
     const rows = [row("Bash")];
     await settled(rows);
-    expect(open()).toBeUndefined();
+    expect(pages()).toEqual([]);
     write(`${WS}/artifacts/chart.html`, "<p>chart</p>");
     await settled(rows);
-    expect(open()).toBe(`${WS}/artifacts/chart.html`);
-    expect(state().items[`${WS}/artifacts/old.html`]).toBeUndefined();
+    expect(pages()).toEqual([`${WS}/artifacts/chart.html`]);
+    expect(state().items[`${WS}/artifacts/chart.html`].made).toBe(false);
   });
 
   it("a page already in the list gets a version when a command changes it", async () => {
@@ -217,11 +218,9 @@ describe("which pages made by commands count", () => {
     write(PAGE, "<p>v2</p>");
     await settled([row("Bash")]);
     expect(state().items[PAGE].versions).toHaveLength(2);
-    // Not a template case: the panel was closed and stays closed.
-    expect(open()).toBeUndefined();
   });
 
-  it("a page born earlier in the turn than the one the AI wrote does not take the panel", async () => {
+  it("a page born earlier in the turn than the one the AI wrote does not replace it", async () => {
     await settled([row("Bash")]);
     write(`${WS}/report.html`, "<p>report</p>");
     // Made a second before the AI's page was written.
@@ -229,7 +228,7 @@ describe("which pages made by commands count", () => {
     write(`${WS}/artifacts/page.html`, "<p>page</p>");
     await settled([row("Bash"), row("Write", `${WS}/artifacts/page.html`)]);
     await followTurnEnd(KEY, WS);
-    expect(open()).toBe(`${WS}/artifacts/page.html`);
+    expect(pages()).toContain(`${WS}/artifacts/page.html`);
     // Listed (the turn wrote a page), and the AI's page is no template of it.
     expect(state().items[`${WS}/report.html`]).toBeDefined();
     expect(backend.forgotten).toEqual([]);
@@ -257,44 +256,30 @@ describe("which pages made by commands count", () => {
 });
 
 describe("a page while it is written", () => {
-  it("keeps only the end of a long page, cut at a line", () => {
-    const line = `${"x".repeat(99)}\n`;
-    for (let i = 0; i < 1000; i++) followFileDraft(KEY, { path: `${WS}/big.html`, text: line }, WS);
+  it("keeps all of it, up to a size past which it is not drawn as it grows", () => {
+    const line = `${"x".repeat(1023)}\n`;
+    for (let i = 0; i < 1100; i++) followFileDraft(KEY, { path: `${WS}/big.html`, text: line }, WS);
     const draft = state().drafts[KEY];
-    expect(draft.size).toBe(100_000);
-    expect(draft.text.length).toBeLessThanOrEqual(DRAFT_TAIL);
-    expect(draft.text.startsWith("x")).toBe(true);
-    expect(draft.text.length % 100).toBe(0);
+    expect(draft.size).toBe(1100 * 1024);
+    expect(draft.text.length).toBe(DRAFT_LIMIT);
   });
 
-  it("shows no code for other files, nor for a page already in the list", async () => {
+  it("draws nothing for other files, nor for a page already in the list", async () => {
     followFileDraft(KEY, { path: `${WS}/build.mjs`, text: "x" }, WS);
-    expect(open()).toBeUndefined();
+    expect(drawn()).toBeUndefined();
     write(PAGE, "<p>v1</p>");
     await state().open(KEY, PAGE, WS);
     followFileDraft(KEY, { path: PAGE, text: "<p>v2" }, WS);
-    expect(state().drafts[KEY]).toBeUndefined();
-    expect(open()).toBe(PAGE);
+    expect(drawn()).toBeUndefined();
   });
 
-  it("a write that never ends gives the panel back to the page it showed", async () => {
-    write(PAGE, "<p>v1</p>");
-    await state().open(KEY, PAGE, WS);
+  it("a write that never ends leaves no page behind", async () => {
     followFileDraft(KEY, { path: `${WS}/artifacts/new.html`, text: "<p>half" }, WS);
-    expect(open()).toBe(`${WS}/artifacts/new.html`);
+    expect(drawn()).toBe(`${WS}/artifacts/new.html`);
     // Stopped: no result, no file.
     await followTurnEnd(KEY, WS);
-    expect(state().drafts[KEY]).toBeUndefined();
-    expect(open()).toBe(PAGE);
-  });
-
-  it("a page closed while it was written is listed but not opened", async () => {
-    followFileDraft(KEY, { path: `${WS}/artifacts/new.html`, text: "<p>" }, WS);
-    state().close(KEY);
-    write(`${WS}/artifacts/new.html`, "<p>done</p>");
-    await settled([row("Write", `${WS}/artifacts/new.html`)]);
-    expect(open()).toBeUndefined();
-    expect(state().items[`${WS}/artifacts/new.html`]).toBeDefined();
+    expect(drawn()).toBeUndefined();
+    expect(pages()).toEqual([]);
   });
 
   it("arrives as the engine's own file_draft event", () => {
@@ -308,7 +293,7 @@ describe("a page while it is written", () => {
     send("session", "s1");
     send("file_draft", { path: `${WS}/artifacts/live.html`, text: "<h1>Li", toolCallId: "toolu_1" });
     send("file_draft", { path: `${WS}/artifacts/live.html`, text: "ve</h1>", toolCallId: "toolu_1" });
-    expect(open()).toBe(`${WS}/artifacts/live.html`);
+    expect(drawn()).toBe(`${WS}/artifacts/live.html`);
     expect(state().drafts[KEY].text).toBe("<h1>Live</h1>");
   });
 });

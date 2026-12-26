@@ -6,7 +6,7 @@ import { TrayOffer } from "./TrayOffer";
 export function TasksGlass({ visible }: GlassPanelContent) {
   if (!visible) return null;
   return (
-    <GlassPanel width={388} className="max-h-[min(640px,100%)] shrink-0">
+    <GlassPanel main width={388} className="max-h-[min(640px,100%)] shrink-0">
       <TaskList />
       <TrayOffer />
     </GlassPanel>

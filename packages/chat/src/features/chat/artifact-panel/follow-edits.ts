@@ -3,17 +3,16 @@ import { isWeb } from "@thock/ipc/platform";
 import { resolveFilePath } from "@thock/ipc/fileLinks";
 import { parentPath } from "@thock/files/features/files/store";
 import { isEditToolLabel } from "../components/agent-task-steps";
-import { isArtifactPage, savedSession, useArtifacts } from "./store";
+import { artifactsOf, isArtifactPage, useArtifacts } from "./store";
 
 /**
  * Follows what a turn writes, from the engine events that already arrive
  * (no file watcher, no timer):
- * - a new HTML page opens beside its conversation as soon as the AI starts
- *   writing it, as code (`file_draft`, from the engine adapter), then as the
- *   page once the write is done;
- * - a change to a known one becomes a version and reloads the preview;
- * - other HTML files are left alone: a project's own pages must not open a
- *   panel every time they are edited;
+ * - a new HTML page is drawn in its answer from the moment the AI starts
+ *   writing it (`file_draft`, from the engine adapter);
+ * - a change to a known one becomes a version and reloads it;
+ * - other HTML files are left alone: a project's own pages must not show up
+ *   every time they are edited;
  * - pages made by commands (a build) are looked for when a command ends,
  *   in a few likely folders, and once in the whole conversation folder when
  *   the turn ends (`artifactScan`). See `adopt` for which of them count.
@@ -103,17 +102,6 @@ export function turnEdits(messages: Message[], workspace: string): Edit[] {
   return [...edits.values()].reverse();
 }
 
-/** The last page a conversation made, for those from before it was followed. */
-export function lastCreatedPage(messages: Message[], workspace: string): string | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const { role, text, path, args } = messages[i];
-    if (role !== "tool" || !path || !isEditToolLabel(text) || !createsFile(text, args)) continue;
-    const resolved = resolveFilePath(path, workspace);
-    if (resolved && isArtifactPage(resolved)) return resolved;
-  }
-  return null;
-}
-
 // One at a time: two reads of the same page must land in order.
 let queue: Promise<void> = Promise.resolve();
 
@@ -125,23 +113,24 @@ async function follow(key: string, workspace: string, edits: Edit[], turn: Turn)
     const known = store().items[path];
     if (known) {
       const before = known.current;
-      await store().refresh(path);
+      await store().refresh(path, creates);
       const after = store().items[path];
       if (after && (after.current !== before || !turn.written.has(path))) turn.written.set(path, Date.now());
-    } else if (creates && !store().declined[path]) {
-      await store().open(key, path, workspace || null, true);
+    } else if (creates) {
+      await store().track(key, path, workspace || null, true);
       const item = store().items[path];
       if (item) turn.written.set(item.path, Date.now());
-    } else if (creates) {
-      // Closed while it was being written: listed, not shown.
-      await store().track(key, path, workspace || null);
     }
   }
-  // A stylesheet or script next to the open page changes how it looks.
-  const open = store().openByKey[key];
-  const folder = open && `${parentPath(open)}/`;
-  if (folder && edits.some(({ path }) => path !== open && path.startsWith(folder) && !isArtifactPage(path))) {
-    useArtifacts.setState((s) => ({ reloads: { ...s.reloads, [open]: (s.reloads[open] ?? 0) + 1 } }));
+  // A stylesheet or script next to a page changes how it looks.
+  const beside = artifactsOf(store(), key).filter(({ path: page }) => {
+    const folder = `${parentPath(page)}/`;
+    return edits.some(({ path }) => path !== page && path.startsWith(folder) && !isArtifactPage(path));
+  });
+  if (beside.length > 0) {
+    useArtifacts.setState((s) => ({
+      reloads: { ...s.reloads, ...Object.fromEntries(beside.map(({ path }) => [path, (s.reloads[path] ?? 0) + 1])) },
+    }));
   }
 }
 
@@ -155,8 +144,10 @@ const run = (work: () => Promise<void>) => {
  * already an artifact, or when it was born in this turn and either the turn
  * also wrote a page or it sits in `artifacts/`: a plain `vite build` opens
  * nothing. When it came after a page the AI wrote in this turn, that page was
- * its template: the panel moves to the new one and the template leaves the
- * list with its versions (its file stays).
+ * its template: the new one takes its place and the template leaves the list
+ * with its versions (its file stays). Only that one counts as the agent's own
+ * (`made`); a page a command produced otherwise can hold anything, and its
+ * scripts wait for a click.
  */
 async function adopt(key: string, workspace: string, found: ArtifactFound[], turn: Turn): Promise<void> {
   const store = useArtifacts.getState;
@@ -178,7 +169,7 @@ async function adopt(key: string, workspace: string, found: ArtifactFound[], tur
       return at <= page.modified && !turn.replaced.has(path) && item !== undefined && item.createdAt >= turn.start;
     });
     if (templates.length > 0) {
-      await store().open(key, page.path, workspace || null, true);
+      await store().track(key, page.path, workspace || null, true);
       if (!store().items[page.path]) continue;
       for (const [path] of templates) {
         turn.replaced.add(path);
@@ -187,14 +178,7 @@ async function adopt(key: string, workspace: string, found: ArtifactFound[], tur
     } else if (known) {
       await store().refresh(page.path);
     } else {
-      // A newer page the AI wrote keeps the panel; this one is listed.
-      const shown = store().openByKey[key];
-      const shownAt = shown === undefined ? undefined : turn.written.get(shown);
-      if (store().declined[page.path] || (shownAt !== undefined && shownAt > page.modified)) {
-        await store().track(key, page.path, workspace || null);
-      } else {
-        await store().open(key, page.path, workspace || null, true);
-      }
+      await store().track(key, page.path, workspace || null);
     }
   }
 }
@@ -229,7 +213,7 @@ export function followToolResults(
   if (commanded) void run(() => scan(key, workspace, turn, commandFolders(workspace, edits), false));
 }
 
-/** The AI is writing a file: a new page opens as code while it arrives.
+/** The AI is writing a file: a new page is drawn while it arrives.
  *  `data` is the `file_draft` payload of the engine adapter. */
 export function followFileDraft(key: string, data: unknown, workspace: string): void {
   if (isWeb) return;
@@ -243,29 +227,28 @@ export function followFileDraft(key: string, data: unknown, workspace: string): 
   useArtifacts.getState().draft(key, resolved, text);
 }
 
+/** Pages of the conversation read again when a turn ends. */
+const REREAD = 3;
+
 /** The turn ended: pick up what a shell command or the user changed, look
  *  once through the conversation's folder for pages a command made, and
  *  drop a page that was never written. `workspace` is the conversation's
- *  folder; without it only the open page is read again. */
+ *  folder; without it only the conversation's own pages are read again. */
 export function followTurnEnd(key: string, workspace = ""): Promise<void> {
   if (isWeb) return Promise.resolve();
   return run(async () => {
     const turn = turns.get(key);
     turns.delete(key);
     try {
-      const { openByKey, items, refresh } = useArtifacts.getState();
-      const path = openByKey[key];
-      const item = path ? items[path] : undefined;
-      if (path) {
-        // Also a page shown as code whose write never reported back: if the
-        // file is there now, it is listed and shown.
-        await refresh(path);
-        // A page opened before the conversation had an id now belongs to it.
-        if (item && !item.session && savedSession(key)) {
-          await useArtifacts.getState().open(key, path, item.workspace, true);
-        }
-      }
+      const store = useArtifacts.getState();
+      const { openByKey, drafts } = store;
+      const latest = artifactsOf(store, key).slice(0, REREAD).map(({ path }) => path);
+      for (const path of new Set([...latest, ...(openByKey[key] ? [openByKey[key]] : [])])) await store.refresh(path);
+      // Written, but the write never reported back: the file says so.
+      const draft = drafts[key];
+      if (draft && useArtifacts.getState().drafts[key]) await store.track(key, draft.path, workspace || null, true);
       if (turn && workspace) await scan(key, workspace, turn, [], true);
+      useArtifacts.getState().answerInChat(key);
     } finally {
       useArtifacts.getState().endDraft(key);
     }

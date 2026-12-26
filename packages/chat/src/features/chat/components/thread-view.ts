@@ -1,5 +1,6 @@
 import type { TimelineRow } from "./timeline-rows";
 import { processFacts, type ToolKind } from "./tool-line.ts";
+import type { PlacedPage } from "../artifact-panel/page-places";
 
 /**
  * What the timeline shows, on top of the rows it has.
@@ -40,7 +41,9 @@ export interface StepPlace {
 export type DisplayRow =
   | { kind: "row"; index: number; step: StepPlace | null }
   | { kind: "head"; turn: ThreadTurn; folded: boolean }
-  | { kind: "earlier"; turnKey: number; hidden: number; open: boolean };
+  | { kind: "earlier"; turnKey: number; hidden: number; open: boolean }
+  /** A page made in the turn, after the last row of its answer. */
+  | { kind: "page"; page: PlacedPage };
 
 export interface ThreadView {
   rows: DisplayRow[];
@@ -225,4 +228,32 @@ export function createThreadViewBuilder() {
     previous = { rows: out, places, turnOf, answer, working };
     return previous;
   };
+}
+
+/** The view with the pages at the end of the answers that hold them. */
+export function withPages(view: ThreadView, rows: TimelineRow[], placed: readonly PlacedPage[]): ThreadView {
+  if (placed.length === 0) return view;
+  const out: DisplayRow[] = [];
+  const moved: number[] = [];
+  const left = new Set(placed);
+  let turn: number | null = null;
+  const put = (belongs: (page: PlacedPage) => boolean) => {
+    for (const page of left) {
+      if (!belongs(page)) continue;
+      out.push({ kind: "page", page });
+      left.delete(page);
+    }
+  };
+  view.rows.forEach((entry, place) => {
+    const row = entry.kind === "row" ? rows[entry.index] : undefined;
+    if (row && (isUser(row) || row.kind === "curtain")) {
+      const ended = turn;
+      if (ended !== null) put((page) => page.turn === ended);
+      if (row.kind === "msg") turn = row.message.seq;
+    }
+    moved[place] = out.length;
+    out.push(entry);
+  });
+  put((page) => page.turn === turn || page.live);
+  return { ...view, rows: out, places: view.places.map((place) => moved[place]) };
 }

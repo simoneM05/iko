@@ -28,7 +28,8 @@ import {
 } from "./stream";
 import { mergeUsage, parseUsage } from "../usage";
 import { moveComposerState } from "./attachments";
-import { compactCommand } from "../internal-rows";
+import { compactCommand, isCompactCommandRow } from "../internal-rows";
+import { useArtifacts } from "../artifact-panel/store";
 import { getContextOff } from "../context-off";
 import { nextQueueCheck, nextToSend } from "./scheduled-queue";
 import { hasFreeSlot, nextInLine, type WaitingChat } from "./turn-gate";
@@ -300,6 +301,7 @@ export function createMessagingActions(
       streamingByKey: setSessionFlag(s.streamingByKey, key, true),
     }));
     launching.delete(key);
+    if (!isCompactCommandRow({ role: "user", text: prompt })) useArtifacts.getState().ask(key);
     appendCommittedRows(
       set,
       key,

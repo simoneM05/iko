@@ -17,6 +17,8 @@
     "./features/shortcuts/runtime": "./src/features/shortcuts/runtime.ts",
     "./features/shortcuts/shortcuts": "./src/features/shortcuts/shortcuts.ts",
     "./features/shortcuts/store": "./src/features/shortcuts/store.ts",
+    "./features/site/local-site": "./src/features/site/local-site.ts",
+    "./features/site/store": "./src/features/site/store.ts",
     "./features/tray/tray": "./src/features/tray/tray.ts",
     "./features/update/app-update": "./src/features/update/app-update.ts",
     "./features/update/notes-tab": "./src/features/update/notes-tab.ts",

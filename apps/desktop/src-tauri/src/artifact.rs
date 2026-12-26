@@ -116,11 +116,12 @@ pub async fn artifact_track(
     path: String,
     session: Option<String>,
     workspace: Option<String>,
+    made: Option<bool>,
 ) -> Result<Artifact, String> {
     let db = Arc::clone(db.inner());
     with_store(move |store| {
         let file = crate::files::ensure_allowed(&path, &db)?;
-        store.track(&file, session, workspace).map(with_link)
+        store.track(&file, session, workspace, made.unwrap_or(false)).map(with_link)
     })
     .await
 }
@@ -167,6 +168,15 @@ pub async fn artifact_restore(
         store.restore(&file, version).map(with_link)
     })
     .await
+}
+
+/// Where to look at a saved version without putting it back in the file.
+#[tauri::command]
+pub async fn artifact_version_open(
+    path: String,
+    version: u32,
+) -> Result<thock_files::preview_protocol::PreviewTarget, String> {
+    with_store(move |store| thock_files::preview_protocol::open_copy(&store.copy_of(&path, version)?)).await
 }
 
 #[tauri::command]

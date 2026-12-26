@@ -10,7 +10,7 @@ import { joinPath, useFilesStore } from "@thock/files/features/files/store";
 import { resolveWorkspaceRepository } from "@thock/files/features/files/repositorySelection";
 import { ContextMenu, type ContextMenuEntry } from "@thock/ui/components/context-menu";
 import { PromptDialog } from "@thock/ui/components/dialogs";
-import { GlassPanel, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
+import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { passToAgent } from "@thock/workbench/handoff";
 import { changedFiles, filterFiles } from "../changed-files";
 import { ChangesConfirmDialogs } from "../ChangesConfirmDialogs";
@@ -214,8 +214,10 @@ function RepoPanel({ repoPath, nested, visible, onClose }: { repoPath: string; n
 
   return (
     <>
-      <GlassPanel width={WIDTH} aria-label={t("gitPanel.title")} className="max-w-full shrink-0">
-        {!notRepo && (
+      <GlassPanel main width={WIDTH} aria-label={t("gitPanel.title")} className="max-w-full shrink-0">
+        {notRepo ? (
+          <div data-panel-grab className="flex h-[46px] shrink-0 items-center justify-end pt-1 pr-2.5"><PanelTools /></div>
+        ) : (
           <PanelHeader
             repoPath={repoPath}
             followed={nested ? repoPath.split(/[\\/]/).filter(Boolean).at(-1) : undefined}

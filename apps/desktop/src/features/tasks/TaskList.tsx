@@ -4,6 +4,7 @@ import { tasksIpc, type Task } from "@thock/ipc/tasks";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
+import { PanelTools } from "@thock/ui/kit/glass-panel";
 import { Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { groupTasks, OPEN_GROUPS, whenText, type TaskGroup } from "./due";
 import { useTasks } from "./store";
@@ -64,8 +65,9 @@ export function TaskList() {
 
   return (
     <>
-      <div className="shrink-0 p-2">
-        <TaskForm onSubmit={(input) => run(() => tasksIpc.add(input))} />
+      <div data-panel-grab className="flex shrink-0 items-start gap-1 p-2">
+        <div className="min-w-0 flex-1"><TaskForm onSubmit={(input) => run(() => tasksIpc.add(input))} /></div>
+        <PanelTools />
       </div>
       <div className="k-thin-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {error && <p role="alert" className="px-2.5 pb-2 text-error">{error}</p>}

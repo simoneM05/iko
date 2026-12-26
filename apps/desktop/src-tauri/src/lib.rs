@@ -667,6 +667,7 @@ pub fn run() {
             artifact::artifact_track,
             artifact::artifact_scan,
             artifact::artifact_restore,
+            artifact::artifact_version_open,
             artifact::artifact_forget,
             // terminal
             terminal::terminal_host_info,

@@ -37,7 +37,7 @@ function PaneSwitch({ pane, changes, running, isShown, onToggle }: SwitchesProps
   const lines = changes !== null && changes.additions + changes.deletions > 0;
   return (
     <PlainButton
-      data-pane-switch
+      data-pane-switch={pane.id}
       aria-pressed={selected}
       aria-label={count > 0 ? `${t(pane.label)} (${count})` : running ? `${t(pane.label)} (${t("shell.pane.running")})` : t(pane.label)}
       title={[t(pane.label), pane.action && shortcutKeys(pane.action, values)].filter(Boolean).join(" · ")}

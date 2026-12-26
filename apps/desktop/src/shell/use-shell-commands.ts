@@ -19,6 +19,7 @@ const PANE_TITLE: Record<PaneId, string> = {
   changes: "commands.openChanges",
   terminal: "commands.openTerminal",
   files: "commands.openFiles",
+  site: "commands.openSite",
 };
 
 /** Every conversation in sidebar order, with the project it belongs to. */

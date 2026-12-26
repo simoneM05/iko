@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { GlassPanel, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
+import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { Icon, IconButton } from "@thock/ui/kit/primitives";
 import { FileTree, type RenderTreeRow } from "../FileTree";
 import { fileName, joinPath, useFilesStore } from "../store";
@@ -89,6 +89,7 @@ function OpenFilesGlass({ root, onClose }: { root: string; onClose: () => void }
   return (
     <>
       <GlassPanel
+        main
         width={440}
         className="max-h-[min(732px,100%)] shrink-0"
         onKeyDown={(event) => {
@@ -99,8 +100,8 @@ function OpenFilesGlass({ root, onClose }: { root: string; onClose: () => void }
           field.current?.focus();
         }}
       >
-        <div className="shrink-0 p-2">
-          <label className="flex h-9 items-center gap-2.5 rounded-[12px] bg-(--k-glass-hover) px-2.5 focus-within:ring-1 focus-within:ring-ring/60">
+        <div data-panel-grab className="flex shrink-0 items-center gap-1 p-2">
+          <label className="flex h-9 min-w-0 flex-1 cursor-text items-center gap-2.5 rounded-[12px] bg-(--k-glass-hover) px-2.5 focus-within:ring-1 focus-within:ring-ring/60">
             <Icon name="search" className="text-muted-foreground" />
             <input
               ref={field}
@@ -130,6 +131,7 @@ function OpenFilesGlass({ root, onClose }: { root: string; onClose: () => void }
               />
             )}
           </label>
+          <PanelTools />
         </div>
         {search ? (
           <SearchResults
