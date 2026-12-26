@@ -1,6 +1,6 @@
 /** General, Appearance, Companion, Shortcuts, Network, About: switches and
  *  addresses that answer without touching anything. */
-const TOKEN = "4d1f9c2be07a5538";
+const TOKEN = "0".repeat(16);
 const addresses = [{ ip: "192.168.1.24", label: "192.168.1.24 (Wi-Fi)" }, { ip: "100.88.99.11", label: "100.88.99.11 (Tailscale)" }];
 const bridge = {
   url: `http://192.168.1.24:14200/?token=${TOKEN}`, port: 14200, token: TOKEN, lanIp: "192.168.1.24",
@@ -16,7 +16,7 @@ export const answers = {
   web_access_status: () => web,
   web_access_start: () => (web = bridge),
   web_access_stop: () => { web = null; return null; },
-  web_access_rotate_token: () => "77c0a1b2d3e4f501",
+  web_access_rotate_token: () => "1".repeat(16),
   web_access_bind_options: { defaultAddress: "192.168.1.24", addresses },
   mcp_server_status: () => ({ ...server }),
   mcp_server_set_enabled: ({ enabled }: Record<string, unknown>) => ({ ...server, running: enabled, enabled }),
