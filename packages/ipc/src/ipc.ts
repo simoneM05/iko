@@ -2029,6 +2029,13 @@ export const ipc = {
     requestId: string,
     answers: Record<string, string | string[]> | null,
   ) => invoke<void>("answer_question", { sessionId, requestId, answers }),
+  /** Stop one sub-agent or background command; the conversation goes on. Its
+   *  end arrives as a `task` event. */
+  stopTask: (runId: string, taskId: string) =>
+    invoke<void>("stop_task", { runId, taskId }),
+  /** The end (8 KiB) of what a background command wrote (`hasOutput`). */
+  taskOutput: (runId: string, taskId: string) =>
+    invoke<string>("task_output", { runId, taskId }),
   /** Submit a plan review decision (approve / request_changes / defer).
    *  Resubmitting the same revision returns conflict with the current state
    *  and does not execute twice. */

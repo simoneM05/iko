@@ -76,8 +76,9 @@ describe("Conversation TOC in MessageTimeline", () => {
     await i18n.changeLanguage("en");
     useTestVirtualizer.mockReset().mockReturnValue(virtualList);
     // Only the latest prompt has a DOM row. The preceding prompts exist
-    // solely in the virtualizer's index.
-    virtualList.getVirtualItems.mockReset().mockReturnValue([{ index: 5, key: 7, start: 600 }]);
+    // solely in the virtualizer's index, which also counts the head of the
+    // first thread.
+    virtualList.getVirtualItems.mockReset().mockReturnValue([{ index: 6, key: 7, start: 600 }]);
     virtualList.scrollToIndex.mockClear();
     virtualList.scrollToOffset.mockClear();
     container = document.createElement("div");
@@ -226,8 +227,9 @@ describe("Conversation TOC in MessageTimeline", () => {
     expect(container.querySelector('[data-index="3"]')).toBeNull();
     act(() => turnButton(2).click());
 
-    // The two tool/thinking messages ahead of this prompt fold into one row.
-    expect(virtualList.scrollToIndex).toHaveBeenCalledExactlyOnceWith(3, { align: "start", behavior: "smooth" });
+    // The two tool/thinking messages ahead of this prompt are one row, and
+    // their thread has a head.
+    expect(virtualList.scrollToIndex).toHaveBeenCalledExactlyOnceWith(4, { align: "start", behavior: "smooth" });
     expect(trigger().getAttribute("aria-expanded")).toBe("false");
   });
 
@@ -248,7 +250,7 @@ describe("Conversation TOC in MessageTimeline", () => {
       vi.advanceTimersByTime(16);
     });
     expect(loadEarlier).toHaveBeenCalledOnce();
-    expect(virtualList.scrollToIndex).toHaveBeenCalledExactlyOnceWith(3, { align: "start", behavior: "smooth" });
+    expect(virtualList.scrollToIndex).toHaveBeenCalledExactlyOnceWith(4, { align: "start", behavior: "smooth" });
 
     const withEarlier: Message[] = [
       { seq: -2, role: "user", text: "Earlier prompt", ts: null },
@@ -256,7 +258,7 @@ describe("Conversation TOC in MessageTimeline", () => {
       ...messages,
     ];
     render(true, withEarlier);
-    expect(virtualList.scrollToIndex).toHaveBeenLastCalledWith(5, { align: "start", behavior: "smooth" });
+    expect(virtualList.scrollToIndex).toHaveBeenLastCalledWith(6, { align: "start", behavior: "smooth" });
     expect(virtualList.scrollToIndex).toHaveBeenCalledTimes(2);
 
     const scroller = container.querySelector('[data-virtual-inner]')!.parentElement!;
@@ -289,7 +291,7 @@ describe("Conversation TOC in MessageTimeline", () => {
     act(() => trigger().click());
     expect(currentTurn()).toBe("#3Third prompt");
 
-    virtualList.getVirtualItems.mockReturnValue([{ index: 3, key: 5, start: 300 }]);
+    virtualList.getVirtualItems.mockReturnValue([{ index: 4, key: 5, start: 300 }]);
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
     scroller.scrollTop = 290;
     virtualList.getVirtualItems.mockClear();

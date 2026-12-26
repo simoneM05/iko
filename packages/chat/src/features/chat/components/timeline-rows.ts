@@ -11,6 +11,8 @@ export type ProcessItem = {
   args?: unknown;
   /** Tool-call execution result/output. */
   result?: unknown;
+  /** Which call this is, to find what the engine said of an agent it started. */
+  callId?: string;
 };
 
 export type TimelineRow =
@@ -81,6 +83,7 @@ function getProcessItem(message: Message): ProcessItem {
       path: message.path,
       args: message.args,
       result: message.result,
+      callId: message.toolCallId ?? `seq-${message.seq}`,
     };
     processItemCache.set(message, item);
   }

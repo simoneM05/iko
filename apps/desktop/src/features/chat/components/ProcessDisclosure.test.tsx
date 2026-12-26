@@ -125,7 +125,7 @@ describe("ProcessDisclosure bounded history", () => {
       if (page > 0) await clickButton(i18n.t("chat.processPreviousPage"));
     }
     expect(visited.size).toBe(count);
-    await clickButton("Expand tool arguments");
+    await clickButton("Show the output");
     expect(container.textContent).toContain("run 0 🙂");
     expect(container.textContent).toContain("Result 0 ✅");
     await clickButton(i18n.t("chat.processNextPage"));
@@ -163,7 +163,7 @@ describe("ProcessDisclosure bounded history", () => {
     await render(tools(120));
     await clickButton(i18n.t("chat.processPreviousPage"));
     const row = container.querySelector("li");
-    await clickButton("Expand tool arguments");
+    await clickButton("Show the output");
     await render(tools(500));
     expect(container.querySelector("li")).toBe(row);
     expect(container.textContent).toContain("run 40 🙂");
@@ -236,11 +236,11 @@ describe("ProcessDisclosure tool args", () => {
   it("hides args until the tool row is expanded", async () => {
     await render();
     expect(container.textContent).toContain("Read");
-    expect(container.textContent).toContain("Arguments");
+    expect(container.textContent).not.toContain("file_path");
     expect(container.querySelector("pre")).toBeNull();
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
+      el.getAttribute("aria-label")?.includes("Show the output"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -253,7 +253,7 @@ describe("ProcessDisclosure tool args", () => {
   it("omits the args toggle when a tool has no payload", async () => {
     await render();
     const toggles = [...container.querySelectorAll("button")].filter((el) =>
-      el.getAttribute("aria-label")?.includes("tool arguments"),
+      el.getAttribute("aria-label")?.includes("the output"),
     );
     expect(toggles).toHaveLength(1);
   });
@@ -272,7 +272,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([editItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
+      el.getAttribute("aria-label")?.includes("Show the output"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -303,14 +303,15 @@ describe("ProcessDisclosure tool args", () => {
     await render([bashItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
+      el.getAttribute("aria-label")?.includes("Show the output"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
       toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(container.textContent).toContain("Bash");
+    // A command speaks for itself: no tool name before it.
+    expect(container.textContent).toContain("$ git status");
     expect(container.textContent).toContain("Check working tree");
     expect(container.textContent).toContain("git status");
     expect(container.textContent).toContain("Output");
@@ -329,7 +330,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([bashItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
+      el.getAttribute("aria-label")?.includes("Show the output"),
     );
     expect(toggle).toBeTruthy();
     await act(async () => {
@@ -355,8 +356,8 @@ describe("ProcessDisclosure tool args", () => {
       { type: "tool", text: "Edit", path: "src/first.ts", args },
       { type: "tool", text: "Edit", path: "src/second.ts", args },
     ]);
-    await clickButton("Expand tool arguments");
-    await clickButton("Expand tool arguments");
+    await clickButton("Show the output");
+    await clickButton("Show the output");
     const headers = container.querySelectorAll("span.truncate[title]");
     expect(Array.from(headers, el => el.textContent)).toEqual(["src/first.ts", "src/second.ts"]);
   });
@@ -365,7 +366,7 @@ describe("ProcessDisclosure tool args", () => {
     const old_string = "\n" + "line\r\n".repeat(400) + "last line";
     const new_string = "🙂\n" + old_string;
     await render([{ type: "tool", text: "Edit", args: { old_string, new_string } }]);
-    await clickButton("Expand tool arguments");
+    await clickButton("Show the output");
     expect(container.textContent).toContain("+1");
     expect(container.textContent).not.toContain("-1");
     expect(container.textContent).not.toContain("last line");
@@ -392,7 +393,7 @@ describe("ProcessDisclosure tool args", () => {
     await render([editItem]);
 
     const toggle = [...container.querySelectorAll("button")].find((el) =>
-      el.getAttribute("aria-label")?.includes("Expand tool arguments"),
+      el.getAttribute("aria-label")?.includes("Show the output"),
     );
     await act(async () => {
       toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));

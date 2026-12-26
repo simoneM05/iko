@@ -13,6 +13,7 @@ import {
   applyStreamParts,
   drainPending,
   moveSessionFlag,
+  owedDrains,
   patchSession,
   resolveLaunchModel,
   resolveSessionEffort,
@@ -577,7 +578,10 @@ export function createMessagingActions(
     const tab = s.openTabs.find(
       (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
     );
-    if (!tab) return;
+    if (!tab) {
+      owedDrains.add(key);
+      return;
+    }
     const head = nextToSend(session.queue, Date.now());
     if (!head) return;
     const cap = readUiPrefs().chatSpendCap;
@@ -697,8 +701,21 @@ export function createMessagingActions(
     await start(tab, prompt, images);
   }
 
+  /** Send what `owedDrains` holds back, once its chat is open, read and idle. */
+  function payOwedDrains() {
+    const { bySession, openTabs } = get();
+    for (const key of [...owedDrains]) {
+      const session = bySession[key];
+      if (session?.queue.length && (session.loading
+        || !openTabs.some((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key))) continue;
+      owedDrains.delete(key);
+      drainQueue(key);
+    }
+  }
+
   let seenTurns: unknown;
   function onTurnsChange() {
+    if (owedDrains.size > 0) queueMicrotask(payOwedDrains);
     const turns = get().streamingByKey;
     if (turns === seenTurns) return;
     seenTurns = turns;
@@ -772,6 +789,7 @@ export function createMessagingActions(
     // whenever interrupted is still false — that would fire the next
     // queued message right after the user pressed stop.
     const pending = drainPending(key);
+    owedDrains.delete(key);
     set((s) => {
       const cur = s.bySession[key] ?? EMPTY_SESSION;
       const messages = settleLiveRows(
@@ -1055,6 +1073,12 @@ export function createMessagingActions(
         session.sessionId,
         session.workspacePath,
       );
+      // The turn ended while the composer still showed it running: no settle is
+      // coming for this message, so it leaves like any other.
+      if (sendAt === undefined && !get().bySession[key]?.streaming && !launching.has(key)) {
+        void launch(session, text, images);
+        return;
+      }
       const id = enqueue(key, { text, images, ...(sendAt === undefined ? {} : { sendAt }) });
       if (sendAt !== undefined) watchScheduled();
       // "Interrupt" instead of "wait its turn": stop the reply, read this now.

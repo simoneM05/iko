@@ -2,7 +2,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineEventPayload } from "@thock/ipc/events";
 import { ipc } from "@thock/ipc";
 import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
-import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
+import { EMPTY_SESSION, runRouting } from "@thock/chat/features/chat/store/stream";
+import { settleOrphanedRuns } from "@thock/chat/features/chat/store/engine-events";
 
 /** Captured by the mocked listener so a test can settle a turn the way the
  *  backend does: through the store's real wiring, queue drain included. */
@@ -185,6 +186,119 @@ describe("queued messages after a turn settles", () => {
     expect(ipc.sendMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({ prompt: "take another look" }),
     );
+    expect(queueOf()).toHaveLength(0);
+  });
+});
+
+describe("a queue never waits for a turn that is not coming", () => {
+  beforeAll(async () => {
+    await useChatStore.getState().init();
+  });
+
+  beforeEach(() => {
+    runId = `queue-run-${++runCounter}`;
+    vi.clearAllMocks();
+    localStorage.clear();
+    runRouting.clear();
+    useChatStore.setState({
+      active: TAB,
+      activeEngine: "claude",
+      openTabs: [TAB],
+      streamingByKey: {},
+      models: { claude: "claude-sonnet-4" },
+      bySession: { [KEY]: { ...EMPTY_SESSION, messages: [{ seq: 1, role: "user", text: "hi", ts: null }] } },
+    });
+  });
+
+  const running = (queue: string[]) => {
+    runRouting.set(runId, KEY);
+    useChatStore.setState((s) => ({
+      streamingByKey: { [KEY]: true },
+      bySession: {
+        [KEY]: {
+          ...s.bySession[KEY],
+          streaming: true,
+          turnStartedAt: Date.now(),
+          queue: queue.map((text, index) => ({ id: `q-${index + 1}`, text, images: [], queuedAt: index })),
+        },
+      },
+    }));
+  };
+  const event = (kind: string, data: unknown) =>
+    deliver?.([{ runId, sessionId: "s-1", engine: "claude", seq: 9, kind, data } as EngineEventPayload]);
+  const sent = (prompt: string) =>
+    vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ prompt })));
+
+  /** The composer decides to queue from what is on screen: the turn may have
+   *  ended in between, and no settle will come for this message. */
+  it("sends at once a message queued just after the turn ended", async () => {
+    useChatStore.getState().queueMessage("one more thing", [], TAB);
+
+    await sent("one more thing");
+    expect(queueOf()).toHaveLength(0);
+  });
+
+  it("keeps a message with a time waiting for its time", async () => {
+    useChatStore.getState().queueMessage("later", [], TAB, Date.now() + 60_000);
+
+    await Promise.resolve();
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
+    expect(queueOf()).toHaveLength(1);
+  });
+
+  /** The stopped engine still talks until it is dead. Its last words must not
+   *  mark the chat as running again: its `done` is ignored by then. */
+  it.each(["delta", "thinking"])("sends the chosen row when the stopped turn still emits a %s", async (kind) => {
+    running(["take another look"]);
+    vi.mocked(ipc.interruptSession).mockImplementationOnce(async () => {
+      event(kind, "last words");
+      return true;
+    });
+
+    await useChatStore.getState().sendQueuedNow("q-1", KEY);
+
+    await sent("take another look");
+    expect(queueOf()).toHaveLength(0);
+  });
+
+  it("leaves a stopped chat idle, with its queue parked", async () => {
+    running(["continue"]);
+    vi.mocked(ipc.interruptSession).mockImplementationOnce(async () => {
+      event("delta", "last words");
+      return true;
+    });
+
+    await useChatStore.getState().interrupt(TAB);
+    event("done", { usage: null });
+
+    expect(useChatStore.getState().bySession[KEY]?.streaming).toBe(false);
+    expect(useChatStore.getState().streamingByKey[KEY]).toBeFalsy();
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
+    expect(queueOf()).toHaveLength(1);
+  });
+
+  /** The engine died without a word and the sweep settled its turn. */
+  it("sends the queue of a turn whose engine is gone", async () => {
+    running(["continue"]);
+    const listener = useChatStore.getState();
+    expect(listener.bySession[KEY]?.streaming).toBe(true);
+
+    settleOrphanedRuns(useChatStore.setState, [[runId, KEY]]);
+
+    await sent("continue");
+    expect(queueOf()).toHaveLength(0);
+  });
+
+  it("sends when the chat is opened again if the turn ended while it was closed", async () => {
+    running(["continue"]);
+    useChatStore.setState({ openTabs: [], active: null });
+    event("done", { usage: null });
+    await Promise.resolve();
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
+
+    useChatStore.setState({ openTabs: [TAB], active: TAB });
+
+    await sent("continue");
     expect(queueOf()).toHaveLength(0);
   });
 });

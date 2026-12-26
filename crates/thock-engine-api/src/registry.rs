@@ -140,6 +140,8 @@ pub struct ProcessRegistry(
     pub Mutex<HashMap<String, tokio::sync::mpsc::Sender<ToolPermissionDecision>>>,
     /// Run ids whose process must exit after its turn instead of being parked.
     Mutex<HashSet<String>>,
+    /// Sub-agents and background commands of the runs.
+    crate::tasks::TaskBook,
 );
 
 pub struct ToolPermissionDecision {
@@ -260,6 +262,10 @@ impl ProcessRegistry {
                 "Codex turn ended before the answer was acknowledged".to_string(),
             ));
         }
+    }
+
+    pub fn tasks(&self) -> &crate::tasks::TaskBook {
+        &self.7
     }
 
     /// Clone the entry registered under `key` (run id or session id).

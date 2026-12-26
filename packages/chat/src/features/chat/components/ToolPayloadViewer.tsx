@@ -329,7 +329,7 @@ function formatExecutionResult(result: unknown): {
 }
 
 /** `formatExecutionResult` memoized per payload object (see `resultTextCache`). */
-function executionResultOf(result: unknown): { text: string; isError: boolean } | null {
+export function executionResultOf(result: unknown): { text: string; isError: boolean } | null {
   if (result !== null && typeof result === "object") {
     const cached = resultTextCache.get(result);
     if (cached !== undefined) return cached;

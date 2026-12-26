@@ -490,6 +490,8 @@ pub fn run() {
             engine::close_idle_process,
             engine::live_runs,
             engine::answer_question,
+            engine::stop_task,
+            engine::task_output,
             engine::respond_plan_review,
             engine::list_plan_reviews,
             engine::list_pending_plan_reviews,

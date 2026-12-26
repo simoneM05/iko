@@ -170,6 +170,12 @@ struct RunIdsArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct TaskArgs {
+    run_id: String,
+    task_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct AnswerQuestionArgs {
     session_id: String,
     request_id: String,
@@ -829,6 +835,15 @@ pub(crate) async fn dispatch(
                 crate::engine::answer_question(app.state(), a.session_id, a.request_id, a.answers)
                     .await,
             )
+        }
+        // The panel of sub-agents and background commands, same as desktop.
+        "stop_task" => {
+            let a: TaskArgs = parse_args(&raw)?;
+            ser(crate::engine::stop_task(app.state(), a.run_id, a.task_id).await)
+        }
+        "task_output" => {
+            let a: TaskArgs = parse_args(&raw)?;
+            ser(crate::engine::task_output(app.state(), a.run_id, a.task_id).await)
         }
         "list_engines" => ser(crate::engine::list_engines().await),
         "list_engine_models" => {

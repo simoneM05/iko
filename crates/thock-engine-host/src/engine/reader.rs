@@ -523,6 +523,7 @@ pub(crate) async fn run_process_reader(
         }
         expire_parked_plans(&ctx.core, &mut state, &key);
     }
+    ctx.core.settle_tasks(&mut state);
     // Drain this run's registry entries: under the native session id after
     // rekey, and under the run id when the session id never arrived.
     if let Some(key) = state.native_session_id.clone() {

@@ -1,3 +1,4 @@
+import { rememberFork } from "../fork-origin";
 import { ownerWorkspacePath } from "../session-owner";
 import { normalizeOmpServiceTier } from "@thock/ipc/omp-service-tier";
 import {
@@ -1414,6 +1415,8 @@ export function createSessionActions(
         // "the fork succeeded but history didn't load".
         try {
           await get().selectSession(plan.sourceEngine, plan.targetSessionId, branchWorkspace);
+          const copied = get().bySession[sessionKey(plan.sourceEngine, plan.targetSessionId, branchWorkspace)]?.messages.at(-1);
+          if (copied) rememberFork(plan.targetSessionId, { engine, sessionId, workspacePath, lastSeq: copied.seq });
         } catch (error) {
           console.error("[fork] conversation forked, but reading its history failed", error);
         }

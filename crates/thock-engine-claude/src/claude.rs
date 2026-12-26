@@ -39,6 +39,19 @@ pub struct ClaudeEngine {
     launch_state: Mutex<crate::claude_reuse::LaunchState>,
     /// Transcript length when the turn began (0: new session).
     turn_start: Mutex<u64>,
+    tasks: Mutex<crate::tasks::TaskState>,
+}
+
+/// The stdin line that ends one sub-agent or background command; the
+/// conversation goes on. The CLI says "success" also for a task it does not
+/// know, so its answer tells nothing: the `task_*` lines do.
+pub fn stop_task_line(task_id: &str) -> String {
+    serde_json::json!({
+        "type": "control_request",
+        "request_id": uuid::Uuid::new_v4().to_string(),
+        "request": { "subtype": "stop_task", "task_id": task_id },
+    })
+    .to_string()
 }
 
 struct PendingTool {
@@ -63,6 +76,7 @@ impl ClaudeEngine {
             stopped_task_result_pending: Mutex::new(false),
             launch_state: Mutex::default(),
             turn_start: Mutex::new(0),
+            tasks: Mutex::default(),
         }
     }
 }
@@ -125,6 +139,10 @@ impl Engine for ClaudeEngine {
         cmd.arg("stream-json");
         cmd.arg("--verbose");
         cmd.arg("--include-partial-messages");
+        // Same as `--forward-subagent-text`: what sub-agents write, not only
+        // their tool calls. An older CLI exits on the unknown flag, and
+        // ignores the variable.
+        cmd.env("CLAUDE_CODE_FORWARD_SUBAGENT_TEXT", "1");
         // SDK control protocol over stdin/stdout: permission asks — including
         // AskUserQuestion, whose dialog is this client's job — arrive as
         // can_use_tool control_requests. Without the flag the CLI treats
@@ -324,6 +342,9 @@ impl Engine for ClaudeEngine {
         if let Ok(mut pending) = self.pending_tool_json.lock() {
             pending.clear();
         }
+        if let Ok(mut tasks) = self.tasks.lock() {
+            *tasks = Default::default();
+        }
         if let Ok(mut tokens) = self.compact_post_tokens.lock() {
             *tokens = None;
         }
@@ -340,10 +361,27 @@ impl Engine for ClaudeEngine {
             state.observe(&value);
         }
         let event_type = value.get("type").and_then(Value::as_str).unwrap_or("");
+        // A sub-agent's messages come on the same stream. They belong to its
+        // task: its model is not the conversation's, its calls are not rows.
+        if matches!(event_type, "assistant" | "user" | "stream_event") {
+            if let Some(parent) = value
+                .get("parent_tool_use_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+            {
+                if let Ok(mut tasks) = self.tasks.lock() {
+                    tasks.subagent_message(parent, &value, out);
+                }
+                return;
+            }
+        }
         match event_type {
             "system" => {
                 push_session_id(&value, "session_id", out);
                 let subtype = value.get("subtype").and_then(Value::as_str);
+                if let Ok(mut tasks) = self.tasks.lock() {
+                    tasks.system(subtype.unwrap_or(""), &value, out);
+                }
                 if subtype == Some("api_retry") {
                     // Live progress, not an error: the CLI backs off for
                     // minutes (10 attempts, 30s+ delays) and then continues.
@@ -573,6 +611,9 @@ impl Engine for ClaudeEngine {
                             out.push(super::tool_result_patch_with_id(name, res, tool_call_id));
                         }
                     }
+                }
+                if let Ok(mut tasks) = self.tasks.lock() {
+                    tasks.call_results(&value, out);
                 }
             }
             "result" => {
@@ -1023,7 +1064,7 @@ fn extract_absolute_path(text: &str) -> Option<String> {
 
 /// Text payload of a single tool_result block: plain string or joined text
 /// parts.
-fn tool_result_block_text(block: &Value) -> String {
+pub(crate) fn tool_result_block_text(block: &Value) -> String {
     match block.get("content") {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(parts)) => parts
@@ -2715,6 +2756,11 @@ mod tests {
             .map(|a| a.to_string_lossy().to_string())
             .collect();
         assert!(args.windows(2).any(|w| w == ["--effort", "xhigh"]));
+        // The variable, not the flag: an older CLI would not start.
+        assert!(!args.iter().any(|arg| arg == "--forward-subagent-text"));
+        assert!(built.command.as_std().get_envs().any(|(key, value)| {
+            key == "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT" && value == Some(std::ffi::OsStr::new("1"))
+        }));
 
         request.effort = Some("ultra".into());
         let built = engine.build_command(&request, "claude").unwrap();

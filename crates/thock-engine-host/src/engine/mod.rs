@@ -1380,6 +1380,49 @@ pub async fn live_runs(
 pub async fn run_activity(run_ids: Vec<String>) -> Result<Vec<activity::RunActivity>, String> {
     Ok(activity::snapshot(&run_ids))
 }
+/// Stop one sub-agent or background command of a run; the conversation goes
+/// on. Its end arrives as a `task` event. `run_id` may also be the session id,
+/// like in `answer_question`.
+#[tauri::command]
+pub async fn stop_task(
+    state: tauri::State<'_, crate::EngineHostState>,
+    run_id: String,
+    task_id: String,
+) -> Result<(), String> {
+    stop_running_task(&state.processes, &run_id, &task_id).await
+}
+
+async fn stop_running_task(
+    processes: &ProcessRegistry,
+    key: &str,
+    task_id: &str,
+) -> Result<(), String> {
+    // A run whose turn ended stays registered while its tasks work. A process
+    // parked for the next turn is not: nothing runs in it.
+    let entry = processes.get(key).ok_or("the run has ended")?;
+    let engine = processes.tasks().running_on(&entry.run_id, task_id)?;
+    if engine != "claude" {
+        return Err(format!("{engine} cannot stop a single task"));
+    }
+    processes.write_line(&entry.run_id, claude::stop_task_line(task_id)).await
+}
+
+/// The end of what a background command wrote. The file is the one the engine
+/// itself named for that task (`thock_engine_api::tasks`).
+#[tauri::command]
+pub async fn task_output(
+    state: tauri::State<'_, crate::EngineHostState>,
+    run_id: String,
+    task_id: String,
+) -> Result<String, String> {
+    let processes = Arc::clone(&state.processes);
+    tauri::async_runtime::spawn_blocking(move || {
+        let run_id = processes.get(&run_id).map_or(run_id, |entry| entry.run_id);
+        processes.tasks().read_output(&run_id, &task_id)
+    })
+    .await
+    .map_err(|e| format!("read task output: {e}"))?
+}
 /// Answer a pending question card. Multiple transports share this command:
 /// - claude / codebuddy (control protocol): the answers merge into the parked tool input
 ///   and ride stdin as a `control_response`.
@@ -2699,6 +2742,7 @@ mod permission_tests {
 #[cfg(test)]
 mod retry_lifecycle_tests {
     use super::*;
+    use thock_engine_api::events::{TaskPatch, TaskStatus};
 
     #[derive(Default)]
     struct CollectingEmitter(Mutex<Vec<Value>>);
@@ -2970,10 +3014,116 @@ mod retry_lifecycle_tests {
             .collect();
         assert_eq!(
             kinds,
-            ["delta", "done", "turn_resumed", "delta", "done"],
+            ["task", "delta", "done", "task", "turn_resumed", "delta", "done"],
             "{events:?}"
         );
-        assert_eq!(events[3]["data"], "background task finished");
+        assert_eq!(events[5]["data"], "background task finished");
+    }
+
+    /// Two sub-agents outlive the turn that started them: what they do reaches
+    /// the UI after its `done`, and only the CLI's own follow-up reopens the run.
+    #[tokio::test]
+    async fn claude_subagents_report_after_the_turn_without_reopening_it() {
+        let lines: Vec<Value> =
+            include_str!("../../../thock-engine-claude/src/testdata/claude_subagents.jsonl")
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+        let events =
+            replay_engine_output("claude", Box::new(claude::ClaudeEngine::new()), &lines).await;
+        let kinds: Vec<_> = events.iter().map(|event| event["kind"].as_str().unwrap()).collect();
+        let count = |kind: &str| kinds.iter().filter(|other| **other == kind).count();
+        assert_eq!((count("done"), count("turn_resumed")), (3, 2), "{kinds:?}");
+        assert_eq!(kinds.last(), Some(&"done"));
+
+        let settled = |id: &str, status: &str| {
+            events
+                .iter()
+                .position(|event| {
+                    event["kind"] == "task" && event["data"]["id"] == id && event["data"]["status"] == status
+                })
+                .unwrap()
+        };
+        let dones: Vec<_> = (0..kinds.len()).filter(|index| kinds[*index] == "done").collect();
+        let resumed = kinds.iter().rposition(|kind| *kind == "turn_resumed").unwrap();
+        let stopped = settled("af56af6ace09e9bec", "stopped");
+        assert!(dones[1] < stopped && stopped < resumed, "{kinds:?}");
+        assert!(settled("b8bd1l3mm", "stopped") < resumed);
+        assert!(settled("a95c0bbd0d35bf644", "completed") < dones[0]);
+
+        // The conversation's rows are its two Agent calls and their answers.
+        assert!(events.iter().filter(|event| event["kind"] == "message").all(|event| {
+            event["data"]["text"] == "Agent"
+        }), "{events:?}");
+        let step = events.iter().find(|event| event["kind"] == "task_step").unwrap();
+        assert_eq!(step["data"]["toolCallId"], "toolu_01BjcBQmmfFLKrGEZ3He83US");
+        assert_eq!(step["data"]["step"]["name"], "Read");
+        assert!(events.iter().any(|event| event["data"]["result"]["isError"] == true));
+        // The path stays here.
+        assert!(!events.iter().any(|event| event["kind"] == "task" && event.to_string().contains(".output")));
+    }
+
+    #[tokio::test]
+    async fn a_task_the_cli_never_ended_stops_with_the_process() {
+        let events = replay_engine_output(
+            "claude",
+            Box::new(claude::ClaudeEngine::new()),
+            &[
+                claude_tasks_changed(&["bg1"]),
+                serde_json::json!({"type":"system","subtype":"task_started","task_id":"bg1","is_backgrounded":true}),
+                claude_text_delta("started"),
+                claude_result(),
+            ],
+        )
+        .await;
+        let last = events.last().unwrap();
+        assert_eq!(last["kind"], "task", "{events:?}");
+        assert_eq!(last["data"], serde_json::json!({"id":"bg1","status":"stopped"}));
+    }
+
+    #[tokio::test]
+    async fn stopping_a_task_writes_its_request_to_the_run() {
+        let registry = Arc::new(ProcessRegistry::default());
+        let mut child = idle_followup_child(&registry, "bg-run", "s-1").await;
+        let running = |id: &str| TaskPatch {
+            status: Some(TaskStatus::Running),
+            ..TaskPatch::new(id)
+        };
+        assert!(stop_running_task(&registry, "bg-run", "a1").await.is_err(), "unknown task");
+        registry.tasks().note("bg-run", "claude", &running("a1"));
+        assert!(stop_running_task(&registry, "gone", "a1").await.is_err(), "unknown run");
+        stop_running_task(&registry, "bg-run", "a1").await.unwrap();
+
+        registry.tasks().note("bg-run", "claude", &TaskPatch {
+            status: Some(TaskStatus::Completed),
+            ..TaskPatch::new("a1")
+        });
+        assert!(stop_running_task(&registry, "bg-run", "a1").await.is_err(), "already ended");
+        // A task of another run is not this run's.
+        registry.tasks().note("other", "claude", &running("a2"));
+        assert!(stop_running_task(&registry, "bg-run", "a2").await.is_err());
+
+        *registry.get("bg-run").unwrap().stdin.unwrap().lock().await = None;
+        let mut echoed = String::new();
+        tokio::io::AsyncReadExt::read_to_string(&mut child.stdout.take().unwrap(), &mut echoed)
+            .await
+            .unwrap();
+        let lines: Vec<Value> = echoed.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 1, "refused stops write nothing: {echoed}");
+        assert_eq!(lines[0]["request"], serde_json::json!({"subtype":"stop_task","task_id":"a1"}));
+        let _ = child.wait().await;
+    }
+
+    #[tokio::test]
+    async fn only_claude_can_stop_a_single_task() {
+        let registry = Arc::new(ProcessRegistry::default());
+        let mut child = idle_followup_child(&registry, "run", "s-1").await;
+        registry.tasks().note("run", "codebuddy", &TaskPatch {
+            status: Some(TaskStatus::Running),
+            ..TaskPatch::new("a1")
+        });
+        assert!(stop_running_task(&registry, "run", "a1").await.unwrap_err().contains("codebuddy"));
+        let _ = child.kill().await;
     }
 
     /// Raw stream captured from the real CLI (`run_in_background` Bash,

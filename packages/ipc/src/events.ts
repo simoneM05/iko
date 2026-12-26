@@ -36,7 +36,12 @@ export interface EngineEventPayload {
     /** The next piece of an HTML page the model is still writing (#102):
      *  `{path, text, toolCallId?}`, text decoded. Engines that cannot stream
      *  a call's input never send it. */
-    | "file_draft";
+    | "file_draft"
+    /** A sub-agent or background command changed: `TaskPatch`. Not a
+     *  transcript row; it can arrive after `done`. */
+    | "task"
+    /** What a sub-agent wrote, called or got back: `TaskStepPayload`. */
+    | "task_step";
   data: unknown;
   /** Emit-side timestamp (Unix ms), stamped in TurnState::push. Absent from
    *  payloads produced before SDK 0.3.8. */
@@ -48,6 +53,48 @@ export interface EngineEventPayload {
    *  timing. Since SDK 0.3.15. */
   genMs?: number;
 }
+
+/** Data of a `task` event: an absent field is unchanged. */
+export interface TaskPatch {
+  id: string;
+  /** The tool call that started it. */
+  toolCallId?: string;
+  /** The task (sub-agent) it was started by; absent: the conversation. */
+  parentId?: string;
+  type?: "agent" | "shell" | "other";
+  label?: string;
+  agentType?: string;
+  prompt?: string;
+  background?: boolean;
+  status?: "running" | "completed" | "failed" | "stopped";
+  /** What it is doing now. */
+  activity?: string;
+  tokens?: number;
+  toolUses?: number;
+  durationMs?: number;
+  summary?: string;
+  /** Model its own messages report. */
+  model?: string;
+  /** Unix milliseconds. */
+  startedAt?: number;
+  /** `ipc.taskOutput` has something to read. Never set for a sub-agent: its
+   *  file is a raw transcript, its content arrives as `task_step`. */
+  hasOutput?: boolean;
+}
+
+export type TaskStep =
+  | { type: "text" | "thinking"; text: string }
+  | { type: "tool"; id: string; name: string; path?: string; args?: unknown };
+
+/** Data of a `task_step` event. `toolCallId` is the call that started the
+ *  sub-agent; `result.id` the `step.id` of its own call. Long texts are cut. */
+export type TaskStepPayload =
+  | { toolCallId: string; step: TaskStep; result?: undefined }
+  | {
+      toolCallId: string;
+      step?: undefined;
+      result: { id: string; output: unknown; isError: boolean };
+    };
 
 /** Batched engine events arrive as an array under a single event name. */
 export function listenEngineEvents(

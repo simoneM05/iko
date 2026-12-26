@@ -10,7 +10,7 @@
 //! installa: [`TurnObserver`] (globale, [`install_observer`]) e [`PlanStore`]
 //! (per turno, campo `TurnCore::plans`).
 
-use crate::events::EngineEvent;
+use crate::events::{EngineEvent, TaskPatch, TaskStatus};
 use crate::permission::ToolDenial;
 use crate::plan_review;
 use crate::registry::{FollowupPrefs, ProcessRegistry};
@@ -451,6 +451,24 @@ impl TurnCore {
             }));
     }
 
+    /// Nothing of the run works any more (its process stops or takes a new
+    /// turn): a task the engine never reported as ended must not look alive.
+    pub fn settle_tasks(&self, state: &mut TurnState) {
+        for id in self.registry.tasks().still_running(&self.run_id) {
+            self.dispatch_event(state, EngineEvent::Task(TaskPatch {
+                status: Some(TaskStatus::Stopped),
+                ..TaskPatch::new(id)
+            }));
+        }
+    }
+
+    fn push_task_step(&self, state: &mut TurnState, mut payload: Value) {
+        // Images first: clipping would cut their data.
+        observer().externalize_images(&mut payload);
+        crate::tasks::clip(&mut payload);
+        state.push(&self.sink, &self.run_id, &self.engine_id, "task_step", payload);
+    }
+
     pub fn dispatch_event(&self, state: &mut TurnState, event: EngineEvent) {
         self.dispatch(state, event, false);
     }
@@ -468,6 +486,10 @@ impl TurnCore {
                     | EngineEvent::PlanReviewSettled { .. }
                     // Account-wide, not part of the turn.
                     | EngineEvent::RateLimits(_)
+                    // Tasks live beside the turn and may end after it.
+                    | EngineEvent::Task(_)
+                    | EngineEvent::TaskStep { .. }
+                    | EngineEvent::TaskStepResult { .. }
             )
         {
             return;
@@ -627,6 +649,7 @@ impl TurnCore {
             }
             EngineEvent::Error(error) => {
                 state.gen_end();
+                self.settle_tasks(state);
                 state.saw_error = true;
                 // A failed turn is still billed when the engine says so.
                 if state.turn_totals.is_some() {
@@ -1078,6 +1101,28 @@ impl TurnCore {
                     payload,
                 )
             }
+            EngineEvent::Task(patch) => {
+                self.registry.tasks().note(&self.run_id, &self.engine_id, &patch);
+                let mut payload = serde_json::json!(patch);
+                crate::tasks::clip(&mut payload);
+                state.push(&self.sink, &self.run_id, &self.engine_id, "task", payload);
+            }
+            EngineEvent::TaskStep { tool_call_id, step } => self.push_task_step(
+                state,
+                serde_json::json!({ "toolCallId": tool_call_id, "step": step }),
+            ),
+            EngineEvent::TaskStepResult {
+                tool_call_id,
+                id,
+                output,
+                is_error,
+            } => self.push_task_step(
+                state,
+                serde_json::json!({
+                    "toolCallId": tool_call_id,
+                    "result": { "id": id, "output": output, "isError": is_error },
+                }),
+            ),
             EngineEvent::RateLimits(windows) => {
                 crate::usage::note_limits_from(&self.engine_id);
                 let received_at = std::time::SystemTime::now()
@@ -1122,6 +1167,7 @@ impl TurnCore {
                             .set_awaiting_followup(id, &self.run_id, prefs);
                     }
                 } else {
+                    self.settle_tasks(state);
                     state.saw_done = true;
                     state.awaiting_followup = false;
                     self.registry.clear_awaiting_followup(&self.run_id);

@@ -1,3 +1,4 @@
+import type { AgentStep, TaskRun } from "./tasks";
 import type { Message, TodosPayload } from "@thock/ipc";
 import type { ResponseCheckState } from "../response-check";
 
@@ -91,6 +92,11 @@ export interface SessionState {
    *  (`"${planId}:${revision}"`): the approval dock mounts for it again.
    *  Pure UI state — the backend record stays `deferred` either way. */
   planReviewResume: string | null;
+  /** Sub-agents and background commands the engine reported, by task id. Live
+   *  only: the transcript does not carry them. */
+  tasks?: Record<string, TaskRun>;
+  /** What each sub-agent did, by the call that started it. Live only. */
+  agentSteps?: Record<string, AgentStep[]>;
 }
 
 export const EMPTY_SESSION: SessionState = {
@@ -244,6 +250,11 @@ export function routeRun(runId: string, key: string): Array<[string, string]> {
   runActivity.set(runId, Date.now());
   return staleRuns();
 }
+
+/** Chats whose queue is owed a send that could not happen when the turn ended:
+ * the tab was closed, or the orphan sweep settled a run that never said so.
+ * Messaging pays it back as soon as the chat is open and idle. */
+export const owedDrains = new Set<string>();
 
 /** Refresh a live run's activity stamp on each routed event. */
 export function touchRun(runId: string) {

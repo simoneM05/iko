@@ -33,6 +33,7 @@ import {
   applyStreamParts,
   bufferStreamPart,
   drainPending,
+  owedDrains,
   dropOrphanRun,
   migratePendingStream,
   moveSessionFlag,
@@ -51,6 +52,7 @@ import {
   updatePendingStreamModel,
   type ToolMessageInput,
 } from "./stream";
+import { applyTaskEvent } from "./tasks";
 import type { ChatStore } from "../store";
 import {
   ASK_OTHER_OPTION,
@@ -905,7 +907,10 @@ export function settleOrphanedRuns(
     // (engine hung or died): drop its lifecycle so it cannot leak.
     unregisterRunLifecycle(runId);
   }
-  for (const [, key] of orphaned) retryingKeys.delete(key);
+  for (const [, key] of orphaned) {
+    retryingKeys.delete(key);
+    owedDrains.add(key);
+  }
   set((s) => {
     let streamingByKey = s.streamingByKey;
     let retryingByKey = s.retryingByKey;
@@ -1756,14 +1761,20 @@ function adoptObservedRun(
   deps: EngineEventDeps,
 ) {
   deps.cancelSubagentStatusRefresh?.(key);
-  if (!runRouting.has(event.runId)) {
+  const known = runRouting.has(event.runId);
+  if (!known) {
     void reapOrphanedRuns(deps.set, routeRun(event.runId, key));
   }
   const cur = deps.get().bySession[key];
+  // The last words of a run the user stopped, while the kill is on its way.
+  // Its done is ignored once the stop lands, so nothing would settle it again.
+  if (known && cur?.interrupted) return;
   if (!cur?.streaming) {
     patchSession(deps.set, key, {
       ...(cur ? {} : { historyEvicted: true }),
       streaming: true,
+      // An earlier stop is not about this turn: its end lets the queue go.
+      interrupted: false,
       turnStartedAt: cur?.turnStartedAt ?? Date.now(),
     });
   }
@@ -1844,6 +1855,9 @@ export function handleEngineEvents(
       event.kind === "plan_review_settled";
     const isCardSettlement =
       event.kind === "question_settled" || event.kind === "plan_review_settled";
+    // Agents and background commands outlive the turn that started them, and
+    // say nothing about whether that turn is still going.
+    const isTaskEvent = event.kind === "task" || event.kind === "task_step";
     // EOF stderr/failure can follow Done, and the turn's final usage report
     // can trail either terminal event. Keep those, but never adopt the run
     // again or drain its queue a second time.
@@ -1851,6 +1865,7 @@ export function handleEngineEvents(
       settled &&
       !(
         event.kind === "usage" ||
+        isTaskEvent ||
         isCardSettlement ||
         (settled === "done" &&
           (event.kind === "warn" ||
@@ -1900,6 +1915,11 @@ export function handleEngineEvents(
       continue;
     }
     if (isPlanEvent && state.archivedSessionKeys?.[key]) continue;
+    if (isTaskEvent) {
+      const session = state.bySession[key];
+      if (session) patchSession(deps.set, key, applyTaskEvent(session, event));
+      continue;
+    }
     if (!settled && (event.kind === "done" || event.kind === "error")) {
       settledRuns.set(event.runId, { kind: event.kind });
       if (settledRuns.size > MAX_SETTLED_RUNS) {

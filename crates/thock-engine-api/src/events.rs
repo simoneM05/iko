@@ -238,6 +238,111 @@ pub enum EngineEvent {
         text: String,
         tool_call_id: Option<String>,
     },
+    /// A sub-agent or a background command started, moved on or ended. Wire
+    /// kind `task`. Not part of the transcript: it can arrive after `done`.
+    Task(TaskPatch),
+    /// What a sub-agent wrote or called. Wire kind `task_step`, payload
+    /// `{toolCallId, step}`; `tool_call_id` is the call that started it.
+    TaskStep {
+        tool_call_id: String,
+        step: TaskStep,
+    },
+    /// The answer to a sub-agent's own tool call. Wire kind `task_step`,
+    /// payload `{toolCallId, result: {id, output, isError}}`.
+    TaskStepResult {
+        tool_call_id: String,
+        id: String,
+        output: Value,
+        is_error: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskKind {
+    Agent,
+    Shell,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TaskStatus {
+    Running,
+    Completed,
+    Failed,
+    Stopped,
+}
+
+/// Payload of [`EngineEvent::Task`]: an absent field means unchanged.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskPatch {
+    pub id: String,
+    /// The call of the conversation (or of the parent agent) that started it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TaskKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<TaskStatus>,
+    /// What it is doing now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub activity: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_uses: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Unix milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<i64>,
+    /// `output_file` is known: the UI can ask for the output.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub has_output: Option<bool>,
+    /// Stays in the host (`tasks::TaskBook`).
+    #[serde(skip)]
+    pub output_file: Option<std::path::PathBuf>,
+}
+
+impl TaskPatch {
+    pub fn new(id: impl Into<String>) -> Self {
+        Self { id: id.into(), ..Self::default() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum TaskStep {
+    Text {
+        text: String,
+    },
+    Thinking {
+        text: String,
+    },
+    Tool {
+        id: String,
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        args: Option<Value>,
+    },
 }
 /// One todo entry carried to the frontend.
 #[derive(Debug, Clone, Serialize)]
