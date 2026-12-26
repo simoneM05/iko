@@ -1743,6 +1743,9 @@ export const ipc = {
    *  no path to the webview). Rejects on a real read failure; the web bridge
    *  has no OS pasteboard and returns an empty snapshot with no generation. */
   clipboardFileSnapshot: () => invoke<ClipboardFileSnapshot>("clipboard_file_snapshot"),
+  /** Files or image of a paste the page sees as empty, as paths (Linux; empty
+   *  elsewhere). Desktop only, on the user's paste. */
+  clipboardPastePaths: () => invoke<string[]>("clipboard_paste_paths"),
   /** The OS clipboard generation alone. Unlike a snapshot it never opens the
    *  clipboard, so it answers while another program holds it; null where no
    *  native generation exists (Linux, the web bridge). */

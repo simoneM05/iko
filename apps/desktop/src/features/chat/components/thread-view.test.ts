@@ -77,6 +77,12 @@ describe("thread view", () => {
     expect(result.turnOf[1]).toBe((rows[0] as { message: Message }).message.seq);
   });
 
+  it("ends the line at the icon of the last step, not under it", () => {
+    const { result } = view([msg("user", "Go"), ...steps(2)], { streaming: true });
+    const flags = result.rows.flatMap((row) => row.kind === "row" && row.step ? [[row.step.joined, row.step.last]] : []);
+    expect(flags).toEqual([[false, false], [true, false], [false, true], [true, true]]);
+  });
+
   it("marks where the answer starts, and that work goes on before it", () => {
     const messages = [msg("user", "Go"), ...steps(1)];
     expect(view(messages, { streaming: true }).result).toMatchObject({ answer: null, working: true });

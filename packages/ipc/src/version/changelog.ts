@@ -32,6 +32,20 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.5.1",
+    date: "2026-12-26",
+    content: {
+      en: `# The chat follows the answer again
+
+In 0.5.0 the chat stopped at the first lines of a long answer, and you had to scroll down by hand. Now it follows the answer to its last line, with your question still in sight at the top. Scroll up and it stays where you are.
+
+## Fixes
+
+- **Paste on Linux:** screenshots and copied images can be pasted into the message box again.
+- **Steps:** the line that joins them ends at the last one, instead of stopping halfway under it.`,
+    },
+  },
+  {
     version: "0.5.0",
     date: "2026-12-26",
     content: {

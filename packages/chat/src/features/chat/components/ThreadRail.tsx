@@ -26,10 +26,13 @@ export function ThreadRail({ step }: { step: StepPlace }) {
   const Icon = step.failed ? TriangleAlert : step.icon ? ICONS[step.icon] : null;
   return (
     <span aria-hidden className="pointer-events-none absolute inset-y-0 -left-[30px] w-[23px]">
-      <span
-        className="absolute left-[11px] w-px bg-separator-border"
-        style={{ top: step.first ? 20 : 0, ...(step.last ? { height: step.first ? 0 : 20 } : { bottom: 0 }) }}
-      />
+      {!(step.last && (step.first || step.joined)) && (
+        <span
+          data-thread-line=""
+          className="absolute left-[11px] w-px bg-separator-border"
+          style={{ top: step.first ? 20 : 0, ...(step.last ? { height: 20 } : { bottom: 0 }) }}
+        />
+      )}
       {Icon && (
         <span className="absolute top-2 left-0 flex h-6 w-[23px] items-center justify-center bg-background-primary-default">
           {step.current

@@ -27,8 +27,9 @@ export interface StepPlace {
   failed: boolean;
   /** The step in progress. */
   current: boolean;
-  /** Ends of the line that joins the steps. */
+  /** Where the line that joins the steps starts. */
   first: boolean;
+  /** Part of the last step: the line ends at its icon, with nothing to join. */
   last: boolean;
   /** The row belongs to the sentence above it. */
   joined: boolean;
@@ -199,7 +200,7 @@ export function createThreadViewBuilder() {
             failed: j === step.start && Boolean(facts?.failed),
             current: live && !hasText && n === steps.length - 1,
             first: n === firstShown && j === step.start,
-            last: n === steps.length - 1 && j === step.end,
+            last: n === steps.length - 1,
             joined: j > step.start,
             joins: j < step.end,
           });
