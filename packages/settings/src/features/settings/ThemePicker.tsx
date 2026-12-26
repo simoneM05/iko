@@ -1,134 +1,81 @@
-import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
 import type { CSSProperties } from "react";
-
-import { Select, SelectItem } from "@thock/ui/components/base/select/select";
-import { kx } from "@thock/ui/kit/primitives";
+import { useTranslation } from "react-i18next";
 import { normalizeThemeId, themesForScheme } from "@thock/themes/theme";
 import type { ThockScheme, ThockTheme } from "@thock/themes/thock-themes";
+import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
+import { cn } from "@thock/ui/shadcn/utils";
 
-/** Nome del primo carattere dello stack, senza virgolette né "Variable". */
-function fontLabel(stack: string): string {
-  return stack.split(",")[0].trim().replace(/^['"]|['"]$/g, "").replace(/ Variable$/, "");
-}
-
-/**
- * Campione di un tema: tre puntini con i colori veri del tema (barra laterale,
- * foglio, accento), gli stessi che usava la vecchia miniatura. Il tema può non
- * essere quello attivo, quindi i colori arrivano come variabili CSS locali
- * sull'elemento (unica eccezione allo stile inline) e le utility le leggono.
- */
-function ThemeSwatch({ theme }: { theme: ThockTheme }) {
-  const vars = {
-    "--t-side": theme.tokens.side,
-    "--t-surface": theme.tokens.surface,
-    "--t-accent": theme.tokens.accent,
+/** A theme's own colours as local variables: it may not be the one in use, so
+ *  the utilities of the picture read these and not the page's tokens. */
+export function themeVars({ tokens }: ThockTheme): CSSProperties {
+  return {
+    "--t-side": tokens.side,
+    "--t-surface": tokens.surface,
+    "--t-raised": tokens.raised,
+    "--t-bubble": tokens.bubble,
+    // A bubble in the accent colour carries the accent's text.
+    "--t-bubble-text": tokens.bubble === tokens.accent ? tokens["on-accent"] : tokens.text,
+    "--t-sel": tokens.sel,
+    "--t-text": tokens.text,
+    "--t-soft": tokens.soft,
+    "--t-muted": tokens.muted,
+    "--t-accent": tokens.accent,
+    "--t-on-accent": tokens["on-accent"],
+    "--t-line": tokens.line,
+    "--t-code": tokens["code-bg"],
   } as CSSProperties;
-  const dot = "size-2 rounded-full ring-1 ring-inset ring-black/10";
-  return (
-    <span aria-hidden="true" style={vars} className="inline-flex shrink-0 items-center gap-0.5">
-      <span className={kx(dot, "bg-[var(--t-side)]")} />
-      <span className={kx(dot, "bg-[var(--t-surface)]")} />
-      <span className={kx(dot, "bg-[var(--t-accent)]")} />
-    </span>
-  );
 }
 
 /**
- * Scelta del tema per uno schema (Impostazioni › Aspetto › App): un menu
- * con Classico più i temi disegnati per quello schema. Il pulsante mostra il
- * campione e il nome del tema scelto; ogni voce aggiunge il carattere del tema.
+ * The themes of one scheme, each drawn with its own colours and its own font:
+ * the shipped ones and any registered later (thock-themes.ts). Pointing at one
+ * shows it in the picture above the gallery, choosing it applies it.
  */
-export function ThemeSelect({
+export function ThemeGallery({
   label,
   scheme,
   selectedId,
-  classicName,
+  onPreview,
   onSelect,
 }: {
   label: string;
   scheme: ThockScheme;
   selectedId: string | undefined;
-  /** Nome tradotto di Classico (gli altri temi hanno nomi propri). */
-  classicName: string;
+  onPreview: (theme: ThockTheme | null) => void;
   onSelect: (id: string) => void;
 }) {
-  const themes = themesForScheme(scheme);
+  const { t } = useTranslation();
   const current = normalizeThemeId(selectedId, scheme);
-  const currentTheme = themes.find((theme) => theme.id === current);
-  const nameOf = (theme: ThockTheme) => (theme.native ? classicName : theme.name);
-  return (
-    <Select
-      aria-label={label}
-      variant="row"
-      triggerClassName="w-auto min-w-36"
-      selectedKey={current}
-      onSelectionChange={(key) => {
-        if (key != null) onSelect(String(key));
-      }}
-      renderValue={
-        currentTheme ? (
-          <>
-            <ThemeSwatch theme={currentTheme} />
-            <span className="truncate">{nameOf(currentTheme)}</span>
-          </>
-        ) : undefined
-      }
-    >
-      {themes.map((theme) => (
-        <SelectItem key={theme.id} id={theme.id} textValue={nameOf(theme)}>
-          <ThemeSwatch theme={theme} />
-          <span className="min-w-0 flex-1 truncate">{nameOf(theme)}</span>
-          <span className="shrink-0 font-code text-caption font-normal text-fg-3">
-            {fontLabel(theme.tokens["font-ui"])}
-          </span>
-        </SelectItem>
-      ))}
-    </Select>
-  );
-}
-
-export interface SegmentOption<T extends string> {
-  value: T;
-  label: string;
-}
-
-/**
- * Controllo a segmenti (28px): binario bg-hover, segmento scelto bg-sheet con
- * una riga da 1px. È un gruppo di radio: le frecce spostano la scelta e il
- * fuoco, Tab entra solo sul segmento scelto.
- */
-export function SegmentedControl<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly SegmentOption<T>[];
-  onChange: (value: T) => void;
-}) {
   return (
     <RadioGroup
       aria-label={label}
-      value={value}
-      onValueChange={(next) => onChange(next as T)}
       orientation="horizontal"
-      className="inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-hover p-0.5"
+      value={current}
+      onValueChange={(id) => {
+        onPreview(null);
+        onSelect(id);
+      }}
+      onPointerLeave={() => onPreview(null)}
+      className="grid-cols-[repeat(auto-fit,minmax(128px,1fr))] gap-3"
     >
-      {options.map((option) => (
+      {themesForScheme(scheme).map((theme) => (
         <RadioGroupOption
-          key={option.value}
-          value={option.value}
-          className={kx(
-            "h-6 cursor-pointer rounded-[5px] border px-2.5 text-ui",
-            "transition-colors duration-(--k-dur-instant)",
-            option.value === value
-              ? "border-line bg-sheet text-fg-1"
-              : "border-transparent text-fg-2 hover:text-fg-1",
+          key={theme.id}
+          value={theme.id}
+          style={{ ...themeVars(theme), fontFamily: theme.tokens["font-ui"] }}
+          onPointerEnter={() => onPreview(theme)}
+          className={cn(
+            "relative flex h-[104px] min-w-0 cursor-pointer flex-col overflow-hidden rounded-2xl bg-(--t-surface) py-[13px] pr-3.5 pl-[36%] text-left text-(--t-text) ring-offset-2 ring-offset-sheet transition-shadow duration-150",
+            theme.id === current ? "ring-2 ring-foreground" : "ring-1 ring-border ring-offset-0 hover:ring-2 hover:ring-foreground/35 hover:ring-offset-2",
           )}
         >
-          {option.label}
+          <span aria-hidden className="absolute inset-y-0 left-0 w-[26%] border-r border-(--t-line) bg-(--t-side)" />
+          <span aria-hidden className="h-2 w-[58%] rounded-full bg-(--t-text) opacity-75" />
+          <span aria-hidden className="mt-[7px] h-2 w-[44%] rounded-full bg-(--t-text) opacity-28" />
+          <span aria-hidden className="absolute top-3 right-3 size-[13px] rounded-full bg-(--t-accent)" />
+          <span className="mt-auto max-w-full truncate text-ui font-medium">
+            {theme.native ? t("settings.themeClassic") : theme.name}
+          </span>
         </RadioGroupOption>
       ))}
     </RadioGroup>

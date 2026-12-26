@@ -22,6 +22,7 @@ import { ArchivedSessionsSection } from "./ArchivedSessionsSection";
 import { BotsPane } from "./agents-prompts/BotsPane";
 import { PromptsPane } from "./agents-prompts/PromptsPane";
 import { CliConfigSection } from "./CliConfigSection";
+import { EnginesSection } from "./EnginesSection";
 import { AboutSection } from "./AboutSection";
 import { PerformanceDiagnosticsSection } from "./PerformanceDiagnostics";
 import { WebAccessSection } from "./WebAccessSection";
@@ -40,7 +41,7 @@ import { registerSettingsSearchEntries } from "./settings-search";
  * HMR re-runs harmless.
  */
 
-/** Tab mark of one engine, on the same 16px box as every other icon. The
+/** Mark of one engine in the search, on the same 16px box as every other icon. The
  *  monochrome marks follow the text colour; image and gradient ones carry
  *  their own. */
 const engineNavIcon = (engine: EngineId): SettingsNavItem["icon"] => {
@@ -105,6 +106,7 @@ const PAGES: PageDef[] = [
   { key: "appearanceComposer", label: () => i18n.t("prefs.tabs.composer"), component: AppearanceComposerSection },
   { key: "companion", label: () => i18n.t("prefs.menu.companion"), component: CompanionSection },
   { key: "usage", label: () => i18n.t("prefs.menu.usage"), component: UsageSection },
+  { key: "engines", label: () => i18n.t("prefs.menu.engines"), component: EnginesSection },
   { key: "agents", label: () => i18n.t("settings.agents"), component: BotsPane },
   { key: "prompts", label: () => i18n.t("settings.prompts"), component: PromptsPane },
   { key: "skills", label: () => i18n.t("settings.skills"), component: LazySkillsSection },

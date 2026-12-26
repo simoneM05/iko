@@ -279,6 +279,11 @@ fn workspace_key(workspace: &str) -> String {
 /// wins; a late process overwrites the snapshot instead of rolling it back,
 /// matching what the next launch of the same CLI would show.
 pub fn record_advertised(run_id: &str, commands: Vec<String>) {
+    crate::skills_hub::remember_bundled(&commands);
+    keep_advertised(run_id, commands);
+}
+
+fn keep_advertised(run_id: &str, commands: Vec<String>) {
     let Some(workspace) = crate::mcp::workspace_for_run(run_id) else {
         return;
     };
@@ -777,7 +782,8 @@ mod tests {
         let dir = scratch_dir("advertised");
         let run_id = format!("run-slash-{}", std::process::id());
         crate::mcp::register_run(&run_id, dir.to_str().unwrap());
-        record_advertised(&run_id, vec!["loop".into()]);
+        // Not `record_advertised`: it also writes in the app's own folder.
+        keep_advertised(&run_id, vec!["loop".into()]);
         let root = crate::files::canonicalize_lenient(&dir).unwrap();
         assert_eq!(advertised_for(&root), vec!["loop".to_string()]);
     }

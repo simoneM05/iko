@@ -78,7 +78,7 @@ export function useCliUpdateFlow(
   engine: EngineId,
   callbacks?: { onSuccess?: () => void; onError?: (message: string) => void },
 ): CliUpdateFlow {
-  const { update, watchTerminal } = useCliVersionStatus(engine);
+  const { update, watchTerminal } = useCliVersionStatus(engine, { probe: false });
   const [state, setState] = useState<CliUpdateFlowState>(IDLE);
   const callbacksRef = useRef(callbacks);
   /** One terminal launch at a time: a second click must not type the

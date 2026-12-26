@@ -45,6 +45,9 @@ pub const PROTOCOL: &str = "thock-preview";
 const MAX_ROOTS: usize = 64;
 /// `Uuid::simple()` length: 32 lowercase hex digits.
 const TOKEN_LEN: usize = 32;
+/// The ground on which a page still being written is drawn (`/live`): ours,
+/// the same for every page, with the same isolation as any preview.
+const LIVE_PAGE: &str = include_str!("live.html");
 
 /// No connections, posts, frames or plugins; scripts, styles and media only
 /// from the preview root itself (plus inline / data: / blob:, which drafts
@@ -151,6 +154,12 @@ pub async fn preview_open(
 pub fn open_preview(db: &crate::db::Db, path: &str) -> Result<PreviewTarget, String> {
     let file = crate::files::ensure_allowed(path, db)?;
     open_root(&file, &mut ROOTS.lock())
+}
+
+/// Issue a preview root for a saved version of an artifact. `file` comes from
+/// the artifact store, which only names its own copies.
+pub fn open_copy(file: &Path) -> Result<PreviewTarget, String> {
+    open_root(file, &mut ROOTS.lock())
 }
 
 /// Answer one `thock-preview://` request against the issued roots.
@@ -322,6 +331,12 @@ fn handle<F: Fn(&str) -> Option<PathBuf>>(
     request: &Request<Vec<u8>>,
     root_for: F,
 ) -> Response<Vec<u8>> {
+    if request.uri().path() == "/live" {
+        return secured(Response::builder())
+            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .body(LIVE_PAGE.as_bytes().to_vec())
+            .expect("static preview response");
+    }
     let Some((token, segments)) = parse_request_path(request.uri().path()) else {
         return error_response(StatusCode::BAD_REQUEST, "invalid preview path");
     };
@@ -411,6 +426,14 @@ mod tests {
     use super::*;
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn the_ground_of_a_page_being_written_is_as_isolated_as_any_preview() {
+        let response = handle(&get("/live"), |_| None);
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CONTENT_SECURITY_POLICY], PREVIEW_CSP);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], "text/html; charset=utf-8");
+    }
 
     fn get(uri_path: &str) -> Request<Vec<u8>> {
         Request::builder()

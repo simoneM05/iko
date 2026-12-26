@@ -1,17 +1,12 @@
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import Check from "@thock/ui/icons/check";
 import Copy from "@thock/ui/icons/copy";
-import { Button } from "@thock/ui/components/base/buttons/button";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
-import {
-  SettingsCard,
-  SettingsRow,
-  SettingsSectionLabel,
-} from "@thock/ui/components/application/settings/settings-rows";
+import { Lead, PILL, Quiet } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local-only-notice";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
@@ -19,6 +14,7 @@ import { useTauriEvent } from "@thock/ipc/hooks/use-tauri-event";
 import { ipc, type McpServerInfo } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
 import { listen } from "@thock/ipc/transport";
+import { CopyField, PrefCard, PrefGroup, PrefPage, SteadyText } from "./pref-rows";
 
 /** The tools the server offers, in its order (src-tauri/src/mcp_server/tools.rs). */
 const TOOLS = [
@@ -44,74 +40,74 @@ function McpServerPane() {
   const info = server.info;
   const error = server.error ?? (info && !info.running && info.startError ? startErrorText(info.startError, t) : null);
   return (
-    <div className="flex w-full flex-col gap-2">
-      <p className="px-3 text-body-2-regular text-text-secondary">{t("settings.mcpServerIntro")}</p>
-      {error && (
-        <p role="alert" className="px-3 text-body-regular text-text-error-primary">
-          {t("common.error")}: {error}
-        </p>
-      )}
-      <SettingsCard>
-        <SettingsRow label={t("settings.mcpServerEnable")} description={t("settings.mcpServerEnableDesc")}>
-          <Switch
-            size="sm"
-            aria-label={t("settings.mcpServerEnable")}
-            isSelected={info?.running ?? false}
-            isDisabled={!info || server.busy}
-            onChange={(enabled) => void server.setEnabled(enabled)}
-          />
-        </SettingsRow>
-        {info?.running && (
-          <>
-            <SettingsRow label={t("settings.mcpServerUrl")}>
-              <CopyField value={info.url} shown={info.url} label={t("settings.mcpServerCopyUrl")} />
-            </SettingsRow>
-            <SettingsRow label={t("settings.mcpServerToken")} description={t("settings.mcpServerTokenDesc")}>
-              <div className="flex items-center gap-2">
-                <CopyField
-                  value={info.token}
-                  shown={`••••••••${info.token.slice(-4)}`}
-                  label={t("settings.mcpServerCopyToken")}
-                />
-                <Button
-                  size="small"
-                  variant="secondary"
-                  disabled={server.busy}
-                  onClick={() => setConfirmingRotate(true)}
-                >
-                  {t("settings.mcpServerRotate")}
-                </Button>
-              </div>
-            </SettingsRow>
-            <SettingsRow label={t("settings.mcpServerConfig")} description={t("settings.mcpServerConfigDesc")}>
-              <CopyConfigButton info={info} />
-            </SettingsRow>
-          </>
-        )}
-      </SettingsCard>
+    <PrefPage error={error && `${t("common.error")}: ${error}`}>
+      <div>
+        <Lead>
+          {t("pages.simple.network.server")} <Quiet>{t("pages.simple.network.serverMore")}</Quiet>
+        </Lead>
+        <PrefCard>
+          <SettingsRow label={t("settings.mcpServerEnable")} description={t("settings.mcpServerEnableDesc")}>
+            <Switch
+              aria-label={t("settings.mcpServerEnable")}
+              isSelected={info?.running ?? false}
+              isDisabled={!info || server.busy}
+              onChange={(enabled) => void server.setEnabled(enabled)}
+            />
+          </SettingsRow>
+          {info?.running && (
+            <>
+              <SettingsRow label={t("settings.mcpServerUrl")}>
+                <div data-wide className="min-w-0">
+                  <CopyField mono value={info.url} label={t("settings.mcpServerCopyUrl")} />
+                </div>
+              </SettingsRow>
+              <SettingsRow label={t("settings.mcpServerToken")} description={t("settings.mcpServerTokenDesc")}>
+                <div data-wide className="flex items-center gap-2">
+                  <CopyField
+                    mono
+                    value={info.token}
+                    shown={`••••••••${info.token.slice(-4)}`}
+                    label={t("settings.mcpServerCopyToken")}
+                  />
+                  <button type="button" disabled={server.busy} onClick={() => setConfirmingRotate(true)} className={PILL}>
+                    {t("settings.mcpServerRotate")}
+                  </button>
+                </div>
+              </SettingsRow>
+              <SettingsRow label={t("settings.mcpServerConfig")} description={t("pages.simple.network.serverConfigDesc")}>
+                <CopyConfigButton info={info} />
+              </SettingsRow>
+            </>
+          )}
+        </PrefCard>
+      </div>
       {info?.running && (
         <>
-          <SettingsSectionLabel className="pt-2">{t("settings.mcpServerTools")}</SettingsSectionLabel>
-          <SettingsCard>
-            {TOOLS.map((tool) => (
-              <ToolRow key={tool} name={tool} description={t(`settings.mcpServerTool.${tool}`)} />
-            ))}
-          </SettingsCard>
-          <SettingsSectionLabel className="pt-2">{t("settings.mcpServerClients")}</SettingsSectionLabel>
-          <SettingsCard>
-            {info.clients.length === 0 ? (
-              <p className="py-3 pr-3 text-body-2-regular text-text-secondary">{t("settings.mcpServerNoClients")}</p>
-            ) : (
-              info.clients.map((client) => (
-                <SettingsRow
-                  key={client.name}
-                  label={client.version ? `${client.name} ${client.version}` : client.name}
-                  description={t("settings.mcpServerClientSeen", { time: relativeTime(client.lastSeenAt) })}
-                />
-              ))
-            )}
-          </SettingsCard>
-          <p className="px-3 text-body-2-regular text-text-secondary">{t("settings.mcpServerFootnote")}</p>
+          <PrefGroup title={t("settings.mcpServerClients")}>
+            <PrefCard>
+              {info.clients.length === 0 ? (
+                <p className="px-4 py-4 text-ui text-muted-foreground">{t("settings.mcpServerNoClients")}</p>
+              ) : (
+                info.clients.map((client) => (
+                  <SettingsRow
+                    key={client.name}
+                    label={client.version ? `${client.name} ${client.version}` : client.name}
+                    description={t("settings.mcpServerClientSeen", { time: relativeTime(client.lastSeenAt) })}
+                  />
+                ))
+              )}
+            </PrefCard>
+          </PrefGroup>
+          <PrefGroup title={t("settings.mcpServerTools")}>
+            <PrefCard>
+              {TOOLS.map((tool) => (
+                <SettingsRow key={tool} label={t(`settings.mcpServerTool.${tool}`)}>
+                  <code className="shrink-0 font-mono text-small text-muted-foreground max-sm:hidden">{tool}</code>
+                </SettingsRow>
+              ))}
+            </PrefCard>
+            <p className="text-small text-muted-foreground">{t("settings.mcpServerFootnote")}</p>
+          </PrefGroup>
         </>
       )}
       {confirmingRotate && (
@@ -126,16 +122,7 @@ function McpServerPane() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-function ToolRow({ name, description }: { name: string; description: string }) {
-  return (
-    <div className="flex w-full flex-col gap-0.5 border-b border-separator-border px-4 py-2.5 last:border-b-0">
-      <code className="font-mono text-body-2-medium text-text-primary">{name}</code>
-      <p className="text-body-2-regular text-text-secondary">{description}</p>
-    </div>
+    </PrefPage>
   );
 }
 
@@ -194,32 +181,11 @@ export function mcpServerConfig(info: Pick<McpServerInfo, "url" | "token">): str
 function CopyConfigButton({ info }: { info: McpServerInfo }) {
   const { t } = useTranslation();
   const { copied, copy } = useCopied();
+  const labels = [t("settings.mcpServerCopyConfig"), t("common.copied")];
   return (
-    <Button size="small" variant="primary" onClick={() => copy(mcpServerConfig(info))}>
+    <button type="button" onClick={() => copy(mcpServerConfig(info))} className={PILL}>
       {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-      {copied ? t("common.copied") : t("settings.mcpServerCopyConfig")}
-    </Button>
-  );
-}
-
-function CopyField({ value, shown, label }: { value: string; shown: string; label: string }) {
-  const { t } = useTranslation();
-  const { copied, copy } = useCopied();
-  const name = copied ? t("common.copied") : label;
-  return (
-    <div className="flex h-8 items-center gap-1 rounded-2lg bg-background-tertiary-default pr-1 pl-2">
-      <span className="font-mono text-body-2-regular text-text-primary">{shown}</span>
-      <ToolButton
-        aria-label={name}
-        title={name}
-        onClick={() => copy(value)}
-      >
-        {copied ? (
-          <Check className="size-4 text-notification-success-foreground" aria-hidden />
-        ) : (
-          <Copy className="size-4" aria-hidden />
-        )}
-      </ToolButton>
-    </div>
+      <SteadyText all={labels}>{labels[copied ? 1 : 0]!}</SteadyText>
+    </button>
   );
 }

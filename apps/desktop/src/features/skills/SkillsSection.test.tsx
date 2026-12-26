@@ -1,14 +1,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  SkillMutationResult,
-  SkillRow,
-  SkillsInstalledResult,
-} from "@thock/agents/features/skills/types";
+import type { ClaudeSkills, SkillMutationResult, SkillRow, SkillsInstalledResult } from "@thock/agents/features/skills/types";
 
 const api = vi.hoisted(() => ({
   installed: vi.fn(),
+  arriving: vi.fn(),
+  setClaude: vi.fn(),
   updates: vi.fn(),
   content: vi.fn(),
   install: vi.fn(),
@@ -18,29 +16,20 @@ const api = vi.hoisted(() => ({
   importLocal: vi.fn(),
   deleteLocal: vi.fn(),
 }));
+const engines = vi.hoisted(() => ({ list: vi.fn() }));
+const platform = vi.hoisted(() => ({ pickDirectory: vi.fn(), openExternal: vi.fn() }));
 
-vi.mock("@thock/agents/features/skills/api", () => ({
-  SkillsHubError: class SkillsHubError extends Error {
-    code: string;
-    constructor(code: string, message: string) {
-      super(message);
-      this.code = code;
-    }
-  },
-  skillsHubApi: api,
-}));
-
-vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
-
+vi.mock("@thock/agents/features/skills/api", () => ({ skillsHubApi: api }));
+vi.mock("@thock/ipc/transport", () => ({ isWeb: false, listen: async () => () => {} }));
+vi.mock("@thock/ipc", async (original) => ({ ...(await original<object>()), ipc: { listEngines: engines.list } }));
+vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), ...platform }));
 vi.mock("@thock/files/features/files/MarkdownPreview", () => ({
   MarkdownPreview: ({ draft }: { draft: string }) => <pre data-testid="markdown">{draft}</pre>,
 }));
 
 import "@thock/i18n";
 import { SkillsSection } from "@thock/agents/features/skills/SkillsSection";
-import { InstalledPane } from "@thock/agents/features/skills/InstalledPane";
 
-// jsdom has no ResizeObserver; PillTabList measures with one.
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -75,7 +64,7 @@ const TARGETS = [
     readonly: false,
     available: true,
   },
-  // Not installed and no copy anywhere: hidden from rows and chips.
+  // Not installed and no copy anywhere: never offered.
   {
     id: "hermes",
     label: "Hermes",
@@ -133,12 +122,27 @@ function installedPayload(skills: SkillRow[]): SkillsInstalledResult {
   return { targets: TARGETS, skills, generatedAt: Date.now() };
 }
 
+function claudeSays(overrides: Partial<ClaudeSkills> = {}): ClaudeSkills {
+  return {
+    available: true,
+    error: null,
+    usage: { beta: { count: 4, lastUsedAt: Date.now() } },
+    off: [],
+    bundled: { on: true, skills: ["batch", "loop"].map((name) => ({ name, description: "", directory: "" })) },
+    account: { on: true, skills: [{ name: "pdf", description: "Works with PDF. Use it often.", directory: "synced/a/pdf" }] },
+    plugins: [{ id: "site@market", name: "site", on: true, skills: [{ name: "charts", description: "Clear charts.", directory: "charts" }] }],
+    ...overrides,
+  };
+}
+
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  for (const fn of Object.values(api)) fn.mockReset();
+  for (const fn of [...Object.values(api), ...Object.values(platform), engines.list]) fn.mockReset();
   api.installed.mockResolvedValue(installedPayload([managedSkill(), localSkill()]));
+  api.arriving.mockResolvedValue(claudeSays());
+  api.setClaude.mockResolvedValue({ ok: true });
   api.updates.mockResolvedValue({ updates: {}, checkedAt: Date.now(), cached: false });
   api.content.mockResolvedValue({
     directory: "alpha",
@@ -146,6 +150,7 @@ beforeEach(() => {
     markdown: "---\nname: alpha\n---\nbody",
     truncated: false,
   });
+  engines.list.mockResolvedValue([]);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -156,290 +161,295 @@ afterEach(() => {
   container.remove();
 });
 
-async function renderPane() {
-  await act(async () => {
-    root.render(<InstalledPane />);
-  });
-}
+const render = () => act(async () => root.render(<SkillsSection />));
+const press = (element: Element | null | undefined) => {
+  if (!element) throw new Error("nothing to press");
+  return act(async () => (element as HTMLElement).click());
+};
+const tile = (id: string) => document.querySelector<HTMLElement>(`[data-tile="${id}"]`);
+const ALPHA = "skill:anthropics/skills:alpha";
+const BETA = "skill:local:beta";
+const names = () => [...document.querySelectorAll('li[data-tile^="skill:"]')].map((item) => item.querySelector("[title]")?.textContent);
+const card = () => {
+  const dialog = document.querySelector<HTMLElement>("[role=dialog]");
+  if (!dialog) throw new Error("no card is open");
+  return dialog;
+};
+const open = (id: string) => press(tile(id)?.matches("button") ? tile(id) : tile(id)?.querySelector("button"));
+const button = (text: string, scope: ParentNode = document.body) => {
+  const found = [...scope.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === text || item.getAttribute("aria-label") === text);
+  if (!found) throw new Error(`button not found: ${text}`);
+  return found;
+};
+const switchOf = (scope: ParentNode | null) => scope?.querySelector<HTMLButtonElement>("[role=switch]");
+const isOn = (id: string) => switchOf(tile(id))?.getAttribute("aria-checked") === "true";
+const type = (label: string, value: string) => act(async () => {
+  const field = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
+const ok = (target: string, more = {}): SkillMutationResult => ({ ok: true, targetResults: [{ target, ok: true, error: null, ...more }] });
 
-function buttonByText(text: string, scope: ParentNode = document.body): HTMLButtonElement {
-  const button = [...scope.querySelectorAll<HTMLButtonElement>("button")].find((item) =>
-    item.textContent?.includes(text),
-  );
-  if (!button) throw new Error(`button not found: ${text}`);
-  return button;
-}
-
-/** Exact-text match: chips share substrings with action buttons ("Local" is
- *  inside "Import local skill"). */
-function buttonExact(text: string, scope: ParentNode = document.body): HTMLButtonElement {
-  const button = [...scope.querySelectorAll<HTMLButtonElement>("button")].find(
-    (item) => item.textContent?.trim() === text,
-  );
-  if (!button) throw new Error(`button not found (exact): ${text}`);
-  return button;
-}
-
-describe("InstalledPane", () => {
-  it("lists skills with source badges and filters by engine", async () => {
-    await renderPane();
-    expect(document.body.textContent).toContain("alpha");
-    expect(document.body.textContent).toContain("beta");
-
-    // alpha is synced only to Claude, beta has a copy in Codex: filtering by Codex leaves only beta.
-    await act(async () => {
-      buttonExact("Codex").click();
-    });
-    expect(document.body.textContent).not.toContain("managed skill");
-    expect(document.body.textContent).toContain("beta");
-
-    await act(async () => {
-      buttonExact("All engines").click();
-    });
-    expect(document.body.textContent).toContain("managed skill");
+describe("the user's skills", () => {
+  it("shows each one lit for the chosen engine, the most used first", async () => {
+    await render();
+    expect(names()).toEqual(["beta", "alpha"]);
+    expect([isOn(ALPHA), isOn(BETA)]).toEqual([true, true]);
+    await press(button("Codex CLI"));
+    // beta's copy for Codex is missing: it is not on there.
+    expect([isOn(ALPHA), isOn(BETA)]).toEqual([false, false]);
+    expect(names()).toEqual(["beta", "alpha"]);
   });
 
-  it("opens the detail dialog and syncs a second engine", async () => {
-    api.setTargets.mockResolvedValue({
-      ok: true,
-      targetResults: [
-        { target: "claude", ok: true, error: null },
-        { target: "codex", ok: true, error: null },
-      ],
-    } satisfies SkillMutationResult);
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    expect(document.querySelector('[role="dialog"] [data-slot="dialog-title"]')?.textContent).toBe("alpha");
-
-    const codex = [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) =>
-      label.textContent?.includes("Codex"),
-    );
-    const checkbox = codex?.querySelector<HTMLElement>("[role=checkbox]");
-    expect(checkbox).toBeTruthy();
-    await act(async () => {
-      checkbox?.click();
-    });
-    expect(api.setTargets).toHaveBeenCalledWith("anthropics/skills:alpha", [
-      "claude",
-      "codex",
-    ]);
-    // Feedback for a single-target action names the engine instead of reading as an overall result.
-    expect(document.body.textContent).toContain("synced to Codex");
-    expect(document.body.textContent).not.toContain("synced to every target");
+  it("offers only the engines that are on this computer and not switched off", async () => {
+    engines.list.mockResolvedValue([{ id: "grok", enabled: false }]);
+    await render();
+    const bar = document.querySelector('[role=group][aria-label="Engine"]')!;
+    expect([...bar.querySelectorAll("button")].map((item) => item.getAttribute("aria-label"))).toEqual(["Claude Code", "Codex CLI"]);
   });
 
-  it("removes one engine copy from the row icon without opening the dialog", async () => {
-    api.setTargets.mockResolvedValue({
-      ok: true,
-      targetResults: [{ target: "claude", ok: true, error: null }],
-    } satisfies SkillMutationResult);
-    await renderPane();
-    const rowIcons = () =>
-      document.querySelectorAll<HTMLButtonElement>('button[data-target="claude"]');
-    expect(rowIcons().length).toBeGreaterThan(0);
-    await act(async () => {
-      rowIcons()[0].click();
-    });
-    // alpha has only a claude copy: clicking it = unsync that engine.
+  it("finds one by name and says when there is none", async () => {
+    await render();
+    await type("Search a skill", "alph");
+    expect(names()).toEqual(["alpha"]);
+    await type("Search a skill", "nothing like this");
+    expect(names()).toEqual([]);
+    expect(document.body.textContent).toContain("No skill with this name.");
+  });
+
+  it("gives a skill to a second engine from its card", async () => {
+    api.setTargets.mockResolvedValue(ok("codex"));
+    await render();
+    await open(ALPHA);
+    await press(button("Codex CLI", card()));
+    expect(api.setTargets).toHaveBeenCalledWith("anthropics/skills:alpha", ["claude", "codex"]);
+    expect([...card().querySelectorAll("button")].some((item) => item.textContent?.includes("Hermes"))).toBe(false);
+  });
+
+  it("takes Iko's copy away with the switch of the tile, without opening it", async () => {
+    api.setTargets.mockResolvedValue(ok("claude"));
+    await render();
+    await press(switchOf(tile(ALPHA)));
     expect(api.setTargets).toHaveBeenCalledWith("anthropics/skills:alpha", []);
-    expect(document.querySelector('[aria-label="alpha"]')).toBeNull();
-    // Unadopted local skill: its own copy cannot be removed from the row (the backend would not delete it either).
-    const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
-    expect(betaRow?.querySelector<HTMLButtonElement>('button[data-target="claude"]')?.disabled).toBe(
-      true,
-    );
+    expect(api.setClaude).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
   });
 
-  it("shows only engines that hold a copy in the row strip", async () => {
-    await renderPane();
-    const alphaRow = document.querySelector('[aria-label="View alpha details"]')?.parentElement;
-    const stateOf = (row: Element | null | undefined, engine: string) =>
-      row?.querySelector<HTMLButtonElement>(`button[data-target="${engine}"]`)?.dataset
-        .targetState;
-    expect(stateOf(alphaRow, "claude")).toBe("synced");
-    // Engines with no copy / not installed take no room in the row (adding an engine happens in the detail panel).
-    expect(stateOf(alphaRow, "codex")).toBeUndefined();
-    expect(stateOf(alphaRow, "grok")).toBeUndefined();
-    expect(alphaRow?.querySelector('button[data-target="hermes"]')).toBeNull();
-    expect(
-      [...document.querySelectorAll("button")].some((button) =>
-        button.textContent?.trim() === "Hermes",
-      ),
-    ).toBe(false);
-
-    // beta's codex copy is missing: it must still show in the row, or the cleanup path disappears.
-    const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
-    expect(stateOf(betaRow, "codex")).toBe("orphan");
-    expect(betaRow?.querySelector('button[data-target="codex"]')?.getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-    expect(stateOf(betaRow, "grok")).toBeUndefined();
+  it("switches the user's own folder off in Claude Code and never touches the folder", async () => {
+    api.arriving.mockResolvedValueOnce(claudeSays()).mockResolvedValue(claudeSays({ off: ["beta"] }));
+    await render();
+    await press(switchOf(tile(BETA)));
+    expect(api.setClaude).toHaveBeenLastCalledWith({ kind: "skill", names: ["beta"], enabled: false });
+    expect(isOn(BETA)).toBe(false);
+    await press(switchOf(tile(BETA)));
+    expect(api.setClaude).toHaveBeenLastCalledWith({ kind: "skill", names: ["beta"], enabled: true });
+    for (const write of [api.setTargets, api.importLocal, api.deleteLocal, api.uninstall]) expect(write).not.toHaveBeenCalled();
   });
 
-  it("keeps a user-owned local copy and says so instead of claiming removal", async () => {
-    const synced = installedPayload([
-      managedSkill({
-        targets: ["claude", "grok"],
-        targetStates: { claude: "synced", codex: "off", grok: "synced", hermes: "off" },
-      }),
-      localSkill(),
-    ]);
-    api.installed.mockResolvedValueOnce(synced).mockResolvedValue(synced);
-    // The backend reports "kept the user's own source copy" as kept: the UI must not call it removed.
-    api.setTargets.mockResolvedValue({
-      ok: true,
-      targetResults: [{ target: "grok", ok: true, error: null, kept: true }],
-    } satisfies SkillMutationResult);
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    const grok = [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) =>
-      label.textContent?.includes("Grok"),
-    );
-    await act(async () => {
-      grok?.querySelector<HTMLElement>("[role=checkbox]")?.click();
-    });
-    expect(document.body.textContent).toContain("kept your own local copy (Grok)");
+  it("locks the user's own folder on the other engines and says why", async () => {
+    api.installed.mockResolvedValue(installedPayload([localSkill({ targets: ["codex"], targetStates: { codex: "synced" } })]));
+    await render();
+    await press(button("Codex CLI"));
+    const control = switchOf(tile(BETA));
+    expect(control?.disabled).toBe(true);
+    expect(control?.closest("[title]")?.getAttribute("title")).toContain("This folder is yours");
   });
 
-  it("locks turning off a local skill's own copies and offers installed engines on import", async () => {
-    await renderPane();
-    const betaRow = document.querySelector('[aria-label="View beta details"]')?.parentElement;
-    const localCopy = betaRow?.querySelector<HTMLButtonElement>('button[data-target="claude"]');
-    expect(localCopy?.dataset.targetState).toBe("synced");
-    expect(localCopy?.disabled).toBe(true);
-    expect(localCopy?.getAttribute("title")).toContain("the app never deletes it");
-
-    await act(async () => {
-      buttonExact("Import local skill").click();
-    });
-    const labels = [...document.querySelectorAll("label")].map((label) => label.textContent?.trim());
-    expect(labels).toContain("Claude");
-    expect(labels).toContain("Codex");
-    expect(labels).toContain("Grok");
-    // Uninstalled engines do not appear among the import targets.
-    expect(labels.some((label) => label?.includes("Hermes"))).toBe(false);
+  it("keeps a missing copy in sight and puts it back", async () => {
+    api.importLocal.mockResolvedValue(ok("codex"));
+    await render();
+    await open(BETA);
+    expect(card().textContent).toContain("The copy for Codex CLI is gone");
+    await press(button("Codex CLI", card()));
+    expect(api.importLocal).toHaveBeenCalledWith("beta", ["claude", "codex"]);
   });
 
-  it("filters the list by an engine chip", async () => {
-    await renderPane();
-    await act(async () => {
-      buttonExact("Grok").click();
-    });
-    expect(document.body.textContent).toContain("No skill matches these filters");
-    expect(document.body.textContent).not.toContain("managed skill");
+  it("says that the user's own copy stayed instead of calling it gone", async () => {
+    api.installed.mockResolvedValue(installedPayload([managedSkill({ targets: ["claude", "grok"], targetStates: { claude: "synced", grok: "synced" } })]));
+    api.setTargets.mockResolvedValue(ok("grok", { kept: true }));
+    await render();
+    await open(ALPHA);
+    await press([...card().querySelectorAll("button")].find((item) => item.textContent?.startsWith("Grok")));
+    expect(card().textContent).toMatch(/The folder for Grok.* is yours: Iko left it there/);
   });
 
-  it("reports a failed engine toggle instead of an all-synced message", async () => {
-    api.setTargets.mockResolvedValue({
-      ok: true,
-      targetResults: [{ target: "codex", ok: false, error: "permission denied" }],
-    } satisfies SkillMutationResult);
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    const codex = [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) =>
-      label.textContent?.includes("Codex"),
-    );
-    await act(async () => {
-      codex?.querySelector<HTMLElement>("[role=checkbox]")?.click();
-    });
-    expect(document.body.textContent).toContain("Codex failed: permission denied");
-    expect(document.body.textContent).not.toContain("synced to every target");
+  it("says on the card which engine failed and why", async () => {
+    api.setTargets.mockResolvedValue({ ok: true, targetResults: [{ target: "codex", ok: false, error: "permission denied" }] });
+    await render();
+    await open(ALPHA);
+    await press(button("Codex CLI", card()));
+    expect(card().querySelector("[role=alert]")?.textContent).toContain("Codex CLI: permission denied");
   });
 
-  it("uninstalls through a confirmation and offers the trash restore", async () => {
-    api.uninstall.mockResolvedValue({
-      ok: true,
-      trashed: true,
-      restoreId: "anthropics/skills:alpha",
-      ttlMs: 300000,
-    } satisfies SkillMutationResult);
-    api.restore.mockResolvedValue({ ok: true } satisfies SkillMutationResult);
-    api.installed
-      .mockResolvedValueOnce(installedPayload([managedSkill(), localSkill()]))
-      .mockResolvedValue(installedPayload([localSkill()]));
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    await act(async () => {
-      buttonByText("Remove from all agents").click();
-    });
-    expect(document.body.textContent).toContain("Uninstall alpha?");
-    await act(async () => {
-      buttonByText("Confirm").click();
-    });
+  it("removes with a second press and can put it back", async () => {
+    api.uninstall.mockResolvedValue({ ok: true, trashed: true, restoreId: "anthropics/skills:alpha" });
+    api.restore.mockResolvedValue({ ok: true });
+    api.installed.mockResolvedValueOnce(installedPayload([managedSkill(), localSkill()])).mockResolvedValue(installedPayload([localSkill()]));
+    await render();
+    await open(ALPHA);
+    await press(button("Remove", card()));
+    expect(api.uninstall).not.toHaveBeenCalled();
+    await press(button("Are you sure?", card()));
     expect(api.uninstall).toHaveBeenCalledWith("anthropics/skills:alpha");
-    // The detail panel closes once the row leaves the list (the selection is derived from the list).
-    expect(document.querySelector('[aria-label="alpha"]')).toBeNull();
-
-    await act(async () => {
-      buttonByText("Undo uninstall").click();
-    });
+    expect(names()).toEqual(["beta"]);
+    await press(button("Put it back"));
     expect(api.restore).toHaveBeenCalledWith("anthropics/skills:alpha");
   });
 
-  it("keeps Adopt out of the row and disables it while it runs in the detail panel", async () => {
-    let release: (value: SkillMutationResult) => void = () => undefined;
-    api.importLocal.mockImplementation(
-      () =>
-        new Promise<SkillMutationResult>((resolve) => {
-          release = resolve;
-        }),
-    );
-    await renderPane();
-    const adoptButtons = () =>
-      [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
-        (button) => button.textContent?.trim() === "Adopt",
-      );
-    // The row no longer carries "Adopt": local skills are adopted in the detail panel (or by ticking a "Sync to" engine).
-    expect(adoptButtons()).toHaveLength(0);
-
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('[aria-label="View beta details"]')?.click();
-    });
-    expect(adoptButtons()).toHaveLength(1);
-    await act(async () => {
-      adoptButtons()[0].click();
-    });
-    // Only the pending entry disables; the managed row's own buttons stay live.
-    expect(adoptButtons()[0].disabled).toBe(true);
-    expect(
-      [...document.querySelectorAll<HTMLButtonElement>("button")].some(
-        (button) => button.textContent?.includes("alpha") && !button.disabled,
-      ),
-    ).toBe(true);
-
-    await act(async () => {
-      release({ ok: true });
-    });
-    expect(api.importLocal).toHaveBeenCalledTimes(1);
+  it("takes the question back when the button is left", async () => {
+    await render();
+    await open(ALPHA);
+    await press(button("Remove", card()));
+    await act(async () => { button("Are you sure?", card()).dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    expect(button("Remove", card())).toBeTruthy();
+    expect(api.uninstall).not.toHaveBeenCalled();
   });
 
-  it("shows the SKILL.md content in the detail dialog", async () => {
-    await renderPane();
-    await act(async () => {
-      buttonByText("alpha").click();
-    });
-    expect(api.content).toHaveBeenCalledWith("alpha");
-    expect(document.querySelector('[data-testid="markdown"]')?.textContent).toContain(
-      "name: alpha",
-    );
+  it("shows which folders go before it deletes the user's own", async () => {
+    api.deleteLocal.mockResolvedValue(ok("claude"));
+    await render();
+    await open(BETA);
+    await press(button("Remove", card()));
+    expect(card().textContent).toContain("/home/u/.claude/skills/beta");
+    await press(button("Are you sure?", card()));
+    expect(api.deleteLocal).toHaveBeenCalledWith("beta", ["claude"]);
+  });
+
+  it("keeps the card open when it could not be removed everywhere", async () => {
+    api.uninstall.mockResolvedValue({ ok: true, targetResults: [{ target: "claude", ok: false, error: "busy" }] });
+    await render();
+    await open(ALPHA);
+    await press(button("Remove", card()));
+    await press(button("Are you sure?", card()));
+    expect(card().querySelector("[role=alert]")?.textContent).toContain("Claude Code: busy");
+    expect(document.body.textContent).not.toContain("alpha removed.");
+  });
+
+  it("makes only the skill that is being changed wait", async () => {
+    let release: (value: SkillMutationResult) => void = () => undefined;
+    api.setTargets.mockImplementation(() => new Promise<SkillMutationResult>((resolve) => { release = resolve; }));
+    await render();
+    await press(switchOf(tile(ALPHA)));
+    expect(switchOf(tile(ALPHA))?.disabled).toBe(true);
+    expect(switchOf(tile(BETA))?.disabled).toBe(false);
+    await act(async () => release(ok("claude")));
+    expect(switchOf(tile(ALPHA))?.disabled).toBe(false);
+  });
+
+  it("reads the instructions only when asked, without the heading for the engines", async () => {
+    await render();
+    await open(ALPHA);
+    expect(api.content).not.toHaveBeenCalled();
+    await press(button("Read the instructions", card()));
+    expect(api.content).toHaveBeenCalledWith("alpha", undefined);
+    expect(card().querySelector('[data-testid="markdown"]')?.textContent).toBe("body");
+    await press(button("Back to alpha", card()));
+    expect(button("Read the instructions", card())).toBeTruthy();
+  });
+
+  it("says how much it is used, and nothing when no count can be read", async () => {
+    await render();
+    await open(BETA);
+    expect(card().textContent).toContain("4 times with Claude Code, last today.");
+    act(() => root.unmount());
+    root = createRoot(container);
+    api.arriving.mockResolvedValue(claudeSays({ usage: null }));
+    await render();
+    await open(BETA);
+    expect(card().textContent).not.toContain("How much you use it");
+  });
+
+  it("asks before an update throws the user's changes away", async () => {
+    api.updates.mockResolvedValue({ updates: { "anthropics/skills:alpha": true }, checkedAt: 1, cached: false });
+    api.install.mockRejectedValueOnce(Object.assign(new Error("changed"), { code: "conflict" })).mockResolvedValue({ ok: true });
+    await render();
+    expect(api.updates).not.toHaveBeenCalled();
+    await press(button("Look for updates"));
+    expect(tile(ALPHA)?.textContent).toContain("Update ready");
+    await open(ALPHA);
+    await press(button("Update", card()));
+    expect(api.install).toHaveBeenLastCalledWith(expect.objectContaining({ directory: "alpha", repoName: "skills" }), ["claude"], false);
+    expect(card().textContent).toContain("your changes are lost");
+    await press(button("Update anyway", card()));
+    expect(api.install).toHaveBeenLastCalledWith(expect.anything(), ["claude"], true);
+    expect(card().textContent).toContain("Updated.");
   });
 });
 
-describe("SkillsSection", () => {
-  it("shows only the installed pane: no discovery or usage tabs", async () => {
-    await act(async () => {
-      root.render(<SkillsSection />);
-    });
-    expect(api.installed).toHaveBeenCalledTimes(1);
-    expect(document.body.textContent).not.toContain("Discover");
-    expect(document.body.textContent).not.toContain("Usage");
+describe("adding from a folder", () => {
+  it("offers the engines that are here and copies the folder to the chosen ones", async () => {
+    api.importLocal.mockResolvedValue(ok("claude"));
+    await render();
+    await open("import-skill");
+    const offered = [...card().querySelectorAll("button[aria-pressed]")].map((item) => item.textContent);
+    expect(offered).toHaveLength(3);
+    expect(offered.join()).not.toContain("Hermes");
+    expect(button("Add", card()).disabled).toBe(true);
+    await press(button("Codex CLI", card()));
+    await type("Folder of the skill", "group/mine");
+    await press(button("Add", card()));
+    expect(api.importLocal).toHaveBeenCalledWith("group/mine", ["claude"]);
+    expect(document.body.textContent).toContain("mine added");
+  });
+
+  it("refuses a folder outside the engines' own and says which ones are good", async () => {
+    platform.pickDirectory.mockResolvedValue("/home/u/elsewhere/mine");
+    await render();
+    await open("import-skill");
+    await press(button("Choose", card()));
+    expect(card().querySelector("[role=alert]")?.textContent).toContain("/home/u/.claude/skills");
+    expect(button("Add", card()).disabled).toBe(true);
+  });
+});
+
+describe("the ones that arrive with Claude", () => {
+  it("shows them apart, by where they come from", async () => {
+    await render();
+    for (const title of ["From Claude Code", "From your Claude account", "From the site pack"]) expect(document.body.textContent).toContain(title);
+    expect(names()).not.toContain("pdf");
+    await press(button("Codex CLI"));
+    expect(document.body.textContent).not.toContain("From your Claude account");
+  });
+
+  it("switches one bundled skill, or a whole group", async () => {
+    await render();
+    await open("bundled/loop");
+    expect(card().textContent).toContain("you can turn it off, not remove it");
+    await press(switchOf(card()));
+    expect(api.setClaude).toHaveBeenLastCalledWith({ kind: "skill", names: ["loop"], enabled: false });
+    for (const [title, change] of [
+      ["From Claude Code", { kind: "bundled" }],
+      ["From your Claude account", { kind: "account" }],
+      ["From the site pack", { kind: "plugin", id: "site@market" }],
+    ] as const) {
+      await press(document.querySelector(`[role=switch][aria-label="${title}"]`));
+      expect(api.setClaude).toHaveBeenLastCalledWith({ ...change, enabled: false });
+    }
+  });
+
+  it("reads a pack's skill from its pack and has no switch for it alone", async () => {
+    await render();
+    await open("plugin:site@market/charts");
+    expect(switchOf(card())).toBeNull();
+    await press(button("Read the instructions", card()));
+    expect(api.content).toHaveBeenCalledWith("charts", "site@market");
+  });
+
+  it("switches nothing while Claude Code's settings file is broken, and says so", async () => {
+    api.arriving.mockResolvedValue(claudeSays({ error: "bad json" }));
+    await render();
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("Claude Code’s settings file has an error");
+    // Iko's own copy does not need that file.
+    expect(switchOf(tile(ALPHA))?.disabled).toBe(false);
+    expect(switchOf(tile(BETA))?.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('[role=switch][aria-label="From Claude Code"]')?.disabled).toBe(true);
+  });
+
+  it("says when a switch did not work and shows what is still true", async () => {
+    api.setClaude.mockRejectedValue(new Error("no permission"));
+    await render();
+    await press(switchOf(tile(BETA)));
+    expect(document.querySelector("[role=alert]")?.textContent).toContain("no permission");
+    expect(isOn(BETA)).toBe(true);
   });
 });

@@ -1,19 +1,11 @@
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import RotateCcw from "@thock/ui/icons/rotate-ccw";
-import { Input } from "@thock/ui/components/base/input/input";
-import { Kbd } from "@thock/ui/components/base/kbd";
-import {
-  SettingsCard,
-  SettingsRow,
-  SettingsSectionLabel,
-} from "@thock/ui/components/application/settings/settings-rows";
+import { FOCUS, HeaderActions, PILL, PILL_QUIET, SearchField } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { cn } from "@thock/ui/shadcn/utils";
 import { ipc, type AppSettings } from "@thock/ipc";
-import { cx } from "@thock/ui/utils/cx";
 import {
   defaultShortcutFor,
   resolveShortcut,
@@ -27,6 +19,7 @@ import {
   formatShortcutForPlatform,
   splitShortcutForPlatform,
 } from "@thock/workbench/features/shortcuts/shortcuts";
+import { Keys, PrefCard, PrefGroup, PrefPage, ResetTab } from "../settings/pref-rows";
 
 /** Group display order. */
 const CATEGORY_ORDER: ShortcutCategory[] = [
@@ -37,34 +30,59 @@ const CATEGORY_ORDER: ShortcutCategory[] = [
   "view",
 ];
 
-/** Key chips: split into modifiers + main key when parsable, otherwise show
- *  the formatted text as a whole. */
-function ShortcutChips({ value }: { value: string }) {
-  const keys = splitShortcutForPlatform(value);
-  if (!keys) {
-    return (
-      <span className="text-body-2-regular text-text-secondary">
-        {formatShortcutForPlatform(value)}
-      </span>
-    );
-  }
+/** The same keys on this system: the defaults are written "cmd+w", which on
+ *  Linux and Windows is the "ctrl+w" that gets recorded. */
+const sameKeys = (a: string | null | undefined, b: string | null | undefined) =>
+  a && b ? formatShortcutForPlatform(a) === formatShortcutForPlatform(b) : !a && !b;
+
+/** The keys of a row, which are also where the new ones are recorded. The hint
+ *  lies over the keys, so starting and leaving never changes the width. */
+function KeysButton({
+  action,
+  value,
+  recording,
+  onRecording,
+  onKeyDown,
+}: {
+  action: string;
+  value: string | null;
+  recording: boolean;
+  onRecording: (on: boolean) => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
+}) {
+  const { t } = useTranslation();
+  const text = value ? formatShortcutForPlatform(value) : t("shortcuts.notSet");
   return (
-    <span className="flex items-center gap-0.5">
-      {keys.map((part) => (
-        <Kbd key={part}>{part}</Kbd>
-      ))}
-    </span>
+    <button
+      type="button"
+      aria-label={t("pages.simple.shortcuts.change", { action, keys: text })}
+      title={t("shortcuts.clearTooltip")}
+      onFocus={() => onRecording(true)}
+      onBlur={() => onRecording(false)}
+      // WebKit does not focus a button on click.
+      onClick={(event) => event.currentTarget.focus()}
+      onKeyDown={onKeyDown}
+      className={cn("group grid min-h-9 cursor-pointer items-center justify-items-end rounded-[10px] py-1 pl-1 *:[grid-area:1/1]", FOCUS)}
+    >
+      <span className={cn("flex", recording && "invisible")}>
+        {value ? (
+          <Keys keys={splitShortcutForPlatform(value) ?? [text]} />
+        ) : (
+          <span className="text-small text-muted-foreground group-hover:text-foreground">{text}</span>
+        )}
+      </span>
+      <span aria-live="polite" className={cn("pr-1 text-small whitespace-nowrap text-muted-foreground", !recording && "invisible")}>
+        {t("pages.simple.shortcuts.press")}
+      </span>
+    </button>
   );
 }
 
 /**
  * Settings → Shortcuts: the editor for the shortcutActions metadata table.
- * Record-style editing — focus the key
- * field and press a new combo to save, Backspace/Delete clears (unbound),
- * Esc cancels; recording
- * checks for conflicts (the old desktop-cc-gui did not, and a duplicate key
- * silently disabled the later-registered handler).
- * "Reset" writes back the default keys.
+ * Focus the keys of a row and press the new ones to save; Backspace/Delete
+ * clears (unbound), Esc cancels. Keys another action already has are refused
+ * and said on the row. "Reset" writes back the default keys.
  */
 export function ShortcutsSection() {
   const { t } = useTranslation();
@@ -72,6 +90,7 @@ export function ShortcutsSection() {
   const [query, setQuery] = useState("");
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [conflictById, setConflictById] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,7 +99,9 @@ export function ShortcutsSection() {
       .then((s) => {
         if (!cancelled) setSettings(s);
       })
-      .catch(() => {});
+      .catch((cause) => {
+        if (!cancelled) setError(String(cause));
+      });
     return () => {
       cancelled = true;
     };
@@ -90,15 +111,20 @@ export function ShortcutsSection() {
   // (general page, CLI pages) aren't clobbered. The runtime picks the change
   // up via the backend's settings://changed event.
   const save = useCallback(async (patch: Partial<AppSettings>) => {
-    const latest = await ipc.getAppSettings();
-    const next = { ...latest, ...patch };
-    await ipc.updateAppSettings(next);
-    setSettings(next);
+    try {
+      const latest = await ipc.getAppSettings();
+      const next = { ...latest, ...patch };
+      await ipc.updateAppSettings(next);
+      setSettings(next);
+      setError(null);
+    } catch (cause) {
+      setError(String(cause));
+    }
   }, []);
 
   const setShortcut = useCallback(
     (setting: ShortcutSettingKey, value: string | null) => {
-      void save({ [setting]: value }).catch(() => {});
+      void save({ [setting]: value });
     },
     [save],
   );
@@ -112,15 +138,18 @@ export function ShortcutsSection() {
     return values;
   }, [settings]);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const needle = query.trim().toLowerCase();
+  // By name, or by the keys themselves ("ctrl", "K").
+  const matches = (action: ShortcutAction) => {
+    const value = effectiveValues[action.id];
+    return (
+      t(action.labelKey).toLowerCase().includes(needle) ||
+      (!!value && formatShortcutForPlatform(value).toLowerCase().includes(needle))
+    );
+  };
   const groups = CATEGORY_ORDER.map((category) => ({
     category,
-    actions: shortcutActions.filter(
-      (action) =>
-        action.category === category &&
-        (!normalizedQuery ||
-          t(action.labelKey).toLowerCase().includes(normalizedQuery)),
-    ),
+    actions: shortcutActions.filter((action) => action.category === category && (!needle || matches(action))),
   })).filter((group) => group.actions.length > 0);
 
   const handleRecordKeyDown = (
@@ -146,7 +175,7 @@ export function ShortcutsSection() {
     const value = buildShortcutValue(event.nativeEvent);
     if (!value) return;
     const conflict = shortcutActions.find(
-      (other) => other.id !== action.id && effectiveValues[other.id] === value,
+      (other) => other.id !== action.id && sameKeys(effectiveValues[other.id], value),
     );
     if (conflict) {
       setConflictById((prev) => ({
@@ -169,103 +198,71 @@ export function ShortcutsSection() {
       (patch as Record<string, string | null>)[action.setting] =
         defaultShortcutFor(action) ?? "";
     }
-    void save(patch).catch(() => {});
+    void save(patch);
+    setConflictById({});
   };
 
+  const isDefault = (action: ShortcutAction) => sameKeys(effectiveValues[action.id], defaultShortcutFor(action));
+
   return (
-    <div className="flex w-full flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <div className="flex-1">
-          <Input
-            value={query}
-            onChange={(value) => setQuery(value)}
-            placeholder={t("shortcuts.searchPlaceholder")}
-            aria-label={t("shortcuts.searchPlaceholder")}
-          />
-        </div>
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={resetAll}
-        >
-          <RotateCcw className="size-3.5" aria-hidden />
-          {t("shortcuts.resetAll")}
-        </Button>
-      </div>
-      <p className="px-3 text-body-2-regular text-text-tertiary">
-        {t("shortcuts.sectionDesc")}
-      </p>
+    <PrefPage error={error}>
+      <HeaderActions>
+        <SearchField value={query} onChange={setQuery} label={t("pages.simple.shortcuts.search")} />
+      </HeaderActions>
       {groups.length === 0 && (
-        <p className="px-3 py-6 text-center text-body-2-regular text-text-tertiary">
-          {t("shortcuts.empty")}
+        <p role="status" className="py-10 text-center text-ui text-muted-foreground">
+          {t("pages.simple.shortcuts.none")}
         </p>
       )}
       {groups.map((group) => (
-        <div key={group.category} className="flex flex-col gap-2">
-          <SettingsSectionLabel>
-            {t(`shortcuts.groups.${group.category}`)}
-          </SettingsSectionLabel>
-          <SettingsCard>
+        <PrefGroup key={group.category} title={t(`shortcuts.groups.${group.category}`)}>
+          <PrefCard>
             {group.actions.map((action) => {
-              const value = effectiveValues[action.id];
               const recording = recordingId === action.id;
-              const conflict = conflictById[action.id];
-              const isDefault = value === defaultShortcutFor(action);
               return (
                 <SettingsRow
                   key={action.id}
                   anchor={action.id}
                   label={t(action.labelKey)}
-                  description={conflict || undefined}
+                  description={conflictById[action.id] || undefined}
                 >
                   <span className="flex shrink-0 items-center gap-1.5">
-                    {!isDefault && !recording && (
-                      <ToolButton
-                        aria-label={t("shortcuts.reset")}
+                    {!isDefault(action) && (
+                      <button
+                        type="button"
+                        aria-label={`${t("shortcuts.reset")}: ${t(action.labelKey)}`}
                         title={t("shortcuts.reset")}
-                        onClick={() =>
-                          setShortcut(
-                            action.setting,
-                            defaultShortcutFor(action) ?? "",
-                          )
-                        }
+                        onClick={() => {
+                          setConflictById((prev) => ({ ...prev, [action.id]: "" }));
+                          setShortcut(action.setting, defaultShortcutFor(action) ?? "");
+                        }}
+                        className={cn(PILL, PILL_QUIET, "w-[30px] justify-center px-0")}
                       >
                         <RotateCcw className="size-3.5" aria-hidden />
-                      </ToolButton>
+                      </button>
                     )}
-                    <PlainButton
-                      onFocus={() => setRecordingId(action.id)}
-                      onBlur={() =>
-                        setRecordingId((cur) => (cur === action.id ? null : cur))
-                      }
+                    <KeysButton
+                      action={t(action.labelKey)}
+                      value={effectiveValues[action.id] || null}
+                      recording={recording}
+                      onRecording={(on) => setRecordingId((cur) => (on ? action.id : cur === action.id ? null : cur))}
                       onKeyDown={(event) => handleRecordKeyDown(event, action)}
-                      title={t("shortcuts.clearTooltip")}
-                      className={cx(
-                        "flex h-8 min-w-20 items-center justify-center rounded-lg border px-2 outline-none transition-colors",
-                        recording
-                          ? "border-border-brand-solid bg-background-primary-default text-text-secondary"
-                          : "border-border-button-default bg-background-primary-default hover:bg-background-secondary-hover",
-                      )}
-                    >
-                      {recording ? (
-                        <span className="text-body-2-regular text-text-tertiary">
-                          {t("shortcuts.recordHint")}
-                        </span>
-                      ) : value ? (
-                        <ShortcutChips value={value} />
-                      ) : (
-                        <span className="text-body-2-regular text-text-tertiary">
-                          {t("shortcuts.notSet")}
-                        </span>
-                      )}
-                    </PlainButton>
+                    />
                   </span>
                 </SettingsRow>
               );
             })}
-          </SettingsCard>
-        </div>
+          </PrefCard>
+        </PrefGroup>
       ))}
-    </div>
+      <div className="flex flex-col gap-2">
+        <p className="text-small text-muted-foreground">{t("pages.simple.shortcuts.how")}</p>
+        <ResetTab
+          show={settings !== null && !shortcutActions.every(isDefault)}
+          label={t("shortcuts.resetAll")}
+          onReset={resetAll}
+        />
+      </div>
+    </PrefPage>
   );
 }

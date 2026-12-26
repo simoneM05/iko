@@ -1,13 +1,12 @@
 import { useTranslation } from "react-i18next";
-import ArrowUp from "@thock/ui/icons/arrow-up";
-import ShieldCheck from "@thock/ui/icons/shield-check";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { setUiPref, UI_PREFS_DEFAULTS, useUiPrefs, writeUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
-import { PickCards, PrefCard, PrefGroup, PrefPage, ResetTab, SelectRow, SwitchRow } from "./pref-rows";
+import { AppPreview, LimitRing } from "./AppPreview";
+import { ChoiceCards, ChoiceText, PrefCard, PrefGroup, PrefPage, ResetTab, SegmentRow, SwitchRow } from "./pref-rows";
+import { useAppSettings } from "./use-app-settings";
 
-/** The figures of the pictures: made up, the same everywhere. */
-const SAMPLE_CONTEXT = 32;
+/** The figures of the pictures: made up. */
 const SAMPLE_LIMITS = [
   { engine: "claude", pct: 34 },
   { engine: "codex", pct: 12 },
@@ -27,28 +26,22 @@ const KEYS = [
 export function AppearanceComposerSection() {
   const { t } = useTranslation();
   const prefs = useUiPrefs();
+  // Only for the picture: what this tab changes is not in them.
+  const { settings, error } = useAppSettings();
   return (
-    <PrefPage>
-      <ComposerPicture prefs={prefs} />
+    <PrefPage error={error}>
+      <AppPreview tab="appearanceComposer" settings={settings} />
 
       <PrefGroup title={t("prefs.look.context")}>
-        <PickCards
-          anchor="contextStyle"
-          label={t("prefs.look.context")}
-          value={prefs.contextStyle}
-          cards={(["lines", "box", "bar"] as const).map((style) => ({
-            value: style,
-            label: t(`prefs.look.contextStyle.${style}`),
-            picture: (
-              <span className="flex items-center gap-3 text-[20px] text-fg-1">
-                <ContextPicture style={style} size={24} />
-                {prefs.contextPercent && `${SAMPLE_CONTEXT}%`}
-              </span>
-            ),
-          }))}
-          onChange={(style) => setUiPref("contextStyle", style)}
-        />
         <PrefCard>
+          <SegmentRow
+            anchor="contextStyle"
+            label={t("pages.simple.look.contextStyle")}
+            description={t("pages.simple.look.contextStyleDesc")}
+            value={prefs.contextStyle}
+            options={(["lines", "box", "bar"] as const).map((id) => ({ id, label: t(`prefs.look.contextStyle.${id}`) }))}
+            onChange={(style) => setUiPref("contextStyle", style)}
+          />
           <SwitchRow
             anchor="contextPercent"
             label={t("prefs.look.percent")}
@@ -58,35 +51,46 @@ export function AppearanceComposerSection() {
         </PrefCard>
       </PrefGroup>
 
+      {/* Pictures, because the panel they change is not in the one above. */}
       <PrefGroup title={t("prefs.look.limits")}>
-        <PickCards
+        <ChoiceCards
           anchor="limitsStyle"
           label={t("prefs.look.limits")}
           value={prefs.limitsStyle}
+          className="grid-cols-2"
+          cardClassName="h-[148px]"
           cards={[
             {
               value: "ring",
-              label: t("prefs.look.limitsStyle.ring"),
-              picture: (
-                <span className="relative flex items-center justify-center text-[17px] font-semibold text-fg-1">
-                  <Ring pct={SAMPLE_LIMITS[0].pct} size={76} stroke={6} />
-                  <span className="absolute">{SAMPLE_LIMITS[0].pct}%</span>
-                </span>
+              content: (
+                <>
+                  <span aria-hidden className="relative grid size-16 place-items-center text-[15px] font-semibold">
+                    <LimitRing pct={SAMPLE_LIMITS[0].pct} size={64} stroke={5} />
+                    <span className="absolute">{SAMPLE_LIMITS[0].pct}%</span>
+                  </span>
+                  <span className="mt-auto">
+                    <ChoiceText name={t("prefs.look.limitsStyle.ring")} />
+                  </span>
+                </>
               ),
             },
             {
               value: "numbers",
-              label: t("prefs.look.limitsStyle.numbers"),
-              picture: (
-                <span className="flex w-full flex-col gap-2 px-7 text-ui text-fg-1">
-                  {SAMPLE_LIMITS.map(({ engine, pct }) => (
-                    <span key={engine} className="flex items-center gap-2.5">
-                      <EngineIcon engine={engine} size={14} />
-                      <span className="min-w-0 flex-1 truncate">{CLI_DISPLAY_NAMES[engine]}</span>
-                      <span className="k-tnum font-semibold">{pct}%</span>
-                    </span>
-                  ))}
-                </span>
+              content: (
+                <>
+                  <span aria-hidden className="flex w-full max-w-52 flex-col gap-1 pr-7 text-small">
+                    {SAMPLE_LIMITS.map(({ engine, pct }) => (
+                      <span key={engine} className="flex items-center gap-2">
+                        <EngineIcon engine={engine} size={14} />
+                        <span className="min-w-0 flex-1 truncate">{CLI_DISPLAY_NAMES[engine]}</span>
+                        <span className="k-tnum font-semibold">{pct}%</span>
+                      </span>
+                    ))}
+                  </span>
+                  <span className="mt-auto">
+                    <ChoiceText name={t("prefs.look.limitsStyle.numbers")} />
+                  </span>
+                </>
               ),
             },
           ]}
@@ -96,7 +100,7 @@ export function AppearanceComposerSection() {
 
       <PrefGroup title={t("prefs.look.modelAndHints")}>
         <PrefCard>
-          <SelectRow
+          <SegmentRow
             anchor="modelLabel"
             label={t("prefs.look.model")}
             value={prefs.modelLabel}
@@ -104,7 +108,7 @@ export function AppearanceComposerSection() {
               id,
               label: t(`prefs.look.modelLabel.${id}`),
             }))}
-            onChange={(id) => setUiPref("modelLabel", id as UiPrefs["modelLabel"])}
+            onChange={(id) => setUiPref("modelLabel", id)}
           />
           <SwitchRow
             anchor="uiShortcutHints"
@@ -129,79 +133,5 @@ export function AppearanceComposerSection() {
         }
       />
     </PrefPage>
-  );
-}
-
-function ComposerPicture({ prefs }: { prefs: UiPrefs }) {
-  const { t } = useTranslation();
-  return (
-    <div aria-hidden className="flex justify-center rounded-xl border border-line bg-sheet px-5 py-6 text-ui select-none">
-      <div className="w-full max-w-[460px] rounded-2xl border border-line bg-frame p-1">
-        <div className="flex h-11 items-center gap-2.5 rounded-xl border border-line bg-raised pr-2 pl-3.5">
-          <span className="min-w-0 flex-1 truncate text-fg-2">
-            {prefs.composerHints ? t("chat.inputPlaceholder") : t("prefs.look.sampleField")}
-          </span>
-          {prefs.modelLabel !== "name" && <EngineIcon engine="claude" size={14} />}
-          {prefs.modelLabel !== "icon" && <span className="font-medium text-fg-1">Opus</span>}
-          <span className="flex size-7 items-center justify-center rounded-full bg-fg-1 text-sheet">
-            <ArrowUp className="size-4" />
-          </span>
-        </div>
-        <div className="flex h-8 items-center gap-3 px-2.5 text-fg-1">
-          <ShieldCheck className="size-4" />
-          <span className="flex-1" />
-          <span className="flex items-center gap-2">
-            <ContextPicture style={prefs.contextStyle} size={14} />
-            {prefs.contextPercent && `${SAMPLE_CONTEXT}%`}
-          </span>
-          <Ring pct={SAMPLE_LIMITS[0].pct} size={14} stroke={2} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ContextPicture({ style, size }: { style: UiPrefs["contextStyle"]; size: number }) {
-  if (style === "bar") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor">
-        <rect x="0" y="4.5" width="16" height="7" rx="3.5" opacity=".3" />
-        <rect x="0" y="4.5" width="7" height="7" rx="3.5" />
-      </svg>
-    );
-  }
-  if (style === "box") {
-    return (
-      <svg width={size} height={size} viewBox="0 0 16 16" fill="none">
-        <rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3.5" stroke="currentColor" strokeWidth="1.5" />
-        <rect x="3.75" y="9.25" width="8.5" height="3" rx="1" fill="currentColor" />
-      </svg>
-    );
-  }
-  return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor">
-      {[1, 5, 9].map((y) => (
-        <rect key={y} x="1" y={y} width="14" height="2.2" rx="1.1" opacity=".3" />
-      ))}
-      <rect x="1" y="13" width="14" height="2.2" rx="1.1" />
-    </svg>
-  );
-}
-
-function Ring({ pct, size, stroke }: { pct: number; size: number; stroke: number }) {
-  const radius = (size - stroke) / 2;
-  const length = 2 * Math.PI * radius;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} fill="none" stroke="currentColor" strokeWidth={stroke}>
-      <circle cx={size / 2} cy={size / 2} r={radius} opacity=".15" />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={radius}
-        strokeLinecap="round"
-        strokeDasharray={`${(length * pct) / 100} ${length}`}
-        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-      />
-    </svg>
   );
 }

@@ -15,14 +15,13 @@ import { kx } from "../../../kit/primitives";
  * (docs/ricerca/design/impostazioni.md §5.2–5.3, kit tokens in kit/tokens.css).
  *
  * Every settings group is the same recipe:
- *   card   bg-sheet + 1px border-line, radius 12, no shadow. Rows draw their
+ *   card   a soft fill, radius 18, no border or shadow. Rows draw their
  *          own separators (1px line-subtle), inset 16px from the left edge.
  *   row    px 16 py 10, min-height 48 (56 with a description), title 13/20
  *          fg-1, description 12/16 fg-2 that wraps (never truncated), one
  *          control on the right. Clicking the row's background toggles the
  *          row's switch, so the whole row is the target.
- *   flat   the card of General and Appearance: raised fill, 4px inner padding,
- *          rows without separators; with an `icon` the row is 60px high and
+ *   flat   the card of General and Appearance: 4px inner padding; with an `icon` the row is 60px high and
  *          opens with a 34px tile.
  *   anchor optional `anchor` for the settings search: the shell scrolls the
  *          row into view and flashes it after a search hit opens the page
@@ -69,8 +68,7 @@ export function useSettingsAnchorFlash(anchor?: string): boolean {
   return anchor !== undefined && anchor === flashingAnchor;
 }
 
-/** Grouped card: rows divide themselves with inset separators, or not at all
- *  when `flat`. */
+/** Grouped card: rows divide themselves with inset separators. */
 export function SettingsCard({
   flat = false,
   className,
@@ -83,10 +81,8 @@ export function SettingsCard({
   return (
     <div
       className={kx(
-        "flex w-full flex-col overflow-hidden rounded-xl border border-line",
-        flat
-          ? "bg-raised p-1 [&_[data-settings-row]]:rounded-lg [&_[data-settings-row]]:after:hidden"
-          : "bg-sheet",
+        "flex w-full flex-col overflow-hidden rounded-[18px] bg-muted dark:bg-[oklch(0.185_0_0)]",
+        flat && "p-1 [&_[data-settings-row]]:rounded-[14px]",
         className,
       )}
     >
@@ -185,7 +181,7 @@ export function SettingsRow({
         RowIcon ? "min-h-15 px-3" : description ? "min-h-14 px-4" : "min-h-12 px-4",
         // Separator inset 16px from the left, drawn under every row but the last.
         "after:absolute after:right-0 after:bottom-0 after:left-4 after:h-px after:bg-line-subtle last:after:hidden",
-        toggles && "cursor-pointer transition-colors duration-(--k-dur-instant) hover:bg-hover",
+        toggles && "cursor-pointer transition-colors duration-(--k-dur-instant) hover:bg-fg-1/3",
         // Reveal ring for a search hit: inside the row, so the highlight
         // never bleeds into the neighbouring rows of the card.
         flashing && "ring-2 ring-inset ring-border-focus-ring",

@@ -1,21 +1,55 @@
-import { forwardRef, type ComponentPropsWithoutRef } from "react";
+import { createContext, forwardRef, useContext, type ComponentPropsWithoutRef, type PointerEvent, type ReactNode } from "react";
 import { cn } from "../shadcn/utils";
 
 /**
- * One glass of a top-right panel (Git, Files, Terminal). The host lays them
- * from the right edge: the first is the list, the next ones open on its left.
- * A glass never contains another one (glass.css): two glasses are siblings.
+ * What the host (shell/pane/PanelHost.tsx) decides for the main glass of a
+ * panel: its size, how it is moved, and the buttons at the end of its header.
  */
-export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"section"> & { width: number }>(
-  function GlassPanel({ width, className, style, ...props }, ref) {
+export interface PanelFrame {
+  width: number;
+  /** Null: as tall as what is in it, up to its own limit. */
+  height: number | null;
+  /** Beside the conversation, as a sheet of its own, instead of over it. */
+  docked: boolean;
+  tools: ReactNode;
+  /** The edges that resize it. */
+  edges: ReactNode;
+  onGrab: (event: PointerEvent<HTMLElement>) => void;
+}
+export const PanelFrameContext = createContext<PanelFrame | null>(null);
+
+/** Pin and close, at the end of a panel's header. */
+export const PanelTools = () => useContext(PanelFrameContext)?.tools ?? null;
+
+/**
+ * One glass of a top-right panel (Git, Files, Terminal). The `main` one is the
+ * list: the host gives it its size and its place. The next ones open beside it.
+ * A glass never contains another one (glass.css): two glasses are siblings.
+ * A `data-panel-grab` inside the main one (its header) is what moves it.
+ */
+export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"section"> & { width: number; main?: boolean }>(
+  function GlassPanel({ width, main, className, style, children, ...props }, ref) {
+    const given = useContext(PanelFrameContext);
+    const frame = main ? given : null;
+    const size = frame ? { width: frame.width, ...(frame.height !== null && { height: frame.height, maxHeight: "none" }) } : { width };
     return (
       <section
         ref={ref}
         data-panel-glass
-        style={{ width, ...style }}
-        className={cn("k-glass pointer-events-auto flex max-h-full min-h-0 min-w-0 flex-col overflow-hidden text-[13.5px] leading-5", className)}
+        data-panel-frame={frame ? (frame.docked ? "docked" : "floating") : undefined}
+        style={{ ...style, ...size }}
+        className={cn(
+          "pointer-events-auto flex max-h-full min-h-0 min-w-0 flex-col overflow-hidden text-[13.5px] leading-5",
+          className,
+          frame && "relative shrink-0",
+          frame?.docked ? "rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]" : "k-glass",
+        )}
+        onPointerDown={frame?.onGrab}
         {...props}
-      />
+      >
+        {children}
+        {frame?.edges}
+      </section>
     );
   },
 );

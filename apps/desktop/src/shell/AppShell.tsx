@@ -49,16 +49,15 @@ import { useTasks } from "@/features/tasks/store";
 import { TrackerPage } from "./views/tracker/TrackerPage";
 import { ArtifactsPage } from "./views/ArtifactsPage";
 import type { ShellView } from "./shell-view";
-import { ArtifactSplit, useArtifactSplit } from "./pane/ArtifactSplit";
-import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
-import { lastCreatedPage } from "@thock/chat/features/chat/artifact-panel/follow-edits";
+import { useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 import type { Artifact } from "@thock/ipc";
+import { useSites } from "@thock/workbench/features/site/store";
 import { reportActionError } from "@thock/workbench/session";
 import { PaneSwitches } from "./pane/PaneSwitches";
 import { PanelHost } from "./pane/PanelHost";
 import { ensureShell } from "./pane/ensure-shell";
 import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
-import { usePanels } from "./pane/use-panels";
+import { usePanels, usePanelsStore } from "./pane/use-panels";
 import { useShellLayout, useShellWidth, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
@@ -112,16 +111,13 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // Narrow window (#35): the sidebar turns into a drawer over the sheet.
   const width = useShellWidth();
   const panels = usePanels();
+  const panelBeside = usePanelsStore((s) => s.beside);
   // The Home sits in the sheet in place of the conversation until one is picked.
   const [view, setView] = useState<ShellView>("conversation");
   // Any view other than the conversation takes the sheet (Home, In progress, Tracker, Artifacts).
   const homeOpen = view !== "conversation";
-  const activeKey = useChatStore((s) =>
-    s.active ? sessionKey(s.active.engine, s.active.sessionId, s.active.workspacePath) : null,
-  );
-  const artifact = useArtifactSplit(homeOpen ? null : activeKey);
   // A wide window with the sidebar closed keeps an icon rail, not nothing.
-  const showRail = width === "wide" && (layout.sidebarCollapsed || artifact.foldsSidebar);
+  const showRail = width === "wide" && layout.sidebarCollapsed;
   // While the card closes it still holds the full sidebar, cut by its edge;
   // the icons take its place at the end, at the same point.
   const [folded, setFolded] = useState(showRail);
@@ -148,12 +144,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   }, [width]);
   const toggleSidebar = useCallback(() => {
     if (width !== "wide") setDrawerOpen((open) => !open);
-    else if (artifact.foldsSidebar) {
-      // Folded by the artifact: opening it is the user's word over that.
-      artifact.unfold();
-      if (layout.sidebarCollapsed) layout.toggleSidebar();
-    } else layout.toggleSidebar();
-  }, [width, layout.sidebarCollapsed, layout.toggleSidebar, artifact.foldsSidebar, artifact.unfold]);
+    else layout.toggleSidebar();
+  }, [width, layout.toggleSidebar]);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   const {
@@ -213,7 +205,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     leaveView();
     void sidebar.handleNewSession();
   }, [sidebar.handleNewSession]);
-  // An artifact opens beside the conversation that made it, where it can be
+  // An artifact opens in the conversation that made it, where it can be
   // changed by asking; if that is gone, in a new one that mentions the file.
   const openArtifact = useCallback(
     (item: Artifact) => {
@@ -239,19 +231,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     [sessionById, workspaces, t, sidebar.handleThreadSelect, sidebar.handleNewSessionInWorkspace],
   );
   useEffect(() => void useArtifacts.getState().load(), []);
-  const artifactItems = useArtifacts((s) => s.items);
-  const activeArtifact = useMemo(() => artifactsOf(artifactItems, activeKey)[0], [artifactItems, activeKey]);
-  const activeStreaming = useChatStore((s) => activeKey !== null && s.streamingByKey[activeKey] === true);
-  // Pages from before they were followed are found in the conversation itself;
-  // not while it streams, when the rows change many times a second.
-  const settledMessages = useChatStore((s) =>
-    activeKey !== null && !s.streamingByKey[activeKey] ? s.bySession[activeKey]?.messages : undefined,
-  );
-  const artifactPath = useMemo(
-    () => activeArtifact?.path ??
-      (settledMessages && active ? lastCreatedPage(settledMessages, active.workspacePath) : null),
-    [activeArtifact, settledMessages, active?.workspacePath],
-  );
   const newInProject = useCallback((workspaceId: string) => {
     closeDrawer();
     leaveView();
@@ -324,6 +303,11 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
     panels.toggle(id);
   }, [panePath, panels.isShown, panels.toggle]);
   const toggleTerminal = () => togglePane("terminal");
+  // The chat or the terminal named a site of this computer, and it was clicked.
+  const siteRequests = useSites((s) => s.requests);
+  useEffect(() => {
+    if (siteRequests > 0) panels.show("site");
+  }, [siteRequests, panels.show]);
 
   // The side-panel command shows the files here; Changes has its own key.
   useLayoutCommands(() => togglePane("files"), toggleSidebar);
@@ -437,27 +421,17 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   // One header: the tab row of the top-right pane ends with the panels of
   // the conversation, icons only; without a full sidebar also its button and
   // the window's buttons. Where you are (project, branch) is under the composer.
+  const cornerControls = useMemo(
+    () => ((bare || folded) && windowControls ? <WindowControls variant="tiny" className="pl-1.5" /> : null),
+    [bare, folded, windowControls],
+  );
   const rowEnd = (
     <>
       {bare && (
         <IconButton icon="sidebarOpen" size="sm" label={t("shell.expandSidebar")} shortcut={sidebarKeys ?? undefined} onClick={toggleSidebar} />
       )}
-      {active && activeKey && !homeOpen && (artifact.path ?? artifactPath) && (
-        <IconButton
-          icon="artifact"
-          size="sm"
-          label={t("views.artifacts.panel")}
-          active={artifact.path !== null}
-          aria-pressed={artifact.path !== null}
-          onClick={() => {
-            const { open, close } = useArtifacts.getState();
-            if (artifact.path) close(activeKey);
-            else if (artifactPath) void open(activeKey, artifactPath, active.workspacePath);
-          }}
-        />
-      )}
       <PaneSwitches hasProject={active !== null} isShown={panels.isShown} onToggle={togglePane} changes={changes} running={commandRunning} />
-      {(bare || folded) && windowControls && <WindowControls variant="tiny" className="pl-1.5" />}
+      {!panelBeside && cornerControls}
     </>
   );
 
@@ -547,7 +521,8 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
             )}
           </AnimatePresence>
 
-          <div className={bare ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "flex min-h-0 min-w-0 flex-1 flex-col py-2 pr-2"} data-tauri-drag-region>
+          {/* Panels kept beside the conversation take their room from it. */}
+          <div style={{ marginRight: "var(--k-dock, 0px)" }} className={bare ? "flex min-h-0 min-w-0 flex-1 flex-col p-2" : "flex min-h-0 min-w-0 flex-1 flex-col py-2 pr-2"} data-tauri-drag-region>
             {/* The card stands off the background by its tone alone: no edge. */}
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]">
             {/* The sheet: the conversation. The panels are glass over it (PanelHost). */}
@@ -598,9 +573,6 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
                 />
                 </div>
                 )}
-                {artifact.path && activeKey && (
-                  <ArtifactSplit sessionKey={activeKey} path={artifact.path} workspace={active?.workspacePath ?? null} working={activeStreaming} wide={width === "wide"} />
-                )}
               </div>
               </div>
             </div>
@@ -610,7 +582,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
-          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} />
+          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} left={width === "wide" ? leftWidth : null} corner={cornerControls} />
           <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
         </div>

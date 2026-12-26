@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useShallow } from "zustand/react/shallow";
 import {
   Composer,
   StatusBar,
@@ -7,7 +8,7 @@ import {
 } from "../../../components/application/ai-chat/ai-chat-composer";
 import { MessageQueue } from "../../../components/application/ai-chat/message-queue";
 import type { ContextSegment } from "../../../components/application/ai-chat/context-meter";
-import { type BranchInfo, type ContextTarget } from "@thock/ipc";
+import type { Artifact, BranchInfo, ContextTarget, Message } from "@thock/ipc";
 import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
 import { useChatStore } from "../store";
 import { ContextMapDialog } from "../context-map/ContextMapDialog";
@@ -25,6 +26,8 @@ import { AttachmentPreview } from "./AttachmentPreview";
 import { HandoverChip } from "./HandoverChip";
 import type { AttachmentPreview as Thumbnail } from "./use-composer-images";
 import { RunStatusStrip } from "./RunStatusStrip";
+import { PageBar, PageChip, useBigPage } from "../artifact-panel/PageBar";
+import { withPageMention } from "../artifact-panel/page-mention";
 import { QuestionDock, usePendingQuestion } from "./QuestionDock";
 import { PlanReviewDock, usePendingPlanReview } from "./PlanReviewDock";
 import { ErrorBanner } from "./ErrorBanner";
@@ -45,15 +48,28 @@ import {
 /** Active session's run status; renders idle placeholders with no session. */
 function ActiveRunStatus({ active }: { active: ActiveSession | null }) {
   const wide = useChatStore((s) => s.wideLayout);
+  const key = active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "";
+  const page = useBigPage(key);
+  if (page && active) return <ActivePage sessionKey={key} page={page} workspace={active.workspacePath} />;
   return (
     <div className={centerColumnClass(wide)}>
       <RunStatusStrip
-        sessionKey={active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : ""}
+        sessionKey={key}
         engine={active?.engine ?? ""}
         workspacePath={active?.workspacePath ?? ""}
       />
     </div>
   );
+}
+
+const NO_MESSAGES: Message[] = [];
+
+/** A page fills the conversation: its own row, as wide as it is. */
+function ActivePage({ sessionKey: key, page, workspace }: { sessionKey: string; page: Artifact; workspace: string }) {
+  const streaming = useChatStore((s) => s.bySession[key]?.streaming ?? false);
+  // Its versions are named by the questions, which do not change while a reply arrives.
+  const questions = useChatStore(useShallow((s) => (s.bySession[key]?.messages ?? NO_MESSAGES).filter((message) => message.role === "user")));
+  return <PageBar sessionKey={key} page={page} messages={questions} workspace={workspace} working={streaming} />;
 }
 
 /** What is attached to the message being written: the pile, the chips that
@@ -178,8 +194,11 @@ function FooterComposer({
   onPastePaths?: (paths: string[]) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const key = active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "";
+  const page = useBigPage(key);
+  const submit = (value: string, sendAt?: number) => onSubmit(withPageMention(key, value), sendAt);
   const attached = useComposerAttachments({
-    sessionKey: active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "",
+    sessionKey: key,
     refs: references,
     texts,
     previews,
@@ -209,10 +228,10 @@ function FooterComposer({
   return (
     <>
     <Composer
-      conversationKey={active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : ""}
+      conversationKey={key}
       value={draft}
       onValueChange={onDraftChange}
-      onSubmit={onSubmit}
+      onSubmit={submit}
       sendShortcut={sendShortcut === "cmdEnter" ? "cmdEnter" : "enter"}
       onStop={onStop}
       streaming={streaming}
@@ -227,7 +246,7 @@ function FooterComposer({
       onPasteText={onPasteText}
       references={attached.items}
       pile={attached.pile}
-      chips={attached.chips}
+      chips={page ? [<PageChip key="page" sessionKey={key} page={page} />, ...attached.chips] : attached.chips}
       onReferenceOpen={attached.openReference}
       onReferenceHover={attached.setLit}
       sendLater={
@@ -235,7 +254,7 @@ function FooterComposer({
           ? undefined
           : {
               label: t("chat.sendAt", { time: formatClock(backAt, now, i18n.language) }),
-              onSend: (value) => onSubmit(value, backAt),
+              onSend: (value) => submit(value, backAt),
             }
       }
       workspacePath={active?.workspacePath}

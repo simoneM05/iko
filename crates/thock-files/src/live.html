@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<style id="page-style"></style>
+<body>
+<script>
+/* The ground of a page that is still being written (preview_protocol.rs).
+ * It gets the text written so far and turns the body into it, node by node,
+ * so what is already there stays still. It has the isolation of any other
+ * preview (opaque origin, no network); scripts, handlers, frames and
+ * redirects of the page itself are left out until it is finished. */
+(() => {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DROP = "script,style,link,meta,base,iframe,frame,object,embed,title,noscript";
+  const attributes = (from, to) => {
+    for (const { name } of [...to.attributes]) if (!from.hasAttribute(name)) to.removeAttribute(name);
+    for (const { name, value } of from.attributes) {
+      if (/^on/i.test(name) || (/^(href|xlink:href|src|action|formaction)$/i.test(name) && /^\s*javascript:/i.test(value))) continue;
+      if (to.getAttribute(name) !== value) to.setAttribute(name, value);
+    }
+  };
+  const copy = (node) => {
+    if (node.nodeType !== 1) return document.importNode(node, false);
+    const made = document.importNode(node, false);
+    for (const { name } of [...made.attributes]) made.removeAttribute(name);
+    attributes(node, made);
+    for (const child of node.childNodes) made.append(copy(child));
+    return made;
+  };
+  const sync = (from, to) => {
+    const wanted = [...from.childNodes];
+    wanted.forEach((node, at) => {
+      const now = to.childNodes[at];
+      if (now && now.nodeName === node.nodeName) {
+        if (node.nodeType === 1) { attributes(node, now); sync(node, now); }
+        else if (now.nodeValue !== node.nodeValue) now.nodeValue = node.nodeValue;
+        return;
+      }
+      const made = copy(node);
+      if (now) now.replaceWith(made); else to.append(made);
+      if (made.nodeType === 1 && !still) made.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+    });
+    while (to.childNodes.length > wanted.length) to.lastChild.remove();
+  };
+  const body = document.body, style = document.getElementById("page-style");
+  document.currentScript.remove();
+  body.textContent = "";
+  addEventListener("message", (event) => {
+    if (event.source !== parent || typeof event.data !== "string") return;
+    const page = new DOMParser().parseFromString(event.data, "text/html");
+    const css = [...page.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+    if (style.textContent !== css) style.textContent = css;
+    page.querySelectorAll(DROP).forEach((node) => node.remove());
+    attributes(page.documentElement, document.documentElement);
+    attributes(page.body, body);
+    sync(page.body, body);
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: still ? "auto" : "smooth" });
+  });
+})();
+</script>

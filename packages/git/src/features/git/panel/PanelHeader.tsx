@@ -15,6 +15,7 @@ import type { BranchInfo, GitStatus } from "@thock/ipc";
 import { ActionFeedbackIcon, useActionFeedback } from "@thock/ui/components/base/action-feedback";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
+import { PanelTools } from "@thock/ui/kit/glass-panel";
 import { BranchControl } from "../BranchControl";
 import { useGitStore } from "../store";
 import type { ViewMode } from "./rows";
@@ -51,7 +52,7 @@ export function PanelHeader(props: PanelHeaderProps) {
   const { ahead, behind } = status ?? {};
   const unpublished = status !== undefined && ahead === undefined;
   return (
-    <div className="flex h-[46px] shrink-0 items-center gap-0.5 pt-1 pr-2.5 pl-3.5">
+    <div data-panel-grab className="flex h-[46px] shrink-0 items-center gap-0.5 pt-1 pr-2.5 pl-3.5">
       <div className="mr-auto flex min-w-0 flex-1 items-center gap-1">
         <BranchControl
           heading
@@ -117,6 +118,7 @@ export function PanelHeader(props: PanelHeaderProps) {
           </DropdownMenu>
         </>
       )}
+      <PanelTools />
     </div>
   );
 }

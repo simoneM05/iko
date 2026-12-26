@@ -76,7 +76,7 @@ export function HandoffHost({ onOpenConversation, onShowConversation }: {
 function ToldBar({ told, onOpen }: { told: Told; onOpen: () => void }) {
   const { t } = useTranslation();
   return (
-    <div role="status" data-glass-keep className="k-glass fixed bottom-6 left-1/2 z-[80] flex h-10 max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-2xl pr-2 pl-3.5 text-[13px]">
+    <div role="status" className="k-glass fixed bottom-6 left-1/2 z-[80] flex h-10 max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 rounded-2xl pr-2 pl-3.5 text-[13px]">
       <Icon name="done" size="inline" className="text-done" />
       <span className="min-w-0 truncate">{t("handoff.told", { name: told.name, title: told.target.title })}</span>
       {told.target.state !== "current" ? (
@@ -150,7 +150,6 @@ function Picker({ request, onPick, onNew }: {
       ref={box}
       role="dialog"
       aria-label={t("handoff.title")}
-      data-glass-keep
       style={{ ...place, width: WIDTH }}
       className="k-glass fixed z-[80] flex max-h-[min(440px,calc(100vh-16px))] flex-col p-1.5 text-[13.5px] leading-5"
     >

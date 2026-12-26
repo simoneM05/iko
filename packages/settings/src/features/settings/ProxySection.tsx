@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Save from "@thock/ui/icons/save";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { Input } from "@thock/ui/components/base/input/input";
 import { Switch } from "@thock/ui/components/base/switch/switch";
-import {
-  SettingsCard,
-  SettingsRow,
-  SettingsSectionLabel,
-} from "@thock/ui/components/application/settings/settings-rows";
+import { Lead, PILL, Quiet } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { cn } from "@thock/ui/shadcn/utils";
 import { ipc, type AppSettings } from "@thock/ipc";
+import { PrefCard, PrefPage, ROW_FIELD } from "./pref-rows";
 
 /** Shown as the draft when no proxy URL has been configured yet. */
 export const DEFAULT_PROXY_URL = "http://127.0.0.1:7890";
@@ -133,61 +129,49 @@ export function ProxySection() {
     persistedEnabled !== enabledDraft || persistedUrl !== urlDraft;
 
   return (
-    <div className="flex w-full flex-col gap-8">
-      <div className="flex w-full flex-col gap-2">
-        <SettingsSectionLabel>{t("settings.proxy")}</SettingsSectionLabel>
-        <p className="px-3 text-body-2-regular text-text-secondary">
-          {t("settings.proxyDesc")}
-        </p>
-        <SettingsCard>
-          <SettingsRow
-            anchor="proxyEnabled"
-            label={t("settings.proxyEnabled")}
-            description={t("settings.proxyEnabledDesc")}
-          >
+    <PrefPage>
+      <div>
+        <Lead>
+          {t("pages.simple.network.proxy")} <Quiet>{t("pages.simple.network.proxyMore")}</Quiet>
+        </Lead>
+        <PrefCard>
+          <SettingsRow anchor="proxyEnabled" label={t("pages.simple.network.proxyOn")}>
             <Switch
-              size="sm"
-              aria-label={t("settings.proxyEnabled")}
+              aria-label={t("pages.simple.network.proxyOn")}
               isSelected={enabledDraft}
               isDisabled={!settings || saving}
               onChange={onToggle}
             />
           </SettingsRow>
-          <SettingsRow anchor="proxyAddress" label={t("settings.proxyAddress")}>
-            <Input
-              aria-label={t("settings.proxyAddress")}
-              size="small"
-              className="w-64"
-              value={urlDraft}
-              placeholder={DEFAULT_PROXY_URL}
-              onChange={onUrlChange}
-            />
+          <SettingsRow anchor="proxyAddress" label={t("pages.simple.network.proxyAddress")}>
+            <form
+              data-wide
+              className="flex min-w-0 items-center gap-2 max-sm:w-full"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (dirty) onSave();
+              }}
+            >
+              <input
+                aria-label={t("pages.simple.network.proxyAddress")}
+                className={cn(ROW_FIELD, "w-64 font-mono max-sm:flex-1")}
+                autoComplete="off"
+                spellCheck={false}
+                value={urlDraft}
+                placeholder={DEFAULT_PROXY_URL}
+                onChange={(event) => onUrlChange(event.target.value)}
+              />
+              <button type="submit" disabled={!settings || saving || !dirty} className={PILL}>
+                {t("pages.simple.network.proxySave")}
+              </button>
+            </form>
           </SettingsRow>
-        </SettingsCard>
-        <div className="flex items-center gap-3 px-3 pt-2">
-          <Button
-            size="small"
-            leadingIcon={Save}
-            disabled={!settings || saving || !dirty}
-            onClick={onSave}
-          >
-            {t("settings.proxySave")}
-          </Button>
-          {notice && (
-            <p className="text-body-2-regular text-state-success-text">
-              {notice}
-            </p>
-          )}
-        </div>
-        {error && (
-          <p role="alert" className="px-3 text-body-2-regular text-text-error-primary">
-            {error}
-          </p>
-        )}
-        <p className="px-3 text-body-2-regular text-text-tertiary">
-          {t("settings.proxyHint")}
+        </PrefCard>
+        {/* What just happened takes the place of the hint: nothing moves. */}
+        <p role={error ? "alert" : "status"} className={cn("mt-3 text-small", error ? "text-error" : notice ? "text-foreground" : "text-muted-foreground")}>
+          {error ?? notice ?? t("pages.simple.network.proxyHint")}
         </p>
       </div>
-    </div>
+    </PrefPage>
   );
 }

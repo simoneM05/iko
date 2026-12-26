@@ -50,6 +50,7 @@ import TriangleAlert from "../icons/triangle-alert";
 import Clock from "../icons/clock";
 import FileDiff from "../icons/file-diff";
 import SquareTerminal from "../icons/square-terminal";
+import PanelTopOpen from "../icons/panel-top-open";
 import PanelRightOpen from "../icons/panel-right-open";
 import PanelRightClose from "../icons/panel-right-close";
 import PanelLeft from "../icons/panel-left";
@@ -82,6 +83,9 @@ import Shapes from "../icons/shapes";
 import Server from "../icons/server";
 import Sparkles from "../icons/sparkles";
 import Maximize2 from "../icons/maximize-2";
+import Minimize2 from "../icons/minimize-2";
+import Smartphone from "../icons/smartphone";
+import ExternalLink from "../icons/external-link";
 import Skull from "../icons/skull";
 import Receipt from "../icons/receipt";
 
@@ -177,6 +181,10 @@ const drawnIcons = {
   more: Ellipsis,
   login: LogIn,
   popOut: Maximize2,
+  shrink: Minimize2,
+  phone: Smartphone,
+  external: ExternalLink,
+  float: PanelTopOpen,
   preview: Eye,
   install: Download,
   refresh: RefreshCw,

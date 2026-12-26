@@ -5,6 +5,8 @@ import { FilesGlass } from "@thock/files/features/files/panel/FilesGlass";
 import { GitPanel } from "@thock/git/features/git/panel/GitPanel";
 import { TerminalGlass } from "@thock/terminal/features/terminal/blocks/TerminalGlass";
 import { TasksGlass } from "@/features/tasks/TasksGlass";
+import { SitePanel } from "@/features/site/SitePanel";
+import { isWeb } from "@thock/ipc/platform";
 import type { PaneId } from "../layout-state";
 
 export interface Pane {
@@ -25,6 +27,8 @@ const PANES: Pane[] = [
   { id: "changes", icon: "branch", label: "shell.pane.changes", action: "toggleChanges", ofProject: true, component: GitPanel },
   { id: "terminal", icon: "terminal", label: "shell.pane.terminal", action: "toggleTerminal", ofProject: true, component: TerminalGlass },
   { id: "files", icon: "files", label: "shell.pane.files", action: "toggleSidePanel", ofProject: true, component: FilesGlass },
+  // From a phone, `localhost` is the phone.
+  ...(isWeb ? [] : [{ id: "site", icon: "toolWeb", label: "shell.pane.site", ofProject: true, component: SitePanel } satisfies Pane]),
 ];
 
 export const panesFor = (hasProject: boolean) => PANES.filter((pane) => hasProject || !pane.ofProject);

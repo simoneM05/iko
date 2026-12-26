@@ -30,7 +30,6 @@ export function SelectionBar({ at, item, text, onDone }: {
     <div
       role="toolbar"
       aria-label={t("handoff.selection")}
-      data-glass-keep
       style={{ left, top }}
       className="k-glass fixed z-[70] flex items-center gap-0.5 rounded-xl p-1"
       // Pressing a button must not take the selection away.

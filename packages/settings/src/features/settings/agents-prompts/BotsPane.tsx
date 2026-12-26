@@ -1,372 +1,142 @@
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { useEffect, useMemo, useState } from "react";
+/**
+ * Settings → Agenti: the user's agents as characters, then the ready-made ones
+ * by trade. A tile grows into its card; the full editor takes the page and has
+ * a way back. Card and editor work on the same draft.
+ */
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Bot from "@thock/ui/icons/bot";
-import Library from "@thock/ui/icons/library";
-import Pencil from "@thock/ui/icons/pencil";
-import Pin from "@thock/ui/icons/pin";
-import Plus from "@thock/ui/icons/plus";
-import Trash2 from "@thock/ui/icons/trash-2";
-import {
-  SettingsCard,
-  SettingsSectionLabel,
-} from "@thock/ui/components/application/settings/settings-rows";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { Chip } from "@thock/ui/components/base/chips/chip";
-import { EmptyState } from "@thock/ui/components/base/empty-state";
-import { Input } from "@thock/ui/components/base/input/input";
-import { PillTab, PillTabList } from "@thock/ui/components/base/tabs/pill-tab";
-import { ConfirmDialog } from "@thock/ui/components/dialogs";
-import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
+import { HeaderActions, PILL, PILL_QUIET, SearchField } from "@thock/ui/components/application/settings/page-kit";
+import { useSettingsAnchorFlash } from "@thock/ui/components/application/settings/settings-rows";
+import { cn } from "@thock/ui/shadcn/utils";
 import { matchBots, useBotStore } from "@thock/agents/features/bots/bot-store";
 import { forgetBotSelection } from "@thock/agents/features/bots/selected-bot";
-import { errorText } from "@thock/ipc/errors";
+import { useChatStore } from "@thock/chat/features/chat/store";
 import type { BotConfig } from "@thock/ipc";
-import { cx } from "@thock/ui/utils/cx";
-import { ROW } from "../CliChannelRow";
-import { BuiltInBotsPane } from "./built-in-bots-pane";
+import { errorText } from "@thock/ipc/errors";
+import { BotCard, NewBotCard } from "./bot-card";
 import { BotEditor } from "./bot-editor";
+import { botEngine } from "./bot-look";
+import { BOT_GRID, BotTile, NewBotTile } from "./bot-tile";
+import { BuiltInCatalog } from "./built-in-catalog";
+import { startChatWith } from "./open-chat";
+import { useBotDraft } from "./use-bot-draft";
 
-type Filter = "all" | "pinned" | "custom" | "builtin";
-
-/** Same affordance the message rows use: bare icon, hover-revealed chrome. */
-
-/** One row's second line: whichever of title/description exists. */
-function summaryOf(bot: BotConfig): string {
-  const text = bot.description?.trim() || bot.title?.trim() || "";
-  return text.replace(/\s+/g, " ").slice(0, 120);
+interface OpenView {
+  id: string;
+  full: boolean;
+  tab?: "memory";
 }
 
-function BotRow({
-  bot,
-  onOpen,
-  onDelete,
-}: {
+function OpenBot({ bot, open, onView, onClosed, onDelete, onDuplicate, onLost }: {
   bot: BotConfig;
-  onOpen: () => void;
-  onDelete: () => void;
+  open: OpenView;
+  onView: (view: OpenView) => void;
+  onClosed: () => void;
+  onDelete: (bot: BotConfig) => void;
+  onDuplicate: (bot: BotConfig) => void;
+  onLost: (bot: BotConfig, message: string) => void;
 }) {
-  const { t } = useTranslation();
-  const summary = summaryOf(bot);
-  const skills = bot.capabilities.skills.length;
-  const runtime =
-    bot.runtime.kind === "claude-code"
-      ? "Claude Code"
-      : bot.runtime.kind === "codex"
-        ? "Codex"
-        : t("chat.botRuntimeDirect");
-
+  const state = useBotDraft(bot, onLost);
+  const root = useChatStore((s) => s.active?.workspacePath ?? s.workspaces[0]?.path ?? null);
+  const { draft, flush, forget } = state;
+  const remove = () => {
+    forget();
+    onDelete(draft);
+  };
+  if (open.full) return <BotEditor bot={state} initialTab={open.tab} onBack={onClosed} onDelete={remove} />;
   return (
-    <div
-      className={cx(ROW, "relative")}
-    >
-      {/* Full-row open target as its own button, with every other control a
-          sibling instead of a descendant: no interactive element is nested in
-          another, and a click anywhere on the row still opens the editor.
-          `data-testid` sits on this button so row clicks land here. */}
-      <PlainButton
-        data-testid="bot-row"
-        aria-label={`${bot.name} ${t("settings.agentEdit")}`}
-        onClick={onOpen}
-        className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-      />
-      <BotAvatarView avatar={bot.avatar} seed={bot.id} size={36} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <p className="flex min-w-0 items-center gap-1.5 text-body-regular text-text-primary">
-          <span className="truncate">{bot.name}</span>
-          {bot.title && (
-            <span className="truncate text-body-2-regular text-text-tertiary">
-              · {bot.title}
-            </span>
-          )}
-          {bot.source === "builtin" && (
-            <span className="shrink-0 rounded-md bg-background-tertiary-default px-1.5 text-caption-1-regular text-text-tertiary">
-              {t("settings.botSourceBuiltIn")}
-            </span>
-          )}
-          {bot.hidden && (
-            <span className="shrink-0 rounded-md bg-background-tertiary-default px-1.5 text-caption-1-regular text-text-tertiary">
-              {t("settings.botHiddenBadge")}
-            </span>
-          )}
-        </p>
-        {summary && (
-          <p className="truncate text-body-2-regular text-text-secondary" title={summary}>
-            {summary}
-          </p>
-        )}
-      </div>
-      <div className="relative flex shrink-0 items-center gap-2">
-        <span className="hidden text-caption-1-regular text-text-quaternary sm:inline">
-          {t("settings.botMetaLineShort", { runtime, skills })}
-        </span>
-        <ToolButton
-          aria-label={bot.pinned ? t("settings.botUnpin") : t("settings.botPin")}
-          title={bot.pinned ? t("settings.botUnpin") : t("settings.botPin")}
-          onClick={(event) => {
-            event.stopPropagation();
-            void useBotStore.getState().update(bot.id, { pinned: !bot.pinned });
-          }}
-          className={bot.pinned ? "text-text-link-primary" : undefined}
-        >
-          <Pin className="size-4" aria-hidden />
-        </ToolButton>
-        <ToolButton
-          aria-label={t("settings.agentEdit")}
-          title={t("settings.agentEdit")}
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen();
-          }}
-        >
-          <Pencil className="size-4" aria-hidden />
-        </ToolButton>
-        <ToolButton
-          aria-label={t("settings.agentDelete")}
-          title={t("settings.agentDelete")}
-          onClick={(event) => {
-            event.stopPropagation();
-            onDelete();
-          }}
-        >
-          <Trash2 className="size-4" aria-hidden />
-        </ToolButton>
-      </div>
-    </div>
+    <BotCard
+      bot={state}
+      onTalk={root ? () => {
+        // The first message reads the agent as it is on disk.
+        void flush().then(() => startChatWith(
+          root,
+          { id: draft.id, name: draft.name, title: draft.title ?? undefined, slug: draft.slug, avatar: draft.avatar, source: "custom" },
+          botEngine(draft) ?? undefined,
+        ));
+      } : null}
+      onFull={(tab) => onView({ id: bot.id, full: true, tab })}
+      onDelete={remove}
+      onDuplicate={() => void flush().then(() => onDuplicate(draft))}
+      onClosed={onClosed}
+    />
   );
 }
 
-/**
- * Agents pane: the bot library (search, pin/hide, create, duplicate, delete)
- * plus the bundled built-in catalog. Selecting a row opens the full-bleed
- * editor (BotEditor); this pane keeps its own list state so coming back lands
- * on the same filter.
- */
 export function BotsPane() {
   const { t } = useTranslation();
   const bots = useBotStore((s) => s.bots);
   const loaded = useBotStore((s) => s.loaded);
-
-  const [tab, setTab] = useState<"custom" | "builtIn">("custom");
-  const [filter, setFilter] = useState<Filter>("all");
-  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<OpenView | null>(null);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<BotConfig | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  const [catalogFound, setCatalogFound] = useState(true);
+  const flashing = useSettingsAnchorFlash("custom");
 
-  // The store's first refresh is lazy — kick it off on mount.
+  // The store's first refresh is lazy: this page starts it.
   useEffect(() => {
-    if (!useBotStore.getState().loaded) {
-      useBotStore.getState().refresh().catch((e: unknown) => setError(errorText(e)));
-    }
+    if (!useBotStore.getState().loaded) void useBotStore.getState().refresh();
   }, []);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(null), 2600);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
-  const reportFailure = (e: unknown) => setError(errorText(e));
-
-  const editing = useMemo(
-    () => bots.find((bot) => bot.id === editingId) ?? null,
-    [bots, editingId],
-  );
-
-  const counts = useMemo(
-    () => ({
-      all: bots.length,
-      pinned: bots.filter((bot) => bot.pinned).length,
-      custom: bots.filter((bot) => bot.source === "custom").length,
-      builtin: bots.filter((bot) => bot.source === "builtin").length,
-    }),
-    [bots],
-  );
-
   const { visible, hidden } = useMemo(() => {
-    const matched = matchBots(bots, search).filter((bot) => {
-      if (filter === "pinned") return bot.pinned;
-      if (filter === "custom") return bot.source === "custom";
-      if (filter === "builtin") return bot.source === "builtin";
-      return true;
-    });
+    const found = matchBots(bots, query);
     return {
-      visible: matched.filter((bot) => !bot.hidden),
-      hidden: matched.filter((bot) => bot.hidden),
+      visible: found.filter((bot) => !bot.hidden).sort((a, b) => Number(b.pinned) - Number(a.pinned)),
+      hidden: found.filter((bot) => bot.hidden),
     };
-  }, [bots, search, filter]);
+  }, [bots, query]);
 
-  const createBot = () => {
+  const fail = useCallback((reason: unknown) => setError(errorText(reason)), []);
+  const onLost = useCallback((bot: BotConfig, message: string) => setError(t("pages.agents.saveFailedFor", { name: bot.name, message })), [t]);
+  const openBot = (bot: BotConfig, full = false) => {
     setError(null);
-    void useBotStore
-      .getState()
-      .create({ name: t("settings.botUntitled") })
-      .then((bot) => setEditingId(bot.id))
-      .catch(reportFailure);
+    setOpen({ id: bot.id, full });
+  };
+  const remove = (bot: BotConfig) => {
+    setOpen(null);
+    useBotStore.getState().remove(bot.id).then(() => forgetBotSelection(bot.id)).catch(fail);
+  };
+  const duplicate = (bot: BotConfig) => {
+    setOpen(null);
+    useBotStore.getState().duplicate(bot.id).catch(fail);
   };
 
-  const confirmDelete = () => {
-    const target = deleting;
-    setDeleting(null);
-    if (!target) return;
-    setError(null);
-    if (editingId === target.id) setEditingId(null);
-    forgetBotSelection(target.id);
-    void useBotStore.getState().remove(target.id).catch(reportFailure);
-  };
-
-  if (editing) {
-    return (
-      <BotEditor
-        key={editing.id}
-        bot={editing}
-        onBack={(saved) => {
-          setEditingId(null);
-          if (saved) setNotice(t("settings.botSavedNotice"));
-        }}
-      />
-    );
-  }
+  const current = open ? bots.find((bot) => bot.id === open.id) : undefined;
+  const full = current !== undefined && open?.full === true;
+  const searching = query.trim() !== "";
+  const tiles = (list: BotConfig[]) => list.map((bot) => <BotTile key={bot.id} bot={bot} onOpen={() => openBot(bot)} />);
 
   return (
-    <div className="flex w-full flex-col gap-4">
-      <PillTabList className="self-start">
-        <PillTab
-          icon={Bot}
-          anchor="custom"
-          isSelected={tab === "custom"}
-          onSelect={() => setTab("custom")}
-        >
-          {t("settings.agentTabCustom")}
-        </PillTab>
-        <PillTab
-          icon={Library}
-          anchor="builtIn"
-          isSelected={tab === "builtIn"}
-          onSelect={() => setTab("builtIn")}
-        >
-          {t("settings.agentTabBuiltIn")}
-        </PillTab>
-      </PillTabList>
-
-      {notice && (
-        <p role="status" className="text-body-2-regular text-state-success-text">
-          {notice}
-        </p>
-      )}
-
-      {tab === "builtIn" ? (
-        <BuiltInBotsPane
-          onCopied={(bot) => {
-            setTab("custom");
-            setEditingId(bot.id);
-          }}
-        />
-      ) : (
-        <div className="flex w-full flex-col gap-2">
-          {error && (
-            <p role="alert" className="text-body-regular text-text-error-primary">
-              {t("common.error")}: {error}
-            </p>
-          )}
-
-          <div className="flex items-center justify-between gap-3">
-            <SettingsSectionLabel>
-              {t("settings.agents")}
-              <span className="ml-2 text-body-2-regular font-normal text-text-tertiary">
-                {t("settings.botSectionDesc")}
-              </span>
-            </SettingsSectionLabel>
-            <Button size="small" leadingIcon={Plus} onClick={createBot} className="shrink-0">
-              {t("settings.botNew")}
-            </Button>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Input
-              size="small"
-              value={search}
-              onChange={setSearch}
-              placeholder={t("settings.botSearchPlaceholder")}
-              aria-label={t("settings.botSearchPlaceholder")}
-              fieldClassName="flex-1"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                ["all", t("settings.botFilterAll")],
-                ["pinned", t("settings.botFilterPinned")],
-                ["custom", t("settings.botFilterCustom")],
-                ["builtin", t("settings.botFilterBuiltIn")],
-              ] as Array<[Filter, string]>
-            ).map(([id, label]) => (
-              <Chip key={id} selected={filter === id} onClick={() => setFilter(id)}>
-                {label} {counts[id]}
-              </Chip>
-            ))}
-          </div>
-
-          {loaded && visible.length === 0 && hidden.length === 0 ? (
-            <EmptyState className="flex-col gap-1 rounded-xl border border-dashed border-border-button-default px-4 py-8">
-              <p className="text-body-medium text-text-primary">{t("settings.botEmptyTitle")}</p>
-              <p className="text-body-2-regular text-text-secondary">{t("settings.botEmptyDesc")}</p>
-              <Button size="small" variant="secondary" onClick={createBot} className="mt-2">
-                {t("settings.botNew")}
-              </Button>
-            </EmptyState>
-          ) : (
-            <SettingsCard>
-              {visible.map((bot) => (
-                <BotRow
-                  key={bot.id}
-                  bot={bot}
-                  onOpen={() => setEditingId(bot.id)}
-                  onDelete={() => setDeleting(bot)}
-                />
-              ))}
-            </SettingsCard>
-          )}
-
-          {hidden.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <PlainButton
-                aria-expanded={showHidden}
-                onClick={() => setShowHidden((open) => !open)}
-                className="w-fit cursor-pointer text-caption-1-regular text-text-tertiary hover:text-text-primary"
-              >
-                {t("settings.botHiddenSection", { count: hidden.length })}
-              </PlainButton>
-              {showHidden && (
-                <SettingsCard>
-                  {hidden.map((bot) => (
-                    <BotRow
-                      key={bot.id}
-                      bot={bot}
-                      onOpen={() => setEditingId(bot.id)}
-                      onDelete={() => setDeleting(bot)}
-                    />
-                  ))}
-                </SettingsCard>
-              )}
-            </div>
-          )}
-
-          {deleting && (
-            <ConfirmDialog
-              danger
-              message={t("settings.botDeleteConfirm", { name: deleting.name })}
-              onConfirm={confirmDelete}
-              onCancel={() => setDeleting(null)}
-            />
-          )}
+    <>
+      {full ? null : (
+        <div className="pb-14">
+          <HeaderActions><SearchField value={query} onChange={setQuery} label={t("pages.agents.search")} /></HeaderActions>
+          {error ? <p role="alert" className="mb-5 text-ui wrap-anywhere">{error}</p> : null}
+          <section data-setting-anchor="custom" aria-label={t("pages.agents.mine")} className={cn("rounded-[20px]", flashing && "ring-2 ring-ring")}>
+            <ul className={BOT_GRID}>
+              {tiles(visible)}
+              {searching || !loaded ? null : <NewBotTile onOpen={() => { setError(null); setCreating(true); }} />}
+            </ul>
+            {hidden.length > 0 ? (
+              <>
+                <button type="button" aria-expanded={showHidden || searching} onClick={() => setShowHidden((now) => !now)} className={cn(PILL, PILL_QUIET, "mt-3 -ml-1 px-3 font-normal")}>
+                  {t("pages.agents.hidden", { count: hidden.length })}
+                </button>
+                {showHidden || searching ? <ul className={cn(BOT_GRID, "mt-2")}>{tiles(hidden)}</ul> : null}
+              </>
+            ) : null}
+          </section>
+          {searching && loaded && visible.length + hidden.length === 0 && !catalogFound ? <p className="text-ui text-muted-foreground">{t("pages.agents.noMatch")}</p> : null}
+          <BuiltInCatalog query={query} onMatches={setCatalogFound} onCopied={(bot) => openBot(bot, true)} />
+          {creating ? <NewBotCard onClosed={() => setCreating(false)} onCreated={(bot) => openBot(bot)} /> : null}
         </div>
       )}
-    </div>
+      {/* One place for card and editor: the draft lives through the change. */}
+      {current && open ? (
+        <OpenBot key={current.id} bot={current} open={open} onView={setOpen} onClosed={() => setOpen(null)} onDelete={remove} onDuplicate={duplicate} onLost={onLost} />
+      ) : null}
+    </>
   );
 }

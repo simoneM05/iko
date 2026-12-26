@@ -2,15 +2,17 @@
 import { describe, expect, it } from "vitest";
 import type { SkillRow, SkillTargetInfo } from "@thock/agents/features/skills/types";
 import {
-  copiedTargets,
+  byUse,
+  claudeNames,
   filterSkills,
-  hasOrphanCopy,
+  isOnFor,
+  isOwnCopy,
   nextTargets,
   relevantTargets,
   sortSkills,
   sourceKindOf,
   summarizeTargetResults,
-  syncedTargets,
+  usageOf,
   visibleEngines,
 } from "@thock/agents/features/skills/utils";
 
@@ -89,24 +91,6 @@ describe("skills utils", () => {
     expect(partial.failed).toEqual([{ target: "codex", error: "permission denied" }]);
   });
 
-  it("reports synced targets and orphan copies", () => {
-    const row = skill({
-      targets: ["claude", "codex"],
-      targetStates: { claude: "synced", codex: "orphan" },
-    });
-    expect(syncedTargets(row)).toEqual(["claude"]);
-    expect(hasOrphanCopy(row)).toBe(true);
-  });
-
-  it("shows only engines holding a copy in the row strip", () => {
-    const targets = [target("claude", true), target("grok", true), target("hermes", false)];
-    const row = skill({
-      targetStates: { claude: "synced", grok: "off", hermes: "orphan" },
-    });
-    expect(copiedTargets(row, targets).map((item) => item.id)).toEqual(["claude", "hermes"]);
-    expect(copiedTargets(skill({ targetStates: {} }), targets)).toEqual([]);
-  });
-
   it("offers installed engines plus any engine holding a copy in the detail list", () => {
     const targets = [target("claude", true), target("grok", true), target("hermes", false)];
     const row = skill({ targetStates: { claude: "synced", hermes: "orphan" } });
@@ -145,5 +129,40 @@ describe("skills utils", () => {
       targetStates: { claude: "synced", codex: "orphan" },
     });
     expect(nextTargets(orphan, "codex", true)).toEqual(["claude", "codex"]);
+  });
+});
+
+describe("what Claude Code says", () => {
+  it("knows a skill by its name and by its folder", () => {
+    expect(claudeNames(skill({ name: "alpha", directory: "group/alpha" }))).toEqual(["alpha"]);
+    expect(claudeNames(skill({ name: "Alpha", directory: "group/alpha" }))).toEqual(["Alpha", "alpha"]);
+  });
+
+  it("counts a skill as on only where a copy is there and not switched off", () => {
+    const row = skill({ targetStates: { claude: "synced", codex: "synced", grok: "orphan" } });
+    const off = { off: ["alpha"] };
+    expect(isOnFor(row, "claude", null)).toBe(true);
+    expect(isOnFor(row, "claude", off)).toBe(false);
+    // Claude Code's switch says nothing about the other engines.
+    expect(isOnFor(row, "codex", off)).toBe(true);
+    expect(isOnFor(row, "grok", null)).toBe(false);
+  });
+
+  it("tells the user's own folder from a copy made by the app", () => {
+    const claude = target("claude", true);
+    expect(isOwnCopy(skill(), claude)).toBe(true);
+    const managed = skill({ managed: true, sourceKind: "managed", sourcePath: "/home/u/.claude/skills/alpha" });
+    expect(isOwnCopy(managed, claude)).toBe(true);
+    expect(isOwnCopy({ ...managed, sourcePath: "/home/u/.claude/skills-old/alpha" }, claude)).toBe(false);
+    expect(isOwnCopy({ ...managed, sourcePath: null }, claude)).toBe(false);
+  });
+
+  it("puts the most used first, by name without a count", () => {
+    const rows = [skill({ name: "c", directory: "c" }), skill({ name: "b", directory: "b" }), skill({ name: "a", directory: "a" })];
+    const usage = { c: { count: 1, lastUsedAt: null }, b: { count: 9, lastUsedAt: 1 } };
+    expect(byUse(rows, { usage }).map((row) => row.name)).toEqual(["b", "c", "a"]);
+    expect(byUse(rows, null).map((row) => row.name)).toEqual(["a", "b", "c"]);
+    expect(usageOf(["a"], { usage })).toEqual({ count: 0, lastUsedAt: null });
+    expect(usageOf(["a"], { usage: null })).toBeNull();
   });
 });

@@ -82,7 +82,15 @@ const click = (el: Element | null | undefined) => {
   if (!el) throw new Error("nothing to click");
   return act(async () => (el as HTMLElement).click());
 };
-const toggle = (anchor: string) => row(anchor)!.querySelector<HTMLElement>('[role="switch"]')!;
+// A tile is itself the switch; a row holds one.
+const toggle = (anchor: string) => {
+  const el = row(anchor)!;
+  return el.matches('[role="switch"]') ? el : el.querySelector<HTMLElement>('[role="switch"]')!;
+};
+const radio = (anchor: string, name: string) =>
+  [...row(anchor)!.querySelectorAll<HTMLElement>('[role="radio"]')].find((el) =>
+    (el.getAttribute("aria-label") ?? el.textContent ?? "").includes(name),
+  );
 const button = (label: string, scope: ParentNode = container) =>
   [...scope.querySelectorAll("button")].find((el) => el.textContent?.trim() === label);
 
@@ -175,13 +183,20 @@ describe("General › Chat and writing", () => {
 });
 
 describe("General › Agents at work", () => {
-  it("changes the permission of the chats and explains the one chosen", async () => {
+  it("changes how much the agents may do, every way explained on its card", async () => {
     useChatStore.setState({ permission: "auto" });
     await render(<AgentsWorkSection />);
-    expect(row("permission")!.textContent).toContain(i18n.t("prefs.work.permissionDesc.auto"));
-    await pick("permission", i18n.t("chat.permissionManual"));
+    const cards = [...row("permission")!.querySelectorAll('[role="radio"]')];
+    expect(cards).toHaveLength(6);
+    for (const mode of ["plan", "manual", "acceptEdits", "auto", "dontAsk", "bypass"]) {
+      expect(row("permission")!.textContent).toContain(i18n.t(`pages.simple.work.mode.${mode}.desc`));
+    }
+    const card = (mode: string) => radio("permission", i18n.t(`pages.simple.work.mode.${mode}.name`))!;
+    expect(card("auto").getAttribute("aria-checked")).toBe("true");
+    await click(card("manual"));
     expect(useChatStore.getState().permission).toBe("manual");
-    expect(row("permission")!.textContent).toContain(i18n.t("prefs.work.permissionDesc.manual"));
+    expect(card("manual").getAttribute("aria-checked")).toBe("true");
+    expect(card("auto").getAttribute("aria-checked")).toBe("false");
   });
 
   it("stores the number of agents as a number", async () => {
@@ -192,11 +207,17 @@ describe("General › Agents at work", () => {
 });
 
 describe("General › Notifications", () => {
-  it("leaves only the main switch when they are off", async () => {
+  it("keeps every choice in its place, but still, when they are off", async () => {
     stored = { ...stored, notificationsEnabled: false };
     await render(<NotificationsSection />);
-    expect(row("notifications")!.textContent).toContain(i18n.t("prefs.notify.off"));
-    expect(container.querySelectorAll('[role="switch"]')).toHaveLength(1);
+    const switches = [...container.querySelectorAll<HTMLButtonElement>('[role="switch"]')];
+    expect(switches.length).toBeGreaterThan(4);
+    expect(switches.filter((el) => !el.disabled)).toEqual([toggle("notifications")]);
+    await click(toggle("notifyOnCompletion"));
+    expect(mocks.updateAppSettings).not.toHaveBeenCalled();
+    await click(toggle("notifications"));
+    expect(stored.notificationsEnabled).toBe(true);
+    expect((toggle("notifyOnCompletion") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("writes errors and interruptions with one switch", async () => {
@@ -205,14 +226,15 @@ describe("General › Notifications", () => {
     expect(stored).toMatchObject({ notifyOnError: false, notifyOnInterrupted: false });
   });
 
-  it("lets the sound be heard when it is turned on and when it is changed", async () => {
+  it("lets a sound be heard when it is chosen, and none is one of the choices", async () => {
     await render(<NotificationsSection />);
-    expect(row("notifySound")).toBeNull();
-    await click(toggle("notificationSoundEnabled"));
-    expect(mocks.playNoticeSound).toHaveBeenLastCalledWith("drop");
-    await pick("notifySound", i18n.t("prefs.notify.sounds.bell"));
+    await pick("notificationSoundEnabled", i18n.t("prefs.notify.sounds.bell"));
+    expect(stored.notificationSoundEnabled).toBe(true);
     expect(readUiPrefs().notifySound).toBe("bell");
     expect(mocks.playNoticeSound).toHaveBeenLastCalledWith("bell");
+    await pick("notificationSoundEnabled", i18n.t("pages.simple.notify.noSound"));
+    expect(stored.notificationSoundEnabled).toBe(false);
+    expect(mocks.playNoticeSound).toHaveBeenCalledTimes(1);
   });
 
   it("says when the system did not take the test notice", async () => {

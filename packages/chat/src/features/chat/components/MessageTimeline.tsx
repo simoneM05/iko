@@ -1,6 +1,6 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
-import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, useVirtualizer, type Range, type VirtualItem, type Virtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import Copy from "@thock/ui/icons/copy";
 import Check from "@thock/ui/icons/check";
@@ -44,7 +44,11 @@ import { questionText } from "./conversation-text";
 import { PinnedQuestion } from "./PinnedQuestion";
 import { EarlierSteps, QUIET_LINE, ThreadHead } from "./ThreadHead";
 import { THREAD_RAIL_SPACE, ThreadRail } from "./ThreadRail";
-import { createThreadViewBuilder, type ThreadTurn } from "./thread-view";
+import { createThreadViewBuilder, withPages, type ThreadTurn } from "./thread-view";
+import { PageBlock, PageCard } from "../artifact-panel/PageBlock";
+import { useArtifacts } from "../artifact-panel/store";
+import { useAnswerInChat } from "../artifact-panel/use-answer-in-chat";
+import { usePages } from "../artifact-panel/use-pages";
 import { toolLine } from "./tool-line";
 import { formatDuration } from "./format-duration";
 import { modelDisplayName } from "../model-display-name";
@@ -917,6 +921,10 @@ function useTimelineSearch({
   };
 }
 
+/** Pages that stay drawn when they scroll away: drawn again, they would lose
+ *  what the user did in them. */
+const KEPT_PAGES = 3;
+
 const isTurnFinal = (row: TimelineRow) => row.kind === "msg" && row.turnFinal;
 
 /** How long a finished turn took: as measured when it ended here, else from
@@ -979,6 +987,7 @@ export const MessageTimeline = memo(function MessageTimeline({
   const forkPending = useChatStore(
     (s) => activeSessionKey !== null && s.forkingByKey[activeSessionKey] === true,
   );
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);
   const railFits = useSpaceBeside(scrollRef, columnRef, MESSAGE_ANCHOR_RAIL_SPACE);
@@ -990,6 +999,7 @@ export const MessageTimeline = memo(function MessageTimeline({
     isFollowing,
     scrollToBottom,
     restoreScrollTop,
+    resumeFollow,
     scrollToEdge,
   } = useScrollFollow({ scrollRef });
   const buildTimeline = useMemo(createTimelineRowsBuilder, []);
@@ -1025,12 +1035,15 @@ export const MessageTimeline = memo(function MessageTimeline({
     if (last && !folds.has(last.seq)) setFold(last.seq, false);
   }
   const buildView = useMemo(createThreadViewBuilder, []);
-  const view = useMemo(
+  const thread = useMemo(
     () => buildView(currentRows, {
       streaming, autoFold: thinkingAutoCollapse, folds, opened, following: isFollowing(),
     }),
     [buildView, currentRows, streaming, thinkingAutoCollapse, folds, opened, isFollowing],
   );
+  const pages = usePages(activeSessionKey, items, workspacePath);
+  const view = useMemo(() => withPages(thread, rows, pages.placed), [thread, rows, pages.placed]);
+  useAnswerInChat(activeSessionKey, session.messages, streaming);
   // Anchor rail: one dash per user message (reference: messageAnchors).
   const buildAnchorRows = useMemo(createAnchorRowsBuilder, []);
   const anchorRows = useMemo(() => buildAnchorRows(rows), [buildAnchorRows, rows]);
@@ -1111,10 +1124,18 @@ export const MessageTimeline = memo(function MessageTimeline({
       const entry = view.rows[index];
       if (!entry) return "streaming-tail";
       if (entry.kind === "row") return rowKey(rows[entry.index]);
+      if (entry.kind === "page") return entry.page.live ? `page-${entry.page.path}` : `page-${entry.page.path}-${entry.page.turn}`;
       return entry.kind === "head" ? `head-${entry.turn.key}` : `earlier-${entry.turnKey}`;
     },
     [view, rows],
   );
+  const bigPage = useArtifacts((s) => (activeSessionKey === null ? undefined : s.openByKey[activeSessionKey]));
+  const rangeExtractor = useMemo(() => {
+    const live = view.rows.flatMap((entry, place) => (entry.kind === "page" && entry.page.live ? [{ place, path: entry.page.path }] : []));
+    const kept = live.filter(({ path }, i) => i >= live.length - KEPT_PAGES || path === bigPage).map(({ place }) => place);
+    if (kept.length === 0) return undefined;
+    return (range: Range) => [...new Set([...defaultRangeExtractor(range), ...kept])].sort((a, b) => a - b);
+  }, [view, bigPage]);
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollRef.current,
@@ -1129,6 +1150,7 @@ export const MessageTimeline = memo(function MessageTimeline({
     // parsing the oldest rows only for useTailPin to discard them.
     initialOffset: () => (count > 0 ? Math.max(0, count * 160 - 800) : 0),
     getItemKey,
+    rangeExtractor,
     // `data-index` is the row, which search looks for; heads have none.
     indexAttribute: "data-place",
   });
@@ -1174,6 +1196,24 @@ export const MessageTimeline = memo(function MessageTimeline({
       else if (place?.kind === "earlier") toggleEarlier(place.turnKey);
     },
   });
+  // Asked from the strip above the composer, or by a page that went back.
+  const reveal = useArtifacts((s) => s.reveal);
+  const placeOfPage = useRef<(path: string) => number>(() => -1);
+  placeOfPage.current = (path) => view.rows.findLastIndex((entry) => entry.kind === "page" && entry.page.live && entry.page.path === path);
+  useEffect(() => {
+    if (!visible || !reveal || reveal.key !== activeSessionKey) return;
+    useArtifacts.setState({ reveal: null });
+    clearTurnSelection();
+    if (reveal.path === null) {
+      resumeFollow();
+      return;
+    }
+    const place = placeOfPage.current(reveal.path);
+    if (place < 0) return;
+    userPausedRef.current = true;
+    atBottomRef.current = false;
+    virtualizer.scrollToIndex(place, { align: "center" });
+  }, [reveal, visible, activeSessionKey, clearTurnSelection, resumeFollow, virtualizer, userPausedRef, atBottomRef]);
   const releaseFollow = useCallback(() => {
     atBottomRef.current = false;
   }, [atBottomRef]);
@@ -1286,13 +1326,22 @@ export const MessageTimeline = memo(function MessageTimeline({
     const end = currentRows.findIndex((row, i) => i > at && isStart(row));
     return currentRows.slice(start + 1, end < 0 ? undefined : end).flatMap(agentsOf);
   }, [openAgent, currentRows]);
+  const pageItems = virtualizer.getVirtualItems()
+    .flatMap((item: VirtualItem) => {
+      const entry = view.rows[item.index];
+      return entry?.kind === "page" ? [{ item, page: entry.page, key: String(item.key) }] : [];
+    })
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  const pageFills = useArtifacts((s) => bigPage !== undefined && s.items[bigPage] !== undefined);
   const getAnchorTitle = useCallback(
     (index: number) => t("chat.anchorUserTitle", { index: index + 1 }), [t],
   );
 
   return (
     <TimelineVisibleContext.Provider value={visible}>
-    <div className="relative flex min-h-0 flex-1">
+    {/* Behind a page that fills the conversation there is nothing to see or to
+        reach: only the page stays visible (page-size.ts). */}
+    <div ref={rootRef} className={cx("relative flex min-h-0 flex-1", pageFills && "invisible")}>
       {railFits && (
         <MessageAnchorRail
           activeAnchorId={activeAnchorId}
@@ -1374,6 +1423,7 @@ export const MessageTimeline = memo(function MessageTimeline({
           >
             {virtualizer.getVirtualItems().map((item) => {
               const entry = view.rows[item.index];
+              if (entry?.kind === "page") return null;
               const step = entry?.kind === "row" ? entry.step : null;
               return (
                 <div
@@ -1477,6 +1527,38 @@ export const MessageTimeline = memo(function MessageTimeline({
                 </div>
               );
             })}
+            {/* Always in the same order, and placed without a transform: a
+                frame moved in the document loads again, and a page that fills
+                the conversation counts from the window. */}
+            {pageItems.map(({ item, page, key }) => (
+              <div
+                key={key}
+                data-place={item.index}
+                ref={virtualizer.measureElement}
+                style={{ position: "absolute", top: item.start, left: 0, width: "100%" }}
+                className="pt-1 pb-3"
+              >
+                {page.live ? (
+                  <PageBlock
+                    sessionKey={activeSessionKey ?? ""}
+                    path={page.path}
+                    workspace={workspacePath}
+                    versions={pages.versions[page.path]}
+                    working={streaming}
+                    visible={visible}
+                    room={rootRef}
+                  />
+                ) : (
+                  <PageCard
+                    sessionKey={activeSessionKey ?? ""}
+                    path={page.path}
+                    version={page.version ?? 1}
+                    request={pages.versions[page.path]?.find(({ n }) => n === page.version)?.request}
+                    working={streaming}
+                  />
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </div>

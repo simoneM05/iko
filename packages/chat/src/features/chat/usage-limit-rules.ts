@@ -142,6 +142,14 @@ function counts({ window: { id } }: LimitRow, model: string): boolean {
 
 export const isFiveHours = (id: string) => id === "five_hour" || /^codex:.*:300$/.test(id);
 
+/** How long a window lasts, in ms; null when its id does not say. */
+export function windowLength(id: string): number | null {
+  if (id === "five_hour") return 5 * 3_600_000;
+  if (id.startsWith("seven_day")) return 7 * 86_400_000;
+  const minutes = Number(/^codex:.*:(\d+)$/.exec(id)?.[1] ?? 0);
+  return minutes > 0 ? minutes * 60_000 : null;
+}
+
 /** The window the tray and its panel are about: the 5 hours, else the
  *  shortest the plan has. */
 export function mainWindow(engine: EngineLimits | undefined): LimitRow | null {

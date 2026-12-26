@@ -13,7 +13,7 @@ const ARTIFACT_RULE: &str = "When the user asks for an artifact, or for a standa
     small app, diagram or visual explanation to look at, write one self-contained HTML file \
     (inline CSS and JavaScript, nothing loaded from the network) in the artifacts/ folder of the \
     current project, creating it if needed, unless the user names another place. This app shows \
-    the page beside the chat by itself: do not open it in a browser. To change the page, edit \
+    the page in the chat by itself, while you write it: do not open it in a browser. To change the page, edit \
     that same file. Do not publish it: the user does that with a button.";
 
 pub struct ClaudeEngine {

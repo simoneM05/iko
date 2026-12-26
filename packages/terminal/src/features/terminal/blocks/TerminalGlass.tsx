@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "@thock/ui/components/dialogs";
-import { GlassPanel, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
+import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
 import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { useTerminalStore, type TerminalTab } from "../store";
 import { terminalBusy, terminalSession } from "./session";
@@ -30,8 +30,8 @@ function OpenTerminalGlass({ workspacePath, onClose }: { workspacePath: string; 
   };
 
   return (
-    <GlassPanel width={720} style={{ maxHeight: "min(700px, 100%)" }}>
-      <header className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-2">
+    <GlassPanel main width={720} className="max-h-[min(700px,100%)]">
+      <header data-panel-grab className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-2">
         <div role="tablist" aria-label={t("termPanel.tabs")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
           {tabs.map((tab) => (
             <GlassTab
@@ -56,7 +56,7 @@ function OpenTerminalGlass({ workspacePath, onClose }: { workspacePath: string; 
             }}
           />
         )}
-        <IconButton icon="close" label={t("common.close")} onClick={onClose} />
+        <PanelTools />
       </header>
       {shown ? (
         <TerminalBlocks key={shown.id} id={shown.id} workspacePath={workspacePath} place="glass" />

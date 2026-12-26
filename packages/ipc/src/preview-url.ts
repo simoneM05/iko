@@ -8,6 +8,12 @@ export interface PreviewTarget {
   name: string;
 }
 
+const PREVIEW_ORIGIN = IS_WINDOWS ? "http://thock-preview.localhost" : "thock-preview://localhost";
+
+/** The ground a page is drawn on while it is still being written: it takes the
+ *  text so far as a message (crates/thock-files/src/live.html). */
+export const LIVE_PAGE_URL = `${PREVIEW_ORIGIN}/live`;
+
 /**
  * Rendered-preview URL for a file under a preview root, backed by the app's
  * own `thock-preview` protocol (src-tauri/src/preview_protocol.rs).
@@ -22,10 +28,7 @@ export interface PreviewTarget {
  * Desktop only — the preview tab is not offered in web-access mode.
  */
 export function previewUrl(target: PreviewTarget): string {
-  const origin = IS_WINDOWS
-    ? "http://thock-preview.localhost"
-    : "thock-preview://localhost";
-  return `${origin}/${encodeURIComponent(target.token)}/${encodeURIComponent(target.name)}`;
+  return `${PREVIEW_ORIGIN}/${encodeURIComponent(target.token)}/${encodeURIComponent(target.name)}`;
 }
 
 /** Scope a preview to `path`'s directory and return the URL to render. The

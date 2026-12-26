@@ -372,6 +372,8 @@ export function useTailPin({
       if (isFollowing()) scrollToBottom();
     });
     observer.observe(inner);
+    // The footer took or gave back some room: the end is still the end.
+    observer.observe(el);
     return () => {
       observer.disconnect();
     };

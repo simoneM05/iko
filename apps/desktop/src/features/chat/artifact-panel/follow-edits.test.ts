@@ -6,6 +6,7 @@ const backend = vi.hoisted(() => ({
   files: new Map<string, string>(),
   versions: new Map<string, string[]>(),
   sessions: new Map<string, string | null>(),
+  made: new Map<string, boolean>(),
 }));
 vi.mock("@thock/ipc/platform", async (load) => ({
   ...(await load<typeof import("@thock/ipc/platform")>()),
@@ -19,7 +20,7 @@ vi.mock("@thock/ipc", async (load) => {
       path, name: path, title: path, session: backend.sessions.get(path) ?? null, workspace: "/ws",
       createdAt: 1, updatedAt: 1, versions: versions.map((_, i) => ({ n: i + 1, at: 1 })),
       current: versions.indexOf(backend.files.get(path)!) + 1 || null,
-      hasScripts: false, placeholder: false, missing: false, publishedUrl: null,
+      hasScripts: false, made: backend.made.get(path) ?? false, placeholder: false, missing: false, publishedUrl: null,
     };
   };
   return {
@@ -27,13 +28,14 @@ vi.mock("@thock/ipc", async (load) => {
     ipc: {
       ...real.ipc,
       artifactList: async () => [],
-      artifactTrack: async (path: string, session: string | null) => {
+      artifactTrack: async (path: string, session: string | null, _workspace: string | null, made?: boolean) => {
         const text = backend.files.get(path);
         if (!path.startsWith("/ws/") && !backend.allowed.has(path)) throw `path is outside the registered workspaces: ${path}`;
         if (text === undefined) throw new Error("not found");
         const versions = backend.versions.get(path) ?? [];
         if (!versions.includes(text)) backend.versions.set(path, [...versions, text]);
         backend.sessions.set(path, backend.sessions.get(path) ?? session);
+        backend.made.set(path, made || (backend.made.get(path) ?? false));
         return view(path);
       },
       artifactOpen: async (path: string) => (backend.allowed.add(path), view(path)),
@@ -41,10 +43,10 @@ vi.mock("@thock/ipc", async (load) => {
   };
 });
 
-import { createsFile, lastCreatedPage, followToolResults, followTurnEnd, turnEdits } from "@thock/chat/features/chat/artifact-panel/follow-edits";
+import { createsFile, followToolResults, followTurnEnd, turnEdits } from "@thock/chat/features/chat/artifact-panel/follow-edits";
 import { handleEngineEvents, type ChatEngineEvent, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { useChatStore } from "@thock/chat/features/chat/store";
-import { useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
+import { artifactsOf, useArtifacts } from "@thock/chat/features/chat/artifact-panel/store";
 
 const KEY = "claude/s1";
 const row = (text: string, path: string, args?: unknown): Message => ({ seq: 1, role: "tool", text, path, args, ts: null });
@@ -54,6 +56,8 @@ const settle = async (rows: Message[], key = KEY) => {
   // Queued after it: resolves once the batch has been followed.
   await followTurnEnd("claude/none");
 };
+/** The pages the conversation shows in its answers. */
+const pages = (key = KEY) => artifactsOf(useArtifacts.getState(), key).map(({ path }) => path);
 const open = (key = KEY) => useArtifacts.getState().openByKey[key];
 const reloads = (path: string) => useArtifacts.getState().reloads[path] ?? 0;
 
@@ -61,14 +65,19 @@ beforeEach(() => {
   backend.files.clear();
   backend.versions.clear();
   backend.sessions.clear();
-  useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {}, drafts: {}, declined: {} });
+  backend.made.clear();
+  backend.allowed.clear();
+  useArtifacts.setState({ items: {}, openByKey: {}, reloads: {}, running: {}, drafts: {}, unsaved: {}, blocked: {}, inView: {}, reveal: null, asked: {} });
 });
 
 describe("following what a turn writes", () => {
-  it("opens a new page beside its conversation and reloads it on every change", async () => {
+  it("lists a new page as the agent's own, without opening it, and reloads it on every change", async () => {
     backend.files.set("/ws/page.html", "a");
     await settle([row("Write", "page.html")]);
-    expect(open()).toBe("/ws/page.html");
+    expect(pages()).toEqual(["/ws/page.html"]);
+    expect(useArtifacts.getState().items["/ws/page.html"].made).toBe(true);
+    // It is drawn in its answer: it fills the conversation only on a click.
+    expect(open()).toBeUndefined();
     const before = reloads("/ws/page.html");
 
     backend.files.set("/ws/page.html", "b");
@@ -94,26 +103,58 @@ describe("following what a turn writes", () => {
     expect(useArtifacts.getState().items).toEqual({});
   });
 
+  it("a project's page that is only edited keeps waiting for a click", async () => {
+    backend.files.set("/ws/index.html", "a");
+    await useArtifacts.getState().track(KEY, "/ws/index.html", "/ws");
+    backend.files.set("/ws/index.html", "b");
+    await settle([row("Edit", "/ws/index.html")]);
+    expect(useArtifacts.getState().items["/ws/index.html"]).toMatchObject({ current: 2, made: false });
+  });
+
   it("shows a page written outside the projects as a request, not as nothing", async () => {
     backend.files.set("/elsewhere/map.html", "a");
     await settle([row("Write", "/elsewhere/map.html")]);
-    expect(open()).toBe("/elsewhere/map.html");
+    expect(useArtifacts.getState().blocked[KEY]).toBe("/elsewhere/map.html");
     expect(useArtifacts.getState().items).toEqual({});
-    await useArtifacts.getState().open(KEY, "/elsewhere/map.html", "/ws");
+    await useArtifacts.getState().allow(KEY, "/ws");
+    expect(useArtifacts.getState().blocked[KEY]).toBeUndefined();
     expect(useArtifacts.getState().items["/elsewhere/map.html"]).toBeDefined();
   });
 
-  it("finds the last page of an older conversation", () => {
-    const rows = [row("Write", "a.html"), user, row("Edit", "b.html"), row("Write", "c.css"), user];
-    expect(lastCreatedPage(rows, "/ws")).toBe("/ws/a.html");
-    expect(lastCreatedPage([user], "/ws")).toBeNull();
+  it("answers in the chat when the message was not about the page that fills it", async () => {
+    backend.files.set("/ws/page.html", "a");
+    await settle([row("Write", "/ws/page.html")]);
+    const { open: grow, ask } = useArtifacts.getState();
+    await grow(KEY, "/ws/page.html", "/ws");
+
+    // Asked for a change, and it changed: it stays big.
+    ask(KEY);
+    backend.files.set("/ws/page.html", "b");
+    await settle([row("Edit", "/ws/page.html")]);
+    await followTurnEnd(KEY);
+    expect(open()).toBe("/ws/page.html");
+
+    // Asked something else: back to its place, and the chat at its end.
+    ask(KEY);
+    await followTurnEnd(KEY);
+    expect(open()).toBeUndefined();
+    expect(useArtifacts.getState().reveal).toEqual({ key: KEY, path: null });
+  });
+
+  it("a page made big while the reply was running stays big", async () => {
+    backend.files.set("/ws/page.html", "a");
+    await settle([row("Write", "/ws/page.html")]);
+    useArtifacts.getState().ask(KEY);
+    await useArtifacts.getState().open(KEY, "/ws/page.html", "/ws");
+    await followTurnEnd(KEY);
+    expect(open()).toBe("/ws/page.html");
   });
 
   it("ignores calls that have no result yet", async () => {
     backend.files.set("/ws/page.html", "a");
     followToolResults(KEY, [{ text: "Write" }], [user, row("Write", "/ws/page.html")], "/ws");
     await followTurnEnd("claude/none");
-    expect(open()).toBeUndefined();
+    expect(pages()).toEqual([]);
   });
 
   it("reloads when a stylesheet next to the page changes, not for one elsewhere", async () => {
@@ -162,10 +203,10 @@ describe("following what a turn writes", () => {
     send("session", "s1");
     send("message", { role: "tool", text: "Write", path: "/ws/page.html", toolCallId: "t1" });
     await followTurnEnd("claude/none");
-    expect(open()).toBeUndefined();
+    expect(pages()).toEqual([]);
     send("message", { role: "tool_result", text: "Write", patch: true, result: "File created", toolCallId: "t1" });
     await followTurnEnd("claude/none");
-    expect(open()).toBe("/ws/page.html");
+    expect(pages()).toEqual(["/ws/page.html"]);
     backend.files.set("/ws/page.html", "by a command");
     send("done", {});
     await followTurnEnd("claude/none");

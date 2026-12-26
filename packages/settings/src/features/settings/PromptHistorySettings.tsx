@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "@thock/ui/icons/chevron-down";
-import History from "@thock/ui/icons/history";
 import Search from "@thock/ui/icons/search";
 import Trash2 from "@thock/ui/icons/trash-2";
-import WandSparkles from "@thock/ui/icons/wand-sparkles";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { Input } from "@thock/ui/components/base/input/input";
@@ -30,7 +28,6 @@ export function PromptHistoryToggleRow() {
   return (
     <SwitchRow
       anchor="promptHistory"
-      icon={WandSparkles}
       label={t("prefs.chat.complete")}
       description={t("prefs.chat.completeDesc")}
       isSelected={enabled}
@@ -61,7 +58,6 @@ export function PastMessagesRow() {
     <>
       <SettingsRow
         anchor="promptHistoryManage"
-        icon={History}
         label={t("prefs.chat.past")}
         description={t("prefs.chat.pastDesc")}
       >
@@ -82,7 +78,7 @@ export function PastMessagesRow() {
         </PlainButton>
       </SettingsRow>
       <Collapsible open={open} seconds={0.2}>
-        {seen && <div className="flex flex-col gap-2 px-3 pt-1 pb-3">
+        {seen && <div className="flex flex-col gap-2 px-4 pt-1 pb-4">
           {entries.length === 0 ? (
             <p className="py-2 text-ui text-fg-2">{t("prefs.chat.none")}</p>
           ) : (

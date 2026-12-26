@@ -45,6 +45,9 @@ struct Entry {
     created_at: u64,
     updated_at: u64,
     versions: Vec<Version>,
+    /// Written by an agent in the chat, start to end.
+    #[serde(default)]
+    made: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -65,8 +68,11 @@ pub struct Artifact {
     pub versions: Vec<Version>,
     /// The version the file holds now; none when it was never saved here.
     pub current: Option<u32>,
-    /// The page runs scripts: the preview asks before letting them.
     pub has_scripts: bool,
+    /// An agent wrote the whole page in the user's chat: its scripts start by
+    /// themselves. Any other page (one that was already in a project, one a
+    /// command produced) asks first.
+    pub made: bool,
     /// A template waiting for a build to fill it (`/*BUNDLE*/`, `{{…}}`):
     /// the panel shows its code, not a broken page.
     pub placeholder: bool,
@@ -222,12 +228,14 @@ impl Store {
 
     /// Adds the page if it is new and saves its content as a version when it
     /// differs from every saved one. `session` and `workspace` are set once:
-    /// the page belongs to the conversation that made it.
+    /// the page belongs to the conversation that made it. `made` never goes
+    /// back to false.
     pub fn track(
         &self,
         path: &Path,
         session: Option<String>,
         workspace: Option<String>,
+        made: bool,
     ) -> Result<Artifact, String> {
         if !is_page(path) {
             return Err("artifact: not an HTML page".into());
@@ -249,6 +257,7 @@ impl Store {
                     created_at: now,
                     updated_at: now,
                     versions: Vec::new(),
+                    made: false,
                 });
                 index.artifacts.len() - 1
             }
@@ -256,6 +265,7 @@ impl Store {
         let entry = &mut index.artifacts[at];
         entry.session = entry.session.take().or(session);
         entry.workspace = entry.workspace.take().or(workspace);
+        entry.made |= made;
         if let Some(bytes) = &content {
             entry.title = title_of(bytes).unwrap_or_default();
             self.save_version(entry, bytes, now)?;
@@ -298,6 +308,17 @@ impl Store {
         let entry = entry.clone();
         self.write(&index)?;
         Ok(self.view(entry, true))
+    }
+
+    /// The saved copy of version `n`, to look at it.
+    pub fn copy_of(&self, path: &str, n: u32) -> Result<PathBuf, String> {
+        let _guard = LOCK.lock();
+        let index = self.read()?;
+        let entry = index.artifacts.iter().find(|entry| entry.path == path).ok_or("artifact: unknown page")?;
+        if !entry.versions.iter().any(|version| version.n == n) {
+            return Err("artifact: unknown version".into());
+        }
+        Ok(self.copy_path(&entry.id, n))
     }
 
     /// Takes the page off the list and deletes its copies. The file stays.
@@ -370,6 +391,7 @@ impl Store {
             versions: entry.versions,
             current,
             has_scripts,
+            made: entry.made,
             placeholder,
             missing: !path.is_file(),
             published_url: None,
@@ -554,15 +576,15 @@ mod tests {
         let root = Scratch::new();
         let store = root.store();
         let page = root.page("a.html", "<title>One &amp; two</title>");
-        let first = store.track(&page, Some("claude/s1".into()), Some("/ws".into())).unwrap();
+        let first = store.track(&page, Some("claude/s1".into()), Some("/ws".into()), false).unwrap();
         assert_eq!((first.title.as_str(), first.current), ("One & two", Some(1)));
         // Same content: no version. Another conversation does not take it over.
-        let same = store.track(&page, Some("claude/s2".into()), None).unwrap();
+        let same = store.track(&page, Some("claude/s2".into()), None, false).unwrap();
         assert_eq!(numbers(&same), [1]);
         assert_eq!(same.session.as_deref(), Some("claude/s1"));
 
         std::fs::write(&page, "<title>B</title>").unwrap();
-        assert_eq!(store.track(&page, None, None).unwrap().current, Some(2));
+        assert_eq!(store.track(&page, None, None, false).unwrap().current, Some(2));
 
         // An edit nobody recorded is saved before the older version returns.
         std::fs::write(&page, "by hand").unwrap();
@@ -575,13 +597,29 @@ mod tests {
     }
 
     #[test]
+    fn a_page_an_agent_wrote_stays_its_own_and_its_copies_can_be_looked_at() {
+        let root = Scratch::new();
+        let store = root.store();
+        let page = root.page("a.html", "one");
+        assert!(!store.track(&page, None, None, false).unwrap().made);
+        assert!(store.track(&page, None, None, true).unwrap().made);
+        std::fs::write(&page, "two").unwrap();
+        assert!(store.track(&page, None, None, false).unwrap().made);
+        let key = page.to_string_lossy();
+        assert_eq!(std::fs::read_to_string(store.copy_of(&key, 1).unwrap()).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), "two");
+        assert!(store.copy_of(&key, 9).is_err());
+        assert!(store.copy_of("/etc/passwd", 1).is_err());
+    }
+
+    #[test]
     fn versions_are_bounded_and_restoring_the_oldest_still_works() {
         let root = Scratch::new();
         let store = root.store();
         let page = root.page("a.html", "v");
         for i in 0..MAX_VERSIONS + 3 {
             std::fs::write(&page, format!("v{i}")).unwrap();
-            store.track(&page, None, None).unwrap();
+            store.track(&page, None, None, false).unwrap();
         }
         let full = store.list().unwrap().remove(0);
         assert_eq!(full.versions.len(), MAX_VERSIONS);
@@ -598,10 +636,10 @@ mod tests {
         let root = Scratch::new();
         let store = root.store();
         let page = root.page("a.html", "x");
-        store.track(&page, None, None).unwrap();
+        store.track(&page, None, None, false).unwrap();
         std::fs::remove_file(&page).unwrap();
         assert!(store.list().unwrap()[0].missing);
-        assert!(store.track(&page, None, None).is_err());
+        assert!(store.track(&page, None, None, false).is_err());
         assert!(!store.restore(&page, 1).unwrap().missing);
     }
 
@@ -610,7 +648,7 @@ mod tests {
         let root = Scratch::new();
         let store = root.store();
         let page = root.page("a.html", "x");
-        store.track(&page, None, None).unwrap();
+        store.track(&page, None, None, false).unwrap();
         store.forget(&page.to_string_lossy()).unwrap();
         assert!(store.list().unwrap().is_empty());
         assert!(page.exists());
@@ -621,15 +659,15 @@ mod tests {
     fn refuses_other_files_and_tampered_or_broken_indexes() {
         let root = Scratch::new();
         let store = root.store();
-        assert!(store.track(&root.page("key.pem", "x"), None, None).is_err());
-        store.track(&root.page("a.html", "x"), None, None).unwrap();
+        assert!(store.track(&root.page("key.pem", "x"), None, None, false).is_err());
+        store.track(&root.page("a.html", "x"), None, None, false).unwrap();
         let index = std::fs::read_to_string(store.index_path()).unwrap();
         let id = store.read().unwrap().artifacts[0].id.clone();
         std::fs::write(store.index_path(), index.replace(&id, "../../../../etc")).unwrap();
         assert!(store.list().unwrap().is_empty());
         std::fs::write(store.index_path(), "{broken").unwrap();
         assert!(store.list().is_err());
-        assert!(store.track(&root.0.join("a.html"), None, None).is_err());
+        assert!(store.track(&root.0.join("a.html"), None, None, false).is_err());
         assert_eq!(std::fs::read_to_string(store.index_path()).unwrap(), "{broken");
     }
 
@@ -638,9 +676,9 @@ mod tests {
         let root = Scratch::new();
         let store = root.store();
         let page = root.page("a.html", "small");
-        store.track(&page, None, None).unwrap();
+        store.track(&page, None, None, false).unwrap();
         std::fs::File::create(&page).unwrap().set_len(MAX_VERSIONED_BYTES + 1).unwrap();
-        let large = store.track(&page, None, None).unwrap();
+        let large = store.track(&page, None, None, false).unwrap();
         assert_eq!((numbers(&large), large.current, large.has_scripts), (vec![1], None, true));
         assert!(store.restore(&page, 1).is_err());
     }
@@ -741,9 +779,9 @@ mod tests {
         let root = Scratch::new();
         let store = root.store();
         let template = root.page("index.html", "<script>/*BUNDLE*/</script>");
-        assert!(store.track(&template, None, None).unwrap().placeholder);
+        assert!(store.track(&template, None, None, false).unwrap().placeholder);
         std::fs::write(&template, "<script>const three = 1;</script>").unwrap();
-        assert!(!store.track(&template, None, None).unwrap().placeholder);
+        assert!(!store.track(&template, None, None, false).unwrap().placeholder);
     }
 
     #[test]
