@@ -8,6 +8,7 @@ mod autostart;
 pub use thock_agents::bots;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
+mod clipboard_paste;
 mod companion_overlay;
 pub use thock_settings::config;
 pub use thock_agents::creator_skill;
@@ -510,6 +511,7 @@ pub fn run() {
             clipboard::clipboard_file_snapshot,
             clipboard::clipboard_change_count,
             clipboard::clipboard_set_file_paths,
+            clipboard_paste::clipboard_paste_paths,
             // MCP inventory (Settings → Extensions → MCP); desktop-only — the
             // web bridge intentionally does not dispatch these.
             mcp_host::mcp_inventory,

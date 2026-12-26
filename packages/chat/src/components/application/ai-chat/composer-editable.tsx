@@ -115,9 +115,11 @@ export function ComposerEditable({
   /** Resolve pasted files to absolute paths and hand them over: the webview
    *  hides Finder / Explorer paths behind opaque blobs, so the host reads the
    *  OS clipboard. `text/uri-list` is used only after a successful empty
-   *  native read; a failed read must not resurrect stale event paths. */
+   *  native read; a failed read must not resurrect stale event paths. When
+   *  the event has nothing at all (an image on WebKitGTK) the host reads the
+   *  clipboard for this paste. */
   const routePastedFiles = useCallback(
-    (uriPaths: string[], fallback?: () => void) => {
+    (uriPaths: string[], imageFiles: File[] = []) => {
       if (!onPastePaths) return;
       const native = isWeb
         ? Promise.resolve({ paths: [] as string[], changeCount: null })
@@ -126,16 +128,22 @@ export function ComposerEditable({
         ({ paths: nativePaths }) => {
           const paths = nativePaths.length > 0 ? nativePaths : uriPaths;
           if (paths.length > 0) onPastePaths(paths);
-          else fallback?.();
+          else if (imageFiles.length > 0) onPasteImages?.(imageFiles);
+          else if (!isWeb) {
+            void ipc.clipboardPastePaths().then(
+              (found) => { if (found.length > 0) onPastePaths(found); },
+              (error) => console.error("[composer] cannot read the clipboard:", error),
+            );
+          }
         },
         () => {
           // Image bytes belong to this paste event and remain a valid
           // fallback; uri-list paths do not prove the current OS contents.
-          fallback?.();
+          if (imageFiles.length > 0) onPasteImages?.(imageFiles);
         },
       );
     },
-    [onPastePaths],
+    [onPastePaths, onPasteImages],
   );
   // Send gesture labels name the real modifier: ⌘ on macOS, Ctrl elsewhere.
   const isMac = navigator.platform.includes("Mac");
@@ -263,9 +271,7 @@ export function ComposerEditable({
         if (imageFiles.length > 0 || otherFiles.length > 0 || uriPaths.length > 0) {
           event.preventDefault();
           if (otherFiles.length > 0 || uriPaths.length > 0) {
-            routePastedFiles(uriPaths, () => {
-              if (imageFiles.length > 0) onPasteImages?.(imageFiles);
-            });
+            routePastedFiles(uriPaths, imageFiles);
           } else {
             onPasteImages?.(imageFiles);
           }

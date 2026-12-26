@@ -8,7 +8,8 @@
 // a used-up limit with a message that waits, ?paste a long paste attached,
 // ?bar the small window of the icon in the computer's bar, ?panels a project with files and changes for the top-right panels,
 // ?thread a finished job with commands and agents, ?thread=live the same one
-// while it works, ?commands with every command in sight,
+// while it works, ?grow writes a long answer in it, line by line (the view must
+// stay on the last one), ?commands with every command in sight,
 // ?route=/settings?page=mcp the MCP page with invented servers,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
@@ -292,6 +293,14 @@ setTimeout(() => {
   // Folds the list on a wide window, opens it as a drawer on a narrow one.
   if (q.has("rail") || q.has("drawer")) document.querySelector<HTMLElement>('button[aria-label*="sidebar" i], button[aria-label*="barra laterale" i]')?.click();
   const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
+  if (q.has("grow")) {
+    let line = 0;
+    const timer = setInterval(() => {
+      if (++line === 60) clearInterval(timer);
+      const text = Array.from({ length: line }, (_, i) => `Line ${i + 1}. The queue gives the job to a second worker while the first still waits, so the same email leaves twice.`).join("\n\n");
+      useChatStore.setState((s) => ({ bySession: { ...s.bySession, [key]: { ...s.bySession[key], messages: [...messages, { seq: 14, role: "assistant", text, ts: null }] } } }) as never);
+    }, 50);
+  }
   if (q.has("out")) {
     useChatStore.getState().queueMessage("Then add the same link to the invoice email", [], active, now + 2.4 * HOUR);
     useChatStore.getState().setDraft(key, "Write the text of the expired link page");

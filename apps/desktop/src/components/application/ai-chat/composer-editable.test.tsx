@@ -6,7 +6,7 @@ import { ipc } from "@thock/ipc";
 import { ComposerEditable } from "@thock/chat/components/application/ai-chat/composer-editable";
 
 vi.mock("@thock/ipc/transport", () => ({ isWeb: false }));
-vi.mock("@thock/ipc", () => ({ ipc: { clipboardFileSnapshot: vi.fn(async () => ({ paths: [] })) } }));
+vi.mock("@thock/ipc", () => ({ ipc: { clipboardFileSnapshot: vi.fn(async () => ({ paths: [] })), clipboardPastePaths: vi.fn(async () => []) } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -272,6 +272,13 @@ describe("ComposerEditable pasting files", () => {
     clipboardFileSnapshot.mockResolvedValue({ paths: ["/tmp/notes.md"], changeCount: 7 });
     await paste({ items: [{ kind: "file", type: "", file: md }], text: "notes.md" });
     expect(props.onPastePaths).toHaveBeenCalledWith(["/tmp/notes.md"]);
+    expect(editable.textContent).toBe("draft😀");
+  });
+
+  it("asks the host for an image the event does not show (WebKitGTK)", async () => {
+    vi.mocked(ipc.clipboardPastePaths).mockResolvedValueOnce(["/home/ada/.iko/pasted-images/paste-1.png"]);
+    await paste({});
+    expect(props.onPastePaths).toHaveBeenCalledExactlyOnceWith(["/home/ada/.iko/pasted-images/paste-1.png"]);
     expect(editable.textContent).toBe("draft😀");
   });
 

@@ -11,6 +11,7 @@ import { AgentRows } from "@thock/chat/features/chat/components/AgentRows";
 import { AnswerActions } from "@thock/chat/features/chat/components/AnswerActions";
 import { RunStatusStrip } from "@thock/chat/features/chat/components/RunStatusStrip";
 import { ThreadHead } from "@thock/chat/features/chat/components/ThreadHead";
+import { ThreadRail } from "@thock/chat/features/chat/components/ThreadRail";
 import type { ProcessItem } from "@thock/chat/features/chat/components/timeline-rows";
 import { sessionKey, useChatStore } from "@thock/chat/features/chat/store";
 import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
@@ -211,5 +212,16 @@ describe("copy menu", () => {
     await click("What to copy");
     await click(label);
     await vi.waitFor(() => expect(copy).toHaveBeenCalledExactlyOnceWith(expected));
+  });
+});
+
+describe("the line of the steps", () => {
+  const step = { icon: null, failed: false, current: true, first: false, last: true, joined: true, joins: false };
+
+  it("draws nothing beside what the last step did", async () => {
+    await render(<ThreadRail step={step} />);
+    expect(container.querySelector("[data-thread-line]")).toBeNull();
+    await render(<ThreadRail step={{ ...step, last: false }} />);
+    expect(container.querySelector("[data-thread-line]")).not.toBeNull();
   });
 });

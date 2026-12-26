@@ -8,7 +8,7 @@ import type { AnchorRow } from "./timeline-anchors";
 import { questionText } from "./conversation-text";
 
 /** Room of the pinned question at the top: two lines, its padding, the fade. */
-export const PINNED_HEIGHT = 84;
+const PINNED_HEIGHT = 84;
 
 /** Which question is above the text on screen. Null while the question itself
  *  is in view, or the next one is about to take its place. */

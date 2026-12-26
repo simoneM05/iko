@@ -41,7 +41,7 @@ import { AgentPanel } from "./AgentPanel";
 import { AnswerActions } from "./AnswerActions";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { questionText } from "./conversation-text";
-import { PINNED_HEIGHT, PinnedQuestion } from "./PinnedQuestion";
+import { PinnedQuestion } from "./PinnedQuestion";
 import { EarlierSteps, QUIET_LINE, ThreadHead } from "./ThreadHead";
 import { THREAD_RAIL_SPACE, ThreadRail } from "./ThreadRail";
 import { createThreadViewBuilder, type ThreadTurn } from "./thread-view";
@@ -50,7 +50,7 @@ import { formatDuration } from "./format-duration";
 import { modelDisplayName } from "../model-display-name";
 import { ProcessDisclosure, type ProcessSearchTarget } from "./ProcessDisclosure";
 import { ResponseCheckBadge } from "./response-check-badge";
-import { useScrollFollow, useTailPin, type FollowLimit } from "./use-scroll-follow";
+import { useScrollFollow, useTailPin } from "./use-scroll-follow";
 import { ScrollControl } from "./ScrollControl";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
 import { useEvenSides, useSpaceBeside } from "./use-space-beside";
@@ -984,7 +984,6 @@ export const MessageTimeline = memo(function MessageTimeline({
   const railFits = useSpaceBeside(scrollRef, columnRef, MESSAGE_ANCHOR_RAIL_SPACE);
   const iconsFit = useSpaceBeside(scrollRef, columnRef, THREAD_RAIL_SPACE);
   useEvenSides(scrollRef, 16);
-  const followLimitRef = useRef<(() => FollowLimit | null) | null>(null);
   const {
     atBottomRef,
     userPausedRef,
@@ -992,7 +991,7 @@ export const MessageTimeline = memo(function MessageTimeline({
     scrollToBottom,
     restoreScrollTop,
     scrollToEdge,
-  } = useScrollFollow({ scrollRef, limitRef: followLimitRef });
+  } = useScrollFollow({ scrollRef });
   const buildTimeline = useMemo(createTimelineRowsBuilder, []);
   const { layout, rows: currentRows } = useMemo(
     () => buildTimeline(session.messages), [buildTimeline, session.messages],
@@ -1133,19 +1132,6 @@ export const MessageTimeline = memo(function MessageTimeline({
     // `data-index` is the row, which search looks for; heads have none.
     indexAttribute: "data-place",
   });
-  // Following stops when the start of the reply reaches the top, under its
-  // question: a long answer is read from its first line, not from its last.
-  // Only for a reply that arrived here; a chat just opened starts at its end.
-  const sawLiveRef = useRef(streaming);
-  if (streaming) sawLiveRef.current = true;
-  followLimitRef.current = () => {
-    const el = scrollRef.current;
-    if (!sawLiveRef.current || view.answer === null || !el) return null;
-    const place = virtualizer.measurementsCache?.[view.places[view.answer]];
-    if (!place) return null;
-    const inner = columnRef.current?.offsetTop ?? 0;
-    return { key: place.key as string | number, top: inner + place.start - PINNED_HEIGHT };
-  };
 
   const { activeAnchorId, handleScrollToAnchor, clearTurnSelection } = useAnchorRailScroll({
     scrollRef,

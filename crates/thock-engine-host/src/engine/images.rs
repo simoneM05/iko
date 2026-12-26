@@ -16,7 +16,7 @@ const PASTED_IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"]
 pub(crate) use thock_core::paths::pasted_images_dir;
 
 /// Persist validated image bytes under pasted-images with a UUID name.
-fn store_image_bytes(bytes: &[u8], ext: &str) -> Result<String, String> {
+pub fn store_image_bytes(bytes: &[u8], ext: &str) -> Result<String, String> {
     if bytes.is_empty() {
         return Err("empty image payload".to_string());
     }

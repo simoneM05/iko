@@ -21,10 +21,6 @@ const TOUCH_IDLE_MS = 150;
  *  the pin effects, the anchor rail and the floating edge-jump control. */
 export type ScrollEdge = "top" | "bottom";
 
-/** Where following stops short of the bottom: the start of the text being
- *  read. `key` names that text; going past it by hand frees that text only. */
-export type FollowLimit = { key: string | number; top: number };
-
 export interface ScrollFollow {
   /** Whether the viewport currently sits at the tail. */
   atBottomRef: MutableRefObject<boolean>;
@@ -54,10 +50,8 @@ export function prefersReducedMotion(): boolean {
  * scrolls are tagged and ignored. */
 export function useScrollFollow({
   scrollRef,
-  limitRef,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>;
-  limitRef?: RefObject<(() => FollowLimit | null) | null>;
 }): ScrollFollow {
   // Sampling geometry at content-change time misfires in a virtualized
   // list: a freshly mounted tool row still has the estimated height,
@@ -77,15 +71,6 @@ export function useScrollFollow({
     () => atBottomRef.current && !userPausedRef.current,
     [],
   );
-  const passedRef = useRef<FollowLimit["key"] | null>(null);
-  const limit = useCallback(() => {
-    const at = limitRef?.current?.() ?? null;
-    return at && at.key !== passedRef.current ? at : null;
-  }, [limitRef]);
-  /** The reader wants the end of this text, not its start. */
-  const passLimit = useCallback(() => {
-    passedRef.current = limitRef?.current?.()?.key ?? null;
-  }, [limitRef]);
 
   const cancelSmoothPin = useCallback(() => {
     smoothPinTokenRef.current += 1;
@@ -105,13 +90,11 @@ export function useScrollFollow({
     // A user-initiated smooth slide owns the viewport until it settles.
     if (smoothPinRef.current) return;
     autoScrollingRef.current = true;
-    const bottom = el.scrollHeight - el.clientHeight;
-    const stop = limit();
-    el.scrollTop = stop ? Math.min(bottom, Math.max(0, stop.top)) : bottom;
+    el.scrollTop = el.scrollHeight - el.clientHeight;
     requestAnimationFrame(() => {
       autoScrollingRef.current = false;
     });
-  }, [scrollRef, limit]);
+  }, [scrollRef]);
   const restoreScrollTop = useCallback(
     (top: number) => {
       const el = scrollRef.current;
@@ -153,7 +136,6 @@ export function useScrollFollow({
       }
       userPausedRef.current = false;
       atBottomRef.current = true;
-      passLimit();
       const top = Math.max(0, el.scrollHeight - el.clientHeight);
       // Already at the tail (or nothing to scroll): a hard pin is the same frame.
       if (prefersReducedMotion() || top - el.scrollTop <= 4) {
@@ -179,7 +161,7 @@ export function useScrollFollow({
         Math.min(1000, Math.max(350, Math.round((top - el.scrollTop) * 0.55))),
       );
     },
-    [scrollRef, cancelSmoothPin, scrollToBottom, passLimit],
+    [scrollRef, cancelSmoothPin, scrollToBottom],
   );
 
   useEffect(() => {
@@ -187,14 +169,6 @@ export function useScrollFollow({
     if (!el) return;
     const distanceFromBottom = () =>
       el.scrollHeight - el.scrollTop - el.clientHeight;
-    // Following rests at the start of a long reply. Going on from there is
-    // reading: the reply must neither pull back up nor jump to its end.
-    const leaveLimit = () => {
-      if (!isFollowing() || !limit() || distanceFromBottom() <= 1) return;
-      passLimit();
-      userPausedRef.current = true;
-      atBottomRef.current = false;
-    };
 
     // Only a scrollbar drag counts as scroll-event intent: the virtualizer's
     // measurement compensation also moves scrollTop (untagged), and reading
@@ -264,11 +238,8 @@ export function useScrollFollow({
             userPausedRef.current = true;
             atBottomRef.current = false;
           } else if (delta > 0 && distanceFromBottom() < BOTTOM_THRESHOLD_PX) {
-            passLimit();
             userPausedRef.current = false;
             atBottomRef.current = true;
-          } else if (delta > 0) {
-            leaveLimit();
           }
           return;
         }
@@ -277,7 +248,6 @@ export function useScrollFollow({
         // threshold) would immediately un-pause.
         if (userPausedRef.current) return;
         if (!scrollbarDrag) return;
-        passLimit();
         atBottomRef.current = distanceFromBottom() < BOTTOM_THRESHOLD_PX;
       });
     };
@@ -287,7 +257,6 @@ export function useScrollFollow({
     let wheelRaf = 0;
     const resumeIfNearBottom = () => {
       if (distanceFromBottom() >= BOTTOM_THRESHOLD_PX) return false;
-      passLimit();
       userPausedRef.current = false;
       atBottomRef.current = true;
       return true;
@@ -301,10 +270,7 @@ export function useScrollFollow({
       if (e.deltaY < 0) {
         userPausedRef.current = true;
         atBottomRef.current = false;
-        return;
-      }
-      leaveLimit();
-      if (!isFollowing() && !resumeIfNearBottom()) {
+      } else if (!isFollowing() && !resumeIfNearBottom()) {
         // A passive wheel event may arrive after the browser reached the
         // tail but before a remounted reply increases scrollHeight. Honor
         // that position immediately. Check again if scrolling comes later.
@@ -315,18 +281,12 @@ export function useScrollFollow({
       }
     };
 
-    const handleKey = (e: KeyboardEvent) => {
-      if (["ArrowDown", "PageDown", "End", " "].includes(e.key)) leaveLimit();
-    };
-
-    el.addEventListener("keydown", handleKey);
     el.addEventListener("scroll", handleScroll, { passive: true });
     el.addEventListener("wheel", handleWheel, { passive: true });
     el.addEventListener("pointerdown", handlePointerDown, { passive: true });
     window.addEventListener("pointerup", endPointerDrag);
     window.addEventListener("pointercancel", endPointerDrag);
     return () => {
-      el.removeEventListener("keydown", handleKey);
       el.removeEventListener("scroll", handleScroll);
       el.removeEventListener("wheel", handleWheel);
       el.removeEventListener("pointerdown", handlePointerDown);
@@ -338,7 +298,7 @@ export function useScrollFollow({
       // Invalidate a glide still in flight so its settle cannot pin after unmount.
       cancelSmoothPin();
     };
-  }, [scrollRef, cancelSmoothPin, isFollowing, limit, passLimit]);
+  }, [scrollRef, cancelSmoothPin, isFollowing]);
 
   return {
     atBottomRef,

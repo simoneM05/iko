@@ -147,6 +147,7 @@
     "./features/chat/components/AgentRows": "./src/features/chat/components/AgentRows.tsx",
     "./features/chat/components/AnswerActions": "./src/features/chat/components/AnswerActions.tsx",
     "./features/chat/components/ThreadHead": "./src/features/chat/components/ThreadHead.tsx",
+    "./features/chat/components/ThreadRail": "./src/features/chat/components/ThreadRail.tsx",
     "./features/chat/components/conversation-text": "./src/features/chat/components/conversation-text.ts",
     "./features/chat/components/thread-view": "./src/features/chat/components/thread-view.ts",
     "./features/chat/components/tool-line": "./src/features/chat/components/tool-line.ts",
