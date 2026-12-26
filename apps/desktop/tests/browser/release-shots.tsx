@@ -9,6 +9,7 @@
 // ?bar the small window of the icon in the computer's bar, ?panels a project with files and changes for the top-right panels,
 // ?thread a finished job with commands and agents, ?thread=live the same one
 // while it works, ?commands with every command in sight,
+// ?route=/settings?page=mcp the MCP page with invented servers,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
@@ -70,6 +71,27 @@ const catalog = (engine: string) => ({
   authoritative: true,
   models: (catalogs[engine] ?? []).map((name) => ({ id: name.toLowerCase().replaceAll(" ", "-"), name, provider: engine })),
 });
+const mcp = (name: string, url: string | null, extra: object = {}) => ({
+  id: `claude_user:${name}`, engine: "claude", name, source: "claude_user", scope: "user", workspaceFile: false, path: "/home/ada/.claude.json", format: "json",
+  enabled: true, transport: url ? "http" : "stdio", command: url ? null : "npx", argsCount: url ? 0 : 2, url, envKeys: [], headerKeys: [], writable: true, readonlyReason: null,
+  version: "1", entryVersion: "1", launchMode: "session", launchModeUnsupported: null, updatable: true, deletable: true, accessLevel: null, accessUnsupported: null, ...extra,
+});
+answers.mcp_inventory = {
+  collectedAt: now,
+  engines: ["claude", "codex", "kimi"].map((id) => ({
+    id, available: true, support: "native", sources: [], runtime: { status: "no_session", reason: null, workspace: null, sessionId: null, collectedAt: null, entries: [] },
+    config: { errors: [], entries: id !== "claude" ? [] : [
+      mcp("linear", "https://mcp.linear.app/mcp", { accessLevel: "ask" }), mcp("notion", "https://mcp.notion.com/mcp"),
+      mcp("sentry", "https://mcp.sentry.dev/mcp", { accessLevel: "read" }), mcp("postgres", null), mcp("stripe", "https://mcp.stripe.com", { enabled: false }),
+    ] },
+  })),
+};
+answers.mcp_probe = ({ request }: { request: { entryId: string } }) => {
+  const name = request.entryId.split(":")[1];
+  const toolDetails = [["search", "Finds what you ask for", true], ["read", "Reads one item", true], ["create", "Adds an item", false], ["update", "Changes an item", false]]
+    .map(([tool, description, readOnly]) => ({ name: `${name}_${tool}`, description, readOnly }));
+  return { status: name === "notion" ? "needs_auth" : "connected", message: null, tools: toolDetails.map((tool) => tool.name), toolCount: 4, toolDetails, serverName: name, protocolVersion: "2025-06-18", elapsedMs: 210 };
+};
 const callbacks = new Map<number, (event: unknown) => void>();
 const listeners = new Map<string, number[]>();
 answers["plugin:event|listen"] = ({ event, handler }: { event: string; handler: number }) => {

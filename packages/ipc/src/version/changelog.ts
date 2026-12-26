@@ -32,6 +32,43 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.5.0",
+    date: "2026-12-26",
+    content: {
+      en: `# A chat you can follow at a glance
+
+![A conversation at work: the question at the top, one line on how the work goes, and the last steps in sight](/release-notes/0.5.0/hero.webp)
+
+Each answer now reads in order: your question, one line on how the work is going, the steps, the reply. The steps fold away when the work ends, and your question stays at the top while you read. Click the line to open the steps again, with every command as it was really run.
+
+## See what your agents are doing
+
+![The list of agents over the conversation, each with its state](/release-notes/0.5.0/agents.webp)
+
+When Claude starts other agents, a button above the message box says how many are working. Open it to see what each one is doing and what it found, and stop one or all of them. Commands left running in the background show their latest output in the same place.
+
+## MCP servers as tiles
+
+![The Linear tile open: what it can do, and the choice between Read only, Asks first and Free](/release-notes/0.5.0/mcp.webp)
+
+Each server is a tile that says how it is and opens into its details. With Claude Code you choose how free a service is (Read only, Asks first or Free) and sign in with a click.
+
+## Improvements
+
+- **Waiting messages:** they leave in the order you wrote them, as soon as the chat is free. If you stop the work they stay put until you press "Resume".
+- **Messages while it works:** with Claude Code, Ctrl X then S hands a waiting message to the agent without stopping it.
+- **Other conversations:** type @ to cite one in your message.
+- **Copy and fork:** copy the answer, the question with it, the commands or the whole chat. A fork says where it started and takes you back there.
+- **Long answers:** the view stops at the start of the answer instead of running to the end.
+- **Icons:** redrawn on whole pixels, so they are crisper at every size.
+
+## Fixes
+
+- **Waiting messages:** they no longer stay stuck after you stop the work before them.
+- **Model and cost:** the work of another agent no longer changes the ones shown for your chat.`,
+    },
+  },
+  {
     version: "0.4.1",
     date: "2026-12-26",
     content: {
