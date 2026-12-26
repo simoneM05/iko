@@ -1212,6 +1212,59 @@ echo '{"type":"result","subtype":"success","session_id":"fake-approval","permiss
     );
 }
 
+/// A session with MCP servers is asked once what their tools declare: the
+/// answer reaches the MCP page's section and the list behind the access levels,
+/// and never the chat.
+#[cfg(unix)]
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn claude_session_reports_what_its_mcp_tools_declare() {
+    let _env_guard = ENV_LOCK.lock().unwrap();
+    let home = temp_home("claude-mcp-tools");
+    let bin_dir = home.join("bin");
+    let workspace = home.join("ws");
+    std::fs::create_dir_all(&bin_dir).unwrap();
+    std::fs::create_dir_all(&workspace).unwrap();
+    std::fs::create_dir_all(home.join(".iko")).unwrap();
+    std::fs::write(home.join(".claude.json"), r#"{"mcpServers":{"a":{"command":"srv"}}}"#).unwrap();
+    let bin = bin_dir.join("claude");
+    std::fs::write(&bin, r#"#!/bin/sh
+read -r prompt
+echo '{"type":"system","subtype":"init","session_id":"fake-mcp","mcp_servers":[{"name":"a","status":"connected"}],"tools":["mcp__a__change","mcp__a__look"]}'
+read -r status
+printf '%s' "$status" > status.json
+echo '{"type":"control_response","response":{"subtype":"success","request_id":"iko-mcp-status","response":{"mcpServers":[{"name":"a","status":"connected","scope":"user","tools":[{"name":"look","annotations":{"readOnly":true}},{"name":"change","annotations":{}}]}]}}}'
+sleep 1
+echo '{"type":"result","subtype":"success","session_id":"fake-mcp","usage":{"input_tokens":1,"output_tokens":1}}'
+"#).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::env::set_var("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
+    let (app, events) = build_app(&home);
+    engine::send_message(
+        app.state(), "claude".into(), workspace.to_string_lossy().into(), None, "hi".into(), Vec::new(),
+        None, None, None, None, None, None, None, None, None,
+    )
+    .await
+    .unwrap();
+    let list = home.join(".iko/mcp-tools.json");
+    let known = eventually(|| {
+        let text = std::fs::read_to_string(&list).ok()?;
+        serde_json::from_str::<Value>(&text).ok()
+    })
+    .await
+    .expect("the tools are remembered");
+    assert_eq!(
+        known["claude_user:a"]["tools"],
+        serde_json::json!([{ "name": "change", "readOnly": false }, { "name": "look", "readOnly": true }])
+    );
+    eventually(|| position(&events, "done")).await.expect("the turn ends as usual");
+    let asked: Value =
+        serde_json::from_str(&std::fs::read_to_string(workspace.join("status.json")).unwrap()).unwrap();
+    assert_eq!(asked["request"], serde_json::json!({ "subtype": "mcp_status" }));
+    assert!(!events.lock().unwrap().iter().any(|event| event.to_string().contains("mcpServers")));
+}
+
 /// CodeBuddy only offers AskUserQuestion to a stream-json host that declared
 /// the capability in `initialize`, and reads replies as `{allowed,
 /// updatedInput}` with string answers. A skip is its native `_action:

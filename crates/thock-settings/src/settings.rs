@@ -253,6 +253,11 @@ pub struct AppSettings {
     /// `<workspace>|` prefix), value = `"onDemand"`. Absent means start with the session.
     #[serde(default)]
     pub mcp_launch_modes: HashMap<String, String>,
+    /// How free an MCP server is in Claude's turns (mcp/access.rs): same keys as the
+    /// launch modes, value = `"read"` / `"ask"` / `"free"`. Absent means never chosen.
+    /// Written only by its own command: a full settings write keeps the stored copy.
+    #[serde(default)]
+    pub mcp_access_levels: HashMap<String, String>,
     /// Terminal shell override; None/empty = auto-detect from $SHELL/COMSPEC.
     /// Validated with the same spawn-target rules as bin overrides.
     #[serde(default)]
@@ -668,6 +673,7 @@ impl Default for AppSettings {
             github_avatars: None,
             update_channel: None,
             mcp_launch_modes: HashMap::new(),
+            mcp_access_levels: HashMap::new(),
             terminal_shell_path: None,
             dsh_host: None,
             dsh_port: None,
@@ -973,6 +979,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
         if let Some(current) = current.as_ref() {
             settings.workspace_default_engines = current.workspace_default_engines.clone();
             settings.companion = current.companion.clone();
+            settings.mcp_access_levels = current.mcp_access_levels.clone();
         }
         let result = match persist_settings_committed(&mut settings) {
             Ok(Some(warning)) => Err(warning),

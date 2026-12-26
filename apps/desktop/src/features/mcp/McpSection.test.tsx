@@ -12,7 +12,17 @@ const api = vi.hoisted(() => ({
   inventory: vi.fn(),
   setEnabled: vi.fn(),
   setLaunchMode: vi.fn(),
+  setAccess: vi.fn(),
+  createEntry: vi.fn(),
+  deleteEntry: vi.fn(),
+  login: vi.fn(),
+  cancelLogin: vi.fn(),
   probe: vi.fn(),
+}));
+const probeConfirm = vi.hoisted(() => ({
+  confirmWorkspaceProbe: vi.fn(),
+  confirmedFingerprint: vi.fn(),
+  forgetProbeConfirm: vi.fn(),
 }));
 
 vi.mock("@thock/mcp/features/mcp/api", () => ({
@@ -26,6 +36,8 @@ vi.mock("@thock/mcp/features/mcp/api", () => ({
   mcpApi: api,
 }));
 
+vi.mock("@thock/mcp/features/mcp/probe-confirm", () => probeConfirm);
+
 // ipc.ts subscribes to settings://changed at module scope; the stub keeps
 // that subscription inert (the real transport needs Tauri internals).
 vi.mock("@thock/ipc/transport", () => ({
@@ -35,8 +47,9 @@ vi.mock("@thock/ipc/transport", () => ({
 
 import i18n from "@thock/i18n";
 import { useChatStore } from "@thock/chat/features/chat/store";
-import { engineLabel } from "@thock/mcp/features/mcp/labels";
+import { engineIdFromHash, engineLabel, openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { useMcpProbeStore } from "@thock/mcp/features/mcp/probe-store";
+import { useSignInStore } from "@thock/mcp/features/mcp/sign-in-store";
 import { McpSection } from "@thock/mcp/features/mcp/McpSection";
 
 declare global {
@@ -199,16 +212,16 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
-  api.inventory.mockReset();
-  api.setEnabled.mockReset();
-  api.setLaunchMode.mockReset();
-  api.probe.mockReset();
+  for (const mock of Object.values(api)) mock.mockReset();
+  probeConfirm.confirmWorkspaceProbe.mockReset().mockResolvedValue(false);
   api.inventory.mockResolvedValue(payload());
   api.setEnabled.mockResolvedValue(claudeProject());
   api.setLaunchMode.mockResolvedValue(undefined);
   api.probe.mockResolvedValue(connectedProbe());
   useMcpProbeStore.setState({ results: {}, pending: {}, runningAll: false, error: null });
-  useChatStore.setState({ active: null });
+  useSignInStore.setState({ waiting: {}, done: {}, errors: {} });
+  localStorage.clear();
+  useChatStore.setState({ active: null, drafts: {} });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -227,630 +240,444 @@ async function renderSection() {
   });
 }
 
-function buttonExact(text: string): HTMLButtonElement {
-  const button = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (item) => item.textContent?.trim() === text,
-  );
-  if (!button) throw new Error(`button not found: ${text}`);
-  return button;
-}
+const byLabel = (label: string, within: ParentNode = document) =>
+  within.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const tile = (id: string) => document.querySelector<HTMLElement>(`[data-tile="${id}"]`)!;
+const card = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+const texts = (selector: string, within: ParentNode = document) =>
+  [...within.querySelectorAll(selector)].map((node) => node.textContent?.trim());
 
-/** Engine pill: label (+ optional count badge) inside an aria-pressed tab. */
-function engineTab(label: string): HTMLButtonElement {
-  const button = [
-    ...document.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'),
-  ].find((item) => (item.textContent ?? "").trim().startsWith(label));
-  if (!button) throw new Error(`engine tab not found: ${label}`);
-  return button;
+async function click(target: Element | null | undefined) {
+  if (!target) throw new Error("nothing to click");
+  await act(async () => (target as HTMLElement).click());
 }
+async function clickText(text: string, within: ParentNode = document) {
+  await click([...within.querySelectorAll("button")].find((item) => item.textContent?.trim() === text));
+}
+async function openTile(id: string) {
+  await click(tile(id).querySelector('button[aria-haspopup="dialog"]'));
+}
+/** Radix menus open on pointerdown. */
+async function openMenu(trigger: Element | null) {
+  await act(async () => {
+    trigger!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+  });
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+}
+async function type(text: string) {
+  await act(async () => {
+    const input = document.querySelector<HTMLInputElement>("header input")!;
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, text);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const engineTab = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-pressed][aria-label="${label}"]`);
+const oneEngine = (overrides: Partial<McpEngineInventory>) => payload({ engines: [engine("claude", overrides)] });
+const entries = (...list: McpConfigEntry[]) => oneEngine({ config: { entries: list, errors: [] } });
+const FORM = { transports: ["stdio", "http"] as ("stdio" | "http")[], enabledOnCreate: true, workingDirectory: false };
+const claudeSource = { source: "claude_user" as const, path: "/home/u/.claude.json", exists: true, creatable: true, crudForm: FORM };
+const needsAuth = { ...connectedProbe([]), status: "needs_auth" as const, message: "HTTP 401" };
+const linear = (): McpConfigEntry => ({
+  ...claudeUser(), id: "claude_user:linear", name: "linear", transport: "http", command: null,
+  url: "https://mcp.linear.app/mcp", writable: true, readonlyReason: null,
+});
 
 describe("McpSection", () => {
-  it("offers configuration management only for sources and entries with permissions", async () => {
-    const codexProject: McpConfigEntry = {
-      ...claudeProject(), id: "codex_project:project", name: "project", engine: "codex", source: "codex_project",
-    };
-    const codexUser: McpConfigEntry = {
-      ...codexProject,
-      id: "codex_user:user",
-      name: "user",
-      source: "codex_user",
-      scope: "user",
-      workspaceFile: false,
-      updatable: true,
-      deletable: true,
-    };
-    api.inventory.mockResolvedValue(payload({ engines: [
-      engine("claude", {
-        sources: [{ source: "claude_user", path: "claude.json", exists: true }],
-        config: { entries: [claudeProject()], errors: [] },
-      }),
-      engine("codex", {
-        sources: [
-          { source: "codex_user", path: "config.toml", exists: true, creatable: true,
-            crudForm: { transports: ["stdio", "http"], enabledOnCreate: true, workingDirectory: true } },
-          { source: "codex_project", path: ".codex/config.toml", exists: true, creatable: false, crudReasonCode: "unsafe_workspace_file" },
-        ],
-        config: { entries: [codexUser, codexProject], errors: [] },
-      }),
-    ] }));
+  it("shows one tile per server, lit only when it is on", async () => {
     await renderSection();
-    expect(document.body.textContent).not.toContain("Add server");
-    expect(document.querySelector('[aria-label="Edit beta"]')).toBeNull();
-    await act(async () => engineTab("Codex").click());
-    expect(buttonExact("Add server")).toBeTruthy();
-    expect(document.querySelector('li > button[aria-label="Edit user"]')).not.toBeNull();
-    expect(document.querySelector('li > button[aria-label="Delete user"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label="Edit project"]')).toBeNull();
-    expect(document.querySelector('[aria-label="Delete project"]')).toBeNull();
-    expect(document.body.textContent).toContain("Servers cannot be changed through project config links or paths outside the workspace.");
+    expect(tile("claude_user:alpha").dataset.lit).toBe("true");
+    expect(tile("claude_project:beta").dataset.lit).toBe("false");
+    expect(tile("claude_project:beta").textContent).toContain("Off");
   });
 
-  it.each([
-    ["codex", "codex_user", "codex_project", ".codex/config.toml"],
-    ["omp", "omp_user", "omp_project", ".omp/mcp.json"],
-  ] as const)("offers management for both %s scopes when the backend allows it", async (id, userSource, projectSource, projectPath) => {
-    const userPath = `/home/u/${projectPath}`;
-    const project: McpConfigEntry = {
-      ...claudeProject(), id: `${projectSource}:project`, engine: id, name: "project", source: projectSource,
-      path: projectPath, updatable: true, deletable: true,
-    };
-    const user: McpConfigEntry = {
-      ...project, id: `${userSource}:user`, name: "user", source: userSource, scope: "user",
-      workspaceFile: false, path: userPath,
-    };
-    api.inventory.mockResolvedValue(payload({ engines: [engine(id, {
-      sources: [user, project].map(({ source, path }) => ({
-        source, path, exists: true, creatable: true,
-        crudForm: { transports: ["stdio", "http"], enabledOnCreate: true, workingDirectory: true },
-      })),
-      config: { entries: [user, project], errors: [] },
-    })] }));
+  it("keeps the switch of a read-only entry, inert and with its reason", async () => {
     await renderSection();
-    await act(async () => {
-      for (const type of ["pointerdown", "mousedown", "mouseup", "click"]) {
-        buttonExact("Add server to…").dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
-      }
-    });
-    const menu = document.querySelector('[role="dialog"][aria-label="Add server"]');
-    const items = [...(menu?.querySelectorAll("button") ?? [])];
-    expect(items.map((item) => item.textContent?.trim())).toEqual(
-      [userSource, projectSource].map((source) => i18n.t(`mcp.source.${source}`)),
-    );
-    await act(async () => items[1].click());
-    expect(document.body.textContent).toContain("Add MCP server");
-    expect(document.body.textContent).toContain(projectPath);
-    expect(document.querySelector('[role="dialog"][aria-label="Add server"]')).toBeNull();
-    for (const name of ["user", "project"]) {
-      expect(document.querySelector(`[aria-label="Edit ${name}"]`)).not.toBeNull();
-      expect(document.querySelector(`[aria-label="Delete ${name}"]`)).not.toBeNull();
-    }
-    expect(document.body.textContent).not.toContain("Adding, editing, and deleting servers is unavailable");
-    if (id === "codex") expect(document.body.textContent).toContain("trusted workspace only");
-  });
-
-  it("shows an unadapted source without managing or automatically checking its services", async () => {
-    const kimi: McpConfigEntry = {
-      ...claudeProject(),
-      id: "kimi_user:example",
-      engine: "kimi",
-      name: "example",
-      source: "kimi_user",
-      scope: "user",
-      workspaceFile: false,
-      path: "/home/u/.kimi-code/mcp.json",
-      enabled: true,
-      writable: false,
-      readonlyReasonCode: "unverified_write",
-    };
-    api.inventory.mockResolvedValue(payload({ engines: [
-      engine("kimi", {
-        sources: [
-          { source: "kimi_user", path: kimi.path, exists: true, creatable: false, crudReasonCode: "unverified" },
-        ],
-        config: { entries: [kimi], errors: [] },
-      }),
-    ] }));
-    await renderSection();
-    expect(document.body.textContent).toContain("MCP configuration management is not available for this source. Existing configuration can still be viewed.");
-    expect(document.body.textContent).toContain(kimi.name);
-    expect(document.body.textContent).not.toContain("Add server");
-    expect(document.querySelector('[aria-label="Edit example"], [aria-label="Delete example"]')).toBeNull();
-    expect(api.probe).not.toHaveBeenCalled();
-    await act(async () => buttonExact("Check all").click());
-    expect(api.probe).toHaveBeenCalledWith(kimi, null);
-  });
-
-  it("keeps config and runtime separate; a read-only entry keeps an inert switch with its reason", async () => {
-    await renderSection();
-    expect(document.body.textContent).toContain("alpha");
-    expect(document.body.textContent).toContain("beta");
-    // Runtime section explains why it is empty instead of claiming no servers.
-    expect(document.body.textContent).toContain("Runtime inventory");
-    expect(document.body.textContent).toContain("No running session, so runtime state cannot be observed");
-    // Read-only entry: the switch stays and shows the real state, but it is
-    // inert and carries the reason — no lock icon in its place.
-    const alphaRow = [...document.querySelectorAll("li")].find((row) =>
-      row.textContent?.includes("alpha"),
-    );
-    const toggle = alphaRow?.querySelector<HTMLButtonElement>('button[aria-label="Enable alpha"]');
-    expect(toggle?.getAttribute("aria-pressed")).toBe("true");
-    expect(toggle?.getAttribute("aria-disabled")).toBe("true");
-    expect(toggle?.getAttribute("title")).toContain("shown read-only");
-    expect(alphaRow?.querySelector("svg.icon-lock")).toBeNull();
-    await act(async () => {
-      toggle?.click();
-    });
-    expect(api.setEnabled).not.toHaveBeenCalled();
-  });
-
-  it("keeps the enable switch in the detail dialog for a read-only entry, disabled", async () => {
-    await renderSection();
-    await act(async () => {
-      document.querySelector<HTMLButtonElement>('button[aria-label="View alpha details"]')?.click();
-    });
-    const dialogSwitch = document.querySelector<HTMLButtonElement>(
-      '[role="dialog"] [role="switch"][aria-label="Enable alpha"]',
-    );
-    expect(dialogSwitch?.getAttribute("aria-checked")).toBe("true");
-    expect(dialogSwitch?.disabled).toBe(true);
+    const toggle = byLabel("Enable alpha", tile("claude_user:alpha"))!;
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(toggle.disabled).toBe(true);
+    expect(toggle.parentElement?.title).toContain("shown read-only");
+    await openTile("claude_user:alpha");
+    expect(byLabel("Enable alpha", card())!.disabled).toBe(true);
   });
 
   it("tells why a Claude entry's switch is inert when no workspace is open", async () => {
-    // Claude records enable state per workspace: with no workspace the backend sends only a reason code, no literal text.
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          engine("claude", {
-            config: {
-              entries: [
-                { ...claudeUser(), readonlyReason: null, readonlyReasonCode: "needs_workspace" },
-              ],
-              errors: [],
-            },
-          }),
-        ],
-      }),
-    );
+    api.inventory.mockResolvedValue(entries({ ...claudeUser(), readonlyReason: null, readonlyReasonCode: "needs_workspace" }));
     await renderSection();
-    const toggle = document.querySelector<HTMLButtonElement>('button[aria-label="Enable alpha"]');
-    expect(toggle?.getAttribute("aria-disabled")).toBe("true");
-    // A bare "Read-only" leaves the user guessing why the switch does nothing.
-    expect(toggle?.getAttribute("title")).not.toBe("Read-only");
-    expect(toggle?.getAttribute("title")).toContain("workspace");
+    const reason = byLabel("Enable alpha")!.parentElement!.title;
+    expect(reason).not.toBe("Read-only");
+    expect(reason).toContain("workspace");
   });
 
-  it("switches engines and shows the not-installed notice for Codex", async () => {
+  it("switches a writable entry from its tile without opening it, then reads the file again", async () => {
     await renderSection();
-    await act(async () => {
-      engineTab("Codex CLI").click();
-    });
+    await click(byLabel("Enable beta"));
+    expect(api.setEnabled).toHaveBeenCalledWith(expect.objectContaining({ id: "claude_project:beta" }), true, null);
+    expect(api.inventory).toHaveBeenCalledTimes(2);
+    expect(card()).toBeNull();
+  });
+
+  it("says why a switch did not work and reads the file again after a conflict", async () => {
+    api.setEnabled.mockRejectedValue(Object.assign(new Error("config_changed"), { code: "conflict" }));
+    await renderSection();
+    await click(byLabel("Enable beta"));
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Another program changed this server");
+    expect(api.inventory).toHaveBeenCalledTimes(2);
+  });
+
+  it("switches engines and says when the CLI is not installed", async () => {
+    await renderSection();
+    await click(engineTab("Codex CLI"));
     expect(document.body.textContent).toContain("gamma");
     expect(document.body.textContent).not.toContain("alpha");
     expect(document.body.textContent).toContain("This CLI is not installed");
-    expect(document.body.textContent).toContain("This engine does not expose runtime queries");
-  });
-
-  it("toggles a writable entry without opening its detail dialog", async () => {
-    await renderSection();
-    const betaRow = [...document.querySelectorAll("li")].find((row) =>
-      row.textContent?.includes("beta"),
-    );
-    const toggle = betaRow?.querySelector<HTMLButtonElement>('button[aria-label="Enable beta"]');
-    // Icon-only: the state lives in aria-pressed, not in visible text.
-    expect(toggle?.getAttribute("aria-pressed")).toBe("false");
-    expect(toggle?.textContent).toBe("");
-    await act(async () => {
-      toggle?.click();
-    });
-    expect(api.setEnabled).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "claude_project:beta" }),
-      true,
-      null,
-    );
-    expect(api.inventory).toHaveBeenCalledTimes(2);
-    // The row click opens details; the switch must not.
-    expect(document.querySelector('[aria-label="View beta details"]')).toBeTruthy();
-    expect(
-      [...document.querySelectorAll("h3")].some((heading) =>
-        heading.textContent?.includes("beta"),
-      ),
-    ).toBe(false);
   });
 
   it("distinguishes a source parse error from an empty config list", async () => {
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          engine("claude", {
-            config: {
-              entries: [],
-              errors: [
-                {
-                  source: "claude_project",
-                  path: "/ws/.mcp.json",
-                  message: "/ws/.mcp.json: invalid JSON: boom",
-                },
-              ],
-            },
-          }),
-          payload().engines[1],
-        ],
-      }),
-    );
-    await renderSection();
-    expect(document.body.textContent).toContain("invalid JSON");
-    expect(document.body.textContent).toContain("/ws/.mcp.json");
-    expect(document.body.textContent).toContain("No MCP configuration to show for this engine");
-  });
-
-  it("renders a tab per engine, including ones without MCP", async () => {
-    await renderSection();
-    for (const label of ["Claude Code", "Codex CLI", "Kimi CLI", "PI CLI"]) {
-      expect(engineTab(label)).toBeTruthy();
-    }
-    await act(async () => {
-      engineTab("PI CLI").click();
-    });
-    expect(document.body.textContent).toContain("PI CLI does not ship MCP");
-    // No config inventory is faked for an engine that has no MCP at all.
-    expect(document.body.textContent).not.toContain("Config inventory");
-  });
-
-  it("covers every engine the backend drives (mirrors config::ENGINES)", async () => {
-    const all = [
-      "claude",
-      "kimi",
-      "grok",
-      "codex",
-      "pi",
-      "omp",
-      "dsh",
-      "agy",
-      "opencode",
-      "qoder",
-      "qoder-cn",
-    ] as const;
-    api.inventory.mockResolvedValue(payload({
-      engines: all.map((id) => engine(id, { support: id === "pi" ? "none" : "native" })),
+    api.inventory.mockResolvedValue(oneEngine({
+      config: { entries: [], errors: [{ source: "claude_project", path: "/ws/.mcp.json", message: "/ws/.mcp.json: invalid JSON: boom" }] },
     }));
     await renderSection();
-    const labels = all.map((id) => engineLabel(id));
-    // Every engine has a tab and a brand name (backend ENGINES → CLI_DISPLAY_NAMES has no gaps).
-    expect(labels).toHaveLength(11);
-    expect(new Set(labels).size).toBe(11);
-    for (const label of labels) {
-      expect(engineTab(label)).toBeTruthy();
-    }
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("invalid JSON");
+    expect(document.body.textContent).toContain("Claude Code has no service yet");
+  });
+
+  it("says so for an engine without MCP instead of showing an empty page", async () => {
+    await renderSection();
+    await click(engineTab("PI CLI"));
+    expect(document.body.textContent).toContain("PI CLI does not ship MCP");
+    expect(document.body.textContent).not.toContain("has no service yet");
+  });
+
+  it("reaches every engine the backend drives (mirrors config::ENGINES)", async () => {
+    const all = ["claude", "kimi", "grok", "codex", "pi", "omp", "dsh", "agy", "opencode", "qoder", "qoder-cn"] as const;
+    api.inventory.mockResolvedValue(payload({ engines: all.map((id) => engine(id, { support: id === "pi" ? "none" : "native" })) }));
+    await renderSection();
+    expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(4);
+    const items = await openMenu(byLabel("7 more engines"));
+    const labels = items.map((item) => item.textContent?.trim());
+    for (const id of all) expect(labels).toContain(engineLabel(id));
+    // One chosen from the menu takes a place in the row.
+    await click(items.find((item) => item.textContent?.includes(engineLabel("qoder-cn"))));
+    expect(engineTab(engineLabel("qoder-cn"))?.getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelectorAll("button[aria-pressed]")).toHaveLength(4);
   });
 
   it("lists the source files it reads when an engine has no entries yet", async () => {
     await renderSection();
-    await act(async () => {
-      engineTab("Kimi CLI").click();
-    });
-    expect(document.body.textContent).toContain("Files this page reads");
-    expect(document.body.textContent).toContain("/home/u/.kimi-code/mcp.json");
-    expect(document.body.textContent).toContain("/ws/.kimi-code/mcp.json");
-    expect(document.body.textContent).toContain("(not created yet)");
+    await click(engineTab("Kimi CLI"));
+    for (const text of ["Files this page reads", "/home/u/.kimi-code/mcp.json", "/ws/.kimi-code/mcp.json", "(not created yet)"]) {
+      expect(document.body.textContent).toContain(text);
+    }
   });
 
-  it("localizes the read-only reason code and deep links the engine tab", async () => {
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          payload().engines[0],
-          engine("kimi", {
-            config: {
-              entries: [
-                {
-                  ...claudeProject(),
-                  id: "kimi_user:alpha",
-                  engine: "kimi",
-                  source: "kimi_user",
-                  path: "/home/u/.kimi-code/mcp.json",
-                  writable: false,
-                  readonlyReason: null,
-                  readonlyReasonCode: "unverified_write",
-                },
-              ],
-              errors: [],
-            },
-          }),
-        ],
-      }),
-    );
-    window.location.hash = "#/settings?page=mcp&engine=kimi";
+  it("opens on the engine of the link and localizes the read-only reason", async () => {
+    api.inventory.mockResolvedValue(payload({ engines: [
+      payload().engines[0],
+      engine("kimi", { config: { entries: [{
+        ...claudeProject(), id: "kimi_user:alpha", engine: "kimi", source: "kimi_user", writable: false, readonlyReasonCode: "unverified_write",
+      }], errors: [] } }),
+    ] }));
+    openMcpSettings("kimi");
+    expect(engineIdFromHash(window.location.hash)).toBe("kimi");
     await renderSection();
-    // The deep link selected Kimi without a click.
-    expect(engineTab("Kimi CLI").getAttribute("aria-pressed")).toBe("true");
-    // The switch's title carries the localized reason, not the raw code.
-    expect(document.body.textContent).not.toContain("unverified_write");
-    const toggle = document.querySelector<HTMLElement>('[title*="is not verified against the real CLI on this machine"]');
-    expect(toggle?.tagName).toBe("BUTTON");
-    expect(toggle?.getAttribute("aria-disabled")).toBe("true");
+    expect(engineTab("Kimi CLI")?.getAttribute("aria-pressed")).toBe("true");
+    expect(byLabel("Enable beta")!.parentElement!.title).toContain("is not verified against the real CLI on this machine");
   });
 
-  it("searches runtime entries too, with a distinct no-match message", async () => {
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          {
-            ...payload().engines[0],
-            runtime: {
-              status: "ready",
-              reason: null,
-              workspace: "/ws",
-              sessionId: "s-1",
-              collectedAt: Date.now(),
-              entries: [
-                {
-                  name: "alpha-tools",
-                  status: "connected",
-                  toolNames: ["search", "fetch"],
-                  resourcesCount: 0,
-                  templatesCount: 0,
-                },
-                {
-                  name: "beta-tools",
-                  status: "failed",
-                  toolNames: [],
-                  resourcesCount: 0,
-                  templatesCount: 0,
-                },
-              ],
-            },
-          },
-          payload().engines[1],
-        ],
-      }),
-    );
+  it("opens on the engine of the conversation when the link names none", async () => {
+    useChatStore.setState({ active: { engine: "codex", sessionId: null, workspacePath: "/ws" } as never });
+    openMcpSettings();
     await renderSection();
-    expect(document.body.textContent).toContain("alpha-tools");
-    expect(document.body.textContent).toContain("beta-tools");
-
-    await act(async () => {
-      const input = document.querySelector<HTMLInputElement>('input[placeholder]');
-      if (!input) throw new Error("search input missing");
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setter?.call(input, "alpha");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(document.body.textContent).toContain("alpha-tools");
-    expect(document.body.textContent).not.toContain("beta-tools");
-
-    await act(async () => {
-      const input = document.querySelector<HTMLInputElement>('input[placeholder]');
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setter?.call(input, "ghost");
-      input?.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    expect(document.body.textContent).toContain("No matching server");
+    expect(engineTab("Codex CLI")?.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("filters to runtime only and hides the config section", async () => {
+  it("shows and searches what only a session knows, without a switch", async () => {
+    const seen = (name: string, status: string, toolNames: string[]) => ({ name, status, toolNames, resourcesCount: 0, templatesCount: 0 });
+    api.inventory.mockResolvedValue(oneEngine({ runtime: {
+      ...noSession(), status: "ready", sessionId: "s-1", collectedAt: Date.now(),
+      entries: [seen("connector-a", "connected", ["search", "fetch"]), seen("connector-b", "needs-auth", [])],
+    } }));
     await renderSection();
-    await act(async () => {
-      buttonExact("Runtime").click();
-    });
-    expect(document.body.textContent).not.toContain("alpha");
-    expect(document.body.textContent).toContain("Runtime inventory");
+    expect(tile("runtime:connector-a").textContent).toContain("2 tools");
+    expect(tile("runtime:connector-b").textContent).toContain("Needs a sign-in in Claude Code");
+    expect(document.querySelector('[role="switch"]')).toBeNull();
+    await type("connector-a");
+    expect(tile("runtime:connector-a")).not.toBeNull();
+    expect(tile("runtime:connector-b")).toBeNull();
+    await type("ghost");
+    expect(document.body.textContent).toContain("No service with this name");
   });
 
-  it("checks on open, reuses fresh results, and re-checks only on demand", async () => {
-    api.probe.mockImplementation(async (entry: McpConfigEntry) => {
-      if (entry.name === "alpha") return connectedProbe(["a", "b"]);
-      return {
-        status: "needs_auth",
-        message: "Server requires authentication (HTTP 401)",
-        tools: [],
-        toolCount: 0,
-        serverName: null,
-        protocolVersion: null,
-        elapsedMs: 5,
-      };
-    });
+  it("checks on open, reuses fresh results, and checks again only on demand", async () => {
+    api.probe.mockResolvedValue(connectedProbe(["a", "b"]));
     await renderSection();
-    // Check on open: only enabled, checkable entries of the current engine run (beta is disabled in the fixture).
-    await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("Connected · 2 tools");
-    });
+    await vi.waitFor(() => expect(tile("claude_user:alpha").textContent).toContain("2 tools"));
+    // beta is off: not started.
     expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["alpha"]);
 
-    // Mount again (≈ quickly reopening): fresh results are reused without starting the server again.
     act(() => root.unmount());
     root = createRoot(container);
     api.probe.mockClear();
     await renderSection();
-    await act(async () => {
-      await Promise.resolve();
-    });
     expect(api.probe).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain("Connected · 2 tools");
+    expect(tile("claude_user:alpha").textContent).toContain("2 tools");
 
-    // A manual "Check all" forces a re-run (again only for enabled entries).
-    await act(async () => {
-      buttonExact("Check all").click();
-    });
-    await vi.waitFor(() => {
-      expect(api.probe).toHaveBeenCalledTimes(1);
-      expect(api.probe.mock.calls[0][0].name).toBe("alpha");
-    });
-  });
-
-  it("never auto-probes an on-demand entry: probing would start the server it defers", async () => {
-    const gamma: McpConfigEntry = { ...claudeUser(), id: "claude_user:gamma", name: "gamma" };
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          engine("claude", {
-            config: {
-              entries: [{ ...claudeUser(), launchMode: "onDemand" }, gamma],
-              errors: [],
-            },
-          }),
-        ],
-      }),
-    );
-    await renderSection();
-    // gamma (eager) is probed; once that lands the auto-probe pass is over.
-    await vi.waitFor(() => {
-      expect(api.probe).toHaveBeenCalled();
-    });
-    expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["gamma"]);
-    // The on-demand row says so instead of looking idle.
-    const alphaRow = [...document.querySelectorAll("li")].find((li) =>
-      li.textContent?.includes("alpha"),
-    );
-    const launch = alphaRow?.querySelector('button[aria-label="Start alpha on demand"]');
-    expect(launch?.getAttribute("aria-pressed")).toBe("true");
-    expect(launch?.textContent).toBe("");
-  });
-
-  it("switches launch mode from the row icon, and a blocked entry explains instead of writing", async () => {
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          engine("claude", {
-            config: {
-              entries: [
-                claudeUser(),
-                { ...claudeProject(), enabled: true, launchModeUnsupported: "transport" },
-              ],
-              errors: [],
-            },
-          }),
-        ],
-      }),
-    );
-    await renderSection();
-    const alphaLaunch = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Start alpha on demand"]',
-    );
-    expect(alphaLaunch?.getAttribute("aria-pressed")).toBe("false");
-    await act(async () => {
-      alphaLaunch?.click();
-    });
-    expect(api.setLaunchMode).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "claude_user:alpha" }),
-      "onDemand",
-      null,
-    );
-
-    api.setLaunchMode.mockClear();
-    const betaLaunch = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Start beta on demand"]',
-    );
-    // Still hoverable/focusable so the reason tooltip shows; the click is inert.
-    expect(betaLaunch?.getAttribute("aria-disabled")).toBe("true");
-    expect(betaLaunch?.hasAttribute("disabled")).toBe(false);
-    expect(
-      betaLaunch?.getAttribute("title") || betaLaunch?.getAttribute("aria-description"),
-    ).toContain("Only stdio servers can start on demand");
-    await act(async () => {
-      betaLaunch?.click();
-    });
-    expect(api.setLaunchMode).not.toHaveBeenCalled();
-  });
-
-  it("shows the declared tool count even when the name list is truncated", async () => {
-    // The detail list caps at 40 names, but the count must be the real total the server declared.
-    const names = Array.from({ length: 40 }, (_, index) => `tool-${index}`);
-    api.probe.mockResolvedValue(connectedProbe(names, 139));
-    await renderSection();
-    await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("Connected · 139 tools");
-    });
-  });
-
-  it("skips disabled entries and shows the needs-sign-in state", async () => {
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          engine("claude", {
-            config: {
-              entries: [
-                { ...claudeUser(), id: "claude_user:beta", name: "beta", enabled: true },
-                { ...claudeUser(), enabled: false },
-              ],
-              errors: [],
-            },
-          }),
-          payload().engines[1],
-        ],
-      }),
-    );
-    api.probe.mockImplementation(async (entry: McpConfigEntry) =>
-      entry.name === "beta"
-        ? {
-            status: "needs_auth" as const,
-            message: "Server requires authentication (HTTP 401)",
-            tools: [],
-            toolCount: 0,
-            serverName: null,
-            protocolVersion: null,
-            elapsedMs: 5,
-          }
-        : connectedProbe(),
-    );
-    await renderSection();
-    await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("Needs sign-in");
-    });
-    // The disabled alpha is not started; only the enabled beta is checked.
-    expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["beta"]);
-  });
-
-  it("never auto-probes a server whose config came with the workspace", async () => {
-    api.inventory.mockResolvedValue(
-      payload({
-        engines: [
-          engine("claude", {
-            config: {
-              entries: [{ ...claudeProject(), enabled: true }, claudeUser()],
-              errors: [],
-            },
-          }),
-          payload().engines[1],
-        ],
-      }),
-    );
-    api.probe.mockResolvedValue(connectedProbe());
-    await renderSection();
-    await vi.waitFor(() => {
-      expect(api.probe).toHaveBeenCalled();
-    });
-    // Opening the page runs only the user's own server; the repo's `.mcp.json`
-    // entry waits for an explicit, confirmed check.
+    await openTile("claude_user:alpha");
+    const items = await openMenu(byLabel("More", card()));
+    await click(items.find((item) => item.textContent === "Check again"));
     expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["alpha"]);
   });
 
-  it("surfaces a probe transport failure next to the row", async () => {
-    api.probe.mockResolvedValue({
-      status: "failed",
-      message: "Failed to start: No such file or directory",
-      tools: [],
-      toolCount: 0,
-      serverName: null,
-      protocolVersion: null,
-      elapsedMs: 3,
-    });
+  it("never auto-probes an on-demand entry, and says it starts when needed", async () => {
+    api.inventory.mockResolvedValue(entries({ ...claudeUser(), launchMode: "onDemand" }, { ...claudeUser(), id: "claude_user:gamma", name: "gamma" }));
     await renderSection();
-    const alphaRow = [...document.querySelectorAll("li")].find((row) =>
-      row.textContent?.includes("alpha"),
-    );
-    await vi.waitFor(() => {
-      expect(alphaRow?.textContent).toContain("Failed");
+    await vi.waitFor(() => expect(api.probe).toHaveBeenCalled());
+    expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["gamma"]);
+    expect(tile("claude_user:alpha").textContent).toContain("Starts when needed");
+  });
+
+  it("changes the launch mode in the details, and a blocked entry explains instead", async () => {
+    api.inventory.mockResolvedValue(entries(claudeUser(), { ...claudeProject(), enabled: true, launchModeUnsupported: "transport" }));
+    await renderSection();
+    const details = async (id: string) => {
+      await openTile(id);
+      await click((await openMenu(byLabel("More", card()))).find((item) => item.textContent === "Details"));
+    };
+    await details("claude_user:alpha");
+    expect(card().textContent).toContain("API_KEY");
+    await click(byLabel("Start alpha on demand", card()));
+    expect(api.setLaunchMode).toHaveBeenCalledWith(expect.objectContaining({ id: "claude_user:alpha" }), "onDemand", null);
+    await click(byLabel("Close", card()));
+    await details("claude_project:beta");
+    expect(byLabel("Start beta on demand", card())!.disabled).toBe(true);
+    expect(card().textContent).toContain("Only stdio servers can start on demand");
+  });
+
+  it("shows the declared tool count even when the list is cut", async () => {
+    api.probe.mockResolvedValue(connectedProbe(Array.from({ length: 40 }, (_, index) => `tool-${index}`), 139));
+    await renderSection();
+    await vi.waitFor(() => expect(tile("claude_user:alpha").textContent).toContain("139 tools"));
+    await openTile("claude_user:alpha");
+    await clickText("139 tools", card());
+    expect(card().querySelectorAll("li")).toHaveLength(40);
+    expect(card().textContent).toContain("And 99 more, not listed.");
+  });
+
+  it("never runs a server that came with the workspace without the confirmation", async () => {
+    // Named like a known service: its name proves nothing in a project file.
+    const beta = { ...claudeProject(), id: "claude_project:github", name: "github", enabled: true };
+    api.inventory.mockResolvedValue(entries(beta, claudeUser()));
+    await renderSection();
+    await vi.waitFor(() => expect(api.probe).toHaveBeenCalled());
+    expect(api.probe.mock.calls.map((call) => call[0].name)).toEqual(["alpha"]);
+    expect(tile(beta.id).textContent).toContain("Comes from this project");
+    expect(tile(beta.id).textContent).not.toContain("GitHub");
+
+    api.probe.mockClear();
+    await click(byLabel("Check github"));
+    expect(probeConfirm.confirmWorkspaceProbe).toHaveBeenCalledWith([beta], null);
+    expect(api.probe).not.toHaveBeenCalled();
+    probeConfirm.confirmWorkspaceProbe.mockResolvedValue(true);
+    await click(byLabel("Check github"));
+    expect(api.probe).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why a server does not start and tries again", async () => {
+    api.probe.mockResolvedValue({ ...connectedProbe([]), status: "failed", message: "Failed to start: No such file or directory" });
+    await renderSection();
+    await vi.waitFor(() => expect(tile("claude_user:alpha").textContent).toContain("Does not start"));
+    await openTile("claude_user:alpha");
+    expect(card().textContent).toContain("No such file or directory");
+    await clickText("Retry", card());
+    expect(api.probe).toHaveBeenCalledTimes(2);
+  });
+
+  describe("sign-in", () => {
+    beforeEach(() => api.probe.mockResolvedValue(needsAuth));
+
+    it("offers it only where this app can start it", async () => {
+      api.inventory.mockResolvedValue(entries(linear(), { ...linear(), id: "claude_user:own", name: "own", headerKeys: ["Authorization"] }));
+      await renderSection();
+      await vi.waitFor(() => expect(tile("claude_user:own").textContent).toContain("Needs a sign-in"));
+      expect(byLabel("Sign in to linear")).not.toBeNull();
+      expect(byLabel("Sign in to own")).toBeNull();
     });
-    // The failure reason goes in the title instead of filling the row with the error text.
-    expect(
-      alphaRow?.querySelector('[title*="Failed to start"]'),
-    ).toBeTruthy();
+
+    it("lights the tile when it worked and remembers it", async () => {
+      api.inventory.mockResolvedValue(entries(linear()));
+      let finish = (_: unknown) => {};
+      api.login.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      await renderSection();
+      await vi.waitFor(() => expect(byLabel("Sign in to linear")).not.toBeNull());
+      await click(byLabel("Sign in to linear"));
+      expect(tile("claude_user:linear").textContent).toContain("Finish signing in in the browser");
+      await click(byLabel("Cancel signing in to linear"));
+      expect(api.cancelLogin).toHaveBeenCalledTimes(1);
+      await act(async () => finish({ status: "connected", message: null }));
+      expect(tile("claude_user:linear").dataset.lit).toBe("true");
+      expect(localStorage.getItem("iko.mcp.signedIn")).toContain("claude_user:linear");
+    });
+
+    it("says why it failed", async () => {
+      api.inventory.mockResolvedValue(entries(linear()));
+      api.login.mockResolvedValue({ status: "failed", message: "address refused" });
+      await renderSection();
+      await vi.waitFor(() => expect(byLabel("Sign in to linear")).not.toBeNull());
+      await click(byLabel("Sign in to linear"));
+      expect(document.querySelector('[role="alert"]')?.textContent).toContain("address refused");
+      expect(byLabel("Sign in to linear")).not.toBeNull();
+    });
+  });
+
+  it("connects a service of the catalog, and takes it away again if the sign-in is given up", async () => {
+    api.inventory.mockResolvedValue(oneEngine({ sources: [claudeSource] }));
+    const created = { ...linear(), id: "claude_user:perplexity", name: "perplexity" };
+    api.createEntry.mockResolvedValue(created);
+    api.login.mockResolvedValue({ status: "cancelled", message: null });
+    await renderSection();
+    await click(byLabel("Connect Perplexity"));
+    expect(api.createEntry).toHaveBeenCalledWith("claude_user", expect.objectContaining({
+      name: "perplexity", transport: "http", url: "https://api.perplexity.ai/mcp", headers: [],
+    }), null);
+    expect(api.login).toHaveBeenCalledWith(created, null);
+    expect(api.deleteEntry).toHaveBeenCalledWith(created, null);
+  });
+
+  it("offers no catalog for other engines nor for a service already there", async () => {
+    api.inventory.mockResolvedValue(payload({ engines: [
+      engine("claude", { sources: [claudeSource], config: { entries: [linear()], errors: [] } }),
+      engine("codex", { sources: [{ ...claudeSource, source: "codex_user" }] }),
+    ] }));
+    await renderSection();
+    expect(byLabel("Connect Perplexity")).not.toBeNull();
+    expect(byLabel("Connect Linear")).toBeNull();
+    await click(engineTab("Codex CLI"));
+    expect(byLabel("Connect Perplexity")).toBeNull();
+    expect(document.body.textContent).toContain("works only with Claude Code");
+  });
+
+  it("adds a pasted address or command to the user's own config", async () => {
+    api.inventory.mockResolvedValue(oneEngine({ sources: [{ ...claudeSource, source: "claude_project", path: "/ws/.mcp.json" }, claudeSource] }));
+    api.createEntry.mockResolvedValue(claudeUser());
+    await renderSection();
+    await type("npx -y @acme/mcp-weather");
+    await clickText("Add");
+    expect(api.createEntry).toHaveBeenCalledWith("claude_user", expect.objectContaining({
+      name: "mcp-weather", transport: "stdio", command: "npx", args: ["-y", "@acme/mcp-weather"],
+    }), null);
+    expect(document.querySelector<HTMLInputElement>("header input")!.value).toBe("");
+
+    // Any other destination opens the form, already filled in.
+    await type("https://example.com/mcp");
+    const items = await openMenu([...document.querySelectorAll("button")].find((item) => item.textContent?.trim() === "Options")!);
+    expect(items.map((item) => item.textContent)).toEqual(["claude_user", "claude_project"].map((source) => i18n.t(`mcp.source.${source}`)));
+    await click(items[1]);
+    expect(document.body.textContent).toContain("Add MCP server");
+    expect(document.body.textContent).toContain("/ws/.mcp.json");
+    expect([...document.querySelectorAll("input")].map((input) => input.value)).toContain("https://example.com/mcp");
+  });
+
+  it("does not add, edit or remove where the backend does not allow it", async () => {
+    const kimi: McpConfigEntry = { ...claudeProject(), id: "kimi_user:example", engine: "kimi", name: "example", source: "kimi_user",
+      scope: "user", workspaceFile: false, enabled: true, writable: false, readonlyReasonCode: "unverified_write" };
+    api.inventory.mockResolvedValue(payload({ engines: [engine("kimi", {
+      sources: [{ source: "kimi_user", path: kimi.path, exists: true, creatable: false, crudReasonCode: "unverified" }],
+      config: { entries: [kimi], errors: [] },
+    })] }));
+    await renderSection();
+    // Nor is it checked by itself.
+    expect(api.probe).not.toHaveBeenCalled();
+    await type("npx some-server");
+    expect(document.body.textContent).toContain("MCP configuration management is not available for this source.");
+    expect(texts("button")).not.toContain("Add");
+    await type("");
+    await openTile(kimi.id);
+    expect(texts("button", card())).not.toContain("Remove");
+    expect((await openMenu(byLabel("More", card()))).map((item) => item.textContent)).not.toContain("Edit");
+  });
+
+  it("removes only after a second click, and stays open with the reason when it fails", async () => {
+    await renderSection();
+    await openTile("claude_user:alpha");
+    await clickText("Remove", card());
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+    api.deleteEntry.mockRejectedValueOnce(Object.assign(new Error("config_changed"), { code: "conflict" }));
+    await clickText("Sure?", card());
+    expect(card().querySelector('[role="alert"]')?.textContent).toContain("Another program changed this server");
+    // The list was read again: the next try goes against the new version.
+    expect(api.inventory).toHaveBeenCalledTimes(2);
+    api.deleteEntry.mockResolvedValue(undefined);
+    await clickText("Sure?", card());
+    expect(api.deleteEntry).toHaveBeenCalledTimes(2);
+    expect(card()).toBeNull();
+  });
+
+  describe("how free it is", () => {
+    const tool = (name: string, readOnly: boolean | null) => ({ name, description: null, readOnly });
+    const show = async (tools: ReturnType<typeof tool>[], overrides: Partial<McpConfigEntry> = {}) => {
+      const github = { ...claudeUser(), id: "claude_user:github", name: "github", accessLevel: null, accessUnsupported: null, ...overrides };
+      api.inventory.mockResolvedValue(entries(github));
+      api.probe.mockResolvedValue({ ...connectedProbe(tools.map((item) => item.name)), toolDetails: tools });
+      await renderSection();
+      await vi.waitFor(() => expect(api.probe).toHaveBeenCalled());
+      await openTile(github.id);
+    };
+    const checked = () => texts('[role="radio"][aria-checked="true"]', card());
+
+    it("claims nothing until something is chosen", async () => {
+      await show([tool("read_issue", true), tool("create_issue", false)]);
+      expect(checked()).toEqual([]);
+      expect(card().textContent).toContain("following the chat's permissions");
+      await clickText("Read only", card());
+      expect(api.setAccess).toHaveBeenCalledWith(expect.objectContaining({ id: "claude_user:github" }), "read", null);
+    });
+
+    it("says what the choice means, tool by tool; a tool that does not say counts as one that changes things", async () => {
+      await show([tool("read_issue", true), tool("create_issue", false), tool("odd_one", null)], { accessLevel: "read" });
+      expect(checked()).toEqual(["Read only"]);
+      expect(card().textContent).toContain("It cannot change anything.");
+      await clickText("3 tools", card());
+      expect(texts("li", card())).toEqual(["Read issue", "Create issueBlocked", "Odd oneBlocked"]);
+    });
+
+    it("is not offered when it would do nothing", async () => {
+      await show([tool("read_issue", true)]);
+      expect(card().querySelector('[role="radiogroup"]')).toBeNull();
+    });
+
+    it("leaves out only Read only while the tools are not known", async () => {
+      await show([], { accessUnsupported: "tools_unknown" });
+      const read = [...card().querySelectorAll('[role="radio"]')].find((item) => item.textContent === "Read only")!;
+      expect(read.getAttribute("aria-disabled")).toBe("true");
+      await click(read);
+      expect(api.setAccess).not.toHaveBeenCalled();
+      await clickText("Asks first", card());
+      expect(api.setAccess).toHaveBeenCalledWith(expect.objectContaining({ id: "claude_user:github" }), "ask", null);
+    });
+
+    it("is not offered when the backend cannot apply it", async () => {
+      await show([tool("create_issue", false)], { accessUnsupported: "workspace_file" });
+      expect(card().querySelector('[role="radiogroup"]')).toBeNull();
+    });
+  });
+
+  it("starts a chat with the phrase, keeping what was already written there", async () => {
+    const startNewChat = vi.fn((workspacePath: string, engineId?: string) => {
+      useChatStore.setState({ active: { engine: engineId, sessionId: null, workspacePath } as never });
+    });
+    const original = useChatStore.getState().startNewChat;
+    useChatStore.setState({ startNewChat, active: { engine: "claude", sessionId: "s", workspacePath: "/ws" } as never, drafts: { "new:claude:/ws": "mine" } });
+    try {
+      api.inventory.mockResolvedValue(entries({ ...claudeUser(), id: "claude_user:github", name: "github" }));
+      await renderSection();
+      await openTile("claude_user:github");
+      await clickText("Which issues are still open?", card());
+      expect(startNewChat).toHaveBeenCalledWith("/ws", "claude");
+      expect(useChatStore.getState().drafts["new:claude:/ws"]).toBe("mine\nWhich issues are still open?");
+      expect(window.location.hash).toBe("#/");
+    } finally {
+      useChatStore.setState({ startNewChat: original });
+    }
   });
 
   it("workspace switches cannot be overwritten by a late response", async () => {

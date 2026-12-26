@@ -519,6 +519,9 @@ pub fn run() {
             mcp::mcp_create_entry,
             mcp::mcp_update_entry,
             mcp::mcp_delete_entry,
+            mcp::mcp_set_access,
+            mcp_host::mcp_login,
+            mcp_host::mcp_login_cancel,
             mcp::probe::mcp_probe,
             mcp::probe::mcp_probe_plan,
             // skills hub (Settings → Extensions → Skills)
@@ -711,6 +714,7 @@ pub fn run() {
                 // A login shell still running (hung rc file) dies with the app,
                 // and a CLI spawn still waiting for its PATH stops waiting.
                 thock_core::process::login_path::cancel();
+                mcp::login::cancel_all();
                 // On macOS, an idle ⌘Q / Dock quit skips the window's CloseRequested /
                 // Destroyed (see quit_guard.rs) and only reaches here: persist the last
                 // window change as a fallback. Other platforms already flushed on window
@@ -729,6 +733,7 @@ pub fn run() {
 /// daemons, artifact servers, terminals). Run when the main window is
 /// destroyed and before an update restarts the app.
 pub(crate) fn reap_children<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    mcp::login::cancel_all();
     if let Some(state) = app.try_state::<engine::EngineHostState>() {
         state.processes.kill_all();
         state.dsh_host.kill_spawned();

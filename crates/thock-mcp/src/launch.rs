@@ -141,7 +141,7 @@ fn shadowed_ids(entries: &[McpConfigEntry]) -> std::collections::HashSet<String>
 }
 
 /// Scope precedence (lower number wins). Of same-named entries, only the winning one is spawned by the engine.
-fn rank(engine: &str, source: &str) -> u8 {
+pub(crate) fn rank(engine: &str, source: &str) -> u8 {
     let scope = source.rsplit('_').next().unwrap_or_default();
     match (engine, scope) {
         // Claude Code: local > project > user (code.claude.com/docs/en/mcp
@@ -235,6 +235,8 @@ mod tests {
             version: String::new(),
             launch_mode: EAGER.to_string(),
             launch_mode_unsupported: None,
+            access_level: None,
+            access_unsupported: None,
             updatable: true,
             deletable: true,
             crud_reason_code: None,

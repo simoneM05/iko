@@ -46,6 +46,7 @@ use thock_engine_pi::pi_family_env;
 pub mod plan_review;
 pub use thock_engine_qoder::qoder;
 pub(crate) use thock_acp::qoder_session;
+mod mcp_tools;
 mod reader;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
@@ -261,7 +262,8 @@ fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
     let settings = crate::settings::read_settings().ok()?;
     let roots = serde_json::to_vec(&db.granted_roots().ok()?).ok()?;
     let switches = vec![u8::from(settings.claude_ai_connectors)];
-    thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches])
+    let access = serde_json::to_vec(&crate::mcp::access::rules(workspace, false)).ok()?;
+    thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches, access])
 }
 
 /// Resolved launch parameters for one send: request, binary, built command.
@@ -431,12 +433,16 @@ fn prepare_launch(
             &crate::paths::app_home().join("codex-plan-staging"),
         )?;
     }
+    // How free each MCP server is. A tool-less turn connects no server.
+    let mcp_rules = (engine == "claude" && !req.no_tools)
+        .then(|| crate::mcp::access::rules(&req.workspace, req.allowed_tools.is_some()))
+        .flatten();
     let configured = match (engine, provider.as_ref()) {
         ("claude", Some(provider)) => {
-            claude_channel::apply(&mut built, provider, &channel_env, &req)
+            claude_channel::apply(&mut built, provider, &channel_env, &req, mcp_rules)
         }
         ("claude", None) => {
-            claude_channel::apply_context_off(&mut built, &req.context_off, &req.workspace)
+            claude_channel::apply_context_off(&mut built, &req.context_off, &req.workspace, mcp_rules)
         }
         ("codebuddy", Some(_)) => codebuddy::apply_channel(
             &mut built,
@@ -862,6 +868,11 @@ async fn send_reserved(
             } else {
                 db.granted_roots().unwrap_or_default()
             };
+            // Read before the launch: a setting changed in between then differs
+            // from this mark, and the process is not used again.
+            let context = (engine_for_launch == "claude")
+                .then(|| claude_context(&db, Path::new(&workspace_for_launch)))
+                .flatten();
             let launch = prepare_launch(
                 &engine_for_launch,
                 &workspace_for_launch,
@@ -881,9 +892,6 @@ async fn send_reserved(
                 context_off,
             )?;
             launch.engine_impl.begin_turn(launch.req.session_id.as_deref());
-            let context = (engine_for_launch == "claude")
-                .then(|| claude_context(&db, &launch.req.workspace))
-                .flatten();
             Ok((launch, resolve::cli_search_path(), context))
         })
         .await
@@ -2023,6 +2031,9 @@ mod prompt_contribution_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod mcp_access_tests;
 
 #[cfg(test)]
 mod codebuddy_launch_tests {

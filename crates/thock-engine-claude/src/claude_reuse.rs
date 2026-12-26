@@ -278,7 +278,8 @@ pub(crate) fn line_starts_work(line: &Value) -> bool {
         },
         // The last word on a message sent mid-turn comes after its turn.
         Some("command_lifecycle") => line["state"] == "started",
-        Some("rate_limit_event") | None => false,
+        // `control_response`: a late answer to a request of the host.
+        Some("rate_limit_event" | "control_response") | None => false,
         Some(_) => true,
     }
 }
@@ -463,6 +464,7 @@ mod tests {
             json!({"type":"system","subtype":"commands_changed"}),
             json!({"type":"rate_limit_event"}),
             json!({"type":"command_lifecycle","state":"completed"}),
+            json!({"type":"control_response","response":{}}),
             json!({"type":"system","subtype":"background_tasks_changed","tasks":[]}),
         ] {
             assert!(!line_starts_work(&quiet), "{quiet}");

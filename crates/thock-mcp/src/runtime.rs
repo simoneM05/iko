@@ -2,13 +2,16 @@
 //!
 //! Data source: the Claude CLI `system/init` event (`mcp_servers` + `tools`).
 //! The engine layer turns the event into `EngineEvent::McpServers`; here it is stored as a snapshot keyed by
-//! workspace, with capture time and session. When the session ends the state is only marked "session ended"; the snapshot
+//! workspace, with capture time and session. `init` only gives tool names; what each tool declares comes
+//! right after, from the `mcp_status` answer of the same session ([`record_tools_from_run`]). When the session ends the state is only marked "session ended"; the snapshot
 //! is kept (the user can still see the latest real connection state) and never passes itself off as live.
 //!
 //! Codex has no runtime probe channel in the current architecture: `mcp_inventory` reports the
 //! unsupported reason directly and starts no extra CLI.
 
-use super::{now_ms, McpRuntimeEntry, McpRuntimeSection};
+use super::access::cli_name;
+use super::session_tools::ServerTools;
+use super::{now_ms, McpRuntimeEntry, McpRuntimeSection, McpToolDetail, MAX_TOOL_DETAILS};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -58,10 +61,12 @@ pub fn record_from_run(
         // Unregistered run (e.g. a task workbench's temporary run): don't guess the workspace; better not to show it.
         return;
     };
+    // Until the session gives the details, the ones of the last session stay.
+    let before = snapshots().lock().get(&workspace).map(|s| s.entries.clone()).unwrap_or_default();
     let entries: Vec<McpRuntimeEntry> = servers
         .into_iter()
         .map(|(name, status)| {
-            let prefix = format!("mcp__{name}__");
+            let prefix = format!("mcp__{}__", cli_name(&name));
             let lowered = prefix.to_lowercase();
             let mut tool_names: Vec<String> = tools
                 .iter()
@@ -75,10 +80,19 @@ pub fn record_from_run(
                 .collect();
             tool_names.sort();
             tool_names.dedup();
+            let tool_details = before
+                .iter()
+                .find(|entry| entry.name == name && !entry.tool_details.is_empty())
+                .map(|entry| entry.tool_details.clone())
+                .unwrap_or_else(|| {
+                    let names = tool_names.iter().take(MAX_TOOL_DETAILS);
+                    names.map(|tool| McpToolDetail::new(tool, None, None)).collect()
+                });
             McpRuntimeEntry {
                 name,
                 status,
                 tool_names,
+                tool_details,
                 resources_count: 0,
                 templates_count: 0,
             }
@@ -101,6 +115,26 @@ pub fn record_from_run(
             },
         );
     }
+}
+
+/// What the session answered about its servers' tools: completes the snapshot,
+/// and is remembered for the access rules. Touches the disk.
+pub fn record_tools_from_run(run_id: &str, servers: &[ServerTools]) {
+    let Some(workspace) = workspace_for_run(run_id) else {
+        return;
+    };
+    if let Some(snapshot) = snapshots().lock().get_mut(&workspace) {
+        for server in servers {
+            let Some(entry) = snapshot.entries.iter_mut().find(|entry| entry.name == server.name) else {
+                continue;
+            };
+            entry.status = Some(server.status.clone());
+            if let Some(tools) = &server.tools {
+                entry.tool_details = tools.iter().take(MAX_TOOL_DETAILS).cloned().collect();
+            }
+        }
+    }
+    super::access::learn_from_session(&workspace, servers);
 }
 
 /// Session settled (done/error): keep the snapshot but mark it ended; clean up the run mapping.

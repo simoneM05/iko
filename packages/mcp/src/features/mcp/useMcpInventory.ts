@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { mcpApi, McpHubError } from "./api";
 import type {
+  McpAccessLevel,
   McpConfigEntry,
   McpConfigSource,
   McpInventory,
@@ -24,13 +25,14 @@ export interface McpInventoryStore {
   reload: () => Promise<void>;
   /** Toggle one entry; reloads config after the write so the UI reflects the
    *  file, not the optimistic click. */
-  setEnabled: (entry: McpConfigEntry, enabled: boolean) => Promise<void>;
+  setEnabled: (entry: McpConfigEntry, enabled: boolean) => Promise<unknown>;
   /** Switch the launch mode; likewise re-read after writing, sharing pendingId with the enable toggle. */
-  setLaunchMode: (entry: McpConfigEntry, mode: McpLaunchMode) => Promise<void>;
-  /** Add a server: re-read the inventory on success. */
-  createEntry: (source: McpConfigSource, input: McpServerInput, workspace: string | null) => Promise<void>;
+  setLaunchMode: (entry: McpConfigEntry, mode: McpLaunchMode) => Promise<unknown>;
+  setAccess: (entry: McpConfigEntry, level: McpAccessLevel) => Promise<unknown>;
+  /** Add a server: re-read the inventory on success; answers with the new entry. */
+  createEntry: (source: McpConfigSource, input: McpServerInput, workspace: string | null) => Promise<McpConfigEntry>;
   /** Edit a server: version-checked write, re-read the inventory on success. */
-  updateEntry: (entry: McpConfigEntry, input: McpServerInput, workspace: string | null) => Promise<void>;
+  updateEntry: (entry: McpConfigEntry, input: McpServerInput, workspace: string | null) => Promise<unknown>;
   /** Delete a server: version-checked write, re-read the inventory on success. */
   deleteEntry: (entry: McpConfigEntry, workspace: string | null) => Promise<void>;
   /** Entry id currently being written (only that row is disabled). */
@@ -78,14 +80,15 @@ export function useMcpInventory(workspacePath: string | null): McpInventoryStore
   }, [reload]);
 
   const write = useCallback(
-    async (entryId: string, apply: () => Promise<unknown>) => {
+    async <T,>(entryId: string, apply: () => Promise<T>): Promise<T> => {
       setPendingId(entryId);
       setError(null);
       try {
-        await apply();
+        const answer = await apply();
         // Re-read: the write path merges with the live file, so the response
         // entry alone is not the whole truth after a partial external edit.
         await reload();
+        return answer;
       } catch (writeError) {
         if (mounted.current) {
           setError(writeError instanceof McpHubError ? writeError : String(writeError));
@@ -105,6 +108,11 @@ export function useMcpInventory(workspacePath: string | null): McpInventoryStore
   const setLaunchMode = useCallback(
     (entry: McpConfigEntry, mode: McpLaunchMode) =>
       write(entry.id, () => mcpApi.setLaunchMode(entry, mode, workspacePath)),
+    [write, workspacePath],
+  );
+  const setAccess = useCallback(
+    (entry: McpConfigEntry, level: McpAccessLevel) =>
+      write(entry.id, () => mcpApi.setAccess(entry, level, workspacePath)),
     [write, workspacePath],
   );
   const createEntry = useCallback(
@@ -131,6 +139,7 @@ export function useMcpInventory(workspacePath: string | null): McpInventoryStore
     reload,
     setEnabled,
     setLaunchMode,
+    setAccess,
     createEntry,
     updateEntry,
     deleteEntry,

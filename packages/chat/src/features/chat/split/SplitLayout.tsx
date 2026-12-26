@@ -7,7 +7,6 @@ import { ChatConversation } from "../components/ChatConversation";
 import type { ActiveSession } from "../store/persistence";
 import { CloseTerminalDialog } from "@thock/terminal/features/terminal/blocks/TerminalGlass";
 import { TerminalBlocks } from "@thock/terminal/features/terminal/blocks/TerminalBlocks";
-import { McpCommandPanel } from "@thock/mcp/features/mcp/McpCommandPanel";
 import { registerPaneComposerRef } from "./composer-bridge";
 import { useOptionalSplitDrag } from "./drag";
 import { PaneTabRow } from "./PaneTabRow";
@@ -163,9 +162,6 @@ export function SplitLayout({
   return (
     <>
       {body}
-      {/* The `/mcp` panel is a global singleton (it reads the globally active engine): render it once here,
-          otherwise every pane's chat would mount its own copy and they would stack when opened. */}
-      <McpCommandPanel />
       <TerminalCloseQuestion />
     </>
   );

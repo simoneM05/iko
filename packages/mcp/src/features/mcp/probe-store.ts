@@ -1,5 +1,5 @@
 /**
- * MCP connection check results (in memory, not persisted, module-level singleton shared by the settings page and the `/mcp` panel).
+ * MCP connection check results (in memory, not persisted, module-level singleton).
  *
  * Not the same as `useMcpInventory`'s runtime section: runtime is the connection state a CLI session reports
  * itself, while this is a check **started by this app**. Three policies:

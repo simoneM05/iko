@@ -1,6 +1,6 @@
 /**
  * Display mappings for the MCP page: localized engine names and read-only reasons. Kept in a separate module,
- * shared by the settings page, the `/mcp` panel and the detail dialog, so they don't import each other circularly.
+ * shared by the pieces of the page, so they don't import each other circularly.
  */
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import type { McpConfigEntry } from "./types";
@@ -11,7 +11,7 @@ export function engineLabel(id: string): string {
 
 export type Translate = (
   key: string,
-  options?: { defaultValue?: string; detail?: string },
+  options?: Record<string, unknown>,
 ) => string;
 
 /** Read-only note: prefer a localizable reason code, then the literal text from the backend, then a fallback. */
@@ -49,7 +49,8 @@ export function engineIdFromHash(hash: string): string | null {
   return new URLSearchParams(query).get("engine");
 }
 
-/** Deep link to the MCP section of the settings page. */
-export function openMcpSettings(engineId: string): void {
-  window.location.hash = `#/settings?page=mcp&engine=${encodeURIComponent(engineId)}`;
+/** The MCP page of the settings (what `/mcp` opens); without an engine, the one
+ *  of the conversation on screen. */
+export function openMcpSettings(engineId?: string): void {
+  window.location.hash = `#/settings?page=mcp${engineId ? `&engine=${encodeURIComponent(engineId)}` : ""}`;
 }

@@ -42,6 +42,8 @@ const renderHeaderActions = (key: string) => {
   if (!(ENGINE_IDS as readonly string[]).includes(engine)) return null;
   return <CliHeaderActions engine={engine as EngineId} />;
 };
+/** The MCP page has its engines and its search on the title row. */
+const ownHeader = (key: string) => key === "mcp";
 
 /**
  * Settings route: fullscreen settings shell. ChatPage itself is mounted once
@@ -169,6 +171,7 @@ export default function SettingsPage() {
       titles={titles}
       renderPage={renderPage}
       renderHeaderActions={renderHeaderActions}
+      ownHeader={ownHeader}
       descriptions={descriptions}
       searchEntries={settingsSearchEntries()}
     />

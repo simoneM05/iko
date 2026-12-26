@@ -1,5 +1,5 @@
 // From the shadcn/ui-compatible registry, changed: import paths, forwarded
-// overlay ref, z-index, focus return, and centring. The overlay centres the content with
+// overlay and content refs, z-index, focus return, and centring. The overlay centres the content with
 // flex: translate(-50%) lands on half pixels and blurs the text.
 // Stacking: full pages (settings) 100, dialogs 110, menus and tooltips 130.
 import * as React from "react"
@@ -52,7 +52,14 @@ const DialogOverlay = React.forwardRef<
   )
 })
 
-function DialogContent({
+const DialogContent = React.forwardRef<
+  HTMLDivElement,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    showCloseButton?: boolean
+    /** The overlay places the content: centred unless this says otherwise. */
+    overlayClassName?: string
+  }
+>(function DialogContent({
   className,
   children,
   showCloseButton = true,
@@ -60,11 +67,7 @@ function DialogContent({
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  showCloseButton?: boolean
-  /** The overlay places the content: centred unless this says otherwise. */
-  overlayClassName?: string
-}) {
+}, ref) {
   // Radix gives the focus back only to a DialogTrigger; most dialogs here
   // open from state, so remember what had it.
   const openerRef = React.useRef<Element | null>(null)
@@ -72,6 +75,7 @@ function DialogContent({
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay className={overlayClassName}>
         <DialogPrimitive.Content
+          ref={ref}
           data-slot="dialog-content"
           className={cn(
             "relative grid w-full max-w-[calc(100%-2rem)] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg",
@@ -105,7 +109,7 @@ function DialogContent({
       </DialogOverlay>
     </DialogPortal>
   )
-}
+})
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (

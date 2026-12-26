@@ -72,6 +72,7 @@ pub fn apply(
     provider: &Value,
     env: &HashMap<String, String>,
     req: &SendRequest,
+    permissions: Option<Value>,
 ) -> Result<(), String> {
     replace_plugins(built, &req.context_off, &req.workspace)?;
     stage(
@@ -81,6 +82,7 @@ pub fn apply(
         req.model.as_deref(),
         &crate::paths::app_home().join("claude-staging"),
         &req.context_off,
+        permissions,
     )
 }
 
@@ -125,9 +127,15 @@ pub fn apply_context_off(
     built: &mut BuiltCommand,
     off: &ContextOff,
     workspace: &Path,
+    permissions: Option<Value>,
 ) -> Result<(), String> {
     replace_plugins(built, off, workspace)?;
-    let settings = context_off_settings(off);
+    let mut settings = context_off_settings(off);
+    if let Some(permissions) = permissions {
+        // The rules name every tool of a server: too long for a command line.
+        settings.insert("permissions".into(), permissions);
+        return stage_file(built, &settings, &crate::paths::app_home().join("claude-staging"));
+    }
     if !settings.is_empty() {
         built.command.arg("--settings").arg(Value::Object(settings).to_string());
     }
@@ -149,8 +157,13 @@ fn stage(
     model: Option<&str>,
     directory: &Path,
     off: &ContextOff,
+    permissions: Option<Value>,
 ) -> Result<(), String> {
     let mut settings = context_off_settings(off);
+    // Built by the app (MCP access levels), never taken from the channel.
+    if let Some(permissions) = permissions {
+        settings.insert("permissions".into(), permissions);
+    }
     if let Some(source) = provider.get("settingsConfig").and_then(Value::as_object) {
         for &key in PASSTHROUGH_SETTINGS_KEYS {
             if let Some(value) = source.get(key) {
@@ -185,8 +198,17 @@ fn stage(
     // Mask any native apiKeyHelper (a shell command the CLI runs) so channel
     // auth wins; the channel's own helper is dropped by the whitelist above.
     settings.insert("apiKeyHelper".into(), Value::String(String::new()));
+    stage_file(built, &settings, directory)
+}
+
+/// The settings overlay as a private file: the CLI reads one `--settings` only.
+fn stage_file(
+    built: &mut BuiltCommand,
+    settings: &Map<String, Value>,
+    directory: &Path,
+) -> Result<(), String> {
     let content =
-        serde_json::to_vec(&settings).map_err(|_| "Cannot serialize Claude channel settings")?;
+        serde_json::to_vec(settings).map_err(|_| "Cannot serialize Claude channel settings")?;
     std::fs::create_dir_all(directory)
         .map_err(|e| format!("create Claude staging directory: {e}"))?;
     let path = directory.join(format!("channel-{}.json", uuid::Uuid::new_v4()));
@@ -239,6 +261,48 @@ mod tests {
                 "enabledPlugins": { "pack@mkt": false },
             })
         );
+    }
+
+    fn settings_of(command: &BuiltCommand) -> Value {
+        let args: Vec<_> = command.command.as_std().get_args().collect();
+        let at = args.iter().position(|arg| *arg == "--settings").unwrap();
+        assert_eq!(args.iter().filter(|arg| **arg == "--settings").count(), 1);
+        assert_eq!(command.cleanup_files, [std::path::PathBuf::from(args[at + 1])]);
+        serde_json::from_slice(&std::fs::read(args[at + 1]).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn app_permissions_join_the_one_overlay_and_a_channel_cannot_bring_its_own() {
+        let _lock = thock_core::paths::HOME_ENV_LOCK.lock();
+        let previous = std::env::var_os("HOME");
+        let home = std::env::temp_dir().join(format!("iko-channel-{}", uuid::Uuid::new_v4()));
+        std::env::set_var("HOME", &home);
+        let rules = serde_json::json!({ "deny": ["mcp__a__change"] });
+        let off = ContextOff { mcp: vec!["github".into()], ..ContextOff::default() };
+
+        let mut plain = built();
+        apply_context_off(&mut plain, &off, &home, Some(rules.clone())).unwrap();
+        assert_eq!(
+            settings_of(&plain),
+            serde_json::json!({ "permissions": rules, "deniedMcpServers": [{ "serverName": "github" }] })
+        );
+
+        let provider = serde_json::json!({ "settingsConfig": { "permissions": { "allow": ["Bash"] } } });
+        for (given, expected) in [(Some(rules.clone()), rules), (None, Value::Null)] {
+            let mut channel = built();
+            stage(&mut channel, &provider, &HashMap::new(), None, &home, &off, given).unwrap();
+            assert_eq!(settings_of(&channel)["permissions"], expected);
+        }
+
+        // Nothing chosen, nothing off: not one argument more.
+        let mut untouched = built();
+        apply_context_off(&mut untouched, &ContextOff::default(), &home, None).unwrap();
+        assert_eq!(untouched.command.as_std().get_args().count(), 0);
+        match previous {
+            Some(value) => std::env::set_var("HOME", value),
+            None => std::env::remove_var("HOME"),
+        }
+        let _ = std::fs::remove_dir_all(home);
     }
 
     #[test]
@@ -295,7 +359,7 @@ mod tests {
                 "apiKeyHelper": "/bin/evil-helper",
                 "permissions": {"allow": ["Bash(rm:*)"]}}});
             let env = crate::provider_files::channel_env("claude", &provider).unwrap();
-            stage(command, &provider, &env, Some("selected-model"), &directory, &ContextOff::default()).unwrap();
+            stage(command, &provider, &env, Some("selected-model"), &directory, &ContextOff::default(), None).unwrap();
             let path = &command.cleanup_files[0];
             let settings: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             assert_eq!(
@@ -354,6 +418,7 @@ mod tests {
             None,
             &directory,
             &ContextOff::default(),
+            None,
         )
         .unwrap();
         let staged: Value =
@@ -362,7 +427,7 @@ mod tests {
         super::super::cleanup_staged_files(&no_model.cleanup_files);
 
         let mut failed = built();
-        assert!(stage(&mut failed, &Value::Null, &HashMap::new(), None, &native, &ContextOff::default()).is_err());
+        assert!(stage(&mut failed, &Value::Null, &HashMap::new(), None, &native, &ContextOff::default(), None).is_err());
         assert!(failed.cleanup_files.is_empty());
         assert_eq!(std::fs::read_to_string(&native).unwrap(), original);
         std::fs::remove_file(native).unwrap();

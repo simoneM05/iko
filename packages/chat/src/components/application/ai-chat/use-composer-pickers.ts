@@ -54,7 +54,7 @@ import { useChatStore } from "../../../features/chat/store";
 import type { AttachmentRef } from "../../../features/chat/attachment-refs";
 import { citeChat } from "../../../features/chat/handoff/cite-chat";
 import type { HandoffTarget } from "../../../features/chat/handoff/targets";
-import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
+import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { joinPath } from "@thock/files/features/files/store";
 
 export interface UseComposerPickersArgs {
@@ -238,13 +238,13 @@ export function useComposerPickers({
   /** Replace the active `/query` trigger with the picked command
    *  (+ trailing space). Plain text, no chip: the CLI expands `/name args`
    *  itself when the prompt is sent. The `/mcp` app command acts on the
-   *  click instead — it opens a panel, not a prompt. */
+   *  click instead — it opens the MCP page, not a prompt. */
   const handleSlashSelect = useCallback(
     (entry: SlashCommandEntry) => {
       if (entry.kind === "app" && entry.name === "mcp") {
         setSlash(null);
         editableRef.current?.focus();
-        useMcpPanel.getState().openPanel();
+        openMcpSettings();
         return;
       }
       const el = editableRef.current;
