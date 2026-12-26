@@ -2029,6 +2029,24 @@ export const ipc = {
     requestId: string,
     answers: Record<string, string | string[]> | null,
   ) => invoke<void>("answer_question", { sessionId, requestId, answers }),
+  /** Stop one sub-agent or background command; the conversation goes on. Its
+   *  end arrives as a `task` event. */
+  stopTask: (runId: string, taskId: string) =>
+    invoke<void>("stop_task", { runId, taskId }),
+  /** The end (8 KiB) of what a background command wrote (`hasOutput`). */
+  taskOutput: (runId: string, taskId: string) =>
+    invoke<string>("task_output", { runId, taskId }),
+  /** Hand a message to the running turn without stopping it (Claude Code).
+   *  Resolves once written; the `steered` event with `messageId` (a UUID) says
+   *  when the model has read it. */
+  steerSession: (args: {
+    engine: string;
+    workspacePath: string;
+    sessionId: string;
+    messageId: string;
+    prompt: string;
+    imagePaths: string[];
+  }) => invoke<void>("steer_session", args),
   /** Submit a plan review decision (approve / request_changes / defer).
    *  Resubmitting the same revision returns conflict with the current state
    *  and does not execute twice. */

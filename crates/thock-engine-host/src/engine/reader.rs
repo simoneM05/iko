@@ -352,6 +352,9 @@ pub(crate) async fn run_process_reader(
             // complaints, node crashes) that no parse_line would keep.
             ring_push(&ctx.stdout_plain_buf, &format!("{trimmed}\n"));
         }
+        if ctx.core.engine_id == "claude" && ctx.core.sink.is_chat() {
+            super::mcp_tools::follow(&ctx.core, trimmed);
+        }
         let mut events = Vec::new();
         ctx.engine_impl.parse_line(trimmed, &mut events);
         for event in events {
@@ -523,6 +526,7 @@ pub(crate) async fn run_process_reader(
         }
         expire_parked_plans(&ctx.core, &mut state, &key);
     }
+    ctx.core.settle_tasks(&mut state);
     // Drain this run's registry entries: under the native session id after
     // rekey, and under the run id when the session id never arrived.
     if let Some(key) = state.native_session_id.clone() {

@@ -5,11 +5,13 @@
  */
 import { invoke } from "@thock/ipc/transport";
 import type {
+  McpAccessLevel,
   McpConfigEntry,
   McpConfigSource,
   McpErrorCode,
   McpInventory,
   McpLaunchMode,
+  McpLoginResult,
   McpProbePlan,
   McpProbeResult,
   McpServerInput,
@@ -79,6 +81,14 @@ export const mcpApi = {
       throw normalize(error);
     }
   },
+  /** Stored in this app's settings and applied when it starts the engine; the CLI config is not touched. */
+  setAccess: async (entry: McpConfigEntry, level: McpAccessLevel | null, workspace: string | null): Promise<McpConfigEntry> => {
+    try {
+      return await invoke<McpConfigEntry>("mcp_set_access", { request: { entryId: entry.id, level, workspace } });
+    } catch (error) {
+      throw normalize(error);
+    }
+  },
   /** Confirmation info before a check: the full command / URL, only key names for env and headers; nothing is executed. */
   probePlan: async (
     entry: McpConfigEntry,
@@ -102,6 +112,21 @@ export const mcpApi = {
       return await invoke<McpProbeResult>("mcp_probe", {
         request: { entryId: entry.id, workspace, planFingerprint },
       });
+    } catch (error) {
+      throw normalize(error);
+    }
+  },
+  /** Sign in to a remote server: Claude Code opens the browser and keeps the token; answers when it is over. */
+  login: async (entry: McpConfigEntry, workspace: string | null): Promise<McpLoginResult> => {
+    try {
+      return await invoke<McpLoginResult>("mcp_login", { request: { entryId: entry.id, workspace } });
+    } catch (error) {
+      throw normalize(error);
+    }
+  },
+  cancelLogin: async (entry: McpConfigEntry, workspace: string | null): Promise<void> => {
+    try {
+      await invoke<void>("mcp_login_cancel", { request: { entryId: entry.id, workspace } });
     } catch (error) {
       throw normalize(error);
     }

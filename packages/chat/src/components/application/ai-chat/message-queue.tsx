@@ -1,5 +1,6 @@
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
+import { Kbd } from "@thock/ui/kit/primitives";
 import { useTranslation } from "react-i18next";
 import ChevronDown from "@thock/ui/icons/chevron-down";
 import ChevronUp from "@thock/ui/icons/chevron-up";
@@ -41,16 +42,21 @@ export interface MessageQueueProps {
    *  stopped first, since an engine takes one prompt at a time. Row button
    *  only renders when provided. */
   onSendNow?: (id: string) => void;
+  /** The running turn takes messages: "now" hands the row to it, without
+   *  stopping it. These are the keys that do it for the next row. */
+  steerKeys?: string;
   /** Move one row a single step inside the card; arrows only render when
    *  provided and more than one message is queued. Directions are
    *  screen-relative ("up" = toward the top of the card = sent later). */
   onMove?: (id: string, direction: QueueMoveDirection) => void;
   /** Clear every queued message; header button only renders when provided. */
   onClear?: () => void;
+  /** The user stopped the turn: the queue waits until told to go on. */
+  onResume?: () => void;
   className?: string;
 }
 
-export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, className }: MessageQueueProps) {
+export function MessageQueue({ queue, onRemove, onMove, onSendNow, steerKeys, onClear, onResume, className }: MessageQueueProps) {
   const { t, i18n } = useTranslation();
   if (queue.length === 0) return null;
 
@@ -68,7 +74,19 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
           <span className="shrink-0 rounded-full bg-background-tertiary-default px-1.5 py-px text-caption-2-medium text-text-tertiary">
             {queue.length}
           </span>
+          {onResume && <span className="truncate" title={t("chat.queuePausedHint")}>{t("chat.queuePaused")}</span>}
         </span>
+        {steerKeys && (
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-caption-1-regular text-text-tertiary" title={t("chat.queueSteerHint")}>
+            <Kbd>{steerKeys}</Kbd>
+            {t("chat.queueSteer")}
+          </span>
+        )}
+        {onResume && (
+          <Button onClick={onResume} variant="ghost" size="xs" className="ml-auto">
+            {t("chat.queueResume")}
+          </Button>
+        )}
         {onClear && (
           <Button
             onClick={onClear}
@@ -118,6 +136,9 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
                 {others > 0 && (
                   <Paperclip className="mr-1.5 inline size-3.5 align-[-2px] text-foreground-icon-tertiary" aria-label={t("chat.attachmentCount", { count: others })} />
                 )}
+                {item.steerId && (
+                  <span className="mr-1.5 text-text-secondary" title={t("chat.queueSteerHint")}>{t("chat.queueSteering")}</span>
+                )}
                 {item.waits && (
                   <span className="mr-1.5 text-text-secondary">
                     {t(item.waits === "slot" ? "chat.waitsTurn" : "chat.waitsSpend")}
@@ -130,7 +151,8 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
                 )}
                 {preview(text)}
               </span>
-              <span className="flex shrink-0 items-center gap-0.5">
+              {/* Already handed over: it cannot be taken back or moved. */}
+              {!item.steerId && <span className="flex shrink-0 items-center gap-0.5">
                 {onMove && queue.length > 1 && (
                   <>
                     <ToolButton
@@ -156,7 +178,8 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
                 {onSendNow && (
                   <ToolButton
                     size="xs"
-                    aria-label={t("chat.queueSendNow")}
+                    aria-label={t(steerKeys ? "chat.queueSteer" : "chat.queueSendNow")}
+                    title={steerKeys ? t("chat.queueSteerHint") : undefined}
                     onClick={() => onSendNow(item.id)}
                   >
                     <SendHorizontal className="size-3.5" aria-hidden />
@@ -171,7 +194,7 @@ export function MessageQueue({ queue, onRemove, onMove, onSendNow, onClear, clas
                 >
                   <X className="size-3.5" aria-hidden />
                 </ToolButton>
-              </span>
+              </span>}
             </div>
           );
         })}

@@ -1,6 +1,6 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
 import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { cx } from "@thock/ui/utils/cx";
@@ -15,6 +15,11 @@ import {
   type AgentTaskStep,
 } from "./agent-task-steps";
 import { createEditLineStatsBuilder, type EditLineStat } from "./edit-line-stats";
+import Terminal from "@thock/ui/icons/terminal";
+import { useAgentPanel, useDismiss } from "../agent-panel";
+import { taskList, type TaskRun } from "../store/tasks";
+import { AgentList } from "./AgentPanel";
+import { ShellList } from "./ShellList";
 import { RollingStat } from "./RollingStat";
 import { useCoalescedValue } from "@thock/ipc/hooks/use-throttled";
 
@@ -28,12 +33,12 @@ const STRIP_REFRESH_MS = 250;
  * Run-status strip above the composer, ported from the reference app's
  * Composer run-status interaction contract:
  *
- * - Data surfaces as dashed pills (Subagents / Edited) on a toolbar row, not
- *   stacked cards; the right edge holds a chrome toggle that hides the whole
+ * - Data surfaces as pills (agents, background commands, edited files) on a
+ *   toolbar row, not stacked cards; the right edge holds a chrome toggle that hides the whole
  *   pill row (persisted in localStorage).
  * - Clicking a pill floats its panel ABOVE the strip (absolute, never pushes
  *   the message list). Single-open: clicking another pill switches, clicking
- *   the same pill or pressing Esc collapses.
+ *   the same pill, anywhere else or pressing Esc collapses.
  * - Pills never auto-hide after a turn completes — counts freeze until a
  *   newer turn contributes fresh data. A panel auto-collapses when its
  *   section's data disappears.
@@ -61,7 +66,7 @@ function writeChromeOpen(open: boolean) {
   }
 }
 
-type SectionId = "todo" | "subagent" | "files";
+type SectionId = "todo" | "subagent" | "files" | "shells";
 
 function baseName(path: string): string {
   const trimmed = path.replace(/[/\\]+$/, "");
@@ -245,10 +250,10 @@ function Pill({
       title={title}
       onClick={onClick}
       className={cx(
-        "flex h-[26px] cursor-pointer items-center gap-1.5 rounded-[5px] border border-dashed px-2 text-caption-1-medium transition-colors duration-150",
+        "flex h-8 cursor-pointer items-center gap-[7px] rounded-lg px-2 text-[13.5px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
         selected
-          ? "border-foreground-icon-secondary bg-background-tertiary-default/60 text-text-primary"
-          : "border-border-button-default text-text-secondary hover:bg-background-tertiary-default/60",
+          ? "bg-background-secondary-hover text-text-primary"
+          : "text-text-tertiary hover:bg-background-secondary-hover hover:text-text-primary",
       )}
     >
       {running && <BreathingDot active={true} className="mr-0.5" />}
@@ -662,10 +667,12 @@ function FileRows({
   );
 }
 
-/** Floating panel anchored above the toolbar so it overlays the message
- * list instead of pushing it; collapses via grid-rows animation. */
+/** Glass panel right above the pills: over the messages, never pushing them. */
 function RunStatusPanel({
   section,
+  sessionKey,
+  agents,
+  shells,
   steps,
   todos,
   files,
@@ -674,6 +681,9 @@ function RunStatusPanel({
   live,
 }: {
   section: SectionId | null;
+  sessionKey: string;
+  agents: TaskRun[];
+  shells: TaskRun[];
   steps: AgentTaskStep[];
   todos: TodoItem[];
   files: string[];
@@ -681,33 +691,30 @@ function RunStatusPanel({
   total: FileStat | null;
   live: boolean;
 }) {
+  if (!section) return null;
   return (
     <div
-      className={cx(
-        "absolute inset-x-0 bottom-full z-20 grid transition-[grid-template-rows,opacity] duration-200 ease-out",
-        section ? "grid-rows-[1fr] opacity-100" : "pointer-events-none grid-rows-[0fr] opacity-0",
-      )}
+      role="tabpanel"
+      className="k-glass absolute inset-x-0 bottom-full z-20 mb-1.5 max-h-[min(50vh,360px)] overflow-y-auto"
     >
-      <div className="min-h-0 overflow-hidden">
-        <div
-          role="tabpanel"
-          className="mb-1.5 max-h-[min(40vh,280px)] overflow-y-auto rounded-md border border-dashed border-border-button-default bg-background-primary-default shadow-[0_8px_24px_rgba(0,0,0,0.08)]"
-        >
-          {section === "subagent" && <SubagentRows steps={steps} />}
-          {section === "todo" && <TodoRows items={todos} live={live} />}
-          {section === "files" && (
-            <FileRows files={files} perFile={perFile} total={total} live={live} />
-          )}
-        </div>
-      </div>
+      {section === "subagent" && (agents.length > 0
+        ? <AgentList tasks={agents} sessionKey={sessionKey} />
+        : <SubagentRows steps={steps} />)}
+      {section === "shells" && <ShellList tasks={shells} />}
+      {section === "todo" && <TodoRows items={todos} live={live} />}
+      {section === "files" && (
+        <FileRows files={files} perFile={perFile} total={total} live={live} />
+      )}
     </div>
   );
 }
 
-/** The dashed pill row: one pill per data section, hidden entirely when the
+/** The pill row: one pill per data section, hidden entirely when the
  * section has no data. Counts freeze after a turn completes. */
 function RunStatusPills({
   section,
+  agents,
+  shells,
   steps,
   todos,
   files,
@@ -716,6 +723,9 @@ function RunStatusPills({
   onToggle,
 }: {
   section: SectionId | null;
+  /** What the engine reports live; without it, `steps` read from the chat. */
+  agents: TaskRun[];
+  shells: TaskRun[];
   steps: AgentTaskStep[];
   todos: TodoItem[];
   files: string[];
@@ -726,6 +736,8 @@ function RunStatusPills({
   const { t } = useTranslation();
   const completedCount = steps.filter((step) => step.state === "complete").length;
   const anyRunning = streaming && completedCount < steps.length;
+  const agentsRunning = agents.filter((task) => task.status === "running").length;
+  const shellsRunning = shells.filter((task) => task.status === "running").length;
   const todosDone = todos.filter((item) => item.status === "complete").length;
   const todosRunning = streaming && todos.some((item) => item.status === "active");
   return (
@@ -740,7 +752,17 @@ function RunStatusPills({
           onClick={() => onToggle("todo")}
         />
       )}
-      {steps.length > 0 && (
+      {agents.length > 0 ? (
+        <Pill
+          selected={section === "subagent"}
+          running={agentsRunning > 0}
+          label={agentsRunning > 0
+            ? t("chat.agentWork.chipWorking", { count: agentsRunning })
+            : t("chat.thread.agents", { count: agents.length })}
+          icon={<BotIcon />}
+          onClick={() => onToggle("subagent")}
+        />
+      ) : steps.length > 0 && (
         <Pill
           selected={section === "subagent"}
           running={anyRunning}
@@ -748,6 +770,15 @@ function RunStatusPills({
           count={`${completedCount}/${steps.length}`}
           icon={<BotIcon />}
           onClick={() => onToggle("subagent")}
+        />
+      )}
+      {shells.length > 0 && (
+        <Pill
+          selected={section === "shells"}
+          running={shellsRunning > 0}
+          label={shellsRunning > 0 ? t("chat.agentWork.shellChip", { count: shellsRunning }) : t("chat.agentWork.shells")}
+          icon={<Terminal aria-hidden className="size-3.5" />}
+          onClick={() => onToggle("shells")}
         />
       )}
       {files.length > 0 && (
@@ -773,7 +804,7 @@ function ChromeToggle({ open, onToggle }: { open: boolean; onToggle: () => void 
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[5px] border border-dashed border-border-button-default text-foreground-icon-tertiary transition-colors hover:bg-background-tertiary-default/60 hover:text-foreground-icon-secondary"
+      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-secondary"
     >
       {open ? <PanelTopCloseIcon /> : <PanelTopIcon />}
     </PlainButton>
@@ -824,6 +855,9 @@ export const RunStatusStrip = memo(function RunStatusStrip({
     [allHistory, streaming, engine],
   );
   const files = useMemo(() => deriveEditedFiles(messages), [messages]);
+  const tasks = useChatStore((s) => sessionKey ? s.bySession[sessionKey]?.tasks : undefined);
+  const agents = useMemo(() => taskList(tasks, "agent"), [tasks]);
+  const shells = useMemo(() => taskList(tasks, "shell"), [tasks]);
   const todos = useMemo(() => deriveTodoList(allHistory), [allHistory]);
   const buildEditLineStats = useMemo(createEditLineStatsBuilder, [sessionKey]);
   const sessionStats = useMemo(() => buildEditLineStats(messages), [buildEditLineStats, messages]);
@@ -856,22 +890,21 @@ export const RunStatusStrip = memo(function RunStatusStrip({
   // flash the stale panel for a frame first.
   const sectionData: Record<SectionId, number> = {
     todo: todos.length,
-    subagent: steps.length,
+    subagent: agents.length || steps.length,
+    shells: shells.length,
     files: files.length,
   };
   if (section && sectionData[section] === 0) setSection(null);
 
-  // Esc collapses the open panel.
+  const closeSection = useCallback(() => setSection(null), []);
+  useDismiss(section !== null, closeSection, "[data-run-strip]");
+  // An agent opened from the list takes the list's place.
+  const agentOpen = useAgentPanel((s) => s.panel !== null);
   useEffect(() => {
-    if (!section) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented) setSection(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [section]);
+    if (agentOpen) setSection(null);
+  }, [agentOpen]);
 
-  if (steps.length === 0 && files.length === 0 && todos.length === 0) return null;
+  if (steps.length + files.length + todos.length + agents.length + shells.length === 0) return null;
 
   const toggleSection = (id: SectionId) =>
     setSection((current) => (current === id ? null : id));
@@ -883,9 +916,12 @@ export const RunStatusStrip = memo(function RunStatusStrip({
   };
 
   return (
-    <div className="relative" data-testid="run-status-strip">
+    <div className="relative" data-run-strip data-testid="run-status-strip">
       <RunStatusPanel
         section={section}
+        sessionKey={sessionKey}
+        agents={agents}
+        shells={shells}
         steps={steps}
         todos={todos}
         files={files}
@@ -897,6 +933,8 @@ export const RunStatusStrip = memo(function RunStatusStrip({
         {chromeOpen ? (
           <RunStatusPills
             section={section}
+            agents={agents}
+            shells={shells}
             steps={steps}
             todos={todos}
             files={files}

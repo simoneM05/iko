@@ -226,6 +226,7 @@ export function Composer({
     editableRef,
     wrapperRef,
     workspacePath,
+    conversationKey,
     value,
     lastEmittedRef,
     emitChange,
@@ -390,6 +391,7 @@ export function Composer({
       <ComposerPickerMenus
         isCollapsed={isCollapsed}
         workspacePath={workspacePath}
+        conversationKey={conversationKey}
         engine={engine}
         pickers={pickers}
         references={references}

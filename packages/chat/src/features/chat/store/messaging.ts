@@ -56,6 +56,7 @@ import {
 } from "./engine-events";
 import { ASK_OTHER_OPTION, askLoops, beginAskSubmit, revertAskSubmit } from "./ask-loop";
 import type { SendOptions } from "./types";
+import { canSteer } from "../steer";
 import { movePendingPlanReviews, patchPlanReview, planReviewsIn, updatePendingPlanReviews } from "./plan-review";
 import { effectivePermission } from "./permissions";
 import {
@@ -131,10 +132,12 @@ export function createMessagingActions(
   | "respondToQuestion"
   | "resendLastUser"
   | "queueMessage"
+  | "resumeQueue"
   | "removeQueued"
   | "moveQueued"
   | "clearQueue"
   | "sendQueuedNow"
+  | "steerQueued"
   | "interrupt"
   | "compactContext"
   | "refreshSessionUsage"
@@ -573,7 +576,8 @@ export function createMessagingActions(
   function drainQueue(key: string) {
     const s = get();
     const session = s.bySession[key];
-    if (!session || session.streaming || session.queue.length === 0) return;
+    // Its turn is on its way: the end of that one drains again.
+    if (!session || session.streaming || launching.has(key) || session.queue.length === 0) return;
     const tab = s.openTabs.find(
       (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
     );
@@ -589,6 +593,24 @@ export function createMessagingActions(
       return;
     }
     sendInTurn(key, head);
+  }
+
+  /** The turn is over: what it did not read waits like the rest again. */
+  function dropSteering(key: string) {
+    if (!get().bySession[key]?.queue.some((item) => item.steerId)) return;
+    patchQueue(key, (queue) => queue.map((item) => (item.steerId ? { ...item, steerId: undefined } : item)));
+  }
+
+  /** Look at a queue whose chat may have gone quiet without a turn end to say
+   *  so. A stop keeps it parked: going on is the user's call. */
+  function drainIfIdle(key: string) {
+    if (!get().bySession[key]?.interrupted) drainQueue(key);
+  }
+
+  /** The user goes on after a stop: the queue leaves again, in its order. */
+  function resumeQueue(key: string) {
+    if (get().bySession[key]?.interrupted) patchSession(set, key, { interrupted: false });
+    drainQueue(key);
   }
 
   const patchQueue = (key: string, change: (queue: QueuedMessage[]) => QueuedMessage[]) =>
@@ -624,7 +646,11 @@ export function createMessagingActions(
     try {
       await sendPrompt(tab, prompt, images);
     } finally {
-      if (launching.delete(key)) startWaiting();
+      if (launching.delete(key)) {
+        // It never became a turn: nothing else will look at the queue.
+        drainIfIdle(key);
+        startWaiting();
+      }
     }
   }
 
@@ -697,11 +723,27 @@ export function createMessagingActions(
     await start(tab, prompt, images);
   }
 
-  let seenTurns: unknown;
+  let seenTurns: ChatStore["streamingByKey"] = {};
+  let seenTabs: ChatStore["openTabs"] = [];
   function onTurnsChange() {
-    const turns = get().streamingByKey;
+    const { streamingByKey: turns, openTabs: tabs } = get();
+    if (tabs !== seenTabs) {
+      const before = new Set(seenTabs.map((t) => sessionKey(t.engine, t.sessionId, t.workspacePath)));
+      seenTabs = tabs;
+      // A turn that ended while its tab was closed left the queue there.
+      for (const tab of tabs) {
+        const key = sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+        if (!before.has(key) && get().bySession[key]?.queue.length) queueMicrotask(() => drainIfIdle(key));
+      }
+    }
     if (turns === seenTurns) return;
+    // Ended in whatever way: a CLI that died sends no last event.
+    const ended = Object.keys(seenTurns).filter((key) => !turns[key]);
     seenTurns = turns;
+    for (const key of ended) {
+      dropSteering(key);
+      queueMicrotask(() => drainIfIdle(key));
+    }
     // After the settle that is running now: a chat's own queue is looked at
     // first, and takes its place in the line.
     queueMicrotask(startWaiting);
@@ -898,7 +940,17 @@ export function createMessagingActions(
 
     send: async (prompt, images, options, target) => {
       const session = target === undefined ? get().active : target;
-      if (session) await launch(session, prompt, images, options);
+      if (!session) return;
+      const key = sessionKey(session.engine, session.sessionId, session.workspacePath);
+      const waiting = get().bySession[key]?.queue ?? [];
+      const open = get().openTabs.some((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
+      // What was written before leaves before.
+      if (!options && open && (prompt.trim() || images.length > 0) && nextToSend(waiting, Date.now())) {
+        enqueue(key, { text: prompt, images });
+        resumeQueue(key);
+        return;
+      }
+      await launch(session, prompt, images, options);
     },
 
     respondToGrant: async (key, seq, accept) => {
@@ -1061,6 +1113,8 @@ export function createMessagingActions(
       else if (readUiPrefs().whileRunning === "interrupt" && get().streamingByKey[key]) {
         void get().sendQueuedNow(id, key);
       }
+      // The turn ended between the key press and here: nobody else will look.
+      else if (!get().streamingByKey[key]) resumeQueue(key);
     },
 
     removeQueued: (id, key) => {
@@ -1103,6 +1157,10 @@ export function createMessagingActions(
           },
         };
       });
+    },
+    resumeQueue: (key) => {
+      const targetKey = resolveKey(key, get().active);
+      if (targetKey) resumeQueue(targetKey);
     },
     clearQueue: (key) => {
       const targetKey = resolveKey(key, get().active);
@@ -1147,6 +1205,42 @@ export function createMessagingActions(
       if (running) await interruptByKey(targetKey);
       // Asked for by hand: neither the line nor the spending cap holds it.
       sendQueued(targetKey, id);
+    },
+
+    steerQueued: async (id, key) => {
+      const targetKey = resolveKey(key, get().active);
+      const session = get().bySession[targetKey];
+      const item = id === undefined
+        ? session?.queue.find((entry) => !entry.steerId && entry.sendAt === undefined)
+        : session?.queue.find((entry) => entry.id === id);
+      const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
+      if (!session || !item || item.steerId || !tab) return true;
+      if (!session.streaming) {
+        await get().sendQueuedNow(item.id, targetKey);
+        return true;
+      }
+      if (!canSteer(tab.engine)) return false;
+      const runId = [...runRouting].findLast(([, routed]) => routed === targetKey)?.[0];
+      if (!runId) return true;
+      const steerId = crypto.randomUUID();
+      const mark = (value: string | undefined) => patchQueue(targetKey, (queue) =>
+        queue.map((entry) => (entry.id === item.id ? { ...entry, steerId: value } : entry)));
+      mark(steerId);
+      try {
+        await ipc.steerSession({
+          engine: tab.engine,
+          workspacePath: tab.workspacePath,
+          sessionId: runId,
+          messageId: steerId,
+          prompt: item.text,
+          imagePaths: item.images,
+        });
+      } catch {
+        // The turn just ended, or does not listen yet: it keeps its place.
+        mark(undefined);
+        if (!get().streamingByKey[targetKey]) drainIfIdle(targetKey);
+      }
+      return true;
     },
 
     interrupt: async (target, runId) => {

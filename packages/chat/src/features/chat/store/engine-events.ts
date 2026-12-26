@@ -51,6 +51,7 @@ import {
   updatePendingStreamModel,
   type ToolMessageInput,
 } from "./stream";
+import { applyTaskEvent } from "./tasks";
 import type { ChatStore } from "../store";
 import {
   ASK_OTHER_OPTION,
@@ -551,6 +552,38 @@ function onThinking(
     display.effort,
   );
   scheduleDeltaFlush(deps.set);
+}
+
+/** The model read a message of the queue mid-turn: it leaves the queue and
+ *  takes its place in the conversation, after what was said until now. */
+function onSteered(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
+  const { id } = event.data as { id?: string };
+  const pending = drainPending(key);
+  deps.set((s) => {
+    const prev = s.bySession[key] ?? EMPTY_SESSION;
+    const item = id ? prev.queue.find((entry) => entry.steerId === id) : undefined;
+    const messages = settleLiveRows(
+      pending ? applyStreamParts(prev.messages, pending.parts, pending.model, pending.effort) : prev.messages,
+    );
+    return {
+      bySession: {
+        ...s.bySession,
+        [key]: {
+          ...prev,
+          queue: item ? prev.queue.filter((entry) => entry !== item) : prev.queue,
+          messages: item
+            ? [...messages, {
+                role: "user",
+                text: item.text,
+                ts: new Date().toISOString(),
+                images: item.images.length ? [...item.images] : undefined,
+                seq: (messages.at(-1)?.seq ?? 0) + 1,
+              }]
+            : messages,
+        },
+      },
+    };
+  });
 }
 
 function onMessage(
@@ -1668,7 +1701,8 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
           turnStartedAt: null,
           usage: settledUsage,
           turnUsage: null,
-          interrupted: false,
+          // Still stopped: its queue is parked, and says so.
+          interrupted: cur.interrupted,
           settledRunIds: rememberSettledRun(cur, event.runId),
         },
       },
@@ -1756,14 +1790,20 @@ function adoptObservedRun(
   deps: EngineEventDeps,
 ) {
   deps.cancelSubagentStatusRefresh?.(key);
-  if (!runRouting.has(event.runId)) {
+  const known = runRouting.has(event.runId);
+  if (!known) {
     void reapOrphanedRuns(deps.set, routeRun(event.runId, key));
   }
   const cur = deps.get().bySession[key];
+  // The last words of a run the user stopped, while the kill is on its way.
+  // Its done is ignored once the stop lands, so nothing would settle it again.
+  if (known && cur?.interrupted) return;
   if (!cur?.streaming) {
     patchSession(deps.set, key, {
       ...(cur ? {} : { historyEvicted: true }),
       streaming: true,
+      // An earlier stop is not about this turn: its end lets the queue go.
+      interrupted: false,
       turnStartedAt: cur?.turnStartedAt ?? Date.now(),
     });
   }
@@ -1844,6 +1884,9 @@ export function handleEngineEvents(
       event.kind === "plan_review_settled";
     const isCardSettlement =
       event.kind === "question_settled" || event.kind === "plan_review_settled";
+    // Agents and background commands outlive the turn that started them, and
+    // say nothing about whether that turn is still going.
+    const isTaskEvent = event.kind === "task" || event.kind === "task_step";
     // EOF stderr/failure can follow Done, and the turn's final usage report
     // can trail either terminal event. Keep those, but never adopt the run
     // again or drain its queue a second time.
@@ -1851,6 +1894,7 @@ export function handleEngineEvents(
       settled &&
       !(
         event.kind === "usage" ||
+        isTaskEvent ||
         isCardSettlement ||
         (settled === "done" &&
           (event.kind === "warn" ||
@@ -1900,6 +1944,11 @@ export function handleEngineEvents(
       continue;
     }
     if (isPlanEvent && state.archivedSessionKeys?.[key]) continue;
+    if (isTaskEvent) {
+      const session = state.bySession[key];
+      if (session) patchSession(deps.set, key, applyTaskEvent(session, event));
+      continue;
+    }
     if (!settled && (event.kind === "done" || event.kind === "error")) {
       settledRuns.set(event.runId, { kind: event.kind });
       if (settledRuns.size > MAX_SETTLED_RUNS) {
@@ -1970,6 +2019,9 @@ export function handleEngineEvents(
         break;
       case "warn":
         onWarn(event, key, deps);
+        break;
+      case "steered":
+        onSteered(event, key, deps);
         break;
       case "retry":
         onRetry(event, key, deps);

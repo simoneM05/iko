@@ -1,10 +1,12 @@
 //! Ciò che del dominio MCP resta all'host: il comando dell'inventario (gli
-//! serve `engine::list_engines`) e i controlli prestati a thock-mcp
+//! serve `engine::list_engines`), l'accesso ai server (gli serve il binario
+//! di Claude) e i controlli prestati a thock-mcp
 //! (`files::ensure_allowed`, consenso sui file di configurazione).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use thock_mcp::login::{McpLoginRequest, McpLoginResult};
 use thock_mcp::{McpError, McpInventory};
 
 /// Da chiamare all'avvio, prima che un comando MCP possa arrivare.
@@ -41,4 +43,29 @@ pub(crate) async fn mcp_inventory(
             .map(|engine| engine.available)
             .unwrap_or(false)
     })
+}
+
+/// Sign in to a remote server through the user's Claude CLI, on the user's
+/// click only (see `thock_mcp::login`). Answers when it is over.
+#[tauri::command]
+pub(crate) async fn mcp_login(
+    db: tauri::State<'_, Arc<crate::db::Db>>,
+    request: McpLoginRequest,
+) -> Result<McpLoginResult, McpError> {
+    let db = Arc::clone(&db);
+    tauri::async_runtime::spawn_blocking(move || {
+        let settings = crate::settings::read_settings().unwrap_or_default();
+        let bin = crate::engine::engine_bin(&settings, "claude");
+        thock_mcp::login::login(&db, &request, &bin)
+    })
+    .await
+    .map_err(|error| McpError::internal(error.to_string()))?
+}
+
+#[tauri::command]
+pub(crate) async fn mcp_login_cancel(
+    db: tauri::State<'_, Arc<crate::db::Db>>,
+    request: McpLoginRequest,
+) -> Result<(), McpError> {
+    thock_mcp::login::cancel(&db, &request)
 }

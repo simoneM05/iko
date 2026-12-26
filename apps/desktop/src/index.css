@@ -133,8 +133,13 @@ html.linux-chrome.window-maximized body {
   --md-alert-caution: #f85149;
 }
 
+:root {
+  /* One size for questions, steps and answers. */
+  --chat-text: calc(0.96875rem * var(--ui-font-scale, 1));
+}
 .prose-chat {
-  line-height: 1.7;
+  font-size: var(--chat-text);
+  line-height: 1.6;
   overflow-wrap: break-word;
   word-break: break-word;
   min-width: 0;
@@ -145,7 +150,7 @@ html.linux-chrome.window-maximized body {
   margin: 0;
 }
 .prose-chat > * + * {
-  margin-top: 1.5em;
+  margin-top: 0.85em;
 }
 /* Large replies are parsed as several sibling trees. The wrapper keeps
  * block rhythm identical to the single-tree path, including the larger gap
@@ -154,13 +159,13 @@ html.linux-chrome.window-maximized body {
   margin: 0;
 }
 .prose-chat > .md-chunk > * + * {
-  margin-top: 1.5em;
+  margin-top: 0.85em;
 }
 .prose-chat > .md-chunk:not(:first-child) > :where(h1, h2):first-child {
-  margin-top: 2em;
+  margin-top: 1.5em;
 }
 .prose-chat > .md-chunk:not(:first-child) > :where(h3, h4, h5, h6):first-child {
-  margin-top: 1.6em;
+  margin-top: 1.3em;
 }
 
 .prose-chat :where(strong) {
@@ -169,9 +174,26 @@ html.linux-chrome.window-maximized body {
 .prose-chat :where(em) {
   font-style: italic;
 }
-/* thematic break (---): spacing alone separates blocks, no visible rule. */
+/* thematic break (---): a thin line with air around it. */
 .prose-chat :where(hr) {
-  display: none;
+  height: 1px;
+  border: 0;
+  background: var(--md-border);
+}
+.prose-chat > hr + *,
+.prose-chat > * + hr,
+.prose-chat > .md-chunk > hr + *,
+.prose-chat > .md-chunk > * + hr {
+  margin-top: 1.4em;
+}
+/* A heading belongs to the text under it. */
+.prose-chat > :where(h1, h2, h3, h4, h5, h6) + *,
+.prose-chat > .md-chunk > :where(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.45em;
+}
+/* A finished step of the work steps back; the one in progress is white. */
+[data-step="done"] .prose-chat {
+  color: var(--color-text-tertiary);
 }
 
 /* ---- Images: local workspace files and remote URLs share one frame ---- */
@@ -222,17 +244,17 @@ html.linux-chrome.window-maximized body {
 }
 .prose-chat > :where(p, ul, ol, pre, blockquote, table, .md-codeblock, .md-codeblock-single-wrap) + :where(h1, h2),
 .prose-chat > .md-chunk > :where(p, ul, ol, pre, blockquote, table, .md-codeblock, .md-codeblock-single-wrap) + :where(h1, h2) {
-  margin-top: 2em;
+  margin-top: 1.5em;
 }
 .prose-chat > :where(p, ul, ol, pre, blockquote, table, .md-codeblock, .md-codeblock-single-wrap) + :where(h3, h4, h5, h6),
 .prose-chat > .md-chunk > :where(p, ul, ol, pre, blockquote, table, .md-codeblock, .md-codeblock-single-wrap) + :where(h3, h4, h5, h6) {
-  margin-top: 1.6em;
+  margin-top: 1.3em;
 }
 
 /* ---- Lists ---- */
 .prose-chat ul,
 .prose-chat ol {
-  margin: 1.5em 0;
+  margin: 0.85em 0;
   padding-left: 1.5em;
   max-width: 100%;
   list-style-position: outside;
@@ -247,7 +269,7 @@ html.linux-chrome.window-maximized body {
   overflow-wrap: break-word;
 }
 .prose-chat :where(li) + :where(li) {
-  margin-top: 0.5em;
+  margin-top: 0.3em;
 }
 .prose-chat li > ul,
 .prose-chat li > ol {
@@ -260,12 +282,12 @@ html.linux-chrome.window-maximized body {
   margin: 0;
 }
 
-/* ---- Quotes stay in the text flow (Codex style, no rail) ---- */
+/* ---- Quotes: a quiet bar and a quieter text ---- */
 .prose-chat :where(blockquote) {
-  padding-left: 0;
-  border-left: 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--color-border-button-hover);
   background: transparent;
-  color: inherit;
+  color: var(--color-text-tertiary);
   font-style: normal;
 }
 

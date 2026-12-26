@@ -752,3 +752,120 @@ async fn grok_sends_an_image() {
 async fn codex_sends_an_image() {
     live_image("codex").await;
 }
+
+/// A message handed over while a command runs: the turn is not stopped, the
+/// model reads it before it finishes, and the turn still ends exactly once.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs an authenticated claude CLI and network"]
+async fn claude_reads_a_message_sent_while_it_works() {
+    let home = temp_dir("claude-steer");
+    let (app, events) = build_app(&home);
+    engine::send_message(
+        app.state::<EngineHostState>(),
+        "claude".into(),
+        home.to_string_lossy().into_owned(),
+        None,
+        "Run exactly this shell command in the foreground: sleep 12 && echo finished > proof.txt . \
+         Then reply with one short line."
+            .into(),
+        Vec::new(),
+        None,
+        None,
+        Some("haiku".into()),
+        None,
+        Some("bypass".into()),
+        None,
+        Some("steer".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let seen = wait_for(&events, "tool call", |seen| {
+        seen.iter().any(|e| e["data"]["role"] == "tool")
+    }, ASK_DEADLINE).await;
+    let session = seen
+        .iter()
+        .rev()
+        .find_map(|e| e["sessionId"].as_str())
+        .expect("session id")
+        .to_string();
+    let id = "6f1f6a2e-0a43-4c0e-9d5e-2f7f0c1b7a11";
+    engine::steer_session(
+        app.state(),
+        "claude".into(),
+        home.to_string_lossy().into_owned(),
+        session,
+        id.into(),
+        "Also include the word PAPAYA in your reply.".into(),
+        Vec::new(),
+    )
+    .await
+    .unwrap();
+    let done = wait_done("claude", &events, 1, "the only end").await;
+    // Room for a second end that must not come.
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    let all = snapshot(&events);
+    println!("kinds: {:?}\ntext: {}", kinds(&all), text_of(&all));
+    let steered = done.iter().position(|e| e["kind"] == "steered").expect("message read");
+    let end = done.iter().position(|e| e["kind"] == "done").unwrap();
+    assert!(steered < end);
+    assert_eq!(done[steered]["data"]["id"], id);
+    assert_eq!(count_kind(&all, "steered"), 1);
+    assert_eq!(count_kind(&all, "done"), 1);
+    assert!(text_of(&all).contains("PAPAYA"), "{}", text_of(&all));
+    assert_eq!(std::fs::read_to_string(home.join("proof.txt")).unwrap().trim(), "finished");
+    app.state::<EngineHostState>().processes.kill_all();
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Stopping one sub-agent: it reports as an agent of this chat, ends as
+/// "stopped", and the turn goes on to its own end.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs an authenticated claude CLI and network"]
+async fn claude_goes_on_after_one_agent_is_stopped() {
+    let home = temp_dir("claude-agent-stop");
+    let (app, events) = build_app(&home);
+    engine::send_message(
+        app.state::<EngineHostState>(),
+        "claude".into(),
+        home.to_string_lossy().into_owned(),
+        None,
+        "Start one general-purpose sub-agent whose whole task is to run the shell command \
+         `sleep 100` in the foreground and then say hello. Whatever happens to it, do not start \
+         another: reply with the single word FINISHED."
+            .into(),
+        Vec::new(),
+        None,
+        None,
+        Some("haiku".into()),
+        None,
+        Some("bypass".into()),
+        None,
+        Some("agent-stop".into()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    // Its first command is running.
+    let seen = wait_for(&events, "agent step", |seen| {
+        seen.iter().any(|e| e["kind"] == "task_step" && e["data"]["step"]["type"] == "tool")
+    }, ASK_DEADLINE).await;
+    let agent = seen
+        .iter()
+        .find(|e| e["kind"] == "task" && e["data"]["type"] == "agent")
+        .expect("agent reported");
+    let id = agent["data"]["id"].as_str().unwrap().to_string();
+    engine::stop_task(app.state(), "agent-stop".into(), id.clone()).await.unwrap();
+    let stopped = |seen: &[Value]| {
+        seen.iter().any(|e| e["kind"] == "task" && e["data"]["id"] == id.as_str() && e["data"]["status"] == "stopped")
+    };
+    wait_for(&events, "agent stopped", |seen| stopped(seen), ASK_DEADLINE).await;
+    let done = wait_done("claude", &events, 1, "the turn's own end").await;
+    println!("kinds: {:?}\ntext: {}", kinds(&done), text_of(&done));
+    assert!(text_of(&done).contains("FINISHED"), "{}", text_of(&done));
+    assert!(engine::stop_task(app.state(), "agent-stop".into(), id.clone()).await.is_err());
+    app.state::<EngineHostState>().processes.kill_all();
+    let _ = std::fs::remove_dir_all(&home);
+}

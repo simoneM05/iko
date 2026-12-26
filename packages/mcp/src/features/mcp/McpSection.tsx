@@ -1,860 +1,433 @@
 /**
- * Settings → Extensions → MCP.
+ * Settings → MCP, also what `/mcp` opens: the servers of one engine as tiles,
+ * lit when on, and the services that can be connected from here. The page
+ * draws its own title row, because the engine and the search belong to it.
  *
- * Every engine the app can drive gets a tab, whether or not it ships MCP
- * support: the config inventory (what the CLI files declare, enable switches
- * only for sources whose write semantics are verified) and the runtime
- * inventory (what a live session actually connected, workspace- and
- * session-scoped, with its collection time). Engines that carry MCP through
- * plugins say so; engines without MCP say so instead of showing an empty
- * list as if nothing were configured. A vendor's runtime that this app cannot
- * query states that rather than pretending there are no servers.
+ * What is on is what the config file says; what works is what a check or a
+ * session said (blocks.ts). An engine without MCP says so instead of showing
+ * an empty page.
  */
-import { clockOptions } from "@thock/ui/kit/clock";
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Activity from "@thock/ui/icons/activity";
 import ChevronDown from "@thock/ui/icons/chevron-down";
-import RefreshCw from "@thock/ui/icons/refresh-cw";
+import Globe from "@thock/ui/icons/globe";
 import Search from "@thock/ui/icons/search";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownPopover,
-  DropdownTrigger,
-} from "@thock/ui/components/base/dropdown/dropdown";
-import { Input } from "@thock/ui/components/base/input/input";
-import { CenteredSpinner, EmptyState } from "@thock/ui/components/base/empty-state";
-import { Chip } from "@thock/ui/components/base/chips/chip";
-import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
-import { ActionFeedbackIcon, useActionFeedback, type ActionFeedback } from "@thock/ui/components/base/action-feedback";
+import Terminal from "@thock/ui/icons/terminal";
+import { CenteredSpinner } from "@thock/ui/components/base/empty-state";
 import { LocalOnlyNotice } from "@thock/ui/components/application/settings/local-only-notice";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
+import { cn } from "@thock/ui/shadcn/utils";
+import { ipc } from "@thock/ipc";
+import { orderByStoredKeys, useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { isWeb } from "@thock/ipc/transport";
-import { cx } from "@thock/ui/utils/cx";
-import { McpDetailDialog } from "./McpDetailDialog";
-import {
-  EntryActionButtons,
-  McpConfigFormDialog,
-  McpDeleteConfirmDialog,
-  type McpConfigFormMode,
-} from "./McpConfigFormDialog";
-import { EnableToggle, LaunchModeToggle } from "./launch-ui";
-import { ProbeActionButton, ProbeStatusChip } from "./probe-ui";
-import {
-  latestCheckedAt,
-  probeable,
-  useAutoProbe,
-  useMcpProbeStore,
-} from "./probe-store";
+import { sessionKey, useWorkbenchSession, workbenchSession } from "@thock/workbench/session";
+import { parseServerLine, serverBlocks, serverName } from "./blocks";
+import { EngineBar } from "./EngineBar";
 import { configErrorText, engineIdFromHash, engineLabel } from "./labels";
-import type {
-  McpConfigEntry,
-  McpConfigSource,
-  McpEngineId,
-  McpEngineInventory,
-  McpRuntimeEntry,
-  McpRuntimeSection,
-  McpLaunchMode,
-  McpServerInput,
-  McpSourceInfo,
-} from "./types";
+import { McpConfigFormDialog, type McpConfigFormMode } from "./McpConfigFormDialog";
+import { useAutoProbe, useMcpProbeStore } from "./probe-store";
+import { ServiceCard } from "./ServiceCard";
+import { CatalogTile, lineOf, PILL, PILL_PRIMARY, ServiceTile, type BlockActions } from "./ServiceTile";
+import { CONNECTABLE, SERVICES, serviceOf, type ServiceId } from "./services";
+import { useSignInStore } from "./sign-in-store";
+import type { McpConfigEntry, McpEngineId, McpEngineInventory, McpServerInput, McpSourceInfo } from "./types";
 import { useMcpInventory } from "./useMcpInventory";
-import { useWorkbenchSession } from "@thock/workbench/session";
 
-type KindFilter = "all" | "config" | "runtime";
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(200px,100%),1fr))] gap-2.5";
+const RUNNERS = /^(npx|bunx|pnpx|uvx|uv|node|python3?|deno|docker)$/;
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="text-body-medium text-text-primary">{children}</h3>;
+/** The search field also adds: an address, or a command that starts a program. */
+function serverIn(line: string) {
+  const target = parseServerLine(line);
+  if (!target || "url" in target) return target;
+  const program = target.command.split(/[\\/]/).pop() ?? "";
+  return (RUNNERS.test(program) && target.args.length > 0) || /^(\/|[a-z]:\\)/i.test(target.command) ? target : null;
 }
 
-function ConfigRow({
-  entry,
-  pending,
-  selected,
-  workspacePath,
-  onOpen,
-  onToggle,
-  onLaunchMode,
-  onEdit,
-  onDelete,
-}: {
-  entry: McpConfigEntry;
-  pending: boolean;
-  selected: boolean;
-  workspacePath: string | null;
-  onOpen: () => void;
-  onToggle: (enabled: boolean) => void;
-  onLaunchMode: (mode: McpLaunchMode) => void;
-  onEdit?: () => void;
-  onDelete?: () => void;
-}) {
-  const { t } = useTranslation();
-  const meta = entry.command
-    ? `${entry.command}${entry.argsCount > 0 ? ` +${entry.argsCount}` : ""}`
-    : (entry.url ?? t("mcp.transportUnknown"));
-  return (
-    <li
-      className={cx(
-        "flex items-center gap-2 rounded-2lg border border-separator-border px-3 py-2",
-        selected && "bg-background-secondary-hover",
-        pending && "opacity-60",
-      )}
-    >
-      <PlainButton
-        onClick={onOpen}
-        aria-label={t("mcp.row.open", { name: entry.name })}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
-      >
-        <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-          <span className="flex w-full items-center gap-2">
-            <span className="truncate text-body-regular text-text-primary" title={entry.name}>
-              {entry.name}
-            </span>
-            <span className="shrink-0 rounded-full bg-background-tertiary-default px-1.5 py-0.5 text-[10px] text-text-secondary">
-              {t(`mcp.source.${entry.source}`)}
-            </span>
-            {!entry.enabled ? (
-              <span className="shrink-0 rounded-full bg-background-tertiary-default px-1.5 py-0.5 text-[10px] text-text-tertiary">
-                {t("mcp.disabled")}
-              </span>
-            ) : null}
-          </span>
-          <span
-            className="w-full truncate text-caption-1-regular text-text-secondary"
-            title={meta}
-          >
-            {entry.transport ? `${entry.transport} · ` : ""}
-            {meta}
-          </span>
-        </span>
-        {/* Badge and the two text lines are vertically centered as a whole, level with the icons on the right; still inside the button, so clicking it opens the details. */}
-        <ProbeStatusChip entry={entry} />
-      </PlainButton>
-      {/* Check · Launch mode · Enabled: all sit directly in the row, sharing the row's gap-2 with the status area for even spacing;
-          the enable toggle always sits rightmost (greyed out for read-only sources), in the same column as the old toggle. */}
-      {probeable(entry) ? (
-        <ProbeActionButton entry={entry} workspacePath={workspacePath} />
-      ) : null}
-      <EntryActionButtons entry={entry} onEdit={onEdit} onDelete={onDelete} />
-      <LaunchModeToggle entry={entry} pending={pending} onChange={onLaunchMode} />
-      <EnableToggle entry={entry} pending={pending} onChange={onToggle} />
-    </li>
+const inputFor = (name: string, target: NonNullable<ReturnType<typeof serverIn>>): McpServerInput => ({
+  name,
+  transport: "url" in target ? "http" : "stdio",
+  command: "url" in target ? "" : target.command,
+  args: "url" in target ? [] : target.args,
+  cwd: "",
+  env: [],
+  url: "url" in target ? target.url : "",
+  headers: [],
+  enabled: true,
+});
+
+/** Engines switched off in Settings stay out; a failed read hides none. */
+function useShownEngines(all: McpEngineInventory[] | undefined): McpEngineInventory[] {
+  const [disabled, setDisabled] = useState<ReadonlySet<string>>(new Set());
+  const order = useCliNavOrder();
+  useEffect(() => {
+    if (isWeb) return;
+    let live = true;
+    Promise.resolve()
+      .then(() => ipc.listEngines())
+      .then((engines) => {
+        if (live && Array.isArray(engines)) setDisabled(new Set(engines.filter((engine) => !engine.enabled).map((engine) => engine.id)));
+      })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  return useMemo(
+    () => orderByStoredKeys((all ?? []).map((engine) => ({ key: `cli:${engine.id}`, engine })), order)
+      .map((item) => item.engine)
+      .filter((engine) => !disabled.has(engine.id)),
+    [all, disabled, order],
   );
 }
 
-/** Config rows for one engine; shared by the settings page and the `/mcp`
- *  panel so both surfaces show identical state. */
-export function McpConfigList({
-  entries,
-  pendingId,
-  selectedId,
-  workspacePath,
-  onOpen,
-  onToggle,
-  onLaunchMode,
-  onEdit,
-  onDelete,
-}: {
-  entries: McpConfigEntry[];
-  pendingId: string | null;
-  selectedId: string | null;
-  workspacePath: string | null;
-  onOpen: (entry: McpConfigEntry) => void;
-  onToggle: (entry: McpConfigEntry, enabled: boolean) => void;
-  onLaunchMode: (entry: McpConfigEntry, mode: McpLaunchMode) => void;
-  onEdit?: (entry: McpConfigEntry) => void;
-  onDelete?: (entry: McpConfigEntry) => void;
-}) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {entries.map((entry) => (
-        <ConfigRow
-          key={entry.id}
-          entry={entry}
-          pending={pendingId === entry.id}
-          selected={selectedId === entry.id}
-          workspacePath={workspacePath}
-          onOpen={() => onOpen(entry)}
-          onToggle={(enabled) => onToggle(entry, enabled)}
-          onLaunchMode={(mode) => onLaunchMode(entry, mode)}
-          onEdit={onEdit ? () => onEdit(entry) : undefined}
-          onDelete={onDelete ? () => onDelete(entry) : undefined}
-        />
-      ))}
-    </ul>
-  );
-}
-
-function RuntimeEntryRow({ entry }: { entry: McpRuntimeEntry }) {
-  const { t } = useTranslation();
-  return (
-    <li className="flex items-center gap-2 rounded-2lg border border-separator-border px-3 py-2">
-      <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="truncate text-body-regular text-text-primary">{entry.name}</span>
-      </span>
-      <span className="shrink-0 text-caption-1-regular text-text-secondary">
-        {entry.toolNames.length > 0
-          ? t("mcp.runtime.tools", { count: entry.toolNames.length })
-          : (entry.status ?? t("mcp.runtime.statusUnknown"))}
-      </span>
-    </li>
-  );
-}
-
-function RuntimeEntryList({
-  entries,
-  searching,
-}: {
-  entries: McpRuntimeEntry[];
-  searching: boolean;
-}) {
-  const { t } = useTranslation();
-  if (entries.length === 0) {
-    return (
-      <EmptyState className="py-4">
-        <p className="text-body-2-regular">
-          {searching ? t("mcp.runtime.noMatch") : t("mcp.runtime.empty")}
-        </p>
-      </EmptyState>
-    );
+/** Opens a chat with this engine and the text ready to send. */
+function askInChat(engine: McpEngineId, text: string) {
+  const { active, workspaces, startNewChat } = workbenchSession();
+  const workspace = active?.workspacePath ?? workspaces[0]?.path;
+  if (!workspace) return;
+  startNewChat(workspace, engine);
+  const after = workbenchSession();
+  if (after.active?.engine === engine && after.active.sessionId === null) {
+    const key = sessionKey(engine, null, after.active.workspacePath);
+    const written = after.drafts[key]?.trim();
+    // An unused chat comes back with what was being written in it.
+    after.setDraft(key, written ? `${written}\n${text}` : text);
   }
-  return (
-    <ul className="flex flex-col gap-1">
-      {entries.map((entry) => (
-        <RuntimeEntryRow key={entry.name} entry={entry} />
-      ))}
-    </ul>
-  );
+  window.location.hash = "#/";
 }
 
-export function RuntimeBlock({
-  section,
-  filter,
-  query,
-}: {
-  section: McpRuntimeSection;
-  filter: KindFilter;
-  query: string;
+/** Where a new server can be written; the user's own config first. */
+const targetsOf = (engine: McpEngineInventory | null): McpSourceInfo[] =>
+  (engine?.sources ?? [])
+    .filter((source) => source.creatable === true && source.crudForm)
+    .sort((a, b) => Number(!a.source.endsWith("_user")) - Number(!b.source.endsWith("_user")));
+
+function AddStrip({ line, target, engine, targets, busy, onAdd, onForm }: {
+  line: string;
+  target: NonNullable<ReturnType<typeof serverIn>>;
+  engine: McpEngineInventory;
+  targets: McpSourceInfo[];
+  busy: boolean;
+  onAdd: () => void;
+  onForm: (source: McpSourceInfo) => void;
 }) {
-  const { t, i18n } = useTranslation();
-  // Rendering a formatter is what is slow; the locale change is rare enough
-  // that rebuilding on it is fine.
-  const timeFormat = useMemo(
-    () =>
-      new Intl.DateTimeFormat(i18n.language, {
-        hour: "2-digit",
-        minute: "2-digit",
-        ...clockOptions(),
-      }),
-    [i18n.language],
-  );
-  if (filter === "config") return null;
-  const needle = query.trim().toLowerCase();
-  const entries = needle
-    ? section.entries.filter((entry) => entry.name.toLowerCase().includes(needle))
-    : section.entries;
-  const collected = section.collectedAt
-    ? timeFormat.format(new Date(section.collectedAt))
-    : null;
-  const ready = section.status === "ready" || section.status === "session_ended";
-  return (
-    <section className="flex flex-col gap-2">
-      <SectionTitle>{t("mcp.runtime.title")}</SectionTitle>
-      {ready ? (
-        <>
-          <p className="text-caption-1-regular text-text-tertiary">
-            {t(`mcp.runtime.status.${section.status}`)}
-            {section.sessionId ? ` · ${t("mcp.runtime.session", { id: section.sessionId })}` : ""}
-            {collected ? ` · ${t("mcp.runtime.collectedAt", { time: collected })}` : ""}
-          </p>
-          <RuntimeEntryList entries={entries} searching={Boolean(needle)} />
-        </>
-      ) : (
-        <p
-          className={cx(
-            "rounded-2lg bg-background-tertiary-default px-3 py-2 text-caption-1-regular",
-            section.status === "unsupported"
-              ? "text-text-secondary"
-              : "text-text-tertiary",
-          )}
-        >
-          {section.reason ?? t(`mcp.runtime.status.${section.status}`)}
-        </p>
-      )}
-    </section>
-  );
-}
-
-/** Where this page looks for the engine's config; missing files still show so
- *  an empty inventory never reads as "this CLI has no MCP support". */
-export function McpSourceHint({ sources }: { sources: McpSourceInfo[] }) {
   const { t } = useTranslation();
-  if (sources.length === 0) return null;
+  const Icon = "url" in target ? Globe : Terminal;
+  const reason = engine.sources.find((source) => source.crudReasonCode)?.crudReasonCode;
   return (
-    <div className="flex flex-col gap-1 rounded-2lg bg-background-tertiary-default px-3 py-2">
-      <span className="text-caption-1-medium text-text-secondary">
-        {t("mcp.sources.title")}
-      </span>
-      {sources.map((info) => (
-        <span
-          key={`${info.source}:${info.path}`}
-          className="flex flex-wrap items-baseline gap-x-2 text-caption-1-regular text-text-tertiary"
-        >
-          <span className="shrink-0">{t(`mcp.source.${info.source}`)}</span>
-          <span className="min-w-0 break-all font-mono" title={info.path}>
-            {info.path}
+    <div className="mb-6 flex items-center gap-3.5 rounded-[18px] bg-muted px-4 py-3.5 dark:bg-[oklch(0.185_0_0)]">
+      <Icon className="size-4 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 text-ui wrap-anywhere">
+        {line}
+        {targets.length === 0 ? (
+          <span className="mt-0.5 block text-small text-muted-foreground">
+            {t("mcp.page.cannotAdd", { engine: engineLabel(engine.id) })} {reason ? t(`mcp.crudReason.${reason}`, { defaultValue: "" }) : null}
           </span>
-          {!info.exists ? <span className="shrink-0">{t("mcp.sources.missing")}</span> : null}
-        </span>
-      ))}
+        ) : null}
+      </span>
+      {targets.length > 0 ? (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger className={cn(PILL, "gap-1")}>
+              {t("mcp.page.options")}
+              <ChevronDown className="size-3.5" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {targets.map((source) => (
+                <DropdownMenuItem key={source.source} onSelect={() => onForm(source)}>{t(`mcp.source.${source.source}`)}</DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button type="button" disabled={busy} className={cn(PILL, PILL_PRIMARY)} onClick={onAdd}>{t("mcp.page.add")}</button>
+        </>
+      ) : null}
     </div>
   );
 }
 
-/** Engine-level support statement for the selected tab. */
-function SupportNote({ engine }: { engine: McpEngineInventory }) {
+/** What the page says about the engine as a whole. */
+function EngineNotes({ engine }: { engine: McpEngineInventory }) {
   const { t } = useTranslation();
   const name = engineLabel(engine.id);
-  if (engine.support === "none") {
-    return (
-      <p className="rounded-2lg bg-background-tertiary-default px-3 py-2 text-caption-1-regular text-text-secondary">
-        {t("mcp.support.none", { name })}
-      </p>
-    );
-  }
-  if (engine.support === "plugin") {
-    return (
-      <p className="rounded-2lg bg-background-tertiary-default px-3 py-2 text-caption-1-regular text-text-secondary">
-        {t("mcp.support.plugin", { name })}
-      </p>
-    );
-  }
-  return null;
-}
-
-/** Engine tab strip: every engine gets a tab, configured count or not. */
-function EngineTabs({
-  engines,
-  activeId,
-  onSelect,
-}: {
-  engines: McpEngineInventory[];
-  activeId: McpEngineId | null;
-  onSelect: (id: McpEngineId) => void;
-}) {
-  const { t } = useTranslation();
+  const notes = [
+    engine.support !== "native" ? t(`mcp.support.${engine.support}`, { name }) : null,
+    engine.support !== "none" && !engine.available ? t("mcp.notInstalled") : null,
+  ].filter(Boolean);
+  if (notes.length === 0 && engine.config.errors.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {engines.map((item) => (
-        <Chip
-          key={item.id}
-          selected={activeId === item.id}
-          title={
-            item.config.entries.length > 0
-              ? t("mcp.tabCount", { count: item.config.entries.length })
-              : engineLabel(item.id)
-          }
-          onClick={() => onSelect(item.id)}
-        >
-          <span className="flex items-center gap-1">
-            <EngineIcon engine={item.id} size={12} />
-            {engineLabel(item.id)}
-            {item.config.entries.length > 0 ? (
-              <span className="text-text-tertiary">{item.config.entries.length}</span>
-            ) : null}
-          </span>
-        </Chip>
+    <div className="mb-6 flex flex-col gap-1.5 text-ui text-muted-foreground">
+      {notes.map((note) => <p key={note}>{note}</p>)}
+      {engine.config.errors.map((error) => (
+        <p key={`${error.source}:${error.path}`} role="alert" className="text-foreground wrap-anywhere">
+          {error.message} <span className="text-small text-muted-foreground">{error.path}</span>
+        </p>
       ))}
     </div>
   );
 }
 
-/** Search, "Check all" and refresh; the parent owns the refresh feedback cycle. */
-function McpToolbar({
-  query,
-  onQueryChange,
-  loading,
-  probingAll,
-  probeableCount,
-  onProbeAll,
-  refreshFeedback,
-  onRefresh,
-}: {
-  query: string;
-  onQueryChange: (value: string) => void;
-  loading: boolean;
-  probingAll: boolean;
-  probeableCount: number;
-  onProbeAll: () => void;
-  refreshFeedback: ActionFeedback;
-  onRefresh: () => void;
-}) {
+function EmptyPage({ engine }: { engine: McpEngineInventory }) {
   const { t } = useTranslation();
+  if (engine.support === "none") return null;
   return (
-    <div className="flex items-center gap-2">
-      <Input
-        aria-label={t("mcp.searchPlaceholder")}
-        placeholder={t("mcp.searchPlaceholder")}
-        value={query}
-        onChange={onQueryChange}
-        leadingIcon={Search}
-        size="small"
-        className="flex-1"
-      />
-      <Button
-        variant="secondary"
-        size="small"
-        title={t("mcp.probe.hint")}
-        disabled={loading || probingAll || probeableCount === 0}
-        leadingIcon={Activity}
-        onClick={onProbeAll}
-      >
-        {t("mcp.probe.checkAll")}
-      </Button>
-      <Button
-        variant="secondary"
-        size="small"
-        disabled={loading || refreshFeedback === "running"}
-        onClick={onRefresh}
-      >
-        <ActionFeedbackIcon icon={RefreshCw} feedback={refreshFeedback} spin />
-        {t("common.refresh")}
-      </Button>
+    <div className="text-ui text-muted-foreground">
+      <p>{t("mcp.page.empty", { engine: engineLabel(engine.id) })}</p>
+      {engine.sources.length > 0 ? (
+        <p className="mt-1.5 text-small wrap-anywhere">
+          {t("mcp.sources.title")}: {engine.sources.map((info) => `${info.path}${info.exists ? "" : ` ${t("mcp.sources.missing")}`}`).join(", ")}
+        </p>
+      ) : null}
     </div>
   );
 }
 
-/** Kind chips plus the config/runtime counts and the last probe time. */
-function KindFilterBar({
-  kind,
-  onKindChange,
-  configCount,
-  runtimeCount,
-  checkedAt,
-}: {
-  kind: KindFilter;
-  onKindChange: (kind: KindFilter) => void;
-  configCount: number;
-  runtimeCount: number;
-  checkedAt: number | null;
-}) {
-  const { t, i18n } = useTranslation();
-  const timeFormat = useMemo(
-    () =>
-      new Intl.DateTimeFormat(i18n.language, {
-        hour: "2-digit",
-        minute: "2-digit",
-        ...clockOptions(),
-      }),
-    [i18n.language],
-  );
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {(["all", "config", "runtime"] as const).map((value) => (
-        <Chip key={value} selected={kind === value} onClick={() => onKindChange(value)}>
-          {t(`mcp.filter.${value}`)}
-        </Chip>
-      ))}
-      <span className="ml-1 text-caption-1-regular text-text-tertiary">
-        {t("mcp.count", { config: configCount, runtime: runtimeCount })}
-        {checkedAt
-          ? ` · ${t("mcp.probe.lastChecked", {
-              time: timeFormat.format(new Date(checkedAt)),
-            })}`
-          : ""}
-      </span>
-    </div>
-  );
-}
-
-/** First-paint spinner and load errors; background reloads keep the list. */
-function InventoryStatus({
-  loading,
-  hasInventory,
-  error,
-  onReload,
-}: {
-  loading: boolean;
-  hasInventory: boolean;
-  error: string | { message: string } | null;
-  onReload: () => void;
-}) {
-  const { t } = useTranslation();
-  if (loading && !hasInventory) {
-    return <CenteredSpinner className="py-10" />;
-  }
-  if (typeof error === "string") {
-    return (
-      <div className="flex flex-col items-start gap-2 py-6">
-        <p role="alert" className="text-body-2-regular text-text-error-primary">
-          {error}
-        </p>
-        <Button variant="secondary" size="small" onClick={onReload}>
-          {t("common.refresh")}
-        </Button>
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <p role="alert" className="text-body-2-regular text-text-error-primary">
-        {error.message}
-      </p>
-    );
-  }
-  return null;
-}
-
-/** Toggle/probe failures, shown under the inventory status block. */
-function InventoryAlerts({
-  toggleError,
-  probeError,
-}: {
-  toggleError: string | null;
-  probeError: string | null;
-}) {
-  return (
-    <>
-      {toggleError ? (
-        <p role="alert" className="text-body-2-regular text-text-error-primary">
-          {toggleError}
-        </p>
-      ) : null}
-      {probeError ? (
-        <p role="alert" className="text-body-2-regular text-text-error-primary">
-          {probeError}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-/** Support statement, missing-CLI note and config parse errors. */
-function EngineNotices({ engine }: { engine: McpEngineInventory }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <SupportNote engine={engine} />
-      {engine.support !== "none" && !engine.available ? (
-        <p className="rounded-2lg bg-background-tertiary-default px-3 py-2 text-caption-1-regular text-text-secondary">
-          {t("mcp.notInstalled")}
-        </p>
-      ) : null}
-      {engine.config.errors.length > 0 ? (
-        <ul className="flex flex-col gap-1">
-          {engine.config.errors.map((error) => (
-            <li
-              key={`${error.source}:${error.path}`}
-              className="rounded-2lg border border-separator-border px-3 py-2 text-caption-1-regular"
-            >
-              <span className="text-text-error-primary">{error.message}</span>
-              <span className="ml-2 break-all font-mono text-text-tertiary">{error.path}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </>
-  );
-}
-
-/** Config list + empty state + source hint for the selected engine. */
-function ConfigSection({
-  engine,
-  entries,
-  pendingId,
-  selectedId,
-  workspacePath,
-  searching,
-  noEntries,
-  onOpen,
-  onToggle,
-  onLaunchMode,
-  onCreate,
-  onEdit,
-  onDelete,
-}: {
-  engine: McpEngineInventory;
-  entries: McpConfigEntry[];
-  pendingId: string | null;
-  selectedId: string | null;
-  workspacePath: string | null;
-  searching: boolean;
-  noEntries: boolean;
-  onOpen: (entry: McpConfigEntry) => void;
-  onToggle: (entry: McpConfigEntry, enabled: boolean) => void;
-  onLaunchMode: (entry: McpConfigEntry, mode: McpLaunchMode) => void;
-  onCreate?: (source: McpConfigSource) => void;
-  onEdit?: (entry: McpConfigEntry) => void;
-  onDelete?: (entry: McpConfigEntry) => void;
-}) {
-  const { t } = useTranslation();
-  const creatableSources = engine.sources.filter(
-    (source) => source.creatable === true && source.crudForm,
-  );
-  const toggleSources = new Set(engine.config.entries.filter((entry) => entry.writable).map((entry) => entry.source));
-  const sourceLimits = engine.sources.flatMap(({ source, crudReasonCode }) => {
-    if (!crudReasonCode) return [];
-    const reason = crudReasonCode === "unverified" && toggleSources.has(source) ? "toggle_only" : crudReasonCode;
-    return [{ source, reason }];
-  });
-  return (
-    <section className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <SectionTitle>{t("mcp.config.title")}</SectionTitle>
-        {onCreate && creatableSources.length > 0 ? (
-          <CreateMenu sources={creatableSources} onSelect={onCreate} />
-        ) : null}
-      </div>
-      {sourceLimits.map(({ source, reason }) => (
-        <p key={source} className="text-caption-1-regular text-text-secondary">
-          {t(`mcp.source.${source}`)}: {t(`mcp.crudReason.${reason}`)}
-        </p>
-      ))}
-      {entries.length === 0 ? (
-        <>
-          <EmptyState className="py-6">
-            <p className="text-body-2-regular">{t("mcp.config.empty")}</p>
-          </EmptyState>
-          {noEntries && !searching ? <McpSourceHint sources={engine.sources} /> : null}
-        </>
-      ) : (
-        <McpConfigList
-          entries={entries}
-          pendingId={pendingId}
-          selectedId={selectedId}
-          workspacePath={workspacePath}
-          onOpen={onOpen}
-          onToggle={onToggle}
-          onLaunchMode={onLaunchMode}
-          onEdit={onEdit}
-          onDelete={onDelete}
-        />
-      )}
-    </section>
-  );
-}
-
-/** "Add server": a button for a single source, a menu with one item per source for several (labels in i18n). */
-function CreateMenu({
-  sources,
-  onSelect,
-}: {
-  sources: McpSourceInfo[];
-  onSelect: (source: McpConfigSource) => void;
-}) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  if (sources.length === 1) {
-    return (
-      <Button variant="secondary" size="small" onClick={() => onSelect(sources[0].source)}>
-        {t("mcp.config.addServer")}
-      </Button>
-    );
-  }
-  return (
-    <Dropdown isOpen={open} onOpenChange={setOpen}>
-      <DropdownTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-button-default bg-background-primary-default px-2.5 text-body-2-medium text-text-primary shadow-xs hover:border-border-button-hover hover:bg-background-primary-hover">
-        {t("mcp.config.addServerTo")}
-        <ChevronDown className="size-4 shrink-0 text-foreground-icon-secondary" aria-hidden />
-      </DropdownTrigger>
-      <DropdownPopover aria-label={t("mcp.config.addServer")} placement="bottom end" className="w-max min-w-56">
-        {sources.map((source) => (
-          <DropdownItem
-            key={source.source}
-            className="px-2 py-1.5 whitespace-nowrap"
-            onSelect={() => {
-              setOpen(false);
-              onSelect(source.source);
-            }}
-          >
-            {t(`mcp.source.${source.source}`)}
-          </DropdownItem>
-        ))}
-      </DropdownPopover>
-    </Dropdown>
-  );
-}
+type Problem = { id: string | null; text: string };
 
 export function McpSection() {
   const { t } = useTranslation();
-  const activeWorkspace = useWorkbenchSession((state) => state.active?.workspacePath ?? null);
-  const store = useMcpInventory(activeWorkspace);
-  const canManage = store.inventoryWorkspace === activeWorkspace;
-  const [engineId, setEngineId] = useState<McpEngineId>(
-    () => (engineIdFromHash(window.location.hash) as McpEngineId | null) ?? "claude",
-  );
+  const workspace = useWorkbenchSession((state) => state.active?.workspacePath ?? null);
+  const hasProject = useWorkbenchSession((state) => state.active !== null || state.workspaces.length > 0);
+  const store = useMcpInventory(workspace);
+  // The list on screen may still be the one of the project before.
+  const canManage = store.inventoryWorkspace === workspace;
+  const [engineId, setEngineId] = useState<string>(() => engineIdFromHash(window.location.hash) ?? workbenchSession().active?.engine ?? "claude");
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [formDialog, setFormDialog] = useState<McpConfigFormMode | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{ entry: McpConfigEntry; workspace: string | null } | null>(null);
-  const refreshAction = useActionFeedback({ spin: true });
-  const [toggleError, setToggleError] = useState<string | null>(null);
-  const probeAll = useMcpProbeStore((state) => state.probeAll);
-  const probingAll = useMcpProbeStore((state) => state.runningAll);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [form, setForm] = useState<McpConfigFormMode | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [connecting, setConnecting] = useState<ServiceId | null>(null);
+  const results = useMcpProbeStore((state) => state.results);
+  const checking = useMcpProbeStore((state) => state.pending);
   const probeError = useMcpProbeStore((state) => state.error);
-  const probeResults = useMcpProbeStore((state) => state.results);
+  const signIns = useSignInStore();
 
-  // Inventory reloads replace the object; memoizing the engines array is what
-  // keeps the `engine` lookup (and everything derived from it) stable between
-  // renders that do not change the inventory.
-  const engines = useMemo(() => store.inventory?.engines ?? [], [store.inventory]);
-  const engine = useMemo(
-    () => engines.find((item) => item.id === engineId) ?? engines[0] ?? null,
-    [engines, engineId],
-  );
-  // The dialog follows the re-read inventory, so after a toggle it shows the real state in the file.
-  const selected = useMemo(
-    () => engine?.config.entries.find((entry) => entry.id === selectedId) ?? null,
-    [engine, selectedId],
-  );
-  // Opening the page triggers a check (fresh cache reused; any config change changes the fingerprint, and only entries without a result are filled in).
-  useAutoProbe(engine?.config.entries, activeWorkspace, !isWeb);
+  const engines = useShownEngines(store.inventory?.engines);
+  const engine = engines.find((item) => item.id === engineId) ?? engines[0] ?? null;
+  useAutoProbe(engine?.config.entries, workspace, !isWeb);
 
-  const filteredEntries = useMemo(() => {
-    if (!engine) return [];
-    const needle = query.trim().toLowerCase();
-    return engine.config.entries.filter(
-      (entry) => !needle || entry.name.toLowerCase().includes(needle),
-    );
-  }, [engine, query]);
-
-  const showConfig = kind !== "runtime";
-  const noEntries = (engine?.config.entries.length ?? 0) === 0;
-  const searching = query.trim().length > 0;
-  const probeableCount = useMemo(
-    () => (engine?.config.entries ?? []).filter(probeable).length,
-    [engine],
+  const { waiting, done } = signIns;
+  const blocks = useMemo(
+    () => (engine && engine.support !== "none" ? serverBlocks(engine, results, checking, { waiting, done }) : []),
+    [engine, results, checking, waiting, done],
   );
-  const checkedAt = useMemo(
-    () => latestCheckedAt(engine?.config.entries ?? [], probeResults),
-    [engine, probeResults],
-  );
+  const targets = targetsOf(engine);
+  const target = serverIn(query);
+  const needle = target ? "" : query.trim().toLowerCase();
+  const matches = (text: string) => !needle || text.toLowerCase().includes(needle);
+  const mine = engine ? blocks.filter((block) => matches(`${block.name} ${lineOf(t, block, engine.id)}`)) : [];
+  // Only Claude Code has a sign-in this app can start.
+  const canConnect = engine?.id === "claude" && engine.available && targets.some((source) => source.source === "claude_user");
+  const taken = new Set(blocks.map((block) => serviceOf(block.name, block.entry)));
+  const catalog = canConnect
+    ? CONNECTABLE.filter((id) => !taken.has(id) && matches(`${SERVICES[id].name} ${t(`mcp.services.${id}.line`)}`))
+    : [];
 
-  const handleToggle = (entry: McpConfigEntry, enabled: boolean) => {
-    setToggleError(null);
-    void store.setEnabled(entry, enabled).catch((error: unknown) => {
-      setToggleError(configErrorText(t, error));
+  const run = async (id: string | null, work: () => Promise<unknown>): Promise<boolean> => {
+    setProblem(null);
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      setProblem({ id, text: configErrorText(t, error) });
+      // Someone else wrote the file: show what it says now.
+      if ((error as { code?: unknown } | null)?.code === "conflict") void store.reload();
+      return false;
+    }
+  };
+
+  const actions: BlockActions = {
+    toggle: ({ entry }, enabled) => { if (entry) void run(entry.id, () => store.setEnabled(entry, enabled)); },
+    signIn: ({ entry }) => { if (entry) void signIns.signIn(entry, workspace); },
+    cancelSignIn: ({ entry }) => { if (entry) void signIns.cancel(entry, workspace); },
+    // Asks first for a server that came with the project (probe-confirm.ts).
+    check: ({ entry }) => { if (entry) void useMcpProbeStore.getState().probe(entry, workspace); },
+  };
+
+  const add = async () => {
+    const [source] = targets;
+    if (!target || !source || !engine) return;
+    const name = serverName(target, engine.config.entries.map((entry) => entry.name));
+    if (await run(null, () => store.createEntry(source.source, inputFor(name, target), workspace))) setQuery("");
+  };
+
+  const connect = async (service: ServiceId) => {
+    const { url } = SERVICES[service];
+    if (!engine || !url) return;
+    setConnecting(service);
+    const name = serverName({ command: service, args: [] }, engine.config.entries.map((entry) => entry.name));
+    let created: McpConfigEntry | null = null;
+    await run(null, async () => { created = await store.createEntry("claude_user", inputFor(name, { url }), workspace); });
+    setConnecting(null);
+    const entry = created as McpConfigEntry | null;
+    if (!entry) return;
+    const outcome = await signIns.signIn(entry, workspace);
+    // Given up before it was ever connected: it goes back among the others.
+    if (outcome === "cancelled" && entry.deletable) await run(null, () => store.deleteEntry(entry, workspace));
+  };
+
+  const remove = (entry: McpConfigEntry) =>
+    run(entry.id, async () => {
+      await store.deleteEntry(entry, workspace);
+      signIns.forget(entry.id);
     });
-  };
-  const handleLaunchMode = (entry: McpConfigEntry, mode: McpLaunchMode) => {
-    setToggleError(null);
-    void store.setLaunchMode(entry, mode).catch((error: unknown) => {
-      setToggleError(error instanceof Error ? error.message : String(error));
-    });
-  };
-  const handleFormSubmit = (input: McpServerInput): Promise<void> => {
-    if (formDialog?.kind === "create") return store.createEntry(formDialog.source, input, formDialog.workspace);
-    if (formDialog?.kind === "edit") return store.updateEntry(formDialog.entry, input, formDialog.workspace);
-    return Promise.resolve();
-  };
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
-    await store.deleteEntry(deleteTarget.entry, deleteTarget.workspace);
-    if (selectedId === deleteTarget.entry.id) setSelectedId(null);
-  };
 
-  const handleRefresh = () => {
-    if (refreshAction.feedback === "running") return;
-    void refreshAction.start(() => store.reload()).catch(() => undefined);
-  };
-
-  // Desktop-only (web dispatch excludes mcp_inventory / mcp_set_enabled).
+  const title = <h1 className="mr-auto text-hero text-fg-1">MCP</h1>;
+  // Desktop only: the web bridge does not dispatch these commands.
   if (isWeb) {
-    return <LocalOnlyNotice message={t("mcp.desktopOnly")} />;
+    return (
+      <>
+        <header className="pt-6 pb-[18px]">{title}</header>
+        <LocalOnlyNotice message={t("mcp.desktopOnly")} />
+      </>
+    );
   }
 
+  const open = openId?.startsWith("catalog:") ? null : blocks.find((block) => block.id === openId) ?? null;
+  const openService = openId?.startsWith("catalog:") ? (openId.slice("catalog:".length) as ServiceId) : null;
+  const signInError = open ? signIns.errors[open.id] : undefined;
+  const cardError = open === null ? null
+    : problem?.id === open.id ? problem.text
+    : signInError !== undefined ? `${t("mcp.page.signInFailed")} ${signInError}`.trim()
+    : null;
+  // A sign-in that failed says so also with every tile closed.
+  const failedSignIn = blocks.find((block) => signIns.errors[block.id] !== undefined);
+  const pageError = openId ? null
+    : problem?.text ?? (store.error ? configErrorText(t, store.error) : null) ?? probeError
+    ?? (failedSignIn ? `${failedSignIn.name}: ${t("mcp.page.signInFailed")} ${signIns.errors[failedSignIn.id]}`.trim() : null);
+
   return (
-    <div className="flex w-full flex-col gap-4">
-      <EngineTabs
-        engines={engines}
-        activeId={engine?.id ?? null}
-        onSelect={(id) => {
-          setEngineId(id);
-          setSelectedId(null);
-        }}
-      />
-      <McpToolbar
-        query={query}
-        onQueryChange={setQuery}
-        loading={store.loading}
-        probingAll={probingAll}
-        probeableCount={probeableCount}
-        onProbeAll={() =>
-          void probeAll(engine?.config.entries ?? [], activeWorkspace, { force: true })
-        }
-        refreshFeedback={refreshAction.feedback}
-        onRefresh={handleRefresh}
-      />
-      <KindFilterBar
-        kind={kind}
-        onKindChange={setKind}
-        configCount={engine?.config.entries.length ?? 0}
-        runtimeCount={engine?.runtime.entries.length ?? 0}
-        checkedAt={checkedAt}
-      />
-      <InventoryStatus
-        loading={store.loading}
-        hasInventory={Boolean(store.inventory)}
-        error={store.error}
-        onReload={() => void store.reload()}
-      />
-      <InventoryAlerts toggleError={toggleError} probeError={probeError} />
-      {engine ? <EngineNotices engine={engine} /> : null}
-      {engine && engine.support !== "none" && showConfig ? (
-        <ConfigSection
-          engine={engine}
-          entries={filteredEntries}
-          pendingId={store.pendingId}
-          selectedId={selected?.id ?? null}
-          workspacePath={activeWorkspace}
-          searching={searching}
-          noEntries={noEntries}
-          onOpen={(entry) => setSelectedId(entry.id)}
-          onToggle={handleToggle}
-          onLaunchMode={handleLaunchMode}
-          onCreate={canManage ? (source) => {
-            const info = engine.sources.find((candidate) => candidate.source === source);
-            if (info?.crudForm) setFormDialog({ kind: "create", source, path: info.path, options: info.crudForm, workspace: activeWorkspace });
-          } : undefined}
-          onEdit={canManage ? (entry) => {
-            const options = engine.sources.find((candidate) => candidate.source === entry.source)?.crudForm;
-            if (options) setFormDialog({ kind: "edit", entry, options, workspace: activeWorkspace });
-          } : undefined}
-          onDelete={canManage ? (entry) => setDeleteTarget({ entry, workspace: activeWorkspace }) : undefined}
-        />
-      ) : null}
-      {engine && engine.support !== "none" ? (
-        <RuntimeBlock section={engine.runtime} filter={kind} query={query} />
-      ) : null}
-      {selected ? (
-        <McpDetailDialog
-          entry={selected}
-          pending={store.pendingId === selected.id}
-          workspacePath={activeWorkspace}
-          onToggle={(enabled) => handleToggle(selected, enabled)}
-          onLaunchMode={(mode) => handleLaunchMode(selected, mode)}
-          onClose={() => setSelectedId(null)}
-        />
-      ) : null}
-      {formDialog ? (
-        <McpConfigFormDialog
-          mode={formDialog}
-          onSubmit={handleFormSubmit}
-          onClose={(refresh) => {
-            setFormDialog(null);
-            if (refresh) void store.reload();
+    <div className="pb-14">
+      <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 pt-6 pb-7">
+        {title}
+        <EngineBar
+          engines={engines}
+          active={engine?.id ?? null}
+          onSelect={(id) => {
+            setEngineId(id);
+            setQuery("");
+            setOpenId(null);
+            setProblem(null);
           }}
         />
+        <label className="flex h-10 min-w-48 flex-[0_1_270px] cursor-text items-center gap-2.5 rounded-xl bg-muted px-3.5 focus-within:ring-[3px] focus-within:ring-ring/50 max-sm:flex-[1_1_100%] dark:bg-card">
+          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <input
+            value={query}
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t("mcp.page.searchLabel")}
+            placeholder={t("mcp.page.search")}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing && canManage && store.pendingId === null) void add();
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
+            className="h-full min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+      </header>
+
+      {pageError ? (
+        <div role="alert" className="mb-6 flex items-center gap-3 text-ui">
+          <span className="min-w-0 flex-1 wrap-anywhere">{pageError}</span>
+          {store.error ? <button type="button" className={PILL} onClick={() => void store.reload()}>{t("mcp.page.retry")}</button> : null}
+        </div>
       ) : null}
-      {deleteTarget ? (
-        <McpDeleteConfirmDialog
-          entry={deleteTarget.entry}
-          onConfirm={handleDelete}
+      {store.loading && !store.inventory ? <CenteredSpinner className="py-10" /> : null}
+
+      {engine ? (
+        <div>
+          {target ? (
+            <AddStrip
+              line={query.trim()}
+              target={target}
+              engine={engine}
+              targets={canManage ? targets : []}
+              busy={store.pendingId !== null}
+              onAdd={() => void add()}
+              onForm={(source) => setForm({
+                kind: "create",
+                source: source.source,
+                path: source.path,
+                options: source.crudForm!,
+                workspace,
+                initial: inputFor(serverName(target, engine.config.entries.map((entry) => entry.name)), target),
+              })}
+            />
+          ) : null}
+          <EngineNotes engine={engine} />
+          {mine.length > 0 ? (
+            <>
+              <h2 className="mb-3 text-ui font-semibold">{t("mcp.page.mine")}</h2>
+              <ul className={GRID}>
+                {mine.map((block) => (
+                  <ServiceTile
+                    key={block.id}
+                    block={block}
+                    engine={engine.id}
+                    pending={!canManage || store.pendingId === block.id}
+                    actions={actions}
+                    onOpen={() => setOpenId(block.id)}
+                  />
+                ))}
+              </ul>
+            </>
+          ) : blocks.length === 0 && !needle ? <EmptyPage engine={engine} /> : null}
+          {catalog.length > 0 ? (
+            <>
+              <h2 className="mt-8 mb-3 text-ui font-semibold first:mt-0">{t("mcp.page.toConnect")}</h2>
+              <ul className={GRID}>
+                {catalog.map((id) => (
+                  <CatalogTile key={id} service={id} busy={!canManage || connecting !== null} onConnect={() => void connect(id)} onOpen={() => setOpenId(`catalog:${id}`)} />
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {needle && mine.length === 0 && catalog.length === 0 ? <p className="text-ui text-muted-foreground">{t("mcp.page.noMatch")}</p> : null}
+          {engine.id !== "claude" && engine.support !== "none" && !needle && !target ? (
+            <p className="mt-7 text-ui text-muted-foreground">{t("mcp.page.onlyClaude")}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {engine && (open || openService) ? (
+        <ServiceCard
+          key={openId}
+          tileId={openId!}
+          engine={engine.id}
+          block={open}
+          service={openService}
+          pending={!canManage || (open !== null && store.pendingId === open.id)}
+          error={cardError}
+          actions={actions}
+          onConnect={(service) => void connect(service)}
+          onAccess={(entry, level) => void run(entry.id, () => store.setAccess(entry, level))}
+          onLaunchMode={(entry, mode) => void run(entry.id, () => store.setLaunchMode(entry, mode))}
+          onEdit={canManage ? (entry) => {
+            const options = engine.sources.find((source) => source.source === entry.source)?.crudForm;
+            if (!options) return;
+            setOpenId(null);
+            setForm({ kind: "edit", entry, options, workspace });
+          } : null}
+          onRemove={canManage ? remove : null}
+          onAsk={hasProject ? (text) => askInChat(engine.id, text) : null}
+          onClosed={() => { setOpenId(null); setProblem(null); }}
+        />
+      ) : null}
+      {form ? (
+        <McpConfigFormDialog
+          mode={form}
+          onSubmit={async (input) => {
+            if (form.kind === "create") {
+              await store.createEntry(form.source, input, form.workspace);
+              setQuery("");
+            } else await store.updateEntry(form.entry, input, form.workspace);
+          }}
           onClose={(refresh) => {
-            setDeleteTarget(null);
+            setForm(null);
             if (refresh) void store.reload();
           }}
         />

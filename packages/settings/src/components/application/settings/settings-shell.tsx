@@ -141,6 +141,8 @@ export interface SettingsShellProps {
   renderPage: (key: string) => ReactNode;
   /** Optional per-page action cluster rendered next to the title (e.g. the
    *  CLI management docs/version/update controls). */
+  /** Pages that draw their own title row. */
+  ownHeader?: (key: string) => boolean;
   renderHeaderActions?: (key: string) => ReactNode;
   /** Optional one-line grey description under a page title, by page key. */
   descriptions?: Record<string, string>;
@@ -441,6 +443,7 @@ function SettingsContent({
   onSelectTab,
   titles,
   descriptions,
+  ownHeader,
   renderHeaderActions,
   renderPage,
   anchorRequest,
@@ -458,6 +461,7 @@ function SettingsContent({
   titles: Record<string, string>;
   descriptions?: Record<string, string>;
   renderHeaderActions?: (key: string) => ReactNode;
+  ownHeader?: (key: string) => boolean;
   renderPage: (key: string) => ReactNode;
   /** Search hit to reveal: object identity is the request token, so choosing
    *  the same hit twice scrolls (and flashes) again. */
@@ -559,26 +563,28 @@ function SettingsContent({
           className="h-full overflow-y-auto px-4 pb-10 md:px-8"
           onScroll={(e) => onContentScrolled(e.currentTarget.scrollTop > 0)}
         >
-          <header className={kx(CONTENT_COLUMN, "flex min-w-0 flex-col gap-1 pt-6 pb-[18px]")}>
-            <div className="flex min-w-0 items-center gap-3">
-              <h1 className="min-w-0 truncate text-hero text-fg-1">{entry?.label ?? titles[page] ?? page}</h1>
-              {renderHeaderActions?.(page)}
-            </div>
-            {descriptions?.[page] && (
-              <p className="text-ui text-fg-3">{descriptions[page]}</p>
-            )}
-            {entry?.tabs && entry.tabs.length > 1 && (
-              <div className="pt-4">
-                <SettingsTabs
-                  label={entry.label}
-                  tabs={entry.tabs}
-                  selected={page}
-                  onSelect={onSelectTab}
-                  onReorder={entry.onReorderTabs}
-                />
+          {!ownHeader?.(page) && (
+            <header className={kx(CONTENT_COLUMN, "flex min-w-0 flex-col gap-1 pt-6 pb-[18px]")}>
+              <div className="flex min-w-0 items-center gap-3">
+                <h1 className="min-w-0 truncate text-hero text-fg-1">{entry?.label ?? titles[page] ?? page}</h1>
+                {renderHeaderActions?.(page)}
               </div>
-            )}
-          </header>
+              {descriptions?.[page] && (
+                <p className="text-ui text-fg-3">{descriptions[page]}</p>
+              )}
+              {entry?.tabs && entry.tabs.length > 1 && (
+                <div className="pt-4">
+                  <SettingsTabs
+                    label={entry.label}
+                    tabs={entry.tabs}
+                    selected={page}
+                    onSelect={onSelectTab}
+                    onReorder={entry.onReorderTabs}
+                  />
+                </div>
+              )}
+            </header>
+          )}
           <div className={CONTENT_COLUMN} ref={bodyRef}>
             <SettingsAnchorFlashProvider anchor={flashOn ? anchorRequest?.anchor ?? null : null}>
               {renderPage(page)}
@@ -608,6 +614,7 @@ export function SettingsShell({
   titles,
   renderPage,
   renderHeaderActions,
+  ownHeader,
   descriptions,
   searchEntries = NO_SEARCH_ENTRIES,
 }: SettingsShellProps) {
@@ -768,6 +775,7 @@ export function SettingsShell({
         titles={titles}
         descriptions={descriptions}
         renderHeaderActions={renderHeaderActions}
+        ownHeader={ownHeader}
         renderPage={renderPage}
         anchorRequest={anchorRequest}
         contentScrolled={contentScrolled}

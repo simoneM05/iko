@@ -1,5 +1,5 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { useTranslation } from "react-i18next";
 import Copy from "@thock/ui/icons/copy";
@@ -34,12 +34,23 @@ import { ConversationToc } from "./ConversationToc";
 import { MIN_CONVERSATION_TURNS } from "./conversation-toc";
 import { createAnchorRowsBuilder } from "./timeline-anchors";
 import { createTimelineRowsBuilder, collectToolKeys, rowKey, type TimelineRow } from "./timeline-rows";
-import { forkUnavailableReason, type ForkUnavailable } from "../fork";
+import { forkUnavailableReason } from "../fork";
+import { forkOrigin, type ForkOrigin } from "../fork-origin";
+import { useAgentPanel } from "../agent-panel";
+import { AgentPanel } from "./AgentPanel";
+import { AnswerActions } from "./AnswerActions";
+import { ChatMarkdown } from "./ChatMarkdown";
+import { questionText } from "./conversation-text";
+import { PINNED_HEIGHT, PinnedQuestion } from "./PinnedQuestion";
+import { EarlierSteps, QUIET_LINE, ThreadHead } from "./ThreadHead";
+import { THREAD_RAIL_SPACE, ThreadRail } from "./ThreadRail";
+import { createThreadViewBuilder, type ThreadTurn } from "./thread-view";
+import { toolLine } from "./tool-line";
 import { formatDuration } from "./format-duration";
 import { modelDisplayName } from "../model-display-name";
 import { ProcessDisclosure, type ProcessSearchTarget } from "./ProcessDisclosure";
 import { ResponseCheckBadge } from "./response-check-badge";
-import { useScrollFollow, useTailPin } from "./use-scroll-follow";
+import { useScrollFollow, useTailPin, type FollowLimit } from "./use-scroll-follow";
 import { ScrollControl } from "./ScrollControl";
 import { useAnchorRailScroll } from "./use-anchor-rail-scroll";
 import { useEvenSides, useSpaceBeside } from "./use-space-beside";
@@ -159,6 +170,7 @@ const TimelineRowView = memo(function TimelineRowView({
   searchTarget,
   forkAnchor,
   forkPending,
+  closesTurn,
 }: {
   row: TimelineRow;
   workspacePath: string;
@@ -184,6 +196,8 @@ const TimelineRowView = memo(function TimelineRowView({
   forkAnchor: ForkAnchorTarget | null;
   /** In-flight fork marker for this source session, passed down to the message rows. */
   forkPending: boolean;
+  /** The text that ends its turn: Copy and Fork go under it. */
+  closesTurn: boolean;
 }) {
   // The compaction command renders in place, not as a bubble: one grey line
   // that stays after the compaction ends. A reloaded transcript's compaction
@@ -215,6 +229,7 @@ const TimelineRowView = memo(function TimelineRowView({
       turnLive={turnLive}
       turnStartSeq={turnStartSeq}
       forkPending={forkPending}
+      closesTurn={closesTurn}
       // Every assistant segment of a turn resolves to the **same** anchor
       // (`resolveForkAnchors` distributes by user message), so spreading the
       // entry over each segment just repeats one action N times. Real-device
@@ -245,33 +260,18 @@ export function CompactionCurtain({ done }: { done?: boolean } = {}) {
   );
 }
 
-const LazyMarkdown = lazy(() => import("./Markdown"));
-
-/** Markdown body; the react-markdown/highlight stack loads in a lazy chunk. */
-function Markdown({ text, workspacePath, streaming }: {
-  text: string;
-  workspacePath: string;
-  streaming?: boolean;
-}) {
-  return (
-    <Suspense
-      fallback={
-        <div className="prose-chat font-read text-body-regular whitespace-pre-wrap text-text-primary">
-          {text}
-        </div>
-      }
-    >
-      <LazyMarkdown text={text} workspacePath={workspacePath} streaming={streaming} />
-    </Suspense>
-  );
+/** A message's time: RFC3339 (claude/pi) or epoch millis as a string (kimi/dsh). */
+function messageTime(ts: string | null | undefined): number | null {
+  if (!ts) return null;
+  const ms = /^\d+$/.test(ts) ? Number(ts) : Date.parse(ts);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 /** Format a message timestamp: HH:mm today, MM-dd HH:mm this year, full date
- * beyond. ts is RFC3339 (claude/pi) or epoch millis as a string (kimi/dsh). */
+ * beyond. */
 function formatMessageTime(ts: string | null | undefined): string | null {
-  if (!ts) return null;
-  const ms = /^\d+$/.test(ts) ? Number(ts) : Date.parse(ts);
-  if (!Number.isFinite(ms)) return null;
+  const ms = messageTime(ts);
+  if (ms === null) return null;
   const d = new Date(ms);
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -351,43 +351,10 @@ function MessageMeta({ message }: { message: Message }) {
   );
 }
 
-/** Shared look of the message action buttons. Copy is always visible; fork
- *  only appears on the turn's last segment, on hover or focus (design
- *  §4.3.1). Meta info is also hover-only. `focus-visible` is an accessibility
- *  requirement (ui-ux-spec §3: button-like controls show the focus ring only
- *  on focus-visible): fork is revealed by hover, and `focus-visible` makes it
- *  equally visible when reached by keyboard Tab, so hover is not the only way.
- *  `aria-disabled` looks the same as `disabled`: explanatory disabling uses
- *  the former (a native disabled button gets no hover / focus, so the reason
- *  attached to it cannot be read). */
 const ICON_BTN =
-  "message-action-btn flex size-6 cursor-pointer items-center justify-center rounded-md text-foreground-icon-secondary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-foreground-icon-secondary";
+  "message-action-btn flex size-6 cursor-pointer items-center justify-center rounded-md text-foreground-icon-secondary transition-colors hover:bg-background-tertiary-hover hover:text-foreground-icon-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:outline-none";
 
-/** The two kinds of disabled are expressed separately (ui-ux-spec §3 "keep
- *  the two disabled states apart"): busy says "working on it" with a `wait`
- *  cursor; the rest ("not your turn yet" while streaming) use `not-allowed`
- *  with lower emphasis. Two constants instead of stacked classes, because
- *  cursor utilities of the same family override each other. */
-const ICON_BTN_BUSY = "disabled:cursor-wait disabled:opacity-70";
-const ICON_BTN_FROZEN =
-  "disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-foreground-icon-secondary";
-
-/** Copy button (shared by both sides).
- *
- *  `disabled` is only used **while streaming**: copying a reply that is still
- *  growing only grabs half a sentence, yet a successful copy immediately flips
- *  the button to "Copied", so the user believes they copied the full content
- *  (ui-ux-spec §3 "keep the placeholder + disable while streaming"). The reason
- *  is self-evident, so native `disabled` is enough, no tooltip. */
-function CopyButton({
-  text,
-  className = "",
-  disabled = false,
-}: {
-  text: string;
-  className?: string;
-  disabled?: boolean;
-}) {
+function CopyButton({ text, className = "" }: { text: string; className?: string }) {
   const { t } = useTranslation();
   const { copied, copy } = useCopied();
   return (
@@ -396,9 +363,8 @@ function CopyButton({
       // name switches to "Copied" too.
       aria-label={copied ? t("chat.copied") : t("chat.copy")}
       title={copied ? t("chat.copied") : t("chat.copy")}
-      disabled={disabled}
       onClick={() => copy(text)}
-      className={`${ICON_BTN} ${ICON_BTN_FROZEN} message-copy-btn ${className}`}
+      className={`${ICON_BTN} message-copy-btn ${className}`}
     >
       {copied ? (
         <Check className="size-3.5 text-lime-500" aria-hidden />
@@ -409,111 +375,13 @@ function CopyButton({
   );
 }
 
-/** Create-branch button (**only below assistant replies**; user bubbles have
- *  no entry, see `UserCopyActions`). Visibility comes from the caller ("can
- *  this message serve as a fork anchor"); when unavailable it **keeps its
- *  placeholder**: disabled rather than hidden while streaming. Visible but
- *  clearly unavailable is more honest than vanishing, and it avoids a layout
- *  jump when the reply ends (ui-ux-spec §3).
- *
- *  Two kinds of disabled, never mixed (ui-ux-spec §3 "keep the two disabled
- *  states apart"):
- *  - **Precondition not met** (remote session / unsupported engine): the
- *    reason is not visible in the button's shape and users cannot guess it,
- *    so `title` says what is missing; native `disabled` gets no hover / focus
- *    and the explanation would be lost, hence `aria-disabled` + click guard.
- *  - **In progress** (this fork is still in flight, guarding against a double
- *    click): `disabled:cursor-wait`; a busy state must not express "your
- *    preconditions are not ready".
- *  Streaming is a third kind besides those: the reason is self-evident, so
- *  native `disabled` is enough. */
-function ForkButton({
-  unavailable,
-  onFork,
-  className = "",
-}: {
-  unavailable: ForkUnavailable | null;
-  onFork: () => void;
-  className?: string;
-}) {
-  const { t } = useTranslation();
-  const blockedReason =
-    unavailable === "engine"
-      ? t("chat.forkUnavailableEngine")
-      : unavailable === "image-only"
-        ? t("chat.forkUnavailableImageOnly")
-        : null;
-  return (
-    <PlainButton
-      // Deliberately not the GitBranch icon: the status bar's git branch
-      // switcher already uses that shape, and the two must not look alike in
-      // the same app (design §4.3.1).
-      aria-label={t("chat.forkConversation")}
-      title={blockedReason ?? t("chat.forkConversation")}
-      aria-disabled={blockedReason ? true : undefined}
-      disabled={unavailable !== null && !blockedReason}
-      onClick={() => {
-        if (unavailable !== null) return;
-        onFork();
-      }}
-      className={cx(
-        ICON_BTN,
-        "message-fork-btn",
-        unavailable === "busy" ? ICON_BTN_BUSY : ICON_BTN_FROZEN,
-        className,
-      )}
-    >
-      <GitFork className="size-3.5" aria-hidden />
-    </PlainButton>
-  );
-}
-
-/** Assistant message actions: copy is always visible (frequent, success shown
- *  by the icon); fork only appears on hover / focus (rare, the icon gives no
- *  success feedback, and keeping it visible only adds noise to long chats). */
-function MessageActions({
-  text,
-  live,
-  showFork,
-  forkUnavailable,
-  onFork,
-}: {
-  text: string;
-  /** The turn is still streaming: copy and fork are disabled **together** (the
-   *  spec wants both driven by one source), so half a sentence is never copied. */
-  live: boolean;
-  /** This row ends the turn and can be traced back to the turn's user message;
-   *  when it cannot, only the branch button goes away, copy stays. */
-  showFork: boolean;
-  forkUnavailable: ForkUnavailable | null;
-  onFork: () => void;
-}) {
-  return (
-    // The glyph, not its 24px hit area, lines up with the text above.
-    <div className="-ml-[5px] flex items-center gap-0.5">
-      <CopyButton text={text} disabled={live} />
-      {showFork && (
-        <ForkButton
-          unavailable={forkUnavailable}
-          onFork={onFork}
-          // Fork is not always visible: it appears when hovering this reply
-          // (or tabbing to it), same pattern as the user bubble's copy entry.
-          // No visual noise, same placeholder size, no layout jump on toggle.
-          className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none"
-        />
-      )}
-    </div>
-  );
-}
-
 /** Copy entry of the user bubble: **appears on hover / focus**, not always.
  *
  *  User bubbles deliberately have **no** fork entry: in practice branches are
  *  almost always created from an assistant reply ("this turn went well,
  *  branch from here"), and a permanent icon set on user bubbles only makes
- *  long chats denser. The fork entry only appears below assistant messages,
- *  on the turn's last segment, on hover / focus (Tab-focusable); see
- *  `MessageActions` and `TimelineRowView`.
+ *  long chats denser. The fork entry is under the text that closes a turn;
+ *  see `AnswerActions`.
  *
  *  Copy stays: it is the only useful action on the bubble, keeping the
  *  previous hover pattern
@@ -585,7 +453,7 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
           botId={stripped.botId}
         />
       )}
-      <div className="flex w-fit min-w-0 max-w-[80%] flex-col rounded-2xl bg-bubble-user px-4 py-2.5 text-left text-body-regular whitespace-pre-wrap [overflow-wrap:anywhere] text-bubble-user-foreground max-md:max-w-[85%]">
+      <div className="flex w-fit min-w-0 max-w-[80%] flex-col rounded-2xl bg-bubble-user px-4 py-2 text-left text-(length:--chat-text) leading-[1.6] whitespace-pre-wrap [overflow-wrap:anywhere] text-bubble-user-foreground max-md:max-w-[85%]">
         <MessageAttachments sent={sent} images={message.images} workspacePath={workspacePath} />
       </div>
       {/* Copy uses the **displayed text** after stripping (`sent.text`), as
@@ -596,7 +464,7 @@ function UserMessageRow({ message, workspacePath }: { message: Message; workspac
           copying the raw text would copy the agent block too, and anchoring on
           the stripped text would leave the backend unable to find the turn.
           User bubbles only have copy (on hover), no fork entry. */}
-      <UserCopyActions text={[sent.text, ...sent.texts.map((pasted) => pasted.text)].join("\n\n")} />
+      <UserCopyActions text={questionText(message)} />
     </div>
   );
 }
@@ -609,6 +477,7 @@ export const MessageRow = memo(function MessageRow({
   turnLive = false,
   turnStartSeq = null,
   forkPending = false,
+  closesTurn = true,
 }: {
   message: Message;
   workspacePath: string;
@@ -627,6 +496,8 @@ export const MessageRow = memo(function MessageRow({
    *  to the session catalog and rescan it on every streaming flush. */
   /** A fork of this source session is in flight (re-entry guard); also read once by the timeline. */
   forkPending?: boolean;
+  /** Copy and Fork go under this text. A step of the work has neither. */
+  closesTurn?: boolean;
 }) {
   // Hooks must run before any early return below, or the hook count changes
   // between a card row and a chat row.
@@ -704,20 +575,19 @@ export const MessageRow = memo(function MessageRow({
   }
   return (
     <div className="group flex flex-col text-left">
-      <Markdown text={message.text} workspacePath={workspacePath} streaming={message.live} />
-      {/* Copy always visible, fork revealed on hover (design §4.3.1).
-          `TimelineRowView` hands the fork entry only to the turn's last
-          segment, since all segments of a turn resolve to the same anchor. */}
-      <div className="mt-1 flex items-center gap-2">
-        <MessageActions
-          text={message.text}
-          live={messageLive}
-          showFork={showFork}
-          forkUnavailable={forkUnavailable}
-          onFork={onFork}
-        />
-        {turnFinal && <MessageMeta message={message} />}
-      </div>
+      <ChatMarkdown text={message.text} workspacePath={workspacePath} streaming={message.live} />
+      {closesTurn && (
+        <div className="mt-2 flex items-center gap-2">
+          <AnswerActions
+            message={message}
+            live={messageLive}
+            showFork={showFork}
+            forkUnavailable={forkUnavailable}
+            onFork={onFork}
+          />
+          {turnFinal && <MessageMeta message={message} />}
+        </div>
+      )}
     </div>
   );
 });
@@ -737,8 +607,16 @@ function useTimelineSearch({
   loading,
   nextBefore,
   onLoadEarlier,
+  placeOf,
+  isHidden,
+  reveal,
 }: {
   rows: TimelineRow[];
+  /** Place on screen of a row, whether a folded thread holds it, and the way
+   *  to open that thread. */
+  placeOf: (rowIndex: number) => number;
+  isHidden: (rowIndex: number) => boolean;
+  reveal: (rowIndex: number) => void;
   sessionKey: string | null;
   visible: boolean;
   loading: boolean;
@@ -908,13 +786,20 @@ function useTimelineSearch({
   // A search jump signals reading intent: pause tail following so streaming
   // appends no longer drag the viewport back to the bottom (the back-to-bottom
   // button or scrolling down to the end resumes following).
+  const matchHidden = currentSearchRow !== null && isHidden(currentSearchRow);
   useEffect(() => {
     if (currentSearchRow == null) return;
+    // The match is inside a folded thread: open it, then come back here.
+    if (matchHidden) {
+      reveal(currentSearchRow);
+      return;
+    }
     clearTurnSelection();
     userPausedRef.current = true;
     atBottomRef.current = false;
-    virtualizer.scrollToIndex(currentSearchRow, { align: "auto" });
-  }, [currentSearchRow, processSearchTarget, virtualizer, userPausedRef, atBottomRef, clearTurnSelection]);
+    virtualizer.scrollToIndex(placeOf(currentSearchRow), { align: "auto" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a place that moves is not a new jump
+  }, [currentSearchRow, matchHidden, processSearchTarget, virtualizer, userPausedRef, atBottomRef, clearTurnSelection]);
   // Match highlights: virtual list mount/unmount and streaming edits all
   // trigger a repaint, batched per frame with rAF. Scroll only once, when
   // "jumping to another match": streaming repaints must not keep dragging the
@@ -1032,6 +917,41 @@ function useTimelineSearch({
   };
 }
 
+const isTurnFinal = (row: TimelineRow) => row.kind === "msg" && row.turnFinal;
+
+/** How long a finished turn took: as measured when it ended here, else from
+ *  the times the transcript has. */
+function turnDuration(rows: TimelineRow[], turn: ThreadTurn): number | null {
+  const last = rows[turn.lastRow];
+  if (last?.kind !== "msg") return null;
+  if (last.message.durationMs) return last.message.durationMs;
+  const end = messageTime(last.message.ts);
+  for (let i = turn.lastRow - 1; end !== null && i >= 0; i--) {
+    const row = rows[i];
+    if (row.kind !== "msg" || row.message.role !== "user") continue;
+    const start = messageTime(row.message.ts);
+    return start !== null && end > start ? end - start : null;
+  }
+  return null;
+}
+
+/** Where a fork leaves the chat it was made from. */
+function ForkLine({ origin }: { origin: ForkOrigin }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-4 flex items-center gap-2 border-t border-separator-border pt-3.5 text-[13.5px] text-text-secondary">
+      <GitFork aria-hidden className="size-[15px] shrink-0" />
+      <span>{t("chat.thread.forkedHere")}</span>
+      <PlainButton
+        onClick={() => void useChatStore.getState().selectSession(origin.engine, origin.sessionId, origin.workspacePath)}
+        className={cx(QUIET_LINE, "ml-auto shrink-0 cursor-pointer px-2 py-1.5")}
+      >
+        {t("chat.thread.forkBack")}
+      </PlainButton>
+    </div>
+  );
+}
+
 export const MessageTimeline = memo(function MessageTimeline({
   session,
   streaming,
@@ -1062,7 +982,17 @@ export const MessageTimeline = memo(function MessageTimeline({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);
   const railFits = useSpaceBeside(scrollRef, columnRef, MESSAGE_ANCHOR_RAIL_SPACE);
+  const iconsFit = useSpaceBeside(scrollRef, columnRef, THREAD_RAIL_SPACE);
   useEvenSides(scrollRef, 16);
+  const followLimitRef = useRef<(() => FollowLimit | null) | null>(null);
+  const {
+    atBottomRef,
+    userPausedRef,
+    isFollowing,
+    scrollToBottom,
+    restoreScrollTop,
+    scrollToEdge,
+  } = useScrollFollow({ scrollRef, limitRef: followLimitRef });
   const buildTimeline = useMemo(createTimelineRowsBuilder, []);
   const { layout, rows: currentRows } = useMemo(
     () => buildTimeline(session.messages), [buildTimeline, session.messages],
@@ -1073,9 +1003,42 @@ export const MessageTimeline = memo(function MessageTimeline({
   // scrolling always read the latest content.
   const { messages: items, rows } = layout;
   const forkAnchors = useMemo(() => resolveForkAnchors(items), [items]);
+  // Threads the reader opened or closed by hand, and those whose older steps
+  // they asked for.
+  const [folds, setFolds] = useState<ReadonlyMap<number, boolean>>(() => new Map());
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set());
+  const setFold = useCallback((turnKey: number, folded: boolean) => {
+    setFolds((old) => new Map(old).set(turnKey, folded));
+  }, []);
+  const toggleEarlier = useCallback((turnKey: number) => {
+    setOpened((old) => {
+      const next = new Set(old);
+      if (!next.delete(turnKey)) next.add(turnKey);
+      return next;
+    });
+  }, []);
+  // The work ended while the reader was going through it: it stays open, or
+  // the lines under their eyes would leave.
+  const [wasStreaming, setWasStreaming] = useState(streaming);
+  if (wasStreaming !== streaming) {
+    setWasStreaming(streaming);
+    const last = streaming || isFollowing() ? undefined : items.findLast((message) => message.role === "user");
+    if (last && !folds.has(last.seq)) setFold(last.seq, false);
+  }
+  const buildView = useMemo(createThreadViewBuilder, []);
+  const view = useMemo(
+    () => buildView(currentRows, {
+      streaming, autoFold: thinkingAutoCollapse, folds, opened, following: isFollowing(),
+    }),
+    [buildView, currentRows, streaming, thinkingAutoCollapse, folds, opened, isFollowing],
+  );
   // Anchor rail: one dash per user message (reference: messageAnchors).
   const buildAnchorRows = useMemo(createAnchorRowsBuilder, []);
-  const anchors = useMemo(() => buildAnchorRows(rows), [buildAnchorRows, rows]);
+  const anchorRows = useMemo(() => buildAnchorRows(rows), [buildAnchorRows, rows]);
+  const anchors = useMemo(
+    () => anchorRows.map((anchor) => ({ ...anchor, rowIndex: view.places[anchor.rowIndex] })),
+    [anchorRows, view],
+  );
   // Per-timeline, not a module singleton: ChatConversation remounts this
   // with key={sessionKey}, so a tab switch gets a fresh set. Prime from
   // the first snapshot that already has rows so history / tab-open does
@@ -1141,12 +1104,17 @@ export const MessageTimeline = memo(function MessageTimeline({
   // The tail item is the turn-status indicator (or the grey compaction line).
   // A compaction keeps it mounted even between sends, so the line does not
   // blink out in the gap between the compact turn and the resume turn.
-  const count = rows.length + (streaming || session.compaction ? 1 : 0);
+  const count = view.rows.length + (streaming || session.compaction ? 1 : 0);
 
   // TanStack invalidates measurements when this callback changes identity.
   const getItemKey = useCallback(
-    (index: number) => index < rows.length ? rowKey(rows[index]) : "streaming-tail",
-    [rows],
+    (index: number) => {
+      const entry = view.rows[index];
+      if (!entry) return "streaming-tail";
+      if (entry.kind === "row") return rowKey(rows[entry.index]);
+      return entry.kind === "head" ? `head-${entry.turn.key}` : `earlier-${entry.turnKey}`;
+    },
+    [view, rows],
   );
   const virtualizer = useVirtualizer({
     count,
@@ -1162,21 +1130,28 @@ export const MessageTimeline = memo(function MessageTimeline({
     // parsing the oldest rows only for useTailPin to discard them.
     initialOffset: () => (count > 0 ? Math.max(0, count * 160 - 800) : 0),
     getItemKey,
+    // `data-index` is the row, which search looks for; heads have none.
+    indexAttribute: "data-place",
   });
+  // Following stops when the start of the reply reaches the top, under its
+  // question: a long answer is read from its first line, not from its last.
+  // Only for a reply that arrived here; a chat just opened starts at its end.
+  const sawLiveRef = useRef(streaming);
+  if (streaming) sawLiveRef.current = true;
+  followLimitRef.current = () => {
+    const el = scrollRef.current;
+    if (!sawLiveRef.current || view.answer === null || !el) return null;
+    const place = virtualizer.measurementsCache?.[view.places[view.answer]];
+    if (!place) return null;
+    const inner = columnRef.current?.offsetTop ?? 0;
+    return { key: place.key as string | number, top: inner + place.start - PINNED_HEIGHT };
+  };
 
-  const {
-    atBottomRef,
-    userPausedRef,
-    isFollowing,
-    scrollToBottom,
-    restoreScrollTop,
-    scrollToEdge,
-  } = useScrollFollow({ scrollRef });
   const { activeAnchorId, handleScrollToAnchor, clearTurnSelection } = useAnchorRailScroll({
     scrollRef,
     anchors,
     virtualizer,
-    rowCount: rows.length,
+    rowCount: view.rows.length,
     visible,
     atBottomRef,
     userPausedRef,
@@ -1205,6 +1180,13 @@ export const MessageTimeline = memo(function MessageTimeline({
     loading: session.loading,
     nextBefore: session.nextBefore,
     onLoadEarlier,
+    placeOf: (index) => view.places[index],
+    isHidden: (index) => view.rows[view.places[index]]?.kind !== "row",
+    reveal: (index) => {
+      const place = view.rows[view.places[index]];
+      if (place?.kind === "head") setFold(place.turn.key, false);
+      else if (place?.kind === "earlier") toggleEarlier(place.turnKey);
+    },
   });
   const releaseFollow = useCallback(() => {
     atBottomRef.current = false;
@@ -1289,6 +1271,35 @@ export const MessageTimeline = memo(function MessageTimeline({
     () => formatUsage(session.turnUsage ?? session.usage),
     [session.turnUsage, session.usage],
   );
+  const columnClass = timelineColumnClass(wideLayout);
+  const messageAt = useCallback(
+    (anchorId: string) => items.find((message) => message.role === "user" && `u-${message.seq}` === anchorId),
+    [items],
+  );
+  const origin = useMemo(() => forkOrigin(scoped), [scoped]);
+  /** Last row the fork took from the original chat. */
+  const forkRow = useMemo(() => {
+    if (!origin || session.loading) return -1;
+    return rows.findLastIndex((row) => row.kind === "msg" && row.message.seq <= origin.lastSeq);
+  }, [origin, rows, session.loading]);
+  const openAgent = useAgentPanel((s) =>
+    s.panel?.sessionKey === activeSessionKey ? s.panel.callId : null);
+  // The panel is over this chat: it goes away with it.
+  useEffect(() => {
+    if (!visible) useAgentPanel.getState().close();
+  }, [visible]);
+  /** The agents of the turn that started the open one. */
+  const agentItems = useMemo(() => {
+    if (openAgent === null) return [];
+    const agentsOf = (row: TimelineRow) => row.kind === "process"
+      ? row.items.filter((item) => item.type === "tool" && toolLine(item).kind === "agent") : [];
+    const at = currentRows.findIndex((row) => agentsOf(row).some((item) => item.callId === openAgent));
+    if (at < 0) return [];
+    const isStart = (row: TimelineRow) => row.kind === "msg" && row.message.role === "user";
+    const start = currentRows.findLastIndex((row, i) => i < at && isStart(row));
+    const end = currentRows.findIndex((row, i) => i > at && isStart(row));
+    return currentRows.slice(start + 1, end < 0 ? undefined : end).flatMap(agentsOf);
+  }, [openAgent, currentRows]);
   const getAnchorTitle = useCallback(
     (index: number) => t("chat.anchorUserTitle", { index: index + 1 }), [t],
   );
@@ -1342,6 +1353,16 @@ export const MessageTimeline = memo(function MessageTimeline({
         <div className="relative z-1 h-0 shrink-0" aria-hidden>
           <div className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-linear-to-b from-background-primary-default to-transparent" />
         </div>
+        <div className="relative z-2 h-0 shrink-0">
+          <PinnedQuestion
+            scrollRef={scrollRef}
+            virtualizer={virtualizer}
+            anchors={anchors}
+            messageAt={messageAt}
+            columnClass={columnClass}
+            onJump={handleScrollToAnchor}
+          />
+        </div>
         {/* Full width with even sides, so the column sits on the composer's
             axis and the scrollbar on the edge: the rail and the index float
             over the sides. The padding makes the composer's 16px with
@@ -1363,14 +1384,17 @@ export const MessageTimeline = memo(function MessageTimeline({
             ref={columnRef}
             data-virtual-inner
             style={{ height: virtualizer.getTotalSize(), position: "relative" }}
-            className={timelineColumnClass(wideLayout)}
+            className={columnClass}
           >
             {virtualizer.getVirtualItems().map((item) => {
-              const isTail = item.index >= rows.length;
+              const entry = view.rows[item.index];
+              const step = entry?.kind === "row" ? entry.step : null;
               return (
                 <div
                   key={item.key}
-                  data-index={item.index}
+                  data-place={item.index}
+                  data-index={entry?.kind === "row" ? entry.index : undefined}
+                  data-step={step ? (step.current ? "current" : "done") : undefined}
                   ref={virtualizer.measureElement}
                   style={{
                     position: "absolute",
@@ -1379,9 +1403,10 @@ export const MessageTimeline = memo(function MessageTimeline({
                     width: "100%",
                     transform: `translateY(${item.start}px)`,
                   }}
-                  className="py-2"
+                  className={cx(step?.joined ? "pt-1" : "pt-2", step?.joins ? "pb-0" : "pb-2")}
                 >
-                  {isTail ? (
+                  {step && iconsFit && <ThreadRail step={step} />}
+                  {!entry ? (
                     // A host-sent compaction already shows in place (its /compact
                     // row became the grey line), so the tail only carries the
                     // engine's own mid-turn compaction — a flag with no row.
@@ -1401,6 +1426,8 @@ export const MessageTimeline = memo(function MessageTimeline({
                             label={t("chat.thinking")}
                             className="py-2"
                             paused={!visible}
+                            // The head of the thread has the clock.
+                            showTimer={!view.working}
                             startedAt={session.turnStartedAt ?? undefined}
                             durationFormatter={(d) => t("chat.metaDuration", { duration: d })}
                             model={activeModelFormatted}
@@ -1422,23 +1449,44 @@ export const MessageTimeline = memo(function MessageTimeline({
                         )}
                       </RunActivityTrigger>
                     )
-                  ) : (
-                    <TimelineRowView
-                      row={currentRows[item.index]}
-                      workspacePath={workspacePath}
-                      turnLive={turnLive}
-                      turnStartSeq={turnStartSeq}
-                      autoExpand={
-                        rowKey(rows[item.index]) === lastProcessKey ||
-                        item.index === currentSearchRow
-                      }
-                      answered={processAnswered[item.index]}
-                      thinkingAutoCollapse={thinkingAutoCollapse}
-                      seenTools={seenTools}
-                      searchTarget={item.index === currentSearchRow ? processSearchTarget : undefined}
-                      forkAnchor={forkAnchorFor(rows[item.index], forkAnchors)}
-                      forkPending={forkPending}
+                  ) : entry.kind === "head" ? (
+                    <ThreadHead
+                      turnKey={entry.turn.key}
+                      steps={entry.turn.steps}
+                      tools={entry.turn.tools}
+                      agents={entry.turn.agents}
+                      live={entry.turn.live}
+                      since={entry.turn.live ? session.turnStartedAt : null}
+                      duration={entry.turn.live ? null : turnDuration(rows, entry.turn)}
+                      folded={entry.folded}
+                      onFold={setFold}
                     />
+                  ) : entry.kind === "earlier" ? (
+                    <EarlierSteps turnKey={entry.turnKey} count={entry.hidden} open={entry.open} onToggle={toggleEarlier} />
+                  ) : (
+                    <>
+                      <TimelineRowView
+                        row={currentRows[entry.index]}
+                        workspacePath={workspacePath}
+                        turnLive={turnLive}
+                        turnStartSeq={turnStartSeq}
+                        autoExpand={
+                          rowKey(rows[entry.index]) === lastProcessKey ||
+                          entry.index === currentSearchRow
+                        }
+                        answered={processAnswered[entry.index]}
+                        thinkingAutoCollapse={thinkingAutoCollapse}
+                        seenTools={seenTools}
+                        searchTarget={entry.index === currentSearchRow ? processSearchTarget : undefined}
+                        forkAnchor={forkAnchorFor(rows[entry.index], forkAnchors)}
+                        forkPending={forkPending}
+                        closesTurn={
+                          view.turnOf[entry.index] === null && isTurnFinal(rows[entry.index]) &&
+                          !(view.working && entry.index >= (view.answer ?? rows.length))
+                        }
+                      />
+                      {origin && entry.index === forkRow && <ForkLine origin={origin} />}
+                    </>
                   )}
                 </div>
               );
@@ -1446,6 +1494,15 @@ export const MessageTimeline = memo(function MessageTimeline({
           </div>
         </div>
       </div>
+      {openAgent !== null && visible && (
+        <AgentPanel
+          items={agentItems}
+          callId={openAgent}
+          live={streaming}
+          sessionKey={activeSessionKey ?? ""}
+          workspacePath={workspacePath}
+        />
+      )}
     </div>
     </TimelineVisibleContext.Provider>
   );

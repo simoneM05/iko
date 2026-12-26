@@ -29,12 +29,12 @@ const MAX_VISIBLE_ANCHOR_DASHES = 32;
 const PREVIEW_EDGE_ROW_COUNT = 6;
 /**
  * Free space the rail needs on the left of the message column: it floats there
- * (`left-3` = 12px offset + `w-[52px]` dashes, plus an 8px gutter) and claims
+ * (`left-3` = 12px offset + `w-[52px]` dashes, plus the 40px of the steps' icons) and claims
  * none in the layout, so the messages stay on the composer's axis. With less
  * than this the timeline leaves the rail out; the conversation index has the
  * same jumps. Keep in sync with the `nav` classes below.
  */
-export const MESSAGE_ANCHOR_RAIL_SPACE = 72;
+export const MESSAGE_ANCHOR_RAIL_SPACE = 104;
 
 function getVisibleAnchorDashes(
   anchors: MessageAnchor[],

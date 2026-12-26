@@ -1,110 +1,27 @@
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { useReducedMotion } from "motion/react";
-import Brain from "@thock/ui/icons/brain";
 import ChevronRight from "@thock/ui/icons/chevron-right";
 import { cx } from "@thock/ui/utils/cx";
 import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
-import { StepRow, type TaskListChip } from "@thock/ui/components/application/task-list/task-list";
-import { getFileTreeIconSvg } from "@thock/files/features/files/fileIcons";
+import { StepRow } from "@thock/ui/components/application/task-list/task-list";
 import { useChatFileOpener, type ChatFileOpener } from "../open-chat-file";
 import { markToolKeys, toolEntranceKey, type ProcessItem } from "./timeline-rows";
-import { ToolPayloadViewer } from "./ToolPayloadViewer";
+import { AgentRows } from "./AgentRows";
+import type { EditLineStat } from "./edit-line-stats";
+import { QUIET_LINE } from "./ThreadHead";
+import { toolLine, type ToolKind } from "./tool-line";
+import { CommandRow, EditStat } from "./CommandRow";
 import { useLiveReveal } from "./use-live-reveal";
 import { useRevealedText } from "./reveal-text";
-
-/** Classify a tool-call label (tool name or shell command) into a type chip. */
-function toolTypeKey(text: string): string {
-  const tokens = text.toLowerCase().split(/[^a-z_]+/).filter(Boolean);
-  const tokenSet = new Set(tokens);
-  const has = (...names: string[]) => names.some((name) => tokenSet.has(name));
-  if (has("web_search", "websearch", "web", "fetch", "browse")) return "toolTypeWeb";
-  if (has("bash", "sh", "shell", "zsh", "terminal", "run_command")) return "toolTypeShell";
-  if (has("read", "cat", "view", "read_file", "open_file")) return "toolTypeRead";
-  if (has("write", "edit", "write_file", "edit_file", "apply_patch", "patch", "sed")) return "toolTypeEdit";
-  if (has("grep", "glob", "rg", "find", "ls", "search", "search_files")) return "toolTypeSearch";
-  if (has("task", "agent", "spawn")) return "toolTypeTask";
-  // Multi-word labels are shell commands surfaced by engines like codex.
-  if (tokens.length > 1 || text.includes(" ")) return "toolTypeShell";
-  return "toolTypeTool";
-}
-
-/** Tools whose path argument always names a file, or always a folder. The
- * rest (grep's path can be either) fall back to the extension heuristic. */
-const FILE_TARGET_TOOLS = new Set(["read", "write", "edit", "multiedit", "notebookedit", "read_file", "write_file", "edit_file"]);
-const FOLDER_TARGET_TOOLS = new Set(["ls", "glob", "list_directory"]);
-
-function targetIsDir(tool: string, name: string): boolean {
-  const key = tool.trim().toLowerCase();
-  if (FILE_TARGET_TOOLS.has(key)) return false; // `Makefile`, `Dockerfile`
-  if (FOLDER_TARGET_TOOLS.has(key)) return true; // `release/v1.2`
-  // Same heuristic as the composer file tags: extension-less = folder.
-  return !name.includes(".");
-}
-
-/** File chip for a tool call's target path. Glob patterns, URLs, and
- * path-less calls get no chip — a pattern is not a file you can open, and a
- * URL's last segment (search targets like `artifact://0` → "0") would render
- * as a meaningless folder chip. */
-function fileChipFor(
-  path: string | null | undefined,
-  tool: string,
-  opener: ChatFileOpener | null | undefined,
-  t: TFunction,
-): TaskListChip | null {
-  if (!path || /[*?{}[\]]/.test(path) || path.includes("://")) return null;
-  // Read selectors (`file.ts:301-591:raw`, `img.svg:img`) are read modifiers,
-  // not part of the file name — strip trailing `:` segments that are line
-  // ranges or selector keywords. (Windows drive `C:` survives: its segment
-  // starts with a backslash path, not a digit/keyword.)
-  const segments = path.split(":");
-  while (segments.length > 1) {
-    const last = segments[segments.length - 1];
-    if (/^\d/.test(last) || last === "raw" || last === "img" || last === "conflicts") {
-      segments.pop();
-    } else break;
-  }
-  const target = segments.join(":");
-  const name = target.split(/[\\/]/).pop() ?? "";
-  if (!name || name === "." || name === "..") return null;
-  const isDir = targetIsDir(tool, name);
-  return {
-    label: name,
-    icon: (
-      <span
-        aria-hidden
-        className="text-foreground-icon-tertiary [&>svg]:size-3.5"
-        dangerouslySetInnerHTML={{ __html: getFileTreeIconSvg(name, isDir) }}
-      />
-    ),
-    // Folders have no file to open, and `~/` / `../` targets never resolve;
-    // every other target opens in the center editor, which is also where
-    // image targets land (ImageFileView + lightbox), so clicking a
-    // screenshot's chip previews it.
-    ...(opener && !isDir && opener.canOpen(target)
-      ? {
-          title: target,
-          selectLabel: t("chat.toolFileOpen", { name }),
-          onSelect: () => opener.open(target),
-        }
-      : {}),
-  };
-}
 
 type ProcessSection =
   | { type: "thinking"; text: string; live?: boolean; firstIndex: number }
   | {
       type: "tools";
-      calls: {
-        text: string;
-        path: string | null;
-        args?: unknown;
-        result?: unknown;
-        index: number;
-      }[];
+      calls: { item: ProcessItem; index: number }[];
       firstIndex: number;
     };
 
@@ -116,17 +33,13 @@ function groupProcessSections(items: ProcessItem[], offset: number): ProcessSect
   const sections: ProcessSection[] = [];
   items.forEach((item, localIndex) => {
     const index = offset + localIndex;
+    // An agent has a row of its own, in sight even when the run is folded.
+    if (item.type === "tool" && toolLine(item).kind === "agent") return;
     if (item.type === "thinking") {
       sections.push({ type: "thinking", text: item.text, live: item.live, firstIndex: index });
     } else {
       const last = sections[sections.length - 1];
-      const call = {
-        text: item.text,
-        path: item.path ?? null,
-        args: item.args,
-        result: item.result,
-        index,
-      };
+      const call = { item, index };
       if (last?.type === "tools") last.calls.push(call);
       else sections.push({ type: "tools", calls: [call], firstIndex: index });
     }
@@ -138,37 +51,26 @@ function groupProcessSections(items: ProcessItem[], offset: number): ProcessSect
  * flip it mid-entrance (initial only runs on mount). */
 const FrozenStepRow = memo(function FrozenStepRow({
   play,
-  text,
-  path,
-  args,
-  result,
+  item,
   first,
   last,
   index,
   fileOpener,
+  workspacePath,
 }: {
   play: boolean;
-  text: string;
-  path: string | null;
-  args?: unknown;
-  result?: unknown;
+  item: ProcessItem;
   first: boolean;
   last: boolean;
   index: number;
-  /** Opens a tool call's target file; null disables the chip affordance. */
+  /** Opens a tool call's target file; null leaves the name plain text. */
   fileOpener?: ChatFileOpener | null;
+  workspacePath: string;
 }) {
   const reduceRef = useRef(!play);
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const hasPayload = args != null || result != null;
-  const fileChip = fileChipFor(path, text, fileOpener, t);
   const step = {
-    label: text,
-    chips: [
-      ...(fileChip ? [fileChip] : []),
-      { label: t(`chat.${toolTypeKey(text)}`) },
-    ],
+    label: item.text,
+    body: <CommandRow item={item} opener={fileOpener} workspacePath={workspacePath} />,
   };
   return (
     <StepRow
@@ -179,39 +81,11 @@ const FrozenStepRow = memo(function FrozenStepRow({
       reduce={reduceRef.current}
     >
       <span data-process-item-index={index} />
-      {hasPayload ? (
-        <div className="-mt-0.5 mb-1">
-          <PlainButton
-            aria-expanded={open}
-            aria-label={open ? t("chat.toolCallCollapse") : t("chat.toolCallExpand")}
-            onClick={(e) => {
-              e.stopPropagation();
-              setOpen((v) => !v);
-            }}
-            className="flex cursor-pointer items-center gap-0.5 text-caption-1-regular text-text-tertiary transition-colors hover:text-text-secondary"
-          >
-            <ChevronRight
-              className={cx("size-3 transition-transform duration-150", open && "rotate-90")}
-              aria-hidden
-            />
-            <span>{t("chat.toolCallArgs")}</span>
-          </PlainButton>
-          {open ? (
-            <ToolPayloadViewer
-              toolName={text}
-              path={path}
-              args={args}
-              result={result}
-            />
-          ) : null}
-        </div>
-      ) : null}
     </StepRow>
   );
 });
 
-/** Thinking body: brain header + left-railed gray content, mirroring the
- * reference chat UI. Plain pre-wrapped text — never markdown-reparsed per
+/** Thinking body, on the same left edge as every other text. Plain pre-wrapped text — never markdown-reparsed per
  * delta — but paced by the same reveal as assistant markdown: a provider
  * burst (at 200 tok/s OMP writes ~100 characters every ~144ms) is spread
  * across the frames of its own arrival cadence instead of landing whole. */
@@ -232,13 +106,10 @@ export function ThinkingSurface({
   return (
     <div className="flex flex-col gap-1" data-process-item-index={itemIndex}>
       {title && (
-        <div className="flex items-center gap-1.5 text-body-regular text-text-tertiary">
-          <Brain className="size-3.5" aria-hidden />
-          <span>{title}</span>
-        </div>
+        <div className="text-[13.5px] leading-5 text-text-tertiary">{title}</div>
       )}
       <div
-        className="ml-2 whitespace-pre-wrap break-words border-l border-foreground-icon-quaternary pl-4 text-[12px] leading-[1.65] text-text-tertiary"
+        className="whitespace-pre-wrap break-words text-[13.5px] leading-[1.6] text-text-tertiary select-text"
       >
         {body}
       </div>
@@ -368,21 +239,65 @@ function countUnseenTools(
   return count;
 }
 
-/** Collapsed summary line: a lone thinking block is titled by the header
- * itself; mixed runs read "Thought N times, M tool calls". */
-function processSummaryLabel(
-  t: TFunction,
-  singleThinking: boolean,
-  thinkingCount: number,
-  toolCount: number,
-): string {
-  return singleThinking
-    ? t("chat.thinkingProcess")
-    : thinkingCount > 0 && toolCount > 0
-    ? t("chat.processSummary", { thinking: thinkingCount, tools: toolCount })
-    : thinkingCount > 0
-      ? t("chat.thinkingCount", { count: thinkingCount })
-      : t("chat.toolCalls", { count: toolCount });
+/** Files named in the summary line before the rest become a count. */
+const SUMMARY_FILES = 3;
+
+/** The folded line says what was done, not how many calls it took: the files
+ *  changed with their lines, the command (what it is for, when the engine says
+ *  it), the files read. Unfolded it only counts, since the rest is below. */
+function ProcessSummary({ items, expanded }: { items: ProcessItem[]; expanded: boolean }) {
+  const { t } = useTranslation();
+  const parts = useMemo(() => {
+    const thinking = items.some((item) => item.type === "thinking");
+    const calls = items.filter((item) => item.type === "tool" && toolLine(item).kind !== "agent");
+    const out: { key: string; node: ReactNode }[] = [];
+    if (thinking) out.push({ key: "thinking", node: t("chat.thinkingProcess") });
+    if (expanded) {
+      if (calls.length > 0) out.push({ key: "calls", node: t("chat.toolCalls", { count: calls.length }) });
+      return out;
+    }
+    const of = (kind: ToolKind) => calls.filter((item) => toolLine(item).kind === kind);
+    const files = new Map<string, EditLineStat>();
+    for (const item of of("edit")) {
+      const name = item.path?.split(/[\\/]/).pop() || item.text;
+      const stat = toolLine(item).stat;
+      const sum = files.get(name) ?? { additions: 0, deletions: 0 };
+      files.set(name, {
+        additions: sum.additions + (stat?.additions ?? 0),
+        deletions: sum.deletions + (stat?.deletions ?? 0),
+      });
+    }
+    for (const [name, stat] of [...files].slice(0, SUMMARY_FILES)) {
+      out.push({ key: `f-${name}`, node: <span className="inline-flex gap-1.5">{name}<EditStat stat={stat} /></span> });
+    }
+    if (files.size > SUMMARY_FILES) {
+      out.push({ key: "files", node: t("chat.thread.moreFiles", { count: files.size - SUMMARY_FILES }) });
+    }
+    const shell = of("shell");
+    if (shell.length === 1) {
+      const line = toolLine(shell[0]);
+      out.push({ key: "shell", node: line.note ?? <span className="font-mono text-[13px]">{line.text || line.verb}</span> });
+    } else if (shell.length > 1) {
+      out.push({ key: "shell", node: t("chat.toolCalls", { count: shell.length }) });
+    }
+    const reads = of("read");
+    const read = reads.length === 1 && reads[0].path?.split(/[\\/]/).pop();
+    if (read) out.push({ key: "read", node: t("chat.thread.read", { name: read }) });
+    else if (reads.length > 0) out.push({ key: "read", node: t("chat.thread.reads", { count: reads.length }) });
+    const searches = of("search").length;
+    if (searches > 0) out.push({ key: "search", node: t("chat.thread.searches", { count: searches }) });
+    const pages = of("web").length;
+    if (pages > 0) out.push({ key: "web", node: t("chat.thread.pages", { count: pages }) });
+    const others = of("other");
+    if (others.length === 1) out.push({ key: "other", node: others[0].text });
+    else if (others.length > 1) out.push({ key: "other", node: t("chat.thread.tools", { count: others.length }) });
+    return out;
+  }, [items, expanded, t]);
+  return (
+    <span className="min-w-0 truncate">
+      {parts.map(({ key, node }, i) => <span key={key}>{i > 0 && " · "}{node}</span>)}
+    </span>
+  );
 }
 
 /** Expanded body: thinking runs as railed sections, tool sub-runs as tree
@@ -396,6 +311,7 @@ function ProcessDisclosureBody({
   seenTools,
   searchTarget,
   fileOpener,
+  workspacePath,
 }: {
   items: ProcessItem[];
   expanded: boolean;
@@ -405,6 +321,7 @@ function ProcessDisclosureBody({
   seenTools: Set<string>;
   searchTarget?: ProcessSearchTarget;
   fileOpener?: ChatFileOpener | null;
+  workspacePath: string;
 }) {
   const { t } = useTranslation();
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -434,7 +351,7 @@ function ProcessDisclosureBody({
     return () => cancelAnimationFrame(frame);
   }, [expanded, searchItemIndex, searchRequestKey, page]);
   return (
-    <div ref={bodyRef} className="mt-2 flex flex-col gap-3">
+    <div ref={bodyRef} className="mt-1 flex flex-col gap-2">
       {lastPage > 0 && (
         <nav aria-label={t("chat.processHistoryPages")} className="flex flex-wrap items-center gap-1">
           <Button variant="ghost" size="xs" disabled={page === 0} onClick={() => setSelectedPage(page - 1)}>
@@ -453,9 +370,9 @@ function ProcessDisclosureBody({
       )}
       {sections.map((section) =>
         section.type === "thinking" ? (
-          <ThinkingSurface key={section.firstIndex} text={section.text} title={singleThinking ? undefined : t("chat.thinkingProcess")} live={section.live} itemIndex={section.firstIndex} />
+          <ThinkingSurface key={section.firstIndex} text={section.text} title={singleThinking || !sections.some((other) => other.type === "tools") ? undefined : t("chat.thinkingProcess")} live={section.live} itemIndex={section.firstIndex} />
         ) : (
-          <ul key={section.firstIndex} className="ml-2 flex flex-col">
+          <ul key={section.firstIndex} className="flex flex-col">
             {section.calls.map((call, j) => {
               const play =
                 expanded &&
@@ -466,13 +383,11 @@ function ProcessDisclosureBody({
                   key={call.index}
                   index={call.index}
                   play={play}
-                  text={call.text}
-                  path={call.path}
-                  args={call.args}
-                  result={call.result}
+                  item={call.item}
                   first={j === 0}
                   last={j === section.calls.length - 1}
                   fileOpener={fileOpener}
+                  workspacePath={workspacePath}
                 />
               );
             })}
@@ -529,7 +444,6 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
    *  click-to-open chips. Empty keeps the chips inert. */
   workspacePath?: string;
 }) {
-  const { t } = useTranslation();
   const fileOpener = useChatFileOpener(workspacePath);
   const { toolRows } = useUiPrefs();
   const hasLiveThinking = items.some((item) => item.type === "thinking" && item.live);
@@ -554,12 +468,16 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
   useLayoutEffect(() => {
     markToolKeys(seenTools, processId, items);
   }, [items, processId, seenTools]);
-  const thinkingCount = items.filter((item) => item.type === "thinking").length;
-  const toolCount = items.length - thinkingCount;
-  // A lone thinking block skips the "Thought 1 time" summary: the header is
-  // the "Thinking" title itself, and the expanded body drops the inner repeat.
+  // A lone thinking block is titled by the header itself: the expanded body
+  // drops the inner repeat.
   const singleThinking = items.length === 1 && items[0].type === "thinking";
-  const label = processSummaryLabel(t, singleThinking, thinkingCount, toolCount);
+  const agents = useMemo(
+    () => items.filter((item) => item.type === "tool" && toolLine(item).kind === "agent"),
+    [items],
+  );
+  // With every command in sight the line that counts them has nothing to add.
+  const showHeader = agents.length < items.length
+    && !(toolRows === "open" && expanded && !items.some((item) => item.type === "thinking"));
   // A folded row does not keep live thinking mounted (or revealing) behind
   // the clipped grid: expanding is the user's explicit request, and a fresh
   // mount publishes everything already received.
@@ -578,21 +496,20 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
     return () => window.clearTimeout(timeout);
   }, [showBody, skipProcessAnimation]);
   return (
-    <div className="mb-1.5 flex flex-col">
-      <PlainButton
-        aria-expanded={expanded}
-        onClick={toggleExpanded}
-        className="flex w-full cursor-pointer flex-col text-left"
-      >
-        <span className="flex items-center gap-1 py-0.5 text-body-regular text-text-secondary transition-colors hover:text-text-primary">
-          {singleThinking && <Brain className="size-3.5" aria-hidden />}
-          {label}
+    <div className="flex flex-col">
+      {showHeader && (
+        <PlainButton
+          aria-expanded={expanded}
+          onClick={toggleExpanded}
+          className={cx(QUIET_LINE, "flex max-w-full cursor-pointer items-center gap-1 self-start text-left")}
+        >
+          <ProcessSummary items={items} expanded={expanded} />
           <ChevronRight
-            className={cx("size-3.5 transition-transform duration-200", expanded && "rotate-90")}
+            className={cx("size-3.5 shrink-0 transition-transform duration-200", expanded && "rotate-90")}
             aria-hidden
           />
-        </span>
-      </PlainButton>
+        </PlainButton>
+      )}
       {/* Height-only clip, not AnimatePresence / scaleY: a presence context
           with initial={false} silently cancels each StepRow's blur-in, and
           scaleY+opacity leaves a compositor ghost over the next bubble. */}
@@ -616,10 +533,12 @@ export const ProcessDisclosure = memo(function ProcessDisclosure({
               seenTools={seenTools}
               searchTarget={searchTarget}
               fileOpener={fileOpener}
+              workspacePath={workspacePath}
             />
           ) : null}
         </div>
       </div>
+      {agents.length > 0 && <AgentRows items={agents} live={turnLive} />}
     </div>
   );
 });

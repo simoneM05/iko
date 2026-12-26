@@ -110,6 +110,22 @@ export interface McpConfigEntry {
   crudReasonCode?: string | null;
   /** Version of this server definition itself; add/edit/delete compare against it, edits elsewhere in the file are not conflicts. */
   entryVersion?: string;
+  /** How far the engine may go with this server in sessions started by this
+   *  app; null: the chat's own permissions decide. */
+  accessLevel?: McpAccessLevel | null;
+  /** Why a level cannot be chosen; null = all can. With `tools_unknown` only
+   *  "read" cannot. */
+  accessUnsupported?: "engine" | "workspace_file" | "tools_unknown" | null;
+}
+
+/** read: tools that change something are blocked. ask: they ask first. free: nothing asks. */
+export type McpAccessLevel = "read" | "ask" | "free";
+
+export interface McpToolDetail {
+  name: string;
+  description: string | null;
+  /** What the server declares; null = it does not say. */
+  readOnly: boolean | null;
 }
 
 /** Edit form input: same shape as the backend `McpServerInput` (camelCase). */
@@ -157,6 +173,7 @@ export interface McpRuntimeEntry {
   toolNames: string[];
   resourcesCount: number;
   templatesCount: number;
+  toolDetails?: McpToolDetail[];
 }
 
 export interface McpRuntimeSection {
@@ -220,9 +237,16 @@ export interface McpProbeResult {
   tools: string[];
   /** Total tools declared by `tools/list`: counts use this, unaffected by list truncation. */
   toolCount: number;
+  toolDetails?: McpToolDetail[];
   serverName: string | null;
   protocolVersion: string | null;
   elapsedMs: number;
+}
+
+/** How a sign-in started from the app ended. */
+export interface McpLoginResult {
+  status: "connected" | "cancelled" | "failed";
+  message: string | null;
 }
 
 /** Display state of one check: result + capture time + the config version it belongs to. */

@@ -14,7 +14,7 @@ vi.mock("@thock/ipc/transport", () => ({
 }));
 
 import "@thock/i18n";
-import { McpConfigFormDialog, McpDeleteConfirmDialog } from "@thock/mcp/features/mcp/McpConfigFormDialog";
+import { McpConfigFormDialog } from "@thock/mcp/features/mcp/McpConfigFormDialog";
 
 declare global {
   // eslint-disable-next-line no-var
@@ -311,17 +311,5 @@ describe("McpConfigFormDialog", () => {
     expect(textInputs().some((input) => input.value === raw.url)).toBe(true);
     await act(async () => button("Save changes").click());
     expect(onSubmit).toHaveBeenCalledWith(raw);
-  });
-
-  it("shows a delete version conflict inside the confirm dialog and requests a refresh on close", async () => {
-    const onConfirm = vi.fn().mockRejectedValue(Object.assign(new Error("stale"), { code: "conflict" }));
-    await act(async () => {
-      root.render(<McpDeleteConfirmDialog entry={remoteEntry()} onConfirm={onConfirm} onClose={onClose} />);
-    });
-    await act(async () => button("Delete").click());
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("The configuration has changed");
-    expect(button("Delete").disabled).toBe(true);
-    await act(async () => button("Cancel").click());
-    expect(onClose).toHaveBeenCalledWith(true);
   });
 });

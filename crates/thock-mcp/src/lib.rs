@@ -16,12 +16,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod access;
 mod config;
 mod crud;
 pub mod launch;
 pub mod lazy;
+pub mod login;
 pub mod probe;
 mod runtime;
+pub mod session_tools;
 mod sources;
 mod write_target;
 pub use write_target::workspace_config_file;
@@ -237,6 +240,11 @@ pub struct McpConfigEntry {
     /// Reason code for why on-demand launch is unavailable (engine | transport | workspace_file | workspace_env |
     /// project_trust | name | shadowed); None = available.
     pub launch_mode_unsupported: Option<String>,
+    /// How free the server is (access.rs): `read` | `ask` | `free`; None = never chosen.
+    pub access_level: Option<String>,
+    /// Reason code for why no level can be chosen (engine | workspace_file), or
+    /// `tools_unknown`: no tool list yet, so only `read` cannot be chosen.
+    pub access_unsupported: Option<String>,
     /// Whether the entry can be edited (update) through this app: write semantics verified and the source can be safely updated.
     pub updatable: bool,
     /// Whether the entry can be deleted (delete) through this app.
@@ -286,6 +294,30 @@ pub struct McpConfigSection {
     pub errors: Vec<McpSourceError>,
 }
 
+/// Tools listed with their details, at most (the counts are not affected).
+pub const MAX_TOOL_DETAILS: usize = 200;
+const MAX_DESCRIPTION: usize = 200;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpToolDetail {
+    pub name: String,
+    pub description: Option<String>,
+    /// What the server declares (`annotations.readOnlyHint`); None = it does not say.
+    pub read_only: Option<bool>,
+}
+
+impl McpToolDetail {
+    pub fn new(name: &str, description: Option<&str>, read_only: Option<bool>) -> Self {
+        let description = description.map(str::trim).filter(|text| !text.is_empty());
+        Self {
+            name: name.to_string(),
+            description: description.map(|text| text.chars().take(MAX_DESCRIPTION).collect()),
+            read_only,
+        }
+    }
+}
+
 /// Runtime entry: from a real session (Claude init event), with capture time and owning session.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -293,6 +325,7 @@ pub struct McpRuntimeEntry {
     pub name: String,
     pub status: Option<String>,
     pub tool_names: Vec<String>,
+    pub tool_details: Vec<McpToolDetail>,
     pub resources_count: usize,
     pub templates_count: usize,
 }
@@ -345,6 +378,17 @@ pub struct McpSetLaunchModeRequest {
     pub entry_id: String,
     /// `eager` | `onDemand`
     pub mode: String,
+    #[serde(default)]
+    pub workspace: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSetAccessRequest {
+    pub entry_id: String,
+    /// `read` | `ask` | `free`; None = back to the chat's own permission mode.
+    #[serde(default)]
+    pub level: Option<String>,
     #[serde(default)]
     pub workspace: Option<String>,
 }
@@ -440,6 +484,7 @@ pub fn inventory(
     // Qoder / dsh) are appended to the same inventory and split into their own tabs by engine.
     sources::append_entries(&mut config, workspace.as_deref());
     launch::annotate(&mut config, workspace.as_deref());
+    access::annotate(&mut config, workspace.as_deref());
     let collected_at = now_ms();
 
     let by_engine = |engine: &str, runtime: McpRuntimeSection| {
@@ -543,22 +588,43 @@ pub fn set_launch_mode(
     written: impl FnOnce(),
 ) -> Result<McpConfigEntry, McpError> {
     let workspace = validate_workspace(request.workspace.as_deref(), db)?;
-    let mut section = read_config_entries(workspace.as_deref());
-    sources::append_entries(&mut section, workspace.as_deref());
-    let entry = section
+    change_entry(&request.entry_id, workspace.as_deref(), written, |entry, entries, workspace| {
+        launch::write_mode(entry, entries, &request.mode, workspace)
+    })
+}
+
+/// Choose how free a server is (access.rs; writes only thock's own settings).
+pub fn set_access(
+    db: &crate::db::Db,
+    request: McpSetAccessRequest,
+    written: impl FnOnce(),
+) -> Result<McpConfigEntry, McpError> {
+    let workspace = validate_workspace(request.workspace.as_deref(), db)?;
+    change_entry(&request.entry_id, workspace.as_deref(), written, |entry, _, workspace| {
+        access::write_level(entry, request.level.as_deref(), workspace)
+    })
+}
+
+/// Look an entry up by id, change what the app keeps about it, give it back as
+/// the inventory shows it.
+fn change_entry(
+    entry_id: &str,
+    workspace: Option<&str>,
+    written: impl FnOnce(),
+    write: impl FnOnce(&McpConfigEntry, &[McpConfigEntry], Option<&str>) -> Result<(), McpError>,
+) -> Result<McpConfigEntry, McpError> {
+    let mut section = read_config_entries(workspace);
+    sources::append_entries(&mut section, workspace);
+    let index = section
         .entries
         .iter()
-        .find(|entry| entry.id == request.entry_id)
-        .cloned()
+        .position(|entry| entry.id == entry_id)
         .ok_or_else(|| McpError::not_found("MCP entry not found"))?;
-    launch::write_mode(&entry, &section.entries, &request.mode, workspace.as_deref())?;
+    write(&section.entries[index], &section.entries, workspace)?;
     written();
-    launch::annotate(&mut section, workspace.as_deref());
-    section
-        .entries
-        .into_iter()
-        .find(|entry| entry.id == request.entry_id)
-        .ok_or_else(|| McpError::not_found("MCP entry not found"))
+    launch::annotate(&mut section, workspace);
+    access::annotate(&mut section, workspace);
+    Ok(section.entries.swap_remove(index))
 }
 
 /// Read an entry's raw config (echo for the edit form, including unredacted env / headers values).
@@ -625,6 +691,15 @@ mod commands {
     }
 
     #[tauri::command]
+    pub async fn mcp_set_access(
+        app: tauri::AppHandle,
+        db: tauri::State<'_, Arc<crate::db::Db>>,
+        request: McpSetAccessRequest,
+    ) -> Result<McpConfigEntry, McpError> {
+        set_access(&db, request, || crate::settings::announce_settings(&app))
+    }
+
+    #[tauri::command]
     pub async fn mcp_get_raw_entry(
         db: tauri::State<'_, Arc<crate::db::Db>>,
         request: McpGetRawEntryRequest,
@@ -685,6 +760,9 @@ pub fn parse_json(text: &str, path: &str) -> Result<Value, McpError> {
 }
 
 #[cfg(test)]
+mod test_home;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -710,6 +788,21 @@ mod tests {
         let alpha = section.entries.iter().find(|e| e.name == "alpha").unwrap();
         assert_eq!(alpha.tool_names, vec!["fetch", "search"]);
         assert!(section.entries.iter().any(|e| e.name == "beta"));
+
+        assert_eq!(alpha.tool_details[0], McpToolDetail::new("fetch", None, None));
+
+        runtime::record_tools_from_run(
+            "run-mcp-test",
+            &[session_tools::ServerTools {
+                name: "alpha".into(),
+                status: "connected".into(),
+                scope: None,
+                tools: Some(vec![McpToolDetail::new("fetch", None, Some(true))]),
+            }],
+        );
+        let section = runtime::claude_section(Some("/tmp/ws-mcp-test"));
+        let alpha = section.entries.iter().find(|e| e.name == "alpha").unwrap();
+        assert_eq!(alpha.tool_details, [McpToolDetail::new("fetch", None, Some(true))]);
 
         runtime::mark_run_ended("run-mcp-test");
         let ended = runtime::claude_section(Some("/tmp/ws-mcp-test"));

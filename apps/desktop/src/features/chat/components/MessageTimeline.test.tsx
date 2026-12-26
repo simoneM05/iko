@@ -131,9 +131,9 @@ describe("timeline search within bounded process history", () => {
 
   it("opens a manually collapsed group and navigates matches across its pages", async () => {
     await renderTimeline();
-    await click("500 tool calls");
+    await click("500 commands");
     await search("target🙂");
-    expect(container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector("[data-index] button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
     expect(container.textContent).toContain("Tool 0 target🙂");
     expect(container.textContent).toContain("1/3");
     expect(container.querySelectorAll("li").length).toBeLessThanOrEqual(40);
@@ -151,9 +151,9 @@ describe("timeline search within bounded process history", () => {
     await renderTimeline();
     await search("Tool 80 target🙂");
     expect(container.textContent).toContain("Tool 80 target🙂");
-    await click("500 tool calls");
+    await click("500 commands");
     await click(i18n.t("files.editorSearch.nextMatch"));
-    expect(container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector("[data-index] button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
     expect(container.textContent).toContain("Tool 80 target🙂");
     await search("Tool 0 target🙂");
     expect(container.textContent).toContain("Tool 0 target🙂");
@@ -534,10 +534,10 @@ describe("assistant message actions", () => {
     expect(copy!.className).not.toContain("opacity-0");
     const fork = container.querySelector<HTMLButtonElement>(".message-fork-btn");
     expect(fork).not.toBeNull();
-    // Fork is not always visible: it shows on message hover or when Tab reaches the button (copy stays visible).
-    expect(fork!.className).toContain("opacity-0");
-    expect(fork!.className).toContain("group-hover:opacity-100");
-    expect(fork!.className).toContain("focus-visible:opacity-100");
+    // Both say what they do and stay in sight: an icon that appears on hover was never found.
+    expect(fork!.className).not.toContain("opacity-0");
+    expect(copy!.textContent).toBe(i18n.t("chat.copy"));
+    expect(fork!.textContent).toBe(i18n.t("chat.thread.fork"));
     expect(fork!.querySelector(".icon-git-fork")).not.toBeNull();
     expect(fork!.querySelector(".icon-git-branch")).toBeNull();
   });
@@ -752,8 +752,8 @@ describe("fork entry through the real row build", () => {
     const row = buttons[0].closest<HTMLElement>(".group");
     expect(row?.textContent ?? "").toContain("Found it");
     expect(row?.textContent ?? "").not.toContain("Checking the logs first");
-    // Copy is unaffected: both assistant segments and the user bubble (one each) are still there.
-    expect(container.querySelectorAll(".message-copy-btn")).toHaveLength(3);
+    // Copy too: one under the answer, one under the question; a step has none.
+    expect(container.querySelectorAll(".message-copy-btn")).toHaveLength(2);
   });
 
   it("keeps the entry present but disabled while the turn streams", async () => {
@@ -1247,7 +1247,8 @@ describe("process run fold timing", () => {
         );
       });
     };
-    const header = () => container.querySelector("button[aria-expanded]");
+    // The run's own header; the head of the thread is not a message row.
+    const header = () => container.querySelector("[data-index] button[aria-expanded]");
 
     await renderSession(messages);
     expect(header()!.getAttribute("aria-expanded")).toBe("true");
@@ -1275,7 +1276,7 @@ describe("process run fold timing", () => {
       { seq: 6, role: "thinking", text: "Second round of analysis", ts: null, live: true },
     ]);
     expect(
-      [...container.querySelectorAll("button[aria-expanded]")].map((button) =>
+      [...container.querySelectorAll("[data-index] button[aria-expanded]")].map((button) =>
         button.getAttribute("aria-expanded"),
       ),
     ).toEqual(["false", "true"]);

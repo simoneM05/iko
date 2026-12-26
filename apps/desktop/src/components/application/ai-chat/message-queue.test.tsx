@@ -39,6 +39,16 @@ function render(props: Partial<Parameters<typeof MessageQueue>[0]> = {}) {
 }
 
 describe("MessageQueue", () => {
+  it("says it is paused, with Resume, only after a stop", async () => {
+    await render();
+    expect(container.textContent).not.toContain("Paused");
+    const onResume = vi.fn();
+    await render({ onResume });
+    expect(container.textContent).toContain("Paused");
+    await act(async () => [...container.querySelectorAll("button")].find((b) => b.textContent === "Resume")!.click());
+    expect(onResume).toHaveBeenCalledOnce();
+  });
+
   it("offers send-now per row and reports the row it belongs to", async () => {
     const onSendNow = vi.fn();
     await render({ onSendNow });

@@ -150,6 +150,23 @@ pub fn claude_stdin_message(
     serde_json::to_string(&message).map_err(|e| e.to_string())
 }
 
+/// The same message for a turn already running: Claude Code reads it as soon as
+/// the running tool calls end, without stopping, or right after the turn when
+/// that ends first. It reports on it under `id` (`command_lifecycle` lines).
+pub fn claude_steer_message(
+    id: &str,
+    prompt: &str,
+    images: &[String],
+    workspace: &Path,
+) -> Result<String, String> {
+    let mut message: Value = serde_json::from_str(&claude_stdin_message(prompt, images, workspace)?)
+        .map_err(|e| e.to_string())?;
+    message["uuid"] = json!(id);
+    message["origin"] = json!({ "kind": "human" });
+    message["priority"] = json!("next");
+    Ok(message.to_string())
+}
+
 /// Kimi image injection: absolute path tags the CLI reads via ReadMediaFile.
 /// Marker lets history parsing strip the instruction block.
 pub const KIMI_IMAGE_MARKER: &str = "\n\n<!-- thock:kimi-image-attachments -->\n";

@@ -6,12 +6,9 @@
  * Enable/disable is not part of this form: it is a separate `mcp_set_enabled` channel the form never touches
  * (in edit mode the backend also ignores `enabled`, so "changing a parameter" can't reset a disabled state).
  */
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import LoaderCircle from "@thock/ui/icons/loader-circle";
-import Pencil from "@thock/ui/icons/pencil";
-import Trash2 from "@thock/ui/icons/trash-2";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Checkbox } from "@thock/ui/components/base/checkbox/checkbox";
 import { Input } from "@thock/ui/components/base/input/input";
@@ -28,7 +25,7 @@ import type {
 } from "./types";
 
 export type McpConfigFormMode = (
-  { kind: "create"; source: McpConfigSource; path: string } | { kind: "edit"; entry: McpConfigEntry }
+  { kind: "create"; source: McpConfigSource; path: string; initial?: Partial<McpServerInput> } | { kind: "edit"; entry: McpConfigEntry }
 ) & { options: McpCrudForm; workspace: string | null };
 
 const EMPTY_INPUT: McpServerInput = {
@@ -99,8 +96,8 @@ export function McpConfigFormDialog({
   const { t } = useTranslation();
   const isEdit = mode.kind === "edit";
   const fieldId = useId();
-  const [form, setForm] = useState<McpServerInput>(EMPTY_INPUT);
-  const [argsText, setArgsText] = useState("");
+  const [form, setForm] = useState<McpServerInput>(() => ({ ...EMPTY_INPUT, ...(mode.kind === "create" ? mode.initial : undefined) }));
+  const [argsText, setArgsText] = useState(() => argsToText(form.args));
   const [envText, setEnvText] = useState("");
   const [headersText, setHeadersText] = useState("");
   const [loading, setLoading] = useState(isEdit);
@@ -369,111 +366,4 @@ export function McpConfigFormDialog({
 function RawEditorHint() {
   const { t } = useTranslation();
   return <p className="text-caption-1-regular text-text-secondary">{t("mcp.form.rawEditorHint")}</p>;
-}
-
-/** Delete confirmation: lists the source and path to be removed, stressing that the config file changes immediately. */
-export function McpDeleteConfirmDialog({
-  entry,
-  onConfirm,
-  onClose,
-}: {
-  entry: McpConfigEntry;
-  onConfirm: () => Promise<void>;
-  onClose: (refresh?: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState(false);
-  const close = () => onClose(conflict);
-  const confirm = async () => {
-    if (deleting || conflict) return;
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await onConfirm();
-      onClose();
-    } catch (error: unknown) {
-      setConflict(isConfigConflict(error));
-      setDeleteError(configErrorText(t, error));
-    } finally {
-      setDeleting(false);
-    }
-  };
-  return (
-    <ModalShell onClose={close} label={t("mcp.delete.title", { name: entry.name })}>
-      <h2 className="text-heading-3 text-text-primary">
-        {t("mcp.delete.title", { name: entry.name })}
-      </h2>
-      <p className="mt-2 text-body-2-regular text-text-secondary">
-        {t("mcp.delete.message", { name: entry.name })}
-      </p>
-      <div className="mt-3 flex flex-col gap-1 rounded-lg bg-background-secondary-default p-3 text-caption-1-regular text-text-secondary">
-        <span>
-          {t("mcp.detail.source")}: {t(`mcp.source.${entry.source}`)}
-        </span>
-        <span className="break-all font-mono">{entry.path}</span>
-      </div>
-      {deleteError ? (
-        <p role="alert" className="mt-3 text-body-2-regular text-text-error-primary">
-          {conflict ? t("mcp.form.configChanged") : deleteError}
-        </p>
-      ) : null}
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="secondary" size="small" onClick={close}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          variant="danger"
-          size="small"
-          disabled={deleting || conflict}
-          onClick={() => void confirm()}
-        >
-          {deleting ? t("mcp.form.saving") : t("mcp.delete.confirm")}
-        </Button>
-      </div>
-    </ModalShell>
-  );
-}
-
-export function EntryActionButtons({
-  entry,
-  onEdit,
-  onDelete,
-}: {
-  entry: McpConfigEntry;
-  onEdit?: () => void;
-  onDelete?: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <>
-      {entry.updatable === true && onEdit ? (
-        <ToolButton
-          size="sm"
-          aria-label={t("mcp.row.edit", { name: entry.name })}
-          title={t("mcp.row.edit", { name: entry.name })}
-          onClick={(event) => {
-            event.stopPropagation();
-            onEdit();
-          }}
-        >
-          <Pencil className="size-3.5" />
-        </ToolButton>
-      ) : null}
-      {entry.deletable === true && onDelete ? (
-        <ToolButton
-          size="sm"
-          aria-label={t("mcp.row.delete", { name: entry.name })}
-          title={t("mcp.row.delete", { name: entry.name })}
-          onClick={(event) => {
-            event.stopPropagation();
-            onDelete();
-          }}
-        >
-          <Trash2 className="size-3.5" />
-        </ToolButton>
-      ) : null}
-    </>
-  );
 }

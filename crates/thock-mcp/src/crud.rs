@@ -293,6 +293,7 @@ impl Target<'_> {
             errors: Vec::new(),
         };
         super::launch::annotate(&mut section, self.workspace);
+        super::access::annotate(&mut section, self.workspace);
         section.entries.pop().ok_or_else(missing_entry)
     }
 }
@@ -343,6 +344,8 @@ pub(super) fn create(
         _ => json_config::create(&target, raw.as_deref().unwrap_or("{}"), name, input)?,
     };
     target.check_codex_scope_transport(name, &input.transport)?;
+    // A server of this name removed outside the app may have left its level.
+    super::access::forget(&format!("{source}:{name}"), workspace)?;
     target.save(raw.as_deref(), &updated)?;
     target.reread(name)
 }
@@ -390,6 +393,10 @@ pub(super) fn delete(
         .any(|entry| entry.source == target.source && entry.name == name)
     {
         return Err(McpError::conflict("still_present"));
+    }
+    // The server is gone already: leftovers are cleared again on create.
+    if let Err(error) = super::access::forget(entry_id, workspace) {
+        eprintln!("[mcp-access] level of a deleted server not removed: {}", error.message);
     }
     Ok(())
 }

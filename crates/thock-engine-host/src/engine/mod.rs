@@ -46,6 +46,7 @@ use thock_engine_pi::pi_family_env;
 pub mod plan_review;
 pub use thock_engine_qoder::qoder;
 pub(crate) use thock_acp::qoder_session;
+mod mcp_tools;
 mod reader;
 pub(crate) use thock_engine_api::registry;
 pub use thock_core::process::resolve;
@@ -261,7 +262,8 @@ fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
     let settings = crate::settings::read_settings().ok()?;
     let roots = serde_json::to_vec(&db.granted_roots().ok()?).ok()?;
     let switches = vec![u8::from(settings.claude_ai_connectors)];
-    thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches])
+    let access = serde_json::to_vec(&crate::mcp::access::rules(workspace, false)).ok()?;
+    thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches, access])
 }
 
 /// Resolved launch parameters for one send: request, binary, built command.
@@ -431,12 +433,16 @@ fn prepare_launch(
             &crate::paths::app_home().join("codex-plan-staging"),
         )?;
     }
+    // How free each MCP server is. A tool-less turn connects no server.
+    let mcp_rules = (engine == "claude" && !req.no_tools)
+        .then(|| crate::mcp::access::rules(&req.workspace, req.allowed_tools.is_some()))
+        .flatten();
     let configured = match (engine, provider.as_ref()) {
         ("claude", Some(provider)) => {
-            claude_channel::apply(&mut built, provider, &channel_env, &req)
+            claude_channel::apply(&mut built, provider, &channel_env, &req, mcp_rules)
         }
         ("claude", None) => {
-            claude_channel::apply_context_off(&mut built, &req.context_off, &req.workspace)
+            claude_channel::apply_context_off(&mut built, &req.context_off, &req.workspace, mcp_rules)
         }
         ("codebuddy", Some(_)) => codebuddy::apply_channel(
             &mut built,
@@ -862,6 +868,11 @@ async fn send_reserved(
             } else {
                 db.granted_roots().unwrap_or_default()
             };
+            // Read before the launch: a setting changed in between then differs
+            // from this mark, and the process is not used again.
+            let context = (engine_for_launch == "claude")
+                .then(|| claude_context(&db, Path::new(&workspace_for_launch)))
+                .flatten();
             let launch = prepare_launch(
                 &engine_for_launch,
                 &workspace_for_launch,
@@ -881,9 +892,6 @@ async fn send_reserved(
                 context_off,
             )?;
             launch.engine_impl.begin_turn(launch.req.session_id.as_deref());
-            let context = (engine_for_launch == "claude")
-                .then(|| claude_context(&db, &launch.req.workspace))
-                .flatten();
             Ok((launch, resolve::cli_search_path(), context))
         })
         .await
@@ -1379,6 +1387,75 @@ pub async fn live_runs(
 #[tauri::command]
 pub async fn run_activity(run_ids: Vec<String>) -> Result<Vec<activity::RunActivity>, String> {
     Ok(activity::snapshot(&run_ids))
+}
+/// Stop one sub-agent or background command of a run; the conversation goes
+/// on. Its end arrives as a `task` event. `run_id` may also be the session id,
+/// like in `answer_question`.
+#[tauri::command]
+pub async fn stop_task(
+    state: tauri::State<'_, crate::EngineHostState>,
+    run_id: String,
+    task_id: String,
+) -> Result<(), String> {
+    stop_running_task(&state.processes, &run_id, &task_id).await
+}
+
+async fn stop_running_task(
+    processes: &ProcessRegistry,
+    key: &str,
+    task_id: &str,
+) -> Result<(), String> {
+    // A run whose turn ended stays registered while its tasks work. A process
+    // parked for the next turn is not: nothing runs in it.
+    let entry = processes.get(key).ok_or("the run has ended")?;
+    let engine = processes.tasks().running_on(&entry.run_id, task_id)?;
+    if engine != "claude" {
+        return Err(format!("{engine} cannot stop a single task"));
+    }
+    processes.write_line(&entry.run_id, claude::stop_task_line(task_id)).await
+}
+
+/// The end of what a background command wrote. The file is the one the engine
+/// itself named for that task (`thock_engine_api::tasks`).
+#[tauri::command]
+pub async fn task_output(
+    state: tauri::State<'_, crate::EngineHostState>,
+    run_id: String,
+    task_id: String,
+) -> Result<String, String> {
+    let processes = Arc::clone(&state.processes);
+    tauri::async_runtime::spawn_blocking(move || {
+        let run_id = processes.get(&run_id).map_or(run_id, |entry| entry.run_id);
+        processes.tasks().read_output(&run_id, &task_id)
+    })
+    .await
+    .map_err(|e| format!("read task output: {e}"))?
+}
+/// Hand a message to the turn that is running, without stopping it. Ok means
+/// written, not read: the `steered` event says when the model has it, and until
+/// then the client keeps the message in its queue. Claude Code only.
+#[tauri::command]
+pub async fn steer_session(
+    state: tauri::State<'_, crate::EngineHostState>,
+    engine: String,
+    workspace_path: String,
+    session_id: String,
+    message_id: String,
+    prompt: String,
+    image_paths: Vec<String>,
+) -> Result<(), String> {
+    if engine != "claude" {
+        return Err(format!("{engine} cannot take a message while it works"));
+    }
+    if uuid::Uuid::parse_str(&message_id).is_err() {
+        return Err("invalid message id".into());
+    }
+    let line = tauri::async_runtime::spawn_blocking(move || {
+        images::claude_steer_message(&message_id, &prompt, &image_paths, Path::new(&workspace_path))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    state.processes.write_line(&session_id, line).await
 }
 /// Answer a pending question card. Multiple transports share this command:
 /// - claude / codebuddy (control protocol): the answers merge into the parked tool input
@@ -1954,6 +2031,9 @@ mod prompt_contribution_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod mcp_access_tests;
 
 #[cfg(test)]
 mod codebuddy_launch_tests {
@@ -2699,6 +2779,7 @@ mod permission_tests {
 #[cfg(test)]
 mod retry_lifecycle_tests {
     use super::*;
+    use thock_engine_api::events::{TaskPatch, TaskStatus};
 
     #[derive(Default)]
     struct CollectingEmitter(Mutex<Vec<Value>>);
@@ -2970,10 +3051,116 @@ mod retry_lifecycle_tests {
             .collect();
         assert_eq!(
             kinds,
-            ["delta", "done", "turn_resumed", "delta", "done"],
+            ["task", "delta", "done", "task", "turn_resumed", "delta", "done"],
             "{events:?}"
         );
-        assert_eq!(events[3]["data"], "background task finished");
+        assert_eq!(events[5]["data"], "background task finished");
+    }
+
+    /// Two sub-agents outlive the turn that started them: what they do reaches
+    /// the UI after its `done`, and only the CLI's own follow-up reopens the run.
+    #[tokio::test]
+    async fn claude_subagents_report_after_the_turn_without_reopening_it() {
+        let lines: Vec<Value> =
+            include_str!("../../../thock-engine-claude/src/testdata/claude_subagents.jsonl")
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+        let events =
+            replay_engine_output("claude", Box::new(claude::ClaudeEngine::new()), &lines).await;
+        let kinds: Vec<_> = events.iter().map(|event| event["kind"].as_str().unwrap()).collect();
+        let count = |kind: &str| kinds.iter().filter(|other| **other == kind).count();
+        assert_eq!((count("done"), count("turn_resumed")), (3, 2), "{kinds:?}");
+        assert_eq!(kinds.last(), Some(&"done"));
+
+        let settled = |id: &str, status: &str| {
+            events
+                .iter()
+                .position(|event| {
+                    event["kind"] == "task" && event["data"]["id"] == id && event["data"]["status"] == status
+                })
+                .unwrap()
+        };
+        let dones: Vec<_> = (0..kinds.len()).filter(|index| kinds[*index] == "done").collect();
+        let resumed = kinds.iter().rposition(|kind| *kind == "turn_resumed").unwrap();
+        let stopped = settled("af56af6ace09e9bec", "stopped");
+        assert!(dones[1] < stopped && stopped < resumed, "{kinds:?}");
+        assert!(settled("b8bd1l3mm", "stopped") < resumed);
+        assert!(settled("a95c0bbd0d35bf644", "completed") < dones[0]);
+
+        // The conversation's rows are its two Agent calls and their answers.
+        assert!(events.iter().filter(|event| event["kind"] == "message").all(|event| {
+            event["data"]["text"] == "Agent"
+        }), "{events:?}");
+        let step = events.iter().find(|event| event["kind"] == "task_step").unwrap();
+        assert_eq!(step["data"]["toolCallId"], "toolu_01BjcBQmmfFLKrGEZ3He83US");
+        assert_eq!(step["data"]["step"]["name"], "Read");
+        assert!(events.iter().any(|event| event["data"]["result"]["isError"] == true));
+        // The path stays here.
+        assert!(!events.iter().any(|event| event["kind"] == "task" && event.to_string().contains(".output")));
+    }
+
+    #[tokio::test]
+    async fn a_task_the_cli_never_ended_stops_with_the_process() {
+        let events = replay_engine_output(
+            "claude",
+            Box::new(claude::ClaudeEngine::new()),
+            &[
+                claude_tasks_changed(&["bg1"]),
+                serde_json::json!({"type":"system","subtype":"task_started","task_id":"bg1","is_backgrounded":true}),
+                claude_text_delta("started"),
+                claude_result(),
+            ],
+        )
+        .await;
+        let last = events.last().unwrap();
+        assert_eq!(last["kind"], "task", "{events:?}");
+        assert_eq!(last["data"], serde_json::json!({"id":"bg1","status":"stopped"}));
+    }
+
+    #[tokio::test]
+    async fn stopping_a_task_writes_its_request_to_the_run() {
+        let registry = Arc::new(ProcessRegistry::default());
+        let mut child = idle_followup_child(&registry, "bg-run", "s-1").await;
+        let running = |id: &str| TaskPatch {
+            status: Some(TaskStatus::Running),
+            ..TaskPatch::new(id)
+        };
+        assert!(stop_running_task(&registry, "bg-run", "a1").await.is_err(), "unknown task");
+        registry.tasks().note("bg-run", "claude", &running("a1"));
+        assert!(stop_running_task(&registry, "gone", "a1").await.is_err(), "unknown run");
+        stop_running_task(&registry, "bg-run", "a1").await.unwrap();
+
+        registry.tasks().note("bg-run", "claude", &TaskPatch {
+            status: Some(TaskStatus::Completed),
+            ..TaskPatch::new("a1")
+        });
+        assert!(stop_running_task(&registry, "bg-run", "a1").await.is_err(), "already ended");
+        // A task of another run is not this run's.
+        registry.tasks().note("other", "claude", &running("a2"));
+        assert!(stop_running_task(&registry, "bg-run", "a2").await.is_err());
+
+        *registry.get("bg-run").unwrap().stdin.unwrap().lock().await = None;
+        let mut echoed = String::new();
+        tokio::io::AsyncReadExt::read_to_string(&mut child.stdout.take().unwrap(), &mut echoed)
+            .await
+            .unwrap();
+        let lines: Vec<Value> = echoed.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+        assert_eq!(lines.len(), 1, "refused stops write nothing: {echoed}");
+        assert_eq!(lines[0]["request"], serde_json::json!({"subtype":"stop_task","task_id":"a1"}));
+        let _ = child.wait().await;
+    }
+
+    #[tokio::test]
+    async fn only_claude_can_stop_a_single_task() {
+        let registry = Arc::new(ProcessRegistry::default());
+        let mut child = idle_followup_child(&registry, "run", "s-1").await;
+        registry.tasks().note("run", "codebuddy", &TaskPatch {
+            status: Some(TaskStatus::Running),
+            ..TaskPatch::new("a1")
+        });
+        assert!(stop_running_task(&registry, "run", "a1").await.unwrap_err().contains("codebuddy"));
+        let _ = child.kill().await;
     }
 
     /// Raw stream captured from the real CLI (`run_in_background` Bash,

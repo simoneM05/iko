@@ -163,12 +163,15 @@ export function LogRow({
   first,
   last,
   reduce,
+  plain = false,
   className,
   children,
 }: {
   first: boolean;
   last: boolean;
   reduce: boolean;
+  /** No tree guide: the list already sits under a line of its own. */
+  plain?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -179,9 +182,9 @@ export function LogRow({
       animate={UNIT_ANIMATE}
       transition={UNIT_TRANSITION}
       {...mask}
-      className={cx("relative overflow-hidden pl-4", className)}
+      className={cx("relative overflow-hidden", !plain && "pl-4", className)}
     >
-      <RowConnector first={first} last={last} reduce={reduce} />
+      {!plain && <RowConnector first={first} last={last} reduce={reduce} />}
       {children}
     </m.li>
   );

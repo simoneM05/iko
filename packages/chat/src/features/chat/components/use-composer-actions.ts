@@ -5,7 +5,7 @@ import type { ComposerInputHandle } from "../../../components/application/ai-cha
 import { pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
 import { matchAppCommand } from "../../../components/application/ai-chat/app-commands";
-import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
+import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, type AttachmentRef } from "../attachment-refs";
 import type { PastedText } from "../pasted-text";
@@ -91,7 +91,7 @@ export function useComposerActions({
         return;
       }
       if (appCommand === "mcp") {
-        useMcpPanel.getState().openPanel();
+        openMcpSettings(active.engine);
         return;
       }
       const lead = texts.some((text) => text.summary) ? t("chat.freshStart.lead") : undefined;

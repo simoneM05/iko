@@ -80,9 +80,62 @@ fn assemble_reports_the_declared_tool_count_not_the_truncated_list() {
             .map(|index| json!({ "name": format!("tool-{index}") }))
             .collect::<Vec<_>>()
     });
-    let result = assemble(json!({}), tools);
+    let mut list = ToolList::default();
+    list.add(&tools);
+    let result = assemble(json!({}), list);
     assert_eq!(result.tools.len(), MAX_TOOLS);
     assert_eq!(result.tool_count, MAX_TOOLS + 99);
+    assert_eq!(result.tool_details.len(), MAX_TOOLS + 99);
+}
+
+#[test]
+fn tool_details_say_what_the_server_declares_and_are_bounded() {
+    let mut tools: Vec<Value> = vec![
+        json!({"name": "look", "description": "  Looks.  ", "annotations": {"readOnlyHint": true}}),
+        json!({"name": "change", "description": "é".repeat(500), "annotations": {"readOnlyHint": false}}),
+        json!({"name": "silent", "annotations": {"title": "x"}}),
+        json!({"name": "odd", "annotations": {"readOnlyHint": "yes"}}),
+        json!({"description": "no name"}),
+    ];
+    tools.extend((0..300).map(|index| json!({ "name": format!("t{index}") })));
+    let mut list = ToolList::default();
+    list.add(&json!({ "tools": tools }));
+    let result = assemble(json!({}), list);
+    let details = &result.tool_details;
+    assert_eq!(details.len(), MAX_TOOL_DETAILS);
+    assert_eq!(details[0], McpToolDetail::new("look", Some("Looks."), Some(true)));
+    assert_eq!(details[1].read_only, Some(false));
+    assert_eq!(details[1].description.as_deref().unwrap().chars().count(), 200);
+    assert_eq!((details[2].read_only, details[3].read_only), (None, None));
+    assert_eq!(result.all_tools.as_ref().unwrap().len(), 304, "the rules need every tool");
+    let json = serde_json::to_value(&result).unwrap();
+    assert_eq!(json["toolDetails"][0], json!({"name": "look", "description": "Looks.", "readOnly": true}));
+    assert!(json.get("allTools").is_none());
+}
+
+#[test]
+fn a_list_in_pages_is_whole_only_after_the_last_one() {
+    let mut list = ToolList::default();
+    assert_eq!(list.next_request().unwrap()["params"], json!({}));
+    list.add(&json!({"tools": [{"name": "a"}], "nextCursor": "p2"}));
+    assert!(assemble(json!({}), ToolList { items: list.items.clone(), ..ToolList::default() }).all_tools.is_none());
+    let second = list.next_request().unwrap();
+    assert_eq!((second["id"].as_i64(), second["params"]["cursor"].as_str()), (Some(3), Some("p2")));
+    list.add(&json!({"tools": [{"name": "b"}]}));
+    assert!(list.next_request().is_none());
+    assert_eq!(assemble(json!({}), list).all_tools.unwrap().len(), 2);
+
+    // A server that repeats its cursor, or answers without a list.
+    let mut looping = ToolList::default();
+    while looping.next_request().is_some() {
+        looping.add(&json!({"tools": [{"name": "a"}], "nextCursor": "same"}));
+    }
+    assert!(looping.items.len() <= 2 && !looping.complete);
+    let mut broken = ToolList::default();
+    broken.next_request();
+    broken.add(&Value::Null);
+    assert!(broken.next_request().is_none());
+    assert!(assemble(json!({}), broken).all_tools.is_none(), "not the same as a server without tools");
 }
 
 #[cfg(unix)]

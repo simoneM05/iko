@@ -7,10 +7,14 @@
 // panel of the context, ?map its map, ?fresh the summary for a new chat, ?out
 // a used-up limit with a message that waits, ?paste a long paste attached,
 // ?bar the small window of the icon in the computer's bar, ?panels a project with files and changes for the top-right panels,
+// ?thread a finished job with commands and agents, ?thread=live the same one
+// while it works, ?commands with every command in sight,
+// ?route=/settings?page=mcp the MCP page with invented servers,
 // ?click=A|B presses the buttons whose name starts with A, then B.
 const q = new URLSearchParams(location.search);
 localStorage.clear();
 localStorage.setItem("thock.language", q.get("lang") ?? "en");
+if (q.has("commands")) localStorage.setItem("thock.ui.prefs", JSON.stringify({ toolRows: "open" }));
 if (q.has("dark")) document.documentElement.classList.add("dark");
 
 const HOUR = 3600_000;
@@ -67,6 +71,27 @@ const catalog = (engine: string) => ({
   authoritative: true,
   models: (catalogs[engine] ?? []).map((name) => ({ id: name.toLowerCase().replaceAll(" ", "-"), name, provider: engine })),
 });
+const mcp = (name: string, url: string | null, extra: object = {}) => ({
+  id: `claude_user:${name}`, engine: "claude", name, source: "claude_user", scope: "user", workspaceFile: false, path: "/home/ada/.claude.json", format: "json",
+  enabled: true, transport: url ? "http" : "stdio", command: url ? null : "npx", argsCount: url ? 0 : 2, url, envKeys: [], headerKeys: [], writable: true, readonlyReason: null,
+  version: "1", entryVersion: "1", launchMode: "session", launchModeUnsupported: null, updatable: true, deletable: true, accessLevel: null, accessUnsupported: null, ...extra,
+});
+answers.mcp_inventory = {
+  collectedAt: now,
+  engines: ["claude", "codex", "kimi"].map((id) => ({
+    id, available: true, support: "native", sources: [], runtime: { status: "no_session", reason: null, workspace: null, sessionId: null, collectedAt: null, entries: [] },
+    config: { errors: [], entries: id !== "claude" ? [] : [
+      mcp("linear", "https://mcp.linear.app/mcp", { accessLevel: "ask" }), mcp("notion", "https://mcp.notion.com/mcp"),
+      mcp("sentry", "https://mcp.sentry.dev/mcp", { accessLevel: "read" }), mcp("postgres", null), mcp("stripe", "https://mcp.stripe.com", { enabled: false }),
+    ] },
+  })),
+};
+answers.mcp_probe = ({ request }: { request: { entryId: string } }) => {
+  const name = request.entryId.split(":")[1];
+  const toolDetails = [["search", "Finds what you ask for", true], ["read", "Reads one item", true], ["create", "Adds an item", false], ["update", "Changes an item", false]]
+    .map(([tool, description, readOnly]) => ({ name: `${name}_${tool}`, description, readOnly }));
+  return { status: name === "notion" ? "needs_auth" : "connected", message: null, tools: toolDetails.map((tool) => tool.name), toolCount: 4, toolDetails, serverName: name, protocolVersion: "2025-06-18", elapsedMs: 210 };
+};
 const callbacks = new Map<number, (event: unknown) => void>();
 const listeners = new Map<string, number[]>();
 answers["plugin:event|listen"] = ({ event, handler }: { event: string; handler: number }) => {
@@ -165,6 +190,60 @@ if (q.has("files")) {
 }
 if (q.has("long")) for (let i = 0; i < 40; i++) messages.push(message(20 + i * 2, "user", `Question ${i}`), message(21 + i * 2, "assistant", `Answer ${i}. ${"The order keeps its number and the page asks for the address again. ".repeat(12)}`));
 
+const live = q.get("thread") === "live";
+const tasks: Record<string, object> = {};
+const agentSteps: Record<string, object[]> = {};
+if (q.has("thread")) {
+  const root = "/home/ada/storefront/";
+  const at = (seq: number) => new Date(now - (28 - seq) * 9_000).toISOString();
+  const say = (seq: number, role: string, text: string) => ({ seq, role, text, ts: at(seq) });
+  const tool = (seq: number, text: string, args: object, result?: unknown, path?: string) => ({ ...say(seq, "tool", text), path: path && root + path, args, result });
+  const agent = (seq: number, id: string, description: string, prompt: string, result?: string) =>
+    ({ ...tool(seq, "Task", { description, prompt, subagent_type: "general-purpose" }, result), toolCallId: id });
+  messages.splice(0, messages.length, ...([
+    say(1, "user", "Some guests get the confirmation email twice. Find out why and fix it."),
+    say(2, "thinking", "Two emails mean two events, or one event handled twice. The queue retries when a handler takes longer than its lease."),
+    say(3, "assistant", "First I look at who sends the email, and when."),
+    tool(4, "Grep", { pattern: "sendConfirmation" }, "3 files", "src"),
+    tool(5, "Read", { file_path: root + "src/orders/confirm-order.ts" }, "export async function confirmOrder", "src/orders/confirm-order.ts"),
+    say(6, "assistant", "The handler can run twice for the same order. I check it from two sides at once."),
+    agent(7, "call-a", "Read the queue settings", "Find how long a job may take before the queue gives it to someone else, and how often it retries.", live ? undefined : "The lease is **10 seconds**; the email provider answers in up to 14."),
+    agent(8, "call-b", "Look for double sends in the logs", "Count the orders of the last week with more than one confirmation email.", live ? undefined : "37 orders out of 4,120, all with a slow answer of the provider."),
+    say(9, "assistant", "The queue gives the job to a second worker while the first still waits. I make sending safe to repeat."),
+    tool(10, "Edit", { file_path: root + "src/orders/confirm-order.ts", old_string: "await sendConfirmation(order);", new_string: "if (!(await claimConfirmation(order.id))) return;\nawait sendConfirmation(order);" }, "ok", "src/orders/confirm-order.ts"),
+    tool(11, "Write", { file_path: root + "src/orders/confirm-order.test.ts", content: "test(1)\ntest(2)\ntest(3)\n" }, "ok", "src/orders/confirm-order.test.ts"),
+    say(12, "assistant", "Now the tests, with the new case."),
+    tool(13, "Bash", { command: "pnpm vitest run src/orders", description: "Run the order tests" }, live ? undefined : { stdout: "Test Files  6 passed (6)\n     Tests  41 passed (41)", stderr: "" }),
+    ...(live ? [] : [
+      say(14, "assistant", [
+        "Guests get one email now, even when the provider is slow.",
+        "",
+        "**Why it happened.** The queue waits 10 seconds for a job, the email provider sometimes takes 14. After 10 seconds the queue gave the same order to a second worker, which sent the email again. It hit 37 orders last week.",
+        "",
+        "**What changed**",
+        "",
+        "- `confirm-order.ts` notes that an order has its email *before* it sends it, so a second worker stops there.",
+        "- If sending fails the note goes away and the retry works as before.",
+        "",
+        "The 41 order tests pass, three of them new. I did not touch the 10 seconds: a longer wait would only hide the problem.",
+      ].join("\n")),
+      say(15, "user", "Great. And the 37 people from last week?"),
+      say(16, "assistant", "They only got the same email twice: one order, one payment. I would not write to them."),
+    ]),
+  ] as typeof messages));
+  const run = { runId: "run-1", type: "agent", model: "claude-sonnet-5-6" };
+  tasks.a = { ...run, id: "a", toolCallId: "call-a", label: "Read the queue settings", prompt: "Find how long a job may take before the queue gives it to someone else, and how often it retries.", status: "completed", startedAt: now - 90_000, durationMs: 38_000, tokens: 21_400, summary: "The lease is **10 seconds**; the email provider answers in up to 14." };
+  tasks.b = { ...run, id: "b", toolCallId: "call-b", label: "Look for double sends in the logs", prompt: "Count the orders of the last week with more than one confirmation email.", status: live ? "running" : "completed", activity: "Counting the orders of Tuesday", startedAt: now - 80_000, durationMs: 71_000, tokens: 48_900, summary: "37 orders out of 4,120, all with a slow answer of the provider." };
+  tasks.c = { runId: "run-1", id: "c", type: "shell", background: true, label: "pnpm dev", status: "running", startedAt: now - 300_000, hasOutput: true };
+  answers.task_output = "  VITE v6.4  ready in 412 ms\n\n  Local:   http://localhost:5173/\n12:04:11 [vite] page reload src/orders/confirm-order.ts";
+  agentSteps["call-b"] = [
+    { type: "text", text: "I group the mail log by order number." },
+    { type: "tool", id: "x1", name: "Bash", args: { command: "rg 'confirmation sent' logs/ --count" }, output: "4157" },
+    { type: "tool", id: "x2", name: "Read", path: root + "logs/mail.log", args: { file_path: root + "logs/mail.log" }, output: "…" },
+    { type: "text", text: "4,157 emails for 4,120 orders. I look at the 37 that are left." },
+    { type: "tool", id: "x3", name: "Bash", args: { command: "node scripts/by-order.mjs --more-than 1" } },
+  ];
+}
 // ?css=<url> adds a stylesheet after the app's own (design proposals).
 if (q.get("css")) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = q.get("css")!; document.head.append(l); }
 useChatStore.setState({ init: async () => {} } as never);
@@ -182,10 +261,10 @@ setTimeout(() => {
     workspaces,
     sessions,
     unseen: { "claude/s3": true },
-    streamingByKey: { [sessionKey("codex", "s2", "/home/ada/storefront")]: true },
+    streamingByKey: { ...(live && { [sessionKey(active.engine, active.sessionId, active.workspacePath)]: true }), [sessionKey("codex", "s2", "/home/ada/storefront")]: true },
     bySession: {
       [sessionKey(active.engine, active.sessionId, active.workspacePath)]: {
-        ...EMPTY_SESSION, messages, usage: { input_tokens: 62_000, output_tokens: 1_800, model_context_window: 200_000 },
+        ...EMPTY_SESSION, messages, tasks, agentSteps, streaming: live, turnStartedAt: live ? now - 134_000 : null, usage: { input_tokens: 62_000, output_tokens: 1_800, model_context_window: 200_000 },
       },
     },
     actionError: null,

@@ -22,5 +22,6 @@ pub mod redact;
 pub mod registry;
 pub mod request;
 pub mod session_images;
+pub mod tasks;
 pub mod turn;
 pub mod usage;

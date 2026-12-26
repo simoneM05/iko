@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useScrollFollow, type ScrollFollow } from "@thock/chat/features/chat/components/use-scroll-follow";
+import { useScrollFollow, type FollowLimit, type ScrollFollow } from "@thock/chat/features/chat/components/use-scroll-follow";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,9 +36,11 @@ describe("useScrollFollow touch intent", () => {
   let geometry: { scrollHeight: number; clientHeight: number; scrollTop: number };
   let follow: ScrollFollow;
   let scrollToSpy: ReturnType<typeof vi.fn>;
+  let limit: FollowLimit | null;
 
   beforeEach(() => {
     pendingFrames = [];
+    limit = null;
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       pendingFrames.push(cb);
       return pendingFrames.length;
@@ -65,7 +67,7 @@ describe("useScrollFollow touch intent", () => {
   function mount() {
     function Probe() {
       const scrollRef = { current: el };
-      follow = useScrollFollow({ scrollRef });
+      follow = useScrollFollow({ scrollRef, limitRef: { current: () => limit } });
       return null;
     }
     el = document.createElement("div");
@@ -111,6 +113,46 @@ describe("useScrollFollow touch intent", () => {
       el.dispatchEvent(pointerEvent("pointerup", { pointerType: "touch" }));
     });
   }
+
+  it("rests at the start of a long reply instead of running to its end", () => {
+    mount();
+    limit = { key: "reply", top: 4600 };
+    geometry.scrollHeight = 5100;
+    follow.scrollToBottom();
+    expect(geometry.scrollTop).toBe(4500);
+    geometry.scrollHeight = 9000;
+    follow.scrollToBottom();
+    expect(geometry.scrollTop).toBe(4600);
+    expect(follow.isFollowing()).toBe(true);
+  });
+
+  it("frees only the reply the reader went past", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    mount();
+    geometry.scrollHeight = 9000;
+    limit = { key: "reply", top: 4600 };
+    act(() => follow.scrollToEdge("bottom"));
+    expect(geometry.scrollTop).toBe(8400);
+    geometry.scrollHeight = 12000;
+    limit = { key: "next", top: 9100 };
+    follow.scrollToBottom();
+    expect(geometry.scrollTop).toBe(9100);
+  });
+
+  it("does not pull a reader back to the start of the reply", () => {
+    mount();
+    geometry.scrollHeight = 9000;
+    limit = { key: "reply", top: 4600 };
+    follow.scrollToBottom();
+    act(() => flushFrames());
+    act(() => {
+      geometry.scrollTop = 5000;
+      el.dispatchEvent(new WheelEvent("wheel", { deltaY: 400 }));
+      flushFrames();
+      flushFrames();
+    });
+    expect(follow.isFollowing()).toBe(false);
+  });
 
   it("pauses following when a finger drags up into history", () => {
     mount();

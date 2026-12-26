@@ -3,6 +3,7 @@ import { ModalShell } from "@thock/ui/components/dialogs";
 import { Button } from "@thock/ui/components/base/buttons/button";
 import { Kbd } from "@thock/ui/components/base/kbd";
 import { useChatStore } from "@thock/chat/features/chat/store";
+import { STEER_KEYS } from "@thock/chat/features/chat/steer";
 import {
   resolveShortcut,
   shortcutActions,
@@ -103,6 +104,12 @@ export function ShortcutsGuideModal() {
             label={t("shortcuts.guide.insertNewline")}
             value={sendWithCmdEnter ? "enter" : "shift+enter"}
           />
+          <div className="flex items-center justify-between gap-4 py-1.5">
+            <span className="text-body-regular text-text-primary">{t("shortcuts.guide.steerQueued")}</span>
+            <span className="flex shrink-0 items-center gap-0.5">
+              {STEER_KEYS.split(" ").map((part) => <Kbd key={part}>{part}</Kbd>)}
+            </span>
+          </div>
         </div>
       </div>
       <div className="flex justify-end border-t border-separator-border px-5 py-3">

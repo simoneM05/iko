@@ -13,7 +13,7 @@
 //! (`probe_target`); commands passed from the frontend are not accepted. The return value only carries tool names and an error summary,
 //! never credentials.
 
-use super::McpError;
+use super::{McpError, McpToolDetail, MAX_TOOL_DETAILS};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::process::Stdio;
@@ -30,6 +30,8 @@ const HTTP_TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_LINE: usize = crate::engine::MAX_LINE_BYTES;
 /// Max number of tool names listed in tools/list details (the `tool_count` count is not affected).
 const MAX_TOOLS: usize = 40;
+/// Pages of `tools/list` followed; beyond, the list counts as incomplete.
+const MAX_PAGES: i64 = 20;
 const CLIENT_NAME: &str = "thock";
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
@@ -174,6 +176,11 @@ pub struct McpProbeResult {
     /// Total tools declared by `tools/list`: not affected by `MAX_TOOLS` truncation; the count
     /// shown in the UI must use it (servers like rea declare 139, the list shows only the first 40).
     pub tool_count: usize,
+    /// What each tool declares, at most `MAX_TOOL_DETAILS`.
+    pub tool_details: Vec<McpToolDetail>,
+    /// Every tool, only when the server gave the whole list (for access.rs).
+    #[serde(skip)]
+    pub all_tools: Option<Vec<McpToolDetail>>,
     pub server_name: Option<String>,
     pub protocol_version: Option<String>,
     pub elapsed_ms: u64,
@@ -202,6 +209,8 @@ impl Default for McpProbeResult {
             message: None,
             tools: Vec::new(),
             tool_count: 0,
+            tool_details: Vec::new(),
+            all_tools: None,
             server_name: None,
             protocol_version: None,
             elapsed_ms: 0,
@@ -224,7 +233,16 @@ pub async fn probe(db: &crate::db::Db, request: &McpProbeRequest) -> Result<McpP
     let workspace = super::validate_workspace(request.workspace.as_deref(), db)?;
     let target = super::probe_target_for_probe(&request.entry_id, workspace.as_deref())?;
     require_confirmed(&target, request.plan_fingerprint.as_deref())?;
-    Ok(run_probe(&target).await)
+    // Read before connecting: the tools belong to the definition that was run.
+    let entry = super::read_config_entries(workspace.as_deref())
+        .entries
+        .into_iter()
+        .find(|entry| entry.id == request.entry_id);
+    let result = run_probe(&target).await;
+    if let (Some(entry), Some(tools)) = (entry, &result.all_tools) {
+        super::access::learn(&entry, workspace.as_deref(), tools);
+    }
+    Ok(result)
 }
 
 async fn run_probe(target: &ProbeTarget) -> McpProbeResult {
@@ -313,13 +331,17 @@ async fn stdio_handshake(
     write_message(stdin, &initialize_request()).await?;
     let initialized = read_result(reader, 1).await?;
     write_message(stdin, &notification("notifications/initialized")).await?;
-    write_message(
-        stdin,
-        &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
-    )
-    .await?;
-    let tools = read_result(reader, 2).await?;
-    Ok(assemble(initialized, tools))
+    let mut list = ToolList::default();
+    while let Some(request) = list.next_request() {
+        write_message(stdin, &request).await?;
+        match read_result(reader, list.id).await {
+            Ok(page) => list.add(&page),
+            // The first page makes the check; a later one only adds to it.
+            Err(message) if list.items.is_empty() => return Err(message),
+            Err(_) => break,
+        }
+    }
+    Ok(assemble(initialized, list))
 }
 
 async fn write_message(
@@ -524,38 +546,42 @@ async fn probe_http(target: &ProbeTarget) -> McpProbeResult {
         notification("notifications/initialized"),
     )
     .await;
-    let tools = match send(
-        session,
-        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
-    )
-    .await
-    {
-        Ok(response) if response.status().is_success() => match response.text().await {
-            Ok(body) => response_payload(&body, 2)
-                .map(|value| payload_result(&value).unwrap_or(Value::Null))
-                .unwrap_or(Value::Null),
-            Err(error) => return McpProbeResult::failed(format!("Could not read the response: {error}")),
-        },
-        Ok(response) => {
-            let code = response.status();
-            if code == reqwest::StatusCode::UNAUTHORIZED || code == reqwest::StatusCode::FORBIDDEN
-            {
-                return McpProbeResult {
-                    status: "needs_auth".to_string(),
-                    message: Some(format!("The service requires authentication (HTTP {})", code.as_u16())),
-                    ..McpProbeResult::default()
-                };
+    let mut list = ToolList::default();
+    while let Some(request) = list.next_request() {
+        let first = list.items.is_empty();
+        let page = match send(session.clone(), request).await {
+            Ok(response) if response.status().is_success() => match response.text().await {
+                Ok(body) => response_payload(&body, list.id)
+                    .and_then(|value| payload_result(&value).ok())
+                    .unwrap_or(Value::Null),
+                Err(error) if first => {
+                    return McpProbeResult::failed(format!("Could not read the response: {error}"))
+                }
+                Err(_) => break,
+            },
+            // The first page makes the check; a later one only adds to it.
+            _ if !first => break,
+            Ok(response) => {
+                let code = response.status();
+                if code == reqwest::StatusCode::UNAUTHORIZED || code == reqwest::StatusCode::FORBIDDEN {
+                    return McpProbeResult {
+                        status: "needs_auth".to_string(),
+                        message: Some(format!("The service requires authentication (HTTP {})", code.as_u16())),
+                        ..McpProbeResult::default()
+                    };
+                }
+                return McpProbeResult::failed(format!("tools/list returned HTTP {}", code.as_u16()));
             }
-            return McpProbeResult::failed(format!("tools/list returned HTTP {}", code.as_u16()));
-        }
-        Err(error) => {
-            return McpProbeResult::failed(format!("tools/list failed: {}", error_message(&error)))
-        }
-    };
+            Err(error) => {
+                return McpProbeResult::failed(format!("tools/list failed: {}", error_message(&error)))
+            }
+        };
+        list.add(&page);
+    }
     if initialized.get("error").is_some() {
         return McpProbeResult::failed(rpc_error_message(&initialized["error"]));
     }
-    assemble(initialized, tools)
+    assemble(initialized, list)
 }
 
 /// Extract `result` from a JSON-RPC response; anything with `error` is an error.
@@ -625,7 +651,51 @@ fn notification(method: &str) -> Value {
     json!({ "jsonrpc": "2.0", "method": method })
 }
 
-fn assemble(initialized: Value, tools: Value) -> McpProbeResult {
+/// The pages of `tools/list` read so far.
+#[derive(Default)]
+struct ToolList {
+    items: Vec<Value>,
+    /// JSON-RPC id of the last request (1 is `initialize`).
+    id: i64,
+    cursor: Option<String>,
+    /// The server gave its last page.
+    complete: bool,
+    /// A page without a list, or a repeated cursor, ends the reading.
+    stopped: bool,
+}
+
+impl ToolList {
+    fn next_request(&mut self) -> Option<Value> {
+        if self.complete || self.stopped || self.id > MAX_PAGES {
+            return None;
+        }
+        self.id = if self.id == 0 { 2 } else { self.id + 1 };
+        let params = self.cursor.as_ref().map_or(json!({}), |cursor| json!({ "cursor": cursor }));
+        Some(json!({"jsonrpc": "2.0", "id": self.id, "method": "tools/list", "params": params}))
+    }
+
+    fn add(&mut self, page: &Value) {
+        let Some(items) = page.get("tools").and_then(Value::as_array) else {
+            self.stopped = true;
+            return;
+        };
+        self.items.extend(items.iter().cloned());
+        let next = page.get("nextCursor").and_then(Value::as_str).filter(|cursor| !cursor.is_empty());
+        self.complete = next.is_none();
+        self.stopped = next.is_some() && next == self.cursor.as_deref();
+        self.cursor = next.map(str::to_string);
+    }
+}
+
+fn tool_detail(tool: &Value) -> Option<McpToolDetail> {
+    Some(McpToolDetail::new(
+        tool.get("name")?.as_str()?,
+        tool.get("description").and_then(Value::as_str),
+        tool.pointer("/annotations/readOnlyHint").and_then(Value::as_bool),
+    ))
+}
+
+fn assemble(initialized: Value, list: ToolList) -> McpProbeResult {
     let mut result = McpProbeResult::connected();
     result.protocol_version = initialized
         .get("protocolVersion")
@@ -636,18 +706,12 @@ fn assemble(initialized: Value, tools: Value) -> McpProbeResult {
         .and_then(|info| info.get("name"))
         .and_then(Value::as_str)
         .map(str::to_string);
-    let items = tools.get("tools").and_then(Value::as_array);
-    result.tool_count = items.map_or(0, Vec::len);
-    result.tools = items
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("name").and_then(Value::as_str))
-                .take(MAX_TOOLS)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut details: Vec<_> = list.items.iter().filter_map(tool_detail).collect();
+    result.tool_count = list.items.len();
+    result.tools = details.iter().take(MAX_TOOLS).map(|tool| tool.name.clone()).collect();
+    result.all_tools = list.complete.then(|| details.clone());
+    details.truncate(MAX_TOOL_DETAILS);
+    result.tool_details = details;
     result
 }
 

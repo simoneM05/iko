@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ipc, type Message } from "@thock/ipc";
+import { answerText, chatText, earlierMessages, questionAndAnswer, turnCommands } from "@thock/chat/features/chat/components/conversation-text";
+import { forkOrigin, rememberFork } from "@thock/chat/features/chat/fork-origin";
+
+const m = (seq: number, role: string, text: string, extra: Partial<Message> = {}): Message => ({ seq, role, text, ts: null, ...extra });
+const CHAT = [
+  m(1, "user", "Older"), m(2, "assistant", "Yes"),
+  m(3, "user", "Fix it 🙂"),
+  m(4, "assistant", "I look"),
+  m(5, "tool", "Bash", { args: { command: "ls -la" } }),
+  m(6, "tool", "Read", { path: "/a.ts" }),
+  m(7, "tool", "Bash", { args: { command: "npm test" } }),
+  m(8, "assistant", "It was | a **pipe**."),
+];
+
+describe("what gets copied", () => {
+  it("takes the answer without the steps before it", () => {
+    expect(answerText(CHAT, CHAT[7])).toBe("It was | a **pipe**.");
+    expect(questionAndAnswer(CHAT, CHAT[7])).toBe("Fix it 🙂\n\nIt was | a **pipe**.");
+    expect(turnCommands(CHAT, CHAT[7])).toBe("ls -la\nnpm test");
+    expect(turnCommands(CHAT, CHAT[1])).toBe("");
+  });
+
+  it("writes who said what in the whole chat, without tools", () => {
+    expect(chatText(CHAT, "You", "Claude")).toBe(
+      "**You**\n\nOlder\n\n**Claude**\n\nYes\n\n**You**\n\nFix it 🙂\n\n**Claude**\n\nI look\n\nIt was | a **pipe**.");
+  });
+
+  it("reads the older pages in order and stops when they do not go back", async () => {
+    const load = vi.spyOn(ipc, "loadSessionPage")
+      .mockResolvedValueOnce({ messages: [m(5, "user", "b")], nextBefore: 5 } as never)
+      .mockResolvedValueOnce({ messages: [m(1, "user", "a")], nextBefore: 5 } as never);
+    expect((await earlierMessages("claude", "s", 9)).map((x) => x.text)).toEqual(["a", "b"]);
+    expect(load).toHaveBeenCalledTimes(2);
+    load.mockRestore();
+  });
+});
+
+describe("fork origin", () => {
+  beforeEach(() => localStorage.clear());
+  const origin = { engine: "claude", sessionId: "old", workspacePath: "/ws", lastSeq: 4 };
+  const session = (sessionId: string) => ({ engine: "claude", sessionId, workspacePath: "/ws" });
+
+  it("is remembered per chat", () => {
+    rememberFork("new", origin);
+    expect(forkOrigin(session("new"))).toEqual(origin);
+    expect(forkOrigin(session("old"))).toBeNull();
+    expect(forkOrigin(null)).toBeNull();
+  });
+
+  it.each(["[]", "nope", '{"new":{"lastSeq":"x"}}'])("survives damaged storage: %s", (raw) => {
+    localStorage.setItem("thock.fork-origins:v1", raw);
+    expect(forkOrigin(session("new"))).toBeNull();
+  });
+});

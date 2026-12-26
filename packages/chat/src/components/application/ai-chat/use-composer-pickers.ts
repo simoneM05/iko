@@ -52,7 +52,9 @@ import { type CustomPromptEntry, type SlashCommandEntry } from "@thock/ipc";
 import { useSelectedBot, type SelectedBot } from "@thock/agents/features/bots/selected-bot";
 import { useChatStore } from "../../../features/chat/store";
 import type { AttachmentRef } from "../../../features/chat/attachment-refs";
-import { useMcpPanel } from "@thock/mcp/features/mcp/panel";
+import { citeChat } from "../../../features/chat/handoff/cite-chat";
+import type { HandoffTarget } from "../../../features/chat/handoff/targets";
+import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { joinPath } from "@thock/files/features/files/store";
 
 export interface UseComposerPickersArgs {
@@ -61,6 +63,8 @@ export interface UseComposerPickersArgs {
   /** Popover anchor / outside-press root owned by the Composer wrapper. */
   wrapperRef: RefObject<HTMLDivElement | null>;
   workspacePath?: string;
+  /** The conversation the field writes to: what is cited is attached there. */
+  conversationKey?: string;
   value?: string;
   /** Last text the composer emitted upward (echo suppression). */
   lastEmittedRef: MutableRefObject<string>;
@@ -94,6 +98,8 @@ export interface ComposerPickers {
   handleMentionSelect: (entry: MentionEntry) => void;
   /** An attachment cited again from the `@` picker. */
   handleReferenceSelect: (ref: AttachmentRef) => void;
+  /** Another chat, attached and cited from the `@` picker. */
+  handleChatSelect: (chat: HandoffTarget) => void;
   handleSlashSelect: (entry: SlashCommandEntry) => void;
   handleBotSelect: (entry: BotMenuEntry) => void;
   handlePromptSelect: (entry: CustomPromptEntry) => void;
@@ -112,6 +118,7 @@ export function useComposerPickers({
   editableRef,
   wrapperRef,
   workspacePath,
+  conversationKey,
   value,
   lastEmittedRef,
   emitChange,
@@ -222,16 +229,22 @@ export function useComposerPickers({
     [workspacePath, insertMention],
   );
   const handleReferenceSelect = useCallback((ref: AttachmentRef) => insertMention(ref.token), [insertMention]);
+  const handleChatSelect = useCallback(
+    (chat: HandoffTarget) => {
+      if (conversationKey) insertMention(citeChat(conversationKey, chat));
+    },
+    [conversationKey, insertMention],
+  );
   /** Replace the active `/query` trigger with the picked command
    *  (+ trailing space). Plain text, no chip: the CLI expands `/name args`
    *  itself when the prompt is sent. The `/mcp` app command acts on the
-   *  click instead — it opens a panel, not a prompt. */
+   *  click instead — it opens the MCP page, not a prompt. */
   const handleSlashSelect = useCallback(
     (entry: SlashCommandEntry) => {
       if (entry.kind === "app" && entry.name === "mcp") {
         setSlash(null);
         editableRef.current?.focus();
-        useMcpPanel.getState().openPanel();
+        openMcpSettings();
         return;
       }
       const el = editableRef.current;
@@ -344,6 +357,7 @@ export function useComposerPickers({
     // Menu select actions.
     handleMentionSelect,
     handleReferenceSelect,
+    handleChatSelect,
     handleSlashSelect,
     handleBotSelect,
     handlePromptSelect,

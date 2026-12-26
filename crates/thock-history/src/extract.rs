@@ -1628,6 +1628,26 @@ fn extract_claude_line(value: &Value, images: ImageMode) -> LineRows {
         }
         return Vec::new();
     }
+    // What the user sent while the model was working is no turn of its own.
+    let sent_mid_turn = (line_type == "attachment")
+        .then(|| value.get("attachment"))
+        .flatten()
+        .filter(|item| {
+            let is = |key: &str, wanted: &str| item.get(key).and_then(Value::as_str) == Some(wanted);
+            is("type", "queued_command")
+                && is("commandMode", "prompt")
+                && item.pointer("/origin/kind").and_then(Value::as_str) == Some("human")
+        })
+        .and_then(|item| item.get("prompt"))
+        .map(|prompt| serde_json::json!({
+            "type": "user",
+            "timestamp": value.get("timestamp"),
+            "isMeta": value.pointer("/attachment/isMeta"),
+            "message": { "role": "user", "content": prompt },
+        }));
+    if let Some(message) = sent_mid_turn {
+        return extract_claude_line(&message, images);
+    }
     if line_type != "user" && line_type != "assistant" {
         return Vec::new();
     }
@@ -3277,6 +3297,30 @@ mod tests {
     /// sentinel. The whole session-fork chain rests on this (cut = the (n+1)-th
     /// visible user line), so every shape is pinned to an exact line number: CLI
     /// chrome (caveat / in-window envelope / stdout), tool-result turns and
+    #[test]
+    fn claude_message_sent_mid_turn_is_a_user_row() {
+        let line = |mode: &str, origin: Value, prompt: Value| serde_json::json!({
+            "type": "attachment", "timestamp": "2026-12-26T14:32:55.701Z",
+            "attachment": {
+                "type": "queued_command", "commandMode": mode, "origin": origin, "prompt": prompt,
+            },
+        });
+        let human = serde_json::json!({ "kind": "human" });
+        let blocks = serde_json::json!([{ "type": "text", "text": "Also say BANANA." }]);
+        for prompt in [blocks.clone(), serde_json::json!("Also say BANANA.")] {
+            let rows = extract_claude_line(&line("prompt", human.clone(), prompt), ImageMode::Collect);
+            assert_eq!(rows.len(), 1);
+            assert_eq!((rows[0].role.as_str(), rows[0].text.as_str()), ("user", "Also say BANANA."));
+        }
+        // What the CLI tells the model by itself is not something the user said.
+        for other in [
+            line("task-notification", Value::Null, blocks.clone()),
+            line("prompt", serde_json::json!({ "kind": "task-notification" }), blocks),
+        ] {
+            assert!(extract_claude_line(&other, ImageMode::Collect).is_empty());
+        }
+    }
+
     /// `isMeta` expansions take no line number; real prompts, skill envelopes
     /// outside the window and image-only turns take one each. Once line numbers
     /// drift from the parser's count, forking silently copies fewer turns.

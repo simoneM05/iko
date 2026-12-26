@@ -1,0 +1,409 @@
+//! Sign-in to a remote MCP server through the user's own Claude CLI
+//! (`claude mcp login -- <name>`). The CLI does the OAuth, opens the browser
+//! and keeps the token; this app only learns how it ended.
+//!
+//! Why a pseudo-terminal: the CLI refuses to sign in without an interactive
+//! terminal. The child runs only after the user pressed "sign in", has a hard
+//! time limit and never outlives the app.
+//!
+//! What the CLI prints holds the authorization URL (state, challenge): it stays
+//! in memory, and only a short cleaned line may reach the UI ([`clean`]).
+
+use super::{launch, sources, McpConfigEntry, McpError};
+use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
+
+pub const TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const POLL: Duration = Duration::from_millis(50);
+/// How long the CLI may take to leave by itself after ^C.
+const STOP_GRACE: Duration = Duration::from_millis(1500);
+/// How long the last output may take to arrive after the CLI left.
+const DRAIN: Duration = Duration::from_millis(300);
+const MAX_OUTPUT: usize = 32 * 1024;
+const MAX_MESSAGE: usize = 200;
+/// Wide enough that the authorization URL is never wrapped over lines.
+const SIZE: PtySize = PtySize { rows: 24, cols: 4000, pixel_width: 0, pixel_height: 0 };
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpLoginRequest {
+    pub entry_id: String,
+    #[serde(default)]
+    pub workspace: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpLoginResult {
+    /// connected | cancelled | failed
+    pub status: &'static str,
+    pub message: Option<String>,
+}
+
+impl McpLoginResult {
+    fn cancelled() -> Self {
+        Self { status: "cancelled", message: None }
+    }
+    fn failed(message: Option<String>) -> Self {
+        Self { status: "failed", message }
+    }
+}
+
+/// What a sign-in runs, resolved from the config.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Plan {
+    /// One sign-in at a time per key.
+    key: String,
+    name: String,
+    cwd: PathBuf,
+}
+
+fn unsupported(reason: &str) -> McpError {
+    McpError::new("unsupported", format!("sign-in unavailable: {reason}"))
+}
+
+/// The CLI takes a name, not a scope, and picks the entry that wins in its
+/// folder: a user entry signs in from the app's own folder, so a project
+/// cannot put its own server behind the same name.
+fn plan(entry_id: &str, workspace: Option<&str>) -> Result<Plan, McpError> {
+    let app_home = crate::paths::app_home();
+    let entries = |dir: Option<&str>| {
+        let mut section = super::read_config_entries(dir);
+        sources::append_entries(&mut section, dir);
+        section.entries
+    };
+    let entry: McpConfigEntry = entries(workspace)
+        .into_iter()
+        .find(|entry| entry.id == entry_id)
+        .ok_or_else(|| McpError::not_found("MCP entry not found"))?;
+    if entry.engine != "claude" {
+        return Err(unsupported("engine"));
+    }
+    if super::source_in_workspace(&entry.source) {
+        return Err(unsupported("workspace_file"));
+    }
+    let remote = entry.url.is_some()
+        && entry.command.is_none()
+        && matches!(entry.transport.as_deref(), None | Some("http" | "sse" | "streamable-http"));
+    if !remote {
+        return Err(unsupported("transport"));
+    }
+    if !safe_name(&entry.name) {
+        return Err(unsupported("name"));
+    }
+    let key = launch::mode_key(&entry.id, &entry.scope, workspace)
+        .ok_or_else(|| McpError::invalid("project MCP entries need a workspace"))?;
+    let cwd = match (entry.scope.as_str(), workspace) {
+        ("project", Some(workspace)) => PathBuf::from(workspace),
+        _ => {
+            let shadowed = app_home.ancestors().any(|dir| {
+                entries(dir.to_str()).iter().any(|other| {
+                    other.engine == "claude" && other.name == entry.name && other.id != entry.id
+                })
+            });
+            if shadowed {
+                return Err(unsupported("shadowed"));
+            }
+            app_home
+        }
+    };
+    Ok(Plan { key, name: entry.name, cwd })
+}
+
+/// A Windows `.cmd` shim passes its arguments through cmd.exe: no character
+/// with a meaning there.
+fn safe_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 200
+        && name.chars().all(|c| c.is_alphanumeric() || " -_.:/@".contains(c))
+}
+
+/// `--` keeps a name that starts with a dash from being read as an option.
+fn args(name: &str) -> [&str; 4] {
+    ["mcp", "login", "--", name]
+}
+
+fn command(bin: &str, plan: &Plan) -> CommandBuilder {
+    // Reuses the resolver's wrapper for Windows `.cmd` shims and its PATH.
+    let resolved = thock_core::process::command_for_binary(bin);
+    let resolved = resolved.as_std();
+    let mut command = CommandBuilder::new(resolved.get_program());
+    command.args(resolved.get_args());
+    command.args(args(&plan.name));
+    for (key, value) in resolved.get_envs() {
+        if let Some(value) = value {
+            command.env(key, value);
+        }
+    }
+    command.env("TERM", "dumb");
+    command.env("NO_COLOR", "1");
+    command.cwd(&plan.cwd);
+    // The browser may start as a child of the CLI. Without a controlling
+    // terminal it does not get the hangup when the CLI ends.
+    command.set_controlling_tty(false);
+    command
+}
+
+#[derive(Default)]
+struct Job {
+    cancelled: AtomicBool,
+    /// The running CLI; emptied before it is reaped, so a kill can never reach
+    /// a reused pid.
+    child: parking_lot::Mutex<Option<Box<dyn portable_pty::Child + Send + Sync>>>,
+}
+
+impl Job {
+    /// `Some(success)` once the CLI has left.
+    fn exited(&self) -> Option<bool> {
+        let mut slot = self.child.lock();
+        let Some(child) = slot.as_mut() else { return Some(false) };
+        let done = match child.try_wait() {
+            Ok(None) => return None,
+            Ok(Some(status)) => status.success(),
+            Err(_) => false,
+        };
+        *slot = None;
+        Some(done)
+    }
+
+    /// Ends the CLI process only. The browser it opened may be in the same
+    /// process group, and holds the user's own windows.
+    fn kill(&self) {
+        if let Some(mut child) = self.child.lock().take() {
+            #[cfg(unix)]
+            if let Some(pid) = child.process_id() {
+                // SAFETY: plain numbers; the child is not reaped yet.
+                unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+            }
+            #[cfg(not(unix))]
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+static JOBS: LazyLock<parking_lot::Mutex<HashMap<String, Arc<Job>>>> = LazyLock::new(Default::default);
+
+/// Holds the entry's place among the running sign-ins and ends the CLI on
+/// every way out.
+struct Running {
+    key: String,
+    job: Arc<Job>,
+}
+
+impl Running {
+    fn begin(key: &str) -> Result<Self, McpError> {
+        let mut jobs = JOBS.lock();
+        if jobs.contains_key(key) {
+            return Err(McpError::conflict("a sign-in to this server is already under way"));
+        }
+        let job = Arc::new(Job::default());
+        jobs.insert(key.to_string(), Arc::clone(&job));
+        Ok(Self { key: key.to_string(), job })
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.job.kill();
+        JOBS.lock().remove(&self.key);
+    }
+}
+
+/// Sign in to one server; answers when it is over. Blocks: call it off the
+/// async threads.
+pub fn login(db: &crate::db::Db, request: &McpLoginRequest, bin: &str) -> Result<McpLoginResult, McpError> {
+    let workspace = super::validate_workspace(request.workspace.as_deref(), db)?;
+    let plan = plan(&request.entry_id, workspace.as_deref())?;
+    crate::paths::ensure_dirs().map_err(|e| McpError::internal(e.to_string()))?;
+    run(&plan, bin, TIMEOUT)
+}
+
+/// Stop the sign-in of one entry. Nothing under way is not an error.
+pub fn cancel(db: &crate::db::Db, request: &McpLoginRequest) -> Result<(), McpError> {
+    let workspace = super::validate_workspace(request.workspace.as_deref(), db)?;
+    let source = request.entry_id.split_once(':').map_or("", |(source, _)| source);
+    let scope = sources::source_spec(source).map_or("project", |spec| spec.scope);
+    if let Some(key) = launch::mode_key(&request.entry_id, scope, workspace.as_deref()) {
+        cancel_key(&key);
+    }
+    Ok(())
+}
+
+fn cancel_key(key: &str) {
+    if let Some(job) = JOBS.lock().get(key) {
+        job.cancelled.store(true, Ordering::SeqCst);
+    }
+}
+
+/// App exit: end every CLI started here at once.
+pub fn cancel_all() {
+    let jobs: Vec<_> = JOBS.lock().values().cloned().collect();
+    for job in jobs {
+        job.cancelled.store(true, Ordering::SeqCst);
+        job.kill();
+    }
+}
+
+fn run(plan: &Plan, bin: &str, timeout: Duration) -> Result<McpLoginResult, McpError> {
+    let running = Running::begin(&plan.key)?;
+    let job = &running.job;
+    let deadline = Instant::now() + timeout;
+    let internal = |what: &str| McpError::internal(format!("sign-in terminal: {what}"));
+    let pair = native_pty_system().openpty(SIZE).map_err(|_| internal("open"))?;
+    let mut reader = pair.master.try_clone_reader().map_err(|_| internal("read"))?;
+    let mut writer = pair.master.take_writer().map_err(|_| internal("write"))?;
+    let command = command(bin, plan);
+    {
+        // Under the lock: an app exit arriving now either stops the spawn or
+        // finds the child to end.
+        let mut slot = job.child.lock();
+        if job.cancelled.load(Ordering::SeqCst) {
+            return Ok(McpLoginResult::cancelled());
+        }
+        match pair.slave.spawn_command(command) {
+            Ok(child) => *slot = Some(child),
+            Err(_) => return Ok(McpLoginResult::failed(Some("Claude Code could not be started".into()))),
+        }
+    }
+    drop(pair.slave);
+
+    let output = Arc::new(parking_lot::Mutex::new(Vec::new()));
+    let (closed, drained) = std::sync::mpsc::channel::<()>();
+    {
+        let output = Arc::clone(&output);
+        // Ends when the terminal closes; a browser started by the CLI may keep
+        // it open, so nobody waits for this thread.
+        std::thread::spawn(move || {
+            let _closed = closed;
+            let mut buffer = [0u8; 4096];
+            while let Ok(count @ 1..) = reader.read(&mut buffer) {
+                let mut output = output.lock();
+                output.extend_from_slice(&buffer[..count]);
+                let excess = output.len().saturating_sub(MAX_OUTPUT);
+                output.drain(..excess);
+            }
+        });
+    }
+
+    loop {
+        let exited = job.exited();
+        if exited == Some(true) {
+            return Ok(McpLoginResult { status: "connected", message: None });
+        }
+        if job.cancelled.load(Ordering::SeqCst) {
+            if exited.is_none() {
+                stop(job, writer.as_mut());
+            }
+            return Ok(McpLoginResult::cancelled());
+        }
+        match exited {
+            Some(_) => {
+                let _ = drained.recv_timeout(DRAIN);
+                let text = String::from_utf8_lossy(&output.lock()).into_owned();
+                return Ok(McpLoginResult::failed(clean(&text)));
+            }
+            None if Instant::now() >= deadline => {
+                stop(job, writer.as_mut());
+                return Ok(McpLoginResult::failed(Some("The sign-in was not completed in time".into())));
+            }
+            None => std::thread::sleep(POLL),
+        }
+    }
+}
+
+/// ^C first: the CLI leaves by itself, also behind a wrapper script.
+fn stop(job: &Job, writer: &mut dyn Write) {
+    let _ = writer.write_all(b"\x03").and_then(|()| writer.flush());
+    let deadline = Instant::now() + STOP_GRACE;
+    while Instant::now() < deadline {
+        if job.exited().is_some() {
+            return;
+        }
+        std::thread::sleep(POLL);
+    }
+    job.kill();
+}
+
+/// The CLI's reason in one short line, without URLs, codes or tokens. Lines
+/// around the authorization link are never shown.
+fn clean(output: &str) -> Option<String> {
+    let text = strip_escapes(output);
+    let line = text
+        .split(['\n', '\r'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.contains("://"))
+        .filter(|line| {
+            !["Starting authentication", "Opening browser", "If the browser", "Waiting for", "Or paste"]
+                .iter()
+                .any(|noise| line.starts_with(noise))
+        })
+        .next_back()?;
+    let words: Vec<String> = line.split_whitespace().map(clean_word).collect();
+    let line = thock_engine_api::redact::redact_secrets(&words.join(" "));
+    Some(match line.char_indices().nth(MAX_MESSAGE) {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line,
+    })
+}
+
+fn clean_word(word: &str) -> String {
+    let lower = word.to_lowercase();
+    let named = [
+        "code=", "state=", "token=", "secret=", "challenge=", "verifier=", "code:", "token:", "secret:", "state:",
+    ];
+    // Long runs of token characters: words of a sentence are shorter.
+    let opaque = word
+        .split(|c: char| !(c.is_ascii_alphanumeric() || "-_.~+/=%".contains(c)))
+        .any(|run| run.len() >= 24 || (run.len() >= 12 && run.bytes().any(|b| b.is_ascii_digit())));
+    if opaque || named.iter().any(|name| lower.contains(name)) {
+        "***".to_string()
+    } else {
+        word.to_string()
+    }
+}
+
+/// Terminal sequences: colours, cursor moves, and links with their target.
+fn strip_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            if !c.is_control() || matches!(c, '\n' | '\r') {
+                out.push(c);
+            }
+            continue;
+        }
+        match chars.next() {
+            Some('[') => {
+                for c in chars.by_ref() {
+                    if ('@'..='~').contains(&c) {
+                        break;
+                    }
+                }
+            }
+            Some(']') => {
+                while let Some(c) = chars.next() {
+                    if c == '\u{7}' {
+                        break;
+                    }
+                    if c == '\u{1b}' {
+                        chars.next_if_eq(&'\\');
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+#[cfg(all(test, unix))]
+mod tests;

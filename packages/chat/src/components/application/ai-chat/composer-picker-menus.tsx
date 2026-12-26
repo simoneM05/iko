@@ -12,6 +12,7 @@ import type { ComposerPickers } from "./use-composer-pickers";
 export function ComposerPickerMenus({
   isCollapsed,
   workspacePath,
+  conversationKey,
   engine,
   pickers,
   references,
@@ -19,6 +20,7 @@ export function ComposerPickerMenus({
 }: {
   isCollapsed: boolean;
   workspacePath?: string;
+  conversationKey?: string;
   /** Active engine, forwarded to the `/` picker's engine-specific rows. */
   engine?: string;
   pickers: ComposerPickers;
@@ -33,6 +35,7 @@ export function ComposerPickerMenus({
     mentionMenuRef,
     handleMentionSelect,
     handleReferenceSelect,
+    handleChatSelect,
     slash,
     setSlash,
     slashMenuRef,
@@ -54,6 +57,8 @@ export function ComposerPickerMenus({
           query={mention.query}
           left={mention.left}
           references={references}
+          conversationKey={conversationKey}
+          onSelectChat={handleChatSelect}
           onSelect={handleMentionSelect}
           onSelectReference={handleReferenceSelect}
           onReferenceHover={onReferenceHover}

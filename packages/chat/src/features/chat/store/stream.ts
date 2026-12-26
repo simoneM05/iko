@@ -1,3 +1,4 @@
+import type { AgentStep, TaskRun } from "./tasks";
 import type { Message, TodosPayload } from "@thock/ipc";
 import type { ResponseCheckState } from "../response-check";
 
@@ -17,6 +18,8 @@ export interface QueuedMessage {
   /** Held back: "slot", until another agent finishes; "spend", because the
    *  chat reached its spending cap (only "send now" lets it go). */
   waits?: "slot" | "spend";
+  /** Handed to the turn that runs, by this id, and not read yet. */
+  steerId?: string;
 }
 
 /** One step of queue reorder. Directions are relative to the queue card,
@@ -91,6 +94,11 @@ export interface SessionState {
    *  (`"${planId}:${revision}"`): the approval dock mounts for it again.
    *  Pure UI state — the backend record stays `deferred` either way. */
   planReviewResume: string | null;
+  /** Sub-agents and background commands the engine reported, by task id. Live
+   *  only: the transcript does not carry them. */
+  tasks?: Record<string, TaskRun>;
+  /** What each sub-agent did, by the call that started it. Live only. */
+  agentSteps?: Record<string, AgentStep[]>;
 }
 
 export const EMPTY_SESSION: SessionState = {
