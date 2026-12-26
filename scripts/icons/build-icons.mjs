@@ -5,9 +5,14 @@
 // The shapes are Fluent UI System Icons (MIT), Regular, drawn by their authors
 // for 16px, plus their 12px drawing where there is one. To add an icon, add a
 // line here (a name from the 16px set) and run it again. OWN holds the few
-// Fluent has no 16px drawing for: lines one pixel thick on the 16px grid.
+// Fluent has no good 16px drawing for: lines one pixel thick on the 16px grid.
+//
+// Every outline then goes through snap.mjs, which puts its straight lines on
+// the pixels of a 1x screen. A line of OWN is drawn there by hand: horizontal
+// and vertical ones at x.5, 45° ones through the corners of the pixels.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { snap } from "./snap.mjs";
 
 const VERSION = "1.1.348";
 const URL_BASE = `https://cdn.jsdelivr.net/npm/@fluentui/svg-icons@${VERSION}/icons`;
@@ -15,9 +20,8 @@ const OUT = join(import.meta.dirname, "../../packages/ui/src/icons");
 
 const FLUENT = {
   "alarm-clock": "clock_alarm", archive: "archive", "archive-restore": "archive_arrow_back",
-  "arrow-down": "arrow_down", "arrow-left": "arrow_left",
-  "arrow-left-right": "arrow_bidirectional_left_right", "arrow-left-to-line": "arrow_previous", "arrow-right": "arrow_right",
-  "arrow-right-to-line": "arrow_next", "arrow-up": "arrow_up", "at-sign": "mention", badge: "checkmark_starburst", ban: "prohibited",
+  "arrow-left-right": "arrow_bidirectional_left_right", "arrow-left-to-line": "arrow_previous",
+  "arrow-right-to-line": "arrow_next", "at-sign": "mention", badge: "checkmark_starburst", ban: "prohibited",
   bed: "bed", bell: "alert", bold: "text_bold", book: "book", "book-open": "book_open", bot: "bot", boxes: "cube", brain: "brain",
   briefcase: "briefcase", bug: "bug", camera: "camera", check: "checkmark",
   "chevron-down": "chevron_down", "chevron-left": "chevron_left", "chevron-right": "chevron_right", "chevron-up": "chevron_up",
@@ -57,18 +61,23 @@ const FLUENT = {
   "wrap-text": "text_wrap", wrench: "wrench", x: "dismiss", zap: "flash", "zoom-in": "zoom_in", "zoom-out": "zoom_out",
 };
 const OWN = {
+  // Fluent's heads are not quite 45°: here both the shaft and the head are on the pixels.
+  "arrow-down": "M8.5 2.5v11M4 9l4.5 4.5L13 9",
+  "arrow-left": "M13.5 8.5h-11M7 4L2.5 8.5 7 13",
+  "arrow-right": "M2.5 8.5h11M9 4l4.5 4.5L9 13",
+  "arrow-up": "M8.5 13.5v-11M4 7l4.5-4.5L13 7",
   activity: "M1.5 8.5h3l2-6 3.5 11 2-5h2.5",
   cpu: "M4.5 3.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM6.5 6.5h3v3h-3zM5.5 1.5v2M10.5 1.5v2M5.5 12.5v2M10.5 12.5v2M1.5 5.5h2M1.5 10.5h2M12.5 5.5h2M12.5 10.5h2",
   "flask-conical": "M5.5 1.5h5M6.5 1.5v5l-3.8 6.3a1.1 1.1 0 0 0 1 1.7h8.6a1.1 1.1 0 0 0 1-1.7L9.5 6.5v-5M4.5 10.5h7",
-  "git-branch-plus": "M4.5 5v6M6 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM6 12.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM13 3.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM11.5 5c0 3-7 2-7 5M11.5 9.5v5M9 12h5",
-  "git-commit-horizontal": "M1.5 8.5h4M10.5 8.5h4M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z",
+  "git-branch-plus": "M4.5 5.5v5M6.5 3.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM6.5 12.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13.5 3.5a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM11.5 5.5c0 3-7 2-7 5M11.5 10v5M9 12.5h5",
+  "git-commit-horizontal": "M2.5 8.5h3M11.5 8.5h3M11.5 8.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
   "loader-circle": "M8 1.5a6.5 6.5 0 1 0 6.5 6.5",
   "list-plus": "M2 4.5h12M2 8.5h6M2 12.5h6M11.5 9v5M9 11.5h5",
-  power: "M8.5 1.5v6M5 3.6a5.5 5.5 0 1 0 7 0",
-  "power-off": "M8.5 1.5v4M12 3.6a5.5 5.5 0 0 1 1.3 6.5M11.8 12.3A5.5 5.5 0 0 1 4.2 4.3M2 2l12 12",
+  power: "M8.5 1.5v6M5 3.63a6 6 0 1 0 7 0",
+  "power-off": "M8.5 1.5v4M12 3.63a6 6 0 0 1 2.14 6.92M12.2 13.2A6 6 0 0 1 4.2 4.3M2 2l12 12",
   skull: "M8 1.5a5.5 5.5 0 0 0-3.5 9.7v2.3a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-2.3A5.5 5.5 0 0 0 8 1.5zM5.5 7.5h1M9.5 7.5h1M7.5 12.5v2M8.5 12.5v2",
-  "square-terminal": "M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM5 5.5l2 2-2 2M8.5 10.5h2.5",
-  terminal: "M2.5 4l4 4-4 4M8.5 12.5h5",
+  "square-terminal": "M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM5 5l2.5 2.5L5 10M8.5 10.5h2.5",
+  terminal: "M3 4l4 4-4 4M8.5 12.5h5",
   webhook: "M10.5 4.5a2.5 2.5 0 1 0-3.7 2.2L4.5 11M4 13.5a2 2 0 1 1 .5-3.9M4.5 11.5h7M11.5 13.5a2 2 0 1 0 0-4c-.5 0-.9.1-1.2.3L8 5",
 };
 // Filled shapes.
@@ -79,7 +88,19 @@ const FILLED = {
   dot: "M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0z",
 };
 // 12px drawings: only where the app really draws that small.
-const SMALL = new Set(["check", "chevron-down", "chevron-left", "chevron-right", "chevron-up", "x", "plus", "minus", "circle"]);
+// Shrunk from 16 to 12 every line would be 0.75px and fall between the pixels.
+const SMALL = new Set([
+  "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up", "x", "plus", "minus", "circle",
+  "circle-alert", "eye", "pin", "square", "triangle-alert",
+]);
+// The same for the ones Fluent does not draw at 12: lines on the 12px grid.
+const OWN_SMALL = {
+  "arrow-up": "M6.5 10.5v-8M3 6l3.5-3.5L10 6",
+  copy: "M5.5 1.5h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM3 4.5h-.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1V9",
+  "corner-down-right": "M2.5 2.5v3a1 1 0 0 0 1 1h6M7 4l2.5 2.5L7 9",
+  image: "M2.5 1.5h7a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM2 10l4-4 4 4M8 3.5h.5",
+  "loader-circle": "M6 1.5a4.5 4.5 0 1 0 4.5 4.5",
+};
 
 async function shape(name, size) {
   const response = await fetch(`${URL_BASE}/${name}_${size}_regular.svg`);
@@ -87,7 +108,7 @@ async function shape(name, size) {
   if (!response.ok) throw new Error(`${name} ${size}: ${response.status}`);
   const svg = await response.text();
   if (!svg.includes(`viewBox="0 0 ${size} ${size}"`)) throw new Error(`${name} ${size}: not on the ${size}px grid`);
-  return [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join("");
+  return snap([...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join(""), size);
 }
 
 const names = Object.keys(FLUENT);
@@ -98,6 +119,7 @@ while (names.length) {
     try {
       const d = await shape(FLUENT[name], 16);
       const small = SMALL.has(name) ? await shape(FLUENT[name], 12) : null;
+      if (SMALL.has(name) && !small) console.log(`${name}: no 12px drawing`);
       files.push([name, small ? { d, small } : { d }]);
     } catch (error) {
       failed.push(`${name} ← ${error.message}`);
@@ -111,6 +133,7 @@ if (failed.length) {
 mkdirSync(OUT, { recursive: true });
 for (const file of readdirSync(OUT)) if (file !== "icon.tsx") rmSync(join(OUT, file));
 for (const [name, art] of files) {
+  if (OWN_SMALL[name]) art.smallLine = OWN_SMALL[name];
   writeFileSync(join(OUT, `${name}.ts`), `// Written by scripts/icons/build-icons.mjs.\nimport { icon } from "./icon";\n\nexport default icon("${name}", ${JSON.stringify(art)});\n`);
 }
 console.log(`${files.length} icons`);
