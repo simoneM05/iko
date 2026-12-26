@@ -492,6 +492,7 @@ pub fn run() {
             engine::answer_question,
             engine::stop_task,
             engine::task_output,
+            engine::steer_session,
             engine::respond_plan_review,
             engine::list_plan_reviews,
             engine::list_pending_plan_reviews,

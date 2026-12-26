@@ -285,6 +285,11 @@ export interface ChatStore {
   /** Send one queued message now: it takes the head of the queue, and a
    *  running turn is stopped so the send is not left behind it. */
   sendQueuedNow: (id: string, key?: string) => Promise<void>;
+  /** Hand a waiting message (default: the next one) to the turn that runs,
+   *  without stopping it. False when that engine cannot take one. */
+  steerQueued: (id?: string, key?: string) => Promise<boolean>;
+  /** Let the queue parked by a stop leave again, in its order. */
+  resumeQueue: (key?: string) => void;
   /** Drop every queued message from a session (default: the active one). */
   clearQueue: (key?: string) => void;
   /** Stop the running turn (default: the active session). */

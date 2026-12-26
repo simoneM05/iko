@@ -176,6 +176,17 @@ struct TaskArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SteerSessionArgs {
+    engine: String,
+    workspace_path: String,
+    session_id: String,
+    message_id: String,
+    prompt: String,
+    #[serde(default)]
+    image_paths: Vec<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct AnswerQuestionArgs {
     session_id: String,
     request_id: String,
@@ -844,6 +855,19 @@ pub(crate) async fn dispatch(
         "task_output" => {
             let a: TaskArgs = parse_args(&raw)?;
             ser(crate::engine::task_output(app.state(), a.run_id, a.task_id).await)
+        }
+        "steer_session" => {
+            let a: SteerSessionArgs = parse_args(&raw)?;
+            ser(crate::engine::steer_session(
+                app.state(),
+                a.engine,
+                a.workspace_path,
+                a.session_id,
+                a.message_id,
+                a.prompt,
+                a.image_paths,
+            )
+            .await)
         }
         "list_engines" => ser(crate::engine::list_engines().await),
         "list_engine_models" => {

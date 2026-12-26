@@ -12,6 +12,7 @@ import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store"
 import { useChatStore } from "../store";
 import { ContextMapDialog } from "../context-map/ContextMapDialog";
 import { showNewChat } from "../new-chat-cue";
+import { canSteer, STEER_KEYS } from "../steer";
 import { composerBridgeRef } from "../split/composer-bridge";
 import { handoverName, handoverParts, handoverText } from "../handover";
 import { newPastedText, type PastedText } from "../pasted-text";
@@ -542,6 +543,7 @@ export function ConversationFooter({
   onMoveQueued,
   onSendQueuedNow,
   onClearQueued,
+  onResumeQueue,
   imageError,
   branchError,
   onDismissImageError,
@@ -588,6 +590,8 @@ export function ConversationFooter({
   onMoveQueued: (id: string, direction: QueueMoveDirection) => void;
   onSendQueuedNow: (id: string) => void;
   onClearQueued?: () => void;
+  /** Set while a stop keeps the queue parked. */
+  onResumeQueue?: () => void;
   imageError: string | null;
   branchError: string | null;
   onDismissImageError: () => void;
@@ -656,7 +660,7 @@ export function ConversationFooter({
             </span>
           </div>
         )}
-        <MessageQueue queue={queue} onRemove={onRemoveQueued} onMove={onMoveQueued} onSendNow={onSendQueuedNow} onClear={onClearQueued} className={centerColumnClass(wideLayout)} />
+        <MessageQueue queue={queue} onRemove={onRemoveQueued} onMove={onMoveQueued} onSendNow={onSendQueuedNow} steerKeys={streaming && active && canSteer(active.engine) ? STEER_KEYS : undefined} onClear={onClearQueued} onResume={onResumeQueue} className={centerColumnClass(wideLayout)} />
         <ErrorBanner message={imageError} onDismiss={onDismissImageError} />
         <ErrorBanner message={branchError} onDismiss={onDismissBranchError} />
         <ActiveRunStatus active={active} />

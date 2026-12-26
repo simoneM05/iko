@@ -1423,6 +1423,32 @@ pub async fn task_output(
     .await
     .map_err(|e| format!("read task output: {e}"))?
 }
+/// Hand a message to the turn that is running, without stopping it. Ok means
+/// written, not read: the `steered` event says when the model has it, and until
+/// then the client keeps the message in its queue. Claude Code only.
+#[tauri::command]
+pub async fn steer_session(
+    state: tauri::State<'_, crate::EngineHostState>,
+    engine: String,
+    workspace_path: String,
+    session_id: String,
+    message_id: String,
+    prompt: String,
+    image_paths: Vec<String>,
+) -> Result<(), String> {
+    if engine != "claude" {
+        return Err(format!("{engine} cannot take a message while it works"));
+    }
+    if uuid::Uuid::parse_str(&message_id).is_err() {
+        return Err("invalid message id".into());
+    }
+    let line = tauri::async_runtime::spawn_blocking(move || {
+        images::claude_steer_message(&message_id, &prompt, &image_paths, Path::new(&workspace_path))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    state.processes.write_line(&session_id, line).await
+}
 /// Answer a pending question card. Multiple transports share this command:
 /// - claude / codebuddy (control protocol): the answers merge into the parked tool input
 ///   and ride stdin as a `control_response`.

@@ -484,6 +484,8 @@ impl TurnCore {
                 EngineEvent::SessionId(_)
                     | EngineEvent::QuestionSettled { .. }
                     | EngineEvent::PlanReviewSettled { .. }
+                    // The client still lists the message as waiting.
+                    | EngineEvent::Steered { .. }
                     // Account-wide, not part of the turn.
                     | EngineEvent::RateLimits(_)
                     // Tasks live beside the turn and may end after it.
@@ -722,6 +724,13 @@ impl TurnCore {
                     serde_json::json!({ "attempt": attempt, "max": max, "message": message }),
                 );
             }
+            EngineEvent::Steered { id } => state.push(
+                &self.sink,
+                &self.run_id,
+                &self.engine_id,
+                "steered",
+                serde_json::json!({ "id": id }),
+            ),
             EngineEvent::PermissionDenied {
                 tool,
                 path,

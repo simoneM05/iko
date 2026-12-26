@@ -18,6 +18,7 @@
     "./features/chat/components/AttachmentPile": "./src/features/chat/components/AttachmentPile.tsx",
     "./features/chat/components/HandoverChip": "./src/features/chat/components/HandoverChip.tsx",
     "./features/chat/components/AttachmentPreview": "./src/features/chat/components/AttachmentPreview.tsx",
+    "./features/chat/steer": "./src/features/chat/steer.ts",
     "./features/chat/pasted-text": "./src/features/chat/pasted-text.ts",
     "./features/chat/store/scheduled-queue": "./src/features/chat/store/scheduled-queue.ts",
     "./components/application/ai-chat/context-meter": "./src/components/application/ai-chat/context-meter.tsx",

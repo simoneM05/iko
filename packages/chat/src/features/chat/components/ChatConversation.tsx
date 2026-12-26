@@ -573,9 +573,16 @@ export const ChatConversation = memo(function ChatConversation({
     [moveQueued, key],
   );
   const handleSendQueuedNow = useCallback(
-    (id: string) => void sendQueuedNow(id, key),
+    (id: string) => {
+      void useChatStore.getState().steerQueued(id, key).then((taken) => {
+        // This engine reads one prompt at a time: stop, then send.
+        if (!taken) void sendQueuedNow(id, key);
+      });
+    },
     [sendQueuedNow, key],
   );
+  const stopped = useChatStore((s) => s.bySession[key]?.interrupted === true && !s.bySession[key]?.streaming);
+  const handleResumeQueue = useCallback(() => useChatStore.getState().resumeQueue(key), [key]);
   const handleClearQueue = useCallback(
     () => clearQueue(key),
     [clearQueue, key],
@@ -653,6 +660,7 @@ export const ChatConversation = memo(function ChatConversation({
         onMoveQueued={handleMoveQueued}
         onSendQueuedNow={handleSendQueuedNow}
         onClearQueued={handleClearQueue}
+        onResumeQueue={stopped ? handleResumeQueue : undefined}
         imageError={imageError}
         branchError={branchError}
         onDismissImageError={dismissImageError}

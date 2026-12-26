@@ -18,6 +18,8 @@ export interface QueuedMessage {
   /** Held back: "slot", until another agent finishes; "spend", because the
    *  chat reached its spending cap (only "send now" lets it go). */
   waits?: "slot" | "spend";
+  /** Handed to the turn that runs, by this id, and not read yet. */
+  steerId?: string;
 }
 
 /** One step of queue reorder. Directions are relative to the queue card,
@@ -250,11 +252,6 @@ export function routeRun(runId: string, key: string): Array<[string, string]> {
   runActivity.set(runId, Date.now());
   return staleRuns();
 }
-
-/** Chats whose queue is owed a send that could not happen when the turn ended:
- * the tab was closed, or the orphan sweep settled a run that never said so.
- * Messaging pays it back as soon as the chat is open and idle. */
-export const owedDrains = new Set<string>();
 
 /** Refresh a live run's activity stamp on each routed event. */
 export function touchRun(runId: string) {

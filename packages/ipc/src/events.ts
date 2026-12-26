@@ -31,6 +31,8 @@ export interface EngineEventPayload {
     /** The CLI opened a follow-up turn on its own after `done` (a background
      *  task finished): reopen the settled run. Carries no data. */
     | "turn_resumed"
+    /** The model has read a message sent while it was working: `{id}`. */
+    | "steered"
     /** Plan limits the CLI reported (#7): account-wide, keyed on data.engine. */
     | "rate_limits"
     /** The next piece of an HTML page the model is still writing (#102):

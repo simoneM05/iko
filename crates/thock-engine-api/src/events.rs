@@ -75,6 +75,9 @@ pub enum EngineEvent {
         /// Human-readable reason (HTTP status / provider message).
         message: String,
     },
+    /// The model has now read a message the user sent while it was working
+    /// (`steer_session`); `id` is the one the client gave it.
+    Steered { id: String },
     /// A tool call was denied by the CLI's permission system (headless mode
     /// cannot prompt). `path` is the denied absolute path when the denial
     /// text or tool input carries one — the UI offers a directory grant for

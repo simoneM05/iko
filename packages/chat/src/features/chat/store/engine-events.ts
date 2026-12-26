@@ -33,7 +33,6 @@ import {
   applyStreamParts,
   bufferStreamPart,
   drainPending,
-  owedDrains,
   dropOrphanRun,
   migratePendingStream,
   moveSessionFlag,
@@ -555,6 +554,38 @@ function onThinking(
   scheduleDeltaFlush(deps.set);
 }
 
+/** The model read a message of the queue mid-turn: it leaves the queue and
+ *  takes its place in the conversation, after what was said until now. */
+function onSteered(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
+  const { id } = event.data as { id?: string };
+  const pending = drainPending(key);
+  deps.set((s) => {
+    const prev = s.bySession[key] ?? EMPTY_SESSION;
+    const item = id ? prev.queue.find((entry) => entry.steerId === id) : undefined;
+    const messages = settleLiveRows(
+      pending ? applyStreamParts(prev.messages, pending.parts, pending.model, pending.effort) : prev.messages,
+    );
+    return {
+      bySession: {
+        ...s.bySession,
+        [key]: {
+          ...prev,
+          queue: item ? prev.queue.filter((entry) => entry !== item) : prev.queue,
+          messages: item
+            ? [...messages, {
+                role: "user",
+                text: item.text,
+                ts: new Date().toISOString(),
+                images: item.images.length ? [...item.images] : undefined,
+                seq: (messages.at(-1)?.seq ?? 0) + 1,
+              }]
+            : messages,
+        },
+      },
+    };
+  });
+}
+
 function onMessage(
   event: ChatEngineEvent,
   key: string,
@@ -907,10 +938,7 @@ export function settleOrphanedRuns(
     // (engine hung or died): drop its lifecycle so it cannot leak.
     unregisterRunLifecycle(runId);
   }
-  for (const [, key] of orphaned) {
-    retryingKeys.delete(key);
-    owedDrains.add(key);
-  }
+  for (const [, key] of orphaned) retryingKeys.delete(key);
   set((s) => {
     let streamingByKey = s.streamingByKey;
     let retryingByKey = s.retryingByKey;
@@ -1673,7 +1701,8 @@ function onDone(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
           turnStartedAt: null,
           usage: settledUsage,
           turnUsage: null,
-          interrupted: false,
+          // Still stopped: its queue is parked, and says so.
+          interrupted: cur.interrupted,
           settledRunIds: rememberSettledRun(cur, event.runId),
         },
       },
@@ -1990,6 +2019,9 @@ export function handleEngineEvents(
         break;
       case "warn":
         onWarn(event, key, deps);
+        break;
+      case "steered":
+        onSteered(event, key, deps);
         break;
       case "retry":
         onRetry(event, key, deps);

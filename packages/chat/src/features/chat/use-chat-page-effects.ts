@@ -4,7 +4,8 @@ import { commandRegistry } from "@thock/ipc/registry";
 import { keywords } from "../commands/builtins";
 import { registerShortcutHandler } from "@thock/workbench/features/shortcuts/runtime";
 import { ipc } from "@thock/ipc";
-import { useChatStore } from "./store";
+import { sessionKey, useChatStore } from "./store";
+import { listenSteerKeys } from "./steer";
 
 /** Mount-time store init, the focus-driven session rescan, and git status
  * tracking the active workspace. */
@@ -63,6 +64,16 @@ export function useChatShortcutHandlers(
       }),
     [],
   );
+  // Two strokes, as in Claude Code: the next waiting message reaches the agent
+  // at work. An engine that cannot take it keeps it in the queue.
+  useEffect(() => {
+    const next = () => {
+      const { active, bySession } = useChatStore.getState();
+      const queue = active && bySession[sessionKey(active.engine, active.sessionId, active.workspacePath)]?.queue;
+      return Boolean(queue && queue.some((item) => !item.steerId && item.sendAt === undefined));
+    };
+    return listenSteerKeys(next, () => void useChatStore.getState().steerQueued());
+  }, []);
   // ⌘W closes the tab in view (macOS loses its native Close Window item — see
   // `app_menu::install` in src-tauri/src/app_menu.rs — so the key reaches the
   // webview and this handler, exactly like the tab strip's ×).
