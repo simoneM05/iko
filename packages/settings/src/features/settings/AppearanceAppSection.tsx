@@ -1,20 +1,22 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ipc, type AppSettings } from "@thock/ipc";
 import { IS_LINUX, IS_WINDOWS, isWeb } from "@thock/ipc/platform";
 import { changeZoom, onZoomChange, readZoomPct, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from "@thock/ipc/zoom";
-import { CLASSIC_THEME_ID, normalizeThemeId, themesForScheme } from "@thock/themes/theme";
-import type { ThockScheme } from "@thock/themes/thock-themes";
+import { CLASSIC_THEME_ID } from "@thock/themes/theme";
+import type { ThockScheme, ThockTheme } from "@thock/themes/thock-themes";
 import { TYPOGRAPHY_DEFAULTS } from "@thock/workbench/features/settings/interface-typography";
 import { wantsTransparency, WINDOW_OPACITY_DEFAULT } from "@thock/workbench/features/settings/window-chrome";
-import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { PILL, Segments } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow, useSettingsAnchorFlash } from "@thock/ui/components/application/settings/settings-rows";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
-import { Button as KButton } from "@thock/ui/kit/primitives";
-import { setUiPref, UI_PREFS_DEFAULTS, useUiPrefs, type UiPrefs } from "@thock/ui/kit/ui-prefs";
+import { cn } from "@thock/ui/shadcn/utils";
+import { setUiPref, UI_PREFS_DEFAULTS, useUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { AppPreview } from "./AppPreview";
 import { AdvancedTypography } from "./AdvancedTypography";
 import { BUNDLED_UI_FONTS, FontRow, useInstalledFonts } from "./FontRow";
-import { PickCards, PrefCard, PrefGroup, PrefPage, QUIET_SELECT, ResetTab, SelectRow } from "./pref-rows";
-import { ThemeSelect } from "./ThemePicker";
+import { PrefCard, PrefGroup, PrefPage, ResetTab, ROW_SELECT, SegmentRow, SelectRow } from "./pref-rows";
+import { ThemeGallery } from "./ThemePicker";
 import { useAppSettings } from "./use-app-settings";
 import { WindowTransparencyRows } from "./WindowTransparencyRows";
 
@@ -45,8 +47,16 @@ export function AppearanceAppSection() {
   // The status bar and the shortcuts change it too.
   useEffect(() => onZoomChange(setZoom), []);
   const installed = useInstalledFonts();
+  const [pointed, setPointed] = useState<ThockTheme | null>(null);
+  const themeFlash = useSettingsAnchorFlash("theme");
   const { settings } = app;
-  if (!settings) return <PrefPage error={app.error}>{null}</PrefPage>;
+  if (!settings) {
+    return (
+      <PrefPage error={app.error}>
+        <AppPreview tab="appearance" settings={null} />
+      </PrefPage>
+    );
+  }
 
   const busy = app.typographyBusy || app.fontBusy !== null;
   const ownsWindow = IS_LINUX && !isWeb;
@@ -59,60 +69,51 @@ export function AppearanceAppSection() {
     (ownsWindow &&
       (wantsTransparency(settings) || (settings.windowOpacity ?? WINDOW_OPACITY_DEFAULT) !== WINDOW_OPACITY_DEFAULT));
 
+  const mode: ThemeMode = settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system";
+  const gallery = (scheme: ThockScheme) => (
+    <ThemeGallery
+      label={t(scheme === "light" ? "prefs.look.whenLight" : "prefs.look.whenDark")}
+      scheme={scheme}
+      selectedId={scheme === "light" ? settings.themeLight : settings.themeDark}
+      onPreview={setPointed}
+      onSelect={(id) => app.onAppearanceChange(scheme === "light" ? { themeLight: id } : { themeDark: id })}
+    />
+  );
+
   return (
     <PrefPage error={app.error}>
-      <PrefGroup title={t("prefs.look.theme")}>
-        <PickCards<ThemeMode>
-          anchor="theme"
-          label={t("prefs.look.theme")}
-          value={settings.theme === "light" || settings.theme === "dark" ? settings.theme : "system"}
-          cards={[
-            {
-              value: "light",
-              label: t("settings.themeLight"),
-              picture: <ThemePicture scheme="light" id={settings.themeLight} />,
-            },
-            {
-              value: "dark",
-              label: t("settings.themeDark"),
-              picture: <ThemePicture scheme="dark" id={settings.themeDark} />,
-            },
-            {
-              value: "system",
-              label: t("prefs.asSystem"),
-              picture: (
-                <>
-                  <ThemePicture scheme="light" id={settings.themeLight} />
-                  <span className="absolute inset-0 [clip-path:inset(0_0_0_50%)]">
-                    <ThemePicture scheme="dark" id={settings.themeDark} />
-                  </span>
-                </>
-              ),
-            },
-          ]}
-          onChange={(theme) => app.onAppearanceChange({ theme })}
-        />
-        <PrefCard>
-          <SettingsRow anchor="themeLight" label={t("prefs.look.whenLight")}>
-            <ThemeSelect
-              label={t("prefs.look.whenLight")}
-              scheme="light"
-              selectedId={settings.themeLight}
-              classicName={t("settings.themeClassic")}
-              onSelect={(themeLight) => app.onAppearanceChange({ themeLight })}
-            />
-          </SettingsRow>
-          <SettingsRow anchor="themeDark" label={t("prefs.look.whenDark")}>
-            <ThemeSelect
-              label={t("prefs.look.whenDark")}
-              scheme="dark"
-              selectedId={settings.themeDark}
-              classicName={t("settings.themeClassic")}
-              onSelect={(themeDark) => app.onAppearanceChange({ themeDark })}
-            />
-          </SettingsRow>
-        </PrefCard>
-      </PrefGroup>
+      <AppPreview tab="appearance" settings={settings} theme={pointed} />
+
+      <section className="flex flex-col gap-3">
+        <div
+          data-setting-anchor="theme"
+          className={cn("flex flex-wrap items-center justify-between gap-3 rounded-xl", themeFlash && "ring-2 ring-border-focus-ring ring-offset-4 ring-offset-sheet")}
+        >
+          <h2 className="text-heading">{t("prefs.look.theme")}</h2>
+          <Segments<ThemeMode>
+            label={t("pages.simple.look.scheme")}
+            value={mode}
+            options={[
+              { value: "light", label: t("settings.themeLight") },
+              { value: "dark", label: t("settings.themeDark") },
+              { value: "system", label: t("prefs.asSystem") },
+            ]}
+            onChange={(theme) => app.onAppearanceChange({ theme })}
+          />
+        </div>
+        {mode !== "system" ? (
+          gallery(mode)
+        ) : (
+          (["light", "dark"] as const).map((scheme) => (
+            <div key={scheme} className="flex flex-col gap-2.5 not-last:mb-2">
+              <p className="text-ui text-muted-foreground">
+                {t(scheme === "light" ? "prefs.look.whenLight" : "prefs.look.whenDark")}
+              </p>
+              {gallery(scheme)}
+            </div>
+          ))
+        )}
+      </section>
 
       <PrefGroup title={t("prefs.look.window")}>
         <PrefCard>
@@ -133,7 +134,7 @@ export function AppearanceAppSection() {
             options={ZOOM_PRESETS.map((value) => ({ id: String(value), label: `${value}%` }))}
             onChange={(id) => changeZoom(Number(id))}
           />
-          <SelectRow
+          <SegmentRow
             anchor="sidebarDensity"
             label={t("prefs.look.density")}
             value={prefs.sidebarDensity}
@@ -141,7 +142,7 @@ export function AppearanceAppSection() {
               { id: "compact", label: t("prefs.look.compact") },
               { id: "cozy", label: t("prefs.look.cozy") },
             ]}
-            onChange={(id) => setUiPref("sidebarDensity", id as UiPrefs["sidebarDensity"])}
+            onChange={(id) => setUiPref("sidebarDensity", id)}
           />
           {IS_WINDOWS && !isWeb && (
             <SettingsRow
@@ -155,26 +156,26 @@ export function AppearanceAppSection() {
                   selectedKey={settings.titlebar}
                   onSelectionChange={app.onTitlebarChange}
                   variant="row"
-                  triggerClassName={QUIET_SELECT}
+                  triggerClassName={ROW_SELECT}
                 >
                   <SelectItem id="native">{t("settings.titlebarNative")}</SelectItem>
                   <SelectItem id="mac">{t("settings.titlebarMac")}</SelectItem>
                 </Select>
-                <KButton
-                  variant="secondary"
-                  size="md"
+                <button
+                  type="button"
+                  className={PILL}
                   disabled={app.decorated === null || (settings.titlebar === "native") === app.decorated}
                   onClick={() => void ipc.restartApp()}
                 >
                   {t("settings.restartNow")}
-                </KButton>
+                </button>
               </div>
             </SettingsRow>
           )}
           {ownsWindow && (
             <WindowTransparencyRows
               settings={settings}
-              selectTriggerClassName={QUIET_SELECT}
+              selectTriggerClassName={ROW_SELECT}
               onChange={app.onWindowChromeChange}
             />
           )}
@@ -202,45 +203,5 @@ export function AppearanceAppSection() {
         }}
       />
     </PrefPage>
-  );
-}
-
-/**
- * A small window drawn with a theme's own colours. The theme may not be the
- * active one, so they arrive as local CSS variables (the one exception to
- * inline styles) and the utilities read them.
- */
-function ThemePicture({ scheme, id }: { scheme: ThockScheme; id: string | undefined }) {
-  const current = normalizeThemeId(id, scheme);
-  const theme = themesForScheme(scheme).find((entry) => entry.id === current);
-  if (!theme) return null;
-  const { tokens } = theme;
-  const vars = {
-    "--t-side": tokens.side,
-    "--t-surface": tokens.surface,
-    "--t-raised": tokens.raised,
-    "--t-bubble": tokens.bubble,
-    "--t-sel": tokens.sel,
-    "--t-text": tokens.text,
-    "--t-line": tokens.line,
-  } as CSSProperties;
-  const bar = "block h-[5px] rounded-full bg-[var(--t-text)] opacity-30";
-  return (
-    <span style={vars} className="absolute inset-0 flex bg-[var(--t-side)]">
-      <span className="flex w-[28%] flex-col gap-1.5 px-2 py-3">
-        <span className="block h-[5px] w-4/5 rounded-full bg-[var(--t-sel)]" />
-        <span className={`${bar} w-3/5`} />
-        <span className={`${bar} w-[70%]`} />
-      </span>
-      <span className="my-1.5 mr-1.5 flex flex-1 flex-col gap-1.5 rounded-md bg-[var(--t-surface)] p-2.5 ring-1 ring-[var(--t-line)]">
-        <span className="block h-[11px] w-[42%] self-end rounded-full bg-[var(--t-bubble)]" />
-        <span className={`${bar} w-[82%]`} />
-        <span className={`${bar} w-[58%]`} />
-        <span className="flex-1" />
-        <span className="flex h-[17px] items-center justify-end rounded-[5px] bg-[var(--t-raised)] px-1 ring-1 ring-[var(--t-line)]">
-          <span className="block size-[9px] rounded-full bg-[var(--t-text)]" />
-        </span>
-      </span>
-    </span>
   );
 }

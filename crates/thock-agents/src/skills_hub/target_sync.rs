@@ -22,7 +22,7 @@
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::core::*;
 use super::fsutil::*;
@@ -258,7 +258,7 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
     /// Source priority when merging same-kind entries: read-only protection outranks plain local entries.
     fn kind_rank(kind: &str) -> u8 {
         match kind {
-            "builtin" => 4,
+            "builtin" | "account" => 4,
             "system" => 3,
             "plugin" => 2,
             _ => 1,
@@ -293,6 +293,8 @@ pub(super) fn list_installed_skills() -> Vec<Value> {
                 "builtin".to_string()
             } else if let Some(kind) = readonly_kind {
                 kind.to_string()
+            } else if is_synced_dir(&directory) {
+                ReadonlyKind::Account.as_str().to_string()
             } else {
                 "local".to_string()
             };
@@ -397,22 +399,27 @@ pub(super) fn read_skill_content(directory: &str) -> SkillResult<Value> {
         let Some(marker) = find_skill_marker(&candidate) else {
             continue;
         };
-        let bytes = fs::read(&marker).map_err(SkillError::from)?;
-        let truncated = bytes.len() > SKILL_CONTENT_MAX_BYTES;
-        let slice = if truncated {
-            &bytes[..SKILL_CONTENT_MAX_BYTES]
-        } else {
-            &bytes[..]
-        };
-        return Ok(json!({
-            "directory": safe,
-            "path": marker.to_string_lossy(),
-            "markdown": String::from_utf8_lossy(slice).into_owned(),
-            "truncated": truncated,
-        }));
+        return content_of(&marker, &safe);
     }
     Err(SkillError::coded(
         "not_found",
         "SKILL.md not found for this skill",
     ))
+}
+
+/// The text of a SKILL.md, cut when it is too long.
+pub(super) fn content_of(marker: &Path, directory: &str) -> SkillResult<Value> {
+    let bytes = fs::read(marker).map_err(SkillError::from)?;
+    let truncated = bytes.len() > SKILL_CONTENT_MAX_BYTES;
+    let slice = if truncated {
+        &bytes[..SKILL_CONTENT_MAX_BYTES]
+    } else {
+        &bytes[..]
+    };
+    Ok(json!({
+        "directory": directory,
+        "path": marker.to_string_lossy(),
+        "markdown": String::from_utf8_lossy(slice).into_owned(),
+        "truncated": truncated,
+    }))
 }

@@ -4,7 +4,7 @@ import { ipc, type AppSettings } from "@thock/ipc";
 import { Select, SelectItem } from "@thock/ui/components/base/select/select";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
-import { Button as KButton } from "@thock/ui/kit/primitives";
+import { PILL } from "@thock/ui/components/application/settings/page-kit";
 import {
   normalizeWindowOpacity,
   paintsTranslucent,
@@ -56,12 +56,11 @@ export function WindowTransparencyRows({
       >
         <div className="flex items-center gap-2">
           {needsRestart && (
-            <KButton variant="secondary" size="md" onClick={() => void ipc.restartApp()}>
+            <button type="button" className={PILL} onClick={() => void ipc.restartApp()}>
               {t("settings.restartNow")}
-            </KButton>
+            </button>
           )}
           <Switch
-            size="sm"
             aria-label={t("settings.windowTransparency")}
             isSelected={wanted}
             onChange={(on) => onChange({ windowTransparency: on })}

@@ -3,11 +3,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CompanionSettings } from "@thock/ipc";
 
-const { ipc } = vi.hoisted(() => ({
+const { ipc, seen } = vi.hoisted(() => ({
   ipc: {
     getAppSettings: vi.fn(async () => ({})),
     updateCompanion: vi.fn(async (_patch: unknown) => {}),
   },
+  /** Whether the stage was asked to move, newest last. */
+  seen: [] as boolean[],
 }));
 vi.mock("@thock/ipc", () => ({
   ipc: new Proxy(ipc, {
@@ -22,6 +24,16 @@ vi.mock("@thock/ipc/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@thock/ipc/platform")>()),
   isWeb: false,
 }));
+vi.mock("@thock/pet/features/companion/CompanionCanvas", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@thock/pet/features/companion/CompanionCanvas")>();
+  return {
+    ...real,
+    CompanionCanvas: (props: Parameters<typeof real.CompanionCanvas>[0]) => {
+      seen.push(props.visible ?? true);
+      return <real.CompanionCanvas {...props} />;
+    },
+  };
+});
 
 import i18n from "@thock/i18n";
 import {
@@ -35,6 +47,19 @@ import { CompanionSection } from "@thock/settings/features/settings/CompanionSec
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has no canvas: the section must work without a picture.
 HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+
+let intersect: ((entries: { isIntersecting: boolean }[]) => void) | null = null;
+const disconnect = vi.fn();
+vi.stubGlobal(
+  "IntersectionObserver",
+  class {
+    constructor(callback: typeof intersect) {
+      intersect = callback;
+    }
+    observe() {}
+    disconnect = disconnect;
+  },
+);
 
 let container: HTMLDivElement;
 let root: Root;
@@ -92,13 +117,29 @@ describe("the companion's settings", () => {
   });
 
   it("chooses a companion and its colour, each keeping the other", async () => {
-    expect(button(i18n.t("companion.models.net")).getAttribute("aria-pressed")).toBe("true");
+    expect(button(i18n.t("companion.models.net")).getAttribute("aria-checked")).toBe("true");
     await click(i18n.t("companion.tints.blue"));
     expect(ipc.updateCompanion).toHaveBeenLastCalledWith({ selected: "net-blue" });
     await click(i18n.t("companion.models.visor"));
     expect(ipc.updateCompanion).toHaveBeenLastCalledWith({ selected: "visor-blue" });
-    expect(button(i18n.t("companion.models.visor")).getAttribute("aria-pressed")).toBe("true");
+    expect(button(i18n.t("companion.models.visor")).getAttribute("aria-checked")).toBe("true");
     await click(i18n.t("companion.models.visor"));
     expect(ipc.updateCompanion).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds still when it is scrolled away or the window is hidden", async () => {
+    expect(seen.at(-1)).toBe(true);
+    await act(async () => intersect!([{ isIntersecting: false }]));
+    expect(seen.at(-1)).toBe(false);
+    await act(async () => intersect!([{ isIntersecting: true }]));
+    expect(seen.at(-1)).toBe(true);
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(seen.at(-1)).toBe(false);
+    hidden.mockRestore();
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(seen.at(-1)).toBe(true);
+    await act(async () => root.render(null));
+    expect(disconnect).toHaveBeenCalled();
   });
 });

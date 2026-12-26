@@ -7,7 +7,7 @@
 
 /** Where a skill comes from. `managed` = the app's own copy (SSOT); the
  *  others are read-only sources the app merely displays. */
-export type SkillSourceKind = "managed" | "local" | "builtin" | "system" | "plugin";
+export type SkillSourceKind = "managed" | "local" | "builtin" | "system" | "plugin" | "account";
 
 /** Sync targets the engine adapters implement: every CLI the app drives,
  *  plus the shared cross-agent root. `agents` stays hidden from the engine
@@ -47,6 +47,8 @@ export interface SkillRow {
   description: string;
   directory: string;
   sourceDirectory?: string | null;
+  /** The user's own folder a managed copy was made from; never deleted. */
+  sourcePath?: string | null;
   readmeUrl: string | null;
   repoOwner: string | null;
   repoName: string | null;
@@ -111,11 +113,47 @@ export interface SkillContentResult {
   truncated: boolean;
 }
 
+/** A skill nobody installed by hand. */
+export interface ArrivingSkill {
+  name: string;
+  description: string;
+  /** Empty for a bundled one: it has no file to read. */
+  directory: string;
+}
+
+export interface ArrivingGroup {
+  on: boolean;
+  skills: ArrivingSkill[];
+}
+
+export interface ClaudeSkills {
+  /** Claude Code has a folder on this computer. */
+  available: boolean;
+  /** Its settings file could not be read: nothing can be switched. */
+  error: string | null;
+  /** What the CLI counted, by skill name; null when it keeps no count. */
+  usage: Record<string, { count: number; lastUsedAt: number | null }> | null;
+  /** Names switched off one by one. */
+  off: string[];
+  bundled: ArrivingGroup | null;
+  account: ArrivingGroup | null;
+  plugins: (ArrivingGroup & { id: string; name: string })[];
+}
+
+/** One switch of Claude Code's own settings. */
+export type ClaudeSwitch = { enabled: boolean } & (
+  | { kind: "skill"; names: string[] }
+  | { kind: "bundled" }
+  | { kind: "account" }
+  | { kind: "plugin"; id: string }
+);
+
 /** Query modes of `skills_hub_query`. */
 export type SkillsQuery =
   | { mode: "installed" }
   | { mode: "updates"; force?: boolean }
-  | { mode: "skill_content"; directory: string };
+  | { mode: "skill_content"; directory: string; plugin?: string }
+  | { mode: "arriving" };
 
 /** Mutation actions of `skills_hub_mutate`: the action plus everything the
  *  backend reads out of the `payload` it receives. `mutate()` in `api.ts`
@@ -139,12 +177,14 @@ export type SkillsMutation =
   | { action: "restore"; id: string }
   | { action: "set_targets"; id: string; targets: SkillTargetId[] }
   | { action: "import_local"; directory: string; targets: SkillTargetId[] }
-  | { action: "delete_local"; directory: string; targets?: SkillTargetId[] };
+  | { action: "delete_local"; directory: string; targets?: SkillTargetId[] }
+  | ({ action: "set_claude" } & ClaudeSwitch);
 
 /** Error codes the hub backend normalizes to. */
 export type SkillErrorCode =
   | "rate_limited"
   | "invalid_input"
+  | "invalid_config"
   | "not_found"
   | "conflict"
   | "readonly"

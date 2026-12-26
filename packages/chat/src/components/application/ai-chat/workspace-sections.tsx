@@ -59,9 +59,8 @@ function GroupHeaderRow({
 
 /** Inline composer for creating a group straight from the sidebar (blank-area
  *  right-click → New group). Enter commits — validation errors stay inline and
- *  keep the row open; Escape or leaving the field cancels. Same rules as the
- *  settings page's GroupNameEditor, minus the confirm button the narrow
- *  sidebar row has no room for. */
+ *  keep the row open; Escape or leaving the field cancels. Same rules as
+ *  the group names on the settings page. */
 function GroupComposerRow({
   placeholder,
   onCommit,

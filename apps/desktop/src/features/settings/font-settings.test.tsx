@@ -613,44 +613,73 @@ describe("Appearance rows", () => {
     expect(document.documentElement.style.getPropertyValue("--font-mono-source")).toBe("");
   });
 
-  it("theme mode is a choice of three pictures that saves the mode", async () => {
-    const radios = () => [...row("theme").querySelectorAll<HTMLElement>('[role="radio"]')];
-    const checked = () => radios().map((radio) => radio.getAttribute("aria-checked"));
-    expect(row("theme").getAttribute("role")).toBe("radiogroup");
-    expect(radios().map((radio) => radio.getAttribute("aria-label"))).toEqual([
+  const radiosOf = (label: string) =>
+    [...container.querySelectorAll<HTMLElement>(`[role="radiogroup"][aria-label="${label}"] [role="radio"]`)];
+  const checkedOf = (label: string) => radiosOf(label).map((radio) => radio.getAttribute("aria-checked"));
+  const LIGHT = () => i18n.t("prefs.look.whenLight");
+  const DARK = () => i18n.t("prefs.look.whenDark");
+  const picture = () => container.querySelector<HTMLElement>('[data-testid="app-preview"]')!;
+
+  it("light, dark or as the system is a choice of three that saves the mode", async () => {
+    const scheme = i18n.t("pages.simple.look.scheme");
+    expect(row("theme").contains(radiosOf(scheme)[0]!)).toBe(true);
+    expect(radiosOf(scheme).map((radio) => radio.textContent)).toEqual([
       i18n.t("settings.themeLight"),
       i18n.t("settings.themeDark"),
       i18n.t("prefs.asSystem"),
     ]);
-    expect(checked()).toEqual(["true", "false", "false"]);
+    expect(checkedOf(scheme)).toEqual(["true", "false", "false"]);
 
-    await press(radios()[1]!);
+    await press(radiosOf(scheme)[1]!);
     await flush();
     expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
-    expect(checked()).toEqual(["false", "true", "false"]);
+    expect(checkedOf(scheme)).toEqual(["false", "true", "false"]);
   });
 
-  it("light and dark theme rows are selects that show the theme and save its id", async () => {
-    for (const anchor of ["themeLight", "themeDark"]) {
-      // The trigger names the current theme (Classico by default) and the
-      // old thumbnail grid is gone.
-      expect(row(anchor).querySelector('[role="radiogroup"]')).toBeNull();
-      expect(row(anchor).querySelector("button")!.textContent).toContain(
-        i18n.t("settings.themeClassic"),
-      );
-    }
-    const darkTheme = themesForScheme("dark").find((theme) => !theme.native)!;
-    await press(row("themeDark").querySelector("button")!);
-    const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find(
-      (el) => el.textContent?.includes(darkTheme.name),
-    );
-    expect(option).toBeDefined();
-    await press(option!);
+  it("shows the themes of the scheme in use, and both galleries when the system decides", async () => {
+    expect(radiosOf(LIGHT())).toHaveLength(themesForScheme("light").length);
+    expect(radiosOf(DARK())).toHaveLength(0);
+    await act(async () => root.unmount());
+    container.remove();
+    await mount({ theme: "system" });
+    expect(radiosOf(LIGHT())).toHaveLength(themesForScheme("light").length);
+    expect(radiosOf(DARK())).toHaveLength(themesForScheme("dark").length);
+
+    const themes = themesForScheme("dark");
+    const index = themes.findIndex((theme) => !theme.native);
+    await press(radiosOf(DARK())[index]!);
     await flush();
-    expect(updateAppSettings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ themeDark: darkTheme.id }),
-    );
-    expect(row("themeDark").querySelector("button")!.textContent).toContain(darkTheme.name);
+    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ themeDark: themes[index]!.id }));
+    expect(checkedOf(DARK())[index]).toBe("true");
+  });
+
+  it("a theme under the pointer shows in the picture only, until it is chosen", async () => {
+    const themes = themesForScheme("light");
+    const before = picture().dataset.theme;
+    const other = themes.findIndex((theme) => theme.id !== before);
+    const card = radiosOf(LIGHT())[other]!;
+    // React builds enter and leave from over and out.
+    await act(async () => void card.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
+    expect(picture().dataset.theme).toBe(themes[other]!.id);
+    await act(async () => void card.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })));
+    expect(picture().dataset.theme).toBe(before);
+    expect(updateAppSettings).not.toHaveBeenCalled();
+  });
+
+  it("the parts of the picture open the tab that changes them", async () => {
+    const tab = document.createElement("button");
+    tab.setAttribute("role", "tab");
+    tab.dataset.tabKey = "appearanceChat";
+    const opened = vi.fn();
+    tab.onclick = opened;
+    document.body.append(tab);
+    const zone = (name: string) => container.querySelector<HTMLElement>(`[aria-label="${i18n.t(`pages.simple.look.zone.${name}`)}"]`)!;
+    expect(zone("app").getAttribute("aria-current")).toBe("true");
+    await press(zone("app"));
+    expect(opened).not.toHaveBeenCalled();
+    await press(zone("chat"));
+    expect(opened).toHaveBeenCalledTimes(1);
+    tab.remove();
   });
 
   it("zoom select writes the shared zoom storage the status bar reads", async () => {
@@ -658,17 +687,35 @@ describe("Appearance rows", () => {
     expect(readZoomPct()).toBe(120);
   });
 
-  it("reply size moves by one pixel and stops at its ends", async () => {
+  it("reply size follows the slider in the picture and is saved once, when let go", async () => {
     await act(async () => root.unmount());
     container.remove();
-    await mount({ contentFontSize: 19 }, AppearanceChatSection);
-    const [smaller, bigger] = [...row("contentFontSize").querySelectorAll("button")] as HTMLButtonElement[];
-    await press(bigger!);
-    await flush();
-    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ contentFontSize: 20 }));
-    expect(document.documentElement.style.getPropertyValue("--content-font-scale")).toBe(String(20 / 14));
-    expect(bigger!.disabled).toBe(true);
-    expect(smaller!.disabled).toBe(false);
+    await mount({ contentFontSize: 14 }, AppearanceChatSection);
+    const slider = row("contentFontSize").querySelector<HTMLInputElement>('input[type="range"]')!;
+    const drag = (value: number) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slider, String(value));
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    const release = async () => {
+      await act(async () => void slider.dispatchEvent(new MouseEvent("pointerup", { bubbles: true })));
+      await flush();
+    };
+    const replySize = () => picture().querySelector("code")!.parentElement!.style.fontSize;
+    const start = replySize();
+    for (const value of [15, 16, 17]) await drag(value);
+    expect(replySize()).not.toBe(start);
+    expect(updateAppSettings).not.toHaveBeenCalled();
+    await release();
+    expect(updateAppSettings).toHaveBeenCalledTimes(1);
+    expect(updateAppSettings).toHaveBeenLastCalledWith(expect.objectContaining({ contentFontSize: 17 }));
+    expect(document.documentElement.style.getPropertyValue("--content-font-scale")).toBe(String(17 / 14));
+
+    updateAppSettings.mockRejectedValueOnce(new Error("disk full"));
+    await drag(12);
+    await release();
+    expect(slider.value).toBe("17");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("disk full");
   });
 
   it("the old wide layout reads as the full width, and another width turns it off", async () => {

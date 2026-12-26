@@ -1,187 +1,32 @@
-import { clockOptions } from "@thock/ui/kit/clock";
-import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+/**
+ * The full editor of one agent: a view of the Agents page with a way back.
+ * On top who it is (face and four fields), always in sight; below, one tab for
+ * each thing it is made of, down to the text the model reads. Edits are saved
+ * on their own by the draft the page hands in (use-bot-draft.ts).
+ */
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import Eye from "@thock/ui/icons/eye";
-import X from "@thock/ui/icons/x";
-import Bot from "@thock/ui/icons/bot";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { ModalShell } from "@thock/ui/components/dialogs";
-import { Input } from "@thock/ui/components/base/input/input";
-import { TextArea } from "@thock/ui/components/base/input/textarea";
-import { cx } from "@thock/ui/utils/cx";
-import { BotAvatarView } from "@thock/agents/features/bots/bot-avatar";
+import ArrowLeft from "@thock/ui/icons/arrow-left";
+import { clockOptions } from "@thock/ui/kit/clock";
+import { FIELD, HeaderSubtitle, OFF, PILL, SEGMENT, SEGMENTS, segmentTone } from "@thock/ui/components/application/settings/page-kit";
+import { cn } from "@thock/ui/shadcn/utils";
 import { refreshBotBlocks } from "@thock/agents/features/bots/selected-bot";
-import { useBotStore } from "@thock/agents/features/bots/bot-store";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import type { BotConfig } from "@thock/ipc";
 import { BotAvatarStudio } from "./bot-avatar-studio";
-import { BotPromptPreview } from "./bot-prompt-preview";
-import {
-  CapabilitiesSection,
-  PlannedSection,
-  ProseSection,
-} from "./bot-editor-sections";
-import { MemorySection } from "./memory-section";
 import { isPlannedTab } from "./bot-concept-model";
+import { CapabilitiesSection, PlannedSection, ProseSection } from "./bot-editor-sections";
+import { BotPromptPreview } from "./bot-prompt-preview";
+import { MemorySection } from "./memory-section";
+import { SureButton } from "./sure-button";
+import type { BotDraft, SaveState } from "./use-bot-draft";
 
-/** Debounce before an edit is written to disk (typing feels instant, the
- *  file is not rewritten per keystroke). */
-const AUTOSAVE_MS = 600;
-
-/** Runtime backends / Scheduled tasks / Collaboration stay out of the tab bar
- *  for now: their sections and concept diagrams still exist; once they
- *  actually work, just flip this back to true. Memory is inside the "core
- *  loop" scope, so its tab is always shown
- *  (see `visibleTabs`). */
+/** Runtime backends / Scheduled tasks / Collaboration stay out of the tabs for
+ *  now: their sections and concept diagrams still exist; once they actually
+ *  work, just flip this back to true. */
 const SHOW_PLANNED_TABS = false;
 
-type TabId =
-  | "soul"
-  | "rules"
-  | "capabilities"
-  | "runtime"
-  | "memory"
-  | "routines"
-  | "collab";
-
-/** One identity row: the vendored editor's 96px label column, 52px tall. */
-function IdRow({
-  label,
-  htmlFor,
-  tall,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  /** Description rows get the extra 82px height the block uses for the textarea. */
-  tall?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className={cx(
-        "grid grid-cols-[96px_minmax(0,1fr)] items-center gap-2 border-b border-separator-border pr-2.5 pl-3 last:border-b-0",
-        tall ? "min-h-[82px] items-start py-2.5" : "h-[52px]",
-      )}
-    >
-      <label
-        htmlFor={htmlFor}
-        className={cx("text-body-2-regular text-text-secondary", tall && "pt-1")}
-      >
-        {label}
-      </label>
-      {children}
-    </div>
-  );
-}
-
-type SaveState =
-  | { kind: "idle" }
-  | { kind: "saving" }
-  | { kind: "saved"; at: number }
-  | { kind: "error"; message: string };
-
-/** Every editable field the backend accepts. Sent as a whole patch: the
- *  backend validates the full shape anyway, and a partial patch would need a
- *  per-field dirty map that adds nothing here. */
-function draftPatch(current: BotConfig) {
-  return {
-    name: current.name,
-    slug: current.slug,
-    title: current.title ?? "",
-    description: current.description ?? "",
-    avatar: current.avatar,
-    soul: current.soul,
-    instructions: current.instructions,
-    capabilities: current.capabilities,
-    runtime: current.runtime,
-    memory: current.memory,
-    pinned: current.pinned,
-    hidden: current.hidden,
-  };
-}
-
-/** Debounced persistence for the editor draft. Edits land in `draft`; a timer
- *  writes them to the store, and leaving the editor flushes early. The draft,
- *  not the store, is what the fields render — otherwise a store refresh would
- *  fight the caret. */
-function useBotEditorDraft(bot: BotConfig) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState<BotConfig>(bot);
-  const [save, setSave] = useState<SaveState>({ kind: "idle" });
-  const timerRef = useRef<number | null>(null);
-  const pendingRef = useRef(false);
-  const draftRef = useRef(draft);
-
-  // The unmount flusher reads the latest draft; sync the snapshot in an effect
-  // so render stays pure (React may replay it).
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
-
-  const applyLocal = useCallback((patch: Partial<BotConfig>) => {
-    setDraft((current) => ({ ...current, ...patch }));
-    pendingRef.current = true;
-  }, []);
-
-  useEffect(() => {
-    if (!pendingRef.current) return;
-    setSave({ kind: "saving" });
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => {
-      pendingRef.current = false;
-      void useBotStore
-        .getState()
-        .update(draft.id, draftPatch(draft))
-        .then((updated) => {
-          if (!updated) {
-            setSave({ kind: "error", message: t("settings.botSaveMissing") });
-            return;
-          }
-          // The backend may normalize what we sent (slug uniqueness, an
-          // emoji avatar with no glyph): adopt its answer for those fields
-          // without touching what the user is typing.
-          setDraft((current) => ({
-            ...current,
-            slug: updated.slug,
-            avatar: updated.avatar,
-            updatedAt: updated.updatedAt,
-          }));
-          setSave({ kind: "saved", at: Date.now() });
-        })
-        .catch((error: unknown) => {
-          setSave({
-            kind: "error",
-            message: error instanceof Error ? error.message : String(error),
-          });
-        });
-    }, AUTOSAVE_MS);
-    return () => {
-      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-    };
-  }, [draft, t]);
-
-  // Leaving the editor with unsaved keystrokes would drop them: flush now.
-  useEffect(
-    () => () => {
-      if (!pendingRef.current) return;
-      const current = draftRef.current;
-      void useBotStore.getState().update(current.id, draftPatch(current)).catch(() => {});
-    },
-    [],
-  );
-
-  /** Claim the dirty flag: true means the caller still has an unsaved edit. */
-  const consumePending = useCallback(() => {
-    const wasPending = pendingRef.current;
-    pendingRef.current = false;
-    return wasPending;
-  }, []);
-
-  return { draft, save, applyLocal, consumePending };
-}
+type TabId = "soul" | "rules" | "capabilities" | "memory" | "preview" | "runtime" | "routines" | "collab";
 
 /** Autosave status line (saving / saved at hh:mm / error). */
 function SaveIndicator({ save }: { save: SaveState }) {
@@ -203,9 +48,9 @@ function SaveIndicator({ save }: { save: SaveState }) {
   return (
     <span
       role="status"
-      className={cx(
-        "ml-auto shrink-0 text-caption-1-regular",
-        save.kind === "error" ? "text-text-error-primary" : "text-text-tertiary",
+      className={cn(
+        "min-w-0 text-small wrap-anywhere",
+        save.kind === "error" ? "text-foreground" : "text-muted-foreground",
       )}
     >
       {label}
@@ -213,267 +58,125 @@ function SaveIndicator({ save }: { save: SaveState }) {
   );
 }
 
-/**
- * Bot editor dialog, opened from the list. A modal (not a full-bleed page):
- * the list stays one Esc away, and the same shell every other dialog uses
- * brings the backdrop, focus trap and outside-press dismissal. The identity
- * column answers "who is this" at every moment, the tabs answer
- * "what does it do".
- *
- * Saves are automatic: edits land in `draft`, and a debounced write patches
- * the store. The draft, not the store, is what the fields render — otherwise a
- * store refresh would fight the caret.
- */
-/** Identity column: avatar studio plus the four stored identity fields.
- *
- *  Pinned in the left column, so switching sections never loses it. Field
- *  rows reuse the BoardUI agent editor's 96px
- *  label column + 52px row height, the same rhythm as the real component; the
- *  400px column leaves about 250px for the inputs.
- *  The column is its own scroll container and every child is `shrink-0`:
- *  without it flex shrinking squeezes the 239px
- *  identity card down to 63px (it has `overflow-hidden`, so it gets clipped
- *  instead of pushing out a scrollbar),
- *  the column's scrollHeight equals clientHeight and it cannot scroll. No
- *  scrollbar is drawn
- *  (`scrollbar-none`): an 11px track against the nearby divider looks like a
- *  second vertical line,
- *  and the settings page's own content column (settings-shell) and tab strip
- *  do the same. */
-function BotIdentityPanel({
-  bot,
-  onChange,
-}: {
-  bot: BotConfig;
-  onChange: (patch: Partial<BotConfig>) => void;
-}) {
-  const { t } = useTranslation();
+function Field({ id, label, hint, children }: { id: string; label: string; hint: string; children: ReactNode }) {
   return (
-    <div className="scrollbar-none flex w-[400px] shrink-0 flex-col gap-4 overflow-y-auto border-r border-separator-border bg-background-secondary-default p-4">
-      <div className="shrink-0">
-        <BotAvatarStudio
-          avatar={bot.avatar}
-          seed={bot.id}
-          onChange={(avatar) => onChange({ avatar })}
-        />
-      </div>
-
-      <div className="flex shrink-0 flex-col overflow-hidden rounded-2xl bg-background-primary-default">
-        <IdRow label={t("settings.agentName")} htmlFor="bot-name">
-          <Input
-            id="bot-name"
-            size="small"
-            value={bot.name}
-            onChange={(name) => onChange({ name })}
-            maxLength={64}
-            aria-label={t("settings.agentName")}
-          />
-        </IdRow>
-        <IdRow label={t("settings.botTitleLabel")} htmlFor="bot-title">
-          <Input
-            id="bot-title"
-            size="small"
-            value={bot.title ?? ""}
-            onChange={(title) => onChange({ title })}
-            maxLength={48}
-            placeholder={t("settings.botTitlePlaceholder")}
-            aria-label={t("settings.botTitleLabel")}
-          />
-        </IdRow>
-        <IdRow label={t("settings.botDescriptionLabel")} htmlFor="bot-description" tall>
-          <TextArea
-            id="bot-description"
-            value={bot.description ?? ""}
-            onChange={(description) => onChange({ description })}
-            rows={2}
-            maxLength={200}
-            placeholder={t("settings.botDescriptionPlaceholder")}
-            aria-label={t("settings.botDescriptionLabel")}
-            // Fixed height, no drag handle: it would escape the rounded card.
-            inputClassName="h-[62px] resize-none"
-          />
-        </IdRow>
-        <IdRow label={t("settings.botSlugLabel")} htmlFor="bot-slug">
-          <div className="flex items-center gap-1">
-            <span className="text-body-2-regular text-text-tertiary">@</span>
-            <Input
-              id="bot-slug"
-              size="small"
-              value={bot.slug}
-              onChange={(slug) => onChange({ slug })}
-              maxLength={48}
-              aria-label={t("settings.botSlugLabel")}
-            />
-          </div>
-        </IdRow>
-      </div>
-
-      <div className="flex shrink-0 flex-col gap-1 text-caption-1-regular text-text-tertiary">
-        <p>{t("settings.botTitleHint")}</p>
-        <p>{t("settings.botDescriptionHint")}</p>
-        <p>{t("settings.botSlugHint")}</p>
-      </div>
-
-      <p className="mt-auto shrink-0 text-caption-1-regular text-text-quaternary">
-        {t("settings.botMetaLine", {
-          date: new Date(bot.createdAt).toLocaleDateString(),
-        })}
-        <br />
-        {t("settings.botSchemaLine", { version: bot.schemaVersion })}
-      </p>
+    <div>
+      <label htmlFor={id} className="mb-1 block text-small font-medium">{label}</label>
+      {children}
+      <p id={`${id}-hint`} className="mt-1 text-small text-muted-foreground">{hint}</p>
     </div>
   );
 }
 
-export function BotEditor({
-  bot,
-  onBack,
-}: {
-  bot: BotConfig;
-  /** Close the dialog. `saved` tells the list whether to mention the write. */
-  onBack: (saved: boolean) => void;
+function Identity({ bot, onChange }: { bot: BotConfig; onChange: (patch: Partial<BotConfig>) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className={cn("grid gap-6 rounded-[20px] p-5 min-[900px]:grid-cols-[340px_minmax(0,1fr)]", OFF)}>
+      <div className="mx-auto w-full max-w-[368px] min-w-0">
+        <BotAvatarStudio avatar={bot.avatar} seed={bot.id} onChange={(avatar) => onChange({ avatar })} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        <Field id="bot-name" label={t("settings.agentName")} hint={bot.name.trim() ? "\u00a0" : t("pages.agents.nameNeeded")}>
+          <input id="bot-name" aria-describedby="bot-name-hint" value={bot.name} maxLength={64} onChange={(event) => onChange({ name: event.target.value })} className={FIELD} />
+        </Field>
+        <Field id="bot-title" label={t("pages.agents.role")} hint={t("settings.botTitleHint")}>
+          <input id="bot-title" aria-describedby="bot-title-hint" value={bot.title ?? ""} maxLength={48} placeholder={t("settings.botTitlePlaceholder")} onChange={(event) => onChange({ title: event.target.value })} className={FIELD} />
+        </Field>
+        <Field id="bot-description" label={t("settings.botDescriptionLabel")} hint={t("settings.botDescriptionHint")}>
+          <textarea id="bot-description" aria-describedby="bot-description-hint" rows={3} value={bot.description ?? ""} maxLength={200} placeholder={t("settings.botDescriptionPlaceholder")} onChange={(event) => onChange({ description: event.target.value })} className={cn(FIELD, "h-auto resize-none py-2.5")} />
+        </Field>
+        <Field id="bot-slug" label={t("pages.agents.handle")} hint={t("settings.botSlugHint")}>
+          <input id="bot-slug" aria-describedby="bot-slug-hint" value={bot.slug} maxLength={48} autoComplete="off" spellCheck={false} onChange={(event) => onChange({ slug: event.target.value })} className={cn(FIELD, "font-mono")} />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+export function BotEditor({ bot, initialTab, onBack, onDelete }: {
+  bot: BotDraft;
+  initialTab?: "memory";
+  onBack: () => void;
+  onDelete: () => void;
 }) {
   const { t } = useTranslation();
-  const { draft, save, applyLocal, consumePending } = useBotEditorDraft(bot);
-  const [tab, setTab] = useState<TabId>("soul");
-  const [previewOpen, setPreviewOpen] = useState(false);
-
-  const tabs: Array<{ id: TabId; label: string; planned?: boolean }> = useMemo(() => {
-    const all: Array<{ id: TabId; label: string; planned?: boolean }> = [
+  const { draft, save, edit, flush } = bot;
+  const [tab, setTab] = useState<TabId>(initialTab ?? "soul");
+  const engines = useChatStore((s) => s.engines);
+  const tabs = useMemo(() => {
+    const all: { id: TabId; label: string }[] = [
       { id: "soul", label: t("settings.botTabSoul") },
       { id: "rules", label: t("settings.botTabRules") },
       { id: "capabilities", label: t("settings.botTabCapabilities") },
-      // Memory has shipped and no longer carries the planned flag; the other
-      // three are still concept diagrams.
       { id: "memory", label: t("settings.botTabMemory") },
-      { id: "runtime", label: t("settings.botTabRuntime"), planned: true },
-      { id: "routines", label: t("settings.botTabRoutines"), planned: true },
-      { id: "collab", label: t("settings.botTabCollab"), planned: true },
+      { id: "preview", label: t("settings.botPreviewToggle") },
+      { id: "runtime", label: t("settings.botTabRuntime") },
+      { id: "routines", label: t("settings.botTabRoutines") },
+      { id: "collab", label: t("settings.botTabCollab") },
     ];
-    return SHOW_PLANNED_TABS ? all : all.filter((entry) => !entry.planned);
+    return SHOW_PLANNED_TABS ? all : all.filter(({ id }) => !isPlannedTab(id));
   }, [t]);
-  const engines = useChatStore((s) => s.engines);
 
-  const close = () => onBack(consumePending());
+  // Esc goes back to the agents, not out of the settings. On the document: it
+  // comes before the shell's own listener, after any menu that is open.
+  useEffect(() => {
+    const back = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      onBack();
+    };
+    document.addEventListener("keydown", back);
+    return () => document.removeEventListener("keydown", back);
+  }, [onBack]);
 
   return (
-    <ModalShell
-      label={t("settings.botEditorTitle", { name: draft.name })}
-      onClose={close}
-      className="h-[min(780px,90vh)] w-[min(1180px,94vw)] overflow-hidden rounded-2xl p-0"
-      dialogClassName="flex h-full min-h-0 flex-col"
-    >
-      <div className="flex shrink-0 items-center gap-3 border-b border-separator-border px-4 py-2.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <BotAvatarView avatar={draft.avatar} seed={draft.id} size={22} />
-          <span className="truncate text-body-medium text-text-primary">{draft.name}</span>
-          <span className="shrink-0 rounded-md bg-background-tertiary-default px-1.5 py-0.5 text-caption-1-regular text-text-tertiary">
-            {draft.source === "builtin"
-              ? t("settings.botSourceBuiltIn")
-              : t("settings.botSourceCustom")}
-          </span>
-        </span>
+    <div className="pb-14">
+      <HeaderSubtitle>{draft.name}</HeaderSubtitle>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <button type="button" autoFocus onClick={onBack} className={PILL}>
+          <ArrowLeft className="size-4" aria-hidden />
+          {t("pages.agents.backToAll")}
+        </button>
+        <span className="flex-1" />
         <SaveIndicator save={save} />
-        <Button
-          size="small"
-          variant="secondary"
-          leadingIcon={Eye}
-          onClick={() => setPreviewOpen((open) => !open)}
-        >
-          {t("settings.botPreviewToggle")}
-        </Button>
-        <ToolButton
-          size="sm"
-          aria-label={t("common.close")}
-          title={t("common.close")}
-          onClick={close}
-          className="bg-background-tertiary-default"
-        >
-          <X className="size-4" aria-hidden />
-        </ToolButton>
+        {save.kind === "error" ? <button type="button" className={PILL} onClick={() => void flush()}>{t("pages.agents.retry")}</button> : null}
       </div>
 
-      <div className="relative flex min-h-0 flex-1">
-        <BotIdentityPanel bot={draft} onChange={applyLocal} />
+      <Identity bot={draft} onChange={edit} />
 
-        {/* Section content */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div
-            role="tablist"
-            className="scrollbar-none flex shrink-0 items-center gap-1 overflow-x-auto border-b border-separator-border px-4 py-2"
+      <div role="tablist" aria-label={draft.name} className={cn(SEGMENTS, "mt-6 mb-5")}>
+        {tabs.map(({ id, label }) => (
+          <button
+            key={id}
+            id={`bot-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`bot-tabpanel-${id}`}
+            onClick={() => setTab(id)}
+            className={cn(SEGMENT, "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset", segmentTone(tab === id))}
           >
-            {tabs.map((entry) => (
-              <PlainButton
-                key={entry.id}
-                id={`bot-tab-${entry.id}`}
-                role="tab"
-                aria-selected={tab === entry.id}
-                aria-controls={`bot-tabpanel-${entry.id}`}
-                onClick={() => setTab(entry.id)}
-                className={cx(
-                  "flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-body-2-regular",
-                  "outline-none transition-colors focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-                  tab === entry.id
-                    ? "bg-background-tertiary-default text-text-primary"
-                    : "text-text-tertiary hover:text-text-primary",
-                )}
-              >
-                {entry.label}
-                {entry.planned && (
-                  <span className="text-caption-1-regular text-text-quaternary">
-                    {t("settings.botComingSoon")}
-                  </span>
-                )}
-              </PlainButton>
-            ))}
-          </div>
-
-          <div
-            id={`bot-tabpanel-${tab}`}
-            role="tabpanel"
-            aria-labelledby={`bot-tab-${tab}`}
-            className="scrollbar-none min-h-0 flex-1 overflow-y-auto px-4 py-5"
-          >
-            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-4">
-              {(tab === "soul" || tab === "rules") && (
-                <ProseSection
-                  kind={tab === "soul" ? "soul" : "instructions"}
-                  bot={draft}
-                  onChange={(patch) => applyLocal(patch)}
-                />
-              )}
-              {tab === "capabilities" && (
-                <CapabilitiesSection
-                  bot={draft}
-                  onChange={(patch) => applyLocal(patch)}
-                />
-              )}
-              {tab === "memory" && (
-                <MemorySection
-                  bot={draft}
-                  engines={engines}
-                  onChange={(patch) => applyLocal(patch)}
-                />
-              )}
-              {isPlannedTab(tab) && (
-                <PlannedSection tab={tab} avatar={draft.avatar} name={draft.name} />
-              )}
-              <div className="flex items-start gap-2 rounded-2lg border border-separator-border bg-background-secondary-default px-3 py-2.5 text-caption-1-regular text-text-tertiary">
-                <Bot className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                <p>{t("settings.botEditorFooter")}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {previewOpen && (
-          <BotPromptPreview
-            bot={draft}
-            onClose={() => setPreviewOpen(false)}
-            onRefreshContext={() => refreshBotBlocks(draft.id)}
-          />
-        )}
+            {label}
+          </button>
+        ))}
       </div>
-    </ModalShell>
+
+      <div id={`bot-tabpanel-${tab}`} role="tabpanel" aria-labelledby={`bot-tab-${tab}`} className="flex flex-col gap-4">
+        {tab === "soul" || tab === "rules" ? <ProseSection kind={tab === "soul" ? "soul" : "instructions"} bot={draft} onChange={edit} /> : null}
+        {tab === "capabilities" ? <CapabilitiesSection bot={draft} onChange={edit} /> : null}
+        {tab === "memory" ? <MemorySection bot={draft} engines={engines} onChange={edit} /> : null}
+        {tab === "preview" ? <BotPromptPreview bot={draft} onRefreshContext={() => refreshBotBlocks(draft.id)} /> : null}
+        {isPlannedTab(tab) ? <PlannedSection tab={tab} avatar={draft.avatar} name={draft.name} /> : null}
+        <p className="text-small text-muted-foreground">{t("settings.botEditorFooter")}</p>
+      </div>
+
+      <div className="mt-8 flex items-center gap-3 border-t border-border pt-4 text-small text-muted-foreground">
+        <span className="mr-auto">
+          {draft.source === "builtin" ? `${t("settings.botSourceBuiltIn")}. ` : null}
+          {t("settings.botMetaLine", { date: new Date(draft.createdAt).toLocaleDateString() })}
+        </span>
+        <SureButton label={t("pages.agents.delete")} sure={t("pages.agents.confirmDelete")} title={t("pages.agents.deleteHint")} onConfirm={onDelete} />
+      </div>
+    </div>
   );
 }

@@ -157,6 +157,8 @@ describe("useCliUpdateFlow", () => {
     ]);
     // The finished event alone doesn't close the run — the invoke result does.
     expect(latest.state.status).toBe("running");
+    // The flow only follows the store: whoever opened the engine probed it.
+    expect(mocks.cliVersionStatus).not.toHaveBeenCalled();
 
     await act(async () => {
       run.resolve({ ok: true, version: "1.1.0" });
@@ -164,7 +166,7 @@ describe("useCliUpdateFlow", () => {
     });
     expect(latest.state.status).toBe("done");
     // Success re-probes the version through the shared store.
-    expect(mocks.cliVersionStatus.mock.calls.length).toBeGreaterThan(1);
+    expect(mocks.cliVersionStatus).toHaveBeenCalledTimes(1);
   });
 
   it("a failed run surfaces the error and offers retry", async () => {

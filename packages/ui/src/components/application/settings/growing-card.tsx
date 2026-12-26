@@ -4,9 +4,9 @@
  * outside close it, and the focus returns to the tile.
  */
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Dialog, DialogContent } from "@thock/ui/shadcn/dialog";
-import { cn } from "@thock/ui/shadcn/utils";
-import { LIT } from "./ServiceMark";
+import { Dialog, DialogContent } from "../../../shadcn/dialog";
+import { cn } from "../../../shadcn/utils";
+import { LIT } from "./page-kit";
 
 const GAP = 10;
 const EDGE = 16;
@@ -23,24 +23,28 @@ function cutTo(tile: HTMLElement | null, card: HTMLElement): string {
   return `inset(${a.top - b.top}px ${b.right - a.right}px ${b.bottom - a.bottom}px ${a.left - b.left}px round 18px)`;
 }
 
-function place(tile: HTMLElement | null, card: HTMLElement) {
+function place(tile: HTMLElement | null, card: HTMLElement, wanted?: number) {
   if (!tile) return;
   const a = tile.getBoundingClientRect();
-  const row = (tile.parentElement ?? tile).getBoundingClientRect();
-  const width = Math.max(Math.min(a.width * 2 + GAP, row.width), Math.min(row.width, 380));
+  // A small icon opens over its whole tray, a tile over its own row.
+  const mini = tile.dataset.mini !== undefined;
+  const row = ((mini ? tile.closest("[data-tray]") : null) ?? tile.parentElement ?? tile).getBoundingClientRect();
+  const width = Math.min(wanted ?? (mini ? 400 : Math.max(a.width * 2 + GAP, 380)), row.width);
   card.style.width = `${width}px`;
   const height = card.offsetHeight;
   card.style.left = `${Math.max(row.left, Math.min(a.left, row.right - width))}px`;
   card.style.top = `${Math.max(EDGE, Math.min(a.top, window.innerHeight - height - EDGE))}px`;
 }
 
-export function GrowingCard({ tileId, label, lit, style, view, onClosed, children }: {
+export function GrowingCard({ tileId, label, lit, style, view, width, onClosed, children }: {
   tileId: string;
   label: string;
   lit: boolean;
   style: CSSProperties;
   /** Changes when the card shows something of another height. */
   view: string;
+  /** Wanted width; two tiles by default. Never wider than the tile's row. */
+  width?: number;
   onClosed: () => void;
   children: (close: (then?: () => void) => void) => ReactNode;
 }) {
@@ -50,7 +54,7 @@ export function GrowingCard({ tileId, label, lit, style, view, onClosed, childre
 
   useLayoutEffect(() => {
     if (!card) return;
-    const fit = () => place(tileOf(tileId), card);
+    const fit = () => place(tileOf(tileId), card, width);
     fit();
     window.addEventListener("resize", fit);
     const watcher = new ResizeObserver(fit);
@@ -59,7 +63,7 @@ export function GrowingCard({ tileId, label, lit, style, view, onClosed, childre
       window.removeEventListener("resize", fit);
       watcher.disconnect();
     };
-  }, [card, tileId, view]);
+  }, [card, tileId, view, width]);
 
   useLayoutEffect(() => {
     if (!card || still() || !card.animate) return;
@@ -93,7 +97,7 @@ export function GrowingCard({ tileId, label, lit, style, view, onClosed, childre
         }}
         style={{ ...style, animation: "none" }}
         className={cn(
-          "fixed flex max-h-[min(580px,calc(100vh-32px))] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-popover p-0 shadow-xl ring-1 ring-border transition-colors duration-200 sm:max-w-none dark:bg-[oklch(0.185_0_0)]",
+          "fixed flex max-h-[min(620px,calc(100vh-32px))] max-w-none flex-col gap-0 overflow-hidden rounded-[22px] border-0 bg-popover p-0 shadow-xl ring-1 ring-border transition-colors duration-200 sm:max-w-none dark:bg-[oklch(0.185_0_0)]",
           lit && LIT,
         )}
       >

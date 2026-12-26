@@ -224,6 +224,8 @@
     "./features/chat/cost-budget": "./src/features/chat/cost-budget.ts",
     "./features/chat/cost-counter": "./src/features/chat/cost-counter.ts",
     "./features/chat/usage": "./src/features/chat/usage.ts",
+    "./features/chat/limit-forecast": "./src/features/chat/limit-forecast.ts",
+    "./features/chat/limit-samples": "./src/features/chat/limit-samples.ts",
     "./features/chat/usage-limit-rules": "./src/features/chat/usage-limit-rules.ts",
     "./features/chat/usage-limits": "./src/features/chat/usage-limits.ts",
     "./features/chat/use-chat-page-effects": "./src/features/chat/use-chat-page-effects.ts",

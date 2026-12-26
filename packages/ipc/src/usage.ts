@@ -76,12 +76,17 @@ export interface UsageRow {
   estimatedCostUsd: number;
   /** Turns whose model has no price (cost unknown, counted as 0). */
   unpricedTurns: number;
+  /** Local "YYYY-MM-DD" and engine of the row, only with `perDay`. */
+  day?: string;
+  engine?: string;
 }
 
 export interface UsageQuery {
   fromMs: number;
   toMs: number;
   groupBy: UsageGroupBy;
+  /** One row per day, engine and group, for a chart over time. */
+  perDay?: boolean;
 }
 
 /** Totals over [fromMs, toMs), one row per group, largest cost first. */

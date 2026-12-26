@@ -5,7 +5,7 @@ import { isWeb } from "@thock/ipc/platform";
 import { Select, SelectItem, SelectSection } from "@thock/ui/components/base/select/select";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { CUSTOM_FONT_VALUE, normalizeFontMode } from "@thock/workbench/features/settings/font";
-import { QUIET_SELECT } from "./pref-rows";
+import { ROW_SELECT } from "./pref-rows";
 
 /** Families shipped with the app (@fontsource, apps/desktop/src/index.css). */
 export const BUNDLED_UI_FONTS = ["IBM Plex Sans Variable", "Inter Variable", "Inter Tight Variable", "Geist Variable", "Manrope Variable", "Space Grotesk Variable"];
@@ -88,7 +88,7 @@ export function FontRow(props: {
             else props.onChange(cssFamily(id));
           }}
           variant="row"
-          triggerClassName={QUIET_SELECT}
+          triggerClassName={`${ROW_SELECT} w-44`}
         >
           <SelectItem id="default">{t("settings.textDefault")}</SelectItem>
           {extra === CUSTOM_FONT_VALUE ? <SelectItem id={CUSTOM_FONT_VALUE}>{t("settings.textUploaded")}</SelectItem> : extra && option(extra)}

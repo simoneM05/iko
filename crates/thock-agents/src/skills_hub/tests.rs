@@ -918,3 +918,189 @@ fn resolve_skill_dir_in_tree_matches_skills_sh_ids() {
         "skills/react-best-practices/references"
     ));
 }
+
+// ---- Claude Code: what arrives by itself, what is off
+
+fn claude_file(sandbox: &Sandbox, path: &str, text: &str) -> PathBuf {
+    let path = sandbox.home.path().join(".claude").join(path);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, text).unwrap();
+    path
+}
+
+fn plugin_fixture(sandbox: &Sandbox) {
+    let root = sandbox.home.path().join(".claude/plugins/cache/mkt/pack/1.0.0");
+    write_skill(&root.join("skills"), "pages", "design-page");
+    write_skill(&root.join("skills/deep"), "charts", "charts");
+    write_skill(&root.join("skills/deep"), "draft", "draft");
+    write_skill(sandbox.home.path(), "outside", "outside");
+    fs::create_dir_all(root.join(".claude-plugin")).unwrap();
+    fs::write(
+        root.join(".claude-plugin/plugin.json"),
+        r#"{"name":"pack","skills":["./skills/deep/charts","../../../../../../outside"]}"#,
+    )
+    .unwrap();
+    let installed = json!({ "version": 2, "plugins": {
+        "pack@mkt": [{ "scope": "user", "installPath": root }],
+        "other@mkt": [{ "scope": "project", "installPath": root }],
+        "empty@mkt": [{ "scope": "user", "installPath": sandbox.home.path().join("nothing") }],
+    } });
+    claude_file(sandbox, "plugins/installed_plugins.json", &installed.to_string());
+}
+
+#[test]
+fn claude_switches_change_one_key_and_keep_the_rest_of_the_file() {
+    let sandbox = Sandbox::new("claude-switch");
+    let before = "{\n    \"zeta\": 1,\n    \"skillOverrides\": {\n        \"deploy\": \"name-only\"\n    },\n    \"env\": {\n        \"KEY\": \"secret\"\n    },\n    \"alpha\": [\n        true\n    ]\n}";
+    let file = claude_file(&sandbox, "settings.json", before);
+    let read = || fs::read_to_string(&file).unwrap();
+    let skill = |names: Value, enabled: bool| {
+        set_claude(&json!({ "kind": "skill", "names": names, "enabled": enabled }))
+    };
+
+    skill(json!(["tdd", "test-first"]), false).unwrap();
+    assert_eq!(
+        read(),
+        before.replace("\"name-only\"", "\"name-only\",\n        \"tdd\": \"off\",\n        \"test-first\": \"off\"")
+    );
+    assert_eq!(arriving()["off"], json!(["tdd", "test-first"]));
+    skill(json!(["tdd", "test-first"]), true).unwrap();
+    assert_eq!(read(), before);
+    // A state the user chose for himself is not "off": switching on keeps it.
+    skill(json!(["deploy"]), true).unwrap();
+    assert_eq!(read(), before);
+
+    for (kind, line) in [("bundled", "\"disableBundledSkills\": true"), ("account", "\"syncClaudeAiSkills\": false")] {
+        set_claude(&json!({ "kind": kind, "enabled": false })).unwrap();
+        assert!(read().contains(line), "{kind}");
+        assert_eq!(arriving()[kind], json!({ "on": false, "skills": [] }), "still there to switch on");
+        set_claude(&json!({ "kind": kind, "enabled": true })).unwrap();
+        assert_eq!(read(), before);
+        assert_eq!(arriving()[kind], Value::Null);
+    }
+}
+
+#[test]
+fn claude_switches_refuse_what_they_cannot_change_safely() {
+    let sandbox = Sandbox::new("claude-refuse");
+    let off = json!({ "kind": "bundled", "enabled": false });
+    // Claude Code is not here: no folder is made for it.
+    assert!(matches!(set_claude(&off), Err(SkillError::Coded("not_found", _))));
+    assert!(!sandbox.home.path().join(".claude").exists());
+    assert_eq!(arriving()["available"], json!(false));
+
+    for broken in ["{ \"env\": {},, }", "[]", "{ // note\n}"] {
+        let file = claude_file(&sandbox, "settings.json", broken);
+        assert!(matches!(set_claude(&off), Err(SkillError::Coded("invalid_config", _))), "{broken}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), broken);
+        assert!(arriving()["error"].is_string());
+    }
+    let odd = "{\"skillOverrides\":[]}";
+    let file = claude_file(&sandbox, "settings.json", odd);
+    let skill = json!({ "kind": "skill", "names": ["tdd"], "enabled": false });
+    assert!(set_claude(&skill).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), odd);
+    for bad in [
+        json!({ "kind": "skill", "names": [], "enabled": false }),
+        json!({ "kind": "skill", "names": ["a\nb"], "enabled": false }),
+        json!({ "kind": "skill", "names": ["a"] }),
+        json!({ "kind": "plugin", "id": "nobody@mkt", "enabled": true }),
+        json!({ "kind": "hooks", "enabled": true }),
+    ] {
+        assert!(set_claude(&bad).is_err(), "{bad}");
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), odd);
+}
+
+#[test]
+fn claude_settings_are_made_when_there_are_none() {
+    let sandbox = Sandbox::new("claude-first");
+    fs::create_dir_all(sandbox.home.path().join(".claude")).unwrap();
+    // On is how it starts: nothing to write.
+    set_claude(&json!({ "kind": "account", "enabled": true })).unwrap();
+    let file = sandbox.home.path().join(".claude/settings.json");
+    assert!(!file.exists());
+    set_claude(&json!({ "kind": "account", "enabled": false })).unwrap();
+    assert_eq!(fs::read_to_string(file).unwrap(), "{\n  \"syncClaudeAiSkills\": false\n}\n");
+}
+
+#[test]
+fn bundled_skills_are_the_ones_a_session_named() {
+    let sandbox = Sandbox::new("claude-bundled");
+    write_skill(&sandbox.home.path().join(".claude/skills"), "review-mine", "code-review");
+    let names = |value: &Value| -> Vec<String> {
+        value["bundled"]["skills"].as_array().into_iter().flatten().map(|s| js_string(s.get("name"))).collect()
+    };
+    assert_eq!(arriving()["bundled"], Value::Null);
+    let told = ["help", "loop", "simplify", "code-review", "pack:loop"].map(str::to_string);
+    remember_bundled(&told);
+    // Not commands, not one the user's own skill stands in for.
+    assert_eq!(names(&arriving()), ["loop", "simplify"]);
+    // Off, the next session does not name it any more: it stays.
+    set_claude(&json!({ "kind": "skill", "names": ["loop"], "enabled": false })).unwrap();
+    remember_bundled(&["simplify".to_string(), "debug".to_string()]);
+    assert_eq!(names(&arriving()), ["debug", "loop", "simplify"]);
+    assert_eq!(arriving()["off"], json!(["loop"]));
+}
+
+#[test]
+fn account_skills_are_listed_apart_and_never_deleted() {
+    let sandbox = Sandbox::new("claude-account");
+    let skills = sandbox.home.path().join(".claude/skills");
+    write_skill(&skills.join("synced/one"), "pdf", "pdf");
+    let list = arriving();
+    assert_eq!(list["account"]["on"], json!(true));
+    assert_eq!(list["account"]["skills"][0]["directory"], "synced/one/pdf");
+    let row = list_installed_skills().into_iter().find(|s| s["name"] == "pdf").unwrap();
+    assert_eq!((&row["sourceKind"], &row["readonly"]), (&json!("account"), &json!(true)));
+    for refused in [
+        delete_local_skill("synced/one/pdf", &[]),
+        delete_local_skill("synced", &[]),
+        import_local_skill("synced/one/pdf", &["codex".to_string()]),
+    ] {
+        assert!(matches!(refused, Err(SkillError::Coded("readonly", _))));
+    }
+    assert!(skills.join("synced/one/pdf/SKILL.md").is_file());
+    assert!(js_string(read_skill_content("synced/one/pdf").unwrap().get("markdown")).contains("body"));
+}
+
+#[test]
+fn plugin_skills_come_from_the_plugin_folder_only() {
+    let sandbox = Sandbox::new("claude-plugin");
+    plugin_fixture(&sandbox);
+    let plugins = arriving()["plugins"].clone();
+    // The one in no list and too deep to be found is not loaded by the CLI.
+    assert_eq!(
+        plugins,
+        json!([{ "id": "pack@mkt", "name": "pack", "on": false, "skills": [
+            { "name": "charts", "description": "test skill", "directory": "skills/deep/charts" },
+            { "name": "design-page", "description": "test skill", "directory": "skills/pages" },
+        ] }])
+    );
+    set_claude(&json!({ "kind": "plugin", "id": "pack@mkt", "enabled": true })).unwrap();
+    assert_eq!(arriving()["plugins"][0]["on"], json!(true));
+    set_claude(&json!({ "kind": "plugin", "id": "pack@mkt", "enabled": false })).unwrap();
+    assert_eq!(arriving()["plugins"][0]["on"], json!(false));
+
+    let text = plugin_skill_content("pack@mkt", "skills/pages").unwrap();
+    assert!(js_string(text.get("markdown")).contains("design-page"));
+    for (id, directory) in [("pack@mkt", "../../../../../../outside"), ("pack@mkt", "skills/deep/draft"), ("other@mkt", "skills/pages")] {
+        assert!(plugin_skill_content(id, directory).is_err(), "{id} {directory}");
+    }
+}
+
+#[test]
+fn usage_is_read_from_the_cli_count_and_nothing_else_leaves() {
+    let sandbox = Sandbox::new("claude-usage");
+    fs::create_dir_all(sandbox.home.path().join(".claude")).unwrap();
+    assert_eq!(arriving()["usage"], Value::Null);
+    let state = json!({
+        "oauthAccount": { "emailAddress": "ada@example.com" },
+        "skillUsage": { "tdd": { "usageCount": 4, "lastUsedAt": 1787843854660i64 } },
+    });
+    fs::write(sandbox.home.path().join(".claude.json"), state.to_string()).unwrap();
+    let answer = arriving();
+    assert_eq!(answer["usage"]["tdd"]["count"], json!(4));
+    assert_eq!(answer["usage"]["tdd"]["lastUsedAt"].as_f64(), Some(1787843854660.0));
+    assert!(!answer.to_string().contains("ada@"));
+}

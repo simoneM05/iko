@@ -15,66 +15,23 @@
  *   Custom models — AppSettings.customModels[engine] list, merged into the chat
  *     model picker by use-engine-models.
  *
- * The official row's state lives in useCliConfig; the bin/models rows use
- * the local read-modify-write AppSettings funnel below (same discipline as
- * useDshSettings: patch onto a fresh read, never persist a stale snapshot).
+ * The official row's state lives in useCliConfig; the forms of the other rows
+ * are in engine-forms.tsx, shared with the open card on the Engines page.
  */
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import ChevronRight from "@thock/ui/icons/chevron-right";
-import X from "@thock/ui/icons/x";
 import { Button } from "@thock/ui/components/base/buttons/button";
-import { Input } from "@thock/ui/components/base/input/input";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { InfoTip } from "@thock/ui/components/base/tooltip/tooltip";
 import { SettingsCard, useSettingsAnchorFlash } from "@thock/ui/components/application/settings/settings-rows";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
-import { ipc, type AppSettings } from "@thock/ipc";
-import { pickDirectory, pickFile } from "@thock/ipc/platform";
 import { cx } from "@thock/ui/utils/cx";
 import { Badge, ChannelAvatar, ROW } from "./CliChannelRow";
-import { notifyCliConfigChanged, PSEUDO_LOCAL, type EngineId } from "@thock/workbench/features/settings/providers";
+import { PSEUDO_LOCAL, type EngineId } from "@thock/workbench/features/settings/providers";
+import { ModelsForm, PathForm, pathOf, pathTexts, useEngineAppSettings } from "./engine-forms";
 import type { CliConfigState } from "./useCliConfig";
-
-/** AppSettings bin-override field per engine (dsh's picker stays in
- *  DshConnectionCard, next to the host settings it interacts with). */
-const BIN_FIELDS = {
-  claude: "claudeBin",
-  kimi: "kimiBin",
-  grok: "grokBin",
-  codex: "codexBin",
-  pi: "piBin",
-  omp: "ompBin",
-  agy: "agyBin",
-  opencode: "opencodeBin",
-  qoder: "qoderBin",
-  "qoder-cn": "qoderCnBin",
-  minimax: "minimaxBin",
-  codebuddy: "codebuddyBin",
-} as const;
-type BinEngine = keyof typeof BIN_FIELDS;
-
-function useEngineAppSettings() {
-  const [settings, setSettings] = useState<AppSettings | null>(null);
-  useEffect(() => {
-    void ipc.getAppSettings().then(setSettings).catch(() => {});
-  }, []);
-  /** Patch onto a fresh read; returns the error message or null. */
-  const save = useCallback(async (patch: Partial<AppSettings>): Promise<string | null> => {
-    try {
-      const latest = await ipc.getAppSettings();
-      const next = { ...latest, ...patch };
-      await ipc.updateAppSettings(next);
-      setSettings(next);
-      return null;
-    } catch (e) {
-      return String(e);
-    }
-  }, []);
-  return { settings, save };
-}
 
 function RowShell({
   title,
@@ -185,238 +142,37 @@ function OfficialRow({
   );
 }
 
-// ── Custom CLI path ─────────────────────────────────────────────────────
+// ── Where the CLI is, models added by hand ──────────────────────────────────
 
-function BinPathRow({ engine }: { engine: BinEngine }) {
+/** Codex has one path, its config folder: it also seeds `$home/bin/codex`. */
+function PathRow({ engine }: { engine: EngineId }) {
   const { t } = useTranslation();
   const { settings, save } = useEngineAppSettings();
   const [open, setOpen] = useState(false);
-  const field = BIN_FIELDS[engine];
-  const current = settings?.[field] ?? null;
+  const text = pathTexts(t, engine);
   return (
     <>
       <RowShell
-        anchor="cliBinPath"
+        anchor={engine === "codex" ? "cliHomePath" : "cliBinPath"}
         title={
           <>
-            <span className="truncate">
-              {t("settings.cliCustomPath", { name: CLI_DISPLAY_NAMES[engine] })}
-            </span>
-            <InfoTip label={t("settings.cliCustomPathDesc")} />
+            <span className="truncate">{text.title}</span>
+            <InfoTip label={text.about} />
           </>
         }
-        desc={current ?? t("settings.cliCustomPathUnset")}
+        desc={pathOf(settings, engine) ?? text.unset}
         onClick={() => setOpen(true)}
       >
-        <RowChevron label={t("settings.cliCustomPath", { name: CLI_DISPLAY_NAMES[engine] })} />
+        <RowChevron label={text.title} />
       </RowShell>
-      {open && (
-        <BinPathDialog
-          engine={engine}
-          current={current}
-          save={save}
-          onClose={() => setOpen(false)}
-        />
+      {open && settings && (
+        <ModalShell onClose={() => setOpen(false)} size="md" title={text.title} description={text.about}>
+          <PathForm engine={engine} settings={settings} save={save} onDone={() => setOpen(false)} />
+        </ModalShell>
       )}
     </>
   );
 }
-
-function BinPathDialog({
-  engine,
-  current,
-  save,
-  onClose,
-}: {
-  engine: BinEngine;
-  current: string | null;
-  save: (patch: Partial<AppSettings>) => Promise<string | null>;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(current ?? "");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const field = BIN_FIELDS[engine];
-
-  const commit = async (value: string | null) => {
-    setSaving(true);
-    try {
-      const failed = await save({ [field]: value });
-      if (failed) setError(failed);
-      else onClose();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <ModalShell onClose={onClose} className="w-[480px] max-w-[calc(100vw-32px)] p-6">
-      <p className="text-title-3-medium text-text-primary">
-        {t("settings.cliCustomPath", { name: CLI_DISPLAY_NAMES[engine] })}
-      </p>
-      <p className="mt-1.5 text-body-2-regular text-text-secondary">
-        {t("settings.cliCustomPathDesc")}
-      </p>
-      <div className="mt-5 flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <Input
-            size="small"
-            aria-label={t("settings.cliCustomPath", { name: CLI_DISPLAY_NAMES[engine] })}
-            placeholder={t("settings.cliCustomPathUnset")}
-            value={draft}
-            onChange={setDraft}
-          />
-        </div>
-        <Button
-          variant="secondary"
-          size="small"
-          onClick={() =>
-            void pickFile(t("settings.cliCustomPath", { name: CLI_DISPLAY_NAMES[engine] }), [])
-              .then((path) => {
-                if (path) setDraft(path);
-              })
-          }
-        >
-          {t("settings.cliCustomPathChoose")}
-        </Button>
-      </div>
-      {error && <p className="mt-2 text-body-2-regular text-text-error-primary">{error}</p>}
-      <div className="mt-5 flex justify-end gap-2">
-        {current && (
-          <Button variant="secondary" size="small" disabled={saving} onClick={() => void commit(null)}>
-            {t("settings.cliCustomPathClear")}
-          </Button>
-        )}
-        <Button variant="secondary" size="small" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          size="small"
-          disabled={saving || !draft.trim() || draft.trim() === (current ?? "")}
-          onClick={() => void commit(draft.trim())}
-        >
-          {t("common.confirm")}
-        </Button>
-      </div>
-    </ModalShell>
-  );
-}
-
-// ── Custom Codex config directory ──────────────────────────────────────────────
-
-function CodexHomeRow() {
-  const { t } = useTranslation();
-  const { settings, save } = useEngineAppSettings();
-  const [open, setOpen] = useState(false);
-  const current = settings?.codexHome ?? null;
-  return (
-    <>
-      <RowShell
-        anchor="cliHomePath"
-        title={
-          <>
-            <span className="truncate">{t("settings.cliCustomHome", { name: CLI_DISPLAY_NAMES.codex })}</span>
-            <InfoTip label={t("settings.cliCustomHomeDesc")} />
-          </>
-        }
-        desc={current ?? t("settings.cliCustomHomeUnset")}
-        onClick={() => setOpen(true)}
-      >
-        <RowChevron label={t("settings.cliCustomHome", { name: CLI_DISPLAY_NAMES.codex })} />
-      </RowShell>
-      {open && (
-        <CodexHomeDialog current={current} save={save} onClose={() => setOpen(false)} />
-      )}
-    </>
-  );
-}
-
-function CodexHomeDialog({
-  current,
-  save,
-  onClose,
-}: {
-  current: string | null;
-  save: (patch: Partial<AppSettings>) => Promise<string | null>;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(current ?? "");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const commit = async (value: string | null) => {
-    setSaving(true);
-    try {
-      const failed = await save({ codexHome: value });
-      if (failed) setError(failed);
-      else {
-        notifyCliConfigChanged();
-        // The backend update_app_settings already runs spawn_scan when codexHome
-        // changes; no need to trigger it again.
-        onClose();
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <ModalShell onClose={onClose} className="w-[480px] max-w-[calc(100vw-32px)] p-6">
-      <p className="text-title-3-medium text-text-primary">
-        {t("settings.cliCustomHome", { name: CLI_DISPLAY_NAMES.codex })}
-      </p>
-      <p className="mt-1.5 text-body-2-regular text-text-secondary">
-        {t("settings.cliCustomHomeDesc")}
-      </p>
-      <div className="mt-5 flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <Input
-            size="small"
-            aria-label={t("settings.cliCustomHome", { name: CLI_DISPLAY_NAMES.codex })}
-            placeholder={t("settings.cliCustomHomeUnset")}
-            value={draft}
-            onChange={setDraft}
-          />
-        </div>
-        <Button
-          variant="secondary"
-          size="small"
-          onClick={() =>
-            void pickDirectory(t("settings.cliCustomHome", { name: CLI_DISPLAY_NAMES.codex })).then(
-              (path) => {
-                if (path) setDraft(path);
-              },
-            )
-          }
-        >
-          {t("settings.cliCustomHomeChoose")}
-        </Button>
-      </div>
-      {error && <p className="mt-2 text-body-2-regular text-text-error-primary">{error}</p>}
-      <div className="mt-5 flex justify-end gap-2">
-        {current && (
-          <Button variant="secondary" size="small" disabled={saving} onClick={() => void commit(null)}>
-            {t("settings.cliCustomPathClear")}
-          </Button>
-        )}
-        <Button variant="secondary" size="small" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button
-          size="small"
-          disabled={saving || !draft.trim() || draft.trim() === (current ?? "")}
-          onClick={() => void commit(draft.trim())}
-        >
-          {t("common.confirm")}
-        </Button>
-      </div>
-    </ModalShell>
-  );
-}
-
-// ── Custom models ──────────────────────────────────────────────────────────
 
 function CustomModelsRow({ engine }: { engine: EngineId }) {
   const { t } = useTranslation();
@@ -431,138 +187,20 @@ function CustomModelsRow({ engine }: { engine: EngineId }) {
         desc={t("settings.cliCustomModelsDesc")}
         onClick={() => setOpen(true)}
       >
-        {models.length > 0 && (
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-background-tertiary-default text-[11px] font-medium text-text-secondary">
-            {models.length}
-          </span>
-        )}
+        {models.length > 0 && <span className="shrink-0 text-small text-muted-foreground tabular-nums">{models.length}</span>}
         <RowChevron label={t("settings.cliCustomModels")} />
       </RowShell>
-      {open && (
-        <CustomModelsDialog
-          engine={engine}
-          models={models}
-          save={save}
+      {open && settings && (
+        <ModalShell
           onClose={() => setOpen(false)}
-        />
+          size="md"
+          title={`${t("settings.cliCustomModels")} · ${CLI_DISPLAY_NAMES[engine]}`}
+          description={t("settings.cliCustomModelsDialogDesc")}
+        >
+          <ModelsForm engine={engine} settings={settings} save={save} onDone={() => setOpen(false)} />
+        </ModalShell>
       )}
     </>
-  );
-}
-
-function CustomModelsDialog({
-  engine,
-  models,
-  save,
-  onClose,
-}: {
-  engine: EngineId;
-  models: string[];
-  save: (patch: Partial<AppSettings>) => Promise<string | null>;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(models);
-  const [newModel, setNewModel] = useState("");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const add = () => {
-    const id = newModel.trim();
-    if (!id) return;
-    if (draft.includes(id)) {
-      setError(t("settings.cliCustomModelsDup"));
-      return;
-    }
-    setError("");
-    setDraft((list) => [...list, id]);
-    setNewModel("");
-  };
-
-  const commit = async () => {
-    setSaving(true);
-    try {
-      const latest = await ipc.getAppSettings().catch(() => null);
-      const failed = await save({
-        customModels: { ...(latest?.customModels ?? {}), [engine]: draft },
-      });
-      if (failed) {
-        setError(failed);
-        return;
-      }
-      // The chat model picker merges customModels on this event.
-      notifyCliConfigChanged();
-      onClose();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <ModalShell onClose={onClose} className="w-[480px] max-w-[calc(100vw-32px)] p-6">
-      <p className="text-title-3-medium text-text-primary">
-        {t("settings.cliCustomModels")} · {CLI_DISPLAY_NAMES[engine]}
-      </p>
-      <p className="mt-1.5 text-body-2-regular text-text-secondary">
-        {t("settings.cliCustomModelsDialogDesc")}
-      </p>
-      <div className="mt-5 flex flex-col gap-2">
-        {draft.length === 0 && (
-          <p className="text-body-2-regular text-text-tertiary">
-            {t("settings.cliCustomModelsEmpty")}
-          </p>
-        )}
-        {draft.map((model) => (
-          <div
-            key={model}
-            className="flex items-center gap-2 rounded-lg border border-border-button-default px-3 py-1.5"
-          >
-            <span className="min-w-0 flex-1 truncate font-mono text-body-2-regular text-text-primary">
-              {model}
-            </span>
-            <ToolButton
-              size="sm"
-              aria-label={t("settings.cliDelete")}
-              onClick={() => setDraft((list) => list.filter((m) => m !== model))}
-            >
-              <X className="size-3.5" aria-hidden />
-            </ToolButton>
-          </div>
-        ))}
-        <div className="flex items-end gap-2">
-          <div className="min-w-0 flex-1">
-            <Input
-              size="small"
-              aria-label={t("settings.cliCustomModelsAdd")}
-              placeholder={t("settings.cliCustomModelsPlaceholder")}
-              value={newModel}
-              onChange={(value) => {
-                setNewModel(value);
-                setError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  add();
-                }
-              }}
-            />
-          </div>
-          <Button variant="secondary" size="small" onClick={add} disabled={!newModel.trim()}>
-            {t("settings.cliCustomModelsAdd")}
-          </Button>
-        </div>
-      </div>
-      {error && <p className="mt-2 text-body-2-regular text-text-error-primary">{error}</p>}
-      <div className="mt-5 flex justify-end gap-2">
-        <Button variant="secondary" size="small" onClick={onClose}>
-          {t("common.cancel")}
-        </Button>
-        <Button size="small" disabled={saving} onClick={() => void commit()}>
-          {t("common.confirm")}
-        </Button>
-      </div>
-    </ModalShell>
   );
 }
 
@@ -609,8 +247,7 @@ export function CliEngineSettingsCard({
   return (
     <SettingsCard>
       {engine !== "dsh" && <OfficialRow cli={cli} onEdit={onEditOfficial} />}
-      {engine !== "dsh" && engine !== "codex" && <BinPathRow engine={engine as BinEngine} />}
-      {engine === "codex" && <CodexHomeRow />}
+      {engine !== "dsh" && <PathRow engine={engine} />}
       {engine === "claude" && <ClaudeConnectorsRow />}
       <CustomModelsRow engine={engine} />
     </SettingsCard>

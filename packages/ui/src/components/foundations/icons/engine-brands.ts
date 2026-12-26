@@ -17,6 +17,23 @@ export const CLI_DISPLAY_NAMES: Record<string, string> = {
   codebuddy: "CodeBuddy CLI",
 };
 
+/** One colour per engine, for its tile and its part of a chart. */
+export const ENGINE_COLORS: Record<string, string> = {
+  claude: "#d97757",
+  codex: "#0f9d8a",
+  grok: "#8b8b93",
+  kimi: "#5b7cff",
+  pi: "#b0a58f",
+  omp: "#c65bd8",
+  dsh: "#4d6bfe",
+  agy: "#4c8dff",
+  opencode: "#a8a29a",
+  qoder: "#2adb5c",
+  "qoder-cn": "#2adb5c",
+  minimax: "#f0506e",
+  codebuddy: "#7a5cff",
+};
+
 /**
  * Infer a provider brand from a model name so cross-provider engines
  * (e.g. OMP CLI serving Kimi K3) show the model's own mark in the model

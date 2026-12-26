@@ -1,8 +1,8 @@
 // Open /tests/browser/bot-editor.html with the Vite dev server running.
 //
 // The real Agents pane and the real bot editor, driven by in-memory fixtures:
-// the list shows identity + runtime + skill counts, pin/hide and the filters
-// work, a row opens the editor, the avatar studio repaints the generated
+// each agent is a tile that grows into its card, pin and hide are in the card's
+// menu, "Edit" leads to the full editor, the avatar studio repaints the generated
 // avatar, and the prompt preview lists the blocks the model would receive. Every
 // `bot_*` invoke is answered from the objects below — nothing is written to
 // disk and no model is called.
@@ -117,7 +117,7 @@ window.__TAURI_INTERNALS__.invoke = async (cmd: string, args?: Record<string, un
 };
 
 /** Query-param driver for screenshots and quick manual checks:
- *  `?open=1` opens the first row, `&tab=Capabilities` clicks a section tab,
+ *  `?open=1` opens the first agent's full editor, `&tab=Capabilities` clicks a section tab,
  *  `&preview=1` opens the prompt preview, `&theme=dark` flips the theme class. */
 function Fixture() {
   const [ready, setReady] = useState(false);
@@ -137,7 +137,10 @@ function Fixture() {
     if (!ready) return;
     const clicks: Array<() => Element | null | undefined> = [];
     if (params.get("open") === "1") {
-      clicks.push(() => document.querySelector('[data-testid="bot-row"]'));
+      const labelled = (key: string) => () =>
+        [...document.querySelectorAll("button")].find((el) => el.textContent === i18n.t(key));
+      clicks.push(() => document.querySelector('[data-testid="bot-tile"]'));
+      clicks.push(labelled("pages.agents.edit"), labelled("pages.agents.all"));
     }
     if (params.get("preview") === "1") {
       clicks.push(() =>
@@ -155,7 +158,7 @@ function Fixture() {
       );
     }
     const timers = clicks.map((find, index) =>
-      window.setTimeout(() => (find() as HTMLElement | null)?.click(), 200 + index * 250),
+      window.setTimeout(() => (find() as HTMLElement | null)?.click(), 200 + index * 450),
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [ready, params]);

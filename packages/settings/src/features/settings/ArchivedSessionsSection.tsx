@@ -1,48 +1,101 @@
 import { clockOptions } from "@thock/ui/kit/clock";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Key } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import ArchiveRestore from "@thock/ui/icons/archive-restore";
-import Trash2 from "@thock/ui/icons/trash-2";
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { Select, SelectItem } from "@thock/ui/components/base/select/select";
-import {
-  SettingsCard,
-  SettingsSectionLabel,
-} from "@thock/ui/components/application/settings/settings-rows";
-import { ConfirmDialog } from "@thock/ui/components/dialogs";
+import { INK, Lead, LIT, OFF, OFF_HOVER, PILL, PILL_QUIET, Quiet, TILE_GRID, toneStyle } from "@thock/ui/components/application/settings/page-kit";
 import { EngineIcon } from "@thock/ui/components/foundations/icons/engine-icon";
+import { ProjectIcon } from "@thock/ui/kit/project-icons";
+import { RadioGroup, RadioGroupOption } from "@thock/ui/shadcn/radio-group";
+import { cn } from "@thock/ui/shadcn/utils";
+import { errorText } from "@thock/ipc/errors";
 import { listenSessionsChanged } from "@thock/ipc/events";
 import { ipc, type SessionMeta } from "@thock/ipc";
 import { sessionTitle } from "@thock/ipc/session-title";
-import { useChatStore } from "@thock/chat/features/chat/store";
+import { daysSince, folderName, projectColor, useProjects } from "./project-look";
+import { SecondPressPill, Swap, useSecondPress } from "./second-press";
 
-const ALL_WORKSPACES = "*";
+const ALL = "*";
+/** Cards drawn at once; an archive can hold hundreds. */
+const STEP = 60;
 
-const pathName = (path: string) =>
-  path.split(/[\\/]/).filter(Boolean).at(-1) || path;
+const keyOf = (session: SessionMeta) => `${session.engine}/${session.sessionId}`;
 
-/** Settings archive manager: app-owned markers hide sessions without moving
- * native CLI files. */
+/** Where archived chats come from: a project, or a folder that is not one. */
+interface Origin {
+  key: string;
+  name: string;
+  icon: string | null;
+  color: string;
+}
+
+const ArchivedChat = memo(function ArchivedChat({ session, title, origin, when, busy, error, onRestore, onDelete }: {
+  session: SessionMeta;
+  title: string;
+  origin: Origin;
+  /** Full date of its last message. */
+  when: string;
+  busy: boolean;
+  error: string | null;
+  onRestore: (session: SessionMeta) => void;
+  onDelete: (session: SessionMeta) => void;
+}) {
+  const { t } = useTranslation();
+  const second = useSecondPress(() => onDelete(session));
+  const days = session.updatedAt ? daysSince(session.updatedAt) : null;
+  const idle = days === null ? "" : days === 0 ? t("pages.projects.archive.idleToday") : t("pages.projects.archive.idle", { count: days });
+  return (
+    <li style={toneStyle(origin.color)} className={cn("flex min-h-[148px] flex-col rounded-2xl px-4 pt-4 pb-3.5", OFF)}>
+      <span className="flex items-center gap-2 text-small text-muted-foreground">
+        <ProjectIcon icon={origin.icon} size={18} className={cn("shrink-0", INK)} />
+        <span className="min-w-0 flex-1 truncate" title={origin.name}>{origin.name}</span>
+        <EngineIcon engine={session.engine} size={14} className="shrink-0 opacity-70" />
+      </span>
+      <span className="mt-3 truncate text-[15px] leading-5 font-medium" title={title}>{title}</span>
+      <span aria-live="polite" className="mt-0.5 text-small text-muted-foreground" title={when || undefined}>
+        <Swap on={second.armed} off={idle} second={t("pages.projects.archive.fileToo")} />
+      </span>
+      {error ? <span role="alert" className="mt-1 text-small wrap-anywhere">{error}</span> : null}
+      <span className="mt-auto flex items-center gap-1 pt-3">
+        <button type="button" disabled={busy} className={PILL} aria-label={t("pages.projects.archive.restoreName", { name: title })} onClick={() => onRestore(session)}>
+          {t("pages.projects.archive.restore")}
+        </button>
+        <SecondPressPill
+          label={t("pages.projects.archive.remove")}
+          name={t("pages.projects.archive.removeName", { name: title })}
+          sure={t("pages.projects.archive.forever")}
+          second={second}
+          disabled={busy}
+          className={second.armed ? "" : cn(PILL_QUIET, "font-normal")}
+        />
+      </span>
+    </li>
+  );
+});
+
+/** Settings › Projects › Archive: app-owned markers hide sessions without
+ *  moving native CLI files. Deleting from here removes the native file too. */
 export function ArchivedSessionsSection() {
   const { t, i18n } = useTranslation();
   const untitled = t("chat.untitledSession");
-  const workspaces = useChatStore((s) => s.workspaces);
-  const [sessions, setSessions] = useState<SessionMeta[]>([]);
-  const [workspacePath, setWorkspacePath] = useState(ALL_WORKSPACES);
-  const [loading, setLoading] = useState(true);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<SessionMeta | null>(null);
+  const { projectAt } = useProjects();
+  /** null = not read yet. */
+  const [sessions, setSessions] = useState<SessionMeta[] | null>(null);
+  const [only, setOnly] = useState(ALL);
+  const [shown, setShown] = useState(STEP);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [unread, setUnread] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const reads = useRef(0);
 
   const refresh = useCallback(async () => {
+    const read = ++reads.current;
     try {
-      setSessions(await ipc.listArchivedSessions());
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setLoading(false);
+      const list = await ipc.listArchivedSessions();
+      if (read !== reads.current) return;
+      setSessions(list);
+      setUnread(null);
+    } catch (error) {
+      if (read === reads.current) setUnread(errorText(error));
     }
   }, []);
 
@@ -50,184 +103,144 @@ export function ArchivedSessionsSection() {
     void refresh();
     const unlisten = listenSessionsChanged(() => void refresh());
     return () => {
+      reads.current += 1;
       void unlisten.then((off) => off());
     };
   }, [refresh]);
 
-  // Building an Intl formatter is slow; do it once per locale, not per row.
-  const dateFormatter = useMemo(
-    () =>
-      new Intl.DateTimeFormat(i18n.language, {
-        dateStyle: "medium",
-        timeStyle: "short",
-        ...clockOptions(),
-      }),
+  // Building an Intl formatter is slow; do it once per locale, not per card.
+  const date = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeStyle: "short", ...clockOptions() }),
     [i18n.language],
   );
-  const workspaceLabels = useMemo(
-    () => new Map(workspaces.map((workspace) => [workspace.path, workspace.name])),
-    [workspaces],
-  );
-  const workspacePaths = useMemo(
-    () => [...new Set(sessions.map((session) => session.workspacePath))],
-    [sessions],
-  );
-  const grouped = useMemo(() => {
-    const filtered =
-      workspacePath === ALL_WORKSPACES
-        ? sessions
-        : sessions.filter((session) => session.workspacePath === workspacePath);
-    const groups = new Map<string, SessionMeta[]>();
-    for (const session of filtered) {
-      const list = groups.get(session.workspacePath) ?? [];
-      list.push(session);
-      groups.set(session.workspacePath, list);
-    }
-    return [...groups.entries()];
-  }, [sessions, workspacePath]);
-
-  const run = async (session: SessionMeta, action: () => Promise<void>) => {
-    const key = `${session.engine}/${session.sessionId}`;
-    setBusyKey(key);
-    setError(null);
-    try {
-      await action();
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const restore = (session: SessionMeta) =>
-    run(session, () => ipc.restoreSession(session.engine, session.sessionId));
-
-  const permanentlyDelete = (session: SessionMeta) =>
-    run(session, async () => {
-      // Deletion also removes the archive marker in the same DB tx.
-      await ipc.deleteSession(session.engine, session.sessionId);
+  const { cards, origins } = useMemo(() => {
+    const byKey = new Map<string, Origin>();
+    const list = (sessions ?? []).map((session) => {
+      const project = projectAt(session.workspacePath);
+      const key = project?.id ?? session.workspacePath;
+      let origin = byKey.get(key);
+      if (!origin) {
+        origin = project
+          ? { key, name: project.name, icon: project.icon, color: project.color }
+          : { key, name: folderName(session.workspacePath) || t("settings.archivedUnknownWorkspace"), icon: null, color: projectColor(null) };
+        byKey.set(key, origin);
+      }
+      return { session, origin };
     });
+    return { cards: list, origins: [...byKey.values()] };
+  }, [sessions, projectAt, t]);
+
+  const act = useCallback(async (session: SessionMeta, work: () => Promise<void>, done: string) => {
+    const key = keyOf(session);
+    setSaid("");
+    setErrors(({ [key]: _, ...rest }) => rest);
+    setBusy((keys) => new Set(keys).add(key));
+    try {
+      await work();
+      setSessions((list) => list?.filter((item) => keyOf(item) !== key) ?? null);
+      setSaid(done);
+      await refresh();
+    } catch (error) {
+      setErrors((all) => ({ ...all, [key]: errorText(error) }));
+    } finally {
+      setBusy((keys) => {
+        const next = new Set(keys);
+        next.delete(key);
+        return next;
+      });
+    }
+  }, [refresh]);
+
+  const restore = useCallback((session: SessionMeta) => {
+    const name = sessionTitle(session, untitled);
+    const project = projectAt(session.workspacePath);
+    void act(
+      session,
+      () => ipc.restoreSession(session.engine, session.sessionId),
+      project
+        ? t("pages.projects.archive.restored", { name, project: project.name })
+        : t("pages.projects.archive.restoredLoose", { name, folder: session.workspacePath }),
+    );
+  }, [act, projectAt, t, untitled]);
+  // Deletion also removes the archive marker in the same DB tx.
+  const remove = useCallback(
+    (session: SessionMeta) => void act(session, () => ipc.deleteSession(session.engine, session.sessionId), ""),
+    [act],
+  );
+
+  // The last chat of the chosen project is gone: back to all of them.
+  const filter = origins.some((origin) => origin.key === only) ? only : ALL;
+  const matching = filter === ALL ? cards : cards.filter(({ origin }) => origin.key === filter);
+  const total = sessions?.length ?? 0;
 
   return (
-    <div className="flex w-full flex-col gap-4">
-      <div className="flex items-end justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <SettingsSectionLabel className="px-0">
-            {t("settings.archivedSessions")}
-          </SettingsSectionLabel>
-          <p className="text-body-2-regular text-text-secondary">
-            {t("settings.archivedSessionsDesc")}
-          </p>
+    <div className="pb-14">
+      {unread ? (
+        <div role="alert" className="mb-5 flex items-center gap-3 text-ui">
+          <span className="min-w-0 flex-1 wrap-anywhere">{unread}</span>
+          <button type="button" className={PILL} onClick={() => void refresh()}>{t("pages.projects.archive.retry")}</button>
         </div>
-        <Select
-          aria-label={t("settings.archivedWorkspaceFilter")}
-          size="sm"
-          selectedKey={workspacePath}
-          onSelectionChange={(key: Key | null) =>
-            key != null && setWorkspacePath(String(key))
-          }
-          variant="row"
-          triggerClassName="w-auto min-w-44"
-        >
-          <SelectItem id={ALL_WORKSPACES}>
-            {t("settings.archivedAllWorkspaces")}
-          </SelectItem>
-          {workspacePaths.map((path) => (
-            <SelectItem key={path} id={path}>
-              {workspaceLabels.get(path) || pathName(path)}
-            </SelectItem>
-          ))}
-        </Select>
-      </div>
-
-      {error && (
-        <p role="alert" className="text-body-2-regular text-text-error-primary">
-          {t("common.error")}: {error}
-        </p>
-      )}
-
-      {!loading && grouped.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border-button-default px-4 py-8 text-center text-body-regular text-text-secondary">
-          {t("settings.archivedEmpty")}
-        </div>
-      ) : (
-        grouped.map(([path, rows]) => (
-          <div key={path} className="flex w-full flex-col gap-2">
-            <SettingsSectionLabel>
-              {workspaceLabels.get(path) || pathName(path) || t("settings.archivedUnknownWorkspace")}
-            </SettingsSectionLabel>
-            <SettingsCard>
-              {rows.map((session) => {
-                const key = `${session.engine}/${session.sessionId}`;
-                const busy = busyKey === key;
-                const title = sessionTitle(session, untitled);
-                const when = session.updatedAt
-                  ? dateFormatter.format(new Date(session.updatedAt))
-                  : "";
-                return (
-                  <div
-                    key={key}
-                    className="flex min-h-[60px] items-center gap-3 border-b border-separator-border px-4 py-2.5 last:border-b-0"
-                  >
-                    <EngineIcon
-                      engine={session.engine}
-                      size={18}
-                      className="shrink-0 text-foreground-icon-secondary"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className="truncate text-body-regular text-text-primary"
-                        title={title}
-                      >
-                        {title}
-                      </p>
-                      <p className="truncate text-body-2-regular text-text-secondary">
-                        {session.engine}{when ? ` · ${when}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        size="small"
-                        variant="secondary"
-                        leadingIcon={ArchiveRestore}
-                        disabled={busy}
-                        onClick={() => void restore(session)}
-                      >
-                        {t("settings.restoreSession")}
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="danger"
-                        leadingIcon={Trash2}
-                        disabled={busy}
-                        onClick={() => setDeleting(session)}
-                      >
-                        {t("common.delete")}
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </SettingsCard>
-          </div>
-        ))
-      )}
-
-      {deleting && (
-        <ConfirmDialog
-          danger
-          message={t("settings.confirmDeleteArchivedSession", {
-            name: sessionTitle(deleting, untitled),
-          })}
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => {
-            const session = deleting;
-            setDeleting(null);
-            void permanentlyDelete(session);
+      ) : null}
+      {sessions ? (
+        <Lead className="wrap-anywhere">
+          {total > 0 ? t("pages.projects.archive.count", { count: total }) : t("pages.projects.archive.empty")}{" "}
+          {/* What was just done takes this place: the cards stay where they are. */}
+          <span role="status"><Quiet>{said || t(total > 0 ? "pages.projects.archive.countMore" : "pages.projects.archive.emptyMore")}</Quiet></span>
+        </Lead>
+      ) : null}
+      {origins.length > 1 ? (
+        <RadioGroup
+          aria-label={t("pages.projects.archive.filter")}
+          value={filter}
+          onValueChange={(next) => {
+            setOnly(next);
+            setShown(STEP);
+            setSaid("");
           }}
-        />
-      )}
+          className="mb-4 flex flex-wrap gap-1.5"
+        >
+          {[{ key: ALL, name: t("pages.projects.archive.all"), icon: null, color: projectColor(null) }, ...origins].map(({ key, name, icon, color }) => (
+            <RadioGroupOption
+              key={key}
+              value={key}
+              title={name}
+              style={toneStyle(color)}
+              className={cn(
+                "flex h-9 max-w-[240px] cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13.5px] font-medium transition-colors duration-150",
+                key === filter ? [LIT, "text-foreground"] : [OFF, OFF_HOVER, "text-muted-foreground hover:text-foreground"],
+              )}
+            >
+              {key === ALL ? null : <ProjectIcon icon={icon} size={16} className="shrink-0" />}
+              <span className="truncate">{name}</span>
+            </RadioGroupOption>
+          ))}
+        </RadioGroup>
+      ) : null}
+      <ul className={TILE_GRID}>
+        {matching.slice(0, shown).map(({ session, origin }) => {
+          const key = keyOf(session);
+          return (
+            <ArchivedChat
+              key={key}
+              session={session}
+              title={sessionTitle(session, untitled)}
+              origin={origin}
+              when={session.updatedAt ? date.format(session.updatedAt) : ""}
+              busy={busy.has(key)}
+              error={errors[key] ?? null}
+              onRestore={restore}
+              onDelete={remove}
+            />
+          );
+        })}
+      </ul>
+      {matching.length > shown ? (
+        <div className="mt-4 flex justify-center">
+          <button type="button" className={PILL} onClick={() => setShown(shown + STEP)}>
+            {t("pages.projects.archive.more", { count: Math.min(STEP, matching.length - shown) })}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

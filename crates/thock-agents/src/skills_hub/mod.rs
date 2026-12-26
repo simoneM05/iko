@@ -4,19 +4,20 @@
 //!
 //! Exposes only two Tauri commands; their semantics match the reference implementation's HTTP endpoints, but the frontend
 //! consumes them as discriminated unions (see `src/lib/ipc.ts`):
-//! - [`skills_hub_query`]: installed / updates / skill_content
+//! - [`skills_hub_query`]: installed / updates / skill_content / arriving
 //! - [`skills_hub_mutate`]: install / uninstall / restore / set_targets /
-//!   import_local / delete_local
+//!   import_local / delete_local / set_claude
 //!
 //! In mutation responses, multi-target sync reports `targetResults` per target; `ok` only describes whether the main operation
 //! (the registry change) succeeded, and partial target failures never masquerade as overall success.
 //! Errors are uniformly serialized as `{ code, message }`, with code distinguishing rate_limited /
-//! invalid_input / not_found / conflict / readonly / permission / network /
+//! invalid_input / invalid_config / not_found / conflict / readonly / permission / network /
 //! http / internal, so the frontend can offer the matching recovery path.
 
 use serde::Serialize;
 use serde_json::{json, Value};
 
+mod arriving;
 mod core;
 mod discover;
 mod fsutil;
@@ -27,6 +28,8 @@ mod scan;
 mod target_sync;
 mod updates_popular;
 
+pub(crate) use arriving::remember_bundled;
+use arriving::*;
 use core::*;
 #[cfg(test)]
 use discover::*;
@@ -102,12 +105,23 @@ pub async fn skills_hub_query(mode: String, params: Value) -> Result<Value, HubE
             .map_err(|e| HubError::from(SkillError::other(format!("skills task failed: {e}"))))?;
             Ok(payload)
         }
+        "arriving" => tokio::task::spawn_blocking(arriving)
+            .await
+            .map_err(|e| HubError::from(SkillError::other(format!("skills task failed: {e}")))),
         "updates" => check_updates(param_force(&params))
             .await
             .map_err(HubError::from),
         "skill_content" => {
             let directory = js_string(params.get("directory"));
-            let payload = tokio::task::spawn_blocking(move || read_skill_content(&directory))
+            let plugin = js_string(params.get("plugin"));
+            let read = move || {
+                if plugin.is_empty() {
+                    read_skill_content(&directory)
+                } else {
+                    plugin_skill_content(&plugin, &directory)
+                }
+            };
+            let payload = tokio::task::spawn_blocking(read)
                 .await
                 .map_err(|e| HubError::from(SkillError::other(format!("skills task failed: {e}"))))?
                 .map_err(HubError::from)?;
@@ -154,6 +168,7 @@ pub async fn skills_hub_mutate(action: String, payload: Value) -> Result<Value, 
             delete_local_skill(&js_string(payload.get("directory")), &targets)
                 .map_err(HubError::from)
         }
+        "set_claude" => set_claude(&payload).map_err(HubError::from),
         _ => Err(HubError::from(SkillError::coded(
             "invalid_input",
             "Unknown skills action",

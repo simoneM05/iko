@@ -266,7 +266,7 @@ async function openMenu(trigger: Element | null) {
 }
 async function type(text: string) {
   await act(async () => {
-    const input = document.querySelector<HTMLInputElement>("header input")!;
+    const input = document.querySelector<HTMLInputElement>("label input")!;
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -565,7 +565,7 @@ describe("McpSection", () => {
     expect(api.createEntry).toHaveBeenCalledWith("claude_user", expect.objectContaining({
       name: "mcp-weather", transport: "stdio", command: "npx", args: ["-y", "@acme/mcp-weather"],
     }), null);
-    expect(document.querySelector<HTMLInputElement>("header input")!.value).toBe("");
+    expect(document.querySelector<HTMLInputElement>("label input")!.value).toBe("");
 
     // Any other destination opens the form, already filled in.
     await type("https://example.com/mcp");

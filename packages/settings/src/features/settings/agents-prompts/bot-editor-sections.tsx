@@ -47,31 +47,18 @@ export function ProseSection({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-body-medium text-text-primary">
+        <p className="text-ui font-semibold text-foreground">
           {t(kind === "soul" ? "settings.botSoulTitle" : "settings.botRulesTitle")}
         </p>
-        <p className="mt-1 text-body-2-regular text-text-secondary">
+        <p className="mt-1 text-ui text-muted-foreground">
           {t(kind === "soul" ? "settings.botSoulDesc" : "settings.botRulesDesc")}
         </p>
       </div>
 
-      {kind === "soul" && (
-        <div className="flex items-start gap-2 rounded-2lg border border-separator-border bg-background-secondary-default px-3 py-2.5 text-caption-1-regular text-text-tertiary">
-          <span aria-hidden>💡</span>
-          <p>{t("settings.botSoulMigrationHint")}</p>
-        </div>
-      )}
-
       {duplicates.length > 0 && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-2lg border border-status-warning-background bg-status-warning-background/40 px-3 py-2.5 text-caption-1-regular text-text-warning-primary"
-        >
-          <span aria-hidden>⚠️</span>
-          <div>
-            <p>{t("settings.botProseDuplicate", { count: duplicates.length })}</p>
-            <p className="mt-1 font-mono text-text-tertiary">{duplicates[0]}</p>
-          </div>
+        <div role="status" className="text-ui">
+          <p>{t("settings.botProseDuplicate", { count: duplicates.length })}</p>
+          <p className="mt-1 truncate font-mono text-small text-muted-foreground">{duplicates[0]}</p>
         </div>
       )}
 
@@ -189,22 +176,22 @@ export function CapabilitiesSection({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <p className="text-body-medium text-text-primary">{t("settings.botCapabilitiesTitle")}</p>
-        <p className="mt-1 text-body-2-regular text-text-secondary">
+        <p className="text-ui font-semibold text-foreground">{t("settings.botCapabilitiesTitle")}</p>
+        <p className="mt-1 text-ui text-muted-foreground">
           {t("settings.botCapabilitiesDesc")}
         </p>
       </div>
 
-      <div className="rounded-xl border border-separator-border bg-background-secondary-default">
-        <div className="flex items-center gap-3 border-b border-separator-border px-3.5 py-3">
+      <div className="rounded-[18px] bg-muted dark:bg-[oklch(0.185_0_0)]">
+        <div className="flex items-center gap-3 border-b border-border/60 px-3.5 py-3">
           <div className="min-w-0">
-            <p className="text-body-regular text-text-primary">
+            <p className="text-ui font-medium text-foreground">
               {t("settings.botSkillsTitle", {
                 enabled: enabledCount,
                 total: skills?.length ?? 0,
               })}
             </p>
-            <p className="text-caption-1-regular text-text-tertiary">
+            <p className="text-small text-muted-foreground">
               {t("settings.botSkillsIndexUsage", {
                 used: index.text.length,
                 limit: SKILL_INDEX_LIMIT,
@@ -225,12 +212,12 @@ export function CapabilitiesSection({
         </div>
 
         {skills === null ? (
-          <p className="px-3.5 py-4 text-body-2-regular text-text-tertiary">
+          <p className="px-3.5 py-4 text-ui text-muted-foreground">
             {t("common.loading")}
           </p>
         ) : skills.length === 0 ? (
           <div className="flex flex-col gap-2 px-3.5 py-4">
-            <p className="text-body-2-regular text-text-secondary">
+            <p className="text-ui text-muted-foreground">
               {t("settings.botSkillsEmpty")}
             </p>
             <a
@@ -243,7 +230,7 @@ export function CapabilitiesSection({
           </div>
         ) : (
           <>
-            <div className="border-b border-separator-border px-3.5 py-2">
+            <div className="border-b border-border/60 px-3.5 py-2">
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -259,7 +246,7 @@ export function CapabilitiesSection({
                   <div
                     key={skill.name}
                     className={cx(
-                      "flex items-center gap-3 border-b border-separator-border px-3.5 py-2.5 last:border-b-0",
+                      "flex items-center gap-3 border-b border-border/60 px-3.5 py-2.5 last:border-b-0",
                       !enabled && "opacity-60",
                     )}
                   >
@@ -267,7 +254,7 @@ export function CapabilitiesSection({
                       <p className="truncate font-mono text-body-2-medium text-text-primary">
                         {skill.name}
                       </p>
-                      <p className="truncate text-caption-1-regular text-text-tertiary">
+                      <p className="truncate text-small text-muted-foreground">
                         {skill.description || t("settings.botSkillsNoDescription")}
                       </p>
                     </div>
@@ -281,7 +268,7 @@ export function CapabilitiesSection({
                 );
               })}
               {visible.length === 0 && (
-                <p className="px-3.5 py-4 text-body-2-regular text-text-tertiary">
+                <p className="px-3.5 py-4 text-ui text-muted-foreground">
                   {t("settings.botSkillsNoMatch")}
                 </p>
               )}
@@ -290,10 +277,10 @@ export function CapabilitiesSection({
         )}
       </div>
 
-      <div className="rounded-xl border border-separator-border bg-background-secondary-default">
-        <div className="border-b border-separator-border px-3.5 py-3">
-          <p className="text-body-regular text-text-primary">{t("settings.botToolsTitle")}</p>
-          <p className="text-caption-1-regular text-text-tertiary">
+      <div className="rounded-[18px] bg-muted dark:bg-[oklch(0.185_0_0)]">
+        <div className="border-b border-border/60 px-3.5 py-3">
+          <p className="text-ui font-medium text-foreground">{t("settings.botToolsTitle")}</p>
+          <p className="text-small text-muted-foreground">
             {t("settings.botToolsDesc")}
           </p>
         </div>
@@ -303,18 +290,18 @@ export function CapabilitiesSection({
         ].map((tool) => (
           <div
             key={tool.id}
-            className="flex items-center gap-3 border-b border-separator-border px-3.5 py-2.5 last:border-b-0"
+            className="flex items-center gap-3 border-b border-border/60 px-3.5 py-2.5 last:border-b-0"
           >
             <div className="min-w-0 flex-1">
               <p className="font-mono text-body-2-medium text-text-primary">{tool.label}</p>
             </div>
-            <span className="rounded-md bg-background-tertiary-default px-2 py-0.5 text-caption-1-regular text-text-tertiary">
+            <span className="rounded-md bg-background-tertiary-default px-2 py-0.5 text-small text-muted-foreground">
               {t("settings.botComingSoon")}
             </span>
             <Switch size="sm" isSelected={false} isDisabled aria-label={tool.label} />
           </div>
         ))}
-        <p className="border-t border-separator-border px-3.5 py-2.5 text-caption-1-regular text-text-tertiary">
+        <p className="border-t border-border/60 px-3.5 py-2.5 text-small text-muted-foreground">
           {t("settings.botToolsMemoryHint")}
         </p>
       </div>
@@ -346,14 +333,14 @@ export function PlannedSection({
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
         <div className="min-w-0">
-          <p className="text-body-medium text-text-primary">
+          <p className="text-ui font-semibold text-foreground">
             {t(PLANNED_TAB_COPY[tab].titleKey)}
           </p>
-          <p className="mt-1 text-body-2-regular text-text-secondary">
+          <p className="mt-1 text-ui text-muted-foreground">
             {t(PLANNED_TAB_COPY[tab].descKey)}
           </p>
         </div>
-        <span className="ml-auto shrink-0 rounded-md bg-background-tertiary-default px-2 py-1 text-caption-1-regular text-text-tertiary">
+        <span className="ml-auto shrink-0 rounded-md bg-background-tertiary-default px-2 py-1 text-small text-muted-foreground">
           {t("settings.botComingSoon")}
         </span>
       </div>

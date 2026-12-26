@@ -83,7 +83,7 @@ export function BotAvatarStudio({
           that "picking a character replaces it",
           rather than silently changing the user's original icon. */}
       {!isPaper && (
-        <p className="rounded-2lg border border-separator-border bg-background-primary-default px-3 py-2 text-caption-1-regular text-text-tertiary">
+        <p className="text-small text-muted-foreground">
           {t("settings.botAvatarLegacyNote", {
             icon: avatar.type === "emoji" ? (avatar.value ?? "") : "🖼",
           })}
@@ -133,7 +133,7 @@ export function BotAvatarStudio({
         <div
           role="group"
           aria-label={t("settings.botAvatarColor")}
-          className="flex h-[38px] shrink-0 items-center gap-1 rounded-full border border-border-button-default bg-background-primary-default p-[5px]"
+          className="flex h-[38px] shrink-0 items-center gap-1 rounded-full bg-foreground/7 p-[6px]"
         >
           {BOT_COLOR_PRESETS.map((preset, index) => (
             <GlossSwatch

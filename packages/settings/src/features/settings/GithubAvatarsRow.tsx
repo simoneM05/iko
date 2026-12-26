@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import CircleUserRound from "@thock/ui/icons/circle-user-round";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { errorText } from "@thock/ipc/errors";
@@ -34,7 +33,6 @@ export function GithubAvatarsRow() {
   return (
     <SettingsRow
       anchor="githubAvatars"
-      icon={CircleUserRound}
       label={t("settings.githubAvatars")}
       description={t("settings.githubAvatarsDesc")}
     >
@@ -49,7 +47,6 @@ export function GithubAvatarsRow() {
           </span>
         )}
         <Switch
-          size="sm"
           aria-label={t("settings.githubAvatars")}
           isSelected={enabled}
           onChange={onChange}

@@ -49,6 +49,7 @@ const generalEntries: SettingsSearchEntry[] = [
     page: "general",
     anchor: "fileTreeHideIgnored",
     labelKey: "settings.fileTreeHideIgnored",
+    sectionKey: "prefs.app.chatsFiles",
     keywords: ["gitignore", ".gitignore", "ignored", "hidden", "file tree", "ignorati", "nascosti", "albero dei file"],
   },
   {
@@ -123,7 +124,6 @@ const generalEntries: SettingsSearchEntry[] = [
     page: "general",
     anchor: "clock",
     labelKey: "prefs.app.clock",
-    sectionKey: "prefs.app.timeTitle",
     keywords: ["ora", "orologio", "time", "24", "12", "am", "pm"],
   },
   {
@@ -144,14 +144,14 @@ const generalEntries: SettingsSearchEntry[] = [
   {
     page: "chat",
     anchor: "sendShortcut",
-    labelKey: "prefs.chat.send",
+    labelKey: "pages.simple.chat.send",
     keywords: ["invio", "enter", "ctrl", "cmd", "scorciatoia", "shortcut"],
   },
   {
     page: "chat",
     anchor: "newChatEngine",
     labelKey: "prefs.chat.startWith",
-    sectionKey: "prefs.chat.newChats",
+    sectionKey: "prefs.chat.typing",
     keywords: ["motore", "engine", "predefinito", "default"],
   },
   {
@@ -221,22 +221,21 @@ const generalEntries: SettingsSearchEntry[] = [
   {
     page: "work",
     anchor: "permission",
-    labelKey: "prefs.work.permission",
-    sectionKey: "prefs.work.freedom",
+    labelKey: "prefs.work.freedom",
     keywords: ["permessi", "permission", "approvazione", "approval", "bypass", "autonomia"],
   },
   {
     page: "work",
     anchor: "maxRunning",
     labelKey: "prefs.work.together",
-    sectionKey: "prefs.work.freedom",
+    sectionKey: "prefs.work.during",
     keywords: ["parallelo", "parallel", "insieme", "contemporanei", "coda"],
   },
   {
     page: "work",
     anchor: "chatSpendCap",
     labelKey: "prefs.work.spend",
-    sectionKey: "prefs.work.freedom",
+    sectionKey: "prefs.work.during",
     keywords: ["budget", "tetto", "spesa", "limite di spesa", "costo", "cap"],
   },
   {
@@ -269,8 +268,7 @@ const generalEntries: SettingsSearchEntry[] = [
     sectionKey: "prefs.work.stuck",
     keywords: ["contesto", "context", "memoria", "compact", "compatta", "riassunto"],
   },
-  // Notifications: with them off the page shows only the switch, so a hit on
-  // another row lands there.
+  // Notifications
   {
     page: "notifications",
     anchor: "notifications",
@@ -294,14 +292,14 @@ const generalEntries: SettingsSearchEntry[] = [
   {
     page: "notifications",
     anchor: "notifyOnError",
-    labelKey: "prefs.notify.wrong",
+    labelKey: "pages.simple.notify.wrong",
     sectionKey: "prefs.notify.what",
     keywords: ["errore", "interruzione", "error", "interrupted", "connessione"],
   },
   {
     page: "notifications",
     anchor: "notifyLimits",
-    labelKey: "prefs.notify.limit",
+    labelKey: "pages.simple.notify.limit",
     sectionKey: "prefs.notify.what",
     keywords: ["limiti", "limits", "piano", "abbonamento", "80", "95"],
   },
@@ -315,7 +313,7 @@ const generalEntries: SettingsSearchEntry[] = [
   {
     page: "notifications",
     anchor: "notificationSoundEnabled",
-    labelKey: "prefs.notify.sound",
+    labelKey: "pages.simple.notify.sound",
     sectionKey: "prefs.notify.how",
     keywords: ["suono", "audio", "sound", "goccia", "campanella", "tocco"],
   },
@@ -366,21 +364,7 @@ const appearanceEntries: SettingsSearchEntry[] = [
     page: "appearance",
     anchor: "theme",
     labelKey: "prefs.look.theme",
-    keywords: ["tema", "theme", "chiaro", "scuro", "dark", "light", "colori"],
-  },
-  {
-    page: "appearance",
-    anchor: "themeLight",
-    labelKey: "prefs.look.whenLight",
-    sectionKey: "prefs.look.theme",
-    keywords: ["tema chiaro", "light theme"],
-  },
-  {
-    page: "appearance",
-    anchor: "themeDark",
-    labelKey: "prefs.look.whenDark",
-    sectionKey: "prefs.look.theme",
-    keywords: ["tema scuro", "dark theme"],
+    keywords: ["tema chiaro", "tema scuro", "light theme", "dark theme", "colori", "colours"],
   },
   {
     page: "appearance",
@@ -462,7 +446,7 @@ const appearanceEntries: SettingsSearchEntry[] = [
   {
     page: "appearanceChat",
     anchor: "replyFont",
-    labelKey: "settings.replyFont",
+    labelKey: "pages.simple.look.replyFont",
     keywords: ["font", "carattere", "serif", "risposte"],
   },
   {
@@ -475,6 +459,7 @@ const appearanceEntries: SettingsSearchEntry[] = [
     page: "appearanceChat",
     anchor: "contentFontSize",
     labelKey: "prefs.look.size",
+    sectionKey: "prefs.look.space",
     keywords: ["size", "grandezza", "testo", "text", "font"],
   },
   {
@@ -488,7 +473,8 @@ const appearanceEntries: SettingsSearchEntry[] = [
   {
     page: "appearanceComposer",
     anchor: "contextStyle",
-    labelKey: "prefs.look.context",
+    labelKey: "pages.simple.look.contextStyle",
+    sectionKey: "prefs.look.context",
     keywords: ["contesto", "context", "memoria", "token"],
   },
   {
@@ -555,10 +541,11 @@ const shortcutEntries: SettingsSearchEntry[] = shortcutActions.map((action) => (
 }));
 
 /**
- * CLI management pages: the same handful of rows on all 11 engine pages (the
+ * The full page of each engine: the same handful of rows on all of them (the
  * engine name is
- * the group heading, so a hit reads "Claude › Official config" and the user picks
- * their engine — the rail already lists enabled engines first). The row set
+ * the group heading, so a hit reads "Engines › Claude › Official config" and the
+ * user picks their engine — the enabled ones come first). The Engines page
+ * itself has only tiles, one per engine, and indexes nothing. The row set
  * follows each page's own composition:
  *   - dsh has no Official config row (no native config file) and keeps its bin picker
  *     inside Local host, behind the collapsed Connection settings card;
@@ -607,30 +594,26 @@ function cliPageEntries(engine: EngineId): SettingsSearchEntry[] {
   return rows.map((row) => ({ page: `cli:${engine}`, ...row }));
 }
 
-/** Agents (`BotsPane.tsx`): its two pane tabs (Custom / Built-in catalog); the tab
- *  itself is the searchable target (the pane content is the user's bots), so a
- *  hit selects that tab. Prompts (`PromptsPane.tsx`) indexes nothing — its list
+/** Agents (`BotsPane.tsx`): its two groups, the user's agents and the
+ *  ready-made ones. Prompts (`PromptsPane.tsx`) indexes nothing — its list
  *  is the user's own prompts, so the page is reachable by title alone. */
 const agentsEntries: SettingsSearchEntry[] = [
   {
     page: "agents",
     anchor: "custom",
-    labelKey: "settings.agentTabCustom",
-    activatorAnchor: "custom",
+    labelKey: "pages.agents.mine",
   },
   {
     page: "agents",
     anchor: "builtIn",
-    labelKey: "settings.agentTabBuiltIn",
-    activatorAnchor: "builtIn",
+    labelKey: "pages.agents.ready",
   },
 ];
 
-/** Projects: the Groups and Projects sections (`WorkspacesSection.tsx`) and
- *  the authorized folders of the third tab; their rows are the user's own.
- *  Projects only renders once there is something to show — a hit then still
- *  opens the page, it just has nothing to flash. The web bridge never routes
- *  `grant_root`, so that page and its entry do not exist there. */
+/** Projects: the groups and the projects without one (`WorkspacesSection.tsx`),
+ *  and the allowed folders of the third tab; their rows are the user's own.
+ *  The web bridge never routes `grant_root`, so that page and its entry do not
+ *  exist there. */
 const workspaceEntries: SettingsSearchEntry[] = [
   {
     page: "workspaces",
@@ -674,13 +657,13 @@ export const builtinSearchEntries: SettingsSearchEntry[] = [
   {
     page: "proxy",
     anchor: "proxyEnabled",
-    labelKey: "settings.proxyEnabled",
+    labelKey: "pages.simple.network.proxyOn",
     sectionKey: "settings.proxy",
   },
   {
     page: "proxy",
     anchor: "proxyAddress",
-    labelKey: "settings.proxyAddress",
+    labelKey: "pages.simple.network.proxyAddress",
     sectionKey: "settings.proxy",
   },
 

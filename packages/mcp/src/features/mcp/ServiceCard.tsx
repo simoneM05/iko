@@ -15,12 +15,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@thock/ui/shadcn/utils";
 import { ipc } from "@thock/ipc";
 import type { ServerBlock } from "./blocks";
-import { GrowingCard } from "./GrowingCard";
+import { GrowingCard } from "@thock/ui/components/application/settings/growing-card";
 import { engineLabel, readonlyReasonText, type Translate } from "./labels";
 import { probeable } from "./probe-store";
-import { lookStyle, MARK_LIT, ServiceMark } from "./ServiceMark";
+import { INK, PILL, PILL_PRIMARY } from "@thock/ui/components/application/settings/page-kit";
+import { lookStyle, ServiceMark } from "./ServiceMark";
 import { lookOf, SERVICES, serviceOf, type ServiceId } from "./services";
-import { BlockSwitch, isLit, lineOf, PILL, PILL_PRIMARY, titleOf, type BlockActions } from "./ServiceTile";
+import { BlockSwitch, isLit, lineOf, titleOf, type BlockActions } from "./ServiceTile";
 import { canSignIn } from "./sign-in-store";
 import type { McpAccessLevel, McpConfigEntry, McpEngineId, McpLaunchMode, McpToolDetail } from "./types";
 
@@ -332,7 +333,7 @@ export function ServiceCard({ tileId, engine, block, service, pending, error, ac
           <>
             <div className="shrink-0 px-5 pt-4 pb-2.5">
               <div className="flex items-start justify-between">
-                <span className={cn("pt-1 text-muted-foreground", lit && MARK_LIT)}><ServiceMark name={name} entry={entry} size={26} /></span>
+                <span className={cn("pt-1 text-muted-foreground", lit && INK)}><ServiceMark name={name} entry={entry} size={26} /></span>
                 {head(shut)}
               </div>
               <DialogTitle className="mt-4 text-[21px] leading-[27px] font-semibold wrap-anywhere">{title}</DialogTitle>

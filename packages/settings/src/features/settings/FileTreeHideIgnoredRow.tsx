@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import EyeOff from "@thock/ui/icons/eye-off";
 import { Switch } from "@thock/ui/components/base/switch/switch";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
 import { errorText } from "@thock/ipc/errors";
@@ -33,7 +32,6 @@ export function FileTreeHideIgnoredRow() {
   return (
     <SettingsRow
       anchor="fileTreeHideIgnored"
-      icon={EyeOff}
       label={t("settings.fileTreeHideIgnored")}
       description={t("settings.fileTreeHideIgnoredDesc")}
     >
@@ -48,7 +46,6 @@ export function FileTreeHideIgnoredRow() {
           </span>
         )}
         <Switch
-          size="sm"
           aria-label={t("settings.fileTreeHideIgnored")}
           isSelected={hideIgnored}
           onChange={onChange}

@@ -1,6 +1,5 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import Minus from "@thock/ui/icons/minus";
-import Plus from "@thock/ui/icons/plus";
 import type { AppSettings } from "@thock/ipc";
 import {
   applyChatColumnWidth,
@@ -9,25 +8,33 @@ import {
 } from "@thock/chat/features/chat/chat-column";
 import { normalizeFontSize, TYPOGRAPHY_DEFAULTS } from "@thock/workbench/features/settings/interface-typography";
 import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { kx } from "@thock/ui/kit/primitives";
+import { cn } from "@thock/ui/shadcn/utils";
+import type { ReplyFont } from "@thock/themes/theme";
+import { AppPreview, MONO, SERIF } from "./AppPreview";
 import { BUNDLED_CODE_FONTS, FontRow, useInstalledFonts } from "./FontRow";
-import { PrefCard, PrefGroup, PrefPage, ResetTab, SelectRow } from "./pref-rows";
+import { ChoiceCards, ChoiceText, PrefCard, PrefGroup, PrefPage, ResetTab, SelectRow } from "./pref-rows";
 import { useAppSettings } from "./use-app-settings";
 
 const SIZE_MIN = 12;
 const SIZE_MAX = 20;
 
-/** Column presets (chat-column.ts) and how wide the preview draws them. */
+/** Column presets (chat-column.ts). */
 const WIDTHS = [
-  { px: 750, key: "narrow", preview: "max-w-[400px]" },
-  { px: 960, key: "medium", preview: "max-w-[460px]" },
-  { px: 1200, key: "wide", preview: "max-w-[540px]" },
-  { px: 0, key: "full", preview: "max-w-none" },
+  { px: 750, key: "narrow" },
+  { px: 960, key: "medium" },
+  { px: 1200, key: "wide" },
+  { px: 0, key: "full" },
 ] as const;
 
+const REPLY_FONTS: readonly { id: ReplyFont; labelKey: string; family?: string }[] = [
+  { id: "theme", labelKey: "settings.replyFontTheme" },
+  { id: "sans", labelKey: "prefs.look.replySans" },
+  { id: "serif", labelKey: "prefs.look.replySerif", family: SERIF },
+  { id: "mono", labelKey: "prefs.look.replyMono", family: MONO },
+];
+
 const DEFAULTS = {
-  replyFont: "theme",
+  replyFont: "theme" as ReplyFont,
   codeFontFamily: "",
   contentFontSize: TYPOGRAPHY_DEFAULTS.contentFontSize,
 } satisfies Partial<AppSettings>;
@@ -38,8 +45,15 @@ export function AppearanceChatSection() {
   const app = useAppSettings();
   const installed = useInstalledFonts();
   const storedWidth = useChatColumnWidth();
+  const [dragged, setDragged] = useState<number | null>(null);
   const { settings } = app;
-  if (!settings) return <PrefPage error={app.error}>{null}</PrefPage>;
+  if (!settings) {
+    return (
+      <PrefPage error={app.error}>
+        <AppPreview tab="appearanceChat" settings={null} />
+      </PrefPage>
+    );
+  }
 
   const busy = app.typographyBusy || app.fontBusy !== null;
   const size = normalizeFontSize("contentFontSize", settings.contentFontSize);
@@ -58,32 +72,32 @@ export function AppearanceChatSection() {
 
   return (
     <PrefPage error={app.error}>
-      {/* The same classes as the conversation: what changes there changes here. */}
-      <div aria-hidden className="rounded-xl border border-line bg-sheet px-5 py-6 select-none">
-        <div className={kx("mx-auto flex w-full flex-col gap-4", WIDTHS.find((entry) => entry.px === width)?.preview)}>
-          <p className="max-w-[80%] self-end rounded-2xl bg-bubble-user px-4 py-2.5 text-body-regular text-bubble-user-foreground">
-            {t("prefs.look.sampleAsk")}
-          </p>
-          <p className="prose-chat font-read text-body-regular text-text-primary">
-            {t("prefs.look.sampleReplyBefore")} <code className="font-code">order.number</code> {t("prefs.look.sampleReplyAfter")}
-          </p>
-        </div>
-      </div>
+      <AppPreview tab="appearanceChat" settings={settings} replySize={dragged ?? undefined} />
 
-      <PrefGroup title={t("settings.text")}>
+      <PrefGroup title={t("pages.simple.look.replyFont")}>
+        <ChoiceCards
+          anchor="replyFont"
+          label={t("pages.simple.look.replyFont")}
+          value={REPLY_FONTS.some(({ id }) => id === settings.replyFont) ? (settings.replyFont as ReplyFont) : DEFAULTS.replyFont}
+          className="grid-cols-2 min-[900px]:grid-cols-4"
+          cards={REPLY_FONTS.map(({ id, labelKey, family }) => ({
+            value: id,
+            content: (
+              <>
+                <span
+                  aria-hidden
+                  className={cn("text-[38px] leading-[60px] font-medium", id === "theme" && "font-(family-name:--thock-font-read)")}
+                  style={{ fontFamily: family }}
+                >
+                  Aa
+                </span>
+                <ChoiceText name={t(labelKey)} />
+              </>
+            ),
+          }))}
+          onChange={(replyFont) => app.onAppearanceChange({ replyFont })}
+        />
         <PrefCard>
-          <SelectRow
-            anchor="replyFont"
-            label={t("settings.replyFont")}
-            value={settings.replyFont ?? DEFAULTS.replyFont}
-            options={[
-              { id: "theme", label: t("settings.replyFontTheme") },
-              { id: "sans", label: t("prefs.look.replySans") },
-              { id: "serif", label: t("prefs.look.replySerif") },
-              { id: "mono", label: t("prefs.look.replyMono") },
-            ]}
-            onChange={(replyFont) => app.onAppearanceChange({ replyFont })}
-          />
           <FontRow
             anchor="textCodeFont"
             label={t("settings.textCodeFont")}
@@ -94,32 +108,12 @@ export function AppearanceChatSection() {
             onWantInstalled={installed.load}
             onChange={(value) => void app.onFontModeChange("codeFontFamily", value)}
           />
-          <SettingsRow anchor="contentFontSize" label={t("prefs.look.size")}>
-            <div className="flex shrink-0 items-center gap-1">
-              <ToolButton
-                size="sm"
-                aria-label={t("prefs.look.smaller")}
-                disabled={busy || size <= SIZE_MIN}
-                onClick={() => void app.onTypographyChange({ contentFontSize: size - 1 })}
-              >
-                <Minus className="size-4" aria-hidden />
-              </ToolButton>
-              <output className="k-tnum min-w-12 text-center text-ui text-fg-1">{size} px</output>
-              <ToolButton
-                size="sm"
-                aria-label={t("prefs.look.bigger")}
-                disabled={busy || size >= SIZE_MAX}
-                onClick={() => void app.onTypographyChange({ contentFontSize: size + 1 })}
-              >
-                <Plus className="size-4" aria-hidden />
-              </ToolButton>
-            </div>
-          </SettingsRow>
         </PrefCard>
       </PrefGroup>
 
       <PrefGroup title={t("prefs.look.space")}>
         <PrefCard>
+          <SizeRow size={size} busy={busy} onDrag={setDragged} onSave={(contentFontSize) => void app.onTypographyChange({ contentFontSize })} />
           <SelectRow
             anchor="chatColumnWidth"
             label={t("prefs.look.chatWidth")}
@@ -139,5 +133,60 @@ export function AppearanceChatSection() {
         }}
       />
     </PrefPage>
+  );
+}
+
+/** The slider shows its size at once in the picture and saves it when it is
+ *  let go: one save, whatever it went through. */
+function SizeRow({
+  size,
+  busy,
+  onDrag,
+  onSave,
+}: {
+  size: number;
+  busy: boolean;
+  onDrag: (size: number | null) => void;
+  onSave: (size: number) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<number | null>(null);
+  const [released, setReleased] = useState(false);
+  const show = (next: number | null) => {
+    setDraft(next);
+    onDrag(next);
+  };
+  // A save still under way comes first; then the size let go last.
+  useEffect(() => {
+    if (!released || busy) return;
+    setReleased(false);
+    if (draft !== null && draft !== size) onSave(draft);
+    show(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [released, busy]);
+  const release = () => {
+    if (draft !== null) setReleased(true);
+  };
+  const shown = draft ?? size;
+  return (
+    <SettingsRow anchor="contentFontSize" label={t("prefs.look.size")}>
+      <div className="flex min-w-0 shrink items-center gap-3">
+        <input
+          type="range"
+          aria-label={t("prefs.look.size")}
+          aria-valuetext={`${shown} px`}
+          min={SIZE_MIN}
+          max={SIZE_MAX}
+          step={1}
+          value={shown}
+          onChange={(event) => show(Number(event.target.value))}
+          onPointerUp={release}
+          onKeyUp={release}
+          onBlur={release}
+          className="h-7 w-44 min-w-0 cursor-pointer accent-primary"
+        />
+        <output className="k-tnum w-11 text-right text-ui text-muted-foreground">{shown} px</output>
+      </div>
+    </SettingsRow>
   );
 }

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Check from "@thock/ui/icons/check";
 import Copy from "@thock/ui/icons/copy";
-import ExternalLinkIcon from "@thock/ui/icons/external-link";
-import ScrollText from "@thock/ui/icons/scroll-text";
-import { SettingsCard, SettingsSectionLabel } from "@thock/ui/components/application/settings/settings-rows";
-import { Button as KButton, ThockMark } from "@thock/ui/kit/primitives";
+import { FOCUS, LIT, OFF, PILL, toneStyle } from "@thock/ui/components/application/settings/page-kit";
+import { SettingsRow } from "@thock/ui/components/application/settings/settings-rows";
+import { cn } from "@thock/ui/shadcn/utils";
+import { ThockMark } from "@thock/ui/kit/primitives";
 import { getAppVersion, isWeb, openExternal } from "@thock/ipc/platform";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
 import { GITHUB_REPO_URL } from "@thock/ipc/version/changelog";
@@ -13,6 +13,7 @@ import { useAppUpdateStore } from "@thock/workbench/features/update/app-update";
 import { useReleaseNotesTabStore } from "@thock/workbench/features/update/notes-tab";
 import { dismissCenterSurfaces } from "@thock/workbench/features/chat/center-surfaces";
 import { AppUpdateRows } from "./AppUpdateRows";
+import { PrefCard, PrefGroup, PrefPage } from "./pref-rows";
 
 /** Release notes are a center tab on the chat route: leave Settings first,
  *  like the "View Release Notes" command. */
@@ -22,10 +23,10 @@ function openReleaseNotes(): void {
   useReleaseNotesTabStore.getState().openTab();
 }
 
-/** About page: the app's card (mark, name, version to copy, channel, the
- *  last update check's verdict, release notes, repository and license; the
- *  third-party copyright notices live in LICENSE and THIRD_PARTY_NOTICES.md),
- *  then the app's own updates (desktop only, #121). Opening the page reads
+/** About page: the version, large and to copy, with the last update check's
+ *  verdict; the app's own updates (desktop only, #121); release notes,
+ *  repository and license (the third-party copyright notices live in LICENSE
+ *  and THIRD_PARTY_NOTICES.md). Opening the page reads
  *  version and channel locally; the network is asked only by "Check for
  *  updates". */
 export function AboutSection() {
@@ -45,82 +46,77 @@ export function AboutSection() {
     };
   }, []);
 
-
-  let verdict: { text: string; tone: "ok" | "news" } | null = null;
-  if (status.kind === "upToDate" && version) verdict = { text: t("appUpdate.upToDate", { version }), tone: "ok" };
-  if (status.kind === "available") {
-    verdict = { text: t("appUpdate.available", { version: status.update.version }), tone: "news" };
-  }
+  const verdict =
+    status.kind === "upToDate"
+      ? t("pages.simple.about.latest")
+      : status.kind === "available"
+        ? t("pages.simple.about.newer", { version: status.update.version })
+        : null;
+  const copyLabel = copied ? t("settings.aboutVersionCopied") : t("settings.aboutCopyVersion");
 
   return (
-    <div className="flex w-full flex-col gap-2">
-      <SettingsCard className="items-center gap-4 px-6 pt-8 pb-6 text-center">
-        <span className="k-enter">
-          <ThockMark size={72} />
-        </span>
-        <div className="flex flex-col items-center gap-1">
-          <h2 className="text-headline-medium text-fg-1">Iko</h2>
-          <p className="text-small text-fg-2">{t("settings.aboutTagline")}</p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <KButton
-            variant="secondary"
-            size="sm"
+    <PrefPage>
+      <section
+        style={toneStyle("#5b8def")}
+        className={cn("flex items-center gap-6 rounded-[18px] p-5", status.kind === "available" ? LIT : OFF)}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 text-ui text-muted-foreground">
+            {t("pages.simple.about.version")}
+            {!isWeb && channel === "prerelease" && (
+              <span className="rounded-full bg-foreground/8 px-2 py-0.5 text-small text-foreground">
+                {t("settings.aboutChannelPrerelease")}
+              </span>
+            )}
+          </p>
+          <button
+            type="button"
             disabled={!version}
             onClick={() => version && copy(`Iko ${version}`)}
-            aria-label={copied ? t("settings.aboutVersionCopied") : t("settings.aboutCopyVersion")}
-            title={copied ? t("settings.aboutVersionCopied") : t("settings.aboutCopyVersion")}
+            aria-label={copyLabel}
+            title={copyLabel}
             data-testid="about-version"
-            className="tabular-nums"
+            className={cn("group -mx-1.5 mt-3 flex max-w-full cursor-pointer items-center gap-3 rounded-xl px-1.5 text-left disabled:cursor-default", FOCUS)}
           >
-            <span>{version ? `v${version}` : "—"}</span>
+            <span className="min-w-0 text-[46px] leading-[52px] font-semibold tracking-[-0.03em] break-all tabular-nums">{version ?? "—"}</span>
             {copied ? (
-              <Check aria-hidden className="size-3.5 text-accent-solid" />
+              <Check aria-hidden className="size-4 shrink-0" />
             ) : (
-              <Copy aria-hidden className="size-3.5 text-fg-3" />
+              <Copy aria-hidden className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
             )}
-          </KButton>
-          {!isWeb && channel && (
-            <span className="rounded-full border border-line px-2.5 py-0.5 text-small text-fg-2">
-              {channel === "prerelease" ? t("settings.aboutChannelPrerelease") : t("settings.aboutChannelStable")}
-            </span>
-          )}
+          </button>
+          <p aria-live="polite" className="mt-1 min-h-5 text-ui">
+            {copied ? t("settings.aboutVersionCopied") : verdict}
+          </p>
         </div>
-        <p aria-live="polite" className="min-h-5 text-small text-fg-2">
-          {copied
-            ? t("settings.aboutVersionCopied")
-            : verdict && (
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className={verdict.tone === "news" ? "size-1.5 rounded-full bg-accent-solid" : "size-1.5 rounded-full bg-fg-3"}
-                  />
-                  {verdict.text}
-                </span>
-              )}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <KButton variant="secondary" size="md" onClick={openReleaseNotes}>
-            <ScrollText aria-hidden className="size-3.5" />
-            {t("settings.aboutReleaseNotes")}
-          </KButton>
-          <KButton variant="ghost" size="md" onClick={() => openExternal(GITHUB_REPO_URL)}>
-            <ExternalLinkIcon aria-hidden className="size-3.5" />
-            GitHub
-          </KButton>
-        </div>
-        <p className="text-small text-fg-3">
-          {t("settings.aboutLicense")} MIT · github.com/simoneM05/iko
-        </p>
-      </SettingsCard>
+        <span aria-hidden className="max-sm:hidden">
+          <ThockMark size={72} />
+        </span>
+      </section>
       {!isWeb && (
-        <>
-          <SettingsSectionLabel>{t("appUpdate.section")}</SettingsSectionLabel>
-          <SettingsCard>
+        <PrefGroup title={t("appUpdate.section")}>
+          <PrefCard>
             <AppUpdateRows />
-          </SettingsCard>
-        </>
+          </PrefCard>
+        </PrefGroup>
       )}
-    </div>
+      <PrefGroup title={t("pages.simple.about.other")}>
+        <PrefCard>
+          <SettingsRow label={t("pages.simple.about.notes")}>
+            <button type="button" onClick={openReleaseNotes} className={PILL}>
+              {t("pages.simple.about.read")}
+            </button>
+          </SettingsRow>
+          <SettingsRow label={t("pages.simple.about.code")} description={GITHUB_REPO_URL.replace(/^https?:\/\//, "")}>
+            <button type="button" onClick={() => openExternal(GITHUB_REPO_URL)} className={PILL}>
+              {t("pages.simple.about.open")}
+            </button>
+          </SettingsRow>
+          <SettingsRow label={t("pages.simple.about.license")}>
+            <span className="text-ui text-muted-foreground">MIT</span>
+          </SettingsRow>
+        </PrefCard>
+      </PrefGroup>
+    </PrefPage>
   );
 }

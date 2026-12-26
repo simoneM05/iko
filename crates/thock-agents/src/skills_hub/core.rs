@@ -371,6 +371,9 @@ pub(super) enum ReadonlyKind {
     System,
     /// Skills shipped with plugins in the Codex plugin cache.
     Plugin,
+    /// Downloaded by Claude Code from the claude.ai account: the next sync
+    /// would bring a deleted one back.
+    Account,
 }
 
 impl ReadonlyKind {
@@ -379,6 +382,7 @@ impl ReadonlyKind {
             Self::Builtin => "builtin",
             Self::System => "system",
             Self::Plugin => "plugin",
+            Self::Account => "account",
         }
     }
 }
@@ -423,6 +427,14 @@ pub(super) fn readonly_sources() -> Vec<ReadonlySource> {
     out
 }
 
+/// Whether the folder is in the part Claude Code reserves for the claude.ai sync.
+pub(super) fn is_synced_dir(directory: &str) -> bool {
+    directory
+        .split('/')
+        .next()
+        .is_some_and(|first| first.eq_ignore_ascii_case(super::arriving::SYNCED_DIR))
+}
+
 /// Source kind of a skill directory (for UI badges and write-operation gating).
 pub(super) fn readonly_kind_for_dir(directory: &str) -> Option<ReadonlyKind> {
     let leaf = install_name_from_directory(directory)?;
@@ -430,6 +442,9 @@ pub(super) fn readonly_kind_for_dir(directory: &str) -> Option<ReadonlyKind> {
         // Built-in skill names are globally reserved: any directory with the same name is protected as built-in, so a user
         // who accidentally creates one does not get it wiped by the generic delete logic, nor overwritten by sync.
         return Some(ReadonlyKind::Builtin);
+    }
+    if is_synced_dir(directory) {
+        return Some(ReadonlyKind::Account);
     }
     for source in readonly_sources() {
         if super::scan::find_skill_marker(&source.dir.join(&leaf)).is_some() {
