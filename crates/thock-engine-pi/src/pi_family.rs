@@ -1159,12 +1159,14 @@ fn parse_pi_family_line_with_sidecar(
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(str::to_string),
+                failed: false,
             });
         }
         "auto_compaction_end" => {
             out.push(EngineEvent::Compaction {
                 active: false,
                 reason: None,
+                failed: false,
             });
         }
         "auto_retry_start" => {
@@ -1998,7 +2000,7 @@ mod tests {
             &mut out,
         );
         assert!(
-            matches!(&out[..], [EngineEvent::Compaction { active: true, reason }] if reason.as_deref() == Some("threshold")),
+            matches!(&out[..], [EngineEvent::Compaction { active: true, reason, .. }] if reason.as_deref() == Some("threshold")),
             "got {out:?}"
         );
 

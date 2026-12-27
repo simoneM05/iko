@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { Button, StatusMark } from "@thock/ui/kit/primitives";
 import { useCopied } from "@thock/ipc/hooks/use-copied";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { useArtifactPublish, type ArtifactError } from "./artifact-publish";
 import { useFilesStore } from "./store";
 
@@ -150,7 +150,10 @@ export function ArtifactPublishDialog() {
                 variant="primary"
                 size="lg"
                 autoFocus
-                onClick={() => openExternal(state.page.url)}
+                onClick={() => {
+                  // Beside the chat it would be behind this dialog.
+                  if (openLink(state.page.url)) close();
+                }}
               >
                 {t("files.artifact.open")}
               </Button>

@@ -32,6 +32,26 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.1",
+    date: "2026-12-27",
+    content: {
+      en: `# Claude's pages open inside Iko
+
+Click a link to a page published on claude.ai, an artifact or a design, and it opens in the Browser panel, beside the chat that speaks of it. Before, it could only open in your browser.
+
+The first time claude.ai asks you to sign in: this panel does not share anything with your browser. After that it remembers you.
+
+## See when a chat is summed up
+
+When a chat gets too long it is summed up to make room. Now a line across the chat moves and counts the time while that happens, then says how it ended. In a chat you open again, press the line to read the summary. When Claude does it by itself, you see it too: before, nothing showed it.
+
+## Improvements
+
+- **Browser panel on Linux:** type any https address, for example \`claude.ai\`. There is a button to go back, and the address follows the page.
+- **Kept apart:** these pages cannot reach your files, your chats or Iko's commands. Camera, microphone, position and downloads are off, and the page stops when you close the panel.`,
+    },
+  },
+  {
     version: "0.7.0",
     date: "2026-12-27",
     content: {

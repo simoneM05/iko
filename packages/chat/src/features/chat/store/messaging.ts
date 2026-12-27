@@ -23,6 +23,7 @@ import {
   settledRuns,
   type QueuedMessage,
   setSessionFlag,
+  abandonCompaction,
   settleLiveRows,
   untrackRun,
 } from "./stream";
@@ -548,6 +549,7 @@ export function createMessagingActions(
         streamingByKey: setSessionFlag(s.streamingByKey, failedKey, false),
       }));
       patchSession(set, failedKey, {
+        ...abandonCompaction(get().bySession[failedKey] ?? EMPTY_SESSION, "failed"),
         error: String(error),
         streaming: false,
         turnStartedAt: null,
@@ -817,7 +819,8 @@ export function createMessagingActions(
     // queued message right after the user pressed stop.
     const pending = drainPending(key);
     set((s) => {
-      const cur = s.bySession[key] ?? EMPTY_SESSION;
+      const stopped = s.bySession[key] ?? EMPTY_SESSION;
+      const cur = stopped.compaction ? { ...stopped, ...abandonCompaction(stopped, "stopped") } : stopped;
       const messages = settleLiveRows(
         pending
           ? applyStreamParts(cur.messages, pending.parts, pending.model)
@@ -1344,10 +1347,10 @@ export function createMessagingActions(
           )
         : targetKey;
       await get().refreshSessionUsage(finalKey);
-      // The settle paths clear the flag as well; this covers the subscription
-      // timing out while the run keeps streaming in the background — the
-      // indicator then belongs to that turn, not to compaction.
-      if (get().bySession[targetKey]?.compaction?.automatic === false) {
+      // The settle paths clear the flag as well. A big chat can take longer
+      // than the subscription waits: while the turn runs it is still summing up.
+      const settled = get().bySession[targetKey];
+      if (settled?.compaction?.automatic === false && !settled.streaming) {
         patchSession(set, targetKey, { compaction: null });
       }
     },

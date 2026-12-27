@@ -1,5 +1,6 @@
-/** Addresses of sites served by this computer. Only these open inside Iko:
- *  the app's CSP lets no other address into a frame (tauri.conf.json). */
+/** Addresses of sites served by this computer. Only these open in a frame of
+ *  Iko's page: its CSP lets no other address in (tauri.conf.json). A page of the
+ *  web has a view of its own (web-page.ts). */
 
 const HOSTS = String.raw`(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])`;
 const IN_TEXT = new RegExp(String.raw`http:\/\/${HOSTS}:\d{1,5}(?:\/[^\s"'<>)\]\`*]*)?`, "g");
@@ -35,4 +36,4 @@ export function siteInText(text: string): string | null {
 }
 
 /** An address as it is shown: without what is always the same. */
-export const siteName = (url: string) => url.replace(/^http:\/\//, "").replace(/\/$/, "");
+export const siteName = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");

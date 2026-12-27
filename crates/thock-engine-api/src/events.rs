@@ -127,12 +127,14 @@ pub enum EngineEvent {
         status: String,
     },
     /// Context compaction started/ended (omp `auto_compaction_start/end`,
-    /// forwarded by rpc-ui). Not terminal: the turn keeps running after the
-    /// summary swap. The UI shows a live "compacting" indicator; `reason`
-    /// carries the CLI's trigger label when it reports one.
+    /// forwarded by rpc-ui; Claude's `system/status`). Not terminal: the turn
+    /// keeps running after the summary swap. The UI shows a live "compacting"
+    /// indicator; `reason` carries the CLI's trigger label when it reports
+    /// one, `failed` an end without a summary.
     Compaction {
         active: bool,
         reason: Option<String>,
+        failed: bool,
     },
     /// Full-settle signal for pi rpc mode (omp uses agent_end with isTerminal; pi's
     /// agent_end has no isTerminal - in print mode the result is only final at EOF,

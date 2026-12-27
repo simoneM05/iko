@@ -467,12 +467,13 @@ Open `/tests/browser/auto-compact-curtain.html` for the compaction curtain:
 the host's own scheduling rows — the `/compact` command and the resume nudge
 the auto-compaction sends to pick a task back up — must never appear as
 bubbles, no matter how the engine's transcript is replayed, and while a
-compaction runs the timeline tail must be exactly one grey right-aligned
-`< Compacting context >` line (host-sent and engine-reported compactions alike)
-instead of the wave indicator. The four buttons switch idle / host / engine /
-resume states; the readout reports the rendered bubbles against the five
-stored rows, the hint's computed colour and alignment, and PASS/FAIL. No model,
-no IPC, no saved conversation.
+compaction runs exactly one line across the chat moves and counts the time
+(host-sent and engine-reported compactions alike) instead of the thinking
+indicator; once it ended the line says so. The buttons switch idle / host /
+engine / resume / reopened / ended-badly states (the reopened chat's line opens
+the summary); the readout reports the rendered bubbles against the
+stored rows, the state of each line, and PASS/FAIL. No model, no IPC, no
+saved conversation.
 
 Open `/tests/browser/omp-custom-provider-edit.html` for the Settings → CLI Management →
 OMP CLI → Custom Providers rows. The real `PiFamilyAuthSection` renders against a

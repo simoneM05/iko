@@ -1054,10 +1054,9 @@ describe("host compaction rows", () => {
     });
   }
 
-  const hintText = () => `< ${i18n.t("chat.compactingContext")} >`;
-  const curtains = () => container.querySelectorAll('[data-testid="compaction-curtain"]');
+  const lines = () => container.querySelectorAll<HTMLElement>('[data-testid="compaction-line"]');
 
-  it("keeps the compaction as one grey line in place and drops the resume nudge", async () => {
+  it("keeps the compaction as one line in place and drops the resume nudge", async () => {
     const messages: Message[] = [
       { seq: 1, role: "user", text: "Read that file", ts: null },
       { seq: 2, role: "user", text: "/compact", ts: null },
@@ -1075,11 +1074,33 @@ describe("host compaction rows", () => {
     expect(container.textContent).not.toContain("/compact");
     expect(container.textContent).not.toContain(i18n.t("chat.autoCompactResume"));
 
-    expect(curtains().length).toBe(1);
-    const line = curtains()[0];
-    expect(line.textContent).toBe(hintText());
-    expect(line.querySelector("span")?.className).toContain("text-text-tertiary");
-    expect(line.className).toContain("justify-end");
+    expect(lines().length).toBe(1);
+    // It ended: the line must not go on saying that it is being done.
+    expect(lines()[0].dataset.state).toBe("done");
+    expect(lines()[0].textContent).toBe(i18n.t("chat.compactedContext"));
+  });
+
+  it.each([
+    ["failed", "chat.compactionFailed"],
+    ["stopped", "chat.compactionStopped"],
+  ] as const)("says that a compaction %s", async (notCompacted, text) => {
+    await renderCompacting([{ seq: 1, role: "user", text: "/compact", ts: null, notCompacted }], null, false);
+    expect(lines()[0].textContent).toBe(i18n.t(text));
+  });
+
+  it("moves only the line of the compaction that is running", async () => {
+    await renderCompacting(
+      [
+        { seq: 1, role: "user", text: "/compact", ts: null },
+        { seq: 2, role: "user", text: "continue", ts: null },
+        { seq: 3, role: "user", text: "/compact", ts: null },
+      ],
+      { automatic: false, startedAt: Date.now() - 5_000 },
+      true,
+    );
+    expect([...lines()].map((line) => line.dataset.state)).toEqual(["done", "running"]);
+    expect(lines()[1].textContent).toContain(i18n.t("chat.compactingContext"));
+    expect(lines()[1].textContent).toMatch(/\d+\.\d+s/);
   });
 
   it("does not double the line while a host compaction runs", async () => {
@@ -1090,28 +1111,29 @@ describe("host compaction rows", () => {
     await renderCompacting(messages, { automatic: false, startedAt: 1 }, true);
     // The row already shows it; the tail must stay quiet instead of adding a
     // second line or the ordinary thinking indicator.
-    expect(curtains().length).toBe(1);
+    expect(lines().length).toBe(1);
+    expect(lines()[0].dataset.state).toBe("running");
     expect(container.textContent).not.toContain(i18n.t("chat.thinking"));
   });
 
   it("mounts the line at the tail for an engine compaction, then returns to the indicator", async () => {
     const messages: Message[] = [{ seq: 1, role: "user", text: "continue", ts: null }];
     await renderCompacting(messages, { automatic: true, startedAt: 1 }, true);
-    expect(curtains().length).toBe(1);
+    expect(lines().length).toBe(1);
     expect(container.textContent).not.toContain(i18n.t("chat.thinking"));
 
     await renderCompacting(messages, null, true);
-    expect(curtains().length).toBe(0);
+    expect(lines().length).toBe(0);
     expect(container.textContent).toContain(i18n.t("chat.thinking"));
   });
 
   // A reloaded session re-parses the engine transcript, where Claude Code's
   // compaction summary is a `user` turn the CLI labels with its own role
-  // (issue #1603). It is host bookkeeping: one grey line, never a bubble.
+  // (issue #1603). It is host bookkeeping: one line, never a bubble.
   const SUMMARY_TEXT =
     "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.";
 
-  it("renders a reloaded compaction summary as one grey line, not a user bubble", async () => {
+  it("renders a reloaded compaction summary as one line that opens it, not a user bubble", async () => {
     await renderCompacting(
       [
         { seq: 1, role: "__compact_summary__", text: SUMMARY_TEXT, ts: null },
@@ -1121,9 +1143,15 @@ describe("host compaction rows", () => {
       false,
     );
 
-    expect(curtains().length).toBe(1);
-    expect(curtains()[0].textContent).toBe(`< ${i18n.t("chat.compactedContext")} >`);
+    expect(lines().length).toBe(1);
+    expect(lines()[0].textContent).toBe(i18n.t("chat.compactedContext"));
     expect(container.textContent).not.toContain(SUMMARY_TEXT);
+
+    const open = lines()[0].querySelector("button")!;
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => open.click());
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(lines()[0].textContent).toContain(SUMMARY_TEXT));
   });
 
   // The role is the identity: a user message that merely quotes the header is
@@ -1136,7 +1164,7 @@ describe("host compaction rows", () => {
       false,
     );
 
-    expect(curtains().length).toBe(0);
+    expect(lines().length).toBe(0);
     expect(container.textContent).toContain(SUMMARY_TEXT);
   });
 
@@ -1152,8 +1180,9 @@ describe("host compaction rows", () => {
     // the compaction phase instead of closing under the user.
     await renderCompacting(messages, { automatic: true, startedAt: 1 }, true);
     expect(trigger()).toBe(before);
-    expect(before?.contains(curtains()[0])).toBe(true);
-    expect(before?.className).toContain("ml-auto");
+    expect(before?.contains(lines()[0])).toBe(true);
+    // The line crosses the whole column, not only the width of its words.
+    expect(before?.className).toContain("w-full");
   });
 });
 

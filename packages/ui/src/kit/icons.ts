@@ -7,6 +7,7 @@
  */
 import type { ComponentType } from "react";
 import type { IconType } from "../icons/icon";
+import ArrowLeft from "../icons/arrow-left";
 import Folder from "../icons/folder";
 import FolderPlus from "../icons/folder-plus";
 import FolderGit2 from "../icons/folder-git-2";
@@ -182,6 +183,7 @@ const drawnIcons = {
   login: LogIn,
   popOut: Maximize2,
   shrink: Minimize2,
+  back: ArrowLeft,
   phone: Smartphone,
   external: ExternalLink,
   float: PanelTopOpen,

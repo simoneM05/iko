@@ -1,5 +1,6 @@
 import type { AgentStep, TaskRun } from "./tasks";
 import type { Message, TodosPayload } from "@thock/ipc";
+import { isCompactCommandRow } from "../internal-rows";
 import type { ResponseCheckState } from "../response-check";
 
 /**
@@ -364,6 +365,23 @@ export function applyStreamParts(
 export function settleLiveRows(messages: Message[]): Message[] {
   if (!messages.some((m) => m.live)) return messages;
   return messages.map((m) => (m.live ? { ...m, live: false } : m));
+}
+
+/** Ends a compaction that did not sum up the chat. The row that asked for it
+ *  keeps why: the timeline must not say that it went well. */
+export function abandonCompaction(
+  session: SessionState,
+  why: NonNullable<Message["notCompacted"]>,
+): Pick<SessionState, "compaction" | "messages"> {
+  const asked = session.compaction && !session.compaction.automatic
+    ? session.messages.findLastIndex(isCompactCommandRow)
+    : -1;
+  return {
+    compaction: null,
+    messages: asked < 0
+      ? session.messages
+      : session.messages.map((message, index) => (index === asked ? { ...message, notCompacted: why } : message)),
+  };
 }
 
 export function bufferStreamPart(

@@ -5,6 +5,7 @@ import {
   COMPACT_COMMAND_TEXT,
   COMPACT_SUMMARY_ROLE,
   compactCommand,
+  compactSummaryText,
   isCompactCommandRow,
   isCompactSummaryRow,
   isResumeNudgeRow,
@@ -70,6 +71,13 @@ describe("reloaded compaction summary rows", () => {
     expect(isCompactSummaryRow({ role: "user" })).toBe(false);
     // The marker is what decides, whatever the body looks like.
     expect(isCompactSummaryRow({ role: COMPACT_SUMMARY_ROLE })).toBe(true);
+  });
+
+  it("shows the summary without the lines the CLI puts before it for the model", () => {
+    const wrapped = `${SUMMARY_TEXT}\n\n<system-reminder>\n<tools/>\n</system-reminder>\nSummary:\n## 1. Request\nA page.\n\nSummary: said twice.`;
+    expect(compactSummaryText(wrapped)).toBe("## 1. Request\nA page.\n\nSummary: said twice.");
+    // Another shape is shown as it is: nothing may be lost.
+    expect(compactSummaryText(`${SUMMARY_TEXT}\nA page.`)).toBe(`${SUMMARY_TEXT}\nA page.`);
   });
 
   it("leaves the compaction command and the resume nudge to their own predicates", () => {
