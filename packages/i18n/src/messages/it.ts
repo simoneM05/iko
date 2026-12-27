@@ -1774,6 +1774,7 @@ export const it: Messages = {
       "qoder-cn": "Qoder CLI (CN)",
       minimax: "MiniMax",
       codebuddy: "CodeBuddy CLI",
+      local: "Local AI",
     },
     groupSystem: "Sistema",
     groupCapabilities: "Funzionalità",

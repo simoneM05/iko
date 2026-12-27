@@ -1,5 +1,5 @@
-/** Two things of an engine kept in AppSettings, as forms: where the CLI is and
- *  the models added by hand. In a dialog on the engine's own page, inside the
+/** What an engine keeps in AppSettings: where the CLI is and the models added
+ *  by hand, as forms, and the folder of the models that run here. In a dialog on the engine's own page, inside the
  *  open card on the Engines page. */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,7 @@ const PATH_FIELDS = {
   "qoder-cn": "qoderCnBin",
   minimax: "minimaxBin",
   codebuddy: "codebuddyBin",
+  local: "localBin",
 } as const satisfies Record<EngineId, keyof AppSettings>;
 
 type Save = (patch: Partial<AppSettings>) => Promise<string | null>;
@@ -58,9 +59,46 @@ export const pathOf = (settings: AppSettings | null, engine: EngineId): string |
 
 export function pathTexts(t: (key: string, options?: Record<string, unknown>) => string, engine: EngineId) {
   const name = CLI_DISPLAY_NAMES[engine];
+  if (engine === "local") {
+    return { title: t("pages.engines.local.program"), about: t("pages.engines.local.programAbout"), unset: t("settings.cliCustomPathUnset"), choose: t("settings.cliCustomPathChoose") };
+  }
   return engine === "codex"
     ? { title: t("settings.cliCustomHome", { name }), about: t("settings.cliCustomHomeDesc"), unset: t("settings.cliCustomHomeUnset"), choose: t("settings.cliCustomHomeChoose") }
     : { title: t("settings.cliCustomPath", { name }), about: t("settings.cliCustomPathDesc"), unset: t("settings.cliCustomPathUnset"), choose: t("settings.cliCustomPathChoose") };
+}
+
+/** The folder with the models of the local engine: chosen, it is saved at once. */
+export function useModelsFolder(settings: AppSettings | null, save: Save) {
+  const { t } = useTranslation();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const folder = settings?.localModelsDir || null;
+
+  const choose = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const path = await pickDirectory(t("pages.engines.local.folderChoose"));
+      if (!path || path === folder) return;
+      const failed = await save({ localModelsDir: path });
+      if (failed) return setError(failed);
+      // The model picker of the chat reads the new folder.
+      notifyCliConfigChanged();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return {
+    title: t("pages.engines.local.folder"),
+    /** Empty until the settings are read: the row must not ask for a folder that is there. */
+    line: settings ? folder ?? t("pages.engines.local.folderChoose") : "",
+    ready: settings !== null && !busy,
+    error,
+    choose: () => void choose(),
+  };
 }
 
 interface FormProps {

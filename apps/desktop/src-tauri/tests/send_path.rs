@@ -56,6 +56,7 @@ fn build_app(
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
+        local_server: Default::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());
@@ -744,6 +745,7 @@ fn ipc_send_message_accepts_camel_case_args() {
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
+        local_server: Default::default(),
     });
     app.manage(ConfigStore::default());
     let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())

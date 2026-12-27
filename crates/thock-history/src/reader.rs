@@ -843,7 +843,7 @@ pub async fn load_session_image(
 /// so a session cannot "delete then resurrect" on the next scan.
 fn delete_session_disk(engine: &str, path: &Path) -> Result<(), String> {
     match engine {
-        "claude" | "codex" | "pi" | "omp" | "agy" | "qoder" | "qoder-cn" => {
+        "claude" | "codex" | "pi" | "omp" | "agy" | "qoder" | "qoder-cn" | "local" => {
             if engine == "claude" {
                 return super::claude_sessions::delete(path);
             }

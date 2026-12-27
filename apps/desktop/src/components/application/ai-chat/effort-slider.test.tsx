@@ -16,6 +16,7 @@ describe("effort levels", () => {
   it("offers only what changes something for the engine and model", () => {
     expect(effortLevels("claude", "opus")).toEqual(EFFORT_LEVELS);
     expect(effortLevels("minimax", "m3")).toEqual([]);
+    expect(effortLevels("local", "m.gguf")).toEqual([]);
     expect(effortLevels("agy", "gemini-3.8-flash-high")).toEqual([]);
     expect(effortLevels("agy", "gemini-3.8-flash")).toEqual(EFFORT_LEVELS);
     expect(effortLevels("qoder", "x").at(-1)).toBe("max");

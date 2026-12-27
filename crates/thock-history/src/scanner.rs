@@ -1,6 +1,6 @@
 use super::discovery::{
     codebuddy_transcripts, codex_candidates, discover_agy, discover_claude, discover_claude_subfolders, discover_codebuddy_in,
-    discover_grok, discover_kimi, discover_minimax, discover_opencode, discover_qoder,
+    discover_grok, discover_kimi, discover_local, discover_minimax, discover_opencode, discover_qoder,
     dsh_candidates, identify_head, is_codex_subagent_file, is_dsh_subagent_file,
     qoder_transcript_conflicts_with_workspace,
     opencode_db_updated_times, opencode_db_visible_sessions, opencode_tree_file_superseded,
@@ -122,6 +122,7 @@ fn gather_candidates(workspaces: &[String]) -> Vec<Candidate> {
             .chain(discover_grok(&workspace))
             .chain(agy)
             .chain(discover_minimax(&workspace))
+            .chain(discover_local(&workspace))
             .chain(discover_qoder(
                 &workspace,
                 crate::engine::qoder::QoderDistribution::Global,

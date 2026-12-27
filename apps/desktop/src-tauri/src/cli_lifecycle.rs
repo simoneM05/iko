@@ -189,6 +189,8 @@ pub(crate) async fn probe_local_version(bin: &str) -> CliProbe {
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
+        // llama-server writes `version: …` to stderr, with nothing on stdout.
+        .or_else(|| output.stderr.lines().find_map(|line| line.trim().strip_prefix("version: ")))
         .map(str::to_string);
     CliProbe {
         installed: true,

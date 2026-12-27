@@ -32,6 +32,27 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.0",
+    date: "2026-12-27",
+    content: {
+      en: `# Iko can run a model on your computer
+
+There is a new engine, Local AI. It answers with a model you downloaded, for free: what you write to it does not leave your computer.
+
+It is made for small, repetitive things on an ordinary computer, not to replace Claude Code or Codex.
+
+## It works on your folder
+
+Ask about your notes or your files and it looks for the answer in the open folder. Ask for a table made from ten orders and it reads them and prepares the file. Before creating anything it shows you the name and the first lines, and waits for your yes. It cannot change files that exist, run commands or look outside the folder.
+
+## You choose the model
+
+Install llama.cpp, a free program, and download a model in the \`.gguf\` format. Then open Settings › Engines › Local AI, say where \`llama-server\` is and choose your models folder. Iko loads the model when you write to it and frees the memory after ten minutes without use.
+
+The first answer takes longer, because the model has to load. How fast it writes depends on your computer and on the size of the model.`,
+    },
+  },
+  {
     version: "0.6.0",
     date: "2026-12-27",
     content: {

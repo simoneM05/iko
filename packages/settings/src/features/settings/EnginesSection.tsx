@@ -155,7 +155,7 @@ function BigTile({ engine, first, line, held, onOpen, onToggle, onUpdate, face }
               line={budget === null ? t("pages.engines.withKey") : t("pages.engines.ofBudget", { amount: formatUsd(budget, false, i18n.language) })}
             />
           ) : null}
-          {windows.length === 0 && !spends ? <span className={cn("block text-small", ON_TONE)}>{t(waits ? "pages.engines.limitsLater" : "pages.engines.ready")}</span> : null}
+          {windows.length === 0 && !spends ? <span className={cn("block text-small", ON_TONE)}>{t(id === "local" ? "pages.engines.local.onMore" : waits ? "pages.engines.limitsLater" : "pages.engines.ready")}</span> : null}
         </span>
       </button>
       <div className="absolute top-5 right-[18px] flex items-center gap-2">
@@ -266,6 +266,7 @@ export function EnginesSection() {
   const lineOf = (view: EngineView): string => {
     if (view.busy) return t("pages.engines.busy.update");
     if (view.id === places.first && view.on) return t(`pages.engines.line.${view.id === favourite ? "first" : "last"}`);
+    if (view.id === "local") return t("pages.engines.local.line");
     if (view.channel) return t("pages.engines.line.channel", { name: view.channel });
     return t(`pages.engines.line.${payOf(view.limits, view.month) ?? "own"}`);
   };

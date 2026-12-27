@@ -13,7 +13,7 @@ import { ToolPayloadViewer } from "./ToolPayloadViewer";
 /** Tools whose path argument always names a file, or always a folder. The
  * rest (grep's path can be either) fall back to the extension heuristic. */
 const FILE_TARGET_TOOLS = new Set(["read", "write", "edit", "multiedit", "notebookedit", "read_file", "write_file", "edit_file"]);
-const FOLDER_TARGET_TOOLS = new Set(["ls", "glob", "list_directory"]);
+const FOLDER_TARGET_TOOLS = new Set(["ls", "glob", "list_directory", "list_files"]);
 
 function targetIsDir(tool: string, name: string): boolean {
   const key = tool.trim().toLowerCase();

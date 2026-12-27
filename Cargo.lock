@@ -5200,7 +5200,7 @@ dependencies = [
 
 [[package]]
 name = "thock"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "chrono",
@@ -5244,6 +5244,7 @@ dependencies = [
  "thock-engine-grok",
  "thock-engine-host",
  "thock-engine-kimi",
+ "thock-engine-local",
  "thock-engine-minimax",
  "thock-engine-opencode",
  "thock-engine-pi",
@@ -5445,6 +5446,7 @@ dependencies = [
  "thock-engine-dsh",
  "thock-engine-grok",
  "thock-engine-kimi",
+ "thock-engine-local",
  "thock-engine-minimax",
  "thock-engine-opencode",
  "thock-engine-pi",
@@ -5466,6 +5468,20 @@ dependencies = [
  "thock-acp",
  "thock-core",
  "thock-engine-api",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "thock-engine-local"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "reqwest 0.12.28",
+ "serde_json",
+ "thock-core",
+ "thock-engine-api",
+ "thock-settings",
  "tokio",
  "uuid",
 ]

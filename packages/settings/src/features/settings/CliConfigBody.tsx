@@ -25,7 +25,7 @@ import type { CliConfigState } from "./useCliConfig";
  *       Official config fallback row
  *       → Pi-family auth section (pi/omp only)
  *       → DSH local host section (dsh only)
- *       → Provider channels card (avatar/switch/⋯-menu rows + drag sorting)
+ *       → Provider channels card, not for local (avatar/switch/⋯-menu rows + drag sorting)
  *       → empty state.
  */
 export function CliConfigBody({ cli }: { cli: CliConfigState }) {
@@ -71,56 +71,59 @@ export function CliConfigBody({ cli }: { cli: CliConfigState }) {
         {enabled && engine === "codebuddy" && <CodeBuddyAuthSection />}
         {engine === "dsh" && <DshHostSection />}
 
-        <div className="flex w-full flex-col gap-2">
-          <div className="flex items-center justify-between gap-3">
-            <SettingsSectionLabel anchor="cliChannels">
-              {t("settings.cliChannels")}
-              <span className="ml-2 text-body-2-regular font-normal text-text-tertiary">
-                {t("settings.cliChannelsHint")}
-              </span>
-            </SettingsSectionLabel>
-            <div className="flex shrink-0 items-center gap-2">
-              <Button
-                size="small"
-                leadingIcon={Plus}
-                disabled={busy}
-                onClick={() => setDialog({})}
-              >
-                {t("settings.cliDialogAdd")}
-              </Button>
+        {/* The local engine runs files of this computer: no channel to choose. */}
+        {engine !== "local" && (
+          <div className="flex w-full flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <SettingsSectionLabel anchor="cliChannels">
+                {t("settings.cliChannels")}
+                <span className="ml-2 text-body-2-regular font-normal text-text-tertiary">
+                  {t("settings.cliChannelsHint")}
+                </span>
+              </SettingsSectionLabel>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  size="small"
+                  leadingIcon={Plus}
+                  disabled={busy}
+                  onClick={() => setDialog({})}
+                >
+                  {t("settings.cliDialogAdd")}
+                </Button>
+              </div>
             </div>
+
+            <SettingsCard>
+              <WorkspaceSortableList
+                items={entries}
+                onReorder={(ids) => void mutate(() => ipc.reorderProviders(engine, ids))}
+                renderItem={(entry, drag) => (
+                  <ChannelRow
+                    engine={engine}
+                    entry={entry}
+                    current={currentId === entry.id}
+                    busy={busy}
+                    drag={drag}
+                    onToggle={(on) => activate(on ? entry.id : PSEUDO_LOCAL)}
+                    onEdit={() => setDialog({ entry })}
+                    onDelete={() => setPendingDelete(entry)}
+                  />
+                )}
+              />
+            </SettingsCard>
+
+            {entries.length === 0 && (
+              <div className="mt-3 rounded-xl border border-dashed border-border-button-default px-4 py-6 text-center">
+                <p className="text-body-medium text-text-primary">
+                  {t("settings.cliEmptyTitle")}
+                </p>
+                <p className="mt-1 text-body-2-regular text-text-secondary">
+                  {t("settings.cliEmptyDesc")}
+                </p>
+              </div>
+            )}
           </div>
-
-          <SettingsCard>
-            <WorkspaceSortableList
-              items={entries}
-              onReorder={(ids) => void mutate(() => ipc.reorderProviders(engine, ids))}
-              renderItem={(entry, drag) => (
-                <ChannelRow
-                  engine={engine}
-                  entry={entry}
-                  current={currentId === entry.id}
-                  busy={busy}
-                  drag={drag}
-                  onToggle={(on) => activate(on ? entry.id : PSEUDO_LOCAL)}
-                  onEdit={() => setDialog({ entry })}
-                  onDelete={() => setPendingDelete(entry)}
-                />
-              )}
-            />
-          </SettingsCard>
-
-          {entries.length === 0 && (
-            <div className="mt-3 rounded-xl border border-dashed border-border-button-default px-4 py-6 text-center">
-              <p className="text-body-medium text-text-primary">
-                {t("settings.cliEmptyTitle")}
-              </p>
-              <p className="mt-1 text-body-2-regular text-text-secondary">
-                {t("settings.cliEmptyDesc")}
-              </p>
-            </div>
-          )}
-        </div>
+        )}
 
         {!enabled && (
           <div className="absolute inset-0 z-10 flex items-start justify-center rounded-xl bg-background-primary-default/70 pt-10 backdrop-blur-[1px]">

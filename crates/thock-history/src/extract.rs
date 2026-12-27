@@ -963,7 +963,8 @@ fn extract_line_messages(engine: &str, value: &Value, images: ImageMode) -> Line
         "grok" => extract_grok_line(value),
         "pi" | "omp" => extract_pi_family_line(engine, value, images),
         "qoder" | "qoder-cn" => extract_qoder_line(value, images),
-        "minimax" => extract_minimax_line(value),
+        // The app writes its local chats in the same shape.
+        "minimax" | "local" => extract_minimax_line(value),
         _ => Vec::new(),
     }
 }

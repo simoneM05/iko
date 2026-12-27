@@ -1773,6 +1773,7 @@ export const en = {
       "qoder-cn": "Qoder CLI (CN)",
       minimax: "MiniMax",
       codebuddy: "CodeBuddy CLI",
+      local: "Local AI",
     },
     groupSystem: "System",
     groupCapabilities: "Capabilities",

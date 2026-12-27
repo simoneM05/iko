@@ -65,6 +65,7 @@ fn build_app(
         omp_daemon: Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
+        local_server: Default::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());

@@ -32,6 +32,13 @@ describe("tool line", () => {
     expect(toolLine(tool("Bash", { result: { exit_code: 0, stderr: "warning" } })).failed).toBe(false);
   });
 
+  it("reads the calls of the local engine", () => {
+    expect(toolLine(tool("list_files")).kind).toBe("search");
+    expect(toolLine(tool("read_file", { path: "a.csv" })).kind).toBe("read");
+    expect(toolLine(tool("search_text", { args: { query: "total" } }))).toMatchObject({ kind: "search", text: "total" });
+    expect(toolLine(tool("write_file", { args: { path: "b.csv", content: "a\nb" } }))).toMatchObject({ kind: "edit", stat: { additions: 2, deletions: 0 } });
+  });
+
   it("names a run after its heaviest call and its last outcome", () => {
     const items = [
       { type: "thinking" as const, text: "hm" },

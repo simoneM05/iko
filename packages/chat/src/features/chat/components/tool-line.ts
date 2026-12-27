@@ -27,7 +27,7 @@ function toolKind(text: string): ToolKind {
   if (has("bash", "sh", "shell", "zsh", "terminal", "run_command")) return "shell";
   if (has("read", "cat", "view", "read_file", "open_file")) return "read";
   if (has("write", "edit", "multiedit", "notebookedit", "write_file", "edit_file", "apply_patch", "patch", "sed")) return "edit";
-  if (has("grep", "glob", "rg", "find", "ls", "search", "search_files", "list_directory")) return "search";
+  if (has("grep", "glob", "rg", "find", "ls", "search", "search_files", "search_text", "list_directory", "list_files")) return "search";
   // Some engines (Codex) label a shell call with the command itself.
   return /\s/.test(text.trim()) ? "shell" : "other";
 }

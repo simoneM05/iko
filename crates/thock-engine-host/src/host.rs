@@ -8,6 +8,7 @@ use thock_core::event_sink::EventSink;
 use thock_db::Db;
 use thock_engine_api::registry::ProcessRegistry;
 use thock_engine_dsh::dsh_host::DshHostState;
+use thock_engine_local::server::LocalServerState;
 use thock_engine_opencode::opencode_server::OpencodeServerState;
 use thock_engine_pi::omp_daemon::OmpDaemonState;
 
@@ -21,6 +22,8 @@ pub struct EngineHostState {
     pub dsh_host: Arc<DshHostState>,
     pub opencode_server: Arc<OpencodeServerState>,
     pub omp_daemon: Arc<OmpDaemonState>,
+    /// Il `llama-server` dei modelli locali.
+    pub local_server: Arc<LocalServerState>,
 }
 
 /// Funzioni dell'app che il crate non può raggiungere.

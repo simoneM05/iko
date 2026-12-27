@@ -69,6 +69,10 @@ Please keep the details private until the fix is out.
 
 "Keep the computer awake" asks the system not to sleep while an agent works (D-Bus on Linux, `SetThreadExecutionState` on Windows) and lets go when the last one ends.
 
+## The local model server
+
+The "Local AI" engine runs `llama-server` (llama.cpp), a program the user installs and points to; Iko does not download it. It is an external process because running models is what that program does. Iko starts it only when the user sends a message to a local model, on 127.0.0.1 with a free port and a random key made for that process, so web pages and other programs cannot use it. It ends after 10 minutes without use, when another model is needed and when Iko closes. The model can list, read and search text files of the open folder only, and create a new file only after the user's yes; it cannot run commands, change an existing file or reach a hidden file. Chats are kept in `~/.iko/local-sessions`.
+
 ## Pre-release self-check
 
 Run from the repo root before every release, and when reviewing changes that add child processes, credential reads, hidden windows, cross-process access or system-level I/O. A hit is not automatically a problem, but for every hit you must be able to say why it is needed, who triggers it and when, and whether it runs in a hidden window. The rules behind these checks are in [AGENTS.md](AGENTS.md) ("Security-sensitive behavior").

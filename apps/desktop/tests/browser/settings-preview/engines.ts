@@ -6,7 +6,7 @@ const config: Record<string, ReturnType<typeof section>> = {
     ufficio: { name: "Ufficio", remark: "Solo per lavoro", baseUrl: "https://ai.ufficio.it/v1", apiKey: "x" },
   }),
   codex: section(), kimi: section(), grok: section(), pi: section(), omp: section(), dsh: section(),
-  agy: section("__disabled__"), opencode: section("__disabled__"), qoder: section(), "qoder-cn": section(), minimax: section(), codebuddy: section(),
+  agy: section("__disabled__"), opencode: section("__disabled__"), qoder: section(), "qoder-cn": section(), minimax: section(), codebuddy: section(), local: section(),
 };
 const VERSIONS: Record<string, [string, string]> = { claude: ["2.1.358 (Claude Code)", "2.1.358"], codex: ["0.98.0", "0.99.1"], kimi: ["1.4.2", "1.4.2"], opencode: ["1.2.10", "1.2.10"], agy: ["0.9.1", "0.9.4"] };
 
