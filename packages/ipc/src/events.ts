@@ -34,6 +34,8 @@ export interface EngineEventPayload {
     | "turn_resumed"
     /** The model has read a message sent while it was working: `{id}`. */
     | "steered"
+    /** The model has read something nobody typed: `ArrivalPayload`. */
+    | "arrival"
     /** Plan limits the CLI reported (#7): account-wide, keyed on data.engine. */
     | "rate_limits"
     /** The next piece of an HTML page the model is still writing (#102):
@@ -55,6 +57,24 @@ export interface EngineEventPayload {
    *  report could not be timed; consumers fall back to report-to-report
    *  timing. Since SDK 0.3.15. */
   genMs?: number;
+}
+
+/** Data of an `arrival` event: the end of a task, or a message of another
+ *  chat. History rows carry the same in `args`, `text` and `ts`. */
+export interface ArrivalPayload {
+  kind: "chat" | "agent" | "agent_message" | "command" | "monitor" | "other";
+  /** The task it tells about. */
+  id?: string;
+  /** Name of the chat, or what the task was started for. */
+  name?: string;
+  status?: "completed" | "failed" | "stopped";
+  /** Exit code of a command. */
+  code?: number;
+  /** One of the two announcements of the same end. */
+  half?: "report" | "end";
+  /** The whole message; for a command, the last lines it printed. */
+  text: string;
+  ts?: string | null;
 }
 
 /** Data of a `task` event: an absent field is unchanged. */

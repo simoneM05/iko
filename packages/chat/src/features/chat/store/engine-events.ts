@@ -3,7 +3,7 @@ import { useArtifacts } from "../artifact-panel/store";
 import { ipc, type Message, type QuestionSpec, type SessionMeta } from "@thock/ipc";
 import type { PlanReview, PlanReviewStatus } from "@thock/ipc";
 import { invalidateSlashCommandCatalog } from "@thock/agents/features/skills/slash-commands";
-import type { EngineEventPayload } from "@thock/ipc/events";
+import type { ArrivalPayload, EngineEventPayload } from "@thock/ipc/events";
 import {
   applyPlanDraft,
   applyPlanReview,
@@ -27,6 +27,7 @@ import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice
 import { moveComposerState } from "./attachments";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
 import { migrateContextOff } from "../context-off";
+import { withArrival } from "../arrivals";
 import {
   EMPTY_SESSION,
   appendToolMessages,
@@ -584,6 +585,19 @@ function onSteered(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
         },
       },
     };
+  });
+}
+
+/** The model read something that came from outside: the row goes after what was
+ *  said until now, before the answer to it. */
+function onArrival(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
+  const pending = drainPending(key);
+  deps.set((s) => {
+    const prev = s.bySession[key] ?? EMPTY_SESSION;
+    const messages = settleLiveRows(
+      pending ? applyStreamParts(prev.messages, pending.parts, pending.model, pending.effort) : prev.messages,
+    );
+    return { bySession: { ...s.bySession, [key]: { ...prev, messages: withArrival(messages, event.data as ArrivalPayload) } } };
   });
 }
 
@@ -2026,6 +2040,9 @@ export function handleEngineEvents(
         break;
       case "steered":
         onSteered(event, key, deps);
+        break;
+      case "arrival":
+        onArrival(event, key, deps);
         break;
       case "retry":
         onRetry(event, key, deps);

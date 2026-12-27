@@ -21,11 +21,13 @@ export interface QueuedMessage {
   waits?: "slot" | "spend";
   /** Handed to the turn that runs, by this id, and not read yet. */
   steerId?: string;
+  /** The user is changing it: what is written so far. Neither this nor what
+   *  is behind it leaves meanwhile. */
+  editing?: string;
 }
 
-/** One step of queue reorder. Directions are relative to the queue card,
- *  which paints newest-first: "up" moves the row toward the top (= later in
- *  send order), "down" toward the composer (= sooner). */
+/** One step of queue reorder, as on screen: the first to leave is on top, so
+ *  "up" sends sooner and "down" later. */
 export type QueueMoveDirection = "up" | "down";
 
 export interface SessionState {

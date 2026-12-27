@@ -527,7 +527,11 @@ impl TurnCore {
         if state.awaiting_followup
             && matches!(
                 event,
-                EngineEvent::Delta(_) | EngineEvent::Thinking(_) | EngineEvent::Message { .. }
+                // The arrival is what opens it: it comes before the first word.
+                EngineEvent::Arrival(_)
+                    | EngineEvent::Delta(_)
+                    | EngineEvent::Thinking(_)
+                    | EngineEvent::Message { .. }
             )
         {
             state.awaiting_followup = false;
@@ -731,6 +735,12 @@ impl TurnCore {
                 "steered",
                 serde_json::json!({ "id": id }),
             ),
+            EngineEvent::Arrival(arrival) => {
+                let mut data = serde_json::to_value(&*arrival).unwrap_or_default();
+                data["text"] = Value::String(arrival.text);
+                data["ts"] = serde_json::json!(arrival.ts);
+                state.push(&self.sink, &self.run_id, &self.engine_id, "arrival", data);
+            }
             EngineEvent::PermissionDenied {
                 tool,
                 path,

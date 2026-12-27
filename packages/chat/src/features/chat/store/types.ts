@@ -279,9 +279,14 @@ export interface ChatStore {
   ) => void;
   /** Drop a queued message (default: the active session). */
   removeQueued: (id: string, key?: string) => void;
-  /** Move a queued message one row up or down in the queue card; directions
-   *  are screen-relative, see `QueueMoveDirection`. */
+  /** Move a queued message one step: "up" sends it sooner, "down" later. */
   moveQueued: (id: string, direction: QueueMoveDirection, key?: string) => void;
+  /** Hold a queued message while the user changes it, with what is written so
+   *  far; null when they give up. It is looked for in every conversation: a
+   *  new one may get its id meanwhile. */
+  editQueued: (id: string, draft: string | null) => void;
+  /** The changed message, back in its place; empty, it leaves the queue. */
+  rewriteQueued: (id: string, text: string) => void;
   /** Send one queued message now: it takes the head of the queue, and a
    *  running turn is stopped so the send is not left behind it. */
   sendQueuedNow: (id: string, key?: string) => Promise<void>;

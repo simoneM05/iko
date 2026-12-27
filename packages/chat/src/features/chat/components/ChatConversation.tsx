@@ -455,6 +455,8 @@ export const ChatConversation = memo(function ChatConversation({
     loadEarlier,
     removeQueued,
     moveQueued,
+    editQueued,
+    rewriteQueued,
     sendQueuedNow,
     clearQueue,
   } = useChatStore(
@@ -469,6 +471,8 @@ export const ChatConversation = memo(function ChatConversation({
       loadEarlier: s.loadEarlier,
       removeQueued: s.removeQueued,
       moveQueued: s.moveQueued,
+      editQueued: s.editQueued,
+      rewriteQueued: s.rewriteQueued,
       sendQueuedNow: s.sendQueuedNow,
       clearQueue: s.clearQueue,
     })),
@@ -658,6 +662,8 @@ export const ChatConversation = memo(function ChatConversation({
         queue={queue}
         onRemoveQueued={handleRemoveQueued}
         onMoveQueued={handleMoveQueued}
+        onEditQueued={editQueued}
+        onRewriteQueued={rewriteQueued}
         onSendQueuedNow={handleSendQueuedNow}
         onClearQueued={handleClearQueue}
         onResumeQueue={stopped ? handleResumeQueue : undefined}

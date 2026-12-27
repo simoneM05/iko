@@ -78,6 +78,9 @@ pub enum EngineEvent {
     /// The model has now read a message the user sent while it was working
     /// (`steer_session`); `id` is the one the client gave it.
     Steered { id: String },
+    /// The model has now read something nobody typed: the end of a task, a
+    /// message of another chat. Unlike `Task` it is a row of the conversation.
+    Arrival(Box<crate::arrivals::Arrival>),
     /// A tool call was denied by the CLI's permission system (headless mode
     /// cannot prompt). `path` is the denied absolute path when the denial
     /// text or tool input carries one — the UI offers a directory grant for

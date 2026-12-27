@@ -100,6 +100,50 @@ describe("the queue keeps its order and never waits for nothing", () => {
     await quiet();
   };
 
+  it("a message being changed holds its place: nothing overtakes it", async () => {
+    store().queueMessage("second", [], TAB);
+    store().editQueued("q-1", "continue");
+    await settle("done");
+    await quiet();
+    expect(sent()).toEqual([]);
+    expect(queueOf().map((item) => item.text)).toEqual(["continue", "second"]);
+    // Saved while the chat is idle, it leaves at once, changed.
+    store().rewriteQueued("q-1", "continue, slowly");
+    await quiet();
+    expect(sent()).toEqual(["continue, slowly"]);
+    await endLast();
+    expect(sent()).toEqual(["continue, slowly", "second"]);
+  });
+
+  it("giving up a change lets the message go as it was", async () => {
+    store().editQueued("q-1", "contin");
+    await settle("done");
+    await quiet();
+    expect(sent()).toEqual([]);
+    store().editQueued("q-1", null);
+    await quiet();
+    expect(sent()).toEqual(["continue"]);
+  });
+
+  it("a message emptied while changing it leaves the queue", async () => {
+    store().editQueued("q-1", "");
+    store().rewriteQueued("q-1", "  ");
+    expect(queueOf()).toEqual([]);
+    // One that is gone is not held or brought back.
+    store().editQueued("q-1", "again");
+    store().rewriteQueued("q-1", "again");
+    expect(queueOf()).toEqual([]);
+  });
+
+  it("a change does not wake a queue parked by a stop", async () => {
+    await store().interrupt(TAB);
+    store().editQueued("q-1", "continue");
+    store().rewriteQueued("q-1", "changed");
+    await quiet();
+    expect(sent()).toEqual([]);
+    expect(queueOf()[0].text).toBe("changed");
+  });
+
   it("a stop parks the queue; a new prompt goes behind it", async () => {
     await store().interrupt(TAB);
     await quiet();

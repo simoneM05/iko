@@ -3,6 +3,7 @@ import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { Icon } from "@thock/ui/kit/primitives";
 import { cx } from "@thock/ui/utils/cx";
 import { useGitStore } from "@thock/git/features/git/store";
 import type { GitStatus, Message, TodoItem } from "@thock/ipc";
@@ -40,9 +41,8 @@ const STRIP_REFRESH_MS = 250;
  * Composer run-status interaction contract:
  *
  * - Data surfaces as pills (agents, background commands, edited files) on a
- *   toolbar row, not stacked cards; the right edge holds a chrome toggle that hides the whole
- *   pill row (persisted in localStorage).
- * - Clicking a pill floats its panel ABOVE the strip (absolute, never pushes
+ *   toolbar row, not stacked cards.
+ * - Clicking a pill floats its panel ABOVE the strip (as wide as the nearest positioned box, never pushes
  *   the message list). Single-open: clicking another pill switches, clicking
  *   the same pill, anywhere else or pressing Esc collapses.
  * - Pills never auto-hide after a turn completes — counts freeze until a
@@ -53,24 +53,6 @@ const STRIP_REFRESH_MS = 250;
  *   workspace git status as a fallback. Each number rolls like an odometer as
  *   the tally grows (see RollingStat) instead of swapping text.
  */
-
-const CHROME_OPEN_KEY = "thock.chat.runStatusChromeOpen";
-
-function readChromeOpen(): boolean {
-  try {
-    return localStorage.getItem(CHROME_OPEN_KEY) !== "0";
-  } catch {
-    return true; // storage unavailable (private mode) — default to open
-  }
-}
-
-function writeChromeOpen(open: boolean) {
-  try {
-    localStorage.setItem(CHROME_OPEN_KEY, open ? "1" : "0");
-  } catch {
-    // preference simply doesn't persist
-  }
-}
 
 type SectionId = "todo" | "subagent" | "files" | "shells";
 
@@ -183,24 +165,6 @@ function PencilIcon() {
   );
 }
 
-function PanelTopIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <rect x="2" y="2" width="12" height="12" rx="3" />
-      <path d="M2 6h12" />
-    </svg>
-  );
-}
-
-function PanelTopCloseIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <rect x="2" y="2" width="12" height="12" rx="3" />
-      <path d="M2 6h12M6.5 12.5 8 11l1.5 1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 export function BreathingDot({
   active = true,
   className,
@@ -256,16 +220,13 @@ function Pill({
       title={title}
       onClick={onClick}
       className={cx(
-        "flex h-8 cursor-pointer items-center gap-[7px] rounded-lg px-2 text-[13.5px] outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
-        selected
-          ? "bg-background-secondary-hover text-text-primary"
-          : "text-text-tertiary hover:bg-background-secondary-hover hover:text-text-primary",
+        "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring",
+        selected ? "bg-(--k-tray-hover) text-fg-1" : "text-fg-2 hover:bg-(--k-tray-hover) hover:text-fg-1",
       )}
     >
-      {running && <BreathingDot active={true} className="mr-0.5" />}
-      {icon}
-      <span>{label}</span>
-      {count ? <span className="tabular-nums text-text-tertiary">{count}</span> : null}
+      {running ? <Icon name="working" size="inline" className="animate-spin" /> : icon}
+      {label && <span>{label}</span>}
+      {count ? <span className="tabular-nums">{count}</span> : null}
       {stats}
     </PlainButton>
   );
@@ -747,7 +708,7 @@ function RunStatusPills({
   const todosDone = todos.filter((item) => item.status === "complete").length;
   const todosRunning = streaming && todos.some((item) => item.status === "active");
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="tablist">
+    <div className="flex shrink-0 items-center gap-0.5" role="tablist">
       {todos.length > 0 && (
         <Pill
           selected={section === "todo"}
@@ -762,9 +723,8 @@ function RunStatusPills({
         <Pill
           selected={section === "subagent"}
           running={agentsRunning > 0}
-          label={agentsRunning > 0
-            ? t("chat.agentWork.chipWorking", { count: agentsRunning })
-            : t("chat.thread.agents", { count: agents.length })}
+          label={t("chat.thread.agents", { count: agentsRunning || agents.length })}
+          title={agentsRunning > 0 ? t("chat.agentWork.countWorking", { count: agentsRunning }) : undefined}
           icon={<BotIcon />}
           onClick={() => onToggle("subagent")}
         />
@@ -790,7 +750,7 @@ function RunStatusPills({
       {files.length > 0 && (
         <Pill
           selected={section === "files"}
-          label={t("chat.editedPill")}
+          label={stats ? "" : t("chat.editedPill")}
           title={t("chat.editedFiles", { count: files.length })}
           icon={<PencilIcon />}
           stats={stats ? <LineStats stat={stats} /> : undefined}
@@ -798,22 +758,6 @@ function RunStatusPills({
         />
       )}
     </div>
-  );
-}
-
-/** Right-edge chrome toggle: hides/shows the whole pill row. */
-function ChromeToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const { t } = useTranslation();
-  const label = open ? t("chat.runStatusCollapse") : t("chat.runStatusExpand");
-  return (
-    <PlainButton
-      onClick={onToggle}
-      aria-label={label}
-      title={label}
-      className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-foreground-icon-tertiary transition-colors hover:bg-background-secondary-hover hover:text-foreground-icon-secondary"
-    >
-      {open ? <PanelTopCloseIcon /> : <PanelTopIcon />}
-    </PlainButton>
   );
 }
 
@@ -894,7 +838,6 @@ export const RunStatusStrip = memo(function RunStatusStrip({
     [files, sessionStats, gitStatus, workspacePath],
   );
 
-  const [chromeOpen, setChromeOpen] = useState(readChromeOpen);
   const [section, setSection] = useState<SectionId | null>(null);
 
   // A section whose data vanished collapses itself.
@@ -920,15 +863,8 @@ export const RunStatusStrip = memo(function RunStatusStrip({
 
   const toggleSection = (id: SectionId) =>
     setSection((current) => (current === id ? null : id));
-  const toggleChrome = () => {
-    setSection(null);
-    const next = !chromeOpen;
-    writeChromeOpen(next);
-    setChromeOpen(next);
-  };
-
   return (
-    <div className="relative" data-run-strip data-testid="run-status-strip">
+    <div className="min-w-0" data-run-strip data-testid="run-status-strip">
       <RunStatusPanel
         section={section}
         sessionKey={sessionKey}
@@ -941,34 +877,29 @@ export const RunStatusStrip = memo(function RunStatusStrip({
         total={total}
         live={streaming}
       />
-      <div className="flex min-h-7 items-center gap-1.5">
+      <div className="flex h-7 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {awayPages.map((page) => <PageTile key={page.path} sessionKey={sessionKey} page={page} />)}
         {siteChip && (
           <PlainButton
             title={t("site.open", { site: siteName(siteChip) })}
             onClick={() => useSites.getState().open(siteChip, workspacePath)}
-            className="k-fade mr-1 flex h-8 max-w-[260px] shrink-0 cursor-pointer items-center gap-2 rounded-[10px] bg-background-tertiary-default px-2.5 text-[13.5px] text-text-primary transition-colors hover:bg-background-secondary-hover"
+            className="k-fade flex h-7 max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[13px] text-fg-2 transition-colors hover:bg-(--k-tray-hover) hover:text-fg-1"
           >
             <Globe aria-hidden className="size-3.5 shrink-0" />
             <span className="truncate">{siteName(siteChip)}</span>
           </PlainButton>
         )}
-        {chromeOpen ? (
-          <RunStatusPills
-            section={section}
-            agents={agents}
-            shells={shells}
-            steps={steps}
-            todos={todos}
-            files={files}
-            stats={total}
-            streaming={streaming}
-            onToggle={toggleSection}
-          />
-        ) : (
-          <div className="flex-1" />
-        )}
-        <ChromeToggle open={chromeOpen} onToggle={toggleChrome} />
+        <RunStatusPills
+          section={section}
+          agents={agents}
+          shells={shells}
+          steps={steps}
+          todos={todos}
+          files={files}
+          stats={total}
+          streaming={streaming}
+          onToggle={toggleSection}
+        />
       </div>
     </div>
   );

@@ -12,7 +12,6 @@ import Folder from "../icons/folder";
 import FolderPlus from "../icons/folder-plus";
 import FolderGit2 from "../icons/folder-git-2";
 import FolderOpen from "../icons/folder-open";
-import MessageSquare from "../icons/message-square";
 import SquarePen from "../icons/square-pen";
 import Search from "../icons/search";
 import Command from "../icons/command";
@@ -61,7 +60,9 @@ import Minus from "../icons/minus";
 import Undo2 from "../icons/undo-2";
 import GitCommitHorizontal from "../icons/git-commit-horizontal";
 import GitBranch from "../icons/git-branch";
+import Check from "../icons/check";
 import Copy from "../icons/copy";
+import MessageSquare from "../icons/message-square";
 import RotateCcw from "../icons/rotate-ccw";
 import GitFork from "../icons/git-fork";
 import Square from "../icons/square";
@@ -166,6 +167,7 @@ const drawnIcons = {
   branch: GitBranch,
   worktree: FolderGit2,
   // Message
+  check: Check,
   copy: Copy,
   retry: RotateCcw,
   fork: GitFork,
