@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.6.0"
+version = "0.7.0"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
@@ -19,6 +19,7 @@ thock-core = { workspace = true, features = ["tauri"] }
 thock-db = { workspace = true }
 thock-acp = { workspace = true }
 thock-engine-qoder = { workspace = true }
+thock-engine-local = { workspace = true }
 thock-engine-minimax = { workspace = true }
 thock-engine-kimi = { workspace = true }
 thock-engine-grok = { workspace = true }

@@ -500,6 +500,8 @@ pub(super) fn engine_support(id: &str) -> &'static str {
         // mcode manages its own MCP config in ~/.minimax/config.yaml; this project does not yet
         // take over reading/writing it, so it is honestly marked none rather than posing as native with an empty source list.
         "minimax" => "none",
+        // The app itself gives a local model its tools; there is no CLI to configure.
+        "local" => "none",
         _ => "native",
     }
 }

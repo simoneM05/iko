@@ -1421,6 +1421,54 @@ pub(super) fn discover_minimax(workspace: &Path) -> Vec<SessionFile> {
     out
 }
 
+/// Chats with local models, written by the app itself (thock-engine-local):
+/// `<app home>/local-sessions/<id>.jsonl`, whose first line names the folder.
+pub(super) fn discover_local(workspace: &Path) -> Vec<SessionFile> {
+    discover_local_in(&crate::paths::app_home().join("local-sessions"), workspace)
+}
+
+fn discover_local_in(dir: &Path, workspace: &Path) -> Vec<SessionFile> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
+            continue;
+        }
+        let Some(header) = first_json_line(&path) else {
+            continue;
+        };
+        let (Some(id), Some(cwd)) = (header["id"].as_str(), header["cwd"].as_str()) else {
+            continue;
+        };
+        // Deleting goes by the file, resuming by the id: they must agree.
+        if path.file_stem().and_then(|s| s.to_str()) != Some(id)
+            || !same_or_child(Path::new(cwd), workspace)
+        {
+            continue;
+        }
+        out.push(SessionFile {
+            engine: "local",
+            session_id: id.to_string(),
+            workspace_path: workspace.to_string_lossy().to_string(),
+            file_path: path,
+        });
+    }
+    out
+}
+
+fn first_json_line(path: &Path) -> Option<serde_json::Value> {
+    use std::io::{BufRead, Read};
+    let file = std::fs::File::open(path).ok()?;
+    let mut line = Vec::new();
+    // The header holds a short file list; nothing real is longer than this.
+    std::io::BufReader::new(file.take(1024 * 1024))
+        .read_until(b'\n', &mut line)
+        .ok()?;
+    serde_json::from_slice(&line).ok()
+}
+
 fn file_uri_path(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     let decoded = percent_decode_path(rest);
@@ -2588,6 +2636,41 @@ mod tests {
         assert_eq!(found.len(), 1, "only the matching visible conversation");
         assert_eq!(found[0].session_id, "mvs_hit");
         assert!(found[0].file_path.ends_with("messages.jsonl"));
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    /// local: the header line links a chat to its folder, and the lines are
+    /// read like MiniMax's (the shape thock-engine-local writes).
+    #[test]
+    fn local_chats_are_found_by_folder_and_read_back() {
+        let home = scratch_dir("discover-local");
+        let (dir, workspace) = (home.join("local-sessions"), home.join("ws"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let header = |id: &str, cwd: &Path| {
+            serde_json::json!({ "type": "session", "id": id, "cwd": cwd, "overview": "a.txt" })
+        };
+        let chat = [
+            header("mine", &workspace),
+            serde_json::json!({ "message": { "role": "user", "content": [{ "type": "text", "text": "Quanto?" }], "timestamp": 1 } }),
+            serde_json::json!({ "message": { "role": "assistant", "model": "m.gguf", "timestamp": 2, "content": [
+                { "type": "toolCall", "id": "c", "name": "read_file", "arguments": { "path": "a.txt" } } ] } }),
+            serde_json::json!({ "message": { "role": "toolResult", "toolCallId": "c", "isError": false, "timestamp": 3,
+                "content": [{ "type": "text", "text": "12" }] } }),
+            serde_json::json!({ "message": { "role": "assistant", "model": "m.gguf", "timestamp": 4,
+                "content": [{ "type": "text", "text": "Dodici." }] } }),
+        ];
+        let lines: Vec<_> = chat.iter().map(ToString::to_string).collect();
+        std::fs::write(dir.join("mine.jsonl"), lines.join("\n")).unwrap();
+        std::fs::write(dir.join("other.jsonl"), header("other", &home.join("elsewhere")).to_string()).unwrap();
+        std::fs::write(dir.join("renamed.jsonl"), header("mine", &workspace).to_string()).unwrap();
+        std::fs::write(dir.join("broken.jsonl"), "{").unwrap();
+
+        let found = discover_local_in(&dir, &workspace);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].engine, found[0].session_id.as_str()), ("local", "mine"));
+        let parsed = crate::extract::parse_session_file("local", &found[0].file_path, &Default::default()).unwrap();
+        let rows: Vec<_> = parsed.messages.iter().map(|m| (m.role.as_str(), m.text.as_str())).collect();
+        assert_eq!(rows, [("user", "Quanto?"), ("tool", "read_file"), ("assistant", "Dodici.")]);
         std::fs::remove_dir_all(&home).ok();
     }
 

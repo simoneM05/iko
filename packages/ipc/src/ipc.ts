@@ -555,6 +555,7 @@ export interface CliConfig {
   "qoder-cn": ProviderSection;
   minimax: ProviderSection;
   codebuddy: ProviderSection;
+  local: ProviderSection;
 }
 
 export interface AppSettings {
@@ -600,6 +601,10 @@ export interface AppSettings {
   qoderCnBin: string | null;
   minimaxBin: string | null;
   codebuddyBin: string | null;
+  /** `llama-server`, the program that runs the models on this computer. */
+  localBin: string | null;
+  /** Folder with the .gguf models of the `local` engine; null = not chosen. */
+  localModelsDir: string | null;
   defaultModels: Record<string, string>;
   /** Per-engine user-added custom model ids (Settings → CLI → Custom models). */
   customModels: Record<string, string[]>;

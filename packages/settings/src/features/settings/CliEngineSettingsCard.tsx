@@ -11,6 +11,8 @@
  *     also seeds `$home/bin/codex`.
  *   Custom config directory — AppSettings.codexHome (Codex only; other engines keep
  *     their implicit ~/.<engine> homes).
+ *   Models folder — AppSettings.localModelsDir (local only: its models are the
+ *     files in it, so it has no Official config and no Custom models).
  *   claude.ai connectors — AppSettings.claudeAiConnectors (Claude only).
  *   Custom models — AppSettings.customModels[engine] list, merged into the chat
  *     model picker by use-engine-models.
@@ -30,7 +32,7 @@ import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine
 import { cx } from "@thock/ui/utils/cx";
 import { Badge, ChannelAvatar, ROW } from "./CliChannelRow";
 import { PSEUDO_LOCAL, type EngineId } from "@thock/workbench/features/settings/providers";
-import { ModelsForm, PathForm, pathOf, pathTexts, useEngineAppSettings } from "./engine-forms";
+import { ModelsForm, PathForm, pathOf, pathTexts, useEngineAppSettings, useModelsFolder } from "./engine-forms";
 import type { CliConfigState } from "./useCliConfig";
 
 function RowShell({
@@ -174,6 +176,27 @@ function PathRow({ engine }: { engine: EngineId }) {
   );
 }
 
+/** Pressed, it opens the folder picker at once. */
+function ModelsFolderRow() {
+  const { settings, save } = useEngineAppSettings();
+  const folder = useModelsFolder(settings, save);
+  return (
+    <RowShell
+      anchor="localModelsDir"
+      title={<span className="truncate">{folder.title}</span>}
+      desc={folder.line}
+      onClick={() => folder.ready && folder.choose()}
+    >
+      {folder.error && (
+        <span role="alert" className="max-w-64 text-caption-1-regular wrap-anywhere text-text-error-primary">
+          {folder.error}
+        </span>
+      )}
+      <RowChevron label={folder.title} />
+    </RowShell>
+  );
+}
+
 function CustomModelsRow({ engine }: { engine: EngineId }) {
   const { t } = useTranslation();
   const { settings, save } = useEngineAppSettings();
@@ -246,10 +269,10 @@ export function CliEngineSettingsCard({
   const { engine } = cli;
   return (
     <SettingsCard>
-      {engine !== "dsh" && <OfficialRow cli={cli} onEdit={onEditOfficial} />}
+      {engine !== "dsh" && engine !== "local" && <OfficialRow cli={cli} onEdit={onEditOfficial} />}
       {engine !== "dsh" && <PathRow engine={engine} />}
       {engine === "claude" && <ClaudeConnectorsRow />}
-      <CustomModelsRow engine={engine} />
+      {engine === "local" ? <ModelsFolderRow /> : <CustomModelsRow engine={engine} />}
     </SettingsCard>
   );
 }

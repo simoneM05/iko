@@ -30,12 +30,13 @@ const NONE: readonly EffortLevel[] = [];
  * The levels that change something for this engine and model; empty when there
  * is nothing to choose. Mirrors what the engine adapters do with the value:
  * - MiniMax only knows thinking on or off, whatever the level;
+ * - the local engine sends no level to its models;
  * - Antigravity ignores it when the model id already names one
  *   (`gemini-3.8-flash-high`);
  * - Qoder and CodeBuddy stop at "max" ("ultra" would be sent as "max").
  */
 export function effortLevels(engine: string, model: string): readonly EffortLevel[] {
-  if (engine === "minimax") return NONE;
+  if (engine === "minimax" || engine === "local") return NONE;
   if (engine === "agy" && /-(low|medium|high|xhigh|max)$/i.test(model)) return NONE;
   if (engine === "qoder" || engine === "qoder-cn" || engine === "codebuddy") return UP_TO_MAX;
   return EFFORT_LEVELS;

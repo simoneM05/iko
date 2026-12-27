@@ -46,6 +46,7 @@ fn build_app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         omp_daemon: std::sync::Arc::new(
             thock_lib::engine::omp_daemon::OmpDaemonState::default(),
         ),
+        local_server: Default::default(),
     };
     app.manage(state);
     app.manage(ConfigStore::default());

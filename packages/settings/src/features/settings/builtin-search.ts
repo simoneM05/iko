@@ -550,6 +550,7 @@ const shortcutEntries: SettingsSearchEntry[] = shortcutActions.map((action) => (
  *   - dsh has no Official config row (no native config file) and keeps its bin picker
  *     inside Local host, behind the collapsed Connection settings card;
  *   - codex has one path row (Config directory) instead of a bin override;
+ *   - local has a models folder instead of Official config, Custom models and channels;
  *   - pi/omp add Subscription auth / API Key / Custom providers, whose rows are user data
  *     and whose headings are the searchable setting.
  */
@@ -559,6 +560,12 @@ function cliPageEntries(engine: EngineId): SettingsSearchEntry[] {
     labelKey: string;
     activatorAnchor?: string;
   }[] = [];
+  if (engine === "local") {
+    return [
+      { page: "cli:local", anchor: "cliBinPath", labelKey: "pages.engines.local.program" },
+      { page: "cli:local", anchor: "localModelsDir", labelKey: "pages.engines.local.folder" },
+    ];
+  }
   if (engine !== "dsh") {
     rows.push({ anchor: "cliOfficial", labelKey: "settings.cliOfficial" });
   }

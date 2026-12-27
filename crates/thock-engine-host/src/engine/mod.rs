@@ -33,6 +33,9 @@ pub mod images;
 pub use thock_core::process::job;
 pub use thock_engine_kimi::kimi;
 use thock_engine_kimi::kimi_acp;
+pub use thock_engine_local::local;
+pub use thock_engine_local::server as local_server;
+use thock_engine_local::turn as local_turn;
 pub use thock_engine_minimax::minimax;
 use thock_engine_minimax::minimax_acp;
 pub mod models;
@@ -90,6 +93,7 @@ pub fn engine_by_id(id: &str) -> Option<Box<dyn Engine>> {
         "claude" => Some(Box::new(claude::ClaudeEngine::new())),
         "kimi" => Some(Box::new(kimi::KimiEngine)),
         "minimax" => Some(Box::new(minimax::MiniMaxEngine)),
+        "local" => Some(Box::new(local::LocalEngine)),
         "codebuddy" => Some(Box::new(codebuddy::CodeBuddyEngine::new())),
         "grok" => Some(Box::new(grok::GrokEngine)),
         "codex" => Some(Box::new(codex::CodexEngine)),
@@ -164,6 +168,7 @@ pub(crate) fn cli_binary_name(engine_id: &str) -> &str {
         // MiniMax Code ships its CLI under the product-independent `mcode`
         // command, not the engine id.
         "minimax" => "mcode",
+        "local" => local::SERVER_BINARY,
         _ => engine_id,
     }
 }
@@ -1303,6 +1308,17 @@ async fn send_host_stream(
             killed,
             pid,
         )),
+        "local" => {
+            let settings = crate::settings::read_settings().unwrap_or_default();
+            tokio::spawn(local_turn::run_turn(
+                core,
+                launch.req,
+                local_turn::LocalConfig::new(&settings, launch.bin),
+                Arc::clone(&state.local_server),
+                killed,
+                pid,
+            ))
+        }
         "codex" => tokio::spawn(codex_app::run_app_server_turn(
             core,
             launch.req,
@@ -1547,6 +1563,17 @@ pub async fn answer_question(
             .processes
             .write_line(&session_id, frame.to_string())
             .await?;
+        if let Ok(mut questions) = entry.questions.lock() {
+            questions.remove(&request_id);
+        }
+        return Ok(());
+    }
+    // A local model asks through the app itself: the turn waits here, in
+    // this process.
+    if let Some(context) = input.get(local_turn::QUESTION_CONTEXT) {
+        state
+            .local_server
+            .answer(context, &request_id, answers.as_ref())?;
         if let Ok(mut questions) = entry.questions.lock() {
             questions.remove(&request_id);
         }
@@ -3674,6 +3701,7 @@ mod plan_respond_tests {
             dsh_host: Arc::new(crate::dsh_host::DshHostState::default()),
             opencode_server: Arc::new(opencode_server::OpencodeServerState::default()),
             omp_daemon: Arc::new(omp_daemon::OmpDaemonState::default()),
+            local_server: Default::default(),
         });
         (app, db)
     }

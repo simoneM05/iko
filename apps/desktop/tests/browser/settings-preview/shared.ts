@@ -2,7 +2,7 @@
 const engine = (id: string, available: boolean, enabled: boolean) => ({ id, available, enabled, supportsImages: true, permissions: ["auto", "manual", "plan"] });
 export const engines = [
   engine("claude", true, true), engine("codex", true, true), engine("kimi", true, true), engine("opencode", true, false), engine("agy", true, false),
-  ...["grok", "qoder", "dsh", "minimax", "codebuddy", "pi", "omp", "qoder-cn"].map((id) => engine(id, false, false)),
+  ...["grok", "qoder", "dsh", "minimax", "codebuddy", "pi", "omp", "qoder-cn", "local"].map((id) => engine(id, false, false)),
 ];
 export const workspaceGroups = [{ id: "g1", name: "Lavoro", sortOrder: 0 }, { id: "g2", name: "Personale", sortOrder: 1 }];
 const project = (id: string, name: string, icon: string | null, groupId: string | null, days: number, pinned = false) => ({

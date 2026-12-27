@@ -395,7 +395,7 @@ impl Billing {
 }
 
 /// Engines whose models always run on this machine.
-const LOCAL_ENGINES: &[&str] = &["ollama", "lmstudio"];
+const LOCAL_ENGINES: &[&str] = &["local", "ollama", "lmstudio"];
 /// Model id prefixes that name a local runtime (`ollama/llama3` through Pi or
 /// OpenCode, for example).
 const LOCAL_MODEL_PREFIXES: &[&str] = &["ollama/", "ollama:", "lmstudio/", "lm_studio/"];

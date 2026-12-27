@@ -547,6 +547,9 @@ pub async fn list_engine_models(
             // menu only exists on the session handshake), cached last-success;
             // a failed probe falls back to the static stock list.
             "minimax" => authoritative(minimax::minimax_catalog(bin_ref).await),
+            // The files of a folder: cheap to list, and a model just added
+            // must show up, so nothing is cached.
+            "local" => cached((local_catalog().await?, false)),
             "codebuddy" => authoritative(codebuddy::codebuddy_catalog(bin_ref).await),
             // Unknown engine: no CLI-sourced catalog — the frontend fills the
             // picker from the configured provider channels.
@@ -565,6 +568,18 @@ async fn agy_catalog() -> EngineCatalog {
     let settings = crate::settings::read_settings().unwrap_or_default();
     let bin = super::engine_bin(&settings, "agy");
     agy::agy_catalog(&bin).await
+}
+
+/// The models of the folder chosen in the settings. No process is started.
+async fn local_catalog() -> Result<EngineCatalog, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let settings = crate::settings::read_settings()?;
+        let folder = thock_engine_local::turn::models_dir(&settings)
+            .ok_or(thock_engine_local::turn::NO_FOLDER)?;
+        thock_engine_local::models::catalog(&folder).map(EngineCatalog::authoritative)
+    })
+    .await
+    .map_err(|e| format!("model list failed: {e}"))?
 }
 
 async fn opencode_catalog() -> (EngineCatalog, bool) {

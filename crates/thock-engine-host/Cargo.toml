@@ -21,6 +21,7 @@ thock-engine-codex = { workspace = true }
 thock-engine-dsh = { workspace = true }
 thock-engine-grok = { workspace = true }
 thock-engine-kimi = { workspace = true }
+thock-engine-local = { workspace = true }
 thock-engine-minimax = { workspace = true }
 thock-engine-opencode = { workspace = true }
 thock-engine-pi = { workspace = true }

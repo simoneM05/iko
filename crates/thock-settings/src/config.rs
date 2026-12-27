@@ -8,7 +8,7 @@ pub const LOCAL_PROVIDER_ID: &str = "__local_settings_json__";
 /// config" semantics, different spelling.
 pub const LEGACY_LOCAL_CONFIG_TOML_ID: &str = "__local_config_toml__";
 pub const DISABLED_PROVIDER_ID: &str = "__disabled__";
-pub const ENGINES: [&str; 13] = [
+pub const ENGINES: [&str; 14] = [
     "claude",
     "kimi",
     "grok",
@@ -22,6 +22,7 @@ pub const ENGINES: [&str; 13] = [
     "qoder-cn",
     "minimax",
     "codebuddy",
+    "local",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -82,6 +83,7 @@ engine_sections!(
     (qoder_cn, "qoder-cn"),
     (minimax, "minimax"),
     (codebuddy, "codebuddy"),
+    (local, "local"),
 );
 
 #[derive(Default)]

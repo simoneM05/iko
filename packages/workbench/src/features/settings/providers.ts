@@ -16,6 +16,7 @@ export const ENGINE_IDS = [
   "qoder-cn",
   "minimax",
   "codebuddy",
+  "local",
 ] as const;
 export type EngineId = (typeof ENGINE_IDS)[number];
 /** Official docs per engine — the CLI Management header "Official docs" link. */
@@ -33,6 +34,7 @@ export const ENGINE_DOCS_URLS: Record<EngineId, string> = {
   "qoder-cn": "https://docs.qoder.com/zh/cli/using-cli",
   minimax: "https://agent.minimax.cn/docs/cli/quick-start",
   codebuddy: "https://copilot.tencent.com/",
+  local: "https://github.com/ggml-org/llama.cpp/releases",
 };
 
 export const PSEUDO_LOCAL = "__local_settings_json__";
