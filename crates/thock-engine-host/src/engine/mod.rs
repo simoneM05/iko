@@ -266,7 +266,7 @@ fn ensure_plan_approval(
 fn claude_context(db: &crate::db::Db, workspace: &Path) -> Option<[u8; 32]> {
     let settings = crate::settings::read_settings().ok()?;
     let roots = serde_json::to_vec(&db.granted_roots().ok()?).ok()?;
-    let switches = vec![u8::from(settings.claude_ai_connectors)];
+    let switches = vec![u8::from(settings.claude_ai_connectors), u8::from(settings.claude_browser)];
     let access = serde_json::to_vec(&crate::mcp::access::rules(workspace, false)).ok()?;
     thock_engine_claude::claude_reuse::context_signature(workspace, &[roots, switches, access])
 }
@@ -429,6 +429,17 @@ fn prepare_launch(
     }
     if engine == "claude" && !settings.claude_ai_connectors {
         built.command.env("ENABLE_CLAUDEAI_MCP_SERVERS", "false");
+    }
+    // The user's browser needs the claude.ai login, so not on a channel, and
+    // never in a restricted turn: its tools can click and type.
+    if engine == "claude"
+        && settings.claude_browser
+        && provider.is_none()
+        && req.allowed_tools.is_none()
+        && !req.no_tools
+        && !req.context_off.measure_only
+    {
+        built.command.arg("--chrome");
     }
     if engine == "codex" && codex_read_only::requested(&req) {
         codex_read_only::stage(

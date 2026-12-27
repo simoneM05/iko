@@ -32,6 +32,21 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.3",
+    date: "2026-12-27",
+    content: {
+      en: `# Claude can use your browser
+
+Claude Code chats can now open sites in your own Chrome, Edge or Brave, with the accounts you are signed in to: read a dashboard, check a page, fill in a form. It needs the Claude extension in the browser.
+
+Turn on "Your browser" in Settings › Engines › Claude › More choices. Iko connects the browser by itself, Brave Origin included, and tells you if something is missing. It works from the next message.
+
+## You decide what it may do
+
+It is off until you turn it on, and only on this computer: the web client cannot. What Claude asks before it clicks or types depends on the permission mode of the chat. "Does everything" never asks, so choose another one for sites that matter.`,
+    },
+  },
+  {
     version: "0.7.2",
     date: "2026-12-27",
     content: {
