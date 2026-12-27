@@ -26,7 +26,11 @@
 //   node scripts/release/updater-manifest.mjs --version 0.2.0-rc.5 \
 //     --repo simoneM05/iko --artifacts release-artifacts \
 //     --notes release-artifacts/release-notes.md \
-//     --current-dir updater-current --out-dir updater-out
+//     --current-dir updater-current --out-dir updater-out [--skip nsis]
+//
+// --skip names the package kinds (comma separated) this release leaves out on
+// purpose; any other missing kind is an error. Their platforms are not in the
+// manifest, so those installs find no update.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -119,9 +123,13 @@ export function assetUrl(repo, version, fileName) {
 /**
  * Manifest platforms from the release's files. `files` maps file name →
  * signature text (the .sig contents) or null when the .sig is missing.
- * Every package kind must be there exactly once per architecture, signed.
+ * Every package kind must be there exactly once per architecture, signed;
+ * only the kinds in `skip` may be missing.
  */
-export function buildPlatforms({ repo, version, files }) {
+export function buildPlatforms({ repo, version, files, skip = [] }) {
+  for (const name of skip) {
+    if (!PACKAGE_KINDS.some((kind) => kind.kind === name)) throw new Error(`unknown package kind: ${name}`);
+  }
   const platforms = {};
   const seen = new Map();
   for (const [fileName, signature] of Object.entries(files)) {
@@ -142,6 +150,7 @@ export function buildPlatforms({ repo, version, files }) {
     }
   }
   for (const kind of PACKAGE_KINDS) {
+    if (skip.includes(kind.kind)) continue;
     if (![...seen.keys()].some((slot) => slot.startsWith(`${kind.kind}-`))) {
       throw new Error(`no ${kind.kind} package among the release files`);
     }
@@ -149,13 +158,13 @@ export function buildPlatforms({ repo, version, files }) {
   return platforms;
 }
 
-export function buildManifest({ repo, version, notes, pubDate, files }) {
+export function buildManifest({ repo, version, notes, pubDate, files, skip }) {
   if (!parseVersion(version)) throw new Error(`not a version: ${version}`);
   return {
     version,
     notes: notes ?? "",
     pub_date: pubDate,
-    platforms: buildPlatforms({ repo, version, files }),
+    platforms: buildPlatforms({ repo, version, files, skip }),
   };
 }
 
@@ -222,6 +231,7 @@ export function main(argv = process.argv.slice(2)) {
     notes: args.notes ? readFileSync(args.notes, "utf8").trim() : "",
     pubDate: new Date().toISOString(),
     files: readReleaseFiles(args.artifacts),
+    skip: args.skip ? args.skip.split(",") : [],
   });
   const current = readPublishedVersions(args["current-dir"]);
   const names = manifestsToWrite(args.version, current);

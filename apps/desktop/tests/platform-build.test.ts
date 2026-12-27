@@ -111,6 +111,29 @@ test("text keeps grayscale smoothing: no stylesheet or class re-enables sub-pixe
   assert.match(read("src/styles/globals.css"), /-webkit-font-smoothing:\s*antialiased/);
 });
 
+// Windows is off by default (nobody uses it yet, and it was the slowest job).
+// Its jobs stay in the workflow: ticking the input must be enough to have it
+// back, and asking for it must make it required again.
+test("Windows packages are optional and required once asked for", () => {
+  const workflow = read(".github/workflows/release.yml");
+  assert.match(workflow, /\n      windows:\n[^]*?type: boolean\n        default: (?:true|false)\n/);
+  const jobs = workflow.split("  build_windows:")[1].split("  release:")[0];
+  assert.equal(jobs.match(/^    if: \$\{\{ inputs\.windows \}\}$/gm)?.length, 2, "build and tests follow the input");
+  const release = workflow.split("  release:")[1];
+  assert.match(
+    release,
+    /!inputs\.windows \|\| \(needs\.build_windows\.result == 'success' && needs\.test_windows\.result == 'success'\)/,
+  );
+  assert.match(release, /SKIP_KINDS: \$\{\{ !inputs\.windows && 'nsis' \|\| '' \}\}/);
+});
+
+test("a push to a release branch builds packages but never publishes", () => {
+  const workflow = read(".github/workflows/release.yml");
+  assert.match(workflow, /push:\n    branches: \["release\/\*\*"\]/);
+  const release = workflow.split("  release:")[1];
+  assert.match(release.split("steps:")[0], /&& github\.event_name == 'workflow_dispatch'/);
+});
+
 // In-app updates (#121): every package the manifests point at must carry an
 // updater signature made from the final bytes, and the manifests may only be
 // published once the versioned release (and so every URL in them) exists.
