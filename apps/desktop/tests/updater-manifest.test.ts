@@ -76,6 +76,21 @@ test("a package without its signature, or a missing package kind, fails the rele
   assert.throws(() => buildManifest({ repo: REPO, version, notes: "", pubDate: "x", files: twice }), /two deb packages/);
 });
 
+test("a package kind left out on purpose is not in the manifest, the others are still required", () => {
+  const version = "0.4.0";
+  const { [`Thock_${version}_x64-setup.exe`]: _nsis, ...linuxOnly } = releaseFiles(version);
+  const build = (files: Record<string, string | null>, skip: string[]) =>
+    buildManifest({ repo: REPO, version, notes: "", pubDate: "x", files, skip });
+  assert.deepEqual(Object.keys(build(linuxOnly, ["nsis"]).platforms).sort(), [
+    "linux-x86_64",
+    "linux-x86_64-appimage",
+    "linux-x86_64-deb",
+  ]);
+  const { [`Thock_${version}_amd64.deb`]: _deb, ...noDeb } = linuxOnly;
+  assert.throws(() => build(noDeb, ["nsis"]), /no deb package/);
+  assert.throws(() => build(linuxOnly, ["windows"]), /unknown package kind/);
+});
+
 test("pre-releases only move the pre-release channel; stable versions move both", () => {
   assert.deepEqual(manifestsToWrite("0.2.0-rc.5", {}), [PRERELEASE_MANIFEST]);
   assert.deepEqual(manifestsToWrite("0.2.0", {}), [PRERELEASE_MANIFEST, STABLE_MANIFEST]);
