@@ -16,7 +16,7 @@ const usage = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("@thock/ipc/usage", async (original) => ({ ...(await original<object>()), usageSummary: async () => usage.rows }));
 const openExternal = vi.hoisted(() => vi.fn());
 const pick = vi.hoisted(() => ({ directory: vi.fn(), file: vi.fn() }));
-vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), openExternal, pickDirectory: pick.directory, pickFile: pick.file }));
+vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), isWeb: false, openExternal, pickDirectory: pick.directory, pickFile: pick.file }));
 
 import i18n from "@thock/i18n";
 import type { EngineInfo } from "@thock/ipc";
@@ -259,6 +259,28 @@ describe("the card", () => {
     expect(card()!.querySelector("input")).toBeTruthy();
     await press(button(t("back", { name: t("more") })));
     expect(card()!.textContent).toContain(t("detail.allSettings"));
+  });
+
+  it("lends Claude the browser only when asked, and says what is missing", async () => {
+    calls.answers.setClaudeBrowser = (on: boolean) => (on ? "noExtension" : "unknown");
+    await render();
+    await open("claude");
+    await press(button(t("more")));
+    const control = () => card()!.querySelector(`[aria-label="${t("browser.name")}"]`)!;
+    expect(control().getAttribute("aria-checked")).toBe("false");
+    expect(called("setClaudeBrowser")).toEqual([]);
+    await press(control());
+    expect(called("setClaudeBrowser")[0]!.args).toEqual([true]);
+    expect(control().getAttribute("aria-checked")).toBe("true");
+    expect(card()!.textContent).toContain(t("browser.noExtension"));
+    await press(control());
+    expect(control().getAttribute("aria-checked")).toBe("false");
+    expect(card()!.textContent).toContain(t("browser.about"));
+
+    calls.answers.setClaudeBrowser = () => { throw new Error("disk full"); };
+    await press(control());
+    expect(control().getAttribute("aria-checked")).toBe("false");
+    expect(card()!.querySelector("[role=alert]")!.textContent).toContain("disk full");
   });
 
   it("sends to the guide when Iko cannot install it", async () => {

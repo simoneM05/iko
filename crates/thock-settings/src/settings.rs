@@ -97,6 +97,11 @@ pub struct AppSettings {
     /// files are never touched.
     #[serde(default = "default_true")]
     pub claude_ai_connectors: bool,
+    /// Let Claude Code turns use the user's own browser (`--chrome`). Written
+    /// only by `claude_browser_set`: a whole-object save, also one from the web
+    /// client, keeps the stored copy.
+    #[serde(default)]
+    pub claude_browser: bool,
     /// Codex config/session home (`CODEX_HOME`). None keeps ~/.codex, or a
     /// CODEX_HOME already present in the process environment at launch.
     #[serde(default)]
@@ -628,6 +633,7 @@ impl Default for AppSettings {
             omp_openai_service_tier: None,
             codex_service_tier: None,
             claude_ai_connectors: true,
+            claude_browser: false,
             codex_home: None,
             sidebar_thread_limit: default_sidebar_thread_limit(),
             font_family: String::new(),
@@ -999,6 +1005,7 @@ pub fn update_app_settings_merged<R: tauri::Runtime>(
         if let Some(current) = current.as_ref() {
             settings.workspace_default_engines = current.workspace_default_engines.clone();
             settings.companion = current.companion.clone();
+            settings.claude_browser = current.claude_browser;
             settings.mcp_access_levels = current.mcp_access_levels.clone();
         }
         let result = match persist_settings_committed(&mut settings) {

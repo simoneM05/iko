@@ -308,7 +308,7 @@ impl ClaudeReuse {
 sid=session-$$
 mode=default
 while [ $# -gt 0 ]; do
-    case "$1" in --resume) sid=$2 ;; --permission-mode) mode=$2 ;; esac
+    case "$1" in --resume) sid=$2 ;; --permission-mode) mode=$2 ;; --chrome) echo "$$" >> "$HOME/browser" ;; esac
     shift
 done
 echo "$$ ${ENABLE_CLAUDEAI_MCP_SERVERS-unset}" >> "$HOME/launches"
@@ -337,7 +337,7 @@ done
 "#).unwrap();
         std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::env::set_var("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
-        for log in ["launches", "prompts"] {
+        for log in ["launches", "prompts", "browser"] {
             std::fs::write(home.join(log), "").unwrap();
         }
         let (app, events) = build_app(&home);
@@ -453,8 +453,19 @@ async fn claude_keeps_its_process_until_something_about_the_launch_changes() {
     assert_eq!(t.launches(), 5);
     assert!(t.lines("launches")[4].ends_with(" false"));
 
+    // So does the browser: off until chosen, then a new process that has it.
+    assert_eq!(t.lines("browser").len(), 0);
+    settings.claude_browser = true;
+    // A save of the whole settings, like the web client's, cannot turn it on.
+    thock_lib::settings::update_app_settings(t.app.handle().clone(), settings.clone()).unwrap();
+    assert!(!thock_lib::settings::read_settings().unwrap().claude_browser);
+    thock_lib::settings::persist_settings(&mut settings).unwrap();
+    t.turn_as("browser", s, "plan").await;
+    assert_eq!(t.launches(), 6);
+    assert_eq!(t.lines("browser").len(), 1);
+
     t.assert_delivered_once(&["one", "two", "ask-3", "plan", "leaves-plan", "plan-again",
-        "after-terminal", "no-connectors"]);
+        "after-terminal", "no-connectors", "browser"]);
 }
 
 #[cfg(unix)]

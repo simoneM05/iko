@@ -7,7 +7,7 @@ import X from "@thock/ui/icons/x";
 import { FIELD, PILL, PILL_PRIMARY } from "@thock/ui/components/application/settings/page-kit";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { cn } from "@thock/ui/shadcn/utils";
-import { ipc, type AppSettings } from "@thock/ipc";
+import { ipc, type AppSettings, type ClaudeBrowserLink } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { pickDirectory, pickFile } from "@thock/ipc/platform";
 import { notifyCliConfigChanged, type EngineId } from "@thock/workbench/features/settings/providers";
@@ -52,6 +52,32 @@ export function useEngineAppSettings(): { settings: AppSettings | null; save: Sa
     }
   }, []);
   return { settings, save };
+}
+
+/** The user's own browser in Claude chats: the switch and the line under it,
+ *  which says what is missing after it was turned on. */
+export function useClaudeBrowser(settings: AppSettings | null) {
+  const { t } = useTranslation();
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const [link, setLink] = useState<ClaudeBrowserLink>("unknown");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const isOn = chosen ?? settings?.claudeBrowser ?? false;
+
+  const change = async (on: boolean) => {
+    setError(null);
+    setBusy(true);
+    try {
+      setLink(await ipc.setClaudeBrowser(on));
+      setChosen(on);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const line = isOn && link !== "unknown" ? t(`pages.engines.browser.${link}`) : t("pages.engines.browser.about");
+  return { isOn, line, error, isDisabled: !settings || busy, change };
 }
 
 export const pathOf = (settings: AppSettings | null, engine: EngineId): string | null =>

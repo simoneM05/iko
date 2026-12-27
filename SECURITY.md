@@ -69,6 +69,12 @@ Please keep the details private until the fix is out.
 
 "Keep the computer awake" asks the system not to sleep while an agent works (D-Bus on Linux, `SetThreadExecutionState` on Windows) and lets go when the last one ends.
 
+## Your browser in Claude chats
+
+"Your browser" (Settings › Engines › Claude) is off by default. On, plain Claude Code turns start with the CLI's own `--chrome`, and Claude can open pages, click and type in the browser that has the Claude extension, with the sites the user is signed in to. The permission mode of the chat decides what is asked first; "bypass" asks nothing. Restricted and tool-less turns and turns on a provider channel never get it, and a web client cannot turn it on.
+
+Turning it on is the only moment Iko looks at the browsers: whether a Chromium profile has the folder of the Claude extension, never what is in it. If a browser has the extension but not the native messaging manifest `com.anthropic.claude_code_browser_extension.json`, Iko copies there the one the CLI wrote for another browser. It never changes an existing manifest. Turning it off leaves the copy: it only lets the extension reach the `claude` program. On Windows Iko writes nothing.
+
 ## The local model server
 
 The "Local AI" engine runs `llama-server` (llama.cpp), a program the user installs and points to; Iko does not download it. It is an external process because running models is what that program does. Iko starts it only when the user sends a message to a local model, on 127.0.0.1 with a free port and a random key made for that process, so web pages and other programs cannot use it. It ends after 10 minutes without use, when another model is needed and when Iko closes. The model can list, read and search text files of the open folder only, and create a new file only after the user's yes; it cannot run commands, change an existing file or reach a hidden file. Chats are kept in `~/.iko/local-sessions`.

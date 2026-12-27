@@ -33,8 +33,11 @@ type ProxyEnvSnapshot = Vec<(&'static str, Option<String>)>;
 static INITIAL_PROXY_ENV: LazyLock<Mutex<Option<ProxyEnvSnapshot>>> =
     LazyLock::new(|| Mutex::new(None));
 
+/// Held by the tests of this file for their whole run, and by every apply: any
+/// test that saves settings applies the proxy too, and would otherwise change
+/// the environment under them. Reentrant, because these tests apply as well.
 #[cfg(test)]
-static PROXY_ENV_TEST_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+static PROXY_ENV_TEST_LOCK: parking_lot::ReentrantMutex<()> = parking_lot::ReentrantMutex::new(());
 
 fn lock_proxy_env_state() -> parking_lot::MutexGuard<'static, Option<ProxyEnvSnapshot>> {
     INITIAL_PROXY_ENV.lock()
@@ -135,6 +138,8 @@ pub fn validate_proxy_settings(settings: &AppSettings) -> Result<(), String> {
 /// launch-time env when disabled). Errors leave the current env untouched.
 pub fn apply_app_proxy_settings(settings: &AppSettings) -> Result<(), String> {
     validate_proxy_settings(settings)?;
+    #[cfg(test)]
+    let _guard = PROXY_ENV_TEST_LOCK.lock();
     let inherited_env = initial_proxy_env_snapshot();
     restore_proxy_env_snapshot(&inherited_env);
     if !settings.system_proxy_enabled {
