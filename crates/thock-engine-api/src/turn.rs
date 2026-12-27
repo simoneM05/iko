@@ -527,7 +527,11 @@ impl TurnCore {
         if state.awaiting_followup
             && matches!(
                 event,
-                EngineEvent::Delta(_) | EngineEvent::Thinking(_) | EngineEvent::Message { .. }
+                // The arrival is what opens it: it comes before the first word.
+                EngineEvent::Arrival(_)
+                    | EngineEvent::Delta(_)
+                    | EngineEvent::Thinking(_)
+                    | EngineEvent::Message { .. }
             )
         {
             state.awaiting_followup = false;

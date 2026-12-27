@@ -35,9 +35,9 @@ export const CHANGELOG_DATA: ChangelogEntry[] = [
     version: "0.7.2",
     date: "2026-12-27",
     content: {
-      en: `# You see what comes in from outside
+      en: `# See what reaches Claude while it works
 
-While Claude works, things reach it that you did not write: a message from another chat, an agent that is done, a command that failed. Before, they were a block of code in a bubble, as if you had written it. Now each is one line that says what it is. Press it to read the rest.
+Things reach Claude that you did not write: a message from another chat, an agent that is done, a command that failed. Before, they were a block of code in a bubble, as if you had written it. Now each is one line that says what it is. Press it to read the rest.
 
 ## Change a message that waits
 

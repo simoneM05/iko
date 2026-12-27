@@ -248,6 +248,13 @@ fn tail_of(path: &Path) -> Option<String> {
         // The file was opened in the middle of this one.
         lines.remove(0);
     }
+    let blank = |lines: &mut Vec<&str>| while lines.last().is_some_and(|line| line.is_empty()) { lines.pop(); };
+    blank(&mut lines);
+    // The CLI's own last word: the row has the exit code already.
+    if lines.last().is_some_and(|line| line.starts_with("[exited with code ") && line.ends_with(']')) {
+        lines.pop();
+        blank(&mut lines);
+    }
     let lines = &lines[lines.len().saturating_sub(OUTPUT_LINES)..];
     Some(lines.join("\n").trim_matches('\n').to_string()).filter(|tail| !tail.trim().is_empty())
 }
@@ -305,7 +312,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("iko-arrivals-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("b1.output");
-        std::fs::write(&path, format!("{}\u{1b}[31mbuilding 1%\rbuilding 9%\u{1b}[0m\r\nmissing resi.ts\n\n", "x\n".repeat(5000))).unwrap();
+        std::fs::write(&path, format!("{}\u{1b}[31mbuilding 1%\rbuilding 9%\u{1b}[0m\r\nmissing resi.ts\n\n[exited with code 3]\n", "x\n".repeat(5000))).unwrap();
         let inner = |file: &str| format!("<task-id>b1</task-id>\n<output-file>{file}</output-file>\n<status>failed</status>\n<summary>Background command \"pnpm build &amp;&amp; echo \"ok\"\" failed with exit code 3</summary>");
         let mut end = read(&inner(path.to_str().unwrap()));
         assert_eq!((end.kind, end.status, end.code), (ArrivalKind::Command, Some(ArrivalStatus::Failed), Some(3)));
@@ -313,6 +320,11 @@ mod tests {
         end.read_output();
         assert!(end.text.ends_with("x\nbuilding 9%\nmissing resi.ts"), "{:?}", end.text);
         assert!(end.text.lines().count() <= OUTPUT_LINES);
+        // It printed nothing: the line the CLI adds is not its output.
+        std::fs::write(&path, "\n[exited with code 3]\n").unwrap();
+        let mut silent = read(&inner(path.to_str().unwrap()));
+        silent.read_output();
+        assert_eq!((silent.text.as_str(), silent.code), ("", Some(3)));
         std::fs::remove_dir_all(&dir).unwrap();
         // The file is gone, or is not the one of this task.
         for file in [path.to_str().unwrap(), "/etc/passwd", "b1.output"] {
