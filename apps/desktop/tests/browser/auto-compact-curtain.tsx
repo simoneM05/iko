@@ -1,18 +1,19 @@
 // Open /tests/browser/auto-compact-curtain.html with the Vite dev server
 // running. Static acceptance for the compaction "curtain": the host's own
 // scheduling rows must never render as bubbles — the "/compact" row becomes
-// one grey right-aligned line that survives the compaction ending, and the
+// one line across the chat that survives the compaction ending, and the
 // resume nudge disappears entirely (the reply it triggers is the visible
 // part). An engine-reported mid-turn compaction has no row behind it and
 // mounts the same line at the tail. The buttons switch the session state; the
 // readout reports what the DOM actually shows, so a leaked bubble or a
 // missing/lost line reads as FAIL. No model, no IPC, no saved conversation.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import i18n from "@thock/i18n";
 import type { Message } from "@thock/ipc";
 import { EMPTY_SESSION, type SessionState } from "@thock/chat/features/chat/store/stream";
+import { COMPACT_SUMMARY_ROLE } from "@thock/chat/features/chat/internal-rows";
 import { MessageTimeline } from "@thock/chat/features/chat/components/MessageTimeline";
 
 const RESUME = i18n.t("chat.autoCompactResume");
@@ -27,20 +28,48 @@ const MESSAGES: Message[] = [
   { seq: 5, role: "assistant", text: "Picking up where we left off.", ts: null },
 ];
 
-type Mode = "idle" | "host" | "engine" | "resume";
+/** The same chat read back from Claude's transcript: the summary it wrote. */
+const REOPENED: Message[] = [
+  ...MESSAGES.slice(0, 2),
+  {
+    seq: 3,
+    role: COMPACT_SUMMARY_ROLE,
+    text: "This session is being continued from a previous conversation.\n\n## What was asked\n\nRead the file and list its settings.\n\n- `port`: 5173\n- `host`: localhost",
+    ts: null,
+  },
+  MESSAGES[4],
+];
+
+/** Two compactions that did not end well. */
+const NOT_COMPACTED: Message[] = [
+  ...MESSAGES.slice(0, 2),
+  { ...MESSAGES[2], notCompacted: "failed" },
+  MESSAGES[4],
+  { seq: 6, role: "user", text: "/compact", ts: null, notCompacted: "stopped" },
+];
+
+type Mode = "idle" | "host" | "engine" | "resume" | "reopened" | "ended-badly";
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: "idle", label: "Idle (no compaction)" },
   { mode: "host", label: "Host compacting" },
   { mode: "engine", label: "Engine compacting" },
   { mode: "resume", label: "Resume turn" },
+  { mode: "reopened", label: "Reopened chat" },
+  { mode: "ended-badly", label: "Failed, stopped" },
 ];
+
+const SETTLED: readonly Mode[] = ["idle", "reopened", "ended-badly"];
+const messagesOf = (mode: Mode) =>
+  mode === "reopened" ? REOPENED : mode === "ended-badly" ? NOT_COMPACTED
+    // While the host compacts nothing came after the command yet.
+    : mode === "host" ? MESSAGES.slice(0, 3) : MESSAGES;
 
 function stateFor(mode: Mode): SessionState {
   return {
     ...EMPTY_SESSION,
-    messages: MESSAGES,
-    streaming: mode !== "idle",
+    messages: messagesOf(mode),
+    streaming: !SETTLED.includes(mode),
     turnStartedAt: Date.now() - 3_000,
     compaction:
       mode === "host"
@@ -55,22 +84,28 @@ interface Readout {
   storedRows: number;
   bubbles: string[];
   lines: number;
-  lineColor: string | null;
-  lineAlign: string | null;
+  states: string[];
   leakedCompact: boolean;
   leakedResume: boolean;
   thinking: boolean;
   pass: boolean;
 }
 
-/** Expected grey lines: the stored /compact row always; the engine's own
- *  mid-turn compaction adds a second one at the tail. */
-const EXPECTED_LINES: Record<Mode, number> = { idle: 1, host: 1, engine: 2, resume: 1 };
+/** Expected lines: the stored /compact row always, moving while the host
+ *  compacts; the engine's own mid-turn compaction adds one at the tail. */
+const EXPECTED_STATES: Record<Mode, string[]> = {
+  idle: ["done"],
+  host: ["running"],
+  engine: ["done", "running"],
+  resume: ["done"],
+  reopened: ["done"],
+  "ended-badly": ["failed", "stopped"],
+};
 
 function Harness() {
   const [mode, setMode] = useState<Mode>("host");
   const [readout, setReadout] = useState<Readout | null>(null);
-  const session = stateFor(mode);
+  const session = useMemo(() => stateFor(mode), [mode]);
 
   useEffect(() => {
     const read = () => {
@@ -78,19 +113,19 @@ function Harness() {
       const bubbles = [...root.querySelectorAll(".bg-bubble-user")].map(
         (el) => (el.textContent ?? "").trim(),
       );
-      const lines = [...root.querySelectorAll('[data-testid="compaction-curtain"]')];
+      const lines = [...root.querySelectorAll<HTMLElement>('[data-testid="compaction-line"]')];
+      const states = lines.map((line) => line.dataset.state ?? "");
       const leakedCompact = bubbles.some((text) => text.startsWith("/compact"));
       const leakedResume = bubbles.some((text) => text.includes(RESUME));
       const next: Readout = {
-        storedRows: MESSAGES.length,
+        storedRows: messagesOf(mode).length,
         bubbles,
         lines: lines.length,
-        lineColor: lines[0] ? getComputedStyle(lines[0].querySelector("span")!).color : null,
-        lineAlign: lines[0] ? getComputedStyle(lines[0]).justifyContent : null,
+        states,
         leakedCompact,
         leakedResume,
         thinking: (root.textContent ?? "").includes(i18n.t("chat.thinking")),
-        pass: lines.length === EXPECTED_LINES[mode] && !leakedCompact && !leakedResume,
+        pass: states.join() === EXPECTED_STATES[mode].join() && !leakedCompact && !leakedResume,
       };
       // The virtualizer mounts its rows a frame or two after the first paint,
       // so a once-per-mode read would sample an empty timeline.

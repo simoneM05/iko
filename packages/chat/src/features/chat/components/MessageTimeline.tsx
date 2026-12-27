@@ -40,6 +40,7 @@ import { useAgentPanel } from "../agent-panel";
 import { AgentPanel } from "./AgentPanel";
 import { AnswerActions } from "./AnswerActions";
 import { ChatMarkdown } from "./ChatMarkdown";
+import { CompactionLine } from "./CompactionLine";
 import { questionText } from "./conversation-text";
 import { PinnedQuestion } from "./PinnedQuestion";
 import { EarlierSteps, QUIET_LINE, ThreadHead } from "./ThreadHead";
@@ -175,6 +176,7 @@ const TimelineRowView = memo(function TimelineRowView({
   forkAnchor,
   forkPending,
   closesTurn,
+  compactingSince,
 }: {
   row: TimelineRow;
   workspacePath: string;
@@ -202,11 +204,22 @@ const TimelineRowView = memo(function TimelineRowView({
   forkPending: boolean;
   /** The text that ends its turn: Copy and Fork go under it. */
   closesTurn: boolean;
+  /** On the row whose compaction is running now: when it began. */
+  compactingSince?: number;
 }) {
-  // The compaction command renders in place, not as a bubble: one grey line
-  // that stays after the compaction ends. A reloaded transcript's compaction
-  // summary takes the same line in past tense.
-  if (row.kind === "curtain") return <CompactionCurtain done={row.done} />;
+  // The compaction command renders in place, not as a bubble: one line that
+  // stays after the compaction ends. A reloaded transcript's compaction summary
+  // takes the same line.
+  if (row.kind === "curtain") {
+    return (
+      <CompactionLine
+        since={compactingSince}
+        summary={row.summary}
+        notCompacted={row.notCompacted}
+        workspacePath={workspacePath}
+      />
+    );
+  }
   // Every process run — thinking, tools, or both — folds into the same
   // collapsed summary line ("Thought N times, M tool calls >"); expanding shows
   // the per-step details.
@@ -246,23 +259,6 @@ const TimelineRowView = memo(function TimelineRowView({
     />
   );
 });
-
-/** The one trace host automatic compaction leaves in the transcript: a grey,
- *  right-aligned line where the /compact bubble used to be. It belongs to the
- *  row, so it survives the compaction ending; the engine's own mid-turn
- *  compaction has no row and mounts this component as the tail instead.
- *  `done` is the past-tense variant: a compaction that already finished, read
- *  back from the transcript's summary row. */
-export function CompactionCurtain({ done }: { done?: boolean } = {}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex justify-end py-2 pr-1" data-testid="compaction-curtain">
-      <span className="text-caption-1-medium text-text-tertiary">
-        {`< ${t(done ? "chat.compactedContext" : "chat.compactingContext")} >`}
-      </span>
-    </div>
-  );
-}
 
 /** A message's time: RFC3339 (claude/pi) or epoch millis as a string (kimi/dsh). */
 function messageTime(ts: string | null | undefined): number | null {
@@ -1091,6 +1087,11 @@ export const MessageTimeline = memo(function MessageTimeline({
     }
     return answered;
   }, [rows]);
+  // The /compact row whose compaction is running now: the last thing sent, and
+  // only for a compaction the host asked for (the engine's own has no row).
+  const compactingRow = session.compaction && !session.compaction.automatic
+    ? rows.findLastIndex((row) => row.kind === "curtain" || (row.kind === "msg" && row.message.role === "user"))
+    : -1;
   // Live stream rows are ordinary rows that grow in place; the only extra
   // tail item is the turn-status indicator below them.
   // The tail indicator stays mounted AND visible for the whole turn — a
@@ -1113,7 +1114,7 @@ export const MessageTimeline = memo(function MessageTimeline({
     }
     return null;
   }, [items, streaming]);
-  // The tail item is the turn-status indicator (or the grey compaction line).
+  // The tail item is the turn-status indicator (or the compaction line).
   // A compaction keeps it mounted even between sends, so the line does not
   // blink out in the gap between the compact turn and the resume turn.
   const count = view.rows.length + (streaming || session.compaction ? 1 : 0);
@@ -1444,18 +1445,18 @@ export const MessageTimeline = memo(function MessageTimeline({
                   {step && iconsFit && <ThreadRail step={step} />}
                   {!entry ? (
                     // A host-sent compaction already shows in place (its /compact
-                    // row became the grey line), so the tail only carries the
+                    // row became the line), so the tail only carries the
                     // engine's own mid-turn compaction — a flag with no row.
-                    // That curtain stays inside the same trigger as the status
+                    // That line stays inside the same trigger as the status
                     // line, so an open run-activity panel survives the switch
                     // and shows the compaction phase.
                     session.compaction && !session.compaction.automatic ? null : (
                       <RunActivityTrigger
                         sessionKey={activeSessionKey}
-                        className={session.compaction ? "ml-auto" : undefined}
+                        className={session.compaction ? "mx-0 w-full max-w-full px-0 hover:bg-transparent" : undefined}
                       >
                         {session.compaction ? (
-                          <CompactionCurtain />
+                          <CompactionLine since={session.compaction.startedAt} />
                         ) : (
                           <AgentThinking
                             variant="wave"
@@ -1520,6 +1521,7 @@ export const MessageTimeline = memo(function MessageTimeline({
                           view.turnOf[entry.index] === null && isTurnFinal(rows[entry.index]) &&
                           !(view.working && entry.index >= (view.answer ?? rows.length))
                         }
+                        compactingSince={entry.index === compactingRow ? session.compaction?.startedAt : undefined}
                       />
                       {origin && entry.index === forkRow && <ForkLine origin={origin} />}
                     </>

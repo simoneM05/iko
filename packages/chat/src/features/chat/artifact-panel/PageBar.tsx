@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ipc, type Artifact, type Message } from "@thock/ipc";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { useArtifactPublish } from "@thock/files/features/files/artifact-publish";
 import { useFilesStore } from "@thock/files/features/files/store";
@@ -153,7 +153,7 @@ export function PageBar({ sessionKey, page, messages, workspace, working }: {
         onSelect: () => void useArtifactPublish.getState().request(page.path),
       },
       ...(url
-        ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: () => void openExternal(url) }]
+        ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: () => openLink(url) }]
         : []),
       {
         id: "browser",

@@ -73,6 +73,10 @@ Please keep the details private until the fix is out.
 
 The "Local AI" engine runs `llama-server` (llama.cpp), a program the user installs and points to; Iko does not download it. It is an external process because running models is what that program does. Iko starts it only when the user sends a message to a local model, on 127.0.0.1 with a free port and a random key made for that process, so web pages and other programs cannot use it. It ends after 10 minutes without use, when another model is needed and when Iko closes. The model can list, read and search text files of the open folder only, and create a new file only after the user's yes; it cannot run commands, change an existing file or reach a hidden file. Chats are kept in `~/.iko/local-sessions`.
 
+## Pages of the web in the Browser panel
+
+On Linux the Browser panel can show a page of the web, for example one published on claude.ai. The page runs in a web view of its own, not in the app's: it has no IPC, none of the app's protocols, and its own cookies and cache in `site-view/` of Iko's folder. It loads only after the user opened that address, stops when the panel closes, and is not opened again at the next start. Only `https:` is shown; camera, microphone, position, notifications and downloads are refused, and a new window opens only on a click, with the site's name as its title. Iko reads nothing of the page but its address and whether it loaded.
+
 ## Pre-release self-check
 
 Run from the repo root before every release, and when reviewing changes that add child processes, credential reads, hidden windows, cross-process access or system-level I/O. A hit is not automatically a problem, but for every hit you must be able to say why it is needed, who triggers it and when, and whether it runs in a hidden window. The rules behind these checks are in [AGENTS.md](AGENTS.md) ("Security-sensitive behavior").

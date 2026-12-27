@@ -1,6 +1,6 @@
 [package]
 name = "thock"
-version = "0.7.0"
+version = "0.7.1"
 description = "Iko - multi-CLI AI chat desktop"
 edition = "2021"
 rust-version = "1.90"
@@ -139,6 +139,9 @@ windows = { version = "0.61", features = [
 # Its gio also carries the D-Bus calls of keep_awake.rs.
 # Same version tao/wry already link, so no new crate enters the build.
 gtk = "0.18"
+# A page of the web in the Browser panel (site_view.rs): a view without Tauri's
+# IPC. The version and features wry already links.
+webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Feature-unify openssl-sys to "vendored" on macOS only: git2 → libgit2-sys/libssh2-sys

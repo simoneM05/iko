@@ -681,7 +681,7 @@ impl TurnCore {
                 let run_id = self.run_id.clone();
                 tokio::task::spawn_blocking(move || registry.kill(&run_id));
             }
-            EngineEvent::Compaction { active, reason } => {
+            EngineEvent::Compaction { active, reason, failed } => {
                 // Not terminal: compaction is a mid-turn pause while the CLI
                 // summarizes; the UI swaps its status label until the end
                 // event (or turn settle) clears it.
@@ -691,7 +691,7 @@ impl TurnCore {
                     &self.run_id,
                     &self.engine_id,
                     "compaction",
-                    serde_json::json!({ "active": active, "reason": reason }),
+                    serde_json::json!({ "active": active, "reason": reason, "failed": failed }),
                 );
             }
             EngineEvent::Warn(error) => {

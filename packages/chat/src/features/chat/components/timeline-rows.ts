@@ -18,11 +18,11 @@ export type ProcessItem = {
 export type TimelineRow =
   | { kind: "msg"; message: Message; turnFinal: boolean }
   | { kind: "process"; items: ProcessItem[]; firstSeq: number }
-  /** Host-sent compaction (/compact): renders as one grey line in place of the
+  /** Host-sent compaction (/compact): renders as one quiet line in place of the
    *  bubble and stays there, so the compaction is still traceable later.
-   *  `done` switches the line to the past-tense text a reloaded transcript's
-   *  compaction summary (issue #1603) needs — that compaction already ended. */
-  | { kind: "curtain"; seq: number; done?: boolean };
+   *  A reloaded transcript has the compaction's `summary` instead (issue
+   *  #1603): the line opens it. `notCompacted` says that it did not end well. */
+  | { kind: "curtain"; seq: number; summary?: string; notCompacted?: Message["notCompacted"] };
 
 /** Letters, digits, or emoji make a segment real content. Harnesses emit
  * bare placeholder segments ("·", ".") between tool batches; rendered as a
@@ -61,13 +61,15 @@ function getMsgRow(message: Message, turnFinal: boolean): MsgRow {
   return row;
 }
 
-function getCurtainRow(
-  message: Message,
-  done = false,
-): Extract<TimelineRow, { kind: "curtain" }> {
+function getCurtainRow(message: Message): Extract<TimelineRow, { kind: "curtain" }> {
   let row = curtainRowCache.get(message);
   if (!row) {
-    row = { kind: "curtain", seq: message.seq, ...(done ? { done: true } : {}) };
+    row = {
+      kind: "curtain",
+      seq: message.seq,
+      ...(isCompactSummaryRow(message) ? { summary: message.text } : {}),
+      ...(message.notCompacted ? { notCompacted: message.notCompacted } : {}),
+    };
     curtainRowCache.set(message, row);
   }
   return row;
@@ -120,16 +122,10 @@ export function buildRows(messages: Message[]): TimelineRow[] {
       i++;
       continue;
     }
-    // The compaction command keeps its place as a grey line in the transcript.
-    if (isCompactCommandRow(message)) {
+    // The compaction command keeps its place as a quiet line in the transcript;
+    // in a reloaded one its summary is the same line.
+    if (isCompactCommandRow(message) || isCompactSummaryRow(message)) {
       rows.push(getCurtainRow(message));
-      i++;
-      continue;
-    }
-    // A reloaded transcript's compaction summary is the same grey line, in
-    // past tense: what is left of a compaction that already finished.
-    if (isCompactSummaryRow(message)) {
-      rows.push(getCurtainRow(message, true));
       i++;
       continue;
     }

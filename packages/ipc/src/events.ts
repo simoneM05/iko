@@ -1,5 +1,6 @@
 import { listen } from "./transport";
 import type { UnlistenFn } from "@tauri-apps/api/event";
+import type { SiteViewState } from "./ipc";
 import { performanceRecorder } from "./performance-diagnostics";
 
 export interface EngineEventPayload {
@@ -158,6 +159,11 @@ export function listenArtifactProgress(
   return listen<{ jobId: string; stage: ArtifactStage }>("artifact://progress", (e) =>
     cb(e.payload),
   );
+}
+
+/** What the page of the web in the Browser panel is doing (site_view.rs). */
+export function listenSiteView(cb: (state: SiteViewState) => void): Promise<UnlistenFn> {
+  return listen<SiteViewState>("site-view://changed", (e) => cb(e.payload));
 }
 
 export interface CliUpdateProgress {

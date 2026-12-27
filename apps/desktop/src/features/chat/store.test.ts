@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ipc, type PlanReview, type SessionPage, type ForkPlan, type SessionMeta } from "@thock/ipc";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { OPEN_TABS_KEY, persistTabs, sessionKey } from "@thock/chat/features/chat/store/persistence";
-import { EMPTY_SESSION, runRouting, untrackRun } from "@thock/chat/features/chat/store/stream";
+import { abandonCompaction, EMPTY_SESSION, runRouting, untrackRun } from "@thock/chat/features/chat/store/stream";
 import { selectActiveMonitorStatuses } from "@thock/chat/features/chat/active-monitor";
 import { listenEngineEvents } from "@thock/ipc/events";
 import { handleEngineEvents, settledRuns, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
@@ -831,6 +831,68 @@ describe("compactContext and refreshSessionUsage", () => {
     expect(ipc.loadSessionPage).toHaveBeenCalledWith("claude", "sess-compact", 100);
     expect(useChatStore.getState().bySession[key]?.usage).toEqual(newUsage);
     expect(useChatStore.getState().bySession[key]?.compaction).toBeNull();
+  });
+
+  const compacting = (automatic: boolean) => ({
+    ...EMPTY_SESSION,
+    messages: [
+      { seq: 1, role: "user", text: "/compact", ts: null },
+      { seq: 2, role: "assistant", text: "Going on.", ts: null },
+      { seq: 3, role: "user", text: "/compact keep the names", ts: null },
+    ],
+    compaction: { automatic, startedAt: 1 },
+  });
+
+  it("a compaction that did not end well says so on the row that asked for it, only there", () => {
+    const before = compacting(false);
+    const after = abandonCompaction(before, "stopped");
+    expect(after.compaction).toBeNull();
+    expect(after.messages.map((row) => row.notCompacted)).toEqual([undefined, undefined, "stopped"]);
+    expect(after.messages[0]).toBe(before.messages[0]);
+  });
+
+  it.each([
+    ["the engine reports an error", "failed"],
+    ["the engine says that no summary was made", "failed"],
+    ["the user presses Stop", "stopped"],
+  ] as const)("when %s the line does not say that the chat was summed up", async (how, expected) => {
+    const tab = { engine: "claude", sessionId: `sess-not-${expected}-${how.length}`, workspacePath: WS };
+    const key = `claude/${tab.sessionId}`;
+    useChatStore.setState({ activeEngine: "claude", openTabs: [tab], active: tab, bySession: { [key]: EMPTY_SESSION }, streamingByKey: {} });
+    const launch = Promise.withResolvers<{ runId: string; sessionId: string }>();
+    vi.mocked(ipc.sendMessage).mockClear();
+    vi.mocked(ipc.sendMessage).mockReturnValueOnce(launch.promise);
+    const compacted = useChatStore.getState().compactContext(key);
+    await vi.waitFor(() => expect(ipc.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ prompt: "/compact" })));
+    const runId = vi.mocked(ipc.sendMessage).mock.calls[0][0].runId!;
+    launch.resolve({ runId, sessionId: tab.sessionId });
+    const event = { engine: "claude", sessionId: tab.sessionId, runId };
+    if (how === "the user presses Stop") {
+      await useChatStore.getState().interrupt();
+    } else if (how === "the engine reports an error") {
+      handleEngineEvents([{ ...event, seq: 1, kind: "error", data: "no room" }], engineDeps());
+    } else {
+      handleEngineEvents([
+        { ...event, seq: 1, kind: "compaction", data: { active: true, reason: null, failed: false } },
+        { ...event, seq: 2, kind: "compaction", data: { active: false, reason: null, failed: true } },
+        { ...event, seq: 3, kind: "done", data: { usage: null } },
+      ], engineDeps());
+    }
+    const session = useChatStore.getState().bySession[key];
+    expect(session.compaction).toBeNull();
+    expect(session.messages.find((row) => row.text === "/compact")?.notCompacted).toBe(expected);
+    await compacted;
+    runRouting.delete(runId);
+  });
+
+  it("the engine's own compaction has no row to mark", () => {
+    const before = compacting(true);
+    expect(abandonCompaction(before, "failed")).toEqual({ compaction: null, messages: before.messages });
+  });
+
+  it("nothing is marked when no compaction was running", () => {
+    const before = { ...compacting(false), compaction: null };
+    expect(abandonCompaction(before, "failed").messages).toBe(before.messages);
   });
 });
 
