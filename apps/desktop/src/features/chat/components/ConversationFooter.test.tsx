@@ -48,6 +48,7 @@ vi.mock("@thock/chat/components/application/ai-chat/ai-chat-composer", () => ({
 }));
 vi.mock("@thock/chat/components/application/ai-chat/message-queue", () => ({
   MessageQueue: () => null,
+  QueueSummary: () => null,
 }));
 vi.mock("@thock/chat/features/chat/components/RunStatusStrip", () => ({ RunStatusStrip: () => null }));
 vi.mock("@thock/chat/features/chat/components/QuestionDock", () => ({

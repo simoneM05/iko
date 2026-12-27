@@ -39,13 +39,15 @@ import { forkOrigin, type ForkOrigin } from "../fork-origin";
 import { useAgentPanel } from "../agent-panel";
 import { AgentPanel } from "./AgentPanel";
 import { AnswerActions } from "./AnswerActions";
+import { ArrivalLine } from "./ArrivalLine";
+import { arrivalOf, isArrival } from "../arrivals";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { CompactionLine } from "./CompactionLine";
 import { questionText } from "./conversation-text";
 import { PinnedQuestion } from "./PinnedQuestion";
 import { EarlierSteps, QUIET_LINE, ThreadHead } from "./ThreadHead";
 import { THREAD_RAIL_SPACE, ThreadRail } from "./ThreadRail";
-import { createThreadViewBuilder, withPages, type ThreadTurn } from "./thread-view";
+import { createThreadViewBuilder, lastTurnKey, withPages, type ThreadTurn } from "./thread-view";
 import { PageBlock, PageCard } from "../artifact-panel/PageBlock";
 import { useArtifacts } from "../artifact-panel/store";
 import { useAnswerInChat } from "../artifact-panel/use-answer-in-chat";
@@ -169,6 +171,7 @@ const TimelineRowView = memo(function TimelineRowView({
   turnLive,
   turnStartSeq,
   autoExpand,
+  searched,
   answered,
   thinkingAutoCollapse,
   seenTools,
@@ -189,6 +192,8 @@ const TimelineRowView = memo(function TimelineRowView({
    * the live tail; a thinking run may still fold once answer text follows it
    * or the turn ends. */
   autoExpand: boolean;
+  /** The match the search is on is in this row. */
+  searched: boolean;
   /** True when assistant text exists after this process run in the same turn:
    *  the point the run may fold instead of disappearing mid-process. */
   answered: boolean;
@@ -238,6 +243,9 @@ const TimelineRowView = memo(function TimelineRowView({
       />
     );
   }
+  if (isArrival(row.message)) {
+    return <ArrivalRow message={row.message} searched={searched} workspacePath={workspacePath} />;
+  }
   return (
     <MessageRow
       message={row.message}
@@ -280,6 +288,16 @@ function formatMessageTime(ts: string | null | undefined): string | null {
   if (d.getFullYear() === now.getFullYear())
     return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`;
+}
+
+/** An arrival with what the chat knows of it: the name of a task that ended,
+ *  when the end itself does not say it. */
+function ArrivalRow({ message, searched, workspacePath }: { message: Message; searched: boolean; workspacePath: string }) {
+  const scoped = useScopedSession();
+  const { id, name } = arrivalOf(message);
+  const taskName = useChatStore((s) => scoped && id && !name
+    ? s.bySession[sessionKey(scoped.engine, scoped.sessionId, scoped.workspacePath)]?.tasks?.[id]?.label : undefined);
+  return <ArrivalLine message={message} time={formatMessageTime(message.ts)} taskName={taskName} searched={searched} workspacePath={workspacePath} />;
 }
 
 /** Compact token usage for one message: "↑3.2k ↓412". Input is the whole
@@ -932,7 +950,7 @@ function turnDuration(rows: TimelineRow[], turn: ThreadTurn): number | null {
   const end = messageTime(last.message.ts);
   for (let i = turn.lastRow - 1; end !== null && i >= 0; i--) {
     const row = rows[i];
-    if (row.kind !== "msg" || row.message.role !== "user") continue;
+    if (row.kind !== "msg" || row.message.seq !== turn.key) continue;
     const start = messageTime(row.message.ts);
     return start !== null && end > start ? end - start : null;
   }
@@ -1027,8 +1045,8 @@ export const MessageTimeline = memo(function MessageTimeline({
   const [wasStreaming, setWasStreaming] = useState(streaming);
   if (wasStreaming !== streaming) {
     setWasStreaming(streaming);
-    const last = streaming || isFollowing() ? undefined : items.findLast((message) => message.role === "user");
-    if (last && !folds.has(last.seq)) setFold(last.seq, false);
+    const last = streaming || isFollowing() ? null : lastTurnKey(rows);
+    if (last !== null && !folds.has(last)) setFold(last, false);
   }
   const buildView = useMemo(createThreadViewBuilder, []);
   const thread = useMemo(
@@ -1511,6 +1529,7 @@ export const MessageTimeline = memo(function MessageTimeline({
                           rowKey(rows[entry.index]) === lastProcessKey ||
                           entry.index === currentSearchRow
                         }
+                        searched={entry.index === currentSearchRow}
                         answered={processAnswered[entry.index]}
                         thinkingAutoCollapse={thinkingAutoCollapse}
                         seenTools={seenTools}

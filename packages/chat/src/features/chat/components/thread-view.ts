@@ -1,5 +1,6 @@
 import type { TimelineRow } from "./timeline-rows";
 import { processFacts, type ToolKind } from "./tool-line.ts";
+import { arrivalOpensTurn } from "../arrivals.ts";
 import type { PlacedPage } from "../artifact-panel/page-places";
 
 /**
@@ -76,6 +77,25 @@ const STEP_TEXT = 500;
 
 const isUser = (row: TimelineRow) => row.kind === "msg" && row.message.role === "user";
 const isText = (row: TimelineRow) => row.kind === "msg" && row.message.role === "assistant";
+
+/** The row opens a turn: a question, a compaction, or something that came in
+ *  when the answer was over. */
+export function opensTurn(rows: readonly TimelineRow[], index: number): boolean {
+  if (isUser(rows[index]) || rows[index].kind === "curtain") return true;
+  return arrivalOpensTurn((at) => {
+    const row = rows[at];
+    return row?.kind === "msg" ? row.message.role : undefined;
+  }, index);
+}
+
+/** Seq of the row that opens the last turn: the key of its thread. */
+export function lastTurnKey(rows: readonly TimelineRow[]): number | null {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.kind !== "process" && opensTurn(rows, i)) return row.kind === "curtain" ? row.seq : row.message.seq;
+  }
+  return null;
+}
 /** Cards (permission, question, plan) and long text never fold. */
 const staysVisible = (row: TimelineRow) =>
   row.kind === "msg" && (row.message.role !== "assistant" || row.message.text.length > STEP_TEXT);
@@ -136,15 +156,15 @@ export function createThreadViewBuilder() {
     let working = false;
     let i = 0;
     while (i < rows.length) {
-      if (isUser(rows[i]) || rows[i].kind === "curtain") {
+      if (opensTurn(rows, i)) {
         turnOf[i] = null;
         show(i, null);
         i++;
-        if (i >= rows.length || isUser(rows[i]) || rows[i].kind === "curtain") continue;
+        if (i >= rows.length || opensTurn(rows, i)) continue;
       }
       const start = i;
       let end = start;
-      while (end + 1 < rows.length && !isUser(rows[end + 1]) && rows[end + 1].kind !== "curtain") end++;
+      while (end + 1 < rows.length && !opensTurn(rows, end + 1)) end++;
       i = end + 1;
       const before = rows[start - 1];
       const key = !before || before.kind === "process" ? 0 : before.kind === "curtain" ? before.seq : before.message.seq;

@@ -59,15 +59,6 @@ const ASYNC_COMPLETION: Message = {
   result: { details: { jobs: [{ jobId: "RateLimiter", status: "completed" }] } },
 };
 
-try {
-  // A collapsed strip from a previous visit would hide the pills this fixture
-  // asserts on.
-  localStorage.removeItem("thock.chat.runStatusChromeOpen");
-} catch {
-  // storage unavailable: the strip defaults to open anyway
-}
-
-
 function seed(streaming: boolean, includeCompletion = false) {
   useChatStore.setState({
     bySession: {
@@ -113,7 +104,7 @@ function Fixture() {
         <div style={{ height: 240, color: "#a1a1aa", fontSize: 13 }}>
           Message area (the panel floats above it instead of pushing it down)…
         </div>
-        <RunStatusStrip sessionKey={KEY} engine="pi" workspacePath={WS} />
+        <div style={{ position: "relative" }}><RunStatusStrip sessionKey={KEY} engine="pi" workspacePath={WS} /></div>
         <div style={{ border: "1px solid #d4d4d8", borderRadius: 12, padding: "10px 12px", color: "#a1a1aa", fontSize: 13 }}>
           Message the agent…
         </div>

@@ -2864,6 +2864,15 @@ mod retry_lifecycle_tests {
         registry.set_awaiting_followup("s-1", "bg-run", test_followup_prefs());
 
         core.dispatch_event(&mut state, EngineEvent::BackgroundTasks { pending: 0 });
+        // What the model was given comes first: the client drops everything a
+        // closed run says, so the run opens before it.
+        let arrival = thock_engine_api::arrivals::Arrival::from_line(&serde_json::json!({
+            "type": "user",
+            "origin": { "kind": "peer", "name": "Prices", "body": "They changed." },
+            "message": { "role": "user", "content": "They changed." },
+        }))
+        .expect("a message of another chat");
+        core.dispatch_event(&mut state, EngineEvent::Arrival(Box::new(arrival)));
         core.dispatch_event(&mut state, EngineEvent::Delta("later".to_string()));
         assert!(registry.take_awaiting_followup("s-1").is_none(), "resumed run is no longer idle");
 
@@ -2877,7 +2886,7 @@ mod retry_lifecycle_tests {
             .iter()
             .map(|event| event["kind"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(kinds, ["done", "turn_resumed", "delta", "done"]);
+        assert_eq!(kinds, ["done", "turn_resumed", "arrival", "delta", "done"]);
     }
 
     #[tokio::test]

@@ -6,7 +6,7 @@ import {
   StatusBar,
   type ComposerInputHandle,
 } from "../../../components/application/ai-chat/ai-chat-composer";
-import { MessageQueue } from "../../../components/application/ai-chat/message-queue";
+import { MessageQueue, QueueSummary } from "../../../components/application/ai-chat/message-queue";
 import type { ContextSegment } from "../../../components/application/ai-chat/context-meter";
 import type { Artifact, BranchInfo, ContextTarget, Message } from "@thock/ipc";
 import type { ActiveSession, QueuedMessage, QueueMoveDirection } from "../store";
@@ -47,18 +47,15 @@ import {
 
 /** Active session's run status; renders idle placeholders with no session. */
 function ActiveRunStatus({ active }: { active: ActiveSession | null }) {
-  const wide = useChatStore((s) => s.wideLayout);
   const key = active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : "";
   const page = useBigPage(key);
   if (page && active) return <ActivePage sessionKey={key} page={page} workspace={active.workspacePath} />;
   return (
-    <div className={centerColumnClass(wide)}>
-      <RunStatusStrip
-        sessionKey={key}
-        engine={active?.engine ?? ""}
-        workspacePath={active?.workspacePath ?? ""}
-      />
-    </div>
+    <RunStatusStrip
+      sessionKey={key}
+      engine={active?.engine ?? ""}
+      workspacePath={active?.workspacePath ?? ""}
+    />
   );
 }
 
@@ -560,6 +557,8 @@ export function ConversationFooter({
   queue,
   onRemoveQueued,
   onMoveQueued,
+  onEditQueued,
+  onRewriteQueued,
   onSendQueuedNow,
   onClearQueued,
   onResumeQueue,
@@ -607,6 +606,8 @@ export function ConversationFooter({
   queue: QueuedMessage[];
   onRemoveQueued: (id: string) => void;
   onMoveQueued: (id: string, direction: QueueMoveDirection) => void;
+  onEditQueued?: (id: string, draft: string | null) => void;
+  onRewriteQueued?: (id: string, text: string) => void;
   onSendQueuedNow: (id: string) => void;
   onClearQueued?: () => void;
   /** Set while a stop keeps the queue parked. */
@@ -649,7 +650,6 @@ export function ConversationFooter({
   branchRepoName: string | undefined;
   onBranchCreate: (name: string) => void;
 }) {
-  // Wide layout: the queue follows the same track as the composer below it.
   const wideLayout = useChatStore((s) => s.wideLayout);
   // While the CLI waits on an AskUserQuestion the panel takes the composer's
   // place — it covers the input box instead of floating beside it.
@@ -679,12 +679,24 @@ export function ConversationFooter({
             </span>
           </div>
         )}
-        <MessageQueue queue={queue} onRemove={onRemoveQueued} onMove={onMoveQueued} onSendNow={onSendQueuedNow} steerKeys={streaming && active && canSteer(active.engine) ? STEER_KEYS : undefined} onClear={onClearQueued} onResume={onResumeQueue} className={centerColumnClass(wideLayout)} />
         <ErrorBanner message={imageError} onDismiss={onDismissImageError} />
         <ErrorBanner message={branchError} onDismiss={onDismissBranchError} />
-        <ActiveRunStatus active={active} />
         <div className={centerColumnClass(wideLayout)}>
           <div data-composer-tray className="k-tray">
+            {/* The strip opens its panels as wide as the tray. */}
+            <div className="relative flex h-9 items-center px-1.5 pb-1 empty:hidden">
+              <ActiveRunStatus active={active} />
+              <QueueSummary count={queue.length} onClear={onClearQueued} onResume={onResumeQueue} />
+            </div>
+            <MessageQueue
+              queue={queue}
+              onRemove={onRemoveQueued}
+              onEdit={onEditQueued}
+              onRewrite={onRewriteQueued}
+              onMove={onMoveQueued}
+              onSendNow={onSendQueuedNow}
+              steerKeys={streaming && active && canSteer(active.engine) ? STEER_KEYS : undefined}
+            />
             {pendingPlan ? (
               <PlanReviewDock />
             ) : pendingQuestion ? (
