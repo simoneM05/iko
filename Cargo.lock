@@ -5200,7 +5200,7 @@ dependencies = [
 
 [[package]]
 name = "thock"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "axum",
  "chrono",
@@ -5263,6 +5263,7 @@ dependencies = [
  "toml 0.8.2",
  "toml_edit 0.22.27",
  "uuid",
+ "webkit2gtk",
  "which",
  "windows 0.61.3",
  "winreg 0.55.0",

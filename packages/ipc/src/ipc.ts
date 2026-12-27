@@ -138,6 +138,9 @@ export interface Message {
   cost?: { billing: Billing; usd: number | null; estimated: boolean; tokens: number };
   /** True while the row belongs to the in-flight stream and may still grow. */
   live?: boolean;
+  /** On the row that asked to sum up the chat: why it was not. Runtime-only:
+   *  the CLI transcript keeps only the compactions that ended well. */
+  notCompacted?: "failed" | "stopped";
   /** Stable callback identity if a live question or grant moved after history was loaded. */
   actionSeq?: number;
   /** Permission-denial card state (role "grant"): the CLI denied a tool call
@@ -1291,6 +1294,27 @@ export interface McpServerClient {
   lastSeenAt: number;
 }
 
+/** Part of the window, in the units of this page (site_view.rs `Area`). */
+export interface SiteViewArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** `window.innerWidth`: this page can be zoomed, the window is not. */
+  pageWidth: number;
+}
+
+/** What the page of the web in the Browser panel is doing. */
+export interface SiteViewState {
+  view: number;
+  url: string;
+  loading: boolean;
+  /** It started to draw. */
+  ready: boolean;
+  failed: boolean;
+  canGoBack: boolean;
+}
+
 /** Settings → MCP server (`mcp_server_status`): desktop only. */
 export interface McpServerInfo {
   enabled: boolean;
@@ -1658,6 +1682,14 @@ export const ipc = {
   /** The small window the icon opens. */
   tasksWindowHide: () => invoke<void>("tasks_window_hide"),
   mainWindowShow: () => invoke<void>("main_window_show"),
+  // A page of the web in the Browser panel (site_view.rs): Linux only. It is
+  // drawn by the system above this page, which only says where. Use
+  // features/site of workbench, which keeps these in order.
+  siteViewOpen: (view: number, url: string) => invoke<void>("site_view_open", { view, url }),
+  /** null hides it; `inFront` is what of Iko's must stay above it. */
+  siteViewPlace: (area: SiteViewArea | null, inFront: SiteViewArea[]) => invoke<void>("site_view_place", { area, inFront }),
+  siteViewGo: (step: "back" | "reload") => invoke<void>("site_view_go", { step }),
+  siteViewClose: () => invoke<void>("site_view_close"),
   // engine
   sendMessage: (args: {
     /** Route events before the send invocation resolves (older callers may omit). */

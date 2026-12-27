@@ -45,6 +45,7 @@ import {
   settledRuns,
   scheduleDeltaFlush,
   setSessionFlag,
+  abandonCompaction,
   settleLiveRows,
   touchRun,
   untrackRun,
@@ -1015,7 +1016,8 @@ function onError(
   clearRetry(key, deps);
   // A round cannot outlive its turn: the CLI's question died with it.
   if (askLoops.get(key)?.runId === event.runId) askLoops.delete(key);
-  if (deps.get().bySession[key]?.compaction) patchSession(deps.set, key, { compaction: null });
+  const compacted = deps.get().bySession[key];
+  if (compacted?.compaction) patchSession(deps.set, key, abandonCompaction(compacted, "failed"));
   // Fold unflushed chunks into rows and settle them: the turn stops here,
   // and the scheduled flush must not write them in after the fact.
   const prev = deps.get().bySession[key] ?? EMPTY_SESSION;
@@ -1597,19 +1599,21 @@ function clearRetry(key: string, deps: EngineEventDeps) {
   }
 }
 
-/** Engine-reported compaction progress (omp rpc-ui `auto_compaction_*`):
- *  automatic mid-turn summarization, surfaced as the tail indicator's label
- *  swap. `active: false` clears only an automatic flag — a manual compact
- *  turn owns its flag until the turn settles. */
+/** Engine-reported compaction progress (omp rpc-ui `auto_compaction_*`,
+ *  Claude's `system/status`): automatic mid-turn summarization, surfaced as
+ *  the timeline's tail line. `active: false` clears only an automatic flag — a
+ *  manual compact turn owns its flag until the turn settles, unless the engine
+ *  says that no summary was made. */
 function onCompaction(event: ChatEngineEvent, key: string, deps: EngineEventDeps) {
-  const data = (event.data ?? {}) as { active?: unknown };
+  const data = (event.data ?? {}) as { active?: unknown; failed?: unknown };
+  const session = deps.get().bySession[key];
   if (data.active === true) {
-    if (deps.get().bySession[key]?.compaction) return;
+    if (session?.compaction) return;
     patchSession(deps.set, key, {
       compaction: { automatic: true, startedAt: Date.now() },
     });
-  } else if (deps.get().bySession[key]?.compaction?.automatic) {
-    patchSession(deps.set, key, { compaction: null });
+  } else if (session?.compaction && (session.compaction.automatic || data.failed === true)) {
+    patchSession(deps.set, key, abandonCompaction(session, "failed"));
   }
 }
 

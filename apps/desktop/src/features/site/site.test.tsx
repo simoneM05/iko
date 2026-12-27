@@ -1,13 +1,35 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Message } from "@thock/ipc";
+import { ipc, type Message, type SiteViewState } from "@thock/ipc";
 import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { useSites } from "@thock/workbench/features/site/store";
+import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
 import tauri from "../../../src-tauri/tauri.conf.json";
 import { SitePanel } from "./SitePanel";
+import { inFrontOf } from "./use-site-place";
+
+const host = vi.hoisted(() => ({ linux: false, external: [] as string[], news: null as ((state: unknown) => void) | null }));
+vi.mock("@thock/ipc/platform", async (original) => ({
+  ...(await original<object>()),
+  get IS_LINUX() {
+    return host.linux;
+  },
+  isWeb: false,
+  openExternal: (url: string) => void host.external.push(url),
+}));
+vi.mock("@thock/ipc/events", async (original) => ({
+  ...(await original<object>()),
+  listenSiteView: async (cb: (state: unknown) => void) => {
+    host.news = cb;
+    return () => {
+      host.news = null;
+    };
+  },
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,6 +64,30 @@ describe("which addresses open inside Iko", () => {
   });
 });
 
+describe("pages of the web", () => {
+  it("takes an https address, however it is written", () => {
+    expect(webPage("claude.ai")).toBe("https://claude.ai/");
+    expect(webPage(" https://claude.ai/artifact/abc#page-x ")).toBe("https://claude.ai/artifact/abc#page-x");
+    expect(webPage("example.com:8443/a?b=c")).toBe("https://example.com:8443/a?b=c");
+  });
+
+  it("refuses everything else", () => {
+    for (const text of [
+      "", "hello", "how do I", "http://example.com", "https://user:pass@example.com", "file:///etc/passwd", "javascript:alert(1)",
+      "tauri://localhost", "asset://localhost/etc", "data:text/html,x", "https://localhost", "10.0.0.1", "https://192.168.1.1/",
+    ]) expect(webPage(text), text).toBeNull();
+  });
+
+  it("knows what Claude published", () => {
+    for (const url of ["https://claude.ai/artifact/abc?x=1", "https://claude.ai/code/artifact/45c1-08", "https://claude.ai/public/artifacts/abc"]) {
+      expect(isClaudeArtifact(url), url).toBe(true);
+    }
+    for (const url of ["https://claude.ai/", "https://claude.ai/artifact/", "https://claude.ai.example.com/artifact/abc", "http://claude.ai/artifact/abc", "https://example.com/https://claude.ai/artifact/abc"]) {
+      expect(isClaudeArtifact(url), url).toBe(false);
+    }
+  });
+});
+
 describe("the site a chat speaks of", () => {
   let seq = 0;
   const say = (role: string, text: string, result?: unknown): Message => ({ seq: ++seq, role, text, result, ts: null });
@@ -67,6 +113,8 @@ describe("the Browser panel", () => {
   const render = (visible = true) => act(async () => root.render(<SitePanel workspacePath="/ws" visible={visible} onClose={() => {}} />));
   const frame = () => container.querySelector("iframe");
   beforeEach(() => {
+    host.linux = false;
+    host.external = [];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     useSites.setState({ byWorkspace: {}, requests: 0, shown: null });
@@ -122,5 +170,119 @@ describe("the Browser panel", () => {
     await act(async () => void frame()!.dispatchEvent(new Event("load")));
     await act(async () => void vi.advanceTimersByTime(7000));
     expect(container.querySelector('[role="status"]')).toBeNull();
+  });
+
+  describe("with a page of the web (Linux)", () => {
+    const page = "https://claude.ai/artifact/abc";
+    const calls: string[] = [];
+    const place = () => container.querySelector<HTMLElement>("[data-web-page]");
+    const button = (label: RegExp) => [...container.querySelectorAll("button")].find((b) => label.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
+    let id = 0;
+    const news = (state: Partial<SiteViewState>) =>
+      act(async () => host.news?.({ view: id, url: page, loading: false, ready: true, failed: false, canGoBack: false, ...state }));
+    beforeEach(() => {
+      host.linux = true;
+      calls.length = 0;
+      vi.spyOn(ipc, "siteViewOpen").mockImplementation(async (view, url) => {
+        id = view;
+        calls.push(`open ${url}`);
+      });
+      vi.spyOn(ipc, "siteViewPlace").mockImplementation(async (area, inFront) => void calls.push(area ? `place ${area.width}x${area.height} ${inFront.length}` : "hide"));
+      vi.spyOn(ipc, "siteViewGo").mockImplementation(async (step) => void calls.push(step));
+      vi.spyOn(ipc, "siteViewClose").mockImplementation(async () => void calls.push("close"));
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(700, 80, 600, 500));
+      document.elementFromPoint ??= () => null;
+      vi.spyOn(document, "elementFromPoint").mockImplementation(() => place());
+      vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+    });
+    afterEach(async () => {
+      await render(false);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it("gives it a view of its own, never a frame, and shows it once it draws", async () => {
+      await render();
+      await go("claude.ai/artifact/abc");
+      expect(frame()).toBeNull();
+      await news({ ready: false, loading: true });
+      expect(calls).toEqual([`open ${page}`]);
+      await news({});
+      expect(calls).toEqual([`open ${page}`, "place 600x500 0"]);
+      expect(container.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it("closes it when the panel hides, and never before the next one opens", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      calls.length = 0;
+      await act(async () => useSites.getState().open("https://claude.ai/artifact/def", "/ws"));
+      expect(calls.filter((call) => /open|close/.test(call))).toEqual(["close", "open https://claude.ai/artifact/def"]);
+      await render(false);
+      expect(calls.at(-1)).toMatch(/close|hide/);
+      expect(calls.filter((call) => call === "close")).toHaveLength(2);
+    });
+
+    it("ignores news of a page that is gone", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({ view: id - 1, url: "https://claude.ai/old" });
+      expect(useSites.getState().byWorkspace["/ws"]).toBe(page);
+      expect(calls).toEqual([`open ${page}`]);
+    });
+
+    it("follows its links in the address, without loading it again", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      expect(button(/back|indietro/i)!.disabled).toBe(true);
+      await news({ url: "https://claude.ai/login", canGoBack: true });
+      expect(container.querySelector("input")!.value).toBe("claude.ai/login");
+      expect(calls.filter((call) => call.startsWith("open"))).toHaveLength(1);
+      await act(async () => button(/back|indietro/i)!.click());
+      await act(async () => button(/reload|ricarica/i)!.click());
+      expect(calls.slice(-2)).toEqual(["back", "reload"]);
+    });
+
+    it("steps aside and says so when it does not open", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      await news({ failed: true });
+      expect(calls.at(-1)).toBe("hide");
+      expect(container.querySelector('[role="status"]')!.textContent).toContain("claude.ai");
+    });
+
+    it("leaves in front what Iko draws over it", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      await news({});
+      const menu = document.body.appendChild(document.createElement("div"));
+      menu.setAttribute("data-radix-popper-content-wrapper", "");
+      expect(inFrontOf(place()!, new DOMRect(0, 0, 1400, 900))).toHaveLength(1);
+      // Elsewhere on screen it is not in the way.
+      expect(inFrontOf(place()!, new DOMRect(0, 0, 100, 60))).toHaveLength(0);
+      await vi.waitFor(() => expect(calls.at(-1)).toBe("place 600x500 1"));
+      menu.remove();
+      await vi.waitFor(() => expect(calls.at(-1)).toBe("place 600x500 0"));
+    });
+
+    it("opens a link to what Claude published, and leaves the others to the browser", () => {
+      useSites.setState({ byWorkspace: { "/ws": page } });
+      const open = vi.spyOn(useSites.getState(), "open").mockImplementation((address) => address === page);
+      expect(openLink(page)).toBe(true);
+      expect(openLink("https://example.com/a")).toBe(false);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(host.external).toEqual(["https://example.com/a"]);
+    });
+
+    it("elsewhere than Linux it is not shown here", async () => {
+      host.linux = false;
+      expect(useSites.getState().open(page, "/ws")).toBe(false);
+      await render();
+      await go("claude.ai");
+      expect(container.querySelector('[role="alert"]')).not.toBeNull();
+      expect(calls).toEqual([]);
+    });
   });
 });

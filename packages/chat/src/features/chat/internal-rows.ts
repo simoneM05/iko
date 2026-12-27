@@ -47,6 +47,13 @@ export function isCompactSummaryRow(
   return message.role === COMPACT_SUMMARY_ROLE;
 }
 
+/** What the summary says to a reader: the CLI puts a few lines for the model
+ *  before it, up to a line with "Summary:". */
+export function compactSummaryText(text: string): string {
+  const start = /^Summary:[ \t]*$/m.exec(text);
+  return (start ? text.slice(start.index + start[0].length) : text).trim();
+}
+
 /** True for the post-compaction nudge, which never renders: the reply it
  *  triggers is the visible part. History pages reload from the engine's
  *  transcript, where these rows carry no marker, so the texts are the

@@ -31,6 +31,9 @@ pub struct ClaudeEngine {
     /// Post-compaction remaining context tokens from `compact_boundary` event,
     /// used to report accurate post-compaction usage instead of the turn's billing usage.
     compact_post_tokens: Mutex<Option<i64>>,
+    /// The CLI is summing up the conversation. It repeats that status while the
+    /// summary is written: only the start and the end go to the chat.
+    compacting: Mutex<bool>,
     /// A `task_notification` with status `stopped` was just seen: a resumed
     /// process stops its predecessor's background task and reports that as an
     /// empty zero-turn `result` before it answers the new message. That result
@@ -83,12 +86,30 @@ impl ClaudeEngine {
             tool_names: Mutex::new(HashMap::new()),
             tool_paths: Mutex::new(HashMap::new()),
             compact_post_tokens: Mutex::new(None),
+            compacting: Mutex::new(false),
             stopped_task_result_pending: Mutex::new(false),
             steering: Mutex::default(),
             launch_state: Mutex::default(),
             turn_start: Mutex::new(0),
             tasks: Mutex::default(),
         }
+    }
+
+    /// Passes on that a compaction began or ended, once per change; a failed
+    /// one always, because the chat must not say it was summed up.
+    fn report_compaction(&self, active: bool, failed: bool, out: &mut Vec<EngineEvent>) {
+        let Ok(mut compacting) = self.compacting.lock() else {
+            return;
+        };
+        if *compacting == active && !failed {
+            return;
+        }
+        *compacting = active;
+        out.push(EngineEvent::Compaction {
+            active,
+            reason: None,
+            failed,
+        });
     }
 }
 
@@ -359,6 +380,9 @@ impl Engine for ClaudeEngine {
         if let Ok(mut tokens) = self.compact_post_tokens.lock() {
             *tokens = None;
         }
+        if let Ok(mut compacting) = self.compacting.lock() {
+            *compacting = false;
+        }
         if let Ok(mut stopped) = self.stopped_task_result_pending.lock() {
             *stopped = false;
         }
@@ -493,9 +517,17 @@ impl Engine for ClaudeEngine {
                         .and_then(Value::as_array)
                         .map_or(0, Vec::len);
                     out.push(EngineEvent::BackgroundTasks { pending });
+                } else if subtype == Some("status") {
+                    let active = value.get("status").and_then(Value::as_str) == Some("compacting");
+                    let failed = !active
+                        && value.get("compact_result").and_then(Value::as_str) == Some("failed");
+                    self.report_compaction(active, failed, out);
                 } else if subtype == Some("compact_boundary") {
+                    self.report_compaction(false, false, out);
+                    // The transcript writes the key one way, the live stream the other.
                     if let Some(post_tokens) = value
                         .get("compactMetadata")
+                        .or_else(|| value.get("compact_metadata"))
                         .and_then(|m| m.get("postTokens").or_else(|| m.get("post_tokens")))
                         .and_then(Value::as_i64)
                     {
@@ -2604,6 +2636,67 @@ mod tests {
         let mut out = Vec::new();
         ClaudeEngine::new().parse_line(&line, &mut out);
         assert!(out.is_empty());
+    }
+
+    fn compactions_of(lines: &[Value]) -> Vec<(bool, bool)> {
+        let engine = ClaudeEngine::new();
+        let mut out = Vec::new();
+        for line in lines {
+            engine.parse_line(&line.to_string(), &mut out);
+        }
+        out.iter()
+            .filter_map(|event| match event {
+                EngineEvent::Compaction { active, failed, .. } => Some((*active, *failed)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn its_own_compaction_is_reported_once_at_each_end() {
+        let status = |status: Value| {
+            serde_json::json!({ "type": "system", "subtype": "status", "status": status })
+        };
+        let boundary = serde_json::json!({
+            "type": "system", "subtype": "compact_boundary",
+            "compact_metadata": { "trigger": "auto", "pre_tokens": 1000 },
+        });
+        // The status comes again and again while the summary is written, and a
+        // plain request has a status of its own.
+        assert_eq!(
+            compactions_of(&[
+                status("requesting".into()),
+                status("compacting".into()),
+                status("compacting".into()),
+                boundary,
+                status(Value::Null),
+                status("requesting".into()),
+            ]),
+            [(true, false), (false, false)],
+        );
+    }
+
+    #[test]
+    fn a_compaction_that_fails_says_so() {
+        let started = serde_json::json!({
+            "type": "system", "subtype": "status", "status": "compacting",
+        });
+        let failed = serde_json::json!({
+            "type": "system", "subtype": "status", "status": null,
+            "compact_result": "failed", "compact_error": "no room",
+        });
+        assert_eq!(compactions_of(&[started, failed]), [(true, false), (false, true)]);
+    }
+
+    #[test]
+    fn the_live_stream_spells_the_compaction_facts_with_underscores() {
+        let line = serde_json::json!({
+            "type": "system", "subtype": "compact_boundary",
+            "compact_metadata": { "trigger": "auto", "pre_tokens": 30190, "post_tokens": 8038 },
+        });
+        let mut out = Vec::new();
+        ClaudeEngine::new().parse_line(&line.to_string(), &mut out);
+        assert!(matches!(&out[..], [EngineEvent::Usage(usage)] if usage["total_tokens"] == 8038));
     }
 
     /// The UI's context gauge divided by a hardcoded 200k because nothing

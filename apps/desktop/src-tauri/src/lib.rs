@@ -45,6 +45,7 @@ pub use thock_agents::skills_hub;
 pub use thock_agents::slash_commands;
 pub mod tasks;
 pub mod terminal;
+mod site_view;
 mod tray;
 mod turn_observer;
 pub mod usage_cost;
@@ -358,6 +359,12 @@ pub fn run() {
             let main_window = window_builder
                 .build()
                 .expect("failed to create main window");
+            // Room for a page of the web beside Iko's own (Browser panel), while
+            // the window is still hidden. Without it only that panel is missing.
+            #[cfg(target_os = "linux")]
+            if let Err(error) = site_view::prepare(&main_window) {
+                eprintln!("[site-view] {error}");
+            }
             // Compositor started/stopped, button layout changed in the desktop
             // settings: GTK signals, no polling (window_chrome.rs).
             #[cfg(target_os = "linux")]
@@ -439,6 +446,11 @@ pub fn run() {
             autostart::autostart_get,
             autostart::autostart_set,
             keep_awake::keep_awake,
+            // A page of the web in the Browser panel (Linux).
+            site_view::site_view_open,
+            site_view::site_view_place,
+            site_view::site_view_go,
+            site_view::site_view_close,
             tray::tray_available,
             tray::tray_show,
             tray::tray_hide,

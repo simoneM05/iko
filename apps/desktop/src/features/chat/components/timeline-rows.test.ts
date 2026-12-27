@@ -187,7 +187,7 @@ describe("buildRows hidden agent status deliveries", () => {
     expect(rows[2]).toMatchObject({ kind: "process", firstSeq: 4 });
   });
 
-  it("turns a reloaded compaction summary into the finished curtain line", () => {
+  it("turns a reloaded compaction summary into the curtain line that opens it", () => {
     const messages: Message[] = [
       { seq: 1, role: "user", text: "Read that file", ts: null },
       {
@@ -202,8 +202,8 @@ describe("buildRows hidden agent status deliveries", () => {
     const rows = buildRows(messages);
 
     expect(rows).toHaveLength(3);
-    // `done` picks the past-tense label: the compaction already finished.
-    expect(rows[1]).toEqual({ kind: "curtain", seq: 2, done: true });
+    // The line opens what the compaction wrote.
+    expect(rows[1]).toEqual({ kind: "curtain", seq: 2, summary: messages[1].text });
     // A curtain is a turn boundary like the user row it replaces: the reply
     // after the summary starts a fresh turn and keeps its footer slot.
     expect(rows[2]).toEqual({ kind: "msg", message: messages[2], turnFinal: true });

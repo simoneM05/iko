@@ -28,7 +28,7 @@ import { planLiveMarkdown, type LiveMarkdown } from "./live-markdown";
 import { codeTokens, fenceTokens, sharedCachedHighlighter } from "./cached-highlight";
 import { readLongFence } from "./long-fence";
 import { splitMarkdown } from "./markdown-chunks";
-import { openExternal } from "@thock/ipc/platform";
+import { openLink } from "@thock/workbench/features/site/open-link";
 import { useTranslation } from "react-i18next";
 import Copy from "@thock/ui/icons/copy";
 import Check from "@thock/ui/icons/check";
@@ -74,10 +74,6 @@ function afterPaint(callback: () => void): () => void {
   }
   const id = setTimeout(callback, 0);
   return () => clearTimeout(id);
-}
-
-function openExternalUrl(url: string) {
-  openExternal(url);
 }
 
 function MarkdownImage({
@@ -512,7 +508,7 @@ export default memo(function Markdown({
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                openExternalUrl(url);
+                openLink(url);
               }}
             >
               {children}
