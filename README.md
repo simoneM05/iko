@@ -41,7 +41,7 @@ Each AI coding tool ships its own terminal, its own history and its own way of t
 
 ## Status
 
-Iko (called Thock up to 0.2.0) is usable every day and still changing. Installers for Linux and Windows are in [Releases](https://github.com/simoneM05/iko/releases); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/iko/releases) and the in-app *Release Notes* tab.
+Iko (called Thock up to 0.2.0) is usable every day and still changing. Linux packages are in [Releases](https://github.com/simoneM05/iko/releases) (Windows installers stop at 0.7.1 for now); you can also build it from source (below). Versions follow [Semantic Versioning](https://semver.org): `vX.Y.Z-rc.N` tags are release candidates and `vX.Y.Z` tags are releases. See [Releases](https://github.com/simoneM05/iko/releases) and the in-app *Release Notes* tab.
 
 ## Getting started
 

@@ -1,11 +1,20 @@
 name: Release
 
-# Manual-only: run from the branch to publish (dev) after bumping `version` in
-# apps/desktop/src-tauri/tauri.conf.json, apps/desktop/package.json and
-# apps/desktop/src-tauri/Cargo.toml. Builds the Linux packages (AppImage, deb,
-# rpm; no rpm for a pre-release) and the Windows installer, then creates the tag `v<version>` on the
-# built commit and a GitHub release with those files. A version with a
-# suffix (0.2.0-rc.3) is published as a pre-release.
+# Publishing is manual: run it from the branch to publish after bumping
+# `version` in apps/desktop/src-tauri/tauri.conf.json, apps/desktop/package.json
+# and apps/desktop/src-tauri/Cargo.toml. It creates the tag `v<version>` on that
+# commit and a GitHub release with the Linux packages (AppImage, deb, rpm; no
+# rpm for a pre-release). A version with a suffix (0.2.0-rc.3) is published as
+# a pre-release.
+#
+# Building starts earlier: a push to `release/**` builds the same Linux packages
+# while the CI of the release PR runs, and publishes nothing. The manual run
+# then takes them when that push had exactly the same files (same git tree),
+# waiting for the build if it is still going; otherwise it builds them itself.
+#
+# Windows is off for now: nobody uses it yet and it was the slowest job by far.
+# To bring it back, tick `windows` when running the workflow, or set
+# `default: true` on that input. Nothing else has to change.
 #
 # Updater (#121): every package is signed with the updater key (secrets
 # TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD; the public
@@ -24,6 +33,8 @@ name: Release
 # docs/release-notes.md; its pictures get the address of the released commit),
 # otherwise the feat/fix/perf commit titles since the previous tag.
 on:
+  push:
+    branches: ["release/**"]
   workflow_dispatch:
     # Required gate: the run only proceeds when the typed version matches
     # tauri.conf.json. A bare "Run workflow" click fails fast in preflight
@@ -33,6 +44,11 @@ on:
         description: "Version to publish; must match apps/desktop/src-tauri/tauri.conf.json (e.g. 0.2.0-rc.3)"
         required: true
         type: string
+      windows:
+        description: "Also build and test Windows (about 10 minutes more)"
+        required: false
+        type: boolean
+        default: false
       macos:
         description: "Also build macOS (needs the Apple signing secrets)"
         required: false
@@ -44,35 +60,68 @@ on:
 permissions:
   contents: read
 
+run-name: ${{ github.event_name == 'push' && format('Packages for {0}', github.ref_name) || format('Release {0}', inputs.version) }}
+
+# A newer push to a release branch replaces the build of the older one.
+# Manual runs never cancel each other.
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   preflight:
     name: verify version input
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      prebuilt_run: ${{ steps.prebuilt.outputs.run }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
 
       - name: Validate requested version
+        id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if ! [[ "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::Version must look like X.Y.Z or X.Y.Z-rc.N, got: '$INPUT_VERSION'"
-            exit 1
-          fi
           CONFIG_VERSION=$(python3 -c "import json,pathlib;print(json.loads(pathlib.Path('apps/desktop/src-tauri/tauri.conf.json').read_text())['version'])")
-          if [ "$INPUT_VERSION" != "$CONFIG_VERSION" ]; then
-            echo "::error::Requested version ($INPUT_VERSION) does not match tauri.conf.json ($CONFIG_VERSION)"
+          VERSION="$CONFIG_VERSION"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then VERSION="$INPUT_VERSION"; fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version must look like X.Y.Z or X.Y.Z-rc.N, got: '$VERSION'"
             exit 1
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/v${INPUT_VERSION}" > /dev/null 2>&1; then
-            echo "::error::Tag v${INPUT_VERSION} already exists: this version was already released"
+          if [ "$VERSION" != "$CONFIG_VERSION" ]; then
+            echo "::error::Requested version ($VERSION) does not match tauri.conf.json ($CONFIG_VERSION)"
             exit 1
           fi
-          echo "version check ok: v${INPUT_VERSION}"
+          BUILD=true
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" > /dev/null 2>&1; then
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+              echo "::error::Tag v${VERSION} already exists: this version was already released"
+              exit 1
+            fi
+            echo "::notice::v${VERSION} is already released: nothing to build until the version is bumped"
+            BUILD=false
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
+          echo "version check ok: v${VERSION}"
+
+      # Only push runs of this workflow count: they come from this repository,
+      # never from a fork.
+      - name: Look for packages already built from the same files
+        id: prebuilt
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: bash scripts/release/find-prebuilt.sh
 
   build_macos:
     name: macos (${{ matrix.arch }})
@@ -305,12 +354,13 @@ jobs:
     runs-on: ubuntu-24.04
     environment: release
     needs: preflight
+    if: ${{ needs.preflight.outputs.build == 'true' && needs.preflight.outputs.prebuilt_run == '' }}
     # Pre-releases trade binary size for compile time; stable versions keep
     # the [profile.release] of Cargo.toml. rust-cache hashes CARGO_* into its
     # key, so the two never share a cache.
     env:
-      CARGO_PROFILE_RELEASE_LTO: ${{ contains(inputs.version, '-') && 'off' || 'thin' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(inputs.version, '-') && '16' || '1' }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ contains(needs.preflight.outputs.version, '-') && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(needs.preflight.outputs.version, '-') && '16' || '1' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -338,6 +388,9 @@ jobs:
           cache-bin: false
           shared-key: v1-linux-x64-rust
           cache-on-failure: true
+          # A cache saved on a release branch is invisible to the next one:
+          # those builds only read, refresh_cache keeps the shared one fresh.
+          save-if: ${{ github.event_name != 'push' }}
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -412,7 +465,7 @@ jobs:
       # rpm refuses "-" in a version (0.2.0-rc.3), so pre-releases ship
       # without an rpm: AppImage covers those systems.
       - name: Bundle RPM
-        if: ${{ !contains(inputs.version, '-') }}
+        if: ${{ !contains(needs.preflight.outputs.version, '-') }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -447,7 +500,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload RPM
-        if: ${{ !contains(inputs.version, '-') }}
+        if: ${{ !contains(needs.preflight.outputs.version, '-') }}
         uses: actions/upload-artifact@v4
         with:
           name: rpm-x86_64
@@ -459,12 +512,13 @@ jobs:
     runs-on: windows-latest
     environment: release
     needs: preflight
+    if: ${{ inputs.windows }}
     # Pre-releases trade binary size for compile time; stable versions keep
     # the [profile.release] of Cargo.toml. rust-cache hashes CARGO_* into its
     # key, so the two never share a cache.
     env:
-      CARGO_PROFILE_RELEASE_LTO: ${{ contains(inputs.version, '-') && 'off' || 'thin' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(inputs.version, '-') && '16' || '1' }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ contains(needs.preflight.outputs.version, '-') && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(needs.preflight.outputs.version, '-') && '16' || '1' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -604,6 +658,7 @@ jobs:
     name: windows tests
     runs-on: windows-latest
     needs: preflight
+    if: ${{ inputs.windows }}
     steps:
       - uses: actions/checkout@v4
 
@@ -631,22 +686,27 @@ jobs:
     environment: release
     permissions:
       contents: write
+      # Reads the packages of the run that built them.
+      actions: read
     # Two releases at once would race on the channel manifests.
     concurrency:
       group: release-updater-manifests
       cancel-in-progress: false
     needs:
+      - preflight
       - build_macos
       - build_linux
       - build_windows
       - test_windows
-    # macOS is skipped unless asked for; Linux, Windows and its tests must succeed.
+    # Linux must be built, here or by the release branch. Windows and macOS are
+    # skipped unless asked for; asked for, they must succeed.
     if: >-
       ${{ !cancelled()
-        && needs.build_linux.result == 'success'
-        && needs.build_windows.result == 'success'
-        && needs.test_windows.result == 'success'
-        && (needs.build_macos.result == 'success' || needs.build_macos.result == 'skipped') }}
+        && github.event_name == 'workflow_dispatch'
+        && needs.preflight.result == 'success'
+        && (needs.build_linux.result == 'success' || needs.preflight.outputs.prebuilt_run != '')
+        && (!inputs.windows || (needs.build_windows.result == 'success' && needs.test_windows.result == 'success'))
+        && (!inputs.macos || needs.build_macos.result == 'success') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -665,11 +725,14 @@ jobs:
       - name: Download Linux packages
         uses: actions/download-artifact@v4
         with:
-          pattern: "*-x86_64"
+          pattern: "{appimage,deb,rpm}-x86_64"
           path: release-artifacts
           merge-multiple: true
+          run-id: ${{ needs.preflight.outputs.prebuilt_run || github.run_id }}
+          github-token: ${{ needs.preflight.outputs.prebuilt_run && github.token || '' }}
 
       - name: Download Windows installer
+        if: ${{ inputs.windows }}
         uses: actions/download-artifact@v4
         with:
           name: windows-x64
@@ -752,6 +815,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
+          # A missing package still fails, unless this run left it out on purpose.
+          SKIP_KINDS: ${{ !inputs.windows && 'nsis' || '' }}
         run: |
           set -euo pipefail
           if ! gh release view updater > /dev/null 2>&1; then
@@ -769,7 +834,10 @@ jobs:
             --pattern 'latest-*.json' \
             --dir updater-current \
             --clobber || echo "no published manifests yet"
+          SKIP=()
+          if [ -n "$SKIP_KINDS" ]; then SKIP=(--skip "$SKIP_KINDS"); fi
           node scripts/release/updater-manifest.mjs \
+            "${SKIP[@]}" \
             --version "$VERSION" \
             --repo "$GITHUB_REPOSITORY" \
             --artifacts release-artifacts \
@@ -783,3 +851,65 @@ jobs:
             exit 0
           fi
           gh release upload updater "${MANIFESTS[@]}" --clobber
+
+  # Release branches read the Rust cache of the default branch but cannot write
+  # it, and a manual run that reuses their packages compiles nothing. When the
+  # dependencies or the compiler changed, rebuild that cache here: after the
+  # release is out, so nobody waits for it.
+  refresh_cache:
+    name: refresh the Rust cache
+    runs-on: ubuntu-24.04
+    needs: [preflight, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.preflight.outputs.prebuilt_run != '' }}
+    # Same values as build_linux: they are part of the cache key.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ contains(needs.preflight.outputs.version, '-') && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ contains(needs.preflight.outputs.version, '-') && '16' || '1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Is the cache up to date?
+        id: lookup
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          cache-bin: false
+          shared-key: v1-linux-x64-rust
+          lookup-only: true
+          save-if: false
+
+      - name: Install dependencies (linux only)
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 xdg-utils libasound2-dev libpipewire-0.3-dev libgbm-dev
+
+      - name: Setup pnpm
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Rust cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> target'
+          cache-bin: false
+          shared-key: v1-linux-x64-rust
+
+      - name: Build application
+        if: steps.lookup.outputs.cache-hit != 'true'
+        env:
+          NODE_OPTIONS: "--max-old-space-size=8192"
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @thock/desktop exec tauri build --no-bundle
