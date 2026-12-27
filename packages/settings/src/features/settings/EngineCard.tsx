@@ -15,6 +15,7 @@ import Check from "@thock/ui/icons/check";
 import ChevronRight from "@thock/ui/icons/chevron-right";
 import Ellipsis from "@thock/ui/icons/ellipsis";
 import ExternalLink from "@thock/ui/icons/external-link";
+import FolderOpen from "@thock/ui/icons/folder-open";
 import GripVertical from "@thock/ui/icons/grip-vertical";
 import LoaderCircle from "@thock/ui/icons/loader-circle";
 import Pencil from "@thock/ui/icons/pencil";
@@ -41,7 +42,7 @@ import { moveKey } from "../../components/application/settings/use-drag-order";
 import { CliDeleteConfirm, CliProviderDialog } from "./CliConfigDialogs";
 import { CliOfficialEditDialog } from "./CliOfficialEditDialog";
 import { CliUpdateSteps } from "./CliUpdateDialog";
-import { ModelsForm, PathForm, pathOf, useEngineAppSettings } from "./engine-forms";
+import { ModelsForm, PathForm, pathOf, pathTexts, useEngineAppSettings, useModelsFolder } from "./engine-forms";
 import { paceKey, payOf, type EngineMonth } from "./engine-state";
 import { useCliConfig, type CliConfigState } from "./useCliConfig";
 import { useCliUpdateFlow } from "./useCliUpdateFlow";
@@ -223,6 +224,7 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
   const version = useCliVersionStatus(engine);
   const flow = useCliUpdateFlow(engine);
   const { settings, save } = useEngineAppSettings();
+  const folder = useModelsFolder(settings, save);
   const [view, setView] = useState<"main" | "more" | "path" | "models">("main");
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -246,15 +248,18 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
   const pay = payOf(limits, month);
   const spent = month && month.spend.usd > 0 ? formatUsd(month.spend.usd, month.spend.estimated, i18n.language) : null;
   const longArea = LONG_AREA[engine];
+  const local = engine === "local";
   const plan = lit && !channel ? limits : [];
 
   const sentence = (): [string, string | null] => {
     if (updating) return [t(`pages.engines.say.${missing ? "install" : "update"}Busy`), null];
+    if (missing && local) return [t("pages.engines.local.missing"), t("pages.engines.local.missingMore")];
     if (missing) {
       const how = status && status.updateKind === null ? "noInstall" : "install";
       return [`${t(`pages.engines.makers.${engine}`)} ${t(`pages.engines.say.${how}`)}`, t(`pages.engines.say.${how}More`)];
     }
     if (!on) return [t("pages.engines.say.off"), t("pages.engines.say.offMore")];
+    if (local) return [t("pages.engines.local.on"), t("pages.engines.local.onMore")];
     const thisMonth = spent ? t("pages.engines.say.month", { amount: spent }) : null;
     if (channel) return [t("pages.engines.say.channel", { name: channel.name }), thisMonth];
     if (pay === "subscription") {
@@ -318,7 +323,22 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
               ))}
             </div>
           ) : null}
-          {cli.config && on && !missing ? (
+          {local ? (
+            <button
+              type="button"
+              disabled={missing ? !settings : !folder.ready}
+              onClick={missing ? () => setView("path") : folder.choose}
+              className={cn(BOX, "mt-4 flex min-h-[58px] w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left hover:bg-foreground/14 disabled:cursor-default", FOCUS)}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-ui font-medium">{missing ? t("pages.engines.local.have") : folder.title}</span>
+                <span className={cn("block truncate text-small", SOFT)} title={missing ? undefined : folder.line}>{(missing ? t("pages.engines.local.haveLine") : folder.line) || "\u00a0"}</span>
+              </span>
+              {missing ? <ArrowRight className="size-4 shrink-0 opacity-60" aria-hidden /> : <FolderOpen className="size-4 shrink-0 opacity-60" aria-hidden />}
+            </button>
+          ) : null}
+          {folder.error ? <p role="alert" className="mt-3 text-small wrap-anywhere">{folder.error}</p> : null}
+          {cli.config && on && !missing && !local ? (
             <Channels
               cli={cli}
               pay={pay}
@@ -391,7 +411,7 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
           value={pathOf(settings, engine) ?? (engine === "codex" ? t("settings.cliCustomHomeUnset") : t("pages.engines.detail.pathAuto"))}
           onOpen={() => setView("path")}
         />
-        <DetailRow name={t("pages.engines.detail.models")} value={models > 0 ? String(models) : t("pages.engines.detail.modelsNone")} onOpen={() => setView("models")} />
+        {local ? null : <DetailRow name={t("pages.engines.detail.models")} value={models > 0 ? String(models) : t("pages.engines.detail.modelsNone")} onOpen={() => setView("models")} />}
         {engine === "claude" ? (
           <DetailRow name={t("pages.engines.detail.connectors")} value={t("settings.claudeConnectorsDesc")}>
             <Switch
@@ -434,8 +454,17 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
           {shown === "more" ? moreChoices(close) : null}
           {shown === "path" && settings ? (
             <>
-              <p className={cn("mt-1 mb-4 text-small", SOFT)}>{t(engine === "codex" ? "settings.cliCustomHomeDesc" : "settings.cliCustomPathDesc")}</p>
-              <PathForm engine={engine} settings={settings} save={save} onDone={() => setView("more")} />
+              <p className={cn("mt-1 mb-4 text-small", SOFT)}>{pathTexts(t, engine).about}</p>
+              <PathForm
+                engine={engine}
+                settings={settings}
+                save={save}
+                onDone={() => {
+                  // Set from the front of the card: back to it, now with the program there.
+                  if (local) version.refresh();
+                  setView(local ? "main" : "more");
+                }}
+              />
             </>
           ) : null}
           {shown === "models" && settings ? (

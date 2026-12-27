@@ -30,7 +30,7 @@ APP_DIR = next(d for d in APP_DIRS if os.path.isdir(os.path.join(ROOT, d)))
 SRC = os.path.join(ROOT, APP_DIR, "src")
 
 # ---------------------------------------------------------------- la matrice
-ENG = ["engine-claude", "engine-codex", "engine-dsh", "engine-grok", "engine-kimi", "engine-minimax",
+ENG = ["engine-claude", "engine-codex", "engine-dsh", "engine-grok", "engine-kimi", "engine-local", "engine-minimax",
        "engine-opencode", "engine-qoder", "engine-agy", "engine-pi"]
 RS_ALLOW = {
     "core": [],

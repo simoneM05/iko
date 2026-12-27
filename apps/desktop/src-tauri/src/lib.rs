@@ -192,6 +192,7 @@ pub fn run() {
                 dsh_host: Arc::new(dsh_host::DshHostState::default()),
                 opencode_server: Arc::new(engine::opencode_server::OpencodeServerState::default()),
                 omp_daemon: Arc::clone(&omp_daemon),
+                local_server: Default::default(),
             });
             app.manage(history::history_state(
                 Arc::clone(&db),
@@ -733,7 +734,7 @@ pub fn run() {
         });
 }
 /// Stop every process this app started (engine runs, DSH/opencode/omp
-/// daemons, artifact servers, terminals). Run when the main window is
+/// daemons, the local model server, artifact servers, terminals). Run when the main window is
 /// destroyed and before an update restarts the app.
 pub(crate) fn reap_children<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     mcp::login::cancel_all();
@@ -742,6 +743,7 @@ pub(crate) fn reap_children<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         state.dsh_host.kill_spawned();
         state.opencode_server.kill_spawned();
         state.omp_daemon.kill_spawned();
+        state.local_server.kill_spawned();
     }
     if let Some(artifact) = app.try_state::<artifact::ArtifactState>() {
         artifact.0.kill_all();

@@ -106,6 +106,7 @@ describe("useEngineModels channel models", () => {
     "qoder-cn": EMPTY_SECTION,
     minimax: EMPTY_SECTION,
     codebuddy: EMPTY_SECTION,
+    local: EMPTY_SECTION,
   });
 
   it("after switching provider, alias rows point at the models that provider maps", async () => {
@@ -361,5 +362,49 @@ describe("useEngineModels lists read when the picker opens", () => {
     await settle();
     expect(pin).not.toHaveBeenCalled();
     expect(latest.modelsByEngine.claude.map((m) => m.id)).toContain("claude-opus-4-8");
+  });
+});
+
+describe("useEngineModels with the models folder of the local engine", () => {
+  const files = (...ids: string[]): EngineCatalog => ({ models: ids.map((id) => ({ id })), authoritative: true }) as EngineCatalog;
+  const change = async (localModelsDir: string | null) => {
+    vi.mocked(ipc.getAppSettings).mockResolvedValue({ localModelsDir } as never);
+    await act(async () => { window.dispatchEvent(new Event("thock:cli-config-changed")); });
+    await settle();
+  };
+  afterEach(() => { vi.mocked(ipc.getAppSettings).mockResolvedValue({} as never); });
+
+  it("reads the list again only when the folder is another one", async () => {
+    vi.mocked(ipc.getAppSettings).mockResolvedValue({ localModelsDir: "/a" } as never);
+    vi.mocked(ipc.listEngineModels).mockResolvedValue(files("a.gguf"));
+    await show([engineInfo("local", true)]);
+    vi.mocked(ipc.listEngineModels).mockClear();
+
+    await change("/a");
+    expect(ipc.listEngineModels).not.toHaveBeenCalled();
+
+    vi.mocked(ipc.listEngineModels).mockResolvedValue(files("b.gguf"));
+    await change("/b");
+    expect(vi.mocked(ipc.listEngineModels).mock.calls).toEqual([["local", true]]);
+    expect(latest.modelsByEngine.local.map((m) => m.id)).toEqual(["b.gguf"]);
+  });
+
+  it("does not keep the models of the old folder when the new one cannot be read", async () => {
+    vi.mocked(ipc.getAppSettings).mockResolvedValue({ localModelsDir: "/a" } as never);
+    vi.mocked(ipc.listEngineModels).mockResolvedValue(files("a.gguf"));
+    await show([engineInfo("local", true)]);
+    vi.mocked(ipc.listEngineModels).mockRejectedValue(new Error("no models here"));
+    await change("/empty");
+    expect(latest.modelsByEngine.local).toEqual([]);
+  });
+
+  it("keeps apart two files with the same name", async () => {
+    vi.mocked(ipc.listEngineModels).mockResolvedValue(files("m.gguf", "old/m.gguf"));
+    const pin = vi.fn(async () => {});
+    engines = [engineInfo("local", true)];
+    await render({ models: { local: "m.gguf" }, pinModels: pin });
+    await settle();
+    expect(latest.modelsByEngine.local.map((m) => m.id)).toEqual(["m.gguf", "old/m.gguf"]);
+    expect(pin).not.toHaveBeenCalled();
   });
 });

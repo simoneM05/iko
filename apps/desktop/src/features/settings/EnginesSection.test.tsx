@@ -15,7 +15,8 @@ vi.mock("@thock/ipc", () => ({
 const usage = vi.hoisted(() => ({ rows: [] as unknown[] }));
 vi.mock("@thock/ipc/usage", async (original) => ({ ...(await original<object>()), usageSummary: async () => usage.rows }));
 const openExternal = vi.hoisted(() => vi.fn());
-vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), openExternal }));
+const pick = vi.hoisted(() => ({ directory: vi.fn(), file: vi.fn() }));
+vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), openExternal, pickDirectory: pick.directory, pickFile: pick.file }));
 
 import i18n from "@thock/i18n";
 import type { EngineInfo } from "@thock/ipc";
@@ -55,6 +56,8 @@ beforeEach(async () => {
   usage.rows = [];
   openPage.mockReset();
   openExternal.mockReset();
+  pick.directory.mockReset();
+  pick.file.mockReset();
   missing = new Set(["grok", "dsh", "codebuddy"]);
   config = {
     claude: { current: null, providers: { a: { name: "Work", baseUrl: "https://ai.example/v1" }, b: { name: "Home", model: "m1" } } },
@@ -142,7 +145,7 @@ describe("the page", () => {
     await render();
     expect(bigIds()).toEqual([]);
     expect(container.textContent).toContain(t("unknown"));
-    expect(smallIds()).toHaveLength(13);
+    expect(smallIds()).toHaveLength(14);
   });
 
   it("finds an engine by name or maker", async () => {
@@ -310,5 +313,83 @@ describe("the card", () => {
     await press(button(i18n.t("settings.cliUpdateConfirm")));
     expect(card()!.textContent).toContain("npm boom");
     expect(button(i18n.t("settings.cliUpdateRetry"))).toBeTruthy();
+  });
+});
+
+describe("the card of the models on this computer", () => {
+  let saved: Record<string, unknown>;
+  const row = (text: string) => [...card()!.querySelectorAll("button")].find((el) => el.textContent?.includes(text));
+  const withLocal = (available: boolean) => {
+    config.local = { current: null, providers: {} };
+    if (!available) missing.add("local");
+    useChatStore.setState((state) => ({ engines: [...state.engines, { id: "local", available, enabled: true, supportsImages: false, permissions: ["manual"] } as EngineInfo] }));
+  };
+  beforeEach(() => {
+    saved = {};
+    calls.answers.getAppSettings = () => structuredClone(saved);
+    calls.answers.updateAppSettings = (next: Record<string, unknown>) => { saved = next; };
+    calls.answers.cliVersionStatus = (engine: string) => version(engine, { updateKind: null, latestVersion: null });
+  });
+
+  it("saves the chosen folder, shows it and tells the chat", async () => {
+    const told = vi.fn();
+    window.addEventListener("thock:cli-config-changed", told);
+    withLocal(true);
+    await render();
+    await open("local");
+    expect(card()!.textContent).toContain(t("local.on"));
+    // Its models are files: nothing to pay for, no channel, no list by hand.
+    expect(card()!.textContent).not.toContain(t("works.title"));
+    pick.directory.mockResolvedValue("/home/me/models");
+    await press(row(t("local.folderChoose")));
+    expect(saved.localModelsDir).toBe("/home/me/models");
+    expect(row(t("local.folder"))!.textContent).toContain("/home/me/models");
+    expect(told).toHaveBeenCalledOnce();
+    window.removeEventListener("thock:cli-config-changed", told);
+    await press(button(t("more")));
+    expect(card()!.textContent).toContain(t("detail.path"));
+    expect(card()!.textContent).not.toContain(t("detail.models"));
+  });
+
+  it("changes nothing when the picker is closed", async () => {
+    saved = { localModelsDir: "/home/me/models" };
+    withLocal(true);
+    await render();
+    await open("local");
+    pick.directory.mockResolvedValue(null);
+    await press(row(t("local.folder")));
+    expect(called("updateAppSettings")).toEqual([]);
+    expect(row(t("local.folder"))!.textContent).toContain("/home/me/models");
+    expect(card()!.querySelector("[role=alert]")).toBeNull();
+  });
+
+  it("says why a folder was refused and keeps the one there was", async () => {
+    saved = { localModelsDir: "/home/me/models" };
+    calls.answers.updateAppSettings = () => { throw new Error("no such folder"); };
+    withLocal(true);
+    await render();
+    await open("local");
+    pick.directory.mockResolvedValue("/gone");
+    await press(row(t("local.folder")));
+    expect(card()!.querySelector("[role=alert]")!.textContent).toContain("no such folder");
+    expect(row(t("local.folder"))!.textContent).toContain("/home/me/models");
+  });
+
+  it("asks for the program when it is missing, with the guide beside it", async () => {
+    withLocal(false);
+    await render();
+    await open("local");
+    expect(card()!.textContent).toContain(t("local.missing"));
+    expect(button(t("guide"))).toBeTruthy();
+    await press(row(t("local.have")));
+    expect(card()!.textContent).toContain(t("local.programAbout"));
+    pick.file.mockResolvedValue("/opt/llama/llama-server");
+    await press(button(i18n.t("settings.cliCustomPathChoose")));
+    expect(pick.file.mock.calls[0]![0]).toBe(t("local.program"));
+    await press(button(i18n.t("common.confirm")));
+    expect(saved.localBin).toBe("/opt/llama/llama-server");
+    // Back on the front of the card, not lost in the other choices.
+    expect(card()!.querySelector("input")).toBeNull();
+    expect(button(t("more"))).toBeTruthy();
   });
 });

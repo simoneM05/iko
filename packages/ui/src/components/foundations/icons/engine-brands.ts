@@ -15,6 +15,7 @@ export const CLI_DISPLAY_NAMES: Record<string, string> = {
   "qoder-cn": "Qoder CLI CN",
   minimax: "MiniMax Code",
   codebuddy: "CodeBuddy CLI",
+  local: "Local AI",
 };
 
 /** One colour per engine, for its tile and its part of a chart. */
@@ -32,6 +33,7 @@ export const ENGINE_COLORS: Record<string, string> = {
   "qoder-cn": "#2adb5c",
   minimax: "#f0506e",
   codebuddy: "#7a5cff",
+  local: "#d9a441",
 };
 
 /**

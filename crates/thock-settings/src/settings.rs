@@ -271,6 +271,10 @@ pub struct AppSettings {
     /// Auto-start the DSH host at app launch; None = on (`!= Some(false)`).
     #[serde(default)]
     pub dsh_auto_start: Option<bool>,
+    /// Folder with the `.gguf` files of the "local" engine; None/empty = not
+    /// chosen yet, and the engine has no models.
+    #[serde(default)]
+    pub local_models_dir: Option<String>,
     /// Global network proxy switch; applied to this process's env so spawned
     /// children (engine CLIs, terminals, dsh host) inherit it.
     #[serde(default)]
@@ -678,6 +682,7 @@ impl Default for AppSettings {
             dsh_host: None,
             dsh_port: None,
             dsh_auto_start: None,
+            local_models_dir: None,
             system_proxy_enabled: false,
             system_proxy_url: None,
             companion: CompanionSettings::default(),
@@ -788,6 +793,21 @@ fn validate_home_override(value: &str) -> Result<std::path::PathBuf, String> {
         expanded.clone()
     };
     reject_temp_root(&check, "homes")?;
+    Ok(expanded)
+}
+
+/// Folder of the local models: an absolute path, `~` expanded. It may be
+/// missing now (an unplugged disk): refusing it here would erase the choice at
+/// the next save of any other setting. Its files are only read, by the server
+/// the user chose, so a temporary folder is no danger.
+fn validate_models_dir(value: &str) -> Result<std::path::PathBuf, String> {
+    let expanded = thock_core::homes::expand_user_path(value)?;
+    if !expanded.is_absolute() {
+        return Err(format!("{}: not an absolute path", expanded.display()));
+    }
+    if expanded.exists() && !expanded.is_dir() {
+        return Err(format!("{}: not a folder", expanded.display()));
+    }
     Ok(expanded)
 }
 
@@ -1102,6 +1122,15 @@ fn persist_settings_to(
             match validate_home_override(&trimmed) {
                 Ok(path) => settings.codex_home = Some(path.to_string_lossy().into_owned()),
                 Err(reason) => rejected.push(format!("codexHome: {reason}")),
+            }
+        }
+    }
+    if let Some(dir) = settings.local_models_dir.take() {
+        let trimmed = dir.trim().to_string();
+        if !trimmed.is_empty() {
+            match validate_models_dir(&trimmed) {
+                Ok(path) => settings.local_models_dir = Some(path.to_string_lossy().into_owned()),
+                Err(reason) => rejected.push(format!("localModelsDir: {reason}")),
             }
         }
     }
@@ -1477,6 +1506,23 @@ mod tests {
             Some("SAVED_TOKEN"),
             "the committed access token survives the warning"
         );
+    }
+
+    #[test]
+    fn the_models_folder_survives_an_unplugged_disk_but_not_a_wrong_path() {
+        let scratch = Scratch::new();
+        let path = scratch.path("settings.json");
+        let save = |dir: String| {
+            let mut settings = AppSettings { local_models_dir: Some(dir), ..AppSettings::default() };
+            let warning = persist_settings_to(&mut settings, &path).unwrap();
+            (settings.local_models_dir, warning)
+        };
+        let gone = scratch.path("disk/models").to_string_lossy().into_owned();
+        assert_eq!(save(format!(" {gone} ")), (Some(gone), None));
+        assert_eq!(save("  ".into()), (None, None));
+        let (dir, warning) = save("models".into());
+        assert_eq!(dir, None);
+        assert!(warning.unwrap().contains("localModelsDir"));
     }
 
     /// Temi Thock: un settings.json di prima dei temi (senza i campi nuovi)

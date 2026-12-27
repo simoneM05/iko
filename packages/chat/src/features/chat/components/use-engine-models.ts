@@ -62,7 +62,7 @@ function configuredModel(
  *  bare id to its unique composite catalog entry so the two collapse into
  *  one row. */
 function resolveCompositeId(id: string, catalogIds: string[]): string {
-  if (!id || id.includes("/")) return id;
+  if (!id || id.includes("/") || catalogIds.includes(id)) return id;
   const matches = catalogIds.filter((cid) => cid.endsWith(`/${id}`));
   return matches.length === 1 ? matches[0] : id;
 }
@@ -92,20 +92,6 @@ export function useEngineModels(
   // Provider configs feed the model picker's per-engine model lists.
   useEffect(() => {
     ipc.getCliConfig().then(setCliConfig).catch(() => {});
-  }, []);
-  // The settings CLI page mutates provider config and custom models outside
-  // this tree; refetch so the picker tracks both immediately.
-  useEffect(() => {
-    const reload = () => {
-      ipc.getCliConfig().then(setCliConfig).catch(() => {});
-      ipc
-        .getAppSettings()
-        .then((s) => setCustomModels(s.customModels ?? {}))
-        .catch(() => {});
-    };
-    reload();
-    window.addEventListener(CLI_CONFIG_CHANGED_EVENT, reload);
-    return () => window.removeEventListener(CLI_CONFIG_CHANGED_EVENT, reload);
   }, []);
   const applyCatalog = useCallback(
     (engineId: string, list: EngineCatalog) =>
@@ -294,6 +280,33 @@ export function useEngineModels(
     },
     [applyCatalog, markPending],
   );
+  // The settings CLI page mutates provider config, custom models and the
+  // local engine's models folder outside this tree; refetch so the picker
+  // tracks them immediately. The local catalog is that folder's content, so
+  // another folder means reading it again; the first read is not a change.
+  const modelsDir = useRef<string | null>();
+  useEffect(() => {
+    const reload = () => {
+      ipc.getCliConfig().then(setCliConfig).catch(() => {});
+      ipc
+        .getAppSettings()
+        .then((s) => {
+          setCustomModels(s.customModels ?? {});
+          const dir = s.localModelsDir ?? null;
+          const changed = modelsDir.current !== undefined && modelsDir.current !== dir;
+          modelsDir.current = dir;
+          if (!changed) return;
+          // The old folder's models are not there any more, whatever comes back.
+          setCatalogs(({ local: _old, ...rest }) => rest);
+          void askCatalog("local");
+        })
+        .catch(() => {});
+    };
+    reload();
+    window.addEventListener(CLI_CONFIG_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(CLI_CONFIG_CHANGED_EVENT, reload);
+  }, [askCatalog]);
+
   // Claude and Grok list every version only when asked, and asking may use the
   // network: it waits for the user to open the picker, never for a mount.
   // State, not a direct call: the picker may open before the first catalog

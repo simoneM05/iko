@@ -1,4 +1,5 @@
 import { useId, type CSSProperties } from "react";
+import Cpu from "../../../icons/cpu";
 import SquareTerminal from "../../../icons/square-terminal";
 import claudeIcon from "../../../assets/model-icons/claude.svg";
 import deepseekIcon from "../../../assets/model-icons/deepseek.svg";
@@ -54,7 +55,8 @@ export type EngineIconId =
   | "qoder"
   | "qoder-cn"
   | "hermes"
-  | "codebuddy";
+  | "codebuddy"
+  | "local";
 
 interface EngineIconProps {
   engine: string;
@@ -224,6 +226,11 @@ export function EngineIcon({ engine, size = 14, className, style }: EngineIconPr
         aria-hidden
       />
     );
+  }
+
+  // No brand: the models run on this computer's own chip.
+  if (engine === "local") {
+    return <Cpu className={className} style={iconStyle} aria-hidden />;
   }
 
   const raster = RASTER_ICONS[engine as EngineIconId];

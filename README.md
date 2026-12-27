@@ -21,6 +21,7 @@ Coding CLIs like Claude Code and Codex, provider APIs and local models, side by 
 Each AI coding tool ships its own terminal, its own history and its own way of telling you how much you have left. Iko puts them in one window:
 
 - **Every AI in one place.** Claude Code, Codex, Kimi, Grok, Pi, OpenCode, Qoder, MiniMax, CodeBuddy and more run as their official CLIs, with your own login. Iko never reads their credentials.
+- **A model of your own, too.** *Local AI* runs a model you downloaded on your computer, through [llama.cpp](https://github.com/ggml-org/llama.cpp): it reads the open folder and creates new files after your yes.
 - **Your projects first.** Conversations are grouped by project or by AI. Each project keeps its branch, its changes and its terminal next to the chat.
 - **Limits and costs in view.** The 5-hour and weekly plan windows that Claude Code and Codex report are shown next to the composer and in the sidebar. Every turn is recorded locally, so *Settings › Usage and costs* can break spending down by day, AI, model and conversation. Engines that don't report a cost get an estimate, marked with `~`.
 - **Your work, tracked.** *In progress* shows what is running, what is waiting for you and which projects have uncommitted changes. *Tracker* lists the open GitHub issues of the project's repository.
