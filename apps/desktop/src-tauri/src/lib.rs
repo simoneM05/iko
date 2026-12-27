@@ -6,6 +6,7 @@ pub mod app_menu;
 pub mod artifact;
 mod autostart;
 pub use thock_agents::bots;
+mod claude_browser;
 pub mod cli_lifecycle;
 pub use thock_files::clipboard;
 mod clipboard_paste;
@@ -477,6 +478,8 @@ pub fn run() {
             fonts::list_system_fonts,
             // desktop companion: desktop only, never in web/dispatch.rs
             companion_overlay::companion_update,
+            // the user's browser in Claude chats: desktop only too
+            claude_browser::claude_browser_set,
             companion_overlay::companion_set_shown,
             companion_overlay::companion_set_hit_areas,
             companion_overlay::companion_place,

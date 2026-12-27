@@ -574,6 +574,9 @@ function cliPageEntries(engine: EngineId): SettingsSearchEntry[] {
   } else if (engine !== "dsh") {
     rows.push({ anchor: "cliBinPath", labelKey: "settings.cliCustomPath" });
   }
+  if (engine === "claude" && !isWeb) {
+    rows.push({ anchor: "claudeBrowser", labelKey: "pages.engines.browser.name" });
+  }
   rows.push({ anchor: "cliCustomModels", labelKey: "settings.cliCustomModels" });
   if (engine === "dsh") {
     rows.push({ anchor: "dshHost", labelKey: "settings.dshLocalHost" });

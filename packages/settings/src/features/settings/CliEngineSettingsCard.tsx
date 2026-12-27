@@ -14,6 +14,7 @@
  *   Models folder — AppSettings.localModelsDir (local only: its models are the
  *     files in it, so it has no Official config and no Custom models).
  *   claude.ai connectors — AppSettings.claudeAiConnectors (Claude only).
+ *   Your browser — AppSettings.claudeBrowser (Claude only, desktop only).
  *   Custom models — AppSettings.customModels[engine] list, merged into the chat
  *     model picker by use-engine-models.
  *
@@ -30,9 +31,10 @@ import { SettingsCard, useSettingsAnchorFlash } from "@thock/ui/components/appli
 import { ModalShell } from "@thock/ui/components/dialogs";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { cx } from "@thock/ui/utils/cx";
+import { isWeb } from "@thock/ipc/platform";
 import { Badge, ChannelAvatar, ROW } from "./CliChannelRow";
 import { PSEUDO_LOCAL, type EngineId } from "@thock/workbench/features/settings/providers";
-import { ModelsForm, PathForm, pathOf, pathTexts, useEngineAppSettings, useModelsFolder } from "./engine-forms";
+import { ModelsForm, PathForm, pathOf, pathTexts, useClaudeBrowser, useEngineAppSettings, useModelsFolder } from "./engine-forms";
 import type { CliConfigState } from "./useCliConfig";
 
 function RowShell({
@@ -255,6 +257,34 @@ function ClaudeConnectorsRow() {
   );
 }
 
+// ── Your browser ─────────────────────────────────────────────────────────────
+
+function ClaudeBrowserRow() {
+  const { t } = useTranslation();
+  const { settings } = useEngineAppSettings();
+  const browser = useClaudeBrowser(settings);
+  return (
+    <RowShell anchor="claudeBrowser" title={t("pages.engines.browser.name")} desc={browser.line}>
+      {browser.error && (
+        <span
+          role="alert"
+          className="max-w-48 truncate text-caption-1-regular text-text-error-primary"
+          title={browser.error}
+        >
+          {t("common.error")}: {browser.error}
+        </span>
+      )}
+      <Switch
+        size="sm"
+        aria-label={t("pages.engines.browser.name")}
+        isDisabled={browser.isDisabled}
+        isSelected={browser.isOn}
+        onChange={(on) => void browser.change(on)}
+      />
+    </RowShell>
+  );
+}
+
 // ── Card ────────────────────────────────────────────────────────────────────
 
 export function CliEngineSettingsCard({
@@ -272,6 +302,7 @@ export function CliEngineSettingsCard({
       {engine !== "dsh" && engine !== "local" && <OfficialRow cli={cli} onEdit={onEditOfficial} />}
       {engine !== "dsh" && <PathRow engine={engine} />}
       {engine === "claude" && <ClaudeConnectorsRow />}
+      {engine === "claude" && !isWeb && <ClaudeBrowserRow />}
       {engine === "local" ? <ModelsFolderRow /> : <CustomModelsRow engine={engine} />}
     </SettingsCard>
   );

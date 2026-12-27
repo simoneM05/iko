@@ -109,6 +109,13 @@ export const en = {
     signIn: "Sign in",
     host: "Local service",
   },
+  browser: {
+    name: "Your browser",
+    about: "In chats, Claude can open sites in your Chrome, Edge or Brave, with the accounts you’re signed in to.",
+    ready: "Connected. It works from the next message; if Claude can’t see the browser, close it and open it again.",
+    noExtension: "The Claude extension isn’t in your browser: add it from claude.ai/chrome, then turn this off and on.",
+    noManifest: "One step is missing: run claude --chrome once in a terminal, then turn this off and on.",
+  },
   detail: {
     version: "Version",
     checking: "checking it",
@@ -237,6 +244,13 @@ export const it: typeof en = {
     access: "Accesso, chiavi e modelli",
     signIn: "Accesso",
     host: "Servizio locale",
+  },
+  browser: {
+    name: "Il tuo browser",
+    about: "Nelle chat Claude può aprire i siti nel tuo Chrome, Edge o Brave, con gli account già collegati.",
+    ready: "Collegato. Funziona dal prossimo messaggio; se Claude non vede il browser, chiudilo e riaprilo.",
+    noExtension: "Nel browser manca l’estensione di Claude: aggiungila da claude.ai/chrome, poi spegni e riaccendi qui.",
+    noManifest: "Manca un passaggio: lancia una volta claude --chrome in un terminale, poi spegni e riaccendi qui.",
   },
   detail: {
     version: "Versione",

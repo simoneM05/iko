@@ -561,6 +561,10 @@ export interface CliConfig {
   local: ProviderSection;
 }
 
+/** How connecting the browsers went: the Claude extension is missing, or the
+ *  CLI never made its link (`claude --chrome` was never run). */
+export type ClaudeBrowserLink = "ready" | "noExtension" | "noManifest" | "unknown";
+
 export interface AppSettings {
   /** Modalità: "system" | "light" | "dark". */
   theme: string;
@@ -617,6 +621,9 @@ export interface AppSettings {
   codexServiceTier?: "default" | "priority" | null;
   /** Load the claude.ai account's connectors in Claude Code turns (default true). */
   claudeAiConnectors?: boolean;
+  /** Let Claude Code turns use the user's own browser (default false). Changed
+   *  only through `setClaudeBrowser`; a whole-object save keeps the stored copy. */
+  claudeBrowser?: boolean;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1645,6 +1652,12 @@ export const ipc = {
   /** Font families installed on this computer (Settings › Interface font
    *  pickers); read in process by the backend, desktop only. */
   listSystemFonts: () => invoke<Array<{ family: string; monospace: boolean }>>("list_system_fonts"),
+  /** The user's browser in Claude chats (claude_browser.rs): desktop only. */
+  setClaudeBrowser: async (on: boolean) => {
+    const link = await invoke<ClaudeBrowserLink>("claude_browser_set", { on });
+    settingsPromise = null;
+    return link;
+  },
   // Desktop companion (companion_overlay.rs): desktop only.
   updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {
     const saved = await invoke<CompanionSettings>("companion_update", { patch });
