@@ -1,6 +1,7 @@
 import type { Message } from "@thock/ipc";
 import { ipc } from "@thock/ipc";
 import { stripAgentBlock } from "@thock/agents/features/bots/agent-block";
+import { arrivalOpensTurn } from "../arrivals";
 import { readPrompt } from "../attachment-refs";
 import { buildRows } from "./timeline-rows";
 import { toolCommand, toolLine } from "./tool-line";
@@ -12,12 +13,13 @@ export function questionText(message: Message): string {
   return [sent.text, ...sent.texts.map((pasted) => pasted.text)].join("\n\n");
 }
 
-/** The turn a reply closes: its question and everything after it. */
+/** The turn a reply closes: its question, or what came in from outside, and
+ *  everything after it. */
 function turnOf(messages: readonly Message[], reply: Message): Message[] {
   const end = messages.findIndex((message) => message.seq === reply.seq);
   if (end < 0) return [];
   let start = end;
-  while (start > 0 && messages[start].role !== "user") start--;
+  while (start > 0 && messages[start].role !== "user" && !arrivalOpensTurn((at) => messages[at]?.role, start)) start--;
   return messages.slice(start, end + 1);
 }
 

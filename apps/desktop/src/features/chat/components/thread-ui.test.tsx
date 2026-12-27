@@ -122,7 +122,7 @@ describe("agents and commands above the composer", () => {
     const stop = vi.spyOn(ipc, "stopTask").mockResolvedValue(undefined as never);
     seed({ tasks: { t1: AGENT, t2: { ...AGENT, id: "t2", toolCallId: "call-2", label: "Second" }, t3: { ...AGENT, id: "t3", toolCallId: "call-3", status: "completed" } } });
     await strip();
-    await click("2 agents working");
+    await click("2 agents");
     expect(container.textContent).toContain("2 working, 1 done");
     await click("Stop all");
     expect(stop.mock.calls).toEqual([["run-1", "t1"], ["run-1", "t2"]]);
@@ -133,7 +133,7 @@ describe("agents and commands above the composer", () => {
   it("makes room for the agent opened from the list", async () => {
     seed({ tasks: { t1: AGENT } });
     await strip();
-    await click("1 agent working");
+    await click("1 agent");
     await act(async () => container.querySelector<HTMLElement>("li button")!.click());
     expect(useAgentPanel.getState().panel).toEqual({ sessionKey: KEY, callId: "call-1" });
     expect(container.querySelector("li")).toBeNull();

@@ -5,8 +5,10 @@
 //! processi vivi (`registry`), stato e smistamento dei turni (`turn`, con gli
 //! agganci `TurnObserver`/`PlanStore` che l'host installa) e mascheramento
 //! delle credenziali (`redact`), uso e costo dei turni (`usage`: limiti
-//! d'abbonamento, listino prezzi, conteggio dei token).
+//! d'abbonamento, listino prezzi, conteggio dei token), messaggi arrivati da
+//! fuori mentre il modello lavora (`arrivals`).
 pub mod activity;
+pub mod arrivals;
 pub mod engine;
 pub mod events;
 pub mod images;

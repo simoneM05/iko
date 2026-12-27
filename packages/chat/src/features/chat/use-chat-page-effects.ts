@@ -70,7 +70,7 @@ export function useChatShortcutHandlers(
     const next = () => {
       const { active, bySession } = useChatStore.getState();
       const queue = active && bySession[sessionKey(active.engine, active.sessionId, active.workspacePath)]?.queue;
-      return Boolean(queue && queue.some((item) => !item.steerId && item.sendAt === undefined));
+      return Boolean(queue && queue.some((item) => !item.steerId && item.editing === undefined && item.sendAt === undefined));
     };
     return listenSteerKeys(next, () => void useChatStore.getState().steerQueued());
   }, []);

@@ -1,32 +1,11 @@
-import { Button } from "@thock/ui/components/base/buttons/button";
-import { ToolButton } from "@thock/ui/components/base/buttons/tool-button";
-import { Kbd } from "@thock/ui/kit/primitives";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import ChevronDown from "@thock/ui/icons/chevron-down";
-import ChevronUp from "@thock/ui/icons/chevron-up";
-import ImageIcon from "@thock/ui/icons/image";
-import ListOrdered from "@thock/ui/icons/list-ordered";
-import SendHorizontal from "@thock/ui/icons/send-horizontal";
-import X from "@thock/ui/icons/x";
+import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import type { QueuedMessage, QueueMoveDirection } from "../../../features/chat/store";
-import Clock from "@thock/ui/icons/clock";
-import Paperclip from "@thock/ui/icons/paperclip";
-import { attachmentLabels, readPrompt, sentRefs, withNames } from "../../../features/chat/attachment-refs";
+import { attachmentLabels, composePrompt, readPrompt, sentRefs, withNames } from "../../../features/chat/attachment-refs";
 import { formatClock } from "../../../features/chat/usage-limit-rules";
-import { cx } from "@thock/ui/utils/cx";
 
-/**
- * Card above the composer listing messages queued while a turn streams.
- * Numbering follows the send order: #1 sits closest to the input and drains
- * first. Rows render newest-first so the next message to send is at the
- * bottom, matching the reference desktop-cc-gui queue card. Layout classes
- * (width, alignment) come from the caller via `className`.
- */
-
-const PREVIEW_LIMIT = 120;
-
-/** Reorder arrows share the row-action look; the end-of-list one is disabled
- *  (cursor + dim) rather than unmounted so the control keeps its place. */
+const PREVIEW_LIMIT = 160;
 
 function preview(text: string): string {
   const normalized = text.replace(/\s+/g, " ").trim();
@@ -38,166 +17,216 @@ function preview(text: string): string {
 export interface MessageQueueProps {
   queue: QueuedMessage[];
   onRemove: (id: string) => void;
+  /** Hold a message while it is being changed (what is written so far), or
+   *  let it go as it was (null). Rows can be changed only when provided. */
+  onEdit?: (id: string, draft: string | null) => void;
+  /** The changed message, attachments included. */
+  onRewrite?: (id: string, text: string) => void;
   /** Send one row now instead of waiting the turn out; a running turn is
    *  stopped first, since an engine takes one prompt at a time. Row button
    *  only renders when provided. */
   onSendNow?: (id: string) => void;
-  /** The running turn takes messages: "now" hands the row to it, without
-   *  stopping it. These are the keys that do it for the next row. */
+  /** The agent at work can read a message without stopping: these keys give
+   *  it the next one, and `onSendNow` hands over a row. */
   steerKeys?: string;
-  /** Move one row a single step inside the card; arrows only render when
-   *  provided and more than one message is queued. Directions are
-   *  screen-relative ("up" = toward the top of the card = sent later). */
+  /** Move one row a single step; the buttons only render when provided and
+   *  more than one message waits. */
   onMove?: (id: string, direction: QueueMoveDirection) => void;
-  /** Clear every queued message; header button only renders when provided. */
-  onClear?: () => void;
-  /** The user stopped the turn: the queue waits until told to go on. */
-  onResume?: () => void;
-  className?: string;
 }
 
-export function MessageQueue({ queue, onRemove, onMove, onSendNow, steerKeys, onClear, onResume, className }: MessageQueueProps) {
-  const { t, i18n } = useTranslation();
+/** The queue in the first line of the tray: how many wait, and what can be
+ *  done with all of them. */
+export function QueueSummary({ count, onClear, onResume }: { count: number; onClear?: () => void; onResume?: () => void }) {
+  const { t } = useTranslation();
+  if (count === 0) return null;
+  return (
+    <span className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-small text-fg-2">
+      <span className="k-tnum px-1.5" title={onResume && t("chat.queuePausedHint")}>
+        {onResume ? `${t("chat.queuePaused")}, ${t("chat.queueCount", { count })}` : t("chat.queueCount", { count })}
+      </span>
+      {onResume && <Button onClick={onResume} variant="secondary" size="sm">{t("chat.queueResume")}</Button>}
+      {onClear && count > 1 && <IconButton size="sm" icon="remove" label={t("chat.queueClear")} onClick={onClear} />}
+    </span>
+  );
+}
+
+/**
+ * The messages waiting for the turn to end, on the composer's own tray: in
+ * the order they leave, the next one on top. A click on one changes it where
+ * it is; until it is done, it and those behind it stay.
+ */
+export function MessageQueue({ queue, onRemove, onEdit, onRewrite, onMove, onSendNow, steerKeys }: MessageQueueProps) {
+  const { t } = useTranslation();
   if (queue.length === 0) return null;
+  return (
+    // Above the field's resize handle, which reaches over the last row.
+    <section aria-label={t("chat.queueTitle")} className="relative z-20">
+      <ol className="k-thin-scroll flex max-h-[min(38vh,264px)] flex-col overflow-y-auto">
+        {queue.map((item, index) => (
+          <li key={item.id}>
+            {item.editing !== undefined && onEdit && onRewrite ? (
+              <Editor item={item} onEdit={onEdit} onRewrite={onRewrite} />
+            ) : (
+              <Row
+                item={item}
+                position={index + 1}
+                onEdit={onRewrite && onEdit}
+                actions={
+                  <>
+                    {onEdit && onRewrite && (
+                      <IconButton size="sm" icon="edit" label={t("chat.queueEdit")} onClick={() => onEdit(item.id, readPrompt(item.text).text)} />
+                    )}
+                    {onMove && queue.length > 1 && (
+                      <>
+                        <IconButton size="sm" icon="collapse" className="[&_svg]:rotate-180" label={t("chat.queueMoveUp")} disabled={index === 0} onClick={() => onMove(item.id, "up")} />
+                        <IconButton size="sm" icon="collapse" label={t("chat.queueMoveDown")} disabled={index === queue.length - 1} onClick={() => onMove(item.id, "down")} />
+                      </>
+                    )}
+                    {onSendNow && (
+                      <IconButton size="sm" icon="send" label={t(steerKeys ? "chat.queueSteer" : "chat.queueSendNow")} shortcut={index === 0 ? steerKeys : undefined} onClick={() => onSendNow(item.id)} />
+                    )}
+                    <IconButton size="sm" icon="close" label={t("chat.queueRemove")} onClick={() => onRemove(item.id)} />
+                  </>
+                }
+              />
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Row({ item, position, actions, onEdit }: {
+  item: QueuedMessage;
+  position: number;
+  actions: ReactNode;
+  onEdit?: MessageQueueProps["onEdit"];
+}) {
+  const { t, i18n } = useTranslation();
+  const sent = readPrompt(item.text);
+  const text = withNames(sent.text, sentRefs(sent, item.images, attachmentLabels(t)));
+  const others = sent.texts.length + sent.files.length;
+  const why = item.steerId
+    ? t("chat.queueSteering")
+    : item.waits
+      ? t(item.waits === "slot" ? "chat.waitsTurn" : "chat.waitsSpend")
+      : item.sendAt !== undefined
+        ? t("chat.sendsAt", { time: formatClock(item.sendAt, Date.now(), i18n.language) })
+        : null;
+  const content = (
+    <>
+      <span aria-hidden className="k-tnum w-4 shrink-0 text-small text-fg-3">{position}</span>
+      {item.images.length > 0 && (
+        <span className="k-tnum flex shrink-0 items-center gap-1 text-small text-fg-2" title={t("chat.queueImages", { count: item.images.length })}>
+          <Icon name="preview" size="inline" />
+          {item.images.length}
+        </span>
+      )}
+      {others > 0 && (
+        <span role="img" className="shrink-0 text-fg-2" aria-label={t("chat.attachmentCount", { count: others })}>
+          <Icon name="attach" size="inline" />
+        </span>
+      )}
+      <span className="min-w-0 flex-1 truncate">{preview(text)}</span>
+      {why && (
+        <span className="shrink-0 text-small text-fg-3" title={item.steerId ? t("chat.queueSteerHint") : item.sendAt !== undefined && !item.waits ? t("chat.sendAtHint") : undefined}>
+          {why}
+        </span>
+      )}
+    </>
+  );
+  const box = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pr-2 pl-3.5 text-left text-ui text-fg-1 outline-none group-focus-within/row:pr-0 group-hover/row:pr-0";
+  return (
+    <div className="group/row flex h-8 items-center rounded-lg pr-1 transition-colors duration-(--k-dur-instant) hover:bg-(--k-tray-hover)">
+      {/* Already handed over: it cannot be taken back, moved or changed. */}
+      {item.steerId || !onEdit ? (
+        <span title={text} className={box}>{content}</span>
+      ) : (
+        <button
+          type="button"
+          title={text}
+          aria-label={`${t("chat.queueEdit")}: ${text}`}
+          onClick={() => onEdit(item.id, sent.text)}
+          className={kx(box, "cursor-text focus-visible:ring-2 focus-visible:ring-ring/60")}
+        >
+          {content}
+        </button>
+      )}
+      {!item.steerId && (
+        // Kept in the page while unseen, so the keyboard reaches them; a
+        // touch screen has no pointer to bring them out.
+        <span className="flex w-0 shrink-0 items-center overflow-hidden opacity-0 group-hover/row:w-auto group-hover/row:pl-2 group-hover/row:opacity-100 group-focus-within/row:w-auto group-focus-within/row:overflow-visible group-focus-within/row:pl-2 group-focus-within/row:opacity-100 [@media(hover:none)]:w-auto [@media(hover:none)]:pl-2 [@media(hover:none)]:opacity-100">
+          {actions}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** One message being changed in its place: Enter keeps the change, Esc drops
+ *  it. What is attached stays attached. */
+function Editor({ item, onEdit, onRewrite }: { item: QueuedMessage; onEdit: NonNullable<MessageQueueProps["onEdit"]>; onRewrite: NonNullable<MessageQueueProps["onRewrite"]> }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(item.editing ?? "");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const sent = readPrompt(item.text);
+  const refs = sentRefs(sent, item.images, attachmentLabels(t));
+
+  useEffect(() => {
+    const box = field.current;
+    box?.focus();
+    box?.setSelectionRange(box.value.length, box.value.length);
+  }, []);
+  useLayoutEffect(() => {
+    const box = field.current;
+    if (!box) return;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+  }, [text]);
+
+  // Another conversation takes the screen: what was written is still here
+  // on the way back. Not after Save or Cancel, which end the change.
+  const left = useRef<(() => void) | null>(null);
+  left.current = () => onEdit(item.id, text);
+  useEffect(() => () => left.current?.(), []);
+
+  const done = (end: () => void) => {
+    left.current = null;
+    end();
+  };
+  const cancel = () => done(() => onEdit(item.id, null));
+  const save = () => done(() => {
+    if (text === sent.text) onEdit(item.id, null);
+    else onRewrite(item.id, composePrompt(text, refs, sent.texts));
+  });
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    } else if (event.key === "Enter" && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      save();
+    }
+  };
 
   return (
-    <div
-      className={cx(
-        "flex flex-col rounded-2xl border border-separator-border bg-background-secondary-default shadow-dropdown",
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-2 px-3 pt-2 pb-1">
-        <span className="flex min-w-0 items-center gap-1.5 text-caption-1-medium text-text-secondary">
-          <ListOrdered className="size-3.5 shrink-0 text-foreground-icon-tertiary" aria-hidden />
-          <span className="truncate">{t("chat.queueTitle")}</span>
-          <span className="shrink-0 rounded-full bg-background-tertiary-default px-1.5 py-px text-caption-2-medium text-text-tertiary">
-            {queue.length}
-          </span>
-          {onResume && <span className="truncate" title={t("chat.queuePausedHint")}>{t("chat.queuePaused")}</span>}
-        </span>
-        {steerKeys && (
-          <span className="ml-auto flex shrink-0 items-center gap-1.5 text-caption-1-regular text-text-tertiary" title={t("chat.queueSteerHint")}>
-            <Kbd>{steerKeys}</Kbd>
-            {t("chat.queueSteer")}
-          </span>
-        )}
-        {onResume && (
-          <Button onClick={onResume} variant="ghost" size="xs" className="ml-auto">
-            {t("chat.queueResume")}
-          </Button>
-        )}
-        {onClear && (
-          <Button
-            onClick={onClear}
-            variant="ghost"
-            size="xs"
-            className="text-muted-foreground hover:text-text-error-primary"
-          >
-            {t("chat.queueClear")}
-          </Button>
-        )}
-      </div>
-      <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto px-1.5 pb-1.5">
-        {[...queue].reverse().map((item, reversedIndex) => {
-          const position = queue.length - reversedIndex;
-          // Top row is the last queued message, bottom row the next to send.
-          const canMoveUp = reversedIndex > 0;
-          const canMoveDown = reversedIndex < queue.length - 1;
-          const sent = readPrompt(item.text);
-          const text = withNames(sent.text, sentRefs(sent, item.images, attachmentLabels(t)));
-          const others = sent.texts.length + sent.files.length;
-          return (
-            <div
-              key={item.id}
-              className="group grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-background-tertiary-hover"
-            >
-              {item.sendAt === undefined && !item.waits ? (
-                <span className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-button-primary text-caption-2-medium text-text-white">
-                  {position}
-                </span>
-              ) : (
-                <Clock className="size-[18px] shrink-0 p-px text-foreground-icon-tertiary" aria-hidden />
-              )}
-              <span
-                className="min-w-0 truncate text-body-regular text-text-primary"
-                title={text}
-                aria-label={text}
-              >
-                {item.images.length > 0 && (
-                  <span
-                    className="mr-1.5 inline-flex items-center gap-0.5 rounded-md bg-background-tertiary-default px-1 py-px align-middle text-caption-1-medium text-text-secondary"
-                    title={t("chat.queueImages", { count: item.images.length })}
-                  >
-                    <ImageIcon className="size-3" aria-hidden />
-                    {item.images.length}
-                  </span>
-                )}
-                {others > 0 && (
-                  <Paperclip className="mr-1.5 inline size-3.5 align-[-2px] text-foreground-icon-tertiary" aria-label={t("chat.attachmentCount", { count: others })} />
-                )}
-                {item.steerId && (
-                  <span className="mr-1.5 text-text-secondary" title={t("chat.queueSteerHint")}>{t("chat.queueSteering")}</span>
-                )}
-                {item.waits && (
-                  <span className="mr-1.5 text-text-secondary">
-                    {t(item.waits === "slot" ? "chat.waitsTurn" : "chat.waitsSpend")}
-                  </span>
-                )}
-                {item.sendAt !== undefined && (
-                  <span className="mr-1.5 text-text-secondary" title={t("chat.sendAtHint")}>
-                    {t("chat.sendsAt", { time: formatClock(item.sendAt, Date.now(), i18n.language) })}
-                  </span>
-                )}
-                {preview(text)}
-              </span>
-              {/* Already handed over: it cannot be taken back or moved. */}
-              {!item.steerId && <span className="flex shrink-0 items-center gap-0.5">
-                {onMove && queue.length > 1 && (
-                  <>
-                    <ToolButton
-                      size="xs"
-                      aria-label={t("chat.queueMoveUp")}
-                      title={t("chat.queueMoveUp")}
-                      disabled={!canMoveUp}
-                      onClick={() => onMove(item.id, "up")}
-                    >
-                      <ChevronUp className="size-3.5" aria-hidden />
-                    </ToolButton>
-                    <ToolButton
-                      size="xs"
-                      aria-label={t("chat.queueMoveDown")}
-                      title={t("chat.queueMoveDown")}
-                      disabled={!canMoveDown}
-                      onClick={() => onMove(item.id, "down")}
-                    >
-                      <ChevronDown className="size-3.5" aria-hidden />
-                    </ToolButton>
-                  </>
-                )}
-                {onSendNow && (
-                  <ToolButton
-                    size="xs"
-                    aria-label={t(steerKeys ? "chat.queueSteer" : "chat.queueSendNow")}
-                    title={steerKeys ? t("chat.queueSteerHint") : undefined}
-                    onClick={() => onSendNow(item.id)}
-                  >
-                    <SendHorizontal className="size-3.5" aria-hidden />
-                  </ToolButton>
-                )}
-                <ToolButton
-                  size="xs"
-                  aria-label={t("chat.queueRemove")}
-                  title={t("chat.queueRemove")}
-                  onClick={() => onRemove(item.id)}
-                  className="hover:text-text-error-primary"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </ToolButton>
-              </span>}
-            </div>
-          );
-        })}
+    <div className="k-tray-field my-1 p-1.5">
+      <textarea
+        ref={field}
+        rows={1}
+        value={text}
+        aria-label={t("chat.queueEdit")}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
+        className="k-thin-scroll block max-h-40 w-full resize-none overflow-y-auto bg-transparent px-2 py-1 text-ui leading-5.5 text-fg-1 outline-none"
+      />
+      <div className="flex items-center justify-end gap-1.5 pl-2">
+        {refs.length > 0 && <span className="min-w-0 flex-1 truncate text-small text-fg-2">{refs.map((ref) => ref.name).join(", ")}</span>}
+        <Button size="sm" variant="ghost" shortcut="Esc" onClick={cancel}>{t("common.cancel")}</Button>
+        <Button size="sm" variant="primary" disabled={!text.trim() && refs.length === 0} onClick={save}>{t("common.save")}</Button>
       </div>
     </div>
   );

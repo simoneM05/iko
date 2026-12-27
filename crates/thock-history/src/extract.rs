@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+use thock_engine_api::arrivals::{Arrival, ARRIVAL_ROLE};
 
 mod codex_import;
 
@@ -394,6 +395,17 @@ fn collect_session(
     fold_rows(rows)
 }
 
+/// The arrival a row stands for, with what `args` leaves out.
+fn arrival_of(row: &mut LineRow) -> Option<Arrival> {
+    if row.role != ARRIVAL_ROLE {
+        return None;
+    }
+    let mut arrival: Arrival = serde_json::from_value(row.args.clone()?).ok()?;
+    arrival.text = std::mem::take(&mut row.text);
+    arrival.output = row.path.take().map(Into::into);
+    Some(arrival)
+}
+
 /// Shared fold over extracted rows (usage markers, tool-result pairing,
 /// durations, seq numbering) — opencode feeds it from its storage-tree walk
 /// instead of an NDJSON line reader.
@@ -405,7 +417,8 @@ fn fold_rows(rows: Vec<LineRow>) -> ParsedSession {
     // so pairing them back up by the latest row still missing one mislabels
     // parallel calls; the id is what actually names the call.
     let mut call_rows: HashMap<String, usize> = HashMap::new();
-    for row in rows {
+    let mut halves: Vec<(usize, Arrival)> = Vec::new();
+    for mut row in rows {
         // Usage-only marker (codex token_count or claude compact_boundary): fold
         // onto the last assistant message instead of creating an empty row.
         if row.role == "__usage__" {
@@ -454,8 +467,25 @@ fn fold_rows(rows: Vec<LineRow>) -> ParsedSession {
             continue;
         }
         let parsed_ts = row.ts.as_deref().and_then(super::parse_ts_ms_str);
-        if row.role == "user" {
+        // One that comes when the answer is over opens a turn, like a question.
+        if row.role == "user"
+            || (row.role == ARRIVAL_ROLE && messages.last().is_some_and(|last| last.role == "assistant"))
+        {
             last_user_ts = parsed_ts;
+        }
+        if let Some(mut arrival) = arrival_of(&mut row) {
+            if let Some(at) = halves.iter().position(|(_, half)| half.completes(&arrival)) {
+                let (index, mut whole) = halves.swap_remove(at);
+                whole.complete(arrival);
+                messages[index].args = serde_json::to_value(&whole).ok();
+                messages[index].text = whole.text;
+                continue;
+            }
+            arrival.read_output();
+            row.text = arrival.text.clone();
+            if arrival.half.is_some() {
+                halves.push((messages.len(), arrival));
+            }
         }
         let duration_ms = row.duration_ms.or_else(|| {
             if row.role == "assistant" {
@@ -786,7 +816,8 @@ struct LineRow {
 
 impl LineRow {
     fn has_content(&self) -> bool {
-        user_row_is_visible(&self.text, self.images_omitted || !self.images.is_empty())
+        // An arrival can be all in its first line: "the agent has finished".
+        self.role == ARRIVAL_ROLE || user_row_is_visible(&self.text, self.images_omitted || !self.images.is_empty())
     }
 
     /// A plain row without usage/model metadata.
@@ -1648,6 +1679,14 @@ fn extract_claude_line(value: &Value, images: ImageMode) -> LineRows {
         }));
     if let Some(message) = sent_mid_turn {
         return extract_claude_line(&message, images);
+    }
+    // Before `isMeta`: the CLI marks the messages of other chats with it.
+    if let Some(arrival) = Arrival::from_line(value) {
+        return vec![LineRow {
+            path: arrival.output.as_ref().map(|path| path.to_string_lossy().into_owned()),
+            args: serde_json::to_value(&arrival).ok(),
+            ..LineRow::new(ARRIVAL_ROLE, arrival.text, arrival.ts)
+        }];
     }
     if line_type != "user" && line_type != "assistant" {
         return Vec::new();
@@ -3320,6 +3359,54 @@ mod tests {
         ] {
             assert!(extract_claude_line(&other, ImageMode::Collect).is_empty());
         }
+    }
+
+    /// What came in from outside is a row of its own, in its place: neither a
+    /// question (the fork counts those) nor lost.
+    #[test]
+    fn claude_arrivals_are_rows_of_their_own() {
+        let say = |role: &str, at: &str, text: &str| serde_json::json!({
+            "type": role, "timestamp": format!("2026-12-27T16:{at}.000Z"),
+            "message": { "role": role, "content": [{ "type": "text", "text": text }] },
+        });
+        let ended = |result: &str| format!("<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Agent \"Resi\" finished</summary>\n<result>{result}</result>\n</task-notification>");
+        let end = |at: &str, result: &str| serde_json::json!({
+            "type": "user", "timestamp": format!("2026-12-27T16:{at}.000Z"),
+            "origin": { "kind": "task-notification" }, "message": { "role": "user", "content": ended(result) },
+        });
+        let peer = |origin: Value| serde_json::json!({
+            "type": "attachment", "timestamp": "2026-12-27T16:20:00.000Z",
+            "attachment": { "type": "queued_command", "commandMode": "prompt", "isMeta": true, "origin": origin, "prompt": "…" },
+        });
+        let stub = "This agent's report was delivered to you as a message from \"a1\".";
+        let lines = [
+            say("user", "00:00", "Controlla i resi"),
+            say("assistant", "00:10", "Guardo."),
+            end("10:00", stub),
+            peer(serde_json::json!({ "kind": "peer", "handback": true, "senderTaskId": "a1", "handbackReportText": "12 test." })),
+            peer(serde_json::json!({ "kind": "peer", "name": "Listino", "body": "Vai piano" })),
+            say("assistant", "10:05", "I test passano."),
+            end("30:00", "Un altro giro."),
+            say("user", "40:00", "Grazie"),
+        ];
+        let log = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+        let cursor = || std::io::Cursor::new(log.clone());
+        let parsed = collect_session(cursor(), &extractor_for("claude", ImageMode::Collect), &HashSet::new());
+        let rows: Vec<_> = parsed.messages.iter().map(|row| (row.role.as_str(), row.text.as_str())).collect();
+        assert_eq!(rows, [
+            ("user", "Controlla i resi"),
+            ("assistant", "Guardo."),
+            (ARRIVAL_ROLE, "12 test."),
+            (ARRIVAL_ROLE, "Vai piano"),
+            ("assistant", "I test passano."),
+            (ARRIVAL_ROLE, "Un altro giro."),
+            ("user", "Grazie"),
+        ]);
+        assert_eq!(parsed.messages[2].args, Some(serde_json::json!({ "kind": "agent", "id": "a1", "name": "Resi", "status": "completed" })));
+        assert_eq!(parsed.messages[3].args, Some(serde_json::json!({ "kind": "chat", "name": "Listino" })));
+        // The answer took five seconds, not ten minutes.
+        assert_eq!(parsed.messages[4].duration_ms, Some(5_000));
+        assert_eq!(user_row_lines("claude", cursor(), &HashSet::new()).len(), 3);
     }
 
     /// `isMeta` expansions take no line number; real prompts, skill envelopes

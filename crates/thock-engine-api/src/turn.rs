@@ -731,6 +731,12 @@ impl TurnCore {
                 "steered",
                 serde_json::json!({ "id": id }),
             ),
+            EngineEvent::Arrival(arrival) => {
+                let mut data = serde_json::to_value(&*arrival).unwrap_or_default();
+                data["text"] = Value::String(arrival.text);
+                data["ts"] = serde_json::json!(arrival.ts);
+                state.push(&self.sink, &self.run_id, &self.engine_id, "arrival", data);
+            }
             EngineEvent::PermissionDenied {
                 tool,
                 path,

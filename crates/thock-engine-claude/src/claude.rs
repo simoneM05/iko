@@ -43,6 +43,7 @@ pub struct ClaudeEngine {
     /// Transcript length when the turn began (0: new session).
     turn_start: Mutex<u64>,
     tasks: Mutex<crate::tasks::TaskState>,
+    arrivals: Mutex<crate::arrivals::Arrivals>,
     steering: Mutex<Steering>,
 }
 
@@ -92,6 +93,7 @@ impl ClaudeEngine {
             launch_state: Mutex::default(),
             turn_start: Mutex::new(0),
             tasks: Mutex::default(),
+            arrivals: Mutex::default(),
         }
     }
 
@@ -362,9 +364,12 @@ impl Engine for ClaudeEngine {
     }
 
     fn begin_turn(&self, session_id: Option<&str>) {
-        let start = session_id.and_then(crate::claude_reuse::transcript_length).unwrap_or(0);
+        let length = session_id.and_then(crate::claude_reuse::transcript_length);
         if let Ok(mut turn_start) = self.turn_start.lock() {
-            *turn_start = start;
+            *turn_start = length.unwrap_or(0);
+        }
+        if let Ok(mut arrivals) = self.arrivals.lock() {
+            *arrivals = crate::arrivals::Arrivals::begin(session_id, length);
         }
         for names in [&self.tool_names, &self.tool_paths] {
             if let Ok(mut names) = names.lock() {
@@ -434,6 +439,11 @@ impl Engine for ClaudeEngine {
                         message: format_api_retry(&value),
                     });
                 } else if subtype == Some("init") {
+                    if let (Some(id), Ok(mut arrivals)) =
+                        (value.get("session_id").and_then(Value::as_str), self.arrivals.lock())
+                    {
+                        arrivals.session(id);
+                    }
                     // Who pays (#113): "none" is the claude.ai login, any
                     // other source an API key billed per token.
                     if let Some(billing) = thock_engine_api::usage::billing_from_api_key_source(
@@ -542,13 +552,21 @@ impl Engine for ClaudeEngine {
                     }
                 }
             }
-            "stream_event" => parse_stream_event(
-                &self.pending_tool_json,
-                &self.tool_names,
-                &self.tool_paths,
-                &value,
-                out,
-            ),
+            "stream_event" => {
+                // The model is about to speak: what it was given comes first.
+                if value["event"]["type"] == "message_start" {
+                    if let Ok(mut arrivals) = self.arrivals.lock() {
+                        out.extend(arrivals.take().into_iter().map(|one| EngineEvent::Arrival(Box::new(one))));
+                    }
+                }
+                parse_stream_event(
+                    &self.pending_tool_json,
+                    &self.tool_names,
+                    &self.tool_paths,
+                    &value,
+                    out,
+                );
+            }
             "assistant" => {
                 // Full message snapshot; used as session-id and actual model source.
                 push_session_id(&value, "session_id", out);

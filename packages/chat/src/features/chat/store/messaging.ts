@@ -137,6 +137,8 @@ export function createMessagingActions(
   | "resumeQueue"
   | "removeQueued"
   | "moveQueued"
+  | "editQueued"
+  | "rewriteQueued"
   | "clearQueue"
   | "sendQueuedNow"
   | "steerQueued"
@@ -624,6 +626,9 @@ export function createMessagingActions(
       return queue === prev.queue ? {} : { bySession: { ...s.bySession, [key]: { ...prev, queue } } };
     });
 
+  const keyOfQueued = (id: string) =>
+    Object.entries(get().bySession).find(([, session]) => session.queue.some((item) => item.id === id))?.[0];
+
   const enqueue = (key: string, item: Omit<QueuedMessage, "id" | "queuedAt">): string => {
     const id = newId();
     patchQueue(key, (queue) => [...queue, { ...item, id, queuedAt: Date.now() }]);
@@ -637,7 +642,7 @@ export function createMessagingActions(
     const session = s.bySession[key];
     const item = session?.queue.find((entry) => entry.id === id);
     const tab = s.openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key);
-    if (!session || session.streaming || !item || !tab) return false;
+    if (!session || session.streaming || !item || item.editing !== undefined || !tab) return false;
     patchQueue(key, (queue) => queue.filter((entry) => entry !== item));
     void start(tab, item.text, item.images);
     return true;
@@ -1139,10 +1144,7 @@ export function createMessagingActions(
         };
       });
     },
-    /** Reorder one queued message a single step. The card paints newest
-     *  first, so "up" walks the row toward the end of the send order (sent
-     *  later) and "down" toward the head (sent sooner); a move past either
-     *  end is a no-op. */
+    /** Reorder one queued message a single step; past either end is a no-op. */
     moveQueued: (id, direction, key) => {
       const targetKey = resolveKey(key, get().active);
       if (!targetKey) return;
@@ -1151,7 +1153,7 @@ export function createMessagingActions(
         if (!prev) return {};
         const index = prev.queue.findIndex((item) => item.id === id);
         if (index < 0) return {};
-        const target = direction === "up" ? index + 1 : index - 1;
+        const target = direction === "up" ? index - 1 : index + 1;
         if (target < 0 || target >= prev.queue.length) return {};
         const queue = [...prev.queue];
         [queue[index], queue[target]] = [queue[target], queue[index]];
@@ -1162,6 +1164,22 @@ export function createMessagingActions(
           },
         };
       });
+    },
+    editQueued: (id, draft) => {
+      const key = keyOfQueued(id);
+      if (!key) return;
+      patchQueue(key, (queue) => queue.map((item) => (item.id === id ? { ...item, editing: draft ?? undefined } : item)));
+      // Its turn may have come while it was being changed.
+      if (draft === null) drainIfIdle(key);
+    },
+    rewriteQueued: (id, text) => {
+      const key = keyOfQueued(id);
+      if (!key) return;
+      patchQueue(key, (queue) => queue.flatMap((item) => {
+        if (item.id !== id) return [item];
+        return text.trim() || item.images.length > 0 ? [{ ...item, text, editing: undefined }] : [];
+      }));
+      drainIfIdle(key);
     },
     resumeQueue: (key) => {
       const targetKey = resolveKey(key, get().active);
@@ -1216,7 +1234,7 @@ export function createMessagingActions(
       const targetKey = resolveKey(key, get().active);
       const session = get().bySession[targetKey];
       const item = id === undefined
-        ? session?.queue.find((entry) => !entry.steerId && entry.sendAt === undefined)
+        ? session?.queue.find((entry) => !entry.steerId && entry.editing === undefined && entry.sendAt === undefined)
         : session?.queue.find((entry) => entry.id === id);
       const tab = get().openTabs.find((t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === targetKey);
       if (!session || !item || item.steerId || !tab) return true;

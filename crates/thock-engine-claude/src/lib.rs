@@ -4,6 +4,7 @@
 //! Livello motore: può usare thock-acp e thock-settings; oggi gli bastano
 //! thock-engine-api e thock-core.
 
+mod arrivals;
 pub mod claude;
 pub mod claude_channel;
 pub mod claude_models;

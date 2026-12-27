@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc, type Message } from "@thock/ipc";
+import { ARRIVAL_ROLE } from "@thock/chat/features/chat/arrivals";
 import { answerText, chatText, earlierMessages, questionAndAnswer, turnCommands } from "@thock/chat/features/chat/components/conversation-text";
 import { forkOrigin, rememberFork } from "@thock/chat/features/chat/fork-origin";
 
@@ -20,6 +21,16 @@ describe("what gets copied", () => {
     expect(questionAndAnswer(CHAT, CHAT[7])).toBe("Fix it 🙂\n\nIt was | a **pipe**.");
     expect(turnCommands(CHAT, CHAT[7])).toBe("ls -la\nnpm test");
     expect(turnCommands(CHAT, CHAT[1])).toBe("");
+  });
+
+  it("stops at what came in after an answer, not at what came in while it worked", () => {
+    const chat = [...CHAT, m(9, ARRIVAL_ROLE, "From outside"), m(10, "assistant", "Seen")];
+    expect(answerText(chat, chat[9])).toBe("Seen");
+    expect(questionAndAnswer(chat, chat[9])).toBe("Seen");
+    expect(turnCommands(chat, chat[9])).toBe("");
+    const working = [...CHAT.slice(0, 7), m(8, ARRIVAL_ROLE, "From outside"), m(9, "assistant", "Done")];
+    expect(questionAndAnswer(working, working[8])).toBe("Fix it 🙂\n\nDone");
+    expect(turnCommands(working, working[8])).toBe("ls -la\nnpm test");
   });
 
   it("writes who said what in the whole chat, without tools", () => {

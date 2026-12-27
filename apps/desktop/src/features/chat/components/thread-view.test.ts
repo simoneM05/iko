@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@thock/ipc";
 import { buildRows } from "@thock/chat/features/chat/components/timeline-rows";
-import { createThreadViewBuilder, type ThreadOptions, type ThreadView } from "@thock/chat/features/chat/components/thread-view";
+import { ARRIVAL_ROLE } from "@thock/chat/features/chat/arrivals";
+import { createThreadViewBuilder, lastTurnKey, type ThreadOptions, type ThreadView } from "@thock/chat/features/chat/components/thread-view";
 
 const OPTIONS: ThreadOptions = { streaming: false, autoFold: true, folds: new Map(), opened: new Set(), following: true };
 
@@ -52,6 +53,23 @@ describe("thread view", () => {
     expect(texts).toContain(long);
     expect(texts).toContain("Which one?");
     expect(texts).not.toContain("Step 1");
+  });
+
+  it("keeps in its place what came in while the work went on", () => {
+    const messages = [msg("user", "Go"), ...steps(2), msg(ARRIVAL_ROLE, "From another chat"), ...steps(1), msg("assistant", "Done")];
+    expect(view(messages).shown).toEqual(["Go", "head-closed", "From another chat", "Done"]);
+    expect(lastTurnKey(buildRows(messages))).toBe(messages[0].seq);
+  });
+
+  it("starts a new turn with what came in after the answer", () => {
+    const first = [msg("user", "Go"), ...steps(2), msg("assistant", "I wait for it")];
+    const end = msg(ARRIVAL_ROLE, "The agent is done");
+    const messages = [...first, end, msg(ARRIVAL_ROLE, "And so is the other"), ...steps(2), msg("assistant", "All done")];
+    const { result, shown: texts } = view(messages);
+    expect(texts).toEqual(["Go", "head-closed", "I wait for it", "The agent is done", "And so is the other", "head-closed", "All done"]);
+    // One answer has the buttons: the last one.
+    expect(result.answer === null ? null : buildRows(messages)[result.answer]).toMatchObject({ message: { text: "All done" } });
+    expect(lastTurnKey(buildRows(messages))).toBe(messages.at(-6)!.seq);
   });
 
   it("shows the last three steps of the work in progress", () => {

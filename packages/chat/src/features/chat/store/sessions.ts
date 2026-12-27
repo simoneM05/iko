@@ -1,3 +1,4 @@
+import { ARRIVAL_ROLE } from "../arrivals";
 import { rememberFork } from "../fork-origin";
 import { ownerWorkspacePath } from "../session-owner";
 import { normalizeOmpServiceTier } from "@thock/ipc/omp-service-tier";
@@ -184,7 +185,7 @@ function matchesTranscriptRow(saved: Message, incoming: Message): boolean {
     return (saved.path ?? null) === (incoming.path ?? null) && sameToolValue(saved.args, incoming.args)
       && (saved.result === undefined || incoming.result === undefined || sameToolValue(saved.result, incoming.result));
   }
-  return saved.role === "assistant" || saved.role === "thinking" ||
+  return saved.role === "assistant" || saved.role === "thinking" || saved.role === ARRIVAL_ROLE ||
     (saved.role === "user" && sameToolValue(saved.images, incoming.images));
 }
 
