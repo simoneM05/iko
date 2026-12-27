@@ -5,6 +5,7 @@
 //! thock-engine-api e thock-core.
 
 mod arrivals;
+pub mod browser;
 pub mod claude;
 pub mod claude_channel;
 pub mod claude_models;

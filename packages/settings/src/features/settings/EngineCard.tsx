@@ -33,7 +33,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@thock/ui/shadcn/utils";
 import { setUiPref } from "@thock/ui/kit/ui-prefs";
 import { ipc } from "@thock/ipc";
-import { openExternal } from "@thock/ipc/platform";
+import { isWeb, openExternal } from "@thock/ipc/platform";
 import { formatUsd } from "@thock/chat/features/chat/cost-counter";
 import { formatResetTime, isFiveHours, windowLabel, type LimitRow } from "@thock/chat/features/chat/usage-limits";
 import { ENGINE_DOCS_URLS, PSEUDO_LOCAL, type EngineId, type ProviderEntry } from "@thock/workbench/features/settings/providers";
@@ -42,7 +42,7 @@ import { moveKey } from "../../components/application/settings/use-drag-order";
 import { CliDeleteConfirm, CliProviderDialog } from "./CliConfigDialogs";
 import { CliOfficialEditDialog } from "./CliOfficialEditDialog";
 import { CliUpdateSteps } from "./CliUpdateDialog";
-import { ModelsForm, PathForm, pathOf, pathTexts, useEngineAppSettings, useModelsFolder } from "./engine-forms";
+import { ModelsForm, PathForm, pathOf, pathTexts, useClaudeBrowser, useEngineAppSettings, useModelsFolder } from "./engine-forms";
 import { paceKey, payOf, type EngineMonth } from "./engine-state";
 import { useCliConfig, type CliConfigState } from "./useCliConfig";
 import { useCliUpdateFlow } from "./useCliUpdateFlow";
@@ -224,6 +224,7 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
   const version = useCliVersionStatus(engine);
   const flow = useCliUpdateFlow(engine);
   const { settings, save } = useEngineAppSettings();
+  const browser = useClaudeBrowser(settings);
   const folder = useModelsFolder(settings, save);
   const [view, setView] = useState<"main" | "more" | "path" | "models">("main");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -423,9 +424,20 @@ export function EngineCard({ engine, open, startUpdate, width, available, enable
             />
           </DetailRow>
         ) : null}
+        {engine === "claude" && !isWeb ? (
+          <DetailRow name={t("pages.engines.browser.name")} value={browser.line}>
+            <Switch
+              aria-label={t("pages.engines.browser.name")}
+              isDisabled={browser.isDisabled}
+              isSelected={browser.isOn}
+              onChange={(next) => void browser.change(next)}
+              className={cn(SWITCH, "shrink-0")}
+            />
+          </DetailRow>
+        ) : null}
         <DetailRow name={t("pages.engines.detail.guide")} icon={ExternalLink} onOpen={() => openExternal(ENGINE_DOCS_URLS[engine])} />
         <DetailRow name={t("pages.engines.detail.allSettings")} icon={ArrowRight} onOpen={() => close(() => openPage(`cli:${engine}`))} />
-        {saveError ? <p role="alert" className="mt-2 px-3 text-small wrap-anywhere">{saveError}</p> : null}
+        {saveError || browser.error ? <p role="alert" className="mt-2 px-3 text-small wrap-anywhere">{saveError ?? browser.error}</p> : null}
       </div>
     );
   };
