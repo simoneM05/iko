@@ -1749,8 +1749,9 @@ export const ipc = {
     /** Memory: mount the memory MCP tool for this session and bind it to this Bot
      *  (passed only when the Bot has memory on and the engine supports mounting). */
     memoryBot?: string | null;
-    /** Skills and MCP servers left out of this conversation (Claude only). */
-    contextOff?: { skills: string[]; mcp: string[]; plugins: string[] } | null;
+    /** Skills and MCP servers left out of this conversation, and how full it
+     *  gets (percent) before Claude Code sums it up by itself (Claude only). */
+    contextOff?: { skills: string[]; mcp: string[]; plugins: string[]; compactAt?: number } | null;
   }) => invoke<SendResult>("send_message", args),
   /** What fills a Claude conversation. Starts a short-lived CLI: only on a
    *  click of the user (claude_context.rs). */
@@ -1765,6 +1766,11 @@ export const ipc = {
    *  `contextSummaryCancel` stops it. */
   commitMessage: (material: string, requestId: string) =>
     invoke<string>("commit_message", { material, requestId }),
+  /** `/btw`: a question a Claude conversation answers without keeping it.
+   *  Rejects with "unsupported" when the CLI is too old;
+   *  `contextSummaryCancel` stops the wait. */
+  sideQuestion: (target: ContextTarget, question: string, history: { question: string; response: string }[], requestId: string) =>
+    invoke<string>("side_question", { target, question, history, requestId }),
   contextSummaryCancel: (requestId: string) => invoke<void>("context_summary_cancel", { requestId }),
   /** Skill, whole plugin or MCP server on/off for every chat of the project (desktop only). */
   contextSetProject: (workspacePath: string, kind: "skill" | "plugin" | "mcp", name: string, enabled: boolean) =>

@@ -24,6 +24,14 @@ describe("ProjectSidebar", () => {
         { id: "w4", label: "infra", threads: [thread("e", "Backups")] },
         { id: "w5", label: "empty", threads: [] },
         {
+          id: "w7", label: "pins",
+          threads: [thread("p0", "Draft", { isDraft: true }), thread("p1", "Kept", { pinned: true }), thread("p2", "Other")],
+          worktrees: [
+            { id: "w8", label: "with pin", worktree: {}, threads: [thread("p3", "Kept too", { pinned: true }), thread("p4", "Aside")] },
+            { id: "w9", label: "without", worktree: {}, threads: [thread("p5", "Plain")] },
+          ],
+        },
+        {
           id: "w6", label: "home", threadLimit: 2,
           threads: [
             thread("h1", "Newest", { updatedAt: Date.now() - 2 * 3_600_000, folder: "repo/WaDash" }),
@@ -94,6 +102,17 @@ describe("ProjectSidebar", () => {
     expect(end("infra")!.textContent).not.toContain("1");
     expect(row("empty").getAttribute("aria-expanded")).toBe("false");
     expect(end("empty")).toBeNull();
+  });
+
+  it("folded, a project keeps its pinned conversations in sight", async () => {
+    const seen = () => [...container.querySelectorAll("[data-thread-id^=p]")].filter((el) => !el.closest("[inert]")).map((el) => el.getAttribute("data-thread-id"));
+    expect(seen()).toEqual(["p0", "p1", "p2", "p3", "p4", "p5"]);
+    await act(async () => row("pins").click());
+    expect(seen()).toEqual(["p1", "p3"]);
+    // How many it hides, not how many it has.
+    expect(end("pins")!.textContent).toBe("4");
+    await act(async () => row("pins").click());
+    expect(seen()).toHaveLength(6);
   });
 
   it("starts a conversation in the project from its row", async () => {

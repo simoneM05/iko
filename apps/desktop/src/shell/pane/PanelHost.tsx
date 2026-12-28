@@ -4,7 +4,7 @@ import { PanelFrameContext, type PanelFrame } from "@thock/ui/kit/glass-panel";
 import { IconButton, kx } from "@thock/ui/kit/primitives";
 import type { PaneId } from "../layout-state";
 import { panesFor, type Pane } from "./blocks";
-import { CHAT_MIN, dock, EDGE, fit, fitWidth, MIN_H, MIN_W, pull, spawn, WIDTHS, type Edge, type Rect, type Size } from "./panel-places";
+import { CHAT_MIN, dock, EDGE, fit, fitWidth, MIN_H, MIN_W, pull, SIDE_W, sideOnRight, sideRoom, spawn, WIDTHS, type Edge, type Rect, type Size } from "./panel-places";
 import { usePanelsStore, viewport, type Panels } from "./use-panels";
 
 /** The size of the window, followed only while a panel is open. */
@@ -30,9 +30,11 @@ function useViewport(on: boolean): Size {
  * A panel opened before stays mounted while hidden, and is never moved in the
  * page: a running terminal or a half-written commit message is still there.
  */
-export function PanelHost({ panels, workspacePath, left = null, corner }: {
+export function PanelHost({ panels, workspacePath, chat, left = null, corner }: {
   panels: Panels;
   workspacePath: string | null;
+  /** The conversation on screen, for the panels each one has its own of. */
+  chat?: string;
   /** Where the conversation starts; null in a window too narrow to share. */
   left?: number | null;
   /** The buttons of the window, when a panel is in its corner. */
@@ -87,6 +89,7 @@ export function PanelHost({ panels, workspacePath, left = null, corner }: {
             key={pane.id}
             pane={pane}
             workspacePath={workspacePath ?? ""}
+            chat={chat}
             visible={open.includes(pane.id)}
             layer={open.indexOf(pane.id)}
             view={view}
@@ -128,9 +131,10 @@ function follow(start: PointerEvent, onMove: (dx: number, dy: number) => void, o
   window.addEventListener("pointercancel", end);
 }
 
-function FramedPanel({ pane, workspacePath, visible, layer, view, docked, maxDocked, canDock, corner }: {
+function FramedPanel({ pane, workspacePath, chat, visible, layer, view, docked, maxDocked, canDock, corner }: {
   pane: Pane;
   workspacePath: string;
+  chat?: string;
   visible: boolean;
   layer: number;
   view: Size;
@@ -194,7 +198,7 @@ function FramedPanel({ pane, workspacePath, visible, layer, view, docked, maxDoc
   const reset = useCallback(() => {
     const { rect, view, kept, docked } = now.current;
     if (!docked) move(id, { x: rect.x + rect.w - fitWidth(WIDTHS[id], view), y: rect.y });
-    keep(id, kept?.docked ? { docked: true } : {});
+    keep(id, { ...(kept?.docked && { docked: true }), ...(kept?.side && { side: kept.side }) });
   }, [id, keep, move]);
 
   const onEdgeKey = useCallback((event: KeyboardEvent) => {
@@ -206,6 +210,43 @@ function FramedPanel({ pane, workspacePath, visible, layer, view, docked, maxDoc
     else if (step[0] !== 0) resize(from, "w", step[0], 0, true);
     else resize(from, "s", 0, step[1], true);
   }, [measured, resize, setWidthBeside]);
+
+  /** The glass beside it wider by `by`, from what is on screen: a small window
+   *  shows less than what was asked. */
+  const widenSide = useCallback((from: number, by: number, save: boolean) => {
+    const { rect, view, kept } = now.current;
+    const side = Math.round(Math.max(SIDE_W, Math.min(from + by, sideRoom(rect, view))));
+    keep(id, { ...kept, side }, save);
+  }, [id, keep]);
+  const sideShown = useCallback(() => {
+    const { rect, view, kept } = now.current;
+    return Math.min(kept?.side ?? SIDE_W, sideRoom(rect, view));
+  }, []);
+  const onSideEdge = useCallback((event: PointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    raise(id);
+    const from = sideShown();
+    const out = sideOnRight(now.current.rect, now.current.view) ? 1 : -1;
+    let last = 0;
+    follow(event, (dx) => {
+      last = dx;
+      widenSide(from, dx * out, false);
+    }, () => {
+      if (last !== 0) widenSide(from, last * out, true);
+    });
+  }, [id, raise, sideShown, widenSide]);
+  const onSideKey = useCallback((event: KeyboardEvent) => {
+    const step = { ArrowLeft: -24, ArrowRight: 24 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    widenSide(sideShown(), sideOnRight(now.current.rect, now.current.view) ? step : -step, true);
+  }, [sideShown, widenSide]);
+  const resetSide = useCallback(() => {
+    const { side: _, ...rest } = now.current.kept ?? {};
+    keep(id, rest);
+  }, [id, keep]);
 
   const onGrab = useCallback((event: PointerEvent<HTMLElement>) => {
     const target = event.target as Element;
@@ -238,6 +279,9 @@ function FramedPanel({ pane, workspacePath, visible, layer, view, docked, maxDoc
 
   const isDocked = docked !== null;
   const height = rect.auto ? null : rect.h;
+  // A second glass (a file, a diff) opens on the side that has more room.
+  const toRight = sideOnRight(rect, view);
+  const side = kept?.side ?? SIDE_W;
   const frame = useMemo((): PanelFrame => ({
     width: rect.w,
     height,
@@ -271,13 +315,28 @@ function FramedPanel({ pane, workspacePath, visible, layer, view, docked, maxDoc
         ))}
       </>
     ),
-  }), [rect.w, height, isDocked, canDock, corner, name, id, t, hide, onGrab, onEdge, onEdgeKey, reset, toggleDock]);
+    side: {
+      width: side,
+      edge: (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={t("shell.pane.resizeSide", { name })}
+          aria-valuenow={side}
+          data-panel-edge="side"
+          className={kx("absolute inset-y-3 z-20 w-1.5 cursor-ew-resize outline-none focus-visible:bg-ring/60", toRight ? "right-0" : "left-0")}
+          onPointerDown={onSideEdge}
+          onDoubleClick={resetSide}
+          onKeyDown={onSideKey}
+        />
+      ),
+    },
+  }), [side, toRight, onSideEdge, resetSide, onSideKey, rect.w, height, isDocked, canDock, corner, name, id, t, hide, onGrab, onEdge, onEdgeKey, reset, toggleDock]);
 
   const onClose = useCallback(() => hide(id), [hide, id]);
-  const content = useMemo(() => <Panel workspacePath={workspacePath} visible={visible} onClose={onClose} />, [Panel, workspacePath, visible, onClose]);
+  const content = useMemo(() => <Panel workspacePath={workspacePath} chat={chat} visible={visible} onClose={onClose} />, [Panel, workspacePath, chat, visible, onClose]);
 
-  // A second glass (a file, a diff) opens on the side that has more room.
-  const toRight = rect.x - EDGE < view.w - EDGE - rect.x - rect.w;
   return (
     <div
       ref={box}

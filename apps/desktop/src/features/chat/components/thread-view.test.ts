@@ -55,6 +55,18 @@ describe("thread view", () => {
     expect(texts).not.toContain("Step 1");
   });
 
+  it("keeps on screen the answer to a message written during the work", () => {
+    const asked = [msg("user", "Go"), ...steps(2), msg("user", "How long?")];
+    const messages = [...asked, msg("assistant", "8 minutes"), msg("tool", "Bash", { args: { command: "ls" } }), ...steps(4)];
+    // At work: not among the "steps before".
+    expect(view(messages, { streaming: true }).shown.slice(6, 11)).toEqual(["How long?", "head", "earlier 2", "8 minutes", "Step 2"]);
+    // Over: not folded with the steps.
+    expect(view([...messages, msg("assistant", "Done")]).shown.slice(-4)).toEqual(["How long?", "head-closed", "8 minutes", "Done"]);
+    // A question asked when the answer was there keeps its steps folded.
+    const next = [msg("user", "Go"), ...steps(1), msg("assistant", "Done"), msg("user", "And now?"), ...steps(1), msg("assistant", "Yes")];
+    expect(view(next).shown).toEqual(["Go", "head-closed", "Done", "And now?", "head-closed", "Yes"]);
+  });
+
   it("keeps in its place what came in while the work went on", () => {
     const messages = [msg("user", "Go"), ...steps(2), msg(ARRIVAL_ROLE, "From another chat"), ...steps(1), msg("assistant", "Done")];
     expect(view(messages).shown).toEqual(["Go", "head-closed", "From another chat", "Done"]);

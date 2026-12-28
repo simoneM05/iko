@@ -9,6 +9,12 @@ import { parseDraftSessionKey, sessionKey, type ActiveSession } from "../store/p
 import { setWatchedPredicate } from "../store/watched";
 import { ownerWorkspacePath } from "../session-owner";
 import { isSingleUse, setSingleUse } from "../single-use";
+import { rememberCleared } from "../cleared-chats";
+import { resolveLaunchModel, resolveSessionEffort, resolveSessionProvider } from "../store/stream";
+import { reportActionError } from "@thock/workbench/session";
+import { useSites } from "@thock/workbench/features/site/store";
+import i18n from "@thock/i18n";
+import type { EffortLevel } from "../../../components/application/ai-chat/cli-menu";
 import * as P from "./panes";
 import {
   LEGACY_SPLIT_LAYOUT_KEY,
@@ -69,6 +75,9 @@ export interface SplitState extends P.Layout {
   closeAsk: string | null;
   /** Keys of single-use conversations asked to close: the view warns that they will be lost. */
   discardAsk: readonly string[];
+  /** Conversation a `/clear` would take something from (a reply being
+   *  written, waiting messages, a single-use chat): the view asks first. */
+  clearAsk: ActiveSession | null;
 }
 
 /** A guard the shell installs: return false to keep a tab open (a file with unsaved edits asks first). */
@@ -83,6 +92,12 @@ interface SplitActions {
   answerClose: (close: boolean) => void;
   /** The user's answer to `discardAsk`: leave them open, close and keep them, or close and delete them. */
   answerDiscard: (choice: "cancel" | "keep" | "delete") => Promise<void>;
+  /** Another conversation in the tab of this one: same pane, same position, still pinned. */
+  swapTab: (from: ActiveSession, to: ActiveSession) => void;
+  /** `/clear`: an empty conversation takes the tab; the old one stays in the history. */
+  clearChat: (session: ActiveSession) => void;
+  /** The user's answer to `clearAsk`; "delete" only for a single-use chat. */
+  answerClear: (choice: "cancel" | "clear" | "delete") => Promise<void>;
   closePane: (paneId: string) => void;
   closeOthers: (paneId: string, key: string) => void;
   setPinned: (key: string, pinned: boolean) => void;
@@ -181,6 +196,22 @@ function canSplitNow(root: LayoutNode, paneId: string, direction: SplitDirection
 function started(session: ActiveSession): boolean {
   if (session.sessionId !== null) return true;
   return (useChatStore.getState().bySession[keyOf(session)!]?.messages.length ?? 0) > 0;
+}
+
+/** A new conversation that goes on with the same project, engine, model,
+ *  effort and channel. */
+function emptyLike(session: ActiveSession): ActiveSession {
+  const { bySession, models, efforts, providers } = useChatStore.getState();
+  const { engine, workspacePath } = session;
+  const state = bySession[keyOf(session)!];
+  return {
+    engine,
+    sessionId: null,
+    workspacePath,
+    model: resolveLaunchModel(session, state, models[engine]) || undefined,
+    effort: resolveSessionEffort(session, state, efforts[engine]) as EffortLevel | undefined,
+    provider: resolveSessionProvider(session, state, providers[engine]) || undefined,
+  };
 }
 
 /** A dirty file is never replaced by a plain open: it would lose its edits.
@@ -297,11 +328,18 @@ function closable(items: TabItem[]): TabItem[] {
 export const useSplitStore = create<SplitStore>((set, get) => {
   const run = (change: P.LayoutChange) => apply(change.layout, change.removed);
 
+  const clearNow = (session: ActiveSession, offerBack = true) => {
+    const fresh = emptyLike(session);
+    get().swapTab(session, fresh);
+    if (offerBack) rememberCleared(keyOf(fresh)!, session);
+  };
+
   return {
     ...readSaved(),
     viewport: null,
     closeAsk: null,
     discardAsk: [],
+    clearAsk: null,
 
     openItem: (item, mode) => {
       const layout = layoutOf(get());
@@ -346,6 +384,61 @@ export const useSplitStore = create<SplitStore>((set, get) => {
         setSingleUse(key, false);
         run(P.close(layoutOf(get()), key));
       }
+    },
+
+    swapTab: (from, to) => {
+      const chat = useChatStore.getState();
+      applying += 1;
+      try {
+        chat.replaceTab(from, to);
+      } finally {
+        applying -= 1;
+      }
+      const shown = useChatStore.getState().active;
+      if (!shown || keyOf(shown) !== keyOf(to)) return;
+      const item = chatItem(shown);
+      const [oldKey, key] = [keyOf(from)!, keyOf(to)!];
+      useSites.getState().moveChat(oldKey, key);
+      let layout = layoutOf(get());
+      // Open elsewhere: it moves here.
+      if (P.locate(layout, oldKey)) layout = P.rekey(P.close(layout, key).layout, oldKey, item);
+      else layout = P.open(layout, item, "tab", canSplitNow).layout;
+      apply(P.activate(layout, key));
+    },
+
+    clearChat: (session) => {
+      const key = keyOf(session)!;
+      if (!started(session)) return;
+      const chat = useChatStore.getState();
+      if (session.sessionId === null && !chat.streamingByKey[key]) {
+        // The first message never got through: nothing is stored to go back to.
+        useChatStore.setState(({ bySession: { [key]: _gone, ...bySession } }) => ({ bySession }));
+        return;
+      }
+      if (session.sessionId === null || started(emptyLike(session))) {
+        // One conversation a project can be without an id: that one is still taking it.
+        reportActionError(i18n.t("chat.clear.starting"));
+        return;
+      }
+      if (chat.streamingByKey[key] || chat.bySession[key]?.queue.length || isSingleUse(key)) set({ clearAsk: session });
+      else clearNow(session);
+    },
+
+    answerClear: async (choice) => {
+      const session = get().clearAsk;
+      set({ clearAsk: null });
+      if (choice === "cancel" || !session) return;
+      const key = keyOf(session)!;
+      const chat = useChatStore.getState();
+      chat.clearQueue(key);
+      if (chat.streamingByKey[key]) await chat.interrupt(session);
+      if (choice === "delete") {
+        clearNow(session, false);
+        await chat.deleteSession(session.engine, session.sessionId!);
+        return;
+      }
+      setSingleUse(key, false);
+      clearNow(session);
     },
 
     closePane: (paneId) => {

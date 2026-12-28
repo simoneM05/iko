@@ -162,6 +162,9 @@ export interface ChatStore {
     sessionId: string | null,
     workspacePath: string,
   ) => void;
+  /** Put `to` in the place of an open tab: same position, no neighbour shown
+   *  in between. `from` closes like any tab. */
+  replaceTab: (from: ActiveSession, to: ActiveSession) => void;
   /** Move an open tab to a new position (drag-reorder in the tab strip). */
   moveTab: (
     engine: string,

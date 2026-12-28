@@ -25,6 +25,7 @@ import {
 } from "../notifications";
 import { planRevisionStatus, turnAwaitsUser, turnReplyText } from "./turn-notice";
 import { moveComposerState } from "./attachments";
+import { useSites } from "@thock/workbench/features/site/store";
 import { migrateAutoCompactSettings } from "../auto-compact-context";
 import { migrateContextOff } from "../context-off";
 import { migrateSingleUse } from "../single-use";
@@ -616,10 +617,14 @@ function onMessage(
   if (data.role !== "assistant") return;
   const text = data.text;
   // Full-snapshot assistant lines (kimi/codex non-delta) append as settled
-  // messages; any live row above is finished growing.
+  // messages; any live row above is finished growing, once it has what came
+  // before this and is not drawn yet.
+  const pending = drainPending(key);
   deps.set((s) => {
     const prev = s.bySession[key] ?? EMPTY_SESSION;
-    const settled = settleLiveRows(prev.messages);
+    const settled = settleLiveRows(
+      pending ? applyStreamParts(prev.messages, pending.parts, pending.model, pending.effort) : prev.messages,
+    );
     if (!text) {
       return {
         bySession: {
@@ -783,6 +788,7 @@ function onSession(
   // Unflushed stream chunks sit under the pre-migration key; move them too.
   migratePendingStream(fromKey, newKey);
   useArtifacts.getState().moveKey(fromKey, newKey);
+  useSites.getState().moveChat(fromKey, newKey);
   moveFollowedTurn(fromKey, newKey);
   // Migrate pending key -> native key. The tab and `active` move in the same
   // update: a subscriber that saw `active` on a session no tab holds yet (the
@@ -1289,6 +1295,13 @@ function localizeOmpPermissionQuestions(
   }));
 }
 
+/** What the agent wants to do, for the notice: "Bash: pnpm test". */
+function permissionSubject({ toolName, input }: NonNullable<NonNullable<Message["question"]>["permission"]>): string {
+  const fields = (input ?? {}) as Record<string, unknown>;
+  const what = [fields.command, fields.file_path, fields.url, fields.query].find((value) => typeof value === "string" && value);
+  return what ? `${toolName}: ${what}` : toolName;
+}
+
 function onToolPermission(
   event: ChatEngineEvent,
   key: string,
@@ -1318,7 +1331,7 @@ function onToolPermission(
       },
     }];
   });
-  if (added) void notifyQuestion(key, permission.toolName);
+  if (added) void notifyPermissionRequest(key, "", permissionSubject(permission));
 }
 
 function onQuestion(
@@ -1418,7 +1431,7 @@ function onQuestion(
   if (rowSeq > 0 && rpc && multi) {
     openAskLoop(key, { base: frame.base, seq: rowSeq, requestId, runId: event.runId });
   }
-  if (rowSeq > 0) void notifyQuestion(key, spec.question || "");
+  if (rowSeq > 0) void notifyQuestion(key, spec.question || "", (frame.options ?? []).map((option) => option.label));
 }
 
 /** Fold unflushed chunks before applying a live card update. Returning null

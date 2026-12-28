@@ -16,11 +16,15 @@ const DEFAULT_SETTINGS: AutoCompactSettings = Object.freeze({
   threshold: DEFAULT_AUTO_COMPACT_THRESHOLD,
 });
 
-const DEFAULT_ON: AutoCompactSettings = Object.freeze({ ...DEFAULT_SETTINGS, enabled: true });
+let fromPrefs = DEFAULT_SETTINGS;
 
-/** A chat without a choice of its own follows Settings › General. Always one
- *  of the same two objects: the hook compares snapshots by reference. */
-const defaultSettings = () => (readUiPrefs().autoCompact ? DEFAULT_ON : DEFAULT_SETTINGS);
+/** A chat without a choice of its own follows Settings › General. The same
+ *  object until that changes: the hook compares snapshots by reference. */
+function defaultSettings(): AutoCompactSettings {
+  const { autoCompact: enabled, autoCompactAt: threshold } = readUiPrefs();
+  if (fromPrefs.enabled !== enabled || fromPrefs.threshold !== threshold) fromPrefs = { enabled, threshold };
+  return fromPrefs;
+}
 
 type StoredSettings = Record<string, AutoCompactSettings>;
 
@@ -135,6 +139,17 @@ export function useAutoCompactSettings(sessionKey: string): AutoCompactSettings 
   return useSyncExternalStore(subscribeAutoCompactSettings, getSnapshot, () => DEFAULT_SETTINGS);
 }
 
+/** Claude Code sums up by itself at the percentage it is started with, also in
+ *  the middle of a long turn, and goes on. The other engines are asked by the
+ *  app, between two turns. */
+export const compactsItself = (engine: string | undefined) => engine === "claude";
+
+/** What the next message of a Claude chat tells the CLI. */
+export function compactAtOf(sessionKey: string): { compactAt?: number } {
+  const { enabled, threshold } = getAutoCompactSettings(sessionKey);
+  return enabled ? { compactAt: threshold } : {};
+}
+
 export interface AutoCompactDecisionInput {
   enabled: boolean;
   threshold: number;
@@ -186,36 +201,5 @@ export function hasPendingUserInput(
       message.grant?.status === "pending" ||
       message.planReview?.status === "awaiting_review" ||
       message.planReview?.status === "submitting",
-  );
-}
-
-export interface AutoCompactResumeInput {
-  trigger: "manual" | "threshold";
-  /** Session error after the attempt. Every send clears it up front, so a
-   *  non-null value means this attempt raised one — omp maps its compact RPC
-   *  failure to "compaction failed" — and the task must not resume on top of it. */
-  errorAfter: string | null;
-  interrupted: boolean;
-  streaming: boolean;
-  queued: number;
-  parked: boolean;
-  sessionId: string | null;
-}
-
-/** After a threshold compaction the task picks itself back up — the point of
- *  auto-compact is not having to type "continue" by hand. A manual click stays
- *  the user's own move, and stop / queued messages / parked dialogs all mean
- *  someone else owns what happens next. */
-export function shouldResumeAfterAutoCompact(
-  input: AutoCompactResumeInput,
-): boolean {
-  return (
-    input.trigger === "threshold" &&
-    input.sessionId !== null &&
-    input.errorAfter === null &&
-    !input.interrupted &&
-    !input.streaming &&
-    input.queued === 0 &&
-    !input.parked
   );
 }

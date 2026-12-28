@@ -28,8 +28,10 @@ import { useSplitStore } from "./store";
  * - a pane that is not active dims only this row (~55%), never its content;
  * - status: a spinning ring in place of the engine icon while it answers, a
  *   dot after the title when it waits for the user or has an unread reply;
- * - pinned: whole title, pin in place of the X; unsaved file: a dot in place
- *   of the X, which turns into the X on hover;
+ * - pinned: a pin in place of the X, never narrower than its title needs, up
+ *   to the width of any tab: past that the title is cut and the tooltip has
+ *   it whole; unsaved file: a dot in place of the X, which turns into the X on
+ *   hover;
  * - too many tabs: pills shrink to a minimum width, then the row scrolls (the
  *   wheel scrolls it too) with a fade on the cut side; "…" lists them all;
  * - right side: all tabs, split, close pane; always visible in the active
@@ -309,7 +311,7 @@ const PaneTab = memo(function PaneTab({
           <FileText className="size-3.5" aria-hidden />
         )}
       </span>
-      <span className={kx("min-w-0", pinned ? "" : "truncate")}>{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
       {singleUse && <Icon name="singleUse" size="inline" className="size-3 shrink-0" />}
       {busy && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-diff-add-mark" />}
       {status === "waiting" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-waiting-solid" />}

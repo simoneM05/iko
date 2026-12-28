@@ -5,6 +5,7 @@ import { ipc, type Message, type SiteViewState } from "@thock/ipc";
 import "@thock/i18n";
 import { localSite, siteInText } from "@thock/workbench/features/site/local-site";
 import { openLink } from "@thock/workbench/features/site/open-link";
+import { PUBLISHED_KEY, usePublished } from "@thock/workbench/features/site/published";
 import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { isClaudeArtifact, webPage } from "@thock/workbench/features/site/web-page";
 import { siteInChat } from "@thock/chat/features/chat/site-in-chat";
@@ -125,7 +126,7 @@ describe("the Browser panel", () => {
     host.external = [];
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
-    useSites.setState({ byWorkspace: {}, requests: 0, shown: null });
+    useSites.setState({ byChat: {}, requests: 0, shown: null });
   });
   afterEach(() => {
     act(() => root.unmount());
@@ -145,7 +146,7 @@ describe("the Browser panel", () => {
     useSites.getState().open("5173", "/ws");
     await render(false);
     expect(frame()).toBeNull();
-    useSites.setState({ byWorkspace: {} });
+    useSites.setState({ byChat: {} });
     await render();
     expect(frame()).toBeNull();
     await go("5173");
@@ -335,6 +336,29 @@ describe("the Browser panel", () => {
       await vi.waitFor(() => expect(calls.at(-1)).toBe("place 600x500 0"));
     });
 
+    it("leaves in front a panel that covers it by a hair", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      const at = new DOMRect(700, 80, 600, 500);
+      const panel = document.body.appendChild(document.createElement("div"));
+      panel.setAttribute("data-shell-panel", "changes");
+      panel.style.zIndex = "31";
+      const glass = panel.appendChild(document.createElement("section"));
+      glass.setAttribute("data-panel-glass", "");
+      const over = (left: number, width: number) => {
+        glass.getBoundingClientRect = () => new DOMRect(left, 60, width, 700);
+        return inFrontOf(place()!, at);
+      };
+      // With the edge line, drawn outside its box.
+      for (const covered of [1, 13]) expect(over(88, 612 + covered)).toEqual([new DOMRect(87, 59, 614 + covered, 702)]);
+      expect(over(80, 612)).toEqual([]);
+      // Hidden, or under the panel of the page.
+      expect(over(0, 0)).toEqual([]);
+      panel.style.zIndex = "-1";
+      expect(over(88, 625)).toEqual([]);
+      panel.remove();
+    });
+
     it("another tab keeps the page open behind, without a place", async () => {
       useSites.getState().open(page, "/ws");
       await render();
@@ -400,15 +424,15 @@ describe("the Browser panel", () => {
       expect(closed).toEqual([first]);
     });
 
-    it("another project hides its pages without closing them; only the last three keep theirs", async () => {
+    it("another chat hides its pages without closing them; only the last four keep theirs", async () => {
       const views: number[] = [];
-      for (const path of ["/ws", "/b", "/a"]) {
+      for (const path of ["/ws", "/b", "/a", "/d"]) {
         useSites.getState().open(page, path);
         await render(true, path);
         await news({});
         views.push(id);
       }
-      expect(places.at(-1)).toEqual([views[2], true]);
+      expect(places.at(-1)).toEqual([views[3], true]);
       calls.length = 0;
       await render();
       expect(calls.some((call) => /open|close/.test(call))).toBe(false);
@@ -417,6 +441,38 @@ describe("the Browser panel", () => {
       useSites.getState().open(page, "/c");
       await render(true, "/c");
       expect(closed).toEqual([views[1]]);
+    });
+
+    it("a new chat that gets its id, or a cleared one, keeps its page without loading it again", async () => {
+      useSites.getState().open(page, "/ws");
+      await render();
+      const first = id;
+      await news({});
+      calls.length = 0;
+      await act(async () => {
+        useSites.getState().moveChat("/ws", "/ws/id");
+        root.render(<SitePanel workspacePath="/x" chat="/ws/id" visible onClose={() => {}} />);
+      });
+      expect(places.at(-1)).toEqual([first, true]);
+      expect(calls.some((call) => /open|close/.test(call))).toBe(false);
+      expect(tabsOf(useSites.getState(), "/ws").list).toEqual([]);
+      // One with pages of its own keeps them.
+      useSites.getState().open("https://example.com/", "/other");
+      useSites.getState().moveChat("/ws/id", "/other");
+      expect(activeTab(tabsOf(useSites.getState(), "/other"))?.url).toBe("https://example.com/");
+    });
+
+    it("remembers what Claude published, once and by its own name", async () => {
+      usePublished.setState({ list: [] });
+      openLink(`${page}?x=1`);
+      openLink(page);
+      const seen = () => usePublished.getState().list.map(({ url, title }) => ({ url, title }));
+      expect(seen()).toEqual([{ url: page, title: "" }]);
+      const tab = useSites.getState();
+      tab.open(page, "/ws");
+      tab.moved(activeTab(tabsOf(useSites.getState(), "/ws"))!.id, { url: page, title: "Moon" }, "/ws");
+      expect(seen()).toEqual([{ url: page, title: "Moon" }]);
+      expect(JSON.parse(localStorage.getItem(PUBLISHED_KEY)!)).toHaveLength(1);
     });
 
     it("opens a link to what Claude published, and leaves the others to the browser", () => {

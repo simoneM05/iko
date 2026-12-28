@@ -16,11 +16,15 @@ export interface Kept {
   w?: number;
   h?: number;
   docked?: boolean;
+  /** Width of the glass beside it (a diff, a file). */
+  side?: number;
 }
 
-export const WIDTHS: Record<PaneId, number> = { tasks: 388, changes: 440, terminal: 720, files: 440, site: 560 };
+export const WIDTHS: Record<PaneId, number> = { tasks: 388, changes: 440, terminal: 720, files: 440, artifacts: 560, site: 560 };
 export const MIN_W = 340;
 export const MIN_H = 240;
+/** The glass beside a panel: its first width, and the least it is pulled to. */
+export const SIDE_W = 612;
 /** From the edges of the window. */
 export const EDGE = 8;
 const GAP = 8;
@@ -52,6 +56,13 @@ export function fit(at: { x: number; y: number }, kept: Kept, id: PaneId, view: 
   const y = clamp(at.y, EDGE, view.h - EDGE - MIN_H);
   return { x: clamp(at.x, EDGE, view.w - EDGE - w), y, w, h: Math.min(kept.h ?? Infinity, view.h - EDGE - y), auto: kept.h === undefined };
 }
+
+/** Whether the glass beside a panel opens on its right: where there is more room. */
+export const sideOnRight = (panel: Rect, view: Size) => panel.x - EDGE < view.w - EDGE - panel.x - panel.w;
+
+/** The widest the glass beside `panel` can be without leaving the window. */
+export const sideRoom = (panel: Rect, view: Size) =>
+  (sideOnRight(panel, view) ? view.w - EDGE - panel.x - panel.w : panel.x - EDGE) - GAP;
 
 export type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 

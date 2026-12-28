@@ -369,7 +369,7 @@ describe("QuestionCard free-form Other", () => {
     ["Allow once", { decision: "allow" }, "answered"],
     ["Deny", null, "dismissed"],
   ] as const)("tool approval sends the explicit decision for %s", async (label, decision, status) => {
-    const notify = vi.spyOn(notifications, "notifyQuestion").mockResolvedValue();
+    const notify = vi.spyOn(notifications, "notifyPermissionRequest").mockResolvedValue();
     const event = {
       ...questionEvent(),
       data: {
@@ -378,7 +378,7 @@ describe("QuestionCard free-form Other", () => {
       },
     };
     handleEngineEvents([event], deps());
-    expect(notify).toHaveBeenCalledExactlyOnceWith(KEY, "Bash");
+    expect(notify).toHaveBeenCalledExactlyOnceWith(KEY, "", "Bash: pwd");
     notify.mockRestore();
     const message = cardRows().at(-1)!;
     act(() => root.render(<QuestionCard message={message} />));

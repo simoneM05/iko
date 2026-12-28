@@ -65,8 +65,9 @@ vi.mock("@thock/chat/features/chat/components/use-composer-file-drop", () => ({
 }));
 
 const WS = "/tmp/ws";
-const TAB_A = { engine: "claude", sessionId: "s-a", workspacePath: WS };
-const TAB_B = { engine: "claude", sessionId: "s-b", workspacePath: WS };
+// An engine that waits to be asked: Claude Code sums up by itself.
+const TAB_A = { engine: "omp", sessionId: "s-a", workspacePath: WS };
+const TAB_B = { engine: "omp", sessionId: "s-b", workspacePath: WS };
 const KEY_A = sessionKey(TAB_A.engine, TAB_A.sessionId, TAB_A.workspacePath);
 const KEY_B = sessionKey(TAB_B.engine, TAB_B.sessionId, TAB_B.workspacePath);
 
@@ -147,36 +148,26 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe("ConversationFooter auto-compact resume", () => {
-  it("closing the tab mid-compaction sends no resume message and does not land in the active session", async () => {
-    // Hold the compaction turn open so the tab can be closed in between.
-    const deferred = Promise.withResolvers<void>();
-    const compactSpy = vi.fn(() => deferred.promise);
+describe("ConversationFooter auto-compact", () => {
+  it("sums up past the threshold and leaves it there: no message is sent in the user's name", async () => {
+    const compactSpy = vi.fn(async () => {});
     useChatStore.setState({ compactContext: compactSpy as never });
     const sendSpy = vi.spyOn(useChatStore.getState(), "send");
-
-    await act(async () => {
-      root.render(<ConversationFooter {...footerProps()} />);
-    });
-    expect(compactSpy).toHaveBeenCalledWith(KEY_A, { trigger: "threshold" });
-
-    // The user closes session A's tab while /compact is still running; the
-    // store falls back to tab B as the active conversation.
-    await act(async () => {
-      useChatStore.getState().closeTab(TAB_A.engine, TAB_A.sessionId, TAB_A.workspacePath);
-    });
-    expect(useChatStore.getState().openTabs.some((t) => t.sessionId === "s-a")).toBe(false);
-    expect(useChatStore.getState().active?.sessionId).toBe("s-b");
-
-    await act(async () => {
-      deferred.resolve();
-      await deferred.promise;
-    });
-
+    await act(async () => root.render(<ConversationFooter {...footerProps()} />));
+    expect(compactSpy).toHaveBeenCalledExactlyOnceWith(KEY_A, { trigger: "threshold" });
     expect(sendSpy).not.toHaveBeenCalled();
-    expect(ipc.sendMessage).not.toHaveBeenCalledWith(
-      expect.objectContaining({ prompt: i18n.t("chat.autoCompactResume") }),
-    );
+    expect(ipc.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("leaves Claude Code to do it while it works", async () => {
+    const claude = { ...TAB_A, engine: "claude" };
+    const key = sessionKey("claude", TAB_A.sessionId, WS);
+    setAutoCompactEnabled(key, true);
+    setAutoCompactThreshold(key, 50);
+    const compactSpy = vi.fn(async () => {});
+    useChatStore.setState({ compactContext: compactSpy as never, openTabs: [claude], active: claude });
+    await act(async () => root.render(<ConversationFooter {...footerProps()} active={claude} />));
+    expect(compactSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -285,8 +276,8 @@ describe("ConversationFooter tray", () => {
     await act(async () => again());
 
     const state = useChatStore.getState();
-    expect(state.active).toMatchObject({ engine: "claude", sessionId: null, workspacePath: WS });
-    const texts = state.composerAttachments[sessionKey("claude", null, WS)].texts!;
+    expect(state.active).toMatchObject({ engine: "omp", sessionId: null, workspacePath: WS });
+    const texts = state.composerAttachments[sessionKey("omp", null, WS)].texts!;
     expect(texts).toHaveLength(1);
     expect(texts[0].text).toContain("the goal");
     expect(texts[0].text).toContain("half done");

@@ -14,6 +14,7 @@ import {
   getSessionDisplayTitle,
 } from "@thock/chat/features/chat/notifications";
 import { invoke } from "@tauri-apps/api/core";
+import { removeActive } from "@tauri-apps/plugin-notification";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { playNoticeSound } from "@thock/chat/features/chat/notice-sound";
@@ -32,6 +33,7 @@ const h = vi.hoisted(() => ({
   },
   isWindows: false,
   store: {} as Record<string, unknown>,
+  followers: [] as ((state: unknown, before: unknown) => void)[],
   dismissCenterSurfaces: vi.fn(),
 }));
 
@@ -55,6 +57,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn(async () => true),
   requestPermission: vi.fn(async () => "granted"),
+  removeActive: vi.fn(async () => {}),
   onAction: vi.fn(async () => () => {}),
 }));
 
@@ -81,6 +84,7 @@ vi.mock("@thock/chat/features/chat/store", async () => ({
   )).sessionKey,
   useChatStore: {
     getState: vi.fn(() => h.store),
+    subscribe: (follow: (state: unknown, before: unknown) => void) => void h.followers.push(follow),
   },
 }));
 
@@ -93,6 +97,7 @@ function resetStore() {
       { engine: "codex", sessionId: "ses-1", workspacePath: "/workspace", title: "Test session" },
     ],
     openTabs: [],
+    unseen: {},
     bySession: {
       [KEY]: {
         messages: [{ role: "assistant", text: "Hi, the task is done!" }],
@@ -547,6 +552,52 @@ describe("notifications", () => {
       });
       await notifyQuestion(KEY, "Confirm delete?");
       expect(postedNotices()).toHaveLength(0);
+    });
+  });
+
+  describe("a notice that waits for the user", () => {
+    const change = (next: Record<string, unknown>) => {
+      const before = h.store;
+      h.store = { ...before, ...next };
+      h.followers.forEach((follow) => follow(h.store, before));
+    };
+    const chat = (status: string, extra = {}) => ({ bySession: { [KEY]: { messages: [{ role: "question", question: { status } }], ...extra } } });
+    const withdrawn = () => vi.mocked(removeActive).mock.calls.flatMap(([ids]) => ids.map((one) => one.id));
+
+    it("says first what is needed, then the chat, with the choices", async () => {
+      await notifyQuestion(KEY, "Which color?", ["Red", "Blue"]);
+      expect(postedNotices()[0]).toMatchObject({ title: "Waiting for your answer · Test session", body: "Which color?\nRed · Blue" });
+    });
+
+    it("goes away once answered, not before", async () => {
+      change(chat("pending"));
+      await notifyQuestion(KEY, "Which color?");
+      const [{ id }] = postedNotices();
+      vi.mocked(removeActive).mockClear();
+      change({ ...chat("pending"), unseen: { [KEY]: true } });
+      // Opening the chat is not an answer.
+      change({ unseen: {} });
+      expect(withdrawn()).toEqual([]);
+      change(chat("answered"));
+      expect(withdrawn()).toEqual([id]);
+    });
+
+    it("a chat has one notice: a newer one takes its place", async () => {
+      await notifyQuestion(KEY, "One?");
+      vi.mocked(removeActive).mockClear();
+      await notifyTurnError(KEY, "Broken");
+      expect(withdrawn()).toEqual([postedNotices()[0].id]);
+    });
+
+    it("a reply that ends with a question is one, until read or answered", async () => {
+      await notifyTurnComplete(KEY, "I looked at both.\n\nThey work. **Shall I delete the old one?**");
+      const [notice] = postedNotices();
+      expect(notice).toMatchObject({ title: "Waiting for your answer · Test session", body: "Shall I delete the old one?" });
+      vi.mocked(removeActive).mockClear();
+      change({ unseen: { [KEY]: true } });
+      expect(withdrawn()).toEqual([]);
+      change({ unseen: {} });
+      expect(withdrawn()).toEqual([notice.id]);
     });
   });
 

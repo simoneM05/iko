@@ -47,7 +47,7 @@ pub fn effective_prompt(prompt: &str, contributions: Vec<PromptContribution>) ->
     effective
 }
 
-/// What a conversation leaves out of its context: skills the model does not
+/// What a conversation leaves out of its context, and when it is summed up: skills the model does not
 /// see (the user can still type them) and MCP servers that are not connected.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -56,6 +56,9 @@ pub struct ContextOff {
     pub mcp: Vec<String>,
     /// Whole plugins, by id (`name@marketplace`).
     pub plugins: Vec<String>,
+    /// How full the context gets, in percent, before the CLI sums the
+    /// conversation up by itself; none leaves it to the CLI.
+    pub compact_at: Option<u8>,
     /// Launch that only measures (never a turn): the user's hooks stay out.
     #[serde(skip)]
     pub measure_only: bool,
