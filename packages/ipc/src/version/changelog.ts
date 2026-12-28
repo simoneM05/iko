@@ -32,6 +32,17 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.4",
+    date: "2026-12-28",
+    content: {
+      en: `# Artifacts open in the Browser panel
+
+On Linux, a page published on claude.ai could stop with "This browser isn't supported" in the Browser panel. The panel refused the cookies of the sites inside a page, and an artifact is one of them. It now accepts them, as Chrome does by default.
+
+These cookies stay in Iko's own folder, apart from your browser's.`,
+    },
+  },
+  {
     version: "0.7.3",
     date: "2026-12-27",
     content: {

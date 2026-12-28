@@ -171,7 +171,7 @@ mod platform {
     use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
     use tauri_plugin_opener::OpenerExt;
     use webkit2gtk::{
-        ContextMenuAction, ContextMenuExt, ContextMenuItemExt, CookieManagerExt, CookiePersistentStorage, DownloadExt, LoadEvent,
+        ContextMenuAction, ContextMenuExt, ContextMenuItemExt, CookieAcceptPolicy, CookieManager, CookieManagerExt, CookiePersistentStorage, DownloadExt, LoadEvent,
         NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NetworkError, PermissionRequestExt, PolicyDecisionExt,
         PolicyDecisionType, PolicyError, ResponsePolicyDecision, ResponsePolicyDecisionExt, URIRequestExt, WebContext, WebContextExt,
         WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
@@ -361,11 +361,19 @@ mod platform {
         let data = WebsiteDataManager::builder().base_data_directory(at("data")).base_cache_directory(at("cache")).build();
         let context = WebContext::with_website_data_manager(&data);
         if let Some(cookies) = data.cookie_manager() {
-            cookies.set_persistent_storage(&at("cookies.sqlite"), CookiePersistentStorage::Sqlite);
+            keep_cookies(&cookies, &at("cookies.sqlite"));
         }
         context.connect_download_started(|_, download| download.cancel());
         CONTEXT.with(|kept| kept.replace(Some(context.clone())));
         Ok(context)
+    }
+
+    /// Every cookie is kept, those of the sites inside a page too, as Chrome
+    /// does. WebKitGTK refuses these by default, and what Claude published is
+    /// such a site inside claude.ai: without its cookie it does not load.
+    pub(super) fn keep_cookies(cookies: &CookieManager, file: &str) {
+        cookies.set_accept_policy(CookieAcceptPolicy::Always);
+        cookies.set_persistent_storage(file, CookiePersistentStorage::Sqlite);
     }
 
     /// The limits of a page, the same for the windows it opens.
@@ -605,6 +613,25 @@ mod tests {
         // Two of them, one over the other; and one somewhere else.
         assert!(!free(&[menu, (1100, 90, 150, 30)], 1100, 95) && free(&[(0, 0, 100, 100)], 700, 80));
         assert!(platform::uncovered(page, &[(0, 0, 1400, 900)]).unwrap().is_empty(), "under a dialog there is no page");
+    }
+
+    /// Asks WebKit itself: its default refuses the cookies of a site inside a
+    /// page, and pages published on claude.ai then say "allow cookies".
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_site_inside_a_page_keeps_its_cookies() {
+        use webkit2gtk::{CookieAcceptPolicy, CookieManagerExt, WebsiteDataManager, WebsiteDataManagerExt};
+        // SAFETY: no window is made here, so no display is needed; this is the
+        // only test that uses GTK, all of it on this thread.
+        unsafe { gtk::set_initialized() };
+        let dir = std::env::temp_dir().join(format!("thock-site-view-{}", uuid::Uuid::new_v4()));
+        let at = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let data = WebsiteDataManager::builder().base_data_directory(at("data")).base_cache_directory(at("cache")).build();
+        let cookies = data.cookie_manager().unwrap();
+        platform::keep_cookies(&cookies, &at("cookies.sqlite"));
+        let policy = gtk::glib::MainContext::default().block_on(cookies.accept_policy_future());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(policy.unwrap(), CookieAcceptPolicy::Always);
     }
 
     #[test]
