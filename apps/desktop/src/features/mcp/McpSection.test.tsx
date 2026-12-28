@@ -17,6 +17,9 @@ const api = vi.hoisted(() => ({
   deleteEntry: vi.fn(),
   login: vi.fn(),
   cancelLogin: vi.fn(),
+  logout: vi.fn(),
+  loginLink: vi.fn(),
+  loginAnswer: vi.fn(),
   probe: vi.fn(),
 }));
 const probeConfirm = vi.hoisted(() => ({
@@ -214,12 +217,14 @@ let root: Root;
 beforeEach(() => {
   for (const mock of Object.values(api)) mock.mockReset();
   probeConfirm.confirmWorkspaceProbe.mockReset().mockResolvedValue(false);
+  probeConfirm.confirmedFingerprint.mockReset();
+  probeConfirm.forgetProbeConfirm.mockReset();
   api.inventory.mockResolvedValue(payload());
   api.setEnabled.mockResolvedValue(claudeProject());
   api.setLaunchMode.mockResolvedValue(undefined);
   api.probe.mockResolvedValue(connectedProbe());
   useMcpProbeStore.setState({ results: {}, pending: {}, runningAll: false, error: null });
-  useSignInStore.setState({ waiting: {}, done: {}, errors: {} });
+  useSignInStore.setState({ waiting: {}, done: {}, errors: {}, latest: null });
   localStorage.clear();
   useChatStore.setState({ active: null, drafts: {} });
   container = document.createElement("div");
@@ -264,9 +269,8 @@ async function openMenu(trigger: Element | null) {
   });
   return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 }
-async function type(text: string) {
+async function type(text: string, input = document.querySelector<HTMLInputElement>("label input")!) {
   await act(async () => {
-    const input = document.querySelector<HTMLInputElement>("label input")!;
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(input, text);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -526,6 +530,81 @@ describe("McpSection", () => {
       await click(byLabel("Sign in to linear"));
       expect(document.querySelector('[role="alert"]')?.textContent).toContain("address refused");
       expect(byLabel("Sign in to linear")).not.toBeNull();
+    });
+
+    it("checks the server again, reads the page again and says that open chats follow", async () => {
+      api.inventory.mockResolvedValue(entries(linear()));
+      api.login.mockResolvedValue({ status: "connected", message: null });
+      await renderSection();
+      await vi.waitFor(() => expect(byLabel("Sign in to linear")).not.toBeNull());
+      await openTile("claude_user:linear");
+      const [checks, reads] = [api.probe.mock.calls.length, api.inventory.mock.calls.length];
+      await clickText("Sign in", card());
+      expect(api.probe).toHaveBeenCalledTimes(checks + 1);
+      expect(api.inventory).toHaveBeenCalledTimes(reads + 1);
+      expect(card().textContent).toContain("Chats already open get its tools");
+    });
+
+    it("gives the link and takes the return address when no browser opened", async () => {
+      api.inventory.mockResolvedValue(entries(linear()));
+      api.login.mockReturnValue(new Promise(() => {}));
+      api.loginLink.mockResolvedValueOnce(null).mockResolvedValue("https://auth.example/authorize?state=s1");
+      api.loginAnswer.mockRejectedValueOnce(new Error("invalid")).mockResolvedValue(undefined);
+      await renderSection();
+      await vi.waitFor(() => expect(byLabel("Sign in to linear")).not.toBeNull());
+      await openTile("claude_user:linear");
+      await clickText("Sign in", card());
+      expect(api.loginLink).not.toHaveBeenCalled();
+      await clickText("The browser did not open?", card());
+      expect(card().textContent).toContain("The link is not ready yet");
+      await clickText("The browser did not open?", card());
+      expect(card().querySelector<HTMLInputElement>('[aria-label="Sign-in link"]')!.value).toBe("https://auth.example/authorize?state=s1");
+      const field = card().querySelector<HTMLInputElement>('[aria-label="Return address"]')!;
+      await type("http://localhost:1/other", field);
+      await clickText("Confirm", card());
+      expect(card().querySelector('[role="alert"]')?.textContent).toContain("not the address of this sign-in");
+      await type(" http://localhost:1/callback?code=c&state=s1 ", field);
+      await clickText("Confirm", card());
+      expect(api.loginAnswer).toHaveBeenLastCalledWith(expect.objectContaining({ name: "linear" }), null, "http://localhost:1/callback?code=c&state=s1");
+      expect(field.value).toBe("");
+      expect(card().textContent).toContain("Received");
+    });
+
+    it("signs in to a server that already answers, and out of it, from its menu", async () => {
+      api.probe.mockResolvedValue(connectedProbe());
+      api.inventory.mockResolvedValue(entries(linear()));
+      api.login.mockResolvedValue({ status: "connected", message: null });
+      api.logout.mockResolvedValueOnce({ status: "failed", message: "no token" }).mockResolvedValue({ status: "signedOut", message: null });
+      await renderSection();
+      await openTile("claude_user:linear");
+      const pick = async (label: string) => {
+        const items = await openMenu(byLabel("More", card()));
+        await click(items.find((item) => item.textContent === label));
+      };
+      await pick("Sign in");
+      expect(localStorage.getItem("iko.mcp.signedIn")).toContain("claude_user:linear");
+      await pick("Sign out");
+      expect(card().querySelector('[role="alert"]')?.textContent).toContain("Signing out did not work. no token");
+      expect(localStorage.getItem("iko.mcp.signedIn")).toContain("claude_user:linear");
+      await pick("Sign out");
+      expect(localStorage.getItem("iko.mcp.signedIn")).not.toContain("claude_user:linear");
+    });
+
+    it("asks before signing in to a server of the project, and sends what was confirmed", async () => {
+      const project = { ...linear(), id: "claude_project:linear", source: "claude_project" as const, scope: "project" as const, workspaceFile: true };
+      api.inventory.mockResolvedValue(entries(project));
+      useMcpProbeStore.setState({ results: { [project.id]: { result: needsAuth, checkedAt: Date.now(), version: project.version } } });
+      api.login.mockRejectedValue(Object.assign(new Error("changed"), { code: "conflict" }));
+      await renderSection();
+      await openTile(project.id);
+      expect(card().textContent).toContain("https://mcp.linear.app/mcp");
+      await clickText("Sign in", card());
+      expect(api.login).not.toHaveBeenCalled();
+      probeConfirm.confirmWorkspaceProbe.mockResolvedValue(true);
+      probeConfirm.confirmedFingerprint.mockReturnValue("f1");
+      await clickText("Sign in", card());
+      expect(api.login).toHaveBeenCalledWith(project, null, "f1");
+      expect(probeConfirm.forgetProbeConfirm).toHaveBeenCalledWith(project, null);
     });
   });
 

@@ -21,6 +21,7 @@ import { ipc } from "@thock/ipc";
 import { orderByStoredKeys, useCliNavOrder } from "@thock/ipc/cli-nav-order";
 import { isWeb } from "@thock/ipc/transport";
 import { sessionKey, useWorkbenchSession, workbenchSession } from "@thock/workbench/session";
+import { mcpApi } from "./api";
 import { parseServerLine, serverBlocks, serverName } from "./blocks";
 import { EngineBar } from "./EngineBar";
 import { configErrorText, engineIdFromHash, engineLabel } from "./labels";
@@ -234,10 +235,33 @@ export function McpSection() {
     }
   };
 
+  /** Once in, the server is checked again and the page reads what the open chats say of it. */
+  const signIn = async (entry: McpConfigEntry) => {
+    setProblem(null);
+    const outcome = await signIns.signIn(entry, workspace);
+    if (outcome === "connected") {
+      await useMcpProbeStore.getState().probe(entry, workspace);
+      await store.reload();
+    }
+    return outcome;
+  };
+
   const actions: BlockActions = {
     toggle: ({ entry }, enabled) => { if (entry) void run(entry.id, () => store.setEnabled(entry, enabled)); },
-    signIn: ({ entry }) => { if (entry) void signIns.signIn(entry, workspace); },
+    signIn: ({ entry }) => { if (entry) void signIn(entry); },
     cancelSignIn: ({ entry }) => { if (entry) void signIns.cancel(entry, workspace); },
+    signOut: ({ entry }) => {
+      if (!entry) return;
+      void run(entry.id, async () => {
+        try {
+          if (await signIns.signOut(entry, workspace)) await store.reload();
+        } catch (error) {
+          throw new Error(`${t("mcp.page.signOutFailed")} ${error instanceof Error ? error.message : String(error)}`.trim());
+        }
+      });
+    },
+    signInLink: ({ entry }) => (entry ? mcpApi.loginLink(entry, workspace) : Promise.resolve(null)),
+    returnAddress: ({ entry }, address) => (entry ? mcpApi.loginAnswer(entry, workspace, address) : Promise.resolve()),
     // Asks first for a server that came with the project (probe-confirm.ts).
     check: ({ entry }) => { if (entry) void useMcpProbeStore.getState().probe(entry, workspace); },
   };
@@ -259,7 +283,7 @@ export function McpSection() {
     setConnecting(null);
     const entry = created as McpConfigEntry | null;
     if (!entry) return;
-    const outcome = await signIns.signIn(entry, workspace);
+    const outcome = await signIn(entry);
     // Given up before it was ever connected: it goes back among the others.
     if (outcome === "cancelled" && entry.deletable) await run(null, () => store.deleteEntry(entry, workspace));
   };
@@ -390,6 +414,7 @@ export function McpSection() {
           service={openService}
           pending={!canManage || (open !== null && store.pendingId === open.id)}
           error={cardError}
+          justSignedIn={open !== null && signIns.latest === open.id}
           actions={actions}
           onConnect={(service) => void connect(service)}
           onAccess={(entry, level) => void run(entry.id, () => store.setAccess(entry, level))}

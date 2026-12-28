@@ -1,8 +1,8 @@
 import { ipc, type SiteViewArea } from "@thock/ipc";
 
-/** The page of the web in the Browser panel (site_view.rs). One at a time: each
- *  call waits for the one before it, so a page that closes never takes the next
- *  one with it. */
+/** The pages of the web in the Browser panel (site_view.rs), one for each tab.
+ *  Each call waits for the one before it, so a page is never given a place
+ *  before it is open. */
 let last: Promise<unknown> = Promise.resolve();
 let views = 0;
 
@@ -29,8 +29,8 @@ export function openSiteView(url: string): SiteView {
   return {
     id,
     opened: next(() => ipc.siteViewOpen(id, url)),
-    place: (area, inFront = []) => void next(() => ipc.siteViewPlace(area, inFront)).catch(failed("place")),
-    go: (step) => void next(() => ipc.siteViewGo(step)).catch(failed(step)),
-    close: () => void next(() => ipc.siteViewClose()).catch(failed("close")),
+    place: (area, inFront = []) => void next(() => ipc.siteViewPlace(id, area, inFront)).catch(failed("place")),
+    go: (step) => void next(() => ipc.siteViewGo(id, step)).catch(failed(step)),
+    close: () => void next(() => ipc.siteViewClose(id)).catch(failed("close")),
   };
 }

@@ -14,6 +14,7 @@ import { DialogTitle } from "@thock/ui/shadcn/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@thock/ui/shadcn/dropdown-menu";
 import { cn } from "@thock/ui/shadcn/utils";
 import { ipc } from "@thock/ipc";
+import { openExternal } from "@thock/ipc/platform";
 import type { ServerBlock } from "./blocks";
 import { GrowingCard } from "@thock/ui/components/application/settings/growing-card";
 import { engineLabel, readonlyReasonText, type Translate } from "./labels";
@@ -224,6 +225,72 @@ function Asks({ service, onAsk }: { service: ServiceId; onAsk: ((text: string) =
   );
 }
 
+const FIELD = "h-[38px] min-w-0 flex-1 rounded-xl bg-foreground/8 px-3 text-ui outline-none placeholder:text-foreground/70 focus-visible:ring-[3px] focus-visible:ring-ring/50";
+
+/** For when no browser opened, or it is on another computer: the address to
+ *  open, and where to paste the one it ends on. Both only live here. */
+function SignInByHand({ block, actions }: { block: ServerBlock; actions: BlockActions }) {
+  const { t } = useTranslation();
+  const [step, setStep] = useState<"closed" | "asking" | "none" | "open">("closed");
+  const [link, setLink] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [address, setAddress] = useState("");
+  const [answer, setAnswer] = useState<"sending" | "sent" | "refused" | null>(null);
+
+  const show = async () => {
+    setStep("asking");
+    const found = await actions.signInLink(block).catch(() => null);
+    setLink(found ?? "");
+    setStep(found ? "open" : "none");
+  };
+  const send = async () => {
+    if (!address.trim() || answer === "sending") return;
+    setAnswer("sending");
+    try {
+      await actions.returnAddress(block, address.trim());
+      setAddress("");
+      setAnswer("sent");
+    } catch {
+      setAnswer("refused");
+    }
+  };
+
+  if (step !== "open") {
+    return (
+      <div className="mt-3">
+        <button type="button" disabled={step === "asking"} onClick={() => void show()} className={cn(PILL, "-ml-1")}>{t("mcp.page.byHand.ask")}</button>
+        {step === "none" ? <p role="alert" className={cn("mt-2 text-small", SOFT)}>{t("mcp.page.byHand.none")}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 text-small">
+      <p className={SOFT}>{t("mcp.page.byHand.open")}</p>
+      <div className="mt-1.5 flex items-center gap-2">
+        <input readOnly value={link} aria-label={t("mcp.page.byHand.link")} onFocus={(event) => event.target.select()} className={cn(FIELD, "font-mono text-small")} />
+        <button type="button" className={PILL} onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true), () => undefined)}>{t(copied ? "common.copied" : "common.copy")}</button>
+        <button type="button" className={PILL} onClick={() => openExternal(link)}>{t("common.open")}</button>
+      </div>
+      <p className={cn("mt-4", SOFT)}>{t("mcp.page.byHand.paste")}</p>
+      <form className="mt-1.5 flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+        <input
+          value={address}
+          onChange={(event) => { setAddress(event.target.value); setAnswer(null); }}
+          aria-label={t("mcp.page.byHand.address")}
+          aria-invalid={answer === "refused" || undefined}
+          placeholder="http://localhost:…"
+          autoComplete="off"
+          spellCheck={false}
+          className={FIELD}
+        />
+        <button type="submit" disabled={!address.trim() || answer === "sending"} className={PILL}>{t("mcp.page.byHand.send")}</button>
+      </form>
+      {answer === "refused" ? <p role="alert" className="mt-2">{t("mcp.page.byHand.refused")}</p> : null}
+      {answer === "sent" ? <p role="status" className={cn("mt-2", SOFT)}>{t("mcp.page.byHand.sent")}</p> : null}
+    </div>
+  );
+}
+
 export interface ServiceCardProps {
   tileId: string;
   engine: McpEngineId;
@@ -233,6 +300,8 @@ export interface ServiceCardProps {
   pending: boolean;
   /** What went wrong with the last thing asked here. */
   error: string | null;
+  /** The sign-in to this server worked a moment ago. */
+  justSignedIn: boolean;
   actions: BlockActions;
   onConnect: (service: ServiceId) => void;
   onAccess: (entry: McpConfigEntry, level: McpAccessLevel) => void;
@@ -245,7 +314,7 @@ export interface ServiceCardProps {
   onClosed: () => void;
 }
 
-export function ServiceCard({ tileId, engine, block, service, pending, error, actions, onConnect, onAccess, onLaunchMode, onEdit, onRemove, onAsk, onClosed }: ServiceCardProps) {
+export function ServiceCard({ tileId, engine, block, service, pending, error, justSignedIn, actions, onConnect, onAccess, onLaunchMode, onEdit, onRemove, onAsk, onClosed }: ServiceCardProps) {
   const { t } = useTranslation();
   const [view, setView] = useState<"main" | "tools" | "details">("main");
   const [confirming, setConfirming] = useState(false);
@@ -259,7 +328,9 @@ export function ServiceCard({ tileId, engine, block, service, pending, error, ac
   const ready = lit && state !== "checking";
   const needsUser = state === "auth" || state === "fail" || state === "approve";
   const mayChange = block !== null && (block.tools.length > 0 ? block.tools.some(changes) : known === null || SERVICES[known].writes);
-  const choice = entry && entry.enabled && !needsUser && mayChange && levelsOf(entry).length > 0 ? entry : null;
+  // Also when it already answers: some services work without an account too.
+  const account = entry !== null && entry.enabled && canSignIn(entry) && !["auth", "approve", "waiting"].includes(state);
+  const choice = entry && entry.enabled && !needsUser && state !== "waiting" && mayChange && levelsOf(entry).length > 0 ? entry : null;
 
   const head = (close: () => void) => (
     <div className="flex items-center gap-2">
@@ -272,6 +343,8 @@ export function ServiceCard({ tileId, engine, block, service, pending, error, ac
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setView("details")}>{t("mcp.page.details")}</DropdownMenuItem>
             {probeable(entry) && entry.enabled ? <DropdownMenuItem onSelect={() => actions.check(block!)}>{t("mcp.page.checkAgain")}</DropdownMenuItem> : null}
+            {account ? <DropdownMenuItem onSelect={() => actions.signIn(block!)}>{t("mcp.page.signIn")}</DropdownMenuItem> : null}
+            {account ? <DropdownMenuItem onSelect={() => actions.signOut(block!)}>{t("mcp.page.signOut")}</DropdownMenuItem> : null}
             {onEdit && entry.updatable ? <DropdownMenuItem onSelect={() => onEdit(entry)}>{t("mcp.page.edit")}</DropdownMenuItem> : null}
             <DropdownMenuItem onSelect={() => void ipc.revealInFileManager(entry.path)}>{t("mcp.detail.reveal")}</DropdownMenuItem>
           </DropdownMenuContent>
@@ -301,9 +374,12 @@ export function ServiceCard({ tileId, engine, block, service, pending, error, ac
             {entry && canSignIn(entry) ? t("mcp.page.browserSignIn") : t("mcp.page.line.authElsewhere", { engine: engineLabel(engine) })}
           </p>
         ) : null}
+        {state === "auth" && entry?.workspaceFile && entry.url ? <p className={cn("mt-1 font-mono text-small wrap-anywhere", SOFT)}>{entry.url}</p> : null}
+        {state === "waiting" && block ? <SignInByHand block={block} actions={actions} /> : null}
+        {ready && justSignedIn ? <p role="status" className={cn("mt-3 text-ui", SOFT)}>{t("mcp.page.signedIn")}</p> : null}
         {choice ? <AccessChoice level={choice.accessLevel ?? null} allowed={levelsOf(choice)} disabled={pending} onChange={(level) => onAccess(choice, level)} /> : null}
         {state === "signedIn" && block?.tools.length === 0 ? <p className={cn("mt-3 text-small", SOFT)}>{t("mcp.page.toolsLater")}</p> : null}
-        {known ? <Asks service={known} onAsk={ready ? onAsk : null} /> : null}
+        {known && state !== "waiting" ? <Asks service={known} onAsk={ready ? onAsk : null} /> : null}
       </>
     );
   }
@@ -380,7 +456,7 @@ export function ServiceCard({ tileId, engine, block, service, pending, error, ac
                   <button type="button" className={cn(PILL, PILL_PRIMARY)} onClick={() => actions.check(block)}>{t("mcp.page.check")}</button>
                 </>
               ) : null}
-              {block && entry && state === "auth" && canSignIn(entry) ? <button type="button" className={cn(PILL, PILL_PRIMARY)} onClick={() => close(() => actions.signIn(block))}>{t("mcp.page.signIn")}</button> : null}
+              {block && entry && state === "auth" && canSignIn(entry) ? <button type="button" className={cn(PILL, PILL_PRIMARY)} onClick={() => actions.signIn(block)}>{t("mcp.page.signIn")}</button> : null}
               {!block && service ? <button type="button" className={cn(PILL, PILL_PRIMARY)} onClick={() => close(() => onConnect(service))}>{t("mcp.page.connect")}</button> : null}
             </div>
           </>

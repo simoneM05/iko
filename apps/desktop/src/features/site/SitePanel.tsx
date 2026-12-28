@@ -3,10 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { SiteViewState } from "@thock/ipc";
 import { openExternal } from "@thock/ipc/platform";
 import { GlassPanel, PanelTools, type GlassPanelContent } from "@thock/ui/kit/glass-panel";
-import { Button, IconButton, kx } from "@thock/ui/kit/primitives";
+import { Button, Icon, IconButton, kx } from "@thock/ui/kit/primitives";
 import { siteName } from "@thock/workbench/features/site/local-site";
 import type { SiteView } from "@thock/workbench/features/site/site-view";
-import { useSites } from "@thock/workbench/features/site/store";
+import { activeTab, tabsOf, useSites, type SiteTab } from "@thock/workbench/features/site/store";
 import { isWebPage, webPagesOpenHere } from "@thock/workbench/features/site/web-page";
 import { WebPage, type WebPageStatus } from "./WebPage";
 
@@ -18,27 +18,34 @@ const PHONE_WIDTH = 390;
 /** With nothing listening the frame says nothing: past this, the panel does. */
 const NO_ANSWER_MS = 6000;
 
-/** The Browser panel: a site served by this computer, beside the chat that
- *  works on it, or a page of the web (WebPage.tsx). Hidden, there is nothing of
- *  it: the site stops with it. */
+/** The Browser panel: sites served by this computer, beside the chat that works
+ *  on them, and pages of the web (WebPage.tsx), in tabs. Hidden, there is
+ *  nothing of them: the pages stop with it. */
 export function SitePanel({ workspacePath, visible }: GlassPanelContent) {
   return visible ? <OpenSitePanel key={workspacePath} workspacePath={workspacePath} /> : null;
 }
 
 function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
   const { t } = useTranslation();
-  const url = useSites((s) => s.byWorkspace[workspacePath]) ?? null;
-  const requests = useSites((s) => s.requests);
-  const { open, moved, setShown } = useSites.getState();
+  const tabs = useSites((s) => tabsOf(s, workspacePath));
+  const { go, moved, openTab, newTab, reload, setShown } = useSites.getState();
   const field = useRef<HTMLInputElement>(null);
+  const tab = activeTab(tabs);
+  const url = tab?.url ?? null;
   const [typed, setTyped] = useState(url ? siteName(url) : "");
   const [refused, setRefused] = useState(false);
   const [phone, setPhone] = useState(false);
-  const [loads, setLoads] = useState(0);
-  const [page, setPage] = useState<SiteViewState | null>(null);
-  const view = useRef<SiteView | null>(null);
+  const [pages, setPages] = useState<Record<number, SiteViewState | null>>({});
+  const views = useRef(new Map<number, SiteView>());
+  // A tab loads when it is first looked at, then goes on behind the others.
+  const seen = useRef(new Set<number>());
+  if (tab) seen.current.add(tab.id);
   const web = url !== null && isWebPage(url);
-  const reload = () => (web ? view.current?.go("reload") : setLoads((n) => n + 1));
+  const again = (id: number) => {
+    const view = views.current.get(id);
+    if (view) view.go("reload");
+    else reload(id, workspacePath);
+  };
 
   useEffect(() => {
     setShown(workspacePath);
@@ -49,19 +56,19 @@ function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
     setTyped(url ? siteName(url) : "");
     setRefused(false);
     if (!url) field.current?.focus();
-  }, [url, requests]);
+  }, [tab?.id, tab?.loads, url]);
 
-  const go = (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    setRefused(!open(typed, workspacePath));
+    setRefused(!go(typed, workspacePath));
   };
 
   return (
     <GlassPanel main width={560} className="h-[min(760px,100%)]">
       <header data-panel-grab className="flex h-12 shrink-0 items-center gap-1 pr-2 pl-2">
-        {web && <IconButton icon="back" label={t("site.back")} disabled={!page?.canGoBack} onClick={() => view.current?.go("back")} />}
-        <IconButton icon="refresh" label={t("site.reload")} disabled={!url} onClick={reload} />
-        <form onSubmit={go} className="min-w-0 flex-1">
+        {web && <IconButton icon="back" label={t("site.back")} disabled={!pages[tab!.id]?.canGoBack} onClick={() => views.current.get(tab!.id)?.go("back")} />}
+        <IconButton icon="refresh" label={t("site.reload")} disabled={!url} onClick={() => tab && again(tab.id)} />
+        <form onSubmit={submit} className="min-w-0 flex-1">
           <input
             ref={field}
             value={typed}
@@ -83,34 +90,105 @@ function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
         <IconButton icon="external" label={t("files.openInBrowser")} disabled={!url} onClick={() => url && openExternal(url)} />
         <PanelTools />
       </header>
+      {tabs.list.length > 0 && (
+        <div className="flex h-10 shrink-0 items-center gap-1 px-2 pb-1">
+          <div role="tablist" aria-label={t("site.tabs")} className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+            {tabs.list.map((item) => (
+              <SiteTabButton key={item.id} tab={item} shown={item === tab} workspacePath={workspacePath} />
+            ))}
+          </div>
+          <IconButton icon="add" label={t("site.newTab")} disabled={!url} onClick={() => newTab(workspacePath)} />
+        </div>
+      )}
       {refused ? (
         <p role="alert" className="px-4 py-3 text-muted-foreground">{t(webPagesOpenHere() ? "site.onlySecure" : "site.onlyLocal")}</p>
-      ) : url && web ? (
-        // Room around it: the page is a square, and the panel has round corners.
-        <div className="flex min-h-0 flex-1 justify-center px-2 pb-2">
-          <WebStage
-            key={requests}
-            url={url}
-            phone={phone}
-            onReload={reload}
-            onView={(next) => {
-              view.current = next;
-              if (!next) setPage(null);
-            }}
-            onState={(state) => {
-              setPage(state);
-              moved(state.url, workspacePath);
-            }}
-          />
-        </div>
-      ) : url ? (
-        <div className={kx("flex min-h-0 flex-1 justify-center", phone && "px-3 pb-3")}>
-          <SiteFrame key={`${url} ${requests} ${loads}`} url={url} phone={phone} onReload={() => setLoads((n) => n + 1)} />
-        </div>
-      ) : (
+      ) : !url ? (
         <p className="px-4 py-3 text-muted-foreground">{t(webPagesOpenHere() ? "site.emptyWeb" : "site.empty")}</p>
-      )}
+      ) : null}
+      <div className={kx("relative min-h-0 flex-1", (refused || !url) && "hidden")}>
+        {tabs.list.map((item) => {
+          if (!item.url || !seen.current.has(item.id)) return null;
+          const front = item === tab && !refused;
+          const page = isWebPage(item.url);
+          return (
+            <div
+              key={item.id}
+              // Room around a page of the web: it is a square, and the panel has round corners.
+              className={kx("absolute inset-0 flex justify-center", page ? "px-2 pb-2" : phone && "px-3 pb-3", !front && "invisible")}
+            >
+              {page ? (
+                <WebStage
+                  key={item.loads}
+                  url={item.url}
+                  front={front}
+                  phone={phone}
+                  onReload={() => again(item.id)}
+                  onView={(next) => {
+                    if (next) views.current.set(item.id, next);
+                    else {
+                      views.current.delete(item.id);
+                      setPages((all) => ({ ...all, [item.id]: null }));
+                    }
+                  }}
+                  onState={(state) => {
+                    setPages((all) => ({ ...all, [item.id]: state }));
+                    moved(item.id, state, workspacePath);
+                  }}
+                  onNewTab={(address, inFront) => openTab(address, workspacePath, inFront)}
+                />
+              ) : (
+                <SiteFrame key={item.loads} url={item.url} phone={phone} onReload={() => again(item.id)} />
+              )}
+            </div>
+          );
+        })}
+      </div>
     </GlassPanel>
+  );
+}
+
+function SiteTabButton({ tab, shown, workspacePath }: { tab: SiteTab; shown: boolean; workspacePath: string }) {
+  const { t } = useTranslation();
+  const { select, close } = useSites.getState();
+  const box = useRef<HTMLDivElement>(null);
+  const name = tab.title || (tab.url ? siteName(tab.url) : t("site.newTab"));
+  useEffect(() => {
+    if (shown) box.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [shown]);
+  return (
+    <div
+      ref={box}
+      className={kx(
+        "group/tab flex h-8 max-w-[180px] min-w-[84px] shrink items-center rounded-[10px] pr-1",
+        shown ? "bg-(--k-glass-selected) font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+      )}
+      onAuxClick={(event) => {
+        if (event.button === 1) close(tab.id, workspacePath);
+      }}
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={shown}
+        // The name is what the page says of itself; the address is where it is.
+        title={tab.url ? `${name}\n${siteName(tab.url)}` : name}
+        onClick={() => select(tab.id, workspacePath)}
+        className="flex h-full min-w-0 flex-1 cursor-pointer items-center rounded-[10px] pl-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+      >
+        <span className="truncate">{name}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={t("site.closeTab", { name })}
+        onClick={() => close(tab.id, workspacePath)}
+        className={kx(
+          "ml-1 grid size-5 shrink-0 cursor-pointer place-items-center rounded-md outline-none hover:bg-(--k-glass-hover) focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/60",
+          !shown && "opacity-0 group-hover/tab:opacity-100",
+        )}
+      >
+        <Icon name="close" size="inline" />
+      </button>
+    </div>
   );
 }
 
@@ -129,18 +207,20 @@ function SiteFrame({ url, phone, onReload }: { url: string; phone: boolean; onRe
   );
 }
 
-function WebStage({ url, phone, onReload, onView, onState }: {
+function WebStage({ url, front, phone, onReload, onView, onState, onNewTab }: {
   url: string;
+  front: boolean;
   phone: boolean;
   onReload: () => void;
   onView: (view: SiteView | null) => void;
   onState: (state: SiteViewState) => void;
+  onNewTab: (url: string, front: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<WebPageStatus>("loading");
   return (
     <Stage phone={phone} state={status} silence={t("site.noPage", { site: new URL(url).host })} onReload={onReload}>
-      <WebPage url={url} onView={onView} onState={onState} onStatus={setStatus} />
+      <WebPage url={url} front={front} onView={onView} onState={onState} onStatus={setStatus} onNewTab={onNewTab} />
     </Stage>
   );
 }

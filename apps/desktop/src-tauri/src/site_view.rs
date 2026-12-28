@@ -17,8 +17,9 @@
 //! - camera, microphone, position and notifications are refused, and so are
 //!   downloads.
 //!
-//! Nothing loads before someone asks for an address, and hiding the panel
-//! destroys the view: the page stops with it.
+//! Nothing loads before someone asks for an address. Every tab of the panel has
+//! a view of its own and only the one in front has a place; hiding the panel
+//! destroys them all: the pages stop with it.
 //!
 //! The commands are desktop only, never in web/dispatch.rs.
 
@@ -26,6 +27,10 @@ use serde::{Deserialize, Serialize};
 
 /// Emitted to the main window with a [`SiteViewState`] whenever it changes.
 pub const CHANGED_EVENT: &str = "site-view://changed";
+/// Emitted to the main window with a [`NewTab`]: a page asked for one.
+pub const NEW_TAB_EVENT: &str = "site-view://new-tab";
+/// A title is written by the page: no more of it than a tab can use.
+const MAX_TITLE: usize = 120;
 
 /// The place the panel keeps for the page, measured by Iko's own page.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
@@ -68,11 +73,23 @@ pub struct SiteViewState {
     pub view: u32,
     /// The page on screen: links and redirects change it.
     pub url: String,
+    /// What the page calls itself; empty when it does not say.
+    pub title: String,
     pub loading: bool,
     /// The page started to draw: before that the view would be a white square.
     pub ready: bool,
     pub failed: bool,
     pub can_go_back: bool,
+}
+
+/// A link of `view` that belongs in a tab of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTab {
+    pub view: u32,
+    pub url: String,
+    /// Shown at once; otherwise it waits behind (middle click, Ctrl+click).
+    pub front: bool,
 }
 
 /// What a page may ask to load.
@@ -125,18 +142,18 @@ pub fn site_view_open(app: tauri::AppHandle, view: u32, url: String) -> Result<(
 /// (a menu, another panel): the page is above the whole window, so there it
 /// leaves both the picture and the clicks to Iko.
 #[tauri::command]
-pub fn site_view_place(area: Option<Area>, in_front: Vec<Area>) -> Result<(), String> {
-    platform::place(area, &in_front)
+pub fn site_view_place(view: u32, area: Option<Area>, in_front: Vec<Area>) -> Result<(), String> {
+    platform::place(view, area, &in_front)
 }
 
 #[tauri::command]
-pub fn site_view_go(step: Step) -> Result<(), String> {
-    platform::go(step)
+pub fn site_view_go(view: u32, step: Step) -> Result<(), String> {
+    platform::go(view, step)
 }
 
 #[tauri::command]
-pub fn site_view_close() -> Result<(), String> {
-    platform::close()
+pub fn site_view_close(view: u32) -> Result<(), String> {
+    platform::close(view)
 }
 
 #[cfg(target_os = "linux")]
@@ -151,28 +168,29 @@ mod platform {
     pub fn open(_: &tauri::AppHandle, _: u32, _: &str) -> Result<(), String> {
         Err(ONLY_LINUX.into())
     }
-    pub fn place(_: Option<Area>, _: &[Area]) -> Result<(), String> {
+    pub fn place(_: u32, _: Option<Area>, _: &[Area]) -> Result<(), String> {
         Err(ONLY_LINUX.into())
     }
-    pub fn go(_: Step) -> Result<(), String> {
+    pub fn go(_: u32, _: Step) -> Result<(), String> {
         Err(ONLY_LINUX.into())
     }
-    pub fn close() -> Result<(), String> {
+    pub fn close(_: u32) -> Result<(), String> {
         Ok(())
     }
 }
 
 #[cfg(target_os = "linux")]
 mod platform {
-    use super::{target, Area, Place, SiteViewState, Step, Target, CHANGED_EVENT};
+    use super::{target, Area, NewTab, Place, SiteViewState, Step, Target, CHANGED_EVENT, MAX_TITLE, NEW_TAB_EVENT};
     use gtk::{cairo, gdk, prelude::*};
     use std::cell::{Cell, RefCell};
+    use std::collections::BTreeMap;
     use std::rc::Rc;
     use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
     use tauri_plugin_opener::OpenerExt;
     use webkit2gtk::{
         ContextMenuAction, ContextMenuExt, ContextMenuItemExt, CookieAcceptPolicy, CookieManager, CookieManagerExt, CookiePersistentStorage, DownloadExt, LoadEvent,
-        NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NetworkError, PermissionRequestExt, PolicyDecisionExt,
+        NavigationAction, NavigationPolicyDecision, NavigationPolicyDecisionExt, NavigationType, NetworkError, PermissionRequestExt, PolicyDecisionExt,
         PolicyDecisionType, PolicyError, ResponsePolicyDecision, ResponsePolicyDecisionExt, URIRequestExt, WebContext, WebContextExt,
         WebView, WebViewExt, WebsiteDataManager, WebsiteDataManagerExt,
     };
@@ -194,7 +212,7 @@ mod platform {
 
     // GTK objects belong to the main thread, where these commands run.
     thread_local! {
-        static OPEN: RefCell<Option<SiteView>> = const { RefCell::new(None) };
+        static OPEN: RefCell<BTreeMap<u32, SiteView>> = const { RefCell::new(BTreeMap::new()) };
         /// One for the life of the app: cookies and cache are shared by the
         /// pages opened one after the other.
         static CONTEXT: RefCell<Option<WebContext>> = const { RefCell::new(None) };
@@ -210,12 +228,17 @@ mod platform {
 
     pub fn open(app: &AppHandle, view: u32, url: &str) -> Result<(), String> {
         on_main_thread()?;
-        close()?;
+        // The panel only counts up: a number that is not new means Iko's page
+        // was loaded again, and nobody closed the views it had.
+        let forgotten: Vec<u32> = OPEN.with(|open| open.borrow().range(view..).map(|(old, _)| *old).collect());
+        if !forgotten.is_empty() {
+            close_all()?;
+        }
         let overlay = layers(app)?;
         let web = WebView::with_context(&context()?);
         let failed = Rc::new(Cell::new(false));
         let popups = Popups::default();
-        guard(app, &web, &popups);
+        guard(app, &web, &popups, Some(view));
         report(app, view, &web, url, &failed);
 
         let visible = Rc::new(RefCell::new(None::<cairo::Region>));
@@ -226,15 +249,15 @@ mod platform {
         // steps aside they reach Iko.
         overlay.set_overlay_pass_through(&web, true);
         web.load_uri(url);
-        let view = SiteView { web, overlay, place: Rc::default(), visible, asked: url.to_string(), failed, popups };
-        OPEN.with(|open| open.replace(Some(view)));
+        let opened = SiteView { web, overlay, place: Rc::default(), visible, asked: url.to_string(), failed, popups };
+        OPEN.with(|open| open.borrow_mut().insert(view, opened));
         Ok(())
     }
 
-    pub fn place(area: Option<Area>, in_front: &[Area]) -> Result<(), String> {
+    pub fn place(view: u32, area: Option<Area>, in_front: &[Area]) -> Result<(), String> {
         on_main_thread()?;
         let Some((web, overlay, place, visible)) = OPEN.with(|open| {
-            open.borrow().as_ref().map(|view| (view.web.clone(), view.overlay.clone(), Rc::clone(&view.place), Rc::clone(&view.visible)))
+            open.borrow().get(&view).map(|view| (view.web.clone(), view.overlay.clone(), Rc::clone(&view.place), Rc::clone(&view.visible)))
         }) else {
             return Ok(());
         };
@@ -284,10 +307,10 @@ mod platform {
         Ok(left)
     }
 
-    pub fn go(step: Step) -> Result<(), String> {
+    pub fn go(view: u32, step: Step) -> Result<(), String> {
         on_main_thread()?;
         let Some((web, asked, failed)) =
-            OPEN.with(|open| open.borrow().as_ref().map(|view| (view.web.clone(), view.asked.clone(), Rc::clone(&view.failed))))
+            OPEN.with(|open| open.borrow().get(&view).map(|view| (view.web.clone(), view.asked.clone(), Rc::clone(&view.failed))))
         else {
             return Ok(());
         };
@@ -303,9 +326,14 @@ mod platform {
         Ok(())
     }
 
-    pub fn close() -> Result<(), String> {
+    fn close_all() -> Result<(), String> {
+        let views: Vec<u32> = OPEN.with(|open| open.borrow().keys().copied().collect());
+        views.into_iter().try_for_each(close)
+    }
+
+    pub fn close(view: u32) -> Result<(), String> {
         on_main_thread()?;
-        let Some(view) = OPEN.with(|open| open.take()) else {
+        let Some(view) = OPEN.with(|open| open.borrow_mut().remove(&view)) else {
             return Ok(());
         };
         for popup in view.popups.take() {
@@ -335,7 +363,9 @@ mod platform {
         let page = column.children().into_iter().find(|child| child.is::<WebView>()).ok_or("Iko's own page was not found")?;
         let at = column.child_position(&page);
         let overlay = gtk::Overlay::new();
-        overlay.connect_get_child_position(|_, _| OPEN.with(|open| open.borrow().as_ref().and_then(|view| view.place.get())));
+        overlay.connect_get_child_position(|_, child| {
+            OPEN.with(|open| open.borrow().values().find(|view| view.web.upcast_ref::<gtk::Widget>() == child).and_then(|view| view.place.get()))
+        });
         column.remove(&page);
         overlay.add(&page);
         column.pack_start(&overlay, true, true, 0);
@@ -376,8 +406,22 @@ mod platform {
         cookies.set_persistent_storage(file, CookiePersistentStorage::Sqlite);
     }
 
-    /// The limits of a page, the same for the windows it opens.
-    fn guard(app: &AppHandle, web: &WebView, popups: &Popups) {
+    /// Middle click or Ctrl+click on a link: a tab behind the page.
+    fn asks_for_a_tab_behind(action: &NavigationAction) -> bool {
+        action.navigation_type() == NavigationType::LinkClicked
+            && action.is_user_gesture()
+            && (action.mouse_button() == gdk::BUTTON_MIDDLE || action.modifiers() & gdk::ModifierType::CONTROL_MASK.bits() != 0)
+    }
+
+    fn new_tab(app: &AppHandle, view: u32, url: &str, front: bool) {
+        if let Err(error) = app.emit_to("main", NEW_TAB_EVENT, NewTab { view, url: url.to_string(), front }) {
+            eprintln!("[site-view] new tab not delivered: {error}");
+        }
+    }
+
+    /// The limits of a page, the same for the windows it opens. `view`: the tab
+    /// it is in, None for one of those windows.
+    fn guard(app: &AppHandle, web: &WebView, popups: &Popups, view: Option<u32>) {
         web.connect_permission_request(|_, request| {
             request.deny();
             true
@@ -411,14 +455,16 @@ mod platform {
                     return true;
                 };
                 let url = action.request().and_then(|request| request.uri()).unwrap_or_default();
-                match target(&url) {
-                    Target::Here => return false,
-                    Target::SystemBrowser if action.is_user_gesture() => {
+                match (target(&url), view) {
+                    // Only an address the panel itself could be given.
+                    (Target::Here, Some(view)) if url.starts_with("https://") && asks_for_a_tab_behind(&action) => new_tab(&app, view, &url, false),
+                    (Target::Here, _) => return false,
+                    (Target::SystemBrowser, _) if action.is_user_gesture() => {
                         if let Err(error) = app.opener().open_url(url.as_str(), None::<&str>) {
                             eprintln!("[site-view] link not opened in the system browser: {error}");
                         }
                     }
-                    Target::SystemBrowser | Target::Refused => {}
+                    (Target::SystemBrowser | Target::Refused, _) => {}
                 }
                 decision.ignore();
                 true
@@ -435,9 +481,12 @@ mod platform {
                 if !action.is_user_gesture() || target(&url) != Target::Here {
                     return None;
                 }
-                // A link to a new tab: there are no tabs here.
+                // A link to a new tab. A sign-in window has none: it follows it.
                 if action.navigation_type() == NavigationType::LinkClicked {
-                    web.load_uri(&url);
+                    match view {
+                        Some(view) if url.starts_with("https://") => new_tab(&app, view, &url, true),
+                        _ => web.load_uri(&url),
+                    }
                     return None;
                 }
                 Some(popup(&app, web, &popups.upgrade()?).upcast())
@@ -449,7 +498,7 @@ mod platform {
     /// to the page that opened it, so it has to be a real one.
     fn popup(app: &AppHandle, opener: &WebView, popups: &Popups) -> WebView {
         let web = WebView::with_related_view(opener);
-        guard(app, &web, popups);
+        guard(app, &web, popups, None);
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
         window.set_default_size(520, 680);
         window.set_position(gtk::WindowPosition::CenterOnParent);
@@ -507,6 +556,7 @@ mod platform {
                 let state = SiteViewState {
                     view,
                     url: web.uri().map(|uri| uri.to_string()).filter(|uri| uri.starts_with("https://")).unwrap_or_else(|| asked.clone()),
+                    title: web.title().map(|title| title.trim().chars().take(MAX_TITLE).collect()).unwrap_or_default(),
                     loading: web.is_loading(),
                     ready: ready.get(),
                     failed: failed.get(),
@@ -551,6 +601,10 @@ mod platform {
             }
         });
         web.connect_uri_notify({
+            let tell = Rc::clone(&tell);
+            move |web| tell(web)
+        });
+        web.connect_title_notify({
             let tell = Rc::clone(&tell);
             move |web| tell(web)
         });
@@ -663,9 +717,11 @@ mod tests {
 
     #[test]
     fn the_panel_reads_the_state_in_camel_case() {
-        let state = SiteViewState { view: 3, url: "https://claude.ai/".into(), loading: true, ready: false, failed: false, can_go_back: true };
+        let state = SiteViewState { view: 3, url: "https://claude.ai/".into(), title: "Claude".into(), loading: true, ready: false, failed: false, can_go_back: true };
         let json = serde_json::to_value(state).unwrap();
-        assert_eq!(json, serde_json::json!({ "view": 3, "url": "https://claude.ai/", "loading": true, "ready": false, "failed": false, "canGoBack": true }));
+        assert_eq!(json, serde_json::json!({ "view": 3, "url": "https://claude.ai/", "title": "Claude", "loading": true, "ready": false, "failed": false, "canGoBack": true }));
+        let tab = NewTab { view: 3, url: "https://claude.ai/new".into(), front: true };
+        assert_eq!(serde_json::to_value(tab).unwrap(), serde_json::json!({ "view": 3, "url": "https://claude.ai/new", "front": true }));
         let place: Area = serde_json::from_str(r#"{"x":1,"y":2,"width":3,"height":4,"pageWidth":5}"#).unwrap();
         assert_eq!(place, area(1.0, 2.0, 3.0, 4.0, 5.0));
     }

@@ -137,6 +137,15 @@ pub fn record_tools_from_run(run_id: &str, servers: &[ServerTools]) {
     super::access::learn_from_session(&workspace, servers);
 }
 
+/// The user signed out of a server: what the last session said of it is over.
+pub fn record_signed_out(name: &str) {
+    for snapshot in snapshots().lock().values_mut() {
+        for entry in snapshot.entries.iter_mut().filter(|entry| entry.name == name) {
+            entry.status = Some("needs-auth".to_string());
+        }
+    }
+}
+
 /// Session settled (done/error): keep the snapshot but mark it ended; clean up the run mapping.
 pub fn mark_run_ended(run_id: &str) {
     let workspace = run_workspace().lock().remove(run_id);

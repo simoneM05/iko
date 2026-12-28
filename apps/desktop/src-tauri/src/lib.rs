@@ -540,6 +540,9 @@ pub fn run() {
             mcp::mcp_set_access,
             mcp_host::mcp_login,
             mcp_host::mcp_login_cancel,
+            mcp_host::mcp_login_link,
+            mcp_host::mcp_login_answer,
+            mcp_host::mcp_logout,
             mcp::probe::mcp_probe,
             mcp::probe::mcp_probe_plan,
             // skills hub (Settings → Extensions → Skills)

@@ -135,6 +135,11 @@ fn require_confirmed(target: &ProbeTarget, confirmed: Option<&str>) -> Result<()
     ))
 }
 
+/// The same rule for anything else done with a server of the workspace.
+pub(crate) fn require_confirmed_entry(entry_id: &str, workspace: Option<&str>, confirmed: Option<&str>) -> Result<(), McpError> {
+    require_confirmed(&super::probe_target_for_probe(entry_id, workspace)?, confirmed)
+}
+
 /// Confirmation info before a check (executes nothing).
 #[cfg(feature = "tauri")]
 #[tauri::command]

@@ -1,6 +1,6 @@
 import { listen } from "./transport";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import type { SiteViewState } from "./ipc";
+import type { SiteViewNewTab, SiteViewState } from "./ipc";
 import { performanceRecorder } from "./performance-diagnostics";
 
 export interface EngineEventPayload {
@@ -181,9 +181,14 @@ export function listenArtifactProgress(
   );
 }
 
-/** What the page of the web in the Browser panel is doing (site_view.rs). */
+/** What the pages of the web in the Browser panel are doing (site_view.rs). */
 export function listenSiteView(cb: (state: SiteViewState) => void): Promise<UnlistenFn> {
   return listen<SiteViewState>("site-view://changed", (e) => cb(e.payload));
+}
+
+/** A page of the Browser panel asked for a new tab. */
+export function listenSiteNewTab(cb: (tab: SiteViewNewTab) => void): Promise<UnlistenFn> {
+  return listen<SiteViewNewTab>("site-view://new-tab", (e) => cb(e.payload));
 }
 
 export interface CliUpdateProgress {
