@@ -68,7 +68,7 @@ export function createTabActions(
 ): TabHelpers &
   Pick<
     ChatStore,
-    "startNewChat" | "closeTab" | "focusTab" | "moveTab" | "setActiveEngine"
+    "startNewChat" | "closeTab" | "replaceTab" | "focusTab" | "moveTab" | "setActiveEngine"
   > {
   const { set, get } = deps;
 
@@ -191,6 +191,13 @@ export function createTabActions(
 
   function tabKey(tab: ActiveSession) {
     return sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+  }
+
+  /** The process kept for the next message has no tab to get one from. */
+  function endIdleProcess(engine: string, sessionId: string | null) {
+    if (!sessionId) return;
+    if (engine === "codebuddy" || engine === "claude") void ipc.closeIdleProcess(sessionId).catch(() => {});
+    if (engine === "omp") void ipc.closeOmpSession?.(sessionId)?.catch(() => {});
   }
 
   function rememberClosedTab(key: string) {
@@ -437,13 +444,20 @@ export function createTabActions(
     },
 
     closeTab: (engine, sessionId, workspacePath) => {
-      if ((engine === "codebuddy" || engine === "claude") && sessionId) {
-        void ipc.closeIdleProcess(sessionId).catch(() => {});
-      }
-      if (engine === "omp" && sessionId) {
-        void ipc.closeOmpSession?.(sessionId)?.catch(() => {});
-      }
+      endIdleProcess(engine, sessionId);
       removeTab(engine, sessionId, workspacePath);
+    },
+    replaceTab: (from, to) => {
+      const { openTabs } = get();
+      if (tabKey(from) === tabKey(to) || !openTabs.some((t) => tabKey(t) === tabKey(from))) return;
+      endIdleProcess(from.engine, from.sessionId);
+      const stored = openTabs.find((t) => tabKey(t) === tabKey(to));
+      const tab = { ...stored, ...to };
+      set({
+        openTabs: openTabs.filter((t) => t !== stored).map((t) => (tabKey(t) === tabKey(from) ? tab : t)),
+      });
+      rememberClosedTab(tabKey(from));
+      activateTab(tab);
     },
     focusTab: (engine, sessionId, workspacePath) => {
       // Reuse the stored tab so its per-tab model/effort overrides apply.

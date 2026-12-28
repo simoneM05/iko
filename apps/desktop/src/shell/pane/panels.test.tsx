@@ -9,27 +9,34 @@ const log = vi.hoisted(() => [] as string[]);
 const stub = vi.hoisted(() => (id: string, use: (fn: () => void, deps: []) => void) =>
   function Stub({ visible, workspacePath }: GlassPanelContent) {
     use(() => void log.push(`mount ${id}`), []);
-    return (
+    const list = (
       <GlassPanel main width={440}>
         <header data-panel-grab>{id}<PanelTools /></header>
         {`${id} ${visible ? "on" : "off"} ${workspacePath}`}<button>{`in ${id}`}</button>
       </GlassPanel>
     );
+    if (id !== "git") return list;
+    return <>{list}<GlassPanel width={612} data-side="" /></>;
   });
 vi.mock("@thock/git/features/git/panel/GitPanel", () => ({ GitPanel: stub("git", (fn, deps) => useEffect(fn, deps)) }));
 vi.mock("@thock/files/features/files/panel/FilesGlass", () => ({ FilesGlass: stub("files", (fn, deps) => useEffect(fn, deps)) }));
 vi.mock("@thock/terminal/features/terminal/blocks/TerminalGlass", () => ({ TerminalGlass: stub("terminal", (fn, deps) => useEffect(fn, deps)) }));
+vi.mock("@thock/ipc/platform", async (original) => ({ ...(await original<object>()), isWeb: false }));
+vi.mock("@/features/site/SitePanel", () => ({ SitePanel: stub("site", (fn, deps) => useEffect(fn, deps)) }));
+vi.mock("@/features/artifacts-panel/ArtifactsPanel", () => ({ ArtifactsPanel: stub("artifacts", (fn, deps) => useEffect(fn, deps)) }));
 vi.mock("@/features/tasks/TasksGlass", () => ({ TasksGlass: stub("tasks", (fn, deps) => useEffect(fn, deps)) }));
 import { PanelHost } from "./PanelHost";
 import { PaneSwitches } from "./PaneSwitches";
-import { usePanels, usePanelsStore, type Panels } from "./use-panels";
+import { useSites } from "@thock/workbench/features/site/store";
+import { useBrowserOfChat, usePanels, usePanelsStore, type Panels } from "./use-panels";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLDivElement;
 let panels: Panels;
-function Shell({ path }: { path: string | null }) {
+function Shell({ path, chat }: { path: string | null; chat: string | null }) {
   panels = usePanels();
+  useBrowserOfChat(chat);
   return (
     <div className="k-root">
       <textarea aria-label="chat" />
@@ -39,7 +46,7 @@ function Shell({ path }: { path: string | null }) {
     </div>
   );
 }
-const render = (path: string | null = "/a") => act(async () => root.render(<Shell path={path} />));
+const render = (path: string | null = "/a", chat: string | null = null) => act(async () => root.render(<Shell path={path} chat={chat} />));
 const button = (label: string) => host.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!;
 const region = (id: string) => host.querySelector<HTMLElement>(`[data-shell-panel="${id}"]`)!;
 const glass = (id: string) => region(id).querySelector<HTMLElement>("[data-panel-frame]")!;
@@ -53,7 +60,9 @@ const drag = (el: Element, dx: number, dy: number) =>
 const click = (el: Element) =>
   act(async () => {
     el.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    el.dispatchEvent(new Event("pointerup", { bubbles: true }));
     (el as HTMLElement).click();
+    await new Promise((done) => setTimeout(done));
   });
 const press = (el: Element) => act(async () => void el.dispatchEvent(new Event("pointerdown", { bubbles: true })));
 const escape = () => act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
@@ -64,6 +73,7 @@ beforeEach(async () => {
   usePanelsStore.setState({ open: [], at: {}, kept: {}, beside: false });
   await i18n.changeLanguage("en");
   log.length = 0;
+  useSites.setState({ byChat: {}, chat: null, requests: 0 });
   // jsdom lays nothing out: every button ends at 1400, every panel is 400 tall.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     return (this.hasAttribute("data-pane-switch") ? new DOMRect(1370, 14, 30, 30) : new DOMRect(0, 0, 440, 400)) as DOMRect;
@@ -162,9 +172,96 @@ it("kept beside the chat it takes its room and the window's corner, without star
   expect([panels.open, log]).toEqual([[], ["mount git"]]);
 });
 
+it("the glass beside a list is pulled wider from its outer edge, never under its first width", async () => {
+  await render();
+  await click(button("Git (2)"));
+  const side = () => region("changes").querySelector<HTMLElement>("[data-side]")!;
+  const edge = () => side().querySelector<HTMLElement>('[data-panel-edge="side"]')!;
+  const kept = () => JSON.parse(localStorage.getItem("thock.shell.panels") ?? "{}").changes ?? {};
+  const list = () => [glass("changes").style.width, region("changes").style.right];
+  const before = list();
+  // The list is at 960: the glass is on its left, up to 944 wide.
+  expect(side().style.width).toBe("612px");
+  expect(edge().className).toContain("left-0");
+  await drag(edge(), -100, 0);
+  expect(side().style.width).toBe("712px");
+  expect(kept().side).toBe(712);
+  await drag(edge(), 500, 0);
+  expect(side().style.width).toBe("612px");
+  await drag(edge(), -2000, 0);
+  expect(side().style.width).toBe("944px");
+  await act(async () => void edge().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  expect(side().style.width).toBe("920px");
+  expect(list()).toEqual(before);
+  await click(button("Git (2)"));
+  await click(button("Git (2)"));
+  expect(side().style.width).toBe("920px");
+  // The size of the list goes back alone, and so does this one.
+  await act(async () => void region("changes").querySelector('[data-panel-edge="w"]')!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  expect(side().style.width).toBe("920px");
+  await act(async () => void edge().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  expect(side().style.width).toBe("612px");
+  expect(kept().side).toBeUndefined();
+});
+
+it("on the right of the list the other edge is the one that moves", async () => {
+  await render();
+  await click(button("Git (2)"));
+  await act(async () => usePanelsStore.getState().move("changes", { x: 20, y: 60 }));
+  const side = () => region("changes").querySelector<HTMLElement>("[data-side]")!;
+  const edge = () => side().querySelector<HTMLElement>('[data-panel-edge="side"]')!;
+  expect(edge().className).toContain("right-0");
+  await drag(edge(), 80, 0);
+  expect(side().style.width).toBe("692px");
+});
+
 it("without a project only the tasks are there", async () => {
   await render(null);
   expect([...host.querySelectorAll("[data-pane-switch]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Tasks"]);
   await click(button("Tasks"));
   expect([panels.open, log]).toEqual([["tasks"], ["mount tasks"]]);
+});
+
+it("the Browser is open in the chats that opened it, the other panels in all of them", async () => {
+  await render("/a", "one");
+  await click(button("Browser"));
+  await click(button("Files"));
+  await render("/a", "two");
+  expect(panels.open).toEqual(["files"]);
+  await render("/b", "one");
+  expect([...panels.open].sort()).toEqual(["files", "site"]);
+  // Closed in one, it stays as it is in the other.
+  await render("/a", "two");
+  await click(button("Browser"));
+  await render("/a", "one");
+  await click(button("Browser"));
+  expect(panels.open).toEqual(["files"]);
+  await render("/a", "two");
+  expect(panels.open).toContain("site");
+  expect(log).toEqual(["mount site", "mount files"]);
+});
+
+it("a floating Browser comes back where it was left", async () => {
+  usePanelsStore.setState({ kept: {} });
+  await render("/a", "one");
+  await click(button("Browser"));
+  await act(async () => usePanelsStore.getState().move("site", { x: 40, y: 90 }));
+  await render("/a", "two");
+  await render("/a", "one");
+  expect(usePanelsStore.getState().at.site).toEqual({ x: 40, y: 90 });
+});
+
+it("what is on screen does not move under a press: the Browser of the other chat waits for its end", async () => {
+  await render("/a", "one");
+  await click(button("Browser"));
+  // A press in the other half of a split gives it the focus.
+  await act(async () => void window.dispatchEvent(new Event("pointerup")));
+  await press(host.querySelector("textarea")!);
+  await render("/a", "two");
+  expect(panels.open).toEqual(["site"]);
+  await act(async () => {
+    window.dispatchEvent(new Event("pointerup"));
+    await new Promise((done) => setTimeout(done));
+  });
+  expect(panels.open).toEqual([]);
 });

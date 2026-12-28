@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { workbenchSession } from "../../session";
+import { sessionKey, workbenchSession } from "../../session";
 import { localSite } from "./local-site";
-import { webPage, webPagesOpenHere } from "./web-page";
+import { usePublished } from "./published";
+import { isClaudeArtifact, webPage, webPagesOpenHere } from "./web-page";
 
 export interface SiteTab {
   id: number;
@@ -16,37 +17,52 @@ export interface SiteTab {
 }
 
 export interface SiteTabs {
+  /** Stays the same when the chat takes its id, so its pages do not load again. */
+  id: number;
+  /** Whether this chat has the panel open. */
+  open: boolean;
   list: SiteTab[];
   /** The tab on screen; null with no tabs. */
   active: number | null;
 }
 
 interface SitesStore {
-  /** The tabs of each project, until the app closes. */
-  byWorkspace: Record<string, SiteTabs>;
-  /** Bumped when something asks for the panel; the shell opens it. */
+  /** The panel of each chat, by session key, until the app closes. */
+  byChat: Record<string, SiteTabs>;
+  /** The chat whose panel the window has now; null without one. */
+  chat: string | null;
+  /** Bumped when something asks for the panel; the shell brings it in front. */
   requests: number;
-  /** The project whose site is on screen. */
+  /** The chat whose site is on screen. */
   shown: string | null;
   /** Show a site of this computer in the panel, or a page of the web where the
    *  panel can (web-page.ts), in the tab that has it or in one of its own;
    *  false when it is neither. */
-  open: (address: string, workspace?: string) => boolean;
+  open: (address: string, chat?: string) => boolean;
   /** The same in the tab on screen: what the address field asks for. */
-  go: (address: string, workspace: string) => boolean;
+  go: (address: string, chat: string) => boolean;
   /** A link of a page; `front` false leaves the tab on screen where it is. */
-  openTab: (address: string, workspace: string, front: boolean) => void;
-  newTab: (workspace: string) => void;
-  select: (id: number, workspace: string) => void;
-  close: (id: number, workspace: string) => void;
-  reload: (id: number, workspace: string) => void;
+  openTab: (address: string, chat: string, front: boolean) => void;
+  newTab: (chat: string) => void;
+  select: (id: number, chat: string) => void;
+  close: (id: number, chat: string) => void;
+  reload: (id: number, chat: string) => void;
   /** A page went to another address by itself (a link, a redirect), or took a name. */
-  moved: (id: number, page: { url: string; title: string }, workspace: string) => void;
-  setShown: (workspace: string | null) => void;
+  moved: (id: number, page: { url: string; title: string }, chat: string) => void;
+  setShown: (chat: string | null) => void;
+  setOpen: (chat: string, open: boolean) => void;
+  /** Another chat takes the place of this one (it got its id, `/clear`): the
+   *  panel stays where it is. */
+  moveChat: (from: string, to: string) => void;
 }
 
-const NONE: SiteTabs = { list: [], active: null };
+const NONE: SiteTabs = { id: 0, open: false, list: [], active: null };
 let ids = 0;
+
+const activeChat = () => {
+  const { active } = workbenchSession();
+  return active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : undefined;
+};
 
 /** An address the panel can show, or null. */
 const shownHere = (address: string) => localSite(address) ?? (webPagesOpenHere() ? webPage(address) : null);
@@ -57,72 +73,86 @@ const change = (tabs: SiteTabs, id: number, next: (tab: SiteTab) => SiteTab): Si
   ...tabs,
   list: tabs.list.map((tab) => (tab.id === id ? next(tab) : tab)),
 });
-const show = (tabs: SiteTabs, tab: SiteTab): SiteTabs => ({ list: [...tabs.list, tab], active: tab.id });
+const show = (tabs: SiteTabs, tab: SiteTab): SiteTabs => ({ ...tabs, list: [...tabs.list, tab], active: tab.id });
 
-export const activeTab = ({ list, active }: SiteTabs): SiteTab | null => list.find((tab) => tab.id === active) ?? null;
-export const tabsOf = (state: Pick<SitesStore, "byWorkspace">, workspace: string): SiteTabs => state.byWorkspace[workspace] ?? NONE;
+export const activeTab = ({ list, active }: Pick<SiteTabs, "list" | "active">): SiteTab | null => list.find((tab) => tab.id === active) ?? null;
+export const tabsOf = (state: Pick<SitesStore, "byChat">, chat: string): SiteTabs => state.byChat[chat] ?? NONE;
 
 /** The sites under construction and the pages of the web beside the
  *  conversation, one for each tab. They are loaded only while their panel is
  *  open, and only after someone asked for that address. */
 export const useSites = create<SitesStore>((set) => {
-  const update = (workspace: string, next: (tabs: SiteTabs) => SiteTabs) =>
+  const update = (chat: string, next: (tabs: SiteTabs) => SiteTabs) =>
     set((s) => {
-      const tabs = tabsOf(s, workspace);
+      const tabs = tabsOf(s, chat);
       const changed = next(tabs);
-      return changed === tabs ? s : { byWorkspace: { ...s.byWorkspace, [workspace]: changed } };
+      return changed === tabs ? s : { byChat: { ...s.byChat, [chat]: changed.id === 0 ? { ...changed, id: ++ids } : changed } };
     });
   return {
-    byWorkspace: {},
+    byChat: {},
+    chat: null,
     requests: 0,
     shown: null,
-    open: (address, workspace = workbenchSession().active?.workspacePath) => {
+    open: (address, chat = activeChat()) => {
       const url = shownHere(address);
-      if (!url || !workspace) return false;
-      update(workspace, (tabs) => {
+      if (!url || !chat) return false;
+      update(chat, (tabs) => {
         // A tab nobody wrote in yet is as good as a new one.
         const at = tabs.list.find((tab) => tab.url === url || tab.asked === url) ?? tabs.list.find((tab) => tab.url === null);
-        return at ? { ...change(tabs, at.id, (tab) => load(tab, url)), active: at.id } : show(tabs, tabFor(url));
+        return { ...(at ? { ...change(tabs, at.id, (tab) => load(tab, url)), active: at.id } : show(tabs, tabFor(url))), open: true };
       });
       set((s) => ({ requests: s.requests + 1 }));
       return true;
     },
-    go: (address, workspace) => {
+    go: (address, chat) => {
       const url = shownHere(address);
       if (!url) return false;
-      update(workspace, (tabs) => (activeTab(tabs) ? change(tabs, tabs.active!, (tab) => load(tab, url)) : show(tabs, tabFor(url))));
+      update(chat, (tabs) => (activeTab(tabs) ? change(tabs, tabs.active!, (tab) => load(tab, url)) : show(tabs, tabFor(url))));
       return true;
     },
-    openTab: (address, workspace, front) => {
+    openTab: (address, chat, front) => {
       const url = shownHere(address);
       if (!url) return;
-      update(workspace, (tabs) => {
+      update(chat, (tabs) => {
         // Beside the page it comes from, not after all the others.
         const at = tabs.list.findIndex((tab) => tab.id === tabs.active) + 1;
         const tab = tabFor(url);
         const list = at === 0 ? [...tabs.list, tab] : [...tabs.list.slice(0, at), tab, ...tabs.list.slice(at)];
-        return { list, active: front ? tab.id : tabs.active };
+        return { ...tabs, list, active: front ? tab.id : tabs.active };
       });
     },
-    newTab: (workspace) =>
-      update(workspace, (tabs) => {
+    newTab: (chat) =>
+      update(chat, (tabs) => {
         const empty = tabs.list.find((tab) => tab.url === null);
         return empty ? { ...tabs, active: empty.id } : show(tabs, tabFor(null));
       }),
-    select: (id, workspace) => update(workspace, (tabs) => (tabs.active === id ? tabs : { ...tabs, active: id })),
-    close: (id, workspace) =>
-      update(workspace, (tabs) => {
+    select: (id, chat) => update(chat, (tabs) => (tabs.active === id ? tabs : { ...tabs, active: id })),
+    close: (id, chat) =>
+      update(chat, (tabs) => {
         const at = tabs.list.findIndex((tab) => tab.id === id);
         if (at < 0) return tabs;
         const list = tabs.list.filter((tab) => tab.id !== id);
-        return { list, active: tabs.active === id ? ((list[at] ?? list[at - 1])?.id ?? null) : tabs.active };
+        return { ...tabs, list, active: tabs.active === id ? ((list[at] ?? list[at - 1])?.id ?? null) : tabs.active };
       }),
-    reload: (id, workspace) => update(workspace, (tabs) => change(tabs, id, (tab) => ({ ...tab, loads: tab.loads + 1 }))),
-    moved: (id, { url, title }, workspace) =>
-      update(workspace, (tabs) => {
+    reload: (id, chat) => update(chat, (tabs) => change(tabs, id, (tab) => ({ ...tab, loads: tab.loads + 1 }))),
+    moved: (id, { url, title }, chat) => {
+      // Its own name, for one already in the list of the published pages.
+      if (title && isClaudeArtifact(url) && usePublished.getState().list.some((item) => url.startsWith(item.url) && !item.title)) {
+        usePublished.getState().remember([{ url, title }]);
+      }
+      update(chat, (tabs) => {
         const tab = tabs.list.find((item) => item.id === id);
         return !tab || (tab.url === url && tab.title === title) ? tabs : change(tabs, id, (item) => ({ ...item, url, title }));
-      }),
+      });
+    },
     setShown: (shown) => set({ shown }),
+    setOpen: (chat, open) => update(chat, (tabs) => (tabs.open === open ? tabs : { ...tabs, open })),
+    moveChat: (from, to) =>
+      set((s) => {
+        const { [from]: moving, ...others } = s.byChat;
+        // One with pages of its own keeps them.
+        if (from === to || !moving || tabsOf(s, to).list.length > 0) return s;
+        return { byChat: { ...others, [to]: moving }, chat: s.chat === from ? to : s.chat, shown: s.shown === from ? to : s.shown };
+      }),
   };
 });

@@ -19,6 +19,7 @@ const PANE_TITLE: Record<PaneId, string> = {
   changes: "commands.openChanges",
   terminal: "commands.openTerminal",
   files: "commands.openFiles",
+  artifacts: "commands.openArtifacts",
   site: "commands.openSite",
 };
 

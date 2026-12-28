@@ -12,10 +12,29 @@ const ROWS = [0.02, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 0.98];
 const areaOf = (rect: DOMRect): SiteViewArea => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height, pageWidth: window.innerWidth });
 const meet = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/** What is drawn in front of `place`: menus and hints, wherever they are, and
- *  whatever a point of the place is under (another panel, a dialog). */
+/** A glass draws its edge line outside its own box (glass.css). */
+const RIM = 1;
+const boxOf = (element: Element) => {
+  const { x, y, width, height } = element.getBoundingClientRect();
+  const rim = element.hasAttribute("data-panel-glass") && width > 0 && height > 0 ? RIM : 0;
+  return new DOMRect(x - rim, y - rim, width + 2 * rim, height + 2 * rim);
+};
+
+/** The glass panels over the place, however little of it they cover: the points
+ *  below miss a narrow strip. The page never sits in the glass it is under. */
+function glassesOver(place: Element, at: DOMRect): Element[] {
+  const own = place.closest("[data-shell-panel]");
+  const layer = (panel: Element | null) => Number(panel instanceof HTMLElement ? panel.style.zIndex : 0) || 0;
+  return [...document.querySelectorAll("[data-panel-glass]")].filter((glass) => {
+    const panel = glass.closest("[data-shell-panel]");
+    return !glass.contains(place) && meet(boxOf(glass), at) && (panel === own || layer(panel) > layer(own));
+  });
+}
+
+/** What is drawn in front of `place`: the panels over it, menus and hints,
+ *  wherever they are, and whatever a point of the place is under (a dialog). */
 export function inFrontOf(place: Element, at: DOMRect): DOMRect[] {
-  const found = new Set<Element>(document.querySelectorAll("[data-radix-popper-content-wrapper]"));
+  const found = new Set<Element>([...document.querySelectorAll("[data-radix-popper-content-wrapper]"), ...glassesOver(place, at)]);
   for (const down of ROWS) {
     for (const across of COLUMNS) {
       const hit = document.elementFromPoint(at.left + at.width * across, at.top + at.height * down);
@@ -26,7 +45,7 @@ export function inFrontOf(place: Element, at: DOMRect): DOMRect[] {
       found.add(front.getBoundingClientRect().width > 0 ? front : hit);
     }
   }
-  return [...found].map((element) => element.getBoundingClientRect()).filter((rect) => rect.width > 0 && rect.height > 0 && meet(rect, at));
+  return [...found].map(boxOf).filter((rect) => rect.width > 0 && rect.height > 0 && meet(rect, at));
 }
 
 /**

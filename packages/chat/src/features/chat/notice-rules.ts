@@ -10,6 +10,14 @@ export function inQuietHours(hours: UiPrefs["notifyQuietHours"], at: Date): bool
   return hour >= from || hour < to;
 }
 
+/** The question a reply ends with, if it ends with one: its last line, from
+ *  where that sentence starts. */
+export function closingQuestion(text: string): string | null {
+  const line = text.trim().split("\n").at(-1)!.replace(/^[\s>*#-]+/, "").replace(/[*_\s]+$/, "");
+  if (!line.endsWith("?")) return null;
+  return line.split(/(?<=[.!?])\s+/).at(-1)!.replace(/^[*_]+/, "");
+}
+
 export const LIMIT_NOTICE_STEPS = [80, 95] as const;
 
 /** Step already announced per window: `<engine>/<window id>`. */

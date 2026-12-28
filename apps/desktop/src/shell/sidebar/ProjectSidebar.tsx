@@ -1,5 +1,5 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { AppVersionButton } from "./AppVersionButton";
 import { useTranslation } from "react-i18next";
 import type {
@@ -203,11 +203,13 @@ function ActionRow(props: {
 
 const STATUS_RANK: Record<RunStatus, number> = { waiting: 5, error: 4, working: 3, unseen: 2, done: 1, idle: 0 };
 
-/** The most urgent status among a project's (and its worktrees') conversations. */
+/** The most urgent status among the conversations a folded project hides, its
+ *  worktrees' too: a pinned one is in sight and tells its own. */
 function foldedStatus(repo: AiChatRepo, waitingIds: ReadonlySet<string>): RunStatus {
   let best: RunStatus = "idle";
   const visit = (r: AiChatRepo) => {
     for (const thread of r.threads) {
+      if (thread.pinned) continue;
       const status = threadStatus(thread, thread.id != null && waitingIds.has(thread.id));
       if (STATUS_RANK[status] > STATUS_RANK[best]) best = status;
     }
@@ -217,8 +219,27 @@ function foldedStatus(repo: AiChatRepo, waitingIds: ReadonlySet<string>): RunSta
   return best;
 }
 
-const conversationCount = (repo: AiChatRepo): number =>
-  (repo.worktrees ?? []).reduce((sum, wt) => sum + conversationCount(wt), repo.threads.length);
+const hiddenCount = (repo: AiChatRepo): number =>
+  (repo.worktrees ?? []).reduce((sum, wt) => sum + hiddenCount(wt), repo.threads.filter((thread) => !thread.pinned).length);
+
+const hasPinned = (repo: AiChatRepo): boolean =>
+  repo.threads.some((thread) => thread.pinned) || (repo.worktrees ?? []).some(hasPinned);
+
+/** Fold animation of ui-ux-spec §2.4: the grid row interpolates 0fr ⇄ 1fr. */
+function Fold({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div
+      aria-hidden={!open}
+      {...(!open ? { inert: "" } : {})}
+      className={kx(
+        "grid transition-[grid-template-rows,opacity] duration-(--k-dur-slow) ease-(--k-ease) motion-reduce:transition-none",
+        open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  );
+}
 
 interface RowCommon {
   now: number;
@@ -235,16 +256,20 @@ function ProjectGroup({
   onNew,
   onProjectMenu,
   depth = 0,
+  shut = false,
   ...row
 }: RowCommon & {
   repo: AiChatRepo;
   onNew: (workspaceId: string) => void;
   onProjectMenu: (e: MouseEvent, workspaceId: string) => void;
   depth?: number;
+  /** Its project is folded: only what is pinned here stays. */
+  shut?: boolean;
 }) {
   const { t } = useTranslation();
   const hasActive = repo.threads.some((th) => th.id === row.activeThreadId);
-  const [open, setOpen] = useState(repo.threads.length > 0 || hasActive || Boolean(repo.defaultOpen));
+  const [unfolded, setOpen] = useState(repo.threads.length > 0 || hasActive || Boolean(repo.defaultOpen));
+  const open = unfolded && !shut;
   const [showAll, setShowAll] = useState(false);
   const limit = repo.threadLimit ?? 5;
   const short = shownThreads(repo.threads, {
@@ -259,7 +284,14 @@ function ProjectGroup({
   // is working: the top "waiting" list is gone, so this is the only cue. With
   // nothing to say it tells how many it holds.
   const folded = open ? "idle" : foldedStatus(repo, row.waitingIds);
-  const count = open ? 0 : conversationCount(repo);
+  const count = open ? 0 : hiddenCount(repo);
+  // Pinned conversations stay when the project is folded. They are next to
+  // each other: only a conversation not started yet comes before them.
+  const firstPin = visible.findIndex((thread) => thread.pinned);
+  const afterPins = visible.findLastIndex((thread) => thread.pinned) + 1;
+  const rows = (threads: AiChatThread[]) =>
+    threads.map((thread) => <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />);
+  const list = kx("flex min-w-0 flex-col", depth > 0 && "pl-6");
 
   return (
     <div data-project-open={open || undefined} className={depth === 0 ? "mb-3" : "mt-1"}>
@@ -318,22 +350,17 @@ function ProjectGroup({
           />
         )}
       </div>
-      {/* Fold animation of ui-ux-spec §2.4: the grid row interpolates 0fr ⇄ 1fr. */}
-      <div
-        aria-hidden={!open}
-        {...(!open ? { inert: "" } : {})}
-        className={kx(
-          "grid transition-[grid-template-rows,opacity] duration-(--k-dur-slow) ease-(--k-ease) motion-reduce:transition-none",
-          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-        )}
-      >
-        <div className="min-h-0 overflow-hidden">
-        {/* Conversations: only words, under the project's name, so the
-            icons are the projects; the status is at the end. */}
-        <ul role="list" className={kx("flex min-w-0 flex-col", depth > 0 && "pl-6")}>
-          {visible.map((thread) => (
-            <ThreadRow key={thread.id ?? thread.label} thread={thread} {...row} />
-          ))}
+      {/* Conversations: only words, under the project's name, so the icons are
+          the projects; the status is at the end. */}
+      {firstPin > 0 && (
+        <Fold open={open}>
+          <ul role="list" className={list}>{rows(visible.slice(0, firstPin))}</ul>
+        </Fold>
+      )}
+      {firstPin >= 0 && <ul role="list" className={list}>{rows(visible.slice(firstPin, afterPins))}</ul>}
+      <Fold open={open}>
+        <ul role="list" className={list}>
+          {rows(visible.slice(afterPins))}
           {repo.threads.length === 0 && (
             <li className="h-7 pl-8 text-small leading-7 text-fg-3">{t("shell.noConversations")}</li>
           )}
@@ -348,14 +375,16 @@ function ProjectGroup({
               </PlainButton>
             </li>
           )}
-          {repo.worktrees?.map((wt) => (
-            <li key={wt.id ?? wt.label}>
-              <ProjectGroup repo={wt} onNew={onNew} onProjectMenu={onProjectMenu} depth={depth + 1} {...row} />
-            </li>
-          ))}
         </ul>
-        </div>
-      </div>
+      </Fold>
+      {repo.worktrees?.map((wt) => {
+        const group = <ProjectGroup repo={wt} onNew={onNew} onProjectMenu={onProjectMenu} depth={depth + 1} shut={!open} {...row} />;
+        return (
+          <div key={wt.id ?? wt.label} className={kx(depth > 0 && "pl-6")}>
+            {hasPinned(wt) ? group : <Fold open={open}>{group}</Fold>}
+          </div>
+        );
+      })}
     </div>
   );
 }

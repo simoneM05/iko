@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   isPermissionGranted,
   requestPermission,
+  removeActive,
   onAction,
 } from "@tauri-apps/plugin-notification";
 import { isWeb } from "@thock/ipc/platform";
@@ -18,7 +19,7 @@ import { readStoredJson, writeStored } from "@thock/ipc/storage";
 import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { CLI_DISPLAY_NAMES } from "@thock/ui/components/foundations/icons/engine-brands";
 import { hasPendingUserInput } from "./auto-compact-context";
-import { inQuietHours, limitsToAnnounce, type AnnouncedLimits } from "./notice-rules";
+import { closingQuestion, inQuietHours, limitsToAnnounce, type AnnouncedLimits } from "./notice-rules";
 import { playNoticeSound } from "./notice-sound";
 import { formatResetTime, windowLabel } from "./usage-limit-rules";
 
@@ -32,7 +33,31 @@ let nextNotificationId = 1;
 const MAX_ACTIVE_NOTIFICATIONS = 50;
 /** The window that owns chat sessions (src-tauri/src/lib.rs). */
 const MAIN_WINDOW_LABEL = "main";
-const activeNotifications = new Map<number, { key: string; onClick?: () => void }>();
+const activeNotifications = new Map<number, { key: string; onClick?: () => void; over?: () => boolean }>();
+let followingChats = false;
+
+/** Takes the notices of a chat off the screen (Linux; elsewhere the system
+ *  keeps them): there is a newer one, or nothing left to answer. */
+function withdraw(match: (item: { key: string; over?: () => boolean }) => boolean): void {
+  const ids = [...activeNotifications].filter(([, item]) => item.key !== "" && match(item)).map(([id]) => id);
+  if (ids.length === 0) return;
+  for (const id of ids) activeNotifications.delete(id);
+  void removeActive(ids.map((id) => ({ id }))).catch(() => {});
+}
+
+/** From the first notice that can end by itself. */
+function followChats(): void {
+  if (followingChats) return;
+  followingChats = true;
+  useChatStore.subscribe((state, before) => {
+    if ((state.bySession === before.bySession && state.unseen === before.unseen) || activeNotifications.size === 0) return;
+    withdraw(({ key, over }) => {
+      // Opened and read; a request stays until it has its answer.
+      if (before.unseen[key] && !state.unseen[key] && !waitsForUser(key)) return true;
+      return state.bySession[key] !== before.bySession[key] && over?.() === true;
+    });
+  });
+}
 /**
  * Format a notification body: strip Markdown markup (code blocks, bold/italic,
  * backticks), collapse extra whitespace and truncate to the given length, so it
@@ -316,6 +341,8 @@ export interface SendSystemNotificationOptions {
   tag?: string;
   sessionKey?: string;
   onClick?: () => void;
+  /** Asked when its chat changes: true when the notice has nothing more to say. */
+  over?: () => boolean;
 }
 
 /**
@@ -366,7 +393,10 @@ export async function sendOSNotification(options: SendSystemNotificationOptions)
     const oldestKey = activeNotifications.keys().next().value;
     if (oldestKey !== undefined) activeNotifications.delete(oldestKey);
   }
-  activeNotifications.set(notifId, { key: options.sessionKey ?? "", onClick: handleClick });
+  // One notice per chat: the last says how things are.
+  if (options.sessionKey) withdraw((item) => item.key === options.sessionKey);
+  if (options.over) followChats();
+  activeNotifications.set(notifId, { key: options.sessionKey ?? "", onClick: handleClick, over: options.over });
   try {
     // Post through the plugin's command, not its `sendNotification`: that
     // helper returns void and leaves its own invoke uncaught, so a failed
@@ -392,10 +422,12 @@ export async function sendOSNotification(options: SendSystemNotificationOptions)
   }
 }
 
+const waitsForUser = (key: string) => hasPendingUserInput(useChatStore.getState().bySession[key]?.messages ?? []);
+
 type NoticeSwitch = "onCompletion" | "onQuestion" | "onInterrupted" | "onError";
 
 interface SessionNotice {
-  /** Event name, shown after the session title. */
+  /** What happened, first in the title: a long chat name is cut, this is not. */
   event: string;
   body: string;
   tag: string;
@@ -421,10 +453,11 @@ async function postSessionNotice(
     if (prefs.unfocusedOnly && !(await isSessionUnfocused(key))) return false;
     const { event, body, tag } = compose();
     return await sendOSNotification({
-      title: `${getSessionDisplayTitle(key)} · ${event}`,
+      title: `${event} · ${getSessionDisplayTitle(key)}`,
       body,
       sessionKey: key,
       tag,
+      over: gate === "onQuestion" ? () => !waitsForUser(key) : () => useChatStore.getState().bySession[key]?.streaming === true,
     });
   } catch (error) {
     console.warn("[notifications] failed to raise a session notice:", error);
@@ -467,6 +500,9 @@ export async function notifyTurnComplete(
   if (!awaitsUser && lastedMs !== undefined && lastedMs < readUiPrefs().notifyMinSeconds * 1000) return;
   await postSessionNotice(key, "onCompletion", () => {
     const fallback = i18n.t("chat.notifyTurnCompleteBodyFallback");
+    // A reply that ends by asking is a question, wherever it is written.
+    const asked = closingQuestion(summary ?? "");
+    if (asked) return { event: i18n.t("chat.notifyQuestionTitle"), body: formatNotificationBody(asked, 160, fallback), tag: `turn-complete-${key}` };
     return {
       event: i18n.t("chat.notifyTurnCompleteTitle"),
       // A summary that is only a code block cleans to "" — fall back to the
@@ -521,7 +557,7 @@ function remindLater(key: string): void {
     key,
     setTimeout(() => {
       reminders.delete(key);
-      if (!hasPendingUserInput(useChatStore.getState().bySession[key]?.messages ?? [])) return;
+      if (!waitsForUser(key)) return;
       void postSessionNotice(key, "onQuestion", () => ({
         event: i18n.t("chat.notifyReminderTitle"),
         body: i18n.t("chat.notifyReminderBody", { count: minutes }),
@@ -587,10 +623,11 @@ export function sendTestNotification(): Promise<boolean> {
 /**
  * Notify when the model asks a question (Ask question / waiting for user input).
  */
-export function notifyQuestion(key: string, questionText: string): Promise<void> {
+export function notifyQuestion(key: string, questionText: string, choices: readonly string[] = []): Promise<void> {
   return trackCardNotice(key, postSessionNotice(key, "onQuestion", () => ({
     event: i18n.t("chat.notifyQuestionTitle"),
-    body: formatNotificationBody(questionText, 160),
+    // With the choices, so one can think of the answer before opening it.
+    body: [formatNotificationBody(questionText, 160), formatNotificationBody(choices.join(" · "), 120)].filter(Boolean).join("\n"),
     tag: `question-${key}`,
   })));
 }

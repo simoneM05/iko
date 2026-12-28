@@ -4,7 +4,9 @@ import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
 import { pickDirectories, pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
-import { matchAppCommand } from "../../../components/application/ai-chat/app-commands";
+import { matchAppCommand, matchSideQuestion } from "../../../components/application/ai-chat/app-commands";
+import { askSideQuestion, reopenSideQuestions } from "../side-question";
+import { useSplitStore } from "../split/store";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
 import { recordPrompt } from "../prompt-history";
 import { composePrompt, historyText, mentionToken, type AttachmentRef } from "../attachment-refs";
@@ -28,6 +30,8 @@ export function useComposerActions({
   supportsImages,
   composerInputRef,
   followText,
+  model,
+  provider,
 }: {  active: ActiveSession | null;
   sessionKey: string;
   streaming: boolean;
@@ -43,6 +47,9 @@ export function useComposerActions({
   composerInputRef: React.RefObject<ComposerInputHandle | null>;
   /** Attachments follow the text that cites them. */
   followText?: (before: string, after: string) => void;
+  /** What the conversation runs with, for a `/btw`. */
+  model?: string;
+  provider?: string;
 }) {
   const { t } = useTranslation();
   const pendingMention = useChatStore((s) => s.pendingMention);
@@ -70,6 +77,15 @@ export function useComposerActions({
     (value: string, sendAt?: number) => {
       const attached = refs.length > 0;
       if (!active || (!value.trim() && !attached)) return;
+      // Never in the queue, whatever is attached: it is not a message.
+      const aside = matchSideQuestion(value, active.engine, active.workspacePath);
+      if (aside !== null) {
+        recordPrompt(value);
+        setDraft(sessionKey, "");
+        if (aside) void askSideQuestion(active, { model: model ?? null, providerId: provider ?? null }, aside);
+        else reopenSideQuestions(active);
+        return;
+      }
       const appCommand =
         attached || sendAt !== undefined
           ? null
@@ -80,6 +96,12 @@ export function useComposerActions({
           setDraft(sessionKey, "");
           clearImages();
         });
+        return;
+      }
+      if (appCommand === "clear") {
+        recordPrompt(value);
+        setDraft(sessionKey, "");
+        useSplitStore.getState().clearChat(active);
         return;
       }
       recordPrompt(historyText(value, refs));
@@ -104,7 +126,7 @@ export function useComposerActions({
       }
       void send(message, images, undefined, active);
     },
-    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext],
+    [active, images, texts, refs, t, streaming, sessionKey, setDraft, clearImages, send, queueMessage, startNewChat, compactContext, model, provider],
   );
 
   // The file tree "+" pendingMention is a global signal: in split view only

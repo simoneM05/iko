@@ -354,6 +354,7 @@ pub(crate) async fn run_process_reader(
         }
         if ctx.core.engine_id == "claude" && ctx.core.sink.is_chat() {
             super::mcp_tools::follow(&ctx.core, trimmed);
+            super::side_question::follow(trimmed);
         }
         let mut events = Vec::new();
         ctx.engine_impl.parse_line(trimmed, &mut events);
@@ -413,7 +414,10 @@ pub(crate) async fn run_process_reader(
                     }
                     line = read_line_capped(&mut reader, &mut line_buf) => {
                         let Ok(LineRead::Line(line)) = line else { break None };
-                        if ctx.engine_impl.idle_line_ends_process(&String::from_utf8_lossy(&line)) {
+                        let line = String::from_utf8_lossy(&line);
+                        // A `/btw` between two turns is answered here.
+                        super::side_question::follow(&line);
+                        if ctx.engine_impl.idle_line_ends_process(&line) {
                             break None;
                         }
                     }
@@ -478,6 +482,8 @@ pub(crate) async fn run_process_reader(
             break 'read;
         }
     }
+
+    super::side_question::process_ended(ctx.pid);
 
     // Wait for exit
     let status = {

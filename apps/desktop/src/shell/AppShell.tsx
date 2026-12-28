@@ -57,7 +57,7 @@ import { PaneSwitches } from "./pane/PaneSwitches";
 import { PanelHost } from "./pane/PanelHost";
 import { ensureShell } from "./pane/ensure-shell";
 import { HandoffHost } from "@thock/chat/features/chat/handoff/HandoffHost";
-import { usePanels, usePanelsStore } from "./pane/use-panels";
+import { useBrowserOfChat, usePanels, usePanelsStore } from "./pane/use-panels";
 import { useShellLayout, useShellWidth, type PaneId } from "./layout-state";
 import { engineLogin } from "./engine-login";
 import { useShellCommands } from "./use-shell-commands";
@@ -304,10 +304,11 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
   }, [panePath, panels.isShown, panels.toggle]);
   const toggleTerminal = () => togglePane("terminal");
   // The chat or the terminal named a site of this computer, and it was clicked.
+  const browserChat = useBrowserOfChat(active ? sessionKey(active.engine, active.sessionId, active.workspacePath) : null);
   const siteRequests = useSites((s) => s.requests);
   useEffect(() => {
-    if (siteRequests > 0) panels.show("site");
-  }, [siteRequests, panels.show]);
+    if (siteRequests > 0) usePanelsStore.getState().raise("site");
+  }, [siteRequests]);
 
   // The side-panel command shows the files here; Changes has its own key.
   useLayoutCommands(() => togglePane("files"), toggleSidebar);
@@ -582,7 +583,7 @@ export function AppShell({ statusBar }: { statusBar?: ReactNode }) {
 
           </div>
           <ChatPageDialogs dialog={dialog} onClose={() => setDialog(null)} />
-          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} left={width === "wide" ? leftWidth : null} corner={cornerControls} />
+          <PanelHost panels={panels} workspacePath={active?.workspacePath ?? null} chat={browserChat ?? undefined} left={width === "wide" ? leftWidth : null} corner={cornerControls} />
           <HandoffHost onOpenConversation={selectConversation} onShowConversation={showConversation} />
           <TabSwitcher />
         </div>

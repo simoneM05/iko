@@ -15,6 +15,8 @@ export interface PanelFrame {
   /** The edges that resize it. */
   edges: ReactNode;
   onGrab: (event: PointerEvent<HTMLElement>) => void;
+  /** The glass beside it: as wide as asked, or as the window leaves it. */
+  side: { width: number; edge: ReactNode };
 }
 export const PanelFrameContext = createContext<PanelFrame | null>(null);
 
@@ -23,7 +25,8 @@ export const PanelTools = () => useContext(PanelFrameContext)?.tools ?? null;
 
 /**
  * One glass of a top-right panel (Git, Files, Terminal). The `main` one is the
- * list: the host gives it its size and its place. The next ones open beside it.
+ * list: the host gives it its size and its place. The next one opens beside it,
+ * and the host gives it its width.
  * A glass never contains another one (glass.css): two glasses are siblings.
  * A `data-panel-grab` inside the main one (its header) is what moves it.
  */
@@ -31,7 +34,7 @@ export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"sect
   function GlassPanel({ width, main, className, style, children, ...props }, ref) {
     const given = useContext(PanelFrameContext);
     const frame = main ? given : null;
-    const size = frame ? { width: frame.width, ...(frame.height !== null && { height: frame.height, maxHeight: "none" }) } : { width };
+    const size = frame ? { width: frame.width, ...(frame.height !== null && { height: frame.height, maxHeight: "none" }) } : { width: given?.side.width ?? width };
     return (
       <section
         ref={ref}
@@ -41,14 +44,14 @@ export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"sect
         className={cn(
           "pointer-events-auto flex max-h-full min-h-0 min-w-0 flex-col overflow-hidden text-[13.5px] leading-5",
           className,
-          frame && "relative shrink-0",
+          frame ? "relative shrink-0" : given && "relative",
           frame?.docked ? "rounded-[var(--k-radius-sheet)] bg-sheet shadow-[var(--k-shadow-card)]" : "k-glass",
         )}
         onPointerDown={frame?.onGrab}
         {...props}
       >
         {children}
-        {frame?.edges}
+        {frame ? frame.edges : given?.side.edge}
       </section>
     );
   },
@@ -58,6 +61,9 @@ export const GlassPanel = forwardRef<HTMLElement, ComponentPropsWithoutRef<"sect
  *  renders one GlassPanel or more, side by side, and nothing around them. */
 export interface GlassPanelContent {
   workspacePath: string;
+  /** The conversation it is beside, by session key: for a panel each chat has
+   *  its own of. */
+  chat?: string;
   /** False while it stays mounted but is not on screen: it then reads and
    *  watches nothing. */
   visible: boolean;

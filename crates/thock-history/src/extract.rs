@@ -1579,11 +1579,22 @@ fn claude_block_rows(
     usage: &Option<Value>,
     model: &Option<String>,
     effort: &Option<String>,
+    updates: bool,
 ) {
     match block.get("type").and_then(Value::as_str) {
         Some("thinking") => {
             claude_flush_text(out, text, role, ts, usage, model, effort);
             if let Some(t) = block.get("thinking").and_then(Value::as_str) {
+                if !t.trim().is_empty() && updates {
+                    // Said to the user (#163). The usage stays with the answer:
+                    // every line of a response repeats it.
+                    out.push(LineRow {
+                        model: model.clone(),
+                        effort: effort.clone(),
+                        ..LineRow::new("assistant", t.to_string(), ts.clone())
+                    });
+                    return;
+                }
                 out.push(LineRow::new("thinking", t.to_string(), ts.clone()));
             }
         }
@@ -1723,6 +1734,10 @@ fn extract_claude_line(value: &Value, images: ImageMode) -> LineRows {
             // where they actually happened relative to the text.
             let mut text = String::new();
             let mut collected = RowImages::default();
+            let updates = thock_engine_api::claude_updates::for_the_user(
+                value.get("thinkingDisplay").and_then(Value::as_str),
+                model.as_deref(),
+            );
             for block in blocks {
                 claude_block_rows(
                     block,
@@ -1735,6 +1750,7 @@ fn extract_claude_line(value: &Value, images: ImageMode) -> LineRows {
                     &usage,
                     &model,
                     &effort,
+                    updates,
                 );
             }
             if !text.trim().is_empty() {
@@ -3078,6 +3094,30 @@ mod tests {
         assert_eq!(rows[1].text, "reply");
         assert_eq!(rows[2].text, "Bash");
         assert_eq!(rows[2].args, Some(serde_json::json!({"command": "ls"})));
+    }
+
+    /// #163: with `display: "updates"` a `thinking` with text is said to the user.
+    #[test]
+    fn claude_update_for_the_user_is_not_reasoning() {
+        let roles = |display: &str, model: &str| -> Vec<String> {
+            let line = serde_json::json!({
+                "type": "assistant",
+                "thinkingDisplay": display,
+                "message": {
+                    "role": "assistant",
+                    "model": model,
+                    "content": [
+                        {"type": "thinking", "thinking": "", "signature": "sig"},
+                        {"type": "thinking", "thinking": "About 8 minutes left", "signature": "sig"},
+                        {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}}
+                    ]
+                }
+            });
+            fold_rows(extract_claude_line(&line, ImageMode::Collect)).messages.iter().map(|m| m.role.clone()).collect()
+        };
+        assert_eq!(roles("updates", "claude-opus-5-6"), ["assistant", "tool"]);
+        assert_eq!(roles("summarized", "claude-opus-5-6"), ["thinking", "tool"]);
+        assert_eq!(roles("updates", "glm-5"), ["thinking", "tool"]);
     }
 
     #[test]

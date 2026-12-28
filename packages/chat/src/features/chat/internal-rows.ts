@@ -11,8 +11,8 @@ export const COMPACT_COMMAND_TEXT = "/compact";
  *  `src-tauri/src/history/extract.rs`; the two strings must stay identical. */
 export const COMPACT_SUMMARY_ROLE = "__compact_summary__";
 
-/** Nudge the footer sends after a threshold compaction. Identity for the
- *  renderer, so every shipped locale counts; the `Messages` type keeps the
+/** Nudge the app sent after a compaction up to 0.7.10: transcripts have it.
+ *  Identity for the renderer, so every shipped locale counts; the `Messages` type keeps the
  *  keys honest (a rename breaks the build, not the filter). */
 const RESUME_TEXTS: readonly string[] = [
   it.chat.autoCompactResume,

@@ -23,6 +23,8 @@ export const en = {
     compactSelf: "Summarises",
     compactEngine: "The engine decides",
     compactDesc: "Each chat can choose its own way.",
+    compactAt: "How full, before summarising",
+    compactAtDesc: "Claude Code does it while it works and goes on by itself.",
   },
   notify: {
     done: "The reply is ready",
@@ -118,6 +120,8 @@ export const it: typeof en = {
     compactSelf: "Riassume",
     compactEngine: "Decide il motore",
     compactDesc: "Ogni chat può scegliere a modo suo.",
+    compactAt: "Quanto piena, prima di riassumere",
+    compactAtDesc: "Claude Code lo fa mentre lavora e va avanti da solo.",
   },
   notify: {
     done: "La risposta è pronta",

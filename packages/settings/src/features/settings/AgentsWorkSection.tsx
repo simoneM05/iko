@@ -134,6 +134,16 @@ export function AgentsWorkSection() {
             ]}
             onChange={(id) => setUiPref("autoCompact", id === "self")}
           />
+          {prefs.autoCompact && (
+            <SegmentRow
+              anchor="autoCompactAt"
+              label={t("pages.simple.work.compactAt")}
+              description={t("pages.simple.work.compactAtDesc")}
+              value={String(prefs.autoCompactAt)}
+              options={([50, 60, 70, 80, 90] as const).map((at) => ({ id: String(at), label: `${at}%` }))}
+              onChange={(id) => setUiPref("autoCompactAt", Number(id) as UiPrefs["autoCompactAt"])}
+            />
+          )}
         </PrefCard>
       </PrefGroup>
     </PrefPage>

@@ -186,14 +186,16 @@ impl TaskState {
     }
 
     /// One message of the sub-agent started by the call `parent`.
-    pub(crate) fn subagent_message(&mut self, parent: &str, line: &Value, out: &mut Vec<EngineEvent>) {
+    pub(crate) fn subagent_message(&mut self, parent: &str, line: &Value, updates: bool, out: &mut Vec<EngineEvent>) {
         let blocks = line["message"]["content"].as_array().into_iter().flatten();
         let step = |step| EngineEvent::TaskStep { tool_call_id: parent.to_string(), step };
         match line["type"].as_str() {
             Some("assistant") => {
                 self.note_model(parent, line, out);
+                let updates = thock_engine_api::claude_updates::for_the_user(updates.then_some("updates"), text(&line["message"], "model"));
                 out.extend(blocks.filter_map(|block| match block["type"].as_str()? {
                     "text" => Some(step(TaskStep::Text { text: owned(block, "text")? })),
+                    "thinking" if updates => Some(step(TaskStep::Text { text: owned(block, "thinking")? })),
                     "thinking" => Some(step(TaskStep::Thinking { text: owned(block, "thinking")? })),
                     "tool_use" => {
                         let args = super::parse_tool_args_value(&block["input"]);

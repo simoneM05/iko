@@ -105,9 +105,8 @@ export function SlashCommandMenu({
   const items = useMemo(
     // Built-in app commands lead the list; a catalog command of the same
     // name shadows its app row (precedence parity with submit interception).
-    // `/clear` does what `/new` does: it shows only when someone looks for it.
-    () => [...matchAppCommands(entries, query).filter((e) => query || e.name !== "clear"), ...catalogItems],
-    [entries, query, catalogItems],
+    () => [...matchAppCommands(entries, query, engine), ...catalogItems],
+    [entries, query, engine, catalogItems],
   );
 
   return (

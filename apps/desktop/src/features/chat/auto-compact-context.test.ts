@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AUTO_COMPACT_STORAGE_KEY,
+  compactAtOf,
+  compactsItself,
   DEFAULT_AUTO_COMPACT_THRESHOLD,
   getAutoCompactSettings,
   hasPendingUserInput,
@@ -9,8 +11,8 @@ import {
   setAutoCompactEnabled,
   setAutoCompactThreshold,
   shouldAutoCompact,
-  shouldResumeAfterAutoCompact,
 } from "@thock/chat/features/chat/auto-compact-context";
+import { setUiPref } from "@thock/ui/kit/ui-prefs";
 
 const SESSION_A = "omp/session-a/workspace-a";
 const SESSION_B = "claude/session-b/workspace-b";
@@ -135,36 +137,26 @@ describe("hasPendingUserInput", () => {
   });
 });
 
-describe("shouldResumeAfterAutoCompact", () => {
-  const base = {
-    trigger: "threshold" as const,
-    errorAfter: null as string | null,
-    interrupted: false,
-    streaming: false,
-    queued: 0,
-    parked: false,
-    sessionId: "01a10ded" as string | null,
-  };
+describe("who sums the chat up", () => {
+  const KEY = "claude/sums-up";
+  afterEach(() => setUiPref("autoCompact", false));
 
-  it("resumes the task after a threshold compaction", () => {
-    expect(shouldResumeAfterAutoCompact(base)).toBe(true);
+  it("Claude Code does it by itself, the others are asked", () => {
+    expect(compactsItself("claude")).toBe(true);
+    expect(compactsItself("omp")).toBe(false);
+    expect(compactsItself(undefined)).toBe(false);
   });
 
-  it("keeps hands off after a manual click, a stop, a queued message, a parked dialog or without a native session", () => {
-    expect(shouldResumeAfterAutoCompact({ ...base, trigger: "manual" })).toBe(false);
-    expect(shouldResumeAfterAutoCompact({ ...base, interrupted: true })).toBe(false);
-    expect(shouldResumeAfterAutoCompact({ ...base, streaming: true })).toBe(false);
-    expect(shouldResumeAfterAutoCompact({ ...base, queued: 1 })).toBe(false);
-    expect(shouldResumeAfterAutoCompact({ ...base, parked: true })).toBe(false);
-    expect(shouldResumeAfterAutoCompact({ ...base, sessionId: null })).toBe(false);
-  });
-
-  it("stays quiet when the attempt itself reported an error", () => {
-    expect(
-      shouldResumeAfterAutoCompact({
-        ...base,
-        errorAfter: "omp compaction failed: Nothing to compact (session too small)",
-      }),
-    ).toBe(false);
+  it("tells it the percentage of the chat, and nothing when that is off", () => {
+    expect(compactAtOf(KEY)).toEqual({});
+    setUiPref("autoCompact", true);
+    setUiPref("autoCompactAt", 60);
+    expect(compactAtOf(KEY)).toEqual({ compactAt: 60 });
+    expect(getAutoCompactSettings(KEY)).toBe(getAutoCompactSettings(KEY));
+    setAutoCompactThreshold(KEY, 45);
+    expect(compactAtOf(KEY)).toEqual({ compactAt: 45 });
+    setAutoCompactEnabled(KEY, false);
+    expect(compactAtOf(KEY)).toEqual({});
+    setUiPref("autoCompactAt", 80);
   });
 });

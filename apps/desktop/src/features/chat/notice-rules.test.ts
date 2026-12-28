@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { RateLimitsPayload } from "@thock/ipc/usage";
-import { inQuietHours, limitsToAnnounce, type AnnouncedLimits } from "@thock/chat/features/chat/notice-rules";
+import { closingQuestion, inQuietHours, limitsToAnnounce, type AnnouncedLimits } from "@thock/chat/features/chat/notice-rules";
+
+it("finds the question a reply ends with, and only that", () => {
+  expect(closingQuestion("Done.\n\nAll green. Shall I publish it?")).toBe("Shall I publish it?");
+  expect(closingQuestion("- **Vuoi la versione 0.7.11?**")).toBe("Vuoi la versione 0.7.11?");
+  expect(closingQuestion("Why did it fail? A missing file.")).toBeNull();
+  expect(closingQuestion("")).toBeNull();
+});
 
 const NOW = 1_800_000_000_000;
 const RESET = NOW / 1000 + 3600;
