@@ -32,6 +32,27 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.7",
+    date: "2026-12-28",
+    content: {
+      en: `# Your agents can open things in Iko
+
+Ask "open the page in Iko" and the agent does it: pages in the Browser panel, files at a line, and the panels.
+
+## You choose
+
+At the first start Iko asks whether to turn this on. Until you say yes it stays off, and you can change your mind in Settings › General › Agents at work. It works through a small MCP server built into the app, with nothing to set up.
+
+## What agents can do
+
+They open and reload pages, open files and panels, and see what is open, only in the project you are looking at. They cannot read a page, click in it or open the terminal. In Claude Code and CodeBuddy, opening a page follows the permission mode of the chat.
+
+## Improvements
+
+- **Engines:** available with Claude Code, CodeBuddy, Codex and OMP.`,
+    },
+  },
+  {
     version: "0.7.6",
     date: "2026-12-28",
     content: {

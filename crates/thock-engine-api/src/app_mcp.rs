@@ -1,0 +1,57 @@
+//! The server that lets an agent act on Iko's window (`<exe> --app-mcp`,
+//! thock-agents `app_control`): its name, its tools and how an engine starts
+//! it. It rides the channel of the "start on demand" entries, so every engine
+//! that has one gets it.
+
+use crate::request::BuiltCommand;
+use crate::on_demand::OnDemandServer;
+
+/// Not "iko": a user may have an entry of that name.
+pub const SERVER_NAME: &str = "iko-app";
+pub const FLAG: &str = "--app-mcp";
+pub const WORKSPACE_ARG: &str = "--workspace";
+
+/// Tools that only show, inside Iko, what the agent may read already: Claude
+/// runs them without asking. `open_page` and `reload_page` are not here: an
+/// address can carry data out, so the permission mode of the chat decides.
+pub const QUIET_TOOLS: [&str; 3] = ["status", "open_file", "show_panel"];
+
+/// The entry for one launch in `workspace`. Nothing in it changes from one
+/// message to the next, or Claude's process could not be used again.
+pub fn server(workspace: &std::path::Path) -> Result<OnDemandServer, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("resolve own exe for the app tools: {e}"))?;
+    Ok(OnDemandServer {
+        name: SERVER_NAME.to_string(),
+        command: exe.to_string_lossy().into_owned(),
+        args: vec![FLAG.to_string(), WORKSPACE_ARG.to_string(), workspace.to_string_lossy().into_owned()],
+        ..Default::default()
+    })
+}
+
+/// How claude and codebuddy take `servers`: ours on the command line, as it
+/// holds nothing private, the user's in a private file.
+pub fn mount_for_claude(built: &mut BuiltCommand, servers: &[OnDemandServer], staging_dir: &str) -> Result<(), String> {
+    let (ours, others): (Vec<_>, Vec<_>) = servers.iter().cloned().partition(|server| server.name == SERVER_NAME);
+    if let Some(ours) = ours.first() {
+        let config = serde_json::json!({ "mcpServers": { SERVER_NAME: ours.claude_json() } });
+        built.command.arg("--mcp-config").arg(config.to_string());
+        built.command.arg("--allowedTools").args(QUIET_TOOLS.map(|tool| format!("mcp__{SERVER_NAME}__{tool}")));
+    }
+    if !others.is_empty() {
+        let path = crate::on_demand::stage_claude_config(&others, staging_dir)?;
+        built.cleanup_files.push(path.clone());
+        built.command.arg("--mcp-config").arg(path);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_are_never_approved_beforehand() {
+        assert_eq!(QUIET_TOOLS, ["status", "open_file", "show_panel"]);
+        assert_eq!(server(std::path::Path::new("/w")).unwrap().args, ["--app-mcp", "--workspace", "/w"]);
+    }
+}

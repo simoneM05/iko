@@ -26,6 +26,7 @@ import { ipc } from "@thock/ipc";
 import { isWeb } from "@thock/ipc/platform";
 import { listen } from "@thock/ipc/transport";
 import { startMcpServerRequests } from "@/features/mcp-server/desktop-requests";
+import { AppControlOffer } from "@/features/mcp-server/AppControlOffer";
 import { readStoredBool } from "@thock/ipc/storage";
 import { WEB_ACCESS_AUTO_START_KEY } from "@thock/settings/features/settings/web-access-keys";
 import { NativeTitleTooltip } from "@thock/ui/components/base/tooltip/native-title-tooltip";
@@ -169,6 +170,8 @@ function MainApp() {
       <CloseConfirmDialogHost />
       <ShortcutsGuideModal />
       <CompanionRuntime />
+      {/* Asked once; the classic page has no panels to open things in. */}
+      {!isWeb && UI_MODE === "new" && <AppControlOffer />}
       {/* "Version X is available" from the startup check (#121), and the update
           at work over the window once "Update and restart" is clicked; desktop only. */}
       {!isWeb && <UpdateNotice />}

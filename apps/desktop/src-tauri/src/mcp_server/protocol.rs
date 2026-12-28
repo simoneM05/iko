@@ -119,7 +119,7 @@ fn admit(headers: &HeaderMap, token: Option<&str>) -> Result<(), StatusCode> {
 }
 
 /// Compares without stopping at the first differing byte.
-fn same_secret(presented: &str, expected: &str) -> bool {
+pub(crate) fn same_secret(presented: &str, expected: &str) -> bool {
     presented.len() == expected.len()
         && presented
             .bytes()

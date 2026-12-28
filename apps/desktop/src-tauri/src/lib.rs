@@ -1,6 +1,7 @@
 pub use thock_agents::agent_catalog;
 mod agents_host;
 pub mod app_info;
+mod app_link;
 pub mod app_update;
 pub mod app_menu;
 pub mod artifact;
@@ -93,6 +94,15 @@ pub fn run() {
     if std::env::args().any(|arg| arg == "--memory-mcp") {
         if let Err(error) = memory::mcp::serve_stdio(env!("CARGO_PKG_VERSION")) {
             eprintln!("[memory] MCP server exited: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    // The tools of an agent for this window (thock-agents app_control.rs). Only
+    // at argv[1], as for the proxy: the rest is a path of the user.
+    if std::env::args().nth(1).as_deref() == Some(thock_agents::app_control::FLAG) {
+        if let Err(error) = thock_agents::app_control::serve_stdio() {
+            eprintln!("[app-mcp] {error}");
             std::process::exit(1);
         }
         return;
@@ -234,6 +244,7 @@ pub fn run() {
             // status on the settings page; comes back on when left on.
             app.manage(mcp_server::McpServerState::default());
             mcp_server::spawn_autostart(app.handle());
+            app_link::start(app.handle());
             app.manage(metrics::MetricsState::load().map_err(std::io::Error::other)?);
             // Initial history scan, non-blocking.
             history::scanner::spawn_scan(scan_db, scan_sink);
@@ -480,6 +491,7 @@ pub fn run() {
             companion_overlay::companion_update,
             // the user's browser in Claude chats: desktop only too
             claude_browser::claude_browser_set,
+            app_link::app_control_set,
             companion_overlay::companion_set_shown,
             companion_overlay::companion_set_hit_areas,
             companion_overlay::companion_place,
