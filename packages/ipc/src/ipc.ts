@@ -624,6 +624,9 @@ export interface AppSettings {
   /** Let Claude Code turns use the user's own browser (default false). Changed
    *  only through `setClaudeBrowser`; a whole-object save keeps the stored copy. */
   claudeBrowser?: boolean;
+  /** Whether the agents get the tools for Iko's window; null = not asked yet.
+   *  Changed only through `setAppControl`, like `claudeBrowser`. */
+  appControl?: boolean | null;
   /** Codex config/session home (`CODEX_HOME`); null uses ~/.codex. */
   codexHome?: string | null;
   /** Max sessions listed per workspace in the sidebar (default 5). */
@@ -1667,6 +1670,11 @@ export const ipc = {
     const link = await invoke<ClaudeBrowserLink>("claude_browser_set", { on });
     settingsPromise = null;
     return link;
+  },
+  /** The agents' tools for Iko's window (app_link.rs): desktop only. */
+  setAppControl: async (on: boolean) => {
+    await invoke<void>("app_control_set", { on });
+    settingsPromise = null;
   },
   // Desktop companion (companion_overlay.rs): desktop only.
   updateCompanion: async (patch: Partial<Omit<CompanionSettings, "position">>) => {

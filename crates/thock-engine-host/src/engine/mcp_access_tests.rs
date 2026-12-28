@@ -178,3 +178,32 @@ fn a_kept_process_is_not_used_again_after_a_change() {
     home.level(None);
     assert_eq!(marks(), seen[0]);
 }
+
+#[test]
+fn a_chat_gets_the_tools_for_the_window_and_a_restricted_turn_does_not() {
+    let home = Home::new();
+    let choose = |on| {
+        let mut settings = crate::settings::read_settings().unwrap();
+        settings.app_control = on;
+        crate::settings::persist_settings(&mut settings).unwrap();
+    };
+    // Nothing until the user says yes.
+    for off in [None, Some(false)] {
+        choose(off);
+        let chat = args(&home.launch(Some("manual"), None, false));
+        assert!(!chat.iter().any(|arg| arg.contains("iko-app")), "{off:?}: {chat:?}");
+    }
+    choose(Some(true));
+    let chat = args(&home.launch(Some("manual"), None, false));
+    let at = chat.iter().position(|arg| arg == "--mcp-config").expect("the server is mounted");
+    let config: Value = serde_json::from_str(&chat[at + 1]).unwrap();
+    assert_eq!(config["mcpServers"]["iko-app"]["args"], json!(["--app-mcp", "--workspace", home.workspace()]));
+    let approved: Vec<_> = chat.iter().filter(|arg| arg.starts_with("mcp__iko-app")).collect();
+    assert_eq!(approved, ["mcp__iko-app__status", "mcp__iko-app__open_file", "mcp__iko-app__show_panel"]);
+
+    let allowed: &[&str] = &["Read"];
+    for (allowed, no_tools) in [(Some(allowed), false), (None, true)] {
+        let turn = args(&home.launch(None, allowed, no_tools));
+        assert!(!turn.iter().any(|arg| arg.contains("iko-app")), "{turn:?}");
+    }
+}

@@ -456,9 +456,12 @@ async fn claude_keeps_its_process_until_something_about_the_launch_changes() {
     // So does the browser: off until chosen, then a new process that has it.
     assert_eq!(t.lines("browser").len(), 0);
     settings.claude_browser = true;
+    settings.app_control = Some(true);
     // A save of the whole settings, like the web client's, cannot turn it on.
     thock_lib::settings::update_app_settings(t.app.handle().clone(), settings.clone()).unwrap();
     assert!(!thock_lib::settings::read_settings().unwrap().claude_browser);
+    assert_eq!(thock_lib::settings::read_settings().unwrap().app_control, None);
+    settings.app_control = None;
     thock_lib::settings::persist_settings(&mut settings).unwrap();
     t.turn_as("browser", s, "plan").await;
     assert_eq!(t.launches(), 6);

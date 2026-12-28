@@ -6,6 +6,7 @@ import type { AppSettings } from "@thock/ipc";
 const mocks = vi.hoisted(() => ({
   getAppSettings: vi.fn(),
   updateAppSettings: vi.fn(),
+  setAppControl: vi.fn(),
   autostartGet: vi.fn(),
   autostartSet: vi.fn(),
   terminalShells: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@thock/ipc", () => ({
     {
       getAppSettings: mocks.getAppSettings,
       updateAppSettings: mocks.updateAppSettings,
+      setAppControl: mocks.setAppControl,
       autostartGet: mocks.autostartGet,
       autostartSet: mocks.autostartSet,
       terminalShells: mocks.terminalShells,
@@ -244,5 +246,19 @@ describe("General › Notifications", () => {
     expect(row("notifyTest")!.textContent).toContain(i18n.t("prefs.notify.testFailed"));
     await click(button(i18n.t("prefs.notify.testDo")));
     expect(row("notifyTest")!.textContent).not.toContain(i18n.t("prefs.notify.testFailed"));
+  });
+});
+
+describe("agents opening things in Iko", () => {
+  it("is off until chosen, and goes back when the choice cannot be saved", async () => {
+    await render(<AgentsWorkSection />);
+    expect(toggle("appControl").getAttribute("aria-checked")).toBe("false");
+    await click(toggle("appControl"));
+    expect(mocks.setAppControl).toHaveBeenLastCalledWith(true);
+    expect(toggle("appControl").getAttribute("aria-checked")).toBe("true");
+    mocks.setAppControl.mockRejectedValueOnce("disk full");
+    await click(toggle("appControl"));
+    expect(toggle("appControl").getAttribute("aria-checked")).toBe("true");
+    expect(row("appControl")!.textContent).toContain("disk full");
   });
 });

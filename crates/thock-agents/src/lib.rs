@@ -10,6 +10,7 @@
 //! all'avvio con [`install_host`].
 
 pub mod agent_catalog;
+pub mod app_control;
 pub mod bots;
 pub mod creator_skill;
 pub mod memory;

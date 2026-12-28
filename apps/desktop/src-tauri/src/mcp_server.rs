@@ -18,6 +18,8 @@ use tauri::{Emitter, Manager};
 mod protocol;
 mod runs;
 mod tools;
+pub(crate) use protocol::same_secret;
+pub(crate) use tools::ask_window;
 
 pub const PORT: u16 = 14300;
 /// Idle keep-alive connections close at once on shutdown; this only bounds a
@@ -132,7 +134,7 @@ fn write_stored(stored: &Stored) -> Result<(), String> {
     crate::settings::atomic_write(&stored_path(), &text)
 }
 
-fn new_token() -> String {
+pub(crate) fn new_token() -> String {
     format!(
         "{}{}",
         uuid::Uuid::new_v4().simple(),

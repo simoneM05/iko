@@ -140,10 +140,7 @@ impl Engine for ClaudeEngine {
         servers: &[thock_engine_api::on_demand::OnDemandServer],
         _workspace: &std::path::Path,
     ) -> Result<(), String> {
-        let path = thock_engine_api::on_demand::stage_claude_config(servers, "claude-staging")?;
-        built.cleanup_files.push(path.clone());
-        built.command.arg("--mcp-config").arg(path);
-        Ok(())
+        thock_engine_api::app_mcp::mount_for_claude(built, servers, "claude-staging")
     }
     fn supports_effort(&self) -> bool {
         true
