@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@thock/i18n";
 import { TooltipProvider } from "@thock/ui/shadcn/tooltip";
+import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 import { ProjectSidebar } from "./ProjectSidebar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,6 +13,7 @@ describe("ProjectSidebar", () => {
   let root: Root;
   const onNewInProject = vi.fn();
   const thread = (id: string, label: string, extra: object = {}) => ({ id, label, time: "1h", engine: "claude", ...extra });
+  const DAY = 86_400_000;
   const sections = [
     {
       id: null,
@@ -21,6 +23,15 @@ describe("ProjectSidebar", () => {
         { id: "w2", label: "mobile", threads: [thread("c", "Offline")], worktrees: [{ id: "w3", label: "fix", worktree: {}, threads: [thread("d", "Crash")] }] },
         { id: "w4", label: "infra", threads: [thread("e", "Backups")] },
         { id: "w5", label: "empty", threads: [] },
+        {
+          id: "w6", label: "home", threadLimit: 2,
+          threads: [
+            thread("h1", "Newest", { updatedAt: Date.now() - 2 * 3_600_000, folder: "repo/WaDash" }),
+            thread("h2", "Second", { updatedAt: Date.now() - 3 * DAY }),
+            thread("h3", "Third", { updatedAt: Date.now() - 40 * DAY }),
+            thread("h4", "Asks", { updatedAt: Date.now() - 50 * DAY }),
+          ],
+        },
       ],
     },
   ] as unknown as ComponentProps<typeof ProjectSidebar>["sections"];
@@ -28,7 +39,13 @@ describe("ProjectSidebar", () => {
     [...container.querySelectorAll<HTMLElement>("[data-nav-row=project]")].find((el) => el.textContent!.includes(label))!;
   const end = (label: string) => row(label).parentElement!.querySelector<HTMLElement>("[data-project-end]");
 
+  const shown = () => [...container.querySelectorAll("[data-thread-id^=h]")].map((el) => el.getAttribute("data-thread-id"));
+  const chat = (id: string) => container.querySelector<HTMLElement>(`[data-thread-id=${id}]`)!;
+  const more = () => container.querySelector<HTMLElement>("[data-nav-row=more]");
+
   beforeEach(async () => {
+    localStorage.clear();
+    resetUiPrefsCache();
     await i18n.changeLanguage("en");
     onNewInProject.mockClear();
     container = document.createElement("div");
@@ -41,7 +58,7 @@ describe("ProjectSidebar", () => {
           <ProjectSidebar
             sections={sections}
             activeThreadId="a"
-            waitingIds={new Set(["e"])}
+            waitingIds={new Set(["e", "h4"])}
             onThreadSelect={noop}
             onThreadAction={noop}
             onCopyThreadId={noop}
@@ -84,5 +101,28 @@ describe("ProjectSidebar", () => {
       container.querySelector<HTMLButtonElement>(`[aria-label="${i18n.t("shell.newInProject", { project: "infra" })}"]`)!.click(),
     );
     expect(onNewInProject).toHaveBeenCalledWith("w4");
+  });
+
+  it("says when the last message was and where the conversation runs", () => {
+    expect(chat("h1").querySelector("[data-row-time]")!.textContent).toBe(i18n.t("time.hours", { count: 2 }));
+    expect(chat("h1").querySelector("[data-row-folder]")!.textContent).toBe("WaDash");
+    expect(chat("h2").querySelector("[data-row-folder]")).toBeNull();
+    // The mark says more than the time: it takes its place.
+    expect(chat("h4").querySelector("[data-row-time]")).toBeNull();
+  });
+
+  it("never hides one that waits for an answer; the rest is one click away", async () => {
+    expect(shown()).toEqual(["h1", "h2", "h4"]);
+    expect(more()!.textContent).toBe(i18n.t("shell.showMore", { count: 1 }));
+    await act(async () => more()!.click());
+    expect(shown()).toEqual(["h1", "h2", "h3", "h4"]);
+    await act(async () => more()!.click());
+    expect(shown()).toEqual(["h1", "h2", "h4"]);
+  });
+
+  it("with only the last days chosen, older ones wait under show more", async () => {
+    await act(async () => setUiPref("sidebarChatDays", 7));
+    expect(shown()).toEqual(["h1", "h2", "h4"]);
+    expect(more()).not.toBeNull();
   });
 });

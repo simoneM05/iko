@@ -332,6 +332,16 @@ export function createMessagingActions(
         responseCheck: null,
       },
     );
+    // The sidebar lists by last message: this one counts from now, not from
+    // the rescan after the reply. A new chat enters the list with its id.
+    if (tab.sessionId) {
+      const sentAt = Date.now();
+      set((s) => ({
+        sessions: s.sessions.map((row) =>
+          row.engine === engine && row.sessionId === tab.sessionId ? { ...row, updatedAt: sentAt } : row,
+        ),
+      }));
+    }
     // Register the run lifecycle BEFORE the send: a fast engine's
     // session/delta/done events may outrun the send result, and unregistered
     // events would have no run to land on.

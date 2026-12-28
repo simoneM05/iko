@@ -9,13 +9,15 @@ export type WebPageStatus = "loading" | "loaded" | "silent";
 
 /** The place of a page of the web: the page itself is drawn over it by the
  *  system (site_view.rs), because most of them refuse to be in a frame. It is
- *  opened with this component and closed with it; behind another tab it goes on
- *  without a place. */
-export function WebPage({ url, front, onState, onView, onStatus, onNewTab }: {
+ *  opened with this component and closed with it; behind another tab, or with
+ *  the panel hidden, it goes on without a place. */
+export function WebPage({ url, front, visible, onState, onView, onStatus, onNewTab }: {
   /** Read once: afterwards the page goes where its links lead. */
   url: string;
   /** Its tab is the one on screen. */
   front: boolean;
+  /** The panel is open on its project; otherwise the page makes no sound. */
+  visible: boolean;
   onState: (state: SiteViewState) => void;
   onView: (view: SiteView | null) => void;
   onStatus: (status: WebPageStatus) => void;
@@ -23,6 +25,7 @@ export function WebPage({ url, front, onState, onView, onStatus, onNewTab }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<SiteView | null>(null);
+  const opened = useRef<SiteView | null>(null);
   const first = useRef(url);
   const tell = useRef({ onState, onView, onStatus, onNewTab });
   tell.current = { onState, onView, onStatus, onNewTab };
@@ -45,6 +48,7 @@ export function WebPage({ url, front, onState, onView, onStatus, onNewTab }: {
       }),
     );
     view = openSiteView(first.current);
+    opened.current = view;
     tell.current.onView(view);
     view.opened.catch((error) => {
       console.error("[site-view] open", error);
@@ -55,10 +59,18 @@ export function WebPage({ url, front, onState, onView, onStatus, onNewTab }: {
       stop();
       stopTabs();
       view?.close();
+      opened.current = null;
       tell.current.onView(null);
     };
   }, []);
 
-  useSitePlace(box, front ? shown : null);
+  const silent = useRef(false);
+  useEffect(() => {
+    if (silent.current === !visible) return;
+    silent.current = !visible;
+    opened.current?.go(visible ? "unmute" : "mute");
+  }, [visible]);
+
+  useSitePlace(box, front && visible ? shown : null);
   return <div ref={box} data-web-page className="absolute inset-0" />;
 }
