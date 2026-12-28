@@ -412,6 +412,11 @@ function ThreadRow({
         )}
       >
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
+        {thread.singleUse && (
+          <span title={t("chat.singleUse.onHint")} className="flex shrink-0 text-fg-3">
+            <Icon name="singleUse" size="inline" aria-label={t("chat.singleUse.label")} />
+          </span>
+        )}
         {thread.folder && (
           <span data-row-folder className="max-w-20 shrink-0 truncate text-small text-fg-3">{thread.folder.split("/").pop()}</span>
         )}

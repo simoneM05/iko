@@ -1,3 +1,4 @@
+import { SingleUseButton } from "./SingleUseButton";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -357,6 +358,7 @@ function FooterStatusBar({
   );
   const compacting = sessionKeyValue !== "" && compactingKeys.has(sessionKeyValue);
   const autoCompact = useAutoCompactSettings(sessionKeyValue);
+  const started = useChatStore((s) => Boolean(active?.sessionId) || (s.bySession[sessionKeyValue]?.messages.length ?? 0) > 0);
   const autoCompactLatch = useRef<{
     sessionKey: string;
     attemptedAtPct: number | null;
@@ -509,6 +511,7 @@ function FooterStatusBar({
     <>
     <StatusBar
       permissionMenu={permissionMenu}
+      singleUse={<SingleUseButton sessionKey={sessionKeyValue} started={started} />}
       effortMenu={effortMenu}
       branch={branch}
       branches={branches}

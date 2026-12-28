@@ -1,3 +1,5 @@
+import { Icon } from "@thock/ui/kit/primitives";
+import { isSingleUse } from "../../../features/chat/single-use";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import Archive from "@thock/ui/icons/archive";
@@ -69,6 +71,15 @@ function buildHostSections({
       label: t("chat.renameSession"),
       icon: <Pencil className="size-4" aria-hidden />,
       onSelect: () => onThreadAction(threadId, "rename"),
+    });
+  }
+  if (onThreadAction && !isDraft) {
+    actions.push({
+      id: "single-use",
+      label: t(isSingleUse(threadId) ? "chat.singleUse.keep" : "chat.singleUse.make"),
+      icon: <Icon name="singleUse" />,
+      title: t(isSingleUse(threadId) ? "chat.singleUse.onHint" : "chat.singleUse.offHint"),
+      onSelect: () => onThreadAction(threadId, "singleUse"),
     });
   }
   if (onThreadAction && !isDraft) {

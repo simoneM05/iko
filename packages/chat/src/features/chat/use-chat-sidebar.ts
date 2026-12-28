@@ -20,6 +20,7 @@ import { relativeTime } from "@thock/i18n/relative-time";
 import { showNewChat } from "./new-chat-cue";
 import { ownerWorkspacePath, subfolder } from "./session-owner";
 import { byLastMessage } from "./sidebar-order";
+import { isSingleUse, setSingleUse, useSingleUseKeys } from "./single-use";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
 /** Absolute path of the file holding a session's history. OpenCode db rows carry a virtual
@@ -89,6 +90,7 @@ export function useChatSidebar({
     [workspaces, archivedIds],
   );
   const { projectOrder } = useUiPrefs();
+  const singleUseKeys = useSingleUseKeys();
   // A session started in a project's subfolder shows under that project
   // (nearest registered ancestor); archived projects still own theirs.
   const owner = useMemo(() => {
@@ -223,6 +225,7 @@ export function useChatSidebar({
                 updatedAt: s.updatedAt ?? undefined,
                 folder: subfolder(s.workspacePath, w.path) || undefined,
                 pinned: s.pinned,
+                singleUse: singleUseKeys.includes(`${s.engine}/${s.sessionId}`),
                 streaming: streamingById.get(`${s.engine}/${s.sessionId}`) ?? false,
                 retrying: retryingById.get(`${s.engine}/${s.sessionId}`) ?? false,
                 unseen: unseen[`${s.engine}/${s.sessionId}`] ?? false,
@@ -233,7 +236,7 @@ export function useChatSidebar({
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
+  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, singleUseKeys, i18n.language, t]);
   // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated
@@ -329,6 +332,8 @@ export function useChatSidebar({
       if (session) {
         if (action === "pin") {
           void pinSession(session.engine, session.sessionId, !session.pinned);
+        } else if (action === "singleUse") {
+          setSingleUse(id, !isSingleUse(id));
         } else if (action === "rename") {
           setDialog({ kind: "rename", session });
         } else if (action === "copyClaudeResume") {

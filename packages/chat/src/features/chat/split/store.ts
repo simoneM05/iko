@@ -8,6 +8,7 @@ import { useChatStore } from "../store";
 import { parseDraftSessionKey, sessionKey, type ActiveSession } from "../store/persistence";
 import { setWatchedPredicate } from "../store/watched";
 import { ownerWorkspacePath } from "../session-owner";
+import { isSingleUse, setSingleUse } from "../single-use";
 import * as P from "./panes";
 import {
   LEGACY_SPLIT_LAYOUT_KEY,
@@ -66,6 +67,8 @@ export interface SplitState extends P.Layout {
   viewport: { w: number; h: number } | null;
   /** Key of a terminal asked to close while a command runs in it: the view asks the user. */
   closeAsk: string | null;
+  /** Keys of single-use conversations asked to close: the view warns that they will be lost. */
+  discardAsk: readonly string[];
 }
 
 /** A guard the shell installs: return false to keep a tab open (a file with unsaved edits asks first). */
@@ -78,6 +81,8 @@ interface SplitActions {
   closeTab: (key: string) => void;
   /** The user's answer to `closeAsk`. */
   answerClose: (close: boolean) => void;
+  /** The user's answer to `discardAsk`: leave them open, close and keep them, or close and delete them. */
+  answerDiscard: (choice: "cancel" | "keep" | "delete") => Promise<void>;
   closePane: (paneId: string) => void;
   closeOthers: (paneId: string, key: string) => void;
   setPinned: (key: string, pinned: boolean) => void;
@@ -172,13 +177,21 @@ function canSplitNow(root: LayoutNode, paneId: string, direction: SplitDirection
   return canSplitPane(root, paneId, direction, useSplitStore.getState().viewport);
 }
 
-/** A dirty file is never replaced by a plain open: it would lose its edits. */
+/** Something was asked in this conversation: closing it loses more than an empty tab. */
+function started(session: ActiveSession): boolean {
+  if (session.sessionId !== null) return true;
+  return (useChatStore.getState().bySession[keyOf(session)!]?.messages.length ?? 0) > 0;
+}
+
+/** A dirty file is never replaced by a plain open: it would lose its edits.
+ *  Nor is a single-use conversation: closing one is always the user's word. */
 function safeMode(layout: P.Layout, mode: P.OpenMode): P.OpenMode {
   if (mode !== "replace") return mode;
   const pane = P.activePane(layout);
   if (!pane) return mode;
   const item = activeItem(pane);
   if (item.kind === "file" && useFilesStore.getState().dirtyPaths[item.path]) return "tab";
+  if (item.kind === "chat" && isSingleUse(itemKey(item))) return "tab";
   return mode;
 }
 
@@ -268,6 +281,15 @@ function closable(items: TabItem[]): TabItem[] {
       useSplitStore.setState({ closeAsk: itemKey(item) });
       return false;
     }
+    if (item.kind === "chat" && isSingleUse(itemKey(item))) {
+      const key = itemKey(item);
+      if (started(item.session)) {
+        useSplitStore.setState((s) => ({ discardAsk: s.discardAsk.includes(key) ? s.discardAsk : [...s.discardAsk, key] }));
+        return false;
+      }
+      // Never used: the next new chat of the project starts as a normal one.
+      setSingleUse(key, false);
+    }
     return closeGuard?.(item) ?? true;
   });
 }
@@ -279,6 +301,7 @@ export const useSplitStore = create<SplitStore>((set, get) => {
     ...readSaved(),
     viewport: null,
     closeAsk: null,
+    discardAsk: [],
 
     openItem: (item, mode) => {
       const layout = layoutOf(get());
@@ -300,6 +323,29 @@ export const useSplitStore = create<SplitStore>((set, get) => {
       const key = get().closeAsk;
       set({ closeAsk: null });
       if (close && key) run(P.close(layoutOf(get()), key));
+    },
+
+    answerDiscard: async (choice) => {
+      const keys = get().discardAsk;
+      set({ discardAsk: [] });
+      if (choice === "cancel") return;
+      for (const key of keys) {
+        const item = P.locate(layoutOf(get()), key)?.item;
+        if (item?.kind !== "chat") continue;
+        const { engine, sessionId } = item.session;
+        const chat = useChatStore.getState();
+        if (choice === "delete") {
+          // Stopped first, or the agent would write the conversation again.
+          if (chat.streamingByKey[key]) await chat.interrupt(item.session);
+          if (sessionId !== null) {
+            // Takes its tab with it. Refused, it says why and the tab stays.
+            await chat.deleteSession(engine, sessionId);
+            continue;
+          }
+        }
+        setSingleUse(key, false);
+        run(P.close(layoutOf(get()), key));
+      }
     },
 
     closePane: (paneId) => {

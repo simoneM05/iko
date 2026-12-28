@@ -11,6 +11,7 @@ import { registerPaneComposerRef } from "./composer-bridge";
 import { useOptionalSplitDrag } from "./drag";
 import { PaneTabRow } from "./PaneTabRow";
 import { locate } from "./panes";
+import { SingleUseCloseDialog } from "./SingleUseCloseDialog";
 import { installSplitSync, setNarrowView, useSplitStore } from "./store";
 import {
   itemKey,
@@ -163,6 +164,7 @@ export function SplitLayout({
     <>
       {body}
       <TerminalCloseQuestion />
+      <SingleUseCloseDialog />
     </>
   );
 }

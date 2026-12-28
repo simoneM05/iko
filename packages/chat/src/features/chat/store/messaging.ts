@@ -1,3 +1,4 @@
+import { migrateSingleUse } from "../single-use";
 import { ipc, type Message } from "@thock/ipc";
 import { errorText } from "@thock/ipc/errors";
 import { newId } from "@thock/ipc/id";
@@ -424,6 +425,7 @@ export function createMessagingActions(
           result.sessionId,
           tab.workspacePath,
         );
+        migrateSingleUse(key, newKey);
         if (model) {
           void ipc
             .rememberSessionModel?.(engine, result.sessionId, model)
