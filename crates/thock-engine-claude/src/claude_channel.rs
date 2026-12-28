@@ -75,6 +75,7 @@ pub fn apply(
     permissions: Option<Value>,
 ) -> Result<(), String> {
     replace_plugins(built, &req.context_off, &req.workspace)?;
+    compact_at(built, &req.context_off);
     stage(
         built,
         provider,
@@ -103,10 +104,29 @@ fn context_off_settings(off: &ContextOff) -> Map<String, Value> {
         let plugins = off.plugins.iter().map(|id| (id.clone(), Value::Bool(false)));
         settings.insert("enabledPlugins".into(), Value::Object(plugins.collect()));
     }
+    if off.compact_at.is_some() {
+        // Off in the user's own settings, the percentage would do nothing.
+        settings.insert("autoCompactEnabled".into(), Value::Bool(true));
+    }
     if off.measure_only {
         settings.insert("disableAllHooks".into(), Value::Bool(true));
     }
     settings
+}
+
+const COMPACT_WINDOW: &str = "CLAUDE_CODE_AUTO_COMPACT_WINDOW";
+
+/// The CLI sums up at the user's percentage, also in the middle of a turn, and
+/// goes on by itself. Without a window it ignores the percentage on most
+/// models; one larger than the model's is cut to the model's.
+fn compact_at(built: &mut BuiltCommand, off: &ContextOff) {
+    let Some(percent) = off.compact_at else { return };
+    let command = &mut built.command;
+    command.env("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", percent.clamp(1, 100).to_string());
+    // A channel knows the window of its own models.
+    if !command.as_std().get_envs().any(|(key, value)| key == COMPACT_WINDOW && value.is_some()) {
+        command.env(COMPACT_WINDOW, "1000000");
+    }
 }
 
 /// `skillOverrides` skips the skills of a plugin: a copy of the plugin that
@@ -130,6 +150,7 @@ pub fn apply_context_off(
     permissions: Option<Value>,
 ) -> Result<(), String> {
     replace_plugins(built, off, workspace)?;
+    compact_at(built, off);
     let mut settings = context_off_settings(off);
     if let Some(permissions) = permissions {
         // The rules name every tool of a server: too long for a command line.
@@ -251,7 +272,7 @@ mod tests {
             skills: vec!["pdf".into()],
             mcp: vec!["github".into()],
             plugins: vec!["pack@mkt".into()],
-            measure_only: false,
+            ..ContextOff::default()
         };
         assert_eq!(
             Value::Object(context_off_settings(&off)),
@@ -303,6 +324,33 @@ mod tests {
             None => std::env::remove_var("HOME"),
         }
         let _ = std::fs::remove_dir_all(home);
+    }
+
+    #[test]
+    fn the_cli_sums_up_at_the_percentage_of_the_chat() {
+        let env = |command: &BuiltCommand, name: &str| {
+            let std = command.command.as_std();
+            let found = std.get_envs().find(|(key, _)| *key == name);
+            found.and_then(|(_, value)| value).map(|value| value.to_string_lossy().into_owned())
+        };
+        let pct = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE";
+        let off = ContextOff { compact_at: Some(70), ..ContextOff::default() };
+        assert_eq!(Value::Object(context_off_settings(&off)), serde_json::json!({ "autoCompactEnabled": true }));
+
+        let mut plain = built();
+        compact_at(&mut plain, &off);
+        assert_eq!(env(&plain, pct).as_deref(), Some("70"));
+        assert_eq!(env(&plain, COMPACT_WINDOW).as_deref(), Some("1000000"));
+
+        let mut channel = built();
+        channel.command.env(COMPACT_WINDOW, "262144");
+        compact_at(&mut channel, &off);
+        assert_eq!(env(&channel, COMPACT_WINDOW).as_deref(), Some("262144"));
+
+        // Left to the CLI: nothing is said.
+        let mut untouched = built();
+        compact_at(&mut untouched, &ContextOff::default());
+        assert_eq!(untouched.command.as_std().get_envs().count(), 0);
     }
 
     #[test]

@@ -63,6 +63,8 @@ export interface UiPrefs {
   /** Chats summarise themselves when their memory is nearly full, unless the
    *  chat has its own choice in the context map. */
   autoCompact: boolean;
+  /** How full the memory gets before that, in percent. */
+  autoCompactAt: 50 | 60 | 70 | 80 | 90;
 
   notifyLimits: boolean;
   notifySound: "drop" | "bell" | "tap";
@@ -108,6 +110,7 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   keepAwake: true,
   resumeAtLimit: false,
   autoCompact: false,
+  autoCompactAt: 80,
 
   notifyLimits: true,
   notifySound: "drop",
@@ -133,6 +136,7 @@ const CHOICES: { [K in keyof UiPrefs]?: readonly UiPrefs[K][] } = {
   toolRows: ["folded", "open"],
   maxRunning: [0, 2, 4, 8],
   chatSpendCap: [0, 2, 5, 10],
+  autoCompactAt: [50, 60, 70, 80, 90],
   whileRunning: ["queue", "interrupt"],
   notifySound: ["drop", "bell", "tap"],
   notifyAgainAfter: [0, 5, 15],

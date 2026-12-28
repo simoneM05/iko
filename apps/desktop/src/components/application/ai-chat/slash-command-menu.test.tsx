@@ -51,7 +51,7 @@ describe("SlashCommandMenu", () => {
     node.remove();
   });
 
-  it("groups commands and skills under kind headers, without /clear", async () => {
+  it("groups commands and skills under kind headers", async () => {
     await act(async () =>
       root.render(
         <SlashCommandMenu root="/ws" query="" onSelect={vi.fn()} onClose={vi.fn()} />,
@@ -62,12 +62,15 @@ describe("SlashCommandMenu", () => {
       .filter((text) => text?.startsWith("chat.slashGroup"));
     expect(headers).toEqual(["chat.slashGroupApp", "chat.slashGroupCommands", "chat.slashGroupSkills"]);
     // Built-in app rows lead, then commands (backend catalog order), then skills.
-    expect(names(node)).toEqual(["/new", "/compact", "/mcp", "/commit", "/ccg:review", "/code-review"]);
+    expect(names(node)).toEqual(["/new", "/clear", "/compact", "/mcp", "/commit", "/ccg:review", "/code-review"]);
   });
 
-  it("offers /clear, the same as /new, only to who looks for it", async () => {
-    await act(async () => root.render(<SlashCommandMenu root="/ws" query="cle" onSelect={vi.fn()} onClose={vi.fn()} />));
-    expect(names(node)).toEqual(["/clear"]);
+  it("offers /btw in Claude chats only", async () => {
+    const show = (engine: string) => act(async () => root.render(<SlashCommandMenu root="/ws" engine={engine} query="btw" onSelect={vi.fn()} onClose={vi.fn()} />));
+    await show("claude");
+    expect(names(node)).toEqual(["/btw"]);
+    await show("codex");
+    expect(names(node)).toEqual([]);
   });
 
   it("groups engine-advertised CLI commands after the disk catalog and hides app-owned names", async () => {
@@ -166,9 +169,9 @@ describe("SlashCommandMenu", () => {
       ),
     );
     const rows = optionTexts(node);
-    // /compact and /mcp remain in the app group; the user's /new
+    // /clear, /compact and /mcp remain in the app group; the user's /new
     // renders as a command row instead.
-    expect(group(node, "chat.slashGroupApp")).toHaveLength(2);
+    expect(group(node, "chat.slashGroupApp")).toHaveLength(3);
     expect(rows.filter((text) => text?.includes("/new"))).toHaveLength(1);
     expect(group(node, "chat.slashGroupCommands").some((text) => text.includes("/new"))).toBe(true);
   });
@@ -189,9 +192,9 @@ describe("SlashCommandMenu", () => {
       ),
     );
     // The ref is re-registered as activeIndex changes; read it fresh per
-    // keypress (a cached handle closes over a stale `active`). Rows: three
-    // app entries, then commands, then the skill — five downs reach it.
-    for (let i = 0; i < 5; i++) {
+    // keypress (a cached handle closes over a stale `active`). Rows: four
+    // app entries, then commands, then the skill — six downs reach it.
+    for (let i = 0; i < 6; i++) {
       act(() => {
         expect(menuRef.current!.handleKey("ArrowDown")).toBe(true);
       });

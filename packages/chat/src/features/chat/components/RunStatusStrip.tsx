@@ -812,7 +812,7 @@ export const RunStatusStrip = memo(function RunStatusStrip({
   const todos = useMemo(() => deriveTodoList(allHistory), [allHistory]);
   const site = useMemo(() => (isWeb ? null : siteInChat(messages)), [messages]);
   // On screen already: nothing to open.
-  const siteShown = useSites((s) => s.shown === workspacePath);
+  const siteShown = useSites((s) => s.shown === sessionKey);
   const siteChip = site !== null && !siteShown ? site : null;
   const awayPages = useAwayPages(sessionKey, messages, workspacePath);
   const buildEditLineStats = useMemo(createEditLineStatsBuilder, [sessionKey]);
@@ -882,7 +882,7 @@ export const RunStatusStrip = memo(function RunStatusStrip({
         {siteChip && (
           <PlainButton
             title={t("site.open", { site: siteName(siteChip) })}
-            onClick={() => useSites.getState().open(siteChip, workspacePath)}
+            onClick={() => useSites.getState().open(siteChip, sessionKey)}
             className="k-fade flex h-7 max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[13px] text-fg-2 transition-colors hover:bg-(--k-tray-hover) hover:text-fg-1"
           >
             <Globe aria-hidden className="size-3.5 shrink-0" />

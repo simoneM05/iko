@@ -2,7 +2,7 @@ import { isArtifactPage, useArtifacts } from "@thock/chat/features/chat/artifact
 import { useFilesStore } from "@thock/files/features/files/store";
 import { activeTab, tabsOf, useSites } from "@thock/workbench/features/site/store";
 import { webPagesOpenHere } from "@thock/workbench/features/site/web-page";
-import { sessionKey, workbenchSession } from "@thock/workbench/session";
+import { sessionKey, workbenchSession, type WorkbenchSessionRef } from "@thock/workbench/session";
 import { readUiMode, type PaneId } from "../../shell/layout-state";
 import { usePanelsStore } from "../../shell/pane/use-panels";
 
@@ -14,25 +14,26 @@ import { usePanelsStore } from "../../shell/pane/use-panels";
  */
 
 /** No terminal: opening it starts a shell, and only the user does that. */
-const PANELS: Record<string, PaneId> = { browser: "site", files: "files", changes: "changes", tasks: "tasks" };
+const PANELS: Record<string, PaneId> = { browser: "site", artifacts: "artifacts", files: "files", changes: "changes", tasks: "tasks" };
 
 export function controlApp(args: Record<string, unknown>): string {
   if (readUiMode() === "classic") throw new Error("Iko's classic interface has no panels to show this in.");
   const workspace = String(args.workspace ?? "");
   const onScreen = workbenchSession().active?.workspacePath === workspace;
+  const chat = chatOf(workspace);
   switch (args.tool) {
     case "open_page":
-      return openPage(String(args.url ?? ""), workspace, onScreen);
+      return openPage(String(args.url ?? ""), chat);
     case "status":
-      return status(workspace, onScreen);
+      return status(chat, onScreen);
   }
   if (!onScreen) throw new Error("The user is looking at another project in Iko, so nothing was changed. Tell them what to open.");
   switch (args.tool) {
     case "reload_page": {
-      const tab = activeTab(tabsOf(useSites.getState(), workspace));
-      if (!tab?.url) throw new Error("No page is open in the Browser panel.");
-      useSites.getState().reload(tab.id, workspace);
-      usePanelsStore.getState().show("site");
+      const tab = activeTab(tabsOf(useSites.getState(), chat ?? ""));
+      if (!chat || !tab?.url) throw new Error("No page is open in the Browser panel.");
+      useSites.getState().reload(tab.id, chat);
+      if (isActive(chat)) usePanelsStore.getState().show("site");
       return `Reloading ${withoutQuery(tab.url)}.`;
     }
     case "open_file":
@@ -40,6 +41,11 @@ export function controlApp(args: Record<string, unknown>): string {
     case "show_panel": {
       const panel = String(args.panel);
       if (!Object.hasOwn(PANELS, panel)) throw new Error(`panel must be one of: ${Object.keys(PANELS).join(", ")}`);
+      // The Browser belongs to the conversation that asks, not to the one on screen.
+      if (panel === "browser" && chat && !isActive(chat)) {
+        useSites.getState().setOpen(chat, true);
+        return `The user is looking at another conversation: the browser panel opens when they come back to this one.`;
+      }
       usePanelsStore.getState().show(PANELS[panel]);
       return `The ${panel} panel is open.`;
     }
@@ -48,16 +54,35 @@ export function controlApp(args: Record<string, unknown>): string {
   }
 }
 
-function openPage(url: string, workspace: string, onScreen: boolean): string {
+const keyOf = (tab: WorkbenchSessionRef) => sessionKey(tab.engine, tab.sessionId, tab.workspacePath);
+const isActive = (chat: string) => {
+  const { active } = workbenchSession();
+  return active !== null && keyOf(active) === chat;
+};
+
+/** The conversation that asks. The call names only the project: it is the one
+ *  at work there, and the one on screen when that does not tell. */
+function chatOf(workspace: string): string | null {
+  const { active, openTabs, streamingByKey } = workbenchSession();
+  const here = active?.workspacePath === workspace ? keyOf(active) : null;
+  if (here && streamingByKey[here]) return here;
+  const chats = openTabs.filter((tab) => tab.workspacePath === workspace).map(keyOf);
+  const working = chats.filter((chat) => streamingByKey[chat]);
+  return working.length === 1 ? working[0] : (here ?? working[0] ?? chats[0] ?? null);
+}
+
+function openPage(url: string, chat: string | null): string {
+  if (!chat) throw new Error("No conversation of this project is open in Iko: give the user the link instead.");
   const sites = useSites.getState();
-  if (onScreen) {
-    if (sites.open(url, workspace)) return `Opened ${url} in the Browser panel. The user sees it; its content is not returned here.`;
+  if (isActive(chat)) {
+    if (sites.open(url, chat)) return `Opened ${url} in the Browser panel. The user sees it; its content is not returned here.`;
   } else {
-    // Loaded when the user goes there and opens the panel.
-    const before = tabsOf(sites, workspace).list.length;
-    sites.openTab(url, workspace, true);
-    if (tabsOf(useSites.getState(), workspace).list.length > before) {
-      return "The user is looking at another project: the page is ready in a tab of this project's Browser panel.";
+    // Loaded when the user goes there.
+    const before = tabsOf(sites, chat).list.length;
+    sites.openTab(url, chat, true);
+    if (tabsOf(useSites.getState(), chat).list.length > before) {
+      sites.setOpen(chat, true);
+      return "The user is looking at another conversation: the page is ready in this one's Browser panel.";
     }
   }
   throw new Error(
@@ -81,8 +106,8 @@ function openFile(path: string, line: unknown, workspace: string): string {
   return `Opened ${path}${at ? ` at line ${at.from}` : ""} in Iko's editor.`;
 }
 
-function status(workspace: string, onScreen: boolean): string {
-  const { list, active } = tabsOf(useSites.getState(), workspace);
+function status(chat: string | null, onScreen: boolean): string {
+  const { list, active } = tabsOf(useSites.getState(), chat ?? "");
   const { activeFilePath } = useFilesStore.getState();
   const { open } = usePanelsStore.getState();
   return JSON.stringify({

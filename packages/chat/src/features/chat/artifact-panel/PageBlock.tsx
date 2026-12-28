@@ -36,7 +36,7 @@ export const PageBlock = memo(function PageBlock({ sessionKey, path, workspace, 
   const big = useArtifacts((s) => s.openByKey[sessionKey] === path && item !== undefined);
   const reloadKey = useArtifacts((s) => s.reloads[path] ?? 0);
   const allowed = useArtifacts((s) => s.running[path] === true);
-  const { open, close, run, restore, allow, setInView } = useArtifacts.getState();
+  const { open, close, restore, allow, setInView } = useArtifacts.getState();
   const { slotRef, pageRef, style } = usePageSize(big, visible, room);
   const [shownAnyway, setShownAnyway] = useState(false);
   // The drawing stays under the finished page until that is on screen.
@@ -114,12 +114,7 @@ export const PageBlock = memo(function PageBlock({ sessionKey, path, workspace, 
               )}
             </div>
           )}
-          {askRun && (
-            <div role="status" className="relative flex shrink-0 items-center gap-3 border-t border-line-subtle bg-sheet py-1.5 pr-2 pl-3.5 text-small text-fg-2">
-              <span className="min-w-0 flex-1">{t("views.artifacts.scriptsOff")}</span>
-              <Button variant="secondary" size="sm" onClick={() => run(path)}>{t("views.artifacts.run")}</Button>
-            </div>
-          )}
+          {askRun && <ScriptsOff path={path} />}
         </div>
       </div>
       {item && versions.length > 1 && (
@@ -129,6 +124,17 @@ export const PageBlock = memo(function PageBlock({ sessionKey, path, workspace, 
     </section>
   );
 });
+
+/** Under a page whose scripts wait for the user's word. */
+export function ScriptsOff({ path }: { path: string }) {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className="relative flex shrink-0 items-center gap-3 border-t border-line-subtle bg-sheet py-1.5 pr-2 pl-3.5 text-small text-fg-2">
+      <span className="min-w-0 flex-1">{t("views.artifacts.scriptsOff")}</span>
+      <Button variant="secondary" size="sm" onClick={() => useArtifacts.getState().run(path)}>{t("views.artifacts.run")}</Button>
+    </div>
+  );
+}
 
 /** The code of a template that waits for its build. */
 function useSource(path: string | null, reloadKey: number): string {

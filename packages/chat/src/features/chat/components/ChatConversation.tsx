@@ -615,6 +615,8 @@ export const ChatConversation = memo(function ChatConversation({
     supportsImages,
     composerInputRef,
     followText,
+    model: displayModels[activeEngine],
+    provider: displayProviders[activeEngine],
   });
   const { addMenu, cliMenu, effortMenu, permissionMenu, noEnabledEngines } =
     useConversationMenus({

@@ -5,6 +5,7 @@ const openFile = vi.hoisted(() => vi.fn());
 const openArtifact = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => ({
   active: { engine: "claude", sessionId: "s1", workspacePath: "/w" } as Record<string, unknown> | null,
+  openTabs: [] as Record<string, unknown>[],
   streamingByKey: {} as Record<string, boolean>,
 }));
 
@@ -33,13 +34,14 @@ import { usePanelsStore } from "../../shell/pane/use-panels";
 import { controlApp } from "./app-control";
 
 const ask = (tool: string, args: object = {}, workspace = "/w") => controlApp({ tool, workspace, ...args });
-const pages = (workspace = "/w") => tabsOf(useSites.getState(), workspace).list.map((tab) => tab.url);
+const pages = (chat = "claude:s1") => tabsOf(useSites.getState(), chat).list.map((tab) => tab.url);
 
 beforeEach(() => {
   platform.linux = true;
   session.active = { engine: "claude", sessionId: "s1", workspacePath: "/w" };
+  session.openTabs = [session.active, { engine: "claude", sessionId: "s2", workspacePath: "/w" }, { engine: "claude", sessionId: "o", workspacePath: "/other" }];
   session.streamingByKey = { "claude:s1": true };
-  useSites.setState({ byWorkspace: {}, requests: 0 });
+  useSites.setState({ byChat: {}, requests: 0 });
   usePanelsStore.setState({ open: [] });
   openFile.mockReset();
   openArtifact.mockReset();
@@ -64,12 +66,23 @@ describe("open_page", () => {
     expect(() => ask("open_page", { url: "https://example.com" })).toThrow("give the user the link");
   });
 
+  it("goes in the browser of the chat that asks, also when another of the project is on screen", () => {
+    session.streamingByKey = { "claude:s2": true };
+    expect(ask("open_page", { url: "https://example.com/" })).toContain("another conversation");
+    expect(pages("claude:s2")).toEqual(["https://example.com/"]);
+    expect(useSites.getState().byChat["claude:s2"].open).toBe(true);
+    expect(pages()).toEqual([]);
+    expect(ask("show_panel", { panel: "browser" })).toContain("another conversation");
+    expect(usePanelsStore.getState().open).toEqual([]);
+  });
+
   it("does not move the user from another project: the tab waits in its own", () => {
-    expect(ask("open_page", { url: "https://example.com/" }, "/other")).toContain("another project");
-    expect(pages("/other")).toEqual(["https://example.com/"]);
+    expect(ask("open_page", { url: "https://example.com/" }, "/other")).toContain("another conversation");
+    expect(pages("claude:o")).toEqual(["https://example.com/"]);
     expect(pages()).toEqual([]);
     expect(useSites.getState().requests).toBe(0);
     expect(() => ask("open_page", { url: "file:///x" }, "/other")).toThrow("only https pages");
+    expect(() => ask("open_page", { url: "https://example.com/" }, "/closed")).toThrow("No conversation");
   });
 });
 
@@ -101,7 +114,7 @@ it("opens the panels by name, but never the terminal", () => {
 it("reloads the page on screen", () => {
   expect(() => ask("reload_page")).toThrow("No page is open");
   ask("open_page", { url: "http://localhost:5173/" });
-  const loads = () => tabsOf(useSites.getState(), "/w").list[0].loads;
+  const loads = () => tabsOf(useSites.getState(), "claude:s1").list[0].loads;
   const before = loads();
   ask("reload_page");
   expect(loads()).toBe(before + 1);

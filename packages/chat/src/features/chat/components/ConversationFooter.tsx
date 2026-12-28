@@ -1,4 +1,7 @@
 import { SingleUseButton } from "./SingleUseButton";
+import { ClearedNotice } from "./ClearedNotice";
+import { SideQuestionPanel } from "./SideQuestionPanel";
+import { closeSideQuestions, useSideQuestions } from "../side-question";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -38,11 +41,10 @@ import { centerColumnClass } from "../chat-column";
 import { USAGE_PART_LABEL_KEYS, usageBreakdown } from "./usage-breakdown";
 import { useComposerFileDrop } from "./use-composer-file-drop";
 import {
-  hasPendingUserInput,
   setAutoCompactEnabled,
   setAutoCompactThreshold,
+  compactsItself,
   shouldAutoCompact,
-  shouldResumeAfterAutoCompact,
   useAutoCompactSettings,
 } from "../auto-compact-context";
 
@@ -364,48 +366,6 @@ function FooterStatusBar({
     attemptedAtPct: number | null;
   }>({ sessionKey: "", attemptedAtPct: null });
 
-  /** Hand the task back after a threshold compaction: the point of
-   *  auto-compact is not having to type "continue" by hand. Manual clicks stay
-   *  the user's own move, and a failed compaction / pressed stop / queued
-   *  message / parked dialog all mean someone else owns what happens next
-   *  (see shouldResumeAfterAutoCompact). */
-  const resumeAfterAutoCompact = useCallback(
-    (key: string) => {
-      const state = useChatStore.getState();
-      const session = state.bySession[key];
-      // No active fallback: a closed tab means there is nothing to resume
-      // into, and the fallback would send the nudge to a different session.
-      const tab = state.openTabs.find(
-        (t) => sessionKey(t.engine, t.sessionId, t.workspacePath) === key,
-      );
-      const shouldResume = shouldResumeAfterAutoCompact({
-        trigger: "threshold",
-        // A send clears the error up front, so anything set here came from
-        // this very compaction attempt.
-        errorAfter: session?.error ?? null,
-        interrupted: session?.interrupted === true,
-        streaming: session?.streaming === true,
-        queued: session?.queue.length ?? 0,
-        parked: hasPendingUserInput(session?.messages ?? []),
-        sessionId: tab?.sessionId ?? null,
-      });
-      if (!shouldResume || !tab) return;
-      void state
-        .send(
-          t("chat.autoCompactResume"),
-          [],
-          {},
-          {
-            engine: tab.engine,
-            sessionId: tab.sessionId,
-            workspacePath: tab.workspacePath,
-          },
-        )
-        .catch(() => {});
-    },
-    [t],
-  );
-
   const compactSession = useCallback(
     async (trigger: "manual" | "threshold", keep?: string) => {
       const key = sessionKeyValue;
@@ -413,9 +373,6 @@ function FooterStatusBar({
       setCompactingKeys((prev) => new Set(prev).add(key));
       try {
         await compactContext(key, { trigger, keep });
-        if (trigger === "threshold") {
-          resumeAfterAutoCompact(key);
-        }
       } finally {
         setCompactingKeys((prev) => {
           if (!prev.has(key)) return prev;
@@ -425,7 +382,7 @@ function FooterStatusBar({
         });
       }
     },
-    [compactContext, compacting, resumeAfterAutoCompact, sessionKeyValue, streaming],
+    [compactContext, compacting, sessionKeyValue, streaming],
   );
 
   const handleCompact = useCallback((keep?: string) => {
@@ -451,7 +408,7 @@ function FooterStatusBar({
     if (
       !sessionKeyValue ||
       !shouldAutoCompact({
-        enabled: autoCompact.enabled,
+        enabled: autoCompact.enabled && !compactsItself(active?.engine),
         threshold: autoCompact.threshold,
         usagePct,
         streaming,
@@ -468,6 +425,7 @@ function FooterStatusBar({
     autoCompactLatch.current.attemptedAtPct = usagePct ?? null;
     void compactSession("threshold").catch(() => {});
   }, [
+    active?.engine,
     autoCompact.enabled,
     autoCompact.threshold,
     compactSession,
@@ -670,9 +628,21 @@ export function ConversationFooter({
     onDropFiles,
   });
 
+  /** Esc closes the `/btw` panel before the composer reads it as Stop; an
+   *  open picker (`/`, `@`) still comes first. */
+  const closePanelOnEscape = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.nativeEvent.isComposing || !active) return;
+    const key = sessionKey(active.engine, active.sessionId, active.workspacePath);
+    if (!useSideQuestions.getState().byKey[key]?.open || event.currentTarget.querySelector("[role=listbox]")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeSideQuestions(key);
+  };
+
   return (
       <div
         ref={dropRef}
+        onKeyDownCapture={closePanelOnEscape}
         className="relative flex w-full flex-col gap-2.5 bg-background-primary-default px-4 pt-2.5 pb-2"
       >
         {isDragOver && (
@@ -685,6 +655,8 @@ export function ConversationFooter({
         <ErrorBanner message={imageError} onDismiss={onDismissImageError} />
         <ErrorBanner message={branchError} onDismiss={onDismissBranchError} />
         <div className={centerColumnClass(wideLayout)}>
+          <SideQuestionPanel session={active} />
+          <ClearedNotice session={active} />
           <div data-composer-tray className="k-tray">
             {/* The strip opens its panels as wide as the tray. */}
             <div className="relative flex h-9 items-center px-1.5 pb-1 empty:hidden">

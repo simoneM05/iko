@@ -33,6 +33,7 @@ import { moveComposerState } from "./attachments";
 import { compactCommand, isCompactCommandRow } from "../internal-rows";
 import { useArtifacts } from "../artifact-panel/store";
 import { getContextOff } from "../context-off";
+import { compactAtOf } from "../auto-compact-context";
 import { nextQueueCheck, nextToSend } from "./scheduled-queue";
 import { hasFreeSlot, nextInLine, type WaitingChat } from "./turn-gate";
 import { overSpendCap } from "./spend-cap";
@@ -378,7 +379,7 @@ export function createMessagingActions(
         ),
         providerId: provider,
         memoryBot: memoryToolAvailable ? pinnedBot.id : null,
-        contextOff: engine === "claude" ? getContextOff(key) : null,
+        contextOff: engine === "claude" ? { ...getContextOff(key), ...compactAtOf(key) } : null,
       });
       // Rekey the pre-registered lifecycle to the real run id (a no-op when an
       // early event already bound it) and adopt the native session id.

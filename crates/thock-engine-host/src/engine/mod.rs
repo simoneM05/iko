@@ -28,6 +28,7 @@ pub use thock_engine_api::events;
 pub use thock_engine_grok::grok;
 use thock_engine_grok::grok_acp;
 pub mod claude_context;
+pub mod side_question;
 pub mod images;
 #[cfg(windows)]
 pub use thock_core::process::job;

@@ -194,7 +194,7 @@ fn usage_from(
 
 /// A running CLI that answers control requests. Dropping it stops the whole
 /// process tree and takes back what the launch staged.
-struct Session {
+pub(super) struct Session {
     child: tokio::process::Child,
     stdin: Option<tokio::process::ChildStdin>,
     lines: tokio::io::Lines<tokio::io::BufReader<tokio::process::ChildStdout>>,
@@ -262,7 +262,7 @@ impl Session {
         }
     }
 
-    async fn ask(&mut self, request: Value) -> Result<Value, String> {
+    pub(super) async fn ask(&mut self, request: Value) -> Result<Value, String> {
         let id = uuid::Uuid::new_v4().to_string();
         let line = json!({ "type": "control_request", "request_id": id, "request": request });
         self.write(&line.to_string()).await?;
@@ -280,7 +280,7 @@ impl Session {
     }
 
     /// Lets the CLI leave by itself, so its MCP servers close cleanly.
-    async fn finish(mut self) {
+    pub(super) async fn finish(mut self) {
         drop(self.stdin.take());
         let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
     }
@@ -299,7 +299,7 @@ impl Drop for Session {
     }
 }
 
-async fn open(
+pub(super) async fn open(
     db: Arc<crate::db::Db>,
     target: ContextTarget,
     prompt: String,
@@ -545,7 +545,7 @@ pub async fn context_summary(
 }
 
 /// Runs until it answers, its time is up, or `context_summary_cancel` names it.
-async fn cancellable(
+pub(super) async fn cancellable(
     request_id: String,
     budget: Duration,
     answer: impl std::future::Future<Output = Result<String, String>>,
@@ -643,7 +643,8 @@ pub async fn commit_message(
     cancellable(request_id, COMMIT_BUDGET, answer).await
 }
 
-/// Stops a summary or a commit message being written.
+/// Stops a summary or a commit message being written, or the wait for a
+/// side question.
 #[tauri::command]
 pub fn context_summary_cancel(request_id: String) {
     if let Some(running) = SUMMARIES.lock().ok().and_then(|r| r.get(&request_id).cloned()) {

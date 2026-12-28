@@ -88,7 +88,7 @@ struct OpenFile {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ShowPanel {
-    /// One of: "browser" | "files" | "changes" | "tasks".
+    /// One of: "browser" | "artifacts" | "files" | "changes" | "tasks".
     panel: String,
 }
 
@@ -135,7 +135,7 @@ impl AppControl {
     }
 
     #[tool(
-        description = "Open one of Iko's panels for the user: browser, files (the project's tree), changes (Git) or tasks.",
+        description = "Open one of Iko's panels for the user: browser (each conversation has its own), artifacts (the HTML pages made in the chats), files (the project's tree), changes (Git) or tasks.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn show_panel(&self, Parameters(p): Parameters<ShowPanel>) -> Result<CallToolResult, McpError> {

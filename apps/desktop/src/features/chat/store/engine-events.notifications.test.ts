@@ -260,7 +260,7 @@ describe("engine-events notifications", () => {
       ],
       deps,
     );
-    expect(notifications.notifyQuestion).toHaveBeenCalledWith(KEY, "Delete this file?");
+    expect(notifications.notifyQuestion).toHaveBeenCalledWith(KEY, "Delete this file?", ["Yes", "No"]);
   });
 
   it("does NOT trigger notifyQuestion for a replayed (duplicate) question frame", () => {
@@ -328,7 +328,11 @@ describe("engine-events notifications", () => {
       { seq: 6, role: "thinking", text: "Thinking", live: true },
     ]);
     expect(ipc.grantScope).toHaveBeenCalledTimes(role === "grant" ? 1 : 0);
-    expect(notifications.notifyQuestion).toHaveBeenCalledTimes(role === "question" ? 1 : 0);
+    // Each says what it is: a question, or what the permission is for.
+    const asks = "input" in data;
+    expect(notifications.notifyQuestion).toHaveBeenCalledTimes(asks ? 1 : 0);
+    expect(notifications.notifyPermissionRequest).toHaveBeenCalledTimes(asks ? 0 : 1);
+    if ("permission" in data) expect(notifications.notifyPermissionRequest).toHaveBeenCalledWith(KEY, "", "Read: a");
   });
 
   it("creates an idle first denial without marking the grant as an evicted plan history", () => {

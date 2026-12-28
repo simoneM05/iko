@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ipc } from "@thock/ipc";
-import { matchAppCommand } from "@thock/chat/components/application/ai-chat/app-commands";
+import { matchAppCommand, matchSideQuestion } from "@thock/chat/components/application/ai-chat/app-commands";
 import { useChatStore } from "@thock/chat/features/chat/store";
 import { handleEngineEvents, type EngineEventDeps } from "@thock/chat/features/chat/store/engine-events";
 import { sessionKey } from "@thock/chat/features/chat/store/persistence";
@@ -56,7 +56,7 @@ describe("matchAppCommand", () => {
 
   it("matches bare /new, /compact and /mcp only", () => {
     expect(matchAppCommand("/new", WS)).toBe("new");
-    expect(matchAppCommand("/clear", WS)).toBe("new");
+    expect(matchAppCommand("/clear", WS)).toBe("clear");
     expect(matchAppCommand("  /compact  ", WS)).toBe("compact");
     expect(matchAppCommand("/mcp", WS)).toBe("mcp");
     expect(matchAppCommand("/mcp args", WS)).toBeNull();
@@ -82,6 +82,28 @@ describe("matchAppCommand", () => {
     expect(matchAppCommand("/new", WS)).toBeNull();
     expect(matchAppCommand("/compact", WS)).toBeNull();
     expect(matchAppCommand("/mcp", WS)).toBe("mcp");
+  });
+});
+
+describe("matchSideQuestion", () => {
+  beforeEach(() => useSlashCommandStore.setState({ byRoot: {} }));
+
+  it("takes the question of a Claude chat, over several lines too", () => {
+    expect(matchSideQuestion("/btw why this file?", "claude", WS)).toBe("why this file?");
+    expect(matchSideQuestion("  /btw\nwhy\nthis?  ", "claude", WS)).toBe("why\nthis?");
+    expect(matchSideQuestion("/btw", "claude", WS)).toBe("");
+    for (const other of ["/btwx why", "say /btw why", "btw why"]) expect(matchSideQuestion(other, "claude", WS)).toBeNull();
+  });
+
+  it("is a message like any other for the engines that cannot answer it", () => {
+    expect(matchSideQuestion("/btw why?", "codex", WS)).toBeNull();
+  });
+
+  it("gives way to a command of the user with the same name", () => {
+    useSlashCommandStore.setState({
+      byRoot: { [WS]: { entries: [{ name: "btw", description: null, source: "global", kind: "command" }], status: "ready", fetchedAt: Date.now() } },
+    });
+    expect(matchSideQuestion("/btw why?", "claude", WS)).toBeNull();
   });
 });
 

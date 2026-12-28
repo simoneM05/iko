@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { ipc, type Artifact, type Message } from "@thock/ipc";
 import { openLink } from "@thock/workbench/features/site/open-link";
 import { relativeTime } from "@thock/i18n/relative-time";
@@ -117,67 +118,69 @@ export function PageBar({ sessionKey, page, messages, workspace, working }: {
           width={menu.kind === "versions" ? VERSIONS_WIDTH : undefined}
           ariaLabel={t(`views.artifacts.${menu.kind}`)}
           onClose={() => setMenu(null)}
-          entries={menu.kind === "versions" ? versionEntries(versions) : moreEntries()}
+          entries={menu.kind === "versions" ? versionEntries(t, page, versions) : pageEntries(t, page, working)}
         />
       )}
     </div>
   );
+}
 
-  function versionEntries(list: PageVersion[]): ContextMenuItems {
-    return [...list].reverse().map(({ n, at: when, request }) => ({
-      id: String(n),
-      label: (
-        <>
-          <span className="block truncate">{request ?? t("views.artifacts.version", { n })}</span>
-          <span className="k-tnum block text-small text-fg-3">
-            {request ? `${t("views.artifacts.version", { n })}, ${relativeTime(when)}` : relativeTime(when)}
-          </span>
-        </>
-      ),
-      icon: <PageThumb path={page.path} version={n} width={96} height={48} className="my-0.5 rounded-[7px]" />,
-      checked: n === page.current,
-      onSelect: () => {
-        if (n !== page.current) void restore(page.path, n);
-      },
-    }));
-  }
+/** The versions of a page, the newest first; picking one writes it to the file. */
+export function versionEntries(t: TFunction, page: Artifact, list: readonly PageVersion[]): ContextMenuItems {
+  return [...list].reverse().map(({ n, at: when, request }) => ({
+    id: String(n),
+    label: (
+      <>
+        <span className="block truncate">{request ?? t("views.artifacts.version", { n })}</span>
+        <span className="k-tnum block text-small text-fg-3">
+          {request ? `${t("views.artifacts.version", { n })}, ${relativeTime(when)}` : relativeTime(when)}
+        </span>
+      </>
+    ),
+    icon: <PageThumb path={page.path} version={n} width={96} height={48} className="my-0.5 rounded-[7px]" />,
+    checked: n === page.current,
+    onSelect: () => {
+      if (n !== page.current) void useArtifacts.getState().restore(page.path, n);
+    },
+  }));
+}
 
-  function moreEntries(): ContextMenuItems {
-    const url = page.publishedUrl;
-    return [
-      {
-        id: "publish",
-        label: t(url ? "files.artifact.update" : "files.artifact.publish"),
-        icon: <Icon name="remoteApi" />,
-        disabled: working || page.missing,
-        onSelect: () => void useArtifactPublish.getState().request(page.path),
-      },
-      ...(url
-        ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: () => openLink(url) }]
-        : []),
-      {
-        id: "browser",
-        label: t("files.openInBrowser"),
-        icon: <Icon name="toolWeb" />,
-        disabled: page.missing,
-        onSelect: () => void ipc.openInBrowser(page.path).catch(() => {}),
-      },
-      {
-        id: "source",
-        label: t("views.artifacts.source"),
-        icon: <Icon name="toolEdit" />,
-        disabled: page.missing,
-        onSelect: () => void useFilesStore.getState().openFile(page.path),
-      },
-      "separator",
-      {
-        id: "forget",
-        label: t("views.artifacts.forget"),
-        icon: <Icon name="close" />,
-        onSelect: () => void useArtifacts.getState().forget(page.path),
-      },
-    ];
-  }
+/** What else can be done with a page. */
+export function pageEntries(t: TFunction, page: Artifact, working: boolean): ContextMenuItems {
+  const url = page.publishedUrl;
+  return [
+    {
+      id: "publish",
+      label: t(url ? "files.artifact.update" : "files.artifact.publish"),
+      icon: <Icon name="remoteApi" />,
+      disabled: working || page.missing,
+      onSelect: () => void useArtifactPublish.getState().request(page.path),
+    },
+    ...(url
+      ? [{ id: "published", label: t("views.artifacts.openPublished"), icon: <Icon name="toolWeb" />, onSelect: () => openLink(url) }]
+      : []),
+    {
+      id: "browser",
+      label: t("files.openInBrowser"),
+      icon: <Icon name="toolWeb" />,
+      disabled: page.missing,
+      onSelect: () => void ipc.openInBrowser(page.path).catch(() => {}),
+    },
+    {
+      id: "source",
+      label: t("views.artifacts.source"),
+      icon: <Icon name="toolEdit" />,
+      disabled: page.missing,
+      onSelect: () => void useFilesStore.getState().openFile(page.path),
+    },
+    "separator",
+    {
+      id: "forget",
+      label: t("views.artifacts.forget"),
+      icon: <Icon name="close" />,
+      onSelect: () => void useArtifacts.getState().forget(page.path),
+    },
+  ];
 }
 
 /** In the composer while a page is big: what is being talked about. */

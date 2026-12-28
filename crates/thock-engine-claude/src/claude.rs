@@ -45,6 +45,17 @@ pub struct ClaudeEngine {
     tasks: Mutex<crate::tasks::TaskState>,
     arrivals: Mutex<crate::arrivals::Arrivals>,
     steering: Mutex<Steering>,
+    updates: Mutex<Updates>,
+}
+
+/// The sentences for the user that come as `thinking` (`claude_updates`).
+#[derive(Default)]
+struct Updates {
+    /// The response being read has them.
+    expected: bool,
+    /// The one being read. It becomes a row when it is whole, as it is in the
+    /// transcript: the text after it is another block, not more of it.
+    text: String,
 }
 
 /// The stdin line that ends one sub-agent or background command; the
@@ -94,6 +105,7 @@ impl ClaudeEngine {
             turn_start: Mutex::new(0),
             tasks: Mutex::default(),
             arrivals: Mutex::default(),
+            updates: Mutex::default(),
         }
     }
 
@@ -174,6 +186,7 @@ impl Engine for ClaudeEngine {
         // their tool calls. An older CLI exits on the unknown flag, and
         // ignores the variable.
         cmd.env("CLAUDE_CODE_FORWARD_SUBAGENT_TEXT", "1");
+        cmd.env(thock_engine_api::claude_updates::LAUNCH_ENV, "1");
         // SDK control protocol over stdin/stdout: permission asks — including
         // AskUserQuestion, whose dialog is this client's job — arrive as
         // can_use_tool control_requests. Without the flag the CLI treats
@@ -391,6 +404,9 @@ impl Engine for ClaudeEngine {
         if let Ok(mut steering) = self.steering.lock() {
             *steering = Steering::default();
         }
+        if let Ok(mut updates) = self.updates.lock() {
+            updates.text.clear();
+        }
     }
 
     fn parse_line(&self, line: &str, out: &mut Vec<EngineEvent>) {
@@ -409,8 +425,10 @@ impl Engine for ClaudeEngine {
                 .and_then(Value::as_str)
                 .filter(|id| !id.is_empty())
             {
+                // Its lines do not name the mode: it is the conversation's.
+                let updates = self.updates.lock().is_ok_and(|updates| updates.expected);
                 if let Ok(mut tasks) = self.tasks.lock() {
-                    tasks.subagent_message(parent, &value, out);
+                    tasks.subagent_message(parent, &value, updates, out);
                 }
                 return;
             }
@@ -560,6 +578,7 @@ impl Engine for ClaudeEngine {
                     &self.pending_tool_json,
                     &self.tool_names,
                     &self.tool_paths,
+                    &self.updates,
                     &value,
                     out,
                 );
@@ -1242,6 +1261,7 @@ fn parse_stream_event(
     pending: &Mutex<HashMap<u64, PendingTool>>,
     tool_names: &Mutex<HashMap<String, String>>,
     tool_paths: &Mutex<HashMap<String, String>>,
+    updates: &Mutex<Updates>,
     value: &Value,
     out: &mut Vec<EngineEvent>,
 ) {
@@ -1249,22 +1269,38 @@ fn parse_stream_event(
         return;
     };
     match event.get("type").and_then(Value::as_str) {
-        Some("message_start") => out.push(EngineEvent::Generation { active: true }),
+        Some("message_start") => {
+            if let Ok(mut updates) = updates.lock() {
+                updates.text.clear();
+                updates.expected = thock_engine_api::claude_updates::for_the_user(
+                    value.get("thinking_display").and_then(Value::as_str),
+                    event.pointer("/message/model").and_then(Value::as_str),
+                );
+            }
+            out.push(EngineEvent::Generation { active: true })
+        }
         // Decode window closes after the last block (tool arguments included).
         Some("message_stop") => out.push(EngineEvent::Generation { active: false }),
-        Some("content_block_delta") => parse_content_block_delta(pending, event, out),
+        Some("content_block_delta") => parse_content_block_delta(pending, updates, event, out),
         // Tool calls surface at block start with `input: {}`; the real
         // arguments stream in as `input_json_delta` and flush on stop.
         Some("content_block_start") => {
             parse_content_block_start(pending, tool_names, tool_paths, event, out)
         }
-        Some("content_block_stop") => parse_content_block_stop(pending, tool_paths, event, out),
+        Some("content_block_stop") => {
+            let update = updates.lock().map(|mut updates| std::mem::take(&mut updates.text)).unwrap_or_default();
+            if !update.trim().is_empty() {
+                out.push(thock_engine_api::events::assistant_message(update));
+            }
+            parse_content_block_stop(pending, tool_paths, event, out)
+        }
         _ => {}
     }
 }
 
 fn parse_content_block_delta(
     pending: &Mutex<HashMap<u64, PendingTool>>,
+    updates: &Mutex<Updates>,
     event: &Value,
     out: &mut Vec<EngineEvent>,
 ) {
@@ -1282,6 +1318,12 @@ fn parse_content_block_delta(
                 return;
             }
             if is_thinking {
+                if let Ok(mut updates) = updates.lock() {
+                    if updates.expected {
+                        updates.text.push_str(text);
+                        return;
+                    }
+                }
                 out.push(EngineEvent::Thinking(text.to_string()));
             } else {
                 out.push(EngineEvent::Delta(text.to_string()));
@@ -2231,6 +2273,52 @@ mod tests {
         assert!(matches!(&out[0], EngineEvent::Block { kind: Some("thinking") }));
     }
 
+    /// What one response with an empty reasoning, a `thinking` with text and an
+    /// answer gives, in this display mode.
+    fn thinking_with_text(display: Option<&str>, model: &str) -> Vec<EngineEvent> {
+        let engine = ClaudeEngine::new();
+        let mut out = Vec::new();
+        let mut event = |event: Value| {
+            let mut line = serde_json::json!({ "type": "stream_event", "event": event });
+            if let Some(display) = display.filter(|_| line["event"]["type"] == "message_start") {
+                line["thinking_display"] = display.into();
+            }
+            engine.parse_line(&line.to_string(), &mut out);
+        };
+        event(serde_json::json!({ "type": "message_start", "message": { "model": model } }));
+        for (index, (kind, pieces)) in [("thinking", &[][..]), ("thinking", &["About ", "8 minutes"][..]), ("text", &["Done"][..])].into_iter().enumerate() {
+            let mut block = serde_json::json!({ "type": kind });
+            block[kind] = "".into();
+            event(serde_json::json!({ "type": "content_block_start", "index": index, "content_block": block }));
+            for piece in pieces {
+                let mut delta = serde_json::json!({ "type": format!("{kind}_delta") });
+                delta[kind] = (*piece).into();
+                event(serde_json::json!({ "type": "content_block_delta", "index": index, "delta": delta }));
+            }
+            event(serde_json::json!({ "type": "content_block_stop", "index": index }));
+        }
+        out.retain(|event| matches!(event, EngineEvent::Thinking(_) | EngineEvent::Delta(_) | EngineEvent::Message { .. }));
+        out
+    }
+
+    /// #163: said to the user, so it is a sentence of its own and not reasoning.
+    #[test]
+    fn an_update_for_the_user_is_a_sentence() {
+        let out = thinking_with_text(Some("updates"), "claude-opus-5-6");
+        assert!(
+            matches!(&out[..], [EngineEvent::Message { role, text, .. }, EngineEvent::Delta(answer)]
+                if role == "assistant" && text == "About 8 minutes" && answer == "Done"),
+        );
+    }
+
+    #[test]
+    fn real_reasoning_stays_reasoning() {
+        for (display, model) in [(Some("summarized"), "claude-opus-5-6"), (None, "claude-opus-5-6"), (Some("updates"), "glm-5")] {
+            let out = thinking_with_text(display, model);
+            assert!(matches!(&out[..], [EngineEvent::Thinking(_), EngineEvent::Thinking(_), EngineEvent::Delta(_)]), "{display:?} {model}");
+        }
+    }
+
     #[test]
     fn tool_result_permission_denial_surfaces_path() {
         let line = serde_json::json!({
@@ -2915,6 +3003,9 @@ mod tests {
         assert!(!args.iter().any(|arg| arg == "--forward-subagent-text"));
         assert!(built.command.as_std().get_envs().any(|(key, value)| {
             key == "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT" && value == Some(std::ffi::OsStr::new("1"))
+        }));
+        assert!(built.command.as_std().get_envs().any(|(key, value)| {
+            key == "CLAUDE_CODE_THINKING_DISPLAY_UPDATES" && value == Some(std::ffi::OsStr::new("1"))
         }));
 
         request.effort = Some("ultra".into());

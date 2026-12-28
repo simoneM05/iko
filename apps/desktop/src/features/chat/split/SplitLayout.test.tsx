@@ -171,6 +171,15 @@ describe("SplitLayout", () => {
     expect(node.querySelectorAll("[data-split-divider]")).toHaveLength(1);
   });
 
+  it("a pinned tab cuts a long title instead of running over the next one (#160)", async () => {
+    await render();
+    await act(async () => useSplitStore.getState().setPinned("claude/a", true));
+    const tab = paneElements()[0].querySelector<HTMLElement>('[data-tab-key="claude/a"]')!;
+    const title = [...tab.querySelectorAll("span")].find((el) => el.textContent === "chat.panes.newConversation")!;
+    expect(title.className).toContain("truncate");
+    expect(tab.title).toContain("chat.panes.newConversation");
+  });
+
   it("closing a pane with a pinned tab asks first", async () => {
     const { right } = setTwoPanes();
     useSplitStore.getState().setPinned("claude/b", true);

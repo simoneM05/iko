@@ -126,6 +126,15 @@ struct SendMessageArgs {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SideQuestionArgs {
+    target: crate::engine::claude_context::ContextTarget,
+    question: String,
+    #[serde(default)]
+    history: Vec<crate::engine::side_question::Exchange>,
+    request_id: String,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ContextTargetArgs {
     target: crate::engine::claude_context::ContextTarget,
     request_id: Option<String>,
@@ -804,6 +813,18 @@ pub(crate) async fn dispatch(
                 app.state(),
                 a.target,
                 a.request_id.unwrap_or_default(),
+            )
+            .await)
+        }
+        "side_question" => {
+            let a: SideQuestionArgs = parse_args(&raw)?;
+            ser(crate::engine::side_question::side_question(
+                app.state(),
+                app.state(),
+                a.target,
+                a.question,
+                a.history,
+                a.request_id,
             )
             .await)
         }

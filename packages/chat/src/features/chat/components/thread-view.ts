@@ -96,6 +96,14 @@ export function lastTurnKey(rows: readonly TimelineRow[]): number | null {
   }
   return null;
 }
+/** The first sentence after a message written while the work went on: what that
+ *  message got as an answer. -1 for any other question. */
+function replyMidWork(rows: readonly TimelineRow[], start: number, end: number): number {
+  // Work right above the question, with no answer in between.
+  if (start < 2 || !isUser(rows[start - 1]) || rows[start - 2].kind !== "process") return -1;
+  for (let i = start; i <= end; i++) if (isText(rows[i])) return i;
+  return -1;
+}
 /** Cards (permission, question, plan) and long text never fold. */
 const staysVisible = (row: TimelineRow) =>
   row.kind === "msg" && (row.message.role !== "assistant" || row.message.text.length > STEP_TEXT);
@@ -209,12 +217,13 @@ export function createThreadViewBuilder() {
       if (hidden > 0 && !folded) out.push({ kind: "earlier", turnKey: key, hidden, open: earlierOpen });
 
       const firstShown = earlierOpen ? 0 : hidden;
+      const reply = replyMidWork(rows, start, threadEnd);
       steps.forEach((step, n) => {
         const process = rows.slice(step.start, step.end + 1).find((row) => row.kind === "process");
         const facts = process ? processFacts(process) : null;
         for (let j = step.start; j <= step.end; j++) {
           turnOf[j] = key;
-          if ((folded || n < firstShown) && !staysVisible(rows[j])) {
+          if ((folded || n < firstShown) && j !== reply && !staysVisible(rows[j])) {
             places[j] = folded ? head : earlier;
             continue;
           }
