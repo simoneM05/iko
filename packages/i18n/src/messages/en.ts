@@ -548,6 +548,18 @@ export const en = {
     unsplit: "Exit split view",
     emptyPaneHint: "Drag a session here, or",
     emptyPaneNewChat: "start a new one",
+    color: {
+      title: "Color",
+      none: "No color",
+      red: "Red",
+      orange: "Orange",
+      yellow: "Yellow",
+      green: "Green",
+      teal: "Teal",
+      blue: "Blue",
+      violet: "Violet",
+      pink: "Pink",
+    },
     singleUse: {
       label: "Single use",
       make: "Make it single use",

@@ -17,6 +17,7 @@ import {
   type WorkspaceMenuState,
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
 import { useChatStore } from "@thock/chat/features/chat/store";
+import { useChatColor } from "@thock/chat/features/chat/chat-color";
 import { shownThreads } from "@thock/chat/features/chat/sidebar-order";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
@@ -369,6 +370,7 @@ function ThreadRow({
   const { t } = useTranslation();
   const id = thread.id;
   const selected = id != null && id === activeThreadId;
+  const color = useChatColor(id);
   const status = threadStatus(thread, id != null && waitingIds.has(id));
   const statusLabel = status === "idle" ? undefined : t(`shell.status.${status}`);
   // Dragged onto the conversation area: into a tab row, or onto a pane's edge to split (#84).
@@ -384,6 +386,7 @@ function ThreadRow({
         aria-current={selected ? "true" : undefined}
         data-nav-row="conversation"
         data-thread-id={id}
+        data-chat-color={color ?? undefined}
         onClick={(e) => id && onSelect(id, openModeFromEvent(e))}
         onAuxClick={(e) => {
           // Middle click: a new tab, like Ctrl+click.
@@ -407,14 +410,23 @@ function ThreadRow({
         className={kx(
           // The title starts under the project's name (8px, the 16px icon
           // column, 8px); the status, when there is one, closes the row.
-          "group flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-8 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
-          selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
+          "group relative flex h-8 w-full cursor-pointer items-center gap-2 rounded-md pr-2.5 pl-8 text-left text-ui transition-colors duration-(--k-dur-instant) [[data-k-density=compact]_&]:h-7",
+          color
+            ? "k-chat-tint text-fg-1"
+            : selected ? "bg-selected text-fg-1" : "text-fg-2 hover:bg-hover hover:text-fg-1",
         )}
       >
+        {/* In the icon column, which conversations leave empty. */}
+        {color && <span aria-hidden className="absolute top-1/2 left-3 size-2 -translate-y-1/2 rounded-full bg-(--k-chat-color)" />}
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
+        {thread.pinned && (
+          <span role="img" aria-label={t("chat.panes.pinned")} className="flex shrink-0 text-fg-3">
+            <Icon name="pin" size="inline" />
+          </span>
+        )}
         {thread.singleUse && (
-          <span title={t("chat.singleUse.onHint")} className="flex shrink-0 text-fg-3">
-            <Icon name="singleUse" size="inline" aria-label={t("chat.singleUse.label")} />
+          <span role="img" aria-label={t("chat.singleUse.label")} title={t("chat.singleUse.onHint")} className="flex shrink-0 text-fg-3">
+            <Icon name="singleUse" size="inline" />
           </span>
         )}
         {thread.folder && (
