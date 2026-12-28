@@ -549,6 +549,18 @@ export const it: Messages = {
     unsplit: "Esci dalla vista divisa",
     emptyPaneHint: "Trascina qui una sessione, oppure",
     emptyPaneNewChat: "iniziane una nuova",
+    color: {
+      title: "Colore",
+      none: "Nessun colore",
+      red: "Rosso",
+      orange: "Arancione",
+      yellow: "Giallo",
+      green: "Verde",
+      teal: "Verde acqua",
+      blue: "Blu",
+      violet: "Viola",
+      pink: "Rosa",
+    },
     singleUse: {
       label: "Monouso",
       make: "Rendi monouso",

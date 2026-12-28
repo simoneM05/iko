@@ -193,6 +193,7 @@
     "./features/chat/response-check": "./src/features/chat/response-check.ts",
     "./features/chat/run-activity": "./src/features/chat/run-activity.ts",
     "./features/chat/session-owner": "./src/features/chat/session-owner.ts",
+    "./features/chat/chat-color": "./src/features/chat/chat-color.ts",
     "./features/chat/single-use": "./src/features/chat/single-use.ts",
     "./features/chat/components/SingleUseButton": "./src/features/chat/components/SingleUseButton.tsx",
     "./features/chat/split/SingleUseCloseDialog": "./src/features/chat/split/SingleUseCloseDialog.tsx",
