@@ -32,6 +32,28 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.10",
+    date: "2026-12-28",
+    content: {
+      en: `# Pin and color your chats
+
+Right-click a chat in the sidebar to make it easy to spot.
+
+## Pin to top
+
+A pinned chat stays at the top of its project, with a pin beside it, and never ends up under "Show more".
+
+## Color
+
+Choose one of eight colors: the whole row takes a light tint, stronger for the chat you are in. "No color" takes it away.
+
+## Fixes
+
+- **Accessibility:** screen readers now name the hourglass of single-use chats in the sidebar.
+`,
+    },
+  },
+  {
     version: "0.7.9",
     date: "2026-12-28",
     content: {
