@@ -1,4 +1,4 @@
-import { readUiPrefs } from "@thock/ui/kit/ui-prefs";
+import { readUiPrefs, setUiPref, useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
@@ -19,6 +19,7 @@ import { sessionFromThreadId } from "./split/store";
 import { relativeTime } from "@thock/i18n/relative-time";
 import { showNewChat } from "./new-chat-cue";
 import { ownerWorkspacePath, subfolder } from "./session-owner";
+import { byLastMessage } from "./sidebar-order";
 import type { ChatPageDialog } from "./ChatPageDialogs";
 
 /** Absolute path of the file holding a session's history. OpenCode db rows carry a virtual
@@ -87,6 +88,17 @@ export function useChatSidebar({
     () => workspaces.filter((w) => !archivedIds.has(w.id)),
     [workspaces, archivedIds],
   );
+  const { projectOrder } = useUiPrefs();
+  // A session started in a project's subfolder shows under that project
+  // (nearest registered ancestor); archived projects still own theirs.
+  const owner = useMemo(() => {
+    const workspacePaths = workspaces.map((w) => w.path);
+    const ownerOf = new Map<string, string | null>();
+    return (path: string) => {
+      if (!ownerOf.has(path)) ownerOf.set(path, ownerWorkspacePath(path, workspacePaths));
+      return ownerOf.get(path) ?? null;
+    };
+  }, [workspaces]);
   // Worktree child workspaces: nest under the parent row when it is in the
   // visible set; when the parent is not visible (archived / left over after
   // removal) fall back to a regular top-level row, so the entry is not lost.
@@ -104,10 +116,13 @@ export function useChatSidebar({
       }
     }
     return {
-      parentWorkspaces: [...parents.filter((w) => w.pinned), ...parents.filter((w) => !w.pinned)],
+      parentWorkspaces:
+        projectOrder === "recent"
+          ? byLastMessage(parents, children, sessions, owner)
+          : [...parents.filter((w) => w.pinned), ...parents.filter((w) => !w.pinned)],
       childrenByParent: children,
     };
-  }, [visibleWorkspaces]);
+  }, [visibleWorkspaces, projectOrder, sessions, owner]);
 
   // Sidebar repos only render pending (sessionId === null) tabs from openTabs.
   // Key them by a primitive string so opening, reordering, or switching real
@@ -165,14 +180,6 @@ export function useChatSidebar({
       if (threadStreaming[i]) streamingById.set(`${s.engine}/${s.sessionId}`, true);
       if (threadRetrying[i]) retryingById.set(`${s.engine}/${s.sessionId}`, true);
     });
-    // A session started in a project's subfolder shows under that project
-    // (nearest registered ancestor); archived projects still own theirs.
-    const workspacePaths = workspaces.map((w) => w.path);
-    const ownerOf = new Map<string, string | null>();
-    const owner = (path: string) => {
-      if (!ownerOf.has(path)) ownerOf.set(path, ownerWorkspacePath(path, workspacePaths));
-      return ownerOf.get(path) ?? null;
-    };
     const buildRepo = (w: Workspace, defaultOpen: boolean): AiChatRepo => {
       // Sidebar alias: a user-set name replaces the folder name in the
       // sidebar only; the original stays on the row tooltip.
@@ -213,6 +220,7 @@ export function useChatSidebar({
                 label: sessionTitle(s, untitled),
                 engine: s.engine,
                 time: relativeTime(s.updatedAt),
+                updatedAt: s.updatedAt ?? undefined,
                 folder: subfolder(s.workspacePath, w.path) || undefined,
                 pinned: s.pinned,
                 streaming: streamingById.get(`${s.engine}/${s.sessionId}`) ?? false,
@@ -225,7 +233,7 @@ export function useChatSidebar({
       };
     };
     return parentWorkspaces.map((w) => buildRepo(w, w.id === firstWorkspace?.id));
-  }, [workspaces, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
+  }, [owner, parentWorkspaces, childrenByParent, workspaceGroups, workspaceAliases, sessions, emptyKeys, populatedKeys, draftTabs, threadLimit, threadStreaming, threadRetrying, unseen, i18n.language, t]);
   // Second-level workspace groups: bucket repos by their workspace's group assignment.
   // Ungrouped repos come first (no header), then groups in settings order.
   // Empty groups stay in the tree — the sidebar renders them like populated
@@ -484,7 +492,11 @@ export function useChatSidebar({
     [workspaces, openNewChat, collapseSidebarOnMobile],
   );
   const handleReorderWorkspaces = useCallback(
-    (orderedIds: string[]) => void reorderWorkspaces(orderedIds),
+    (orderedIds: string[]) => {
+      // Arranging the projects by hand means wanting them to stay there.
+      setUiPref("projectOrder", "manual");
+      void reorderWorkspaces(orderedIds);
+    },
     [reorderWorkspaces],
   );
   // Sidebar drag-and-drop: a workspace row released over a section container

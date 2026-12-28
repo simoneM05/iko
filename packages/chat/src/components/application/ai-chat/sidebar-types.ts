@@ -7,6 +7,8 @@ export interface AiChatThread {
   engine?: string;
   /** Relative-time chip (e.g. "34m"). */
   time: string;
+  /** When its last message was; missing for one not sent yet. */
+  updatedAt?: number;
   /** Subfolder of the project it runs in, when not the project's own. */
   folder?: string;
   isSelected?: boolean;

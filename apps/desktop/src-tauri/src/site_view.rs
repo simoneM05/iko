@@ -18,8 +18,9 @@
 //!   downloads.
 //!
 //! Nothing loads before someone asks for an address. Every tab of the panel has
-//! a view of its own and only the one in front has a place; hiding the panel
-//! destroys them all: the pages stop with it.
+//! a view of its own and only the one in front has a place. While the panel is
+//! hidden, or shows another project, they stay open without a place and muted:
+//! coming back does not load them again. They end with their tab.
 //!
 //! The commands are desktop only, never in web/dispatch.rs.
 
@@ -130,6 +131,8 @@ fn page_address(url: &str) -> Result<String, String> {
 pub enum Step {
     Back,
     Reload,
+    Mute,
+    Unmute,
 }
 
 /// Load a page. The view stays hidden until it is given a place.
@@ -322,6 +325,8 @@ mod platform {
                 web.load_uri(&url.unwrap_or(asked));
             }
             Step::Reload => web.reload(),
+            Step::Mute => web.set_is_muted(true),
+            Step::Unmute => web.set_is_muted(false),
         }
         Ok(())
     }

@@ -12,13 +12,16 @@ function next(call: () => Promise<void>): Promise<void> {
   return done;
 }
 
+/** What a page is told; "mute" while it is out of sight. */
+export type SiteStep = Parameters<typeof ipc.siteViewGo>[1];
+
 export interface SiteView {
   /** Its number, in every news it sends (`listenSiteView`). */
   id: number;
   /** Rejects when the page cannot be shown here. */
   opened: Promise<void>;
   place: (area: SiteViewArea | null, inFront?: SiteViewArea[]) => void;
-  go: (step: "back" | "reload") => void;
+  go: (step: SiteStep) => void;
   close: () => void;
 }
 

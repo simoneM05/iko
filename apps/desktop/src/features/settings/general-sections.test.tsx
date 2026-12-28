@@ -136,6 +136,17 @@ describe("General › App", () => {
     expect(stored.terminalShellPath).toBeNull();
   });
 
+  it("chooses how many chats, how old, and the order of the projects", async () => {
+    await render(<GeneralAppSection />);
+    await pick("sidebarThreadLimit", "30");
+    expect(stored.sidebarThreadLimit).toBe(30);
+    await pick("sidebarChatDays", i18n.t("prefs.app.chatDaysLast", { count: 30 }));
+    expect(readUiPrefs().sidebarChatDays).toBe(30);
+    expect(readUiPrefs().projectOrder).toBe("recent");
+    await click([...row("projectOrder")!.querySelectorAll<HTMLElement>("button, [role=radio]")].find((el) => el.textContent === i18n.t("prefs.app.projectOrderManual"))!);
+    expect(readUiPrefs().projectOrder).toBe("manual");
+  });
+
   it("asks twice before putting everything back", async () => {
     stored = { ...stored, sidebarThreadLimit: 20 };
     await render(<GeneralAppSection />);

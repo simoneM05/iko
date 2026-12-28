@@ -17,15 +17,31 @@ const SITE_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-modals";
 const PHONE_WIDTH = 390;
 /** With nothing listening the frame says nothing: past this, the panel does. */
 const NO_ANSWER_MS = 6000;
+/** How many projects keep their pages open: each page is a program of its own. */
+const KEPT_PROJECTS = 3;
 
 /** The Browser panel: sites served by this computer, beside the chat that works
- *  on them, and pages of the web (WebPage.tsx), in tabs. Hidden, there is
- *  nothing of them: the pages stop with it. */
+ *  on them, and pages of the web (WebPage.tsx), in tabs. Nothing loads before
+ *  it is looked at; after that the pages stay open, out of sight and silent,
+ *  while the panel is hidden or another project is on screen, so coming back
+ *  does not load them again. Closing its tab ends a page. */
 export function SitePanel({ workspacePath, visible }: GlassPanelContent) {
-  return visible ? <OpenSitePanel key={workspacePath} workspacePath={workspacePath} /> : null;
+  const [kept, setKept] = useState<string[]>([]);
+  // The last one looked at first.
+  const projects = visible && kept[0] !== workspacePath ? [workspacePath, ...kept.filter((path) => path !== workspacePath)].slice(0, KEPT_PROJECTS) : kept;
+  if (projects !== kept) setKept(projects);
+  // In an order that does not change: a frame that is moved loads again.
+  return [...projects].sort().map((path) => {
+    const shown = visible && path === workspacePath;
+    return (
+      <div key={path} hidden={!shown} className={shown ? "contents" : undefined}>
+        <ProjectSites workspacePath={path} visible={shown} />
+      </div>
+    );
+  });
 }
 
-function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
+function ProjectSites({ workspacePath, visible }: { workspacePath: string; visible: boolean }) {
   const { t } = useTranslation();
   const tabs = useSites((s) => tabsOf(s, workspacePath));
   const { go, moved, openTab, newTab, reload, setShown } = useSites.getState();
@@ -39,7 +55,7 @@ function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
   const views = useRef(new Map<number, SiteView>());
   // A tab loads when it is first looked at, then goes on behind the others.
   const seen = useRef(new Set<number>());
-  if (tab) seen.current.add(tab.id);
+  if (tab && visible) seen.current.add(tab.id);
   const web = url !== null && isWebPage(url);
   const again = (id: number) => {
     const view = views.current.get(id);
@@ -48,15 +64,16 @@ function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
   };
 
   useEffect(() => {
+    if (!visible) return;
     setShown(workspacePath);
     return () => setShown(null);
-  }, [workspacePath, setShown]);
+  }, [workspacePath, visible, setShown]);
   // Asked for from the chat or the terminal, also when it is the same address.
   useEffect(() => {
     setTyped(url ? siteName(url) : "");
     setRefused(false);
-    if (!url) field.current?.focus();
-  }, [tab?.id, tab?.loads, url]);
+    if (!url && visible) field.current?.focus();
+  }, [tab?.id, tab?.loads, url, visible]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -121,6 +138,7 @@ function OpenSitePanel({ workspacePath }: { workspacePath: string }) {
                   key={item.loads}
                   url={item.url}
                   front={front}
+                  visible={visible}
                   phone={phone}
                   onReload={() => again(item.id)}
                   onView={(next) => {
@@ -207,9 +225,10 @@ function SiteFrame({ url, phone, onReload }: { url: string; phone: boolean; onRe
   );
 }
 
-function WebStage({ url, front, phone, onReload, onView, onState, onNewTab }: {
+function WebStage({ url, front, visible, phone, onReload, onView, onState, onNewTab }: {
   url: string;
   front: boolean;
+  visible: boolean;
   phone: boolean;
   onReload: () => void;
   onView: (view: SiteView | null) => void;
@@ -220,7 +239,7 @@ function WebStage({ url, front, phone, onReload, onView, onState, onNewTab }: {
   const [status, setStatus] = useState<WebPageStatus>("loading");
   return (
     <Stage phone={phone} state={status} silence={t("site.noPage", { site: new URL(url).host })} onReload={onReload}>
-      <WebPage url={url} front={front} onView={onView} onState={onState} onStatus={setStatus} onNewTab={onNewTab} />
+      <WebPage url={url} front={front} visible={visible} onView={onView} onState={onState} onStatus={setStatus} onNewTab={onNewTab} />
     </Stage>
   );
 }

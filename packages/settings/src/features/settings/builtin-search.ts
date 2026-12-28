@@ -47,6 +47,18 @@ const generalEntries: SettingsSearchEntry[] = [
   },
   {
     page: "general",
+    anchor: "sidebarChatDays",
+    labelKey: "prefs.app.chatDays",
+    keywords: ["sidebar", "barra laterale", "vecchie", "old", "recenti", "recent", "giorni", "days"],
+  },
+  {
+    page: "general",
+    anchor: "projectOrder",
+    labelKey: "prefs.app.projectOrder",
+    keywords: ["sidebar", "barra laterale", "ordine", "order", "sort", "progetti", "projects"],
+  },
+  {
+    page: "general",
     anchor: "fileTreeHideIgnored",
     labelKey: "settings.fileTreeHideIgnored",
     sectionKey: "prefs.app.chatsFiles",

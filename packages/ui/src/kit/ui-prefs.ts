@@ -20,6 +20,10 @@ export interface UiPrefs {
   modelLabel: "both" | "icon" | "name";
   /** Height of the conversation rows in the sidebar. */
   sidebarDensity: "compact" | "cozy";
+  /** Projects in the sidebar: by last message, or as the user arranged them. */
+  projectOrder: "recent" | "manual";
+  /** Days after its last message a chat goes under "show more"; 0 = never. */
+  sidebarChatDays: 0 | 7 | 30 | 90;
   /** Clock times; "auto" follows the language. */
   clock: "auto" | "24" | "12";
 
@@ -79,6 +83,8 @@ export const UI_PREFS_DEFAULTS: UiPrefs = {
   limitsStyle: "ring",
   modelLabel: "both",
   sidebarDensity: "cozy",
+  projectOrder: "recent",
+  sidebarChatDays: 0,
   clock: "auto",
 
   reopenTabs: true,
@@ -118,6 +124,8 @@ const CHOICES: { [K in keyof UiPrefs]?: readonly UiPrefs[K][] } = {
   limitsStyle: ["ring", "numbers"],
   modelLabel: ["both", "icon", "name"],
   sidebarDensity: ["compact", "cozy"],
+  projectOrder: ["recent", "manual"],
+  sidebarChatDays: [0, 7, 30, 90],
   clock: ["auto", "24", "12"],
   archiveAfterDays: [0, 30, 90],
   openFilesWith: ["iko", "vscode", "cursor"],

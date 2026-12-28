@@ -11,6 +11,7 @@ import { useChatStore } from "@thock/chat/features/chat/store";
 import { UNBOUND_DRAFT_KEY } from "@thock/chat/features/chat/store/persistence";
 import { EMPTY_SESSION } from "@thock/chat/features/chat/store/stream";
 import { sessionFileLocation, useChatSidebar } from "@thock/chat/features/chat/use-chat-sidebar";
+import { resetUiPrefsCache, setUiPref } from "@thock/ui/kit/ui-prefs";
 // Namespace import: vi.mocked needs property access; a named import would throw.
 import * as platform from "@thock/ipc/platform";
 
@@ -223,6 +224,22 @@ describe("useChatSidebar repo mapping", () => {
     });
     expect(sidebar.sections).toBeUndefined();
     expect(captured.map((repo) => repo.id)).toEqual(["b", "a"]);
+  });
+
+  it("lists projects by last message, or as arranged when that is chosen", async () => {
+    resetUiPrefsCache();
+    await act(async () => {
+      useChatStore.setState({
+        workspaces: [{ ...WS, id: "a", path: "/ws/a" }, { ...WS, id: "b", path: "/ws/b" }],
+        sessions: [{ ...SESSION, updatedAt: 5 }, { ...SESSION, sessionId: "s-2", workspacePath: "/ws/b/api", updatedAt: 9 }],
+      });
+    });
+    expect(captured.map((repo) => repo.id)).toEqual(["b", "a"]);
+    expect(captured[0]?.threads[0]).toMatchObject({ folder: "api", updatedAt: 9 });
+    await act(async () => setUiPref("projectOrder", "manual"));
+    expect(captured.map((repo) => repo.id)).toEqual(["a", "b"]);
+    localStorage.clear();
+    resetUiPrefsCache();
   });
 
   it("restores the previous state and shows an error when the pin write and the refresh both fail", async () => {
