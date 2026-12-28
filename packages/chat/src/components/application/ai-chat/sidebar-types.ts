@@ -1,4 +1,4 @@
-export type ThreadAction = "pin" | "rename" | "copyPath" | "copyClaudeResume" | "reveal" | "edit" | "refresh" | "archive" | "delete";
+export type ThreadAction = "pin" | "singleUse" | "rename" | "copyPath" | "copyClaudeResume" | "reveal" | "edit" | "refresh" | "archive" | "delete";
 
 export interface AiChatThread {
   id?: string;
@@ -13,6 +13,8 @@ export interface AiChatThread {
   folder?: string;
   isSelected?: boolean;
   pinned?: boolean;
+  /** Deleted when its tab is closed, unless the user keeps it. */
+  singleUse?: boolean;
   /** A turn is streaming in this session — breathing blue dot unless retrying. */
   streaming?: boolean;
   /** Provider backoff is active; keep the running dot visible but static. */

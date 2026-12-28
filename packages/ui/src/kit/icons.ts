@@ -47,6 +47,7 @@ import Hand from "../icons/hand";
 import CircleCheck from "../icons/circle-check";
 import CircleX from "../icons/circle-x";
 import TriangleAlert from "../icons/triangle-alert";
+import Hourglass from "../icons/hourglass";
 import Clock from "../icons/clock";
 import FileDiff from "../icons/file-diff";
 import SquareTerminal from "../icons/square-terminal";
@@ -107,6 +108,7 @@ const drawnIcons = {
   archive: Archive,
   restore: History,
   pin: Pin,
+  singleUse: Hourglass,
   home: House,
   artifact: Shapes,
   usage: Receipt,

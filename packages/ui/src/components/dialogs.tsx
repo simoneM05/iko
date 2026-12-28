@@ -162,6 +162,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  /** A second way to go on, between Cancel and the confirm button. */
+  alternative?: { label: string; onSelect: () => void };
   /** Extra body content (e.g. the file list of the switch confirmation). */
   children?: ReactNode;
   /** "confirm" (default): Enter confirms. "none": no button takes focus, for
@@ -176,6 +178,7 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   onCancel,
+  alternative,
   children,
   initialFocus = "confirm",
 }: ConfirmDialogProps) {
@@ -192,10 +195,15 @@ export function ConfirmDialog({
     >
       <p className="text-ui text-fg-1">{message}</p>
       {children}
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button variant="secondary" size="lg" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
+        {alternative && (
+          <Button variant="secondary" size="lg" onClick={alternative.onSelect}>
+            {alternative.label}
+          </Button>
+        )}
         {/* The confirm button takes the dialog's initial focus so Enter
          *  confirms instead of cancelling. */}
         <Button

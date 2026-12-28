@@ -538,6 +538,7 @@ export function StatusBar({
   onBranchSelect,
   onBranchCreate,
   permissionMenu,
+  singleUse,
   effortMenu,
   usagePct,
   contextMax,
@@ -564,6 +565,8 @@ export function StatusBar({
   onBranchCreate?: (name: string) => void;
   /** Slot for the permission-mode picker (PermissionMenu). */
   permissionMenu?: ReactNode;
+  /** Slot for the single-use choice (SingleUseButton). */
+  singleUse?: ReactNode;
   /** Slot for the effort of the model (EffortMenu). */
   effortMenu?: ReactNode;
   usagePct?: number;
@@ -599,6 +602,7 @@ export function StatusBar({
     <div data-status-row className="flex h-[34px] w-full items-center justify-between gap-2 px-1.5 select-none">
       <div className="flex min-w-0 items-center gap-1">
         {permissionMenu}
+        {singleUse}
         {branch &&
           (onBranchSelect ? (
             <BranchMenu

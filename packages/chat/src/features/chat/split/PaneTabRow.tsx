@@ -1,3 +1,4 @@
+import { useSingleUse } from "../single-use";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { useTranslation } from "react-i18next";
 import Columns2 from "@thock/ui/icons/columns-2";
@@ -226,6 +227,7 @@ const PaneTab = memo(function PaneTab({
   const key = itemKey(item);
   const status = useTabStatus(item);
   const { label, project, busy } = useTabLabel(item);
+  const singleUse = useSingleUse(key);
   const dirty = useFilesStore((s) => (item.kind === "file" ? Boolean(s.dirtyPaths[item.path]) : false));
   const activateTab = useSplitStore((s) => s.activateTab);
   const closeTab = useSplitStore((s) => s.closeTab);
@@ -246,6 +248,7 @@ const PaneTab = memo(function PaneTab({
     busy ? t("termPanel.status.running") : statusText,
     dirty ? t("chat.panes.unsaved") : null,
     pinned ? t("chat.panes.pinned") : null,
+    singleUse ? t("chat.singleUse.label") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -307,6 +310,7 @@ const PaneTab = memo(function PaneTab({
         )}
       </span>
       <span className={kx("min-w-0", pinned ? "" : "truncate")}>{label}</span>
+      {singleUse && <Icon name="singleUse" size="inline" className="size-3 shrink-0" />}
       {busy && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-diff-add-mark" />}
       {status === "waiting" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-waiting-solid" />}
       {status === "unseen" && <span aria-hidden className="size-[7px] shrink-0 rounded-full bg-accent-solid" />}

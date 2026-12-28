@@ -32,6 +32,24 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.9",
+    date: "2026-12-28",
+    content: {
+      en: `# Single-use chats
+
+For an agent that does one task and is not worth keeping: when you close the chat, it is gone, and your list stays clean.
+
+## How it works
+
+In a new chat, press "Single use" under the message box. For one already started, right-click it in the sidebar. An hourglass marks it in its tab and in the list.
+
+## Nothing is lost by accident
+
+Closing one always warns you that it will be lost for good, and lets you keep it instead. You can also press "Keep this chat" at any time. Restarting Iko or opening another chat never deletes it, and the files the agent changed stay as they are.
+`,
+    },
+  },
+  {
     version: "0.7.8",
     date: "2026-12-28",
     content: {
