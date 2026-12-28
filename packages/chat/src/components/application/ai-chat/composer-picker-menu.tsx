@@ -85,6 +85,7 @@ export function ComposerPickerMenu<T>({
   ariaLabel,
   scope,
   loading,
+  holdEnter = false,
   loadingText,
   emptyText,
   items,
@@ -105,6 +106,8 @@ export function ComposerPickerMenu<T>({
   scope: string;
   /** The cache is on its first fetch and nothing matches yet. */
   loading: boolean;
+  /** Enter waits for the rows instead of sending the message. */
+  holdEnter?: boolean;
   loadingText: string;
   emptyText: string;
   items: T[];
@@ -158,7 +161,7 @@ export function ComposerPickerMenu<T>({
         case "Enter":
         case "Tab": {
           const item = active >= 0 ? items[active] : undefined;
-          if (!item) return false; // fall through to send / ghost completion
+          if (!item) return holdEnter; // false: fall through to send / ghost completion
           onSelect(item);
           return true;
         }
@@ -169,7 +172,7 @@ export function ComposerPickerMenu<T>({
           return false;
       }
     },
-    [items, active, onSelect, onClose],
+    [items, active, holdEnter, onSelect, onClose],
   );
 
   // Expose the key handle (same ref-prop pattern as ComposerInputHandle).

@@ -1,4 +1,6 @@
 import { FileMentionMenu, type ComposerReference } from "./file-mention-menu";
+import { ParentFolderMenu } from "./parent-folder-menu";
+import { parentQuery } from "./parent-folders";
 import { SlashCommandMenu } from "./slash-command-menu";
 import { BotMenu } from "./bot-menu";
 import { PromptMenu } from "./prompt-menu";
@@ -34,6 +36,9 @@ export function ComposerPickerMenus({
     setMention,
     mentionMenuRef,
     handleMentionSelect,
+    handlePathSelect,
+    handleFolderEnter,
+    handleFolderAccess,
     handleReferenceSelect,
     handleChatSelect,
     slash,
@@ -49,9 +54,21 @@ export function ComposerPickerMenus({
     promptMenuRef,
     handlePromptSelect,
   } = pickers;
+  const above = mention && parentQuery(workspacePath, mention.query);
   return (
     <>
-      {mention && (
+      {mention && above && (
+        <ParentFolderMenu
+          place={above}
+          left={mention.left}
+          onEnter={handleFolderEnter}
+          onSelectPath={handlePathSelect}
+          onAskAccess={handleFolderAccess}
+          onClose={() => setMention(null)}
+          menuRef={mentionMenuRef}
+        />
+      )}
+      {mention && !above && (
         <FileMentionMenu
           root={workspacePath}
           query={mention.query}

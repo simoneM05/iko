@@ -6,6 +6,7 @@ vi.mock("@thock/ipc/transport", () => ({ invoke: mocks.invoke, isWeb: false }));
 import {
   answerGrantRequest,
   currentGrantRequest,
+  requestAccess,
   subscribeGrantDialog,
   withGrantRetry,
 } from "@thock/ipc/grant";
@@ -40,5 +41,22 @@ describe("withGrantRetry", () => {
 
     await expect(withGrantRetry(op)).rejects.toBe("path is outside the registered workspaces:  ");
     expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the user chooses to, even after a no", async () => {
+    mocks.invoke.mockImplementation(async (command: string) => (command === "grant_scope" ? "/above" : undefined));
+    let answer = false;
+    let asked = 0;
+    unsubscribe = subscribeGrantDialog(() => {
+      if (!currentGrantRequest()) return;
+      asked += 1;
+      answerGrantRequest(answer);
+    });
+
+    await expect(requestAccess("/above")).resolves.toBe(false);
+    answer = true;
+    await expect(requestAccess("/above")).resolves.toBe(true);
+    expect(asked).toBe(2);
+    expect(mocks.invoke).toHaveBeenCalledWith("grant_root", { path: "/above" });
   });
 });

@@ -32,6 +32,25 @@ export function changelogEntryFor(version: string): ChangelogEntry | undefined {
 
 export const CHANGELOG_DATA: ChangelogEntry[] = [
   {
+    version: "0.7.6",
+    date: "2026-12-28",
+    content: {
+      en: `# Folders in the message, also above the project
+
+You can now attach a folder from "+", and walk the folders above the project by typing @../ in the message.
+
+## Folders above the project
+
+Type @../ to see the folder that holds your project, @../../ for the one above, and go on typing to filter. Enter goes into a folder, "Use this folder" puts it in the message, and a file goes in at once. The first time, Iko asks before it reads a folder outside your projects.
+
+## Fixes
+
+- **Attach:** "Files" and "Folders" are now two rows of "+". The old single row opened a window that could only return files.
+- **Mentions:** a folder called exactly like what you type after @ comes before files with a similar name.
+- **AppImage:** pages with sound no longer close in the Browser panel. The parts that play it are now in the package.`,
+    },
+  },
+  {
     version: "0.7.5",
     date: "2026-12-28",
     content: {

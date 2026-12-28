@@ -82,6 +82,21 @@ async function askAndGrant(dir: string): Promise<boolean> {
   return true;
 }
 
+/** Ask for a folder because the user chose to: unlike a command that happens
+ *  to hit it, an earlier "no" does not silence the question. */
+export function requestAccess(path: string): Promise<boolean> {
+  const asked = chain.then(async () => {
+    const dir = await invoke<string>("grant_scope", { path });
+    declined.delete(dir);
+    return askAndGrant(dir);
+  }).catch((error) => {
+    console.error("folder access was not given", path, error);
+    return false;
+  });
+  chain = asked;
+  return asked;
+}
+
 /** Run `op`; when the backend rejects a path as outside every allowed
  *  root, offer a one-click directory grant and retry once. Any other error
  *  (or a declined/failed grant) rethrows the original error unchanged. */
