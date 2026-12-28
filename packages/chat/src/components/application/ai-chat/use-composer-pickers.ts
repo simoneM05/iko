@@ -55,6 +55,7 @@ import type { AttachmentRef } from "../../../features/chat/attachment-refs";
 import { citeChat } from "../../../features/chat/handoff/cite-chat";
 import type { HandoffTarget } from "../../../features/chat/handoff/targets";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
+import { requestAccess } from "@thock/ipc/grant";
 import { joinPath } from "@thock/files/features/files/store";
 
 export interface UseComposerPickersArgs {
@@ -96,6 +97,12 @@ export interface ComposerPickers {
   /** One detection pass per input, priority `/` > `@` > `#` > `!`. */
   updateTriggers: () => void;
   handleMentionSelect: (entry: MentionEntry) => void;
+  /** A file or folder outside the project, by absolute path. */
+  handlePathSelect: (path: string) => void;
+  /** Go on typing `@query` in another folder (`@../`). */
+  handleFolderEnter: (query: string) => void;
+  /** Ask to read a folder outside the projects, then go on typing. */
+  handleFolderAccess: (dir: string) => Promise<boolean>;
   /** An attachment cited again from the `@` picker. */
   handleReferenceSelect: (ref: AttachmentRef) => void;
   /** Another chat, attached and cited from the `@` picker. */
@@ -193,14 +200,11 @@ export function useComposerPickers({
     editableRef,
   ]);
 
-  /** Replace the active `@query` trigger with a reference (+ trailing space)
-   *  and render it as a chip. */
-  const insertMention = useCallback(
-    (reference: string) => {
+  /** Put `token` in place of the active `@query` trigger, caret after it. */
+  const replaceMention = useCallback(
+    (token: string) => {
       const el = editableRef.current;
       if (!el) return;
-      setMention(null);
-      const token = `${reference} `;
       const caret = getCaretOffset(el);
       const text = extractText(el);
       // Recompute the trigger at select time — the caret may have moved
@@ -220,7 +224,41 @@ export function useComposerPickers({
       emitChange();
       syncTags();
     },
-    [emitChange, syncTags, setMention, editableRef],
+    [emitChange, syncTags, editableRef],
+  );
+  /** Replace the active `@query` trigger with a reference (+ trailing space)
+   *  and render it as a chip. */
+  const insertMention = useCallback(
+    (reference: string) => {
+      setMention(null);
+      replaceMention(`${reference} `);
+    },
+    [setMention, replaceMention],
+  );
+  const handlePathSelect = useCallback((path: string) => insertMention(mentionToken(path)), [insertMention]);
+  const handleFolderEnter = useCallback(
+    (query: string) => {
+      replaceMention(`@${query}`);
+      updateMentionTrigger();
+    },
+    [replaceMention, updateMentionTrigger],
+  );
+  const handleFolderAccess = useCallback(
+    async (dir: string) => {
+      const field = editableRef.current;
+      const caret = field ? getCaretOffset(field) : -1;
+      const allowed = await requestAccess(dir);
+      // The dialog took the focus and gives it back once it is gone.
+      await new Promise((done) => setTimeout(done));
+      const el = editableRef.current;
+      if (el && caret >= 0) {
+        el.focus();
+        setCaretOffset(el, caret);
+        updateMentionTrigger();
+      }
+      return allowed;
+    },
+    [editableRef, updateMentionTrigger],
   );
   const handleMentionSelect = useCallback(
     (entry: MentionEntry) => {
@@ -356,6 +394,9 @@ export function useComposerPickers({
     updateTriggers,
     // Menu select actions.
     handleMentionSelect,
+    handlePathSelect,
+    handleFolderEnter,
+    handleFolderAccess,
     handleReferenceSelect,
     handleChatSelect,
     handleSlashSelect,

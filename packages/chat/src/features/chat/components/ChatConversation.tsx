@@ -242,6 +242,7 @@ function useConversationMenus({
   activeEngine,
   lockedEngine,
   onPickFiles,
+  onPickFolders,
   onPickSkills,
   modelsByEngine,
   displayModels,
@@ -268,6 +269,7 @@ function useConversationMenus({
   /** Engine of a conversation that has started: it cannot change any more. */
   lockedEngine: string | undefined;
   onPickFiles: () => void;
+  onPickFolders: () => void;
   /** "Skills" add-menu row: opens the composer's `/` command picker. */
   onPickSkills: () => void;
   modelsByEngine: Record<string, ModelOption[]>;
@@ -317,13 +319,13 @@ function useConversationMenus({
   );
 
 
-  // Files & folders works for every engine: non-image picks become @mentions
+  // Files and folders work for every engine: non-image picks become @mentions
   // (plain text), and image picks on an engine without image input surface
   // the unsupported banner instead of being silently dropped — so the menu
   // stays enabled regardless of supportsImages.
   const addMenu = useMemo(
-    () => <AddMenu onPickFiles={onPickFiles} onPickSkills={onPickSkills} />,
-    [onPickFiles, onPickSkills],
+    () => <AddMenu onPickFiles={onPickFiles} onPickFolders={onPickFolders} onPickSkills={onPickSkills} />,
+    [onPickFiles, onPickFolders, onPickSkills],
   );
   const cliMenu = useMemo(
     () =>
@@ -596,6 +598,7 @@ export const ChatConversation = memo(function ChatConversation({
     submit,
     handleDraftChange,
     handleAddAttachments,
+    handleAddFolders,
     handleDroppedPaths,
     handleStop,
     handlePickSkills,
@@ -621,6 +624,7 @@ export const ChatConversation = memo(function ChatConversation({
       lockedEngine: active?.sessionId ? active.engine : undefined,
       modelsByEngine,
       onPickFiles: handleAddAttachments,
+      onPickFolders: handleAddFolders,
       onPickSkills: handlePickSkills,
       displayModels,
       displayEfforts,

@@ -50,6 +50,7 @@
     "./components/application/ai-chat/message-queue": "./src/components/application/ai-chat/message-queue.tsx",
     "./components/application/ai-chat/model-list": "./src/components/application/ai-chat/model-list.ts",
     "./components/application/ai-chat/omp-speed-section": "./src/components/application/ai-chat/omp-speed-section.tsx",
+    "./components/application/ai-chat/parent-folders": "./src/components/application/ai-chat/parent-folders.ts",
     "./components/application/ai-chat/permission-menu": "./src/components/application/ai-chat/permission-menu.tsx",
     "./components/application/ai-chat/prompt-menu": "./src/components/application/ai-chat/prompt-menu.tsx",
     "./components/application/ai-chat/proxy-toggle": "./src/components/application/ai-chat/proxy-toggle.ts",

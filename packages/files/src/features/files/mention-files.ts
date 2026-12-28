@@ -69,8 +69,11 @@ export const MENTION_MENU_LIMIT = 50;
  * fzf-lite subsequence score for one entry; null when `q` is not a
  * subsequence of the entry's key. Bonuses: contiguous runs, segment starts
  * (after / - _ . space), basename matches; a length penalty prefers short
- * paths.
+ * paths. An entry called exactly like the query (or whose path ends with it)
+ * comes before all the others: the scan takes the first letters it finds, so
+ * a nested `components/` would lose to a `components.json` at the root.
  */
+const EXACT = 1000;
 function scoreEntry(entry: MentionEntry, q: string): number | null {
   const key = entry.key;
   let qi = 0;
@@ -86,6 +89,7 @@ function scoreEntry(entry: MentionEntry, q: string): number | null {
     qi++;
   }
   if (qi < q.length) return null;
+  if (key.endsWith(q) && (key.length === q.length || key[key.length - q.length - 1] === "/")) score += EXACT;
   return score - key.length * 0.05;
 }
 

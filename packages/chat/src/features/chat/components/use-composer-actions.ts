@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import type { ComposerInputHandle } from "../../../components/application/ai-chat/ai-chat-composer";
-import { pickFiles } from "@thock/ipc/platform";
+import { pickDirectories, pickFiles } from "@thock/ipc/platform";
 import { useChatStore, sessionKey as toSessionKey, type ActiveSession } from "../store";
 import { matchAppCommand } from "../../../components/application/ai-chat/app-commands";
 import { openMcpSettings } from "@thock/mcp/features/mcp/labels";
@@ -162,13 +162,23 @@ export function useComposerActions({
     [composerInputRef, importImageFiles, addFiles, supportsImages],
   );
 
-  // "Add → Files and folders": native multi-picker.
+  // "Add → Files": native multi-picker.
   const handleAddAttachments = useCallback(() => {
     void (async () => {
-      const picked = await pickFiles(t("chat.addFilesFolders"));
+      const picked = await pickFiles(t("chat.addFiles"));
       routeIncomingPaths(picked);
     })();
   }, [t, routeIncomingPaths]);
+
+  // "Add → Folders": always by path, even one whose name ends like an image.
+  const handleAddFolders = useCallback(() => {
+    void (async () => {
+      const picked = await pickDirectories(t("chat.addFolders"));
+      if (picked.length === 0) return;
+      composerInputRef.current?.focus();
+      addFiles?.(picked);
+    })();
+  }, [t, addFiles, composerInputRef]);
 
   const handleStop = useCallback(() => void interrupt(active), [interrupt, active]);
   const handlePickSkills = useCallback(
@@ -180,6 +190,7 @@ export function useComposerActions({
     submit,
     handleDraftChange,
     handleAddAttachments,
+    handleAddFolders,
     /** OS file drop onto the composer (absolute native paths). */
     handleDroppedPaths: routeIncomingPaths,
     handleStop,

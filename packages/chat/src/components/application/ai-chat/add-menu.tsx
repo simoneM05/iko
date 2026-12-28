@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Plus from "@thock/ui/icons/plus";
+import Folder from "@thock/ui/icons/folder";
 import Paperclip from "@thock/ui/icons/paperclip";
 import Sparkles from "@thock/ui/icons/sparkles";
 import { Dropdown, DropdownTrigger } from "@thock/ui/components/base/dropdown/dropdown";
@@ -10,19 +11,24 @@ import { GlassPopover, GlassRow } from "@thock/ui/components/base/dropdown/glass
 import { cx } from "@thock/ui/utils/cx";
 
 /**
- * The composer's plus button: files (onPickFiles) and skills, which opens the
- * composer's `/` picker (onPickSkills). A row without its action is disabled.
+ * The composer's plus button: files (onPickFiles), folders (onPickFolders) and
+ * skills, which opens the composer's `/` picker (onPickSkills). Files and
+ * folders are two rows because the system's window picks one or the other.
+ * A row without its action is disabled.
  */
 export function AddMenu({
   disabled = false,
   disabledReason,
   onPickFiles,
+  onPickFolders,
   onPickSkills,
 }: {
   disabled?: boolean;
   disabledReason?: string;
-  /** "Files and folders" row: opens the native multi-file picker. */
+  /** "Files" row: opens the native multi-file picker. */
   onPickFiles?: () => void;
+  /** "Folders" row: opens the native folder picker. */
+  onPickFolders?: () => void;
   /** "Skills" row: focuses the composer and opens the `/` command picker. */
   onPickSkills?: () => void;
 }) {
@@ -55,7 +61,11 @@ export function AddMenu({
       <GlassPopover aria-label={t("chat.attach")} placement="top start">
         <GlassRow disabled={!onPickFiles} onClick={onPickFiles && run(onPickFiles)}>
           <Paperclip className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate">{t("chat.addFilesFolders")}</span>
+          <span className="min-w-0 truncate">{t("chat.addFiles")}</span>
+        </GlassRow>
+        <GlassRow disabled={!onPickFolders} onClick={onPickFolders && run(onPickFolders)}>
+          <Folder className="size-4 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">{t("chat.addFolders")}</span>
         </GlassRow>
         <GlassRow disabled={!onPickSkills} onClick={onPickSkills && run(onPickSkills)}>
           <Sparkles className="size-4 shrink-0" aria-hidden />

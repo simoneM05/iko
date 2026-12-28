@@ -1946,6 +1946,9 @@ export const ipc = {
     withGrantRetry(() =>
       invoke<DirEntry[]>("list_dir", { path, gitIgnoreRoot: opts?.gitIgnoreRoot }),
     ),
+  /** `listDir` without the question: a folder nobody allowed is refused
+   *  (`isOutsideError`), for lists that follow what is being typed. */
+  listAllowedDir: (path: string) => invoke<DirEntry[]>("list_dir", { path }),
   readFile: (path: string, encoding?: "utf-8" | "gbk") =>
     withGrantRetry(() => invoke<FileContent>("read_file", { path, encoding: encoding ?? null })),
   writeFile: (
