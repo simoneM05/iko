@@ -368,6 +368,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 xdg-utils libasound2-dev libpipewire-0.3-dev libgbm-dev
+          # Copied into the AppImage (bundleMediaFramework): without them its
+          # web process ends on the first page that plays a sound.
+          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
