@@ -193,6 +193,7 @@
     "./features/chat/response-check": "./src/features/chat/response-check.ts",
     "./features/chat/run-activity": "./src/features/chat/run-activity.ts",
     "./features/chat/session-owner": "./src/features/chat/session-owner.ts",
+    "./features/chat/sidebar-order": "./src/features/chat/sidebar-order.ts",
     "./features/chat/timeline-jump": "./src/features/chat/timeline-jump.ts",
     "./features/chat/split/SplitLayout": "./src/features/chat/split/SplitLayout.tsx",
     "./features/chat/split/composer-bridge": "./src/features/chat/split/composer-bridge.ts",

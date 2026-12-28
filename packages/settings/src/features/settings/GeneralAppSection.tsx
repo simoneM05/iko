@@ -15,7 +15,7 @@ import { PrefCard, PrefGroup, PrefPage, SegmentRow, SelectRow, SwitchRow } from 
 import { exportSettings, importSettings, resetSettings } from "./settings-transfer";
 import { useAppSettings } from "./use-app-settings";
 
-const THREADS = [5, 10, 20];
+const THREADS = [5, 10, 20, 30, 50];
 /** "All": more chats than any project shows. */
 const ALL_THREADS = 1000;
 
@@ -82,6 +82,28 @@ function GeneralAppRows({ note, onReplaced }: { note: string | null; onReplaced:
             { id: String(ALL_THREADS), label: t("prefs.app.allThreads") },
           ]}
           onChange={(id) => app.onThreadLimitChange(Number(id))}
+        />
+        <SelectRow
+          anchor="sidebarChatDays"
+          label={t("prefs.app.chatDays")}
+          description={t("prefs.app.chatDaysDesc")}
+          value={String(prefs.sidebarChatDays)}
+          options={[
+            { id: "0", label: t("prefs.app.chatDaysAny") },
+            ...[7, 30, 90].map((count) => ({ id: String(count), label: t("prefs.app.chatDaysLast", { count }) })),
+          ]}
+          onChange={(id) => setUiPref("sidebarChatDays", Number(id) as UiPrefs["sidebarChatDays"])}
+        />
+        <SegmentRow
+          anchor="projectOrder"
+          label={t("prefs.app.projectOrder")}
+          description={t("prefs.app.projectOrderDesc")}
+          value={prefs.projectOrder}
+          options={[
+            { id: "recent", label: t("prefs.app.projectOrderRecent") },
+            { id: "manual", label: t("prefs.app.projectOrderManual") },
+          ]}
+          onChange={(order) => setUiPref("projectOrder", order)}
         />
         <GithubAvatarsRow />
       </PrefCard>

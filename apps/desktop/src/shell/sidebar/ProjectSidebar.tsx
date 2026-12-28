@@ -1,5 +1,5 @@
 import { PlainButton } from "@thock/ui/components/base/buttons/plain-button";
-import { useCallback, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { AppVersionButton } from "./AppVersionButton";
 import { useTranslation } from "react-i18next";
 import type {
@@ -17,11 +17,14 @@ import {
   type WorkspaceMenuState,
 } from "@thock/chat/components/application/ai-chat/workspace-context-menu";
 import { useChatStore } from "@thock/chat/features/chat/store";
+import { shownThreads } from "@thock/chat/features/chat/sidebar-order";
+import { relativeTime } from "@thock/i18n/relative-time";
 import { openModeFromEvent, sessionFromThreadId, type OpenMode } from "@thock/chat/features/chat/split/store";
 import { useDragSource } from "@thock/chat/features/chat/split/drag";
 import { ProjectIcon } from "@thock/ui/kit/project-icons";
 import { Icon, IconButton, Kbd, StatusMark, kx, type RunStatus } from "@thock/ui/kit/primitives";
 import type { IconName } from "@thock/ui/kit/icons";
+import { useUiPrefs } from "@thock/ui/kit/ui-prefs";
 import { useShortcutKeys } from "@thock/workbench/features/shortcuts/keys";
 
 export interface ProjectSidebarProps {
@@ -53,6 +56,17 @@ function threadStatus(thread: AiChatThread, waiting: boolean): RunStatus {
   return "idle";
 }
 
+/** The time now, once a minute: the rows say how long ago, and a list left
+ *  alone must not keep saying "now". */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const clock = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(clock);
+  }, []);
+  return now;
+}
+
 /**
  * Left zone of the shell: "New conversation", then every project with its
  * conversations (docs/ricerca/design/shell-e-tastiera.md §2). Data and
@@ -81,7 +95,11 @@ export function ProjectSidebar(props: ProjectSidebarProps) {
     setProjectMenu({ x: e.clientX, y: e.clientY, workspaceId, archived: false });
   };
 
+  const { sidebarChatDays } = useUiPrefs();
+  const now = useMinuteClock();
   const rowProps = {
+    now,
+    days: sidebarChatDays,
     activeThreadId: props.activeThreadId,
     waitingIds: props.waitingIds,
     onSelect: props.onThreadSelect,
@@ -202,6 +220,9 @@ const conversationCount = (repo: AiChatRepo): number =>
   (repo.worktrees ?? []).reduce((sum, wt) => sum + conversationCount(wt), repo.threads.length);
 
 interface RowCommon {
+  now: number;
+  /** Chats older than this many days wait under "show more"; 0 = none do. */
+  days: number;
   activeThreadId: string | null;
   waitingIds: ReadonlySet<string>;
   onSelect: (id: string, mode?: OpenMode) => void;
@@ -225,8 +246,14 @@ function ProjectGroup({
   const [open, setOpen] = useState(repo.threads.length > 0 || hasActive || Boolean(repo.defaultOpen));
   const [showAll, setShowAll] = useState(false);
   const limit = repo.threadLimit ?? 5;
-  const visible = showAll ? repo.threads : repo.threads.slice(0, limit);
-  const hidden = repo.threads.length - visible.length;
+  const short = shownThreads(repo.threads, {
+    limit,
+    days: row.days,
+    now: row.now,
+    keep: (th) => th.id != null && (th.id === row.activeThreadId || row.waitingIds.has(th.id)),
+  });
+  const visible = showAll ? repo.threads : short;
+  const hidden = repo.threads.length - short.length;
   // A folded project still says when one of its conversations needs you or
   // is working: the top "waiting" list is gone, so this is the only cue. With
   // nothing to say it tells how many it holds.
@@ -309,7 +336,7 @@ function ProjectGroup({
           {repo.threads.length === 0 && (
             <li className="h-7 pl-8 text-small leading-7 text-fg-3">{t("shell.noConversations")}</li>
           )}
-          {(hidden > 0 || showAll) && repo.threads.length > limit && (
+          {repo.threads.length > short.length && (
             <li>
               <PlainButton
                 data-nav-row="more"
@@ -370,11 +397,12 @@ function ThreadRow({
         onPointerDown={startDrag}
         onContextMenu={id ? (e) => onMenu(e, id) : undefined}
         // Full title only when the row cuts it; otherwise the tooltip just
-        // repeats the visible text and covers the row above.
+        // repeats the visible text and covers the row above. The subfolder is
+        // there in full: the row has room for its last part only.
         onMouseEnter={(e) => {
           const label = e.currentTarget.querySelector<HTMLElement>("[data-row-label]");
           const cut = label ? label.scrollWidth > label.clientWidth : false;
-          e.currentTarget.title = cut ? thread.label : "";
+          e.currentTarget.title = [cut && thread.label, thread.folder].filter(Boolean).join("\n");
         }}
         className={kx(
           // The title starts under the project's name (8px, the 16px icon
@@ -384,7 +412,16 @@ function ThreadRow({
         )}
       >
         <span data-row-label className={kx("min-w-0 flex-1 truncate", thread.unseen && "font-medium text-fg-1")}>{thread.label}</span>
-        {status !== "idle" && <StatusMark status={status} label={statusLabel} />}
+        {thread.folder && (
+          <span data-row-folder className="max-w-20 shrink-0 truncate text-small text-fg-3">{thread.folder.split("/").pop()}</span>
+        )}
+        {status !== "idle" ? (
+          <StatusMark status={status} label={statusLabel} />
+        ) : (
+          thread.updatedAt && (
+            <span data-row-time className="shrink-0 text-small text-fg-3 tabular-nums">{relativeTime(thread.updatedAt)}</span>
+          )
+        )}
       </PlainButton>
     </li>
   );

@@ -1719,7 +1719,7 @@ export const ipc = {
   siteViewOpen: (view: number, url: string) => invoke<void>("site_view_open", { view, url }),
   /** null hides it; `inFront` is what of Iko's must stay above it. */
   siteViewPlace: (view: number, area: SiteViewArea | null, inFront: SiteViewArea[]) => invoke<void>("site_view_place", { view, area, inFront }),
-  siteViewGo: (view: number, step: "back" | "reload") => invoke<void>("site_view_go", { view, step }),
+  siteViewGo: (view: number, step: "back" | "reload" | "mute" | "unmute") => invoke<void>("site_view_go", { view, step }),
   siteViewClose: (view: number) => invoke<void>("site_view_close", { view }),
   // engine
   sendMessage: (args: {

@@ -213,6 +213,17 @@ describe("per-session composer selection", () => {
     );
   });
 
+  it("a message counts for the sidebar's order as soon as it is sent, and adds no row", async () => {
+    const at = (sessionId: string) => useChatStore.getState().sessions.find((row) => row.sessionId === sessionId)?.updatedAt;
+    const row = { engine: "codex", workspacePath: "/ws", title: "old", updatedAt: 1 } as SessionMeta;
+    useChatStore.setState({ sessions: [{ ...row, sessionId: "other" }, { ...row, sessionId: "s1" }] });
+    await useChatStore.getState().selectSession("codex", "s1", "/ws");
+    await useChatStore.getState().send("again", []);
+    expect(at("s1")).toBeGreaterThan(1);
+    expect(at("other")).toBe(1);
+    expect(useChatStore.getState().sessions.map((s) => s.title)).toEqual(["old", "old"]);
+  });
+
   it("a tab without overrides sends with the engine default", async () => {
     useChatStore.setState({ activeEngine: "omp", models: { omp: "kimi-k3" } });
     useChatStore.getState().startNewChat(WS);

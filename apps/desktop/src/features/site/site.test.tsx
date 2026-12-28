@@ -112,7 +112,7 @@ describe("the site a chat speaks of", () => {
 describe("the Browser panel", () => {
   let root: Root;
   let container: HTMLDivElement;
-  const render = (visible = true) => act(async () => root.render(<SitePanel workspacePath="/ws" visible={visible} onClose={() => {}} />));
+  const render = (visible = true, workspacePath = "/ws") => act(async () => root.render(<SitePanel workspacePath={workspacePath} visible={visible} onClose={() => {}} />));
   const frame = () => container.querySelector("iframe");
   const button = (label: RegExp) => [...container.querySelectorAll("button")].find((b) => label.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
   const press = (target: Element | null | undefined) => act(async () => (target as HTMLElement).click());
@@ -141,15 +141,27 @@ describe("the Browser panel", () => {
     await act(async () => container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   };
 
-  it("loads nothing until an address is given, and nothing while hidden", async () => {
+  it("loads nothing until it is looked at; hidden and shown again, the site is the same", async () => {
+    useSites.getState().open("5173", "/ws");
+    await render(false);
+    expect(frame()).toBeNull();
+    useSites.setState({ byWorkspace: {} });
     await render();
     expect(frame()).toBeNull();
     await go("5173");
     expect(frame()!.src).toBe("http://localhost:5173/");
     expect(useSites.getState().shown).toBe("/ws");
+    const site = frame();
     await render(false);
-    expect(frame()).toBeNull();
+    expect(site!.closest("[hidden]")).not.toBeNull();
     expect(useSites.getState().shown).toBeNull();
+    // A tab asked for while hidden waits too.
+    await act(async () => void useSites.getState().open("4321", "/ws"));
+    expect(container.querySelectorAll("iframe")).toHaveLength(1);
+    await render();
+    expect(container.querySelectorAll("iframe")).toHaveLength(2);
+    expect(frame()).toBe(site);
+    expect(site!.closest("[hidden]")).toBeNull();
   });
 
   it("the site can neither move the app away nor open windows", async () => {
@@ -255,7 +267,7 @@ describe("the Browser panel", () => {
       vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
     });
     afterEach(async () => {
-      await render(false);
+      await act(async () => root.unmount());
       vi.restoreAllMocks();
       vi.unstubAllGlobals();
     });
@@ -271,16 +283,13 @@ describe("the Browser panel", () => {
       expect(container.querySelector('[role="status"]')).toBeNull();
     });
 
-    it("closes it when the panel hides, and never before the next one opens", async () => {
+    it("another address in its tab closes it, and never before the next one opens", async () => {
       useSites.getState().open(page, "/ws");
       await render();
       await news({});
       calls.length = 0;
       await go("claude.ai/artifact/def");
       expect(calls.filter((call) => /open|close/.test(call))).toEqual(["close", "open https://claude.ai/artifact/def"]);
-      await render(false);
-      expect(calls.at(-1)).toMatch(/close|hide/);
-      expect(calls.filter((call) => call === "close")).toHaveLength(2);
     });
 
     it("ignores news of a page that is gone", async () => {
@@ -370,18 +379,44 @@ describe("the Browser panel", () => {
       expect(strip()).toHaveLength(3);
     });
 
-    it("hiding the panel closes every page, and only the one in front comes back", async () => {
+    it("hiding the panel keeps the pages open, out of sight and silent", async () => {
       useSites.getState().open(page, "/ws");
       await render();
       const first = id;
+      await news({});
       await act(async () => void useSites.getState().open("https://claude.ai/artifact/def", "/ws"));
       const second = id;
+      await news({ url: "https://claude.ai/artifact/def" });
+      calls.length = 0;
       await render(false);
-      expect([...closed].sort()).toEqual([first, second].sort());
+      expect(places.at(-1)).toEqual([second, false]);
+      expect(calls.filter((call) => call === "mute")).toHaveLength(2);
+      await render();
+      expect(places.at(-1)).toEqual([second, true]);
+      expect(calls.filter((call) => call === "unmute")).toHaveLength(2);
+      expect(calls.some((call) => call.startsWith("open"))).toBe(false);
+      expect(closed).toEqual([]);
+      await press(button(/(close|chiudi) claude\.ai\/artifact\/abc/i));
+      expect(closed).toEqual([first]);
+    });
+
+    it("another project hides its pages without closing them; only the last three keep theirs", async () => {
+      const views: number[] = [];
+      for (const path of ["/ws", "/b", "/a"]) {
+        useSites.getState().open(page, path);
+        await render(true, path);
+        await news({});
+        views.push(id);
+      }
+      expect(places.at(-1)).toEqual([views[2], true]);
       calls.length = 0;
       await render();
-      expect(strip()).toHaveLength(2);
-      expect(calls.filter((call) => call.startsWith("open"))).toEqual(["open https://claude.ai/artifact/def"]);
+      expect(calls.some((call) => /open|close/.test(call))).toBe(false);
+      expect(places.at(-1)).toEqual([views[0], true]);
+      // "/b" is the one looked at the longest ago.
+      useSites.getState().open(page, "/c");
+      await render(true, "/c");
+      expect(closed).toEqual([views[1]]);
     });
 
     it("opens a link to what Claude published, and leaves the others to the browser", () => {
