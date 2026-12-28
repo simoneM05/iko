@@ -81,7 +81,7 @@ The "Local AI" engine runs `llama-server` (llama.cpp), a program the user instal
 
 ## Pages of the web in the Browser panel
 
-On Linux the Browser panel can show a page of the web, for example one published on claude.ai. The page runs in a web view of its own, not in the app's: it has no IPC, none of the app's protocols, and its own cookies and cache in `site-view/` of Iko's folder. It loads only after the user opened that address, stops when the panel closes, and is not opened again at the next start. Only `https:` is shown; camera, microphone, position, notifications and downloads are refused, and a new window opens only on a click, with the site's name as its title. Iko reads nothing of the page but its address and whether it loaded.
+On Linux the Browser panel can show a page of the web, for example one published on claude.ai. The page runs in a web view of its own, not in the app's: it has no IPC, none of the app's protocols, and its own cookies and cache in `site-view/` of Iko's folder. Cookies of the sites inside a page (third-party cookies) are accepted, as Chrome does by default: pages published on claude.ai do not load without them, and WebKitGTK can only allow them for every site. It loads only after the user opened that address, stops when the panel closes, and is not opened again at the next start. Only `https:` is shown; camera, microphone, position, notifications and downloads are refused, and a new window opens only on a click, with the site's name as its title. Iko reads nothing of the page but its address and whether it loaded.
 
 ## Pre-release self-check
 
